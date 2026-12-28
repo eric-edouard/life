@@ -1,6 +1,14 @@
 ---
 title: Unlock your Mac
 description: Save your Mac password behind phone biometrics and unlock your Mac remotely.
+code:
+  - apps/mac/Sources/LifeUnlock/*.swift
+  - apps/mac/Sources/UnlockRules/*.swift
+  - apps/mac/Sources/LifeAppCore/SetupUnlock.swift
+  - apps/server/src/host/platform/unlock-mac.ts
+  - apps/server/src/host/connector/unlock-session.ts
+  - apps/ios/Life/Settings/Areas/Unlock*.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/unlock/*.kt
 ---
 
 Your paired iPhone or Android phone keeps your Mac password behind biometrics and sends it to a helper on your Mac to type into the lock screen. Unlocking works on Mac, not Windows.
@@ -9,7 +17,7 @@ Your paired iPhone or Android phone keeps your Mac password behind biometrics an
 
 1. On your phone, open **Settings**, **Security**, **Unlock from iPhone** (**Unlock from phone** on Android).
 2. Enter your Mac login password and confirm with Face ID, Touch ID or Android biometrics.
-3. Grant **Accessibility** to Life on your Mac if prompted.
+3. On your Mac, set up Life's background helper and allow it in **Login Items** when asked, then grant **Accessibility** to Life. The helper runs with administrator rights. It only shows the password field and presses Return, and never receives your password.
 
 Life does not test the password when you save it. The first unlock shows whether it works.
 

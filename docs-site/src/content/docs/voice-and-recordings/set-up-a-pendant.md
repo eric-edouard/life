@@ -1,6 +1,15 @@
 ---
 title: Set up a pendant
 description: Pairing a Limitless Pendant or Omi over Bluetooth and checking recording and sync status.
+code:
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/LightGuide.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PairPendantRoute.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/phone/HeyLifePage.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/phone/PendantPages.kt
+  - apps/ios/Kit/Sources/PendantProtocol/DeviceTraits.swift
+  - apps/ios/Life/Pendant/LatestTurnsView.swift
+  - apps/ios/Life/Pendant/LightGuide.swift
+  - apps/ios/Life/Pendant/PendantScreen.swift
 ---
 
 Life connects over Bluetooth to a Limitless Pendant or an Omi from your iPhone or Android phone. Audio buffers on your phone and uploads to your computer when reachable.
@@ -21,6 +30,8 @@ To switch hardware later, on iPhone open **Settings**, **Pendant**, **Voice and 
 | Omi | Connection, battery and backlog in **Settings**, **Pendant** | Omi firmware does not report whether it is actively recording |
 
 On iPhone, **Upload reminder** alerts you when audio waits too long on your phone (default 15 minutes), and **Light brightness** adjusts the pendant LED. Android lists both settings, but does not use them yet.
+
+**Light guide**, available during pairing and from the pendant screen, shows what each pendant light means. The words last heard appear under **Just heard**, on the pendant screen on iPhone and on the **Hey Life** page on Android.
 
 If syncing stalls, open the pendant's status screen and tap **Sync now**. Check that Bluetooth is on and your computer is awake.
 

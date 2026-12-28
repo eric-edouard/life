@@ -31,6 +31,7 @@ code:
   - apps/voice-server/src/transcribe/mai.ts
   - apps/voice-server/src/transcribe/route-turns.ts
   - apps/voice-server/src/transcribe/speech-service.ts
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/dictation/**
 ---
 
 Transcribes speech into iPhone app text fields on device, falling back to the paired host when confidence is low.

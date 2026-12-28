@@ -31,6 +31,8 @@ code:
   - apps/server/src/host/platform/never-sleep.ts
   - apps/server/src/host/platform/phone-link.ts
   - apps/server/src/host/processes/voice.ts
+  - apps/mac/Sources/LifeAppCore/SetupAI.swift
+  - apps/server/src/host/http/tools/host-tools.ts
 ---
 
 The phone reaches the owner’s computer from any network over an encrypted link that only a paired phone can open.
@@ -93,7 +95,7 @@ The link is on by default and starts at the first pairing. It depends on a publi
 
    After a network change or computer sleep, an old connection can look open while nothing arrives. Ordinary reads therefore stop after 10 seconds and drop that connection. The app also reads again when the phone regains a network.
 
-   The host prevents most sleep while “Never sleep” is on, which is the default. See [Process supervision and recovery](keep-running.md).
+   The host prevents most sleep while “Never sleep” is on. A new installation starts with it off, and the phone asks for the choice during its setup steps. From **Settings**, **Computer**, the owner can also put the computer to sleep with **Sleep now**; only someone at the computer can then wake it. See [Process supervision and recovery](keep-running.md).
 
 ## Other paths
 

@@ -3,8 +3,10 @@ title: "Process supervision and recovery"
 description: "Supervises Life's background processes, restarts crashed services with backoff, manages sleep and resumes from saved positions."
 code:
   - apps/mac/Sources/LifeApp/LifeApp.swift
+  - apps/mac/Sources/LifeApp/MenuBar.swift
   - apps/mac/Sources/LifeApp/Quitting.swift
   - apps/mac/Sources/LifeAppCore/Supervisor.swift
+  - apps/mac/Sources/LifeAppCore/SupervisorHeartbeat.swift
   - apps/server/src/core/life-processes.ts
   - apps/server/src/core/lock.ts
   - apps/server/src/core/process-start.ts
@@ -45,7 +47,7 @@ Life runs several background processes on the owner's computer: message archivin
 
 Life handles four failure modes separately. A crashed process restarts with exponential backoff. A hanging job is reported without being killed, to avoid corrupting writes. System sleep is prevented when enabled by the owner. Without internet, model jobs wait and resume from saved checkpoints.
 
-The desktop app opens at login by default. No external supervisor restarts the desktop app after a crash; on Windows, the separate tray icon offers a manual restart when it stops responding.
+The desktop app opens at login by default. No external supervisor restarts the desktop app after a crash; when it stops answering, the Mac menu and the Windows tray icon offer a manual restart.
 
 ## Steps
 
@@ -129,13 +131,13 @@ The desktop app opens at login by default. No external supervisor restarts the d
 
    Life does not give up after a number of tries. The cause may disappear by itself, for example when a disk has space again.
 
-- **Windows freeze detection** (Computer): Detects on Windows when the desktop app has been silent for 3 minutes and offers “Restart Life” in the tray.
+- **Freeze detection** (Computer): Offers “Restart Life” when Life has been silent for 3 minutes, in the Mac menu or the Windows tray.
 
-   A program that watches others can hang itself. On Windows, the icon next to the clock is a separate program. The desktop app writes to it every minute. After about three minutes without a word, the icon shows “Life isn't responding”.
+   A program that watches others can stop answering. On Windows, the icon next to the clock is a separate program. The desktop app writes to it every minute. After about three minutes without a word, the icon shows “Life isn't responding”.
 
    The owner's click ends the app with everything it started and opens it again. The icon does not do this by itself. It counts only time in which the PC is awake, so waking from sleep does not look like a fault.
 
-   The Mac app has no such separate watcher.
+   The Mac has no separate watcher program. The app reads the host's status every minute, and when no read has succeeded for 3 minutes, its menu shows “Life isn’t responding”. **Restart Life** there starts the background programs again. Time asleep is not counted.
 
 - **Sleep prevention** (Computer): Prevents sleep when enabled by the owner, pausing at 10% battery or when a Mac overheats.
 

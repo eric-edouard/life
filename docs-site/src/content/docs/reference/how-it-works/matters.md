@@ -3,6 +3,8 @@ title: "Matter tracking"
 description: "Tracks open outcomes for the owner from verified source quotes and updates or closes them until resolved."
 code:
   - apps/ios/Life/Items/MatterFullScreenView.swift
+  - apps/server/src/events/event-channels.ts
+  - apps/server/src/events/wait-filters.ts
   - apps/server/src/host/matters/correct-matter.ts
   - apps/server/src/host/matters/matter-waits-replay.ts
   - apps/server/src/host/matters/matter-waits.ts
@@ -87,7 +89,7 @@ The owner's controls override model readings. Matters involving money, legal aff
 
 8. **Event wait matching** (Computer): Matches incoming messages, payments and dates against matter waits every minute without a model.
 
-   A matter can wait for a message from a person, a payment within a range, or a date. Code checks this about once a minute.
+   A matter can wait for a message from a person, a payment within a range, an ended call, a recorded conversation, the owner's arrival at a place (from one building up to a city), or a date. Code checks this about once a minute.
 
    A precise match, such as a payment between two amounts, can close the matter directly, and one payment settles only one matter. Any other match only informs the agent: who, when and where, not the words.
 

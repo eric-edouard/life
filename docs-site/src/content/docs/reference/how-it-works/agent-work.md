@@ -30,6 +30,9 @@ code:
   - apps/server/src/events/event-channels.ts
   - apps/server/src/events/wait-filters.ts
   - apps/server/src/records/registered-agent.ts
+  - apps/server/src/host/platform/project-tools.ts
+  - scripts/packaging/project-tools/package.json
+  - apps/server/src/agent-service/peer-inbox.ts
 ---
 
 Runs agent work in separate turns. Between turns no model runs; code waits for an event, a date or the owner.
@@ -72,7 +75,7 @@ Life does not run the models itself. It includes its own copy of the T3 server, 
 
    Life starts its own T3 server, reachable only from the same computer. The agent program runs there, while the model answers from the chosen provider.
 
-   The agent can search memory, read chats, write notes, submit a request to the owner, and give part of the work to helper agents. The turn stays open until every helper has answered.
+   The agent can search memory, read chats, write notes, submit a request to the owner, and give part of the work to helper agents. Life includes its own copies of tools for projects (Node, Bun, npm, pnpm), browsers (Playwriter) and desktop apps (agent-desktop), so these need no separate installation. The turn stays open until every helper has answered.
 
    News that arrives meanwhile is added to the running turn. If the owner writes, the agent must read those words before it can finish. See [Agent permissions](agent-limits.md).
 
@@ -90,7 +93,7 @@ Life does not run the models itself. It includes its own copy of the T3 server, 
 
 8. **Event or date** (Computer): Compares new events with the conditions, without a model, and decides when the next turn is due.
 
-   The owner's answer, words or requested change make a turn due immediately. For other events, code waits until nothing new came for 60 seconds, 10 minutes at most, and normally leaves 10 minutes after the last turn. Several messages then cause one turn.
+   The owner's answer, words or requested change make a turn due immediately, and a reply from another Life wakes the agent that asked for it. For other events, code waits until nothing new came for 60 seconds, 10 minutes at most, and normally leaves 10 minutes after the last turn. Several messages then cause one turn.
 
    If the owner is handling the matter, only the owner's words (or a request passed by a connected assistant) start a turn.
 

@@ -28,6 +28,9 @@ code:
   - apps/web-relay/sni.ts
   - apps/web-relay/store.ts
   - docs/use/connect.md
+  - apps/server/src/host/http/tools/event-tools.ts
+  - apps/server/src/host/http/event-poll.ts
+  - apps/server/src/host/http/event-stream.ts
 ---
 
 Exposes Life to approved external assistants (Claude, ChatGPT and others) over a public address with end-to-end TLS.
@@ -117,6 +120,8 @@ The address is created after a phone (iPhone or Android) is paired. New addresse
    Only the owner’s phone or Mac app can make pairing codes, act inside a chat, or confirm “Are you sure?”. Only the phone can show the screen or unlock a Mac.
 
    An app paired under an agent’s name has less: tools reserved for the owner are refused, and its reads are cut to a fixed size. See [Draft approval and sending](approved-send.md).
+
+- **Waiting for events** (Computer): An assistant can ask for new messages, calls, payments, arrivals or answers to its requests since its last check, by asking again or over one open connection. See [MCP tools](../mcp-tools.md).
 
 - **Revocation** (You): The owner revokes one app on the phone. Its tokens stop working from its next call.
 

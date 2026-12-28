@@ -1,6 +1,13 @@
 ---
 title: Message version history
 description: How Life archives every received version of a bridged chat message across edits and deletions.
+code:
+  - apps/server/src/host/processes/archive.ts
+  - apps/server/src/sources/bridges/bridged-copy.ts
+  - apps/server/src/sources/whatsapp/whatsapp-bridge-copy.ts
+  - apps/server/src/sources/archive/archive-store.ts
+  - apps/server/src/sources/archive/archived.ts
+  - apps/server/src/host/bridges/bridges.ts
 ---
 
 Chat apps display only the latest state of a message. Life's archive appends a new row for each message, edit and deletion event it receives from bridged chat networks, preserving earlier text.

@@ -1,6 +1,16 @@
 ---
 title: Photos, health and places
 description: Reading Apple Photos metadata and local descriptions, syncing sleep and workouts and recording places.
+code:
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/health/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/location/**
+  - apps/ios/Life/Health/AppleHealth*.swift
+  - apps/ios/Life/Pendant/LocationRecorder.swift
+  - apps/server/src/host/watcher/describe-photos.ts
+  - apps/server/src/sources/health/**
+  - apps/server/src/sources/photos/**
+  - apps/voice-server/src/phone/location.ts
+  - prompts/photo-description.v*.md
 ---
 
 Life reads photo metadata and writes photo descriptions locally on a Mac, syncs sleep and workouts from Apple Health or Android Health Connect, and records places from your phone.

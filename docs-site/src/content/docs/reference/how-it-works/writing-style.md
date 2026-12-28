@@ -31,6 +31,8 @@ code:
   - prompts/memory-communication-style.v*.md
   - prompts/messaging-translate-received.v*.md
   - prompts/messaging-translate.v*.md
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatTranslation.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/TranslationReviewOverlay.kt
 ---
 
 Builds per-person and per-chat writing style profiles for drafts, and translates outgoing and incoming messages in other languages.

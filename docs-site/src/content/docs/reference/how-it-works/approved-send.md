@@ -37,6 +37,7 @@ code:
   - apps/server/src/sources/matrix/matrix-redact.ts
   - apps/server/src/sources/matrix/matrix-send.ts
   - apps/server/src/sources/shared/format-message.ts
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatFormatting.kt
 ---
 
 Sends one draft into one chat after the owner or a connected assistant approves the exact version shown, once, and never repeats it.

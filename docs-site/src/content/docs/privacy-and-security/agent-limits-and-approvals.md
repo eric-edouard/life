@@ -1,6 +1,14 @@
 ---
 title: Agent limits and approvals
 description: What agents can run automatically, what Life blocks, and which actions require approval.
+code:
+  - SECURITY.md
+  - apps/server/src/agent-service-reads/assignment-power.ts
+  - apps/server/src/agent-service/runtimes/tool-guard.ts
+  - apps/server/src/agent-service/runtimes/send-guard-hook.ts
+  - apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts
+  - apps/server/src/agent-service/owner-requests/spending-stop.ts
+  - apps/server/src/host/owner-requests/send-on-his-ask.ts
 ---
 
 An agent can read your memory, search the web, write drafts and run programs on your computer without asking. It needs your approval to send a message through Life, unlock your Mac or sign in to a website.

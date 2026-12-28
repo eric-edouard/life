@@ -1,6 +1,12 @@
 ---
 title: Screen Time and screen words
 description: Archiving macOS Screen Time, capturing front-window text with Remember the screen and what is excluded.
+code:
+  - apps/mac/Sources/LifeScreen/**
+  - apps/mac/Sources/ScreenRules/ScreenLook.swift
+  - apps/server/src/host/processes/remember-screen.ts
+  - apps/server/src/sources/screen/**
+  - apps/windows-screen/src/**
 ---
 
 Screen Time tracks which apps and website domains you use on Mac and synced iOS devices, without page URLs or content. **Remember the screen** is off by default; when turned on, it reads visible text from your front window on Mac or Windows so you can search what you saw.

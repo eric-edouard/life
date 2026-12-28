@@ -1,6 +1,14 @@
 ---
 title: Writing style profiles
 description: How Life builds a writing style profile per recipient, excludes chat messages it wrote, and applies the profile to drafting and translation.
+code:
+  - apps/server/src/memory/communication-styles/style-samples.ts
+  - apps/server/src/memory/communication-styles/style-targets.ts
+  - apps/server/src/memory/communication-styles/communication-styles.ts
+  - apps/server/src/memory/owner-requests/sent-drafts.ts
+  - apps/server/src/host/watcher/style-refresh.ts
+  - apps/server/src/host/messaging/translate-text.ts
+  - prompts/memory-*style.v*.md
 ---
 
 Life reads recent chat messages and emails for a person, chat, or email address, filters out chat messages that Life wrote, and generates a JSON style profile describing how both sides write. Agents read this profile when drafting messages or translating text for that recipient.

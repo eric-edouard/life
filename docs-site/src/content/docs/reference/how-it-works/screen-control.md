@@ -31,6 +31,12 @@ code:
   - apps/windows-screen/src/sign.rs
   - apps/windows-screen/src/view.rs
   - docs/use/computer-screen.md
+  - apps/mac/Sources/LifeScreen/Clipboard.swift
+  - apps/mac/Sources/LifeScreen/VirtualDisplay.swift
+  - apps/mac/Sources/ScreenRules/ScreenClipboard.swift
+  - apps/ios/Kit/Sources/LifeTransport/ComputerScreenFocus.swift
+  - apps/server/src/host/platform/screen-clipboard.ts
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/screen/*.kt
 ---
 
 Streams the computer screen to a paired phone over the encrypted link and relays input while an indicator stays visible.
@@ -53,7 +59,7 @@ It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video enc
 
 2. **Opening the view** (Phone): The owner opens the view from Settings, or from an owner request card where an agent requests manual input.
 
-   The button on a card only opens the owner’s view. It gives the agent no picture and no control, and it does not answer the card.
+   The button on a card only opens the owner’s view. It gives the agent no picture and no control, and it does not answer the card. A card can also name the part of the screen that needs the owner, such as a human-verification box, and the phone zooms to it.
 
    If the view was refused or ended, the phone names the reason and offers the next action, such as “Turn it on” or “Try again”.
 
@@ -77,7 +83,7 @@ It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video enc
 
 6. **Screen capture** (Computer): A helper program captures one display and encodes it as HEVC video, at up to 30 pictures a second.
 
-   It first shows the display with the front window, and the owner can choose another. The longer side is at most 1920 pixels. The helper wakes the display and keeps it on during the view.
+   It first shows the display with the front window, and the owner can choose another. On a Mac, **Phone screen** adds a temporary portrait display shaped for the phone. The longer side is at most 1920 pixels. The helper wakes the display and keeps it on during the view.
 
    A Mac encodes with its hardware. Windows uses the graphics card first, then a software encoder if one is installed. A PC without either says that it cannot show its screen.
 
@@ -106,6 +112,10 @@ It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video enc
    Windows blocks this input for programs that run as administrator and for its own administrator prompt. Life does not work around that, and the phone says so.
 
 ## Other paths
+
+- **Clipboard** (Phone): The owner can paste the phone’s text to the computer, or copy the computer’s text to the phone, up to 64 KB.
+
+   The phone reads its own clipboard only on that tap. On a Mac, while the view is open, the computer also sends a preview of up to 48 characters of its clipboard text each time it changes, and the clipboard menu shows it.
 
 - **Locked computer** (Phone): The phone says that the computer is locked. On a Mac it can offer Unlock, if the owner set that up.
 

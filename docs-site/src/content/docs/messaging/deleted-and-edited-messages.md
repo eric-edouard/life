@@ -1,6 +1,13 @@
 ---
 title: Deleted and edited messages
 description: Which edited and deleted messages Life archives locally, and which sources or cases it misses.
+code:
+  - apps/server/src/host/processes/archive.ts
+  - apps/server/src/sources/bridges/bridged-copy.ts
+  - apps/server/src/sources/whatsapp/whatsapp-bridge-copy.ts
+  - apps/server/src/sources/archive/archive-store.ts
+  - apps/server/src/sources/archive/archived.ts
+  - apps/server/src/sources/mail/gmail-copy.ts
 ---
 
 Life keeps edited and deleted messages from linked messaging networks once it copies them into its archive on your computer. It misses anything deleted before that copy runs, and does not archive iMessage or Apple Mail.

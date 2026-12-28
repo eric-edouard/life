@@ -1,9 +1,20 @@
 ---
 title: Contributing
-description: Repository setup, tests and pull requests.
+description: Repository setup, tests, development folders and pull requests.
+code:
+  - package.json
+  - .githooks/*
+  - .github/workflows/portable.yml
+  - scripts/gates/check.ts
+  - scripts/gates/changed-lint.ts
+  - scripts/doors/promotion.ts
+  - tools/promote.sh
+  - tools/merge-pr.sh
+  - docs-site/scripts/generate-reference.ts
+  - apps/android/app/build.gradle.kts
 ---
 
-Life's source repository is private today. This page covers how someone with repository access sets up a clone, runs tests and submits a change.
+Life's source code is public on GitHub. This page covers how to set up a clone, run tests and submit a change.
 
 ## Prerequisites and setup
 
@@ -31,6 +42,20 @@ Iterate locally with single-file tests and changed-file lint:
 - macOS and Windows are both first-class hosts. Check both paths for shared host changes and note any untested platform.
 - iOS and Android are both first-class phone apps. Ship user-facing phone changes on both platforms together unless an explicit difference is approved.
 - `apps/ios/Life/` builds for both iPhone and Mac Catalyst; keep shared views together and put platform-specific code in `Phone/` and `Mac/` folders.
+
+## Development code
+
+None of this runs in the installed product. Tests sit beside the code they check.
+
+| Path | What it holds |
+| --- | --- |
+| `scripts/gates/`, `rules/` | Checks for privacy, code layers, stored data and style (`bun run check`). |
+| `scripts/doors/`, `tools/` | Merging, closing and promotion to the `production` branch. |
+| `scripts/release/`, `scripts/packaging/` | Releases and the builds of the apps. |
+| `scripts/evals/`, `scripts/bench/`, `scripts/e2e/`, `scripts/voice/` | Measures of AI answers, speed, complete user flows and voice. |
+| `scripts/gen/`, `apps/design/`, `assets/` | Generated documents and code, the design viewer and brand files. |
+
+Pushed branches can run the test groups on GitHub's runners (`.github/workflows/portable.yml`). Code reaches `production` only after a promoter has run the full checks on a snapshot of `main`; when one fails, it starts an agent to repair it.
 
 ## Submitting a change
 

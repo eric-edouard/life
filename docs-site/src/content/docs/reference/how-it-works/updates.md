@@ -3,6 +3,7 @@ title: "App updates"
 description: "Installs a new version, copies each store before converting it, and never puts an old app back on converted data."
 code:
   - apps/android/app/src/main/kotlin/com/ericedouard/life/update/HostUpdates.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/update/NewVersion.kt
   - apps/ios/Kit/Sources/LifeReadState/HostUpdates.swift
   - apps/ios/Kit/Sources/LifeTransport/HostUpdate.swift
   - apps/ios/Kit/Sources/LifeTransport/PhoneVersionFit.swift
@@ -147,7 +148,7 @@ The owner can accept an update on the phone or at the computer. On Windows, an u
 
    Each side tells the other which versions of their connection it supports. If they do not overlap, the app says to update the computer or this iPhone, and shows “Step 1 of 2” when both need it.
 
-   The iPhone app cannot install itself. The button opens TestFlight, Apple's app for test versions. With automatic updates turned on there, no action is needed. See [Signed, verifiable releases](releases.md).
+   The iPhone app cannot install itself. The button opens TestFlight, Apple's app for test versions. With automatic updates turned on there, no action is needed. On Android, Life shows a button that downloads the new APK, and the owner installs it. See [Signed, verifiable releases](releases.md).
 
 Privacy and security: [Updates](../../maintenance/updates.md#privacy-and-security).
 

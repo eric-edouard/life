@@ -36,6 +36,7 @@ code:
   - apps/voice-server/src/transcribe/route-turns.ts
   - apps/voice-server/src/transcribe/speech-service.ts
   - apps/voice-server/src/transcribe/turns.ts
+  - prompts/memory-voice-naming.v*.md
 ---
 
 Separates voices in recordings, matches them against confirmed speaker profiles locally, and asks the owner to name unknown speakers.

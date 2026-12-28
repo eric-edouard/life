@@ -1,6 +1,15 @@
 ---
 title: Connect a network
 description: Linking WhatsApp, LINE, Instagram, Messenger, LinkedIn and Telegram through local bridges, and the account risks.
+code:
+  - apps/server/src/host/bridges/bridges.ts
+  - apps/server/src/host/bridges/network-sign-in.ts
+  - apps/server/src/host/bridges/sign-in-browser.ts
+  - apps/server/src/host/bridges/bridge-programs.ts
+  - apps/server/src/sources/matrix/matrix-login.ts
+  - apps/server/src/sources/matrix/matrix-remembered-sign-in.ts
+  - apps/ios/Life/Settings/Areas/MessagingNetworksPage.swift
+  - apps/ios/Life/Settings/NetworkSignIn.swift
 ---
 
 Link WhatsApp, LINE, Instagram, Messenger, LinkedIn or Telegram in **Settings**, **Phone**, **Text and messaging**, **Messaging networks**. Life connects through bridges on your computer. Third-party bridges can violate a network's terms of service, so your account could be signed out or restricted.

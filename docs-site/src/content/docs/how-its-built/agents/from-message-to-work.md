@@ -1,6 +1,14 @@
 ---
 title: Message triage and agent start
 description: How incoming messages are triaged by a model, verified in code, stored as matters, and routed to an agent.
+code:
+  - apps/server/src/memory/intake/arrival-gate.ts
+  - apps/server/src/memory/observer/matter-observer*.ts
+  - apps/server/src/memory/matters/matter-writer.ts
+  - apps/server/src/agent-service/wakes/arrival-route.ts
+  - apps/server/src/agent-service/wakes/wake-due.ts
+  - apps/server/src/host/matters/matter-waits.ts
+  - prompts/memory-matter-observer.v*.md
 ---
 
 When a new message arrives, a model without tools proposes whether it requires follow-up and which matter it belongs to. Code verifies the proposal against the source text, stores the matter, and checks authorization and budget rules before starting an agent turn. Messages classified as noise stop at triage.

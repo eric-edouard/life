@@ -1,6 +1,15 @@
 ---
 title: Memory processing pipeline
 description: Pipeline that converts messages, recordings, mail and notes into units, episodes, cited facts and pages.
+code:
+  - apps/server/src/host/night/nightly.ts
+  - apps/server/src/host/night/processing-steps.ts
+  - apps/server/src/memory/episodes/**
+  - apps/server/src/memory/observations/**
+  - apps/server/src/memory/pages/**
+  - apps/server/src/memory/runs/schedule.ts
+  - apps/server/src/memory/store/commit-memory.ts
+  - apps/server/src/memory/units/**
 ---
 
 Life processes messages, transcripts from voice, mail, notes and code commits through four layers: units, episodes, facts and pages. Code splits sources into units and validates model outputs, while AI models group units into episodes, extract facts with source quotes and update summary pages. Every layer stores references to the layer below it.

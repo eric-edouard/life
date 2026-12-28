@@ -1,6 +1,17 @@
 ---
 title: Hey Life and dictation
 description: Asking Life hands-free with Hey Life, dictating in text fields and setting voice verification.
+code:
+  - apps/ios/Life/HeyLife/**
+  - apps/ios/Kit/Sources/HeyLife/**
+  - apps/ios/Life/Dictation/**
+  - apps/ios/Kit/Sources/FieldDictation/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/heylife/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/dictation/**
+  - apps/server/src/host/watcher/hear-*.ts
+  - apps/voice-server/src/naming/hey-life*.ts
+  - apps/voice-server/src/transcribe/field-dictation.ts
+  - apps/server/src/wire/settings/setting-rows.json
 ---
 
 Say "Hey Life" near a pendant to ask hands-free, or tap the microphone in a text field to dictate. Life verifies your voice before acting, and you choose whether it checks the wake phrase or every word.
@@ -12,7 +23,9 @@ Say "Hey Life" near a pendant to ask hands-free, or tap the microphone in a text
 1. Enroll your voice. See [Transcription and speakers](../voice-and-recordings/transcription-and-speakers.md).
 2. Turn on **Hey Life** in **Settings**, **Pendant**, **Hey Life**.
 
-Your iPhone or Android phone detects "Hey Life" on device and cuts the request after 1.2 seconds of quiet. Your computer then checks whether you finished, cancelled or triggered it by accident. If the phone misses the live wake, your computer can detect it in the uploaded recording.
+Your iPhone or Android phone detects "Hey Life" on device and cuts the request after 1.2 seconds of quiet. Your computer then checks whether you finished, cancelled or triggered it by accident. If the phone misses the live wake, or the switch is off, your computer finds "Hey Life" in the uploaded recording and answers later.
+
+You can also press the pendant button just after speaking: a short press on a Limitless pendant, or one tap on an Omi that streams live. Life then takes what you just said as the request.
 
 ## Voice verification
 

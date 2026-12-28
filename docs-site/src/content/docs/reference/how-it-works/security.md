@@ -46,6 +46,7 @@ code:
   - scripts/gates/what-leaves.test.ts
   - scripts/release/release-notes.ts
   - scripts/release/release.ts
+  - apps/server/src/host/owner-requests/face-id-check.ts
 ---
 
 Where the owner's data is stored, every kind of path out of the computer, and the protection on each path.
@@ -111,6 +112,8 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
    The owner sees the recipient and the exact text, then chooses Send. Life checks that the draft is still the same just before sending. If a send ends without a clear result, Life says that it may have gone and does not send again. Life can also accept a connected assistant's answer to an ordinary draft.
 
    There is one shorter form. When the owner explicitly asks Life (or passes the request through a connected assistant to Ask Life) to send something, that request can count as the approval, unless the owner set Life to always ask or the recipient is not certain. See [Draft approval and sending](approved-send.md).
+
+   The owner can also ask Life, for example in a standing instruction, to check their identity before it answers or acts. Life then sends a card that is confirmed in a Life app with Face ID, Touch ID, fingerprint, screen lock or Mac password. No such check runs unless the owner asked for it.
 
 9. **Push relay and Apple** (Outside service): Carry a notification's token, type, priority and id to iPhone or Android. iPhone Live Activities also carry readable text.
 

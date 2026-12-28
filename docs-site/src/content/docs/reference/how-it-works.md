@@ -1,6 +1,8 @@
 ---
 title: How it works
 description: The 35 mechanism pages, grouped by area.
+code:
+  - docs-site/src/content/docs/reference/how-it-works/*.md
 ---
 
 Each page describes one mechanism step by step: what goes in, where each step runs and what comes out.
@@ -20,7 +22,7 @@ Each page describes one mechanism step by step: what goes in, where each step ru
 | Mechanism | What it explains |
 | --- | --- |
 | [Fact extraction](how-it-works/facts.md) | Reads the day's conversations with a model and stores short facts. Code keeps a fact only if its quote is found in the source. |
-| [Message collection](how-it-works/messages-in.md) | Collects messages from six chat bridges, Gmail, iMessage and Apple Mail into local archives that preserve edits and deletions. |
+| [Message collection](how-it-works/messages-in.md) | Collects messages from six chat bridges, Gmail, iMessage and Apple Mail. Bridges and Gmail are copied into local archives that preserve edits and deletions; iMessage and Apple Mail are read where they are. |
 | [Chat file processing](how-it-works/chat-files.md) | Extracts searchable text from chat photos, documents and voice notes once per file and attaches it to the message. |
 | [Identity matching](how-it-works/identity.md) | Maps phone numbers, chat handles, email addresses and voices to one person using a fixed trust order, and scores closeness. |
 | [Page and situation generation](how-it-works/pages.md) | Generates cited person and area pages nightly and short current situations every 30 minutes, checking every source in code. |

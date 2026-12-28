@@ -1,6 +1,10 @@
 ---
 title: Add a second Mac
 description: Connect a second Mac to send photo details, photo descriptions and on-screen text to your main computer.
+code:
+  - apps/server/src/host/http/satellite-routes.ts
+  - apps/server/src/host/watcher/satellite-runner.ts
+  - apps/server/src/host/connector/oauth.ts
 ---
 
 A second Mac runs Life as a helper that sends photo details, photo descriptions and on-screen words to your main computer without keeping a second copy of your memory. Your main computer can be Mac or Windows; the second computer must be a Mac.

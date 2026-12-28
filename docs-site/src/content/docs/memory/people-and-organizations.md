@@ -1,6 +1,13 @@
 ---
 title: People and organizations
 description: How Life matches phone numbers, emails, handles and voices to one person, and how it scores closeness.
+code:
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/people/PersonPage.kt
+  - apps/ios/Life/Profile/**
+  - apps/server/src/memory/identity/**
+  - apps/server/src/memory/needs-owner/owner-request-model.ts
+  - apps/server/src/memory/people/**
+  - apps/server/src/sources/contacts/**
 ---
 
 Life matches phone numbers, emails, chat handles, names and voices to one person in a fixed trust order. Your corrections come first, then your directory, then your contacts, then Life's guesses.
@@ -14,11 +21,17 @@ Life matches phone numbers, emails, chat handles, names and voices to one person
 | 3 | Contacts | Apple Contacts on Mac, and Google Contacts when Gmail is on |
 | 4 | Life's guesses | Matches inferred from conversations |
 
+Life uses its own guess without asking. It asks who a guessed person is only while an open matter depends on the answer.
+
 Phone numbers match by their last 9 digits, so country codes do not create duplicates. A shorter national number written two ways can miss a match.
 
 Life reads your address books to match people to names, phone numbers and emails. On Mac, Apple Contacts also adds birthdays and profile details. On Windows, Google Contacts supplies saved names, primary emails and primary phones while Gmail is connected.
 
 If a contact card points to two different people in your directory, Life leaves it unmerged for you to decide.
+
+## A person's page
+
+In the iPhone and Android apps, a person's page shows the ways to reach them, open requests and matters, where things stand, their details from your directory and contacts (such as birthday, work and family), and how Life handles them. Life also builds a [writing style profile](../messaging/writing-style-and-translation.md) from your messages with them, used for drafts.
 
 ## Organizations and closeness
 

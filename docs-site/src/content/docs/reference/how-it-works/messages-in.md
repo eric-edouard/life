@@ -1,6 +1,6 @@
 ---
 title: "Message collection"
-description: "Collects messages from six chat bridges, Gmail, iMessage and Apple Mail into local archives that preserve edits and deletions."
+description: "Collects messages from six chat bridges, Gmail, iMessage and Apple Mail. Bridges and Gmail are copied into local archives that preserve edits and deletions; iMessage and Apple Mail are read where they are."
 code:
   - apps/server/src/core/gog.ts
   - apps/server/src/host/bridges/bridge-check.ts
@@ -29,11 +29,11 @@ code:
   - apps/server/src/sources/matrix/matrix-remembered-sign-in.ts
   - apps/server/src/sources/shared/networks.ts
   - apps/server/src/sources/whatsapp/whatsapp-bridge-copy.ts
+  - apps/server/src/host/bridges/portal-joins.ts
+  - apps/server/src/host/commands/chat-sync-command.ts
 ---
 
-Collects messages from six chat bridges, Gmail, iMessage and Apple Mail into local archives that preserve edits and deletions.
-
-Life collects messages from connected networks and stores them locally on the owner's computer, preserving original text when a sender edits or deletes a message.
+Collects messages from six chat bridges, Gmail, iMessage and Apple Mail. Bridges and Gmail are copied into local archives that preserve edits and deletions; iMessage and Apple Mail are read where they are.
 
 Because networks have no shared API, Life uses three collection paths: Matrix bridges on Mac or Windows for WhatsApp, LINE, Instagram, Messenger, Telegram and LinkedIn; direct read-only access to Apple's local databases on Mac for iMessage and Apple Mail; and Google sign-in polling for Gmail.
 
@@ -99,7 +99,7 @@ iMessage and Apple Mail are Mac-only. Messages deleted before reaching the compu
 
    The program keeps one request open, which the server answers as soon as something happens. It then touches a small empty file named after the network. The archive sees the change and copies only that network, at most once a second.
 
-   The notice holds no message text. If it fails, nothing is lost, because the regular copy still comes. It covers the chats that Life's local account has joined.
+   The notice holds no message text. If it fails, nothing is lost, because the regular copy still comes. It covers the chats that Life's local account has joined. Life joins the bridged chats that account is invited to after a one-time join check has passed on the installation; sending into a chat joins that chat.
 
    The same program tells the phone which chats changed and who is typing. On a Mac it also watches the iMessage database for changes. It runs on both Mac and Windows.
 

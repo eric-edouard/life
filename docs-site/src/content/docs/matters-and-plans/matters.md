@@ -1,6 +1,13 @@
 ---
 title: Matters
 description: How Life opens, updates and wakes matters from incoming activity, and how to hold, close or drop them.
+code:
+  - apps/server/src/memory/matters/matter-controls.ts
+  - apps/server/src/memory/matters/matter-hidden-sources.ts
+  - apps/server/src/memory/observer/matter-observer.ts
+  - apps/server/src/host/matters/matter-waits.ts
+  - apps/ios/Life/Items/MatterFullScreenView.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/matters/MatterPage.kt
 ---
 
 Life watches incoming messages, emails and voice recordings to open a matter when something needs follow-through. It tracks the goal, open steps and waits until the matter closes.
@@ -11,6 +18,8 @@ Life watches incoming messages, emails and voice recordings to open a matter whe
 2. Each matter holds a goal, open steps, and waits such as a reply, payment, call, place or date.
 3. When a matching event arrives or a wait time passes, code wakes the matter so Life can check what changed.
 4. A matter stays open until its steps finish or you close or drop it.
+
+A matter's page in the iPhone and Android apps shows what needs you, what is still open and its history.
 
 ## Control a matter
 

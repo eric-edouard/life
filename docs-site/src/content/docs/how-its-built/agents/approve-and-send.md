@@ -1,6 +1,13 @@
 ---
 title: Draft approval and sending
 description: How Life versions message drafts, records approval, runs pre-send checks, and prevents duplicate sends.
+code:
+  - apps/server/src/memory/needs-owner/answer-submitted-request.ts
+  - apps/server/src/memory/owner-requests/owner-request-version.ts
+  - apps/server/src/memory/owner-requests/owner-request-send.ts
+  - apps/server/src/memory/owner-requests/draft-send.ts
+  - apps/server/src/memory/owner-requests/send-outcome.ts
+  - apps/server/src/memory/owner-requests/submitted-request-events.ts
 ---
 
 An approval binds to one hashed version of one stored draft. Life appends a `send-started` record before handing the message to a messaging network, so a crash never triggers a duplicate send.

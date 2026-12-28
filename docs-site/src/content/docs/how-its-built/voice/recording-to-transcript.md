@@ -1,6 +1,18 @@
 ---
 title: Recording transcription
 description: How pendant audio is segmented, transcribed, diarized and aligned to clock time.
+code:
+  - apps/ios/Kit/Sources/SourceStore/SourceStore.swift
+  - apps/ios/Kit/Sources/Timeline/Activity.swift
+  - apps/ios/Kit/Sources/Upload/SpeechFragment.swift
+  - apps/voice-identity/app.py
+  - apps/voice-server/src/cut/cutter.ts
+  - apps/voice-server/src/cut/grouping.ts
+  - apps/voice-server/src/thin-phone/**
+  - apps/voice-server/src/transcribe/config.ts
+  - apps/voice-server/src/transcribe/jobs.ts
+  - apps/voice-server/src/transcribe/route-turns.ts
+  - apps/voice-server/src/transcribe/transcript.ts
 ---
 
 The pendant records Opus audio in numbered pages. The phone copies those pages, drops long silences and uploads speech segments to the voice server. The voice server joins segments into blocks, runs diarization and transcription, and maps block offsets back to clock time to store a timestamped transcript.

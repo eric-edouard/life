@@ -1,9 +1,16 @@
 ---
 title: What leaves your computer
 description: External services that receive data from Life, what each receives, its default state and how to turn it off.
+code:
+  - SECURITY.md
+  - apps/server/src/core/redact.ts
+  - apps/server/src/core/developer-reporting.ts
+  - apps/server/src/models/providers/*.ts
+  - apps/ios/Life/Settings/Areas/PrivacyPage.swift
+  - apps/ios/Kit/Sources/LifeNavigation/Navigation/PrivacyFacts.swift
 ---
 
-Your memory stays on your computer. Life sends parts of it to the services below. Each table says what a service receives and how to stop it.
+Your memory stays on your computer. Life sends parts of it to the services below. Each table says what a service receives and how to stop it. On your phone, **Settings**, **Privacy** shows what Life holds from each source and which companies receive something now.
 
 <!-- visual: what-leaves -->
 

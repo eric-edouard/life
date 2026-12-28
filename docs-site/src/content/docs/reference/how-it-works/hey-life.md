@@ -46,6 +46,8 @@ code:
   - apps/voice-server/src/transcribe/jobs.ts
   - apps/voice-server/src/transcribe/speech-service.ts
   - prompts/hey-life-request-end.v*.md
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/heylife/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/wake/**
 ---
 
 Detects “Hey Life” on the pendant, transcribes via the Transcription fast track and Full recording transcription, and runs one request.

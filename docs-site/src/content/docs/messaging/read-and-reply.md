@@ -1,14 +1,28 @@
 ---
 title: Read and reply
 description: Chat actions available in Life's Messaging tab and how support differs by network.
+code:
+  - apps/server/src/host/messaging/chat-list.ts
+  - apps/server/src/host/messaging/chat-marks.ts
+  - apps/server/src/host/messaging/chat-acts.ts
+  - apps/server/src/host/messaging/chat-page.ts
+  - apps/server/src/sources/shared/format-message.ts
+  - apps/ios/Life/Messaging/MessagingTab.swift
+  - apps/ios/Life/Messaging/ChatListScreen.swift
+  - apps/ios/Life/Messaging/PlatformFilterBar.swift
+  - apps/ios/Life/Messaging/ChatPage.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/*.kt
 ---
 
 The Messaging tab on iPhone, Android and Mac combines your connected chat networks in one list, except email. Available actions depend on what each network and chat allow right now.
+
+Search in the Messaging tab finds chats by name or message text. You can also filter the list by network, and show one row per person or one row per app chat.
 
 ## Actions in a chat
 
 - Send and reply: type a message, attach files, dictate or approve a draft.
 - Message actions: react, unreact, reply, edit, unsend, forward, copy, play voice notes and open the chat in its app. Life shows only actions the chat supports.
+- Formatting: bold, italic, code, quotes, lists and links show as formatted. What a message you send can carry depends on the chat, and iMessage sends plain text. A draft shows where each link leads before you approve it.
 - Life-only marks: pin, mute, archive, mark unread or hide a chat in Life. These stay in Life and do not change WhatsApp, Telegram or other apps.
 
 ## Network differences

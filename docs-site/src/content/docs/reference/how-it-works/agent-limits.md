@@ -21,6 +21,7 @@ code:
   - apps/server/src/memory/matters/matter-subject.ts
   - apps/server/src/memory/needs-owner/submit-owner-request.ts
   - prompts/send-guard-t3-refusal.v*.md
+  - apps/server/src/memory/matters/matter-scope.ts
 ---
 
 Gives each turn full or read-only access, keeps agents from writing as the owner to Life, and states what it cannot prevent.

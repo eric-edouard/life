@@ -2,6 +2,9 @@
 title: "Pendant connection"
 description: "Connects the iPhone to a Limitless or Omi pendant over Bluetooth, drains stored audio safely, and recovers stalled links."
 code:
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/LimitlessLink.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/OmiLiveSession.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/SyncService.kt
   - apps/ios/Kit/Sources/BackgroundWork/BackgroundBudget.swift
   - apps/ios/Kit/Sources/Capture/ConnectionMachine.swift
   - apps/ios/Kit/Sources/Capture/CoreBluetoothTransport.swift
@@ -39,7 +42,7 @@ Three constraints shape the protocol: iOS suspends background apps, so Life dele
 
 Recording does not depend on an active connection. Disconnections delay transfer rather than losing audio, except when pendant storage fills up or on Omi firmware 3.0.21 to 3.0.23, which erases audio immediately upon Bluetooth delivery.
 
-This page describes the iPhone app. The Android app uses separate connection code, supports Omi only and has no live audio streaming.
+This page describes the iPhone app. The Android app uses separate connection code for the same two pendants.
 
 ## Steps
 

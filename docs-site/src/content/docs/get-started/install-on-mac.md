@@ -1,6 +1,12 @@
 ---
 title: Install on Mac
 description: Install Life on a Mac and grant the macOS permissions your features need.
+code:
+  - apps/mac/Sources/LifeApp/SetupSteps/**
+  - apps/mac/Sources/LifeAppCore/SetupRules.swift
+  - apps/server/src/wire/settings/mac-step-catalog.ts
+  - apps/server/src/host/setup/mac-steps.ts
+  - apps/server/src/host/processes/voice.ts
 ---
 
 Open the `.dmg`, drag Life to `Applications`, and follow the setup window. Life asks for the macOS permissions your chosen features need.

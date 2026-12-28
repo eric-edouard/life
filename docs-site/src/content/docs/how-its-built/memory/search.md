@@ -1,6 +1,12 @@
 ---
 title: Hybrid search
 description: Passage splitting, keyword search, local vector search and rank merging across memory and recordings.
+code:
+  - apps/server/src/core/embedder.ts
+  - apps/server/src/core/fusion.ts
+  - apps/server/src/memory/search/**
+  - apps/server/src/memory/units/passages.ts
+  - apps/voice-server/src/search/**
 ---
 
 Life takes a search query, runs keyword search and semantic vector search over the same indexed passages, and merges both ranked lists by position into one result list per section.
@@ -32,6 +38,8 @@ Recordings use a separate vector store and search path in the voice server. When
 ## Merging
 
 Results are merged with reciprocal rank fusion: a result at position `n` in a list scores `1 / (60 + n)`, and scores from both lists are summed. Each result section, such as facts, chats or mail, is ranked independently.
+
+Screen words have a separate index, searched by words and by meaning only for the owner's own searches.
 
 Keyword search requires every word in the query. For recordings, words shorter than 3 letters are ignored. Matching chats and mail are ordered newest first; facts and units are ordered by SQLite's text rank.
 

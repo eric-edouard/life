@@ -1,6 +1,13 @@
 ---
 title: Platform differences
 description: Feature availability across Mac, Windows, iPhone and Android.
+code:
+  - apps/server/src/host/platform/**
+  - apps/ios/project.yml
+  - apps/android/app/build.gradle.kts
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/**
+  - scripts/packaging/app.ts
+  - scripts/packaging/windows.ts
 ---
 
 Memory, messaging, voice and agents work on Mac and Windows, with an iPhone or an Android phone. Apple's own apps, unlocking the computer and administrator commands need a Mac.
