@@ -66,11 +66,14 @@ public struct SetupWalk: Equatable, Sendable {
         case .place: onPhone("location")
         case .plate: onPhone("interview")
         case .pendant:
-            if hasPendantElsewhere { return .lit }
-            switch pendantState {
-            case .paired: .lit
-            case .absent: .absent
-            case .undecided: step("pendant")?.state == .skipped ? .skipped : .open
+            if hasPendantElsewhere {
+                .lit
+            } else {
+                switch pendantState {
+                case .paired: .lit
+                case .absent: .absent
+                case .undecided: step("pendant")?.state == .skipped ? .skipped : .open
+                }
             }
         }
     }
