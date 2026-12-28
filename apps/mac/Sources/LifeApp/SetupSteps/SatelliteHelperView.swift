@@ -54,7 +54,7 @@ struct SatelliteHelperView: View {
             Button("Disconnect", role: .destructive, action: startDisconnect)
         } message: {
             Text(
-                "This Mac stops being a helper and stops sending photos and screen words; what \(hostDisplayName(status)) already has stays."
+                "This Mac stops sending photos and screen words, and can run Life by itself again. What \(hostDisplayName(status)) already has stays."
             )
         }
     }

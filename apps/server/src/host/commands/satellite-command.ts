@@ -25,7 +25,6 @@ import {
 } from "../watcher/satellite-runner";
 import type { PendingCollect } from "../watcher/satellite-store";
 import {
-  purgeSatelliteAuthAndSpool,
   purgeScreenSpool,
   readSatelliteConfig,
   readSatelliteToken,

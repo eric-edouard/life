@@ -826,7 +826,7 @@ export async function resumeMove(
     };
   }
   const lease = readActiveHostLease(parked.repository);
-  if (isLeaseOwnedElsewhere(lease, hostId, parked.parkedAt)) {
+  if (isLeaseOwnedElsewhere(lease, hostId, rawParked?.parkedAt)) {
     throw new MoveError(
       "active_elsewhere",
       "Your Life was already moved to another computer. Restore from backup instead of resuming this older copy.",

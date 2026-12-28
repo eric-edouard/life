@@ -402,6 +402,22 @@ describe("nonHostRole & server-side host service guards", () => {
     expect(existsSync(parkedStatePath(dir))).toBe(true);
     expect(nonHostRole(dir, true)).toBe("parked");
 
+    // A2. Another Mac parked it later: with no readable date here, this older copy still refuses.
+    writeActiveHostLease(repo, {
+      hostId: "other-parked-mac",
+      platform: "darwin",
+      state: "parked",
+      updatedAt: "2026-12-28T12:00:00.000Z",
+      version: 1,
+    });
+    await expect(
+      resumeMove({
+        machineDir: dir,
+        readBackupRepository: () => repo,
+      })
+    ).rejects.toMatchObject({ code: "active_elsewhere" });
+    expect(nonHostRole(dir, true)).toBe("parked");
+
     // B. No backup repo in settings -> refuses parked_damaged and stays parked.
     await expect(
       resumeMove({
