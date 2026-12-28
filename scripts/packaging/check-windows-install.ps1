@@ -115,8 +115,8 @@ try {
     }
     return $found
   }
-  # The tray by its script: Life also starts short PowerShells of its own (a notification, the computer's name), and one
-  # alive at this instant failed 1.6.0's release (28 Dec 2026).
+  # The tray by its script: Life also starts short PowerShells of its own (a notification, the computer's name). This
+  # check once found other than one PowerShell on a commit it had passed (1.6.0, 28 Dec 2026).
   $shells = @(& $descendantsOf $life.Id | Where-Object Name -eq 'powershell.exe')
   $tray = @($shells | Where-Object { $_.CommandLine -match 'tray\.ps1' })
   if ($tray.Count -ne 1) { throw "Expected one tray under the supervisor, found $($tray.Count) among $($shells.Count) PowerShells: $(($shells | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }) -join '; ')" }
