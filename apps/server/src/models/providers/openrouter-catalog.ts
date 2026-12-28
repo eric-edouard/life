@@ -64,6 +64,8 @@ interface OpenRouterEndpointEntry extends TokenPricing {
   isFp8: boolean;
   isZdr: boolean;
   maxOutputTokens?: number;
+  /** The name OpenRouter's reply gives this host, which can differ from its tag (`google-vertex`: "Google"). */
+  servedAs?: string;
   tag: string;
 }
 
@@ -206,6 +208,7 @@ const parseEndpointEntry = (
     isZdr: zdrTags.has(tag),
     ...(maxOut === undefined ? {} : { maxOutputTokens: maxOut }),
     outputPerM: toPerM(stringOf(pricing?.completion)),
+    servedAs: stringOf(ep.provider_name),
     tag,
   };
 };
@@ -573,6 +576,12 @@ export function openRouterLimits(
   );
   return { context, output };
 }
+
+/** The name a reply from `host` carries, by the catalog. */
+export const servedNameOf = (model: string, host: string) =>
+  cachedOpenRouterCatalog()
+    ?.endpointsByModel.get(model)
+    ?.find((e) => e.tag === host)?.servedAs;
 
 export const pausedModelLine = (name: string) =>
   `${name} may now keep a copy. Life stopped using it.`;

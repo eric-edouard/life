@@ -26,6 +26,7 @@ import {
   MAX_TOKENS,
   readOpenRouterRoute,
   pausedModelLine,
+  servedNameOf,
 } from "./openrouter-catalog";
 
 /** Placeholder host prefix in a deferred route (`@auto:<speed>`), expanded asynchronously in `askRoutes`. */
@@ -226,6 +227,9 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
         ? (await checkedRoute(route)).provider
         : route.provider;
     if (!provider.only.length) continue;
+    // Read before sending: the catalog can expire during a long reply.
+    const servedAs =
+      router === "openrouter" ? servedNameOf(route.model, host) : undefined;
     try {
       const reply = await askHost(
         route,
@@ -246,7 +250,7 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
           JSON.stringify(reply)
         );
       }
-      answer = answerOf(route, reply);
+      answer = answerOf(route, reply, servedAs);
       // A stream that ends unfinished, with an error, without a word, or not JSON: another host may do better.
       isForAnother =
         [undefined, "error"].includes(reply.finish) ||
@@ -422,15 +426,20 @@ function notJson(router: Router, text: string): string | undefined {
 }
 
 /** A host's reply as a runner's answer: refused when a host not among the routes served it, it stopped without text, or its text is not JSON. */
-function answerOf({ host, router }: Route, reply: ChatReply): Answer {
+function answerOf(
+  { host, router }: Route,
+  reply: ChatReply,
+  servedAs = ""
+): Answer {
   const u = reply.usage;
   const served = reply.provider ?? "";
   const stopped =
     reply.finish === "stop" && reply.text
       ? undefined
       : `${router}: stopped (${reply.finish ?? "cut before it finished"})`;
+  const names = [host.split("/")[0] ?? "", servedAs];
   const isServedAsAsked =
-    served && slug(host.split("/")[0] ?? "") === slug(served);
+    served !== "" && names.some((name) => slug(name) === slug(served));
   // The first that applies, by its kind (`Answer.failure`).
   const [failure, refusal] =
     (

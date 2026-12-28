@@ -339,6 +339,8 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
   let flags: (boolean | undefined)[] = [];
   let down = false;
   let offline = false;
+  // As OpenRouter does for some hosts (`google-vertex` answers as "Google"): the reply's name isn't the tag's.
+  let servedBy = "Cloud ";
   const fetcher = spyOn(globalThis, "fetch").mockImplementation(
     Object.assign(
       async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -354,7 +356,7 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
           sent.push({ ...body.provider, max_tokens: body.max_tokens });
           const data = JSON.stringify({
             choices: [{ delta: { content: "{}" }, finish_reason: "stop" }],
-            provider: body.provider.only[0],
+            provider: `${servedBy}${body.provider.only[0]}`,
           });
           return new Response(`data: ${data}\n\ndata: [DONE]\n\n`);
         }
@@ -385,6 +387,7 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
           data: {
             endpoints: tags.map((tag, i) => ({
               tag,
+              provider_name: `Cloud ${tag}`,
               status: i === 1 && down ? 1 : 0,
               context_length: 240_000,
               max_completion_tokens: i === 1 ? 24000 : 48000,
@@ -429,7 +432,7 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
         );
         const paused = retention !== "nothing" && !accepted;
         const result = await ask().then(
-          () => "sent",
+          (answer) => answer.failure ?? "sent",
           (e: unknown) => (e instanceof Error ? e.name : "error")
         );
         expect(result).toBe(paused ? "model_paused" : "sent");
@@ -470,6 +473,11 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
         context: 1048576,
         output: 131072,
       });
+      if (accepted) {
+        servedBy = "Another ";
+        await expect(ask()).resolves.toMatchObject({ failure: "wrong_host" });
+        servedBy = "Cloud ";
+      }
       down = true;
       sent.length = 0;
       setSystemTime(nextColdTime());
