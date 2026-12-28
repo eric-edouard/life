@@ -28,12 +28,12 @@ jobs:
         with:
           persist-credentials: false
       # Each on its own: a style rule turns the job red and hides no test.
-      - name: Check the shape of the computer's screen and call sound
+      - name: Check the shape of the computer's screen helper
         if: "!cancelled()"
         timeout-minutes: 2
         working-directory: apps/windows-screen
         run: cargo fmt --check
-      - name: Lint the computer's screen and call sound
+      - name: Lint the computer's screen helper
         if: "!cancelled()"
         timeout-minutes: 8
         working-directory: apps/windows-screen
@@ -45,7 +45,7 @@ jobs:
           cargo clippy --locked --all-targets --all-features -- -D warnings
       # No graphics card here: the shipped helper says so, then the desktop tests take the same path on Windows' own renderer
       # and H.264 encoder, which a server has only with this feature.
-      - name: Test the computer's screen and call sound
+      - name: Test the computer's screen helper
         if: "!cancelled()"
         timeout-minutes: 12
         working-directory: apps/windows-screen
