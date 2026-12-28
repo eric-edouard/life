@@ -163,9 +163,12 @@ struct DraftAnswerBar: View {
         case .partlySent(let why): (words: why, isTrouble: true)
         case .open(let failure?): (words: failure, isTrouble: true)
         case .mayHaveGone:
-            let app = NetworkName.app(destination.network ?? "Mail")
-            return confirmed > 0
-                ? (words: "Message \(confirmed + 1) may have gone. Check \(app).", isTrouble: true)
+            confirmed > 0
+                ? (
+                    words:
+                        "Message \(confirmed + 1) may have gone. Check \(NetworkName.app(destination.network ?? "Mail")).",
+                    isTrouble: true
+                )
                 : (words: PhoneCopy.mayHaveGoneLine(destination.network ?? "Mail"), isTrouble: true)
         case .later(let until?): (words: LaterWords.backLine(until, now: now), isTrouble: false)
         case .open(nil), .busy: (notice ?? whyNotSend).map { (words: $0, isTrouble: notice != nil) }
