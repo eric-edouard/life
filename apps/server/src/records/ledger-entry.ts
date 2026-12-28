@@ -101,7 +101,7 @@ export type Instruction = NonNullable<LedgerEntry["instruction"]>;
 export function askedAgent(a: LedgerEntry) {
   const { agent } = a.after;
   if (typeof agent !== "string") {
-    throw new Error(`${a.id} names no agent`);
+    throw new TypeError(`${a.id} names no agent`);
   }
   return agent;
 }

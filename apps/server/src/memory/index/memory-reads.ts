@@ -421,7 +421,7 @@ export const readStepBookInputs = async <S extends Observation>(
   people: PeopleReads<S>,
   indexPath = INDEX
 ) =>
-  finishStepBookInputs(
+  await finishStepBookInputs(
     await readStepObservations(refs, people, indexPath),
     refs,
     people,
@@ -467,7 +467,7 @@ export const readMatterRecordInputs = async <S extends Observation>(
       );
     }
   );
-  return finishStepBookInputs(now, query.stepRefs, people, indexPath);
+  return await finishStepBookInputs(now, query.stepRefs, people, indexPath);
 };
 
 /** Observations matching explicit `ids` or canonicalized `subjects`, with `source_ref` siblings for re-read succession (for `owner-request-poll-slices.ts`, C2). */

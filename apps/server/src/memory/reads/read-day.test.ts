@@ -267,7 +267,7 @@ test("a payment after crossing the date line stays under its episode on that his
     });
     const parts = await readDayParts(day);
     if (typeof parts === "string") {
-      throw new Error(parts);
+      throw new TypeError(parts);
     }
     expect(parts.refs.episodes).toEqual([episode.id]);
     expect(parts.refs.payments).toEqual(["fare"]);
@@ -275,7 +275,7 @@ test("a payment after crossing the date line stays under its episode on that his
     expect(parts.payments[0]).toContain(`in ${episode.id}`);
     const first = await readDayParts(filed);
     if (typeof first === "string") {
-      throw new Error(first);
+      throw new TypeError(first);
     }
     expect(first.refs.episodes).toEqual([episode.id]);
     expect(first.refs.payments).toEqual([]);
@@ -513,7 +513,7 @@ test("a busy episode shows its most important facts and says how many more, so a
     );
     const parts = await readDayParts(day);
     if (typeof parts === "string") {
-      throw new Error(parts);
+      throw new TypeError(parts);
     }
     const [first, second] = parts.episodes;
     expect(first?.facts).toHaveLength(11);

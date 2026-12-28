@@ -6,10 +6,8 @@ import {
   readMatterById,
   readOpenMatters,
 } from "../memory/matters/matter-index-reads";
-import {
-  meaningKeyOf,
-  type MeaningWait,
-} from "../memory/observer/meaning-waits";
+import { meaningKeyOf } from "../memory/observer/meaning-waits";
+import type { MeaningWait } from "../memory/observer/meaning-waits";
 import type { People } from "../memory/people/read-people";
 import { meant } from "../memory/people/read-people";
 import type { MatterNow, MatterWatch } from "../records/matter-event";
@@ -18,8 +16,8 @@ import {
   filtersOf,
   readAgentServiceStore,
   readCursor,
-  type AssignmentRow,
 } from "./agent-service-read";
+import type { AssignmentRow } from "./agent-service-read";
 import { isAwaitingEvent, reminderById } from "./reminder-reads";
 import { listeningAssignments } from "./requested-work";
 

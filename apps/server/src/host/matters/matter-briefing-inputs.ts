@@ -29,14 +29,16 @@ import {
   hasAnyHidden,
   hiddenStampOf,
   hiddenSubjectsOf,
-  type HiddenVisibilityNow,
   isPersonHidden,
   isRefHidden,
   isRequestHidden,
   personOfChatKey,
   readChatMarksFileNow,
   readHiddenSubjectsNow,
-  type RequestVisibilityResolvers,
+} from "../../memory/reads/hidden-visibility";
+import type {
+  HiddenVisibilityNow,
+  RequestVisibilityResolvers,
 } from "../../memory/reads/hidden-visibility";
 import { mayAskEngine } from "../../memory/runs/schedule";
 import { dayNow } from "../../memory/time/zone-store";

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const instantOf = (set: string, from: string) => {
   const at = Date.parse(set);
   if (Number.isNaN(at)) {
-    throw new Error(`${from} is not an instant: ${set}`);
+    throw new TypeError(`${from} is not an instant: ${set}`);
   }
   return at;
 };

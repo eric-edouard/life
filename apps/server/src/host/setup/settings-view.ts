@@ -19,12 +19,12 @@ import { llmFor, providerBySetupInstance, providerOf } from "../../models/llm";
 import {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
-  type OpenRouterCatalogModel,
   openRouterCatalogList,
   openRouterSettingOverlay,
   readOpenRouterCatalog,
   retentionLabel,
 } from "../../models/runtime-auth";
+import type { OpenRouterCatalogModel } from "../../models/runtime-auth";
 import { listPluginSettingRows } from "../../plugins/plugin-settings";
 import { goalPartsOf } from "../../records/owner-text";
 import { ownerNameOf } from "../../records/people-file";

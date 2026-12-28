@@ -4,11 +4,8 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { sha256Of } from "../../core/hash";
 import { OWNER_ASKER } from "../../core/life-names";
-import {
-  ASK_FILES_DIR,
-  askFilePathOf,
-  type StoredReviewFile,
-} from "../../memory/asks/review-files";
+import { ASK_FILES_DIR, askFilePathOf } from "../../memory/asks/review-files";
+import type { StoredReviewFile } from "../../memory/asks/review-files";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";

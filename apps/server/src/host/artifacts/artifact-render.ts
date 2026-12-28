@@ -151,7 +151,7 @@ const WORDMARK = readFileSync(
  */
 const footerHtmlOf = (footer: string): string => {
   const text = escapeHtml(footer);
-  const line = / Life$/u.test(footer)
+  const line = footer.endsWith(" Life")
     ? `<p role="img" aria-label="${text}">${text.slice(0, -" Life".length)}<span class="life">${WORDMARK}</span></p>`
     : `<p>${text}</p>`;
   const css = [

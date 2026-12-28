@@ -4,7 +4,8 @@ import { z } from "zod";
 
 import { clock, HOUR } from "../../core/clock";
 import { FLASH_MODEL } from "../../core/model-selection";
-import { settings, type OpenRouterSpeed } from "../../core/settings";
+import { settings } from "../../core/settings";
+import type { OpenRouterSpeed } from "../../core/settings";
 
 export { FLASH_MODEL as DEFAULT_OPENROUTER_MODEL } from "../../core/model-selection";
 

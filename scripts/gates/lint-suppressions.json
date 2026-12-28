@@ -1430,9 +1430,6 @@
   "apps/server/src/core/clock.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 3
-    },
-    "unicorn/prefer-type-error": {
-      "count": 1
     }
   },
   "apps/server/src/core/developer-reporting.test.ts": {
@@ -6043,9 +6040,6 @@
   "apps/server/src/memory/people/naming-evidence.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 11
-    },
-    "unicorn/prefer-type-error": {
-      "count": 1
     }
   },
   "apps/server/src/memory/people/network-identity.test.ts": {
@@ -6284,9 +6278,6 @@
   "apps/server/src/memory/reads/past-events.test.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 4
-    },
-    "unicorn/prefer-type-error": {
-      "count": 1
     }
   },
   "apps/server/src/memory/reads/past-events.ts": {
@@ -6355,9 +6346,6 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 3
-    },
-    "unicorn/prefer-type-error": {
       "count": 3
     }
   },
@@ -7390,9 +7378,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 6
-    },
-    "unicorn/prefer-type-error": {
-      "count": 1
     }
   },
   "apps/server/src/records/matter-event.ts": {
@@ -11729,9 +11714,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 2
-    },
-    "unicorn/prefer-type-error": {
-      "count": 1
     }
   },
   "scripts/gates/ui-copy.test.ts": {

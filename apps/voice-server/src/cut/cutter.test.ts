@@ -21,12 +21,12 @@ import {
   createCutterHarness,
   fragmentDir as dir,
   fragmentFixture as fixture,
-  type FragmentPiece as Piece,
   lastEndOf as lastEnd,
   pieceA as a,
   pieceB as b,
   pieceC as c,
 } from "../test-support/cutter-harness";
+import type { FragmentPiece as Piece } from "../test-support/cutter-harness";
 import { priceAdmission } from "../transcribe/mai-pricing";
 import { joinOggOpus, oggOpusSeconds } from "./audio";
 import { cut } from "./cutter";

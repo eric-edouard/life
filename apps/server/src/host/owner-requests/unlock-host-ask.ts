@@ -1,13 +1,12 @@
 import { isUnlockOn } from "../../core/settings";
 import { hostPlatform } from "../platform/host-platform";
 import { readIsLocked } from "../platform/unlock-mac";
-import {
-  FACE_ID_DEADLINE_MS,
-  type FaceIdCaller,
-  type FaceIdResult,
-  type FaceIdWaitOptions,
-  requestOwnerFaceId,
-  type VerifiedCard,
+import { FACE_ID_DEADLINE_MS, requestOwnerFaceId } from "./face-id-check";
+import type {
+  FaceIdCaller,
+  FaceIdResult,
+  FaceIdWaitOptions,
+  VerifiedCard,
 } from "./face-id-check";
 
 // `ask_owner_to_unlock_host` (his yes of 21 Dec 2026, "go ahead, build it";
