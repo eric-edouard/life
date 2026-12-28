@@ -40,7 +40,7 @@ class AiChoicesTest {
         assertEquals(
             "the recommended one first, one this app doesn’t know last",
             listOf(
-                "OpenRouter" to "Recommended. Keeps no data. Pay as you go.", "Claude" to "Your plan sets what it keeps. Included in your plan.",
+                "OpenRouter" to "Recommended. Depends on the model. Pay as you go.", "Claude" to "Your plan sets what it keeps. Included in your plan.",
                 "New" to "What it keeps is unknown. Price unknown.",
             ),
             memoryChoices(setting).map { it.name to it.terms },
