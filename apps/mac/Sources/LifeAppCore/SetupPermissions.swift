@@ -802,7 +802,8 @@ extension Setup {
         let rows = PermissionID.allCases.filter {
             permissionState($0) == .restart || permissionState($0) == .waiting
         }
-        markSent(rows)
+        // A row left behind by closing the page was declined there: reopening for another one sends nothing for it.
+        markSent(rows.filter { settingsVisitsSeen[$0] != nil })
         if let row = rows.first {
             host.defaults.set(row.rawValue, forKey: Self.returningPermissionRow)
         }

@@ -273,6 +273,7 @@ public final class Setup {
         showNotListedHelp = false
         invalidatePermissionAttempt()
         host.defaults.removeObject(forKey: Self.sentPermissionRows)
+        settingsVisitsSeen = settingsVisitsSeen.filter { permissionState($0.key) == .refused }
         leavePermissions()
     }
 

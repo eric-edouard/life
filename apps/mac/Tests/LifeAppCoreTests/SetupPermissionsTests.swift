@@ -846,6 +846,27 @@ internal struct SetupPermissionsTests {
         #expect(later.setup.permissionState(.screenRecording) == .off)
     }
 
+    @Test("A permission declined before the window closed gets no Fix it from a reopen for another one, window kept")
+    func declinedThenReopenedForAnother() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        await h.setup.actOnPermission(.screenRecording)
+        await h.setup.refreshPermissions(becameActive: true)
+        #expect(h.setup.permissionState(.screenRecording) == .restart)
+        h.setup.cancelSettingsReturn()
+        h.setup.pause()
+
+        await h.setup.enterPermissions()
+        await h.setup.actOnPermission(.fullDiskAccess)
+        await h.setup.refreshPermissions(becameActive: true)
+        h.setup.reopenLifeForPermissions()
+        #expect(h.reopened)
+        let sent = h.defaults.dictionary(forKey: Setup.sentPermissionRows) as? [String: String] ?? [:]
+        #expect(Set(sent.keys) == [PermissionID.fullDiskAccess.rawValue])
+    }
+
     @Test("Fix it and Reopen Life never cross: whichever began first goes on alone")
     func repairAndReopen() async throws {
         let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
