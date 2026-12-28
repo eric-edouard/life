@@ -139,7 +139,7 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packag
 +  return Object.assign(hook!, { setServiceTier: setServiceTier!, registered });
  }
 
-@@ -1036,19 +1040,140 @@
+@@ -1036,19 +1040,145 @@
  });
 
 -describe("Pi upstream output-budget workaround", () => {
@@ -161,7 +161,7 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packag
 +it.runIf(process.env.PI_NATIVE_ROOT)("native compaction and branch summaries use the same guarded transport", async () => {
 +  const root = process.env.PI_NATIVE_ROOT!;
 +  const { builtinProviders } = await import(root + "/pi-ai/dist/providers/all.js");
-+  const { AgentSession, SessionManager, generateBranchSummary } = await import(root + "/pi-coding-agent/dist/index.js");
++  const { AgentSession, ModelRegistry, ModelRuntime, SessionManager, generateBranchSummary } = await import(root + "/pi-coding-agent/dist/index.js");
 +  const home = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "pi-native-"));
 +  const file = NodePath.join(home, "openrouter-routes.json");
 +  const upstream = builtinProviders().find((p: any) => p.id === "openrouter");
@@ -185,7 +185,12 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packag
 +    const address = server.address();
 +    if (!address || typeof address === "string") throw new Error("no listener");
 +    const model = { ...upstream.getModels().find((m: any) => m.api === "openai-completions"), baseUrl: "http://127.0.0.1:" + address.port };
-+    const streamFn = registered.streamSimple;
++    const streamOf = async (provider: unknown) => {
++      const runtime = await ModelRuntime.create({ authPath: NodePath.join(home, "auth.json"), modelsPath: null, allowModelNetwork: false });
++      new ModelRegistry(runtime).registerProvider(provider);
++      return runtime.streamSimple.bind(runtime);
++    };
++    const streamFn = await streamOf(registered);
 +    const message = { role: "user", content: "private history", timestamp: 1 };
 +    const entries = [{ type: "message", id: "old", message }];
 +    const original = JSON.stringify(entries);
@@ -200,7 +205,7 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packag
 +      builtinProviders: () => [upstream], pi: { registerProvider: (p: any) => { background = p; }, on: () => {} },
 +    });
 +    const session = {
-+      model, sessionManager, agent: { streamFunction: background.streamSimple },
++      model, sessionManager, agent: { streamFunction: await streamOf(background) },
 +      settingsManager: { getCompactionSettings: () => ({ keepRecentTokens: 1, reserveTokens: 1024 }), getRetrySettings: () => ({ enabled: false }) },
 +      _extensionRunner: { hasHandlers: () => false, emit: () => {} },
 +      _runDefaultCompaction: AgentSession.prototype._runDefaultCompaction,
