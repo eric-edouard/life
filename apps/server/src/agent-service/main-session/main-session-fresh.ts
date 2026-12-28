@@ -197,21 +197,25 @@ export const isSessionCurrent = (
   sessionOpeningOf(db, agent, session) !== undefined &&
   isSessionClearOfDeletions(db, agent, session);
 
-/** Whether the main session's ask starts a fresh session: none yet, its runtime no longer has it, or it may not go on (`isSessionCurrent`), which is stopped first. */
-export async function freshenSession(
+/**
+ * The session the main session's ask goes to, null for a fresh one: none yet, its runtime no longer has it, or it may not
+ * go on (`isSessionCurrent`), which is stopped first. `compaction` is its newest one's id, null when it could not be read.
+ */
+export async function sessionForAsk(
   db: AgentService["db"],
-  runtime: Pick<Runtime, "state" | "stop">,
+  runtime: Pick<Runtime, "session" | "stop">,
   a: { id: string; session: string | null }
-) {
+): Promise<{ compaction?: string | null; ref: string | null }> {
   if (!a.session) {
-    return true;
+    return { ref: null };
   }
-  if ((await runtime.state(a.session).catch(() => null)) === "gone") {
-    return true;
+  const now = await runtime.session(a.session).catch(() => null);
+  if (now?.state === "gone") {
+    return { ref: null };
   }
   if (isSessionCurrent(db, a.id, a.session)) {
-    return false;
+    return { compaction: now && now.compaction, ref: a.session };
   }
   await runtime.stop(a.session).catch(() => undefined);
-  return true;
+  return { ref: null };
 }

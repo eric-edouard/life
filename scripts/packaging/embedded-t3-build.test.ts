@@ -63,6 +63,7 @@ describe("the shipped patches", () => {
       "0015-warm-host-mcp-gateway.patch",
       "0016-host-instructed-threads.patch",
       "0017-longer-idle-by-thread.patch",
+      "0018-prepared-compaction.patch",
     ]);
     await refuseChangedPatches(EMBEDDED_T3_PIN.patches, EMBEDDED_T3_PATCHES);
   });

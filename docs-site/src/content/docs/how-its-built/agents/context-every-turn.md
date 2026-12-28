@@ -27,11 +27,17 @@ Standing instructions are not included in the message body. Life sets the agent'
 
 Life stores ids and fingerprints of what it sent in `main-told.json`, without storing the text. After a restart, the same session still receives only changes.
 
-When the provider reports a compaction, Life deletes `main-told.json`. The next ask then includes the full state again. On Claude, Life requests compaction at 400,000 tokens. Life sets no other size or age limit.
+The record names the session's newest compaction. If a later ask finds a different one, or cannot read it, that ask includes the full state again.
+
+## Compaction
+
+A long session is compacted: its older part is replaced by a summary. On Claude, the limit is 400,000 tokens. From about 240,000, the embedded T3 server makes the summary on a copy of the session while the original keeps answering. The copy has no access to tools. Fifteen seconds after an answer, if nothing is running, T3 replaces the session with the copy. Asks sent in the meantime are carried over. Codex compacts in the background itself.
+
+This is on by default: **Settings → Background compaction** (`agentService.backgroundCompaction`).
 
 ## Limits
 
-- After a compaction mid-turn, the rest of that turn works from the provider's summary. Full state is sent with the next ask.
+- A single ask that grows the session past the limit is still compacted mid-turn. The rest of that turn works from the provider's summary. Full state is sent with the next ask.
 - An ask waits at most 1 second for a slow part, or 0.25 seconds for an update. A late part is sent with a later ask.
 - Words added to a running turn include reminders, open questions, and recent events, but not the situation, matters, or chats.
 
@@ -48,6 +54,7 @@ All in `apps/server/src/agent-service/main-session/`:
 - `main-session-digest.ts`: full or delta state, and sent-state tracking
 - `main-session-prompt.ts`: ask assembly, placing the owner's ask last
 - `main-session-fresh.ts`: session replacement conditions and carry-over history
+- `../runtimes/t3/t3-compaction.ts`: the session's newest compaction
 
 Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Ask a question](../../ask-life/ask-a-question.md#privacy-and-security).
 

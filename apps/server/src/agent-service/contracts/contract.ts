@@ -162,6 +162,14 @@ export interface Runtime {
     agent: Agent,
     brief: string
   ) => Promise<Run & { link: string; ref: string }>;
+  /**
+   * The session's `state` with its newest compaction's id (one being swapped in now included; none when it never
+   * compacted), from one read. Another id than before: what the session was told before is now a summary.
+   */
+  session: (ref: string) => Promise<{
+    compaction?: string;
+    state: "running" | "idle" | "gone";
+  }>;
   /** Whether the session is live now (running a turn), idle, or no longer known (deleted, archived). */
   state: (ref: string) => Promise<"running" | "idle" | "gone">;
   /**

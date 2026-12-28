@@ -188,7 +188,7 @@ export const Settings = z
           .optional(),
         /** Let T3 auto-update installed provider CLIs when idle (default false). */
         autoUpdateProviders: z.boolean().optional(),
-        /** Compact Codex thread context asynchronously beside active turns (default true; Codex only via patch 0011). */
+        /** Compact Codex thread context asynchronously beside active turns (default true) and, between asks, the main session's Claude (patches 0011 and 0018). */
         backgroundCompaction: z.boolean().optional(),
         /** Hold an OS sleep inhibitor while any agent turn is running (default true). */
         keepAwake: z.boolean().optional(),

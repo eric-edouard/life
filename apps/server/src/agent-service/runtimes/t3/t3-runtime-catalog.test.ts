@@ -554,6 +554,26 @@ test("warm main-session lifecycle: healthy turn stays warm; non-quiescent disarm
   await r2b.ended;
   await Bun.sleep(10);
   expect(unloadCalls).toBe(1);
+  // T3 moving the idle thread onto its prepared copy (patch 0018) is no unexpected run: the next turn stays warm.
+  strayRuns = [
+    {
+      activeAttemptId: null,
+      id: "run_98",
+      ordinal: 98,
+      startedAt: "2026-12-21T00:00:30.000Z",
+      status: "completed",
+      threadId: r2b.ref,
+      userMessageId: `prepared-compact:${r2b.ref}:run_1`,
+    },
+  ];
+  const swapped = await rt.talk(agent(), r2b.ref, "After", () => undefined);
+  expect(unloadCalls).toBe(1);
+  strayRuns = [];
+  f.run(swapped.ref, "id_5", "running", 3);
+  f.run(swapped.ref, "id_5", "completed", 3);
+  await swapped.ended;
+  await Bun.sleep(10);
+  expect(unloadCalls).toBe(1);
   // T3 ran an unexpected run_99 while idle.
   strayRuns = [
     {
@@ -575,8 +595,8 @@ test("warm main-session lifecycle: healthy turn stays warm; non-quiescent disarm
   unloadShouldFail = false;
   const r4 = await rt.talk(agent(), r2b.ref, "Recovered", () => undefined);
   expect(unloadCalls).toBe(3);
-  f.run(r4.ref, "id_5", "running", 3);
-  f.run(r4.ref, "id_5", "completed", 3);
+  f.run(r4.ref, "id_6", "running", 4);
+  f.run(r4.ref, "id_6", "completed", 4);
   await r4.ended;
 });
 

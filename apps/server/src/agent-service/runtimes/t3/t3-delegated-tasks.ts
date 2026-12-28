@@ -183,6 +183,8 @@ export function delegatedTasksOf(o: {
       }
     },
     follow,
+    /** Whether the turn delegated anything, settled or not. */
+    hasAny: () => tasks.size > 0 || pendingOrRemote.size > 0,
     isOwed: () =>
       [...tasks.values()].some((t) => isOwing(t.row)) ||
       [...pendingOrRemote.values()].some((row) => isOwing(row)),

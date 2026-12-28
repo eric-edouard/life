@@ -597,12 +597,12 @@ it("his next ask in one session tells what moved, through the whole ask path", a
   t.agentService.runtimes = { claude: t.fake.runtime };
   let rows = [row("a")];
   t.agentService.runningMatters = () => Promise.resolve({ matters: rows });
-  const ask = async (words: string, isCompacted = false) => {
+  const ask = async (words: string, compaction?: string) => {
     const answered = askLife(t.agentService, { words }, () => undefined);
     await flush();
     const said = t.fake.said.at(-1);
-    if (isCompacted) {
-      t.fake.hear(said?.ref ?? "", { kind: "compacted" });
+    if (compaction !== undefined) {
+      t.fake.compactions.set(said?.ref ?? "", compaction);
     }
     t.fake.hear(said?.ref ?? "", { kind: "words", text: "Ok." });
     t.fake.exit(said?.ref ?? "");
@@ -613,10 +613,23 @@ it("his next ask in one session tells what moved, through the whole ask path", a
   expect(await ask("Hello")).toContain('"id":"a"');
   expect(await ask("Thanks")).not.toContain("running_matters");
   rows = [row("a"), row("b")];
-  const next = await ask("And now?", true);
+  const next = await ask("And now?", "inside this ask");
   expect(next).toContain('"id":"b"');
   expect(next).not.toContain('"id":"a"');
   expect(await ask("Still there?")).toContain('"id":"a"');
+  expect(await ask("Thanks again")).not.toContain("running_matters");
+  // One between two asks reaches no turn: the next ask reads it from the session (28 Dec 2026).
+  for (const [ref] of t.fake.sessions) {
+    t.fake.compactions.set(ref, "between two asks");
+  }
+  expect(await ask("Where were we?")).toContain('"id":"a"');
+  expect(await ask("Right")).not.toContain("running_matters");
+  const session = t.fake.runtime.session.bind(t.fake.runtime);
+  t.fake.runtime.session = () => Promise.reject(new Error("no answer"));
+  expect(await ask("Unreadable")).toContain('"id":"a"');
+  t.fake.runtime.session = session;
+  expect(await ask("Readable")).toContain('"id":"a"');
+  expect(await ask("Settled")).not.toContain("running_matters");
 });
 
 it("a run on a backup instance leaves no record from its start, so a restart in the middle tells everything", async () => {
