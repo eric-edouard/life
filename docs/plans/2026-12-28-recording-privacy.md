@@ -2,8 +2,8 @@
 
 Created: 2026-12-28
 Updated: 2026-12-28
-Branch: `t3/recording-privacy-releases`
-PRs: #6273 (D01, D02a, merged), #6290 (D02b, merged)
+Branch: `t3/recording-privacy-settings`
+PRs: #6273 (D01, D02a), #6290 (D02b), #6305 (D02c, first half), #6331 (D02d), #6333 (D03), #6340 (D04), all merged
 Design: [picked mockup](../design/2026-12-28-recording-privacy/README.md)
 
 ## Goal
@@ -85,6 +85,8 @@ After landing, read the live install once: no choice stored, no holding store, t
   holds new recordings and shows the choice for the owner to confirm. Only a tap on the owner's paired phone changes these. `change_setting`
   also takes agents and spoken words today, so both keys are `typed` and refused unless `isHisPhone` with no `said`: `isOwnersApp` would let the Mac app in. The
   Mac app shows them where it shows every pendant setting now: "Open Life on your phone".
+  - **Simpler, 28 Dec 2026 (building):** Life hands the voice server its whole choice (`PUT /recording-choice`), not only a revision, and again at each start before any upload is taken. The newer of the two wins on both sides,
+    so nothing has to wait for them to agree. This replaces the next point, except for a backup in which neither has the choice.
   - **Life and the voice archive can disagree**, since a restore picks each one's latest backup on its own. The voice server is started with the revision Life
     holds, when there is one, and takes no upload until both hold the same: the newer one is applied to the other. Recordings made
     in a stretch whose revisions neither has wait until the owner confirms the choice for them. That covers a voice backup that is missing altogether and a new phone that
@@ -300,6 +302,10 @@ After landing, read the live install once: no choice stored, no holding store, t
 - A yes is missed when its words are badly heard, more so in languages the local model doesn't know. Keep stays possible for 24 hours.
 
 ## Milestones
+
+**Order changed 28 Dec 2026:** the settings and onboarding (D07) come next, with "Everyone" and "My conversations", and both audio choices. "People who agreed", with its approvals and
+messages (the rest of D02c, D05, most of D06), waits for the owner's answer on overlapping speech, since he may drop it. The other choices don't need it. From D06, "why something waits unheard" and Keep on a waiting
+voice come with D07, since "My conversations" has them too.
 
 Each touches both phones together where it touches phones. Until D07 nothing can store a choice, so nothing on main promises privacy it
 doesn't have; D07 adds the settings, onboarding and the choice route in one landing.

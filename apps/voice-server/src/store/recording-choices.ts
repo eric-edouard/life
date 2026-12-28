@@ -1,11 +1,12 @@
 // What the owner chose to keep of what the Pendant hears (docs/plans/2026-12-28-recording-privacy.md, D1 and D2). A recording
 // follows every choice in force while it was captured, so the strictest wins. No choice stored: everyone's voice is kept
 // and nothing here is asked again.
+import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { recordingChoices } from "@voice/db/schema";
 import { asc } from "drizzle-orm";
 
-// A plain string: the stricter choices, not in the schema yet, are compared with it.
+// A plain string: a choice a newer version stored, not in this schema, is compared with it.
 const EVERYONE: string = "everyone";
 const AUDIO_TOO: string = "audio_and_words";
 // How well a capture time is known: an Omi stamps whole seconds, and pages follow on from the ones before, or from the ones
@@ -26,6 +27,42 @@ export function loadRecordingChoices(db: Db) {
     .all();
   keptOnlySomeEver = keepsOnlySomeVoices(null);
   keptWordsOnlyEver = keepsWordsOnly(null);
+}
+
+/** The choice in force now; null while he never made one, which keeps everyone's voice, audio and words. */
+export const recordingChoice = () => current.at(-1) ?? null;
+
+/**
+ * Stores his choice, made at `at`, for what is recorded from then on. False when it isn't newer than the last one: a late
+ * retry never undoes a newer choice, and the same one twice is one. Keeping everything when nothing else was ever chosen
+ * stores nothing.
+ */
+export function chooseRecording(db: Db, choice: Choice): boolean {
+  const last = recordingChoice();
+  if (
+    last === null &&
+    choice.voices === EVERYONE &&
+    choice.audio === AUDIO_TOO
+  ) {
+    return true;
+  }
+  if (last !== null && choice.revision <= last.revision) {
+    return (
+      choice.revision === last.revision &&
+      choice.voices === last.voices &&
+      choice.audio === last.audio
+    );
+  }
+  // In order and never ahead of now, whatever the clock that stamped it said: each is in force until the next.
+  const at = Math.max(
+    Math.min(choice.at.getTime(), clock().getTime()),
+    last?.at.getTime() ?? 0
+  );
+  db.insert(recordingChoices)
+    .values({ ...choice, at: new Date(at) })
+    .run();
+  loadRecordingChoices(db);
+  return true;
 }
 
 // The choices in force in or near [start, end]: the last made by its start, and each made during it. Everyone's voice was kept

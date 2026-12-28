@@ -21,14 +21,17 @@ import {
   transcriptionJobs,
 } from "./transcription-jobs";
 
-// Each choice he made, never edited: a recording follows the ones in force while it was captured. The stricter choices
-// join these lists with the settings that offer them.
+// Whose voices are kept, and what of them.
+export const keptVoicesChoices = ["everyone", "my_conversations"] as const;
+export const keptAudioChoices = ["audio_and_words", "words"] as const;
+
+// Each choice he made, never edited: a recording follows the ones in force while it was captured.
 export const recordingChoices = sqliteTable("recording_choices", {
   at: instant("at").notNull(),
-  audio: text("audio", { enum: ["audio_and_words"] }).notNull(),
+  audio: text("audio", { enum: keptAudioChoices }).notNull(),
   // Life's own number for the choice, newer than every one before.
   revision: integer("revision").primaryKey(),
-  voices: text("voices", { enum: ["everyone"] }).notNull(),
+  voices: text("voices", { enum: keptVoicesChoices }).notNull(),
 });
 
 // The speech a `once` approval covers: the source, and its capture stretches ([start, end) epoch milliseconds).
