@@ -209,27 +209,19 @@ test("his next words go to the same session without its brief, with his screen's
 });
 
 test("a chat page's draft ask says what that page can show; no other ask does", async () => {
-  const first = await asked("Hello", (r) =>
-    t.fake.hear(r, { kind: "words", text: "Hi." })
-  );
+  await asked("Hello", (r) => t.fake.hear(r, { kind: "words", text: "Hi." }));
   const screens = [
     { open: "chat:whatsapp|1@s.whatsapp.net", tab: DRAFT_ASK },
     { open: "chat:whatsapp|1@s.whatsapp.net", tab: "thread" },
     { tab: DRAFT_ASK },
   ];
+  const sayDone = (r: string) =>
+    t.fake.hear(r, { kind: "words", text: "Done." });
   for (const [i, screen] of screens.entries()) {
-    const next = askLife(
-      t.agentService,
-      { screen, words: "Draft a reply" },
-      () => undefined
-    );
-    await flush();
+    await askedOf(t, { screen, words: "Draft a reply" }, sayDone);
     expect(
       t.fake.said[i + 1]?.message.includes("Asked from the chat open on Test's")
     ).toBe(i === 0);
-    t.fake.hear(first.ref, { kind: "words", text: "Done." });
-    t.fake.exit(first.ref);
-    await next;
   }
 });
 
