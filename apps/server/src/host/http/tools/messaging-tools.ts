@@ -24,6 +24,7 @@ import { idPartsOfSource } from "../../../memory/units/sources";
 import { readChatVoiceNoteWords } from "../../../voice-server/voice-notes";
 import { voiceNoteOf } from "../../../wire/chat-message";
 import {
+  PHONE_RECONNECT_REFUSAL,
   PhoneNetworkReconnect,
   reconnectMessagingNetwork,
 } from "../../bridges/network-sign-in";
@@ -466,6 +467,7 @@ export function messagingToolsOf(
       isHisOnly: true,
       name: "reconnect_messaging_network",
       ownerAppOnly: "phoneOrMac",
+      ownerAppRefusal: PHONE_RECONNECT_REFUSAL,
       run: (a, caller) =>
         reconnect(a, { isOwnersApp: isOwnersApp(caller) }, caller.report),
       says: "Connects a messaging app from his phone or Mac app.",

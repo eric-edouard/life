@@ -261,11 +261,12 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
       args: object = {},
       claims: object = { phone: true }
     ) => {
-      const { json } = await rpc(
+      const { json, res } = await rpc(
         await token({ agent: undefined, client_id: "phone", ...claims }),
         "tools/call",
         { arguments: args, name }
       );
+      expect(res.status).toBe(200);
       expect(json.result.isError, JSON.stringify(json.result)).toBe(false);
       return json.result.content[0].text as string;
     };
@@ -312,7 +313,13 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
       firstAt: "2019-04-02T09:14:00.000Z",
     });
     expect(await nowOf(`${ANA}/now`, {})).toEqual(text);
-    const agents = await nowOf(`${ANA}/now`, { agent: "coder", phone: true });
+    const conflict = await rpc(
+      await token({ agent: "coder", client_id: "phone", phone: true }),
+      "tools/call",
+      { arguments: { id: `${ANA}/now` }, name: "fetch" }
+    );
+    expect(conflict.res.status).toBe(403);
+    const agents = await nowOf(`${ANA}/now`, { agent: "coder" });
     expect(agents).not.toHaveProperty("personNow");
     expect(agents).not.toHaveProperty("portrait");
     expect(agents).not.toHaveProperty("exchangeCounts");

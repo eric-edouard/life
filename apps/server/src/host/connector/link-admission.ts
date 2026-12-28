@@ -1,15 +1,7 @@
-import { clock } from "../../core/clock";
+import { liveProof } from "./oauth-store";
 import type { Stored } from "./oauth-store";
 
-export const PAIRING_TRIES = 5;
-export const linkChecks = new Set<(state: Stored) => void>();
-
-export function liveProof(s: Stored) {
-  const p = s.pairing;
-  return p && p.expires >= clock().getTime() && p.tries < PAIRING_TRIES
-    ? p
-    : undefined;
-}
+export { linkChecks } from "./oauth-store";
 
 /** A provisional connection follows its proof into the successful sign-in, never into another pairing. */
 export function linkGrant(s: Stored, id: string) {
