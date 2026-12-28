@@ -25,6 +25,22 @@ const ledgerOf = (db: Pick<Db, "select">, { pages, sourceId }: PagesOfSource) =>
     )
     .all();
 
+/** Whether any of these pages ever went to the holding store, those lost from it too. */
+export const wasHeld = (
+  db: Pick<Db, "select">,
+  { pages, sourceId }: PagesOfSource
+) =>
+  Boolean(
+    db
+      .select({ id: heldPages.id })
+      .from(heldPages)
+      .where(
+        and(eq(heldPages.sourceId, sourceId), holdsPages("held_pages", pages))
+      )
+      .limit(1)
+      .get()
+  );
+
 // What the ledger answers an upload: the recording it is, sent again; "held" when it shares only some pages; null when
 // the ledger holds none. Asked only once a choice kept only some voices.
 export function heldAlready(db: Pick<Db, "select">, upload: PagesOfSource) {

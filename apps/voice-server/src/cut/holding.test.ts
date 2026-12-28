@@ -112,22 +112,43 @@ test("a recording follows the strictest choice in force while it was captured; a
   expect(audio.objects.size).toBe(3);
 });
 
-test("the same pages sent at once with two times, one of them stricter, never enter the archive beside the holding store", async () => {
+test("the same pages sent at once with two times, one of them stricter, are only ever written in one place", async () => {
   choose(1, 10, "my_conversations");
-  const put = audio.put.bind(audio);
-  const held: Awaited<ReturnType<typeof send>>[] = [];
-  let isFirst = true;
-  audio.put = async (...file) => {
-    if (isFirst) {
-      isFirst = false;
-      held.push(await send(1, 11));
-    }
-    await put(...file);
-  };
-  const answer = await send(1, 1);
-  expect([answer]).toEqual(held);
+  const put = spyOn(audio, "put");
+  const strict = await Promise.all([send(1, 11), send(1, 1)]);
+  expect(strict[1]).toEqual(strict[0]);
+  expect(put).not.toHaveBeenCalled();
   expect(fragments()).toEqual([]);
   expect(ledger()).toHaveLength(1);
+
+  await Promise.all([send(20, 1), send(20, 11)]);
+  expect(fragments()).toHaveLength(1);
+  expect(ledger()).toHaveLength(1);
+  expect(waitingFiles()).toHaveLength(1);
+});
+
+test("one that fails lets the next of its source in", async () => {
+  choose(1, 10, "my_conversations");
+  const put = audio.put.bind(audio);
+  audio.put = () => Promise.reject(new Error("no disk"));
+  const first = send(1, 1);
+  const second = send(20, 11);
+  await first.catch(() => undefined);
+  expect(idOf(await second)).toBeString();
+  audio.put = put;
+  expect(idOf(await send(1, 1))).toBeString();
+});
+
+test("a recording lost from the holding store goes back there, whatever time a retry says it is of", async () => {
+  choose(1, 0, "my_conversations");
+  choose(2, 20, "everyone");
+  const lost = idOf(await send(1, 1));
+  await Bun.file(join(folder(), "holding", `${lost}.ogg`)).delete();
+  await recoverHolding(env.db);
+  expect(ledger()).toMatchObject([{ outcome: "lost" }]);
+  idOf(await send(1, 30));
+  expect(fragments()).toEqual([]);
+  expect(waitingFiles()).toHaveLength(1);
   expect(audio.objects.size).toBe(0);
 });
 

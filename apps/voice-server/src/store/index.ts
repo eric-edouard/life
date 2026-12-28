@@ -147,7 +147,7 @@ export {
   refreshOwnerTimeZone,
   storeHeartbeat,
 } from "./heartbeats";
-export { heldAlready } from "./held-pages";
+export { heldAlready, wasHeld } from "./held-pages";
 export {
   closeHeldBlock,
   type HeldBlock,

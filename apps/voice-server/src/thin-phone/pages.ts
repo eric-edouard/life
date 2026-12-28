@@ -7,7 +7,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import { z } from "zod";
 
-import { Hex64 } from "../shared/index";
+import { Hex64, inTurn } from "../shared/index";
 import type { AudioStore } from "../store/index";
 import {
   commitPages,
@@ -159,9 +159,7 @@ async function dropUnnamed(
   }
 }
 
-// Stores a batch of raw pages from `firstPage`, contiguous; idempotent below what is stored. The
-// bytes go to the audio store before the transaction, and a refused batch keeps no row.
-export async function storePages(
+async function admitPages(
   db: Db,
   audioStore: AudioStore,
   sourceId: string,
@@ -247,3 +245,13 @@ export async function storePages(
     await dropUnnamed(db, audio, wanted, hasStrays);
   }
 }
+
+// Stores a batch of raw pages from `firstPage`, contiguous; idempotent below what is stored. The
+// bytes go to the audio store before the transaction, and a refused batch keeps no row.
+// Once a choice kept only some voices, a source's come in one by one, as fragments do (cutter.ts `storeFragment`).
+export const storePages = (
+  ...upload: Parameters<typeof admitPages>
+): ReturnType<typeof admitPages> =>
+  everKeptOnlySomeVoices()
+    ? inTurn(`pages ${upload[2]}`, () => admitPages(...upload))
+    : admitPages(...upload);
