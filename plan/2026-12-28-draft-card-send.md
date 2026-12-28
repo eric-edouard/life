@@ -3,7 +3,8 @@
 Created: 2026-12-28
 Updated: 2026-12-28
 Branch: `t3/draft-card-send-plan` (plan only)
-Status: plan review cleared A1 + A2, A3, A4 and A5. The owner's approval of the new items is still open (see Approval).
+Status: plan review cleared A1 + A2, A3, A4 and A5. The owner approved it on 28 December with two
+changes, both folded in: where the matter line sits (A4), and more room above the button (A1). See Approval.
 
 ## Goal
 
@@ -17,7 +18,7 @@ Out of scope, on `t3/request-page-arrival`: the scroll on arrival, the "Draft re
 
 - [ ] After-tap sequence, and a draft's messages turn solid one by one · A1 + A2
 - [ ] "Your words" and every other field in a card go to the composer · A3
-- [ ] The matter line says what it is · A4
+- [ ] The matter line says what it is, under the title · A4
 - [ ] Floating pills leave a card's buttons free · A5
 
 A1 and A2 are one PR. A3, A4 and A5 are one PR each. All start after `t3/keep-phone-pairing` lands: it touches the same
@@ -56,6 +57,18 @@ and is confirmed when Gmail takes it. It never means delivered or read.
 | Confirmed | The same button turns sage with the tick. 1 s later the page goes back. |
 | Failed | The label and other answers return where they were. The reason is one line under them. It is the only thing allowed to move the page. |
 | May have happened | The button does not come back. "May have gone. Check WhatsApp." stands in the kept room. Never a second Send. |
+
+**Room above the button.** On a request's page with no draft, the gap between the description and the first answer grows:
+
+| | Before | After |
+| --- | --- | --- |
+| iPhone, Duo folded or upright, Mac | `Metrics.Spacing.l` (16 pt), `PageShell`'s stack spacing | `Metrics.Spacing.xl` (24 pt) |
+| Android | 10 dp, `RequestCard`'s column spacing | 24 dp, the same step |
+
+It is the gap at rest, and it stays the same while running, at "Still working", at the check, after a failure and when it may
+have happened. `PageShell` takes it as one value, since its scroll restore uses the same number (`PageShell.swift:174,291,325`).
+On the Duo opened flat the answers start their own pane, so nothing changes there. A draft keeps its gap between the last
+message and Send, and cards in the chat keep theirs.
 
 **What ends the wait, for every answer.** Silence only shows "Still working". Three things end it:
 
@@ -137,6 +150,8 @@ everywhere, `progress` deleted). Android: `AnswerWords.kt`, `DraftBlock.kt`.
 - An old success (Undo), then an answer that first asks for Face ID: no check until its own success.
 - After a stop, Send carries the remainder's ref and version.
 - A read during the action and during the 1 s moves nothing.
+- The gap above the first answer is 24 pt (24 dp on Android) and identical at rest, running, "Still working", green, failed
+  and uncertain. The button's frame does not change between them.
 - One flow each for plain, checked, failed and left-open answers records the frames of the matter line and header, and fails if
   either moves before a failure. `DS1` and `MS11` check bubble 3 is dashed while 2 is confirmed. Android: one Compose bounds
   test. Mac: one window run with the keyboard. The old tests that expect an end after 20 s of silence change: only a missing plan ends there.
@@ -201,14 +216,30 @@ Queue is off under a question. One flow per app. `design-system.test.ts` fails o
 
 ## A4. The matter line
 
-It came with #5721 on 25 December as a bare grey name and chevron. Only VoiceOver said "Open matter".
+It came with #5721 on 25 December as a bare grey name and chevron at the bottom. Only VoiceOver said "Open matter".
 
-Proposed: **"Part of** Sort out the summer train trip ↗", with the name in the blue every matter link has. Add an optional
-lead to `ChatLinkRow` and delete the hand-made row (`CardFullScreenView.swift:647-678`). Android: `QuietLinkRow` in
-`CardRoute.kt`. The Mac adds the pointer's highlight. The skill's "one quiet row" pick gets the new
-wording. If he prefers none, it moves under ••• on all three.
+**"Part of** Sort out the summer train trip ↗" goes directly under the request's title, above where it stands, the settled
+block and the description. It is gone from the bottom. Same place on iPhone, Mac and Android; on the Duo opened flat it is in
+the left pane, with the title.
 
-**Proof:** one flow opens the matter from the line; pictures at the largest text size, both themes, three platforms.
+- **Look:** "Part of" in `Palette.muted`, the name and ↗ in `Palette.ai`, both `.body15`. No icon before it. The gap to the
+  title is `Metrics.Spacing.xs` plus the row's own `xs`, 8 pt in all. What follows keeps its gap. Android: 15 sp, `brand.muted`
+  and `brand.ai`, 8 dp.
+- **Tap:** opens the matter with the same zoom, as today. The tap area is 44 pt (48 dp) without adding visible room. The Mac
+  adds the pointer's highlight. VoiceOver and TalkBack: "Part of", the whole name, a button.
+- **No matter:** no line and no gap. The page looks as it does today without one.
+- **A matter with no name yet:** "Part of a matter ↗", in place of today's fallback "Matter".
+- **Long names:** the title wraps in full, as today. The line below reads as one sentence, wraps to two lines at most, then
+  ends in "…". At accessibility text sizes it wraps in full. Neither shortens the other.
+
+`ChatLinkRow` takes an optional lead, which replaces its icon and uses the smaller type. `AskHeader` draws it, and the
+hand-made row goes (`CardFullScreenView.swift:647-678`). Android: `RequestCard` gets a slot under its title, filled by
+`CardRoute.kt` alone, and the `QuietLinkRow` there goes (`:276`). Its "Already handled" and "Draft discarded" pages show no
+title, so the line sits under that notice. The skill's "one quiet row" pick gets the new wording and place.
+
+**Proof:** a test that the line is the first thing under the title and appears once; one that a request with no matter has the
+same layout as before. One flow per app opens the matter from the line and comes back. A long title with a long matter name
+wraps as above.
 
 ## A5. Floating pills in the Life chat
 
@@ -231,18 +262,31 @@ agree on the order first.
 Decided by his own words, no approval needed: the in-place sequence with nothing else moving, the check only when confirmed,
 bubbles one by one, "Your words" gone, typing only in the composer, a reply bar that names what he answers.
 
-New, to approve:
+**Approved by the owner on 28 December**, from the running demo: "Let's go with that and my small changes. No need for new
+proposals."
 
-1. "Still working" after 5 s, and "On your computer" for a step there, inside the button.
+1. "Still working" after 5 s, and "On your computer" for a step there, inside the button. His change: more room between the
+   description and the button (A1).
 2. The small Send turns into a tick with no word.
 3. The unsent messages offered again in the same place, reason under the row.
 4. The bar and placeholder: "I called", "Call the bike shop", "What should Life know?".
-5. "Part of …" on the matter line.
+5. "Part of …" on the matter line. His change: at the top, directly under the title (A4). It does not move to •••.
 6. The pills fade while a card's answers are under them.
 7. The call card in the chat cut to one line.
-8. Added after he saw the list: "Something else" as the last quiet answer on an agent's question.
+8. "Something else" as the last quiet answer on an agent's question.
 
-Open question, with a default: keep the matter line, labelled, or move it to •••? Default: keep it, labelled.
+Nothing is left to approve.
+
+## Screenshots to take
+
+From the built app with made-up data, on iPhone, Mac and Android, light and dark:
+
+- A plain request at rest, at "Still working" and green: the same 24 pt above the button in all three.
+- "Part of …" under the title: a plain request, a draft, and a request with no matter.
+- A long title with a long matter name, at the normal and the largest text size. Also on the Duo opened flat.
+- Four messages with two confirmed, and stopped after two.
+- An answer that needs his words, with the bar above the composer.
+- A call card in the chat, with the pills gone from over its answers.
 
 ## Not seen running
 
