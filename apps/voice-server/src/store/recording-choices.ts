@@ -16,6 +16,9 @@ type Choice = typeof recordingChoices.$inferSelect;
 
 // ponytail: a cache in this process, right for one replica (as switches.ts).
 let current: Choice[] = [];
+// When each was in force (epoch ms, `to` null while it goes on): until any later one began. One stamped by a clock that ran
+// ahead, and replaced once it was right, never was.
+let inForce: { choice: Choice; from: number; to: number | null }[] = [];
 let keptOnlySomeEver = false;
 let keptWordsOnlyEver = false;
 
@@ -25,6 +28,15 @@ export function loadRecordingChoices(db: Db) {
     .from(recordingChoices)
     .orderBy(asc(recordingChoices.revision))
     .all();
+  inForce = [];
+  let to: number | null = null;
+  for (const choice of current.toReversed()) {
+    const from = choice.at.getTime();
+    if (to === null || from <= to) {
+      inForce.unshift({ choice, from, to });
+      to = from;
+    }
+  }
   keptOnlySomeEver = keepsOnlySomeVoices(null);
   keptWordsOnlyEver = keepsWordsOnly(null);
 }
@@ -66,13 +78,15 @@ export function chooseRecording(db: Db, choice: Choice): boolean {
 // The choices in force in or near [start, end]: the last made by its start, and each made during it. Everyone's voice was kept
 // before the first. A capture time nobody knows follows them all.
 const choicesDuring = (range: { end: number; start: number } | null) =>
-  current.filter(
-    ({ at }, i) =>
-      range === null ||
-      (at.getTime() <= range.end + NEAR_MS &&
-        (current[i + 1]?.at.getTime() ?? Number.POSITIVE_INFINITY) >
-          range.start - NEAR_MS)
-  );
+  range === null
+    ? current
+    : inForce
+        .filter(
+          ({ from, to }) =>
+            from <= range.end + NEAR_MS &&
+            (to ?? Number.POSITIVE_INFINITY) > range.start - NEAR_MS
+        )
+        .map(({ choice }) => choice);
 
 // Whether any choice ever kept only some voices. Until one does, a raw page needs no reading at the door.
 export const everKeptOnlySomeVoices = () => keptOnlySomeEver;
@@ -98,16 +112,9 @@ export const everKeptLess = () => keptOnlySomeEver || keptWordsOnlyEver;
 /** The stretches of time (epoch ms, `[from, to]`, `to` null while it goes on) in which some of a recording may not be kept. */
 export function stretchesKeptLess() {
   const out: [number, number | null][] = [];
-  for (const [i, choice] of current.entries()) {
-    const { at, audio, voices }: { at: Date; audio: string; voices: string } =
-      choice;
+  for (const { choice, from, to } of inForce) {
+    const { audio, voices }: { audio: string; voices: string } = choice;
     if (voices === EVERYONE && audio === AUDIO_TOO) {
-      continue;
-    }
-    const from = at.getTime();
-    const to = current[i + 1]?.at.getTime() ?? null;
-    // Made while the clock was ahead, and replaced once it was right.
-    if (to !== null && to < from) {
       continue;
     }
     const last = out.at(-1);

@@ -121,6 +121,20 @@ test("a choice made once a clock that ran ahead is set right counts at once", as
   expect(stretchesKeptLess()).toEqual([[T0, T0 + 3 * hour]]);
 });
 
+test("keeping everything again ends every choice before it, also one made while the clock ran ahead", async () => {
+  const hour = 3_600_000;
+  await put(1, "everyone", "words", T0);
+  await put(2, "my_conversations", "words", T0 + 2 * hour);
+  await put(3, "everyone", "audio_and_words", T0 + hour);
+  for (const at of [T0 + 1.5 * hour, T0 + 3 * hour]) {
+    expect(keepsLess({ end: at + 20_000, start: at })).toBe(false);
+  }
+  expect(keepsLess({ end: T0 + 30_000, start: T0 + 10_000 })).toBe(true);
+  // A capture time nobody knows still follows every choice ever made.
+  expect(keepsOnlySomeVoices(null)).toBe(true);
+  expect(stretchesKeptLess()).toEqual([[T0, T0 + hour]]);
+});
+
 test("the phone's own token never sets it: only Life's settings gate does", async () => {
   const refused = await put(1, "everyone", "words", T0, "device-test");
   expect(refused.status).toBe(403);
