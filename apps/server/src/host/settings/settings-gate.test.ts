@@ -187,10 +187,12 @@ test("settings-read-no-live-status: every setting has its words, value and defau
   });
   await expect(readSettingsView({ key: "aura" })).rejects.toThrow("no setting");
   // The whole read, as his phone decodes it (Kit's tests read this fixture); no voice server here, so voice's settings
-  // are unknown, never changed, and the Mac steps' statuses are pinned steady (one waiting, one broken, the rest needed).
+  // are unknown, never changed, and the Mac steps' statuses are pinned steady (optional power and unlock settled).
   const odd: Record<string, MacStepStatus> = {
     ai: "waiting",
     backup: "broken",
+    power: "done",
+    unlock: "done",
   };
   const steady = async (steps: MacStep[] = []) =>
     new Map(steps.map(({ id }) => [id, odd[id] ?? "needed"]));
