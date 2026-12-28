@@ -1,8 +1,12 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 
 import { z } from "zod";
 
+import { writeJson } from "../../../core/files";
 import { rowsOf } from "../../../core/jsonl";
+import { LIFE_STATE_DIR } from "../../../core/paths";
 import { OwnerChange } from "../../../records/owner-change";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
@@ -46,14 +50,18 @@ const fake = () => ({
   }),
   sleepNow: spyOn(hostPlatform.power, "sleepNow").mockResolvedValue(undefined),
 });
+const KEPT_FILE = join(LIFE_STATE_DIR, "never-sleep.json");
+
 let spies: ReturnType<typeof fake> | undefined;
 afterEach(() => {
   for (const spy of Object.values(spies ?? {})) {
     spy.mockRestore();
   }
+  rmSync(KEPT_FILE, { force: true });
 });
 
 test("sleep-host-phone-only: only his phone's tap with its confirm sleeps the host; agents, other apps and an unconfirmed call never do", async () => {
+  writeJson(KEPT_FILE, { held: true });
   spies = fake();
   const refused = [
     [await token(), { confirmed: true }],
