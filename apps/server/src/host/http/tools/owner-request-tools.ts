@@ -8,13 +8,13 @@ import { notDone, Refused } from "../../../core/refused";
 import { stopRevision } from "../../../memory/needs-owner/answer-owner-request";
 import { OwnerAnswerFields } from "../../../memory/owner-requests/defer-owner-request";
 import {
-  readAskPage,
-  readRequestRules,
-} from "../../../memory/owner-requests/owner-request-pages";
-import {
   OwnerRequestSubmission,
   TYPED_ANSWER_REFUSAL,
 } from "../../../memory/owner-requests/request-submission";
+import {
+  readAskPage,
+  readRequestRules,
+} from "../../../memory/owner-requests/requests-for-owner";
 import { isOwnerComposedMessage } from "../../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";

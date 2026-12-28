@@ -419,6 +419,7 @@ export { readCardActs } from "./owner-request-actions";
 export type { AddEventByHisWord } from "./owner-request-add";
 export {
   RECIPIENT_RULE,
+  readAskPage,
   readRequestRules,
   TOOL_RECIPIENT_RULE,
 } from "./owner-request-pages";
