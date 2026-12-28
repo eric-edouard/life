@@ -8,13 +8,13 @@ import { notDone, Refused } from "../../../core/refused";
 import { stopRevision } from "../../../memory/needs-owner/answer-owner-request";
 import { OwnerAnswerFields } from "../../../memory/owner-requests/defer-owner-request";
 import {
-  OwnerRequestSubmission,
-  TYPED_ANSWER_REFUSAL,
-} from "../../../memory/owner-requests/request-submission";
-import {
   readAskPage,
   readRequestRules,
 } from "../../../memory/owner-requests/owner-request-pages";
+import {
+  OwnerRequestSubmission,
+  TYPED_ANSWER_REFUSAL,
+} from "../../../memory/owner-requests/request-submission";
 import { isOwnerComposedMessage } from "../../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";
@@ -24,6 +24,7 @@ import {
   registerPendingPluginAction,
 } from "../../../plugins/plugin-actions";
 import { isoDateTime } from "../../../records/fields";
+import { ANSWER_ICONS, isLifeActIcon } from "../../../wire/answer-icon";
 import { isOwnersApp, refuseHiddenToAgent } from "../../connector/tool-call";
 import { agentPageOf, agentPageWithin } from "../../life-thread/agent-page";
 import { readLifeConversation } from "../../life-thread/life-thread";
@@ -37,7 +38,6 @@ import { AFTER_ANSWER, afterAnswer } from "../../owner-requests/answer-undo";
 import { ConnectorDraft } from "../../owner-requests/draft-files";
 import { requestOwnerFaceId } from "../../owner-requests/face-id-check";
 import { askOwnerToUnlockHost } from "../../owner-requests/unlock-host-ask";
-import { ANSWER_ICONS, isLifeActIcon } from "../../../wire/answer-icon";
 import { connectorTool, IfNot } from "../mcp-tool";
 import {
   REQUESTS_FACE_ID,
@@ -173,7 +173,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
         `so for \`ends: "step"\` name the open step). A card on another assignment's matter is filed under it, and {{owner}}'s answer wakes that one; a matter it does not hold is refused. Or \`withdraw\` (yours; as an agent, this turn's assignment's, or one filed under another, withdrawn from its turn; {{owner}}'s word: any) with \`why\`. A draft into a chat another asker's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and {{owner}}'s`,
         "Send withdraws it. Behind a card {{owner}} asked the main session for, yours waits until that one settles or passes its deadline. The main session's card waits on none: other askers' drafts there are withdrawn for it (not one {{owner}} edited by hand), its own other open cards stay (`alsoOpen`), and the same draft again in one turn returns the first card with its outcome (`alreadyAsked`). Another card waiting on yours: yield (`withdraw` yours), merge (one card for both: `merges` its id; yours is withdrawn and its asker hears {{owner}}'s answer too) or keep (`keep` its id, with `why`: it waits until yours settles, and its asker reads why). A worker only: `draft.contested` wakes it to read that card first (`read_contested_request`); `draft.kept` (the holder kept its card against yours) wakes it to read why (`read_contested_request` yours), then withdraw yours or let it wait. Returns its id and `shown` (what {{owner}}'s phone",
         "actually renders, hidden buttons and footers included); at the connector also `deepLink` (`life://open?…`, opens this card in the Life app) and, to a paired agent, a `cursor`: poll `read_events_since_cursor` from it for `requestForOwner.answered` ({{owner}}'s answer) and `requestForOwner.lapsed` (no answer by the deadline: take `onSilence`). A registered agent's card: {{owner}}'s answer wakes it. {{owner}}'s card also shows in the nightly report.",
-        'Stuck on {{owner}}\'s computer where only {{owner}}\'s hands can go on (a CAPTCHA, a sign-in, an approval)? Give one option `showsComputer: true` ("See my computer", optionally with `computerFocus: { x, y, width, height }` in 0..1 screen fractions to zoom straight onto the widget): it opens that screen on {{owner}}\'s phone and answers nothing, so another option says {{owner}} is done (or `withdraw` the card with a short `why` once it clears).',
+        "Stuck on {{owner}}'s computer where only {{owner}}'s hands can go on (a CAPTCHA, a sign-in, an approval)? Give one option `showsComputer: true` (\"See my computer\", optionally with `computerFocus: { x, y, width, height }` in 0..1 screen fractions to zoom straight onto the widget): it opens that screen on {{owner}}'s phone and answers nothing, so another option says {{owner}} is done (or `withdraw` the card with a short `why` once it clears).",
         // The two pages every card led to: said here, so asking one takes one lookup.
         `The pages \`options\` and \`draft\` are below, whole.\n\n## options\n${readAskPage("ask/options") ?? ""}\n\n## draft\n${readAskPage("ask/draft") ?? ""}`,
       ].join(" "),
@@ -427,7 +427,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
       return answerWithResult(ref, a, call);
     },
     says: [
-      'Record the owner\'s answer to one card from `read_pending_owner_requests`, as {{owner}} gave it in this chat; Life acts on it at once: `ref`, `options` (ids {{owner}} picked; none for words alone), `note` ({{owner}}\'s words), what the option `takes`. {{owner}}\'s pick of a draft\'s `outgoing` option is what sends it, exactly as shown; other options may add an event or end a step, as their marks say (`fetch("ask/options")`). Alone: `options: ["later"]`, `edit`, `revise`, `rate` or `undo`. Pass the card\'s `cardVersion`.',
+      "Record the owner's answer to one card from `read_pending_owner_requests`, as {{owner}} gave it in this chat; Life acts on it at once: `ref`, `options` (ids {{owner}} picked; none for words alone), `note` ({{owner}}'s words), what the option `takes`. {{owner}}'s pick of a draft's `outgoing` option is what sends it, exactly as shown; other options may add an event or end a step, as their marks say (`fetch(\"ask/options\")`). Alone: `options: [\"later\"]`, `edit`, `revise`, `rate` or `undo`. Pass the card's `cardVersion`.",
       [
         "Record the owner's answer to a request listed by `read_pending_owner_requests`, only as {{owner}} gave it in this chat (pass each card's `cardVersion` back with an acting answer): `ref`, `options` (the ids of the options {{owner}} picked, matched by their `label`: one for Life's own requests; an agent question may take several, or none when {{owner}} answered in {{owner}}'s own words, which go to its agent), `note` ({{owner}}'s words, verbatim; on a your move's `start`, the goal {{owner}} saw, so leave it out unless {{owner}} restated the goal), and what the option `takes`: `person`",
         "(`person:<id>`, or a name Life knows), `name` (a new person's or organization's name), or `note`. Life acts on it at once and returns the lines written. An agent question's asker is told; {{owner}}'s pick of a draft's one `outgoing` option alone sends that draft, exactly, into its chat (only on {{owner}}'s own answer in this chat); what the other option marks do: `fetch(\"ask/options\")`. Each alone: `options: [\"later\"]`, {{owner}}'s Later (with `until`, {{owner}}'s own time; without, Life picks; it shows",

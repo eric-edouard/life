@@ -138,15 +138,11 @@ test("each shared write has one text: the connector shows its line, the agent to
           : "";
     expect([w.name, said(connector, w.name)]).toEqual([
       w.name,
-      namingOwner(
-        descriptionOf(w.name, line, page !== undefined, w.isHisOnly)
-      ),
+      namingOwner(descriptionOf(w.name, line, page !== undefined, w.isHisOnly)),
     ]);
     expect([w.name, said(agentTool, w.name)]).toEqual([
       w.name,
-      namingOwner(
-        descriptionOf(w.name, `${role}${line}`, page !== undefined)
-      ),
+      namingOwner(descriptionOf(w.name, `${role}${line}`, page !== undefined)),
     ]);
     expect([w.name, said(noReads, w.name)]).toEqual([
       w.name,
@@ -643,7 +639,7 @@ async function fetchAtReads(id: string, ref: string) {
 }
 
 test("the reads beside an agent tool server open the tool pages of the shared writes its role holds, and name them on a miss", async () => {
-  const page = saysOf(CHANGE_SETTING.says)[1] ?? "";
+  const page = namingOwner(saysOf(CHANGE_SETTING.says)[1] ?? "");
   expect(await fetchAtReads(main, "ask/change_setting")).toContain(
     page.slice(0, PAGE_HEAD)
   );

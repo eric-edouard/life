@@ -43,8 +43,7 @@ export async function readCalendar(range: { from?: string; to?: string }) {
   if (!given) {
     throw notDone("Life is given no calendar.");
   }
-  const from =
-    range.from ?? range.to ?? localDate(clock().toISOString());
+  const from = range.from ?? range.to ?? localDate(clock().toISOString());
   const to = range.to ?? daysBefore(from, -DEFAULT_DAYS);
   const days = (Date.parse(to) - Date.parse(from)) / DAY + 1;
   if (days < 1 || days > CALENDAR_DAYS_MAX) {

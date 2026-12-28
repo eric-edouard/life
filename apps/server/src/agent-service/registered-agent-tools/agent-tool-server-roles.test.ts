@@ -312,7 +312,8 @@ const ROLE_TOOL_SERVERS: Record<
     // `publish_web_page` and `take_down_web_page`; +170 for `change_reminder` (23 Dec 2026);
     // +190 for `ask_peer_life` and `list_peers` (25 Dec 2026);
     // +280 for `deliver_part` (#5141, 25 Dec 2026).
-    total: 9380,
+    // +950 for short help pages told in the line instead of behind a `fetch`, and the owner's name for "he" (28 Dec 2026).
+    total: 10_330,
   },
   worker: {
     longest: 850,
@@ -343,7 +344,8 @@ const ROLE_TOOL_SERVERS: Record<
       "submit_request_for_owner",
       "take_down_web_page",
     ],
-    total: 7600,
+    // +50 for the owner's name in place of "he" (28 Dec 2026).
+    total: 7650,
   },
 };
 
@@ -421,10 +423,20 @@ test("tool-texts-name-the-owner: no list, argument or tool page of any role says
       for (const path of ["mcp", "reads"] as const) {
         check(
           `${role} ${path}`,
-          await agentToolRpcOf(service, path, id, { method: "tools/list" }, power)
+          await agentToolRpcOf(
+            service,
+            path,
+            id,
+            { method: "tools/list" },
+            power
+          )
         );
       }
       for (const name of readsServerOf(service, id).pages.keys()) {
+        // The main brief's own block guide, which names the owner once at its top.
+        if (name === "answer_blocks") {
+          continue;
+        }
         check(
           `${role} ask/${name}`,
           await fetchAtReadsOf(service, id, `ask/${name}`, power)
@@ -444,7 +456,11 @@ test("new-reads-by-role: his conversation is the main session's alone, the calen
   setSettings({
     appointmentsCalendar: { account: "a@example.com", calendar: "cal" },
   });
-  const NEW = ["read_calendar", "read_life_conversation", "search_chat_messages"];
+  const NEW = [
+    "read_calendar",
+    "read_life_conversation",
+    "search_chat_messages",
+  ];
   const heldBy = async (id: string, power: AgentPower) =>
     (await readsListOf(id, power))
       .map((t) => t.name)

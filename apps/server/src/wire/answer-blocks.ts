@@ -221,7 +221,7 @@ export const BLOCKS = {
     body: z.array(LifeRef).min(1).max(8),
     example: ["life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"],
     guide:
-      "what waits on {{owner}} (what {{owner}} must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_pending_owner_requests` gives it (its order is already the most pressing first: a small `limit` is enough), an ask (a step by its `move:` ref), a matter, or `life:voices` (folds all waiting voices into one tappable row that opens the voice naming flow directly; never list voice refs one by one); an ask {{owner}}'s Later holds, a closed card, a unit or a message is never drawn. Or the reminders {{owner}} asks for, each `life:` and its id, a second block past 8. Each row shows its title, question and date: never list them again in words",
+      "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_pending_owner_requests` gives it (its order is already the most pressing first: a small `limit` is enough), an ask (a step by its `move:` ref), a matter, or `life:voices` (folds all waiting voices into one tappable row that opens the voice naming flow directly; never list voice refs one by one); an ask his Later holds, a closed card, a unit or a message is never drawn. Or the reminders he asks for, each `life:` and its id, a second block past 8. Each row shows its title, question and date: never list them again in words",
     since: 1,
   },
   /** One or several web links drawn as tappable LinkCards (threads, reports, PRs, bookings, pages). */
@@ -248,7 +248,7 @@ export const BLOCKS = {
     body: z.array(LifeRef).min(1).max(20),
     example: ["life:file:whatsapp:1"],
     guide:
-      "photos Life holds, when {{owner}} asks to see one: 1 to 20 file refs (`life:file:…`)",
+      "photos Life holds, when he asks to see one: 1 to 20 file refs (`life:file:…`)",
     since: 1,
   },
   /** Somewhere to go: its name and address, from Life or the web (the phone opens the maps). */
@@ -261,7 +261,7 @@ export const BLOCKS = {
       .strict(),
     example: { address: "1 Made Up Road, Testville", name: "Made Up Clinic" },
     guide:
-      "whenever {{owner}} asks where somewhere is or how to get there ({{owner}}'s dentist, a shop, a hotel), the likeliest one (the one {{owner}} goes to, else the nearest to where {{owner}} is), never words alone: its `name` and `address`, from Life or, when Life has no address, the web; the phone opens the maps",
+      "whenever he asks where somewhere is or how to get there (his dentist, a shop, a hotel), the likeliest one (the one he goes to, else the nearest to where he is), never words alone: its `name` and `address`, from Life or, when Life has no address, the web; the phone opens the maps",
     since: 1,
   },
   /**
@@ -336,7 +336,7 @@ export const BLOCKS = {
     ),
     example: { answers: ["Yes", "No"], recommended: "Yes" },
     guide:
-      'a question {{owner}} answers with a tap, right after the words that lead to it. A plain one: 2 to 4 short `answers`, optional `recommended`, one of them, the question itself in those words. Or `questions`, 1 to 4 of `{name, question, answers: [{answer, why}], recommended, several}`: `why` one short sentence on what that answer means for {{owner}}, `several` true when more than one can be picked, `name` one or two words ("Train"). One alone needs no `name` or `question`, the words before it ask; several each need both. One block an answer. The phone always adds a way to answer in {{owner}}\'s own words, so no "Other". It stays tappable while the conversation goes on, and {{owner}}\'s answers come back as one reply, maybe not to every question. `settles`, `[{entry, name, how}]`: Life\'s open questions whose answer is now known, or that no longer matter, `name` only for one of several, `how` a few words on how Life knows, shown to {{owner}} in its place; a block with `settles` alone shows nothing itself',
+      'a question he answers with a tap, right after the words that lead to it. A plain one: 2 to 4 short `answers`, optional `recommended`, one of them, the question itself in those words. Or `questions`, 1 to 4 of `{name, question, answers: [{answer, why}], recommended, several}`: `why` one short sentence on what that answer means for him, `several` true when more than one can be picked, `name` one or two words ("Train"). One alone needs no `name` or `question`, the words before it ask; several each need both. One block an answer. The phone always adds a way to answer in his own words, so no "Other". It stays tappable while the conversation goes on, and his answers come back as one reply, maybe not to every question. `settles`, `[{entry, name, how}]`: Life\'s open questions whose answer is now known, or that no longer matter, `name` only for one of several, `how` a few words on how Life knows, shown to him in its place; a block with `settles` alone shows nothing itself',
     since: 1,
   },
   /**
@@ -351,7 +351,7 @@ export const BLOCKS = {
       .strict(),
     example: { keys: ["phone.appearance", "connection"] },
     guide:
-      "Life's settings: optional `keys`: settings' keys as `read_settings` lists them, or a page of {{owner}}'s phone (`permissions`, `connection`, `diagnostics`, `phone-backup`, `pair`)",
+      "Life's settings: optional `keys`: settings' keys as `read_settings` lists them, or a page of his phone (`permissions`, `connection`, `diagnostics`, `phone-backup`, `pair`)",
     since: 1,
   },
   /**

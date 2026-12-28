@@ -417,7 +417,11 @@ export type { BrokenSetup, SignIn } from "./fix-owner-requests";
 export { fixesNow } from "./fix-owner-requests";
 export { readCardActs } from "./owner-request-actions";
 export type { AddEventByHisWord } from "./owner-request-add";
-export { readRecipientRule, readRequestRules } from "./owner-request-pages";
+export {
+  RECIPIENT_RULE,
+  readRequestRules,
+  TOOL_RECIPIENT_RULE,
+} from "./owner-request-pages";
 export { askedOrRecentMailWarningOf } from "./owner-request-preview";
 export type { CardActRow } from "./owner-request-store";
 export {

@@ -33,7 +33,7 @@ import {
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
 import { readPacketMatter } from "../../memory/needs-owner/matter-list";
-import { readRecipientRule } from "../../memory/owner-requests/requests-for-owner";
+import { RECIPIENT_RULE } from "../../memory/owner-requests/requests-for-owner";
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
 import { BLOCKS } from "../../wire/answer-blocks";
@@ -67,7 +67,7 @@ function contractOf(id: string, isOwn: boolean) {
     [isOwn ? "ownLife" : "otherLife", "workerSubject"],
     {
       id,
-      recipientRule: readRecipientRule(),
+      recipientRule: RECIPIENT_RULE,
     }
   );
 }
@@ -95,7 +95,7 @@ export const readMainBrief = () =>
       },
     }),
     developerContact: DEVELOPER_CONTACT,
-    recipientRule: readRecipientRule(),
+    recipientRule: RECIPIENT_RULE,
   });
 
 /** Live Connected Lives awareness for `main` and worker agents (`$unhobble`: expose verified capabilities and active peers). */

@@ -436,8 +436,7 @@ export function messagingToolsOf(
           }),
         };
       },
-      says:
-        "Find chat messages by their exact words, across every chat: those holding every word of `q`, newest first, each with its chat and a snippet (matches between \\u0002 and \\u0003), and up to 5 chats named like `q`. Narrow by `sources` or one `chat` (`{source, chat}`); `earlier` as `before` pages back. By meaning: `search`; what was said around one: `read_chat_history`.",
+      says: "Find chat messages by their exact words, across every chat: those holding every word of `q`, newest first, each with its chat and a snippet (matches between \\u0002 and \\u0003), and up to 5 chats named like `q`. Narrow by `sources` or one `chat` (`{source, chat}`); `earlier` as `before` pages back. By meaning: `search`; what was said around one: `read_chat_history`.",
       surfaces: ["connector", "reads"],
     }),
     connectorTool({

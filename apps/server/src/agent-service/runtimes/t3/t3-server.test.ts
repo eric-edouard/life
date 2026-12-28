@@ -659,7 +659,10 @@ describe("the settings Life holds", () => {
     expect(
       hidden.filter(
         (name) =>
-          !(isRefused(name, {}) && isRefused(name, { environmentId: "env_peer" }))
+          !(
+            isRefused(name, {}) &&
+            isRefused(name, { environmentId: "env_peer" })
+          )
       )
     ).toEqual([]);
     // What the guard lets through on some turn stays listed.
@@ -672,7 +675,9 @@ describe("the settings Life holds", () => {
       "t3_thread_send",
       "t3_project_list",
     ]) {
-      expect(isRefused(`mcp__t3-code__${name}`, { environmentId: "env_peer" })).toBe(false);
+      expect(
+        isRefused(`mcp__t3-code__${name}`, { environmentId: "env_peer" })
+      ).toBe(false);
       expect(hidden).not.toContain(`mcp__t3-code__${name}`);
     }
     expect(

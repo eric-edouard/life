@@ -177,5 +177,5 @@ export const SAVE_OWNER_WORDS_TO_MEMORY = sharedWrite({
     });
     return Promise.resolve("Kept: Life reads it at the night's run.");
   },
-  says: 'Keep what the owner tells Life, only when {{owner}} asked it to remember ("remember that…", an interview {{owner}} asked for): `said`, {{owner}}\'s own words, verbatim, never a summary, and `asked`, the question {{owner}} answered, if any. Life reads it with the rest of {{owner}}\'s day, at the night\'s run.',
+  says: "Keep what the owner tells Life, only when {{owner}} asked it to remember (\"remember that…\", an interview {{owner}} asked for): `said`, {{owner}}'s own words, verbatim, never a summary, and `asked`, the question {{owner}} answered, if any. Life reads it with the rest of {{owner}}'s day, at the night's run.",
 });

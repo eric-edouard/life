@@ -12,10 +12,7 @@ import {
   restoreAppointment,
 } from "../../outputs/appointments-calendar";
 import { readNextCalendarEvent } from "../../outputs/next-calendar-event";
-import {
-  CALENDAR_DAYS_MAX,
-  readCalendar,
-} from "../../outputs/read-calendar";
+import { CALENDAR_DAYS_MAX, readCalendar } from "../../outputs/read-calendar";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 

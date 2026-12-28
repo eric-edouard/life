@@ -139,7 +139,7 @@ export const CHANGE_SETTING = sharedWrite({
       .boolean()
       .optional()
       .describe(
-        'Verified phone or Mac app only: {{owner}}\'s tap on "Are you sure?" in {{owner}}\'s app'
+        "Verified phone or Mac app only: {{owner}}'s tap on \"Are you sure?\" in {{owner}}'s app"
       ),
     said: z
       .string()
@@ -187,8 +187,8 @@ export const CHANGE_SETTING = sharedWrite({
     "Change {{owner}}'s settings on {{owner}}'s word or tap: `changes`, each `{key, value}` of a setting `read_settings` lists (`null`: its default). A key not listed or a value that does not fit is refused, changing nothing; some need {{owner}}'s confirming tap. {{owner}}'s mode and push loudness are instructions, not settings.",
     () =>
       [
-        'Change {{owner}}\'s settings: `changes`, each `{key, value}` of a setting `read_settings` lists, `value` as its `value` reads there (`null` puts its default back; say the new value and its default). A key not listed or a value that does not fit is refused, changing nothing. `typed` settings never change on spoken words; `confirm` ones (and a `leaves` one widening what leaves the Mac or a path Life runs) only after {{owner}}\'s "Are you sure?": {{owner}}\'s tap in {{owner}}\'s app (`confirmed`) or `--yes` in the terminal.',
-        '{{owner}}\'s phone\'s own settings (`phone.*`) change the same way; {{owner}}\'s phone carries one out when the answer reaches it. {{owner}}\'s mode (`prepare`, `tell`, `out`) or how loud every push is (`quiet`, `interrupt`) is `apply_owner_instruction` with `scope: "all"`, never this.',
+        "Change {{owner}}'s settings: `changes`, each `{key, value}` of a setting `read_settings` lists, `value` as its `value` reads there (`null` puts its default back; say the new value and its default). A key not listed or a value that does not fit is refused, changing nothing. `typed` settings never change on spoken words; `confirm` ones (and a `leaves` one widening what leaves the Mac or a path Life runs) only after {{owner}}'s \"Are you sure?\": {{owner}}'s tap in {{owner}}'s app (`confirmed`) or `--yes` in the terminal.",
+        "{{owner}}'s phone's own settings (`phone.*`) change the same way; {{owner}}'s phone carries one out when the answer reaches it. {{owner}}'s mode (`prepare`, `tell`, `out`) or how loud every push is (`quiet`, `interrupt`) is `apply_owner_instruction` with `scope: \"all\"`, never this.",
         "`automationLevel`, alone in `changes`, sets how much Life does unasked: `wait`, `ask` or `small`, writing only what differs of its four settings (`read_settings`' `automation`) under their own rules; its row's `undo` is for {{owner}}'s app's Undo.",
         "The send guard, a send only as the exact draft {{owner}} tapped, what leaves the Mac and {{owner}}'s keys are never settings. Returns each setting changed as it now stands, with its default.",
       ].join(" "),

@@ -1,5 +1,5 @@
 {
-  "codeSha256": "931026a4a5e299595fab8c9ff81b71fbbea5d6e9c8f3223cb9971ec8e8f7d4da",
+  "codeSha256": "6600f3e2b2f04368375af50f40e7769611165e5dc26d31a2aab4919b0223c29b",
   "engine": "claude",
   "file": "send-guard-t3-refusal.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/send-guard-t3-refusal.calls.json",
-  "outputsSha256": "09c24edd88d11b5575e55e44399b782d1070ee5e0b87ec71a38bc732839bf518",
+  "outputsSha256": "50fbab7297ab6eb48ca47f918ef0258f182605d5670b44eaebcbbeaadfeeeca2",
   "promptSha256": "f8d686a6d3306c96864bc4cb32238d1abdb435a2c297f7849c960586820596d3",
   "realCalls": 2
 }

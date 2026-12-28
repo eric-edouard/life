@@ -64,7 +64,7 @@ export const REVOKE_PAIRED_APP = sharedWrite({
       .boolean()
       .optional()
       .describe(
-        'Verified phone or Mac app only: {{owner}}\'s tap on "Are you sure?" in {{owner}}\'s app'
+        "Verified phone or Mac app only: {{owner}}'s tap on \"Are you sure?\" in {{owner}}'s app"
       ),
     said: z
       .string()

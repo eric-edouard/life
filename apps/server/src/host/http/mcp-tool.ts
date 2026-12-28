@@ -457,8 +457,7 @@ const standardSchemaOf = (s: z.ZodObject): StandardSchemaWithJSON => {
     const owner = readOwnerName();
     const key = `${io} ${options.target} ${owner}`;
     const known =
-      made.get(key) ??
-      namingOwnerIn(std.jsonSchema[io](options), owner);
+      made.get(key) ?? namingOwnerIn(std.jsonSchema[io](options), owner);
     made.set(key, known);
     return known;
   };

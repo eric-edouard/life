@@ -109,7 +109,9 @@ export const ReminderChange = z.strictObject({
     .string()
     .max(40)
     .optional()
-    .describe("Its id (`rem_…`), as {{owner}}'s reminders list it; all but `set`"),
+    .describe(
+      "Its id (`rem_…`), as {{owner}}'s reminders list it; all but `set`"
+    ),
   line: z
     .string()
     .trim()

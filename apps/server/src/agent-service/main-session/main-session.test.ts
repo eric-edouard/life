@@ -28,12 +28,14 @@ import { readLedger } from "../../memory/ledger/read-ledger";
 import * as matters from "../../memory/matters/matters";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import {
-  readRecipientRule,
+  RECIPIENT_RULE,
+  TOOL_RECIPIENT_RULE,
   readAskPage,
 } from "../../memory/owner-requests/owner-request-pages";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { readToldLife } from "../../memory/units/told-life";
+import { readOwnerName } from "../../models/prompt-parts";
 import type { AgentChange } from "../../records/registered-agent";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import {
@@ -965,10 +967,12 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
 
 // His direction of 27 Nov 2026: a name that fits several people is picked from context, asked only when unsure.
 test("the draft page, every agent's rules and the main session's brief hold the recipient rule", () => {
-  expect(readAskPage("ask/draft")).toContain(readRecipientRule());
-  expect(readMainBrief()).toContain(readRecipientRule());
+  expect(readAskPage("ask/draft")).toContain(
+    TOOL_RECIPIENT_RULE.replaceAll("{{owner}}", readOwnerName())
+  );
+  expect(readMainBrief()).toContain(RECIPIENT_RULE);
   expect(rulesOf({ brief: "", id: "agent_test", role: null }, true)).toContain(
-    readRecipientRule()
+    RECIPIENT_RULE
   );
 });
 

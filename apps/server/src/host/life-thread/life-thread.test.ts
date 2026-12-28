@@ -43,8 +43,8 @@ import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import type { readOpenRequests } from "../open-requests/open-requests";
 import { buildServer } from "../http/mcp";
+import type { readOpenRequests } from "../open-requests/open-requests";
 import { AGENT_PAGE_CHARS, agentPageOf } from "./agent-page";
 import {
   deletionThreadReads,
@@ -1342,22 +1342,34 @@ it("agent-page-was-940k: an agent's page is bounded, and what it left out is one
         method: "POST",
       })
     );
-    const line = (await res.text()).split("\n").find((l) => l.startsWith("data:"));
-    const text = z
-      .object({
-        result: z.object({ content: z.array(z.object({ text: z.string() })) }),
-      })
-      .parse(JSON.parse(line?.slice(5) ?? "{}")).result.content[0]?.text ?? "";
+    const line = (await res.text())
+      .split("\n")
+      .find((l) => l.startsWith("data:"));
+    const text =
+      z
+        .object({
+          result: z.object({
+            content: z.array(z.object({ text: z.string() })),
+          }),
+        })
+        .parse(JSON.parse(line?.slice(5) ?? "{}")).result.content[0]?.text ??
+      "";
     expect(text.length).toBeLessThanOrEqual(30_000);
     const body = z
       .looseObject({
         cut: z.unknown().optional(),
         earlier: z.string().nullable(),
-        items: z.array(z.looseObject({ id: z.number().optional(), kind: z.string() })),
+        items: z.array(
+          z.looseObject({ id: z.number().optional(), kind: z.string() })
+        ),
       })
-      .parse(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)));
+      .parse(
+        JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))
+      );
     expect(body.cut).toBeUndefined();
-    met.unshift(...body.items.flatMap((i) => (i.kind === "entry" ? [i.id ?? 0] : [])));
+    met.unshift(
+      ...body.items.flatMap((i) => (i.kind === "entry" ? [i.id ?? 0] : []))
+    );
     ({ earlier: before } = body);
   } while (before !== null && met[0] !== 1 && met.length < 400);
   expect(met).toEqual(Array.from({ length: 200 }, (_, i) => i + 1));

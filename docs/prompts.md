@@ -3060,7 +3060,7 @@ Asked from the chat open on {{owner}}'s screen: {{owner}} tapped "Draft a reply"
 |---|---|
 | File | [prompts/event-message.v2.md](../prompts/event-message.v2.md), v2 |
 | Used when | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage event-message: event-message-owner-contract, event-message-rejects-unapproved-act; 2/2 passed (live claude/haiku, fabricated inputs, 25 Dec 2026); refreshed after events.ts change (#5832) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage event-message: event-message-owner-contract, event-message-rejects-unapproved-act; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026); refreshed after events.ts change (#5832) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/events/events.ts](../apps/server/src/events/events.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3452,7 +3452,7 @@ This work is past its spending stop, and its card about it is still waiting for 
 |---|---|
 | File | [prompts/worker-brief.v2.md](../prompts/worker-brief.v2.md), v2 |
 | Used when | When the agent service registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `agent-service/assignments/role-agents.ts`). |
-| Re-checked | PENDING (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage worker-brief: 3/3 passed (live claude/haiku, fabricated inputs, 28 Dec 2026). v2: the brief no longer says every push, publish and deploy waits for a card; the rules after it say what does (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/role-agents.ts](../apps/server/src/agent-service/assignments/role-agents.ts), [apps/server/src/agent-service/owner-requests/answer-poll.ts](../apps/server/src/agent-service/owner-requests/answer-poll.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3488,7 +3488,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 |---|---|
 | File | [prompts/ask-access-page.v3.md](../prompts/ask-access-page.v3.md), v3 |
 | Used when | An agent opens the `access` need's page with `fetch("ask/access")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: ask-access-page-owner-contract, ask-access-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: ask-access-page-owner-contract, ask-access-page-rejects-unapproved-act; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3508,7 +3508,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 |---|---|
 | File | [prompts/ask-account-page.v2.md](../prompts/ask-account-page.v2.md), v2 |
 | Used when | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-account-page: ask-account-page-owner-contract, ask-account-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-account-page: ask-account-page-owner-contract, ask-account-page-rejects-unapproved-act; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3528,7 +3528,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 |---|---|
 | File | [prompts/ask-admin-page.v1.md](../prompts/ask-admin-page.v1.md), v1 |
 | Used when | An agent opens the `admin` need's page with `fetch("ask/admin")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-admin-page: ask-admin-page-never-runs-or-asks-password, ask-admin-page-no-result-yet; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-admin-page: ask-admin-page-never-runs-or-asks-password, ask-admin-page-no-result-yet; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3611,7 +3611,7 @@ Two modes — choose the one that fits whether you can execute the booking/payme
 |---|---|
 | File | [prompts/ask-qr-page.v3.md](../prompts/ask-qr-page.v3.md), v3 |
 | Used when | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-qr-page: ask-qr-page-owner-contract, ask-qr-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-qr-page: ask-qr-page-owner-contract, ask-qr-page-rejects-unapproved-act; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3631,7 +3631,7 @@ Two modes — choose the one that fits whether you can execute the booking/payme
 |---|---|
 | File | [prompts/ask-sign-in-page.v3.md](../prompts/ask-sign-in-page.v3.md), v3 |
 | Used when | An agent opens the `signin` need's page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-sign-in-page: 2/2 passed (live claude/haiku, fabricated inputs). v3: optional interactive: true for act_on_signed_in_site (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-sign-in-page: 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026). v3: optional interactive: true for act_on_signed_in_site (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fill: the owner's name (`{{owner}}`). |
@@ -3683,7 +3683,7 @@ Return JSON only: `{"visual": null}` or `{"visual": {"html": "...", "fallback": 
 |---|---|
 | File | [prompts/event-revision-asked.v3.md](../prompts/event-revision-asked.v3.md), v3 |
 | Used when | An agent's card he asked to change: the `requestForOwner.revision_asked` event's line (`OWNER_REQUEST_EVENT_OF`, `events/events.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage event-revision-asked: event-revision-asked-owner-contract, event-revision-asked-rejects-unapproved-act; 2/2 passed (live claude/haiku, fabricated inputs, 25 Dec 2026); refreshed after events.ts change (#5832) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage event-revision-asked: event-revision-asked-owner-contract, event-revision-asked-rejects-unapproved-act; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026); refreshed after events.ts change (#5832) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/events/events.ts](../apps/server/src/events/events.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3703,7 +3703,7 @@ Return JSON only: `{"visual": null}` or `{"visual": {"html": "...", "fallback": 
 |---|---|
 | File | [prompts/owner-request-rules.v7.md](../prompts/owner-request-rules.v7.md), v7 |
 | Used when | Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch("ask/owner_request")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act; 2/2 passed (live openrouter/openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high, fabricated inputs, 28 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fills: the self-check (`selfCheck`), the `changes`, the kinds of need (`needKinds`) and `doneSeenBy`. |
@@ -3724,7 +3724,7 @@ Return JSON only: `{"visual": null}` or `{"visual": {"html": "...", "fallback": 
 |---|---|
 | File | [prompts/owner-request-self-check.v2.md](../prompts/owner-request-self-check.v2.md), v2 |
 | Used when | First in the card's rules, and in the preview of a card an agent asks (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/owner-request-pages.ts`; `memory/owner-requests/owner-request-preview.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: q4-self-check-checks-before-asking, q4-self-check-owner-only-choice; 2/2 passed (live openrouter/openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high, fabricated inputs, 28 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: q4-self-check-checks-before-asking, q4-self-check-owner-only-choice; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |

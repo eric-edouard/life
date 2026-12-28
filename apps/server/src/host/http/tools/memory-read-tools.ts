@@ -513,7 +513,7 @@ export const MEMORY_READ_TOOLS = [
     name: "fetch",
     run: (a, caller) => openFetched(a, caller),
     says: [
-      "Open any cited id: conversation or unit (one page), Matter (`matter_…`, timeline `<id>/thread`), `obs_…`, `ep_…`, `apt_…`, `msg:<source>|<id>`, `chat:<source>|<chat>`, `file:<ref>`, `payments-days:<from>/<to>`, `payment-slip:<id>`, `screen-words:<from>/<to>`. Help: `ask/<tool>`; card rules: `ask/owner_request`. Card `life:<ref>` is the same ref. `at`/`until` cut a recording.",
+      "Open any cited id: conversation or unit (one page), Matter (`matter_…`, timeline `<id>/thread`), `obs_…`, `ep_…`, `apt_…`, `msg:<source>|<id>`, `chat:<source>|<chat>`, `file:<ref>`, `payments-days:<from>/<to>`, `payment-slip:<id>`, `screen-words:<from>/<to>`. Help: `ask/<tool>`. Card `life:<ref>` is the same ref. `at`/`until` cut a recording.",
       [
         "Open by id: a conversation or a unit (chat, mail) another tool cited, in full (who spoke and the words, a page of turns at a time; an ask's `ref` (a turn) opens its conversation as it is now, 5 turns before {{owner}}'s words), or a part of a read: the ref a person read ends with under Next reads (`person:ana/year/2024`), an ask page (`ask/<name>`: how to ask a card's part), a matter (`matter_…`), a matter's thread (`<matter id>/thread`, JSON: `thread`, its lines in time order, each",
         "with `at`, `day`, `kind` (message, call, voice, quote: the line a fact cites, with `channel`, `speaker` (a party), `facts` (the observations citing it), `open` (the link into its app)",
@@ -577,7 +577,7 @@ export const MEMORY_READ_TOOLS = [
       }
       return built ? `Updated ${built}\n\n${text}` : text;
     },
-    says: 'The owner\'s current situation as Life wrote it (with recent sleep when recorded): where {{owner}}\'s life stands right now, written to {{owner}} as "you". Another person: `read_people_and_organizations`; running matters: `read_matters`.',
+    says: "The owner's current situation as Life wrote it (with recent sleep when recorded): where {{owner}}'s life stands right now, written to {{owner}} as \"you\". Another person: `read_people_and_organizations`; running matters: `read_matters`.",
     surfaces: ["connector", "reads"],
   }),
   connectorTool({
@@ -700,7 +700,7 @@ export const MEMORY_READ_TOOLS = [
       };
     },
     says: [
-      "Who someone is to {{owner}}: before {{owner}} meets, calls or writes to them, and for any question about a person or organization. {{owner}}'s own current situation: `read_current_situation`. With `name` (a name, alias or id): who they are, how close, how to reach them, their details, how each writes to the other (write {{owner}}'s drafts to them in that style), what of theirs needs {{owner}} and their open Matters; older evidence by `before` and `fetch`. With no name: everyone, closest first; `query` narrows it. Their messages in order: `read_chat_history` with `who`.",
+      "Who someone is to {{owner}}: before {{owner}} meets, calls or writes to them, and for any question about a person or organization. {{owner}}'s own current situation: `read_current_situation`. With `name` (or alias, id): who they are, how close, how to reach them, their details, how each writes to the other (write {{owner}}'s drafts to them in that style), what of theirs needs {{owner}} and their open Matters; older evidence by `before` and `fetch`. With no name: everyone, closest first; `query` narrows it. Their messages in order: `read_chat_history` with `who`.",
       peopleAndOrganizationsPage,
     ],
     surfaces: ["connector", "reads"],

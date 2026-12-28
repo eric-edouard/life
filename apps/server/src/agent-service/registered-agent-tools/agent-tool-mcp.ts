@@ -83,15 +83,12 @@ export function readsServerOf(
   grant?: TurnCredentialGrant
 ) {
   const role = agentToolRoleOf(agentOf(agentService.db, id), grant?.power);
-  const server = buildServer(
-    "reads",
-    {
-      ...(role === "main" ? { isMainSession: true } : {}),
-      ...(role === "reminders" || role === "peers" || role === "host_update"
-        ? { excludeTools: NARROW_ROLE_EXCLUDED_READS }
-        : {}),
-    }
-  );
+  const server = buildServer("reads", {
+    ...(role === "main" ? { isMainSession: true } : {}),
+    ...(role === "reminders" || role === "peers" || role === "host_update"
+      ? { excludeTools: NARROW_ROLE_EXCLUDED_READS }
+      : {}),
+  });
   if (role === "main") {
     server.spokenEvidence = (conversation, refs) =>
       readSpokenEvidence(agentService.db, conversation, refs);
