@@ -115,6 +115,24 @@ struct ChatFormattingTests {
         #expect(outerURL.map(\.text).joined() == "See https://example.org/a*/@Sam here hi")
         #expect(outerURL.contains { $0.text == "See https://example.org/a*/@Sam here" && $0.styles.contains(.bold) })
 
+        // Leading underscore before URL protects internal `_`, and trailing closing delimiter after URL still closes formatting
+        let leadingUnderURL = ChatFormatting.renderMessageStyledRuns(
+            "_https://example.org/a_/@Sam here_ hi",
+            formatting: ["italic"],
+            channel: "whatsapp"
+        )
+        #expect(leadingUnderURL.map(\.text).joined() == "https://example.org/a_/@Sam here hi")
+        #expect(
+            leadingUnderURL.contains { $0.text == "https://example.org/a_/@Sam here" && $0.styles.contains(.italic) })
+
+        let trailingBoldURL = ChatFormatting.renderMessageStyledRuns(
+            "**See https://example.org/a** hi",
+            formatting: ["bold"],
+            channel: "telegram"
+        )
+        #expect(trailingBoldURL.map(\.text).joined() == "See https://example.org/a hi")
+        #expect(trailingBoldURL.contains { $0.text == "See https://example.org/a" && $0.styles.contains(.bold) })
+
         // Misleading domains regardless of TLD (.com, .store, .zip) are rejected
         #expect(ChatFormatting.isMisleadingLinkLabel("example.com", href: "https://other.org/a"))
         #expect(ChatFormatting.isMisleadingLinkLabel("example.store", href: "https://other.org/a"))

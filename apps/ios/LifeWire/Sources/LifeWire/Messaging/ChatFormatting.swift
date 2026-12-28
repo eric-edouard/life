@@ -722,14 +722,18 @@ public enum ChatFormatting {
             end >= n || !isWordChar(chars[end])
         }
 
+        func urlBoundaryBefore(_ idx: Int) -> Bool {
+            idx == 0 || !(chars[idx - 1].isLetter || chars[idx - 1].isNumber)
+        }
+
         func startsWith(_ token: [Character], at idx: Int) -> Bool {
             guard idx + token.count <= n else { return false }
             for k in 0..<token.count where chars[idx + k] != token[k] { return false }
             return true
         }
 
-        func scanRawUrlEnd(from start: Int) -> Int? {
-            guard wordBoundaryBefore(start) else { return nil }
+        func scanRawUrlEnd(from start: Int) -> (end: Int, prefixLen: Int)? {
+            guard urlBoundaryBefore(start) else { return nil }
             let ch = chars[start]
             guard ch == "h" || ch == "H" || ch == "w" || ch == "W" else { return nil }
             let remaining = String(chars[start..<min(n, start + 8)]).lowercased()
@@ -751,13 +755,18 @@ public enum ChatFormatting {
                 }
                 j += 1
             }
-            while j > start, ".,;:!?".contains(chars[j - 1]) { j -= 1 }
-            return j > start + prefixLen ? j : nil
+            while j > start, ".,;:!?\"']}".contains(chars[j - 1]) { j -= 1 }
+            return j > start + prefixLen ? (end: j, prefixLen: prefixLen) : nil
         }
 
         func findClosingDelim(_ from: Int, _ delim: [Character], wordAfter: Bool) -> Int? {
-            var j = from
             let single = delim.count == 1
+            func isClosingAt(_ pos: Int) -> Bool {
+                startsWith(delim, at: pos) && pos > from && !chars[pos - 1].isWhitespace
+                    && (!single || ((pos + 1 >= n || chars[pos + 1] != delim[0]) && chars[pos - 1] != delim[0]))
+                    && (!wordAfter || wordBoundaryAfter(pos + delim.count))
+            }
+            var j = from
             while j <= n - delim.count {
                 if chars[j] == "\\", j + 1 < n, escapable.contains(chars[j + 1]) {
                     j += 2
@@ -772,14 +781,15 @@ public enum ChatFormatting {
                         continue
                     }
                 }
-                if let urlEnd = scanRawUrlEnd(from: j) {
-                    j = urlEnd
+                if let url = scanRawUrlEnd(from: j) {
+                    let cand = url.end - delim.count
+                    if cand >= j + url.prefixLen, isClosingAt(cand) {
+                        return cand
+                    }
+                    j = url.end
                     continue
                 }
-                if startsWith(delim, at: j), j > from, !chars[j - 1].isWhitespace,
-                    (!single || ((j + 1 >= n || chars[j + 1] != delim[0]) && chars[j - 1] != delim[0])),
-                    (!wordAfter || wordBoundaryAfter(j + delim.count))
-                {
+                if isClosingAt(j) {
                     return j
                 }
                 j += 1
@@ -862,9 +872,9 @@ public enum ChatFormatting {
             }
 
             // Bare raw URL (http://, https://, www.) consumed atomically so delimiters inside URLs stay literal
-            if let urlEnd = scanRawUrlEnd(from: i) {
-                pushText(String(chars[i..<urlEnd]))
-                i = urlEnd
+            if let url = scanRawUrlEnd(from: i) {
+                pushText(String(chars[i..<url.end]))
+                i = url.end
                 continue
             }
 

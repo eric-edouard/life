@@ -649,6 +649,53 @@ describe("AST mention and link safety", () => {
     expect(outerOut.formatted_body).toBe(
       '<strong>See https://example.org/a*/@Sam here</strong> hi <a href="https://matrix.to/#/@wa_sam:life.local">@Sam</a>'
     );
+
+    // Leading underscore before URL still treats URL as atomic (protecting internal `_` and `/@Sam`)
+    const leadingUnderUrl = "_https://example.org/a_/@Sam here_ hi @Sam";
+    const leadingUnderOut = textContentOf(
+      {
+        chat: "!wa",
+        formatting: chatTakesOf(WHATSAPP_ROOM).formatting,
+        mentions: [{ name: "Sam", sender: "sam" }],
+        preserveLiteral: false,
+        text: leadingUnderUrl,
+      },
+      {
+        features: WHATSAPP_ROOM,
+        syntax: "whatsapp",
+        users: ["@wa_sam:life.local"],
+      }
+    );
+    expect(leadingUnderOut.formatted_body).toBe(
+      '<em>https://example.org/a_/@Sam here</em> hi <a href="https://matrix.to/#/@wa_sam:life.local">@Sam</a>'
+    );
+
+    // Trailing closing delimiter immediately after a bare URL closes formatting cleanly (never swallowed by URL)
+    const trailingBoldUrl = textContentOf(
+      {
+        chat: "!tg",
+        formatting: chatTakesOf(TELEGRAM_ROOM).formatting,
+        preserveLiteral: false,
+        text: "**See https://example.org/a** hi",
+      },
+      { features: TELEGRAM_ROOM, syntax: "markdown", users: [] }
+    );
+    expect(trailingBoldUrl.formatted_body).toBe(
+      "<strong>See https://example.org/a</strong> hi"
+    );
+
+    const trailingNestedUrl = textContentOf(
+      {
+        chat: "!tg",
+        formatting: chatTakesOf(TELEGRAM_ROOM).formatting,
+        preserveLiteral: false,
+        text: "**_See https://example.org/a_** hi",
+      },
+      { features: TELEGRAM_ROOM, syntax: "markdown", users: [] }
+    );
+    expect(trailingNestedUrl.formatted_body).toBe(
+      "<strong><em>See https://example.org/a</em></strong> hi"
+    );
   });
 
   test("blocks matrix.to links, unsafe schemes, nested links, remote images, misleading domains (any TLD), and escapes HTML/attributes", () => {

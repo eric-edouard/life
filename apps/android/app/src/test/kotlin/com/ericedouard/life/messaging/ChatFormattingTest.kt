@@ -170,6 +170,47 @@ class ChatFormattingTest {
             },
         )
 
+        // Leading underscore before URL protects internal `_`, and trailing closing delimiter after URL still closes formatting
+        val leadingUnderUrl = buildFormattedAnnotatedString(
+            text = "_https://example.org/a_/@Sam here_ hi",
+            supported = setOf("italic"),
+            syntax = ChatFormatting.Syntax.WHATSAPP,
+            linkColour = Color.Blue,
+            mentionColour = Color.Blue,
+            mutedColour = Color.Gray,
+            ink = Color.Black,
+            mentions = emptyList(),
+            showLinkDestinations = false,
+            openLink = {},
+        )
+        assertEquals("https://example.org/a_/@Sam here hi", leadingUnderUrl.text)
+        assertTrue(
+            leadingUnderUrl.spanStyles.any {
+                it.item.fontStyle == FontStyle.Italic &&
+                    leadingUnderUrl.text.substring(it.start, it.end) == "https://example.org/a_/@Sam here"
+            },
+        )
+
+        val trailingBoldUrl = buildFormattedAnnotatedString(
+            text = "**See https://example.org/a** hi",
+            supported = setOf("bold"),
+            syntax = ChatFormatting.Syntax.MARKDOWN,
+            linkColour = Color.Blue,
+            mentionColour = Color.Blue,
+            mutedColour = Color.Gray,
+            ink = Color.Black,
+            mentions = emptyList(),
+            showLinkDestinations = false,
+            openLink = {},
+        )
+        assertEquals("See https://example.org/a hi", trailingBoldUrl.text)
+        assertTrue(
+            trailingBoldUrl.spanStyles.any {
+                it.item.fontWeight == FontWeight.Bold &&
+                    trailingBoldUrl.text.substring(it.start, it.end) == "See https://example.org/a"
+            },
+        )
+
         // Misleading domains regardless of TLD (.com, .store, .zip) are rejected
         assertTrue(ChatFormatting.isMisleadingLinkLabel("example.com", "https://other.org/a"))
         assertTrue(ChatFormatting.isMisleadingLinkLabel("example.store", "https://other.org/a"))

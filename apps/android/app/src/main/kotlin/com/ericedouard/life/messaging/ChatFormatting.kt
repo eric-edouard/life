@@ -348,18 +348,21 @@ object ChatFormatting {
     private fun isWordChar(ch: Char): Boolean = ch == '_' || ch.isLetterOrDigit()
     private fun wordBoundaryBefore(s: String, idx: Int): Boolean = idx == 0 || !isWordChar(s[idx - 1])
     private fun wordBoundaryAfter(s: String, end: Int): Boolean = end >= s.length || !isWordChar(s[end])
+    private fun urlBoundaryBefore(s: String, idx: Int): Boolean = idx == 0 || !s[idx - 1].isLetterOrDigit()
 
-    private fun scanRawUrlEnd(s: String, start: Int): Int {
-        if (!wordBoundaryBefore(s, start)) return -1
+    private fun rawUrlPrefixLen(s: String, start: Int): Int {
+        if (!urlBoundaryBefore(s, start)) return 0
         val ch = s[start]
-        if (ch != 'h' && ch != 'H' && ch != 'w' && ch != 'W') return -1
-        val prefixLen = when {
+        if (ch != 'h' && ch != 'H' && ch != 'w' && ch != 'W') return 0
+        return when {
             s.startsWith("https://", start, ignoreCase = true) -> 8
             s.startsWith("http://", start, ignoreCase = true) -> 7
             s.startsWith("www.", start, ignoreCase = true) -> 4
             else -> 0
         }
-        if (prefixLen == 0) return -1
+    }
+
+    private fun scanRawUrlEnd(s: String, start: Int, prefixLen: Int): Int {
         var j = start + prefixLen
         var depth = 0
         while (j < s.length) {
@@ -372,13 +375,20 @@ object ChatFormatting {
             }
             j += 1
         }
-        while (j > start && s[j - 1] in ".,;:!?") j -= 1
+        while (j > start && s[j - 1] in ".,;:!?\"']}") j -= 1
         return if (j > start + prefixLen) j else -1
     }
 
     private fun findClosingDelim(s: String, from: Int, delim: String, wordAfter: Boolean): Int {
-        var j = from
         val single = delim.length == 1
+        fun isClosingAt(pos: Int): Boolean =
+            s.startsWith(delim, pos) &&
+                pos > from &&
+                !s[pos - 1].isWhitespace() &&
+                (!single || ((pos + 1 >= s.length || s[pos + 1] != delim[0]) && s[pos - 1] != delim[0])) &&
+                (!wordAfter || wordBoundaryAfter(s, pos + delim.length))
+
+        var j = from
         while (j <= s.length - delim.length) {
             if (s[j] == '\\' && j + 1 < s.length && s[j + 1] in ESCAPABLE) {
                 j += 2
@@ -393,20 +403,17 @@ object ChatFormatting {
                     continue
                 }
             }
-            val urlEnd = scanRawUrlEnd(s, j)
-            if (urlEnd > j) {
-                j = urlEnd
-                continue
+            val prefixLen = rawUrlPrefixLen(s, j)
+            if (prefixLen > 0) {
+                val urlEnd = scanRawUrlEnd(s, j, prefixLen)
+                if (urlEnd > j) {
+                    val cand = urlEnd - delim.length
+                    if (cand >= j + prefixLen && isClosingAt(cand)) return cand
+                    j = urlEnd
+                    continue
+                }
             }
-            if (
-                s.startsWith(delim, j) &&
-                j > from &&
-                !s[j - 1].isWhitespace() &&
-                (!single || ((j + 1 >= s.length || s[j + 1] != delim[0]) && s[j - 1] != delim[0])) &&
-                (!wordAfter || wordBoundaryAfter(s, j + delim.length))
-            ) {
-                return j
-            }
+            if (isClosingAt(j)) return j
             j += 1
         }
         return -1
@@ -479,11 +486,14 @@ object ChatFormatting {
                 i += 2
                 continue
             }
-            val urlEnd = scanRawUrlEnd(s, i)
-            if (urlEnd > i) {
-                pushText(s.substring(i, urlEnd))
-                i = urlEnd
-                continue
+            val prefixLen = rawUrlPrefixLen(s, i)
+            if (prefixLen > 0) {
+                val urlEnd = scanRawUrlEnd(s, i, prefixLen)
+                if (urlEnd > i) {
+                    pushText(s.substring(i, urlEnd))
+                    i = urlEnd
+                    continue
+                }
             }
             if (ch == '`') {
                 var ticks = 1

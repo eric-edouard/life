@@ -103,7 +103,7 @@ function scanRawUrlEnd(text: string, start: number, prefixLen: number): number {
     }
     i += 1;
   }
-  while (i > start && /[.,;:!?]/.test(text[i - 1] ?? "")) {
+  while (i > start && /[.,;:!?"'\]}]/.test(text[i - 1] ?? "")) {
     i -= 1;
   }
   return i;
@@ -167,10 +167,13 @@ export function isMisleadingLinkLabel(label: string, href: string): boolean {
   return false;
 }
 
+const URL_BOUNDARY_CHAR = /[\p{L}\p{N}]/u;
 const isWordBoundaryBefore = (s: string, i: number) =>
   i === 0 || !WORD_CHAR.test(s[i - 1] ?? "");
 const isWordBoundaryAfter = (s: string, end: number) =>
   end >= s.length || !WORD_CHAR.test(s[end] ?? "");
+const isUrlBoundaryBefore = (s: string, i: number) =>
+  i === 0 || !URL_BOUNDARY_CHAR.test(s[i - 1] ?? "");
 
 /** Finds closing delimiter `delim` starting at `from`, skipping backslash escapes, requiring non-space before close. */
 function findClosingDelim(
@@ -179,6 +182,14 @@ function findClosingDelim(
   delim: string,
   requireWordBoundaryAfter: boolean
 ): number {
+  const isClosingAt = (pos: number) =>
+    s.startsWith(delim, pos) &&
+    pos > from &&
+    !/\s/.test(s[pos - 1] ?? "") &&
+    // For single-char `*` or `~`, avoid matching inside `**` / `~~` runs.
+    (delim.length > 1 || (s[pos + 1] !== delim && s[pos - 1] !== delim)) &&
+    (!requireWordBoundaryAfter || isWordBoundaryAfter(s, pos + delim.length));
+
   let i = from;
   while (i <= s.length - delim.length) {
     if (s[i] === "\\" && i + 1 < s.length && ESCAPABLE.has(s[i + 1] ?? "")) {
@@ -197,25 +208,22 @@ function findClosingDelim(
     }
     if (
       (s[i] === "h" || s[i] === "H" || s[i] === "w" || s[i] === "W") &&
-      isWordBoundaryBefore(s, i)
+      isUrlBoundaryBefore(s, i)
     ) {
       const prefix = /^(?:https?:\/\/|www\.)/i.exec(s.slice(i))?.[0];
       if (prefix !== undefined) {
         const end = scanRawUrlEnd(s, i, prefix.length);
         if (end > i + prefix.length) {
+          const cand = end - delim.length;
+          if (cand >= i + prefix.length && isClosingAt(cand)) {
+            return cand;
+          }
           i = end;
           continue;
         }
       }
     }
-    if (
-      s.startsWith(delim, i) &&
-      i > from &&
-      !/\s/.test(s[i - 1] ?? "") &&
-      // For single-char `*` or `~`, avoid matching inside `**` / `~~` runs.
-      (delim.length > 1 || (s[i + 1] !== delim && s[i - 1] !== delim)) &&
-      (!requireWordBoundaryAfter || isWordBoundaryAfter(s, i + delim.length))
-    ) {
+    if (isClosingAt(i)) {
       return i;
     }
     i += 1;
@@ -322,7 +330,7 @@ export function parseInlines(
     // Bare raw URL (http://, https://, www.) consumed atomically so delimiters inside URLs (like **, _, ~) never split them
     if (
       (ch === "h" || ch === "H" || ch === "w" || ch === "W") &&
-      isWordBoundaryBefore(s, i)
+      isUrlBoundaryBefore(s, i)
     ) {
       const rest = s.slice(i);
       const prefix = /^(?:https?:\/\/|www\.)/i.exec(rest)?.[0];
