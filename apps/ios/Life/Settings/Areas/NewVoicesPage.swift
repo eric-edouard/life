@@ -22,12 +22,7 @@ struct NewVoicesPage: View {
             } else if let waiting, choice?.myConversations == true {
                 NewVoicesList(voices: waiting) { id in self.waiting?.removeAll { $0.id == id } }
             } else if failed || choice == nil {
-                Button("Try again") {
-                    Task {
-                        await actions.refreshSettings()
-                        attempt += 1
-                    }
-                }.buttonStyle(.pill(.quiet))
+                Button("Try again", action: tryAgain).buttonStyle(.pill(.quiet))
             } else if choice?.myConversations == false {
                 SettingsNoteLine(text: "None waiting")
             } else {
@@ -41,6 +36,13 @@ struct NewVoicesPage: View {
             guard !Task.isCancelled else { return }
             waiting = rows
             failed = rows == nil
+        }
+    }
+
+    private func tryAgain() {
+        Task {
+            await actions.refreshSettings()
+            attempt += 1
         }
     }
 }

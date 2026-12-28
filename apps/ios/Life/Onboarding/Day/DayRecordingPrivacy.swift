@@ -23,17 +23,19 @@ struct DayRecordingPrivacy: View {
                 if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
             }
         } foot: {
-            DayButton(title: "Continue", isBusy: saving) {
-                saving = true
-                Task {
-                    failure = await actions.savePrivacy(
-                        choice, from: .init(myConversations: false, keepsAudio: true), inSetup: true)
-                    saving = false
-                    if failure == nil { leave(.next) }
-                }
-            }
+            DayButton(title: "Continue", isBusy: saving, act: save)
             DayQuiet(title: "Not now") { leave(.next) }
         }
         .disabled(saving)
+    }
+
+    private func save() {
+        saving = true
+        Task {
+            failure = await actions.savePrivacy(
+                choice, from: .init(myConversations: false, keepsAudio: true), inSetup: true)
+            saving = false
+            if failure == nil { leave(.next) }
+        }
     }
 }
