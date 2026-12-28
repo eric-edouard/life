@@ -15,7 +15,6 @@ public struct LiveFlow: Codable, Sendable {
         public let name: String
         public let icon: String
         public let line: String
-        public let status: String
         public let group: Int
         public let health: Health
         public let arrived: Int
@@ -32,7 +31,6 @@ public struct LiveFlow: Codable, Sendable {
         public let name: String
         public let health: Health
         public let line: String?
-        public let status: String?
         public let state: String?
         public let hostComputer: SettingsView.HostComputer?
     }

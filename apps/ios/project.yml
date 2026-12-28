@@ -173,7 +173,7 @@ targetTemplates:
           dirty=$(git -C "$SRCROOT" diff --quiet HEAD || echo +)
           stamp="$(git -C "$SRCROOT" rev-parse --short HEAD 2>/dev/null || echo nogit)$dirty"
           [ -f "$SCRIPT_OUTPUT_FILE_0" ] && [ "$(cat "$SCRIPT_OUTPUT_FILE_0")" = "$stamp" ] || printf '%s\n' "$stamp" > "$SCRIPT_OUTPUT_FILE_0"
-      - name: Bundle overview flow assets for Mac Catalyst
+      - name: Bundle overview flow assets
         basedOnDependencyAnalysis: false
         script: |
           set -eu

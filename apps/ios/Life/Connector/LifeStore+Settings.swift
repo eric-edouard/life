@@ -106,7 +106,11 @@ extension LifeStore {
 
     /// Live source/host/Life flow for the Mac Settings overview map; nil when unreachable or unpaired.
     func readLiveFlow(for target: PairingTarget) async -> LiveFlow? {
-        try? await api.readLiveFlow(for: target)
+        do {
+            return try await api.readLiveFlow(for: target)
+        } catch {
+            return nil
+        }
     }
 
     /// What is left on each AI account Life runs on; nil when it can't be read.

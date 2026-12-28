@@ -9,7 +9,7 @@ struct PhoneOnlyPage: View {
 
     var body: some View {
         if let close {
-            NavigationStack {
+            PageRouter(path: .constant([Int]())) {
                 scaffold.toolbar { CloseItem(close: close) }
             }
         } else {

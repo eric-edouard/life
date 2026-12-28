@@ -248,7 +248,6 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
       id: true,
       line: true,
       name: true,
-      status: true,
     })
       .extend({ hostOnly: z.boolean() })
       .strict();
@@ -261,7 +260,6 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
         line: true,
         name: true,
         state: true,
-        status: true,
       })
         .strict()
         .nullable(),
@@ -334,7 +332,6 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
       id: photos.id,
       line: photos.line,
       name: photos.name,
-      status: photos.status,
     });
     expect(map.computer.hostOnly).toBe(true);
     expect(map.life).toHaveLength(overview.life.length);

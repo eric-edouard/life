@@ -966,7 +966,7 @@ func nonAllowlistedAndInferenceToolsNeverRetryOnDrop(tool: String) async throws 
             #expect(request.headers.first { $0.key.lowercased() == "authorization" }?.value == "Bearer access-1")
             return .json(
                 """
-                {"sources":[{"id":"whatsapp","name":"WhatsApp","icon":"whatsapp","line":"4 today","status":"Working","group":0,"health":"future_state","arrived":4,"hostOnly":true}],"computer":{"id":"computer","name":"Home","icon":"computer","line":"Awake","status":"Working","group":0,"health":"ok","arrived":4,"hostOnly":true},"life":[]}
+                {"sources":[{"id":"whatsapp","name":"WhatsApp","icon":"whatsapp","line":"4 today","group":0,"health":"future_state","arrived":4,"hostOnly":true}],"computer":{"id":"computer","name":"Home","icon":"computer","line":"Awake","group":0,"health":"ok","arrived":4,"hostOnly":true},"life":[]}
                 """)
         })
     let flow = try await api.readLiveFlow(for: target)
