@@ -3,7 +3,7 @@
 Created: 2026-12-28
 Updated: 2026-12-28 (three reviews; passed with one change, made here)
 Branch: t3/omi-onepress-button-behavior
-PRs: #6346 (P01)
+PRs: #6346 (P01), #6354 (P02)
 
 ## Goal
 
@@ -161,7 +161,7 @@ The two triggers import the shared folder, never each other. A `Press/` folder a
 ## Milestones
 
 - [x] Shared structure, no change in behavior · P01
-- [ ] Servers: clip timing first, then press check, press key, mark, prompt line, setting · P02
+- [x] Servers: clip timing first, then press check, press key, mark, prompt line, setting · P02
 - [ ] iPhone and Android: fast press, live display, setting row · P03
 - [ ] Rules and docs: `SECURITY.md`, `agent-service.md`, `hey-life.md`, `pendant.md`, `decisions.md`, glossary · P04
 - [ ] Live proof on a Limitless and an Omi · P05
