@@ -242,6 +242,7 @@ test("pending decisions distinguish an active Later from a lapse that still allo
 test("pending decisions carry current draft, hand-edit and revision steering on full power while redacting owner words on reads and default/unknown power", () => {
   setSystemTime(new Date(at(30)));
   const steered = card("dec_steer", 7, {
+    context: "Print it and sign by hand.",
     draft: { channel: "line", chat: CHAT, text: "Guest count is 4", to: "Ana" },
     revision: {
       at: at(12),
@@ -264,6 +265,7 @@ test("pending decisions carry current draft, hand-edit and revision steering on 
     pendingCardsOf(readPendingTiming([steered, edited, legacyEdited], true)) ??
     "";
   expect(full).toContain("Guest count is 4");
+  expect(full).toContain("Print it and sign by hand.");
   expect(full).toContain("Add a high chair too");
   expect(full).toContain("My own wording");
   expect(full).toContain("Legacy hand edit");
@@ -276,6 +278,7 @@ test("pending decisions carry current draft, hand-edit and revision steering on 
     pendingCardsOf(readPendingTiming([steered, edited, legacyEdited])) ?? "",
   ]) {
     expect(redacted).toContain("Guest count is 4");
+    expect(redacted).not.toContain("Print it and sign by hand.");
     expect(redacted).not.toContain("Add a high chair too");
     expect(redacted).not.toContain("My own wording");
     expect(redacted).not.toContain("Legacy hand edit");

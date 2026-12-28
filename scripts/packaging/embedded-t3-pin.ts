@@ -23,8 +23,12 @@ export interface T3Patch {
   sha256: string;
 }
 
-/** The hosts a build can run on and the binaries pinned for each; the build itself runs on a Mac. */
-export type T3BuildHost = "darwin-arm64" | "darwin-x64" | "win-x64";
+/** The hosts with pinned binaries: a build runs on a Mac or Linux, and Windows x64 is staged from either. */
+export type T3BuildHost =
+  | "darwin-arm64"
+  | "darwin-x64"
+  | "linux-x64"
+  | "win-x64";
 
 export interface EmbeddedT3Pin {
   node: { binaries: Record<T3BuildHost, Pin>; version: string };
@@ -66,7 +70,12 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
 const PATCH_FILE = /^(?<order>\d{4})-[a-z0-9-]+\.patch$/u;
-const HOSTS: T3BuildHost[] = ["darwin-arm64", "darwin-x64", "win-x64"];
+const HOSTS: T3BuildHost[] = [
+  "darwin-arm64",
+  "darwin-x64",
+  "linux-x64",
+  "win-x64",
+];
 
 /** The message of each check that failed. */
 const failed = (checks: [boolean, string][]): string[] =>
@@ -263,12 +272,18 @@ export function treeDigestOf(
   );
 }
 
-/** The host a build runs on, or why it can't: the pin holds binaries for Macs and Windows x64, the build runs on a Mac. */
+/**
+ * The host a build runs on, or why it can't. Life.app carries only a Mac's build; Linux's exists to stage the Windows
+ * bundle, so a Windows check or release never waits for a hosted Mac.
+ */
 export function buildHostOf(platform: string, arch: string): T3BuildHost {
   if (platform === "darwin" && (arch === "arm64" || arch === "x64")) {
     return `darwin-${arch}`;
   }
+  if (platform === "linux" && arch === "x64") {
+    return "linux-x64";
+  }
   throw new Error(
-    `the embedded T3 build runs on a Mac; this is ${platform}-${arch}`
+    `the embedded T3 build runs on a Mac or Linux x64; this is ${platform}-${arch}`
   );
 }

@@ -548,7 +548,7 @@ jobs:
           '
 
   # The installed tier (plan 2026-12-19-windows-device-free, M3): one installer, built on a Windows runner with the
-  # macOS-staged embedded T3, so its icon and version are real, then installed and driven by the jobs after it.
+  # Linux-staged embedded T3, so its icon and version are real, then installed and driven by the jobs after it.
   t3:
     name: Windows T3
     if: inputs.release == ''

@@ -4,8 +4,10 @@ import Foundation
 public enum MCPError: Error, Equatable, Sendable {
     /// The Mac cannot be reached from here: no internet, host not found or refusing, timed out, connection lost, TLS.
     case unreachable
-    /// No pairing, or Life no longer knows it (a refresh refused).
+    /// No pairing here, or the pairing changed under this call.
     case notPaired
+    /// The computer refused this phone's pairing (refused refresh, refused Mac link, or a second 401).
+    case unknownPhone
     /// The pairing code was wrong or expired.
     case wrongCode
     /// Life answered `isError`: the text is why.
@@ -37,6 +39,7 @@ public enum MCPError: Error, Equatable, Sendable {
         case .offline: "This iPhone has no internet connection."
         case .timedOut: "Life did not answer in time. It may not have gone: check before answering again."
         case .notPaired: "This iPhone is not paired with Life."
+        case .unknownPhone: "Your computer doesn’t know this phone right now."
         case .wrongCode: "That pairing code did not match, or it expired."
         case .refused(let why), .failed(let why), .invalidArguments(let why): why
         case .alreadyRemoved: "Already removed from memory"
@@ -59,7 +62,7 @@ public enum MCPError: Error, Equatable, Sendable {
     /// `life.call.failed`): its kind, never its words (which may be Life's own text).
     public var kind: String {
         switch self {
-        case .refused, .invalidArguments, .alreadyRemoved, .notPaired, .wrongCode: "refused"
+        case .refused, .invalidArguments, .alreadyRemoved, .notPaired, .unknownPhone, .wrongCode: "refused"
         case .timedOut: "timedOut"
         case .streamDropped: "dropped"
         case .unreachable: "unreachable"
@@ -86,8 +89,8 @@ public enum MCPError: Error, Equatable, Sendable {
         guard let url = error as? URLError else { return .failed("\(error)") }
         switch url.code {
         case .cancelled: return .cancelled
-        // The Mac refused this phone's connection (`MacLinkDialer`): it is no longer one it paired.
-        case .userAuthenticationRequired: return .notPaired
+        // The Mac refused this phone's connection (`MacLinkDialer`): it doesn't know this phone right now.
+        case .userAuthenticationRequired: return .unknownPhone
         case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: return .offline
         case .cannotFindHost, .cannotConnectToHost, .timedOut, .networkConnectionLost,
             .dnsLookupFailed,

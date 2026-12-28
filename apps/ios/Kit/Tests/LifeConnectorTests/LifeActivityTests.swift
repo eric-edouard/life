@@ -105,13 +105,15 @@ private let step = AskedState.Phase.answering(entry: 4, step: "Checking your cal
 }
 
 @Test func whatWaitsSaysWhoIsAwayAndHowManyWait() {
-    let one = LifeActivityPresentation(asked(.waiting(count: 1, isOffline: false), at: nil))
+    let one = LifeActivityPresentation(asked(.waiting(count: 1, reach: .computerNotAnswering), at: nil))
     #expect((one.title, one.detail) == ("Your computer isn’t answering", "1 request waits. It goes when it’s back."))
-    let two = LifeActivityPresentation(asked(.waiting(count: 2, isOffline: true), at: nil))
+    let two = LifeActivityPresentation(asked(.waiting(count: 2, reach: .offline), at: nil))
     #expect((two.title, two.detail) == ("You’re offline", "2 requests wait. They go when you’re back."))
+    let unknown = LifeActivityPresentation(asked(.waiting(count: 1, reach: .unknownPhone), at: nil))
+    #expect((unknown.title, unknown.detail) == ("Your computer doesn’t know this phone", "Open Life."))
     // Asleep, only he can send them.
     #expect(
-        LifeActivityPresentation(asked(.waiting(count: 1, isOffline: false)), isStale: true).title
+        LifeActivityPresentation(asked(.waiting(count: 1, reach: .computerNotAnswering)), isStale: true).title
             == "Open Life to send it")
     #expect(LifeActivityPresentation(asked(.sending), isStale: true).title == "Open Life to send it")
 }
@@ -149,8 +151,8 @@ private func state(_ phase: AskedState.Phase) -> AskedState { AskedState(asked: 
     var outside = AskedOutside()
     #expect(outside.follow(ask(.sending), isInFront: true) == [.start(id, state(.sending))])
     #expect(
-        outside.follow(ask(.waiting(count: 1, isOffline: true)), isInFront: true)
-            == [.update(id, state(.waiting(count: 1, isOffline: true)))])
+        outside.follow(ask(.waiting(count: 1, reach: .offline)), isInFront: true)
+            == [.update(id, state(.waiting(count: 1, reach: .offline)))])
     #expect(
         outside.follow(ask(.taken(entry: 4)), isInFront: true) == [.update(id, state(.answering(entry: 4, step: nil)))])
     outside.heardFromComputer(id)
@@ -186,7 +188,7 @@ private func state(_ phase: AskedState.Phase) -> AskedState { AskedState(asked: 
     var outside = AskedOutside()
     _ = outside.follow(ask(.sending), isInFront: true)
     outside.gone(id)
-    #expect(outside.follow(ask(.waiting(count: 1, isOffline: false)), isInFront: true) == [])
+    #expect(outside.follow(ask(.waiting(count: 1, reach: .computerNotAnswering)), isInFront: true) == [])
     let next = UUID()
     #expect(outside.follow(ask(.sending, next), isInFront: true) == [.start(next, state(.sending))])
     #expect(outside.follow(nil, isInFront: true) == [.end(next, nil, stays: nil)])
@@ -195,7 +197,7 @@ private func state(_ phase: AskedState.Phase) -> AskedState { AskedState(asked: 
 @Test func anAskFromElsewhereStartsNone() {
     var outside = AskedOutside()
     #expect(outside.follow(ask(.sending), isInFront: false) == [])
-    #expect(outside.follow(ask(.waiting(count: 1, isOffline: true)), isInFront: true) == [])
+    #expect(outside.follow(ask(.waiting(count: 1, reach: .offline)), isInFront: true) == [])
     #expect(outside.follow(ask(.settled(isWorkRunning: false), UUID()), isInFront: true) == [])
 }
 
@@ -355,10 +357,10 @@ extension [HeyLifeOutside.Command] {
     try await until { thread.entries.first { $0.id == row }?.phase == .waiting }
     let id = try #require(told.first??.id)
     // Offline from the start: it never claims to be sending.
-    #expect(told.map(\.?.standing) == [.waiting(count: 1, isOffline: true)])
+    #expect(told.map(\.?.standing) == [.waiting(count: 1, reach: .offline)])
 
     thread.reach = .computerNotAnswering
-    #expect(told.last??.standing == .waiting(count: 1, isOffline: false))
+    #expect(told.last??.standing == .waiting(count: 1, reach: .computerNotAnswering))
 
     var record = try wireEntry(9, words: "What is on tomorrow", at: t0)
     record.askKey = life.askedKeys.withLock { $0.last ?? nil }

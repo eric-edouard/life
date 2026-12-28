@@ -39,6 +39,12 @@ extension SettingsAlert {
             Words(
                 title: "Can’t reach your computer",
                 line: "It may be asleep or offline." + (lastSeen.map { " Last seen \($0.moment)." } ?? ""))
+        case .unknownPhone:
+            Words(
+                title: "Your computer doesn’t know this \(DestinationCopy.phone)",
+                line:
+                    "Your computer doesn’t know this \(DestinationCopy.phone) right now. Life keeps trying. If this stays, or you removed this \(DestinationCopy.phone), pair again."
+            )
         case .memoryAIStopped(.usedUp(let name, let until)):
             Words(
                 title: "Life can’t learn right now",
@@ -67,13 +73,13 @@ extension SettingsAlert {
 
 extension SettingsAlert {
     /// Its card says what the connection toast would.
-    var isOutOfReach: Bool { self == .offline || self == .outOfReach }
+    var isOutOfReach: Bool { self == .offline || self == .outOfReach || self == .unknownPhone }
 
     /// The page it stays on, whatever he puts away.
     var home: String {
         switch self {
         case .leftTyped: "Computer"
-        case .offline, .outOfReach: "Connection"
+        case .offline, .outOfReach, .unknownPhone: "Connection"
         case .memoryAIStopped: "Memory AI"
         case .backupStopped: "Backup"
         case .signedOut: "Messaging networks"
@@ -87,6 +93,7 @@ extension SettingsAlert {
         switch self {
         case .leftTyped: "While it is typed there"
         case .offline, .outOfReach: "When it can’t be reached"
+        case .unknownPhone: "When your computer doesn’t know this \(DestinationCopy.phone)"
         case .memoryAIStopped: "When Life can’t learn"
         case .accessGone: "When its access is gone"
         case .backupStopped: "When backup stops"
@@ -287,7 +294,8 @@ struct SettingsAlertCard: View {
             door.confirmNoBackup(isStopped: true) { run { await life.leaveOut(.backup) } }
         case .signedOut(let source, let name, _):
             door.confirmStopUsing(name) { run { await life.leaveOut(.source(source, name: name)) } }
-        case .leftTyped, .offline, .outOfReach, .memoryAIStopped, .accessGone, .pendantFull, .stepStopped:
+        case .leftTyped, .offline, .outOfReach, .unknownPhone, .memoryAIStopped, .accessGone, .pendantFull,
+            .stepStopped:
             break
         }
     }

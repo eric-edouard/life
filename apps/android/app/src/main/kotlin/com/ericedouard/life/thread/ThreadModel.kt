@@ -12,6 +12,7 @@ import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AskedQuestion
 import com.ericedouard.life.blocks.LifeBlock
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.files.ThreadFile
@@ -83,7 +84,7 @@ class ThreadModel(
 
     /** Out of reach because this phone has no network, not because the computer does not answer. As the last read, or the
      * network lost, had it: a network that is back says nothing until Life answers, or does not. */
-    var isOffline by mutableStateOf(false)
+    var outOfReachReason by mutableStateOf<OutOfReachReason?>(null)
         private set
 
     /** Why the page on screen is not the newest, when that is not Life out of reach. */
@@ -264,7 +265,7 @@ class ThreadModel(
     private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
 
     private fun startOver() {
-        page = null; problem = null; failuresInARow = 0; missedSince = null; isOffline = false; isLiveCompacting = false
+        page = null; problem = null; failuresInARow = 0; missedSince = null; outOfReachReason = null; isLiveCompacting = false
         history = History(); rows = emptyMap(); receipts = emptyMap(); reacted = emptyMap(); clearedReactions = emptySet(); reactionTokens.clear()
         streams.clear(); flying.clear(); pausing.clear(); tried.clear(); held.clear(); applyingSettings.clear()
         suggestion = null; replyingTo = null; answeringQuestion = null; reopenedQuestions = emptyMap(); jump = null
@@ -314,7 +315,7 @@ class ThreadModel(
             problem = null
             failuresInARow = 0
             missedSince = null
-            isOffline = false
+            outOfReachReason = null
             answers.reached()
             // A read asked later already answered.
             if (turn < lastRead) return true
@@ -342,15 +343,27 @@ class ThreadModel(
                 problem = e.reason
                 failuresInARow++
                 // On every failure: a proxy's 502 while the computer is down came over a network this phone has again.
-                isOffline = !hasNetwork()
                 when (e) {
                     LifeError.Unreachable -> {
+                        val reason = if (!hasNetwork()) OutOfReachReason.Offline else OutOfReachReason.NotAnswering
+                        outOfReachReason = reason
                         missedSince = missedSince ?: now().toEpochMilli()
                         // From the first miss: no send is offered on a doubt.
-                        answers.lost()
+                        answers.lost(reason)
                     }
-                    is LifeError.Refused, LifeError.UnknownPhone -> missedSince = null
-                    else -> {}
+                    LifeError.UnknownPhone -> {
+                        outOfReachReason = OutOfReachReason.UnknownPhone
+                        missedSince = missedSince ?: now().toEpochMilli()
+                        answers.lost(OutOfReachReason.UnknownPhone)
+                    }
+                    is LifeError.Refused -> {
+                        outOfReachReason = null
+                        missedSince = null
+                    }
+                    else -> {
+                        if (!hasNetwork()) outOfReachReason = OutOfReachReason.Offline
+                        else if (outOfReachReason == OutOfReachReason.Offline) outOfReachReason = OutOfReachReason.NotAnswering
+                    }
                 }
             }
             return false
@@ -362,8 +375,8 @@ class ThreadModel(
         if (current() == null) return
         missedSince = missedSince ?: now().toEpochMilli()
         failuresInARow = maxOf(failuresInARow, 2)
-        isOffline = true
-        answers.lost()
+        outOfReachReason = OutOfReachReason.Offline
+        answers.lost(OutOfReachReason.Offline)
     }
 
     /** What the phone kept, shown until Life answers. */

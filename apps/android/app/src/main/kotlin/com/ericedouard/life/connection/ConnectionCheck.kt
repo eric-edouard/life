@@ -7,6 +7,7 @@ import androidx.compose.runtime.snapshotFlow
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.thread.readLifeConversation
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairOffer.Line
@@ -77,7 +78,11 @@ data class ConnectionCheck(val found: Found, val at: Long, val reason: String? =
 
         internal fun of(half: Half, error: LifeError, hasNetwork: Boolean, at: Long) = when (error) {
             LifeError.NotPaired, LifeError.UnknownPhone ->
-                ConnectionCheck(Found.NotPaired, at, "Your ${half.answerer} does not know this phone any more. Pair again.")
+                ConnectionCheck(
+                    Found.NotPaired, at,
+                    if (half == Half.Life) OutOfReachReason.UNKNOWN_PHONE_CONNECTION_LINE
+                    else OutOfReachReason.UNKNOWN_PHONE_VOICE_LINE,
+                )
             LifeError.Unreachable, LifeError.StreamDropped, LifeError.TimedOut ->
                 if (hasNetwork) silent(half, at)
                 else ConnectionCheck(Found.Offline, at, if (half == Half.Life) "Your computer can’t be asked until this phone is back online." else WAITING)
@@ -101,7 +106,7 @@ data class ConnectionCheck(val found: Found, val at: Long, val reason: String? =
 /** Each time the rest of the app finds the computer gone or back, or the phone is on another network: what a check found may
  * no longer hold. */
 fun changesOfReach(thread: ThreadModel, network: StateFlow<*>): Flow<*> =
-    combine(snapshotFlow { (thread.problem == null) to thread.isOffline }, network) { reach, on -> reach to on }.distinctUntilChanged().drop(1)
+    combine(snapshotFlow { (thread.problem == null) to thread.outOfReachReason }, network) { reach, on -> reach to on }.distinctUntilChanged().drop(1)
 
 /** The checks of one half, one at a time. Asked again while one is under way, it checks once more after it: what that one
  * finds may be older than the reason to ask. */

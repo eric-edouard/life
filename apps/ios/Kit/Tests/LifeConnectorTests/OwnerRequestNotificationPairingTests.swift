@@ -368,6 +368,13 @@ import Testing
     #expect(offlineLookup == .unreachable)
     #expect(LifeLinkRead.combineNotificationMiss(targeted: offlineLookup, thread: .unreachable) == .unreachable)
 
+    let unknownPhoneLookup = await OwnerRequestNotification.lookup(
+        pushId: "push-unknown-phone", kept: nil, life: nil, client: nil,
+        pairedWith: sharedClientB
+    ) { _ in throw MCPError.unknownPhone }
+    #expect(unknownPhoneLookup == .unreachable)
+    #expect(LifeLinkRead.combineNotificationMiss(targeted: unknownPhoneLookup, thread: .unreachable) == .unreachable)
+
     // Decoding failures (an undecodable matching card or malformed JSON) never report `.notFound`; a positively
     // matched undecodable card preserves `.unreadableCard` even when the parallel thread read succeeded while dropping
     // that undecodable card.

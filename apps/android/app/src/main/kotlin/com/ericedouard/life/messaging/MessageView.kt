@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -105,6 +107,7 @@ internal fun MessageView(
     onSwipeReply: ((ChatMessage) -> Unit)? = null,
     onTapReaction: ((ChatMessage.Reaction) -> Unit)? = null,
     onTapAnnotation: ((PluginAnnotation) -> Unit)? = null,
+    outOfReachReason: OutOfReachReason? = null,
     formatting: List<String> = emptyList(),
 ) {
     val message = row.message
@@ -236,7 +239,7 @@ internal fun MessageView(
                 if (onFocus == null && hide != null) DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
                     // Time lives on long-press instead of inside every bubble (A211).
                     BasicText(time, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = small(Brand.current.muted))
-                    Choice(if (message.hidden) "Show in Life again" else "Hide in Life", canHide, note = if (canHide) "Only in Life" else Chats.OUT_OF_REACH) {
+                    Choice(if (message.hidden) "Show in Life again" else "Hide in Life", canHide, note = if (canHide) "Only in Life" else Chats.outOfReachWords(outOfReachReason)) {
                         isMenuOpen = false
                         hide(!message.hidden)
                     }

@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
@@ -276,7 +278,12 @@ internal fun ComputerArea(app: App) {
                 ComputerLoadRow(app)
             }
             ComputerState.Power.Asleep -> Said("Wake it at the computer.")
-            ComputerState.Power.Unknown -> if (app.isLifeReached == false) Said("This phone can’t reach your computer.")
+            ComputerState.Power.Unknown -> if (app.isLifeReached == false) {
+                Said(
+                    if (app.thread.outOfReachReason == OutOfReachReason.UnknownPhone) OutOfReachReason.UnknownPhone.shortLine
+                    else "This phone can’t reach your computer."
+                )
+            }
         }
         AreaRows(app, view, SettingsArea.Computer)
     }

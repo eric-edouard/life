@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
@@ -87,7 +89,12 @@ internal fun PreferenceDetailContent(app: App, key: String) {
         val isMutatingDisabled = isOutOfReach || model.busy != null
         val trimmed = field.text.trim().toString()
         val canSave = !isMutatingDisabled && trimmed.isNotEmpty() && trimmed != pref.current
-        if (isOutOfReach) Said("Last known, from before the connection was lost.")
+        if (isOutOfReach) {
+            Said(
+                if (app.thread.outOfReachReason == OutOfReachReason.UnknownPhone) OutOfReachReason.UnknownPhone.shortLine
+                else "Last known, from before the connection was lost."
+            )
+        }
         SettingField(field, "How should Life write?", isOneLine = false, dictationHost = app.dictationHost, dictationTarget = "pref:${pref.key}")
         Pill(if (isThisBusy) "Saving…" else "Save changes", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
             if (!canSave) return@Pill
@@ -152,7 +159,12 @@ internal fun LearnedSkillContent(app: App, id: String) {
             }
         }
 
-        if (isOutOfReach) Said("Last known, from before the connection was lost.")
+        if (isOutOfReach) {
+            Said(
+                if (app.thread.outOfReachReason == OutOfReachReason.UnknownPhone) OutOfReachReason.UnknownPhone.shortLine
+                else "Last known, from before the connection was lost."
+            )
+        }
         val base = editingBase
         if (base != null) {
             val draft = rememberTextFieldState(base.text)

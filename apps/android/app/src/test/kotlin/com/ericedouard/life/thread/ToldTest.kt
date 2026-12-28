@@ -211,7 +211,7 @@ class ToldStoreTest {
         pair("A")
         told.notify("A", page(entry(1)))
         told.notify("A", page(entry(1, "one")))
-        pairing.swap("A", pairing.load())
+        pairing.swap("A", pairing.load()!!)
         assertEquals(listOf("one"), shade.values.toList())
         shade.clear()
         told.notify("A", page(entry(1, "one")))

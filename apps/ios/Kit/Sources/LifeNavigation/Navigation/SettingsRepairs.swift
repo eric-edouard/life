@@ -62,7 +62,7 @@ extension SettingsAlert {
     /// A repair should end it. What comes and goes by itself (a network, a limit, a full pendant) was never "fixed".
     var isFixedForGood: Bool {
         switch self {
-        case .leftTyped, .offline, .outOfReach, .pendantFull, .memoryAIStopped(.usedUp): false
+        case .leftTyped, .offline, .outOfReach, .unknownPhone, .pendantFull, .memoryAIStopped(.usedUp): false
         case .memoryAIStopped, .accessGone, .backupStopped, .signedOut, .stepStopped: true
         }
     }

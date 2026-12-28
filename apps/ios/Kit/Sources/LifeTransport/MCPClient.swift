@@ -230,7 +230,7 @@ public struct MCPClient: Sendable {
             } catch is LifeHTTP.ConnectionLost where canRetryDrop && !retriedDrop {
                 retriedDrop = true
             } catch is Unauthorized {
-                guard !refreshedBearer else { throw MCPError.notPaired }
+                guard !refreshedBearer else { throw MCPError.unknownPhone }
                 refreshedBearer = true
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
             }
@@ -556,7 +556,7 @@ public struct MCPClient: Sendable {
             }
             switch answer.statusCode {
             case 401:
-                guard !refreshedBearer else { throw MCPError.notPaired }
+                guard !refreshedBearer else { throw MCPError.unknownPhone }
                 refreshedBearer = true
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
             // His sign-in, admin and vault refusals are Life's own words (`sign-in-routes.ts`, `admin-routes.ts`,
@@ -816,17 +816,11 @@ extension MCPClient {
                 retriedDrop = true
                 continue
             }
-            if answer.statusCode == 401, !refreshedBearer {
+            if answer.statusCode == 401 {
+                guard !refreshedBearer else { throw MCPError.unknownPhone }
                 refreshedBearer = true
-                do {
-                    bearer = try await session.refreshed(rejecting: bearer, of: pairing)
-                    continue
-                } catch MCPError.notPaired {
-                    return OverviewHTTPResponse(
-                        statusCode: 401,
-                        contentType: answer.value(forHTTPHeaderField: "Content-Type") ?? "text/plain; charset=utf-8",
-                        data: data)
-                }
+                bearer = try await session.refreshed(rejecting: bearer, of: pairing)
+                continue
             }
             return OverviewHTTPResponse(
                 statusCode: answer.statusCode,

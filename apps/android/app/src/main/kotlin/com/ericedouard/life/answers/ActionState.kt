@@ -203,7 +203,7 @@ sealed class CallError(val reason: String, val kind: String) : Exception(reason)
             LifeError.TimedOut -> TimedOut
             LifeError.NotPaired -> NotPaired
             LifeError.WrongCode -> WrongCode
-            LifeError.UnknownPhone -> Refused(LifeError.UnknownPhone.reason)
+            LifeError.UnknownPhone -> Unsent(LifeError.UnknownPhone.reason)
             LifeError.KeyUnusable -> KeyUnusable
             is LifeError.Refused -> Refused(error.reason)
             is LifeError.Failed -> if (error.hasGone) Failed(error.reason) else Unsent(error.reason)

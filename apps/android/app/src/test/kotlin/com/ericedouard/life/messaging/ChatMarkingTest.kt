@@ -120,7 +120,7 @@ class ChatMarkingTest {
         isOutOfReach = true
         chats.mark(ben, ChatMark.Pin(true))
         assertNull(ben.marks.pinned)
-        assertEquals("Not saved. ${Chats.OUT_OF_REACH}", chats.notSaved(ChatTarget(person = "person:ben"))?.words)
+        assertEquals("Not saved. ${Chats.outOfReachWords(null)}", chats.notSaved(ChatTarget(person = "person:ben"))?.words)
         isOutOfReach = false
         chats.list.refresh()
         assertEquals(emptyList<Any>(), changes)
