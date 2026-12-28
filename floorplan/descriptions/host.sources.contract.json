@@ -36,6 +36,10 @@
       "name": "File upload wait time",
       "description": "Computes how long to wait for a sent file from its size and a slow uplink."
     },
+    "apps/server/src/sources/shared/format-message.ts": {
+      "name": "Message platform formatter",
+      "description": "Parses message formatting, matches visible mentions and renders capability-gated HTML, native syntax or plain text."
+    },
     "apps/server/src/sources/shared/networks.ts": {
       "name": "Bridged network list",
       "description": "Lists every bridged network with its pinned bridge version and how its call notices read."

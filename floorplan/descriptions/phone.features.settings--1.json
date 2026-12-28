@@ -88,7 +88,11 @@
       "name": "Permission icons",
       "description": "Chooses the icon for each phone permission."
     },
-    "apps/ios/Life/Onboarding/QRScannerView.swift": {
+    "apps/ios/Life/Onboarding/Mac/QRScannerView.swift": {
+      "name": "Desktop QR scanner stub",
+      "description": "Reports inline QR scanning unavailable on Mac Catalyst."
+    },
+    "apps/ios/Life/Onboarding/Phone/QRScannerView.swift": {
       "name": "Inline QR camera preview",
       "description": "Shows a live camera preview that reads the pairing QR code."
     },

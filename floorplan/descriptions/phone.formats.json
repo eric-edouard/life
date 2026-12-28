@@ -1,5 +1,9 @@
 {
   "files": {
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatFormatting.swift": {
+      "name": "Swift chat formatting parser",
+      "description": "Parses chat and draft text into styled blocks according to each chat's verified formatting capabilities."
+    },
     "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatNetworkOpens.swift": {
       "name": "Chat app links",
       "description": "Lists which of a chat's networks can be opened in their own app, newest first."
