@@ -121,7 +121,9 @@
             #""control":{"kind":"page","editor":{"kind":"object","fields":[\#(field(key, label))]}}"#
         }
 
-        static func view(_ values: [String: String], unknown: Set<String>, cloudStep: String) -> SettingsView? {
+        static func view(_ values: [String: String], unknown: Set<String>, cloudStep: String, nightlyReport: String)
+            -> SettingsView?
+        {
             let rows = settings.map { row in
                 let isUnknown = unknown.contains(row.key)
                 let value = isUnknown ? "null" : values[row.key] ?? row.value
