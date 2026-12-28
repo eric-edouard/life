@@ -167,7 +167,7 @@ export const intelligenceStates = [
   "waiting",
 ] as const;
 // claude-code and codex: the server runs the call on the owner's subscription. openrouter:
-// runs through OpenRouter with zero data retention enforced. openai and anthropic are paid APIs,
+// runs through OpenRouter on the memory's model. openai and anthropic are paid APIs,
 // kept so old runs decode; nothing calls them any more.
 export const intelligenceProviders = [
   "openai",

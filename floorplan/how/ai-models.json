@@ -81,7 +81,7 @@
       "label": "Claude",
       "runs": "outside",
       "summary": "Anthropic (api.anthropic.com) receives the calls through Claude Code, on the owner's subscription.",
-      "details": "Anthropic receives the instructions, the text and the images of each call. Claude Code also sends its own usage statistics.\n\nWhat Anthropic keeps, and for how long, follows from the owner's agreement with Anthropic. Life cannot set it for a subscription and makes no promise about it. This is a difference from OpenRouter, where each request can demand that nothing is kept.",
+      "details": "Anthropic receives the instructions, the text and the images of each call. Claude Code also sends its own usage statistics.\n\nWhat Anthropic keeps, and for how long, follows from the owner's agreement with Anthropic. Life cannot set it for a subscription and makes no promise about it. This is a difference from OpenRouter, where a request can demand that nothing is kept when the model has a host that offers it.",
       "code": [
         "apps/server/src/models/providers/claude.ts",
         "SECURITY.md"

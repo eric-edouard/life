@@ -666,7 +666,7 @@ function createHeliumScrubber(): ScrubTextHook {
       ? llm.engine
       : "openrouter";
   return async (text, { file }) => {
-    // Runs tool-free via runVoiceModelCall (ZDR enforced on OpenRouter) so --helium works on the owner's Mac
+    // Runs tool-free via runVoiceModelCall (on OpenRouter, the memory's model under its retention rule) so --helium works on the owner's Mac
     // without tripping askOnce's eval-only inline-system guard.
     const out = await runVoiceModelCall({
       engine,
@@ -807,7 +807,7 @@ Options:
   --from <YYYY-MM-DD>  Window start date (inclusive)
   --to <YYYY-MM-DD>    Window end date (inclusive)
   --settings <file>  Path to settings.json to copy and strip outward configs
-  --helium           Run optional ZDR/local LLM mechanical scrub pass after deterministic pass
+  --helium           Run optional mechanical scrub pass on the memory's AI provider after deterministic pass
   -h, --help         Show this help`;
 
 if (import.meta.main) {
