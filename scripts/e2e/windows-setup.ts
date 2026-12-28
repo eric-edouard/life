@@ -264,7 +264,7 @@ const mintCode = async (page: Page, where: string): Promise<string> => {
     );
   const tapped = clock().getTime();
   await button.click();
-  return waitForCode(page, minted, tapped, where);
+  return await waitForCode(page, minted, tapped, where);
 };
 
 /** The gateway's process and direct addresses once its link is bound, other than `not`'s. */

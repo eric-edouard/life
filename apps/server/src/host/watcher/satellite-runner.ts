@@ -428,6 +428,107 @@ const boundSatellitePhotoItem = (
  * 3. Diffs local `Photos.sqlite` against `photo-sync-state.sqlite` to emit byte-bounded `upserts` and `removals`.
  * 4. Commits each chunk to `photo-sync-state.sqlite` ONLY after durable HTTP `200` ack.
  */
+const DESCRIBED_CHECK_BATCH = 500;
+const DESCRIBED_CHECK_MAX_BATCHES = 50;
+const DescribedCheckReply = z.object({
+  described: z.array(z.string()),
+});
+
+/**
+ * Asks the primary which waiting local photos it already has described (by UUID, cloudGuid, or fingerprint) and marks
+ * them handled in the satellite's local descriptions store (with `text: null`) so local Qwen never re-describes photos
+ * that were already processed on the primary or moved from this Mac.
+ * Returns `true` only when the lookup reached undescribed photos cleanly; returns `false` on transient errors,
+ * cancellation, or when the per-pass batch cap is reached so Qwen waits for the next pass instead of re-describing.
+ */
+async function markPrimaryDescribedPhotos(
+  since: Date,
+  paths: ReturnType<typeof satellitePaths>,
+  expected: { clientId: string; origin: string },
+  opts: {
+    fetchFn?: SatelliteFetch;
+    library?: string;
+    now?: () => Date;
+    root: string;
+  }
+): Promise<boolean> {
+  const photos = SOURCES.find((src) => src.photos)?.photos;
+  if (!photos) {
+    return true;
+  }
+  const checked = new Set<string>();
+  for (
+    let batchIdx = 0;
+    batchIdx < DESCRIBED_CHECK_MAX_BATCHES;
+    batchIdx += 1
+  ) {
+    if (checkPairingIdentity(expected, opts.root, "photos") !== "ok") {
+      return false;
+    }
+    const waiting = photos.waiting(
+      DESCRIBED_CHECK_BATCH,
+      since,
+      opts.library ?? photos.libraryDir,
+      paths.photoDescriptions
+    );
+    const toCheck = waiting.filter((w) => !checked.has(w.uuid));
+    if (toCheck.length === 0) {
+      return true;
+    }
+    for (const w of toCheck) {
+      checked.add(w.uuid);
+    }
+    const res = await authedSatelliteFetch(
+      "/satellite/photos/described",
+      {
+        body: JSON.stringify({
+          items: toCheck.map((w) => ({
+            ...(w.cloudGuid !== undefined ? { cloudGuid: w.cloudGuid } : {}),
+            ...(w.fingerprint !== undefined
+              ? { fingerprint: w.fingerprint }
+              : {}),
+            uuid: w.uuid,
+          })),
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+      { ...opts, collector: "photos", expected }
+    );
+    if (res.state !== "ok" || !res.response.ok) {
+      return false;
+    }
+    const parsed = DescribedCheckReply.safeParse(
+      await res.response.json().catch(() => null)
+    );
+    if (!parsed.success) {
+      return false;
+    }
+    if (parsed.data.described.length === 0) {
+      return true;
+    }
+    const known = new Set(parsed.data.described);
+    const matched = toCheck.filter((w) => known.has(w.uuid));
+    if (matched.length === 0) {
+      return true;
+    }
+    if (checkPairingIdentity(expected, opts.root, "photos") !== "ok") {
+      return false;
+    }
+    photos.writeDescriptions(
+      matched.map((w) => ({
+        ...(w.cloudGuid !== undefined ? { cloudGuid: w.cloudGuid } : {}),
+        ...(w.fingerprint !== undefined ? { fingerprint: w.fingerprint } : {}),
+        model: "primary",
+        outcome: "described",
+        uuid: w.uuid,
+      })),
+      paths.photoDescriptions
+    );
+  }
+  return false;
+}
+
 export async function syncPhotosPass(
   opts: {
     describe?: typeof describePhotos;
@@ -499,20 +600,52 @@ export async function syncPhotosPass(
     remote.config.photos.prompt !== undefined &&
     remote.config.photos.prompt !== ""
   ) {
-    try {
-      await (opts.describe ?? describePhotos)(from, {
-        descriptions: paths.photoDescriptions,
-        ...(opts.library === undefined ? {} : { library: opts.library }),
-        prompt: remote.config.photos.prompt,
-        since,
-      });
-    } catch (error) {
-      // Description failure (e.g. llama-server unavailable) must not stall photo metadata sync.
-      log("photos.describe", {
-        error: errorOf(error).error,
-        ok: false,
-        satellite: true,
-      });
+    let lookupReady = true;
+    if (opts.describe === undefined) {
+      try {
+        lookupReady = await markPrimaryDescribedPhotos(since, paths, expected, {
+          ...(opts.fetchFn !== undefined ? { fetchFn: opts.fetchFn } : {}),
+          ...(opts.library !== undefined ? { library: opts.library } : {}),
+          ...(opts.now !== undefined ? { now: opts.now } : {}),
+          root,
+        });
+      } catch (error) {
+        lookupReady = false;
+        log("photos.describe", {
+          error: errorOf(error).error,
+          ok: false,
+          satellite: true,
+        });
+      }
+      // Recheck pairing identity, disable, and pause after the lookup before launching local Qwen.
+      const preQwenCheck = checkPairingIdentity(expected, root, "photos");
+      if (preQwenCheck !== "ok") {
+        return {
+          removed: 0,
+          state:
+            preQwenCheck === "disabled" || preQwenCheck === "paused"
+              ? preQwenCheck
+              : "reauth_required",
+          upserted: 0,
+        };
+      }
+    }
+    if (lookupReady) {
+      try {
+        await (opts.describe ?? describePhotos)(from, {
+          descriptions: paths.photoDescriptions,
+          ...(opts.library === undefined ? {} : { library: opts.library }),
+          prompt: remote.config.photos.prompt,
+          since,
+        });
+      } catch (error) {
+        // Description failure (e.g. llama-server unavailable) must not stall photo metadata sync.
+        log("photos.describe", {
+          error: errorOf(error).error,
+          ok: false,
+          satellite: true,
+        });
+      }
     }
   }
 

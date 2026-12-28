@@ -5,9 +5,10 @@ import {
   chatTakesOf,
   contentOf,
   editContentOf,
-  type RoomFeatures,
 } from "../matrix/matrix-content";
-import { FORMATTING_FEATURES, type FormattingFeature } from "./chat-contract";
+import type { RoomFeatures } from "../matrix/matrix-content";
+import { FORMATTING_FEATURES } from "./chat-contract";
+import type { FormattingFeature } from "./chat-contract";
 import { takesWordsOf } from "./chat-takes";
 import {
   formatMailContent,

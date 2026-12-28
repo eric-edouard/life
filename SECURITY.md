@@ -285,8 +285,12 @@ Nothing new leaves the Mac.
 ## Network
 
 The connector (`/mcp`) is served by the Mac, behind Life's own OAuth (pairing codes,
-PKCE). Its origin also forwards `/voice/…` to the voice server on loopback, as it came, behind the voice server's own tokens
-(never its map page). The one page Life serves to anyone is a web page he asked to publish (`GET /p/<token>`, below); the app's local port needs a local key and is never exposed. The connector is
+PKCE). For every `/voice/…` request over the direct link or web address, the connector verifies the Life access
+token, checks the grant is still active and requires the phone claim. It replaces the bearer with the computer's
+`voiceProxyToken` only for the managed loopback server. That server checks the token hash and route permissions.
+The map page is never forwarded. Revoking a phone blocks its next request, including voice, without affecting other phones.
+
+The one page Life serves to anyone is a web page he asked to publish (`GET /p/<token>`, below); the app's local port needs a local key and is never exposed. The connector is
 on unless set off (`connector.off: true`); without a tunnel its origin is this Mac's loopback. Exposure is through the Mac
 link (`host/connector/mac-link.ts`, an iroh endpoint by the host's own key, `LIFE_STATE_DIR/mac-link.key`, made at the first
 pairing, with no public discovery). On `life/pair/1` the code and link secret admit the endpoint ids until the code ends.
@@ -294,7 +298,10 @@ Only signing in with that secret keeps them. A new pairing with the same ids rep
 under the OAuth lock. Another kind cannot take the ids. Every stream checks admission and the connector still checks tokens.
 Revocation closes open links (another process's change is checked before each stream and every second while idle).
 Codes, refreshes and signed access tokens belong to one pairing. Issuance rechecks it under the lock after signing.
-An already stored refresh still needs its exact live hash. One retry within a minute survives a lost answer, never a revoke.
+An already stored refresh still needs its exact live hash. Phones can retry a lost refresh until the successor is first used or the original 90-day deadline passes.
+The issuer keeps two hashes and a random nonce per rotation chain. Older grants can have independent successors.
+A previously spent token keeps only its remaining retry within its original minute. It cannot displace another successor. A retry returns the same successor without extending either deadline.
+Revocation removes every chain. Other clients have one retry within a minute.
 
 The link proves possession, not the hardware. Anyone with the phone link during its five minutes can pair as a phone.
 The server also recognizes a separate Mac app proof (`macAppProof`, prefixed with `macApp:` on the proof stream).
@@ -373,9 +380,12 @@ owner may serve its loopback port to his own devices on his tailnet with his Mac
 setting, outside Life; `tailscale serve --https=<port> off` turns it off), where a client still needs that code.
 
 Life's helper reads voice's `secrets.json` (owner-only; `host/processes/voice.ts` its one writer): to start voice's launchd jobs
-with their keys and to call voice with Life's own scoped token (`lifeToken`, `LIFE_TOKEN_HASH`). His own Life.app's pairing QR (Life's menu, "Pair an app") (never a checkout's or a second
-Life's: `pairTokenOf`) carries the phone's device token and voice's address beside Life's pairing code, so one scan pairs both: anyone who sees the QR in its 5 minutes holds
-the whole voice archive (his yes of 28 Nov 2026). Life.app writes voice's keys only through the helper (`life voice
+with their keys and to call voice with Life's own scoped token (`lifeToken`, `LIFE_TOKEN_HASH`).
+The QR carries a short-lived phone proof. Every request under `/voice/*` over the direct link or web address
+requires a current phone grant. The connector replaces that bearer with its own `voiceProxyToken` only on the
+managed loopback hop. Revocation blocks the next request. An admitted request may finish, including a long
+poll of up to 60 seconds. Ordinary push registrations remain after revocation. Live Activity cleanup is separate.
+Life.app writes voice's keys only through the helper (`life voice
 key`, on stdin, never an argument).
 
 ## What leaves the Mac
@@ -663,7 +673,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
     See [Voice security](docs/voice/SECURITY.md).
 - While a "Hey Life" ask listens (the `heyLife` switch on), the phone sends the pendant's frames since the wake, about once a second, to the paired computer's `POST /dictation/hey-life` for his live words. Only its loopback Parakeet (`POST /dictate`, preview) hears them; never MAI, nothing kept, the words shown only on his phone (never in a push). Held while a quiet range touches any of it. A computer with no local speech service installed gives no live words.
 - While a "Hey Life" ask listens, and before an initial wake-word ask runs on the live or batch path, the words heard since "Hey Life", as text, go to the AI provider Life already uses: its fastest model says whether the speaker made a request (and which line is the last still said to Life), cancelled it in speech, or triggered "Hey Life" with no request (`read_hey_life_request_end` for his phone's live check, and `host/status/hey-life-request-end.ts` before dispatch). They may hold a few words from people nearby. No memory, date or id goes with them; the instructions name the owner, as in every model call. Life keeps none of it, neither the words nor the reply, and logs only counts, times and the outcome (the owner agreed on 22 Dec 2026). Off with Hey Life itself (Settings → Pendant).
-- At that ask's speech end (2 s of quiet), the phone sends the same frames once to the paired computer's `POST /dictation/hey-life/verified` (device token only, never a reader's; same hold, checked again before the voice check; refused on the phone when lost audio above single-packet jitter adds up past 200 ms). Only its loopback speech service hears them (interactive `/transcribe`, then `/embed-ranges`); nothing kept. Under `voice.heyLifeCheck` = `wake` (default, the owner's ruling of 25 Dec 2026), it starts at the first Life wake by name whose voice is confirmed his (`ownerTurnOf` on the longest clean >=1.5 s stretch of its turn, or a later turn of the same speaker label, never an earlier turn), cuts clearly non-owner speakers (`isClearlyNotOwner`, one sample a speaker) after it, and sets `isPartlyUnconfirmed: true` whenever any kept word is not in a turn confirmed his (so code holds any outgoing message for his own Send, and the prompt states that some words may be someone else's with no authority). Under `everything` (and always for follow-ups), every kept word must be in a clean >=1.5 s sample confirmed his, and an unsure or too short post-wake turn refuses the whole request. On a phone-detected wake only (owner decision, 25 Dec 2026), a missed opening name heard as “like”, “light” or “lice” can start a request in either mode when both greeting words belong unambiguously to the same directly owner-verified turn. This always sets `isPartlyUnconfirmed`, requiring a tap for outgoing messages. Ordinary owner speech that also triggers the phone detector can therefore start work. A bystander's "Hey Life", any other misheard or bare wake, or Thai/unheard speech still refuses, and the pendant's own ask stays his ask. Its event and the phone's carry a reason, a count and seconds, never words.
+- At that ask's speech end (2 s of quiet), the phone sends the same frames once to the paired computer's `POST /dictation/hey-life/verified` (phone grant only, never a reader's; same hold, checked again before the voice check; refused on the phone when lost audio above single-packet jitter adds up past 200 ms). Only its loopback speech service hears them (interactive `/transcribe`, then `/embed-ranges`); nothing kept. Under `voice.heyLifeCheck` = `wake` (default, the owner's ruling of 25 Dec 2026), it starts at the first Life wake by name whose voice is confirmed his (`ownerTurnOf` on the longest clean >=1.5 s stretch of its turn, or a later turn of the same speaker label, never an earlier turn), cuts clearly non-owner speakers (`isClearlyNotOwner`, one sample a speaker) after it, and sets `isPartlyUnconfirmed: true` whenever any kept word is not in a turn confirmed his (so code holds any outgoing message for his own Send, and the prompt states that some words may be someone else's with no authority). Under `everything` (and always for follow-ups), every kept word must be in a clean >=1.5 s sample confirmed his, and an unsure or too short post-wake turn refuses the whole request. On a phone-detected wake only (owner decision, 25 Dec 2026), a missed opening name heard as “like”, “light” or “lice” can start a request in either mode when both greeting words belong unambiguously to the same directly owner-verified turn. This always sets `isPartlyUnconfirmed`, requiring a tap for outgoing messages. Ordinary owner speech that also triggers the phone detector can therefore start work. A bystander's "Hey Life", any other misheard or bare wake, or Thai/unheard speech still refuses, and the pendant's own ask stays his ask. Its event and the phone's carry a reason, a count and seconds, never words.
 - From the iPhone app, whenever Life may use location: each location fix (one every five minutes at most while the app
   runs, `apps/ios/Life/Pendant/LocationRecorder.swift`) goes to Apple's address lookup (MapKit's reverse geocoding) for
   the spot's short name. Apple sees the coordinates and the phone's IP address, nothing of Life's. Off: set Life's
@@ -814,7 +824,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (Gmail labels, calendars, task lists, one contact) per signed-in account every 5 minutes, proving Google granted what
   was asked; the answers are dropped (his issue life#1667). Nothing goes to Life's developer.
 - Optional owner voice setup sends a confirmed pendant or iPhone clip to the paired Mac or Windows PC
-  (`POST /owner-voice`, device token). Only the local speech service on loopback receives it for analysis.
+  (`POST /owner-voice`, phone grant). Only the local speech service on loopback receives it for analysis.
   The separate setup clip has no cloud transcription, audio logs or retained copy. Ordinary pendant processing and backup still apply. The biometric reference, model revision, duration
   and owner link stay in the voice database and its backups. Skip setup or disable speaker recognition to prevent enrollment.
 - The computer's setup can teach the owner's voice from the pendant's ordinary recordings instead. Nothing extra
@@ -822,7 +832,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   choice. Only the local speech service makes the saved voice, which no provider gets. The ordinary backup
   still applies, to the recording and to the saved voice. Setup gets one offered clip at a time, never the recording around it, and only the
   owner's own "That's me" saves a reference (`life voice owner-confirm`, one of `OWNER_WRITES`: an agent is refused).
-- Optional “Hey Life” training is a separate save (`POST /owner-voice/wake-seeds`, device token and explicit
+- Optional “Hey Life” training is a separate save (`POST /owner-voice/wake-seeds`, phone grant and explicit
   local retention consent). The paired Mac or Windows PC keeps this clip as a WAV under
   `wake-eval/flywheel-clips/train/pos` for offline training. Skip to keep no separate training copy.
   Normal pendant recording and backup still apply. The paired phone can fetch the resulting model.
@@ -1058,7 +1068,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`read_screen_words_today`, his token only: an agent's is refused), as Life's window on the computer does.
   As every deletion, it is applied at each read (and scrubbed from `screen-words-search.sqlite` on next read): the words are gone from every search and answer, and stay in the
   archive's file and older backups.
-- **Satellite collector (secondary Mac → primary Life host, owner approval of 26–27 Dec 2026):** when paired with a single-use 5-minute `LIFE1-…` key copied from "Add a computer" in Life's window, a secondary Mac may push (1) non-excluded `screen-words` OCR text (`POST /satellite/screen-words`), (2) normalized Photos metadata + local Qwen text descriptions (`POST /satellite/photos`), (3) two-way Photos / Remember the screen / Pause switch updates (`POST /satellite/collect`, mirrored by `GET /satellite/config` so either computer can flip a switch on or off while macOS still gates actual access behind its own permissions on the secondary Mac), and (4) a small status heartbeat every 5 minutes and on pause/resume/sleep/wake/photo chunks (`POST /satellite/heartbeat`: computer name, hardware shape and whether a display is attached, Life app version and update state, collector on/off switches, paused/sleep state, photo sync progress counts, and missing permission names, including while paused so the primary displays "Paused") strictly to the owner's own primary Life connector (`https://<name>.hostedbyme.app` or LAN/Tailscale URL, over end-to-end TLS, authenticated by a least-privilege `satellite` OAuth token that cannot call `/mcp` or any host-control route). No raw screenshots and no raw photo images leave the secondary Mac. **Off:** flip either switch off on either computer, set `screen.source: "local"` / `screen.remembersWords: false`, `photos.source: "local"` / disable Photos in `sources`, run `bun life satellite disable` / `pause` / `unpair`, or click Disconnect on either computer (Disconnect/Unpair stops heartbeats completely).
+- **Satellite collector (secondary Mac → primary Life host, owner approval of 26–27 Dec 2026):** when paired with a single-use 5-minute `LIFE1-…` key copied from "Add a computer" in Life's window, a secondary Mac may push (1) non-excluded `screen-words` OCR text (`POST /satellite/screen-words`), (2) normalized Photos metadata + local Qwen text descriptions (`POST /satellite/photos`) plus photo identity checks (`POST /satellite/photos/described`, sending only photo UUIDs/cloud GUIDs/fingerprints so the secondary Mac skips re-describing photos the primary already described; primary returns only matching UUIDs, never description text), (3) two-way Photos / Remember the screen / Pause switch updates (`POST /satellite/collect`, mirrored by `GET /satellite/config` so either computer can flip a switch on or off while macOS still gates actual access behind its own permissions on the secondary Mac), and (4) a small status heartbeat every 5 minutes and on pause/resume/sleep/wake/photo chunks (`POST /satellite/heartbeat`: computer name, hardware shape and whether a display is attached, Life app version and update state, collector on/off switches, paused/sleep state, photo sync progress counts, and missing permission names, including while paused so the primary displays "Paused") strictly to the owner's own primary Life connector (`https://<name>.hostedbyme.app` or LAN/Tailscale URL, over end-to-end TLS, authenticated by a least-privilege `satellite` OAuth token that cannot call `/mcp` or any host-control route). No raw screenshots and no raw photo images leave the secondary Mac. **Off:** flip either switch off on either computer, set `screen.source: "local"` / `screen.remembersWords: false`, `photos.source: "local"` / disable Photos in `sources`, run `bun life satellite disable` / `pause` / `unpair`, or click Disconnect on either computer (Disconnect/Unpair stops heartbeats completely).
 - The connector's `save_owner_words_to_memory` appends his verbatim words to the memory. Only the owner's token may call it (an agent's is
   refused), but a page or message a chat client reads could steer it into calling it. The worst case is a wrong fact in
   the memory, undone by a correction.
@@ -1122,7 +1132,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   never from another app holding his token (claude.ai, ChatGPT), never from the main
   session and never from `bun life memory answer-request-for-owner`. The six-character code shown beside the QR approves an ordinary app only. New phone OAuth bindings and Mac-link proofs require the separate QR secret; browser and agent pairings grant no phone claim. Existing Mac-link phones retain theirs without re-pairing. Another client on his token can still ask and answer an ordinary card, as today: that card pushes to
   his phone and stays open.
-- The phone's notification extension reads the app's tokens (Life's and the voice server's: one Keychain group), to read a card
+- The phone's notification extension uses the app's Life tokens from the shared Keychain group to read a card
   for its notification (`NotificationService`). A draft sent from a notification, on the phone or the Watch, rests on
   that device being unlocked (`NotificationContent`). Life asks no Face ID before a send (his ruling of 9 Dec 2026).
 - Face ID checks (`request_owner_face_id`, `host/owner-requests/face-id-check.ts`): off by default; agents use it only

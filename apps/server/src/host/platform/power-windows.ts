@@ -174,7 +174,7 @@ export const WINDOWS_POWER: HostPower = {
           Object.fromEntries(VALUES.map(([, name], i) => [name, values[i]]))
         );
       }
-      return setAll(() => ({ ac: 0, dc: 0 }));
+      return await setAll(() => ({ ac: 0, dc: 0 }));
     }
     const prior = readJson<Kept>(PRIOR_FILE());
     if (prior === undefined) {

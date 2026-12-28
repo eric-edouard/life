@@ -78,7 +78,8 @@
         "apps/android/wear/**"
       ],
       "exclude": [
-        "apps/ios/Life/Pendant/ReminderAlarms.swift"
+        "apps/ios/Life/Pendant/*/ReminderAlarms.swift",
+        "apps/ios/Life/Pendant/*/HeyLife*.swift"
       ],
       "details": "Life works cleanly without a pendant across all platforms; pendant UI stays out of the way when none is connected. When paired on iPhone or Android, a guide explains the lights of each pendant, and the pendant’s page shows what was just heard. Life can update the firmware of an older Omi CV1. Apple Watch and Wear OS companions show the recording state and pause or resume it."
     },
@@ -380,7 +381,7 @@
       "paths": [
         "apps/ios/Kit/Sources/HeyLife/**",
         "apps/ios/Life/HeyLife/**",
-        "apps/ios/Life/Pendant/HeyLife*.swift",
+        "apps/ios/Life/Pendant/*/HeyLife*.swift",
         "apps/android/app/src/main/kotlin/com/ericedouard/life/heylife/**",
         "apps/android/app/src/main/kotlin/com/ericedouard/life/wake/**",
         "apps/voice-server/src/wake/**",
@@ -471,11 +472,15 @@
       "parent": "messaging",
       "label": "Chats",
       "kind": "feature",
-      "summary": "Shows a chat with its media, voice notes and reactions, and sends what the owner writes.",
+      "summary": "Shows chats with media, voice notes, reactions and per-network formatting, and sends what the owner writes.",
+      "details": "Formats bold, italic, code, quotes, lists and links to match what each messaging network accepts, and sends plain text on iMessage, LINE and LinkedIn. Shows link destinations before approval.",
       "paths": [
         "apps/server/src/host/messaging/**",
+        "apps/server/src/sources/shared/format-message.ts",
         "apps/ios/Life/Messaging/**",
         "apps/ios/Kit/Sources/LifeMessaging/**",
+        "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatFormatting.swift",
+        "apps/ios/LifeUI/ChatFormattedText.swift",
         "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/**"
       ],
       "exclude": [
@@ -586,7 +591,7 @@
         "apps/ios/Life/Thread/ReminderRows.swift",
         "apps/ios/Life/Thread/ReminderChanges.swift",
         "apps/ios/Kit/Sources/LifeThreadState/Thread/ReminderRinger.swift",
-        "apps/ios/Life/Pendant/ReminderAlarms.swift"
+        "apps/ios/Life/Pendant/*/ReminderAlarms.swift"
       ]
     },
     {

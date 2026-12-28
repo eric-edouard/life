@@ -6,6 +6,19 @@ import Testing
 
 @MainActor
 struct AppLauncherTests {
+    @Test func stalledLaunchReleasesTheResponderAndIgnoresLateSuccess() async {
+        let (stream, continuation) = AsyncStream<Bool>.makeStream()
+        let result = await RunningLife.requestRelaunch(timeout: .milliseconds(20)) {
+            for await ready in stream { return ready }
+            return false
+        }
+        #expect(result == false)
+        continuation.yield(true)
+        continuation.finish()
+        let retry = await RunningLife.requestRelaunch { true }
+        #expect(retry == true)
+    }
+
     @Test func launchAndReopen() async throws {
         let host = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let client = host.appending(path: "Contents/Helpers/Life.app", directoryHint: .isDirectory)

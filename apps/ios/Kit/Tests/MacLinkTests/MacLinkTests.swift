@@ -10,7 +10,7 @@ import Testing
     let proof = String(repeating: "a", count: 43)
     let life = "life=https://life.example&code=ABC123&phoneProof=\(proof)"
     let voice = "url=https://voice.example&token=abcdefghijklmnop"
-    for query in [life, voice, "\(life)&\(voice)", "life=https://life.example&code=ABC123"] {
+    for query in [life, "\(life)&\(voice)", "life=https://life.example&code=ABC123"] {
         let url = try #require(URL(string: "life://pair?\(query)"))
         #expect(PairLink(link: url, destination: .mac) == nil)
         let accepted = try #require(PairLink(link: url, destination: .phone))
@@ -89,7 +89,7 @@ private let fixtures = URL(filePath: #filePath).deletingLastPathComponent().dele
 /// own, over HTTPS or Life on this device's loopback, or any address over the Mac link the link names.
 @Test func aLinkGivesEachHalfWithItsMacLink() throws {
     struct Case: Decodable {
-        struct Server: Decodable { let server: String, token: String }
+        struct Server: Decodable { let server: String }
         struct Life: Decodable { let origin: String, code: String; let phoneProof: String? }
         let `case`: String
         let link: String
@@ -99,11 +99,10 @@ private let fixtures = URL(filePath: #filePath).deletingLastPathComponent().dele
     }
     let cases = try JSONDecoder().decode(
         [Case].self, from: Data(contentsOf: fixtures.appending(path: "wire/pairing-links.json")))
-    #expect(cases.filter { $0.macLink != nil }.count == 3)
+    #expect(cases.filter { $0.macLink != nil }.count == 2)
     for c in cases {
         let link = PairLink(link: try #require(URL(string: c.link), "\(c.case)"), destination: .phone)
         #expect(link?.server?.server.absoluteString == c.pairing?.server, "\(c.case)")
-        #expect(link?.server?.token == c.pairing?.token, "\(c.case)")
         #expect(link?.life?.origin.absoluteString == c.life?.origin, "\(c.case)")
         #expect(link?.life?.code == c.life?.code, "\(c.case)")
         #expect(link?.life?.phoneProof == c.life?.phoneProof, "\(c.case)")
@@ -464,7 +463,7 @@ private actor FirstDialsFail {
     let url = try #require(
         URL(
             string:
-                "life://pair?life=http://127.0.0.1:46200&code=ABCDEF&url=http://127.0.0.1:46201&token=0123456789abcdef&mac=\(mac)&relay=https://relay.example./"
+                "life://pair?life=http://127.0.0.1:46200&code=ABCDEF&phoneProof=ppppppppppppppppppppppppppppppppppppppppppp&mac=\(mac)&relay=https://relay.example./"
         ))
     let link = try #require(PairLink(link: url, destination: .phone))
     let halves = PairAttemptState.halves(of: link)

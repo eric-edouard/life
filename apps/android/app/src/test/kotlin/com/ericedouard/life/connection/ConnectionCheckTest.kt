@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
-import okhttp3.OkHttpClient
+import com.ericedouard.life.signedVoice
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,7 +83,7 @@ class ConnectionCheckTest {
         }
         server.start()
         val pairing = Pairing("http://127.0.0.1:${server.address.port}/voice", "home-token-1234567")
-        fun check() = runBlocking { ConnectionCheck.ofVoice(pairing, OkHttpClient(), { hasNetwork }) { 7 } }
+        fun check() = runBlocking { ConnectionCheck.ofVoice(pairing, signedVoice("home-token-1234567"), { hasNetwork }) { 7 } }
         try {
             assertEquals(listOf("+ Your server answers", "+ It knows this phone"), lines(Half.Voice, check()))
             assertEquals("Bearer home-token-1234567", bearer)

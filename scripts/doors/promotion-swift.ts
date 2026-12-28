@@ -5,6 +5,7 @@
 // the owner's data or credentials, and passes its output and exit code back. Only a pass counts, for that exact commit,
 // and only while GitHub's own job never started (`settleStarvedSwift` in promotion-run.ts). Anything else is GitHub's to
 // answer, as before. `tools/promote.sh` starts the worker beside the step, so the promoter never waits on it.
+import { realpathSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
@@ -67,8 +68,19 @@ const hasEveryStep = (log: string): boolean => {
   return hostedGroups.apple.every((step: string): boolean => passed.has(step));
 };
 
-/** Exactly `candidate`, unmodified. A Git that can't answer is a no. */
+/** Exactly `candidate`, unmodified, at its own worktree root (never walking up to a parent repo). A Git that can't answer is a no. */
 const isCleanAt = (dir: string, candidate: string): boolean => {
+  const top = commandOf(["git", "rev-parse", "--show-toplevel"], dir);
+  if (top.code !== 0) {
+    return false;
+  }
+  try {
+    if (realpathSync(top.stdout.trim()) !== realpathSync(dir)) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
   const head = commandOf(["git", "rev-parse", "HEAD"], dir);
   const status = commandOf(["git", "status", "--porcelain"], dir);
   return (

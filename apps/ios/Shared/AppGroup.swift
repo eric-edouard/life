@@ -48,6 +48,12 @@ nonisolated enum AppGroup {
             true)
     }
 
+    /// Serializes token rotation with the notification extension.
+    static var refreshLock: URL {
+        (FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) ?? URL.applicationSupportDirectory)
+            .appending(path: "oauth-refresh.lock")
+    }
+
     /// People's pictures (`PictureCache`), in the group's caches, where they have always been kept; the target's own
     /// caches where the group isn't provisioned.
     static var pictures: URL { caches.appending(path: "person-pictures") }

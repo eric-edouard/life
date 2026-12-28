@@ -335,7 +335,7 @@ const STEP_ANSWERS = {
   far: farAnswerOf,
   langs: ({ S }) => langsAnswerOf(S),
   sources: ({ S, sources }) => sourcesStepAnswerOf(S, sources),
-  you: () => "That’s me",
+  identity: () => "That’s me",
 };
 
 /** The one cream answer at the foot for `id`, or null while the step has nothing to answer. */
@@ -1168,7 +1168,7 @@ export function createStepsUI(ctx) {
         featuredStep === "address"
           ? ""
           : '<button type="button" class="chip sm quiet" data-web="open">Web address</button>';
-      const moreSettings = `<details class="more-opts"><summary>More settings</summary><div class="chips chips-start">${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-open-step="move">Move to another computer</button><button type="button" class="chip sm quiet" data-review>Review setup</button></div></details>`;
+      const moreSettings = `<details class="more-opts"><summary>More settings</summary><div class="chips chips-start">${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-open-step="computer_screen">Screen and remote control</button><button type="button" class="chip sm quiet" data-open-step="move">Move to another computer</button><button type="button" class="chip sm quiet" data-review>Review setup</button></div></details>`;
       return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}<div class="chips chips-start"><a class="chip" href="/overview">Show Life</a>${pairNowAction}</div><div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></div>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
@@ -1229,7 +1229,7 @@ export function createStepsUI(ctx) {
         : "";
       return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${whyLine(S.saveWhy)}${skip}`;
     },
-    you() {
+    identity() {
       const { computer, email, keepsAwake, name, phone, youReviewNotice } =
         /** @type {{ computer?: { suggestedName?: string } | false | null, email?: string, keepsAwake?: boolean, name?: string, phone?: string, youReviewNotice?: string }} */ (
           /** @type {unknown} */ (S)

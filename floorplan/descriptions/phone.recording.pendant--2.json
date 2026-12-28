@@ -84,7 +84,11 @@
       "name": "Omi single-copy warning",
       "description": "Shows a warning that an Omi may hold the only copy of its audio."
     },
-    "apps/ios/Life/Pendant/OmiFirmwareUpdater.swift": {
+    "apps/ios/Life/Pendant/Mac/OmiFirmwareUpdater.swift": {
+      "name": "Desktop Omi updater stub",
+      "description": "Provides an unavailable Omi firmware updater on Mac Catalyst."
+    },
+    "apps/ios/Life/Pendant/Phone/OmiFirmwareUpdater.swift": {
       "name": "Omi firmware upload",
       "description": "Uploads the bundled firmware image to an Omi over Bluetooth with MCUmgr, erasing its app settings and restarting it."
     },

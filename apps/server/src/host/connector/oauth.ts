@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { createHmac, randomBytes, randomInt } from "node:crypto";
 
 import { Hono } from "hono";
 import type { JWK } from "jose";
@@ -39,7 +39,7 @@ export const SCOPE = "life:read";
 // Life's sign-in for one owner, the only issuer of its tokens: the endpoints ChatGPT and Claude look for, under
 // `<origin>/auth`. An app is approved by a pairing code Life shows (Life's menu, "Pair an app"):
 // whoever holds the Mac approves. PKCE is required, an authorization code serves once, a refresh token is replaced each
-// time it is used (and works one more time within a minute, for an answer that never arrived), and every token is for this one resource and owner.
+// time it is used (phones may recover the same successor until they use it), and every token is for this one resource and owner.
 // The state also holds the endpoint ids of the phones that proved a pairing code on the Mac link (`provePairing`): those
 // ids alone are piped. A separate QR-only phoneProof, never the displayed six-character code, authorizes new phone
 // clients and endpoint proofs. isPhoneClient also preserves existing endpoint-bound phones without re-pairing.
@@ -499,8 +499,9 @@ export function createIssuer(
     client: string,
     agent: string | undefined,
     pairingId: string | undefined,
-    refreshKey?: string
+    presented?: string
   ) {
+    const refreshKey = presented === undefined ? undefined : hash(presented);
     const { key, pub } = await signingKey();
     const at = Math.floor(now() / 1000);
     const currentBefore = read();
@@ -527,9 +528,9 @@ export function createIssuer(
       .setIssuedAt(at)
       .setExpirationTime(at + ACCESS_S)
       .sign(key);
-    const refresh = randomBytes(32).toString("base64url");
+
     // Signing yields. Under the lock require the same pairing and, on rotation, the exact source hash.
-    const committed = withState((s) => {
+    const refresh = withState<string | undefined>((s) => {
       const source =
         refreshKey !== undefined ? s.refresh[refreshKey] : undefined;
       if (
@@ -541,27 +542,59 @@ export function createIssuer(
             source.agent !== agent ||
             source.expires < now()))
       )
-        return { result: false };
-      return {
-        next: {
-          ...s,
-          // Expired ones go as a new one comes.
-          refresh: {
-            ...Object.fromEntries(
-              Object.entries(s.refresh).filter(([, r]) => r.expires >= now())
-            ),
-            [hash(refresh)]: {
-              agent,
-              client,
-              pairingId,
-              expires: now() + REFRESH_MS,
-            },
-          },
-        },
-        result: true,
+        return { result: undefined };
+      const live = Object.fromEntries(
+        Object.entries(s.refresh).filter(
+          ([id, r]) =>
+            r.expires >= now() &&
+            (!isPhone ||
+              r.client !== client ||
+              (source !== undefined &&
+                id !== source.predecessor &&
+                id !== refreshKey))
+        )
+      );
+      // Retire only the presented token's predecessor. Existing grants can have more than
+      // one live branch after a lost reply. Each branch stays bounded to two generations.
+      let predecessor: string | undefined;
+      let nextToken = randomBytes(32).toString("base64url");
+      if (
+        isPhone &&
+        source &&
+        // A pre-upgrade grant with one use left consumes that last use here, atomically.
+        // Its existing successor is independent and must survive either presentation order.
+        (source.uses ?? 0) === 0 &&
+        refreshKey !== undefined &&
+        presented !== undefined
+      ) {
+        // Only the presented secret and this generation's nonce together reproduce the successor.
+        // Racing retries return the same token without extending either deadline. Using the successor
+        // drops its predecessor in this same commit. A revoke during signing failed the check above.
+        const rotationNonce =
+          source.rotationNonce ?? randomBytes(32).toString("base64url");
+        nextToken = createHmac("sha256", presented)
+          .update(rotationNonce)
+          .digest("base64url");
+        if (source.rotationNonce !== undefined) {
+          const successor = s.refresh[hash(nextToken)];
+          return {
+            result:
+              successor && successor.expires >= now() ? nextToken : undefined,
+          };
+        }
+        live[refreshKey] = { ...source, predecessor: undefined, rotationNonce };
+        predecessor = refreshKey;
+      }
+      live[hash(nextToken)] = {
+        predecessor,
+        agent,
+        client,
+        pairingId,
+        expires: now() + REFRESH_MS,
       };
+      return { next: { ...s, refresh: live }, result: nextToken };
     });
-    if (!committed) {
+    if (refresh === undefined) {
       return Response.json(
         { error: "invalid_grant", error_description: "client_revoked" },
         { status: 400 }
@@ -713,13 +746,16 @@ export function createIssuer(
         if (r.client !== f.client_id) {
           return { result: { kind: "invalid" as const } };
         }
-        // Used, it lives on for a minute and serves once more: an app that missed the answer (a dropped connection) asks again and still has its pairing.
+        // Non-phone clients keep the existing one-minute, single-retry limit.
         const uses = (r.uses ?? 0) + 1;
         if (uses > 2 || r.expires < at) {
           if (isSatelliteClient(s, r.client)) {
             return { result: { kind: "reauth_required" as const } };
           }
           return { result: { kind: "invalid" as const } };
+        }
+        if (isPhoneClient(s, r.client)) {
+          return { result: { kind: "ok", record: r, pairingId: r.pairingId } };
         }
         return {
           next: {
@@ -759,7 +795,7 @@ export function createIssuer(
         outcome.record.client,
         outcome.record.agent,
         outcome.pairingId,
-        key
+        f.refresh_token
       );
     }
     return Response.json({ error: "unsupported_grant_type" }, { status: 400 });

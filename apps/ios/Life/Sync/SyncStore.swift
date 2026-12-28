@@ -31,8 +31,10 @@ import Upload
 @Observable
 final class SyncStore {
     /// The one in Info.plist (`$(PHONE_BUNDLE_ID).processing`, project.yml).
-    static let backgroundTaskID = !PhoneServices.usesBackgroundTasks ? "" :
-        (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])?.first ?? ""
+    static let backgroundTaskID =
+        !PhoneServices.usesBackgroundTasks
+        ? ""
+        : (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])?.first ?? ""
 
     /// The phone's network path, shared with Life's store.
     let path: NetworkPath
@@ -68,7 +70,7 @@ final class SyncStore {
     private(set) var waiting: [WaitingReason: Int] = [:]
     /// What the pulls say about the server's answer (`PullHealth`): shown only once established.
     private(set) var pull = PullHealth()
-    /// The server answered 401: it no longer knows this phone's token. Any pull that works clears it.
+    /// The connector refused the Life access token with 401. A successful pull clears this.
     private(set) var tokenRefused = false
     /// The server this phone is paired with (`DeviceToken.app.paired`); nil until it is.
     private(set) var server: URL?
@@ -90,7 +92,7 @@ final class SyncStore {
     /// Whether `driver` was built with a capture half (`capture.sourceStore != nil`).
     @ObservationIgnored private var driverHasCapture = false
     /// Fences every client handed out (`client`, each `Driver`'s) to the pairing it was built under.
-    @ObservationIgnored nonisolated private let fence = PairingFence()
+    @ObservationIgnored nonisolated private let fence = PairingFence(life: LifeStore.sharedSession)
     /// The driver's derived-audio worker, for playback.
     @ObservationIgnored private var worker: DerivedAudioWorker?
     /// The one task that runs and pulls (`loop`).
@@ -353,9 +355,7 @@ final class SyncStore {
     func becameActive() {
         Self.inBackground.withLock { $0 = false }
         backgroundRunRequested = false
-        #if DEBUG
-            if !E2E.isOn { DeviceToken.app.importFromEnvironment() }
-        #endif
+        DeviceToken.app.retireCredential()
         refreshPairing()
         generation += 1
         if feed.switches == nil {
@@ -446,12 +446,11 @@ final class SyncStore {
         return gone
     }
 
-    /// Pairs the phone with a server (a link from its Mac, confirmed): the server must accept the token before the
-    /// Keychain keeps it, so a failed pairing leaves the old one working. Throws why it did not.
+    /// Save the voice address and link only after a successful probe with the shared Life session.
     func pair(_ pairing: Pairing, onStep: (PairStep) -> Void = { _ in }) async throws {
         let beforeServerID = DeviceToken.app.lastServerID
         onStep(.accepting)
-        try await pairing.pair { DeviceToken.app.pair($0) }
+        try await pairing.pair(life: LifeStore.sharedSession) { DeviceToken.app.pair($0) }
         let afterServerID = DeviceToken.app.pinned?.serverID
         await stopPairingWork()
         if beforeServerID != afterServerID {

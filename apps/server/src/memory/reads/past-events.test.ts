@@ -318,7 +318,7 @@ test("read_day and the incremental Past calendar use the recorded fold; an unres
     });
     const parts = await readDayParts(day);
     if (typeof parts === "string") {
-      throw new Error(parts);
+      throw new TypeError(parts);
     }
     expect(parts.episodes.map((e) => [e.episode.id, e.stay, e.paid])).toEqual([
       [early.id, "Station (10.0000, 20.0000)", undefined],

@@ -15,7 +15,7 @@ Every route takes `Authorization: Bearer <token>`. A reader gets its own token, 
 - `bun run --cwd apps/voice-server mint-token life` prints a token and `LIFE_TOKEN_HASH`. It opens only the reads and explicit writes Life calls (`LIFE` in `app.ts`), never phone uploads, heartbeats, dictation or backups.
 
 Only the hash goes in the server's environment. Mint again to rotate. A token on a route it doesn't open gets 403; an
-unknown token 401. The phone's device token is for the iPhone app alone and opens everything, the reads included.
+unknown token 401. The connector uses a separate host-only key for `DEVICE` routes after admitting a paired phone.
 
 ## The feed: `GET /changes?since=&wait=`
 

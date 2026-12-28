@@ -21,6 +21,7 @@ import {
 } from "./findings-baseline";
 import {
   deadCodeFindingOf,
+  healthFindingsOf,
   LINT_COMMAND,
   lintReportOf,
   TS_BASELINES,
@@ -358,4 +359,52 @@ test("boundary-finding-names-the-import: an import across zones says which file,
     message: "boundary_violations: a->b: imports apps/b/two.ts",
     path: "apps/a/one.ts",
   });
+});
+
+test("health-skips-test-files: file-length and complexity findings skip test files while keeping prod files and shallow directories", () => {
+  expect(
+    healthFindingsOf({
+      findings: [
+        {
+          exceeded: "file_lines",
+          line: 1,
+          name: "<file>",
+          path: "apps/server/src/a.test.ts",
+        },
+        {
+          exceeded: "cyclomatic",
+          line: 12,
+          name: "bigHelper",
+          path: "apps/server/src/a.spec.tsx",
+        },
+        {
+          exceeded: "file_lines",
+          line: 1,
+          name: "<file>",
+          path: "apps/server/src/prod.ts",
+        },
+      ],
+      shallow_directories: {
+        directories: [
+          {
+            anchor_file: "apps/server/src/thin/index.ts",
+            path: "apps/server/src/thin",
+          },
+        ],
+      },
+    })
+  ).toStrictEqual([
+    {
+      key: "apps/server/src/prod.ts:health/file_lines:<file>",
+      line: 1,
+      message: "health/file_lines: <file>",
+      path: "apps/server/src/prod.ts",
+    },
+    {
+      key: "apps/server/src/thin:shallow-directory",
+      line: 1,
+      message: "shallow directory apps/server/src/thin",
+      path: "apps/server/src/thin/index.ts",
+    },
+  ]);
 });

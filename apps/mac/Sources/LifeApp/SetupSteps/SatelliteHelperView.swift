@@ -18,6 +18,8 @@ struct SatelliteHelperView: View {
     @State private var needsAgentInstallRetry = false
     @State private var showDisconnectAlert = false
 
+    private static let pollInterval: Duration = .seconds(2)
+
     private static var localMacSymbol: String {
         var size = 0
         sysctlbyname("hw.model", nil, &size, nil, 0)
@@ -45,10 +47,7 @@ struct SatelliteHelperView: View {
             }
         }
         .task {
-            while !Task.isCancelled {
-                await refreshStatus()
-                do { try await Task.sleep(for: .seconds(2)) } catch { break }
-            }
+            await pollStatus()
         }
         .alert("Disconnect \(hostDisplayName(status))?", isPresented: $showDisconnectAlert) {
             Button("Cancel", role: .cancel) {}
@@ -373,6 +372,13 @@ struct SatelliteHelperView: View {
             pendingKey = parsed
         } catch {
             errorText = "There’s no key to paste yet. Click Copy key on your main Mac first."
+        }
+    }
+
+    private func pollStatus() async {
+        while !Task.isCancelled {
+            await refreshStatus()
+            do { try await Task.sleep(for: Self.pollInterval) } catch { break }
         }
     }
 

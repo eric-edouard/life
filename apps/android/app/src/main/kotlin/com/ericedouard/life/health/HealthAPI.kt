@@ -31,7 +31,6 @@ class HealthAPI(
         val url = pairing.server.toHttpUrl().newBuilder().addPathSegment("apple-health").build()
         val request = Request.Builder()
             .url(url)
-            .header("authorization", "Bearer ${pairing.token}")
             .post(body.toRequestBody("application/json".toMediaType()))
             .build()
         client.newBuilder().callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()

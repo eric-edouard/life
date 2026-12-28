@@ -112,6 +112,10 @@
       "name": "Pendant and Settings buttons",
       "description": "Puts the Pendant and Settings buttons on every tab, in the side rail when there is one."
     },
+    "apps/ios/LifeUI/ChatFormattedText.swift": {
+      "name": "Formatted chat text view",
+      "description": "Renders formatted chat and draft bubbles on iOS and reveals link destinations before approval."
+    },
     "apps/ios/LifeUI/DraftBubble.swift": {
       "name": "Draft bubble",
       "description": "Draws Life's draft as a message bubble from the request until the sent message replaces it."

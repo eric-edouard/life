@@ -1,14 +1,16 @@
 package com.ericedouard.life.dictation
 
 import java.io.File
+import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
  * Crash-safe on-disk recovery store for dictation audio (port of Swift `DictationRecoveryStore.swift`, A072).
  * Raw 16 kHz mono Int16 PCM is written beside atomic JSON metadata in app-private no-backup storage and deleted ONLY
- * on confirmed draft insertion, explicit user cancel/discard, expiry (`KEPT_FOR_MILLIS`), or unpair (`clearAll`).
+ * on confirmed draft insertion, explicit user cancel/discard, or expiry (`KEPT_FOR_MILLIS`).
  */
 class DictationRecoveryStore(private val directory: File) {
     @Serializable
@@ -50,12 +52,28 @@ class DictationRecoveryStore(private val directory: File) {
     fun latestPending(target: String, nowMs: Long = System.currentTimeMillis()): PendingRecording? =
         pending(target = target, nowMs = nowMs).firstOrNull()
 
+    // Keep the recovery file until insertion, but never prefer a failed copy to the full in-memory audio.
+    private val incomplete = ConcurrentHashMap.newKeySet<String>()
+
+    internal fun writePcm(id: String, write: () -> Unit) {
+        try {
+            write()
+        } catch (_: IOException) {
+            markIncomplete(id)
+        }
+    }
+
+    internal fun markIncomplete(id: String) { incomplete.add(id) }
+
+    internal fun isIncomplete(id: String?): Boolean = id != null && id in incomplete
+
     fun loadPcm(id: String): ByteArray = pcmFile(id).readBytes()
 
-    /** Deletes `.pcm` and `.json` for `id`. Call ONLY after confirmed draft insertion, expiry, discard, or unpair. */
+    /** Deletes `.pcm` and `.json` for `id`. Call ONLY after confirmed draft insertion, expiry or discard. */
     @Synchronized
     fun delete(id: String) {
         pcmFile(id).delete()
+        incomplete.remove(id)
         metaFile(id).delete()
         File(directory, "$id.json.tmp").delete()
     }
@@ -64,12 +82,6 @@ class DictationRecoveryStore(private val directory: File) {
     @Synchronized
     fun deleteAll(target: String) {
         for (entry in pending(target = target)) delete(entry.id)
-    }
-
-    /** Wipes every pending recording (unpair / re-pair isolation). */
-    @Synchronized
-    fun clearAll() {
-        directory.listFiles()?.forEach { it.delete() }
     }
 
     private fun pcmFile(id: String) = File(directory, "$id.pcm")

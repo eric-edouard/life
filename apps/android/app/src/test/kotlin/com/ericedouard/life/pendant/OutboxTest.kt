@@ -238,6 +238,31 @@ class OutboxTest {
 
     /** He pairs with another computer while an upload runs: it ends under the pairing it began with, address and token,
      * and what still waits goes to the computer paired now. */
+    @Test fun refusedPagesSurviveRestartUntilConfirmed() = runBlocking {
+        val dir = folder.newFolder()
+        val outbox = Outbox(dir)
+        outbox.put(page(1), page(5))
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            exchange.requestBody.readBytes()
+            val accepted = exchange.requestHeaders.getFirst("Authorization") == "Bearer refreshed"
+            val body = """{"highestPage":99,"labeledUntil":null}""".toByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(if (accepted) 200 else 401, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val address = Pairing("http://127.0.0.1:${server.address.port}/voice", "phone")
+            suspend fun upload(access: String) = Uploader(address, Outbox(dir), folder.root, com.ericedouard.life.signedVoice(access),
+                NO_CLOCK, Presses(FakePreferences())) { error("Unexpected reband") }.upload()
+            assertTrue(runCatching { upload("retired") }.isFailure)
+            assertEquals(listOf(1L,5L), pages(Outbox(dir)).flatten())
+            assertTrue(upload("refreshed"))
+            assertTrue(Outbox(dir).files().isEmpty())
+        } finally { server.stop(0) }
+    }
+
     @Test fun anUploadKeepsThePairingItBeganWith() = runBlocking {
         val outbox = Outbox(folder.newFolder())
         val pairings = PairingStore(FakePreferences(), FlipSeal()) {}
@@ -258,7 +283,7 @@ class OutboxTest {
         val old = computer("old")
         val new = computer("new")
         try {
-            suspend fun upload() = Uploader(pairings.pairing!!, outbox, folder.root, LifeOAuth.defaultHttp, NO_CLOCK, Presses(FakePreferences())) { error("Unexpected reband") }.upload()
+            suspend fun upload() = Uploader(pairings.pairing!!, outbox, folder.root, com.ericedouard.life.signedVoice(pairings.pairing!!.localId), NO_CLOCK, Presses(FakePreferences())) { error("Unexpected reband") }.upload()
             pairings.pairing = Pairing("http://127.0.0.1:${old.address.port}", "old-token")
             asked = {
                 asked = {}

@@ -53,7 +53,7 @@
       "label": "Removal of Life's drafts",
       "runs": "computer",
       "summary": "Takes out the text that Life wrote and sent for the owner, so that Life never learns its own style.",
-      "details": "Life keeps a record of every draft it sent. A message with the same text in the same chat is removed from the sample. The decision is made for each single message of a draft: a part that the owner rewrote by hand stays, because those are the owner's words.\n\nWhat the owner typed always counts, with one exception. Text that was translated before sending is the translator's language and not the owner's, so it is removed too.\n\nA draft for an email has no chat to compare with. Today such an email is not removed.",
+      "details": "Life keeps a record of every draft it sent, including the wire text when formatting changed it. A message with the same text in the same chat is removed from the sample. The decision is made for each single message of a draft: a part that the owner rewrote by hand stays, because those are the owner's words.\n\nWhat the owner typed always counts, with one exception. Text that was translated before sending is the translator's language and not the owner's, so it is removed too.\n\nA draft for an email has no chat to compare with. Today such an email is not removed.",
       "code": [
         "apps/server/src/memory/owner-requests/sent-drafts.ts",
         "apps/server/src/memory/communication-styles/style-samples.ts",

@@ -33,7 +33,6 @@ import {
   jobArgsOf,
   mintVoiceSecrets,
   pairLinkOf,
-  pairTokenOf,
   prepareVoiceSecrets,
   readVoiceFingerprint,
   removeRetiredVoiceJob,
@@ -87,16 +86,22 @@ it("the server gets hashes, never tokens, never ElevenLabs keys, and listens on 
     inputs({
       at: { ...at, support: "/tmp/voice" },
       capable: true,
+      extra: {
+        DEVICE_TOKEN_HASH: "stale",
+        LIFE_TOKEN_HASH: "stale",
+        VOICE_PROXY_TOKEN_HASH: "stale",
+      },
       openRouterKey: "sk-or-made-up",
       publicUrl: "https://life.example/voice",
       secrets: {
-        deviceToken: "phone-token",
+        voiceProxyToken: "phone-token",
         elevenLabsKey: "el-legacy",
         lifeToken: "life-token",
       },
       transcriber: "hybrid",
     })
   );
+  expect(env.VOICE_PROXY_TOKEN_HASH).toBeUndefined();
   expect(env.DATABASE_PATH).toBe("/tmp/voice/archive.sqlite");
   expect(env.AUDIO_DIR).toBe("/tmp/voice/audio");
   expect(env.LISTEN_HOST).toBe("127.0.0.1");
@@ -282,15 +287,21 @@ it("minting fills only the missing secrets, keeps every key voice doesn't own, a
     mkdirSync(dirname(VOICE_SECRETS), { recursive: true });
     writeFileSync(
       VOICE_SECRETS,
-      JSON.stringify({ claudeToken: "claude", future: 1, macToken: "kept" }),
+      JSON.stringify({
+        deviceToken: "old",
+        claudeToken: "claude",
+        future: 1,
+        macToken: "kept",
+      }),
       { mode: 0o600 }
     );
     const secrets = mintVoiceSecrets();
+    expect(secrets.deviceToken).toBeUndefined();
     expect(secrets.macToken).toBe("kept");
     expect(secrets.claudeToken).toBe("claude");
     expect(secrets.future).toBe(1);
     for (const k of [
-      "deviceToken",
+      "voiceProxyToken",
       "lifeToken",
       "identitySecret",
       "pairedPhoneCheckToken",
@@ -529,6 +540,17 @@ it.each([
       kept.length = 0;
       await voiceStart(paths, o);
       expect(kept).toStrictEqual([]);
+      // Interrupted between the atomic rotation and launchd reconciliation.
+      const before = readVoiceSecrets();
+      writeFileSync(
+        VOICE_SECRETS,
+        JSON.stringify({ ...before, voiceProxyToken: "rotated" })
+      );
+      expect((await voiceStart(paths, o)).server).toBe("restarted");
+      expect(kept).toStrictEqual(["voice-server"]);
+      kept.length = 0;
+      expect((await voiceStart(paths, o)).server).toBe("running");
+      expect(kept).toStrictEqual([]);
       await voiceStart(paths, { ...o, loaded: () => Promise.resolve(false) });
       expect(kept).toStrictEqual(
         capable ? ["voice-server", "voice-identity"] : ["voice-server"]
@@ -620,23 +642,24 @@ it("only his own Life's helper reads voice's secrets: a checkout or a second Lif
   mkdirSync(dirname(VOICE_SECRETS), { recursive: true });
   writeFileSync(
     VOICE_SECRETS,
-    JSON.stringify({ deviceToken: "device", lifeToken: "life" }),
+    JSON.stringify({ voiceProxyToken: "device", lifeToken: "life" }),
     { mode: 0o600 }
   );
   try {
     // A test's data is a second Life.
-    expect(pairTokenOf(true)).toBeUndefined();
     await call("/status/live");
     const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
     try {
       // A checkout's `bun life`, his own data or not.
-      expect(pairTokenOf()).toBeUndefined();
-      expect(pairTokenOf(true)).toBe("device");
       await call("/status/live");
-      // deviceToken alone never authenticates Life (voice-life-token-scope).
-      writeFileSync(VOICE_SECRETS, JSON.stringify({ deviceToken: "device" }), {
-        mode: 0o600,
-      });
+      // voiceProxyToken alone never authenticates Life (voice-life-token-scope).
+      writeFileSync(
+        VOICE_SECRETS,
+        JSON.stringify({ voiceProxyToken: "device" }),
+        {
+          mode: 0o600,
+        }
+      );
       delete process.env.VOICE_TOKEN;
       await expect(call("/status/live")).rejects.toThrow("lifeToken");
       process.env.VOICE_TOKEN = "env-token";
@@ -650,21 +673,14 @@ it("only his own Life's helper reads voice's secrets: a checkout or a second Lif
       "life://pair?code=ABC234&life=https%3A%2F%2Flife.example"
     );
     const qr = new URL(
-      pairLinkOf(
-        "https://life.example",
-        "ABC234",
-        undefined,
-        undefined,
-        "p".repeat(43)
-      )
+      pairLinkOf("https://life.example", "ABC234", undefined, "p".repeat(43))
     );
     expect(qr.searchParams.get("phoneProof")).toBe("p".repeat(43));
     expect(qr.searchParams.get("code")).toBe("ABC234");
-    expect(pairLinkOf("https://life.example", "ABC234", "tok")).toContain(
-      "token=tok&url=https%3A%2F%2Flife.example%2Fvoice"
-    );
+    expect(qr.searchParams.has("token")).toBe(false);
+    expect(qr.searchParams.has("url")).toBe(false);
     expect(
-      pairLinkOf("http://127.0.0.1:46200", "ABC234", undefined, {
+      pairLinkOf("http://127.0.0.1:46200", "ABC234", {
         mac: "ab12",
         relay: "https://relay.example./",
       })
@@ -879,6 +895,9 @@ it("RESTIC_BINARY uses the platform-aware packaged path and voice server fingerp
   ]);
   const fp = (o: Partial<VoiceInputs> = {}) =>
     readVoiceFingerprint("server", at, () => Promise.resolve(win(o)));
+  expect(await fp({ secrets: { voiceProxyToken: "rotated" } })).not.toBe(
+    await fp({ secrets: { voiceProxyToken: "previous" } })
+  );
   const [withoutBackup, withBackup, withOtherRepo, revokedWin] =
     await Promise.all([
       fp(),

@@ -15,7 +15,8 @@ enum ComputerStepWords {
         "power": ("Life keeps working with the lid closed.", "Enter your computer’s password"),
         "backup": ("Your memory survives a broken computer.", "Choose where the copy goes"),
         "permission:full_disk_access": (
-            "Life reads your messages, notes and mail.", "Turn on Life under Full Disk Access"
+            "Life can read protected data on your computer for the sources you choose.",
+            "Turn on Life under Full Disk Access"
         ),
         "permission:accessibility": ("You can use your computer from here.", "Turn on Life under Accessibility"),
         "permission:calendars": ("Life knows your day.", "Allow Life to read your calendars"),

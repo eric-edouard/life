@@ -68,7 +68,6 @@ class WakeModelAPI(private val pairing: Pairing, http: OkHttpClient) {
     suspend fun download(ifNoneMatch: String? = null): WakeModelDownload = withContext(Dispatchers.IO) {
         val url = pairing.server.toHttpUrl().newBuilder().addPathSegment("wake-model").build()
         val request = Request.Builder().url(url)
-            .header("authorization", "Bearer ${pairing.token}")
             .apply {
                 val tag = ifNoneMatch?.let(WakeModelConstants::stripEtagQuotes)?.takeIf { it.isNotEmpty() }
                 if (tag != null) header("If-None-Match", "\"$tag\"")

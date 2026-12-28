@@ -22,7 +22,42 @@
       {
         "label": "Memory",
         "collapsed": true,
-        "items": ["how-its-built/memory/a-day-becomes-memory"]
+        "items": [
+          "how-its-built/memory/a-day-becomes-memory",
+          "how-its-built/memory/search",
+          "how-its-built/memory/who-is-who"
+        ]
+      },
+      {
+        "label": "Voice",
+        "collapsed": true,
+        "items": [
+          "how-its-built/voice/recording-to-transcript",
+          "how-its-built/voice/voices-and-names",
+          "how-its-built/voice/dictation",
+          "how-its-built/voice/hey-life"
+        ]
+      },
+      {
+        "label": "Agents",
+        "collapsed": true,
+        "items": [
+          "how-its-built/agents/context-every-turn",
+          "how-its-built/agents/from-message-to-work",
+          "how-its-built/agents/approve-and-send",
+          "how-its-built/agents/one-layer-any-provider",
+          "how-its-built/agents/writing-style"
+        ]
+      },
+      {
+        "label": "Privacy",
+        "collapsed": true,
+        "items": [
+          "how-its-built/privacy/private-notifications",
+          "how-its-built/privacy/every-version-of-a-message",
+          "how-its-built/privacy/deleting-a-memory",
+          "how-its-built/privacy/backup-and-move"
+        ]
       }
     ]
   },

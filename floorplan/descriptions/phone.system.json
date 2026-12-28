@@ -44,11 +44,19 @@
       "name": "Hey Life Live Activity",
       "description": "Shows the newest Hey Life request in the Live Activity, or as one local notification when that is refused."
     },
-    "apps/ios/Life/LiveActivity/LifeActivityHost.swift": {
+    "apps/ios/Life/LiveActivity/Mac/LifeActivityHost.swift": {
+      "name": "Desktop Live Activity stub",
+      "description": "Refuses Live Activity starts on Mac Catalyst so requests never adopt a nonexistent activity."
+    },
+    "apps/ios/Life/LiveActivity/Mac/LifeActivityStates.swift": {
+      "name": "Desktop Live Activity gallery stub",
+      "description": "Provides an empty Live Activity gallery placeholder on Mac Catalyst."
+    },
+    "apps/ios/Life/LiveActivity/Phone/LifeActivityHost.swift": {
       "name": "Live Activity controller",
       "description": "Starts, updates and ends Life's single Live Activity through ActivityKit."
     },
-    "apps/ios/Life/LiveActivity/LifeActivityStates.swift": {
+    "apps/ios/Life/LiveActivity/Phone/LifeActivityStates.swift": {
       "name": "Live Activity state gallery",
       "description": "Shows every Live Activity state over made-up content in debug builds for screenshots."
     },

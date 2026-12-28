@@ -71,7 +71,7 @@ class MCPClient(
      * listen there. */
     private val trustsLoopback: Boolean = BuildConfig.DEBUG,
 ) {
-    private val refreshing = Mutex()
+
 
     /**
      * The tool's answer text (JSON, as the tool wrote it), from pairing `pairingId` and no other: once the phone is
@@ -404,7 +404,7 @@ class MCPClient(
 
     /** The bearer of pairing `pairingId`: the access token held, or a fresh one when it nears its end or Life refused
      * it. A refresh is kept, and a refusal clears, only while that pairing still holds. */
-    private suspend fun bearer(pairingId: String, rejected: String?): String = refreshing.withLock {
+    internal suspend fun bearer(pairingId: String, rejected: String?): String = refreshing.withLock {
         val held = store.load()?.takeIf { it.pairingId == pairingId } ?: throw LifeError.NotPaired
         // Another call already refreshed past the rejected token, or it still has a minute: it holds.
         val isFresh = if (rejected == null) held.tokens.expiresAt - now() >= MARGIN_MILLIS else held.tokens.access != rejected
@@ -423,6 +423,7 @@ class MCPClient(
     }
 
     companion object {
+        private val refreshing = Mutex()
         /** Pure, zero-inference phone connector read tools safe to retry once if a stale connection drops before an answer.
          * Fails closed on all unknown tools and explicitly excludes `read_hey_life_request_end` (starts LLM inference). */
         internal val IDEMPOTENT_READ_TOOLS: Set<String> = setOf(

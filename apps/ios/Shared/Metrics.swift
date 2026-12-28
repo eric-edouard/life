@@ -51,6 +51,8 @@ public enum Metrics {
     public static let phoneWidth: CGFloat = 393
     /// Maximum single-column width for cards on folded and open-portrait Duo (SHARED-RULES §9).
     public static let cardReadingWidth: CGFloat = 560
+    /// Centered reading column outer width on Mac Catalyst (720 pt text with 20 pt gutters; 728 pt composer with 16 pt insets).
+    public static let desktopReadingWidth: CGFloat = 760
     /// Minimum container width and height for iPhone Duo open landscape two-pane card split (SHARED-RULES §9).
     public static let duoSplitMinWidth: CGFloat = 680
     public static let duoSplitMinHeight: CGFloat = 450

@@ -176,6 +176,29 @@ public struct ChatLook {
     }
 }
 
+extension EnvironmentValues {
+    /// Maximum outer width of a centered reading column (`.infinity` on phone; `Metrics.desktopReadingWidth` on Mac Catalyst).
+    @Entry public var readingWidth: CGFloat = .infinity
+}
+
+private struct MessageSideModifier<Beside: View>: ViewModifier {
+    let isMine: Bool
+    let beside: Beside
+    @Environment(\.readingWidth) private var readingWidth
+
+    func body(content: Content) -> some View {
+        let cap = readingWidth
+        content
+            .fixedSize(horizontal: false, vertical: true)
+            .reportBubbleWidth()
+            .containerRelativeFrame(.horizontal, alignment: isMine ? .trailing : .leading) { width, _ in
+                min(width, cap) * 0.72
+            }
+            .overlay(alignment: isMine ? .leading : .trailing) { beside }
+            .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+    }
+}
+
 extension View {
     /// Reports this bubble's rendered width up to its row (`ChatLook.BubbleWidthPreference`).
     public func reportBubbleWidth() -> some View {
@@ -187,7 +210,7 @@ extension View {
     }
 
     /// One message on its side, wrapping at about 80% of the strip's width (the prototype's `.cm`): 72% of the
-    /// container SwiftUI measures from.
+    /// container SwiftUI measures from, capped to `readingWidth` so wide desktop windows never overflow the column.
     public func messageSide(isMine: Bool) -> some View {
         messageSide(isMine: isMine, beside: EmptyView())
     }
@@ -195,11 +218,7 @@ extension View {
     /// The same, with `beside` hung on the inner edge of the room a message may take, where every message's lines up:
     /// one column whatever each one's width.
     public func messageSide(isMine: Bool, beside: some View) -> some View {
-        fixedSize(horizontal: false, vertical: true)
-            .reportBubbleWidth()
-            .containerRelativeFrame(.horizontal, alignment: isMine ? .trailing : .leading) { width, _ in width * 0.72 }
-            .overlay(alignment: isMine ? .leading : .trailing) { beside }
-            .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+        modifier(MessageSideModifier(isMine: isMine, beside: beside))
     }
 }
 

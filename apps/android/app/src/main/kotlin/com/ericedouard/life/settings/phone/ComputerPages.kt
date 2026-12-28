@@ -65,7 +65,6 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connection.ConnectionRows
 import com.ericedouard.life.connection.checkConnection
-import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.sleepHost
 import com.ericedouard.life.pairing.Half
@@ -751,7 +750,7 @@ internal fun ConnectionContent(app: App) {
                     isPendantSyncing = pendant.syncing,
                     pendantUploadError = pendant.uploadError,
                     onCheckConnection = { target ->
-                        checkConnection(target, app.store::api, { app.store.pairing.pairing }, AppMacLink.of(context), { app.store.network.isThere })
+                        checkConnection(target, app.store::api, { app.store.pairing.pairing }, app.store::voiceHttp, { app.store.network.isThere })
                     },
                     onRefreshSettings = app::refreshSettings,
                 )

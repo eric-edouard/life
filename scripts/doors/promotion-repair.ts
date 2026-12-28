@@ -8,7 +8,7 @@
 // to the earliest main snapshot holding the fixes. Main keeps admitting work the whole time and its movement never
 // counts as a repair. Infrastructure failures retry the same candidate on their own
 // budget, without a model. Two unsuccessful attempts escalate with the evidence and stop the loop.
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
@@ -36,7 +36,6 @@ import type {
   Repair,
   RepairCause,
   RepairReport,
-  ScopedGroup,
 } from "./promotion-state";
 import {
   evidenceDirOf,
@@ -85,7 +84,7 @@ interface RepairCauseLogEntry {
   candidate: string;
   id: string;
   landed: LoggedLandedCommit[];
-  outcome: "repaired" | "unrepaired";
+  outcome: "repaired" | "retry" | "unrepaired";
   round: number;
   status: "fixed" | "unfixed";
   workers: string[];
@@ -185,15 +184,20 @@ const exhaustedOf = (repair: Repair): string[] =>
     .filter((c: RepairCause): boolean => c.attempts >= MAX_REPAIR_ATTEMPTS)
     .map((c: RepairCause): string => c.id);
 
+const repairHistoryPathOf = (common: string, batch: string): string =>
+  join(evidenceDirOf(common), `${batch}-repair`, "repair-history.md");
+
 const coordinatorBriefOf = (
   state: PromotionState,
   repair: Repair,
-  repository: string
+  repository: string,
+  common: string
 ): string =>
   [
     `Coordinate the repair of Life promotion batch ${repair.batch} (round ${repair.rounds + 1} of at most ${MAX_ROUNDS}).`,
     `Latest failed candidate: ${state.candidate} (production ${state.base}). Why: ${state.note ?? "see evidence"}.`,
     `Private evidence on this Mac (never publish it): ${repair.evidence}. failure.md, failed-jobs.log, changed-files.txt, and autofix.patch when the formatters changed something but could not land it.`,
+    `Batch repair history across rounds (read earlier rounds before starting): ${repairHistoryPathOf(common, repair.batch)}.`,
     `Earlier causes (a cause failing ${MAX_REPAIR_ATTEMPTS} times stops the loop): ${JSON.stringify(repair.causes)}.`,
     "Attribute each current failure: reuse an earlier cause's id only when it is the same root cause recurring.",
     ...exhaustedOf(repair).map(
@@ -207,20 +211,20 @@ const coordinatorBriefOf = (
       : [
           `Hosted run: https://github.com/${repository}/actions/runs/${state.run}.${state.note?.includes(RUN_STILL_RUNNING) === true ? " It is still running: repair started on its first failed job. Check it for other failures while you work and repair them in this same batch, but do not wait on slow remaining jobs once all known failures are fixed: report repaired so the next round starts and cancels the doomed run." : ""}`,
         ]),
-    `Goal: every failure of this batch fixed, fast and cheap. The formatters already ran and landed what they could. Reproduce each failure on the batch's pinned snapshot ${state.pinned ?? state.candidate} (focused tests and gates, never the full suite), not on current main: main keeps moving and its newer breakage is not this batch's. One repair per root cause; how you triage and order the work is yours.`,
-    'The recheck is that snapshot plus only this batch\'s fixes, each picked onto it in main\'s order. So land each fix on main as its own self-contained commit that also applies to the pinned snapshot: it must not rely on a helper or change main gained after it. The batch stays frozen on the pinned snapshot: a fix that cannot be picked fails back into repair with pick-conflict.md naming the rejected commit and cause id(s) instead of importing newer main. To supersede a rejected commit, report the complete remaining fix list under the same cause id(s) so unrelated successful fixes stay intact. When a main commit already fixes a pinned file alongside unrelated post-batch files, include `"paths":["<repo-relative file>"]` on that cause so only those files are picked.',
+    `Goal: every failure of this batch fixed, fast and cheap. The formatters already ran and landed what they could. Reproduce each failure on the batch's pinned snapshot ${state.pinned ?? state.candidate} (focused tests and gates, never the full suite), not on current main: main keeps moving and its newer breakage is not this batch's. How you triage, group, and order the work is yours.`,
+    'The recheck is that snapshot plus only this batch\'s fixes, each picked onto it in main\'s order. So land each fix on main as a self-contained commit that also applies to the pinned snapshot: it must not rely on a helper or change main gained after it. The batch stays frozen on the pinned snapshot: a fix that cannot be picked fails back into repair with pick-conflict.md naming the rejected commit and cause id(s) instead of importing newer main. To supersede a rejected commit, report the complete remaining fix list under the same cause id(s) so unrelated successful fixes stay intact. When a main commit already fixes a pinned file alongside unrelated post-batch files, include `"paths":["<repo-relative file>"]` on that cause so only those files are picked.',
     `Capabilities: hosted CI is yours and your workers' (push the branch, then gh workflow run portable.yml --ref <branch> -f group=<${PROMOTION_GROUPS.join("|")}>; read it with gh run view). The Mac is shared with the owner's live services: locally run at most single test files; repo-wide gates, Swift builds and suites go to hosted CI. Tell every worker so.`,
     `Limits: at most ${MAX_WORKERS} concurrent workers, each in its own worktree from origin/main. No two workers edit the same file at once (a scope map of cause → owned files is the easy way; a shared baseline or fixture has one owner).`,
     "Before starting a worker on a cause, check main and open PRs (gh pr list --search) for a fix already landed or in flight, and reuse it. A cause you can fix in a line or two, fix yourself (still its own PR); workers are for the rest.",
     "Route each worker through model-router with live availability by tier (mechanical, debugging/strict-mechanical, complex/prompts), never the project default and no paid fallback.",
     "Never weaken a test or gate, raise a ceiling, add a suppression, drop a regression case or change intended behavior to get green. A behaviour change the gates flag that only the owner can approve: report it as needing him.",
     "Track unrelated failures separately. Only report fixes needed by this batch, including fixes already landed by others. Ask the owner only for his own decisions (loosening a gate, spend, irreversible acts), as one ask with your recommended default, and keep working.",
-    "Landing: each fix its own small PR to main with focused proof, through tools/merge-pr.sh; main keeps moving. Mechanical fixes outside strict paths need no review (the worker writes its own Focused review, citing bun run lint:changed clear on its branch for a TypeScript or Swift change; the recheck proves it). Its Proof pastes the output of the exact command that failed, run on the files it owns, now passing (for a repo-wide gate or Swift build: its file-scoped run plus the hosted run link, listed as pending); a bare clean proves nothing. A lint fix prunes only the entries of its own files in lint-suppressions.json in the same commit (if several workers touch that file, its owner in the scope map lands the prune). You check any fix touching tests or behaviour for an expectation bent to fit a bug.",
-    "Land each fix on focused proof, list hosted runs as pending, and never wait on them before landing.",
+    "Landing: land fixes through tools/merge-pr.sh with focused proof; main keeps moving. You may group tightly coupled fixes in one PR when their files or verification overlap, as long as strict and non-strict paths stay in separate PRs and you report the landed SHA under each cause it fixes. Mechanical fixes outside strict paths need no review (the worker writes its own Focused review, citing bun run lint:changed clear on its branch for a TypeScript or Swift change; the recheck proves it). Tell every worker to reproduce the exact failed lint/test command where supported before landing, and paste that passing output in its Proof (for a repo-wide gate or Swift build: its file-scoped run plus the hosted run link, listed as pending); a bare clean proves nothing. A lint fix prunes only the entries of its own files in lint-suppressions.json in the same commit (if several workers touch that file, its owner in the scope map lands the prune). You check any fix touching tests or behaviour for an expectation bent to fit a bug.",
+    "tools/merge-pr.sh enforces and waits on the fast ~90s Static checks (Linux) merge gate for non-direct PRs; never wait on slow suites (Voice, Server, Swift, Windows) before landing—list any slow hosted runs as pending.",
     "Before landing, each fix adds no type or lint error in the files it touches: bun check --no-script --no-pretty (the whole repo in about a second) and bun lint on those files. Errors elsewhere on main are not yours to fix. Tell every worker so.",
     "Strict paths (.work-on-code.json) and prompts also get a strict review by a separate reviewer, never you or the worker (route via model-router --task review-strict with live availability). Its PR names that reviewer on one Reviewer: line; the door refuses a strict PR whose reviewer is the builder or the coordinator. One reviewer may cover several fixes in one pass, reviewing each PR's own diff; name it on each PR.",
-    "Confirm each original failure is fixed. Report every main squash SHA that fixes a cause of this batch, including one another builder landed. Do not dispatch full CI yourself: the promoter runs ONE combined recheck after your report.",
-    `Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
+    "Confirm each original failure is fixed. Report every main squash SHA that fixes a cause of this batch, including one another builder landed. If investigation proves the failure is a transient flake/infra blip with no code defect, report outcome `retry` (allowed at most once per exact candidate SHA, and never for an exhausted cause) to run a fresh full 4-group proof on the exact candidate without counting a cause failure. Do not dispatch full CI yourself: the promoter runs ONE combined recheck after your report.",
+    `Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired|retry '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
     "   A fix counts only when its landed commits are on main; the report is refused when one is not (take each sha from git rev-parse, then report again). A production-only hotfix does not fix a main cause.",
   ].join("\n");
 
@@ -243,7 +247,12 @@ const launchCoordinator = async (
   });
   const ref = await io
     .agent(
-      coordinatorBriefOf(pending, pending.repair ?? repair, io.repository),
+      coordinatorBriefOf(
+        pending,
+        pending.repair ?? repair,
+        io.repository,
+        io.common
+      ),
       `Repair Life promotion ${repair.batch.slice(0, TITLE_SHA)}`,
       "coordinate"
     )
@@ -392,8 +401,7 @@ const failCandidate = async (
   why: string,
   detail: string,
   kind: FailureKind,
-  heldCaseFixes: string[] = [],
-  repairGroup?: ScopedGroup
+  heldCaseFixes: string[] = []
 ): Promise<PromotionState> => {
   deleteBranch(io, state.branch);
   await io.log(`FAILED ${shortOf(state.candidate)} (${kind}): ${why}`);
@@ -402,7 +410,7 @@ const failCandidate = async (
     if (infra > MAX_INFRA_RETRIES) {
       return escalate(
         io,
-        { ...state, infra, scopedGroup: undefined },
+        { ...state, infra },
         `infrastructure failed ${infra} times: ${why} (${detail})`
       );
     }
@@ -413,10 +421,9 @@ const failCandidate = async (
       note: why,
       phase: "approval",
       run: undefined,
-      scopedGroup: undefined,
     });
   }
-  const failed = { ...state, infra: 0, note: why, scopedGroup: undefined };
+  const failed = { ...state, infra: 0, note: why };
   // Cases main already holds need no model: their commits are picked like a round's fixes.
   const held = heldCasesRecheckOf(io, failed, heldCaseFixes, detail);
   if (held !== undefined) {
@@ -457,17 +464,15 @@ const failCandidate = async (
       evidence,
       launchedAt: 0,
       launches: 0,
-      repairGroup,
       rounds: 0,
     });
   }
   // A combined recheck failed. Which cause failed is the next coordinator's to attribute: a recurring cause it reports
-  // again counts against that cause; new work's failure is a new cause. Always overwrite repairGroup so a stale group
-  // from an earlier round never leaks across multi-group or local failures.
+  // again counts against that cause; new work's failure is a new cause.
   return nextRound(
     io,
     failed,
-    { ...state.repair, evidence, repairGroup },
+    { ...state.repair, evidence },
     `recheck of ${shortOf(state.candidate)} failed`
   );
 };
@@ -492,12 +497,45 @@ const checkLandedFixes = (
   });
 
 /** Ends a reported round: checks its fixes against main, then rechecks main once or starts the next round. */
-const endRound = (
+const endRound = async (
   io: Io,
   state: PromotionState,
   repair: Repair & { reported: RepairReport },
   mainTip: string
 ): Promise<PromotionState> => {
+  if (repair.reported.outcome === "retry") {
+    const ended: Repair = {
+      ...repair,
+      claimedAt: undefined,
+      claimedBy: undefined,
+      reported: undefined,
+      rounds: repair.rounds + 1,
+    };
+    if (ended.rounds >= MAX_ROUNDS) {
+      return nextRound(io, state, ended, "flake retry hit round limit");
+    }
+    const nextState = await save(io, {
+      ...state,
+      flakeRetriedFor: state.candidate,
+      note: "flake retry; full proof due",
+      phase: "approval",
+      recheck: undefined,
+      repair: ended,
+      run: undefined,
+    });
+    await io.log(
+      `flake retry ${JSON.stringify({
+        batch: repair.batch,
+        by: repair.reported.by,
+        candidate: state.candidate,
+        round: ended.rounds,
+      })}`
+    );
+    if (state.note?.includes(RUN_STILL_RUNNING) === true) {
+      cancelRun(io, state.run);
+    }
+    return nextState;
+  }
   const causes = checkLandedFixes(io, repair.causes, mainTip);
   const ended: Repair = {
     ...repair,
@@ -814,6 +852,30 @@ const appendLogLines = async (
   await appendLogLines(log, rest);
 };
 
+/** Appends a concise round summary to the batch's repair-history.md so later rounds inherit prior reasoning. */
+const appendRepairHistory = async (
+  common: string,
+  state: PromotionState & { repair: Repair },
+  report: {
+    causes: z.infer<typeof REPORTED_CAUSES>;
+    outcome: "repaired" | "retry" | "unrepaired";
+  }
+): Promise<void> => {
+  await mkdir(join(evidenceDirOf(common), `${state.repair.batch}-repair`), {
+    recursive: true,
+  });
+  const causes = report.causes
+    .map((cause): string => {
+      const shas = (cause.landed ?? []).map(shortOf).join(",");
+      return `${cause.id}(${cause.status}${shas === "" ? "" : `:${shas}`})`;
+    })
+    .join(", ");
+  await appendFile(
+    repairHistoryPathOf(common, state.repair.batch),
+    `- Round ${state.repair.rounds + 1} · candidate ${shortOf(state.candidate ?? state.repair.batch)} · ${report.outcome} · ${causes || "no causes"}\n`
+  );
+};
+
 /** Appends one append-only promotion log line per reported cause, kept after promotion clears state.repair. */
 const logReportedCauses = (
   common: string,
@@ -821,7 +883,7 @@ const logReportedCauses = (
   report: {
     by: string;
     causes: z.infer<typeof REPORTED_CAUSES>;
-    outcome: "repaired" | "unrepaired";
+    outcome: "repaired" | "retry" | "unrepaired";
   }
 ): Promise<void> => {
   const candidate = state.candidate ?? state.repair.batch;
@@ -860,9 +922,13 @@ const reportRepair = async (
       `Only the coordinator that claimed batch ${report.batch.slice(0, SHORT_SHA)} reports it`
     );
   }
-  if (report.outcome !== "repaired" && report.outcome !== "unrepaired") {
+  if (
+    report.outcome !== "repaired" &&
+    report.outcome !== "unrepaired" &&
+    report.outcome !== "retry"
+  ) {
     throw new Error(
-      "Usage: report <batch sha> <thread id> repaired|unrepaired '<causes json>'"
+      "Usage: report <batch sha> <thread id> repaired|unrepaired|retry '<causes json>'"
     );
   }
   const parsed = REPORTED_CAUSES.safeParse(JSON.parse(report.causes));
@@ -878,14 +944,35 @@ const reportRepair = async (
     }
     throw new Error("This round is already reported");
   }
-  refuseFixesNotOnMain(common, parsed.data);
+  if (report.outcome === "retry") {
+    if (state.candidate === undefined) {
+      throw new Error("Cannot retry without an active candidate");
+    }
+    if (state.flakeRetriedFor === state.candidate) {
+      throw new Error(
+        `Flake retry already used for candidate ${shortOf(state.candidate)}`
+      );
+    }
+    const exhausted = exhaustedOf(state.repair);
+    const blocked = parsed.data
+      .map((cause): string => cause.id)
+      .filter((id: string): boolean => exhausted.includes(id));
+    if (blocked.length > 0) {
+      throw new Error(`Cannot retry exhausted cause(s): ${blocked.join(", ")}`);
+    }
+  } else {
+    refuseFixesNotOnMain(common, parsed.data);
+  }
   await writeState(
     common,
     {
       ...state,
       repair: {
         ...state.repair,
-        causes: mergeCauses(state.repair.causes, parsed.data),
+        causes:
+          report.outcome === "retry"
+            ? state.repair.causes
+            : mergeCauses(state.repair.causes, parsed.data),
         reported: { by: report.by, digest, outcome: report.outcome },
       },
     },
@@ -900,6 +987,14 @@ const reportRepair = async (
     });
   } catch (error) {
     process.stderr.write(`repair cause log skipped: ${String(error)}\n`);
+  }
+  try {
+    await appendRepairHistory(common, state, {
+      causes: parsed.data,
+      outcome: report.outcome,
+    });
+  } catch (error) {
+    process.stderr.write(`repair history skipped: ${String(error)}\n`);
   }
 };
 

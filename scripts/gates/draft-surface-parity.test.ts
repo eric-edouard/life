@@ -39,7 +39,7 @@ test("quoted, reaction and multi-part outgoing drafts obey chat-native width, hu
   const messageBubble = readIOS("LifeUI/MessageBubble.swift");
 
   expect(messageBubble).toContain("public struct BubbleHuggingColumn: Layout");
-  expect(messageBubble).toContain("width * 0.72");
+  expect(messageBubble).toContain("min(width, cap) * 0.72");
 
   expect(draftView).toContain(
     "AnyLayout(BubbleHuggingColumn(spacing: Metrics.Spacing.xs))"

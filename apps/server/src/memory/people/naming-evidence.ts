@@ -485,7 +485,7 @@ export function checkedVoices(
 ) {
   const { voices } = (reply ?? {}) as { voices?: unknown };
   if (!Array.isArray(voices)) {
-    throw new Error("the reply has no list of voices");
+    throw new TypeError("the reply has no list of voices");
   }
   const lineWho = new Map<number, string>();
   for (const l of input.lines) {

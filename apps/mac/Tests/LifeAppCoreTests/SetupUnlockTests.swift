@@ -122,7 +122,7 @@ internal struct SetupUnlockTests {
         #expect(rig.askedAccessibility == 0)
 
         await rig.setup.answerUnlock()
-        #expect(rig.setup.step == .you)
+        #expect(rig.setup.step == .ai)
     }
 
     @Test("unlock-onboarding-skip: Not now leaves unlock off and advances cleanly")
@@ -133,7 +133,7 @@ internal struct SetupUnlockTests {
 
         await rig.setup.leaveUnlockOff()
         #expect(rig.writes.contains { $0.0 == "host.unlockFromPhone" && $0.1 == "false" })
-        #expect(rig.setup.step == .you)
+        #expect(rig.setup.step == .ai)
     }
 
     @Test("unlock-onboarding-alone: opened after setup shows Done when ready and closes cleanly")

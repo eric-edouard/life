@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import com.ericedouard.life.LifePairing
 import com.ericedouard.life.PairLink
 import com.ericedouard.life.Pairing
+import com.ericedouard.life.voiceHttp
+import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.addressWords
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.LifeOAuth
@@ -181,7 +183,7 @@ class AppPairDoor(
     }
 
     override suspend fun pairVoice(voice: Pairing) {
-        voice.check(macLink.client(voice.macLink))
+        voice.check(MCPClient(store, macLink::client).voiceHttp(voice, store.load(), macLink.client(voice.macLink)))
         keeping { store.pairing = voice }
     }
 
@@ -199,7 +201,7 @@ class AppPairDoor(
 
 /** One small read of the voice server with this phone's token: the code it answers. */
 suspend fun Pairing.ask(http: OkHttpClient): Int {
-    val request = Request.Builder().url("${server.trimEnd('/')}/switches").header("authorization", "Bearer $token").build()
+    val request = Request.Builder().url("${server.trimEnd('/')}/switches").build()
     return runInterruptible(Dispatchers.IO) { http.newCall(request).execute().use { it.code } }
 }
 

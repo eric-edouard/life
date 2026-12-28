@@ -11,7 +11,7 @@ adb install "$1"
 adb logcat -c
 # A valid key of nobody's (RFC 8032's first test vector), and a relay that never answers.
 key=d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a
-link="life://pair?token=abc_DEF-123-xyz_789&url=http%3A%2F%2F127.0.0.1%3A46200%2Fvoice&mac=$key&relay=https%3A%2F%2Frelay.example.%2F"
+link="life://pair?life=http%3A%2F%2F127.0.0.1%3A46200&code=ABC234&phoneProof=ppppppppppppppppppppppppppppppppppppppppppp&mac=$key&relay=https%3A%2F%2Frelay.example.%2F"
 adb shell "am start -W -a android.intent.action.VIEW -d '$link' $app"
 pid=$(adb shell pidof "$app" || true)
 

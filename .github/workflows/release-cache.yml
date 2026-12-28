@@ -1,7 +1,8 @@
-# The release's build cache: production's tip built unsigned, with no secret, on the release job's own toolchain, saved
-# under keys carrying that commit so release.yml restores the intermediates of exactly what it signs. Only production's
-# code runs here, never main's; main hosts the workflow only because a tag run can read only main's caches. A restored
-# pinned download is hashed again before use (`apps/server/src/core/pinned.ts`); the residual risk is in docs/releasing.md.
+# The release's build cache: production's tip built unsigned, with no secret, on the release jobs' own toolchains, saved
+# under keys carrying that commit or its packaging inputs so release.yml restores the intermediates of exactly what it
+# ships. Only production's code runs here, never main's; main hosts the workflow only because a tag run can read only
+# main's caches. A restored pinned download is hashed again before use (`apps/server/src/core/pinned.ts`); the residual
+# risk is in docs/releasing.md.
 name: Warm the release build cache
 
 on:
@@ -21,8 +22,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  warm:
-    name: Build production unsigned and save its release caches
+  warm-mac:
+    name: Warm Mac unsigned release build cache
     if: github.ref == 'refs/heads/main'
     # A nightly warm-up waits in main's Mac group.
     concurrency:
@@ -42,25 +43,16 @@ jobs:
         run: |
           sha=$(git rev-parse HEAD)
           echo "mac=release-mac-build-$sha" >> "$GITHUB_OUTPUT"
-          echo "windows=release-windows-t3-${{ hashFiles('scripts/packaging/embedded-t3-pin.json', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-patches/**', 'scripts/packaging/windows-t3.ts', 'package.json') }}" >> "$GITHUB_OUTPUT"
       - id: mac-saved
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Caches/app.life.build
           key: ${{ steps.keys.outputs.mac }}
           lookup-only: true
-      - id: windows-saved
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: embedded-t3-win
-          key: ${{ steps.keys.outputs.windows }}
-          enableCrossOsArchive: true
-          lookup-only: true
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: steps.mac-saved.outputs.cache-hit != 'true' || steps.windows-saved.outputs.cache-hit != 'true'
-      - if: steps.mac-saved.outputs.cache-hit != 'true' || steps.windows-saved.outputs.cache-hit != 'true'
+        if: steps.mac-saved.outputs.cache-hit != 'true'
+      - if: steps.mac-saved.outputs.cache-hit != 'true'
         run: bun install --frozen-lockfile --ignore-scripts
-
       # The Mac app, built cold: the saved folder holds only what this commit needs, never older builds piling up.
       - if: steps.mac-saved.outputs.cache-hit != 'true'
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
@@ -83,6 +75,34 @@ jobs:
           path: ~/Library/Caches/app.life.build
           key: ${{ steps.keys.outputs.mac }}
 
+  warm-windows-t3:
+    name: Warm Windows T3 release runtime cache
+    if: github.ref == 'refs/heads/main'
+    # Runs in parallel with warm-mac (~3m vs ~35m), sharing the release stage slot so an active release stage takes priority.
+    concurrency:
+      group: mac-slot-release-stage
+      queue: max
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: production
+          persist-credentials: false
+      - id: keys
+        run: |
+          echo "windows=release-windows-t3-${{ hashFiles('scripts/packaging/embedded-t3-pin.json', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-patches/**', 'scripts/packaging/windows-t3.ts', 'package.json') }}" >> "$GITHUB_OUTPUT"
+      - id: windows-saved
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: embedded-t3-win
+          key: ${{ steps.keys.outputs.windows }}
+          enableCrossOsArchive: true
+          lookup-only: true
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.windows-saved.outputs.cache-hit != 'true'
+      - if: steps.windows-saved.outputs.cache-hit != 'true'
+        run: bun install --frozen-lockfile --ignore-scripts
       # The Windows runtime, staged exactly as release.yml's `stage` job does.
       - name: Build pinned T3 and stage its Windows runtime
         if: steps.windows-saved.outputs.cache-hit != 'true'
@@ -96,10 +116,60 @@ jobs:
           key: ${{ steps.keys.outputs.windows }}
           enableCrossOsArchive: true
 
+  warm-windows-pkg:
+    name: Warm Windows package build caches
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: production
+          persist-credentials: false
+      - id: keys
+        shell: bash
+        run: |
+          echo "pkg=release-windows-pkg-${{ hashFiles('scripts/packaging/synapse-windows.patch', 'scripts/packaging/windows-synapse.ts', 'apps/server/src/core/pinned.ts', 'apps/server/src/sources/shared/networks.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/windows-bridges.ts', 'apps/windows-screen/Cargo.lock', 'apps/windows-screen/Cargo.toml', 'apps/windows-screen/src/**', 'scripts/packaging/windows.ts') }}" >> "$GITHUB_OUTPUT"
+      - id: pkg-saved
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.dotnet/tools
+            dist/synapse-windows
+            dist/windows-cache/bridges-bin
+            apps/windows-screen/target
+          key: ${{ steps.keys.outputs.pkg }}
+          lookup-only: true
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.pkg-saved.outputs.cache-hit != 'true'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.0.0
+        if: steps.pkg-saved.outputs.cache-hit != 'true'
+        with:
+          dotnet-version: 9.0.x
+      - if: steps.pkg-saved.outputs.cache-hit != 'true'
+        run: dotnet tool install -g vpk --version 1.2.161
+      - if: steps.pkg-saved.outputs.cache-hit != 'true'
+        run: bun install --frozen-lockfile --ignore-scripts
+      # Built cold without T3 or secrets: warms vpk, patched Synapse wheel, Go bridges and Rust screen target only.
+      - name: Build unsigned Windows package intermediates
+        if: steps.pkg-saved.outputs.cache-hit != 'true'
+        shell: bash
+        run: bun scripts/packaging/windows.ts
+      - if: steps.pkg-saved.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.dotnet/tools
+            dist/synapse-windows
+            dist/windows-cache/bridges-bin
+            apps/windows-screen/target
+          key: ${{ steps.keys.outputs.pkg }}
+
   # No checkout. The repository's caches sit near GitHub's 10 GB cap: keep only the newest of each release key on main.
   prune:
     name: Prune old release caches
-    needs: warm
+    needs: [warm-mac, warm-windows-t3, warm-windows-pkg]
+    if: always() && github.ref == 'refs/heads/main'
     permissions:
       actions: write
     runs-on: ubuntu-24.04
@@ -111,7 +181,7 @@ jobs:
         run: |
           set -o pipefail
           failed=0
-          for prefix in release-mac-build- release-windows-t3-; do
+          for prefix in release-mac-build- release-windows-t3- release-windows-pkg-; do
             ids=$(gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --key "$prefix" \
               --sort created_at --order desc --limit 100 --json id,key,ref \
               --jq "[.[] | select(.ref == \"refs/heads/main\" and (.key | startswith(\"$prefix\")))] | .[1:] | .[].id")

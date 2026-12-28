@@ -23,7 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
-import okhttp3.OkHttpClient
+import com.ericedouard.life.signedVoice
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,7 +45,7 @@ class RecordingsTest {
     private val convId = "00000000-0000-4000-8000-000000000001"
     private val pairingA = Pairing("http://127.0.0.1:9", "secret-token-alpha")
     private val pairingB = Pairing("http://127.0.0.1:9", "secret-token-beta")
-    private val pairingIdOf: (Pairing) -> String = { "${it.server}|${it.macLink?.mac.orEmpty()}|${it.token}" }
+    private val pairingIdOf: (Pairing) -> String = { "${it.server}|${it.macLink?.mac.orEmpty()}|${it.localId}" }
 
     private class FakeBackend(private val events: MutableList<String>) : AudioBackend {
         override var positionSeconds: Double = 0.0
@@ -123,12 +123,11 @@ class RecordingsTest {
         val backend = FakeBackend(events)
         val outbox = object : QuietRangeOutbox {
             private val delegate = MemoryQuietRangeOutbox()
-            override suspend fun save(entry: QuietRangeEntry): Boolean {
+            override suspend fun save(entry: QuietRangeEntry, extra: QuietSpan?): Boolean {
                 events += "quietSave:${entry.finalized}"
-                return delegate.save(entry)
+                return delegate.save(entry, extra)
             }
             override suspend fun remove(id: String) = delegate.remove(id)
-            override suspend fun clear() = delegate.clear()
             override suspend fun all() = delegate.all()
         }
         class TestClock(var nowMs: Long = 1_790_000_000_000L)
@@ -140,7 +139,7 @@ class RecordingsTest {
                 events += "quietPost"
                 true
             },
-            pairingId = { activePairing?.let { "${it.server}|${it.macLink?.mac.orEmpty()}|${it.token}" } },
+            pairingId = { activePairing?.let { "${it.server}|${it.macLink?.mac.orEmpty()}|${it.localId}" } },
             scope = scope,
             nowMs = { clock.nowMs },
             sleepMs = { CompletableDeferred<Unit>().await() },
@@ -291,7 +290,7 @@ class RecordingsTest {
         server.start()
         try {
             val base = "http://127.0.0.1:${server.address.port}"
-            val api = RecordingsAPI(Pairing(base, "secret-token-alpha"), OkHttpClient())
+            val api = RecordingsAPI(Pairing(base, "secret-token-alpha"), signedVoice("secret-token-alpha"))
             val clip = api.turnClip(job.uppercase(), 2)
             assertEquals("Remember the plumber.", clip.text)
             val conv = api.recordedConversation(convId.uppercase())
@@ -305,7 +304,7 @@ class RecordingsTest {
                 // expected
             }
 
-            val badApi = RecordingsAPI(Pairing(base, "wrong"), OkHttpClient())
+            val badApi = RecordingsAPI(Pairing(base, "wrong"), signedVoice("wrong"))
             try {
                 badApi.turnClip(job, 0)
                 fail("expected 401 UnknownPhone")
@@ -330,7 +329,7 @@ class RecordingsTest {
             var fetches = 0
             val clips = ClipAudio(dir, pairingIdOf, { current }) { p, id ->
                 fetches++
-                "${p.token}:$id".toByteArray()
+                "${p.localId}:$id".toByteArray()
             }
 
             // Malformed / traversal job IDs are rejected without fetching.
@@ -364,7 +363,7 @@ class RecordingsTest {
             val gate = CompletableDeferred<Unit>()
             val slowClips = ClipAudio(dir, pairingIdOf, { current }) { p, _ ->
                 gate.await()
-                "stale-${p.token}".toByteArray()
+                "stale-${p.localId}".toByteArray()
             }
             current = pairingA
             val deferred = async { slowClips.file(otherJob) }

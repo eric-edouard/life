@@ -16,7 +16,8 @@ import {
   whose,
 } from "../../voice-server/voice-turns";
 import { ask, readAskForRef, readAsksForRefs } from "../acts/asks";
-import { NAMING_MS, type Pending } from "./hearing-queue";
+import { NAMING_MS } from "./hearing-queue";
+import type { Pending } from "./hearing-queue";
 
 // A wake his phone marked ("On it") always ends with something he sees (`.claude/rules/agent-service.md`, "Every spoken ask
 // ends with something he sees"). When the hearing (`hear-wake-words.ts`) made no ask of a marked recording, this pass

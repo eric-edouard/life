@@ -210,8 +210,7 @@ const Env = z.object({
   CORRECTIONS_TOKEN_HASH: Hex64.optional(),
   // The archive's SQLite file (@voice/db), created and migrated at boot.
   DATABASE_PATH: z.string().min(1),
-  // sha256 hex of the owner's device token (`bun run mint-token`); the token itself is only in
-  // the iPhone's Keychain.
+  // SHA-256 of the host-only proxy token for DEVICE routes.
   DEVICE_TOKEN_HASH: Hex64,
   // Optional path to ffmpeg for nightly tiered audio transcoding (falls back to PATH / Homebrew).
   FFMPEG_BINARY: z.string().min(1).optional(),

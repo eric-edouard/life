@@ -92,15 +92,16 @@ struct PermissionsStep: View {
             VStack(alignment: .leading, spacing: Brand.Spacing.optical) {
                 Text(Setup.reopenBannerTitle)
                     .font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
-                Text(Setup.reopenBannerDetail)
+                Text(setup.reopenFailure ?? Setup.reopenBannerDetail)
                     .font(Brand.sans(Brand.TextSize.line))
                     .foregroundStyle(Brand.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: Brand.Spacing.s)
-            permissionChip("Reopen Life", isCream: true) {
+            permissionChip(setup.isReopeningLife ? "Reopening…" : "Reopen Life", isCream: true) {
                 setup.reopenLifeForPermissions()
             }
+            .disabled(setup.isReopeningLife)
         }
         .padding(.vertical, Brand.Spacing.m)
         .padding(.horizontal, Brand.Spacing.l)
@@ -479,6 +480,8 @@ struct PermissionsStep: View {
             return ("On. Life looked again after reopening", false)
         case .on where id == .fullDiskAccess && setup.permissionsMailNeverOpened:
             return ("On. Open Mail once, so there is something to read", false)
+        case .off where id == .screenRecording && setup.permissionsMode == .move && setup.screenOnPhone != true:
+            return ("Only if you work on this Mac", false)
         default:
             return (id.subtitle, false)
         }

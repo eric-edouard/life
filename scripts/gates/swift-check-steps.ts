@@ -12,7 +12,7 @@ export const swiftGateStepsOf = (
   isFull: boolean,
   platform: NodeJS.Platform = process.platform
 ): Record<string, string[]> => {
-  if (platform !== "darwin") {
+  if (platform !== "darwin" && platform !== "linux") {
     return {};
   }
   const hasSwift =
@@ -29,7 +29,7 @@ export const swiftGateStepsOf = (
     steps["swift ast"] = ["bun", "scripts/gates/swift-ast.ts"];
     steps["swift ast fixtures"] = ["ast-grep", "test"];
   }
-  if (hasSwift || hasInput(PERIPHERY_INPUT)) {
+  if (platform === "darwin" && (hasSwift || hasInput(PERIPHERY_INPUT))) {
     steps.periphery = ["bun", "scripts/gates/swift-periphery.ts"];
   }
   return steps;

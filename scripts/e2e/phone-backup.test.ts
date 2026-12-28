@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { sha256Of } from "@life/server/src/core/hash";
 import { publicPortRoutes } from "@life/server/src/host/http/server";
+import { pairedAccessTokenOf } from "@life/server/src/test-data/connector/paired-token";
 
 import { createApp } from "../../apps/voice-server/src/app";
 import { services } from "../../apps/voice-server/src/services";
@@ -41,11 +42,20 @@ test("source snapshots stream through the phone origin and restore beyond pack s
   const origin = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: publicPortRoutes(server.url.origin).fetch,
+    fetch: publicPortRoutes(
+      server.url.origin,
+      undefined,
+      undefined,
+      () => OWNER_TOKEN
+    ).fetch,
   });
   const path = join(dir, "phone.sqlite");
   const db = new Database(path);
   try {
+    const phone = await pairedAccessTokenOf(
+      (path, init) => fetch(new URL(path, origin.url), init),
+      "phone"
+    );
     db.run("CREATE TABLE receipt (n INTEGER, payload BLOB)");
     for (const mib of [74.4, 120]) {
       db.run("DELETE FROM receipt");
@@ -60,7 +70,7 @@ test("source snapshots stream through the phone origin and restore beyond pack s
           method: "PUT",
           body: Bun.file(path),
           headers: {
-            Authorization: `Bearer ${OWNER_TOKEN}`,
+            Authorization: `Bearer ${phone}`,
             "X-Content-Sha256": sha,
           },
           signal: AbortSignal.timeout(30_000),

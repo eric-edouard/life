@@ -125,7 +125,7 @@ class PushToken(
     }
 
     private fun digest(computer: Pairing) =
-        MessageDigest.getInstance("SHA-256").digest("${computer.server}\n${computer.token}".toByteArray()).joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("SHA-256").digest("${computer.server}\n${computer.localId}".toByteArray()).joinToString("") { "%02x".format(it) }
 
     companion object {
         private const val NAME = "pushToken"
@@ -135,7 +135,7 @@ class PushToken(
         suspend fun put(computer: Pairing, token: String, http: OkHttpClient) {
             val url = computer.server.toHttpUrl().newBuilder().addPathSegments("notifications/push-token").build()
             val body = buildJsonObject { put("token", token) }.toString().toRequestBody("application/json".toMediaType())
-            val request = Request.Builder().url(url).header("authorization", "Bearer ${computer.token}").put(body).build()
+            val request = Request.Builder().url(url).put(body).build()
             runInterruptible(Dispatchers.IO) {
                 http.newCall(request).execute().use { if (!it.isSuccessful) throw IOException("The computer answered ${it.code}") }
             }

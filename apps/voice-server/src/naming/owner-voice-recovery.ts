@@ -46,16 +46,18 @@ import {
   coversRange,
   dropPreparedSample,
   embedCleanRange,
-  type FreshSample,
-  type OwnerVoiceRefusalReason,
-  type OwnerVoiceTurnRef,
-  type OwnerVoiceWord,
   readPreparedSample,
   rememberPreparedSample,
   resolvedEmbedRange,
   usableSampleFor,
-  type ValidatedTurn,
   validateTurnDb,
+} from "./owner-voice-clip";
+import type {
+  FreshSample,
+  OwnerVoiceRefusalReason,
+  OwnerVoiceTurnRef,
+  OwnerVoiceWord,
+  ValidatedTurn,
 } from "./owner-voice-clip";
 
 export { OWNER_VOICE_REFUSAL_REASONS } from "./owner-voice-clip";

@@ -13,12 +13,8 @@
       "description": "Defines one recording inside a conversation and its mapping from audio position to time."
     },
     "apps/ios/Kit/Sources/ServerAPI/DeviceToken.swift": {
-      "name": "Voice server credentials",
-      "description": "Stores the paired voice server's address and token, the token in the Keychain."
-    },
-    "apps/ios/Kit/Sources/ServerAPI/KeptToken.swift": {
-      "name": "Cached voice server token",
-      "description": "Keeps the voice server token in memory after the first Keychain read."
+      "name": "Voice server address",
+      "description": "Pins the voice address and link for pending uploads. Life owns authorization."
     },
     "apps/ios/Kit/Sources/ServerAPI/LatestTurns.swift": {
       "name": "Latest heard speech format",
@@ -42,7 +38,7 @@
     },
     "apps/ios/Kit/Sources/ServerAPI/Pairing.swift": {
       "name": "Token save failure",
-      "description": "Defines the error raised when the Keychain does not keep the voice server token."
+      "description": "Checks the voice address with the phone grant before keeping it."
     },
     "apps/ios/Kit/Sources/ServerAPI/PairingFence.swift": {
       "name": "Voice client pairing guard",

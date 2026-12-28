@@ -1,6 +1,7 @@
 import { isOn, off } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
-import { settings, type Settings } from "../core/settings";
+import { settings } from "../core/settings";
+import type { Settings } from "../core/settings";
 import type { LedgerEntry } from "../records/ledger-entry";
 import { reminders } from "./apple-reminders";
 import type { Can, Change, TodoItem, TodoListBackend } from "./contract";

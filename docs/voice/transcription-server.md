@@ -132,8 +132,7 @@ connector is served (its web address, for ChatGPT and Claude.ai).
 - One process writes the file: the server holds `<file>.lock` and a second one exits before it migrates.
 - Variables are `Env` in `apps/voice-server/src/services.ts`; `apps/voice-server/.env.example` lists them. Life.app's voice sets the
   archive's paths, the token hashes, the keys, restic and the identity service; anything else (APNs, Resend) goes in `server.env` beside the archive, mode 0600.
-- Mint the device token with `bun run --cwd apps/voice-server mint-token`; with `PUBLIC_BASE_URL` set it also prints the
-  phone's pairing link. Life.app mints its own tokens and shows the link as a QR code.
+- Life mints the proxy key on the computer. The pairing QR authorizes the phone with Life only.
 - For development, `bun run --cwd apps/voice-server dev` runs it from a checkout with a gitignored local .env file loaded by Bun.
 
 ### Speaker recognition

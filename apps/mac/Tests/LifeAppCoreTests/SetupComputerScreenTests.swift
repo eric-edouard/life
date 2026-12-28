@@ -60,7 +60,7 @@ import Testing
         await setup.answerScreen()
         #expect(mac.remembersWords == true && mac.screenOnPhone == nil && setup.screenUse == .phone)
         await setup.answerScreen()
-        #expect(mac.screenOnPhone == true && setup.step == .unlock)
+        #expect(mac.screenOnPhone == true && setup.step == .ai)
         #expect(mac.asked.isEmpty)
     }
 
@@ -74,7 +74,7 @@ import Testing
             #expect(setup.screenAnswer == "Turn it on")
             await setup.answerScreen()
         }
-        #expect(mac.asked.isEmpty && setup.step == .unlock)
+        #expect(mac.asked.isEmpty && setup.step == .ai)
         #expect(mac.remembersWords == true && mac.screenOnPhone == true)
     }
 
@@ -104,7 +104,7 @@ import Testing
         while setup.step == .computerScreen {
             if setup.screenUse == off { await setup.leaveScreenOff() } else { await setup.answerScreen() }
         }
-        #expect(mac.asked.isEmpty && setup.step == .unlock)
+        #expect(mac.asked.isEmpty && setup.step == .ai)
         #expect(mac.remembersWords == (off != .find))
         #expect(mac.screenOnPhone == (off != .phone))
     }
@@ -121,7 +121,7 @@ import Testing
         #expect(later.screenUse == .find && later.screenAnswer == "Turn it on")
     }
 
-    @Test("setup-screen-back: Back shows the use before, then the step before")
+    @Test("setup-screen-back: Back shows the use before and stops at the standalone entry")
     func back() async throws {
         let mac = try ScreenMac()
         let setup = await opened(mac)
@@ -130,8 +130,7 @@ import Testing
         #expect(setup.screenUse == .phone && setup.canGoBack)
         setup.back()
         #expect(setup.step == .computerScreen && setup.screenUse == .find)
-        setup.back()
-        #expect(setup.step == .permissions)
+        #expect(!setup.canGoBack)
     }
 
     @Test("setup-screen-unsaved: a choice Life couldn't save stays on its use, says so, and takes another try")

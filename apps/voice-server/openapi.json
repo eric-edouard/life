@@ -17,6 +17,7 @@
   "components": {
     "securitySchemes": {
       "Bearer": {
+        "description": "Loopback credentials only. Device scope belongs to the host proxy. Phones use Life OAuth at the connector.",
         "scheme": "bearer",
         "type": "http"
       }
@@ -6879,7 +6880,7 @@
     },
     "/quiet-ranges": {
       "post": {
-        "description": "A stretch to leave out of transcription, from the phone (its device token): `source` \"playback\" while it plays a recording out loud. Words already bought inside it are hidden. Idempotent by id: a retry returns the range as stored.",
+        "description": "A stretch to leave out of transcription, from the paired phone: `source` \"playback\" while it plays a recording out loud. Words already bought inside it are hidden. Idempotent by id: a retry returns the range as stored.",
         "requestBody": {
           "required": true,
           "content": {

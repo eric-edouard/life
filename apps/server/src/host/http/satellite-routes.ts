@@ -14,6 +14,7 @@ import { parseScreenWordsRef } from "../../memory/refs/refs";
 import { localDate } from "../../memory/time/zone-store";
 import { enabledSources, SOURCES } from "../../memory/units/sources";
 import { promptText } from "../../models/prompt-parts";
+import { readDescriptionDetails } from "../../sources/photos/photos-descriptions";
 import {
   descriptionsFromBatch,
   SATELLITE_PHOTOS_DB,
@@ -72,6 +73,23 @@ const SatelliteCollectBody = z
     paused: z.boolean().optional(),
     photos: z.boolean().optional(),
     screenWords: z.boolean().optional(),
+  })
+  .strict();
+
+const MAX_DESCRIBED_CHECK = 500;
+const SatelliteDescribedCheckBody = z
+  .object({
+    items: z
+      .array(
+        z
+          .object({
+            cloudGuid: z.string().min(1).max(200).optional(),
+            fingerprint: z.string().min(1).max(400).optional(),
+            uuid: z.string().min(1).max(128),
+          })
+          .strict()
+      )
+      .max(MAX_DESCRIBED_CHECK),
   })
   .strict();
 
@@ -326,6 +344,46 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
       200,
       HEADERS
     );
+  });
+
+  // Returns only the subset of requested photo UUIDs that the primary already has described (by UUID, cloudGuid, or
+  // fingerprint), never description text — so a second Mac skips re-running local Qwen on already-described photos.
+  app.post("/satellite/photos/described", async (c) => {
+    const s = settings();
+    const photosEnabled =
+      s.photos?.source === "satellite" &&
+      enabledSources().some((src) => src.photos !== undefined);
+    if (!photosEnabled) {
+      return c.json({ error: "photos_disabled" }, 409, HEADERS);
+    }
+    const body: unknown = await c.req.json().catch(() => null);
+    const parsed = SatelliteDescribedCheckBody.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: "invalid_payload" }, 400, HEADERS);
+    }
+    if (parsed.data.items.length === 0) {
+      return c.json({ described: [] }, 200, HEADERS);
+    }
+    const uuids = parsed.data.items.map((item) => item.uuid);
+    const identities = new Map(
+      parsed.data.items.map((item) => [
+        item.uuid,
+        {
+          ...(item.cloudGuid !== undefined
+            ? { cloudGuid: item.cloudGuid }
+            : {}),
+          ...(item.fingerprint !== undefined
+            ? { fingerprint: item.fingerprint }
+            : {}),
+        },
+      ])
+    );
+    const found = readDescriptionDetails(
+      uuids,
+      deps.descriptionsPath,
+      identities
+    );
+    return c.json({ described: [...found.keys()] }, 200, HEADERS);
   });
 
   return app;

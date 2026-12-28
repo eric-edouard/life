@@ -38,7 +38,7 @@ flowchart LR
   R -->|"tools/merge-pr.sh<br/>or tools/push-main.sh"| MAIN[("main<br/>the dev branch")]
 
   MAIN -->|"10 quiet minutes<br/>(15 at most)"| DEV["The owner's Mac, iPhone<br/>and relays<br/>tools/release-main.sh"]
-  MAIN -->|"a batch every 30 min<br/>while main has new work"| PROMO{{"Promoter<br/>tools/promote.sh"}}
+  MAIN -->|"a batch every 10 min<br/>while main has new work"| PROMO{{"Promoter<br/>tools/promote.sh"}}
   PROMO -->|"all checks green"| PROD[("production<br/>verified snapshots<br/>tag vX.Y.Z")]
   PROMO -->|"a check failed"| REP["Repair<br/>fixes land through main"]
   REP --> MAIN
@@ -112,7 +112,7 @@ the same group cancels the running one; other groups keep running.
 stateDiagram-v2
   direction LR
   [*] --> Idle
-  Idle --> Pinned: main has unverified work, 30 min since the last batch
+  Idle --> Pinned: main has unverified work, 10 min since the last batch
   Pinned --> Approval: the range changes the verifier
   Pinned --> Hosted: no verifier change
   Approval --> Hosted: independent approval bound to the candidate
@@ -224,6 +224,7 @@ in its final message, and the thread settles.
 | 24 Dec | The owner: no builds or tests on his MacBook unless he asks; agents stay on it. | `CONTRIBUTING.md` |
 | 23 Dec | The owner: finish the work first, test once when the PR is submitted. Agents had started 249 branch runs in under two hours; 158 were cancelled and 1 passed. | `CONTRIBUTING.md` |
 | 26 Dec | The owner: gate `main` merges on the fast ~90s `Static checks (Linux)` (`scripts/doors/static-gate.ts`) for non-direct PRs, while slow Mac/Windows/Voice/Server suites still never block `main`. Direct-only PRs skip CI; red-`main` repair PRs can pass `Static-check-inherited: <reason>` only when `main` itself is proven red. | `scripts/doors/static-gate.ts`, `AGENTS.md` |
+| 28 Dec | Reverse #5872 scoped repair prechecks (repaired candidates run full 4-group proof immediately), split promotion Mac slots into `mac-slot-promote-apple` (`xcode-27`) and `mac-slot-promote-packaged` (`macos-26`), lower batch cadence to 10m with 60s active polling (idle fast-exit), let release-owned pause hold only `production` pushes while checks keep running, and add coordinator flake `retry` (1 per candidate SHA) plus `repair-history.md`. | `scripts/doors/promotion*.ts`, `scripts/gates/hosted-plan.ts`, `tools/promote.sh` |
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.

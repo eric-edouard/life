@@ -156,6 +156,7 @@ struct ChatPage: View {
                     }
                     .padding(.horizontal, Metrics.Spacing.l)
                     .padding(.vertical, Metrics.Spacing.xs)
+                    .readingWidth()
                 }
                 messages(of: chat)
             }
@@ -168,6 +169,7 @@ struct ChatPage: View {
         } else if case .failed(let why) = page.read.phase {
             PageLoadNotice.failed(why) { Task { await page.open(around: presentation.around) } }
                 .padding(.horizontal, Metrics.Spacing.l)
+                .readingWidth()
                 .frame(maxHeight: .infinity, alignment: .top)
                 .transition(Motion.replaces)
         } else {
@@ -195,6 +197,7 @@ struct ChatPage: View {
                 .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.xs)
+        .readingWidth()
     }
 
     /// Keep recovery in sight even when the history opens on the newest message.
@@ -203,6 +206,7 @@ struct ChatPage: View {
             ChatNetworkNotice(title: notice.title, source: notice.source, reach: notice.reach)
                 .padding(.horizontal, Metrics.Spacing.l)
                 .padding(.vertical, Metrics.Spacing.xs)
+                .readingWidth()
                 .transition(Motion.appears)
         }
     }
@@ -257,6 +261,7 @@ struct ChatPage: View {
                     .onDisappear { showsSends = false }
             }
             .scrollTargetLayout()
+            .readingWidth()
             // With the field's own room over it, the last message sits 12 pt from the field, as other chat apps' do (the
             // owner, 23 Dec 2026).
             .padding(.bottom, Metrics.Spacing.xs)

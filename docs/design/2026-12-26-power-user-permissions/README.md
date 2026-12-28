@@ -90,7 +90,7 @@ macOS gives a child process the permissions of its **responsible app**. Life (`a
 
 - **Polling:** every 0.5 to 1 s while a row is `opening` or `waiting`, one read at a time. Also once on appear and on every `NSApplication.didBecomeActiveNotification`. Nothing polls while no row waits.
 - **Coming back:** before opening a pane, `keep(.permissions)` writes `Setup.keptStep` and `returningFromSettings` is set, plus the row's id. After Quit & Reopen, `LifeApp` opens this step, reads everything again from Life's own process, and only then lands the check. The switch alone is never proof.
-- **The page must not leave by itself.** Today `isKnown(.fullDiskAccess)` turns true with the grant and `refresh()` advances. `permissions` is known only once Continue or Skip was pressed, kept in defaults. Otherwise the first Quit & Reopen would jump past the other nine rows.
+- **First-run exception (28 Dec).** Advance once after Life verifies Full Disk Access from the current first-run request. Login Items can be repaired later. Existing grants, Back, Settings and move still wait for Continue or Done. Skip remains available without a grant.
 - **In a row:** asks each `off` quick permission in turn and waits for each answer. A no does not stop the rest. A denied one is never asked again.
 - **One macOS question at a time.** Nothing is asked over Welcome or during a restore: the page opens only after the restore commits. If another app's or macOS's own window is already asking (`sheet`), Life waits, leaves it alone, and starts once it is gone.
 - **Locked Mac:** reached when setup was opened from the phone. Every press waits for a person to unlock. Life never fakes progress and never touches macOS's permission database.

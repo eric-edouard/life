@@ -17,12 +17,14 @@ import {
   LATER,
   monthEndOf,
   NO_LONGER_OPEN,
-  type OwnerAnswer,
   personIn,
   readVoice,
   thisIs,
-  type Voice,
   voiceTurn,
+} from "../owner-requests/answer-owner-request-helpers";
+import type {
+  OwnerAnswer,
+  Voice,
 } from "../owner-requests/answer-owner-request-helpers";
 import {
   laterKeyOf,

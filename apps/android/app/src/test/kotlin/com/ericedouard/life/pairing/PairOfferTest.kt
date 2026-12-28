@@ -17,7 +17,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
-import okhttp3.OkHttpClient
+import com.ericedouard.life.signedVoice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -105,7 +105,7 @@ class PairOfferTest {
     /** A port no request can have: a reason, never a crash. */
     @Test fun anAddressNoRequestCanBeMadeOfFails() = runBlocking {
         val door = object : PairDoor by Door() {
-            override suspend fun pairVoice(voice: Pairing) = voice.check(OkHttpClient())
+            override suspend fun pairVoice(voice: Pairing) = voice.check(signedVoice("home-token-1234567"))
         }
         val offer = PairOffer(PairLink(null, Pairing("https://home.example:99999/voice", "home-token-1234567")))
         offer.run(door)
@@ -131,7 +131,7 @@ class PairOfferTest {
         try {
             val model = PairingModel(PairingStore(FakePreferences(), FlipSeal(), left = {}), computer.phone(), this) { null }
             // An address no request can be made of: it ends at once, asking nobody.
-            val broken = "life://pair?url=https%3A%2F%2Fhome.example%3A99999%2Fvoice&token=home-token-1234567"
+            val broken = "life://pair?life=https%3A%2F%2Fhome.example%3A99999&code=ABC234&phoneProof=ppppppppppppppppppppppppppppppppppppppppppp"
             model.offer(broken)
             assertFalse(model.isUnderWay)
             assertNull(model.leave(wasSeen = false))
@@ -145,7 +145,7 @@ class PairOfferTest {
             }
             // A server that takes the call and says nothing.
             ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use {
-                model.offer("life://pair?url=https%3A%2F%2F127.0.0.1%3A${it.localPort}%2Fvoice&token=home-token-1234567")
+                model.offer("life://pair?life=https%3A%2F%2F127.0.0.1%3A${it.localPort}&code=ABC234&phoneProof=ppppppppppppppppppppppppppppppppppppppppppp")
                 model.start()
                 yield()
                 assertTrue(model.isUnderWay)
@@ -162,11 +162,11 @@ class PairOfferTest {
         val scope = CoroutineScope(Job())
         try {
             val model = PairingModel(PairingStore(FakePreferences(), FlipSeal(), left = {}), computer.phone(), scope) { null }
-            assertTrue(model.offer("life://pair?url=https%3A%2F%2Fhome.example%2Fvoice&token=home-token-1234567"))
+            assertTrue(model.offer("life://pair?life=https%3A%2F%2Fhome.example&code=ABC234&phoneProof=ppppppppppppppppppppppppppppppppppppppppppp"))
             val offer = model.offer
             assertFalse(model.offer("life://pair?nothing=1"))
             assertSame(offer, model.offer)
-            assertTrue(model.offer("life://pair?url=https%3A%2F%2Fwork.example%2Fvoice&token=work-token-1234567"))
+            assertTrue(model.offer("life://pair?life=https%3A%2F%2Fwork.example&code=ABC234&phoneProof=ppppppppppppppppppppppppppppppppppppppppppp"))
             assertNotSame(offer, model.offer)
         } finally {
             scope.cancel()
@@ -203,7 +203,7 @@ class PairOfferTest {
         server.start()
         try {
             val voice = Pairing("http://127.0.0.1:${server.address.port}/voice", "home-token-1234567")
-            suspend fun reason() = runCatching { voice.check(OkHttpClient()) }.exceptionOrNull()?.message
+            suspend fun reason() = runCatching { voice.check(signedVoice("home-token-1234567")) }.exceptionOrNull()?.message
             assertNull(reason())
             assertEquals("The server did not accept this link’s token. Make a new one on your computer.", reason())
             assertEquals("The server answered 503.", reason())

@@ -1,9 +1,9 @@
 {
-  "codeSha256": "d0980aeb3e97a8450787bb958979daf67b1520c8158f04950dc7a64b816c2dbb",
-  "engine": "openrouter",
+  "codeSha256": "54e5db6d035975b72f217c340fb88331e965a7f2f56d1208281ac360a6dfb21f",
+  "engine": "claude",
   "file": "owner-request-self-check.v2.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "q4-self-check-checks-before-asking",
@@ -21,8 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/owner-request-self-check.calls.json",
-  "outputsSha256": "6baa6ce88abafaabd38787dfb5b2e45577dd3a26f83e612011e0195704bfba37",
+  "outputsSha256": "e58c198bcff1a4c633afd7966c27b02804ba9e4f7b9520fc6565ee83cb3c024d",
   "promptSha256": "f419b3fee68fe03438c655712a64a07fb4f1615ee6b38dab35beedd15bd144c4",
-  "realCalls": 2,
-  "routes": ["openrouter:Pareto Inference"]
+  "realCalls": 2
 }

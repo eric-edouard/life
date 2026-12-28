@@ -100,7 +100,11 @@
       "name": "Voice level mark",
       "description": "Shows five bars that rise with the sound level."
     },
-    "apps/ios/Life/Pendant/HeyLifeDetector.swift": {
+    "apps/ios/Life/Pendant/Mac/HeyLifeDetector.swift": {
+      "name": "Desktop wake detector stub",
+      "description": "Disables pendant wake-phrase detection and model downloads on Mac Catalyst."
+    },
+    "apps/ios/Life/Pendant/Phone/HeyLifeDetector.swift": {
       "name": "Wake phrase detector",
       "description": "Detects “Hey Life” in live Pendant audio with a downloaded on-device model, when enabled."
     },

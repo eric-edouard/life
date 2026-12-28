@@ -23,17 +23,17 @@ secrets live, what an attacker could do with each piece, what Life does about it
 
 The phone reads sleep and workouts from Apple Health on iPhone, or Health Connect on Android (`apps/android/app/src/main/kotlin/com/ericedouard/life/health/HealthConnectReader.kt`),
 only after the Settings permission request. It writes nothing back. Measurements go to the paired server,
-where the device token writes `/apple-health` and Life's scoped `life` token reads `GET /apple-health` only when its health source is enabled; reader and corrections tokens cannot read them.
+where the phone grant authorizes writes to `/apple-health` and Life's scoped `life` token reads `GET /apple-health` only when its health source is enabled; reader and corrections tokens cannot read them.
 Both iPhone and Android (`apps/android/app/src/main/kotlin/com/ericedouard/life/location/LocationRecorder.kt`) also upload location fixes to the paired voice server when location permission is granted.
 
 ## Where secrets live
 
-- **The iPhone:** its device token in the Keychain, this device only (`AfterFirstUnlockThisDeviceOnly`); the server's
+- **The iPhone:** its Life tokens in the Keychain, this device only (`AfterFirstUnlockThisDeviceOnly`); the server's
   address in the app's defaults. Only the verified phone can use `reconnect_messaging_network`. See [bridge sign-in](../use/bridges.md).
 - **The Mac** keeps the voice tokens in
   `~/Library/Application Support/Life/voice-quiet/secrets.json` (mode 0600 in a 0700 folder).
   Life's helper mints the tokens and writes this file. On Mac, Codex uses the private Life memory home for linked ChatGPT accounts. Separate voice logins stay beside this file until explicitly linked.
-  The pairing QR includes the phone's device token. Life calls the server with its scoped `lifeToken`.
+  The QR carries only temporary pairing proof. Android seals Life tokens with the Keystore. Life calls the server with its scoped `lifeToken`.
 - **OpenRouter** sign-in writes `OPENROUTER_API_KEY` to `LIFE_STATE_DIR/sign-in-keys.json`
   (normally `~/Library/Application Support/Life/state/sign-in-keys.json`). The host falls back to
   `OPENROUTER_API_KEY` in its environment. It passes the key to the voice server only for an explicitly
@@ -50,9 +50,8 @@ Both iPhone and Android (`apps/android/app/src/main/kotlin/com/ericedouard/life/
 **Tokens.** Every route except /health, and the OAuth pages needs a bearer token;
 the server compares its hash.
 
-- The **device token** (the phone's) opens every route: reading the whole archive, editing it, and changing the
-  processing switches. Whoever holds it is the owner, as far as the server knows. Mint a new one
-  (`bun run --cwd apps/voice-server mint-token`) and re-pair the phone to rotate it.
+- The **voice proxy token** (`voiceProxyToken`, `DEVICE_TOKEN_HASH`) stays on the computer and opens the
+  device routes. The helper replaces the previous shared key once during upgrade.
 - The **Life token** (`LIFE_TOKEN_HASH`, minted into `secrets.json` by `apps/server/src/host/processes/voice.ts` or `bun run --cwd apps/voice-server mint-token life`) opens only the reads and explicit writes Life calls (`LIFE` in `app.ts`), never phone uploads, heartbeats, dictation or backups. For teaching the owner's voice from the computer it opens `GET /owner-voice`, `POST /owner-voice/candidates`, `POST /owner-voice/confirm` and `GET /owner-voice/clip`: one offered clip whose range the server works out, never a block's whole audio (`GET /transcripts/{jobId}/audio`), a recorded sample (`POST /owner-voice`) or the wake seeds.
 - A **reader token** opens only the reads the voice-source contract lists, and a `corrections` token also the
   owner's explicit corrections (titles, speakers, people). Both see every transcript and the location history. Life
@@ -61,11 +60,9 @@ the server compares its hash.
 
 **Network exposure.** The server listens on 127.0.0.1 only.
 
-- **Through your own domain** (a Cloudflare tunnel), the server is on the public internet behind its tokens. Add
-  Cloudflare Access in front if you can.
-- **Through Life's origin** (`/voice/…`), Life's server forwards each request to it as it came, so it is as public as
-  Life's connector, behind its own tokens; its map page is not reachable there. The phone reaches that origin over
-  the Mac link when its pairing link names the Mac's key (iroh, encrypted end to end; Kit's `MacLink`).
+- **Through Life's origin** (`/voice/…`), both the web address and direct link require the phone's current
+  Life grant. The connector substitutes its proxy credential only for the managed loopback server and blocks
+  the map. Revocation takes effect on the next request. Already admitted requests may finish.
 - The optional identity service (`apps/voice-identity`) listens on every interface with a shared secret: run it on the
   same Mac or a private network, never on a public address.
 

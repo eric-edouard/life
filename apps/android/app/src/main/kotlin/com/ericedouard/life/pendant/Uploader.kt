@@ -2,7 +2,6 @@ package com.ericedouard.life.pendant
 
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.api.apis.DefaultApi
-import com.ericedouard.life.api.infrastructure.ApiClient
 import com.ericedouard.life.api.infrastructure.ClientError
 import com.ericedouard.life.api.infrastructure.Success
 import com.ericedouard.life.api.models.ButtonPressInput
@@ -44,7 +43,6 @@ class Uploader(
     private val quietOutbox: QuietRangeOutbox? = null,
     private val quietWriter: QuietRangeWriter? = null,
     private val quietPairingId: String? = null,
-    private val nowMs: () -> Long = System::currentTimeMillis,
     private val sessionId: String = FileQuietRangeOutbox.PROCESS_SESSION_ID,
     /** Flushes persisted Hey Life wake cancellations BEFORE each pendant audio file uploads; false defers upload. */
     private val flushWakeCancels: suspend () -> Boolean = { true },
@@ -58,26 +56,13 @@ class Uploader(
         // As long as its bytes keep going, an upload may last.
         http.newBuilder().callTimeout(0, TimeUnit.SECONDS)
             .readTimeout(SILENCE_SECONDS, TimeUnit.SECONDS).writeTimeout(SILENCE_SECONDS, TimeUnit.SECONDS).build(),
-    ).also { ApiClient.accessToken = pairing.token }
+    )
 
     /** Sends his presses first, then every file that is ready, those a drain closes meanwhile too. True when the server confirmed a batch. */
     suspend fun upload(): Boolean {
         var uploaded = false
         var rebands = 0
         while (true) {
-            // Before ANY audio page uploads: flush finalized or crashed/abandoned quiet ranges and defer while live playback holds a reservation.
-            if (quietOutbox != null && quietPairingId != null) {
-                val now = nowMs()
-                val writer = quietWriter ?: QuietRangeWriter { id, span, _, source ->
-                    QuietRangesAPI(quietPairing, quietHttp).putForOutbox(id, span, source)
-                }
-                if (!quietOutbox.flushDue(quietPairingId, now, sessionId, writer)) {
-                    throw IOException("Quiet range upload deferred")
-                }
-                if (quietOutbox.hasAnyReservation(quietPairingId)) {
-                    throw IOException("Quiet range still pending; audio upload deferred")
-                }
-            }
             // Before ANY audio page uploads (including each file in a backlog): flush persisted wake cancellations first.
             if (!flushWakeCancels()) {
                 throw IOException("Pending wake cancellations still waiting; audio upload deferred")
@@ -85,6 +70,18 @@ class Uploader(
             // Before each file: one he made while a backlog goes doesn't wait for its end.
             for (press in presses.waiting) if (attempt { runInterruptible { if (send(press)) presses.remove(press) } }.isFailure) break
             val file = outbox.files().firstOrNull { !clock.holdsBack(it) } ?: return uploaded
+            // Before ANY audio page uploads: flush finalized or crashed/abandoned quiet ranges and defer while live playback holds a reservation.
+            if (quietOutbox != null && quietPairingId != null) {
+                val writer = quietWriter ?: QuietRangeWriter { id, span, _, source ->
+                    QuietRangesAPI(quietPairing, quietHttp).put(id, span, source)
+                }
+                if (!quietOutbox.flushDue(quietPairingId, sessionId, writer)) {
+                    throw IOException("Recordings are waiting because your computer couldn’t save which audio to skip.")
+                }
+                if (quietOutbox.hasAnyReservation()) {
+                    throw IOException("Quiet range still pending; audio upload deferred")
+                }
+            }
             try {
                 for (batch in batches(Outbox.records(file))) {
                     currentCoroutineContext().ensureActive()

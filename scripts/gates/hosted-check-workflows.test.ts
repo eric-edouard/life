@@ -9,7 +9,8 @@ import { z } from "zod";
 
 import {
   ALL_HOSTED_MATRIX,
-  MAC_PROMOTE_SLOT_GROUP,
+  MAC_PROMOTE_APPLE_SLOT_GROUP,
+  MAC_PROMOTE_PACKAGED_SLOT_GROUP,
   macConcurrencyGroupOf,
 } from "./hosted-plan";
 
@@ -321,7 +322,8 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     for (const group of audit.plannedMacGroups) {
       expect(group).toContain("needs.plan.outputs.mac_packaged_concurrency");
       expect(group).toContain("unbounded-{0}-mac-packaged");
-      expect(group).not.toContain(MAC_PROMOTE_SLOT_GROUP);
+      expect(group).not.toContain(MAC_PROMOTE_APPLE_SLOT_GROUP);
+      expect(group).not.toContain(MAC_PROMOTE_PACKAGED_SLOT_GROUP);
     }
     // Off main, the Windows stages take the next free Mac: in main's group a branch run held main's only place (23 Dec 2026).
     const windowsStageGroup = expr(
@@ -331,8 +333,8 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       (group) => group !== windowsStageGroup
     );
     audit.nonPromoteMacGroups.delete(windowsStageGroup);
-    expect(audit.staticLiteralGroups).toHaveLength(10);
-    expect(literalGroups).toHaveLength(8);
+    expect(audit.staticLiteralGroups).toHaveLength(11);
+    expect(literalGroups).toHaveLength(9);
     for (const group of literalGroups) {
       expect(group).not.toContain("${{");
     }
@@ -344,21 +346,25 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       "phone-build.yml:archive",
       "portable.yml:check",
       "portable.yml:mac-packaged",
-      "release-cache.yml:warm",
+      "release-cache.yml:warm-mac",
+      "release-cache.yml:warm-windows-t3",
       "release.yml:rehearse-recovery",
       "release.yml:release",
       "release.yml:stage",
       "windows-t3-isolation.yml:stage",
       "windows-t3-stage.yml:t3-stage",
     ]);
-    // Branches have no group: groups by run id left Macs unused while several runs waited in one (23 Dec 2026). Only a release's Windows stage may use its own group.
+    // Branches have no group: groups by run id left Macs unused while several runs waited in one (23 Dec 2026). Only a release's Windows stage and its warm-up may use this group.
     const RELEASE_STAGE_GROUP = "mac-slot-release-stage";
     const stageGroupJobs = [...parsedWorkflows].flatMap(([file, workflow]) =>
       Object.entries(workflow.jobs)
         .filter(([, job]) => job.concurrency?.group === RELEASE_STAGE_GROUP)
         .map(([jobId]) => `${file}:${jobId}`)
     );
-    expect(stageGroupJobs).toStrictEqual(["release.yml:stage"]);
+    expect(stageGroupJobs.sort(compare)).toStrictEqual([
+      "release-cache.yml:warm-windows-t3",
+      "release.yml:stage",
+    ]);
     audit.nonPromoteMacGroups.delete(RELEASE_STAGE_GROUP);
     expect([...audit.nonPromoteMacGroups].sort(compare)).toStrictEqual([
       "mac-slot-main",
@@ -368,5 +374,53 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       "mac-slot-release",
       "mac-slot-upgrade",
     ]);
+  });
+
+  // Regression case: mac-packaged-cache-bloat (28 Dec 2026): saving mac-app-build-cache-* on every promote/* branch
+  // filled 9.89 GB of GitHub's 10 GB cache cap with single-use branch copies.
+  it("keeps mac-packaged build cache saves on main only, falls back to release-mac-build-, and prunes older keys", async () => {
+    const portable = z
+      .object({
+        jobs: z.object({
+          "mac-packaged": z.object({
+            outputs: z.record(z.string(), z.string()),
+            steps: z.array(stepSchema.extend({ uses: z.string().optional() })),
+          }),
+          "prune-mac-app-cache": z.object({
+            if: z.string(),
+            needs: z.string(),
+            steps: z.array(stepSchema.extend({ uses: z.string().optional() })),
+          }),
+        }),
+      })
+      .parse(
+        YAML.parse(await Bun.file(".github/workflows/portable.yml").text())
+      );
+    const macJob = portable.jobs["mac-packaged"];
+    const restore = macJob.steps.find((s) => s.id === "mac-app-cache");
+    expect(restore?.uses).toStartWith("actions/cache/restore@");
+    const restoreKeys = z.string().parse(restore?.with?.["restore-keys"]);
+    expect(restoreKeys).toContain("mac-app-build-cache-");
+    expect(restoreKeys).toContain("release-mac-build-");
+    const save = macJob.steps.find((s) => s.id === "save-mac-app-cache");
+    expect(save?.uses).toStartWith("actions/cache/save@");
+    expect(save?.if).toContain("github.ref == 'refs/heads/main'");
+    expect(save?.if).toContain(
+      "steps.mac-app-cache.outputs.cache-hit != 'true'"
+    );
+    expect(portable.jobs["prune-mac-app-cache"].needs).toBe("mac-packaged");
+    expect(portable.jobs["prune-mac-app-cache"].if).toContain(
+      "github.ref == 'refs/heads/main'"
+    );
+    expect(
+      portable.jobs["prune-mac-app-cache"].steps.some((s) =>
+        (s.uses ?? "").startsWith("actions/checkout@")
+      )
+    ).toBe(false);
+    expect(
+      portable.jobs["prune-mac-app-cache"].steps
+        .map((s) => s.run ?? "")
+        .join("\n")
+    ).toContain(".[1:]");
   });
 });

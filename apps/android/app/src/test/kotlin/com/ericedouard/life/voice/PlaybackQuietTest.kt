@@ -84,6 +84,21 @@ class PlaybackQuietTest {
         assertFalse(PlaybackQuiet.isOutLoud(emptyList()))
     }
 
+    @Test fun clipFollowsElapsedTimeAndPhonePacketsWithoutCoveringTheClockGap() {
+        val quiet = PlaybackQuiet()
+        quiet.update(true, true, false, at(100), tick = 0)
+        val jump = 6 * 3600L
+        val renewed = quiet.update(true, true, false, at(115 + jump), tick = 15_000)!!
+        assertEquals(listOf(QuietSpan(at(98), at(145)), QuietSpan(at(98 + jump), at(145 + jump))), renewed.spans)
+        val closed = quiet.update(false, false, false, at(120 + jump), tick = 20_000)!!
+        assertEquals(listOf(QuietSpan(at(98), at(122)), QuietSpan(at(98 + jump), at(122 + jump))), closed.spans)
+
+        // Eight seconds back during a twenty-second clip. The padded intervals overlap.
+        assertEquals(listOf(QuietSpan(at(90), at(122))), quietSpans(at(100), 20_000, at(112), true))
+        // With four seconds of audio the two padded intervals just touch.
+        assertEquals(listOf(QuietSpan(at(90), at(106))), quietSpans(at(100), 4_000, at(96), true))
+    }
+
     @Test fun aSpanOpensOutLoudGrowsWhilePlayingAndClosesPadded() {
         val quiet = PlaybackQuiet()
         val idle = quiet.update(outLoud = false, isPlaying = true, isSpeaking = false, atMs = at(0))

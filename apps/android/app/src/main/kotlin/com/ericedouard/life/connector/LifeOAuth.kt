@@ -66,8 +66,8 @@ class LifeOAuth(
             "client_id" to endpoint.clientId, "resource" to endpoint.resource,
         )
         try {
-            // A lost reply (no connection, a proxy's 502 while Life did rotate it) is asked once more: Life serves a
-            // used refresh token one more time within a minute.
+            // A lost reply (no connection, a proxy's 502 while Life did rotate it) is asked once more: Life returns
+            // the same successor until the phone uses it.
             try {
                 tokens(http, endpoint.tokenEndpoint, form)
             } catch (refused: LifeError.Refused) {

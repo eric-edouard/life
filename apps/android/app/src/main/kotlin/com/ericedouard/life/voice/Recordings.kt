@@ -213,7 +213,7 @@ class RecordingsAPI(private val pairing: Pairing, http: OkHttpClient) {
     suspend fun jobAudio(jobId: String): ByteArray = withContext(Dispatchers.IO) {
         val job = RecordingRef.normalizeUuid(jobId) ?: throw LifeError.Failed(UNREADABLE)
         val url = baseUrl().addPathSegment("transcripts").addPathSegment(job).addPathSegment("audio").build()
-        val request = Request.Builder().url(url).header("authorization", "Bearer ${pairing.token}").build()
+        val request = Request.Builder().url(url).build()
         try {
             runInterruptible {
                 http.newCall(request).execute().use { response ->
@@ -237,7 +237,7 @@ class RecordingsAPI(private val pairing: Pairing, http: OkHttpClient) {
     }
 
     private suspend fun getText(url: HttpUrl): String = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(url).header("authorization", "Bearer ${pairing.token}").build()
+        val request = Request.Builder().url(url).build()
         try {
             runInterruptible {
                 http.newCall(request).execute().use { response ->

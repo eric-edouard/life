@@ -3,6 +3,7 @@ import Synchronization
 import Testing
 
 import MacLink
+@testable import LifeTransport
 
 @testable import ServerAPI
 
@@ -36,22 +37,113 @@ private final class Verdict: URLProtocol {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.protocolClasses = [Verdict.self]
     let session = URLSession(configuration: configuration)
-    func candidate(_ host: String, _ token: String) throws -> Pairing {
-        Pairing(server: URL(string: "https://\(host)")!, token: token)
+    func candidate(_ host: String) -> Pairing {
+        Pairing(server: URL(string: "https://\(host)/voice")!)
+    }
+    func life(_ host: String) -> LifeSession {
+        LifeSession(store: VoiceTestStore(host: host), oauth: LifeOAuth(session: session))
     }
     Verdict.status = ["refuses.example": 401, "accepts.example": 200]
     let kept = Mutex("old-token-0123456789")
     for host in ["refuses.example", "gone.example"] {
         do {
-            try await candidate(host, "new-token-0123456789").pair(session: session) { pairing in
-                kept.withLock { $0 = pairing.token }; return true
+            try await candidate(host).pair(life: life(host), session: session) { pairing in
+                kept.withLock { $0 = pairing.server.host() ?? "" }; return true
             }
             Issue.record("\(host) was kept")
         } catch {}
         #expect(kept.withLock { $0 } == "old-token-0123456789", "\(host)")
     }
-    try await candidate("accepts.example", "new-token-0123456789").pair(session: session) { pairing in
-        kept.withLock { $0 = pairing.token }; return true
+    try await candidate("accepts.example").pair(life: life("accepts.example"), session: session) { pairing in
+        kept.withLock { $0 = pairing.server.host() ?? "" }; return true
     }
-    #expect(kept.withLock { $0 } == "new-token-0123456789")
+    #expect(kept.withLock { $0 } == "accepts.example")
+}
+
+private struct VoiceTestStore: TokenStore {
+    let host: String
+    func load() -> LifeCredentials? {
+        let origin = URL(string: "https://\(host)")!
+        return LifeCredentials(
+            endpoint: LifeEndpoint(
+                origin: origin, clientID: "test", tokenEndpoint: origin.appending(path: "token"),
+                resource: origin.absoluteString + "/mcp"),
+            tokens: LifeTokens(access: "access", refresh: "refresh", expiresAt: .distantFuture))
+    }
+    func save(_ credentials: LifeCredentials) -> Bool { true }
+    func clear() {}
+}
+
+private final class VoiceAdmission: URLProtocol {
+    static let bodies = Mutex<[Data]>([])
+    static let requests = Mutex<[String]>([])
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        let url = request.url!
+        let refresh = url.path == "/token"
+        let auth = request.value(forHTTPHeaderField: "Authorization") ?? ""
+        Self.requests.withLock { $0.append(refresh ? "refresh" : auth) }
+        if !refresh {
+            let bytes = requestBody(request)
+            Self.bodies.withLock { $0.append(bytes) }
+        }
+        let status = refresh || (auth == "Bearer new" && !url.path.contains("refused")) ? 200 : 401
+        let reply = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: reply, cacheStoragePolicy: .notAllowed)
+        if refresh {
+            client?.urlProtocol(
+                self, didLoad: Data(#"{"access_token":"new","refresh_token":"rotated","expires_in":3600}"#.utf8))
+        }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+@Test func voiceBackupReopensTheFileAndSharesRefreshWithTheExtension() async throws {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [VoiceAdmission.self]
+    let session = URLSession(configuration: config)
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let lock = file.appendingPathExtension("lock")
+    defer { try? FileManager.default.removeItem(at: file); try? FileManager.default.removeItem(at: lock) }
+    let saved = file.appendingPathExtension("grant")
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: saved) }
+    func store() -> LifeToken {
+        LifeToken(
+            defaults: defaults, readKeychain: { _ in try? String(contentsOf: saved, encoding: .utf8) },
+            saveKeychain: { value, _ in
+                do { try Data(value.utf8).write(to: saved, options: .atomic); return true } catch { return false }
+            }, deleteKeychain: { _ in try? FileManager.default.removeItem(at: saved) }, destination: .phone)
+    }
+    let held = store()
+    let original = try #require(VoiceTestStore(host: "phone.example").load())
+    #expect(held.save(original))
+    let pages = Data(repeating: 37, count: 131_079)
+    try pages.write(to: file)
+    let life = LifeSession(store: held, lockURL: lock, oauth: LifeOAuth(session: session))
+    let peer = LifeSession(store: store(), lockURL: lock, oauth: LifeOAuth(session: session))
+    let client = ServerClient.pinned(
+        .init(server: URL(string: "https://phone.example/voice")!), session: session, life: life)
+    VoiceAdmission.requests.withLock { $0 = [] }
+    try await client.putPack(source: "pendant", name: "1", file: file, sha256: "fixture")
+    #expect(VoiceAdmission.requests.withLock { $0 } == ["Bearer access", "refresh", "Bearer new"])
+    #expect(VoiceAdmission.bodies.withLock { $0 == [pages, pages] })
+    #expect(held.save(original))
+    VoiceAdmission.requests.withLock { $0 = [] }
+    do {
+        try await client.putPack(source: "pendant", name: "refused", file: file, sha256: "fixture")
+        Issue.record("Expected a second refusal")
+    } catch ServerClient.ClientError.server(status: 401, code: _, message: _) {}
+    #expect(VoiceAdmission.requests.withLock { $0 } == ["Bearer access", "refresh", "Bearer new"])
+    #expect(VoiceAdmission.bodies.withLock { $0 == [pages, pages, pages, pages] })
+    #expect(try Data(contentsOf: file) == pages)
+    #expect(held.save(original))
+    async let a = life.refreshed(rejecting: "access")
+    async let b = peer.refreshed(rejecting: "access")
+    let answers = try await [a, b]
+    #expect(answers == ["new", "new"])
+    #expect(VoiceAdmission.requests.withLock { $0.filter { $0 == "refresh" }.count } == 2)
 }

@@ -386,7 +386,7 @@ export function fakeSpeechService() {
         });
       }
       if (new URL(req.url).pathname === "/dictate") {
-        return handleDictate(fake, req);
+        return await handleDictate(fake, req);
       }
       if (new URL(req.url).pathname === "/warm") {
         fake.warms += 1;

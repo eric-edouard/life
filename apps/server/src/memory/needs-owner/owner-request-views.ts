@@ -11,7 +11,8 @@ import type { SubmittedRequestForOwner } from "../owner-requests/submitted-reque
 import { atOrganizationPairOf } from "../people/at-organization";
 import { samePersonPairOf } from "../people/same-person";
 import { dayNow } from "../time/zone-store";
-import { type BaseProjection, CHECKS_READ } from "./owner-request-poll-slices";
+import { CHECKS_READ } from "./owner-request-poll-slices";
+import type { BaseProjection } from "./owner-request-poll-slices";
 
 /** Checks in the order they were asked, the newest last (a matter's thread stacks them so); Life's own guesses, never asked (`at` null), after. */
 export const byAsked = (

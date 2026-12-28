@@ -284,7 +284,7 @@ class LiveNotificationTest {
         assertTrue(controller.current!!.isOngoing)
     }
 
-    @Test fun locationSwitchDefaultsOnClearsOnOffAndResetsOnUnpair() {
+    @Test fun locationSwitchDefaultsOnClearsOnOffAndKeepsTheChoice() {
         val prefs = FakePreferences()
         val sw = LocationSwitch(prefs)
         assertTrue(sw.isEnabled.value)
@@ -301,9 +301,7 @@ class LiveNotificationTest {
 
         sw.set(false)
         assertFalse(sw.isEnabled.value)
-        sw.reset()
-        assertTrue(sw.isEnabled.value)
-        assertTrue(LocationSwitch(prefs).isEnabled.value)
+        assertFalse(LocationSwitch(prefs).isEnabled.value)
     }
 
     @Test fun agentWorkMapsSingleAndMultipleTurnsAndCopyHasNoDashes() {

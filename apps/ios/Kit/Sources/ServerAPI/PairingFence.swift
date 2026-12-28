@@ -1,4 +1,5 @@
 import Foundation
+import LifeTransport
 import MacLink
 import Synchronization
 
@@ -8,7 +9,8 @@ import Synchronization
 public final class PairingFence: Sendable {
     private let generation = Mutex(0)
 
-    public init() {}
+    private let life: LifeSession?
+    public init(life: LifeSession? = nil) { self.life = life }
 
     /// A new pairing: every client handed out before refuses from now on.
     public func advance() { generation.withLock { $0 += 1 } }
@@ -21,6 +23,7 @@ public final class PairingFence: Sendable {
         guard let pairing else { return nil }
         let current = generation.withLock { $0 }
         return .pinned(
-            pairing, session: session, isCurrent: { [self] in generation.withLock { $0 } == current }, heard: heard)
+            pairing, session: session, life: life, isCurrent: { [self] in generation.withLock { $0 } == current },
+            heard: heard)
     }
 }

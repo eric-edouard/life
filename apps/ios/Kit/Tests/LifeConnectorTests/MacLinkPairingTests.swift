@@ -6,9 +6,8 @@ import Testing
 
 @testable import ServerAPI
 
-/// Each pairing carries its own Mac link: Life paired with another Mac at the same address leaves the voice server's
-/// requests on their own Mac, and every request of Life's pairing (sign-in included) goes over Life's.
-@Test func aLifePairingWithAnotherMacsKeyLeavesTheVoiceServersRequestsOnTheirOwnMac() async throws {
+/// A stored voice address for another computer cannot use this computer's grant, even at the same origin.
+@Test func aLifePairingWithAnotherMacsKeyHoldsVoiceRequests() async throws {
     let host = newHost()
     let lifeMac = try #require(
         MacLinkAddress(mac: String(repeating: "a1", count: 32), relay: "https://relay.example./"))
@@ -22,19 +21,21 @@ import Testing
     }
     let held = credentials(host: host, expiresIn: 0)
     let endpoint = held.endpoint
-    let life = MCPClient(
-        session: LifeSession(
-            store: MemoryStore(
-                LifeCredentials(
-                    endpoint: LifeEndpoint(
-                        origin: endpoint.origin, clientID: endpoint.clientID, tokenEndpoint: endpoint.tokenEndpoint,
-                        resource: endpoint.resource, macLink: lifeMac),
-                    tokens: held.tokens)),
-            oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch }),
-        urlSession: session)
-    let voice = ServerClient(
-        server: { testURL("https://\(host)/voice") }, session: session, token: { "t" }, macLink: { voiceMac })
+    let grant = LifeSession(
+        store: MemoryStore(
+            LifeCredentials(
+                endpoint: LifeEndpoint(
+                    origin: endpoint.origin, clientID: endpoint.clientID, tokenEndpoint: endpoint.tokenEndpoint,
+                    resource: endpoint.resource, macLink: lifeMac),
+                tokens: held.tokens)),
+        oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+    let life = MCPClient(session: grant, urlSession: session)
+    let server = testURL("https://\(host)/voice")
+    let other = ServerClient.pinned(.init(server: server, macLink: voiceMac), session: session, life: grant)
+    await #expect(throws: ServerClient.ClientError.notPaired) { try await other.send(other.request("switches")) }
+    #expect(seen.withLock { $0.isEmpty })
+    let voice = ServerClient.pinned(.init(server: server, macLink: lifeMac), session: session, life: grant)
     _ = try await voice.send(voice.request("switches"))
     _ = try await life.call("read_pending_owner_requests")
-    #expect(seen.withLock { $0 } == [voiceMac, lifeMac, lifeMac])
+    #expect(seen.withLock { $0 } == [lifeMac, lifeMac, lifeMac])
 }

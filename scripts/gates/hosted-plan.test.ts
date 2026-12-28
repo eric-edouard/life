@@ -13,7 +13,8 @@ import {
   isScopedBranchDispatch,
   isWindowsCheckPlanned,
   MAC_MAIN_SLOT_GROUP,
-  MAC_PROMOTE_SLOT_GROUP,
+  MAC_PROMOTE_APPLE_SLOT_GROUP,
+  MAC_PROMOTE_PACKAGED_SLOT_GROUP,
   macConcurrencyGroupOf,
   planHostedMatrix,
   proofKeyPlanOf,
@@ -656,25 +657,46 @@ describe("hosted macOS runner concurrency slot allocation", () => {
     expect(isMacRunner("macos-15")).toBe(true);
     expect(isMacRunner("ubuntu-24.04")).toBe(false);
 
-    // Promote refs always get their own group.
+    // Promote refs get separate pools for apple (xcode-27) and mac-packaged (macos-26) so both run concurrently.
     expect(
       macConcurrencyGroupOf({
         ref: "refs/heads/promote/v0.10.3",
         runner: "xcode-27",
       })
-    ).toBe(MAC_PROMOTE_SLOT_GROUP);
+    ).toBe(MAC_PROMOTE_APPLE_SLOT_GROUP);
     expect(
       macConcurrencyGroupOf({
         ref: "promote/v0.10.3",
         runner: "xcode-27",
       })
-    ).toBe(MAC_PROMOTE_SLOT_GROUP);
+    ).toBe(MAC_PROMOTE_APPLE_SLOT_GROUP);
+    expect(
+      macConcurrencyGroupOf({
+        ref: "refs/heads/promote/v0.10.3",
+        runner: "macos-26",
+      })
+    ).toBe(MAC_PROMOTE_PACKAGED_SLOT_GROUP);
+    expect(
+      macConcurrencyGroupOf({
+        ref: "promote/v0.10.3",
+        runner: "macos-26",
+      })
+    ).toBe(MAC_PROMOTE_PACKAGED_SLOT_GROUP);
+    expect(MAC_PROMOTE_APPLE_SLOT_GROUP).not.toBe(
+      MAC_PROMOTE_PACKAGED_SLOT_GROUP
+    );
 
     // main and production share one group.
     expect(
       macConcurrencyGroupOf({
         ref: "refs/heads/main",
         runner: "xcode-27",
+      })
+    ).toBe(MAC_MAIN_SLOT_GROUP);
+    expect(
+      macConcurrencyGroupOf({
+        ref: "refs/heads/main",
+        runner: "macos-26",
       })
     ).toBe(MAC_MAIN_SLOT_GROUP);
     expect(
@@ -745,8 +767,10 @@ describe("hosted macOS runner concurrency slot allocation", () => {
         })
       )
       .parse(JSON.parse((matrixLine ?? "").slice("matrix=".length)));
-    expect(parsed[0]?.concurrencyGroup).toBe(MAC_PROMOTE_SLOT_GROUP);
-    // The packaged job stays out of the Swift checks' slot.
-    expect(cli.output).toContain("mac_packaged_concurrency=\n");
+    expect(parsed[0]?.concurrencyGroup).toBe(MAC_PROMOTE_APPLE_SLOT_GROUP);
+    // The packaged job gets its own promotion pool so it runs concurrently with apple.
+    expect(cli.output).toContain(
+      `mac_packaged_concurrency=${MAC_PROMOTE_PACKAGED_SLOT_GROUP}\n`
+    );
   });
 });

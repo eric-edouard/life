@@ -160,10 +160,11 @@ import SwiftUI
                     tokens: LifeTokens(access: "e2e-access", refresh: "e2e-refresh", expiresAt: .distantFuture)))
         }
 
-        /// `voice`: paired to the fake voice server too (`FakeLife.voiceHost`), whose cited recordings play the fixtures'
+        /// `voice`: paired to the fake voice server too (`Life origin`), whose cited recordings play the fixtures'
         /// job, a quiet tone already on the phone.
         private static func seedVoiceServer() {
-            _ = DeviceToken.app.pair(Pairing(server: FakeLife.voiceHost, token: "e2e-voice"))
+            guard let endpoint = LifeStore.appTokens().load()?.endpoint else { return }
+            _ = DeviceToken.app.pair(Pairing(server: endpoint.origin.appending(path: "voice")))
             ClipAudio.writeTone(job: "00000000-0000-4000-8000-000000000003", seconds: voiceToneSeconds)
         }
 
@@ -239,7 +240,7 @@ import SwiftUI
         var text: String?
         /// Life's answers to what he says after his first words, in order; the last one stands for the rest.
         internal var replies: [String]?
-        /// Also paired to the fake voice server (`FakeLife.voiceHost`), which answers a cited turn and conversation from
+        /// Also paired to the fake voice server (`Life origin`), which answers a cited turn and conversation from
         /// the server's wire fixtures (`turn-clip`, `conversation`).
         internal var voice: VoiceServer?
         /// Seconds between the lines of that answer, which then comes as it is written: a step, its words a few at a time,
@@ -327,8 +328,6 @@ import SwiftUI
             var signals: [String: [String: Bool]] = [:]
         }
         static let state = Mutex<Held?>(nil)
-        /// The fake voice server a `voice` scenario pairs with.
-        internal static let voiceHost = URL(string: "https://voice.e2e.test") ?? URL(filePath: "/")
         private static let notFound = 404
 
         static func origin(of name: String) -> URL {
@@ -491,7 +490,11 @@ import SwiftUI
                 let isOffline = steps.last(where: { $0.up != nil })?.offline ?? false
                 return Reply(failure: isOffline ? .notConnectedToInternet : .cannotConnectToHost)
             }
-            if host == Self.voiceHost.host() { return Self.voiceReply(to: url, held: held, log: log) }
+            if url.path().hasPrefix("/voice/"),
+                let local = URL(string: String(url.absoluteString.replacingOccurrences(of: "/voice/", with: "/")))
+            {
+                return Self.voiceReply(to: local, held: held, log: log)
+            }
             let origin = "https://\(host)"
             switch url.path() {
             case "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource":

@@ -2,9 +2,8 @@ import AppKit
 import LifeAppCore
 import SwiftUI
 
-/// Step 3, identity & always-on choice: confirm name (optional email/phone behind disclosure), disclosed default-ON
-/// always-on power switch, and inline Login Item approval only when macOS requires it.
-struct YouStep: View {
+/// Identity confirmation inside the AI step, after any macOS restart.
+struct IdentityFields: View {
     @Bindable var setup: Setup
     @State private var showContactDetails = false
 
@@ -15,19 +14,8 @@ struct YouStep: View {
             || setup.hasInvalidPhone
     }
 
-    private var alwaysOnExplanation: String {
-        setup.keepsAwake
-            ? "Life keeps working with the lid closed. The screen can turn off. Your Mac sleeps at 10% battery or if it gets too hot. After you choose an AI, macOS asks for your password once."
-            : "Your Mac can sleep as usual. Life pauses while it sleeps."
-    }
-
     var body: some View {
-        SetupPage(
-            setup: setup,
-            answer: "That’s me",
-            isAnswerOn: setup.canConfirmYou,
-            act: { setup.confirmYou() }
-        ) {
+        Group {
             Part(at: 0) { Question("Is this you?") }
             Part(at: 1) { Lead("We found this name on your Mac. Life calls you by your first name.") }
             Part(at: 2) { Field(label: "Name", text: $setup.name) }
@@ -73,18 +61,6 @@ struct YouStep: View {
                             )
                         }
                     }
-                }
-            }
-            Part(at: 4) {
-                Tile {
-                    Toggle("Keep this Mac always on", isOn: $setup.keepsAwake)
-                        .toggleStyle(LifeSwitchStyle())
-                        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
-                    Text(alwaysOnExplanation)
-                        .font(Brand.sans(Brand.TextSize.line))
-                        .lineSpacing(Brand.Spacing.optical)
-                        .foregroundStyle(Brand.muted)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

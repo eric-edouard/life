@@ -75,7 +75,7 @@ struct MoveStep: View {
                     } label: {
                         Tile {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Connect to it")
+                                Text("Connect to your main Mac")
                                     .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
                                 Sentence("Send this Mac’s photos and screen words to your main Mac.")
                             }
@@ -108,17 +108,27 @@ struct MoveStep: View {
 
     // MARK: - Resting view (source Mac parked)
 
+    private var hasMovedElsewhere: Bool {
+        guard let repo = setup.backupRepository, !repo.isEmpty else { return false }
+        return setup.moveSources.contains {
+            $0.repository == repo && $0.activeHost?.state == "active"
+        }
+    }
+
     private var restingView: some View {
-        SetupPage(setup: setup, answer: nil, act: {}) {
+        let moved = hasMovedElsewhere
+        return SetupPage(setup: setup, answer: nil, act: {}) {
             Part(at: 0) { Mark() }
-            Part(at: 1) { Question("Life is ready to move") }
+            Part(at: 1) { Question(moved ? "Your Life has moved" : "Life is ready to move") }
             Part(at: 2) {
                 Lead(
-                    "This Mac is resting so your Life never runs in two places at once. Open Life on your other computer to pick up right where you left off."
+                    moved
+                        ? "It’s on your other computer now. There’s nothing left to do here."
+                        : "This Mac is resting so your Life never runs in two places at once. Open Life on your other computer to pick up right where you left off."
                 )
             }
             Part(at: 3) { MovePictureView(isLeaving: true, progress: 1.0) }
-            if let uploadState = icloudUploadState {
+            if !moved, let uploadState = icloudUploadState {
                 Part(at: 4) {
                     Tile {
                         HStack(spacing: Brand.Spacing.s) {
@@ -135,22 +145,44 @@ struct MoveStep: View {
                     }
                 }
             }
-            Part(at: 5) {
-                VStack(spacing: Brand.Spacing.s) {
-                    Button("Use as helper") {
-                        setup.openMove(mode: .helper)
+            if moved {
+                Part(at: 4) {
+                    Tile {
+                        VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+                            Text("Still working on this Mac?")
+                                .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                                .foregroundStyle(Brand.fg)
+                            Sentence("It can send its photos and screen words to your main Mac.")
+                            Chip(words: "Connect to your main Mac", small: true) {
+                                setup.openMove(mode: .helper)
+                            }
+                            .disabled(setup.moveBusy != nil)
+                        }
                     }
-                    .buttonStyle(CreamButton())
+                }
+                Part(at: 5) {
+                    QuietChip(words: "Move Life back here") {
+                        setup.openMove(mode: .arrive)
+                    }
                     .disabled(setup.moveBusy != nil)
-                    HStack(spacing: Brand.Spacing.s) {
-                        QuietChip(words: setup.moveBusy == .resuming ? "Resuming…" : "Resume on this Mac") {
+                }
+            } else {
+                Part(at: 5) {
+                    VStack(spacing: Brand.Spacing.s) {
+                        Chip(words: setup.moveBusy == .resuming ? "Resuming…" : "Resume on this Mac") {
                             Task { await setup.resumeMove() }
                         }
                         .disabled(setup.moveBusy != nil)
-                        QuietChip(words: "Move Life back here") {
-                            setup.openMove(mode: .arrive)
+                        HStack(spacing: Brand.Spacing.s) {
+                            QuietChip(words: "Connect to your main Mac") {
+                                setup.openMove(mode: .helper)
+                            }
+                            .disabled(setup.moveBusy != nil)
+                            QuietChip(words: "Move Life back here") {
+                                setup.openMove(mode: .arrive)
+                            }
+                            .disabled(setup.moveBusy != nil)
                         }
-                        .disabled(setup.moveBusy != nil)
                     }
                 }
             }
@@ -159,7 +191,18 @@ struct MoveStep: View {
             }
         }
         .task(id: setup.backupRepository ?? "") {
-            await pollICloudUploadIfApplicable(repository: setup.backupRepository)
+            async let icloud: Void = pollICloudUploadIfApplicable(repository: setup.backupRepository)
+            async let lease: Void = pollMovedElsewhere(repository: setup.backupRepository)
+            _ = await (icloud, lease)
+        }
+    }
+
+    private func pollMovedElsewhere(repository: String?) async {
+        guard let repository, !repository.isEmpty else { return }
+        while !Task.isCancelled && !hasMovedElsewhere {
+            await setup.discoverMoveSources(extraFolder: repository, silent: true)
+            if hasMovedElsewhere { return }
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
         }
     }
 
@@ -319,6 +362,23 @@ struct MoveStep: View {
                             .foregroundStyle(Brand.fg)
                         summaryRow(ok: false, text: "Messaging bridges and Google accounts")
                         summaryRow(ok: false, text: "AI provider sign-ins and macOS permissions")
+                    }
+                }
+            }
+            if selectedSource?.activeHost?.state == "parked",
+                selectedSource?.activeHost?.platform == "darwin"
+            {
+                Part(at: 5) {
+                    Tile {
+                        VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+                            Text("Still working on your old Mac?")
+                                .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                                .foregroundStyle(Brand.fg)
+                            Sentence("It can keep sending its photos and screen words here.")
+                            Chip(words: "Add a computer", small: true) {
+                                OverviewWindow.show(supervisor: setup.supervisor, openPanel: "satellite")
+                            }
+                        }
                     }
                 }
             }

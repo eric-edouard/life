@@ -309,6 +309,7 @@ export const parseMergeArgs = (): {
   checkOnly: boolean;
   ignoreBase: boolean;
   pr: string;
+  prepare: boolean;
 } => {
   const usage = "Usage: tools/merge-pr.sh <pr> [--check-only [--ignore-base]]";
   const parsed = parseScriptArgs({
@@ -316,11 +317,15 @@ export const parseMergeArgs = (): {
     options: {
       "check-only": { type: "boolean" },
       "ignore-base": { type: "boolean" },
+      prepare: { type: "boolean" },
     },
     usage,
   });
-  const { "check-only": checkOnly = false, "ignore-base": ignoreBase = false } =
-    parsed.values;
+  const {
+    "check-only": checkOnly = false,
+    "ignore-base": ignoreBase = false,
+    prepare = false,
+  } = parsed.values;
   const [pr, ...extra] = parsed.positionals;
   // The door writes the squash commit itself: a caller's --body or a branch commit can't carry a closing keyword.
   if (!pr || pr.startsWith("-") || extra.length > 0) {
@@ -329,5 +334,8 @@ export const parseMergeArgs = (): {
   if (ignoreBase && !checkOnly) {
     return failMergeUsage("--ignore-base is only allowed with --check-only");
   }
-  return { checkOnly, ignoreBase, pr };
+  if (prepare && checkOnly) {
+    return failMergeUsage("--prepare cannot be combined with --check-only");
+  }
+  return { checkOnly, ignoreBase, pr, prepare };
 };

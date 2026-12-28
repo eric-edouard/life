@@ -375,10 +375,12 @@ export async function searchPhone(
   if (tier === "meaning") {
     // By meaning, only the words he meant have one.
     const meant = (await respelling) ?? query;
-    return replyOf([await searchMemory(meant, limit, true, memorySearch)]);
+    return await replyOf([
+      await searchMemory(meant, limit, true, memorySearch),
+    ]);
   }
   if (tier === "memory") {
-    return replyOf([
+    return await replyOf([
       await lookSpelled(
         (words) => searchMemory(words, limit, false, memorySearch),
         query,
@@ -405,7 +407,7 @@ export async function searchPhone(
         }),
       (words) => searchScreenHits(words, limit, deletions, false, screenSearch),
     ];
-    return replyOf(
+    return await replyOf(
       await Promise.all(
         looks.map((look) => lookSpelled(look, query, respelling))
       )
@@ -422,7 +424,7 @@ export async function searchPhone(
       visibility,
       isExact
     );
-  return replyOf(
+  return await replyOf(
     await Promise.all([
       // What was said just as he typed it comes first: the voice server's own ranking mixes words and meaning.
       ...(meant === query ? [] : [transcripts(query, true)]),

@@ -201,7 +201,7 @@ export const encodeStoredFailure = (failure: StoredFailure): string =>
 export function parseStoredFailure(
   raw: string | null | undefined
 ): StoredFailure | undefined {
-  if (raw === null || raw === undefined || raw === "" || raw[0] !== "{") {
+  if (raw === null || raw === undefined || raw === "" || !raw.startsWith("{")) {
     return undefined;
   }
   try {
