@@ -265,7 +265,7 @@ speech there. After a restart it restores the wake mark and speech end and waits
 `markedWakeEnd` of `noRequest` releases that press. If the computer refuses the mark, the phone checks history once
 and drops an unresolved press because an earlier registration may still produce an answer.
 A press still waiting after a day is dropped.
-A restored upload keeps the original id and skips the live ask. Reconnecting to the same computer keeps pending presses, including those waiting for a wake. Pairing another clears them.
+A queued upload restored after a restart keeps the original id and skips the live ask. On Android a press released from its wake after a restart still tries live audio first, under the same id. Reconnecting to the same computer keeps pending presses, including those waiting for a wake. Pairing another clears them.
 Otherwise the phone shows “On it” at once, as Life's line in the thread until his words are known, and waits up to two seconds for live audio. The last 30 seconds stop
 at the press and start no earlier than the previous one. A packet crossing the press stays out. If a page is missing or the start is unknown, the recording answers. If the check or
 ask fails, the recording still carries the same id.
