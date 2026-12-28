@@ -49,7 +49,7 @@ public struct SetupHost {
     /// Opens macOS System Settings > General > Login Items & Extensions.
     let openLoginItems: @MainActor () -> Void
     /// Reads all ten macOS permissions from Life's own runtime (never SSH).
-    let readPermissions: @MainActor () async -> PermissionsSnapshot
+    let readPermissions: @MainActor (Bool) async -> PermissionsSnapshot
     /// Prompts for or opens System Settings for a single permission row.
     let askPermission: @MainActor (PermissionID, PermissionState) async -> Void
     /// Relaunches Life.app so macOS activates switched-on FDA / Screen Recording grants.
@@ -75,7 +75,7 @@ public struct SetupHost {
         unlockDaemonStatus: @escaping @MainActor () -> UnlockDaemonStatus = { .notFound },
         registerUnlockDaemon: @escaping @MainActor () -> UnlockDaemonStatus = { .notFound },
         openLoginItems: @escaping @MainActor () -> Void = {},
-        readPermissions: @escaping @MainActor () async -> PermissionsSnapshot = {
+        readPermissions: @escaping @MainActor (Bool) async -> PermissionsSnapshot = { _ in
             PermissionsSnapshot(states: Dictionary(uniqueKeysWithValues: PermissionID.allCases.map { ($0, .off) }))
         },
         askPermission: @escaping @MainActor (PermissionID, PermissionState) async -> Void = { _, _ in },

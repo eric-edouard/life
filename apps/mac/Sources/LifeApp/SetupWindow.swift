@@ -91,7 +91,7 @@ enum SetupWindow {
             self.setup = setup
             if let moveMode {
                 setup.openMove(mode: moveMode)
-            } else if step == nil {
+            } else if step == nil, !UserDefaults.standard.bool(forKey: Setup.returningFromSettings) {
                 setup.openPage(nil)
             }
         }
@@ -124,6 +124,7 @@ enum SetupWindow {
         ) { _ in
             MainActor.assumeIsolated {
                 isOpen = false
+                setup.cancelSettingsReturn()
                 setup.pause()
                 UsageReporter.shared.leaveCurrentSurface()
             }
@@ -244,7 +245,7 @@ extension SetupHost {
                 return unlockDaemonStatusOf(service.status)
             },
             openLoginItems: { SMAppService.openSystemSettingsLoginItems() },
-            readPermissions: { await readMacPermissions() },
+            readPermissions: { await readMacPermissions(includeQuick: $0) },
             askPermission: { id, state in await askMacPermission(id, currentState: state) },
             reopenApp: { relaunchLifeApp() })
     }
@@ -253,7 +254,7 @@ extension SetupHost {
 
     /// Reads all ten macOS permissions directly from Life.app's own runtime (works before `init`, never SSH).
     @MainActor
-    private static func readMacPermissions() async -> PermissionsSnapshot {
+    private static func readMacPermissions(includeQuick: Bool) async -> PermissionsSnapshot {
         var states: [PermissionID: PermissionState] = [:]
 
         // 1. Full Disk Access: direct TCC.db readability check in Life.app's own process.
@@ -262,7 +263,7 @@ extension SetupHost {
             Darwin.close(fd)
             states[.fullDiskAccess] = .on
         } else {
-            states[.fullDiskAccess] = .off
+            states[.fullDiskAccess] = errno == EPERM || errno == EACCES ? .off : .fail
         }
 
         // 2. Screen & System Audio Recording
@@ -276,9 +277,10 @@ extension SetupHost {
 
         // 5-10. Six quick permissions via bundled `life-eventkit` (inherits Life.app's responsible app TCC identity).
         let eventKitURL = Bundle.main.bundleURL.appending(path: "Contents/Helpers/life-eventkit")
-        if FileManager.default.isExecutableFile(atPath: eventKitURL.path) {
-            let ran = await Helper.run(
-                executable: eventKitURL, ["access", "status"], environment: Helper.toolEnvironment)
+        if includeQuick && FileManager.default.isExecutableFile(atPath: eventKitURL.path) {
+            let ran = await Helper.runCancellable(
+                executable: eventKitURL, ["access", "status"], environment: Helper.toolEnvironment, timeout: .seconds(5)
+            )
             if ran.code == 0 {
                 do {
                     let raw = try EventKitAccessWire.decodeStatus(from: Data(ran.out.utf8))
@@ -299,7 +301,7 @@ extension SetupHost {
 
         // Check whether Apple Mail's local store exists when Full Disk Access is on (not a permission gap).
         var mailNeverOpened = false
-        if states[.fullDiskAccess] == .on {
+        if includeQuick && states[.fullDiskAccess] == .on {
             let mailDir = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Mail")
             mailNeverOpened = !FileManager.default.fileExists(atPath: mailDir.path)
         }
@@ -363,22 +365,37 @@ extension SetupHost {
 
     @MainActor
     private static func relaunchLifeApp() {
-        RunningLife.beginRelaunch()
-        let config = NSWorkspace.OpenConfiguration()
-        config.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, error in
-            Task { @MainActor in
-                if let error {
-                    RunningLife.cancelRelaunch()
-                    Logger(subsystem: "app.life.mac", category: "setup")
-                        .error("Could not reopen Life: \(error.localizedDescription, privacy: .public)")
-                    return
+        guard let attempt = SetupWindow.setup?.permissionAttempt else { return }
+        Task { @MainActor in
+            let ready = await RunningLife.requestRelaunch {
+                for _ in 0..<2 {
+                    guard !Task.isCancelled, SetupWindow.open != nil, SetupWindow.setup?.permissionAttempt == attempt,
+                        UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
+                    else { return false }
+                    let config = NSWorkspace.OpenConfiguration()
+                    config.createsNewApplicationInstance = true
+                    do {
+                        let child = try await NSWorkspace.shared.openApplication(
+                            at: Bundle.main.bundleURL, configuration: config)
+                        guard !Task.isCancelled else { return false }
+                        if await RunningLife.waitForReplacement(child) { return true }
+                        if !child.isTerminated { break }
+                    } catch { HelperRead.log(error) }
                 }
+                return false
+            }
+            guard SetupWindow.open != nil, SetupWindow.setup?.permissionAttempt == attempt,
+                UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
+            else { return }
+            if ready == true {
                 NSApp.terminate(nil)
+            } else {
+                SetupWindow.setup?.reportReopenFailure()
             }
         }
     }
 
+    @MainActor
     private static func unlockDaemonStatusOf(_ status: SMAppService.Status) -> UnlockDaemonStatus {
         switch status {
         case .enabled: .enabled

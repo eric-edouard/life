@@ -12,6 +12,7 @@ internal struct SetupPermissionsTests {
     private final class Harness {
         var snapshot: PermissionsSnapshot
         var asked: [PermissionID] = []
+        var onRead: (@MainActor (Bool) async -> Void)?
         var closed = false
         var reopened = false
         let defaults: UserDefaults
@@ -57,7 +58,10 @@ internal struct SetupPermissionsTests {
                 qrImage: { _ in nil },
                 defaults: ud,
                 sleep: { _ in },
-                readPermissions: { box?.snapshot ?? PermissionsSnapshot() },
+                readPermissions: { quick in
+                    await box?.onRead?(quick)
+                    return box?.snapshot ?? PermissionsSnapshot()
+                },
                 askPermission: { id, state in
                     guard let box else { return }
                     box.asked.append(id)
@@ -104,13 +108,13 @@ internal struct SetupPermissionsTests {
         h.setup.sources = ["calendar"]
         #expect(h.setup.isPowerUserReady)
         #expect(h.setup.permissionsTitle == "You’re a power user")
-        #expect(h.setup.permissionsLead == "Every permission is on. Life sets up the rest.")
+        #expect(h.setup.permissionsLead == "All listed permissions are on. Life sets up the rest.")
 
         // Opt-out is a user choice, not a gap -> still ready
         h.setup.setPermissionOptedOut(.calendars, true)
         #expect(h.setup.permissionState(.calendars) == .optedOut)
         #expect(h.setup.isPowerUserReady)
-        #expect(h.setup.permissionsLead == "Every permission you chose is on. Life sets up the rest.")
+        #expect(h.setup.permissionsLead == "All listed permissions you chose are on. Life sets up the rest.")
         h.setup.setPermissionOptedOut(.calendars, false)
 
         // restricted, fail, denied, off, locked, restart MUST prevent all-clear
@@ -122,7 +126,32 @@ internal struct SetupPermissionsTests {
         }
     }
 
-    @Test("Never auto-advances on grant; only explicit Continue or Skip persists completion and advances")
+    @Test("Initial disk result skips settings, backup and EventKit and coalesces activation during a read")
+    func independentDiskRead() async throws {
+        let h = try Harness(
+            snapshot: Self.makeSnapshot(defaultState: .off),
+            run: { _, _ in
+                Issue.record("First-run permission checks must not depend on helper commands")
+                return (1, "", "")
+            })
+        defer { h.supervisor.stop(); h.setup.pause(); h.onRead = nil }
+        await h.supervisor.refresh()
+        var reads = 0
+        h.onRead = { quick in
+            #expect(!quick)
+            reads += 1
+            if reads == 1 {
+                await h.setup.refreshPermissions(becameActive: true)
+                await h.setup.refreshPermissions(becameActive: true)
+            }
+        }
+        await h.setup.enterPermissions()
+        #expect(reads == 2)
+        #expect(h.setup.permissionState(.fullDiskAccess) == .off)
+        #expect(h.setup.permissionsFooterAnswer != nil)
+    }
+
+    @Test("Never auto-advances on an existing grant; only explicit Continue or Skip persists completion and advances")
     func neverAutoAdvancesOnGrant() async throws {
         let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .on))
         defer { h.supervisor.stop(); h.setup.pause() }
@@ -172,7 +201,8 @@ internal struct SetupPermissionsTests {
         defer { reopened.supervisor.stop(); reopened.setup.pause() }
         await reopened.supervisor.refresh()
         await reopened.setup.enterPermissions()
-        #expect(reopened.setup.step == .permissions)
+        #expect(reopened.setup.step != .permissions)
+        #expect(reopened.setup.isPermissionsCompleted)
         #expect(reopened.setup.permissionState(.fullDiskAccess).isOn)
         #expect(ud.string(forKey: Setup.returningPermissionRow) == nil)
     }
@@ -223,8 +253,8 @@ internal struct SetupPermissionsTests {
         #expect(h.asked.isEmpty)
     }
 
-    @Test("Fresh install with empty settings and all grants off still visits Screen and Unlock after Permissions")
-    func freshInstallDoesNotSkipScreenOrUnlock() async throws {
+    @Test("Fresh installs defer Screen and Unlock and confirm identity after Permissions")
+    func freshInstallDefersScreenAndUnlock() async throws {
         let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
         defer { h.supervisor.stop(); h.setup.pause() }
         await h.supervisor.refresh()
@@ -233,9 +263,15 @@ internal struct SetupPermissionsTests {
         #expect(!h.setup.isPermissionNeededForFeatures(.accessibility))
 
         h.setup.completePermissions()
-        #expect(h.setup.step == .computerScreen)
-        h.setup.advance()
-        #expect(h.setup.step == .unlock)
+        #expect(h.setup.step == .ai)
+        #expect(h.setup.needsIdentityConfirmation)
+        #expect(h.setup.expandedPermission == nil)
+        h.setup.sources = ["google"]
+        h.setup.openPermissions(mode: .settings)
+        await h.setup.enterPermissions()
+        #expect(!h.setup.applicableSystemPermissions.contains(.fullDiskAccess))
+        #expect(!h.setup.live.contains(.computerScreen))
+        #expect(!h.setup.live.contains(.unlock))
     }
 
     @Test("Settings mode titles 'Permissions', names exact gaps, and Done closes the window")
@@ -258,6 +294,45 @@ internal struct SetupPermissionsTests {
 
         h.setup.completePermissions()
         #expect(h.closed)
+    }
+
+    @Test("Dismissing setup invalidates a pending reopen and clears the retry message")
+    func dismissReturn() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        await h.setup.actOnPermission(.fullDiskAccess)
+        await h.setup.refreshPermissions(becameActive: true)
+        h.setup.reopenLifeForPermissions()
+        let attempt = h.setup.permissionAttempt
+        h.setup.reopenLifeForPermissions()
+        #expect(attempt == h.setup.permissionAttempt)
+        h.setup.openPage("permissions", permissionRow: "login_items")
+        #expect(!h.setup.isReopeningLife)
+        #expect(h.setup.permissionAttempt != attempt)
+        #expect(h.setup.expandedPermission == .loginItems)
+        h.setup.reopenLifeForPermissions()
+        h.setup.reportReopenFailure()
+        #expect(h.setup.reopenFailure != nil)
+        h.setup.cancelSettingsReturn()
+        #expect(h.setup.permissionAttempt != attempt)
+        #expect(h.setup.reopenFailure == nil)
+        #expect(h.setup.expandedPermission == nil)
+        #expect(!h.defaults.bool(forKey: Setup.returningFromSettings))
+        #expect(h.defaults.string(forKey: Setup.returningPermissionRow) == nil)
+    }
+
+    @Test("Google alone does not suggest disk access, but a directed repair can open the row")
+    func googleOnlySettings() async throws {
+        let h = try Harness(started: true, snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        h.setup.sources = ["google"]
+        await h.setup.enterPermissions()
+        #expect(!h.setup.applicableSystemPermissions.contains(.fullDiskAccess))
+        h.setup.openPermissions(row: .fullDiskAccess)
+        #expect(h.setup.applicableSystemPermissions.contains(.fullDiskAccess))
     }
 
     @Test("Locked Mac holds row in locked state and auto-opens once unlocked")
@@ -300,6 +375,7 @@ internal struct SetupPermissionsTests {
         await reopened.setup.enterPermissions()
 
         #expect(reopened.setup.step == .permissions)
+        #expect(!reopened.setup.isPermissionsCompleted)
         #expect(reopened.setup.permissionsMode == .move)
         #expect(reopened.setup.permissionsFooterAnswer == "Continue")
 
@@ -320,7 +396,7 @@ internal struct SetupPermissionsTests {
             started: true,
             snapshot: Self.makeSnapshot(defaultState: .off, overrides: [.fullDiskAccess: .on]),
             run: { args, _ in
-                if args == ["settings", "read"] {
+                if args == ["settings"] {
                     return (0, #"{"screen":{"remembersWords":true},"host":{"unlockFromPhone":true}}"#, "")
                 }
                 if args == ["computer-screen", "status"] {

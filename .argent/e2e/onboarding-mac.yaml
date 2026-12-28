@@ -7,17 +7,20 @@ steps:
   - echo: "Golden Flow 1: macOS clean-env install, FDA Quit & Reopen resume, AI/WhatsApp setup, QR pair"
   - launch:
       macos: app.life.mac
-  - await: { visible: { text: "Life" } }
-  - await: { idle: true }
-  - echo: "Grant Full Disk Access and verify Quit & Reopen resumes on the next step"
-  - when: { visible: { text: "Full Disk Access" } }
-    steps:
-      - tap: { text: "Quit & Reopen" }
-      - launch:
-          macos: app.life.mac
-      - await: { idle: true }
+  - await: { visible: { text: "Welcome to Life" } }
+  - tap: { text: "Start" }
+  - await: { visible: { text: "Full Disk Access" } }
+  - tap: { text: "Open Settings" }
+  - echo: "In System Settings, enable Life and approve the change on the test Mac."
+  - await: { visible: { text: "Quit & Reopen" } }
+  - tap: { text: "Quit & Reopen" }
+  # Only the OS or Life can bring the window back. A second launch here would mask a failed return.
+  - await: { visible: { text: "Is this you?" } }
+  - assert: { exists: { text: "Is this you?" } }
+  - tap: { text: "That’s me" }
+  - await: { visible: { text: "Which AI should Life use?" } }
   - echo: "Configure AI provider and WhatsApp bridge in macOS setup"
-  - when: { visible: { text: "Choose AI" } }
+  - when: { visible: { text: "Which AI should Life use?" } }
     steps:
       - tap: { text: "{{var:SETUP_AI_PROVIDER}}" }
       - tap: { text: "Continue" }
@@ -27,6 +30,6 @@ steps:
       - tap: { text: "Connect" }
       - await: { idle: true }
   - echo: "Verify QR pairing screen renders for phone pairing"
-  - await: { visible: { text: "Pair your phone" } }
-  - assert: { exists: { text: "Pair your phone" } }
+  - await: { visible: { text: "Now your phone" } }
+  - assert: { exists: { text: "Now your phone" } }
   - await: { idle: true }

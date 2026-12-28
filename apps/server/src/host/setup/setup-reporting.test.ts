@@ -180,7 +180,7 @@ describe("setup reporting", () => {
     const { reporter, sent, state } = fakeReporter({});
     reporter.supervisor("supervisor_stage", "started");
     reporter.supervisor("supervisor_error", "minute");
-    reporter.step("you");
+    reporter.step("permissions");
     reporter
       .command(["computer"])
       .end({ code: 1, isAborted: false, isReadOnly: true });
@@ -215,7 +215,7 @@ describe("setup reporting", () => {
 
   test("nothing sends when he turned it off, or once setup is finished", () => {
     const off = fakeReporter({ stored: false });
-    off.reporter.step("you");
+    off.reporter.step("permissions");
     off.reporter
       .command(["init", "--name", "A"])
       .end({ code: 0, isAborted: false, isReadOnly: false });
@@ -234,7 +234,7 @@ describe("setup reporting", () => {
   test("Start draws the ID once; the finish reports its seconds and turns the switch off", () => {
     const { reporter, sent, state } = fakeReporter({});
     reporter.step("computer");
-    reporter.step("you");
+    reporter.step("permissions");
     const id = sent[0]?.properties.distinct_id;
     expect(state.stored).toEqual([id, 1_000_000]);
     expect(sent.filter((s) => s.event === "setup_started")).toHaveLength(1);

@@ -12,7 +12,13 @@ Then continue [on your iPhone](#on-your-iphone) or [on your Android phone](#on-y
 1. Download `Life-<version>.dmg` from the link you were given and open it.
 2. Drag **Life** onto **Applications**, then open it from there. The first time, macOS says it was downloaded from the
    internet; press **Open**. Life is signed and checked by Apple, so nothing else is asked.
-3. Life’s window opens on setup. Answer it step by step: it asks only for what your computer and your choices need.
+3. Choose **Start**. To use protected data such as Messages, call history or app activity, choose **Open Settings**,
+   turn on **Life** under **Full Disk Access**, approve the change and choose **Quit & Reopen**. Life checks access when
+   it returns. If the window doesn't return, open Life from Applications. You can also choose **Skip for now**.
+   Google and new chats from linked WhatsApp work without this permission.
+4. Confirm your name, choose your AI and pair your phone or choose **Pair later**. Connect accounts and set up backup
+   afterwards. The **L** menu offers **Screen and remote control…**, **Unlock from iPhone…** and **Always on…**.
+   Until you choose Always on, the Mac sleeps as usual.
    Setup ends on a map of what Life takes in and does. Choose anything on it for details.
 
 Life is in the Dock and, as an **L**, in the menu bar. Closing the window leaves it running. To stop it, choose **Quit

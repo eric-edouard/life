@@ -70,7 +70,6 @@ struct SetupView: View {
             case .permissions: PermissionsStep(setup: setup)
             case .computerScreen: ComputerScreenStep(setup: setup)
             case .unlock: UnlockStep(setup: setup)
-            case .you: YouStep(setup: setup)
             case .ai: AIStep(setup: setup)
             case .langs: LangsStep(setup: setup)
             case .sources: SourcesStep(setup: setup)

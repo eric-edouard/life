@@ -252,7 +252,7 @@ extension Setup {
         guard !isAIBusy, agentSignIn == nil else { return }
         if supervisor.info?.started != true, !hasMatchingIdentityConfirmation {
             explicit = nil
-            keep(.you)
+            keep(.ai)
             return
         }
         confirmingDeepSeek = false
@@ -287,7 +287,7 @@ extension Setup {
             !identity.phone.isEmpty && !PhoneNumber.isInvalid(identity.phone) ? ["--phone", identity.phone] : []
         return [
             "init", "--name", identity.name, "--engine", ai.rawValue, "--language", memoryLanguage,
-            "--never-sleep", identity.keepsAwake ? "true" : "false",
+            "--never-sleep", "false",
         ]
             + (identity.email.isEmpty ? [] : ["--email", identity.email])
             + phoneArgs
@@ -486,14 +486,6 @@ extension Setup {
             return false
         }
         needsAICommand = false
-        if command.first == "init" {
-            await applyInitialNeverSleepGrant()
-            if Task.isCancelled {
-                flow.why = "Cancelled."
-                flow.running = false
-                return false
-            }
-        }
         await supervisor.restart()
         await refresh()
         if supervisor.info?.started == true {
@@ -541,26 +533,5 @@ extension Setup {
             await supervisor.refresh()
             await readAgents()
         }
-    }
-
-    private func applyInitialNeverSleepGrant() async {
-        guard keepsAwake else {
-            neverSleepNote = nil
-            return
-        }
-        grantingNeverSleep = true
-        let ran = await host.run(["settings", "never-sleep", "grant"])
-        grantingNeverSleep = false
-        guard !Task.isCancelled else { return }
-        if case .success(let answer) = HelperRead.parse(NeverSleepGranted.self, code: ran.code, out: ran.out),
-            answer.granted
-        {
-            neverSleepNote = nil
-            return
-        }
-        // Admin password prompt declined or failed: fall back cleanly to sleep as usual without blocking AI sign-in.
-        keepsAwake = false
-        _ = await writeSetting("host.neverSleep", false)
-        neverSleepNote = "Your Mac will sleep as usual for now. Turn on Always on any time in Settings."
     }
 }

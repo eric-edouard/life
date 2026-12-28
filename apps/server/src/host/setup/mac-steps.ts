@@ -118,6 +118,7 @@ export const transcriptionStepStatus = (
 
 /** Whether any enabled source in `current` reads a local Full Disk Access-protected store. */
 export const needsLocalFullDiskAccess = (current: Settings): boolean =>
+  current.todoList?.backend === "reminders" ||
   enabledSources(undefined, current.sources).some((d) =>
     d.photos !== undefined
       ? current.photos?.source !== "satellite"

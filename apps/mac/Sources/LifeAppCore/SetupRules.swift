@@ -8,7 +8,6 @@ public enum SetupStep: String, Sendable {
     case permissions
     case computerScreen = "computer_screen"
     case unlock
-    case you
     case ai
     case langs
     case sources

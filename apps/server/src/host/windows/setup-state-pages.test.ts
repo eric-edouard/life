@@ -15,6 +15,7 @@ import {
   progressSteps,
   S,
   stepNow,
+  needsIdentity,
 } from "./setup/setup-state.js";
 import {
   createStepsUI,
@@ -506,19 +507,22 @@ test("Windows pre-init external AI entry and Back from pair cannot bypass YouSte
   S.youConfirmed = false;
   S.current = "ai";
   S.explicitStep = "ai";
-  expect(stepNow()).toBe("you");
+  expect(stepNow()).toBe("ai");
+  expect(needsIdentity()).toBe(true);
   expect(aiCommand()).toBeNull();
 
   S.app = { phonePaired: false, started: false };
   // Direct `#<key>&step=ai` before init redirects to YouStep and refuses `init`.
   S.current = "ai";
   S.explicitStep = "ai";
-  expect(stepNow()).toBe("you");
+  expect(stepNow()).toBe("ai");
+  expect(needsIdentity()).toBe(true);
   expect(aiCommand()).toBeNull();
   // Stepping back from pair to ai before confirming YouStep also lands on YouStep.
   S.explicitStep = "";
   S.current = "ai";
-  expect(stepNow()).toBe("you");
+  expect(stepNow()).toBe("ai");
+  expect(needsIdentity()).toBe(true);
   // Once YouStep is confirmed, AI opens normally and constructs `init`.
   S.youConfirmed = true;
   expect(stepNow()).toBe("ai");
@@ -649,14 +653,14 @@ test("Windows setup power toggle uses brand .switch and option lists use role=ra
   };
   try {
     S.keepsAwake = true;
-    const youOn = createStepsUI({ S }).you();
+    const youOn = createStepsUI({ S }).identity();
     expect(youOn).toContain(
       'class="switch" role="switch" aria-checked="true" data-never-sleep'
     );
     expect(youOn).not.toContain('type="checkbox" data-never-sleep');
 
     S.keepsAwake = false;
-    const youOff = createStepsUI({ S }).you();
+    const youOff = createStepsUI({ S }).identity();
     expect(youOff).toContain(
       'class="switch" role="switch" aria-checked="false" data-never-sleep'
     );
