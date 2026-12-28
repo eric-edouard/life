@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -262,10 +262,6 @@ export const readGoogleConsentRevision = () =>
   existsSync(GOOGLE_CONSENT_REVISION)
     ? readFileSync(GOOGLE_CONSENT_REVISION, "utf8")
     : "";
-
-/** When he last signed an account in here; undefined before the first. */
-export const readGoogleConsentAt = (): Date | undefined =>
-  statSync(GOOGLE_CONSENT_REVISION, { throwIfNoEntry: false })?.mtime;
 
 let isAccountsReadFailed = false;
 /** Whether the last read of the accounts failed: its empty answer then means "unknown", never "signed out". */

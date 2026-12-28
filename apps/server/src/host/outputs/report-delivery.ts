@@ -1,13 +1,14 @@
+import { clock } from "../../core/clock";
 import type { GoogleAccount } from "../../core/gog";
-import {
-  readGoogleAccounts,
-  readGoogleConsentAt,
-  wasLastAccountsReadFailed,
-} from "../../core/gog";
+import { readGoogleAccounts, wasLastAccountsReadFailed } from "../../core/gog";
 import { refusalOfWords } from "../../core/refused";
 import { settings } from "../../core/settings";
 import type { JobState } from "../../memory/runs/schedule";
-import { readState, scheduleAt } from "../../memory/runs/schedule";
+import {
+  forgetNightlyDeliveryFailure,
+  readState,
+  scheduleAt,
+} from "../../memory/runs/schedule";
 import {
   needsGoogleSignIn,
   reportAccountProblemOf,
@@ -22,13 +23,12 @@ export type ReportDelivery =
   | { at: string; needsSignIn: boolean; state: "failed" };
 
 /**
- * The last email to `account`, from the night's own record; undefined with email off, before a first one, and once he
- * signed in to Google after one failed: the next night says. Pure.
+ * The last email to `account`, from the night's own record; undefined with email off, before a first one, and once his
+ * sign-in mended a refused one (`settleReportSignIn`): the next night says. Pure.
  */
 export function reportDeliveryOf(
   night: JobState | undefined,
-  account: string | undefined,
-  consentAt?: Date
+  account: string | undefined
 ): ReportDelivery | undefined {
   if (account === undefined || night?.deliveryTo !== account) {
     return undefined;
@@ -42,25 +42,26 @@ export function reportDeliveryOf(
   if (refusalOfWords(deliveryError) === "may_have_gone") {
     return { at: deliveryFailedAt, state: "unsure" };
   }
-  return consentAt && consentAt.getTime() > Date.parse(deliveryFailedAt)
-    ? undefined
-    : {
-        at: deliveryFailedAt,
-        needsSignIn: needsGoogleSignIn(deliveryError),
-        state: "failed",
-      };
+  return {
+    at: deliveryFailedAt,
+    needsSignIn: needsGoogleSignIn(deliveryError),
+    state: "failed",
+  };
 }
+
+/** He signed `address` in to Google with every permission: a report refused for its sign-in no longer waits on him. */
+export const settleReportSignIn = (address: string) =>
+  forgetNightlyDeliveryFailure(
+    scheduleAt(clock()),
+    ({ error, to }) =>
+      to.toLowerCase() === address.toLowerCase() && needsGoogleSignIn(error)
+  );
 
 /** The last email as it stands (`reportDeliveryOf`), with `night` read by the caller, or here. */
 export const readReportDelivery = (
   now: Date,
   night: JobState | undefined = readState(scheduleAt(now))
-) =>
-  reportDeliveryOf(
-    night,
-    settings().nightlyReportAccount,
-    readGoogleConsentAt()
-  );
+) => reportDeliveryOf(night, settings().nightlyReportAccount);
 
 /**
  * What Computer alerts draws: where alerts reach him, his Google accounts with whether each may send (none said while Google

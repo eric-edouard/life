@@ -22,10 +22,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +59,7 @@ import com.ericedouard.life.settings.text
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -82,21 +83,22 @@ private fun ComputerAlerts(app: App, setting: Setting, report: NightlyReport) {
     val model = app.store.settingsModel
     val chosen = model.shown(setting)?.text
     val isBusy = model.isBusy(setting.key)
-    /** The choice he tapped while Google was missing: signed in, his tap is carried out. */
-    var awaiting by remember { mutableStateOf<NightlyReport.Choice?>(null) }
+    val scope = rememberCoroutineScope()
+    /** The choice he tapped while Google was missing, and the accounts then. */
+    var awaiting by remember { mutableStateOf<Pair<NightlyReport.Choice, List<NightlyReport.Account>>?>(null) }
     var isSigningIn by remember { mutableStateOf(false) }
     var isAtComputer by remember { mutableStateOf(false) }
 
     // The tile names the address it goes to: his tap is his yes.
     fun turnOn(address: String) = model.change(setting, JsonPrimitive(address), isConfirmed = true)
 
-    LaunchedEffect(report.accounts) {
-        val waited = awaiting ?: return@LaunchedEffect
-        val ready = report.accounts?.firstOrNull { it.canSend && (waited.id.isEmpty() || it.address == waited.id) }
-        if (chosen == null && ready != null) {
-            awaiting = null
-            turnOn(ready.address)
-        }
+    /** The sign-in closed: done, his tap is carried out for the account it made ready; else it is over. */
+    fun closeSignIn() {
+        isSigningIn = false
+        isAtComputer = false
+        val (choice, before) = awaiting ?: return
+        awaiting = null
+        scope.launch { model.refresh()?.nightlyReport?.newlyReady(choice, before)?.let(::turnOn) }
     }
 
     AlertsPicture(report, isEmailed = chosen != null)
@@ -111,7 +113,7 @@ private fun ComputerAlerts(app: App, setting: Setting, report: NightlyReport) {
                 when (val act = choice.act) {
                     is NightlyReport.Act.TurnOn -> turnOn(act.address)
                     NightlyReport.Act.SignIn -> {
-                        awaiting = choice.takeUnless { it.isChosen }
+                        awaiting = (choice to report.accounts.orEmpty()).takeUnless { choice.isChosen }
                         isSigningIn = true
                     }
                     NightlyReport.Act.Nothing -> {}
@@ -132,9 +134,9 @@ private fun ComputerAlerts(app: App, setting: Setting, report: NightlyReport) {
                 isSigningIn = false
                 isAtComputer = true
             },
-        ) { isSigningIn = false }
+        ) { closeSignIn() }
     }
-    if (isAtComputer) ComputerStepSheet(app, "google", opensAtOnce = true) { isAtComputer = false }
+    if (isAtComputer) ComputerStepSheet(app, "google", opensAtOnce = true) { closeSignIn() }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

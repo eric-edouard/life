@@ -13,10 +13,15 @@ struct ComputerAlertsPage: View {
     /// The choice being saved.
     @State private var saving: String?
     @State private var failure: String?
-    /// The choice he tapped while Google was missing: signed in, his tap is carried out.
-    @State private var awaiting: NightlyReport.Choice?
+    /// The choice he tapped while Google was missing, and the accounts then: that sign-in done, his tap is carried out;
+    /// closed without one, it is over.
+    @State private var awaiting: (choice: NightlyReport.Choice, before: [NightlyReport.Account])?
 
     private static let offID = "off"
+
+    private var isSigningIn: Bool {
+        door.shown.contains { if case .setupStep = $0.what { true } else { false } }
+    }
 
     private var setting: Setting? { settings.value?.setting(SettingsMap.nightlyReport) }
 
@@ -57,26 +62,31 @@ struct ComputerAlertsPage: View {
             }
         }
         .task { await settingsActions.refreshSettings() }
-        .onChange(of: report?.accounts) { finishTurningOn() }
+        .onChange(of: isSigningIn) { _, isSigningIn in
+            guard !isSigningIn, awaiting != nil else { return }
+            Task {
+                await settingsActions.refreshSettings()
+                finishTurningOn()
+            }
+        }
     }
 
     private func take(_ choice: NightlyReport.Choice, _ setting: Setting) {
         switch choice.act {
         case .turnOn(let address): save(.string(address), as: choice.id, setting)
         case .signIn(let again):
-            awaiting = choice.isChosen ? nil : choice
+            awaiting = choice.isChosen ? nil : (choice, settings.value?.nightlyReport?.accounts ?? [])
             door.open(.setupStep(.init(id: "google", asksAgain: again)), zoom: .system)
         case .nothing: break
         }
     }
 
     private func finishTurningOn() {
-        guard let awaiting, let setting, setting.value == .null,
-            let ready = settings.value?.nightlyReport?.accounts?
-                .first(where: { $0.canSend && (awaiting.id.isEmpty || $0.address == awaiting.id) })
+        guard let (choice, before) = awaiting else { return }
+        awaiting = nil
+        guard let setting, let address = settings.value?.nightlyReport?.newlyReady(for: choice, since: before)
         else { return }
-        self.awaiting = nil
-        save(.string(ready.address), as: ready.address, setting)
+        save(.string(address), as: address, setting)
     }
 
     private func save(_ value: SettingValue, as id: String, _ setting: Setting) {

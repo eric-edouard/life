@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
 
 import type { JobState } from "../../memory/runs/schedule";
-import { reportDeliveryOf } from "./report-delivery";
+import {
+  readState,
+  recordNightlyDelivery,
+  recordState,
+  reserveNightlyDelivery,
+  scheduleAt,
+} from "../../memory/runs/schedule";
+import { reportDeliveryOf, settleReportSignIn } from "./report-delivery";
 
 const ADA = "ada@example.com";
 const AT = "2026-12-28T05:32:00.000Z";
@@ -16,7 +23,7 @@ const night = (over: Partial<JobState>): JobState => ({
 const failed = (deliveryError: string) =>
   night({ deliveryError, deliveryFailedAt: AT });
 
-test("nightly-report-by-email: the last email is the current account's alone, and a failure ends at his next sign-in", () => {
+test("nightly-report-by-email: the last email is the current account's alone, and says whether it needs his sign-in", () => {
   expect(reportDeliveryOf(night({ deliveryOkAt: AT }), ADA)).toEqual({
     at: AT,
     state: "sent",
@@ -27,16 +34,11 @@ test("nightly-report-by-email: the last email is the current account's alone, an
     needsSignIn: true,
     state: "failed",
   });
-  expect(
-    reportDeliveryOf(refused, ADA, new Date("2026-12-28T04:00:00.000Z"))?.state
-  ).toBe("failed");
-  expect(
-    reportDeliveryOf(refused, ADA, new Date("2026-12-28T09:00:00.000Z"))
-  ).toBeUndefined();
   // Gmail never said: not a failure, and no sign-in settles it.
-  expect(
-    reportDeliveryOf(failed("may have gone: read Sent"), ADA, new Date(AT))
-  ).toEqual({ at: AT, state: "unsure" });
+  expect(reportDeliveryOf(failed("may have gone: read Sent"), ADA)).toEqual({
+    at: AT,
+    state: "unsure",
+  });
 });
 
 test("nightly-report-by-email: email off, another account and a failure from before it was Google's say nothing", () => {
@@ -54,4 +56,27 @@ test("nightly-report-by-email: email off, another account and a failure from bef
     )
   ).toBeUndefined();
   expect(reportDeliveryOf(undefined, ADA)).toBeUndefined();
+});
+
+test("nightly-report-by-email: one try a day, unsure until it is answered, and only that account's sign-in mends a refused one", () => {
+  const tick = scheduleAt(new Date(AT));
+  const last = () => reportDeliveryOf(readState(tick), ADA);
+  recordState(tick, true);
+  expect(reserveNightlyDelivery(tick, "2026-12-27", ADA)).toBe(true);
+  expect(last()?.state).toBe("unsure");
+  settleReportSignIn(ADA);
+  expect(last()?.state).toBe("unsure");
+  // A second night of the same day, forced or not.
+  recordState(tick, true);
+  expect(reserveNightlyDelivery(tick, "2026-12-27", ADA)).toBe(false);
+  recordNightlyDelivery(tick, {
+    error: "not sent: Sign in with Google again: `x`",
+    ok: false,
+  });
+  settleReportSignIn("bob@example.com");
+  expect(last()?.state).toBe("failed");
+  settleReportSignIn("Ada@example.com");
+  expect(last()).toBeUndefined();
+  expect(reserveNightlyDelivery(tick, "2026-12-27", ADA)).toBe(false);
+  expect(reserveNightlyDelivery(tick, "2026-12-28", ADA)).toBe(true);
 });

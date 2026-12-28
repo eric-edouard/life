@@ -9,6 +9,7 @@ import java.time.ZoneId
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +31,21 @@ class NightlyReportTest {
         // Google unread is never "connect Google".
         assertEquals(listOf(Act.Nothing), NightlyReport(null, "phone").choices(null).map { it.act })
         assertEquals(listOf(true), NightlyReport(null, "phone").choices(ada).map { it.isChosen })
+    }
+
+    @Test fun aSignInReadiesOnlyItsOwnAccount() {
+        val before = listOf(Account(ada, true), Account(bob, false))
+        val bobs = report(*before.toTypedArray()).choices(null).last()
+        assertNull(report(*before.toTypedArray()).newlyReady(bobs, before))
+        val after = report(Account(ada, true), Account(bob, true))
+        assertEquals(bob, after.newlyReady(bobs, before))
+        val connect = report().choices(null).single()
+        assertEquals(ada, report(Account(ada, true)).newlyReady(connect, emptyList()))
+        // Two at once: which one he meant can't be told.
+        assertNull(after.newlyReady(connect, emptyList()))
+        // A refused email's own tile signs in again, whatever permission Google lists.
+        val refused = report(Account(ada, true), last = Last("failed", "2026-12-28T05:32:00.000Z", true))
+        assertEquals(listOf(Act.SignIn), refused.choices(ada).map { it.act })
     }
 
     @Test fun theLastEmailIsSaidAsItWent() {

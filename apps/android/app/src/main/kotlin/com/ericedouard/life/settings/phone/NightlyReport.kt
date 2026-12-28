@@ -43,10 +43,12 @@ data class NightlyReport(
         )
         val held = accounts.map { account ->
             val isNow = account.address.equals(chosen, ignoreCase = true)
+            // Google refused the last one, whatever permission it still lists.
+            val isRefused = isNow && last?.needsSignIn == true
             Choice(
                 account.address,
                 if (account.canSend || isNow) account.address else "${account.address}\nAllow sending first",
-                if (!account.canSend) Act.SignIn else if (isNow) Act.Nothing else Act.TurnOn(account.address),
+                if (!account.canSend || isRefused) Act.SignIn else if (isNow) Act.Nothing else Act.TurnOn(account.address),
                 isNow,
             )
         }
@@ -56,6 +58,15 @@ data class NightlyReport(
             else -> held
         }
     }
+
+    /**
+     * The account a sign-in just made ready for the choice he tapped: one that could not send in `before`, the one he named
+     * if he named one. Null when it can't be told which, so nothing is turned on that he did not sign in.
+     */
+    fun newlyReady(choice: Choice, before: List<Account>): String? = accounts.orEmpty().filter { account ->
+        account.canSend && (choice.id.isEmpty() || choice.id == account.address) &&
+            before.none { it.address == account.address && it.canSend }
+    }.singleOrNull()?.address
 
     /** What the email to `chosen` last did, said under it. */
     fun standing(chosen: String, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): Standing {

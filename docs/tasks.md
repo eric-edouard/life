@@ -331,7 +331,7 @@ reads the rest of its settings. How the report and the alerts go out:
 
 - To the owner only (`apps/server/src/host/outputs/report.ts`). The nightly report is kept as a page in `LIFE_STATE_DIR/reports`, with no
   notification, and mailed from his Google account to itself when `nightlyReportAccount` names one: one try a night, its outcome in the schedule's
-  record (`recordNightlyDelivery`); one that didn't go is broken setup until the next goes or he turns it off. Every alert is a notification on the
+  record (`reserveNightlyDelivery` before the send, `recordNightlyDelivery` after); one that didn't go is broken setup until the next goes or he turns it off. Every alert is a notification on the
   computer, never an email; the log's `email.sent` means it was shown.
 - What lasts is broken setup, told on his phone, or on the computer when no phone can be told (`lookForBrokenSetup`): the
   parts it checks itself, a night out of tries, a run holding the lock over 3 h (never while offline), and every card red on

@@ -64,10 +64,12 @@ public struct NightlyReport: Decodable, Sendable, Equatable {
         }
         let held = accounts.map { account in
             let isNow = isChosen(account.address)
+            // Google refused the last one, whatever permission it still lists.
+            let isRefused = isNow && last?.needsSignIn == true
             return Choice(
                 id: account.address,
                 detail: account.canSend || isNow ? account.address : "\(account.address)\nAllow sending first",
-                act: !account.canSend ? .signIn(again: true) : isNow ? .nothing : .turnOn(account.address),
+                act: !account.canSend || isRefused ? .signIn(again: true) : isNow ? .nothing : .turnOn(account.address),
                 isChosen: isNow)
         }
         if let chosen, !held.contains(where: \.isChosen) {
@@ -76,6 +78,16 @@ public struct NightlyReport: Decodable, Sendable, Equatable {
         return held.isEmpty
             ? [Choice(id: "", detail: "Connect Google to get it by email", act: .signIn(again: false), isChosen: false)]
             : held
+    }
+
+    /// The account a sign-in just made ready for the choice he tapped: one that could not send in `before`, the one he named if
+    /// he named one. Nil when it can't be told which, so nothing is turned on that he did not sign in.
+    public func newlyReady(for choice: Choice, since before: [Account]) -> String? {
+        let ready = (accounts ?? []).filter { account in
+            account.canSend && (choice.id.isEmpty || choice.id == account.address)
+                && !before.contains { $0.address == account.address && $0.canSend }
+        }
+        return ready.count == 1 ? ready.first?.address : nil
     }
 
     /// What the email to `chosen` last did, said under it. `isFlagged`: it needs him.

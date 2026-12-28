@@ -21,6 +21,27 @@ private typealias Account = NightlyReport.Account
     #expect(NightlyReport(accounts: nil).choices(chosen: ada).map(\.isChosen) == [true])
 }
 
+/// Regression case `nightly-report-by-email`: a refused email's own tile signs in again, whatever permission Google lists.
+@Test func aRefusedReportSignsInAgain() {
+    let refused = NightlyReport(
+        accounts: [Account(address: ada, canSend: true)], last: .init(state: .failed, at: .now, needsSignIn: true))
+    #expect(refused.choices(chosen: ada).map(\.act) == [.signIn(again: true)])
+}
+
+/// Regression case `nightly-report-by-email`: a sign-in turns on only the account it made ready, never one held before.
+@Test func aSignInReadiesOnlyItsOwnAccount() throws {
+    let before = [Account(address: ada, canSend: true), Account(address: bob, canSend: false)]
+    let choices = NightlyReport(accounts: before).choices(chosen: nil)
+    let bobs = try #require(choices.last)
+    #expect(NightlyReport(accounts: before).newlyReady(for: bobs, since: before) == nil)
+    let after = [Account(address: ada, canSend: true), Account(address: bob, canSend: true)]
+    #expect(NightlyReport(accounts: after).newlyReady(for: bobs, since: before) == bob)
+    let connect = try #require(NightlyReport(accounts: []).choices(chosen: nil).first)
+    #expect(NightlyReport(accounts: [Account(address: ada, canSend: true)]).newlyReady(for: connect, since: []) == ada)
+    // Two at once: which one he meant can't be told.
+    #expect(NightlyReport(accounts: after).newlyReady(for: connect, since: []) == nil)
+}
+
 @Test func nightlyReportStanding() throws {
     let now = try Date("2026-12-28T09:00:00Z", strategy: .iso8601)
     var calendar = Calendar(identifier: .gregorian)

@@ -29,7 +29,7 @@ import {
   readPayments,
 } from "../integrations/integrations";
 import { readListedRequests } from "../open-requests/open-requests";
-import { EMAIL_STEP } from "../outputs/report";
+import { EMAIL_STEP, reportKey } from "../outputs/report";
 import { readFullDiskAccess } from "../platform/mac-access";
 import { agentServiceCard } from "./agent-service-status";
 import { jobCards } from "./job-cards";
@@ -282,9 +282,12 @@ function outputCards(r: Reads): Card[] {
   );
   const failed = acts.filter((a) => a.result === "failed").length;
   const mailFailed = r.errorsToday.filter((e) =>
-    e.step.startsWith(EMAIL_STEP)
+    e.step.startsWith(`${EMAIL_STEP}nightly`)
   ).length;
-  const mails = since(r.sent, DAY, r.t);
+  // Alerts are told on the computer: only the report is mail.
+  const mails = since(r.sent, DAY, r.t).filter(
+    ({ key }) => typeof key === "string" && key.startsWith(reportKey(""))
+  );
   return [
     {
       ...firstOf(

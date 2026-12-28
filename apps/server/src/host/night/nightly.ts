@@ -31,7 +31,6 @@ import {
   spareQuota,
   readHeadroom,
   readState,
-  recordNightlyDelivery,
   recordState,
   scheduleAt,
 } from "../../memory/runs/schedule";
@@ -622,11 +621,8 @@ export async function runNight(
       emit({ id: await keepReport(reportKey(rec.run), mail), kind: "report" });
     }
   } else {
-    const { delivery, page } = await deliverNightlyReport(rec.run, mail);
-    if (delivery) {
-      recordNightlyDelivery(tick, delivery.to, delivery.result);
-    }
-    emit({ id: page, kind: "report" });
+    const id = await deliverNightlyReport({ day, run: rec.run, tick }, mail);
+    emit({ id, kind: "report" });
   }
   return { failed: Number(Boolean(failure)) };
 }

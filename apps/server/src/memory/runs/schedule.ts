@@ -39,6 +39,8 @@ export interface JobState {
   deliveryOkAt?: string;
   /** The account all three speak of. */
   deliveryTo?: string;
+  /** The report's day last tried by email: written before the mail is handed over, so a day is never tried twice. */
+  deliveryTriedFor?: string;
   /** When the last failed try ended: its wait counts from there, never from its start (a night may run for hours). */
   failedAt?: string;
   /** The instant the job's tick started, for comparing its date in the host's current zone. */
@@ -309,6 +311,9 @@ export function recordState(
       ? { deliveryOkAt: prev.deliveryOkAt }
       : {}),
     ...(prev?.deliveryTo !== undefined ? { deliveryTo: prev.deliveryTo } : {}),
+    ...(prev?.deliveryTriedFor !== undefined
+      ? { deliveryTriedFor: prev.deliveryTriedFor }
+      : {}),
     failedAt: ok ? undefined : clock().toISOString(),
     lastAt: tick.now.toISOString(),
     okAt: ok ? clock().toISOString() : prev?.okAt,
@@ -318,32 +323,67 @@ export function recordState(
   return state;
 }
 
-/** Records how the report's one email to `to` went, without altering whether memory itself succeeded. */
-export function recordNightlyDelivery(
+/** Changes the nightly's record of its email, without altering whether memory itself succeeded; false with no night recorded. */
+function changeNightlyDelivery(
   tick: ScheduleTime,
-  to: string,
-  result: { ok: true } | { ok: false; error: string }
+  change: (prev: JobState) => Partial<JobState> | undefined
 ) {
   const prev = readState(tick, "nightly");
-  if (!prev) {
-    return;
+  const next = prev && change(prev);
+  if (next === undefined) {
+    return false;
   }
-  const nowIso = clock().toISOString();
-  const next: JobState = {
-    ...prev,
-    // What went to another account says nothing of this one.
-    ...(prev.deliveryTo === to ? {} : { deliveryOkAt: undefined }),
-    deliveryTo: to,
-    ...(result.ok
+  writeJson(stateFile("nightly"), { ...prev, ...next });
+  return true;
+}
+
+/**
+ * Takes the one try the report of `day` has, before the mail is handed over; false when it was taken. It reads as "may
+ * have gone" until `recordNightlyDelivery` says how it went, so a crash in between never says it went, nor tries again.
+ */
+export const reserveNightlyDelivery = (
+  tick: ScheduleTime,
+  day: string,
+  to: string
+) =>
+  changeNightlyDelivery(tick, (prev) =>
+    prev.deliveryTriedFor === day
+      ? undefined
+      : {
+          // What went to another account says nothing of this one.
+          ...(prev.deliveryTo === to ? {} : { deliveryOkAt: undefined }),
+          deliveryError: "may have gone: Life stopped before Gmail answered",
+          deliveryFailedAt: clock().toISOString(),
+          deliveryTo: to,
+          deliveryTriedFor: day,
+        }
+  );
+
+/** Records how the try `reserveNightlyDelivery` took went. */
+export const recordNightlyDelivery = (
+  tick: ScheduleTime,
+  result: { ok: true } | { ok: false; error: string }
+) =>
+  changeNightlyDelivery(tick, () =>
+    result.ok
       ? {
           deliveryError: undefined,
           deliveryFailedAt: undefined,
-          deliveryOkAt: nowIso,
+          deliveryOkAt: clock().toISOString(),
         }
       : {
           deliveryError: result.error,
-          deliveryFailedAt: nowIso,
-        }),
-  };
-  writeJson(stateFile("nightly"), next);
-}
+          deliveryFailedAt: clock().toISOString(),
+        }
+  );
+
+/** Drops the last email's failure when `isMended` says what caused it is over: the next night says how it goes. */
+export const forgetNightlyDeliveryFailure = (
+  tick: ScheduleTime,
+  isMended: (failed: { error: string; to: string }) => boolean
+) =>
+  changeNightlyDelivery(tick, ({ deliveryError: error, deliveryTo: to }) =>
+    error !== undefined && to !== undefined && isMended({ error, to })
+      ? { deliveryError: undefined, deliveryFailedAt: undefined }
+      : undefined
+  );

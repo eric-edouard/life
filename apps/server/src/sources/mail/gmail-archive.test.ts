@@ -227,6 +227,34 @@ test("bulk mail is the list header's, and a mail he sent only to himself is mark
   ]);
 });
 
+test("nightly-report-by-email: the Gmail read leaves out Life's own report alone, whatever is left of its body", async () => {
+  const g = fakeGog();
+  const report = "Life · Nightly report · 28 Dec 2026";
+  const mails: [string, { body: string; subject: string; to: string }][] = [
+    ["r1", { body: "Whole report", subject: report, to: ME }],
+    ["r2", { body: "", subject: report, to: ME }],
+    ["k1", { body: "My answer", subject: `Re: ${report}`, to: ME }],
+    ["k2", { body: "Look", subject: report, to: "kit@example.test" }],
+    ["k3", { body: "My note", subject: "Life · ideas", to: ME }],
+  ];
+  g.live.set(
+    ME,
+    mails.map(([id]) => id)
+  );
+  for (const [id, { body, subject, to }] of mails) {
+    g.messages.set(id, got(id, { body, headers: { from: ME, subject, to } }));
+  }
+  const archive = dir();
+  at(0);
+  await gmailCopier({ accounts: () => [ME], archive, run: g.run })();
+  // The copy keeps them all: only the read leaves the report out.
+  expect(storedRows(archive)).toHaveLength(mails.length);
+  expect(new Set(readAll(archive).map((e) => e.chatName))).toEqual(
+    new Set(["Life · ideas", report, `Re: ${report}`])
+  );
+  expect(readAll(archive)).toHaveLength(3);
+});
+
 test("a gap bigger than one page is copied whole in one pass", async () => {
   const g = fakeGog();
   const first = Array.from({ length: 100 }, (_, i) => `m${i}`);

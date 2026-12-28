@@ -7,6 +7,7 @@ import { WINDOWS } from "../../core/platform";
 import * as proc from "../../core/proc";
 import { setSettings, settings } from "../../core/settings";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
+import { readState, recordState, scheduleAt } from "../../memory/runs/schedule";
 import { entryLine, LedgerEntry } from "../../records/ledger-entry";
 import { isNightlySubject } from "../../sources/mail/nightly-report-mail";
 import type { mailNightlyReport } from "../../sources/mail/nightly-report-send";
@@ -491,29 +492,37 @@ test("nightly-report-by-email: the page is always kept, its email tried once a n
   const spawned = spyOn(proc, "execOk").mockResolvedValue("");
   const send = mock<typeof mailNightlyReport>();
   try {
+    const tick = scheduleAt(new Date("2026-12-28T05:30:00.000Z"));
+    recordState(tick, true);
+    const deliver = async (day: string, run: string) => {
+      const page = await deliverNightlyReport({ day, run, tick }, mail, send);
+      expect(page).toEndWith(`nightly-${run}.html`);
+      return readState(tick);
+    };
     setSettings({ nightlyReportAccount: undefined });
-    const kept = await deliverNightlyReport("test-off", mail, send);
-    expect(kept.page).toEndWith("nightly-test-off.html");
-    expect(kept.delivery).toBeUndefined();
+    expect((await deliver("2026-12-26", "off"))?.deliveryTo).toBeUndefined();
     expect(send).not.toHaveBeenCalled();
 
     setSettings({ nightlyReportAccount: "ada@example.com" });
-    send.mockResolvedValue("gmail:1");
-    expect(
-      (await deliverNightlyReport("test-on", mail, send)).delivery
-    ).toEqual({ result: { ok: true }, to: "ada@example.com" });
+    // The try is on disk before Gmail is asked.
+    send.mockImplementation(() => {
+      expect(readState(tick)?.deliveryTriedFor).toBe("2026-12-26");
+      return Promise.resolve("gmail:1");
+    });
+    expect(await deliver("2026-12-26", "on")).toMatchObject({
+      deliveryTo: "ada@example.com",
+    });
+    expect(readState(tick)?.deliveryError).toBeUndefined();
     expect(send).toHaveBeenLastCalledWith("ada@example.com", {
       ...mail,
-      file: "nightly-test-on.html",
+      file: "nightly-on.html",
     });
-    // Gmail never said: tried once, never again.
+    // Gmail never said: tried once, never again, by another run of the same day either.
     send.mockRejectedValue(new Error("may have gone: read Sent"));
-    expect(
-      (await deliverNightlyReport("test-unsure", mail, send)).delivery?.result
-    ).toEqual({ error: "may have gone: read Sent", ok: false });
-    expect(
-      (await deliverNightlyReport("test-unsure", mail, send)).delivery
-    ).toBeUndefined();
+    expect((await deliver("2026-12-27", "unsure"))?.deliveryError).toBe(
+      "may have gone: read Sent"
+    );
+    await deliver("2026-12-27", "forced");
     expect(send).toHaveBeenCalledTimes(2);
     // His pick: the report never notifies.
     expect(spawned).not.toHaveBeenCalled();

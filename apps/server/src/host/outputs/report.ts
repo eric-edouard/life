@@ -12,6 +12,11 @@ import type { episodes } from "../../memory/episodes/episodes";
 import type { extract } from "../../memory/observations/extract";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type { pages } from "../../memory/pages/pages";
+import type { scheduleAt } from "../../memory/runs/schedule";
+import {
+  recordNightlyDelivery,
+  reserveNightlyDelivery,
+} from "../../memory/runs/schedule";
 import {
   dayNow,
   localDate,
@@ -395,8 +400,8 @@ export async function untoldCards(cards: readonly Card[], now: Date) {
 /** A failed delivery is logged as a run error of step `email.<kind>` (`sendReport`). */
 export const EMAIL_STEP = "email.";
 
-/** The nightly report's key for the night run `run` (`sendReport`). */
-export const reportKey = (run: string) => `nightly/${run}`;
+/** The nightly report's key: its page's by its run, its email's by its day. */
+export const reportKey = (runOrDay: string) => `nightly/${runOrDay}`;
 
 /**
  * Tells an alert once per key (`<kind>/<run or incident>`; the kind names the step in the log), on the computer
@@ -422,38 +427,35 @@ export async function sendReport(id: string | string[], mail: Mail) {
   }
 }
 
-/** The nightly report's email, once tried: how it went. */
-export interface NightlyDelivery {
-  result: { ok: true } | { error: string; ok: false };
-  to: string;
-}
-
 /**
  * The good night's report: its page kept on this computer, saying nothing (his pick P3, 28 Dec 2026), then one email
- * while he has it on. The try is recorded before Gmail is asked, so nothing ever sends the same night twice, an answer that
- * never came included. `delivery` is absent when nothing was tried.
+ * while he has it on. The day's one try is taken in the nightly's record before Gmail is asked, so no run, forced ones included,
+ * sends a day twice; how it went is recorded there. Its answer is the page.
  */
 export async function deliverNightlyReport(
-  run: string,
+  night: { day: string; run: string; tick: ReturnType<typeof scheduleAt> },
   mail: Mail,
   send: typeof mailNightlyReport = mailNightlyReport
-): Promise<{ delivery?: NightlyDelivery; page: string }> {
-  const key = reportKey(run);
-  const page = await keepReport(key, mail);
+): Promise<string> {
+  const page = await keepReport(reportKey(night.run), mail);
   const to = settings().nightlyReportAccount;
-  if (to === undefined || (await unsent([key])).length === 0) {
-    return { page };
+  if (to === undefined) {
+    return page;
   }
   try {
     refuseOutwardInCopy("a report");
-    recordSent([key], "gmail");
-    await send(to, { ...mail, file: basename(page) });
-    return { delivery: { result: { ok: true }, to }, page };
+    if (!reserveNightlyDelivery(night.tick, night.day, to)) {
+      return page;
+    }
+    const id = await send(to, { ...mail, file: basename(page) });
+    recordNightlyDelivery(night.tick, { ok: true });
+    log("email.sent", { id, key: reportKey(night.day) });
   } catch (e) {
     const err = errorOf(e);
     log("run.error", { ...err, step: `${EMAIL_STEP}nightly` });
-    return { delivery: { result: { error: err.error, ok: false }, to }, page };
+    recordNightlyDelivery(night.tick, { error: err.error, ok: false });
   }
+  return page;
 }
 
 /** One `email.sent` line per key, by the way it went. */
