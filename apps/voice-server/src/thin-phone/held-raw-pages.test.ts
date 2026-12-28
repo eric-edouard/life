@@ -597,29 +597,38 @@ test("held audio never outlives a write or a deletion that failed", async () => 
   await store(audio, 0, 100, new Uint8Array(100 * 444));
   await pages.run();
   db.run("update raw_pages set received_at = 1");
-  const files = withHeldPages(db, audio);
-  let tries = 0;
-  const locked = {
-    ...files,
-    delete: () => {
-      tries += 1;
-      return tries > 5
-        ? Promise.resolve()
-        : Promise.reject(new Error("in use"));
-    },
-  };
-  await letGoOfRawPages(
-    db,
-    locked,
-    SOURCE,
-    doneRawFiles(db, SOURCE).map(({ key }) => key)
-  );
+  const file = join(dirname(archive), rows()[0]?.objectKey ?? "");
+  // As another program reading it stops a deletion on Windows.
+  chmodSync(dirname(file), 0o500);
+  const later = spyOn(globalThis, "setTimeout");
+  await pages.run();
   expect(keys()).toEqual([""]);
-  await letGoOfRawPages(db, locked, SOURCE, []);
-  // Once a pass, however long it stays locked.
-  expect(tries).toBe(2);
+  expect(existsSync(file)).toBe(true);
+  const [again] =
+    later.mock.calls.find(([, wait]) => wait === 10 * 60_000) ?? [];
+  later.mockRestore();
+  chmodSync(dirname(file), 0o700);
+  setSystemTime(new Date(Date.now() + 11 * 60_000));
+  again?.();
+  setSystemTime();
+  expect(existsSync(file)).toBe(false);
+});
+
+test("pages labeling keeps failing on go after 7 days, however many wait, and not on its first bad moment", async () => {
+  choose(1, FIRST - DAY, "my_conversations");
+  const { audio, pages } = setup();
+  await store(audio);
+  db.run(`update raw_pages set received_at = ${Date.now() - 8 * DAY}`);
+  const broken = spyOn(bench.vad, "label").mockRejectedValue(
+    new Error("no model")
+  );
+  await pages.run().catch(() => undefined);
   expect(rawFiles()).toHaveLength(1);
-  await letGoOfRawPages(db, files, SOURCE, []);
+  setSystemTime(new Date(Date.now() + 61 * 60_000));
+  await pages.run().catch(() => undefined);
+  setSystemTime();
+  broken.mockRestore();
+  expect(keys()).toEqual([""]);
   expect(rawFiles()).toEqual([]);
 });
 

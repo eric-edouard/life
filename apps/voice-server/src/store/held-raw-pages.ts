@@ -5,23 +5,27 @@ import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import { pagePieces, rawPages } from "@voice/db/schema";
-import { and, eq, getTableColumns, gte, inArray, lte, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  getTableColumns,
+  gte,
+  inArray,
+  lt,
+  lte,
+  sql,
+} from "drizzle-orm";
 
 import type { AudioStore } from "./audio-store";
 import { pagesKey, storeAudio } from "./audio-store";
 import { reportError } from "./error-reporting";
+import { HELD, isHeldKey, isNamed } from "./held-keys";
+import { sweepLater } from "./holding-sweep";
 import {
   everKeptOnlySomeVoices,
   keepsOnlySomeVoices,
 } from "./recording-choices";
 
-export const HELD = "holding";
-/** Where the keys of raw pages kept in AUDIO_DIR start (`pagesKey`). */
-export const PLAIN = "pages";
-// As the partial index `raw_pages_held` says it, so a read of these pages never walks the others.
-const isHeldKey = sql.raw(
-  "raw_pages.object_key >= 'holding/' and raw_pages.object_key < 'holding0'"
-);
 /** The key of a raw page whose bytes were deleted. */
 export const RAW_PAGE_GONE = "";
 /** The key of a raw page whose bytes were lost before they were processed (a restored archive): they may come again. */
@@ -35,28 +39,6 @@ export const heldRawPagesKey = (
   firstPage: number,
   sha: string
 ) => `${HELD}/pages/${sourceId}/${firstPage}-${sha}.bin`;
-
-export const heldRawKeys = (db: Db) =>
-  db
-    .selectDistinct({ key: rawPages.objectKey })
-    .from(rawPages)
-    .where(isHeldKey)
-    .all()
-    .map(({ key }) => key);
-
-const isNamed = (db: Db, key: string) =>
-  Boolean(
-    db
-      .select({ page: rawPages.pageIndex })
-      .from(rawPages)
-      .where(and(isHeldKey, eq(rawPages.objectKey, key)))
-      .limit(1)
-      .get()
-  );
-
-// Files a delete failed on (Windows, while another program reads one). A start deletes what no row names, so they are
-// remembered only until then.
-const undeleted = new Set<string>();
 
 // Files under `holding/` a read failed on, and since when. Another program holds one for a moment (Windows); what still
 // can't be read an hour later won't be.
@@ -85,20 +67,14 @@ export async function readRawFile(db: Db, audio: AudioStore, key: string) {
   }
 }
 
-/** A file about to be written again: no pass deletes it now. */
-export const keepHeldRaw = (key: string) => {
-  undeleted.delete(key);
-};
-
-/** Deletes a file under `holding/` no page's row names, or tries again at each pass until it goes. */
+/** Deletes a file under `holding/` no page's row names, or leaves it to the sweep. */
 export async function deleteHeldRaw(db: Db, audio: AudioStore, key: string) {
-  undeleted.delete(key);
   if (isNamed(db, key)) {
     return;
   }
   await audio.delete(key).catch((error: unknown) => {
-    undeleted.add(key);
     reportError(db, "held raw pages delete", error);
+    sweepLater(db);
   });
 }
 
@@ -282,6 +258,35 @@ export const doneRawFiles = (db: Db, sourceId: string) =>
       .all(),
   }));
 
+/**
+ * Lets go of a source's held pages nobody could label for 7 days, for the caller to call once labeling keeps failing: a
+ * fault never keeps voices for good.
+ */
+export async function letGoOfUnlabeled(
+  db: Db,
+  audio: AudioStore,
+  sourceId: string
+) {
+  const old = and(
+    eq(rawPages.sourceId, sourceId),
+    isHeldKey,
+    eq(rawPages.labeled, false),
+    lt(rawPages.receivedAt, new Date(clock().getTime() - UNCUT_MS))
+  );
+  const keys = db
+    .selectDistinct({ key: rawPages.objectKey })
+    .from(rawPages)
+    .where(old)
+    .all();
+  db.update(rawPages)
+    .set({ labeled: true, objectKey: RAW_PAGE_GONE })
+    .where(old)
+    .run();
+  for (const { key } of keys) {
+    await deleteHeldRaw(db, audio, key);
+  }
+}
+
 /** Lets a source's `files` go, those still done. The rows first, then the file: a start deletes one no row names. */
 export async function letGoOfRawPages(
   db: Db,
@@ -289,10 +294,6 @@ export async function letGoOfRawPages(
   sourceId: string,
   files: string[]
 ) {
-  // A copy: one that fails again is put back.
-  for (const key of [...undeleted]) {
-    await deleteHeldRaw(db, audio, key);
-  }
   const gone = db.transaction((tx) => {
     const keys = doneFiles(tx, sourceId)
       .map(({ key }) => key)

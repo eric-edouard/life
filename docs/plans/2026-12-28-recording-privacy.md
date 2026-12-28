@@ -215,7 +215,8 @@ After landing, read the live install once: no choice stored, no holding store, t
     every choice from its stamp on applies: an upload is split, and only pages surely under "Everyone" go to `pages/`. An object is done when every page in it is processed
     and nothing over the pieces it is in may still be taken back. Only then is each page's place final: those of an "Everyone" time, placed by the saved
     pieces as the cut placed them, move to `pages/`, and the object goes. One that can't be read as it came is tried again for 7 days, then goes, and holds back nothing else. A page whose bytes are gone or don't match its hash counts as lost. A pendant's time is known to about a second, and one missing page moves the next, so a choice also counts for what was captured up to 2 seconds from it.
-    A held file no read works on for an hour counts as lost too.
+    A held file no read works on for an hour counts as lost too. Pages that labeling still fails on after an hour of trying go at 7 days. A file
+    in `holding/` that no row names is deleted, tried every 10 minutes until none is left, whatever is chosen now.
     Known limit: when a pendant's clock stands still and pages before a switch to a stricter choice are missing or come more than two minutes late, speech
     after the switch can be placed before it, by as much as those pages lasted. Nothing says how long they were, and guessing would change where everyone's
     audio is placed, unchanged mode included. Pages lost before that (a restored archive) are

@@ -4,8 +4,7 @@
 // for good which pages came here. Two databases can't share a transaction, so the order is the guard: audio, its row
 // here, then the ledger when it comes in; the ledger, then audio and row when it goes. `recoverHolding` finishes either.
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { existsSync } from "node:fs";
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
@@ -17,17 +16,13 @@ import { storeAudio } from "./audio-store";
 import { logChange } from "./change-log";
 import { reportError } from "./error-reporting";
 import { conversationsOver } from "./grouping";
+import { heldRawKeys } from "./held-keys";
 import { heldAlready } from "./held-pages";
-import {
-  deleteHeldRaw,
-  forgetLostRawPages,
-  heldRawKeys,
-} from "./held-raw-pages";
+import { deleteHeldRaw, forgetLostRawPages } from "./held-raw-pages";
 import type { HeldRecording } from "./held-recordings";
 import {
   archiveIdOf,
   audioOf,
-  besideArchive,
   fileOf,
   folderOf,
   heldFor,
@@ -37,6 +32,7 @@ import {
   makeHolding,
   withHolding,
 } from "./held-recordings";
+import { heldFiles, sweepHolding } from "./holding-sweep";
 import type { BlockIdentity } from "./jobs";
 import { holderOf, withdrawRows } from "./jobs";
 import { everKeptOnlySomeVoices } from "./recording-choices";
@@ -62,20 +58,27 @@ export async function hold(
 ) {
   const id = randomUUID();
   makeHolding(db);
+  const drop = () => deleteHeldRaw(db, audioOf(db), keyOf(id));
   if (!(await storeAudio(audioOf(db), keyOf(id), bytes))) {
+    await drop();
     return "unavailable" as const;
   }
-  withHolding(db, (client) =>
-    client
-      .query("insert into recordings values (?, ?, ?, ?, ?, null)")
-      .run(
-        id,
-        sourceId,
-        JSON.stringify(pages),
-        JSON.stringify(map),
-        audioSha256
-      )
-  );
+  try {
+    withHolding(db, (client) =>
+      client
+        .query("insert into recordings values (?, ?, ?, ?, ?, null)")
+        .run(
+          id,
+          sourceId,
+          JSON.stringify(pages),
+          JSON.stringify(map),
+          audioSha256
+        )
+    );
+  } catch (error) {
+    await drop();
+    throw error;
+  }
   // The same upload may have come twice at once: the first in the ledger is the one kept.
   const known = db.transaction((tx) => {
     const holder =
@@ -215,16 +218,7 @@ export async function recoverHolding(db: Db) {
   ) {
     return;
   }
-  mkdirSync(folderOf(db), { recursive: true });
-  const files = new Set(
-    readdirSync(folderOf(db), { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile())
-      .map((entry) =>
-        relative(besideArchive(db, ""), join(entry.parentPath, entry.name))
-          .split(sep)
-          .join("/")
-      )
-  );
+  const files = new Set(heldFiles(db));
   forgetLostRawPages(
     db,
     rawKeys.filter((key) => !files.has(key))
@@ -242,11 +236,5 @@ export async function recoverHolding(db: Db) {
     db,
     [...rows].filter((id) => !kept.has(id))
   );
-  const named = new Set([...[...kept].map(keyOf), ...rawKeys]);
-  for (const file of files) {
-    if (!named.has(file)) {
-      // One another program reads (Windows) is no reason not to start.
-      await deleteHeldRaw(db, audioOf(db), file);
-    }
-  }
+  sweepHolding(db, { isStart: true });
 }

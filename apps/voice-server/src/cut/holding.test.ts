@@ -107,6 +107,18 @@ test("with no choice stored a start leaves a folder Life didn't make alone", asy
   rmSync(theirs, { recursive: true });
 });
 
+test("a recording whose row can't be written leaves no audio", async () => {
+  choose(1, 0, "my_conversations");
+  await send(1, 1);
+  const before = waitingFiles();
+  const store = new Database(join(folder(), "holding.sqlite"));
+  store.run("alter table recordings rename to away");
+  expect(await send(20, 2).catch(String)).toContain("no such table");
+  expect(waitingFiles()).toEqual(before);
+  store.run("alter table away rename to recordings");
+  store.close(true);
+});
+
 test("a start stopped while it empties another archive's store goes on at the next, chosen or not", async () => {
   choose(1, 0, "my_conversations");
   await send(1, 1);

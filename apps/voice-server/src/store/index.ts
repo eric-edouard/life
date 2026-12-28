@@ -170,19 +170,18 @@ export {
 } from "./holding";
 export {
   RAW_PAGE_GONE,
-  HELD,
   deleteHeldRaw,
   doneRawFiles,
   forgetLostPages,
   heldRawPagesKey,
   isRawGone,
-  keepHeldRaw,
+  letGoOfUnlabeled,
   keepPlacedPages,
   letGoOfRawPages,
   readRawFile,
   partOf,
-  PLAIN,
 } from "./held-raw-pages";
+export { HELD, PLAIN } from "./held-keys";
 export { inTransaction } from "./in-transaction";
 export {
   claimDueJobs,

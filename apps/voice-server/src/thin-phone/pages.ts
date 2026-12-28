@@ -17,7 +17,6 @@ import {
   HELD,
   heldRawPagesKey,
   ingestState,
-  keepHeldRaw,
   keepsOnlySomeVoices,
   pageObjectHeld,
   pagesKey,
@@ -229,7 +228,6 @@ async function admitPages(
   let hasStrays = false;
   try {
     for (const file of wanted) {
-      keepHeldRaw(file.key);
       if (!(await storeAudio(audio, file.key, file.bytes, file.sha256))) {
         return "unavailable";
       }

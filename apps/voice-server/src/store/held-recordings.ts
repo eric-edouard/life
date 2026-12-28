@@ -2,7 +2,7 @@
 // `holding/` beside the archive.
 import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, utimesSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
@@ -17,7 +17,7 @@ import { captureRange } from "../shared/index";
 import type { AudioStore } from "./audio-store";
 import { diskAudioStore } from "./audio-store";
 import { reportError } from "./error-reporting";
-import { HELD } from "./held-raw-pages";
+import { HELD } from "./held-keys";
 import { everKeptOnlySomeVoices } from "./recording-choices";
 import type { Sample } from "./samples";
 
@@ -134,6 +134,11 @@ export function withHeldPages(db: Db, audio: AudioStore): AudioStore {
     put: (key, ...rest) => {
       if (key.startsWith(`${HELD}/`)) {
         makeHolding(db);
+        // One already there was written long ago, and counts as just written for the sweep.
+        const path = besideArchive(db, key);
+        if (existsSync(path)) {
+          utimesSync(path, clock(), clock());
+        }
       }
       return storeOf(key).put(key, ...rest);
     },

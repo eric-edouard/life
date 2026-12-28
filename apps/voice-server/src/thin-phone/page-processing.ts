@@ -31,6 +31,7 @@ import {
   labeledUntil,
   keepPlacedPages,
   letGoOfRawPages,
+  letGoOfUnlabeled,
   nearbyPagePieces,
   newestPageReceived,
   pageCutCursor,
@@ -70,6 +71,9 @@ const QUIET_MS = 10 * 60_000;
 const KEPT_MARGIN_MS = 5000;
 // How far a page held past the window's end may play (a page is a fraction of a second).
 const PAGE_REACH_MS = 60_000;
+
+// Labeling that fails this long is a fault, not a bad moment.
+const FAILING_MS = 3_600_000;
 
 type PieceRow = typeof pagePieces.$inferSelect;
 type Loaded = Map<
@@ -435,8 +439,26 @@ export function pageProcessor(
     });
   }
 
+  // Since when each source's labeling has failed, every time.
+  const failing = new Map<string, number>();
+  async function label(sourceId: string) {
+    try {
+      const more = await labelBatch(sourceId);
+      failing.delete(sourceId);
+      return more;
+    } catch (error) {
+      const time = clock().getTime();
+      const since = failing.get(sourceId) ?? time;
+      failing.set(sourceId, since);
+      if (everKeptOnlySomeVoices() && time - since >= FAILING_MS) {
+        await letGoOfUnlabeled(db, audio, sourceId);
+      }
+      throw error;
+    }
+  }
+
   async function labelAndCut(sourceId: string) {
-    const more = await labelBatch(sourceId);
+    const more = await label(sourceId);
     const end = labeledUntil(db, sourceId)?.getTime();
     if (end !== undefined) {
       const heard = heardThrough(sourceId, end);
