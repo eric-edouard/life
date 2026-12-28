@@ -28,12 +28,17 @@ internal class PressCoordinator(
     private val receipt: () -> Unit,
     private val hurry: () -> Unit,
     private val clearReceipt: () -> Unit = {},
+    private val pendingMs: Long = 180_000,
 ) {
     val pending = MutableStateFlow<List<Press>>(emptyList())
 
     fun receive(report: ButtonReport, paused: Boolean, wakeStart: Long?, wakeEnd: Long?, accepted: () -> Unit) {
         val pairing = pairingId()
-        val item = queue.receive(report, pairing, wakeStart, wakeEnd) ?: return
+        val item = queue.receive(report, pairing, wakeStart, wakeEnd)
+        if (item == null) {
+            if (queue.needsSave) hurry()
+            return
+        }
         accepted()
         if (wakeStart == null) start(item, pairing, paused, screen()) else hurry()
     }
@@ -41,6 +46,7 @@ internal class PressCoordinator(
     fun resolve(pairing: String, wakeStart: Long, falseWake: Boolean) {
         if (pairing != pairingId()) return
         for (item in queue.resolve(pairing, wakeStart, falseWake)) start(item, pairing, false, null)
+        if (queue.needsSave) hurry()
     }
 
     fun follow(entries: List<WireEntry>) {
@@ -66,7 +72,7 @@ internal class PressCoordinator(
         val press = item.press
         pending.update { it + press }
         scope.launch {
-            delay(180_000)
+            delay(pendingMs)
             pending.update { it - press }
         }
         hurry()

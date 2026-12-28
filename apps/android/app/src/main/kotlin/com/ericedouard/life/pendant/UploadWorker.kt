@@ -53,7 +53,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             )
         }
         val presses = store.pendant.presses
-        val result = if (upload.isSuccess && presses.waiting.isEmpty() &&
+        val result = if (upload.isSuccess && !presses.needsSave && presses.waiting.isEmpty() &&
             presses.unmarked(store.voicePairingId(pairing)).isEmpty()
         ) Result.success() else Result.retry()
         val elapsedMs = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)

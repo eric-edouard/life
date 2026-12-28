@@ -63,6 +63,20 @@ class LiveNotificationTest {
         askKey = askKey,
     )
 
+    @Test fun pressWithAnEntryStopsShowingOnItWithoutAnotherRead() {
+        val sink = RecordingSink()
+        val press = entry(4).copy(pressId = "button")
+        val now = press.at.toEpochMilli()
+        val controller = LiveNotificationController(sink, nowMs = { now }, staleAfterMs = 100)
+        controller.onPairingChanged("p")
+        controller.syncEntries("p", listOf(press), now)
+        assertEquals("On it", sink.shown.last().body)
+        assertTrue(sink.shown.last().timeoutAfterMs > 0)
+        assertTrue(controller.checkStale(now + 100))
+        assertFalse(sink.shown.last().isOngoing)
+        assertFalse(sink.shown.last().body.contains("On it"))
+    }
+
     @Test fun askPhasesMapToProgressChipDeepLinkStopAndAnsweringStaleness() {
         val base = SpokenAskState(id = "ask-birch", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinsUntilMs = 16_500L)
 

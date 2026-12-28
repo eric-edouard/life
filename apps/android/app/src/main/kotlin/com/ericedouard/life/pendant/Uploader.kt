@@ -67,7 +67,7 @@ class Uploader(
         var uploaded = false
         var rebands = 0
         if (quietPairingId != null) {
-            for (item in presses.unmarked(quietPairingId)) {
+            for (item in presses.readyMarkers(quietPairingId)) {
                 if (attempt { item.markWake(quietPairing, quietHttp) }.getOrNull() == true) {
                     presses.marked(quietPairingId, item)
                 }
@@ -79,7 +79,9 @@ class Uploader(
                 throw IOException("Pending wake cancellations still waiting; audio upload deferred")
             }
             // Before each file: one he made while a backlog goes doesn't wait for its end.
-            for (press in presses.waiting) if (attempt { runInterruptible { if (send(press)) presses.remove(press) } }.isFailure) break
+            for (press in presses.ready()) {
+                if (attempt { runInterruptible { if (send(press)) presses.remove(press) } }.isFailure) break
+            }
             val file = outbox.files().firstOrNull { !clock.holdsBack(it) } ?: return uploaded
             // Before ANY audio page uploads: flush finalized or crashed/abandoned quiet ranges and defer while live playback holds a reservation.
             if (quietOutbox != null && quietPairingId != null) {

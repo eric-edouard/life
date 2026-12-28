@@ -211,7 +211,7 @@ class SyncService : Service() {
     /** Said at once, sent at once, then what he said before it is copied as it lands on the pendant. Never waits: Android's own
      * thread may call it. */
     private fun pressed(store: Store, press: ButtonReport, isPaused: Boolean) {
-        store.onButton(press, isPaused) {
+        store.onButton(press.copy(elapsedMs = android.os.SystemClock.elapsedRealtime()), isPaused) {
             wakeLock().acquire(PRESS_LOOKS.sum() + PRESS_REST_MILLIS)
             if (!isPaused) scope.launch {
                 for (wait in PRESS_LOOKS) {

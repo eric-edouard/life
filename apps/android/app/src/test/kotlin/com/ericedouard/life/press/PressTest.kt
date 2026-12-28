@@ -22,6 +22,7 @@ import com.ericedouard.life.thread.WireEntry
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.encodeToJsonElement
@@ -37,7 +38,7 @@ class PressTest {
         { false }, { dictating }, { check(readable); ranges.toList() },
         { packets -> afterCut(); ByteArray(packets.size) { packets[it].first() } },
     )
-    private val report = ButtonReport("test", 40_000)
+    private val report = ButtonReport("test", 40_000, elapsedMs = 10_000)
     private val item = report.accept(null, null)!!
     private fun append(from: Long, until: Long) {
         audio.append((from until until step 20L).map { LiveOpusPacket(it, 1, 1, null, byteArrayOf(1)) }, until)
@@ -106,21 +107,67 @@ class PressTest {
         val first = Presses(prefs).receive(report, "p", null)!!
         assertEquals(first.press.id, UUID.fromString(first.press.id).toString())
         val queue = Presses(prefs)
-        assertNull(queue.receive(report.copy(at = 43_000), "p", null))
-        assertEquals(40_000L, queue.receive(report.copy(at = 43_001), "p", null)!!.previousAt)
+        assertNull(queue.receive(report.copy(at = 43_000, elapsedMs = 13_000), "p", null))
+        assertEquals(40_000L, queue.receive(report.copy(at = 43_001, elapsedMs = 13_001), "p", null)!!.previousAt)
         assertEquals(2, queue.waiting.size)
         queue.forgetPairing()
         assertTrue(Presses(prefs).waiting.isEmpty())
     }
 
+    @Test fun monotonicRuleIgnoresWallClockJumpsAndDropsFutureBoundary() {
+        val queue = Presses(FakePreferences())
+        queue.receive(report, "p", null)!!
+        assertNull(queue.receive(report.copy(at = 90_000, elapsedMs = 12_500), "p", null))
+        val moved = queue.receive(report.copy(at = 30_000, elapsedMs = 13_100), "p", null)!!
+        assertNull(moved.previousAt)
+        assertEquals(2, queue.waiting.size)
+    }
+
+    @Test fun failedCommitKeepsTheSameOrdinaryOrHeldIdForTheWorker() = runBlocking {
+        for (wake in listOf(null, 35_000L)) {
+            val prefs = FakePreferences().apply { isFull = true }
+            val queue = Presses(prefs)
+            var work = 0
+            val coordinator = PressCoordinator(this, queue, audio, { "p" }, { null }, { error("offline") },
+                { null }, { null }, { false }, { fail() }, { work++ })
+            coordinator.receive(report, false, wake, 36_500) { fail("not durable") }
+            assertEquals(1, work)
+            assertTrue(queue.ready().isEmpty())
+            assertTrue(queue.readyMarkers("p").isEmpty())
+            val before = if (wake == null) queue.waiting.single() else queue.unmarked("p").single().press
+            prefs.isFull = false
+            assertTrue(queue.flush())
+            val restarted = Presses(prefs)
+            if (wake != null) restarted.resolve("p", wake, true)
+            assertEquals(listOf(before), restarted.waiting)
+        }
+    }
+
+    @Test fun pendingBubbleExpiresWithoutAnyHistoryEvenWhenAnEntryWasAssigned() = runBlocking {
+        val queue = Presses(FakePreferences())
+        val coordinator = PressCoordinator(this, queue, audio, { "p" }, { null }, { error("offline") },
+            { null }, { null }, { false }, {}, {}, pendingMs = 5)
+        coordinator.receive(report, false, null, null) {}
+        assertEquals(queue.waiting, coordinator.pending.value)
+        // The RPC result never owns the timer. Only a thread entry with the press id can retire it early.
+        coordinator.follow(listOf(WireEntry(42, Instant.EPOCH)))
+        assertEquals(1, coordinator.pending.value.size)
+        kotlinx.coroutines.withTimeout(1_000) {
+            coordinator.pending.first { it.isEmpty() }
+        }
+        assertEquals(1, queue.waiting.size)
+    }
+
     @Test fun restartWaitsForWakeAndUnpairErasesIt() = runBlocking {
         for (end in listOf("noRequest", "notYou", "voiceUnknown", "wordsFailed", "asked", "unpaired")) {
             val prefs = FakePreferences()
-            val saved = Presses(prefs).receive(report, "p", 35_000)!!
+            val saved = Presses(prefs).receive(report, "p", 35_000, 36_500)!!
             val queue = Presses(prefs)
             val coordinator = PressCoordinator(this, queue, audio, { "p" }, { null }, { error("offline") },
                 { null }, { null }, { false }, {}, {})
             val entry = WireEntry(1, Instant.EPOCH, wakeStart = Instant.ofEpochMilli(35_000))
+            assertEquals(listOf(saved), queue.readyMarkers("p"))
+            queue.marked("p", saved)
             coordinator.follow(listOf(entry))
             assertTrue(queue.waiting.isEmpty())
             assertTrue(queue.resolve("other", 35_000, true).isEmpty())

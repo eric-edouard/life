@@ -10,7 +10,7 @@ class PressGate {
     private var counted: Long? = null
 
     /** By its own clock, the last one taken. */
-    private var lastAt: Long? = null
+    private var lastEvent: String? = null
 
     fun linked() {
         counted = null
@@ -23,10 +23,12 @@ class PressGate {
         val at = button.at?.takeIf { it > EARLIEST_PLAUSIBLE }
         // Counted on this link, it is new whatever its clock says. Else only its time tells.
         val isNext = before != null && button.presses > before
-        if (!isNext && (at == null || abs(at - now) > LIVE_MILLIS || lastAt?.let { abs(at - it) <= SAME_MILLIS } == true)) return null
-        if (at != null) lastAt = at
+        val event = at?.let { "${button.presses}:$it" }
+        if (!isNext && (at == null || abs(at - now) > LIVE_MILLIS || event == lastEvent)) return null
+        lastEvent = event
         // Its pages carry the same clock, so the press falls where its sound does.
-        return ButtonReport(source, at?.coerceIn(now - LIVE_MILLIS, now + AHEAD_MILLIS) ?: now)
+        return ButtonReport(source, at?.coerceIn(now - LIVE_MILLIS, now + AHEAD_MILLIS) ?: now,
+            event = event)
     }
 
     private companion object {
@@ -34,6 +36,5 @@ class PressGate {
         const val EARLIEST_PLAUSIBLE = 1_577_836_800_000L
         const val LIVE_MILLIS = 10_000L
         const val AHEAD_MILLIS = 2_000L
-        const val SAME_MILLIS = 500L
     }
 }

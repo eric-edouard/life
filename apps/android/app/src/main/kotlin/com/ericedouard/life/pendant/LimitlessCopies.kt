@@ -267,7 +267,7 @@ class LimitlessCopies(
                 }
             }
             is LimitlessMessage.Button -> {
-                store.pressGate.accept(message, Uploader.LIMITLESS_SOURCE, now())?.let { pressed(it, recording.state is RecordingState.Paused) }
+                store.pressGate.accept(message, Uploader.LIMITLESS_SOURCE, now())?.let { pressed(it.copy(device = pendant), recording.state is RecordingState.Paused) }
                 if (message.isHeld) {
                     recording.toggled()
                     tellRecording()

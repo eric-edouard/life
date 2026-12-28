@@ -4,7 +4,16 @@ import java.util.UUID
 import kotlinx.serialization.Serializable
 
 /** A button report has no identity until it passes the shared clock, on either pendant. */
-data class ButtonReport(val source: String, val at: Long)
+data class ButtonReport(
+    val source: String,
+    val at: Long,
+    val device: String = source,
+    val event: String? = null,
+    val elapsedMs: Long = System.nanoTime() / 1_000_000,
+)
+
+@Serializable
+internal data class PressClock(val at: Long, val elapsedMs: Long, val event: String?)
 
 @Serializable
 data class AcceptedPress(
@@ -15,7 +24,11 @@ data class AcceptedPress(
     val marked: Boolean = false,
 )
 
-fun ButtonReport.accept(previousAt: Long?, wakeStart: Long?): AcceptedPress? {
-    if (previousAt != null && at <= previousAt + 3_000) return null
-    return AcceptedPress(Press(UUID.randomUUID().toString(), source, at), previousAt, wakeStart)
+internal fun ButtonReport.accept(previous: PressClock?, wakeStart: Long?): AcceptedPress? {
+    if (previous != null) {
+        if (event != null && previous.event == event) return null
+        if (elapsedMs - previous.elapsedMs in 0L..3_000L) return null
+    }
+    val boundary = previous?.at?.takeIf { it < at }
+    return AcceptedPress(Press(UUID.randomUUID().toString(), source, at), boundary, wakeStart)
 }

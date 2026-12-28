@@ -1185,6 +1185,14 @@ class Store(private val context: Context) {
                     if (recorder != null && sync && settingsModel.view == null) settingsModel.refresh()
                 }
         }
+        // The process could have died between committing a button and scheduling its upload.
+        scope.launch {
+            kotlinx.coroutines.yield()
+            val queue = pendant.presses
+            if (queue.waiting.isNotEmpty() || currentVoicePairingId()?.let { queue.unmarked(it).isNotEmpty() } == true) {
+                UploadWorker.start(context, now = false)
+            }
+        }
         registerReset { scope.launch { reminderRinger.forget() } }
         registerReset { unlockStore.paired(pairedMacLink()) }
         syncVoicePairingId()
