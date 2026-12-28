@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { z } from "zod";
 
@@ -925,7 +925,7 @@ export async function preserveComputerCallTwinDeletions(o: {
   if (appended > 0 && o.commit) {
     try {
       await commitMemory(
-        [join("memory", "corrections.jsonl")],
+        [relative(o.dataDir, correctionsFileOf(o.dataDir))],
         "Preserve deleted speech copies before removing computer call recordings",
         o.dataDir
       );
@@ -938,3 +938,8 @@ export async function preserveComputerCallTwinDeletions(o: {
   }
   return appended;
 }
+
+export {
+  needsComputerTwinDeletionPreservation,
+  type VoiceArchiveSeqState,
+} from "./units/computer-twin-deletions-read";

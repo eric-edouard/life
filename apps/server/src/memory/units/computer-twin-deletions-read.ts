@@ -1,13 +1,20 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { parseLenientJsonlLines } from "../../core/jsonl";
 import { systemZone } from "../../core/platform";
 import { openReadOnly } from "../../core/sqlite";
 import { Correction } from "../../records/correction";
 import { Zone } from "../../records/zone";
+import {
+  hasComputerJobs,
+  readComputerJobIds,
+  readPendantTwins,
+  readTwinProjectionState,
+} from "../../voice-server/voice-archive-seq";
 import { turnRef } from "../../voice-server/voice-turns";
 import { deletionsOf, isCut, isGone, refKeyOf } from "../corrections/deletions";
+import { CORRECTIONS, ZONES } from "../store/memory-paths";
 import { readUserVersion } from "../store/projection";
 import { wall } from "../time/zone-store";
 import { voiceUnitId } from "./unit-ids";
@@ -16,25 +23,6 @@ import { voiceUnitId } from "./unit-ids";
 // `watch/voice.sqlite` refolds to v5 and the voice server purges `computer:*` recordings (28 Dec 2026).
 // Preserves the exact `SAME_ASK_S` (2 s) + `IS_COPY` + per-source fallback mapping from pre-v5 `voice-turns.ts`
 // so previously deleted computer speech never reappears in its overlapping Pendant recording.
-
-const COMPUTER_RANGE = (source: string) =>
-  `(${source} >= 'computer:' and ${source} < 'computer;')`;
-const SAME_ASK_S = 2;
-const endOf = (turn: string) => `coalesce(${turn}.end_at, ${turn}.start_at)`;
-const daysOf = (turn: string) =>
-  `(julianday(${endOf(turn)}) - julianday(${turn}.start_at))`;
-const SHARED_DAYS = (a: string, b: string) =>
-  `(min(julianday(${endOf(a)}), julianday(${endOf(b)})) - max(julianday(${a}.start_at), julianday(${b}.start_at)))`;
-const SHARES_HALF = (a: string, b: string, of: "a" | "shorter") =>
-  `2 * ${SHARED_DAYS(a, b)} >= ${of === "a" ? daysOf(a) : `min(${daysOf(a)}, ${daysOf(b)})`}`;
-const IS_COPY = (t: string, o: string) =>
-  `(${SHARES_HALF(t, o, "shorter")} or ${SHARED_DAYS(t, o)} > ${SAME_ASK_S} / 86400.0)`;
-const TWINS = `turns t
-  join transcription_jobs j on j.id = t.job_id
-  join turns o on o.start_at >= strftime('%Y-%m-%dT%H:%M:%fZ', t.start_at, '-1 hour')
-    and o.start_at <= strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(t.end_at, t.start_at), '+${SAME_ASK_S} seconds')
-    and julianday(coalesce(o.end_at, o.start_at)) >= julianday(t.start_at) - ${SAME_ASK_S} / 86400.0
-  join transcription_jobs k on k.id = o.job_id and k.source_id <> j.source_id`;
 
 const TURN_KEY = /^([^:]+):\d+$/u;
 // Exact feed cursor grammar (`apps/voice-server/src/reads/feed.ts`: `SEQ = /^\d+(\.\d+)?$/`):
@@ -127,7 +115,7 @@ function assertCursorCoversArchive(
 }
 
 export const correctionsFileOf = (dataDir: string) =>
-  join(dataDir, "memory", "corrections.jsonl");
+  join(dataDir, "memory", basename(CORRECTIONS));
 
 export function readVoiceDeletionsIn(dataDir: string) {
   const file = correctionsFileOf(dataDir);
@@ -144,7 +132,7 @@ export function readVoiceDeletionsIn(dataDir: string) {
 }
 
 function localDateForDataDir(dataDir: string): (iso: string) => string {
-  const zonesFile = join(dataDir, "memory", "zones.jsonl");
+  const zonesFile = join(dataDir, "memory", basename(ZONES));
   const zones = parseLenientJsonlLines(linesOf(zonesFile), Zone)
     .map((z) => ({ from: Date.parse(z.from), tz: z.tz }))
     .toSorted((x, y) => x.from - y.from);
@@ -155,16 +143,6 @@ function localDateForDataDir(dataDir: string): (iso: string) => string {
       (zones.findLast((z) => z.from <= at) ?? zones[0])?.tz ?? fallback;
     return wall(iso, tz).day;
   };
-}
-
-interface TwinRow {
-  at: string;
-  conversation: string;
-  job: string;
-  turn: number;
-  twinAt: string;
-  twinJob: string;
-  twinTurn: number;
 }
 
 /** Finds non-computer (Pendant) twin turns hidden by deleted computer turns, cuts, or conversation-days. */
@@ -204,25 +182,11 @@ export function findMissingPendantTwinRefs(o: {
     if (version >= VOICE_STORE_V5) {
       return [];
     }
-    const tables = new Set(
-      db
-        .query<{ name: string }, []>(
-          "select name from sqlite_master where type = 'table'"
-        )
-        .all()
-        .map((r) => r.name)
-    );
-    if (tables.has("feed_state")) {
-      const refolding = db
-        .query<{ refolding: number }, []>(
-          "select refolding from feed_state where id = 1"
-        )
-        .get()?.refolding;
-      if (refolding !== undefined && refolding !== 0) {
-        throw new Error(
-          "watch/voice.sqlite is mid-refold; refusing to drop computer-call twin deletion mapping until voice projection is caught up"
-        );
-      }
+    const { tables, isRefolding } = readTwinProjectionState(db);
+    if (isRefolding) {
+      throw new Error(
+        "watch/voice.sqlite is mid-refold; refusing to drop computer-call twin deletion mapping until voice projection is caught up"
+      );
     }
     assertCursorCoversArchive(o.stateDir, o.archiveState);
     if (
@@ -234,40 +198,16 @@ export function findMissingPendantTwinRefs(o: {
     ) {
       return [];
     }
-    const hasComputer =
-      db
-        .query(
-          `select 1 from transcription_jobs where ${COMPUTER_RANGE("source_id")} limit 1`
-        )
-        .get() !== null;
-    if (!hasComputer) {
+    if (!hasComputerJobs(db)) {
       return [];
     }
     const localDate = localDateForDataDir(o.dataDir);
     const names = [...d.refs, ...d.cuts.keys()];
-    const units = names.some((r) => r.startsWith("unit_"))
-      ? db
-          .query<{ endAt: string; id: string; startAt: string }, []>(
-            `select c.id, c.start_at as startAt, c.end_at as endAt from conversations c
-              where exists (select 1 from transcription_jobs k where ${COMPUTER_RANGE("k.source_id")}
-                and k.capture_start >= strftime('%Y-%m-%dT%H:%M:%fZ', c.start_at, '-1 hour')
-                and k.capture_start <= strftime('%Y-%m-%dT%H:%M:%fZ', c.end_at, '+${SAME_ASK_S} seconds'))`
-          )
-          .all()
-          .filter((c) =>
-            [c.startAt, c.endAt].some((at) =>
-              d.refs.has(voiceUnitId(c.id, localDate(at)))
-            )
-          )
-      : [];
-    const unitJobIds = units.flatMap((c) =>
-      db
-        .query<{ id: string }, [string]>(
-          "select distinct job_id as id from turns where conversation_id = ?"
+    const unitJobIds = names.some((r) => r.startsWith("unit_"))
+      ? readComputerJobIds(db, (id, at) =>
+          d.refs.has(voiceUnitId(id, localDate(at)))
         )
-        .all(c.id)
-        .map((r) => r.id)
-    );
+      : [];
     const jobIds = [
       ...new Set([
         ...names.flatMap((r) => TURN_KEY.exec(r)?.[1] ?? []),
@@ -277,21 +217,7 @@ export function findMissingPendantTwinRefs(o: {
     if (jobIds.length === 0) {
       return [];
     }
-    const rows = db
-      .query<TwinRow, [string]>(
-        `select t.job_id as job, t.turn_index as turn, t.start_at as at, t.conversation_id as conversation,
-            o.job_id as twinJob, o.turn_index as twinTurn, o.start_at as twinAt
-          from ${TWINS}
-          where t.job_id in (select value from json_each(?))
-            and ${COMPUTER_RANGE("j.source_id")}
-            and not ${COMPUTER_RANGE("coalesce(k.source_id, '')")}
-            and (${IS_COPY("t", "o")} or not exists (select 1 from turns x
-              join transcription_jobs y on y.id = x.job_id and y.source_id = k.source_id
-              where x.start_at >= strftime('%Y-%m-%dT%H:%M:%fZ', t.start_at, '-1 hour')
-                and x.start_at <= coalesce(t.end_at, t.start_at) and ${IS_COPY("t", "x")}))`
-      )
-      .all(JSON.stringify(jobIds));
-
+    const rows = readPendantTwins(db, jobIds);
     const preserved = new Map<string, string>();
     for (const row of rows) {
       const hit = [
@@ -336,35 +262,14 @@ export function needsComputerTwinDeletionPreservation(o: {
     if (version >= VOICE_STORE_V5) {
       return false;
     }
-    const tables = new Set(
-      db
-        .query<{ name: string }, []>(
-          "select name from sqlite_master where type = 'table'"
-        )
-        .all()
-        .map((r) => r.name)
-    );
-    if (tables.has("feed_state")) {
-      const refolding = db
-        .query<{ refolding: number }, []>(
-          "select refolding from feed_state where id = 1"
-        )
-        .get()?.refolding;
-      if (refolding !== undefined && refolding !== 0) {
-        return true;
-      }
+    const { tables, isRefolding } = readTwinProjectionState(db);
+    if (isRefolding) {
+      return true;
     }
     if (hasArchiveFile) {
       return true;
     }
-    return (
-      tables.has("transcription_jobs") &&
-      db
-        .query(
-          `select 1 from transcription_jobs where ${COMPUTER_RANGE("source_id")} limit 1`
-        )
-        .get() !== null
-    );
+    return tables.has("transcription_jobs") && hasComputerJobs(db);
   } finally {
     db.close();
   }
