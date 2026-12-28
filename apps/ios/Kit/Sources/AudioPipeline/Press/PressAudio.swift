@@ -39,7 +39,8 @@ public final class PressAudio: Sendable {
                     packets: packets, deviceTimeMillis: deviceTimeMillis, receivedAt: receivedAt,
                     pageIndex: pageIndex, boot: boot, uptimeMillis: uptimeMillis, guard: quiet)
             else { return }
-            state.audio.appendToPreRoll(timed, pageStamp: stamp, isFreshForPreRoll: fresh, keeping: 32_000)
+            state.audio.appendToPreRoll(
+                timed, pageStamp: stamp, isFreshForPreRoll: fresh, keeping: 32_000, keepPredecessor: true)
         }
     }
 
@@ -50,16 +51,36 @@ public final class PressAudio: Sendable {
         state.withLock { state in
             guard state.enabled, let quiet = state.quiet, !quiet.isActiveDictation(.now) else { return [] }
             let floor = max(at.millis - 30_000, previous?.millis ?? .min)
-            let packets = SpokenAskLiveAudio.nonQuiet(
-                state.audio.preRoll.filter { $0.startMs >= floor && $0.endMs <= at.millis }, guard: quiet)
-            guard let last = packets.last, at.millis - last.endMs < DeviceKind.packetMillis else { return [] }
-            var start = packets.count - 1
-            while start > 0,
-                let lost = SpokenAskLiveAudio.lostMillis(between: packets[start - 1], and: packets[start]),
-                lost < DeviceKind.packetMillis,
-                packets[start].startMs - packets[start - 1].endMs < DeviceKind.packetMillis
-            { start -= 1 }
-            return Array(packets[start...])
+            let packets = state.audio.preRoll
+            let step = DeviceKind.packetMillis
+            guard var start = packets.lastIndex(where: { $0.endMs <= at.millis }),
+                at.millis - packets[start].endMs < step, packets[start].startMs >= floor else { return [] }
+            let end = start
+            let ranges = quiet.quietRanges(CaptureInstant(millis: floor - step)..<at)
+            func isQuiet(_ from: Int64, _ to: Int64) -> Bool {
+                ranges.contains { $0.lowerBound.millis < to && $0.upperBound.millis > from }
+            }
+            if isQuiet(packets[end].startMs, packets[end].endMs) { return [] }
+            while packets[start].startMs - floor >= step {
+                let right = packets[start]
+                // Quiet audio may already have been removed at observation.
+                if isQuiet(right.startMs - step, right.startMs) { break }
+                guard start > 0 else { return [] }
+                let left = packets[start - 1]
+                guard let lost = SpokenAskLiveAudio.lostMillis(between: left, and: right) else { return [] }
+                let before = left.pageStamp?.pageIndex
+                let after = right.pageStamp?.pageIndex
+                let consecutive = before.map { $0 &+ 1 } == after && before != nil
+                if before != nil, after != nil, before != after, !consecutive { return [] }
+                if lost >= step || right.startMs - left.endMs >= step {
+                    // Consecutive pages on one boot prove silence rather than a missing page.
+                    guard consecutive, left.boot != nil, left.boot == right.boot else { return [] }
+                    break
+                }
+                if left.startMs < floor || isQuiet(left.startMs, left.endMs) { break }
+                start -= 1
+            }
+            return Array(packets[start...end])
         }
     }
 

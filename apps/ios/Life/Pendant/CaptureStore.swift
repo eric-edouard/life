@@ -522,11 +522,11 @@ final class CaptureStore {
             configuration: CaptureConfiguration(ackPolicy: .acknowledge),
             event: appEvent,
             onLiveAudioPage: { [heyLifeDetector, heyLifeLiveWords, pressAudio] page in
-                pressAudio.observe(
-                    packets: page.packets, deviceTimeMillis: page.deviceTimeMillis, receivedAt: page.receivedAt,
-                    pageIndex: page.pageIndex, boot: page.boot, uptimeMillis: page.uptimeMillis)
                 heyLifeDetector.observe(page)
                 heyLifeLiveWords.observe(
+                    packets: page.packets, deviceTimeMillis: page.deviceTimeMillis, receivedAt: page.receivedAt,
+                    pageIndex: page.pageIndex, boot: page.boot, uptimeMillis: page.uptimeMillis)
+                pressAudio.observe(
                     packets: page.packets, deviceTimeMillis: page.deviceTimeMillis, receivedAt: page.receivedAt,
                     pageIndex: page.pageIndex, boot: page.boot, uptimeMillis: page.uptimeMillis)
             })

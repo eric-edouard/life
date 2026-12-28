@@ -57,11 +57,16 @@ import Timeline
         catch { onWriteError(error) }
     }
 
-    public func clear() throws {
-        state = nil
+    /// Reconnecting to the same computer restores pending uploads and wake checks, never live asks.
+    public func disconnect() {
         inFlight.removeAll()
         live.removeAll()
         marking.removeAll()
+    }
+
+    public func clear() throws {
+        disconnect()
+        state = nil
         do { try FileManager.default.removeItem(at: file) } catch CocoaError.fileNoSuchFile {}
     }
 

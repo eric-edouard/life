@@ -26,7 +26,7 @@ Done when, on a real pendant of each kind:
 
 ## What happens on a press
 
-1. The phone takes the press, gives it one id (`ShortPress.id`, as today) and shows the ask at once. A press within 3 s
+1. The phone takes the press, gives it one id (`ShortPress.id`, as today) and shows the ask at once. A press within 1 s
    of an accepted one is the same press: no new id, on either path.
 2. It warms the check, waits only until the live audio covers the press (2 s at most), then sends the last 30 s, cut at
    the press and at the previous press.
@@ -47,7 +47,7 @@ Done when, on a real pendant of each kind:
   - opened but never claimed (a crash in between): the press that arrives runs on that entry with its own turns and words, in one
     transaction. Nothing had been answered. A hold already on the entry stays.
 - A crash after the entry opens and before the press is marked handled replays to the same key.
-- The 3 s rule moves to the phone, before an id exists. Any press that reached the host gets its own outcome.
+- The 1 s rule moves to the phone, before an id exists. Any press that reached the host gets its own outcome.
 - **A press while "Hey Life" is listening** belongs to that wake. The phone decides before anything is queued: it saves the
   press on disk under the wake and ends the request there. Once the wake's ask is accepted or left to the recording, the press is
   dropped. If it turns out nobody said "Hey Life", the press goes out as a normal one, with its own id and time. After a restart

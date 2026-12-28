@@ -89,7 +89,7 @@ public struct SpokenAskLiveAudio: Sendable {
     private static let maxPreRollMillis = Int64(maxPreRollSeconds * 1000)
 
     private(set) var preRoll: [TimedPacket] = []
-    private(set) var preRollSeenPages: Set<PageStamp> = []
+    private var pageCounts: [PageStamp: Int] = [:]
 
     public init() {}
 
@@ -97,13 +97,28 @@ public struct SpokenAskLiveAudio: Sendable {
 
     mutating func clearPreRoll() {
         preRoll.removeAll()
-        preRollSeenPages.removeAll()
+        pageCounts.removeAll()
     }
 
-    mutating func appendToPreRoll(_ timed: [TimedPacket], pageStamp: PageStamp?, isFreshForPreRoll: Bool, keeping millis: Int64 = maxPreRollMillis) {
-        guard !timed.isEmpty, isFreshForPreRoll else { return }
-        _ = Self.merge(timed, pageStamp: pageStamp, into: &preRoll, seenPages: &preRollSeenPages)
-        Self.trimPreRoll(&preRoll, seenPages: &preRollSeenPages, keeping: millis)
+    mutating func appendToPreRoll(
+        _ timed: [TimedPacket], pageStamp: PageStamp?, isFreshForPreRoll: Bool,
+        keeping millis: Int64 = maxPreRollMillis, keepPredecessor: Bool = false
+    ) {
+        guard isFreshForPreRoll, !timed.isEmpty else { return }
+        if let pageStamp, pageCounts[pageStamp] != nil { return }
+        let added = Self.insertNonOverlapping(timed, into: &preRoll)
+        guard added > 0, let newest = preRoll.last else { return }
+        if let pageStamp { pageCounts[pageStamp] = added }
+        // Only touch evicted packets. A page may straddle the floor or arrive out of order.
+        let floor = newest.endMs - millis
+        let expired = preRoll.prefix { $0.startMs < floor }.count
+        let drop = expired - (keepPredecessor ? 1 : 0)
+        guard drop > 0 else { return }
+        for packet in preRoll.prefix(drop) {
+            guard let stamp = packet.pageStamp, let count = pageCounts[stamp] else { continue }
+            pageCounts[stamp] = count == 1 ? nil : count - 1
+        }
+        preRoll.removeFirst(drop)
     }
 
     func preRollPackets(afterCutoffSeconds cutoffSeconds: TimeInterval, guard quiet: QuietGuard?) -> [TimedPacket] {
@@ -313,34 +328,6 @@ public struct SpokenAskLiveAudio: Sendable {
             }
         }
         return low
-    }
-
-    static func trimPreRoll(
-        _ preRoll: inout [TimedPacket], seenPages: inout Set<PageStamp>, keeping maxPreRollMillis: Int64 = maxPreRollMillis
-    ) {
-        let maxPreRollPackets = Int(maxPreRollMillis / DeviceKind.packetMillis)
-        guard let newestEndMs = preRoll.last?.endMs else {
-            seenPages.removeAll()
-            return
-        }
-        let floorMs = newestEndMs - maxPreRollMillis
-        if let firstKept = preRoll.firstIndex(where: { $0.startMs >= floorMs }) {
-            if firstKept > 0 { preRoll.removeFirst(firstKept) }
-        } else {
-            preRoll.removeAll()
-        }
-        if preRoll.count > maxPreRollPackets {
-            preRoll.removeFirst(preRoll.count - maxPreRollPackets)
-        }
-        if preRoll.isEmpty {
-            seenPages.removeAll()
-        } else {
-            var active: Set<PageStamp> = []
-            for packet in preRoll {
-                if let pageStamp = packet.pageStamp { active.insert(pageStamp) }
-            }
-            seenPages = active
-        }
     }
 
     static func bounds(of packets: [TimedPacket]) -> Bounds? {

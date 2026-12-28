@@ -955,22 +955,13 @@ func legacyLivePackedOmiRecordsUploadThroughTimelineAndClearNotOnTheMac(evidence
     #expect(tables == ["backup", "pending_presses", "sources"])
 }
 
-@Test func pressResetFencesOldEnqueuesAndKeepsUploadCursor() async throws {
+@Test(arguments: [false, true]) func pressUploadResumesOnlyOnSameComputer(changed: Bool) async throws {
     let fixture = try ScannerFixture()
-    let host = "press-reset-\(UUID().uuidString).test"
-    let directory = fixture.directory.appending(path: "upload")
-    let fence = PairingFence()
-    let server = try #require(URL(string: "https://example.test"))
-    let client = try #require(fence.client(.init(server: server)))
-    let old = try Uploader(source: fixture.source, scanner: try fixture.scanner(), client: client, directory: directory)
-    let uploader = try makeUploader(fixture, host: host)
-    try await uploader.run(savedThrough: nil)
-    let before = try #require(try await uploader.status())
-    try await old.notePress(id: "old", at: at(1))
-    fence.advance()
-    try await Uploader.resetServerState(in: directory, pressesOnly: true)
-    await #expect(throws: CancellationError.self) { try await old.notePress(id: "late", at: at(2)) }
-    #expect(try await uploader.status() == before)
-    try await uploader.run(savedThrough: nil)
-    #expect(RebuildServer.requests(host, "POST", "/sources/limitless-pendant/presses").isEmpty)
+    let host = "press-pair-\(UUID().uuidString).test"
+    let old = try makeUploader(fixture, host: host)
+    try await old.notePress(id: "waiting", at: at(1))
+    if changed { try await Uploader.resetServerState(in: fixture.directory.appending(path: "upload")) }
+    let paired = try makeUploader(fixture, host: host)
+    try await paired.run(savedThrough: nil)
+    #expect(RebuildServer.requests(host, "POST", "/sources/limitless-pendant/presses").count == (changed ? 0 : 1))
 }

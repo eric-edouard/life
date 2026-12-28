@@ -11,9 +11,9 @@ import Timeline
 
 extension AppDelegate {
     private var pressPairing: String? {
-        guard let server = sync.pairedServerID, let client = life.pairedClientID,
+        guard let server = sync.pairedServerID, life.pairedClientID != nil,
             let pendant = CaptureStore.pairedPeripheral else { return nil }
-        return [server, client, pendant.uuidString].joined(separator: "/")
+        return [server, pendant.uuidString].joined(separator: "/")
     }
 
     func receivedButton(_ event: PressEvent) {

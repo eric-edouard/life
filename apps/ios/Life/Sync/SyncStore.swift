@@ -467,6 +467,7 @@ final class SyncStore {
         await stopPairingWork()
         if beforeServerID != afterServerID {
             capture.notifier.pairedAnotherMac()
+            do { try capture.wakePresses.clear() } catch { _ = report(error) }
             try? await library?.resetServerState()
             if let uploader = driver?.uploader {
                 try? await uploader.resetServerState()
@@ -496,11 +497,6 @@ final class SyncStore {
         backingUp?.cancel()
         await current?.value
         await backingUp?.value
-        do {
-            try await Uploader.resetServerState(
-                in: URL.applicationSupportDirectory.appending(path: "lifelog/upload", directoryHint: .isDirectory),
-                pressesOnly: true)
-        } catch { _ = report(error) }
     }
 
     private func resetPairingRead() {

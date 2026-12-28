@@ -36,7 +36,7 @@ struct PressSequence: Codable {
         if let last {
             if event.elapsed >= last.elapsed {
                 let interval = Int64(event.elapsed - last.elapsed)
-                guard interval >= 3_000 else { return nil }
+                guard interval >= 1_000 else { return nil }
                 let wall = event.at.millis - last.at.millis
                 if wall > 0, abs(wall - interval) < PressClock.floorMillis { previous = last.at }
             }

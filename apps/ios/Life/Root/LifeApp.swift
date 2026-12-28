@@ -296,7 +296,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         capture.onShortPress = { [weak self] in self?.receivedButton($0) }
         life.thread.onPressReset = { [capture] in
             capture.transcribesPresses = false
-            do { try capture.wakePresses.clear() } catch { _ = report(error) }
+            capture.wakePresses.disconnect()
         }
         life.thread.onPressHistory = { [weak self] entries in
             self?.resolveButtons { entries.releasesPress(heldUnder: $0, now: .now) }
@@ -313,7 +313,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         sync.onHeyLifePairingReset = { [capture] in
             capture.transcribesPresses = false
-            do { try capture.wakePresses.clear() } catch { _ = report(error) }
+            capture.wakePresses.disconnect()
             capture.heyLifeDetector.resetForPairingChange()
             capture.heyLifeLiveWords.setEnabled(false)
         }

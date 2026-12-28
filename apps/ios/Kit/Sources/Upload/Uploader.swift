@@ -311,18 +311,14 @@ public actor Uploader {
         failure = nil
     }
 
-    /// Forgetting a pairing clears just its presses. A different server also needs fresh upload and backup cursors.
-    @concurrent public static func resetServerState(in directory: URL, pressesOnly: Bool = false) async throws {
+    /// Clear the old server’s state even when no uploader is open.
+    @concurrent public static func resetServerState(in directory: URL) async throws {
         let path = directory.appending(path: "upload.sqlite").path
         guard FileManager.default.fileExists(atPath: path) else { return }
         let db = try SQLite(path: path)
         // An enqueue may have acquired the writer lock just before the pairing fence advanced.
         try db.execute("PRAGMA busy_timeout = 5000;")
         try db.migrate(Self.migrations, tooNew: UploadError.unknownSchemaVersion)
-        if pressesOnly {
-            try db.run("DELETE FROM pending_presses")
-            return
-        }
         try db.transaction {
             try db.run("DELETE FROM sources")
             try db.run("DELETE FROM backup")
