@@ -31,7 +31,7 @@
     "icon": "openrouter",
     "id": "ai",
     "name": "OpenRouter",
-    "privacy": "OpenRouter uses your credits. DeepSeek V4.1 Flash · Couldn't check.",
+    "privacy": "What Life reads goes to OpenRouter, paid from your credits. Models keep nothing you send, unless marked.",
     "requirements": [
       {
         "name": "OPENROUTER_API_KEY",
