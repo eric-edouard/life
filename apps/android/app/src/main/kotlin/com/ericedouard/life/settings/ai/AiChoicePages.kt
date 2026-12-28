@@ -156,28 +156,56 @@ private fun MemoryChoice(app: App, view: SettingsView) {
     RemindAgain(app, "When Life can’t learn", SettingsAlert.MEMORY_AI)
     val setting = view.setting(SettingsMap.MEMORY_AI)
     val shown = app.store.settingsModel.known(setting)
+    val modelSetting = view.setting(SettingsMap.OPENROUTER_MODEL)
+    val currentModelShown = modelSetting?.let(app.store.settingsModel::known)
+    val openRouterRetention = view.memoryOpenRouterRetention(currentModelShown)
     if (setting == null || shown == null) NotKnown(app)
-    else PickAi(memoryChoices(setting), shown.text, setting.value, app.store.memorySwitch, visit) { JsonPrimitive(it) }
+    else PickAi(memoryChoices(setting, openRouterRetention), shown.text, setting.value, app.store.memorySwitch, visit) { JsonPrimitive(it) }
     view.aiOverview?.memory?.status?.let { Said(it) }
     SignIns(app, view, "ai")
     val isOpenRouter = shown?.text == "openrouter"
+    val memoryPause = view.openRouterPause("memory")
+    if (memoryPause != null) {
+        OpenRouterPauseCard(
+            pause = memoryPause,
+            onKeepUsing = {
+                if (modelSetting != null) {
+                    val valueToKeep = modelSetting.value.takeIf { it != JsonNull } ?: JsonPrimitive(memoryPause.model)
+                    app.store.settingsModel.change(
+                        modelSetting,
+                        valueToKeep,
+                        isConfirmed = true,
+                        acceptsRetention = memoryPause.model,
+                    )
+                }
+            },
+            onChooseAnother = { pickingModel = true },
+        )
+    }
     if (isOpenRouter) {
-        val modelSetting = view.setting(SettingsMap.OPENROUTER_MODEL)
-        val currentId = modelSetting?.let(app.store.settingsModel::known)?.text
+        val currentId = currentModelShown?.text
         val catalog = view.openRouterModels
-        val modelName = catalog.firstOrNull { it.id == currentId }?.name
-            ?: catalog.firstOrNull { it.isRecommended }?.name
-            ?: "DeepSeek V4.1 Flash"
+        val modelName = currentModelSummary(
+            savedId = currentId,
+            models = catalog,
+            fallbackWhenNull = catalog.firstOrNull { it.isRecommended }?.name ?: "DeepSeek V4.1 Flash",
+        )
         if (modelSetting != null) {
-            SettingsRow("Model", modelName) { pickingModel = true }
+            SettingsRow("Model", modelName, isEnabled = catalog.isNotEmpty()) { pickingModel = true }
             if (pickingModel && catalog.isNotEmpty()) {
                 OpenRouterModelPickerDialog(
                     models = catalog,
                     currentId = currentId,
                     job = OpenRouterPickerJob.Memory,
-                    onPick = { picked ->
-                        val next: JsonElement = if (picked.isRecommended) JsonNull else JsonPrimitive(picked.id)
-                        app.store.settingsModel.change(modelSetting, next)
+                    isCurrentPaused = memoryPause != null,
+                    onPick = { picked, acceptsRetention ->
+                        val next: JsonElement = if (picked.isRecommended && acceptsRetention == null) JsonNull else JsonPrimitive(picked.id)
+                        app.store.settingsModel.change(
+                            modelSetting,
+                            next,
+                            isConfirmed = acceptsRetention != null,
+                            acceptsRetention = acceptsRetention,
+                        )
                     },
                     onDismiss = { pickingModel = false },
                 )
@@ -258,7 +286,7 @@ private fun AgentChoice(app: App, view: SettingsView) {
         if (askOpenRouter) {
             AreYouSure(
                 "Turn on OpenRouter?",
-                "Ask Life and your agents will use OpenRouter. You pay by use. No company keeps your words.",
+                "Ask Life and your agents will use OpenRouter. You pay by use. Models keep nothing you send, unless marked.",
                 "Turn on",
                 isDestructive = false,
             ) { isYes ->
@@ -275,16 +303,47 @@ private fun AgentChoice(app: App, view: SettingsView) {
             }
         }
 
+        val agentsPause = view.openRouterPause("agents")
+        var openAgentPicker by remember { mutableStateOf(false) }
+        if (agentsPause != null) {
+            OpenRouterPauseCard(
+                pause = agentsPause,
+                onKeepUsing = {
+                    switch.use(
+                        shown,
+                        agentsPause.name,
+                        visit,
+                        canUndo = false,
+                        isConfirmed = true,
+                        acceptsRetention = agentsPause.model,
+                    )
+                },
+                onChooseAnother = { openAgentPicker = true },
+            )
+        }
+
         if (accounts.isNotEmpty() && pick.instanceId != null) {
             val rawMenu = AgentMenu.of(choices, shown)
             val menu = if (rawMenu.account == null) AgentMenu.of(choices, AISelection.account(pick.instanceId)) else rawMenu
-            ModelChoices(menu, openRouterModels = view.openRouterModels) { next ->
+            ModelChoices(
+                menu,
+                openRouterModels = view.openRouterModels,
+                isOpenRouterPaused = agentsPause != null,
+                openPickerNow = openAgentPicker,
+                onPickerOpened = { openAgentPicker = false },
+            ) { next, acceptsRetention ->
                 val chosen = next.selected
                     ?: (if (next.model != menu.model) next.model?.let(pick::valueForModel) else null)
                     ?: next.draft
-                if (chosen != null && chosen != shown) {
+                if (chosen != null && (chosen != shown || acceptsRetention != null)) {
                     val label = AISelection.of(chosen)?.words(choices, withAccount = false) ?: "it"
-                    switch.use(chosen, label, visit)
+                    switch.use(
+                        chosen,
+                        label,
+                        visit,
+                        isConfirmed = acceptsRetention != null,
+                        acceptsRetention = acceptsRetention,
+                    )
                 }
             }
             if (pick.instanceId == AiAccountAct.OPEN_ROUTER) {
@@ -403,20 +462,37 @@ internal fun AiScopesRows(app: App, view: SettingsView) {
     if (askSetting != null && askChoices.isNotEmpty()) {
         val stored = model.known(askSetting) ?: JsonNull
         var edited by remember(stored, askChoices) { mutableStateOf<AgentMenu?>(null) }
+        var pendingAcceptsRetention by remember(stored, askChoices) { mutableStateOf<String?>(null) }
         val menu = edited ?: remember(stored, askChoices) { AgentMenu.of(askChoices, stored) }
         Column(Modifier.selectableGroup()) {
-            ChoiceRow("Same as the rest", menu.account == null) { edited = AgentMenu(askChoices) }
+            ChoiceRow("Same as the rest", menu.account == null) {
+                edited = AgentMenu(askChoices)
+                pendingAcceptsRetention = null
+            }
             menu.accounts.forEach { choice ->
                 val id = choice.agent?.instanceId ?: return@forEach
-                ChoiceRow(choice.agent.account, id == menu.account) { edited = menu.chooseAccount(id) }
+                ChoiceRow(choice.agent.account, id == menu.account) {
+                    edited = menu.chooseAccount(id)
+                    pendingAcceptsRetention = null
+                }
             }
         }
-        if (menu.account != null) ModelChoices(menu, openRouterModels = view.openRouterModels) { edited = it }
+        if (menu.account != null) ModelChoices(menu, openRouterModels = view.openRouterModels) { next, accepts ->
+            edited = next
+            pendingAcceptsRetention = accepts
+        }
         val draftMenu = edited
         if (draftMenu != null) {
             val next = if (draftMenu.account == null) JsonNull else draftMenu.draft?.let(AISelection::forAskLife)
             if (next != null && next != stored) {
-                Save { model.change(askSetting, next) }
+                Save {
+                    model.change(
+                        askSetting,
+                        next,
+                        isConfirmed = pendingAcceptsRetention != null,
+                        acceptsRetention = pendingAcceptsRetention,
+                    )
+                }
             }
         }
         Standing(app, view, askSetting)
@@ -530,10 +606,20 @@ data class AccountModelPage(val id: String, val name: String) : SettingsPlace {
         val choices = view.setting(SettingsMap.AGENT_AI)?.choices.orEmpty()
         val stored = AccountDefaults(shown).selection(id)
         var draft by remember(stored, choices) { mutableStateOf<AgentMenu?>(null) }
-        ModelChoices(draft ?: remember(stored, choices) { AgentMenu.of(choices, stored) }, openRouterModels = view.openRouterModels) { draft = it }
+        var pendingAcceptsRetention by remember(stored, choices) { mutableStateOf<String?>(null) }
+        ModelChoices(draft ?: remember(stored, choices) { AgentMenu.of(choices, stored) }, openRouterModels = view.openRouterModels) { next, accepts ->
+            draft = next
+            pendingAcceptsRetention = accepts
+        }
         val picked = draft?.draft
         // Every account's start is in one value: only this one's changes.
-        if (picked != null && picked != stored) Save { model.changePart(setting) { AccountDefaults(it).setting(id, picked) } }
+        if (picked != null && picked != stored) Save {
+            model.changePart(
+                setting,
+                isConfirmed = pendingAcceptsRetention != null,
+                acceptsRetention = pendingAcceptsRetention,
+            ) { AccountDefaults(it).setting(id, picked) }
+        }
         Standing(app, view, setting)
     }
 }
