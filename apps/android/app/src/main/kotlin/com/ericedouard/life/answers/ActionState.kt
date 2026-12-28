@@ -84,8 +84,10 @@ data class ActionFailure(
     }
 }
 
-/** How long an answer may go with no word from his computer before it ends not done. */
+/** How long an answer may go with no word from his computer: "Still working" after 5 s, and an answer with no plan
+ * ends after 20 s. Once a plan arrived, silence alone only shows "Still working" until the server's limit or a drop. */
 object MacSilence {
+    val STILL_WORKING_AFTER: Duration = Duration.ofSeconds(5)
     val NO_ANSWER_AFTER: Duration = Duration.ofSeconds(20)
     const val NO_ANSWER = "No answer from your computer"
 }
@@ -119,8 +121,14 @@ sealed interface ActionState {
             steps + event.steps.distinct().filter { id -> steps.none { it.id == id } }.map { ActionStep(it) },
             event.limitSeconds?.let { event.at.plusMillis((it * 1000).toLong()) } ?: limit,
         )
-        is ActionEvent.Passed -> if (this !is Running) this else ActionStep(event.step, event.at, event.detail).let { passed ->
-            copy(steps = if (steps.any { it.id == passed.id }) steps.map { if (it.id == passed.id) passed else it } else steps + passed)
+        is ActionEvent.Passed -> when (this) {
+            is Running -> ActionStep(event.step, event.at, event.detail).let { passed ->
+                copy(steps = if (steps.any { it.id == passed.id }) steps.map { if (it.id == passed.id) passed else it } else steps + passed)
+            }
+            is Failed -> ActionStep(event.step, event.at, event.detail).let { passed ->
+                copy(steps = if (steps.any { it.id == passed.id }) steps.map { if (it.id == passed.id) passed else it } else steps + passed)
+            }
+            else -> this
         }
         is ActionEvent.Succeeded -> Succeeded(event.proof, steps)
         is ActionEvent.Failed ->

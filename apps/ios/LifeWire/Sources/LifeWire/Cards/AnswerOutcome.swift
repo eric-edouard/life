@@ -11,24 +11,12 @@ public struct AnswerOutcome: Sendable, Equatable {
     public var title: String?
     public var detail: String?
 
-    /// Nil while the answer neither looks for a step done nor ended with something to say.
+    /// Nil while the answer is running or ended with nothing to say in the header.
     public static func of(
         _ action: ActionState<ActionProof>, option: RequestForOwner.Option?, needs: [RequestForOwner.Need]?,
         doneSeenBy: RequestForOwner.DoneSeenBy? = nil, now: Date? = nil,
         locale: Locale = .current, timeZone: TimeZone = .current
     ) -> Self? {
-        if action.isRunning {
-            if option?.role == .showOnComputer {
-                return Self(state: .looking, line: "Waiting for your computer…")
-            }
-            if option?.role == .runCheck {
-                return Self(state: .looking, line: "Checking your computer…")
-            }
-            if option?.looks == true {
-                let line = doneSeenBy == .access ? "Checking your computer…" : "Looking in your bank…"
-                return Self(state: .looking, line: line)
-            }
-        }
         guard case .succeeded(.answered(let result), _) = action else { return nil }
         if let handoff = result.computerHandoff, handoff.state != .unknown, result.doneSeen?.state != .seen {
             switch handoff.state {

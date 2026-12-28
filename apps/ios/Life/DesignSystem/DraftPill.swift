@@ -11,24 +11,43 @@ struct DraftPill: ButtonStyle {
     var isRound: Bool = false
     /// A whole screen's answer, its label as wide as its place (`TranslationReviewOverlay`).
     var isLarge: Bool = false
+    /// Running in place: keeps its exact size, place and colour with a centred spinner.
+    var isBusy: Bool = false
+    /// Confirmed in place: turns calm sage with a centred tick and no word.
+    var isDone: Bool = false
     @Environment(\.isEnabled) private var isEnabled: Bool
 
     func makeBody(configuration: Configuration) -> some View {
+        let isActive = isBusy || isDone || isEnabled
         configuration.label
             .font(isLarge ? .bodyStrong : .lineStrong).accessibleLineLimit(1, accessibility: 1)
-            .foregroundStyle(isEnabled ? filled?.text ?? Palette.fg : Palette.muted)
+            .opacity(isBusy || isDone ? 0.001 : 1)
+            .overlay {
+                if isDone {
+                    Glyph(.tick, size: 14).accessibilityHidden(true).transition(.opacity)
+                } else if isBusy {
+                    Spinner(size: .small).transition(.opacity)
+                }
+            }
+            .foregroundStyle(
+                isDone ? Palette.on : isActive ? filled?.text ?? Palette.fg : Palette.muted
+            )
             .padding(.horizontal, isRound ? Metrics.Spacing.zero : Metrics.Spacing.content)
             .frame(minWidth: Metrics.chip, minHeight: isLarge ? Metrics.askDisc : Metrics.chip)
-            .glassEffect(glass.interactive(isEnabled), in: .capsule)
+            .glassEffect(glass(isActive: isActive).interactive(isEnabled && !isBusy && !isDone), in: .capsule)
             .glassEffectTransition(.materialize)
             .motion(Motion.standard, value: isEnabled)
+            .motion(Motion.standard, value: isBusy)
+            .motion(Motion.standard, value: isDone)
             // The room a round mark's target keeps around it, so every gap in the row is the same.
             .padding(.leading, isRound || isLarge ? Metrics.Spacing.zero : Self.margin)
             .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
+            .allowsHitTesting(!isBusy && !isDone)
     }
 
-    private var glass: Glass {
-        guard isEnabled, let filled else { return .bar }
+    private func glass(isActive: Bool) -> Glass {
+        if isDone { return .regular.tint(Palette.ok) }
+        guard isActive, let filled else { return .bar }
         return .regular.tint(filled.sentTint)
     }
 }

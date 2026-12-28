@@ -243,7 +243,7 @@ struct ChatPageSends: View {
         let delivery = DraftDelivery(.failed(failure, steps: []))
         let went: Int = if case .partlySent(let sent, _) = delivery { sent } else { 0 }
         // Those the page shows are not drawn twice; the one that says what went wrong always stays.
-        let first = min(sends.landed(one.ref), delivery == .mayHaveGone ? words.count - 1 : went)
+        let first = min(sends.landed(one.ref), delivery.isMayHaveGone ? words.count - 1 : went)
         VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
             ForEach(max(first, 0)..<words.count, id: \.self) { i in
                 if i < went {
@@ -252,7 +252,7 @@ struct ChatPageSends: View {
                         isLastOfRun: i == words.count - 1,
                         formatting: chat.takes(in: one.card.chat)?.formatting
                     ) { EmptyView() }
-                } else if delivery == .mayHaveGone {
+                } else if delivery.isMayHaveGone {
                     NotSentBubble(
                         text: words[i],
                         outcome: i == words.count - 1
@@ -281,10 +281,11 @@ struct ChatPageSends: View {
             return proof.isSent ? total : 0
         case .failed(let failure, _):
             if let stopped = failure.stopped { return stopped.sent }
-            let isAllConfirmed: Bool = state.steps.contains { step in
-                step.kind == .confirmed && step.passedAt != nil && step.detail["part"] == step.detail["of"]
+            guard let step = state.steps.first(where: { $0.kind == .confirmed && $0.passedAt != nil }) else {
+                return 0
             }
-            return isAllConfirmed ? total : 0
+            if step.detail["part"] == step.detail["of"] { return total }
+            return step.detail["part"].flatMap(Int.init) ?? 1
         case .idle, .running:
             guard let step = state.steps.first(where: { $0.kind == .confirmed && $0.passedAt != nil }) else {
                 return 0

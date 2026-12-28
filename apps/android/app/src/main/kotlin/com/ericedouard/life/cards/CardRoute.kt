@@ -98,7 +98,7 @@ class CardPage(
         val isOutOfReach = app.thread.outOfReachSince != null || answersOutOfReach
         val isDiscarded = ask?.isDiscarded(gone) == true
         val failureReason = app.thread.problem.takeIf { page == null && !isOutOfReach }
-        val phase = cardLoadPhase(ask, isOutOfReach, isDiscarded, hasLoadedThread = page != null, failureReason = failureReason)
+        val rawPhase = cardLoadPhase(ask, isOutOfReach, isDiscarded, hasLoadedThread = page != null, failureReason = failureReason)
         // On cold start from a push notification or unloaded ref, hand off straight to VoicesPage or ComputerScreenPage once the card loads.
         var checkedDirectLaunch by remember(activeRef) { mutableStateOf(false) }
         LaunchedEffect(allowDirectComputerLaunch, ask, isOutOfReach) {
@@ -134,6 +134,12 @@ class CardPage(
             latchedTick = confirmedTick,
         )
         if (confirmedTick == null && autoReturnTick != null) confirmedTick = autoReturnTick
+        // Keep the Ask page in place during the running action and the 1 s confirmed settle so it never flips to "Already handled".
+        val phase = if (rawPhase == CardLoadPhase.AlreadyHandled && ask != null && (confirmedTick != null || states[activeRef]?.isRunning == true)) {
+            CardLoadPhase.Ask(ask.ref)
+        } else {
+            rawPhase
+        }
         LaunchedEffect(activeRef) {
             // As his answer moves on, never for where it already stood when he opened the card.
             app.store.answers.states
@@ -312,7 +318,7 @@ internal fun App.cardPage(ref: String): Page {
     return CardPage(ref)
 }
 
-private const val CARD_AUTO_RETURN_MILLIS = 1_200L
+private const val CARD_AUTO_RETURN_MILLIS = 1_000L
 
 /** A card in a list: its title, what it asks or what became of it. A tap opens it whole; optional long-press menu offers Later / Copy title. */
 @OptIn(ExperimentalFoundationApi::class)

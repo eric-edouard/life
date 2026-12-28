@@ -185,48 +185,56 @@ extension RequestForOwner.Draft.File {
     public var isPhoto: Bool { mime?.hasPrefix("image/") ?? false }
 }
 
-/// Where a draft he sent stands, from proof only: `handed` (1 tick) and `confirmed` (2 ticks) as each bubble goes;
-/// once ended, Life's answer (`send.state`): `sent`, `partlySent`, `mayHaveGone`, or `notSent`. Never "delivered".
+/// Where a draft he sent stands, from proof only: `handed` and `confirmed` as each bubble goes; once ended, Life's
+/// answer (`send.state`): `sent`, `partlySent`, `mayHaveGone`, or `notSent`. A bubble turns solid only once confirmed;
+/// confirmed bubbles stay solid however the send ends. Never "delivered".
 public enum DraftDelivery: Sendable, Equatable {
-    case notSent, sent, mayHaveGone
-    /// The first `bubbles` were handed to the app (they may have gone), the rest not yet; none confirmed as a whole.
-    case handed(bubbles: Int)
-    /// The first `sent` of `of` bubbles went; the rest surely did not (Try again sends them).
+    case notSent, sent
+    /// Unconfirmed end; the first `confirmed` bubbles were proved sent and stay solid.
+    case mayHaveGone(confirmed: Int = 0)
+    /// The first `bubbles` were handed to the app and `confirmed` were proved sent; only confirmed ones are solid.
+    case handed(bubbles: Int, confirmed: Int = 0)
+    /// The first `sent` of `of` bubbles went; the rest surely did not (Send answers the remainder).
     case partlySent(sent: Int, of: Int)
 
+    public var isMayHaveGone: Bool {
+        if case .mayHaveGone = self { true } else { false }
+    }
+
     public init(_ state: ActionState<ActionProof>) {
-        let isAllConfirmed = state.steps.contains { step in
-            // Each bubble's `confirmed` names its `part` of `of`; a one-message send names none.
-            step.kind == .confirmed && step.passedAt != nil && step.detail["part"] == step.detail["of"]
-        }
-        // A run's `handed` and `confirmed` are each one step, holding their latest bubble's: bubbles up to the last
-        // confirmed `part`, and one more when `handed` passed since (the next bubble is on its way).
         let confirmedStep = state.steps.first { $0.kind == .confirmed && $0.passedAt != nil }
+        // Each bubble's `confirmed` names its `part` of `of`; a one-message send names none.
+        let isAllConfirmed = confirmedStep.map { $0.detail["part"] == $0.detail["of"] } ?? false
         let confirmed = confirmedStep.map { $0.detail["part"].flatMap(Int.init) ?? 1 } ?? 0
         let handedAt = state.steps.first { $0.kind == .handed }?.passedAt
         switch state {
         case .succeeded(let proof, _): self = proof.isSent ? .sent : .notSent
         case .failed(let failure, _):
             if let stopped = failure.stopped {
-                self = stopped.remainder == nil ? .mayHaveGone : .partlySent(sent: stopped.sent, of: stopped.of)
+                self =
+                    stopped.remainder == nil
+                    ? .mayHaveGone(confirmed: stopped.sent)
+                    : .partlySent(sent: stopped.sent, of: stopped.of)
             } else {
                 self =
-                    isAllConfirmed ? .sent : failure.mayHaveHappened || failure.isSameTap ? .mayHaveGone : .notSent
+                    isAllConfirmed
+                    ? .sent
+                    : failure.mayHaveHappened || failure.isSameTap ? .mayHaveGone(confirmed: confirmed) : .notSent
             }
         case .idle, .running:
             let bubbles = confirmed + (handedAt.map { $0 > confirmedStep?.passedAt ?? .distantPast } == true ? 1 : 0)
-            self = isAllConfirmed ? .sent : bubbles > 0 ? .handed(bubbles: bubbles) : .notSent
+            self = isAllConfirmed ? .sent : bubbles > 0 ? .handed(bubbles: bubbles, confirmed: confirmed) : .notSent
         }
     }
 
-    /// Whether bubble `i` (from 0) is still a draft, dashed: not yet handed to the app. Once it may have gone it is
-    /// drawn solid, as the app may show it; of a run that stopped, only the bubbles that went.
+    /// Whether bubble `i` (from 0) is still a draft, dashed: solid only when `i < confirmed` or the whole send is `sent`.
     public func isDrafted(bubble i: Int) -> Bool {
         switch self {
         case .notSent: true
-        case .handed(let bubbles): i >= bubbles
+        case .handed(_, let confirmed): i >= confirmed
         case .partlySent(let sent, _): i >= sent
-        case .sent, .mayHaveGone: false
+        case .mayHaveGone(let confirmed): i >= confirmed
+        case .sent: false
         }
     }
 }

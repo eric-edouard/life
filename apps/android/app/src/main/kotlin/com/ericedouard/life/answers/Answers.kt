@@ -63,6 +63,9 @@ class Answers(
     val settled: SharedFlow<String> get() = ended
 
     fun answerGiven(ref: String): AnswerRequest? = given[ref]
+    fun runningAnswer(ref: String): AnswerRequest? = runs.runningAnswer(ref)
+    fun heardAt(ref: String): Instant? = runs.heardAt(ref)
+    fun forget(ref: String) = runs.forget(ref)
 
     /** Whether an unresolved tap key for `request` under the current pairing had an attempt that may have reached Life. */
     fun isTapMayBeLost(request: AnswerRequest): Boolean = taps.isMayBeLost(request, pairing())
@@ -334,7 +337,7 @@ class Answers(
         val priorGiven = given[request.ref]
         val alreadyUnsure = (isSend && unsure.value[request.ref]?.let { it.cardVersion == request.cardVersion } == true) ||
             (priorState is ActionState.Failed && priorGiven?.copy(ownerVerified = null) == request &&
-                (priorState.failure.mayHaveHappened || (isSend && DraftDelivery.of(priorState) == DraftDelivery.MayHaveGone)))
+                (priorState.failure.mayHaveHappened || (isSend && DraftDelivery.of(priorState) is DraftDelivery.MayHaveGone)))
         val alreadySentInPart = priorState != null && priorGiven != null && priorGiven.ref == request.ref &&
             priorGiven.cardVersion == request.cardVersion && DraftDelivery.of(priorState) is DraftDelivery.PartlySent
         if (alreadyUnsure || alreadySentInPart) {
@@ -378,7 +381,7 @@ class Answers(
                 }
                 val state = run(request, key, route.pairingId)
                 if (runs.pairing != route.pairingId) return state
-                if (isSend && DraftDelivery.of(state) == DraftDelivery.MayHaveGone) {
+                if (isSend && DraftDelivery.of(state) is DraftDelivery.MayHaveGone) {
                     val failure = (state as? ActionState.Failed)?.failure
                     unsure.value += request.ref to UnsureSend(request.cardVersion, isLifesWord = failure?.kind == ActionFailure.LIFES_WORD)
                 }

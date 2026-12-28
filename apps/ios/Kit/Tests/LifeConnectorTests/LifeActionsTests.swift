@@ -872,23 +872,27 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
         Issue.record("\(gone)")
         return
     }
-    #expect(DraftDelivery(gone) == .mayHaveGone)
+    #expect(DraftDelivery(gone) == .mayHaveGone(confirmed: 1))
+    #expect(!DraftDelivery(gone).isDrafted(bubble: 0) && DraftDelivery(gone).isDrafted(bubble: 1))
     #expect(!mayHave.canTryAgain)
 }
 
-/// A run's `confirmed` of a bubble before its last is never `sent`: only the last bubble's is. Its bubbles go solid one
-/// by one, as each is handed (decisions.md: each bubble turns from draft to sent as it goes).
+/// A run's `confirmed` of a bubble before its last is never `sent`: only the last bubble's is. Bubbles turn solid one
+/// by one only when confirmed; handed over but not confirmed stays dashed.
 @Test func aRunIsSentOnlyOnceItsLastBubbleIsConfirmed() {
     let at = Date(timeIntervalSince1970: 0)
     var state = ActionState<ActionProof>.running(steps: [], limit: nil)
     state.apply(.passed("handed", at: at, detail: [:]))
-    #expect(DraftDelivery(state) == .handed(bubbles: 1))
+    #expect(DraftDelivery(state) == .handed(bubbles: 1, confirmed: 0))
+    #expect(DraftDelivery(state).isDrafted(bubble: 0))
     state.apply(.passed("confirmed", at: at.addingTimeInterval(1), detail: ["part": "1", "of": "3"]))
     let first = DraftDelivery(state)
-    #expect(first == .handed(bubbles: 1))
+    #expect(first == .handed(bubbles: 1, confirmed: 1))
     #expect(!first.isDrafted(bubble: 0) && first.isDrafted(bubble: 1) && first.isDrafted(bubble: 2))
     state.apply(.passed("handed", at: at.addingTimeInterval(2), detail: [:]))
-    #expect(DraftDelivery(state) == .handed(bubbles: 2) && DraftDelivery(state).isDrafted(bubble: 2))
+    #expect(
+        DraftDelivery(state) == .handed(bubbles: 2, confirmed: 1) && DraftDelivery(state).isDrafted(bubble: 1)
+            && DraftDelivery(state).isDrafted(bubble: 2))
     state.apply(.passed("confirmed", at: at.addingTimeInterval(3), detail: ["part": "3", "of": "3"]))
     #expect(DraftDelivery(state) == .sent)
 }

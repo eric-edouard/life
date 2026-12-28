@@ -276,7 +276,7 @@ class Chats(
         if (api()?.pairingId != startApi.pairingId) return ChatAnswerEnd.OutOfReach
         val card = buildForwardCard(message, into, seen, bytes)
         val end = sendDoor.askAndSend(card = card, isReachable = canGo)
-        if (api()?.pairingId == startApi.pairingId && end is ChatAnswerEnd.Answered && DraftDelivery.of(end.state) == DraftDelivery.MayHaveGone) {
+        if (api()?.pairingId == startApi.pairingId && end is ChatAnswerEnd.Answered && DraftDelivery.of(end.state) is DraftDelivery.MayHaveGone) {
             val reason = "May have gone. Check ${NetworkName.of(into.source)}."
             unsureForwards[key] = reason
             unsureForwardsStore.save(startApi.pairingId, unsureForwards.toMap())

@@ -120,7 +120,7 @@ private var utc: Calendar {
     #expect(!replayed.isRunning && running([]).isRunning && !ActionState<ActionProof>.idle.isRunning)
     // A dropped stream never said: it may have gone. Life's own "not sent" is not sent.
     let dropped = ActionState<ActionProof>.failed(ActionFailure(.streamDropped), steps: [step("handed", false)])
-    #expect(DraftDelivery(dropped) == .mayHaveGone)
+    #expect(DraftDelivery(dropped) == .mayHaveGone(confirmed: 0))
     // Confirmed in the chat, then the answer lost: it is sent.
     let confirmedThenDropped = ActionState<ActionProof>.failed(
         ActionFailure(.streamDropped), steps: [step("handed", true), step("confirmed", true)])
@@ -275,4 +275,41 @@ private var utc: Calendar {
     )
     #expect(value.recent?.first?.file?.token == "cf_recent")
     #expect(value.quoted?.file?.token == "cf_quote")
+}
+
+/// A2: Handed-over bubbles stay dashed until confirmed; 2 of 4 confirmed then connection lost keeps 2 solid and 3 & 4 dashed.
+@Test func bubblesTurnSolidOnlyWhenConfirmedAndKeepCountOnDrop() {
+    let at = Date(timeIntervalSince1970: 0)
+    var state = ActionState<ActionProof>.running(steps: [], limit: nil)
+    state.apply(.passed("handed", at: at, detail: ["part": "1", "of": "4"]))
+    #expect(DraftDelivery(state).isDrafted(bubble: 0))
+
+    state.apply(.passed("confirmed", at: at.addingTimeInterval(1), detail: ["part": "1", "of": "4"]))
+    state.apply(.passed("handed", at: at.addingTimeInterval(2), detail: ["part": "2", "of": "4"]))
+    state.apply(.passed("confirmed", at: at.addingTimeInterval(3), detail: ["part": "2", "of": "4"]))
+    state.apply(.passed("handed", at: at.addingTimeInterval(4), detail: ["part": "3", "of": "4"]))
+    let mid = DraftDelivery(state)
+    #expect(!mid.isDrafted(bubble: 0))
+    #expect(!mid.isDrafted(bubble: 1))
+    #expect(mid.isDrafted(bubble: 2))
+    #expect(mid.isDrafted(bubble: 3))
+
+    state.apply(.failed(ActionFailure(.streamDropped)))
+    let dropped = DraftDelivery(state)
+    #expect(!dropped.isDrafted(bubble: 0))
+    #expect(!dropped.isDrafted(bubble: 1))
+    #expect(dropped.isDrafted(bubble: 2))
+    #expect(dropped.isDrafted(bubble: 3))
+}
+
+/// A1: Running actions never produce header outcomes (no "Looking in your bank…" / "Checking your computer…" pop-in).
+@Test func answerOutcomeProducesNoRunningHeaderLine() throws {
+    let looks = try JSONDecoder.wire.decode(
+        RequestForOwner.Option.self, from: Data(#"{"id":"paid","label":"I’ve paid","looks":true}"#.utf8))
+    let show = try JSONDecoder.wire.decode(
+        RequestForOwner.Option.self,
+        from: Data(#"{"id":"show","label":"Show on my computer","role":"show-on-computer"}"#.utf8))
+    let running = ActionState<ActionProof>.running(steps: [], limit: nil)
+    #expect(AnswerOutcome.of(running, option: looks, needs: nil, doneSeenBy: .bank) == nil)
+    #expect(AnswerOutcome.of(running, option: show, needs: nil) == nil)
 }

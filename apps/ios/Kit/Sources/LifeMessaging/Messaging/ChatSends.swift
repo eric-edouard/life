@@ -393,7 +393,8 @@ public final class ChatSends {
             if activeDrafts[ref] != nil {
                 activeDrafts[ref]?.activeRef = sentRef
                 // One that may have gone stays as he sent it: he looks in its app, never sends it again.
-                if ![.sent, .mayHaveGone].contains(DraftDelivery(state)) { activeDrafts[ref] = nil }
+                let delivery = DraftDelivery(state)
+                if delivery != .sent && !delivery.isMayHaveGone { activeDrafts[ref] = nil }
             }
             dropShown()
         case .notAsked(let why):
@@ -513,7 +514,7 @@ public final class ChatSends {
     public func sentBefore(_ id: UUID?) -> Date? {
         standing.prefix { $0.id != id }.last { one in
             guard case .ended(let failure) = one.phase else { return true }
-            return DraftDelivery(.failed(failure, steps: [])) == .mayHaveGone
+            return DraftDelivery(.failed(failure, steps: [])).isMayHaveGone
         }?.sentAt
     }
     public func shown(texts: [MessageRef: String]) {
@@ -528,7 +529,7 @@ public final class ChatSends {
             let went =
                 switch one.phase {
                 case .sent: true
-                case .ended(let failure): DraftDelivery(.failed(failure, steps: [])) == .mayHaveGone
+                case .ended(let failure): DraftDelivery(.failed(failure, steps: [])).isMayHaveGone
                 case .held, .going: false
                 }
             return !went || !left(of: one).isEmpty

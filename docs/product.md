@@ -336,10 +336,13 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   before Life opens. A draft he is editing keeps its page, and the share waits.
 - A draft's pencil and sparkle use that same field (below, "A draft is one card"). Writing in one holds its matter while
   open and hands it back if cancelled unchanged.
-- An ask's answers sit right under its draft or card. Only the tapped button shows progress ("Sending…",
-  "Confirming…", then a calm "✓ Sent" or "✓ Done"), the others fade, and the screen goes back on its own after a
-  second; the row then stays settled in place. A failure shows Life's reason, never goes away on its own, and a send
-  that may have gone can't be sent again.
+- An ask's answers sit right under its draft or card (with 24 pt between a plain request's description and its first
+  answer). The tapped button keeps its exact size, place and colour, its label fading to a centred spinner ("Still
+  working" after 5 s with no news, "On your computer" for a computer step), then turns calm sage with a tick (just the
+  tick on a small Send); the other answers fade out and keep their room, nothing else moves, and the screen goes back on
+  its own after a second. Each bubble of a multi-message draft turns solid only when that message is confirmed sent, and
+  confirmed bubbles stay solid however the send ends. A failure returns the buttons with Life's reason on one line under
+  them, never goes away on its own, and a send or calendar add that may have gone is never offered again.
   Every button that waits on Life shows it at once: its own spinner, the others faded and off, then its result or
   its failure in words, never a silent tap (his ask of 6 Dec 2026).
 - Voices to name open on their list: each waiting voice with Life's question and its reason, or where and when it was

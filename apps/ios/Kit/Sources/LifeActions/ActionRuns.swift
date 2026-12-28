@@ -53,6 +53,14 @@ public final class ActionRuns<Key: Hashable & Sendable> {
     /// The answer running on card `ref`, if one runs.
     public func runningAnswer(on ref: String) -> AnswerRequest? { answers[ref]?.request }
 
+    /// When the running action under `key` last heard from Life; nil once ended.
+    public func heardAt(_ key: Key) -> Date? { book.heardAt(key) }
+
+    /// True once a running action has had no news from Life for `MacSilence.stillWorkingAfter` (5 s).
+    public func isStillWorking(_ key: Key, at date: Date? = nil) -> Bool {
+        book.isStillWorking(key, at: date ?? now())
+    }
+
     /// Forgets a result once the screen has shown it; one still running stays.
     public func forget(_ key: Key) { book.forget(key) }
 
@@ -72,33 +80,38 @@ public final class ActionRuns<Key: Hashable & Sendable> {
         _ body: @escaping @Sendable (@escaping LifeActions.Emit) async -> Void
     ) async -> Run {
         let (began, pairing) = (now(), book.pairing)
-        guard book.begin(key, at: began) else {
+        guard owners[key] == nil, book.begin(key, at: began) else {
             return Run(outcome: book[key] ?? .idle, isSilenced: false)
         }
         let token = UUID()
         owners[key] = token
         defer { releaseOwner(key, token: token) }
         let (events, emit) = AsyncStream.makeStream(of: ActionState<ActionProof>.Event.self)
-        var (limit, isSilenced) = (Date?.none, false)
+        var (limit, isSilenced, didTrace) = (Date?.none, false, false)
         var outcome: ActionState<ActionProof> = book[key] ?? .idle
         let consumer = Task {
-            // Applied only within its pairing: after another, its key may be a new tap's, on that Life's card.
+            // Applied only within its pairing: while its call is open, even after a limit/silence end, late `confirmed`
+            // or final results of this same attempt still apply.
             for await event in events {
-                guard !isSilenced, owners[key] == token, book.apply(event, to: key, begunIn: pairing, at: now()) else {
+                guard owners[key] == token, book.apply(event, to: key, begunIn: pairing, at: now()) else {
                     continue
                 }
                 outcome = book[key] ?? outcome
-                if case .succeeded = event { succeeded() }
+                if case .succeeded = event {
+                    isSilenced = false
+                    succeeded()
+                }
                 limit = outcome.limit ?? limit
             }
         }
-        // Only an answer has a tap's key that makes trying again safe: only it ends on the Mac's silence.
+        // Only an answer has a tap's key: it ends if no plan came in 20 s or the server's limit passed, while still
+        // holding the card until its call closes so no second answer can start on it.
         let watch = Task {
             while tap != nil, (try? await beat()) != nil, pairing == book.pairing, owners[key] == token, !isSilenced {
                 guard book.endIfSilent(key, at: now()), let ended = book[key] else { continue }
                 isSilenced = true
                 outcome = ended
-                releaseOwner(key, token: token)
+                didTrace = true
                 trace(key, tap, ended, began, now(), limit)
             }
         }
@@ -107,18 +120,18 @@ public final class ActionRuns<Key: Hashable & Sendable> {
         await consumer.value
         watch.cancel()
         guard pairing == book.pairing else { return Run(outcome: .idle, isSilenced: isSilenced) }
-        if !isSilenced { trace(key, tap, outcome, began, now(), limit) }
+        if !didTrace { trace(key, tap, outcome, began, now(), limit) }
         return Run(outcome: outcome, isSilenced: isSilenced)
     }
 
-    /// Runs `request`, his answer on its card, as `perform` does, held as the card's running answer until it ends
-    /// (`runningAnswer`): returns this attempt's own `outcome` and whether it ended on the Mac's silence. A second
-    /// answer while one runs under `key` is ignored and leaves the running one's entry.
+    /// Runs `request`, his answer on its card, as `perform` does, held as the card's running answer until its call ends
+    /// (`runningAnswer`): returns this attempt's own `outcome` and whether it ended on silence/limit. A second answer
+    /// while one is still open under `key` is ignored and leaves the running one's entry.
     @discardableResult public func performAnswer(
         _ request: AnswerRequest, under key: Key, tap: String,
         _ body: @escaping @Sendable (@escaping LifeActions.Emit) async -> Void
     ) async -> Run {
-        guard book[key]?.isRunning != true else {
+        guard owners[key] == nil, book[key]?.isRunning != true else {
             return Run(outcome: book[key] ?? .idle, isSilenced: false)
         }
         let token = UUID()

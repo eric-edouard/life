@@ -60,21 +60,36 @@ struct AskActionsSection: View {
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var isStillWorking = false
 
-    private var isSend: Bool { requestForOwner?.options.first { $0.id == tapped }?.outgoing == true }
+    /// Which answer is running comes from `runs.runningAnswer(on:)` first (so answers started from a notification,
+    /// widget or Watch show the same sequence), falling back to the local tap during the 1 s settle or failure.
+    private var activeTapped: String? {
+        if let running = life.runs.runningAnswer(on: ask.ref) {
+            if running.options == [AnswerPills.later] { return AnswerPills.later }
+            if requestForOwner?.isMultiSelect == true, running.options.count > 1 { return AppPillID.donePicks }
+            if let first = running.options.first { return first }
+        }
+        return tapped
+    }
+    private var isSend: Bool { requestForOwner?.options.first { $0.id == activeTapped }?.outgoing == true }
     /// His tap acts once outside Life (sends, adds an event): a failure that may have done it is never
     /// tried again from here. Any other answer is safe to tap again.
     private var isOnce: Bool {
-        requestForOwner?.options.first { $0.id == tapped }.map { option in
+        requestForOwner?.options.first { $0.id == activeTapped }.map { option in
             option.outgoing == true || option.adds == true
         }
             ?? false
     }
-    private var isConfirmed: Bool { tapped != nil && action.isConfirmed(isSend: isSend) }
+    private var isConfirmed: Bool { activeTapped != nil && action.isConfirmed(isSend: isSend) }
     private var failure: ActionFailure? { if case .failed(let failure, _) = action { failure } else { nil } }
+    private var isUncertainOnce: Bool {
+        guard !isConfirmed, isOnce, let failure else { return false }
+        return failure.mayHaveHappened || (failure.isSameTap && failure.kind != "unreachable")
+    }
     /// What he picked on a card answered before this screen opened: its pill stays, ticked, the others off.
     private var picked: String? {
-        guard tapped == nil, !ask.isAnswerable else { return nil }
+        guard activeTapped == nil, !ask.isAnswerable else { return nil }
         let answers = requestForOwner.map { AskLook(requestForOwner: $0).answers } ?? []
         if requestForOwner?.isMultiSelect == true, ask.closed?.answer?.options.count ?? 0 > 0,
             ask.closed?.answer?.options.contains(where: { id in answers.contains { $0.id == id && $0.plainNo != true } }
@@ -87,66 +102,81 @@ struct AskActionsSection: View {
     }
 
     var body: some View {
-        if drawsAnswers, !isConfirmed, let failure {
-            Text(failure.line(sends: isSend, checking: requestForOwner?.draft?.channel))
-                .font(.line)
-                .foregroundStyle(Palette.flag)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier(AID.askFailure(ask.ref))
-        }
-
-        if cards.isQueued(ask.ref) {
-            QueuedAnswerView(
-                chosenLabel: queuedLabel(on: requestForOwner),
-                isSending: cards.isSendingQueued(ask.ref, isAnswerRunning: action.isRunning),
-                cancelID: AID.askCancelQueued(ask.ref),
-                cancel: cancelQueued
-            )
-            .appears(Motion.fade)
-        } else if drawsAnswers, let requestForOwner, ask.isAnswerable, !isEditingThisDraft,
-            isRequestingHandoff || activeHandoff != nil
-        {
-            let handoffState: RequestForOwner.ComputerHandoff.State =
-                isRequestingHandoff ? .pending : (activeHandoff?.state ?? .pending)
-            ComputerHandoffStatusView(
-                state: handoffState,
-                desktopSurface: requestForOwner.desktopSurface,
-                detailLine: handoffDetailLine
-            )
-            .appears(Motion.fade)
-            // Keep answers (including Later and "Show on my computer") visible while pending so he can defer or retry,
-            // and when shown on access cards or `run-check` cards that ask him to tap again to verify/run the check.
-            let needsReverify =
-                requestForOwner.needs?.contains(where: { $0.kind == .access }) == true
-                || requestForOwner.options.contains { $0.role == .runCheck }
-            if handoffState == .pending || needsReverify {
-                pills(requestForOwner, allowRecommendation: false)
-            }
-        } else if drawsAnswers, let requestForOwner, ask.isAnswerable || isConfirmed || picked != nil,
-            !isEditingThisDraft
-        {
-            pills(requestForOwner)
-                .task(id: requestForOwner.ref) {
-                    guard ask.isAnswerable,
-                        let need = requestForOwner.needs?.first(where: { $0.kind == .signin })
-                    else { return }
-                    inProgress.savedLogins = life.savedLogins.matching(need.signInURL)
-                    await loadSignInMatches(for: requestForOwner, refresh: false)
+        Group {
+            if cards.isQueued(ask.ref) {
+                QueuedAnswerView(
+                    chosenLabel: queuedLabel(on: requestForOwner),
+                    isSending: cards.isSendingQueued(ask.ref, isAnswerRunning: action.isRunning),
+                    cancelID: AID.askCancelQueued(ask.ref),
+                    cancel: cancelQueued
+                )
+                .appears(Motion.fade)
+            } else if drawsAnswers, let requestForOwner, ask.isAnswerable, !isEditingThisDraft,
+                let activeHandoff, activeHandoff.state == .shown, !action.isRunning
+            {
+                ComputerHandoffStatusView(
+                    state: .shown,
+                    desktopSurface: requestForOwner.desktopSurface,
+                    detailLine: handoffDetailLine
+                )
+                .appears(Motion.fade)
+                let needsReverify =
+                    requestForOwner.needs?.contains(where: { $0.kind == .access }) == true
+                    || requestForOwner.options.contains { $0.role == .runCheck }
+                if needsReverify {
+                    pills(requestForOwner, allowRecommendation: false)
                 }
-        }
+            } else if drawsAnswers, let requestForOwner, ask.isAnswerable || isConfirmed || picked != nil,
+                !isEditingThisDraft
+            {
+                if isUncertainOnce, let failure {
+                    Text(failure.line(sends: isSend, checking: requestForOwner.draft?.channel))
+                        .font(.line)
+                        .foregroundStyle(Palette.flag)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: PillStyle.Size.large.rawValue)
+                        .accessibilityIdentifier(AID.askFailure(ask.ref))
+                } else {
+                    pills(requestForOwner)
+                        .task(id: requestForOwner.ref) {
+                            guard ask.isAnswerable,
+                                let need = requestForOwner.needs?.first(where: { $0.kind == .signin })
+                            else { return }
+                            inProgress.savedLogins = life.savedLogins.matching(need.signInURL)
+                            await loadSignInMatches(for: requestForOwner, refresh: false)
+                        }
+                }
+            }
 
-        if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) {
-            SentLine(
-                phase: action.isRunning ? .undoing : .confirming(ask.undoLine ?? ""),
-                undo: undo,
-                keep: { isConfirmingUndo = false },
-                undoID: AID.askUndo(ask.ref)
-            )
-            .appears(Motion.fade)
-        } else if ask.undoLine != nil || ask.state == .later, !action.isRunning {
-            Button(GlanceCopy.undo, action: undo)
-                .buttonStyle(.pill(.quiet, size: .compact))
-                .accessibilityIdentifier(AID.askUndo(ask.ref))
+            if drawsAnswers, !isConfirmed, !isUncertainOnce, let failure {
+                Text(failure.line(sends: isSend, checking: requestForOwner?.draft?.channel))
+                    .font(.line)
+                    .foregroundStyle(Palette.flag)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(AID.askFailure(ask.ref))
+            }
+
+            if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) {
+                SentLine(
+                    phase: action.isRunning ? .undoing : .confirming(ask.undoLine ?? ""),
+                    undo: undo,
+                    keep: { isConfirmingUndo = false },
+                    undoID: AID.askUndo(ask.ref)
+                )
+                .appears(Motion.fade)
+            } else if ask.undoLine != nil || ask.state == .later, !action.isRunning {
+                Button(GlanceCopy.undo, action: undo)
+                    .buttonStyle(.pill(.quiet, size: .compact))
+                    .accessibilityIdentifier(AID.askUndo(ask.ref))
+            }
+        }
+        .task(id: life.runs.heardAt(.answer(ref: ask.ref))) {
+            isStillWorking = false
+            guard let heard = life.runs.heardAt(.answer(ref: ask.ref)) else { return }
+            let remaining = max(0, MacSilence.stillWorkingAfter - life.now().timeIntervalSince(heard))
+            do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
+            if life.runs.heardAt(.answer(ref: ask.ref)) == heard { isStillWorking = true }
         }
     }
 
@@ -320,10 +350,9 @@ struct AskActionsSection: View {
                 ? AppPillID.donePicks
                 // Cream only when the server sends an explicit recommendation (SHARED-RULES §3).
                 : requestForOwner.filledPick
-        let handedPassed = action.steps.contains { $0.kind == .handed && $0.passedAt != nil }
         let blocked =
             !isConfirmed && isOnce && (failure?.canTryAgain == false || failure?.stopped?.remainder != nil)
-            ? tapped : nil
+            ? activeTapped : nil
         let isOutOfReach = life.isOutOfReach
         // Never a second send, event or run Life refuses (`mayHaveHappened` or `retry == .no`), and never an outward
         // action while his computer is out of reach (SHARED-RULES §5).
@@ -340,12 +369,18 @@ struct AskActionsSection: View {
                     ? [AppPillID.donePicks] : []))
 
         // His tap's pill, when it is one of these (a person picked on the card has none).
-        let tappedPill = tapped.flatMap { id in
+        let tappedPill = activeTapped.flatMap { id in
             id == AnswerPills.later || id == AppPillID.donePicks || options.contains { $0.id == id } ? id : nil
         }
+        let isComputerStep: Bool =
+            requestForOwner.options.first { $0.id == activeTapped }?.role == .showOnComputer
+        let busyStatus: String? =
+            action.isRunning
+            ? (isComputerStep ? "On your computer" : (isStillWorking ? "Still working" : nil))
+            : nil
         // A send's arrow, unless its pill now says what became of his tap.
         let sends = requestForOwner.options.first { $0.outgoing == true }.flatMap {
-            $0.id == tapped && failure != nil && !isConfirmed ? nil : $0.id
+            $0.id == activeTapped && failure != nil && !isConfirmed ? nil : $0.id
         }
 
         let hasSkipOption: Bool = options.contains { option in
@@ -379,9 +414,7 @@ struct AskActionsSection: View {
             laterEffect: laterEffect,
             isOneRow: look.isYesNo,
             busy: action.isRunning ? tappedPill : nil,
-            busyLabel: isSend && action.isRunning
-                ? (handedPassed ? GlanceCopy.confirming : UICopy.sending)
-                : (tappedPill == AppPillID.donePicks && action.isRunning ? GlanceCopy.confirming : nil),
+            busyStatus: busyStatus,
             confirmed: (isConfirmed ? tappedPill : picked).map { id in
                 if id == AnswerPills.later { return (id: id, label: UICopy.later) }
                 if id == AppPillID.donePicks { return (id: id, label: GlanceCopy.done) }

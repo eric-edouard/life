@@ -41,12 +41,11 @@ class ActionRunsTest {
         assertEquals(listOf("matter:m1"), traces.map { it.key })
     }
 
-    @Test fun anAnswerEndsOnTheMacsSilenceAndItsLateEventsApplyNothing() = runBlocking {
+    @Test fun anAnswerWithNoPlanEndsOnSilence() = runBlocking {
         val silenced = book.perform("obs_1", tap = "tap-1") { emit ->
             emit(ActionEvent.Started)
             passSilence()
             until { !runningNow() }
-            emit(success)
         }
         assertTrue(silenced.isSilenced)
         assertEquals(MacSilence.NO_ANSWER, (book["obs_1"] as ActionState.Failed).failure.reason)
@@ -93,57 +92,60 @@ class ActionRunsTest {
         assertNull(book.runningAnswer("obs_1"))
     }
 
-    @Test fun aSilencedAnswersLateEndLeavesANewerAnswerRunning() = runBlocking {
-        val (firstEnds, secondEnds) = CompletableDeferred<Unit>() to CompletableDeferred<Unit>()
+    /** A silenced attempt still holds the card until its call closes, then a newer answer can run. */
+    @Test fun aSilencedAnswerHoldsCardUntilItsCallClosesThenAllowsNewerAnswer() = runBlocking {
+        val firstEnds = CompletableDeferred<Unit>()
         val first = async { book.performAnswer(send, "obs_1", "tap-1") { it(ActionEvent.Started); firstEnds.await() } }
         until { runningNow() }
         passSilence()
         until { !runningNow() }
-        val second = async { book.performAnswer(later, "obs_1", "tap-2") { it(ActionEvent.Started); secondEnds.await(); it(success) } }
-        until { book.runningAnswer("obs_1") == later }
+        val refused = book.performAnswer(later, "obs_1", "tap-2") { fail("a second answer ran while first call was still open") }
+        assertEquals(ActionState.Failed(ActionFailure.noAnswer), refused.outcome)
+        assertEquals(send, book.runningAnswer("obs_1"))
         firstEnds.complete(Unit)
         assertEquals(ActionRuns.Run(ActionState.Failed(ActionFailure.noAnswer), isSilenced = true), first.await())
-        assertEquals(later, book.runningAnswer("obs_1"))
-        secondEnds.complete(Unit)
-        assertEquals(ActionRuns.Run(recorded), second.await())
+        assertNull(book.runningAnswer("obs_1"))
+        val second = book.performAnswer(later, "obs_1", "tap-2") { it(ActionEvent.Started); it(success) }
+        assertEquals(ActionRuns.Run(recorded), second)
         assertNull(book.runningAnswer("obs_1"))
     }
 
-    /** A late completion after the silence keeps its own outcome even after a retry on the same key succeeded. */
-    @Test fun aSilencedImmediateSendFinishingAfterARetrySucceededKeepsItsOwnOutcome() = runBlocking {
-        val firstEnds = CompletableDeferred<Unit>()
-        val first = async {
-            book.performAnswer(send, "obs_1", "tap-1") { it(ActionEvent.Started); firstEnds.await(); it(ActionEvent.Succeeded(laterDone)) }
+    /** A1/A2: Over 20 s of silence after a plan arrived stays running, then `confirmed` turns solid and green. */
+    @Test fun silenceOverTwentySecondsAfterPlanAppliesConfirmed() = runBlocking {
+        val run = book.performAnswer(send, "obs_slow", "tap-slow") { emit ->
+            emit(ActionEvent.Started)
+            emit(ActionEvent.Planned(listOf("handed", "confirmed"), 120.0, time))
+            time = time.plusSeconds(25)
+            delay(15)
+            assertTrue(book["obs_slow"]!!.isRunning && book.isStillWorking("obs_slow"))
+            emit(ActionEvent.Passed("confirmed", time, mapOf("part" to "1", "of" to "1")))
+            emit(success)
         }
-        until { runningNow() }
-        passSilence()
-        until { !runningNow() }
-        val retry = book.performAnswer(later, "obs_1", "tap-2") { it(ActionEvent.Started); it(ActionEvent.Succeeded(laterDone)) }
-        assertEquals(ActionRuns.Run(ActionState.Succeeded(laterDone)), retry)
-        firstEnds.complete(Unit)
-        val silenced = first.await()
-        assertEquals(ActionRuns.Run(ActionState.Failed(ActionFailure.noAnswer), isSilenced = true), silenced)
-        assertFalse(silenced.outcome.isConfirmed(isSend = true))
+        assertFalse(run.isSilenced)
+        assertEquals(DraftDelivery.Sent, DraftDelivery.of(book["obs_slow"]!!))
     }
 
-    /** So a flush neither counts it as sent nor drops the answer it holds. */
-    @Test fun aSilencedQueuedFlushFinishingAfterARetrySucceededKeepsItsOwnOutcome() = runBlocking {
-        val queue = AnswerQueue(MemoryRecords()) { time }
-        queue.add(send, "tap-1", "a")
-        val flushEnds = CompletableDeferred<Unit>()
-        val flush = launch {
-            queue.flush("a") { entry ->
-                book.performAnswer(entry.request, "obs_1", entry.key) { it(ActionEvent.Started); flushEnds.await() }.outcome
+    /** A1/A2: Past the server limit, the open call still holds the card and applies a late `confirmed`. */
+    @Test fun pastServerLimitHoldsCardAndAppliesLateConfirmed() = runBlocking {
+        val release = CompletableDeferred<Unit>()
+        val first = async {
+            book.performAnswer(send, "obs_late", "tap-late") { emit ->
+                emit(ActionEvent.Started)
+                emit(ActionEvent.Planned(listOf("handed", "confirmed"), 30.0, time))
+                release.await()
+                emit(ActionEvent.Passed("confirmed", time, mapOf("part" to "1", "of" to "1")))
+                emit(success)
             }
         }
-        until { runningNow() }
-        passSilence()
-        until { !runningNow() }
-        book.performAnswer(later, "obs_1", "tap-3") { it(ActionEvent.Started); it(ActionEvent.Succeeded(laterDone)) }
-        flushEnds.complete(Unit)
-        flush.join()
-        assertNull(queue.caughtUp.value)
-        assertTrue(queue.holds("obs_1"))
+        until { (book["obs_late"] as? ActionState.Running)?.limit != null }
+        time = time.plusSeconds(31)
+        until { book["obs_late"]?.isRunning == false }
+        book.performAnswer(later, "obs_late", "tap-second") { fail("second answer must not start while call is open") }
+        assertEquals(send, book.runningAnswer("obs_late"))
+        release.complete(Unit)
+        val run = first.await()
+        assertEquals(DraftDelivery.Sent, DraftDelivery.of(run.outcome))
+        assertEquals(DraftDelivery.Sent, DraftDelivery.of(book["obs_late"]!!))
     }
 
     /** Android's own: a run cancelled midway ends as a dropped connection, never running for ever nor shown as done. */
@@ -154,7 +156,7 @@ class ActionRunsTest {
         run.join()
         val failure = (book["obs_1"] as ActionState.Failed).failure
         assertTrue(failure.isSameTap)
-        assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(book["obs_1"]!!))
+        assertEquals(DraftDelivery.MayHaveGone(0), DraftDelivery.of(book["obs_1"]!!))
         assertNull(book.runningAnswer("obs_1"))
     }
 }

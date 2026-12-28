@@ -286,6 +286,7 @@ struct ThreadActionRequestBody: View {
 
     private func tap(_ request: AnswerRequest, showing pill: String? = nil) {
         let pill = pill ?? request.options.first
+        life.forget(.answer(ref: request.ref))
         tapped = pill
         let target = life.pairedLife
         let ref = ask.ref
@@ -304,6 +305,7 @@ struct ThreadActionRequestBody: View {
     }
 
     private func later() {
+        life.forget(.answer(ref: ask.ref))
         tapped = AnswerPills.later
         let target = life.pairedLife
         Task { await life.later(ask.ref, for: target) }

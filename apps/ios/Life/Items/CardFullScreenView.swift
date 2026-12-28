@@ -196,7 +196,10 @@ struct CardFullScreenView: View {
                 }
                 .onChange(of: ask?.requestForOwner?.cardVersion) { old, new in
                     guard old != nil, old != new else { return }
-                    tapped = nil
+                    let isRunning = ask.map { life.state(of: .answer(ref: $0.ref)).isRunning } ?? false
+                    if !isRunning && autoReturnToken == nil {
+                        tapped = nil
+                    }
                     inProgress = AskInProgressState()
                     failedReviewFileIDs.removeAll()
                 }
@@ -230,11 +233,13 @@ struct CardFullScreenView: View {
 
     /// Non-nil once the user's answer or outgoing send is confirmed done: drives the 1-second settle -> auto-return.
     private var autoReturnToken: String? {
-        guard let ask, let tapped, !isConfirmingUndo, !isEditingThisDraft else { return nil }
+        guard let ask, !isConfirmingUndo, !isEditingThisDraft else { return nil }
+        let effectiveTapped = tapped ?? life.runs.runningAnswer(on: ask.ref)?.options.first
+        guard let effectiveTapped else { return nil }
         let ownerRequest = ask.requestForOwner ?? keptRequest
-        let isSend = ownerRequest?.options.first { $0.id == tapped }?.outgoing == true
+        let isSend = ownerRequest?.options.first { $0.id == effectiveTapped }?.outgoing == true
         guard life.state(of: .answer(ref: ask.ref)).isConfirmed(isSend: isSend) else { return nil }
-        return "\(ask.ref):\(tapped)"
+        return "\(ask.ref):\(effectiveTapped)"
     }
 
     /// The ask is no longer his: already handled, with the way back.
@@ -275,6 +280,7 @@ struct CardFullScreenView: View {
     private var askShell: some View {
         let ask = isOriginAllowed ? ask : nil
         let isLoading = if ask == nil, case .loading = faceWithoutAsk { true } else { false }
+        let cardForSpacing = ask?.requestForOwner ?? ask?.asked ?? keptRequest
         let moreItems =
             ask.map { overflowMenuItems(for: $0, card: $0.requestForOwner ?? $0.asked ?? keptRequest) } ?? []
         return PageShell(
@@ -283,6 +289,7 @@ struct CardFullScreenView: View {
             hasActions: ask != nil,
             hasTrailing: !moreItems.isEmpty,
             revealsWaitingDraft: !isEvidencePresentation,
+            stackSpacing: cardForSpacing?.draft == nil ? Metrics.Spacing.xl : Metrics.Spacing.l,
             trailing: { CardMoreMenu(items: moreItems) },
             content: { if let ask { askContextPane(ask) } else { paneWithoutAsk } },
             actions: { if let ask { askActionsPane(ask).arrivesAfterLoading(3) } },
@@ -578,6 +585,7 @@ struct CardFullScreenView: View {
                     requestForOwner: card, context: .card,
                     isAnswerable: (ask.isAnswerable || isAnswered) && !isQueued,
                     isSent: ask.closed?.sent != nil,
+                    isBusyFromRelaunch: ask.state == .underWay && !action.isRunning && tapped == nil,
                     failedReviewFileIDs: failedReviewFileIDs
                 ) { picked in
                     // Discarded, nothing is left here: on he goes, its Undo in the toast.
@@ -823,10 +831,12 @@ struct CardFullScreenView: View {
             on: ownerRequest)
     }
 
-    /// His tap, through the one in-app gate (`LifeStore.answerTapped`): its pill shows at once, and goes back to
-    /// unpicked when the chat's draft can't go out of reach.
+    /// His tap, through the one in-app gate (`LifeStore.answerTapped`): clears any earlier ended state (such as Undo)
+    /// so only this tap's own success counts, shows its pill at once, and goes back to unpicked when the chat's draft
+    /// can't go out of reach.
     private func tap(_ request: AnswerRequest, on requestForOwner: RequestForOwner?, showing pill: String? = nil) {
         let pill = pill ?? request.options.first
+        life.forget(.answer(ref: request.ref))
         tapped = pill
         let target = life.pairedLife
         Task {
@@ -844,6 +854,7 @@ struct CardFullScreenView: View {
 
     /// One-tap Later with no `until` (Life returns at the card's `askAgainAt`); the ask stays open with Undo.
     private func later(_ ask: RequestThreadItem) {
+        life.forget(.answer(ref: ask.ref))
         tapped = AnswerPills.later
         let target = life.pairedLife
         Task { await life.later(ask.ref, for: target) }

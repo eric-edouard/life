@@ -8,12 +8,15 @@ import SwiftUI
 // control is a mark, or "Later".
 
 extension View {
-    /// One of several answers while one is taken: the tapped one spins, then turns done; the others dim and wait.
+    /// One of several answers while one is taken: the tapped one spins, then turns done; the others fade out and keep
+    /// their room so nothing around them moves.
     func answerPill(
-        _ kind: PillStyle.Kind, size: PillStyle.Size = .row, isBusy: Bool, isDone: Bool, isDimmed: Bool
+        _ kind: PillStyle.Kind, size: PillStyle.Size = .row, isBusy: Bool, busyStatus: String? = nil, isDone: Bool,
+        isDimmed: Bool
     ) -> some View {
-        buttonStyle(.pill(isDone ? .done : kind, size: size, isBusy: isBusy))
-            .opacity(isDimmed ? Metrics.Opacity.dim : 1)
+        buttonStyle(.pill(isDone ? .done : kind, size: size, isBusy: isBusy, busyStatus: busyStatus))
+            .opacity(isDimmed ? 0 : 1)
+            .accessibilityHidden(isDimmed)
             .animation(Motion.standard, value: isDimmed)
     }
 }

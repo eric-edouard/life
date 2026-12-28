@@ -56,7 +56,7 @@ sealed interface DraftBarState {
                 }
                 is ActionState.Failed -> when {
                     isSend && delivery == DraftDelivery.Sent -> Done
-                    isSend && delivery == DraftDelivery.MayHaveGone -> MayHaveGone
+                    isSend && delivery is DraftDelivery.MayHaveGone -> MayHaveGone
                     // Someone wrote first: the card says who (`blockedBy`), with every answer.
                     isSend && action.failure.wrote != null && action.failure.stopped == null -> Open()
                     else -> if (isSend) NotSent(action.failure.reason) else Open(action.failure.reason)

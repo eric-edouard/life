@@ -112,7 +112,7 @@ class AnswersTest {
             val answers = answers(call)
             val card = drafted()
             answers.tap(card, "send")!!.join()
-            assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(answers.states.value.getValue("dec_1")))
+            assertEquals(DraftDelivery.MayHaveGone(0), DraftDelivery.of(answers.states.value.getValue("dec_1")))
             assertEquals(listOf("wait", "later"), answers.offered(card))
             answers.tap(card, "wait")!!.join()
             assertEquals(listOf("wait", "later"), answers.offered(card))

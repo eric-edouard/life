@@ -165,8 +165,17 @@ public struct DraftView: View {
         context == .chat || context == .matter ? note : provenance.note ?? note
     }
 
+    /// True when bubble `i` is still dashed: solid only once confirmed or the whole send is `sent`.
+    public static func isBubbleDrafted(bubble i: Int, delivery: DraftDelivery, confirmed: Int) -> Bool {
+        if delivery == .sent { return false }
+        if i < confirmed { return false }
+        return delivery.isDrafted(bubble: i)
+    }
+
     private var look: ChatLook { ChatLook.of(draft.channel) }
-    private func isDrafted(bubble i: Int) -> Bool { !isSending && delivery.isDrafted(bubble: i) }
+    private func isDrafted(bubble i: Int) -> Bool {
+        Self.isBubbleDrafted(bubble: i, delivery: delivery, confirmed: confirmed)
+    }
     private var isDrafted: Bool { isDrafted(bubble: 0) }
     /// Nil while bubble `i` is a draft, or where it wears no foot; then whether its network has it.
     private func isConfirmed(bubble i: Int) -> Bool? { isDrafted(bubble: i) ? nil : i < confirmed || delivery == .sent }
@@ -263,15 +272,8 @@ public struct DraftView: View {
 
     @ViewBuilder private var under: some View {
         switch delivery {
-        // In the thread and on its matter its settled row says it, as the card gives way to it.
-        case .sent where context == .card || context == .notification:
-            VStack(spacing: Metrics.Spacing.xs) {
-                Text("✓ \(GlanceCopy.sent)").font(.bodyBold).foregroundStyle(Palette.ok)
-                Text(destination.sentTo).font(.line).foregroundStyle(Palette.muted)
-            }
-            .frame(maxWidth: .infinity).padding(.top, Metrics.Spacing.m).transition(.opacity)
         case .partlySent(let sent, let of) where context == .notification:
-            // The rest surely did not go. In the app its answer bar says why, with Try again.
+            // The rest surely did not go. In the app its answer bar says why, with Send.
             Label {
                 Text("\(sent) of \(of) sent · The rest not sent")
             } icon: {

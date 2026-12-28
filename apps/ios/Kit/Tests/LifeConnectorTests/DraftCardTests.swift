@@ -211,6 +211,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(DraftBarState.redrafting.controls == [.stop])
     #expect(DraftBarState.sending.controls.isEmpty)
     #expect(DraftBarState.notSent("WhatsApp is down").controls == [.discard, .edit, .change, .tryAgain])
+    #expect(DraftBarState.partlySent("2 of 4 sent. Lena wrote since.").controls == [.send])
     #expect(DraftBarState.mayHaveGone.controls == [.check])
     #expect(DraftBarState.done.controls.isEmpty && DraftBarState.later(until: nil).controls.isEmpty)
 }
@@ -279,7 +280,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     let life = DraftProvenance(isHandEdited: false, isRedrafting: false)
     #expect(life.note == nil)
     #expect(life.headerLine(delivery: .notSent) == "Life’s draft · not sent")
-    for went in [DraftDelivery.handed(bubbles: 1), .sent, .mayHaveGone, .partlySent(sent: 1, of: 2)] {
+    for went in [DraftDelivery.handed(bubbles: 1), .sent, .mayHaveGone(confirmed: 0), .partlySent(sent: 1, of: 2)] {
         #expect(life.headerLine(delivery: went) == "Life’s draft")
         #expect(edited.headerLine(delivery: went) == "Your own words")
     }

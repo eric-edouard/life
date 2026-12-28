@@ -8,36 +8,38 @@ import com.ericedouard.life.answers.RequestForOwner.Option.Role
 import java.time.Instant
 
 /** Where a draft he sent stands, from proof only: each message as it is handed over and confirmed, then Life's answer.
- * Never "delivered". */
+ * A bubble turns solid only when confirmed; confirmed bubbles stay solid however it ends. Never "delivered". */
 sealed interface DraftDelivery {
     data object NotSent : DraftDelivery
     data object Sent : DraftDelivery
-    data object MayHaveGone : DraftDelivery
-    /** The first `bubbles` were handed to the app (they may have gone), the rest not yet; not confirmed as a whole. */
-    data class Handed(val bubbles: Int) : DraftDelivery
+    /** Unconfirmed end; the first `confirmed` messages were proved sent and stay solid. */
+    data class MayHaveGone(val confirmed: Int = 0) : DraftDelivery
+    /** The first `bubbles` were handed to the app and `confirmed` were proved sent; only confirmed ones are solid. */
+    data class Handed(val bubbles: Int, val confirmed: Int = 0) : DraftDelivery
     /** The first `sent` of `of` went; the rest surely did not. */
     data class PartlySent(val sent: Int, val of: Int) : DraftDelivery
 
-    /** Whether message `i` (from 0) is still a draft: not yet handed to the app. */
+    /** Whether message `i` (from 0) is still a draft (dashed): solid only when `i < confirmed` or `Sent`. */
     fun isDrafted(i: Int): Boolean = when (this) {
         NotSent -> true
-        is Handed -> i >= bubbles
+        is Handed -> i >= confirmed
         is PartlySent -> i >= sent
-        Sent, MayHaveGone -> false
+        is MayHaveGone -> i >= confirmed
+        Sent -> false
     }
 
     /** What TalkBack says message `i` (from 0) is: "sent" only of one its network has. */
     fun spoken(i: Int): String = when {
-        isDrafted(i) -> "Draft"
-        this == Sent || this is PartlySent -> "Sent"
-        this == MayHaveGone -> "May have gone"
-        else -> "Sending"
+        !isDrafted(i) -> "Sent"
+        this is MayHaveGone -> "May have gone"
+        this is Handed -> "Sending"
+        else -> "Draft"
     }
 
     /** A send that ended, in one word: the same on its card and in its notification. */
     val word: String get() = when (this) {
         Sent -> "Sent."
-        MayHaveGone -> "May have gone."
+        is MayHaveGone -> "May have gone."
         is PartlySent -> "$sent of $of sent."
         NotSent, is Handed -> "Not sent."
     }
@@ -45,29 +47,29 @@ sealed interface DraftDelivery {
     companion object {
         fun of(state: ActionState): DraftDelivery {
             // A run's `handed` and `confirmed` are each one step, holding their latest message's.
-            val confirmed = state.steps.firstOrNull { it.id == "confirmed" && it.passedAt != null }
+            val confirmedStep = state.steps.firstOrNull { it.id == "confirmed" && it.passedAt != null }
             // `confirmed` names its `part` of `of`; a one-message send names none.
-            val isAllConfirmed = confirmed != null && confirmed.detail["part"] == confirmed.detail["of"]
+            val isAllConfirmed = confirmedStep != null && confirmedStep.detail["part"] == confirmedStep.detail["of"]
+            val done = if (confirmedStep == null) 0 else confirmedStep.detail["part"]?.toIntOrNull() ?: 1
             return when (state) {
                 is ActionState.Succeeded -> if (state.result?.isSent == true) Sent else NotSent
                 is ActionState.Failed -> {
                     val stopped = state.failure.stopped
                     when {
-                        stopped != null -> if (stopped.remainder == null) MayHaveGone else PartlySent(stopped.sent, stopped.of)
+                        stopped != null -> if (stopped.remainder == null) MayHaveGone(stopped.sent) else PartlySent(stopped.sent, stopped.of)
                         isAllConfirmed -> Sent
-                        state.failure.mayBeLost -> MayHaveGone
+                        state.failure.mayBeLost -> MayHaveGone(done)
                         // Handed over, then no word or an error of Life's: never "not sent". Its own "not sent" is no error.
                         state.steps.any { it.id == "handed" && it.passedAt != null } &&
-                            (state.failure.isSameTap || state.failure.kind == CallError.REFUSED) -> MayHaveGone
+                            (state.failure.isSameTap || state.failure.kind == CallError.REFUSED) -> MayHaveGone(done)
                         else -> NotSent
                     }
                 }
                 ActionState.Idle, is ActionState.Running -> {
-                    val done = if (confirmed == null) 0 else confirmed.detail["part"]?.toIntOrNull() ?: 1
                     val handedAt = state.steps.firstOrNull { it.id == "handed" }?.passedAt
-                    val isNextHanded = handedAt != null && handedAt > (confirmed?.passedAt ?: Instant.MIN)
+                    val isNextHanded = handedAt != null && handedAt > (confirmedStep?.passedAt ?: Instant.MIN)
                     val bubbles = done + if (isNextHanded) 1 else 0
-                    if (isAllConfirmed) Sent else if (bubbles > 0) Handed(bubbles) else NotSent
+                    if (isAllConfirmed) Sent else if (bubbles > 0) Handed(bubbles, done) else NotSent
                 }
             }
         }
@@ -80,19 +82,11 @@ data class AnswerOutcome(val state: State, val line: String) {
     enum class State { LOOKING, SETTLED, WAITING_ON_SOMEONE, LATER }
 
     companion object {
-        /** Null while the answer neither looks for a step done nor ended with something to say. */
+        /** Null while the answer is running or ended with nothing to say in the header. */
         fun of(
             action: ActionState, option: Option?, needs: List<Need>, doneSeenBy: DoneSeenBy? = null, now: Instant? = null, clock: HisClock,
         ): AnswerOutcome? {
-            if (action.isRunning) {
-                val line = when {
-                    option?.role == Role.SHOW_ON_COMPUTER -> "Waiting for your computer…"
-                    option?.role == Role.RUN_CHECK || (option?.looks == true && doneSeenBy == DoneSeenBy.ACCESS) -> "Checking your computer…"
-                    option?.looks == true -> "Looking in your bank…"
-                    else -> return null
-                }
-                return AnswerOutcome(State.LOOKING, line)
-            }
+            if (action.isRunning) return null
             val result = action.result ?: return null
             if (result.doneSeen?.state != DoneSeen.State.SEEN) when (result.computerHandoff?.state) {
                 ComputerHandoff.State.PENDING -> return AnswerOutcome(State.LOOKING, result.doneSeen?.line ?: "Waiting for your computer…")
@@ -201,7 +195,7 @@ fun ActionState.sendOutcome(to: String?, title: String, channel: String?): SaidO
     val why = failure?.line(sends = true, channel = channel)
     val line = when (delivery) {
         is DraftDelivery.PartlySent -> "The rest did not go${failure?.stopped?.why?.let { ": $it" }.orEmpty()}. Open Life to send it."
-        DraftDelivery.MayHaveGone -> why ?: "Open Life to check $title before trying again."
+        is DraftDelivery.MayHaveGone -> why ?: "Open Life to check $title before trying again."
         else -> why ?: "Open Life to check $title."
     }
     return SaidOutcome(delivery.word, line)

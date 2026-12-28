@@ -70,8 +70,9 @@ public enum DraftBarState: Sendable, Equatable {
         case .suggesting: [.dismiss, .somethingElse]
         case .open, .busy: [.discard, .edit, .change, .send]
         case .notSent: [.discard, .edit, .change, .tryAgain]
+        case .partlySent: [.send]
         case .mayHaveGone: [.check]
-        case .partlySent, .later, .sending, .done: []
+        case .later, .sending, .done: []
         }
     }
 }

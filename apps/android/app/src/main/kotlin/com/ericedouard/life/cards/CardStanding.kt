@@ -94,9 +94,6 @@ fun isYesNoRow(options: List<Option>, isMultiSelect: Boolean): Boolean =
 val RequestForOwner.isReplyToALife: Boolean
     get() = draft == null && !multiSelect && options.any { it.id == "send" && it.outgoing } && options.any { it.id == "decline" }
 
-/** Spinner copy inside the tapped button while `state.isRunning` (A116). */
-fun runningLabel(isSend: Boolean): String = if (isSend) "Sending…" else "Confirming…"
-
 /** Main-row options excluding overflow (`•••`) menu items (`CardRules.kt` decides strictly by role & marks). */
 fun RequestForOwner.mainRowOptions(offered: List<Option>): List<Option> =
     offered.filter { showsInMainRow(it) && it !in overflowMenuOptions }
@@ -286,7 +283,7 @@ fun liveLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?,
         DraftDelivery.Sent -> CardLine(said.line)
         // Its reason already says that nothing went.
         DraftDelivery.NotSent, is DraftDelivery.Handed -> CardLine(said.line, isProblem = true)
-        DraftDelivery.MayHaveGone -> CardLine("${said.word} ${said.line}", isProblem = true)
+        is DraftDelivery.MayHaveGone -> CardLine("${said.word} ${said.line}", isProblem = true)
         is DraftDelivery.PartlySent -> partLine(state)
     }
 }
@@ -300,7 +297,7 @@ fun deliveryOf(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest
     val send = state.takeIf { isOfThese }
     val own = send?.let { DraftDelivery.of(it) } ?: DraftDelivery.NotSent
     val isDoubted = ask.isSendUnconfirmed || unsureSends[ask.ref]?.cardVersion == card.cardVersion
-    return if (own == DraftDelivery.NotSent && send?.isRunning != true && isDoubted) DraftDelivery.MayHaveGone else own
+    return if (own == DraftDelivery.NotSent && send?.isRunning != true && isDoubted) DraftDelivery.MayHaveGone() else own
 }
 
 /** What Life does with the change he asked of this draft: his words, still on their way or as Life has them; null: none

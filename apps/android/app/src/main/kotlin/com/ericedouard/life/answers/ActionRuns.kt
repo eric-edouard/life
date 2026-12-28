@@ -31,10 +31,11 @@ class ActionRuns<Key : Any>(
         var outcome: ActionState = ActionState.Running()
         var limit: Instant? = null
         var isSilenced = false
+        var didTrace = false
     }
 
     private val book = ActionBook<Key>(pairing)
-    /** The attempt each running key is of: one silenced or ended never touches a newer one. */
+    /** The attempt each running key is of: held until the call closes so no second answer starts on it. */
     private val attempts = mutableMapOf<Key, Attempt>()
     private class Running(val request: AnswerRequest)
     private val answers = mutableMapOf<String, Running>()
@@ -44,6 +45,8 @@ class ActionRuns<Key : Any>(
 
     operator fun get(key: Key): ActionState? = book[key]
     fun runningAnswer(ref: String): AnswerRequest? = answers[ref]?.request
+    fun heardAt(key: Key): Instant? = book.heardAt(key)
+    fun isStillWorking(key: Key, at: Instant = now()): Boolean = book.isStillWorking(key, at)
     fun forget(key: Key) = book.forget(key)
 
     /** Another Life is paired: nothing of the last one's stays. */
@@ -53,13 +56,13 @@ class ActionRuns<Key : Any>(
         answers.clear()
     }
 
-    /** Runs one action under `key`; a second tap while it runs is ignored. `succeeded` runs in the step that applies its
-     * success. Only an answer (`tap`, whose key makes trying again safe) ends on his computer's silence, and its late
-     * events then apply nothing. Cancelled midway, it ends as a dropped connection does: never running for ever, never
-     * shown as done. */
+    /** Runs one action under `key`; a second tap while its call is open is ignored. `succeeded` runs in the step that
+     * applies its success. Only an answer (`tap`) ends when no plan came in 20 s or the server's limit passed, while
+     * still holding the card until the call closes so late `confirmed` or final results apply. */
     suspend fun perform(
         key: Key, tap: String? = null, succeeded: () -> Unit = {}, body: suspend (emit: (ActionEvent) -> Unit) -> Unit,
     ): Run {
+        if (attempts[key] != null) return Run(book[key] ?: ActionState.Idle)
         val attempt = Attempt(now(), book.pairing)
         if (!book.begin(key, attempt.began)) return Run(book[key] ?: ActionState.Idle)
         attempts[key] = attempt
@@ -68,19 +71,22 @@ class ActionRuns<Key : Any>(
             if (attempts[key] !== attempt || !book.apply(event, key, attempt.pairing, now())) return
             attempt.outcome = book[key] ?: attempt.outcome
             (attempt.outcome as? ActionState.Running)?.limit?.let { attempt.limit = it }
-            if (event is ActionEvent.Succeeded) succeeded()
+            if (event is ActionEvent.Succeeded) {
+                attempt.isSilenced = false
+                succeeded()
+            }
         }
         try {
             coroutineScope {
                 val consumer = launch { for (event in events) apply(event) }
                 val watch = if (tap == null) null else launch {
-                    while (true) {
+                    while (!attempt.isSilenced) {
                         beat()
                         if (attempts[key] !== attempt) break
                         if (!book.endIfSilent(key, now())) continue
                         attempt.isSilenced = true
                         attempt.outcome = book[key] ?: attempt.outcome
-                        attempts -= key
+                        attempt.didTrace = true
                         trace(Trace(key, tap, attempt.outcome, attempt.began, now(), attempt.limit))
                     }
                 }
@@ -94,17 +100,19 @@ class ActionRuns<Key : Any>(
             if (attempts[key] === attempt) {
                 if (attempt.outcome.isRunning) apply(ActionEvent.Failed(ActionFailure.of(CallError.StreamDropped)))
                 attempts -= key
-                trace(Trace(key, tap, attempt.outcome, attempt.began, now(), attempt.limit))
+                if (!attempt.didTrace) {
+                    trace(Trace(key, tap, attempt.outcome, attempt.began, now(), attempt.limit))
+                }
             }
         }
         return if (attempt.pairing == book.pairing) Run(attempt.outcome, attempt.isSilenced) else Run(ActionState.Idle, attempt.isSilenced)
     }
 
-    /** `perform`, held as the card's running answer until it ends. A second answer while one runs is ignored. */
+    /** `perform`, held as the card's running answer until its call ends. A second answer while one is open is ignored. */
     suspend fun performAnswer(
         request: AnswerRequest, key: Key, tap: String, succeeded: () -> Unit = {}, body: suspend (emit: (ActionEvent) -> Unit) -> Unit,
     ): Run {
-        book[key]?.takeIf { it.isRunning }?.let { return Run(it) }
+        if (attempts[key] != null || book[key]?.isRunning == true) return Run(book[key] ?: ActionState.Idle)
         val running = Running(request)
         answers[request.ref] = running
         try {

@@ -31,6 +31,7 @@ struct PageShell: View {
     private let hasActionsPane: Bool
     private let hasTrailing: Bool
     private let revealsWaitingDraft: Bool
+    private let stackSpacing: CGFloat
     private let content: () -> AnyView
     private let actions: () -> AnyView
     private let trailing: () -> AnyView
@@ -84,6 +85,7 @@ struct PageShell: View {
         self.hasActionsPane = false
         self.hasTrailing = false
         self.revealsWaitingDraft = false
+        self.stackSpacing = Metrics.Spacing.l
         _draftReveal = State(initialValue: PageDraftReveal(revealsDraft: false))
         self.content = { AnyView(content()) }
         self.actions = { AnyView(EmptyView()) }
@@ -102,6 +104,7 @@ struct PageShell: View {
         self.hasActionsPane = false
         self.hasTrailing = hasTrailing && Trailing.self != EmptyView.self
         self.revealsWaitingDraft = false
+        self.stackSpacing = Metrics.Spacing.l
         _draftReveal = State(initialValue: PageDraftReveal(revealsDraft: false))
         self.content = { AnyView(content()) }
         self.actions = { AnyView(EmptyView()) }
@@ -116,6 +119,7 @@ struct PageShell: View {
         hasActions: Bool = true,
         hasTrailing: Bool = true,
         revealsWaitingDraft: Bool = false,
+        stackSpacing: CGFloat = Metrics.Spacing.l,
         @ViewBuilder trailing: @escaping () -> Trailing,
         @ViewBuilder content: @escaping () -> Content,
         @ViewBuilder actions: @escaping () -> Actions
@@ -126,6 +130,7 @@ struct PageShell: View {
         self.hasActionsPane = hasActions
         self.hasTrailing = hasTrailing && Trailing.self != EmptyView.self
         self.revealsWaitingDraft = revealsWaitingDraft
+        self.stackSpacing = stackSpacing
         _draftReveal = State(initialValue: PageDraftReveal(revealsDraft: revealsWaitingDraft))
         self.content = { AnyView(content()) }
         self.actions = { AnyView(actions()) }
@@ -139,6 +144,7 @@ struct PageShell: View {
         hasActions: Bool = true,
         hasTrailing: Bool = true,
         revealsWaitingDraft: Bool = false,
+        stackSpacing: CGFloat = Metrics.Spacing.l,
         @ViewBuilder trailing: @escaping () -> Trailing,
         @ViewBuilder content: @escaping () -> Content,
         @ViewBuilder actions: @escaping () -> Actions,
@@ -149,6 +155,7 @@ struct PageShell: View {
         self.hasActionsPane = hasActions
         self.hasTrailing = hasTrailing && Trailing.self != EmptyView.self
         self.revealsWaitingDraft = revealsWaitingDraft
+        self.stackSpacing = stackSpacing
         _draftReveal = State(initialValue: PageDraftReveal(revealsDraft: revealsWaitingDraft))
         self.content = { AnyView(content()) }
         self.actions = { AnyView(actions()) }
@@ -171,7 +178,7 @@ struct PageShell: View {
             PagePanesLayout(
                 isSplit: isSplit,
                 columnSpacing: Metrics.Spacing.xl,
-                stackSpacing: Metrics.Spacing.l,
+                stackSpacing: stackSpacing,
                 fallbackWidth: max(0, containerSize.width),
                 splitHeight: max(0, containerSize.height)
             ) {
@@ -288,7 +295,7 @@ struct PageShell: View {
                 return
             }
             let targetY = scrollState.recomputeSingleOffset(
-                contextHeight: Double(newHeight), spacing: Double(Metrics.Spacing.l))
+                contextHeight: Double(newHeight), spacing: Double(stackSpacing))
             pendingRestore = .toSingle(y: targetY, needsContextHeight: false)
             scheduleScrollRestore()
         }
@@ -322,7 +329,7 @@ struct PageShell: View {
     }
 
     private func restoreScrollAfterRotation(wasSplit: Bool, nowSplit: Bool) {
-        let spacing = Double(Metrics.Spacing.l)
+        let spacing = Double(stackSpacing)
         let measuredContext = Double(contextHeight)
         if !wasSplit, nowSplit {
             let target = scrollState.enterSplit(contextHeight: measuredContext, spacing: spacing)

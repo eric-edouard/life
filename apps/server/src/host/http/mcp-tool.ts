@@ -751,7 +751,8 @@ export function tool<S extends z.ZodObject>(
       };
       const heartbeatMs = 2000;
       const heartbeat =
-        name === "ask_life" && progressToken !== undefined
+        (name === "ask_life" || name === "answer_request_for_owner") &&
+        progressToken !== undefined
           ? setInterval(() => notify(), heartbeatMs)
           : undefined;
       const cpu = process.cpuUsage();
