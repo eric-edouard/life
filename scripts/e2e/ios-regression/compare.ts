@@ -8,8 +8,10 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { inHeavyLane } from "../gates/heavy-lane";
-import { parseScriptArgs } from "../shared/script-cli";
+import { clock } from "@life/server/src/core/clock";
+
+import { inHeavyLane } from "../../gates/heavy-lane";
+import { parseScriptArgs } from "../../shared/script-cli";
 import { diffBuiltApps, formatAppDiff, inspectBuiltApp } from "./built-app";
 import {
   CleanupStack,
@@ -294,7 +296,7 @@ if (import.meta.main) {
 
   const outDir =
     parsed.values.out ??
-    `/tmp/life-ios-regression-${new Date().toISOString().replaceAll(/[:.]/gu, "-")}`;
+    `/tmp/life-ios-regression-${clock().toISOString().replaceAll(/[:.]/gu, "-")}`;
   mkdirSync(outDir, { recursive: true });
 
   const cleanup = new CleanupStack();

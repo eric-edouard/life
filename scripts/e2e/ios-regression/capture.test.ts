@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { exec } from "@life/server/src/core/proc";
 
-import { testWorkspace } from "../shared/test-workspace";
+import { testWorkspace } from "../../shared/test-workspace";
 import {
   acquireSimulator,
   CleanupStack,

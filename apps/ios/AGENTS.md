@@ -71,7 +71,7 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
   are in `LifeE2E/`, each with its scenario in `LifeE2E/scenarios/`; the app's fake Life is `Life/E2E/` (Debug
   only). Screens are found by the ids in `Life/Root/AccessibilityIDs.swift`: keep them when a screen changes, and never put
   an id on a container (it overrides its children's).
-- **Compare two commits for zero iPhone regression** with `bun run ios:regression [--base origin/main] [--head WORKTREE]` (`scripts/ios-regression/`): captures `-catalog` (light & dark) and main `LifeE2E` flow screens on iPhone 18 Pro and iPhone Duo poses, compares pixels, inspects the built `Life.app` (`Info.plist`, entitlements, extensions, Watch app, linked frameworks), and writes a report with differing pictures to `/tmp/` (nothing committed).
+- **Compare two commits for zero iPhone regression** with `bun run ios:regression [--base origin/main] [--head WORKTREE]` (`scripts/e2e/ios-regression/`): captures `-catalog` (light & dark) and main `LifeE2E` flow screens on iPhone 18 Pro and iPhone Duo poses, compares pixels, inspects the built `Life.app` (`Info.plist`, entitlements, extensions, Watch app, linked frameworks), and writes a report with differing pictures to `/tmp/` (nothing committed).
 - **A UI change reruns the flow that reaches it** (`bun run e2e:phone <TestClass>`): its prototype scene is in
   `docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html`, drawn over made-up data.
 - **Check Release before an install.** The gate builds Debug only and `install:phone` builds Release, so anything
