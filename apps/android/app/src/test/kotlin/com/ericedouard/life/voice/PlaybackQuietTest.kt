@@ -84,6 +84,17 @@ class PlaybackQuietTest {
         assertFalse(PlaybackQuiet.isOutLoud(emptyList()))
     }
 
+    @Test fun aClockRollbackKeepsThePriorReservationAndTheEarlierAudio() {
+        val quiet = PlaybackQuiet()
+        quiet.update(true, true, false, at(100))
+        val renewed = quiet.update(true, true, false, at(20))!!
+        assertEquals(QuietSpan(at(18), at(130)), renewed.span)
+        assertEquals(renewed.span, quiet.update(false, false, false, at(24))!!.span)
+        val dictation = QuietWindow(at(100))
+        assertEquals(QuietSpan(at(18), at(130)), dictation.span(at(20), finalized = true))
+        assertEquals(QuietSpan(at(18), at(902)), dictation.span(at(900), finalized = true))
+    }
+
     @Test fun aSpanOpensOutLoudGrowsWhilePlayingAndClosesPadded() {
         val quiet = PlaybackQuiet()
         val idle = quiet.update(outLoud = false, isPlaying = true, isSpeaking = false, atMs = at(0))
@@ -185,17 +196,17 @@ class PlaybackQuietTest {
 
     @Test fun piecesSplitAtTenMinutesAndIdempotentIds() {
         val short = QuietSpan(at(0), at(30))
-        assertEquals(listOf(short), PlaybackQuiet.pieces(short))
+        assertEquals(listOf(short), PlaybackQuiet.pieces(short).toList())
 
         val twentyFiveMinutes = QuietSpan(at(0), at(25 * 60))
-        val pieces = PlaybackQuiet.pieces(twentyFiveMinutes)
+        val pieces = PlaybackQuiet.pieces(twentyFiveMinutes).toList()
         assertEquals(3, pieces.size)
         assertEquals(QuietSpan(at(0), at(10 * 60)), pieces[0])
         assertEquals(QuietSpan(at(10 * 60), at(20 * 60)), pieces[1])
         assertEquals(QuietSpan(at(20 * 60), at(25 * 60)), pieces[2])
 
-        assertEquals(emptyList<QuietSpan>(), PlaybackQuiet.pieces(QuietSpan(at(10), at(10))))
-        assertEquals(emptyList<QuietSpan>(), PlaybackQuiet.pieces(QuietSpan(at(20), at(10))))
+        assertEquals(emptyList<QuietSpan>(), PlaybackQuiet.pieces(QuietSpan(at(10), at(10))).toList())
+        assertEquals(emptyList<QuietSpan>(), PlaybackQuiet.pieces(QuietSpan(at(20), at(10))).toList())
 
         val id1 = PlaybackQuiet.pieceId("scope-a", pieces[0])
         val id2 = PlaybackQuiet.pieceId("scope-a", pieces[0])

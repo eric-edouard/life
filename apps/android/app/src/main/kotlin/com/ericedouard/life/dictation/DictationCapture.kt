@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat
 import com.ericedouard.life.voice.FileQuietRangeOutbox
 import com.ericedouard.life.voice.QuietRangeEntry
 import com.ericedouard.life.voice.QuietRangeOutbox
+import com.ericedouard.life.voice.QuietWindow
 import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
 import java.util.UUID
@@ -68,25 +69,21 @@ class DictationCapture(
         val startedMs = nowMs()
         val quietId = "dictation-${UUID.randomUUID()}"
         val pairing = voicePairingId()
+        val window = QuietWindow(startedMs)
+        suspend fun mark(at: Long, finalized: Boolean): Boolean {
+            val target = pairing ?: return true
+            val span = window.span(at, finalized)
+            return quietOutbox.save(QuietRangeEntry(quietId, target, span.startMs, span.endMs,
+                finalized, sessionId, QuietRangeEntry.SOURCE_DICTATION))
+        }
         if (pairing != null) {
-            // Reserve 30 s locally BEFORE AudioRecord opens; fail closed if the durable reservation cannot be written.
-            val saved = quietOutbox.save(
-                QuietRangeEntry(
-                    id = quietId,
-                    pairingId = pairing,
-                    startMs = (startedMs - PAD_BEFORE_MS).coerceAtLeast(0L),
-                    endMs = startedMs + RESERVE_MS,
-                    finalized = false,
-                    sessionId = sessionId,
-                    source = QuietRangeEntry.SOURCE_DICTATION,
-                ),
-            )
+            val saved = mark(startedMs, finalized = false)
             if (!saved) throw DictationStartException(DictationStartFailure.NotStarted)
         }
 
         val bufferSize = maxOf(minBuf * 2, READ_BYTES * 4)
         val record = openAudioRecord(bufferSize) ?: run {
-            if (pairing != null) finalizeQuiet(quietId, pairing, startedMs)
+            mark(nowMs(), finalized = true)
             throw DictationStartException(DictationStartFailure.Busy)
         }
         val started = recoveryStore.begin(target = target, createdAtMs = startedMs)
@@ -144,18 +141,7 @@ class DictationCapture(
                     while (running.get()) {
                         delay(RENEW_INTERVAL_MS)
                         if (!running.get()) break
-                        val now = nowMs()
-                        quietOutbox.save(
-                            QuietRangeEntry(
-                                id = quietId,
-                                pairingId = pairing,
-                                startMs = (startedMs - PAD_BEFORE_MS).coerceAtLeast(0L),
-                                endMs = minOf(now + RESERVE_MS, startedMs + MAX_RECORDING_MS + PAD_AFTER_MS),
-                                finalized = false,
-                                sessionId = sessionId,
-                                source = QuietRangeEntry.SOURCE_DICTATION,
-                            ),
-                        )
+                        mark(nowMs(), finalized = false)
                     }
                 }
             }
@@ -167,7 +153,7 @@ class DictationCapture(
             runCatching { record.release() }
             if (focusRequested) runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
             if (started.pcmFile.length() == 0L) recoveryStore.delete(started.recording.id)
-            if (pairing != null) finalizeQuiet(quietId, pairing, startedMs)
+            mark(nowMs(), finalized = true)
             if (e is DictationStartException) throw e
             throw DictationStartException(DictationStartFailure.NotStarted)
         }
@@ -189,7 +175,7 @@ class DictationCapture(
                         runCatching { record.stop() }
                         runCatching { reader.join(1_500L) }
                         runCatching { record.release() }
-                        if (pairing != null) finalizeQuiet(quietId, pairing, startedMs)
+                        mark(nowMs(), finalized = true)
                     } finally {
                         if (focusRequested) runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
                     }
@@ -197,21 +183,6 @@ class DictationCapture(
                     if (pcm.isEmpty()) ByteArray(0) else MediaCodecOpusEncoder.encode(pcm)
                 }
             },
-        )
-    }
-
-    private suspend fun finalizeQuiet(id: String, pairing: String, startedMs: Long) {
-        val endedMs = nowMs()
-        quietOutbox.save(
-            QuietRangeEntry(
-                id = id,
-                pairingId = pairing,
-                startMs = (startedMs - PAD_BEFORE_MS).coerceAtLeast(0L),
-                endMs = maxOf(endedMs + PAD_AFTER_MS, startedMs + 1_000L),
-                finalized = true,
-                sessionId = sessionId,
-                source = QuietRangeEntry.SOURCE_DICTATION,
-            ),
         )
     }
 
@@ -230,9 +201,6 @@ class DictationCapture(
     companion object {
         const val SAMPLE_RATE = 16_000
         private const val READ_BYTES = 1_280 // 40 ms of 16 kHz mono Int16 PCM
-        private const val PAD_BEFORE_MS = 2_000L
-        private const val PAD_AFTER_MS = 2_000L
-        private const val RESERVE_MS = 30_000L
         private const val RENEW_INTERVAL_MS = 15_000L
         private const val MAX_RECORDING_MS = 10L * 60_000L
 

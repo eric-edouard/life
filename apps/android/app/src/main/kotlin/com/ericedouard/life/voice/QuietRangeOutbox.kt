@@ -30,12 +30,23 @@ data class QuietRangeEntry(
     val sessionId: String,
     val source: String = SOURCE_PLAYBACK,
 ) {
-    val span: QuietSpan get() = QuietSpan(startMs, endMs)
+    // Older builds could close or renew after a clock rollback. Cover both readings,
+    // including the padding already subtracted from the start and added to the end.
+    val span: QuietSpan get() {
+        val start = startMs.coerceIn(FIRST_MS, LAST_MS)
+        val end = endMs.coerceIn(FIRST_MS, LAST_MS)
+        if (start < end) return QuietSpan(start, end)
+        val margin = PlaybackQuiet.RESERVE_MS + PlaybackQuiet.PADDING_MS
+        return QuietSpan(maxOf(FIRST_MS, end - margin), minOf(LAST_MS, start + margin))
+    }
 
     fun isDue(nowMs: Long, activeSessionId: String): Boolean =
         finalized || nowMs >= endMs || sessionId != activeSessionId
 
     companion object {
+        // OffsetInstant accepts four-digit years.
+        private const val FIRST_MS = -62_135_596_800_000L // 0001-01-01
+        private const val LAST_MS = 253_402_300_799_999L // 9999-12-31
         const val SOURCE_PLAYBACK = "playback"
         const val SOURCE_DICTATION = "dictation"
     }
@@ -70,10 +81,11 @@ interface QuietRangeOutbox {
     }
 
     suspend fun flushEntry(entry: QuietRangeEntry, writer: QuietRangeWriter): Boolean {
+        val source = entry.source.takeIf { it.isNotBlank() && it.length <= 200 } ?: QuietRangeEntry.SOURCE_PLAYBACK
         for (piece in PlaybackQuiet.pieces(entry.span)) {
             val pieceId = PlaybackQuiet.pieceId(entry.id, piece)
             val ok = try {
-                writer.write(pieceId, piece, entry.pairingId, entry.source)
+                writer.write(pieceId, piece, entry.pairingId, source)
             } catch (_: Exception) {
                 false
             }

@@ -67,11 +67,13 @@ class Uploader(
             // Before ANY audio page uploads: flush finalized or crashed/abandoned quiet ranges and defer while live playback holds a reservation.
             if (quietOutbox != null && quietPairingId != null) {
                 val now = nowMs()
+                var refused = false
                 val writer = quietWriter ?: QuietRangeWriter { id, span, _, source ->
-                    QuietRangesAPI(quietPairing, quietHttp).put(id, span, source)
+                    QuietRangesAPI(quietPairing, quietHttp).put(id, span, source) { refused = true }
                 }
                 if (!quietOutbox.flushDue(quietPairingId, now, sessionId, writer)) {
-                    throw IOException("Quiet range upload deferred")
+                    if (refused) throw IOException("Recordings are waiting because your computer refused a playback or dictation mark.")
+                    throw IOException("Recordings are waiting. The phone couldn’t send a playback or dictation mark.")
                 }
                 if (quietOutbox.hasAnyReservation()) {
                     throw IOException("Quiet range still pending; audio upload deferred")

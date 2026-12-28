@@ -12,6 +12,22 @@ data class QuietSpan(val startMs: Long, val endMs: Long) {
     val durationMs: Long get() = endMs - startMs
 }
 
+/** Both microphone and playback reserve ahead. If the clock goes back we cannot tell where in
+ * the previous reservation it jumped, so keep that whole reservation and cover the earlier clock too. */
+internal class QuietWindow(start: Long) {
+    private var earliest = start
+    private var last = start
+    private var reservedUntil = start
+
+    @Synchronized fun span(now: Long, finalized: Boolean): QuietSpan {
+        earliest = minOf(earliest, now)
+        if (now < last) reservedUntil = maxOf(reservedUntil, last + PlaybackQuiet.RESERVE_MS)
+        last = now
+        val after = if (finalized) PlaybackQuiet.PADDING_MS else PlaybackQuiet.RESERVE_MS
+        return QuietSpan(earliest - PlaybackQuiet.PADDING_MS, maxOf(reservedUntil, now + after))
+    }
+}
+
 /** One audio output route as seen by the phone; `bluetoothClass` is Android's `BluetoothClass.Device` value when known. */
 data class OutputPort(val kind: Kind, val bluetoothClass: Int? = null, val name: String = "") {
     enum class Kind {
@@ -32,6 +48,7 @@ class PlaybackQuiet {
     var openedAt: Long? = null
         private set
     private var storedAt: Long? = null
+    private lateinit var window: QuietWindow
 
     /** Follows the player at `atMs`; returns the padded span to store when it opens, every `REFRESH_MS` while open, and when it closes. */
     fun update(outLoud: Boolean, isPlaying: Boolean, isSpeaking: Boolean, atMs: Long): Update? {
@@ -42,18 +59,19 @@ class PlaybackQuiet {
             start == null && active -> {
                 openedAt = atMs
                 storedAt = atMs
-                Update(Change.Opened, QuietSpan(atMs - PADDING_MS, atMs + RESERVE_MS))
+                window = QuietWindow(atMs)
+                Update(Change.Opened, window.span(atMs, finalized = false))
             }
             start != null && active -> {
                 val last = storedAt ?: return null
-                if (atMs - last < REFRESH_MS) return null
+                if (atMs >= last && atMs - last < REFRESH_MS) return null
                 storedAt = atMs
-                Update(Change.Extended, QuietSpan(start - PADDING_MS, atMs + RESERVE_MS))
+                Update(Change.Extended, window.span(atMs, finalized = false))
             }
             start != null && !active -> {
                 openedAt = null
                 storedAt = null
-                Update(Change.Closed, QuietSpan(start - PADDING_MS, atMs + PADDING_MS))
+                Update(Change.Closed, window.span(atMs, finalized = true))
             }
             else -> null
         }
@@ -106,16 +124,13 @@ class PlaybackQuiet {
         }
 
         /** Splits `span` into sequential pieces of at most `PIECE_MS` (10 minutes). */
-        fun pieces(span: QuietSpan): List<QuietSpan> {
-            if (span.endMs <= span.startMs) return emptyList()
-            val out = mutableListOf<QuietSpan>()
+        fun pieces(span: QuietSpan): Sequence<QuietSpan> = sequence {
             var at = span.startMs
             while (at < span.endMs) {
                 val next = minOf(at + PIECE_MS, span.endMs)
-                out += QuietSpan(at, next)
+                yield(QuietSpan(at, next))
                 at = next
             }
-            return out
         }
 
         /** Deterministic UUID for a quiet range piece so retries are always idempotent on `POST /quiet-ranges`. */

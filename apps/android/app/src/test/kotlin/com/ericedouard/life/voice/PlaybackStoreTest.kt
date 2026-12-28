@@ -503,6 +503,39 @@ class PlaybackStoreTest {
         }
     }
 
+    @Test fun restartPostsValidPiecesForClockJumpsAndPreviouslyStoredBadRanges() = runBlocking {
+        val dir = java.nio.file.Files.createTempDirectory("quiet-clock").toFile()
+        try {
+            val file = File(dir, FileQuietRangeOutbox.FILE_NAME)
+            val disk = FileQuietRangeOutbox(file)
+            val start = 1_790_000_000_000L
+            val window = QuietWindow(start)
+            val jump = start + 12 * 60_000L
+            val reserved = window.span(jump, finalized = false)
+            assertTrue(disk.save(QuietRangeEntry("dictation-old", "p", reserved.startMs, reserved.endMs,
+                false, "crashed", "dictation")))
+            assertTrue(disk.save(QuietRangeEntry("bad", "p", start, start - 60_000, true, "old", "")))
+            assertTrue(disk.save(QuietRangeEntry("zero", "p", start, start, true, "old", "x".repeat(201))))
+            assertTrue(disk.save(QuietRangeEntry("late", "p", Long.MAX_VALUE, Long.MAX_VALUE, true, "old")))
+            val sent = mutableListOf<Pair<String, QuietSpan>>()
+            val restarted = FileQuietRangeOutbox(file)
+            assertTrue(restarted.flushDue("p", start, "new") { id, span, _, source ->
+                assertEquals(id, UUID.fromString(id).toString())
+                assertTrue(span.durationMs in 1L..600_000L)
+                sent += source to span
+                true
+            })
+            assertEquals(listOf("dictation", "dictation", "playback", "playback", "playback"), sent.map { it.first })
+            assertEquals(start - 2_000, sent[0].second.startMs)
+            assertEquals(sent[0].second.endMs, sent[1].second.startMs)
+            assertEquals(jump + 30_000, sent[1].second.endMs)
+            assertTrue(sent[2].second.startMs < start - 60_000 && sent[2].second.endMs > start)
+            assertTrue(sent[3].second.startMs < start && sent[3].second.endMs > start)
+            assertEquals("9999-12-31T23:59:59.999Z", java.time.Instant.ofEpochMilli(sent[4].second.endMs).toString())
+            assertTrue(restarted.all().isEmpty())
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun retryableQuietFlushFailureThrowsSoWorkerRetries() = runBlocking {
         val dir = java.nio.file.Files.createTempDirectory("quiet-retry-test").toFile()
         val threads = Executors.newCachedThreadPool()
@@ -551,7 +584,9 @@ class PlaybackStoreTest {
                 requestOrder.clear()
                 val failure = runCatching { uploader.upload() }.exceptionOrNull()
                 assertTrue(failure is IOException)
-                assertEquals("Quiet range upload deferred", failure?.message)
+                val reason = if (refusal == 503) "Recordings are waiting. The phone couldn’t send a playback or dictation mark."
+                    else "Recordings are waiting because your computer refused a playback or dictation mark."
+                assertEquals(reason, failure?.message)
                 assertEquals(listOf("POST /quiet-ranges:$refusal"), requestOrder)
                 assertEquals(1, quietOutbox.all().size)
                 assertEquals(1L, audioOutbox.count)
