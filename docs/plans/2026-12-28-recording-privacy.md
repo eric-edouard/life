@@ -2,8 +2,8 @@
 
 Created: 2026-12-28
 Updated: 2026-12-28
-Branch: `t3/recording-privacy-holding`
-PRs: #6273 (D01, D02a, merged), #6290 (D02b)
+Branch: `t3/recording-privacy-releases`
+PRs: #6273 (D01, D02a, merged), #6290 (D02b, merged)
 Design: [picked mockup](../design/2026-12-28-recording-privacy/README.md)
 
 ## Goal
@@ -53,7 +53,9 @@ content) says for good which pages the holding store took, so a repeated upload 
 conversations", the whole block otherwise. It has no table of its own: fragments and jobs gain an empty `approvalId`, the approval that let them in
 (empty for the owner's own voice and whole conversations). The cutter joins fragments only when they have the same approval and the same audio choice, read from the choice
 history for when they were captured, so audio to delete and audio to keep are never one file. With no choice stored it asks neither. `holderOf` lets two *different*
-approvals share a page, since the ledger already owns that page. **Each decided voice is frozen in the holding store before anything enters the archive**: its spans, its cut audio and the approval that let it in. A retry after a
+approvals share a page, since the ledger already owns that page. **In "My conversations" nothing is frozen** (28 Dec 2026, simpler than first planned): a recording enters
+the archive under its own id in the very transaction that marks it released, so it is in one place or the other. One the archive gives back later (a late quiet range, audio it lost)
+reopens its ledger row, and its pages come again and are judged as the first time. In "People who agreed" **each decided voice is frozen in the holding store before anything enters the archive**: its spans, its cut audio and the approval that let it in. A retry after a
 crash repeats that decision and never makes a new one, so a second approval of the same person never lets the same speech in again. A withdrawn fragment is served from it too. A page that two conversations share at a
 pause is claimed by the first one released only. So Clara can enter today and Tom, on the same page, tomorrow.
 
@@ -99,7 +101,9 @@ After landing, read the live install once: no choice stored, no holding store, t
   - *My conversations*: conversations are the archive's own, which it already groups from the source's timeline, pauses included;
     a held word always lies inside speech that timeline has, so held words would add nothing. One match to the owner sends the whole conversation on, and later blocks of it as they come. A block
     wholly inside it goes byte for byte. One that spans a boundary, such as a 10 second pause of the pendant, is first cut there with `cutOggOpus`,
-    so the owner's words before a pause never let in strangers after it.
+    so the owner's words before a pause never let in strangers after it. This is decided for each recording, not each block, and one that spans a boundary (0.9% of 39,806 real ones) waits
+    until the conversations on both sides are decided, then is cut once: up to 24 hours late, 7 days when part of it can't be heard. Nothing enters before the source is grouped that far.
+    What was recorded under "Everyone" doesn't count: at a change of choice mid-conversation, the owner has to speak once after it.
   - *People who agreed*: `cutOggOpus` makes a new file with only the 20 ms packets of that voice's spans, and the map comes from that file.
     Never a map alone. The speech service returns, when asked, the overlaps it finds before `exclusive()` drops them; every overlap with a voice
     that isn't kept is cut, with a margin, and so is speech given to nobody. An agreed person flows at once while an unknown
@@ -118,7 +122,8 @@ After landing, read the live install once: no choice stored, no holding store, t
   `AUDIO_DIR`, and it is in neither. Keeping it out of `AUDIO_DIR` also keeps it from an import, which clears that folder and refuses to
   start over unknown files in it. Events carry ids and counts, never words. The speech service's
   temporary files are covered by the leak check. Life doesn't claim to wipe the disk's own spare blocks.
-  A kept piece stays in the store until the archive has its words, so a withdrawn fragment is served again from there.
+  In "People who agreed" a kept piece stays in the store until the archive has its words, so a withdrawn fragment is served again from there. In "My conversations" whoever has the raw
+  pages sends them again, so a phone may let them go only once the archive has the words (D13), as `holding/` pages already do.
   A computer that dies loses what was waiting.
   - **Every deletion settles the ledger first**, then removes the bytes. A restart finishes what the ledger already calls deleted before any upload is
     accepted, so a crash between the two never reads as "lost" and never asks a phone to send it again.
@@ -295,6 +300,8 @@ doesn't have; D07 adds the settings, onboarding and the choice route in one land
   - [x] Blocks, voice check and decision, deletion at 24 hours and 7 days, late quiet ranges (`keeping/held-voices.ts`)
   - [x] Button presses and conversations read what waits as unfinished; Hey Life's stricter check (D12); without local speech recordings wait, never the cloud (D11, its page comes with D07)
 - [ ] Releases: frozen decisions, cutter separation, the shared page and retries, and real-speaker measurement of the cut (D3) · D02c
+  - [x] "My conversations": whole conversations enter, one recording across two is cut (`keeping/held-voices.ts`, `store/holding.ts` `releaseHeld`)
+  - [ ] "People who agreed": the owner's own voice cut out of what others say, with the frozen decision, and its measurement on real speakers
 - [ ] Moving to another computer, interrupted pauses included (D5) · D02d
 - [ ] "Words only" audio, its part of moving, export and raw backup rules (D10, D13 raw backup) · D03
 - [ ] iPhone custody, pack release and playback from the computer; the same playback on Android (D13) · D04

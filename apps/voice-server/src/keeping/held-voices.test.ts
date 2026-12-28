@@ -3,6 +3,7 @@ import {
   afterAll,
   beforeEach,
   expect,
+  onTestFinished,
   setSystemTime,
   spyOn,
   test,
@@ -31,13 +32,17 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 
-import { joinOggOpus } from "../cut/audio";
-import { storeFragment } from "../cut/cutter";
+import { joinOggOpus, oggOpusSeconds } from "../cut/audio";
+import { cut, storeFragment } from "../cut/cutter";
 import { services } from "../services";
 import { latestSeq } from "../store/change-log";
 import { readConversationFacts } from "../store/conversation-state";
-import { heldBlocks, heldRecordings } from "../store/held-recordings";
-import { recoverHolding, settleHeld } from "../store/holding";
+import {
+  heldAudio,
+  heldBlocks,
+  heldRecordings,
+} from "../store/held-recordings";
+import { recoverHolding, releaseHeld, settleHeld } from "../store/holding";
 import { recordPress, settlePendingPresses } from "../store/presses";
 import { loadRecordingChoices } from "../store/recording-choices";
 import { setSwitches } from "../store/switches";
@@ -229,10 +234,193 @@ test("the owner anywhere in a conversation keeps all of it, and no other", async
   setSystemTime(at(60 + 8 * 24 * 60));
   await s.held.pass();
   expect(outcomes()).toEqual({
-    [before]: null,
+    [before]: "released",
     [other]: "deleted",
-    [owner]: null,
+    [owner]: "released",
   });
+  // They entered as they came, under their own ids, and nothing of them waits.
+  expect(
+    db
+      .select()
+      .from(speechFragments)
+      .all()
+      .toSorted((a, b) => +a.captureStart - +b.captureStart)
+  ).toMatchObject([
+    {
+      audioSha256: sha256Hex(pendantOgg(20)),
+      id: before,
+      map: mapOf(1, 20),
+      pages: [[1, 10]],
+    },
+    {
+      audioSha256: sha256Hex(pendantOgg(20)),
+      id: owner,
+      map: mapOf(5, 20),
+      pages: [[20, 29]],
+    },
+  ]);
+  expect(heldRecordings(db)).toEqual([]);
+  expect(readdirSync(join(folder, "holding"))).toEqual([]);
+});
+
+test("a later recording of a conversation already let in follows it, though its own voice is a stranger's", async () => {
+  talk("1", 0, 10);
+  voice = 0;
+  await send(1, 1);
+  await s.held.pass();
+  voice = 3;
+  const later = await send(20, 6);
+  await s.held.pass();
+  expect(outcomes()[later]).toBe("released");
+});
+
+// Leaves what entered as it is: nothing makes a job of it yet.
+const pauseWorker = () => {
+  const poke = spyOn(s.worker, "poke").mockImplementation(() => undefined);
+  onTestFinished(() => poke.mockRestore());
+};
+
+test("a recording across a pause is cut there: strangers after it never enter", async () => {
+  pauseWorker();
+  // The owner until 0:08, the pendant paused, two strangers from 0:12, all in one recording.
+  db.insert(conversations)
+    .values([
+      {
+        captureEndedAt: new Date(T0 + 8000),
+        captureStartedAt: at(0),
+        id: crypto.randomUUID(),
+        sourceId: PENDANT,
+      },
+      {
+        captureEndedAt: new Date(T0 + 24_000),
+        captureStartedAt: new Date(T0 + 12_000),
+        id: crypto.randomUUID(),
+        sourceId: PENDANT,
+      },
+    ])
+    .run();
+  const map: JobMap = {
+    segments: [
+      [T0, T0 + 8000],
+      [T0 + 12_000, T0 + 24_000],
+    ],
+    separatorMs: 0,
+  };
+  speech.heard = {
+    ...speech.heard,
+    turns: [
+      spokenTurn(0, 8, "en"),
+      { ...spokenTurn(8, 20, "en"), speaker: "9" },
+    ],
+  };
+  speech.cut = ([from, to]) => ({
+    durationSeconds: to - from,
+    embedding: axis(from < 8 ? 0 : 3),
+  });
+  const bytes = pendantOgg(20);
+  await storeFragment(
+    db,
+    s.audio,
+    {
+      audioSha256: sha256Hex(bytes),
+      map,
+      pages: [[1, 10]],
+      sourceId: PENDANT,
+    },
+    bytes
+  );
+  await s.held.pass();
+  expect(Object.values(outcomes())).toEqual([null]);
+  setSystemTime(at(60 + 24 * 60));
+  await s.held.pass();
+  expect(Object.values(outcomes())).toEqual(["released"]);
+  const [kept] = db.select().from(speechFragments).all();
+  expect(kept?.map.segments).toEqual([[T0, T0 + 8000]]);
+  const audio = await s.audio.get(kept?.objectKey ?? "");
+  expect(oggOpusSeconds(audio ?? new Uint8Array())).toBeCloseTo(8, 1);
+});
+
+test("a late quiet range on what entered: its pages may come again, and are judged again", async () => {
+  pauseWorker();
+  talk("1", 0, 10);
+  voice = 0;
+  const id = await send(1, 1);
+  await s.held.pass();
+  expect(outcomes()).toEqual({ [id]: "released" });
+  db.insert(quietRanges)
+    .values({
+      endedAt: at(1.1),
+      id: crypto.randomUUID(),
+      source: "mac",
+      startedAt: at(1),
+    })
+    .run();
+  await cut(db, s.audio, +at(60), () => {
+    throw new Error("nothing is left to admit");
+  });
+  expect(outcomes()).toEqual({ [id]: "lost" });
+  expect(db.select().from(speechFragments).all()).toEqual([]);
+  db.delete(quietRanges).run();
+  const again = await send(1, 1);
+  expect(again).not.toBe(id);
+  expect(outcomes()[again]).toBeNull();
+});
+
+test("the archive's audio can't be written: what would enter waits, and enters later", async () => {
+  voice = 0;
+  const id = await send(1, 0);
+  const put = spyOn(s.audio, "put").mockRejectedValue(new Error("full"));
+  await s.held.pass();
+  put.mockRestore();
+  expect(outcomes()).toEqual({ [id]: null });
+  expect(heldRecordings(db)).toHaveLength(1);
+  await s.held.pass();
+  expect(outcomes()).toEqual({ [id]: "released" });
+});
+
+test("cut off right after it entered, a start only deletes what waited: it is in the archive once", async () => {
+  const id = await send(1, 0);
+  const [recording] = heldRecordings(db);
+  const audio = recording && (await heldAudio(db, recording));
+  if (!audio) {
+    throw new Error("nothing waits");
+  }
+  const enters = () =>
+    releaseHeld(db, s.audio, recording, { audio, map: recording.map });
+  expect(await enters()).toBe(true);
+  expect(await enters()).toBe(false);
+  expect(heldRecordings(db)).toHaveLength(1);
+  await recoverHolding(db);
+  expect(heldRecordings(db)).toEqual([]);
+  expect(outcomes()).toEqual({ [id]: "released" });
+  const [fragment, ...others] = db.select().from(speechFragments).all();
+  expect(others).toEqual([]);
+  expect(await s.audio.get(fragment?.objectKey ?? "")).toEqual(audio);
+  // Sent again, it is known.
+  expect(await send(1, 0)).toBe(id);
+});
+
+test("where conversations part isn't known yet: the owner's recording waits for it", async () => {
+  voice = 0;
+  setSystemTime(at(2));
+  heardThrough(0);
+  const id = await send(1, 0);
+  await s.held.pass();
+  expect(outcomes()).toEqual({ [id]: null });
+  heardThrough(2);
+  await s.held.pass();
+  expect(outcomes()).toEqual({ [id]: "released" });
+});
+
+test("for people who agreed no whole conversation enters", async () => {
+  db.$client.run("update recording_choices set voices = 'people_who_agreed'");
+  loadRecordingChoices(db);
+  voice = 0;
+  const id = await send(1, 0);
+  await s.held.pass();
+  setSystemTime(at(60 + 8 * 24 * 60));
+  await s.held.pass();
+  expect(outcomes()).toEqual({ [id]: null });
 });
 
 test("a block is judged again right before it would go", async () => {
@@ -245,7 +433,7 @@ test("a block is judged again right before it would go", async () => {
     .run();
   setSystemTime(at(60 + 25 * 60));
   await s.held.pass();
-  expect(outcomes()).toEqual({ [id]: null });
+  expect(outcomes()).toEqual({ [id]: "released" });
 });
 
 test("a part nobody could hear holds its whole conversation back, for 7 days", async () => {
@@ -440,7 +628,7 @@ test("a voice that couldn't be read is not a stranger's: its block is heard agai
   expect(outcomes()).toEqual({ [id]: null });
 });
 
-test("the owner heard beside a voice nobody can read keeps the recording", async () => {
+test("the owner heard beside a voice nobody can read lets the recording in", async () => {
   speech.heard = {
     ...speech.heard,
     turns: [
@@ -457,10 +645,10 @@ test("the owner heard beside a voice nobody can read keeps the recording", async
   // Not heard again and again for it.
   await s.held.pass();
   expect(speech.blocks).toBe(1);
-  expect(outcomes()).toEqual({ [id]: null });
+  expect(outcomes()).toEqual({ [id]: "released" });
 });
 
-test("the owner read in a first call is kept when a later one fails", async () => {
+test("the owner read in a first call is enough when a later one fails", async () => {
   // One call carries 25 voices.
   speech.heard = {
     durationSeconds: 130,
@@ -481,10 +669,7 @@ test("the owner read in a first call is kept when a later one fails", async () =
   const id = await send(1, 0, 130);
   await s.held.pass();
   expect(speech.ranges.map((r) => r.length)).toEqual([25]);
-  expect(heldBlocks(db)[0]?.voices).toHaveLength(25);
-  setSystemTime(at(60 + 8 * 24 * 60));
-  await s.held.pass();
-  expect(outcomes()).toEqual({ [id]: null });
+  expect(outcomes()).toEqual({ [id]: "released" });
 });
 
 test("a recording whose file can't be deleted yet is over all the same, and goes later", async () => {

@@ -1,10 +1,13 @@
 import { describe, expect, it, test } from "bun:test";
 
+import { z } from "zod";
+
 import { oggOpus } from "../test-support/testing";
 import { captureMillis, keptAt } from "../transcribe/transcript";
 import {
   concatTypedArrays,
   cutOggOpus,
+  cutToCapture,
   joinOggOpus,
   oggOpusPackets,
   oggOpusSeconds,
@@ -68,6 +71,39 @@ test("joined fragments: exact length, and each stretch starts where its packets 
     await Bun.write(new URL(fixture.joined.file, dir), joined.audio);
   }
   expect(joined.audio).toEqual(await read(fixture.joined.file));
+});
+
+const Stretch = z.tuple([z.number(), z.number()]);
+const Mapped = z.object({
+  audio: z.instanceof(Uint8Array),
+  map: z.object({ segments: z.array(Stretch), separatorMs: z.number() }),
+});
+test("cut to capture times, a fragment keeps only what was said then, where its map says, and still joins", () => {
+  const typed: unknown = fragments;
+  const [a, b] = z.tuple([Mapped, Mapped]).rest(Mapped).parse(typed);
+  const [first, second] = z
+    .tuple([Stretch, Stretch])
+    .rest(Stretch)
+    .parse(a.map.segments);
+  // All of its first stretch and the start of its second.
+  const cut = cutToCapture(a, [[first[0], second[0] + 500]]);
+  if (!cut) {
+    throw new Error("nothing kept");
+  }
+  const kept = cut.map.segments;
+  expect(kept).toHaveLength(2);
+  // To a packet, and never past what was asked.
+  const isWithin = (i: number, from: number, to: number) => {
+    expect(kept[i]?.[0]).toBeWithin(from, from + 21);
+    expect(kept[i]?.[1]).toBeWithin(to - 40, to + 1);
+  };
+  isWithin(0, ...first);
+  isWithin(1, second[0], second[0] + 500);
+  expect(joinOggOpus([cut, b])?.map.segments).toEqual([
+    ...kept,
+    ...b.map.segments,
+  ]);
+  expect(cutToCapture(a, [[0, 1]])).toBeNull();
 });
 
 test("a time in a seam moves forward to the next stretch; past the end there is none", () => {

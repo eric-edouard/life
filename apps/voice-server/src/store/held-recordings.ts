@@ -38,8 +38,8 @@ interface HeldRow {
   source_id: string;
 }
 
-/** What one turn of a block sounds like: enough to say whose voice it is, and none of its words. */
-export type HeldVoice = Pick<
+/** What one turn of a block sounds like and when: enough to say whose voice it is, and none of its words. */
+export type HeldVoice = { at: number } & Pick<
   Sample,
   | "durationSeconds"
   | "embedding"

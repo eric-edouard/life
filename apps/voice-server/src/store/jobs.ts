@@ -44,7 +44,7 @@ import type { AudioStore } from "./audio-store";
 import { logChange } from "./change-log";
 import { reportError } from "./error-reporting";
 import { isJobHeldSql } from "./held-jobs";
-import { ledgerPages } from "./held-pages";
+import { ledgerPages, reopenReleased } from "./held-pages";
 import type { WakeMark } from "./job-claim";
 
 // One send of a job: the row as it was read, `requestSentAt` set when it left: to the speech
@@ -320,6 +320,7 @@ export async function withdrawRows(
     const taken = take(tx);
     const first = taken?.pages?.[0]?.[0];
     if (taken && first !== undefined) {
+      reopenReleased(tx, taken);
       logChange(
         tx,
         "withdrawn",
@@ -479,7 +480,7 @@ export const fragmentRow = (db: Db, holder: { id: string }) =>
 
 export const insertFragment = (
   tx: Db,
-  upload: BlockIdentity,
+  upload: BlockIdentity & { id?: string },
   range: { start: number; end: number },
   key: string
 ) =>

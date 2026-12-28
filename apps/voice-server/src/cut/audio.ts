@@ -2,7 +2,8 @@
 // client-declared duration, and joins speech fragments into one job's audio by moving packets.
 import type { JobMap } from "@voice/db/schema";
 
-import { readOggOpus, startsOf } from "../shared/index";
+import type { Interval } from "../shared/index";
+import { oggOpusSeconds, readOggOpus, startsOf } from "../shared/index";
 
 const OGG_CAPTURE = 0x4f_67_67_53; // "OggS"
 const GRANULES_PER_MS = 48;
@@ -178,6 +179,47 @@ export function cutOggOpus(bytes: Uint8Array, ranges: [number, number][]) {
   return kept.length > 0
     ? { audio: oggOpusFile(file.head, kept, out), spans }
     : null;
+}
+
+// What of a mapped file was captured in `ranges`, by whole packets as cutOggOpus: a file of its own and the map of what is
+// really in it. Null when nothing is.
+export function cutToCapture({ audio, map }: MappedAudio, ranges: Interval[]) {
+  const starts = startsOf(map);
+  const stretches = map.segments.flatMap(([from, to], i) =>
+    ranges.flatMap(([a, b]) => {
+      const start = Math.max(from, a);
+      const end = Math.min(to, b);
+      const shift = from - (starts[i] ?? 0);
+      return start < end ? [{ end, shift, start }] : [];
+    })
+  );
+  const file = cutOggOpus(
+    audio,
+    stretches.map(({ end, shift, start }): Interval => [
+      (start - shift) / 1000,
+      (end - shift) / 1000,
+    ])
+  );
+  const length = file ? oggOpusSeconds(file.audio) : null;
+  if (file === null || length === null) {
+    return null;
+  }
+  const out: Required<JobMap> = { segments: [], separatorMs: 0, starts: [] };
+  for (const [i, { at, from }] of file.spans.entries()) {
+    // The encoder's delay is cut from the first packet's front as it plays.
+    const start = Math.max(at, 0);
+    const ms = Math.floor(((file.spans[i + 1]?.at ?? length) - start) * 1000);
+    const inFile = (from + start - at) * 1000;
+    const own = stretches.find(
+      (s) => s.start - s.shift <= from * 1000 && inFile < s.end - s.shift
+    );
+    if (own && ms > 0) {
+      const captured = Math.round(inFile + own.shift);
+      out.segments.push([captured, captured + ms]);
+      out.starts.push(start * 1000);
+    }
+  }
+  return out.segments.length > 0 ? { audio: file.audio, map: out } : null;
 }
 
 // 16 kHz mono Pendant packets as an Ogg Opus file of `ms` milliseconds, as they are: no pre-skip,

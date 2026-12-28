@@ -7,12 +7,15 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 
 import { clock } from "@life/server/src/core/clock";
+import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
+import type { JobMap } from "@voice/db/schema";
 import { heldPages } from "@voice/db/schema";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { captureRange } from "../shared/index";
-import { storeAudio } from "./audio-store";
+import type { AudioStore } from "./audio-store";
+import { fragmentKey, storeAudio } from "./audio-store";
 import { logChange } from "./change-log";
 import { reportError } from "./error-reporting";
 import { conversationsOver } from "./grouping";
@@ -34,7 +37,12 @@ import {
 } from "./held-recordings";
 import { heldFiles, sweepHolding, sweepLater } from "./holding-sweep";
 import type { BlockIdentity } from "./jobs";
-import { holderOf, withdrawRows } from "./jobs";
+import {
+  fragmentWithObject,
+  holderOf,
+  insertFragment,
+  withdrawRows,
+} from "./jobs";
 import { everKeptOnlySomeVoices } from "./recording-choices";
 
 type Outcome = "deleted" | "released";
@@ -152,7 +160,9 @@ const logConversationsOf = (
 ) => {
   const ids = recordings.flatMap(({ map, sourceId }) => {
     const range = captureRange(map);
-    return range ? conversationsOver(tx, sourceId, range) : [];
+    return range
+      ? conversationsOver(tx, sourceId, range).map(({ id }) => id)
+      : [];
   });
   logChange(tx, "conversation", [...new Set(ids)]);
 };
@@ -169,6 +179,53 @@ export async function settleHeld(db: Db, ids: string[], outcome: Outcome) {
     logConversationsOf(tx, recordings);
   });
   await erase(db, ids);
+}
+
+/**
+ * Lets what is kept of a recording into the archive, under its own id: the fragment and the ledger's word in one transaction,
+ * so it is in one place or the other whatever stops here. `eraseSettled` then deletes what waited. False when it didn't
+ * enter now: the audio store failed, or a quiet range came over it.
+ */
+export async function releaseHeld(
+  db: Db,
+  audio: AudioStore,
+  recording: HeldRecording,
+  kept: { audio: Uint8Array; map: JobMap }
+) {
+  const { id, pages, sourceId } = recording;
+  const audioSha256 = sha256Hex(kept.audio);
+  const key = fragmentKey(sourceId, pages[0]?.[0] ?? 0, audioSha256);
+  const range = captureRange(kept.map);
+  if (!(range && (await storeAudio(audio, key, kept.audio)))) {
+    return false;
+  }
+  try {
+    return db.transaction((tx) => {
+      const settled = tx
+        .update(heldPages)
+        .set({ outcome: "released", settledAt: clock() })
+        .where(and(eq(heldPages.id, id), isNull(heldPages.settledAt)))
+        .returning({ id: heldPages.id })
+        .all();
+      if (settled.length === 0) {
+        return false;
+      }
+      insertFragment(
+        tx,
+        { audioSha256, id, map: kept.map, pages, sourceId },
+        range,
+        key
+      );
+      logConversationsOf(tx, [recording]);
+      return true;
+    });
+  } finally {
+    if (!fragmentWithObject(db, key)) {
+      await audio
+        .delete(key)
+        .catch((error: unknown) => reportError(db, "orphan fragment", error));
+    }
+  }
 }
 
 // The ledger lets a recording's pages go, so whoever still has them sends them again.

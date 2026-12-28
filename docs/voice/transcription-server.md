@@ -35,7 +35,8 @@ runs.
 - With a recording choice that keeps only some voices (none can be stored yet), a pendant recording waits outside the
   archive instead, in `holding.sqlite` and `holding/` beside it. Its row in `held_pages` answers a repeated upload for
   good. `keeping/held-voices.ts` closes the waiting recordings into blocks, has this computer's speech service hear each
-  one, and deletes a conversation the owner isn't in 24 hours later (7 days when it could not be heard).
+  one, and deletes a conversation the owner isn't in 24 hours later (7 days when it could not be heard). Under "My
+  conversations" one the owner speaks in enters as fragments, each under the id it waited with (`releaseHeld`).
 - `GET /sources/{sourceId}/blocks?from=<page>` answers the pages the server holds (every job's, any state, and every
   open fragment's) whose last page is at or after `from` (omitted: all), so the phone sends around them, and
   `handedOver`, whether the cutover happened.
