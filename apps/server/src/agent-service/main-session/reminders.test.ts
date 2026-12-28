@@ -2024,7 +2024,7 @@ test("Mac reminder taps through MCP persist Done, Later and Stop, never Undo or 
     }
     for (const args of [
       { opened: true },
-      { words: "Hello", wroteAt: clock().toISOString() },
+      { words: "Hello", fromNotification: true },
       { words: "Hello", siri: true },
       { words: "Hello", wakeStart: clock().toISOString() },
       { ringing: { isAllowed: true } },
