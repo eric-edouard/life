@@ -71,7 +71,7 @@ public struct ServerClient: Sendable {
         self.isCurrent = isCurrent
     }
 
-    /// A client pinned to `pairing`'s snapshot of server/token/MacLink and fenced by `isCurrent`.
+    /// Pins the voice address and Mac link. The Life session supplies credentials and `isCurrent` fences requests.
     public static func pinned(
         _ pairing: PinnedPairing, session: URLSession = MacLinkURLProtocol.makeURLSession(),
         life: LifeSession? = nil, isCurrent: @escaping @Sendable () -> Bool = { true },

@@ -53,7 +53,7 @@ reverse it, change its entry here in the same commit.
 - **A local voice map on the Mac (owner’s yes, 9 Nov 2026).** lifelog serves its first page at `/voices`,
   a static shell with vendored Plotly and no personal data. A scoped `map` token opens only `GET /speakers/map`,
   the queue’s existing audio and answer routes, and per-turn naming PUT only for (job, label, turn) triples
-  in the current cached map's clips. Missing turn indices and triples outside it receive 403; device and corrections
+  in the current cached map's clips. Missing turn indices and triples outside it receive 403; voice proxy and corrections
   tokens retain their existing scope. The map reads the queue’s
   cards and words in their order, with the same likeness ranking as recognition; easy targets are cards above the
   candidate threshold.
@@ -67,9 +67,8 @@ reverse it, change its entry here in the same commit.
   `bun run voices` keeps the map token in the Mac Keychain (`lifelog-map-token`), activates its hash in Host’s
   owner-only `server.env` and restarts its verified supervised server child only when that hash changes.
   Its restart probe requests the nil transcript UUID's audio and expects 404 without building the map.
-  It opens a loopback link with the token in the fragment, never a query. The map routes are also
-  reachable through the public tunnel with that token; the static shell contains no personal data.
-  Life’s separate server still serves no page.
+  It opens a loopback link with the token in the fragment, never a query. The map token works only on loopback.
+  Life’s connector rejects it and never forwards the map page.
   Queue and map builds share linkage, clips, profiles and decoded samples. One read-only Bun Worker owns the
   incremental queue and projection, with revision and rows in one transaction: even shared builds exceeded the
   200 ms request-thread budget. Phone queue reads and the morning digest await that same snapshot through their

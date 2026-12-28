@@ -39,11 +39,12 @@ flowchart TB
   end
 
   subgraph host["The owner's Mac (Life.app)"]
-    Server["apps/server<br/>Bun · Hono · SQLite · audio folder"]
+    Connector["Life connector · phone admission"]
+    Server["apps/voice-server<br/>Bun · Hono · SQLite · audio folder"]
   end
   Identity["apps/identity<br/>speaker embeddings (optional)"]
   Android["Android phone (apps/android)<br/>drains an Omi, sends raw pages"]
-  Life(["A reader, such as Life"])
+  Life(["Life"])
 
   Pendant -- BLE --> Capture
   CaptureStore --> Capture
@@ -64,12 +65,13 @@ flowchart TB
   ServerAPI --> Wire
   Library --> Wire
   FieldDictation --> ServerAPI
-  MacLink -- "HTTPS, or the Mac link (iroh) through Life's origin; phone grant" --> Server
-  Android -- "raw pages, phone grant (docs/voice/sync.md)" --> Server
+  MacLink -- "HTTPS, or the Mac link (iroh) through Life's origin; phone grant" --> Connector
+  Android -- "raw pages, phone grant (docs/voice/sync.md)" --> Connector
+  Connector -- "loopback · voice proxy token" --> Server
   Server -. "silent push" .-> SyncStore
   Server --> Identity
   Life -- "calls heard on the computer, as raw pages, Life token" --> Server
-  Life -- "REST, read or corrections token (docs/voice/voice-source.md)" --> Server
+  Life -- "REST, scoped Life token (docs/voice/voice-source.md)" --> Server
 ```
 
 **Kit** holds the phone's logic that does not need UIKit. The sibling **LifeWire** package holds the pure `Wire` and
@@ -94,8 +96,8 @@ Kit builds and tests on the Mac:
   (`LibraryCache.swift`; its turns, chapters, people and edits are not kept), this phone's playback quiet ranges, the location history to send, each imported
   recording's audio file until the server is shown to hold it (docs/voice/formats.md, "Old app").
 - `ServerAPI`: `ServerClient`, one file per server domain, and `Outbox.swift`: the owner's edits (`OwnerIntent`) kept
-  in `library.sqlite`, made into requests when replayed, and shown as waiting (`PendingEdits`); `DeviceToken`, the pairing
-  with the voice server.
+  in `library.sqlite`, made into requests when replayed, and shown as waiting (`PendingEdits`). `DeviceToken` pins the voice address and Mac link.
+  `LifeSession` supplies the phone’s Life access token.
 - `Wire` (in the sibling `LifeWire/` package): how the server's and Life's JSON reads, for `ServerAPI`, `Library`, `LifeWire` and `LifeTransport` alike: its dates
   (`JSONDecoder.wire`, `.wire`), timed words, and `UnknownTolerant` enums.
 - `FieldDictation`: a field's dictation, on top of `ServerAPI`: the press (`DictationPress`), its runs (`Dictation`),
@@ -140,8 +142,8 @@ On the phone, each piece of state has one owner, and only that owner writes it:
 | `Uploader`                    | `SyncStore`                       | `upload.sqlite`                             | The cursor (the first page not with the server), heard-through sent, the raw backup's progress                                                                                                            |
 | `LibraryStore` (cache)        | feature stores                    | `library.sqlite`                            | The feed's conversations and quiet ranges under their keys, its cursor and single values                                                                                                                  |
 | `Outbox`                      | `SyncStore`, feature stores       | `library.sqlite`                            | The owner's edits (`OwnerIntent`) waiting for the server, in order, and the refused ones                                                                                                                  |
-| `DeviceToken` (`ServerAPI`)   | `SyncStore`                       | defaults + Keychain                         | The pairing with the voice server: its address and Mac link, its bearer token                                                                                                                             |
-| `LifeToken` (`LifeTransport`) | `LifeStore`                       | app group defaults + Keychain               | The pairing with Life (not the voice server): its origin, client id and Mac link, its access and refresh tokens                                                                                           |
+| `DeviceToken` (`ServerAPI`)   | `SyncStore`                       | defaults                                    | Voice address, Mac link and last server identity for pending uploads                                                                                                                                      |
+| `LifeToken` (`LifeTransport`) | `LifeStore`                       | app group defaults + Keychain               | Life origin, client id, Mac link and access and refresh tokens for connector requests including voice                                                                                                     |
 | `MacLinkDialer` (`MacLink`)   | `MacLinkURLProtocol`              | memory                                      | This process's iroh endpoint (one key per role, from the app's shared secret, so the Mac pairs this phone's ids once) and its connection to each Mac, let go when a request on it fails or is given up on |
 | `ReadCache`                   | `LifeStore`                       | `life-reads/` (Application Support)         | The last good answer of each of Life's reads, as the tool's JSON text, out of backups                                                                                                                     |
 | `PictureCache`                | `PartyBook` (`LifeStore.parties`) | `person-pictures/` (the app group's caches) | People's pictures by id (`read_people_and_organization_pictures`), kept for good                                                                                                                          |

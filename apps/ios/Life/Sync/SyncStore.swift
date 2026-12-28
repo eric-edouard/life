@@ -68,7 +68,7 @@ final class SyncStore {
     private(set) var waiting: [WaitingReason: Int] = [:]
     /// What the pulls say about the server's answer (`PullHealth`): shown only once established.
     private(set) var pull = PullHealth()
-    /// The server answered 401: it no longer knows this phone's token. Any pull that works clears it.
+    /// The connector refused the Life access token with 401. A successful pull clears this.
     private(set) var tokenRefused = false
     /// The server this phone is paired with (`DeviceToken.app.paired`); nil until it is.
     private(set) var server: URL?
@@ -444,8 +444,7 @@ final class SyncStore {
         return gone
     }
 
-    /// Pairs the phone with a server (a link from its Mac, confirmed): the server must accept the token before the
-    /// Keychain keeps it, so a failed pairing leaves the old one working. Throws why it did not.
+    /// Save the voice address and link only after a successful probe with the shared Life session.
     func pair(_ pairing: Pairing, onStep: (PairStep) -> Void = { _ in }) async throws {
         let beforeServerID = DeviceToken.app.lastServerID
         onStep(.accepting)

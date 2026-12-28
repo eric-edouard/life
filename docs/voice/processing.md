@@ -278,7 +278,7 @@ setup if multiple owners exist. Saving again when the owner already has evidence
 reference; an identical retried upload adds nothing. No setup job, transcript or audio file is
 created. Wake and recognition thresholds stay the same.
 
-To recover recognition from existing history, `POST /owner-voice/candidates` (device or Life token) unions
+To recover recognition from existing history, `POST /owner-voice/candidates` (voice proxy or Life token) unions
 caller-supplied turns (such as refused wakes) with the newest 200 unnamed "Maybe you" samples of the
 last 30 days, cuts overlapping or stretched-word turns down to their longest clean single-speaker
 run of at least 3.05 s at 16 kHz (`cleanClipRange`, leaving safety margin above the 48,000-sample
@@ -301,7 +301,7 @@ A turn asked for exactly, or confirmed, has no minimum age.
 not asked, so a turn whose embedding failed still plays; the confirm checks it), as 16 kHz mono WAV
 in base64: the server works out the range, so the caller never holds the block around it, which may hold
 other people. WAV because Apple plays Ogg Opus only from macOS 15.4 and Life runs on 14.
-`POST /owner-voice/confirm` (device or Life token,
+`POST /owner-voice/confirm` (voice proxy or Life token,
 required `{ jobId, turnIndex, start, end }`) revalidates the same rules (requiring at least 48,000
 samples at 16 kHz), checks the clip range against the server's derivation (within 50 ms, else
 recomputing), and keeps defensive refusal codes (`too_short`, `overlap`, `media`, `someone_else`,

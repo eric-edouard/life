@@ -285,8 +285,12 @@ Nothing new leaves the Mac.
 ## Network
 
 The connector (`/mcp`) is served by the Mac, behind Life's own OAuth (pairing codes,
-PKCE). Its origin also forwards `/voice/…` to the voice server on loopback, as it came, behind the voice server's own tokens
-(never its map page). The one page Life serves to anyone is a web page he asked to publish (`GET /p/<token>`, below); the app's local port needs a local key and is never exposed. The connector is
+PKCE). For every `/voice/…` request over the direct link or web address, the connector verifies the Life access
+token, checks the grant is still active and requires the phone claim. It replaces the bearer with the computer's
+`voiceProxyToken` only for the managed loopback server. That server checks the token hash and route permissions.
+The map page is never forwarded. Revoking a phone blocks its next request, including voice, without affecting other phones.
+
+The one page Life serves to anyone is a web page he asked to publish (`GET /p/<token>`, below); the app's local port needs a local key and is never exposed. The connector is
 on unless set off (`connector.off: true`); without a tunnel its origin is this Mac's loopback. Exposure is through the Mac
 link (`host/connector/mac-link.ts`, an iroh endpoint by the host's own key, `LIFE_STATE_DIR/mac-link.key`, made at the first
 pairing, with no public discovery). On `life/pair/1` the code and link secret admit the endpoint ids until the code ends.
@@ -1128,7 +1132,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   never from another app holding his token (claude.ai, ChatGPT), never from the main
   session and never from `bun life memory answer-request-for-owner`. The six-character code shown beside the QR approves an ordinary app only. New phone OAuth bindings and Mac-link proofs require the separate QR secret; browser and agent pairings grant no phone claim. Existing Mac-link phones retain theirs without re-pairing. Another client on his token can still ask and answer an ordinary card, as today: that card pushes to
   his phone and stays open.
-- The phone's notification extension reads the app's tokens (Life's and the voice server's: one Keychain group), to read a card
+- The phone's notification extension uses the app's Life tokens from the shared Keychain group to read a card
   for its notification (`NotificationService`). A draft sent from a notification, on the phone or the Watch, rests on
   that device being unlocked (`NotificationContent`). Life asks no Face ID before a send (his ruling of 9 Dec 2026).
 - Face ID checks (`request_owner_face_id`, `host/owner-requests/face-id-check.ts`): off by default; agents use it only
