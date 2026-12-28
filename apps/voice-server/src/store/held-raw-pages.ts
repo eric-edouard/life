@@ -1,11 +1,11 @@
 // A thin phone's raw pages the owner's choice keeps out of AUDIO_DIR: their rows stay in `raw_pages`, their bytes are a file
-// under `holding/`. Those placed in a time everyone's voice was kept move to AUDIO_DIR at once. The others stay until every
-// page of their file is processed: then the rows' key is emptied and the file deleted, in that order.
+// under `holding/` until every page of it is processed. Then those placed in a time everyone's voice was kept move to
+// AUDIO_DIR, the others' key is emptied and the file is deleted, in that order.
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
-import { rawPages } from "@voice/db/schema";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { pagePieces, rawPages } from "@voice/db/schema";
+import { and, eq, getTableColumns, gte, inArray, lte, sql } from "drizzle-orm";
 
 import type { AudioStore } from "./audio-store";
 import { pagesKey, storeAudio } from "./audio-store";
@@ -101,25 +101,19 @@ export function partOf<P extends { length: number }>(
   return { bytes, pages: placed, sha256: sha256Hex(bytes) };
 }
 
-/**
- * Held pages just placed in a time everyone's voice was kept go to AUDIO_DIR, before anything else is done with them: a
- * page is only surely held or not once it is placed. False when they couldn't be written.
- */
+/** Held pages placed in a time everyone's voice was kept go to AUDIO_DIR. False when they couldn't be written. */
 export async function keepPlacedPages(
   db: Db,
   audio: AudioStore,
   pages: {
-    /** Null for a page with no audio, or none that could be placed. */
-    at: { end: number; start: number } | null;
+    at: { end: number; start: number };
     bytes: Uint8Array;
     row: typeof rawPages.$inferSelect;
   }[]
 ) {
   const free = pages.filter(
     ({ at, row }) =>
-      at !== null &&
-      row.objectKey.startsWith(`${HELD}/`) &&
-      !keepsOnlySomeVoices(at)
+      row.objectKey.startsWith(`${HELD}/`) && !keepsOnlySomeVoices(at)
   );
   const [first] = free;
   if (!first) {
@@ -191,21 +185,47 @@ export const doneFilesSql = (sourceId: string) => sql`
 const doneFiles = (db: Pick<Db, "all">, sourceId: string) =>
   db.all<{ key: string }>(doneFilesSql(sourceId)).map(({ key }) => key);
 
-/** Lets a source's done files go. The rows first, then the file: a start deletes one no row names. */
+/**
+ * A source's done files, each with the pieces its pages are in. Their pages can be placed for good now, and for the last
+ * time: once the file goes, no other file's pages of the same pieces can be.
+ */
+export const doneRawFiles = (db: Db, sourceId: string) =>
+  doneFiles(db, sourceId).map((key) => ({
+    key,
+    pieces: db
+      .selectDistinct(getTableColumns(pagePieces))
+      .from(rawPages)
+      .innerJoin(
+        pagePieces,
+        and(
+          eq(pagePieces.sourceId, rawPages.sourceId),
+          lte(pagePieces.firstPage, rawPages.pageIndex),
+          gte(pagePieces.lastPage, rawPages.pageIndex)
+        )
+      )
+      .where(
+        and(
+          eq(rawPages.sourceId, sourceId),
+          isHeldKey,
+          eq(rawPages.objectKey, key)
+        )
+      )
+      .all(),
+  }));
+
+/** Lets a source's `files` go, those still done. The rows first, then the file: a start deletes one no row names. */
 export async function letGoOfRawPages(
   db: Db,
   audio: AudioStore,
-  sourceId: string
+  sourceId: string,
+  files: string[]
 ) {
-  if (!everKeptOnlySomeVoices()) {
-    return;
-  }
   // A copy: one that fails again is put back.
   for (const key of [...undeleted]) {
     await deleteHeldRaw(db, audio, key);
   }
-  const done = db.transaction((tx) => {
-    const keys = doneFiles(tx, sourceId);
+  const gone = db.transaction((tx) => {
+    const keys = doneFiles(tx, sourceId).filter((key) => files.includes(key));
     if (keys.length > 0) {
       tx.update(rawPages)
         .set({ objectKey: RAW_PAGE_GONE })
@@ -214,7 +234,7 @@ export async function letGoOfRawPages(
     }
     return keys;
   });
-  for (const key of done) {
+  for (const key of gone) {
     await deleteHeldRaw(db, audio, key);
   }
 }

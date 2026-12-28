@@ -23,10 +23,13 @@ import { singleFlight, unioned } from "../shared/index";
 import type { AudioStore } from "../store/index";
 import {
   allLabeled,
+  doneRawFiles,
+  everKeptOnlySomeVoices,
   firstPieceFrom,
   heldWindowPages,
   isRawGone,
   labeledUntil,
+  keepPlacedPages,
   letGoOfRawPages,
   nearbyPagePieces,
   newestPageReceived,
@@ -71,7 +74,12 @@ const PAGE_REACH_MS = 60_000;
 type PieceRow = typeof pagePieces.$inferSelect;
 type Loaded = Map<
   string,
-  { packets: Map<number, Uint8Array[]>; runs: PlacedRun[] }
+  {
+    bytes: Map<number, Uint8Array>;
+    packets: Map<number, Uint8Array[]>;
+    rows: ReturnType<typeof pagesForPiece>;
+    runs: PlacedRun[];
+  }
 >;
 type Step =
   | { kind: "moved"; page: number; stored: boolean }
@@ -134,7 +142,9 @@ export function pageProcessor(
       page: piece.firstPage - 1,
     }).flatMap((s) => s.runs);
     const out = {
+      bytes,
       packets: new Map(read.map((r) => [r.index, r.frames])),
+      rows,
       runs,
     };
     loaded.set(key, out);
@@ -380,6 +390,42 @@ export function pageProcessor(
     };
   }
 
+  // Raw pages the holding store is done with: each is placed by its saved piece, as the cut placed it, and only what is not
+  // of a time everyone's voice was kept is deleted. A piece with pages gone was placed when they went.
+  async function letGo(sourceId: string) {
+    const files: string[] = [];
+    for (const { key, pieces } of doneRawFiles(db, sourceId)) {
+      const placed: Awaited<ReturnType<typeof placedPages>>[] = [];
+      for (const piece of pieces.filter((p) => !isGone(p))) {
+        placed.push(await placedPages(piece));
+      }
+      if (await keepPlacedPages(db, audio, placed.flat())) {
+        files.push(key);
+      }
+    }
+    await letGoOfRawPages(db, audio, sourceId, files);
+  }
+  async function placedPages(piece: PieceRow) {
+    const { bytes, rows, runs } = await readPieceRuns(piece, new Map());
+    const byPage = Map.groupBy(runs, (r) => r.page);
+    return rows.flatMap((row) => {
+      const own = byPage.get(row.pageIndex);
+      const page = bytes.get(row.pageIndex);
+      return own && page
+        ? [
+            {
+              at: {
+                end: Math.max(...own.map(runEnd)),
+                start: Math.min(...own.map((r) => r.start)),
+              },
+              bytes: page,
+              row,
+            },
+          ]
+        : [];
+    });
+  }
+
   const pass = singleFlight<string>(async (sourceId) => {
     const more = await labelBatch(sourceId);
     const end = labeledUntil(db, sourceId)?.getTime();
@@ -393,7 +439,9 @@ export function pageProcessor(
       regroupAfterCommit(db, [sourceId]);
       afterRegroup();
     }
-    await letGoOfRawPages(db, audio, sourceId);
+    if (everKeptOnlySomeVoices()) {
+      await letGo(sourceId);
+    }
     // Another round once this one ends (`singleFlight`), so a backlog goes on without a wait.
     if (more) {
       pass(sourceId).catch(() => undefined);

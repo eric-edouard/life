@@ -13,9 +13,7 @@ import type { Interval, SpanFacts } from "../shared/index";
 import { subtracting, unioned } from "../shared/index";
 import type { AudioStore } from "../store/index";
 import {
-  everKeptOnlySomeVoices,
   highestLabeledPage,
-  keepPlacedPages,
   lastPagePiece,
   quietOf,
   spansOf as readSpanGroups,
@@ -37,7 +35,6 @@ import {
   PACKET_MS,
   pieces,
   placeBatch,
-  runEnd,
   sileroSpeech,
 } from "./page-rules";
 
@@ -355,36 +352,7 @@ export function pageLabeler(
     save(sourceId, row ? [row] : [], [piece.first, piece.last], false);
   }
 
-  // Each page of a batch with where it was placed: those of a time everyone's voice was kept leave the holding store.
-  function keepPlaced(
-    rows: Row[],
-    bytes: Map<number, Uint8Array>,
-    spans: CaptureSpan[]
-  ) {
-    const runs = Map.groupBy(
-      spans.flatMap((s) => s.runs),
-      (r) => r.page
-    );
-    return keepPlacedPages(
-      db,
-      audio,
-      rows.map((row) => {
-        const own = runs.get(row.pageIndex);
-        return {
-          at: own
-            ? {
-                end: Math.max(...own.map(runEnd)),
-                start: Math.min(...own.map((r) => r.start)),
-              }
-            : null,
-          bytes: bytes.get(row.pageIndex) ?? new Uint8Array(),
-          row,
-        };
-      })
-    );
-  }
-
-  // A batch's pages read and placed. Null when their bytes can't be read. Nor when they can't be kept.
+  // A batch's pages read and placed. Null when their bytes can't be read.
   async function place(sourceId: string, batch: Batch) {
     const bytes = await pageBytes(audio, batch.take);
     if (!bytes) {
@@ -395,12 +363,6 @@ export function pageLabeler(
     const read = records(batch.take, bytes);
     const seed = seedOf(sourceId, batch.late);
     const { breaks, spans } = placeBatch(read, seed);
-    if (
-      everKeptOnlySomeVoices() &&
-      !(await keepPlaced(batch.take, bytes, spans))
-    ) {
-      return null;
-    }
     return {
       breaks,
       first: batch.take[0].pageIndex,

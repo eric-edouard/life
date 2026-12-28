@@ -1,6 +1,6 @@
 // A thin phone's raw pages under a choice that keeps only some voices (store/held-raw-pages.ts): out of AUDIO_DIR from the
 // start, deleted once processed, and never in the way of what comes after.
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -10,7 +10,11 @@ import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 
 import { readReferencedAudioKeys } from "../store/archive";
-import { doneFilesSql, letGoOfRawPages } from "../store/held-raw-pages";
+import {
+  doneFilesSql,
+  doneRawFiles,
+  letGoOfRawPages,
+} from "../store/held-raw-pages";
 import { withHeldPages } from "../store/held-recordings";
 import { recoverHolding, settleHeld } from "../store/holding";
 import { ingestState } from "../store/pages";
@@ -63,6 +67,13 @@ const keys = () => [
   ),
 ];
 const rows = () => db.select().from(rawPages).orderBy(rawPages.pageIndex).all();
+// As once every recording was decided and the archive sent the rest.
+const settleAll = async () => {
+  for (const { id } of ledger()) {
+    await settleHeld(db, [id], "deleted");
+  }
+  db.run("update speech_fragments set object_key = null");
+};
 const ledger = () => db.select().from(heldPages).all();
 const heard = async (audio: ReturnType<typeof setup>["audio"]) => {
   const bytes = await Promise.all(
@@ -220,7 +231,10 @@ test("pages nobody can read go after 7 days, and uncut speech never does", async
   db.run(`update raw_pages set received_at = ${old}`);
   db.run("update sources set pages_cut_from = 0");
   const before = rows();
-  await letGoOfRawPages(db, withHeldPages(db, later.audio), SOURCE);
+  expect(doneRawFiles(db, SOURCE)).toEqual([]);
+  await letGoOfRawPages(db, withHeldPages(db, later.audio), SOURCE, [
+    rows()[0]?.objectKey ?? "",
+  ]);
   expect(rows()).toEqual(before);
 });
 
@@ -256,18 +270,77 @@ test("a choice made in the middle of a piece parts its pages where it was made",
   const [piece] = KIT;
   const middle = Math.round(((piece?.start ?? 0) + (piece?.end ?? 0)) / 2);
   choose(1, middle, "my_conversations");
-  const { audio, pages } = setup();
+  const { at, audio, pages } = setup();
   await store(audio);
+  at.clock += 11 * 60_000;
   await pages.run();
   const [first] = pieces();
   expect(first?.end).toBeGreaterThan(middle);
+  expect(keys()).toEqual(["holding"]);
+  await settleAll();
+  await pages.run();
   const kept = rows().filter((r) => r.objectKey.startsWith("pages/"));
   expect(kept.map((r) => r.pageIndex)).toEqual(kept.map((_, i) => i));
   // A page is a tenth of a second.
   expect(Math.abs(kept.length - (middle - FIRST) / 100)).toBeLessThan(15);
-  expect(rows()[kept.length]?.objectKey).toStartWith("holding/");
-  // The file they came in is gone, but not what else was in it: the held pages are read from what is left.
-  expect((await pageBytes(withHeldPages(db, audio), rows()))?.size).toBe(336);
+  expect(rows()[kept.length]?.objectKey).toBe("");
+  expect((await pageBytes(audio, kept))?.size).toBe(kept.length);
+  expect(rawFiles()).toEqual([]);
+});
+
+test("a page is parted by where it was placed for good, not by where an interrupted round put it", async () => {
+  // Every page is stamped the same second, so each is placed after those before it.
+  const bin = new Uint8Array(await Bun.file(PAGES).arrayBuffer());
+  for (let i = 0; i < bin.length; i += 444) {
+    new DataView(bin.buffer).setUint32(i, Math.floor(FIRST / 1000));
+  }
+  const start = Math.floor(FIRST / 1000) * 1000;
+  choose(1, start + 15_000, "my_conversations");
+  const { at, audio, pages } = setup();
+  // The last ones came first, alone placed before the choice, and their round stopped.
+  await store(audio, 200, 336, bin);
+  const stopped = spyOn(bench.vad, "label").mockRejectedValue(
+    new Error("the worker stopped")
+  );
+  await pages.run().catch(() => undefined);
+  expect(stopped).toHaveBeenCalled();
+  stopped.mockRestore();
+  expect(keys()).toEqual(["holding"]);
+  await store(audio, 0, 200, bin);
+  at.clock += 11 * 60_000;
+  await pages.run();
+  await settleAll();
+  await pages.run();
+  const kept = rows().filter((r) => r.objectKey.startsWith("pages/"));
+  expect(kept.map((r) => r.pageIndex)).toEqual(kept.map((_, i) => i));
+  expect(Math.abs(kept.length - 150)).toBeLessThan(5);
+  expect(rawFiles()).toEqual([]);
+});
+
+test("a piece in two files is placed before either goes", async () => {
+  const [piece] = KIT;
+  const middle = Math.round(((piece?.start ?? 0) + (piece?.end ?? 0)) / 2);
+  choose(1, middle, "my_conversations");
+  const { at, audio, pages } = setup();
+  await store(audio, 0, 20);
+  await store(audio, 20);
+  at.clock += 11 * 60_000;
+  await pages.run();
+  await settleAll();
+  // Something still waits over a later piece alone, which only the second file is in.
+  const later = pieces().at(-1)?.last ?? 0;
+  expect(later).toBeGreaterThan((pieces()[0]?.last ?? 0) + 1);
+  db.run(
+    `insert into held_pages (id, source_id, pages, received_at) values ('w', '${SOURCE}', '[[${later},${later}]]', 0)`
+  );
+  await pages.run();
+  expect(rawFiles()).toHaveLength(1);
+  db.run("delete from held_pages where id = 'w'");
+  await pages.run();
+  expect(rawFiles()).toEqual([]);
+  const kept = rows().filter((r) => r.objectKey.startsWith("pages/"));
+  expect(kept.map((r) => r.pageIndex)).toEqual(kept.map((_, i) => i));
+  expect(Math.abs(kept.length - (middle - FIRST) / 100)).toBeLessThan(15);
 });
 
 test("labeled pages whose bytes were lost before the cut are passed over, and cut once they come again", async () => {
@@ -364,13 +437,18 @@ test("held audio never outlives a write or a deletion that failed", async () => 
         : Promise.reject(new Error("in use"));
     },
   };
-  await letGoOfRawPages(db, locked, SOURCE);
+  await letGoOfRawPages(
+    db,
+    locked,
+    SOURCE,
+    doneRawFiles(db, SOURCE).map(({ key }) => key)
+  );
   expect(keys()).toEqual([""]);
-  await letGoOfRawPages(db, locked, SOURCE);
+  await letGoOfRawPages(db, locked, SOURCE, []);
   // Once a pass, however long it stays locked.
   expect(tries).toBe(2);
   expect(rawFiles()).toHaveLength(1);
-  await letGoOfRawPages(db, files, SOURCE);
+  await letGoOfRawPages(db, files, SOURCE, []);
   expect(rawFiles()).toEqual([]);
 });
 
@@ -403,15 +481,18 @@ test("a clock that stopped before the choice doesn't let what came after it into
     new DataView(bin.buffer).setUint32(i, Math.floor(FIRST / 1000));
   }
   choose(1, FIRST + 61_000, "my_conversations");
-  const { audio, pages } = setup();
+  const { at, audio, pages } = setup();
   await store(audio, 0, bin.length / 444, bin);
+  at.clock += 11 * 60_000;
   await pages.run();
   expect(pieces().at(-1)?.end).toBeGreaterThan(FIRST + 61_000);
+  await settleAll();
+  await pages.run();
   // Placed a tenth of a second each, back to back, only those of the first 61 seconds are of the time before.
   const kept = rows().filter((r) => r.objectKey.startsWith("pages/"));
   expect(kept.at(-1)?.pageIndex).toBe(kept.length - 1);
   expect(Math.abs(kept.length - 610)).toBeLessThan(5);
-  expect(rows()[kept.length]?.objectKey).toStartWith("holding/");
+  expect(rows()[kept.length]?.objectKey).toBe("");
 });
 
 test("an Omi page is placed by its own stamp, whatever time the phone sends beside it", async () => {

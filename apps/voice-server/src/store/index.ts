@@ -172,6 +172,7 @@ export {
   RAW_PAGE_GONE,
   HELD,
   deleteHeldRaw,
+  doneRawFiles,
   heldRawPagesKey,
   isRawGone,
   keepHeldRaw,
