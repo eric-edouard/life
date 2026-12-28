@@ -67,6 +67,17 @@ export const MessagingSignals = z
   .strict();
 export type MessagingSignals = z.infer<typeof MessagingSignals>;
 
+/** What he keeps of what the pendant hears, as `GET /recording-choice` gives it (`apps/voice-server/openapi.json`). */
+export const RecordingChoice = z
+  .object({
+    at: z.iso.datetime(),
+    audio: z.enum(["audio_and_words", "words"]),
+    revision: z.number().int().positive(),
+    voices: z.enum(["everyone", "my_conversations"]),
+  })
+  .strict();
+export type RecordingChoice = z.infer<typeof RecordingChoice>;
+
 /** Explicit transcription mode stored in settings (`voice.transcriber`). */
 export const VoiceTranscriber = z.enum(["local", "hybrid", "mai"]);
 export type VoiceTranscriber = z.infer<typeof VoiceTranscriber>;
@@ -476,6 +487,12 @@ export const Settings = z
          * granted to the voice server by `LIFE_WAKE_CLIP_GRANTED` with the key (`host/processes/voice.ts`).
          */
         heyLifeTranscriber: z.enum(["local", "mai"]).optional(),
+        /**
+         * Life's copy of what he keeps of what the pendant hears, as the voice server last took it (`voice.keptVoices`,
+         * `voice.keptAudio`). The voice server is started with it (`LIFE_RECORDING_CHOICE`), so an older archive put back
+         * follows it before it takes any recording. Absent: he never chose, and everything is kept.
+         */
+        recordingChoice: RecordingChoice.optional(),
         pressInstruction: z.string().trim().min(1).max(8000).optional(),
         speakers: z.boolean().optional(),
         /**

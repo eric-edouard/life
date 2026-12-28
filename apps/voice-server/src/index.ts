@@ -22,6 +22,7 @@ import { loadConfig, services } from "./services";
 import {
   audioStore,
   clearAudioParts,
+  chooseRecording,
   loadRecordingChoices,
   loadSwitches,
   logged,
@@ -111,6 +112,9 @@ migrateDb(db, (step) => {
 refreshOwnerTimeZone(db);
 loadSwitches(db);
 loadRecordingChoices(db);
+if (config.LIFE_RECORDING_CHOICE) {
+  chooseRecording(db, config.LIFE_RECORDING_CHOICE);
+}
 // Nothing runs before this process: a run a restart (a deploy) cut off waits, and the next
 // drain resumes it where it stopped (intelligence_calls). Interrupted paid transcription sends are
 // failed as possibly charged without replay; unbilled local speech claims requeue.

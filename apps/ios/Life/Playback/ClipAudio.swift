@@ -7,18 +7,23 @@ import ServerAPI
 enum ClipAudio {
     nonisolated static let folder = URL.cachesDirectory.appending(path: "clips", directoryHint: .isDirectory)
 
-    /// A job's audio on the phone, fetched from `client` first when it isn't yet; `nil` when the fetch fails or there is
-    /// no client (not paired).
-    static func file(_ job: UUID, client: ServerClient?) async -> URL? {
+    private static var generation = 0
+
+    /// An older fetch cannot put its file back after the cache is cleared. Pass the server’s 404 to the player.
+    static func file(_ job: UUID, client: ServerClient?) async throws -> URL? {
         let file = folder.appending(path: "\(job.uuidString.lowercased()).ogg")
         if FileManager.default.fileExists(atPath: file.path) { return file }
-        guard let data = try? await client?.jobAudio(job) else { return nil }
+        let started = generation
+        guard let data = try await client?.jobAudio(job), started == generation else { return nil }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return (try? data.write(to: file, options: .atomic)) == nil ? nil : file
     }
 
     /// Removes cached voice clip files (e.g. when clearing hidden detail/media caches).
-    nonisolated static func clear() { try? FileManager.default.removeItem(at: folder) }
+    static func clear() {
+        generation &+= 1
+        try? FileManager.default.removeItem(at: folder)
+    }
 
     #if DEBUG
         /// A quiet tone of `seconds` as a job's audio, where `file` finds it (previews and fixtures); kept when there.

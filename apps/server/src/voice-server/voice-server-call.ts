@@ -72,6 +72,7 @@ export const VOICE_SERVER_READS = {
   "GET /owner-voice": "life",
   "GET /owner-voice/clip": "life",
   "GET /recorded": "reader",
+  "GET /recording-choice": "life",
   "GET /speakers/voices": "reader",
   "GET /spending": "reader",
   "GET /status/live": "reader",
@@ -101,6 +102,7 @@ export const VOICE_SERVER_WRITES = [
   "POST /owner-voice/confirm",
   "PUT /notifications/live-activity-token",
   "DELETE /notifications/live-activity-tokens",
+  "PUT /recording-choice",
   "PUT /switches",
   "PUT /vocabulary",
 ];

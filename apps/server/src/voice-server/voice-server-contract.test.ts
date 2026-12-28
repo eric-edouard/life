@@ -5,6 +5,7 @@ import { Push } from "@life/push-relay/push";
 import { z } from "zod";
 
 import { AppleHealthPage } from "../sources/health/apple-health-sync";
+import { RecordingChoiceNow } from "./recording-choice";
 import {
   OwnerVoice,
   OwnerVoiceClip,
@@ -145,6 +146,7 @@ test("Life reads voice server's API with the contract's nullability: a field voi
     "GET /owner-voice": OwnerVoice,
     "GET /owner-voice/clip": OwnerVoiceClip,
     "GET /recorded": Recorded,
+    "GET /recording-choice": RecordingChoiceNow,
     "GET /speakers/voices": Voices,
     "GET /spending": VoiceSpending,
     "GET /status/live": VoiceServerStatus,
@@ -162,7 +164,7 @@ test("Life reads voice server's API with the contract's nullability: a field voi
   expect(Object.keys(readers).sort()).toEqual(
     Object.keys(VOICE_SERVER_READS).sort()
   );
-  expect(Object.keys(readers)).toHaveLength(19);
+  expect(Object.keys(readers)).toHaveLength(20);
   expect(
     Object.entries(readers).flatMap(([route, schema]) => {
       const [method = "", path = ""] = route.split(" ");

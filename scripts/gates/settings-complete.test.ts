@@ -40,6 +40,11 @@ const NOT_SETTINGS: Record<string, string> = {
     "agentService's existing service switch preserves its configuration",
   pastReportSender:
     "how reports mailed before 28 Dec 2026 are known as Life's own, never a want",
+  "voice.recordingChoice.at":
+    "Life's copy of `voice.keptVoices` and `voice.keptAudio`, which live in the voice server: written with them, never apart",
+  "voice.recordingChoice.audio": "the same copy",
+  "voice.recordingChoice.revision": "the same copy",
+  "voice.recordingChoice.voices": "the same copy",
   lifeChat: "legacy: the retired bot's chat key, read only, never a want",
 };
 

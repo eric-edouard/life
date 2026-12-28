@@ -8,6 +8,7 @@ export { healthRoutes } from "./health";
 export { latestTurnRoutes } from "./latest-turns";
 export { pageRoutes } from "./pages";
 export { placeRoutes } from "./places";
+export { newVoiceRoutes } from "./new-voices";
 export { recordingChoiceRoutes } from "./recording-choice";
 export { searchRoutes } from "./search";
 export { speakerRoutes } from "./speakers";

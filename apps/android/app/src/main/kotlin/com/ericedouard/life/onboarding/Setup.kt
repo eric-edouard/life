@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
 import com.ericedouard.life.settings.phone.PhoneReport
+import com.ericedouard.life.settings.phone.RecordingPrivacyChoice
 
 /** One thing the phone asks for at setup. A feature adds its own: a class in its package, listed in `App.setup`. */
 interface SetupStep {
@@ -114,6 +115,8 @@ class Setup(
     var isFromDay by mutableStateOf(false)
     var hasPlayedDay by mutableStateOf(false)
     var hasStartedDay by mutableStateOf(false)
+    /** What he saved on the recording privacy page, so going back to it shows that and not the first suggestion. */
+    var recordingPrivacyAnswer by mutableStateOf<RecordingPrivacyChoice?>(null)
 
     /** True when the owner asked from Settings to answer the setup interview under earlier thread words (B39). */
     var isInterviewAsked by mutableStateOf(false)
@@ -125,6 +128,7 @@ class Setup(
         isFromDay = false
         hasPlayedDay = false
         hasStartedDay = false
+        recordingPrivacyAnswer = null
     }
 
     init {

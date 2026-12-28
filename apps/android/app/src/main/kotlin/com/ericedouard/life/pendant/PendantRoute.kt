@@ -32,6 +32,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.settings.AreYouSure
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.phone.isMyConversationsChosen
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -59,6 +63,14 @@ data object PendantPage : Page {
             }
         }
         val now = tickingNow()
+        val settingsModel = app.store.settingsModel
+        LaunchedEffect(settingsModel.view == null) {
+            if (settingsModel.view == null) settingsModel.refresh()
+        }
+        val isMyConversations = isMyConversationsChosen(settingsModel.view, settingsModel::shown)
+        LaunchedEffect(isMyConversations) {
+            if (isMyConversations) app.newVoices.refresh()
+        }
         val reading = pendantReading(app, now)
         val state = pendantState(app)
         val openedAtMs = remember { android.os.SystemClock.elapsedRealtime() }
@@ -169,7 +181,13 @@ internal fun pendantReading(app: App, now: Long): PendantReading {
     val chosen by store.chosen.collectAsStateWithLifecycle()
     val isSyncOn by store.syncOn.collectAsStateWithLifecycle()
     val settings by app.store.settings.phone.collectAsStateWithLifecycle()
-    return PendantReading.of(status, hasPendant = chosen != null, isSyncOn, LocalSyncSwitch.current.access, settings, now)
+    val settingsModel = app.store.settingsModel
+    val hasUnheardForADay = isMyConversationsChosen(settingsModel.view, settingsModel::shown) &&
+        app.newVoices.hasUnheardForADay(java.time.Instant.ofEpochMilli(now))
+    return PendantReading.of(
+        status, hasPendant = chosen != null, isSyncOn, LocalSyncSwitch.current.access, settings, now,
+        hasUnheardForADay = hasUnheardForADay,
+    )
 }
 
 /** Whether a pendant connected now has no room left; null: none is, or it hasn't said. */
@@ -228,6 +246,10 @@ internal fun fix(app: App, context: Context, fix: PendantFix, syncNow: () -> Uni
         PendantFix.PairAgain -> {
             forgetPendant(context, app.store)
             app.pages.open(PairPendantPage)
+            return
+        }
+        PendantFix.OpenNewVoices -> {
+            app.openSettings(SettingsOpening(listOf(SettingsPath.NewVoices)))
             return
         }
         PendantFix.OpenSettings -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())

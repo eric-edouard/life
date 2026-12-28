@@ -144,6 +144,7 @@ import com.ericedouard.life.ui.Design
 import com.ericedouard.life.update.LaterVersion
 import com.ericedouard.life.update.installedVersion
 import com.ericedouard.life.watch.WatchSnapshotBuilder
+import com.ericedouard.life.voice.NewVoices
 import com.ericedouard.life.voice.OwnerVoice
 import com.ericedouard.life.voice.RecordVoicePage
 import com.ericedouard.life.voice.VOICE_SAMPLE_DIR
@@ -604,6 +605,7 @@ class App(application: Application) : AndroidViewModel(application) {
     var design by mutableStateOf(Design.builtIn)
         private set
     val voice = OwnerVoice(store::ownerVoice, store::api, store.scope).resetWith { forget() }
+    val newVoices = NewVoices(store::newVoices).resetWith { forget() }
     val sleptComputer = SleptComputer(viewModelScope) { store.settingsModel.landed }.resetWith { forget() }
     val networkSignIn = NetworkSignIn(store::api, viewModelScope) {
         refreshSettings()
@@ -673,7 +675,10 @@ class App(application: Application) : AndroidViewModel(application) {
         }
         // Voice-only re-pair or unpair drops cached owner-voice status and candidate clips immediately.
         viewModelScope.launch {
-            store.voicePairingIdFlow.drop(1).collect { voice.forget() }
+            store.voicePairingIdFlow.drop(1).collect {
+                voice.forget()
+                newVoices.forget()
+            }
         }
         // His thread was read after Sleep now: the computer may be awake, and its settings say how.
         viewModelScope.launch { snapshotFlow { thread.pagesRead }.collect { if (sleptComputer.isAsleep) store.settingsModel.refresh() } }

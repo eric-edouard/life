@@ -103,11 +103,13 @@ export function dropMisnamedClips(
       .map(({ embedding }) => embedding.join(","))
   );
   // A clip has its whole turn's embedding (keeping/words-only.ts), which tells the turn.
-  for (const clip of tx.select().from(voiceClips).all()) {
-    if (
-      clip.personId !== personId &&
-      clip.embeddings.some((embedding) => turns.has(embedding.join(",")))
-    ) {
+  const others = tx
+    .select()
+    .from(voiceClips)
+    .where(sql`${voiceClips.personId} is not ${personId}`)
+    .all();
+  for (const clip of others) {
+    if (clip.embeddings.some((embedding) => turns.has(embedding.join(",")))) {
       tx.delete(voiceClips).where(eq(voiceClips.id, clip.id)).run();
     }
   }

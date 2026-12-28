@@ -69,7 +69,7 @@ public enum SettingsPath: Hashable, Sendable {
     case voiceRecognition
     /// What the pendant's light means.
     case lightGuide
-    case speechToText
+    case speechToText, recordingPrivacy, newVoices
     case textAndSpacing
     case profile(ProfilePart)
     /// One of Privacy's pages.

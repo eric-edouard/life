@@ -234,6 +234,7 @@ private fun HistorySource(
     var isFetching by remember(playId) { mutableStateOf(false) }
     var showSpinner by remember(playId) { mutableStateOf(false) }
     var failed by remember(playId) { mutableStateOf(false) }
+    var audioNotKept by remember(playId) { mutableStateOf(false) }
     var latestAttempt by remember(playId) { mutableStateOf(0L) }
     var isAlive by remember(playId) { mutableStateOf(true) }
 
@@ -261,7 +262,7 @@ private fun HistorySource(
     }
 
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        if (clipSource != null && playId != null) {
+        if (clipSource != null && playId != null && !audioNotKept) {
             ReadAlongPlayButton(
                 isPlaying = isPlaying,
                 isFetching = isFetching,
@@ -284,10 +285,19 @@ private fun HistorySource(
                                 isFetching = true
                                 failed = false
                                 scope.launch {
-                                    val played = coordinator.playClip(clipSource, 0.0, attempt, expectedPairing) { isAlive }
+                                    val outcome = coordinator.playClipResult(clipSource, 0.0, attempt, expectedPairing) { isAlive }
                                     if (!isAlive) return@launch
                                     if (attempt == latestAttempt) isFetching = false
-                                    if (!played && attempt == latestAttempt && coordinator.isCurrent(attempt, expectedPairing)) failed = true
+                                    if (attempt == latestAttempt && coordinator.isCurrent(attempt, expectedPairing)) {
+                                        when (outcome) {
+                                            RecordingPlayCoordinator.PlayOutcome.NotKept -> {
+                                                audioNotKept = true
+                                                failed = false
+                                            }
+                                            RecordingPlayCoordinator.PlayOutcome.Failed -> failed = true
+                                            else -> {}
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -306,10 +316,13 @@ private fun HistorySource(
             Arrangement.spacedBy(12.dp),
             Alignment.Top,
         ) {
-            if (clipSource == null) {
+            if (clipSource == null || audioNotKept) {
                 Box(Modifier.width(3.dp).fillMaxHeight().heightIn(min = 32.dp).background(brand.tint, CircleShape))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (audioNotKept) {
+                    BasicText("Audio not kept", style = small(brand.muted))
+                }
                 source.quote?.trim()?.ifEmpty { null }?.let {
                     BasicText("“$it”", style = TextStyle(fontFamily = Brand.sans, fontSize = 15.sp, lineHeight = 21.sp, color = brand.ink))
                 } ?: BasicText("Open what Life read", style = body(brand.ink))

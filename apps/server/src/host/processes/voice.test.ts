@@ -115,6 +115,21 @@ it("the server gets hashes, never tokens, never ElevenLabs keys, and listens on 
   expect(Object.values(env).some((v) => v.includes("token"))).toBe(false);
 });
 
+it("the server starts with his choice of what is kept of recordings, and with nothing while he never made one", (): void => {
+  const extra = { LIFE_RECORDING_CHOICE: "stale" };
+  expect(serverEnvOf(inputs({ extra }))).not.toHaveProperty(
+    "LIFE_RECORDING_CHOICE"
+  );
+  const recordingChoice = {
+    at: "2026-01-05T09:00:00.000Z",
+    audio: "words",
+    revision: 3,
+    voices: "everyone",
+  } as const;
+  const env = serverEnvOf(inputs({ extra, recordingChoice }));
+  expect(JSON.parse(env.LIFE_RECORDING_CHOICE ?? "")).toEqual(recordingChoice);
+});
+
 it("on Windows voice launches the server and the local llama-server.exe embedder when its model is ready", (): void => {
   const win = (o: Partial<VoiceInputs> = {}) =>
     inputs({
