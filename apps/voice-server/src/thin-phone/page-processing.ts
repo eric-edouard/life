@@ -393,9 +393,7 @@ export function pageProcessor(
       regroupAfterCommit(db, [sourceId]);
       afterRegroup();
     }
-    for (const key of letGoOfRawPages(db, sourceId)) {
-      await audio.delete(key);
-    }
+    await letGoOfRawPages(db, audio, sourceId);
     // Another round once this one ends (`singleFlight`), so a backlog goes on without a wait.
     if (more) {
       pass(sourceId).catch(() => undefined);

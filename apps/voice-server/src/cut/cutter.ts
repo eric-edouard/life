@@ -38,6 +38,7 @@ import {
   holderOf,
   insertFragment,
   inTransaction,
+  everKeptOnlySomeVoices,
   keepsOnlySomeVoices,
   openFragments,
   overlapsWake,
@@ -533,6 +534,7 @@ export const storeFragment = async (
   }
   // The owner's choice keeps only some voices of it: it waits outside the archive until Life knows whose it is.
   if (
+    everKeptOnlySomeVoices() &&
     !upload.sourceId.startsWith("import:") &&
     keepsOnlySomeVoices(captureRange(upload.map))
   ) {

@@ -110,7 +110,7 @@ After landing, read the live install once: no choice stored, no holding store, t
   - Progress stays true: the "sent through" mark, pages held, button presses, wakes and completion read unsettled ledger rows as work not
     finished, as they read an open fragment today.
 - **D4, deleted 24 hours after a check that worked.** Every block is decided again right before it is deleted, against the
-  current profiles and approvals. *No match* and *too little speech* go. *Not checked* is not a stranger: it waits, the existing health
+  current profiles and approvals. *No match* and *too little speech* go. *Not checked*, which one voice nobody could read is enough for, is not a stranger: it waits, the existing health
   card says why within a day, and it goes at 7 days, so a fault never becomes a secret store. "Delete now" does it at once.
   Short "yeah, ok" lines of agreed people will be lost, and the setting says so.
 - **D5, what deleting means.** Its files and rows go from the holding store: `secure_delete` on, the log truncated after each
@@ -211,8 +211,9 @@ After landing, read the live install once: no choice stored, no holding store, t
     contains, damage reports included, read from the finished file. The computer refuses it before writing a byte if the revision isn't the
     current one, a range is restricted, or either is missing. With no choice stored, requests and answers are exactly as today.
   - Playback of these recordings comes from the computer (`/transcripts/{jobId}/audio`), cached under the job's current audio, not only its id.
-  - **Thin phone pages** go to `holding/`. An object goes when every page in it is processed; an upload that
-    spans a choice is split at the door, its "Everyone" pages in `pages/`. Silent pages go as soon as they are processed, unreadable or unplaced ones after 7 days. A repeated or
+  - **Thin phone pages** go to `holding/`. A stamp says when a page began at the earliest, and a slow clock puts it later, so at the door
+    every choice from its stamp on applies: an upload is split, and only pages surely under "Everyone" go to `pages/`. An object goes when every page in it is processed and
+    nothing over the pieces it is in may still be taken back; its pages that turned out to be under "Everyone" then move to `pages/`. Silent pages go as soon as they are processed, unreadable or unplaced ones after 7 days. A repeated or
     regrouped upload is checked against the stored page hashes, not the deleted object, so new pages in the same batch still land.
   - The ACK rule is untouched. "Never wipe the archive" gains named exceptions: released packs, processed `holding/` objects, "Words only" audio.
 - **D14, the "New voices" page.** Only the owner's paired phone reads it, through its own route on the holding store, behind the phone grant `/voice/*` already needs, so a revoked phone gets nothing: a short excerpt and its

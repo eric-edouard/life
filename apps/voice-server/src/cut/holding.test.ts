@@ -1,7 +1,7 @@
 // Recordings that wait outside the archive (store/holding.ts): what goes in, what is answered, and every place a crash can
 // stop between its database and the archive's.
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -9,12 +9,8 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { heldPages, speechFragments } from "@voice/db/schema";
 
 import { memoryAudioStore } from "../store/audio-store";
-import {
-  heldAudio,
-  heldRecordings,
-  recoverHolding,
-  settleHeld,
-} from "../store/holding";
+import { heldAudio, heldRecordings } from "../store/held-recordings";
+import { recoverHolding, settleHeld } from "../store/holding";
 import { sourcePages } from "../store/jobs";
 import { loadRecordingChoices } from "../store/recording-choices";
 import { testDb } from "../test-support/testing";
@@ -87,6 +83,18 @@ test("with no choice stored, or everyone's voice chosen, a recording enters the 
   expect(readdirSync(folder()).filter((f) => f.startsWith("holding"))).toEqual(
     []
   );
+});
+
+test("with no choice stored a start looks nothing up", async () => {
+  await send(1, 0);
+  const asked = spyOn(env.db, "select");
+  const raw = spyOn(env.db, "all");
+  await recoverHolding(env.db);
+  expect(asked).not.toHaveBeenCalled();
+  // Only where the archive's own file is.
+  expect(raw.mock.calls.length).toBeLessThanOrEqual(2);
+  asked.mockRestore();
+  raw.mockRestore();
 });
 
 test("a recording follows the strictest choice in force while it was captured; an import never waits", async () => {

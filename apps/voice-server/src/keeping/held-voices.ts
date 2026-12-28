@@ -1,8 +1,8 @@
 // Whose voices the recordings waiting in the holding store are (docs/plans/2026-12-28-recording-privacy.md, D3 and D4). They
 // close into blocks by the cutter's own rule, the speech service on this computer hears each block once, and only what
 // each turn sounds like is kept, never its words. Whether the owner is among them is judged again from that every time,
-// against today's profiles. A conversation without the owner goes 24 hours after it was heard, a recording nobody could
-// hear or judge after 7 days, and a conversation with the owner in it stays.
+// against today's profiles. A conversation without the owner goes 24 hours after all of it was heard, a recording nobody
+// could hear or judge after 7 days, and a conversation with the owner in it stays.
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 
@@ -94,6 +94,9 @@ const rangeOf = (recordings: HeldRecording[]) => {
   };
 };
 
+const byCapture = (recordings: HeldRecording[]) =>
+  recordings.toSorted((a, b) => rangeOf([a]).start - rangeOf([b]).start);
+
 export function heldVoices(
   db: Db,
   config: KeepingConfig,
@@ -102,7 +105,7 @@ export function heldVoices(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const isQuiet = (r: HeldRecording) => touchesQuiet(db, r.map, r.sourceId);
 
-  // A quiet range that came late: nothing of what it touches is heard, or stays heard.
+  // A quiet range that came late: nothing of what it touches is heard, or stays heard. Whether it took any back.
   async function withdrawQuiet() {
     const touched = heldRecordings(db).filter(isQuiet);
     for (const recording of touched) {
@@ -112,6 +115,7 @@ export function heldVoices(
     if (touched.length > 0) {
       onSettled();
     }
+    return touched.length > 0;
   }
 
   // Closes what is due, and says when the clock may close the next.
@@ -120,9 +124,7 @@ export function heldVoices(
     const open = heldRecordings(db).filter((r) => r.blockId === null);
     for (const [sourceId, own] of Map.groupBy(open, (r) => r.sourceId)) {
       const source = groupingSource(db, sourceId);
-      let rest = own.toSorted(
-        (a, b) => rangeOf([a]).start - rangeOf([b]).start
-      );
+      let rest = byCapture(own);
       while (rest.length > 0) {
         const { last, wakeAt } = blockFrom(
           rest.map((r) => spanOf(r.map)),
@@ -147,8 +149,9 @@ export function heldVoices(
 
   // What each clean turn of a block sounds like. "refused": this audio can't be heard; null: not now.
   async function hear(
-    recordings: HeldRecording[]
+    held: HeldRecording[]
   ): Promise<HeldVoice[] | "refused" | null> {
+    const recordings = byCapture(held);
     const parts = await Promise.all(
       recordings.map(async ({ id, map }) => ({
         audio: (await heldAudio(db, id)) ?? new Uint8Array(),
@@ -168,7 +171,7 @@ export function heldVoices(
       joined.audio,
       undefined,
       "ordinary",
-      { isHeld: true, languages: false }
+      { languages: false, localOnly: true }
     );
     if ("error" in said) {
       return refusalOf(said);
@@ -189,7 +192,11 @@ export function heldVoices(
     if (!(result && "embeddings" in result)) {
       return refusalOf(result);
     }
-    return wanted.flatMap(({ range, ...turn }, i) => {
+    // It may have come while the last voices were read.
+    if (isHeldBack()) {
+      return null;
+    }
+    const voices = wanted.flatMap(({ range, ...turn }, i) => {
       const e = result.embeddings[i];
       return e
         ? [
@@ -201,6 +208,8 @@ export function heldVoices(
           ]
         : [];
     });
+    // A voice nobody could read may be the owner's.
+    return voices.length < wanted.length ? "refused" : voices;
   }
 
   // Each block not heard yet, one at a time. One that was refused is tried again each hour.
@@ -260,19 +269,18 @@ export function heldVoices(
         return [];
       }
       const isOver =
-        item.answer === "no" &&
-        all.every(
-          (other) =>
-            other.answer === "no" && now - (other.checkedAt ?? now) >= HEARD_MS
-        );
-      return isOver || now - item.since >= UNHEARD_MS ? item.ids : [];
+        item.answer === "not checked"
+          ? now - item.since >= UNHEARD_MS
+          : all.every(
+              (other) =>
+                other.answer === "no" &&
+                now - (other.checkedAt ?? now) >= HEARD_MS
+            );
+      return isOver ? item.ids : [];
     });
   }
 
-  const pass = singleFlight(async () => {
-    if (!everKeptOnlySomeVoices()) {
-      return;
-    }
+  const round = singleFlight(async () => {
     await withdrawQuiet();
     const wakeAt = closeBlocks(clock().getTime());
     clearTimeout(timer);
@@ -281,6 +289,10 @@ export function heldVoices(
       timer.unref();
     }
     await hearBlocks();
+    // A quiet range that came meanwhile broke up a block: what is left of it is heard in another round.
+    if (await withdrawQuiet()) {
+      poke();
+    }
     const due = dueForDeletion(clock().getTime());
     if (due.length > 0) {
       await settleHeld(db, due, "deleted");
@@ -288,13 +300,15 @@ export function heldVoices(
       onSettled();
     }
   });
+  // Everyone's voice kept since ever: nothing can wait, and nothing is looked up.
+  const pass = () => (everKeptOnlySomeVoices() ? round() : Promise.resolve());
   function poke() {
     pass().catch((error: unknown) => reportError(db, "held voices", error));
   }
   return {
     pass,
     poke,
-    stop: () => pass.idle().then(() => clearTimeout(timer)),
+    stop: () => round.idle().then(() => clearTimeout(timer)),
   };
 }
 export type HeldVoices = ReturnType<typeof heldVoices>;

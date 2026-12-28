@@ -98,7 +98,7 @@ const LIVE = id(1);
 const RETIRED = id(2);
 const JOB = id(3);
 const PERSON = id(4);
-const GONE = id(5);
+const RAW_PAGE_GONE = id(5);
 const OWNER = id(12);
 
 // A completed job of two turns, with a fixed id.
@@ -244,7 +244,7 @@ it("GET /changes: a page with each kind and every field, a retired conversation 
       .run();
     logChange(tx, "conversation", [LIVE, RETIRED]);
     logChange(tx, "job", JOB);
-    logChange(tx, "person", [PERSON, OWNER, GONE]);
+    logChange(tx, "person", [PERSON, OWNER, RAW_PAGE_GONE]);
     logChange(tx, "assignment", JOB);
     logChange(tx, "chapter", id(6));
     // A speech fragment withdrawn from page 200 (cutter.ts `withdrawRows`).
@@ -300,7 +300,7 @@ it("GET /changes: a page with each kind and every field, a retired conversation 
   const page = await send("GET", "/changes?since=0");
   expect(page.removed).toEqual([
     { firstPage: 200, kind: "job", ref: id(9), sourceId: "pendant-1" },
-    { kind: "person", ref: GONE },
+    { kind: "person", ref: RAW_PAGE_GONE },
   ]);
   await expectWire("changes", page);
 });

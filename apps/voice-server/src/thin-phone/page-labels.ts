@@ -66,7 +66,10 @@ export async function pageBytes(audio: AudioStore, rows: Row[]) {
 
 // One page by its codec. A Limitless page plays from where the phone placed it (it set the Pendant's clock, so it knows
 // how far that clock drifted), else from its own stamp.
-function readPage(r: Row, page: Uint8Array): DecodedPage {
+function readPage(
+  r: Pick<Row, "codec" | "receivedAt" | "startAt">,
+  page: Uint8Array
+): DecodedPage {
   const placedMs = r.startAt?.getTime() ?? null;
   if (r.codec === "limitless") {
     const read = limitlessPage(page);
@@ -82,16 +85,9 @@ function readPage(r: Row, page: Uint8Array): DecodedPage {
     : { frames: [], gap: "unreadable", stampMs: null };
 }
 
-// When a page says it was recorded, before it is placed; null when it can't say.
-export const stampOf = (
-  codec: Row["codec"],
-  placedMs: number | null,
-  page: Uint8Array
-) => {
-  const stampMs =
-    placedMs ??
-    (codec === "limitless" ? limitlessPage(page) : omiRecord(page))?.stampMs ??
-    null;
+/** The stamp a page will be placed by, or null when it has none to trust: it never plays much before it, but may play later. */
+export const stampOf = (...page: Parameters<typeof readPage>) => {
+  const { stampMs } = readPage(...page);
   return isTimed(stampMs) ? stampMs : null;
 };
 

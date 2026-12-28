@@ -291,15 +291,15 @@ export async function transcribeBlock(
   signal?: AbortSignal,
   priority: SpeechPriority = "ordinary",
   {
-    isHeld = false,
     languages = true,
+    localOnly = false,
   }: {
-    /** A recording his choice holds back: it goes to this computer's own speech service or nowhere. */
-    isHeld?: boolean;
     languages?: boolean;
+    /** Voices his choice may not keep: they go to this computer's own speech service or nowhere. */
+    localOnly?: boolean;
   } = {}
 ): Promise<{ heard: Heard } | Unanswered> {
-  if (isHeld && !isLocalSpeechService(config)) {
+  if (localOnly && !isLocalSpeechService(config)) {
     return {
       error: "identity_unavailable",
       message: "No local speech service",
@@ -315,7 +315,7 @@ export async function transcribeBlock(
       ...(priority === "early" && { "X-Early": "1" }),
       ...(!languages && { "X-Languages": "0" }),
     },
-    ...(isHeld && { proxy: false as const, redirect: "error" as const }),
+    ...(localOnly && { proxy: false as const, redirect: "error" as const }),
     signal,
   });
   return "answer" in said ? { heard: said.answer } : said;

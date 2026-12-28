@@ -4,16 +4,19 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { sha256Hex } from "@life/server/src/core/hash";
 import { heldPages, rawPages } from "@voice/db/schema";
 import { z } from "zod";
 
 import { readReferencedAudioKeys } from "../store/archive";
 import { letGoOfRawPages } from "../store/held-raw-pages";
+import { withHeldPages } from "../store/held-recordings";
 import { recoverHolding, settleHeld } from "../store/holding";
 import { loadRecordingChoices } from "../store/recording-choices";
 import { pageProcessingBench } from "../test-support/page-processing-bench";
 import { pageBytes } from "./page-labels";
 import { omiRecord } from "./page-rules";
+import { storePages } from "./pages";
 
 const bench = await pageProcessingBench();
 const { db, fragments, pieces, setup, SOURCE, source, store } = bench;
@@ -24,6 +27,7 @@ const KIT = z
 const FIRST = KIT[0]?.start ?? 0;
 const LAST = KIT.at(-1)?.end ?? 0;
 const DAY = 86_400_000;
+const PAGES = new URL("../../../../fixtures/pages/omi.bin", import.meta.url);
 const [{ file: archive } = { file: "" }] = db.all<{ file: string }>(
   "select file from pragma_database_list where name = 'main'"
 );
@@ -56,6 +60,7 @@ const keys = () => [
       .map((r) => r.objectKey.split("/")[0])
   ),
 ];
+const rows = () => db.select().from(rawPages).orderBy(rawPages.pageIndex).all();
 const ledger = () => db.select().from(heldPages).all();
 const heard = async (audio: ReturnType<typeof setup>["audio"]) => {
   const bytes = await Promise.all(
@@ -64,29 +69,36 @@ const heard = async (audio: ReturnType<typeof setup>["audio"]) => {
   return bytes.map((b) => b?.length);
 };
 
-test("a choice made after these pages changes nothing about them", async () => {
-  const plain = setup();
-  await store(plain.audio);
-  await plain.pages.run();
-  const before = {
-    fragments: fragments().map(({ map, pages }) => ({ map, pages })),
-    heard: await heard(plain.audio),
-    keys: [...plain.audio.objects.keys()].filter((k) => k.startsWith("pages/")),
-    pieces: pieces(),
+test("a choice made after these pages changes nothing about them but where they wait", async () => {
+  const lived = async () => {
+    const { at, audio, pages } = setup();
+    await store(audio);
+    at.clock += 11 * 60_000;
+    await pages.run();
+    const day = {
+      fragments: fragments().map(({ map, pages: own }) => ({
+        map,
+        pages: own,
+      })),
+      heard: await heard(audio),
+      pieces: pieces(),
+    };
+    // Once the archive has sent its speech, the raw pages are where they ever were.
+    db.run("update speech_fragments set object_key = null");
+    await pages.run();
+    return {
+      ...day,
+      keys: [...audio.objects.keys()].filter((k) => k.startsWith("pages/")),
+      rows: rows().map(({ receivedAt: _, ...row }) => row),
+    };
   };
+  const before = await lived();
   bench.reset();
   choose(1, LAST + DAY, "my_conversations");
-  const { audio, pages } = setup();
-  await store(audio);
-  await pages.run();
-  expect({
-    fragments: fragments().map(({ map, pages: own }) => ({ map, pages: own })),
-    heard: await heard(audio),
-    keys: [...audio.objects.keys()].filter((k) => k.startsWith("pages/")),
-    pieces: pieces(),
-  }).toEqual(before);
+  expect(await lived()).toEqual(before);
+  expect(before.keys).toHaveLength(1);
   expect(ledger()).toEqual([]);
-  expect(existsSync(holding)).toBe(false);
+  expect(rawFiles()).toEqual([]);
 });
 
 test("held pages never enter AUDIO_DIR or an export's list, wait for their recordings, then go", async () => {
@@ -134,22 +146,22 @@ test("something older taking the cut back passes over deleted pages instead of s
   expect(source()?.sentThrough).toEqual(source()?.heardThrough ?? null);
 });
 
-test("one upload across a choice is split: only the pages from after it are held", async () => {
-  const at = FIRST + 65_000;
-  choose(1, at, "my_conversations");
+test("one upload across a return to everyone's voice is split: only the pages from before it are held", async () => {
+  const at = FIRST + 5000;
+  choose(1, FIRST - DAY, "my_conversations");
+  choose(2, at, "everyone");
   const { audio, pages } = setup();
   expect(await store(audio)).toMatchObject({ highestPage: 335 });
   expect(new Set(keys())).toEqual(new Set(["holding", "pages"]));
-  // Pages within a minute of a choice follow it too: only the first five seconds are clear of this one.
-  const rows = db.select().from(rawPages).orderBy(rawPages.pageIndex).all();
-  const plain = rows.filter((r) => r.objectKey.startsWith("pages/"));
+  // Pages up to a minute after the stricter choice ended follow it too.
+  const plain = rows().filter((r) => r.objectKey.startsWith("pages/"));
   const bytes = await pageBytes(audio, plain);
   const stamps = plain.map(
     (r) => omiRecord(bytes?.get(r.pageIndex) ?? new Uint8Array())?.stampMs ?? 0
   );
   expect(plain.length).toBeGreaterThan(40);
-  expect(plain.map((r) => r.pageIndex)).toEqual(plain.map((_, i) => i));
-  expect(Math.max(...stamps)).toBe(at - 61_000);
+  expect(plain.at(-1)?.pageIndex).toBe(335);
+  expect(Math.min(...stamps)).toBe(at + 60_000);
   // Sent again, it is the same upload.
   expect(await store(audio)).toMatchObject({ highestPage: 335 });
   await pages.run();
@@ -203,5 +215,130 @@ test("pages nobody can read go after 7 days, and uncut speech never does", async
   db.run("delete from held_pages");
   db.run(`update raw_pages set received_at = ${old}`);
   db.run("update sources set pages_cut_from = 0");
-  expect(letGoOfRawPages(db, SOURCE)).toEqual([]);
+  const before = rows();
+  await letGoOfRawPages(db, withHeldPages(db, later.audio), SOURCE);
+  expect(rows()).toEqual(before);
+});
+
+test("pages sent after a stricter choice wait whatever they say, and those placed before it stay when the file goes", async () => {
+  // Between the two pieces Kit cut.
+  const from = KIT[1]?.start ?? 0;
+  choose(1, from - 1, "my_conversations");
+  const { at, audio, pages } = setup();
+  await store(audio);
+  expect(keys()).toEqual(["holding"]);
+  const sent = await pageBytes(withHeldPages(db, audio), rows());
+  at.clock += 11 * 60_000;
+  await pages.run();
+  for (const { id } of ledger()) {
+    await settleHeld(db, [id], "deleted");
+  }
+  // What the archive took of the time before is sent.
+  db.run("update speech_fragments set object_key = null");
+  await pages.run();
+  expect(rawFiles()).toEqual([]);
+  const first = pieces()[1]?.first ?? 0;
+  const kept = rows().filter((r) => r.objectKey !== "");
+  expect(kept.map((r) => r.pageIndex)).toEqual(
+    Array.from({ length: first }, (_, i) => i)
+  );
+  expect(kept.every((r) => r.objectKey.startsWith("pages/"))).toBe(true);
+  expect(await pageBytes(audio, kept)).toEqual(
+    new Map([...(sent ?? [])].slice(0, first))
+  );
+});
+
+test("a clock that stopped before the choice doesn't let what came after it into AUDIO_DIR", async () => {
+  // A minute and a half of audio, all stamped the same second.
+  const once = new Uint8Array(await Bun.file(PAGES).arrayBuffer());
+  const bin = new Uint8Array(Buffer.concat([once, once, once]));
+  for (let i = 0; i < bin.length; i += 444) {
+    new DataView(bin.buffer).setUint32(i, Math.floor(FIRST / 1000));
+  }
+  choose(1, FIRST + 61_000, "my_conversations");
+  const { audio, pages } = setup();
+  await store(audio, 0, bin.length / 444, bin);
+  await pages.run();
+  expect(pieces().at(-1)?.end).toBeGreaterThan(FIRST + 61_000);
+  expect(
+    [...audio.objects.keys()].filter((k) => k.startsWith("pages/"))
+  ).toEqual([]);
+});
+
+test("an Omi page is placed by its own stamp, whatever time the phone sends beside it", async () => {
+  const bytes = new Uint8Array(
+    await Bun.file(PAGES).slice(0, 444).arrayBuffer()
+  );
+  choose(1, FIRST - DAY, "my_conversations");
+  choose(2, FIRST + DAY, "everyone");
+  const { audio } = setup();
+  await storePages(
+    db,
+    audio,
+    SOURCE,
+    0,
+    {
+      codec: "omi",
+      pages: [{ index: 0, length: 444, startMs: FIRST + 3 * DAY }],
+      sha256: sha256Hex(bytes),
+    },
+    bytes
+  );
+  expect(keys()).toEqual(["holding"]);
+});
+
+test("a retry grouped with new pages never brings back bytes that were deleted", async () => {
+  choose(1, FIRST - DAY, "my_conversations");
+  const { audio, pages } = setup();
+  await store(audio, 0, 100);
+  // As after everything of them was processed.
+  db.run("update raw_pages set object_key = '', labeled = 1");
+  rmSync(join(holding, "pages"), { recursive: true });
+  await store(audio, 0, 200);
+  expect(rawFiles()).toHaveLength(1);
+  const [file = ""] = rawFiles();
+  expect(Bun.file(join(holding, "pages", SOURCE, file)).size).toBe(100 * 444);
+  expect(rows().filter((r) => r.objectKey === "")).toHaveLength(100);
+  // Nor when the new ones are of a time everyone's voice is kept.
+  choose(2, FIRST - DAY / 2, "everyone");
+  await store(audio, 0);
+  const plain = [...audio.objects].filter(([k]) => k.startsWith("pages/"));
+  expect(plain.map(([, bytes]) => bytes.length)).toEqual([136 * 444]);
+  expect(await pageBytes(withHeldPages(db, audio), rows().slice(100))).not.toBe(
+    null
+  );
+  await pages.idle();
+});
+
+test("a file stays while anything over a piece it shares with another may be taken back", async () => {
+  choose(1, FIRST - DAY, "my_conversations");
+  const { at, audio, pages } = setup();
+  await store(audio, 0, 20);
+  await store(audio, 20);
+  at.clock += 11 * 60_000;
+  await pages.run();
+  const [first] = pieces();
+  expect(first?.last).toBeGreaterThan(20);
+  const held = ledger();
+  for (const { id } of held) {
+    await settleHeld(db, [id], "deleted");
+  }
+  // A recording over the piece's later pages alone, waiting again.
+  db.run(
+    `update held_pages set settled_at = null, outcome = null, pages = '[[30,40]]' where id = '${held[0]?.id}'`
+  );
+  await pages.run();
+  expect(rawFiles().some((f) => f.startsWith("0-"))).toBe(true);
+  db.run(
+    "update held_pages set settled_at = 1, outcome = 'deleted' where settled_at is null"
+  );
+  db.run(
+    `insert into speech_fragments (id, source_id, pages, map, audio_sha256, object_key, capture_start, capture_end, created_at)
+     values ('f', '${SOURCE}', '[[30,40]]', '{"segments":[],"separatorMs":0}', 'x', 'fragments/x', 0, 0, 0)`
+  );
+  await pages.run();
+  expect(rawFiles().some((f) => f.startsWith("0-"))).toBe(true);
+  db.run("delete from speech_fragments");
+  await pages.run();
+  expect(rawFiles()).toEqual([]);
 });

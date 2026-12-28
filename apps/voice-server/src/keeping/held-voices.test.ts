@@ -11,6 +11,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { sha256Hex } from "@life/server/src/core/hash";
+import type { JobMap } from "@voice/db/schema";
 import {
   conversations,
   heldPages,
@@ -22,16 +23,13 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 
+import { joinOggOpus } from "../cut/audio";
 import { storeFragment } from "../cut/cutter";
 import { services } from "../services";
 import { latestSeq } from "../store/change-log";
 import { readConversationFacts } from "../store/conversation-state";
-import {
-  heldBlocks,
-  heldRecordings,
-  recoverHolding,
-  settleHeld,
-} from "../store/holding";
+import { heldBlocks, heldRecordings } from "../store/held-recordings";
+import { recoverHolding, settleHeld } from "../store/holding";
 import { recordPress, settlePendingPresses } from "../store/presses";
 import { loadRecordingChoices } from "../store/recording-choices";
 import {
@@ -105,15 +103,18 @@ const talk = (id: string, from: number, to: number) =>
       sourceId: PENDANT,
     })
     .run();
-async function send(page: number, minute: number) {
-  const bytes = pendantOgg(20);
-  const start = +at(minute);
+const mapOf = (minute: number, seconds: number): JobMap => ({
+  segments: [[+at(minute), +at(minute) + seconds * 1000]],
+  separatorMs: 0,
+});
+async function send(page: number, minute: number, seconds = 20) {
+  const bytes = pendantOgg(seconds);
   const answer = await storeFragment(
     db,
     s.audio,
     {
       audioSha256: sha256Hex(`${page}`),
-      map: { segments: [[start, start + 20_000]], separatorMs: 0 },
+      map: mapOf(minute, seconds),
       pages: [[page, page + 9]],
       sourceId: PENDANT,
     },
@@ -159,6 +160,7 @@ beforeEach(async () => {
     },
     languages: [],
     meanwhile: () => undefined,
+    meanwhileEmbed: undefined,
     ranges: [],
   });
   voice = 1;
@@ -249,6 +251,8 @@ test("a part nobody could hear holds its whole conversation back, for 7 days", a
   expect(outcomes()).toEqual({ [heard]: null, [unheard]: null });
   setSystemTime(at(60 + 7 * 24 * 60));
   await s.held.pass();
+  expect(outcomes()).toEqual({ [heard]: null, [unheard]: "deleted" });
+  await s.held.pass();
   expect(outcomes()).toEqual({ [heard]: "deleted", [unheard]: "deleted" });
 });
 
@@ -321,6 +325,71 @@ test("a quiet range that comes while a block is heard keeps its voices from bein
   await s.held.pass();
   expect(speech.ranges).toEqual([]);
   expect(heldBlocks(db)[0]?.voices ?? null).toBeNull();
+});
+
+test("a quiet range that comes while the last voices are read takes the recording back at once", async () => {
+  const id = await send(1, 0);
+  speech.meanwhileEmbed = () => {
+    db.insert(quietRanges)
+      .values({
+        endedAt: at(1),
+        id: crypto.randomUUID(),
+        source: "mac",
+        startedAt: at(0),
+      })
+      .run();
+  };
+  await s.held.pass();
+  expect(speech.ranges).toHaveLength(1);
+  expect(outcomes()).toEqual({ [id]: "lost" });
+  expect(heldBlocks(db)).toEqual([]);
+});
+
+test("a voice that couldn't be read is not a stranger's: its block is heard again", async () => {
+  speech.cut = () => null;
+  const id = await send(1, 0);
+  await s.held.pass();
+  expect(heldBlocks(db)[0]?.voices).toBeNull();
+  setSystemTime(at(60 + 25 * 60));
+  await s.held.pass();
+  expect(speech.blocks).toBe(2);
+  expect(outcomes()).toEqual({ [id]: null });
+});
+
+test("a block first heard after a week still waits its 24 hours", async () => {
+  speech.busy = true;
+  const id = await send(1, 0);
+  setSystemTime(at(60 + 7 * 24 * 60 - 60));
+  speech.busy = false;
+  await s.held.pass();
+  setSystemTime(at(60 + 7 * 24 * 60));
+  await s.held.pass();
+  expect(outcomes()).toEqual({ [id]: null });
+  setSystemTime(at(60 + 8 * 24 * 60 - 60));
+  await s.held.pass();
+  expect(outcomes()).toEqual({ [id]: "deleted" });
+});
+
+test("a block is heard in the order it was captured, whatever its recordings' ids", async () => {
+  // Each a different length, so any other order is other audio.
+  const lengths = [4, 7, 5, 8, 6, 9];
+  for (const [i, seconds] of lengths.entries()) {
+    await send(1 + i * 20, i * 0.4, seconds);
+  }
+  let heard: Uint8Array | undefined;
+  speech.onSent = (path, _, audio) => {
+    heard = path === "/transcribe" ? audio : heard;
+  };
+  await s.held.pass();
+  speech.onSent = undefined;
+  expect(heldBlocks(db)).toHaveLength(1);
+  const inOrder = joinOggOpus(
+    lengths.map((seconds, i) => ({
+      audio: pendantOgg(seconds),
+      map: mapOf(i * 0.4, seconds),
+    }))
+  );
+  expect(sha256Hex(heard ?? "")).toBe(sha256Hex(inOrder?.audio ?? "none"));
 });
 
 test("a speech service anywhere but this computer never gets a waiting recording", async () => {

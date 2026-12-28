@@ -2,6 +2,7 @@
 // send pages"). This is the ingest half: a source's pages kept byte for byte, idempotent by
 // index; page-processing.ts labels and cuts them.
 
+import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import { z } from "zod";
@@ -11,12 +12,15 @@ import type { AudioStore } from "../store/index";
 import {
   commitPages,
   everKeptOnlySomeVoices,
-  GONE,
+  RAW_PAGE_GONE,
+  HELD,
   heldRawPagesKey,
   ingestState,
   keepsOnlySomeVoices,
   pageObjectHeld,
   pagesKey,
+  partOf,
+  PLAIN,
   storeAudio,
   unstored,
   withHeldPages,
@@ -54,63 +58,95 @@ export const PageBatch = z.object({
 });
 type PageBatch = z.infer<typeof PageBatch>;
 
-// A page's own clock can be a little off where it is placed at last (page-labels.ts): this near a choice, both apply.
-const PLACED_WITHIN_MS = 60_000;
+// A page may play this much before its stamp (page-rules.ts `follow`), and any time after it: audio that outruns a slow or
+// stuck clock is placed back to back. So every choice from its stamp on may apply to it.
+const PLACED_BEFORE_MS = 60_000;
 
-// The files a batch becomes: as sent, or, once a choice kept only some voices, its pages of that time apart, in the holding store.
+type StoredPages = Map<number, { key: string; offset: number }>;
+
+// The files a batch becomes. As sent, while all of it goes to AUDIO_DIR. Once a choice kept only some voices, each new page
+// that may be of that time goes to the holding store, a stored page stays in its own file, and one whose bytes were deleted
+// goes in none.
 function filesOf<P extends { index: number; offset: number; length: number }>(
   sourceId: string,
-  firstPage: number,
   pages: P[],
+  stored: StoredPages,
   batch: PageBatch,
   bytes: Uint8Array
 ) {
+  const firstPage = pages[0]?.index ?? 0;
   const whole = pagesKey(sourceId, firstPage, batch.sha256);
-  const isHeld = (page: P) => {
+  const asSent = {
+    files: [{ bytes, key: whole, sha256: batch.sha256 }],
+    pages: pages.map((p) => ({ ...p, key: whole })),
+  };
+  if (!everKeptOnlySomeVoices()) {
+    return asSent;
+  }
+  const receivedAt = clock();
+  const isHeld = ({ index, length, offset }: P) => {
+    const startMs = batch.pages[index - firstPage]?.startMs;
     const stamp = stampOf(
-      batch.codec,
-      batch.pages[page.index - firstPage]?.startMs ?? null,
-      bytes.subarray(page.offset, page.offset + page.length)
+      {
+        codec: batch.codec,
+        receivedAt,
+        startAt: startMs === undefined ? null : new Date(startMs),
+      },
+      bytes.subarray(offset, offset + length)
     );
     return keepsOnlySomeVoices(
       stamp === null
         ? null
-        : { end: stamp + PLACED_WITHIN_MS, start: stamp - PLACED_WITHIN_MS }
+        : { end: Number.POSITIVE_INFINITY, start: stamp - PLACED_BEFORE_MS }
     );
   };
-  const held = new Set(everKeptOnlySomeVoices() ? pages.filter(isHeld) : []);
-  if (held.size === 0) {
-    return {
-      files: [{ bytes, key: whole, sha256: batch.sha256 }],
-      pages: pages.map((p) => ({ ...p, key: whole })),
-    };
+  // Each page's file: the one it is stored in, or the new one of its kind.
+  const byFile = Map.groupBy(
+    pages,
+    (p) => stored.get(p.index)?.key ?? (isHeld(p) ? HELD : PLAIN)
+  );
+  if ([...byFile.keys()].every((file) => file.startsWith(PLAIN))) {
+    return asSent;
   }
-  const placed: (P & { key: string })[] = [];
-  const files = [true, false].flatMap((isHeldFile) => {
-    const own = pages.filter((p) => held.has(p) === isHeldFile);
-    const [first] = own;
-    if (!first) {
-      return [];
+  const parts = [...byFile].map(([file, own]) => {
+    if (file === RAW_PAGE_GONE) {
+      return {
+        files: [],
+        pages: own.map((p) => ({ ...p, key: RAW_PAGE_GONE })),
+      };
     }
-    const part = new Uint8Array(
-      Buffer.concat(
-        own.map((p) => bytes.subarray(p.offset, p.offset + p.length))
-      )
-    );
-    const sha256 = sha256Hex(part);
-    const key = (isHeldFile ? heldRawPagesKey : pagesKey)(
+    const part = partOf(own, bytes);
+    const key = (file.startsWith(HELD) ? heldRawPagesKey : pagesKey)(
       sourceId,
-      first.index,
-      sha256
+      own[0]?.index ?? firstPage,
+      part.sha256
     );
-    let offset = 0;
-    for (const p of own) {
-      placed.push({ ...p, key, offset });
-      offset += p.length;
+    if (file === HELD || file === PLAIN || file === key) {
+      return {
+        files: [{ bytes: part.bytes, key, sha256: part.sha256 }],
+        pages: part.pages.map((p) => ({ ...p, key })),
+      };
     }
-    return [{ bytes: part, key, sha256 }];
+    // Stored in another grouping: that file stays as it is.
+    return { files: [], pages: own.map((p) => ({ ...p, key: file })) };
   });
-  return { files, pages: placed.toSorted((a, b) => a.index - b.index) };
+  return {
+    files: parts.flatMap((p) => p.files),
+    pages: parts.flatMap((p) => p.pages).toSorted((a, b) => a.index - b.index),
+  };
+}
+
+// Files no page's row names: the commit failed, or the pages were let go while the file was written again.
+async function dropUnnamed(
+  db: Db,
+  audio: AudioStore,
+  files: { key: string }[]
+) {
+  for (const { key } of files) {
+    if (!pageObjectHeld(db, key)) {
+      await audio.delete(key);
+    }
+  }
 }
 
 // Stores a batch of raw pages from `firstPage`, contiguous; idempotent below what is stored. The
@@ -152,14 +188,14 @@ export async function storePages(
   if (state.conflict !== undefined) {
     return state;
   }
-  const { files, pages } = filesOf(sourceId, firstPage, sent, batch, bytes);
-  const fileOf = new Map(files.map((f) => [f.key, f]));
   const { fresh, stored } = state;
+  const { files, pages } = filesOf(sourceId, sent, stored, batch, bytes);
+  const fileOf = new Map(files.map((f) => [f.key, f]));
   // Only an exact retry can replace a whole object. Regrouped pages use the original offsets.
   const groups = Map.groupBy(stored.values(), (row) => row.key);
   for (const [object, rows] of groups) {
     // Processed and deleted: `unstored` checked each page against its stored hash.
-    if (object === GONE) {
+    if (object === RAW_PAGE_GONE) {
       continue;
     }
     const held =
@@ -187,6 +223,9 @@ export async function storePages(
     }
   }
   if (!fresh.length) {
+    if (everKeptOnlySomeVoices()) {
+      await dropUnnamed(db, audio, wanted);
+    }
     return ingestState(db, sourceId);
   }
   let committed = false;
@@ -195,10 +234,8 @@ export async function storePages(
     committed = result !== "unavailable" && "highestPage" in result;
     return result;
   } finally {
-    for (const { key } of committed ? [] : wanted) {
-      if (!pageObjectHeld(db, key)) {
-        await audio.delete(key);
-      }
+    if (!committed || everKeptOnlySomeVoices()) {
+      await dropUnnamed(db, audio, wanted);
     }
   }
 }

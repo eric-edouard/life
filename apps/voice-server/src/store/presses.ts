@@ -23,7 +23,7 @@ import {
 } from "drizzle-orm";
 
 import { logChange } from "./change-log";
-import { waitingSpans } from "./holding";
+import { waitingSpans } from "./held-recordings";
 
 type ButtonPressRow = typeof buttonPresses.$inferSelect;
 

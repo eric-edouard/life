@@ -155,20 +155,25 @@ export {
   heldBlocks,
   type HeldRecording,
   heldRecordings,
-  heldSince,
   type HeldVoice,
+  saveHeldVoices,
+  withHeldPages,
+} from "./held-recordings";
+export {
+  heldSince,
   hold,
   recoverHolding,
-  saveHeldVoices,
   settleHeld,
   withdrawHeld,
-  withHeldPages,
 } from "./holding";
 export {
-  GONE,
+  RAW_PAGE_GONE,
+  HELD,
   heldRawPagesKey,
   isRawGone,
   letGoOfRawPages,
+  partOf,
+  PLAIN,
 } from "./held-raw-pages";
 export { inTransaction } from "./in-transaction";
 export {

@@ -3,7 +3,7 @@ import { conversations, settled } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 
 import { conversationFactsSql } from "./conversation-reads";
-import { waitingSpans } from "./holding";
+import { waitingSpans } from "./held-recordings";
 import { runDue } from "./runs";
 
 export function openConversations(db: Db) {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 
 import type { ProfilesByModel } from "../speakers/index";
 import {
@@ -1225,6 +1225,35 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
     });
     for (const voices of ["everyone", "my_conversations"]) {
       expect(await answerUnder(voices)).toHaveProperty("text");
+    }
+  });
+
+  it("sends no voice to a speech service elsewhere while his choice keeps only some voices", async () => {
+    const { at, env, speech } = world();
+    env.db.$client.run(
+      "insert into recording_choices (revision, at, voices, audio) values (1, 0, 'people_who_agreed', 'audio_and_words')"
+    );
+    loadRecordingChoices(env.db);
+    const elsewhere = {
+      ...at,
+      config: { ...at.config, IDENTITY_URL: "http://speech.invalid" },
+    };
+    const sent = spyOn(globalThis, "fetch");
+    try {
+      const range: [number, number] = [FROM, FROM + 14_000];
+      await prepareVerifiedHeyLife(elsewhere, pendantOgg(14), range, 14);
+      const answer = await hearVerifiedHeyLife(
+        elsewhere,
+        pendantOgg(14),
+        range
+      );
+      expect(answer).toMatchObject({ error: "identity_unavailable" });
+      expect(sent).not.toHaveBeenCalled();
+    } finally {
+      sent.mockRestore();
+      env.db.$client.run("delete from recording_choices");
+      loadRecordingChoices(env.db);
+      await speech.server.stop(true);
     }
   });
 

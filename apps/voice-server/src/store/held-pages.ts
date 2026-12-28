@@ -4,14 +4,15 @@ import type { Db } from "@voice/db";
 import { heldPages, holdsPages } from "@voice/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 
-import type { BlockIdentity } from "./jobs";
 import { hasRecordingChoice } from "./recording-choices";
 
+interface PagesOfSource {
+  pages: [number, number][];
+  sourceId: string;
+}
+
 // The ledger's rows that hold any of these pages. Those it lost don't: the phone may send them again.
-const ledgerOf = (
-  db: Pick<Db, "select">,
-  { pages, sourceId }: Pick<BlockIdentity, "pages" | "sourceId">
-) =>
+const ledgerOf = (db: Pick<Db, "select">, { pages, sourceId }: PagesOfSource) =>
   db
     .select()
     .from(heldPages)
@@ -26,10 +27,7 @@ const ledgerOf = (
 
 // What the ledger answers an upload: the recording it is, sent again; "held" when it shares only some pages; null when
 // the ledger holds none.
-export function heldAlready(
-  db: Pick<Db, "select">,
-  upload: Pick<BlockIdentity, "pages" | "sourceId">
-) {
+export function heldAlready(db: Pick<Db, "select">, upload: PagesOfSource) {
   if (!hasRecordingChoice()) {
     return null;
   }

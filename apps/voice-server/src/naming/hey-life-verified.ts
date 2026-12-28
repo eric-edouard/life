@@ -29,6 +29,7 @@ import {
 import type { Switches } from "../store/index";
 import {
   keepsOnlyAgreed,
+  keepsOnlySomeVoices,
   modelKey,
   quietIn,
   record,
@@ -900,7 +901,9 @@ export async function prepareVerifiedHeyLife(
     });
   try {
     const { signal } = running;
-    const said = await transcribeBlock(config, bytes, signal, "early");
+    const said = await transcribeBlock(config, bytes, signal, "early", {
+      localOnly: keepsOnlySomeVoices({ end: to, start: from }),
+    });
     if ("error" in said) {
       told(said.error);
       return;
@@ -1043,6 +1046,7 @@ async function checkVerifiedHeyLife(
   }
   const said = await transcribeBlock(config, bytes, signal, "interactive", {
     languages: mode === "hybrid",
+    localOnly: keepsOnlySomeVoices({ end: to, start: from }),
   });
   const hearingMs = Math.round(performance.now() - start);
   if ("error" in said) {
