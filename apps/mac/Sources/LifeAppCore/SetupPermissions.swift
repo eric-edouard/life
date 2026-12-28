@@ -745,8 +745,8 @@ extension Setup {
         host.defaults.set(true, forKey: Self.returningFromSettings)
         host.defaults.set(id.rawValue, forKey: Self.returningPermissionRow)
         markSent([id])
-        // This visit is for this row alone: another one, once declined, is not refused by it.
-        settingsVisitsSeen = settingsVisitsSeen.filter { permissionState($0.key) == .refused }
+        // This visit is for this row alone: another one, once declined, is not refused by it. One that waits for the reopen keeps its own.
+        settingsVisitsSeen = settingsVisitsSeen.filter { [.refused, .restart].contains(permissionState($0.key)) }
         settingsVisitsSeen[id] = host.systemSettingsVisits()
         expandedPermission = id
         showNotListedHelp = false

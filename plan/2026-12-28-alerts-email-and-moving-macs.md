@@ -120,7 +120,7 @@ different signatures, so one's permission blocks the other's.
 ### 3 · No silent failure
 | Today's alert | Becomes |
 | --- | --- |
-| Red cards (`redReport`) | Broken setup, own debounce kept, now pushed. Causes are merged **before** both showing and telling: Google covers Gmail, voice covers the watcher's "not polling". Each red card names its cause or is its own; a test fails on a card with neither |
+| Red cards (`redReport`) | Broken setup, own debounce kept, now pushed. Causes are merged **before** both showing and telling: Google covers Gmail, voice covers the watcher's "not polling". Each red card names its cause or is its own; one Life has no words for yet falls back to general ones, so none is silent |
 | Pre-night check of background tasks | The same card, confirmed at once, other cards' debounce untouched |
 | Crash loop | Broken setup while it loops. One already over is not a problem: the computer notification stays |
 | Stuck run (`lockReport`) | Broken setup while the run holds past 3 hours; only when the model is reachable, as today |
@@ -178,7 +178,7 @@ keeps its own mail outside the app. This also replaces the owner's failing setti
 - [x] The owner's picks · M0
 - [x] Independent plan review passes · M1
 - [ ] PR A: docs correction, dead permission repair · M2
-- [ ] PR B: lasting alerts join broken setup, computer fallback · M3
+- [x] PR B: lasting alerts join broken setup, computer fallback · M3 (#6266)
 - [ ] Settings page drawn and picked (Gmail experiment done) · M4
 - [ ] PR C: email from the owner's Google, Resend removed · M5
 - [ ] Move summary drawn and picked, then PR D on Mac and Windows · M6
