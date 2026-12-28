@@ -9,17 +9,19 @@ struct PendantButtonStatus: DynamicProperty {
 
     var integration: Integration? { integrations.value?.integration("pendant") }
 
-    /// Hidden when no pendant integration is configured/paired (matching iPhone's `onboarding.pendantState == .paired`).
+    /// Shown whenever a pendant device is paired (including `.waitingOnUser` when the voice server needs attention).
     var isAvailable: Bool {
-        guard let integration else { return false }
-        if integration.state == .off || integration.state == .waitingOnUser { return false }
-        return !integration.requirements.contains { $0.kind == "device" && $0.done == false }
+        guard let integration, integration.state != .off else { return false }
+        if let device = integration.requirements.first(where: { $0.kind == "device" }) {
+            return device.done
+        }
+        return integration.state != .waitingOnUser
     }
 
     var dotColor: Color? {
         switch integration?.state {
         case .working: Palette.ok
-        case .broken: Palette.flag
+        case .broken, .waitingOnUser: Palette.flag
         default: nil
         }
     }

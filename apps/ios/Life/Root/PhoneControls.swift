@@ -68,6 +68,8 @@ struct PhoneControls: ViewModifier {
 struct PendantButton: View {
     let scope: String
     var title: String? = nil
+    var isRailButton: Bool = false
+    var action: (() -> Void)? = nil
     static func zoomID(_ scope: String) -> String { "toolbar.pendant.\(scope)" }
 
     @Environment(OutsideThreadDoor.self) private var door
@@ -75,19 +77,23 @@ struct PendantButton: View {
 
     var body: some View {
         Button {
-            if !door.isPendantInFront {
+            if let action {
+                action()
+            } else {
                 door.open(.pendant, zoom: .from(Self.zoomID(scope)))
             }
         } label: {
             if let title {
                 HStack(spacing: Metrics.Spacing.m) {
                     mark.frame(width: Metrics.CompactTab.icon, height: Metrics.CompactTab.icon)
-                    Text(title).font(.line).foregroundStyle(Palette.fg).lineLimit(1)
+                    Text(title).font(.line).foregroundStyle(Palette.fg)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, Metrics.Spacing.m)
                 .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
                 .contentShape(.capsule)
+            } else if isRailButton {
+                mark.frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.circle)
             } else {
                 mark.frame(width: Metrics.Spacing.xl, height: Metrics.Spacing.xl).contentShape(.circle)
             }
@@ -107,14 +113,16 @@ struct PendantButton: View {
 struct SettingsButton: View {
     let scope: String
     var title: String? = nil
+    var isRailButton: Bool = false
+    var action: (() -> Void)? = nil
     static func zoomID(_ scope: String) -> String { "toolbar.settings.\(scope)" }
 
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         Button {
-            if let index = door.settingsHomeIndex {
-                door.keepPages(index + 1, in: door.selectedTab)
+            if let action {
+                action()
             } else {
                 door.open(.settings(nil), zoom: .from(Self.zoomID(scope)))
             }
@@ -122,12 +130,16 @@ struct SettingsButton: View {
             if let title {
                 HStack(spacing: Metrics.Spacing.m) {
                     Glyph(.settings, size: Metrics.CompactTab.icon).foregroundStyle(Palette.fg)
-                    Text(title).font(.line).foregroundStyle(Palette.fg).lineLimit(1)
+                    Text(title).font(.line).foregroundStyle(Palette.fg)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, Metrics.Spacing.m)
                 .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
                 .contentShape(.capsule)
+            } else if isRailButton {
+                Glyph(.settings, size: 24).foregroundStyle(Palette.fg)
+                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                    .contentShape(.circle)
             } else {
                 Glyph(.settings, size: 24).foregroundStyle(Palette.fg).contentShape(.circle)
             }

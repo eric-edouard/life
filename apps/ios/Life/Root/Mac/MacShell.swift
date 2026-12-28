@@ -267,6 +267,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                     collapseToggle(compact: compact)
                     if !compact { Spacer(minLength: 0) }
                 }
+                .padding(.horizontal, compact ? Metrics.Spacing.zero : Metrics.Spacing.xs)
                 .padding(.bottom, Metrics.Spacing.s)
             }
 
@@ -332,8 +333,7 @@ private struct MacShell<Root: View, Detail: View>: View {
         return Button {
             Motion.animate(Motion.rise) { isSidebarCollapsed.toggle() }
         } label: {
-            Image(systemName: "sidebar.left")
-                .font(.system(size: 16, weight: .medium))
+            Glyph(.sidebar, size: 18)
                 .foregroundStyle(Palette.muted)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                 .contentShape(.circle)
@@ -372,7 +372,6 @@ private struct MacShell<Root: View, Detail: View>: View {
                     Text(title)
                         .font(isSelected ? .lineStrong : .line)
                         .foregroundStyle(isSelected ? Palette.fg : Palette.muted)
-                        .lineLimit(1)
                     Spacer(minLength: 0)
                     if count > 0 {
                         CountBadge(count: count, color: Palette.unread)
@@ -410,35 +409,40 @@ private struct MacShell<Root: View, Detail: View>: View {
 
     @ViewBuilder private func sidebarPendantButton(compact: Bool) -> some View {
         let glass: Glass = door.isPendantInFront ? .control.interactive() : .bar.interactive()
+        let openPendant: () -> Void = {
+            if !door.isPendantInFront { door.open(.pendant, zoom: .system) }
+        }
         if compact {
-            PendantButton(scope: MacSidebarLayout.scope)
+            PendantButton(scope: MacSidebarLayout.scope, isRailButton: true, action: openPendant)
                 .buttonStyle(.plain)
-                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                 .glassEffect(glass, in: .circle)
                 .help(pendantStatus.accessibilityLabel)
+                .accessibilityAddTraits(door.isPendantInFront ? .isSelected : [])
         } else {
-            PendantButton(scope: MacSidebarLayout.scope, title: "Pendant")
+            PendantButton(scope: MacSidebarLayout.scope, title: "Pendant", action: openPendant)
                 .buttonStyle(.plain)
                 .glassEffect(glass, in: .capsule)
                 .help(pendantStatus.accessibilityLabel)
+                .accessibilityAddTraits(door.isPendantInFront ? .isSelected : [])
         }
     }
 
     @ViewBuilder private func sidebarSettingsButton(compact: Bool) -> some View {
         let glass: Glass = settingsIndex != nil ? .control.interactive() : .bar.interactive()
         if compact {
-            SettingsButton(scope: MacSidebarLayout.scope)
+            SettingsButton(scope: MacSidebarLayout.scope, isRailButton: true, action: settings)
                 .buttonStyle(.plain)
-                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                 .glassEffect(glass, in: .circle)
                 .keyboardShortcut("4")
                 .help(GlanceCopy.settings)
+                .accessibilityAddTraits(settingsIndex != nil ? .isSelected : [])
         } else {
-            SettingsButton(scope: MacSidebarLayout.scope, title: GlanceCopy.settings)
+            SettingsButton(scope: MacSidebarLayout.scope, title: GlanceCopy.settings, action: settings)
                 .buttonStyle(.plain)
                 .glassEffect(glass, in: .capsule)
                 .keyboardShortcut("4")
                 .help(GlanceCopy.settings)
+                .accessibilityAddTraits(settingsIndex != nil ? .isSelected : [])
         }
     }
 }
