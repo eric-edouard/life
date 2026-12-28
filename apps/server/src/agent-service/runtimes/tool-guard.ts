@@ -411,7 +411,7 @@ const SEND_RULES: {
     name: "his word from a shell",
     why: (_c, text) =>
       LIFE_OWNER_WRITE.test(text)
-        ? "Agents don't ask Life or change his instructions as him. Ask him through your registered agent tools (`submit_request_for_owner` there)."
+        ? "Agents don't ask Life or change his instructions as him. Ask him through your registered agent tools (`submit_request_for_owner` there). If your command only mentions one (a search, a commit message), put that text in a file and pass the file (`grep -f`, `git commit -F`)."
         : undefined,
   },
 ];

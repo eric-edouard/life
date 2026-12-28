@@ -1,3 +1,4 @@
+import { sliceWellFormedOf } from "../../core/clip-words";
 import type { MatterNow } from "../../records/matter-event";
 import {
   activeWaitsOfMatter,
@@ -79,8 +80,14 @@ const bodyBeyond = (body: string, printed: readonly string[]): string => {
   return first === -1 ? "" : lines.slice(first).join("\n");
 };
 
-/** Renders the durable working Markdown document for `m` (deletion-safe; shared by `read_matter` and fresh turns). Pure. */
-const renderMatterDocument = (m: MatterNow): string => {
+/**
+ * Renders the durable working Markdown document for `m` (deletion-safe; shared by `read_matter` and fresh turns). When its
+ * open steps' words together pass `openStepChars`, each is cut to an equal share: every step, its owner and due stay. Pure.
+ */
+const renderMatterDocument = (
+  m: MatterNow,
+  openStepChars = Number.POSITIVE_INFINITY
+): string => {
   const sections: string[] = [`# ${titleOfMatter(m)}`, `Goal: ${m.goal}`];
   if (m.body !== undefined && m.body.length > 0 && m.bodySuppressed !== true) {
     const body = bodyBeyond(m.body, [...sections, m.goal]);
@@ -95,9 +102,17 @@ const renderMatterDocument = (m: MatterNow): string => {
   }
   const openSteps = m.steps.filter((s) => s.ending === undefined);
   if (openSteps.length > 0) {
-    const lines = openSteps.map(
-      (s) => `- [${s.owes}] ${s.text ?? s.id}${tagOf(" (due ", s.due, ")")}`
-    );
+    const words = openSteps.map((s) => s.text ?? s.id);
+    const isLong = words.join("").length > openStepChars;
+    const share = Math.floor(openStepChars / openSteps.length);
+    const lines = openSteps.map((s, i) => {
+      const text = words[i] ?? s.id;
+      const shown =
+        isLong && text.length > share
+          ? `${sliceWellFormedOf(text, share)}…`
+          : text;
+      return `- [${s.owes}] ${shown}${tagOf(" (due ", s.due, ")")}`;
+    });
     sections.push(`## Open steps\n${lines.join("\n")}`);
   }
   const waits = activeWaitsOfMatter(m);

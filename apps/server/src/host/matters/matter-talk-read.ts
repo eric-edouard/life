@@ -15,7 +15,8 @@ import type { MatterNow } from "../../records/matter-event";
 // (#2443, wire v2), read from the matter index.
 
 const matterDocumentFieldsOf = (
-  now: MatterNow
+  now: MatterNow,
+  openStepChars?: number
 ): {
   body?: string;
   bodySuppressed?: true;
@@ -24,7 +25,7 @@ const matterDocumentFieldsOf = (
   ownerNotes?: MatterNow["ownerNotes"];
   unknowns?: string[];
 } => ({
-  document: renderMatterDocument(now),
+  document: renderMatterDocument(now, openStepChars),
   ...(now.body !== undefined &&
   now.body.length > 0 &&
   now.bodySuppressed !== true
@@ -47,9 +48,9 @@ const matterDocumentFieldsOf = (
 /**
  * Matter `id`'s conversation and matter state: the matter as its events read (`matterWireOf`), his words told to its
  * workers (`told`, oldest first; a deleted thread entry's words never), and its deadline, cited evidence (`sources`)
- * and open premises (`unknowns`) when present.
+ * and open premises (`unknowns`) when present. `openStepChars`: `renderMatterDocument`'s.
  */
-export function readMatterTalk(id: string) {
+export function readMatterTalk(id: string, openStepChars?: number) {
   const now = readMatterById(id);
   const read = readAgentServiceStore(
     (db) => toldOnMatterOf(db, id),
@@ -62,7 +63,9 @@ export function readMatterTalk(id: string) {
   const sources = now ? visibleRawSourcesSyncOf(now) : [];
   return {
     ...(now && matterWireOf(now, work.state === "ok" ? work.value : IDLE)),
-    ...(now === null || now === undefined ? {} : matterDocumentFieldsOf(now)),
+    ...(now === null || now === undefined
+      ? {}
+      : matterDocumentFieldsOf(now, openStepChars)),
     ...(sources.length > 0 ? { sources } : {}),
     told: read.state === "ok" ? read.value : [],
   };

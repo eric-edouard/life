@@ -41,7 +41,7 @@ of Life's connector, paired like any app; it holds no second API. One gate, `bun
 
 ## Where Life's value is
 
-Life's value is what it captures, the memory it builds and the tools it gives agents. Running agents is not Life's job: the embedded T3 server does that (sessions, models, turns, tool loops), and Life stays out of it. This is the biggest unhobbling: put effort into capture, memory and tools, keep agent plumbing to a thin seam, and when agent machinery starts growing in Life, move it into T3 or delete it.
+Life's value is what it captures, the memory it builds and the tools it gives agents. Running agents is not Life's job: the embedded T3 server does that (sessions, models, turns, tool loops), and Life stays out of it. Life's job is to give agents the right environment, context and tools to do whatever the owner's work needs across his computer and apps, limited only by the invariants below. This is the biggest unhobbling: put effort into capture, memory and tools, keep agent plumbing to a thin seam, and when agent machinery starts growing in Life, move it into T3 or delete it.
 
 ## Model judgment
 
@@ -143,8 +143,9 @@ doc named.
 - **Content never runs Life's code**, and Life's own output never re-enters memory. Model calls see no tools and no
   instruction files; words only choose a wake as `agent-service.md` lists, never become an instruction.
 - **Life starts and wakes his registered agents, and nothing else of Life does.** The agent service is the one dispatcher; an
-  agent's only limit from Life is the send guard (`agent-service/runtimes/tool-guard.ts`), or a read-only turn on work a
-  stranger's words alone started (`powerOf`). Every spoken ask ends with something he sees.
+  agent's limits from Life are the send guard (`agent-service/runtimes/tool-guard.ts`), its role's tools and its turn's rules
+  (`registered-agent-tools/`), the spending stop, its work's scope, and a read-only turn on work a stranger's words alone
+  started (`powerOf`). Add none without his ruling. Every spoken ask ends with something he sees.
   `agent-service.md`, `SECURITY.md` "Agents".
 - **Life acts in one place**: his one to-do list backend through `changeTodoItem`, his calendar's Life events, and a
   card's event on his pick; Life-only chat marks (`changeLocalChatState`); his account's joins to bridged rooms,

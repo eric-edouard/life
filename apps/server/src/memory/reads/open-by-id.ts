@@ -91,7 +91,11 @@ export async function openById(
   }
   return await shownOf(
     found,
-    () => readFetch(id, from, limit, undefined, { withLifeNames: true }),
+    () =>
+      readFetch(id, from, limit, undefined, {
+        maxChars: within.maxChars,
+        withLifeNames: true,
+      }),
     reads
   );
 }
@@ -332,7 +336,8 @@ function matterShownOf({ matter }: Extract<Hit, { kind: "matter" }>) {
     `Matter "${matter.name}" (${matter.id}): ${matter.status}`,
     ...(matter.goal ? [`Goal: ${matter.goal.text}`] : []),
     ...(matter.nextStep ? [`Next step: ${matter.nextStep.text}`] : []),
-    ...matter.steps.map((s) => `- ${s.day} ${s.text} (${s.ref})`),
+    // Newest first: an agent's cut drops the oldest.
+    ...matter.steps.toReversed().map((s) => `- ${s.day} ${s.text} (${s.ref})`),
   ]);
 }
 
