@@ -8,6 +8,7 @@ import {
   isChatMessageTouched,
 } from "../../memory/corrections/chat-deletions";
 import { begin, checkedEntries, chunks, readsOf } from "../../memory/runs/run";
+import { isModelPaused } from "../../models/runtime-auth";
 import type { FilterReading } from "../../records/chat-filter-reading";
 import type { ChatFilter } from "../../records/chat-mark";
 import type { ChatMessage } from "../../wire/chat-message";
@@ -18,6 +19,7 @@ import {
   isNewsTo,
   recordFilterReadings,
   takeFilterCall,
+  returnFilterCall,
 } from "../messaging/chat-filters";
 import type { ChatEntry, ChatFoldNow } from "../messaging/chat-fold";
 import { chatFoldReader } from "../messaging/chat-fold";
@@ -299,7 +301,8 @@ export function chatFilterReader(deps: ChatFilterDeps = chatFilterDepsNow()) {
     // Nothing left to show: read as matching nothing, with no call.
     const made = filterReadingsOf({ chats: [] }, on, silent, fold, deps.now());
     if (asked.length > 0) {
-      if (!(await takeFilterCall(deps.now()))) {
+      const reserved = deps.now();
+      if (!(await takeFilterCall(reserved))) {
         return false;
       }
       try {
@@ -316,6 +319,7 @@ export function chatFilterReader(deps: ChatFilterDeps = chatFilterDepsNow()) {
       } catch (e) {
         const t = deps.now().getTime();
         pauseFrom(t);
+        if (isModelPaused(e)) await returnFilterCall(reserved);
         if (e instanceof Error && CONTENT_FAILURES.has(e.name)) {
           for (const a of asked) {
             const count = (failed.get(a.entry.ref)?.count ?? 0) + 1;
