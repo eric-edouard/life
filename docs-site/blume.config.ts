@@ -1,5 +1,3 @@
-import { defineConfig } from "blume";
-
 import sidebar from "./sidebar.json";
 
 type Item =
@@ -23,7 +21,8 @@ function route(item: Item): Item {
   };
 }
 
-export default defineConfig({
+// A plain object: the repository's checks run without this folder's own packages.
+export default {
   title: "Life docs",
   logo: { image: "/life.svg", text: "Docs" },
   theme: { mode: "system", toggle: false },
@@ -43,4 +42,4 @@ export default defineConfig({
     site: "https://hostedbyme.app",
     base: process.env.DOCS_BASE ?? "/docs",
   },
-});
+};
