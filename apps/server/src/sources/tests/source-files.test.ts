@@ -40,6 +40,8 @@ const SHARED_SOURCE_FILES: Record<string, string> = {
   contract: "The Descriptor contract and the types every source shares.",
   "file-wait":
     "How long a file of a size is waited for, shared by every send path.",
+  "format-message":
+    "Shared outgoing message formatting and capability downgrading across messaging sources.",
   networks: "Static messaging network metadata shared by host and memory.",
   normalize:
     "Canonical parsers every adapter composes (Apple time, phone digits, mail ids, MIME, accounts).",
