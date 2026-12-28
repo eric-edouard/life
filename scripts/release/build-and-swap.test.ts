@@ -46,6 +46,7 @@ async function runBuildAndSwap(
     parked?: boolean;
   } = {}
 ): Promise<{
+  buildLog: string;
   exitCode: number;
   sleeps: string[];
   stderr: string;
