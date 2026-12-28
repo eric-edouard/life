@@ -28,6 +28,11 @@ export async function prepareChat(
   await prepareChatProvider(client, inputOf());
 }
 
+/** Starts T3 if it isn't running: it finishes a delete it accepted before a restart only while it runs. */
+export async function startChatRuntime() {
+  await T3_RUNTIMES.chatClient();
+}
+
 const isThreadNotFound = (error: unknown) =>
   error instanceof T3CallFailed &&
   error.kind === "refused" &&

@@ -14,6 +14,7 @@ import {
   deleteChatThread,
   prepareChat,
   readChatThread,
+  startChatRuntime,
 } from "../runtimes/plugin-chat-runtime";
 import type { AgentService } from "../store/agent-service-writes";
 import { isT3ThreadPurged } from "../store/t3-purge";
@@ -212,6 +213,7 @@ async function erase() {
   if (!record?.deletion) return;
   const { threadId } = record;
   if (!isT3ThreadPurged(threadId, record.accepted === true)) {
+    await startChatRuntime();
     if (record.accepted !== true && !isT3ThreadPurged(threadId, false)) {
       await deleteChatThread(threadId);
       record.accepted = true;

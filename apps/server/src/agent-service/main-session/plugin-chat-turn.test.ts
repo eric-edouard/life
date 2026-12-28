@@ -15,7 +15,7 @@ import { T3_RUNTIMES } from "../runtimes/t3/t3-runtime";
 import { delegationRefusalOf, readsRefusalOf } from "../runtimes/tool-guard";
 import * as purge from "../store/t3-purge";
 import { setup, flush } from "../test-support/test-agent-service";
-import { pluginChatFetch } from "./plugin-chat";
+import { pluginChatFetch, startPluginChat } from "./plugin-chat";
 import * as records from "./plugin-chat-record";
 import { chatPrefix, readModels } from "./plugin-chat-record";
 import { runChatTurn, chatFailureOf } from "./plugin-chat-turn";
@@ -334,6 +334,40 @@ test("a reply that finishes while the chat is being read is done, though T3 alre
     expect(await answer.json()).toMatchObject({
       messages: [{ ended: "done" }, { ended: "done", text: "Hello" }],
     });
+  } finally {
+    records.finishDelete();
+    mock.restore();
+  }
+});
+
+test("a delete T3 accepted before a restart starts T3 again to finish it", async () => {
+  setSystemTime();
+  const model = { id: "example-large", name: "Example Large" };
+  let isUp = false;
+  try {
+    records.saveChat({
+      accepted: true,
+      deletion: "deleting",
+      ids: [],
+      installId: randomUUID(),
+      model,
+      name: "Side chat",
+      switches: {
+        accessToLife: false,
+        continueConversation: false,
+        knowsSituation: false,
+      },
+      threadId: chatPrefix(false) + randomUUID(),
+    });
+    spyOn(chatRuntime, "startChatRuntime").mockImplementation(() => {
+      isUp = true;
+      return Promise.resolve();
+    });
+    spyOn(purge, "isT3ThreadPurged").mockImplementation(() => isUp);
+    await startPluginChat({ readKey: () => "", readPlugin: () => undefined });
+    await flush();
+    expect(isUp).toBe(true);
+    expect(records.readChat()).toBeUndefined();
   } finally {
     records.finishDelete();
     mock.restore();
