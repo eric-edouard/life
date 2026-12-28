@@ -136,6 +136,27 @@ test("only what the phone shows wakes it at once, and what was removed goes as i
       removed: `${PUSH_ID},0123456789abcdef`,
     },
   ]);
+  expect(
+    said({ kind: "chat.message", level: "active", pushId: PUSH_ID })
+  ).toEqual([
+    "HIGH",
+    { kind: "chat.message", level: "active", pushId: PUSH_ID },
+  ]);
+  expect(
+    said({ kind: "chat.message", level: "passive", pushId: PUSH_ID })[0]
+  ).toBe("NORMAL");
+  expect(
+    said({
+      kind: "chat.messages.removed",
+      removed: [PUSH_ID, "0123456789abcdef"],
+    })
+  ).toEqual([
+    "NORMAL",
+    {
+      kind: "chat.messages.removed",
+      removed: `${PUSH_ID},0123456789abcdef`,
+    },
+  ]);
 });
 
 test("it signs in once for pushes that come together, with a claim Google can check", async () => {

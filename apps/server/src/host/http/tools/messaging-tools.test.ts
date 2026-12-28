@@ -33,6 +33,7 @@ import {
   wa,
 } from "../../../test-data/messaging-tools-test-harness";
 import type { ChatReadDeps, MessagingSource } from "../../messaging/chat-fold";
+import { chatPushIdOf } from "../../messaging/message-notify";
 import { lifeServerOf, notHis } from "../mcp-tool";
 import { messagingToolsOf } from "./messaging-tools";
 
@@ -954,4 +955,66 @@ test("read_chat_list on /reads: refuses includeHidden, redacts sensitive preview
   const ownerRowAgain = ownerListAgain.chats[0];
   expect(ownerRowAgain?.last.preview).toContain("DE89370400440532013000");
   expect("open" in (ownerRowAgain ?? {})).toBe(true);
+});
+
+test("read_chat_notification: phone/Mac reads compact rich context by pushId or chat ref; refuses non-owner apps and unknown pushId", async () => {
+  const benRef = chatRefOf("whatsapp", BEN);
+  const benPushId = chatPushIdOf(benRef);
+  const phone = { ...HIS_APP, extra: { phone: true } };
+  const rpcReply = z.object({
+    content: z.array(z.object({ text: z.string() })),
+    isError: z.boolean().optional(),
+  });
+  const callNotif = async (
+    args: Record<string, unknown>,
+    auth?: typeof HIS_APP
+  ) => rpcReply.parse(await callTool("read_chat_notification", args, auth));
+
+  // Non-phone/Mac owner token and agent token are refused.
+  expect((await callNotif({ pushId: benPushId }, AGENT)).isError).toBe(true);
+  expect((await callNotif({ pushId: benPushId }, HIS_APP)).isError).toBe(true);
+
+  // Unknown pushId is refused.
+  expect((await callNotif({ pushId: "0000000000000000" }, phone)).isError).toBe(
+    true
+  );
+
+  // Lookup by opaque pushId (iPhone / Android) and by chat ref (Mac Catalyst) return matching rich payloads.
+  const byPushIdRes = await callNotif({ pushId: benPushId }, phone);
+  expect(byPushIdRes.isError).toBe(false);
+  const notifSchema = z.object({
+    canSend: z.boolean(),
+    chatRef: z.string(),
+    isGroup: z.boolean(),
+    messages: z.array(
+      z.object({
+        fromMe: z.boolean(),
+        id: z.string(),
+        senderName: z.string(),
+        text: z.string(),
+      })
+    ),
+    name: z.string(),
+    networkLabel: z.string(),
+    pushId: z.string(),
+    source: z.string(),
+  });
+  const byPushId = notifSchema.parse(
+    JSON.parse(byPushIdRes.content[0]?.text ?? "{}")
+  );
+  expect(byPushId.chatRef).toBe(benRef);
+  expect(byPushId.pushId).toBe(benPushId);
+  expect(byPushId.name).toBe("Ben");
+  expect(byPushId.networkLabel).toBe("WhatsApp");
+  expect(byPushId.isGroup).toBe(false);
+  expect(byPushId.messages.length).toBeGreaterThan(0);
+  expect(byPushId.messages.length).toBeLessThanOrEqual(6);
+
+  const byChatRes = await callNotif({ chat: benRef }, phone);
+  expect(byChatRes.isError).toBe(false);
+  const byChat = notifSchema.parse(
+    JSON.parse(byChatRes.content[0]?.text ?? "{}")
+  );
+  expect(byChat.pushId).toBe(benPushId);
+  expect(byChat.messages).toEqual(byPushId.messages);
 });

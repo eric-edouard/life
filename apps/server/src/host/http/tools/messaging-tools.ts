@@ -1,3 +1,4 @@
+import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 
 import type { FilePart } from "../../../core/chat-file-token";
@@ -48,6 +49,7 @@ import {
   changeLocalChatState,
   chatOf,
 } from "../../messaging/chat-marks";
+import { readChatNotificationOf } from "../../messaging/chat-notification-read";
 import { chatPageReader } from "../../messaging/chat-page";
 import {
   hasAnyHidden,
@@ -523,6 +525,27 @@ export function messagingToolsOf(
       },
       says: "Find chat messages by their exact words, across every chat: those holding every word of `q`, newest first, each with its chat and a snippet (matches between \\u0002 and \\u0003), and up to 5 chats named like `q`. Narrow by `sources` or one `chat` (`{source, chat}`); `earlier` as `before` pages back. By meaning: `search`; what was said around one: `read_chat_history`.",
       surfaces: ["connector", "reads"],
+    }),
+    connectorTool({
+      access: "read",
+      input: z
+        .object({
+          chat: z.string().min(1).optional(),
+          pushId: z.string().regex(PUSH_ID).optional(),
+        })
+        .refine(
+          (a) =>
+            (a.chat !== undefined && a.pushId === undefined) ||
+            (a.chat === undefined && a.pushId !== undefined),
+          "name exactly one of chat or pushId."
+        ),
+      isHisOnly: true,
+      isOffered,
+      name: "read_chat_notification",
+      ownerAppOnly: "phoneOrMac",
+      run: async (a) => readChatNotificationOf(await readFold(), a),
+      says: "Compact conversation context for one incoming message notification on {{owner}}'s phone or Mac app (looked up by opaque `pushId` or `chat` ref, zero model calls).",
+      surfaces: ["connector"],
     }),
     connectorTool({
       access: "write",

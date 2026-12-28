@@ -76,6 +76,8 @@ export async function notifyPhone(push: Push, except: string[] = []) {
       if (
         a.sent === true ||
         ![
+          "chat.message",
+          "chat.messages.removed",
           "hostMove.started",
           "hostUpdate.available",
           "notifications.test",
@@ -224,6 +226,22 @@ export const notifyRemovals = async (
     async (_, i): Promise<string[]> => {
       const removed = ids.slice(i * REMOVED_MAX, (i + 1) * REMOVED_MAX);
       return (await push({ kind: "requestsForOwner.removed", removed }))
+        ? []
+        : removed;
+    }
+  );
+  return failed.flat();
+};
+
+export const notifyChatRemovals = async (
+  ids: readonly string[],
+  push: typeof notifyPhone
+): Promise<string[]> => {
+  const failed: string[][] = await Array.fromAsync(
+    { length: Math.ceil(ids.length / REMOVED_MAX) },
+    async (_, i): Promise<string[]> => {
+      const removed = ids.slice(i * REMOVED_MAX, (i + 1) * REMOVED_MAX);
+      return (await push({ kind: "chat.messages.removed", removed }))
         ? []
         : removed;
     }
