@@ -2,6 +2,9 @@ import SwiftUI
 
 extension RootView {
     static var showsDetailBesideRoot: Bool { false }
+    static func shellLayout(width: UserInterfaceSizeClass?, rail: HorizontalEdge?) -> PhoneLayout {
+        PhoneLayout(width: width, rail: rail)
+    }
 
     func authenticated<Phone: View>(@ViewBuilder phone: () -> Phone) -> Phone { phone() }
 }
@@ -12,4 +15,8 @@ extension Binding where Value == [OutsideThreadDoor.Shown] {
 
 extension View {
     func presentedPage(_ route: OutsideThread, close: @escaping () -> Void) -> Self { self }
+}
+
+extension View {
+    func searchPageBackground() -> Self { self }
 }

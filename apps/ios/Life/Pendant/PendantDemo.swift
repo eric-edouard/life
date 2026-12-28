@@ -27,7 +27,7 @@
         }
 
         var body: some View {
-            PendantScreen(capture: facts, latest: latest, journey: journey, actions: .demo)
+            CapturePendantScreen(capture: facts, latest: latest, journey: journey, actions: .demo)
                 .task { if state == .live { await play() } }
         }
 

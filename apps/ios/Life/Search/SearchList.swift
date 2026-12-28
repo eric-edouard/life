@@ -55,6 +55,7 @@ struct SearchList: View {
             // The one toast that stays, his computer out of reach, never covers the first heading.
             .padding(.top, toasts.stack.holds(.connection) ? Metrics.tapTarget : Metrics.Spacing.zero)
             .padding(.bottom, Metrics.Spacing.xl)
+            .readingWidth()
         }
         .scrollDismissesKeyboard(.immediately)
         .overlay { middle }
@@ -84,7 +85,7 @@ struct SearchList: View {
                 let source = zoomID(zoomScope, "last \(item.id)")
                 SearchRow(
                     title: item.title, detail: item.opens.personRef.flatMap { party[$0]?.line } ?? item.kind.one,
-                    tokens: [], zoom: source, mark: Self.mark
+                    tokens: [], zoom: source, mark: Self.mark, isSelected: isOpen(item.opens)
                 ) {
                     open(item.opens, title: item.title, zoom: source)
                 } leading: {
@@ -133,7 +134,7 @@ struct SearchList: View {
             title: find.title,
             time: find.at.map { chatRowTimeOf($0, now: messaging.list.now, calendar: .autoupdatingCurrent) },
             detail: detail.isEmpty && find.isClosed ? "Closed" : detail,
-            tokens: board.ink, zoom: source, mark: Self.mark
+            tokens: board.ink, zoom: source, mark: Self.mark, isSelected: isOpen(find.opens)
         ) {
             note(words, find)
             open(find.opens, title: find.title, at: find.at, zoom: source)
@@ -255,6 +256,19 @@ struct SearchList: View {
 
     // MARK: Opening
 
+    private func isOpen(_ opens: SearchFind.Opens) -> Bool {
+        guard let shown = door.path(of: .search).first?.what else { return false }
+        switch (opens, shown) {
+        case (.matter(let id), .matter(let presentation)): return presentation.matterId == id
+        case (.person(let ref), .profile(let presentation)): return presentation.ref == ref
+        case (.project(let id), .project(let presentation)): return presentation.projectID == id
+        case (.evidence(let ref), .ask(let presentation)):
+            if case .evidence(let openRef, _, _) = presentation.kind { return openRef == ref }
+            return false
+        default: return false
+        }
+    }
+
     private func open(_ opens: SearchFind.Opens, title: String, at: Date? = nil, zoom source: String) {
         door.prepareListSelection()
         switch opens {
@@ -369,7 +383,7 @@ struct SearchChips: View {
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
         // A sideways scroll reaches past the safe area by itself: never under the Duo's clock and rail.
-        .mask { Rectangle().padding(.vertical, -Metrics.Spacing.xl) }
+        .chipScrollFade(phoneMask: true)
     }
 
     private func chip(_ title: String, _ kind: SearchKind?) -> some View {
@@ -381,7 +395,7 @@ struct SearchChips: View {
                 .foregroundStyle(isOn ? Palette.on : Palette.fg)
                 .padding(.horizontal, Metrics.Spacing.l)
                 .frame(minHeight: Metrics.Search.chip)
-                .glassEffect(isOn ? .regular.tint(Palette.fg).interactive() : .regular.interactive(), in: .capsule)
+                .filterSurface(isOn: isOn, in: .capsule)
                 .frame(minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
         }

@@ -1,0 +1,23 @@
+{
+  "name": "Pendant on the paired computer",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/lab_asks.json",
+        "read_settings": "wire/life/read_settings.json",
+        "read_integrations": "e2e/paired-pendant.json",
+        "read_chat_list": "wire/life/read_chat_list_merged.json"
+      }
+    },
+    { "up": [] },
+    { "up": ["a"] }
+  ],
+  "answers": [],
+  "items": [],
+  "voice": {
+    "pendant": "recording"
+  }
+}

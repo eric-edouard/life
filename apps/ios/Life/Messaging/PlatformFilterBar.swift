@@ -59,6 +59,7 @@ struct PlatformFilterBar: View {
             .scrollIndicators(.hidden)
             // The glass swells past the row under his finger.
             .scrollClipDisabled()
+            .chipScrollFade()
             .onChange(of: focused) { _, network in
                 guard let network else { return }
                 Motion.animate(Motion.standard) { reader.scrollTo(network, anchor: .center) }
@@ -85,7 +86,7 @@ struct PlatformFilterBar: View {
             label()
                 .foregroundStyle(isOn ? Palette.on : Palette.fg)
                 .frame(width: Metrics.filter, height: Metrics.filter)
-                .glassEffect(isOn ? .regular.tint(Palette.fg).interactive() : .regular.interactive(), in: .circle)
+                .filterSurface(isOn: isOn, in: .circle)
                 .frame(minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
         }

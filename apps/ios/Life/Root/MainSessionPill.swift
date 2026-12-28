@@ -16,6 +16,7 @@ struct MainSessionPillHost: ViewModifier {
     @Environment(LifeThread.self) private var thread
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.phoneLayout) private var phoneLayout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var containerFrame: CGRect = .zero
     @State private var safeAreaTop: CGFloat = 0
@@ -79,8 +80,12 @@ struct MainSessionPillHost: ViewModifier {
 
     /// Between the safe top edge and the pill where there is a vertical rail (Duo folded / landscape).
     static let railTop = Metrics.Spacing.m
+    /// Between the window's top edge and the pill on Mac desktop (centres the pill at y = 50, level with the sidebar
+    /// toggle and Back).
+    static let desktopTop: CGFloat = 32
 
     private var topOffset: CGFloat {
+        if phoneLayout == .desktop { return Self.desktopTop }
         // Never allow the pill to ride above the safe area during fold/unfold or rotation transitions.
         let safeFloor = max(0, safeAreaTop)
         // A rail has no top buttons: rest cleanly below the top safe area.

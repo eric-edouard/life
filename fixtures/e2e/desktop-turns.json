@@ -1,0 +1,42 @@
+{
+  "passages": [
+    {
+      "durationSeconds": 9,
+      "jobId": "00000000-0000-4000-8000-000000000003",
+      "startAt": "2026-10-14T10:00:00.000Z",
+      "turns": [
+        {
+          "speaker": {
+            "isMedia": false,
+            "isOwner": true,
+            "name": "Dave",
+            "voice": "00000000-0000-4000-8000-000000000012",
+            "state": "named"
+          },
+          "text": "Remember the plumber.",
+          "turnIndex": 0
+        },
+        {
+          "speaker": {
+            "isMedia": false,
+            "isOwner": false,
+            "name": "Marie-Jo",
+            "voice": "00000000-0000-4000-8000-000000000004",
+            "state": "recognized"
+          },
+          "text": "Monday at nine.",
+          "turnIndex": 1
+        }
+      ],
+      "voices": "done"
+    }
+  ],
+  "wordless": {
+    "blockedBy": null,
+    "gatheringSeconds": 0,
+    "gaveUpSeconds": 0,
+    "queuedSeconds": 42,
+    "waitingSince": "2026-10-14T10:04:00.000Z",
+    "writingSeconds": 0
+  }
+}

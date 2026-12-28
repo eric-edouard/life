@@ -9,6 +9,9 @@ public enum EvidenceFreshness: Sendable, Equatable {
     /// Never observed.
     case unknown
 
+    /// Phones send changes immediately and otherwise report at this interval.
+    public static let heartbeatPeriod: TimeInterval = 6 * 3600
+
     /// A connected Pendant speaks every couple of minutes; a connection silent longer has stalled
     /// (`CaptureConfiguration.stallTimeout`), so anything younger is current.
     /// ponytail: one threshold for every fact; split per fact when live audio indicators need tighter ones.
@@ -44,6 +47,12 @@ public enum ChargeReading: Sendable, Equatable {
     case charging
     case notCharging
     case unknown
+
+    /// The low-battery tint on the pendant page, independent of the notification threshold.
+    public func isLow(percent: Int?, isCurrent: Bool) -> Bool {
+        guard isCurrent, self != .charging, let percent else { return false }
+        return percent <= 20
+    }
 
     /// Suffix for a live battery reading: `", charging"`, an optional time-left estimate when confirmed not charging,
     /// or empty when charging state is unknown. Never shows a drain estimate while charging or unknown.

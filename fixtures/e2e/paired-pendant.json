@@ -1,0 +1,18 @@
+[
+  {
+    "id": "pendant",
+    "name": "Recordings",
+    "group": "voice",
+    "icon": "voice",
+    "privacy": "On this computer",
+    "source": "voice",
+    "state": "working",
+    "requirements": [
+      {
+        "kind": "device",
+        "what": "pendant",
+        "done": true
+      }
+    ]
+  }
+]

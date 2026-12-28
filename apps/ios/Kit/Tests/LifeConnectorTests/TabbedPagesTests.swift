@@ -6,7 +6,9 @@ import Testing
 
 /// A made-up page: an ask, another field page, a file, a chat page (always Messaging's), or a modal.
 enum FakePage: TabbedPage {
-    case ask(UUID), matter, file, chat, landing, settings, forward
+    case ask(UUID), matter, person, pendant, file, chat, landing, settings, forward
+
+    var coversRoot: Bool { if case .pendant = self { true } else { false } }
 
     var modalNavigation: ModalNavigation? {
         switch self {
@@ -512,4 +514,22 @@ func onlyTheSelectedRootCanStandBesideItsLastPage(besideRoot: Bool) {
     let preview = pages.searchPath.first?.id
     pages.selectSidebar(.search, settingsIndex: nil)
     #expect(pages.searchPath.first?.id == preview)
+}
+
+@MainActor @Test func pendantCoversRootAndBackRestoresTheDetail() {
+    for detail in [FakePage.ask(UUID()), .matter, .person, .chat] {
+        let pages = Dropped().pages
+        pages.open(detail)
+        let tab = pages.selectedTab
+        let saved = pages.pages(in: tab)
+        #expect(pages.coverIndex == nil)
+        pages.open(.pendant)
+        #expect(pages.coverIndex == 1)
+        pages.keepPages(1, in: tab)
+        #expect(pages.coverIndex == nil)
+        #expect(pages.pages(in: tab) == saved)
+        pages.open(.pendant)
+        pages.selectSidebar(tab, settingsIndex: pages.coverIndex)
+        #expect(pages.pages(in: tab) == saved)
+    }
 }

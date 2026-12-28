@@ -169,6 +169,7 @@ struct OpenRouterModelPickerSheet: View {
                             Text(option.rawValue).tag(option)
                         }
                     }
+                    .pickerStyle(.inline)
                 } label: {
                     HStack(spacing: Metrics.Spacing.xs) {
                         Text(sort.rawValue).font(.lineStrong).foregroundStyle(Palette.fg)

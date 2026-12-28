@@ -49,7 +49,7 @@ import CaptureTypes
         incidents: [IncidentItem] = [], uploads: UploadStatus? = UploadStatus(sentThrough: now, heardThrough: now),
         known: Bool = true, pairedKind: DeviceKind = .limitless, actions: PendantActions = .preview()
     ) -> some View {
-        PendantScreen(
+        CapturePendantScreen(
             capture: CaptureFacts(
                 status: status, context: CaptureContext(hasKnownPendant: known, connectionSince: connectionSince),
                 lastCaughtUp: now.addingTimeInterval(-30), lastSaved: now.addingTimeInterval(-40),

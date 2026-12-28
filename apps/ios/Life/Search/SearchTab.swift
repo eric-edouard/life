@@ -42,11 +42,13 @@ struct SearchTab: View {
                 TopScrollBlurOverlay(screen: .chatList)
                 BottomTabBlurOverlay(layer: AppTab.search.rawValue)
             }
+            .searchPageBackground()
             .toastsUnderHeader()
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
                 let kinds = life.search.board.sections.map(\.kind)
                 if !kinds.isEmpty {
                     SearchChips(kinds: kinds, kept: kept.flatMap { kinds.contains($0) ? $0 : nil }) { kept = $0 }
+                        .readingWidth()
                 }
             }
             .navigationTitle(GlanceCopy.search)

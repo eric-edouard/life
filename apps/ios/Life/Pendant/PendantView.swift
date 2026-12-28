@@ -49,7 +49,7 @@ struct PendantView: View {
     var body: some View {
         let cachedLatest = PendantCache.serverID == sync.pairedServerID ? PendantCache.latest : nil
         let cachedReadiness = PendantCache.serverID == sync.pairedServerID ? PendantCache.readiness : nil
-        PendantScreen(
+        CapturePendantScreen(
             capture: CaptureFacts(capture, uploads: sync.uploads),
             latest: latest ?? cachedLatest, journey: journey,
             heyLife: HeyLifeSetup(sync: sync, capture: capture, life: life, readiness: readiness ?? cachedReadiness),

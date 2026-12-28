@@ -29,7 +29,7 @@ struct SettingsTopFlow: View {
             if let flow {
                 OverviewFlowWebView(flow: flow, colorScheme: colorScheme, height: $height)
                     .frame(maxWidth: .infinity)
-                    .frame(height: max(220, height))
+                    .frame(height: height)
                     .clipShape(.rect(cornerRadius: Metrics.Settings.tileRadius))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(summary(for: flow))
@@ -41,7 +41,7 @@ struct SettingsTopFlow: View {
             flow = nil
             failed = false
         }
-        .task(id: phase == .active ? life.pairedLife : nil) { await refreshFlow() }
+        .task(id: phase != .background ? life.pairedLife : nil) { await refreshFlow() }
     }
 
     private func summary(for flow: LiveFlow) -> String {
@@ -53,7 +53,7 @@ struct SettingsTopFlow: View {
     }
 
     private func refreshFlow() async {
-        guard phase == .active else { return }
+        guard phase != .background else { return }
         guard let paired = life.pairedLife else {
             flow = nil
             failed = true
