@@ -119,9 +119,8 @@ const DEFAULT_OPENROUTER_BUDGET_USD = 20;
 
 export const openrouter: Provider = {
   ...apiEngine("openrouter", OPENROUTER_MODELS, 1_048_576, "OpenRouter", {
-    get privacy() {
-      return `OpenRouter uses your credits. ${openRouterMemoryStatus()}.`;
-    },
+    privacy:
+      "What Life reads goes to OpenRouter, paid from your credits. Models keep nothing you send, unless marked.",
     requirements: [{ kind: "credits", with: "openrouter" }],
     value: AI_VALUE,
   }),

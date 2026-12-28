@@ -464,7 +464,10 @@ export function openRouterMemoryStatus() {
     catalog?.models.find((m) => m.id === model)?.name ??
       (model === FLASH_MODEL ? "DeepSeek V4.1 Flash" : model)
   );
-  return retentionLabel({ name, retention: retentionOf(catalog, model) });
+  // Not looked up yet is no failed check: only the name.
+  return catalog
+    ? retentionLabel({ name, retention: retentionOf(catalog, model) })
+    : name;
 }
 
 export const retentionLabel = ({
