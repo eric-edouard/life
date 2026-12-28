@@ -24,9 +24,12 @@
             CommandLine.arguments.drop { $0 != "-pluginChatDemo" }.dropFirst().first
         }
 
+        private static let previewTarget = PairingTarget(
+            origin: URL(string: "https://example.invalid")!, clientID: "preview")
+
         var body: some View {
             if let chat = try? JSONDecoder().decode(PluginChat.self, from: Data(json.utf8)) {
-                let session = PluginChatSession(chat)
+                let session = PluginChatSession(chat, target: Self.previewTarget)
                 if state == "pill" {
                     let model = MainSessionPillPresentation(
                         status: MainSessionStatus(
@@ -50,7 +53,9 @@
                                 demoDoor.open(.pluginChat(session), animated: false, zoom: .system)
                                 if state == "leave" { demoDoor.keepPages(0, in: .life) }
                             }
-                            if state == "stream" { session.reply = "The call. You already have a full afternoon." }
+                            if state == "stream" {
+                                session.reply = "**The call.** You already have a full afternoon."
+                            }
                         }
                 }
             }
@@ -60,10 +65,12 @@
             let model = #"{"id":"example-large","name":"Example Large"}"#
             let ended = state == "failed" || state == "stopped" ? state : "done"
             let deletion = state == "deleting" || state == "retrying" ? "\"\(state)\"" : "null"
-            let missing = state == "unavailable" ? #""This plugin is no longer available.""# : "null"
+            let missing =
+                state == "unavailable" || state == "unavailableEmpty"
+                ? #""This plugin is no longer available.""# : "null"
             var messages = [
                 #"{"id":"1","by":"owner","text":"Can I fit four hours of work into Thursday afternoon?","at":"2026-01-01T10:01:00Z","ended":"done"}"#,
-                #"{"id":"2","by":"model","text":"Only if you can clear two more hours. You have a call at three.","at":"2026-01-01T10:02:00Z","ended":"done"}"#,
+                #"{"id":"2","by":"model","text":"Only if you clear **two more hours**. You have:\n- a call at `15:00`\n- prep before it","at":"2026-01-01T10:02:00Z","ended":"done"}"#,
                 #"{"id":"3","by":"owner","text":"What do I cut?","at":"2026-01-01T10:03:00Z","ended":"done"}"#,
             ]
             if state != "stream" {
@@ -73,7 +80,7 @@
                     {"id":"4","by":"model","text":"\(text)","at":"2026-01-01T10:04:00Z","ended":"\(ended)"}
                     """)
             }
-            if state == "empty" { messages = [] }
+            if state == "empty" || state == "unavailableEmpty" { messages = [] }
             return """
                 {"name":"Side chat","model":\(model),"models":[\(model)],
                 "switches":{"continueConversation":true,"knowsSituation":true,"accessToLife":false},

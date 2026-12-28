@@ -23,7 +23,12 @@ struct PluginChatPage: View {
                 } else if session.sending && chat.messages.isEmpty && !chat.isReplying {
                     Spinner().accessibilityLabel("Sending")
                 } else if chat.messages.isEmpty && !chat.isReplying {
-                    switches
+                    if let reason = chat.unavailable {
+                        Text(verbatim: reason).foregroundStyle(Palette.muted)
+                            .multilineTextAlignment(.center).padding()
+                    } else {
+                        switches
+                    }
                 } else {
                     transcript
                 }
@@ -76,7 +81,7 @@ struct PluginChatPage: View {
                 }
             } label: {
                 Text(chat.model.name).font(.lineStrong).foregroundStyle(Palette.fg)
-                    .lineLimit(1).padding(.horizontal, Metrics.Spacing.l)
+                    .padding(.horizontal, Metrics.Spacing.l)
                     .frame(minHeight: MainSessionPill.height)
                     .glassEffect(.bar.interactive(), in: .capsule)
                     .frame(minHeight: Metrics.tapTarget)
@@ -122,7 +127,10 @@ struct PluginChatPage: View {
                     ThreadTurnQuestion(words: message.text).environment(\.fillAsk, nil)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 } else {
-                    if !message.text.isEmpty { Text(verbatim: message.text).textSelection(.enabled) }
+                    if !message.text.isEmpty {
+                        MarkdownView(text: message.text, isAnswer: true, allowsLinks: false)
+                            .environment(\.openURL, OpenURLAction { _ in .discarded })
+                    }
                     if message.ended == "failed" || message.ended == "stopped" {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                             Text(message.ended == "failed" ? "The reply failed." : "Reply stopped.")
@@ -137,7 +145,14 @@ struct PluginChatPage: View {
                 }
             }
             if chat.isReplying {
-                if session.reply.isEmpty { Spinner().accessibilityLabel("Replying") } else { LiveWords(session.reply) }
+                if session.reply.isEmpty {
+                    Spinner().accessibilityLabel("Replying")
+                } else {
+                    MarkdownView(text: session.reply, isAnswer: true, isLive: true, allowsLinks: false)
+                        .environment(\.openURL, OpenURLAction { _ in .discarded })
+                        .disabled(true)
+                        .allowsHitTesting(false)
+                }
             }
         }
         .font(.ownerMessage)
@@ -154,22 +169,23 @@ struct PluginChatPage: View {
             }
             if !session.showsDeletion {
                 if let reason = chat.unavailable {
-                    Text(verbatim: reason).foregroundStyle(Palette.muted)
+                    if !chat.messages.isEmpty || chat.isReplying {
+                        Text(verbatim: reason).foregroundStyle(Palette.muted)
+                    }
                 } else {
                     ComposerGlass {
                         HStack(spacing: Metrics.Spacing.s) {
                             DictationField(
-                                prompt: "Message \(chat.model.name)", text: $session.draft, axis: .vertical,
+                                prompt: chat.composerPrompt, text: $session.draft, axis: .vertical,
                                 focused: $focused, typingOnly: true
                             )
-                            .lineLimit(1...6)
                             .composerReturn(isSearch: false) { session.send(session.draft) }
                             if chat.isReplying {
                                 Button("Stop") { session.perform(.stop) }
                                     .buttonStyle(.pill(.quiet, size: .compact, isCompactWidth: true))
                                     .disabled(session.busy)
                             } else if session.busy || session.sending {
-                                Spinner()
+                                Spinner().accessibilityLabel(session.sending ? "Sending" : "Working")
                             } else if !session.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                 Button {
                                     session.send(session.draft)

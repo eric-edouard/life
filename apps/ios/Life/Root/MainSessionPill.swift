@@ -136,7 +136,7 @@ struct MainSessionPill: View {
             guard expanded, let target = life.pairedTarget, let api = life.api as? MCPLifeAPI else { return }
             let state = try? await api.pluginChat(for: target)
             guard !Task.isCancelled, life.pairedTarget == target else { return }
-            plugin = state.map { PluginChatSession($0, api: api, target: target) }
+            plugin = state.map { PluginChatSession($0, target: target, api: api) }
         }
     }
 

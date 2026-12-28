@@ -1,34 +1,38 @@
 import Foundation
-import LifeTransport
 import LifeWire
 import Observation
 
-@MainActor @Observable final class PluginChatSession {
-    let target: PairingTarget?
+@preconcurrency @MainActor @Observable public final class PluginChatSession {
+    public let target: PairingTarget
     private let api: MCPLifeAPI?
-    var chat: PluginChat
-    var draft = ""
-    var reply = ""
-    var problem: String?
-    var reconnecting = false
-    private(set) var gone = false
-    private(set) var busy = false
-    private(set) var deleting = false
-    private(set) var sending = false
+    private let reconnectDelay: Duration
+    public var chat: PluginChat
+    public var draft = ""
+    public var reply = ""
+    public var problem: String?
+    public var reconnecting = false
+    public private(set) var gone = false
+    public private(set) var busy = false
+    public private(set) var deleting = false
+    public private(set) var sending = false
     private var changedSwitches = false
     private var uncertainSend: (text: String, id: UUID)?
-    private(set) var revision = 0
+    public private(set) var revision = 0
 
-    init(_ chat: PluginChat, api: MCPLifeAPI? = nil, target: PairingTarget? = nil) {
+    public init(
+        _ chat: PluginChat, target: PairingTarget, api: MCPLifeAPI? = nil,
+        reconnectDelay: Duration = .seconds(2)
+    ) {
         self.chat = chat
-        self.api = api
         self.target = target
+        self.api = api
+        self.reconnectDelay = reconnectDelay
     }
 
-    var asksBeforeLeaving: Bool { !gone && !showsDeletion && (chat.asksBeforeLeaving || sending) }
-    var showsDeletion: Bool { deleting || chat.deletion != nil }
+    public var asksBeforeLeaving: Bool { !gone && !showsDeletion && (chat.asksBeforeLeaving || sending) }
+    public var showsDeletion: Bool { deleting || chat.deletion != nil }
 
-    var switches: PluginChat.Switches {
+    public var switches: PluginChat.Switches {
         get { chat.switches }
         set {
             changedSwitches = true
@@ -36,15 +40,19 @@ import Observation
         }
     }
 
-    func follow() async {
-        guard let api, let target else { return }
+    public func follow() async {
+        guard let api else { return }
         while !Task.isCancelled && !gone {
             do {
-                try await api.streamPluginChat(for: target) { [weak self] event in
+                let active = try await api.streamPluginChat(for: target) { [weak self] event in
                     guard let self, !Task.isCancelled else { return }
                     receive(event)
                 }
                 try Task.checkCancellation()
+                if !active {
+                    gone = true
+                    return
+                }
                 // An unavailable plugin has no empty state after deletion. A 204 closes its page.
                 if let state = try await api.pluginChat(for: target) {
                     try Task.checkCancellation()
@@ -58,7 +66,7 @@ import Observation
             } catch {}
             guard !Task.isCancelled else { return }
             reconnecting = true
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            do { try await Task.sleep(for: reconnectDelay) } catch { return }
         }
     }
 
@@ -94,7 +102,7 @@ import Observation
         }
     }
 
-    func send(_ text: String) {
+    public func send(_ text: String) {
         guard chat.canSend, !busy, !sending, !showsDeletion, api != nil,
             !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return }
@@ -104,8 +112,8 @@ import Observation
         perform(.send(id: id, text: text, model: chat.model.id, switches: switches))
     }
 
-    func perform(_ action: PluginChat.Action) {
-        guard !busy, let api, let target else { return }
+    public func perform(_ action: PluginChat.Action) {
+        guard !busy, let api else { return }
         busy = true
         problem = nil
         if case .delete = action { deleting = true }
@@ -113,8 +121,19 @@ import Observation
             defer { busy = false }
             do {
                 try await api.changePluginChat(action, for: target)
-                // Ask for a fresh first frame even if the stream dropped during the POST.
-                revision += 1
+                if case .delete = action {
+                    // Another device may have already finished deleting; apply a fresh state so "Deleting…" can't stick.
+                    do {
+                        if let state = try await api.pluginChat(for: target) {
+                            receive(.chat(state))
+                        } else {
+                            deleting = false
+                            gone = true
+                        }
+                    } catch {}
+                }
+                // If the stream was reconnecting, wake it now without tearing down a healthy stream.
+                if reconnecting { revision += 1 }
             } catch {
                 if case .delete = action { deleting = false }
                 sending = false
