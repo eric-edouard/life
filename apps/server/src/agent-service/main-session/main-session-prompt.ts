@@ -426,7 +426,9 @@ function wordsLineOf(ask: Ask) {
       ? " (someone else spoke in between: their words are left out, and what he said after may be meant for them)"
       : "";
     if (ask.spoken.trigger === "press") {
-      const at = ask.press?.at ?? ask.spoken.at;
+      const at = ask.press
+        ? `${localTime(ask.press.at)} (${ask.press.at})`
+        : ask.spoken.at;
       const rec =
         ask.press && !where ? liveRecordingRefOf(ask.press.at) : undefined;
       const source = rec ? `, recording \`${rec.id}\`` : where;
