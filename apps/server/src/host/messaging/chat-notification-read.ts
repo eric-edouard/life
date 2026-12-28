@@ -105,6 +105,13 @@ function resolveEntry(
   return undefined;
 }
 
+const MEDIA_LABELS: Partial<Record<ChatMessage["kind"], string>> = {
+  gif: "GIF",
+  photo: "Photo",
+  video: "Video",
+  voice: "Voice message",
+};
+
 function mediaLabelOf(m: ChatMessage): string | null {
   if (m.kind === "text" && m.link === null && m.files.length === 0) {
     return null;
@@ -124,17 +131,9 @@ function mediaLabelOf(m: ChatMessage): string | null {
       ? `${m.sticker.alt} Sticker`
       : "Sticker";
   }
-  if (m.kind === "photo") {
-    return "Photo";
-  }
-  if (m.kind === "video") {
-    return "Video";
-  }
-  if (m.kind === "gif") {
-    return "GIF";
-  }
-  if (m.kind === "voice") {
-    return "Voice message";
+  const mediaLabel = MEDIA_LABELS[m.kind];
+  if (mediaLabel !== undefined) {
+    return mediaLabel;
   }
   if (m.call) {
     if (m.call.missed) {
@@ -244,9 +243,9 @@ export function readChatNotificationOf(
     // Voice note transcript + duration from cached `fileTexts` (never triggers transcription here).
     let text = m.text;
     let voiceDurationMs: number | null = null;
-    if (m.kind === "voice") {
-      const voice = voiceNoteOf(m);
-      const fileFact = voice ? fileTexts.get(voice.ref) : undefined;
+    const voice = voiceNoteOf(m);
+    if (voice) {
+      const fileFact = fileTexts.get(voice.ref);
       if (fileFact?.durationMs !== undefined) {
         voiceDurationMs = fileFact.durationMs;
       }

@@ -136,6 +136,9 @@ final class IncidentNotifier: NSObject {
     private static let threadCategory = UNNotificationCategory(
         identifier: ThreadNotification.category, actions: [threadReply, threadStop], intentIdentifiers: [],
         options: [.hiddenPreviewsShowTitle])
+    private static let chatMessageCategory = UNNotificationCategory(
+        identifier: ThreadNotification.chatMessageCategory, actions: [], intentIdentifiers: [],
+        options: [.hiddenPreviewsShowTitle])
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -157,7 +160,7 @@ final class IncidentNotifier: NSObject {
         center.setNotificationCategories([
             Self.cardCategory, Self.sendCategory, Self.whoCategory, Self.signInCategory, Self.fixCategory,
             Self.calendarCategory, Self.threadCategory, Self.endedThreadCategory,
-            Self.reminderCategory,
+            Self.reminderCategory, Self.chatMessageCategory,
         ])
     }
 
