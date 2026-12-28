@@ -7,7 +7,6 @@ import type { Db } from "@voice/db";
 import { pagePieces, rawPages } from "@voice/db/schema";
 import {
   and,
-  asc,
   eq,
   getTableColumns,
   gte,
@@ -27,7 +26,6 @@ import {
   keepsOnlySomeVoices,
 } from "./recording-choices";
 
-const ASIDE = `${HELD}/kept`;
 /** The key of a raw page whose bytes were deleted. */
 export const RAW_PAGE_GONE = "";
 /** The key of a raw page whose bytes were lost before they were processed (a restored archive): they may come again. */
@@ -59,17 +57,18 @@ export async function readRawFile(db: Db, audio: AudioStore, key: string) {
     reportError(db, "raw pages read", error);
     return "later" as const;
   });
-  const isOver =
+  if (
     bytes instanceof Uint8Array ||
-    (bytes === null && key.startsWith(`${HELD}/`));
+    (bytes === null && key.startsWith(`${HELD}/`))
+  ) {
+    unread.delete(key);
+    return bytes;
+  }
   const now = clock().getTime();
   const since = unread.get(key) ?? now;
-  if (isOver || now - since >= UNREAD_MS) {
-    unread.delete(key);
-    return bytes === "later" ? null : bytes;
-  }
+  // Kept once the hour is over: the file's other pages, read with other pieces, don't get one each.
   unread.set(key, since);
-  return "later" as const;
+  return now - since >= UNREAD_MS ? null : ("later" as const);
 }
 
 /** Deletes a file under `holding/` no page's row names, or leaves it to the sweep. */
@@ -77,6 +76,7 @@ export async function deleteHeldRaw(db: Db, audio: AudioStore, key: string) {
   if (isNamed(db, key)) {
     return;
   }
+  unread.delete(key);
   await audio.delete(key).catch((error: unknown) => {
     reportError(db, "held raw pages delete", error);
     sweepLater(db);
@@ -146,49 +146,26 @@ export function partOf<P extends { length: number }>(
   return { bytes, pages: placed, sha256: sha256Hex(bytes) };
 }
 
-type PageWithBytes = {
-  bytes: Uint8Array;
-  row: typeof rawPages.$inferSelect;
-};
-
-/** Held pages placed in a time everyone's voice was kept go to AUDIO_DIR. False while their file must stay for them. */
-export const keepPlacedPages = (
+/** Held pages placed in a time everyone's voice was kept go to AUDIO_DIR. False when they couldn't be written. */
+export async function keepPlacedPages(
   db: Db,
   audio: AudioStore,
-  pages: (PageWithBytes & { at: { end: number; start: number } })[]
-) =>
-  keepRawPages(
-    db,
-    audio,
-    pages.filter(
-      ({ at, row }) =>
-        row.objectKey.startsWith(`${HELD}/`) && !keepsOnlySomeVoices(at)
-    )
-  );
-
-/** Whether a file has only pages to keep, which wait for AUDIO_DIR: they were placed for the last time. */
-export const isKeptAside = (key: string) => key.startsWith(`${ASIDE}/`);
-
-export const pagesInFile = (db: Db, key: string) =>
-  db
-    .select()
-    .from(rawPages)
-    .where(and(isHeldKey, eq(rawPages.objectKey, key)))
-    .orderBy(asc(rawPages.pageIndex))
-    .all();
-
-/** Moves held pages to AUDIO_DIR. While it can't be written they wait in a file of their own, so the rest of theirs goes. */
-export async function keepRawPages(
-  db: Db,
-  audio: AudioStore,
-  pages: PageWithBytes[]
+  pages: {
+    at: { end: number; start: number };
+    bytes: Uint8Array;
+    row: typeof rawPages.$inferSelect;
+  }[]
 ) {
-  const [first] = pages;
+  const free = pages.filter(
+    ({ at, row }) =>
+      row.objectKey.startsWith(`${HELD}/`) && !keepsOnlySomeVoices(at)
+  );
+  const [first] = free;
   if (!first) {
     return true;
   }
   const part = partOf(
-    pages.map(({ bytes, row }) => ({
+    free.map(({ bytes, row }) => ({
       bytes,
       index: row.pageIndex,
       length: row.length,
@@ -196,16 +173,9 @@ export async function keepRawPages(
     ({ bytes }) => bytes
   );
   const { pageIndex, sourceId } = first.row;
-  let key = pagesKey(sourceId, pageIndex, part.sha256);
+  const key = pagesKey(sourceId, pageIndex, part.sha256);
   if (!(await storeAudio(audio, key, part.bytes, part.sha256))) {
-    if (pages.every(({ row }) => isKeptAside(row.objectKey))) {
-      return false;
-    }
-    key = `${ASIDE}/${sourceId}/${pageIndex}-${part.sha256}.bin`;
-    if (!(await storeAudio(audio, key, part.bytes, part.sha256))) {
-      sweepLater(db);
-      return false;
-    }
+    return false;
   }
   db.transaction((tx) => {
     for (const { index, offset } of part.pages) {
@@ -217,7 +187,7 @@ export async function keepRawPages(
         .run();
     }
   });
-  for (const old of new Set(pages.map(({ row }) => row.objectKey))) {
+  for (const old of new Set(free.map(({ row }) => row.objectKey))) {
     await deleteHeldRaw(db, audio, old);
   }
   return true;
@@ -291,7 +261,7 @@ export const doneRawFiles = (db: Db, sourceId: string) =>
   }));
 
 /**
- * Lets go of every held page of a source that came over 7 days ago, but those to keep, for the caller to call once its passes keep failing: a
+ * Lets go of every held page of a source that came over 7 days ago, for the caller to call once its passes keep failing: a
  * fault never keeps voices for good.
  */
 export async function letGoOfStuckPages(
@@ -302,7 +272,6 @@ export async function letGoOfStuckPages(
   const old = and(
     eq(rawPages.sourceId, sourceId),
     isHeldKey,
-    sql`${rawPages.objectKey} not like ${`${ASIDE}/%`}`,
     lt(rawPages.receivedAt, new Date(clock().getTime() - UNCUT_MS))
   );
   const keys = db

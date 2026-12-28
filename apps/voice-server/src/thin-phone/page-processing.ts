@@ -29,10 +29,7 @@ import {
   heldWindowPages,
   isRawGone,
   labeledUntil,
-  isKeptAside,
   keepPlacedPages,
-  keepRawPages,
-  pagesInFile,
   letGoOfRawPages,
   letGoOfStuckPages,
   nearbyPagePieces,
@@ -407,10 +404,6 @@ export function pageProcessor(
   async function letGo(sourceId: string) {
     const files: string[] = [];
     for (const { isOld, key, pieces } of doneRawFiles(db, sourceId)) {
-      if (isKeptAside(key)) {
-        await keepAside(key);
-        continue;
-      }
       const placed = await placedIn(pieces).catch((error: unknown) => {
         reportError(db, "held raw pages read", error);
         return null;
@@ -420,20 +413,6 @@ export function pageProcessor(
       }
     }
     await letGoOfRawPages(db, audio, sourceId, files);
-  }
-  async function keepAside(key: string) {
-    const rows = pagesInFile(db, key);
-    const bytes = await pageBytes(db, audio, rows);
-    if (bytes) {
-      await keepRawPages(
-        db,
-        audio,
-        rows.map((row) => ({
-          bytes: bytes.get(row.pageIndex) ?? new Uint8Array(),
-          row,
-        }))
-      );
-    }
   }
   async function placedIn(pieces: PieceRow[]) {
     const placed: Awaited<ReturnType<typeof placedPages>>[] = [];

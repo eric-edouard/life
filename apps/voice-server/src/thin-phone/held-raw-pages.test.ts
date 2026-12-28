@@ -507,38 +507,35 @@ test("kept pages that can't be written keep their file, however old", async () =
   audio.down = true;
   await pages.run();
   expect(keys()).toEqual(["holding"]);
+  expect(rawFiles()).toHaveLength(1);
   audio.down = false;
   await pages.run();
   expect(keys()).toEqual(["pages"]);
   expect(rawFiles()).toEqual([]);
 });
 
-test("while kept pages can't be written, they wait alone and the rest of their file goes", async () => {
-  choose(1, FIRST + 15_000, "my_conversations");
+test("a file over several pieces that can't be read takes one hour, not one for each", async () => {
+  choose(1, FIRST - DAY, "my_conversations");
   const { at, audio, pages } = setup();
   await store(audio);
   at.clock += 11 * 60_000;
   await pages.run();
-  await settleAll();
-  audio.down = true;
-  await pages.run();
-  const waiting = rows().filter((r) => r.objectKey.startsWith("holding/"));
-  expect(Math.abs(waiting.length - (15_000 - NEAR) / 100)).toBeLessThan(15);
-  expect(rows()[waiting.length]?.objectKey).toBe("");
-  // Nothing else is left of the file they came in, and they stay however long it takes.
-  expect(rawFiles()).toEqual([]);
-  db.run(`update raw_pages set received_at = ${Date.now() - 8 * DAY}`);
-  await pages.run();
-  expect(
-    rows().filter((r) => r.objectKey.startsWith("holding/kept/"))
-  ).toHaveLength(waiting.length);
-  await recoverHolding(db);
-  audio.down = false;
-  await pages.run();
-  expect(rawFiles()).toEqual([]);
-  const kept = rows().filter((r) => r.objectKey.startsWith("pages/"));
-  expect(kept).toHaveLength(waiting.length);
-  expect((await pageBytes(db, audio, kept))?.size).toBe(kept.length);
+  expect(pieces().length).toBeGreaterThan(1);
+  // As if the cut had not come this far.
+  db.run("delete from held_pages");
+  db.run("update sources set pages_cut_from = 0");
+  chmodSync(join(dirname(archive), rows()[0]?.objectKey ?? ""), 0);
+  await pages.run().catch(() => undefined);
+  expect(keys()).toEqual(["holding"]);
+  setSystemTime(new Date(Date.now() + 61 * 60_000));
+  for (const _ of pieces()) {
+    await pages.run().catch(() => undefined);
+  }
+  setSystemTime();
+  const inPieces = rows().filter((r) =>
+    pieces().some((p) => p.first <= r.pageIndex && r.pageIndex <= p.last)
+  );
+  expect(new Set(inPieces.map((r) => r.objectKey))).toEqual(new Set(["lost"]));
 });
 
 test("files missing together hold back what comes after them for one hour, not one each", async () => {
