@@ -62,7 +62,7 @@ extension Setup {
 
     /// The cream answer: one-press choice per screen use (no inline permission walls).
     public var screenAnswer: String? {
-        if isSavingScreen { return "Saving…" }
+        if isSavingScreen { return "Checking…" }
         if screenSaveFailed || refusedPart != nil { return "Try again" }
         if let missing = screenUse.parts.first(where: { !isAllowed($0) }) { return missing.answer }
         guard isOn(screenUse) || saidYesToUse else { return ScreenPart.screen.answer }
@@ -96,9 +96,20 @@ extension Setup {
     }
 
     public func enterScreen() async {
+        let attempt = permissionAttempt
+        let operation = UUID()
+        screenOperation = operation
+        defer { if screenOperation == operation { screenOperation = nil } }
         let returned = host.defaults.string(forKey: Self.keptScreenUse).flatMap(ScreenUse.init(rawValue:))
         await readScreenAccess()
-        await readSettings(refreshVoice: false)
+        let settings = await readAnswer(["settings"], as: SetupSettings.self, operation: .settings)
+        guard !Task.isCancelled, screenOperation == operation, permissionAttempt == attempt, step == .computerScreen
+        else { return }
+        if let settings {
+            screenOnPhone = settings.host?.screenOnPhone
+            remembersWords = settings.screen?.remembersWords
+            screenSource = settings.screen?.source
+        }
         screenUses = (isScreenAlone || supervisor.info?.started == true) ? usesToFix : localScreenUses
         // Fixing a permission can remove this use from usesToFix during Quit & Reopen.
         if let returned, localScreenUses.contains(returned), !screenUses.contains(returned) {
@@ -132,10 +143,13 @@ extension Setup {
     public func answerScreen() async {
         guard !isSavingScreen, step == .computerScreen else { return }
         let use = screenUse
-        isSavingScreen = true
-        defer { isSavingScreen = false }
+        let attempt = permissionAttempt
+        let operation = UUID()
+        screenOperation = operation
+        defer { if screenOperation == operation { screenOperation = nil } }
         let read = await readScreenAccess()
-        guard step == .computerScreen, screenUse == use else { return }
+        guard screenOperation == operation, attempt == permissionAttempt, step == .computerScreen, screenUse == use
+        else { return }
         guard read, use.parts.allSatisfy({ screenAccess[$0.rawValue] != nil }) else {
             saveWhy = "Life couldn’t check screen permissions. Try again."
             return
@@ -145,7 +159,7 @@ extension Setup {
             return
         }
         if !isOn(use) { guard await save(true) else { return } }
-        if step == .computerScreen, screenUse == use { showNextUse() }
+        if attempt == permissionAttempt, step == .computerScreen, screenUse == use { showNextUse() }
     }
 
     /// Shows him one permission: macOS' question the first time, its pane after that.
@@ -166,8 +180,9 @@ extension Setup {
     public func leaveScreenOff() async {
         guard !isSavingScreen else { return }
         let use = screenUse
-        isSavingScreen = true
-        defer { isSavingScreen = false }
+        let operation = UUID()
+        screenOperation = operation
+        defer { if screenOperation == operation { screenOperation = nil } }
         if !isScreenAlone { guard await save(false) else { return } }
         if step == .computerScreen, screenUse == use { showNextUse() }
     }

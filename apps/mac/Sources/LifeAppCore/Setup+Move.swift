@@ -42,6 +42,15 @@ extension Setup {
         return supervisor.info?.started == true ? .leave : .arrive
     }
 
+    func checkForMoveBeforeSignIn() {
+        guard supervisor.info?.started == false, !moveSourcesLoaded, !checkingForMove, !choseNewLife else { return }
+        checkingForMove = true
+        Task { @MainActor [weak self] in
+            await self?.discoverMoveSources()
+            self?.checkingForMove = false
+        }
+    }
+
     /// Discovery starts after Mac access. Offer the same choice before sign-in if Welcome has already passed.
     public var moveOffer: MoveSource? {
         guard supervisor.info?.started == false, !isAIRunning else { return nil }

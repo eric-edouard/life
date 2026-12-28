@@ -206,7 +206,10 @@ extension SetupHost {
         return SetupHost(
             progress: progress,
             run: {
-                $0.first == "connect-google" || $0 == ["backup", "unsaved-key"]
+                if $0 == ["move", "discover"] || $0 == ["computer-screen", "status"] || $0 == ["settings"] {
+                    return await Helper.runCancellable($0, timeout: .seconds(5))
+                }
+                return $0.first == "connect-google" || $0 == ["backup", "unsaved-key"]
                     ? await Helper.runCancellable($0) : await Helper.run($0, input: $1)
             },
             stream: { await Helper.stream($0, $1) },

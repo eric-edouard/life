@@ -249,7 +249,7 @@ extension Setup {
     /// He picked how Life thinks: the flow's lines, then the command it starts with. A tap while another AI or agent
     /// operation runs changes nothing, since concurrent commands would race for the same settings or services.
     public func pick(_ pick: AIPick) async {
-        guard !isAIBusy, agentSignIn == nil, moveOffer == nil else { return }
+        guard !isAIBusy, agentSignIn == nil, !checkingForMove, moveOffer == nil else { return }
         if supervisor.info?.started != true, !hasMatchingIdentityConfirmation {
             explicit = nil
             keep(.ai)

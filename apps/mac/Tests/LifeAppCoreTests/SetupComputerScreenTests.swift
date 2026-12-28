@@ -50,6 +50,33 @@ import Testing
         return setup
     }
 
+    @Test("A tap during screen entry cannot start an ask that entry would erase")
+    func tapDuringEntry() async throws {
+        let mac = try ScreenMac()
+        let setup = await opened(mac)
+        defer { mac.replay.supervisor.stop(); setup.pause() }
+        mac.replay.holdRun = { args in
+            if args == ["settings"] { await setup.answerScreen() }
+        }
+        await setup.enterScreen()
+        #expect(mac.asked.isEmpty && !setup.isSavingScreen)
+        await setup.answerScreen()
+        #expect(mac.asked == ["screen_recording"])
+    }
+
+    @Test("Closing setup while checking access never opens Settings afterward")
+    func closeDuringRead() async throws {
+        let mac = try ScreenMac()
+        let setup = await opened(mac)
+        defer { mac.replay.supervisor.stop(); setup.pause() }
+        mac.replay.holdRun = { args in
+            if args == ["computer-screen", "status"] { setup.cancelSettingsReturn() }
+        }
+        await setup.answerScreen()
+        #expect(mac.asked.isEmpty && mac.remembersWords == nil)
+        #expect(!mac.replay.defaults.bool(forKey: Setup.returningFromSettings))
+    }
+
     @Test("setup-screen-uses: each yes requests only its missing permission and waits for proof")
     func oneUseAtATime() async throws {
         let mac = try ScreenMac()

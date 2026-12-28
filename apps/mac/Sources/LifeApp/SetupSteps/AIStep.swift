@@ -11,12 +11,17 @@ struct AIStep: View {
     var body: some View {
         SetupPage(
             setup: setup,
-            answer: setup.moveOffer == nil ? (setup.needsIdentityConfirmation ? "That’s me" : setup.aiAnswer) : nil,
+            answer: setup.needsIdentityConfirmation
+                ? "That’s me" : (setup.checkingForMove || setup.moveOffer != nil ? nil : setup.aiAnswer),
             isAnswerOn: !setup.needsIdentityConfirmation || setup.canConfirmYou,
             act: act
         ) {
             if setup.needsIdentityConfirmation {
                 IdentityFields(setup: setup)
+            } else if setup.checkingForMove {
+                HStack {
+                    Spinner(); Sentence("Looking for a Life backup…")
+                }
             } else if let existing = setup.moveOffer {
                 Part(at: 0) { Question("How do you want to start?") }
                 Part(at: 1) { MoveChoices(setup: setup, existing: existing) }
