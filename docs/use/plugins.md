@@ -1,6 +1,6 @@
 # Plugins
 
-How-to pointer: Life's plugin documentation lives on the public docs site and in the reference example.
+Links to the documentation for installing and building Life plugins.
 
 - Install, approve, manage secrets, configure in Settings and remove a plugin: [Install a plugin](../../docs-site/src/content/docs/devices-and-connections/install-a-plugin.md)
 - How plugin loading, capabilities, action cards, memory reads and limits work: [Plugin system](../../docs-site/src/content/docs/how-its-built/agents/plugins.md)

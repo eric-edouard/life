@@ -23,8 +23,9 @@ bun life plugin status
 ```
 
 1. Installing without `--yes` leaves the plugin disabled in pending approval and sends a 24-hour approval card to your phone. Tap **Allow** to approve it, or pass `--yes` to enable it from the terminal without a phone card.
-2. Add `--force` to overwrite an already-installed plugin folder with the same ID.
-3. Restart Life so running services load the approved plugin.
+2. Restart Life so it loads the approved plugin.
+
+To replace an installed plugin that has the same id, add `--force`.
 
 When a plugin proposes an action, Life sends a card to your phone. Code runs the action once after you tap **Allow**, and does not retry it. An assistant you connected with owner access, such as ChatGPT or Claude, can also approve a plugin or its action card in your name.
 
@@ -62,7 +63,7 @@ You can also disable or re-enable an approved plugin from **Settings**, **Comput
 
 ## When changes take effect
 
-Life loads plugins once at process startup and does not hot-reload them.
+Life loads plugins only when it starts.
 
 - Requires restarting Life: installing, approving or enabling a plugin; unloading a disabled or removed plugin's process, tools, actions, source, payments backend or event listener; changing a plugin's custom manifest settings; setting or unsetting plugin secrets. One-shot CLI runs and the next nightly run pick up changes on their next start.
 - Takes effect right away: changing **Allowed chats** (`plugin.<id>._chats`). Disabling or removing a plugin also hides its annotations and blocks its 1-tap annotation actions right away, and removing a plugin cancels any pending action cards for it.
