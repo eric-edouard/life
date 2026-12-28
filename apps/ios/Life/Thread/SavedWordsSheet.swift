@@ -16,7 +16,8 @@ struct SavedWordsSheet: View {
     @State private var isShown = true
     private let removed: () -> Void
 
-    init(words: String, ref: String?, api: any LifeAPI, removed: @escaping () -> Void = {}, close: @escaping () -> Void) {
+    init(words: String, ref: String?, api: any LifeAPI, removed: @escaping () -> Void = {}, close: @escaping () -> Void)
+    {
         (self.words, self.removed, self.close) = (words, removed, close)
         _removal = State(
             initialValue: ref.map { ref in
@@ -28,6 +29,9 @@ struct SavedWordsSheet: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if removal?.phase == .alreadyRemoved {
                 Text(MCPError.alreadyRemoved.reason).font(.rowTitle).foregroundStyle(Palette.fg)
+            } else if let removal, removal.todosLeft > 0 {
+                Text(SavedLineAnswer.leftWords(removal.todosLeft)).font(.rowTitle).foregroundStyle(Palette.fg)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 Text("In your words").font(.line).foregroundStyle(Palette.muted)
@@ -40,7 +44,7 @@ struct SavedWordsSheet: View {
         .sheetScroll {
             SheetHeader(title: "Saved to memory", close: close)
         } buttons: {
-            if let removal, removal.phase != .alreadyRemoved {
+            if let removal, removal.phase != .alreadyRemoved, removal.todosLeft == 0 {
                 Button("Remove") { ask(removal) }.buttonStyle(.pill(.quiet, isBusy: removal.isBusy))
                     .accessibilityIdentifier(AID.wordsRemove)
                     .disabled(removal.isBusy || reachability.isOutOfReach)
@@ -69,7 +73,12 @@ struct SavedWordsSheet: View {
             let hasChanged = await removal.remove(shown)
             if removal.phase == .removed { removed() }
             guard isShown else { return }
-            if removal.phase == .removed { close() } else if hasChanged { ask(removal) }
+            if removal.phase == .removed {
+                // To-dos that may still be on his list: the sheet stays to say so.
+                if removal.todosLeft == 0 { close() }
+            } else if hasChanged {
+                ask(removal)
+            }
         }
     }
 }
