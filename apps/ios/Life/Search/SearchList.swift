@@ -55,6 +55,7 @@ struct SearchList: View {
             // The one toast that stays, his computer out of reach, never covers the first heading.
             .padding(.top, toasts.stack.holds(.connection) ? Metrics.tapTarget : Metrics.Spacing.zero)
             .padding(.bottom, Metrics.Spacing.xl)
+            .readingWidth()
         }
         .scrollDismissesKeyboard(.immediately)
         .overlay { middle }
