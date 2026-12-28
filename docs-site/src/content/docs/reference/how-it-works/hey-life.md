@@ -154,13 +154,13 @@ Instant detection is off by default and requires an iPhone or Android phone with
 
    There is no follow-up after a request closed by the AI model, after a cancelled one, or after one that ended in an error. A new “Hey Life” always starts a new request once the earlier one was sent.
 
-- **Pendant button** (Pendant): Marks the preceding speech as a request on a short button press, without “Hey Life”.
+- **Pendant button** (Pendant): Hands Life the preceding speech and the button instruction on a short button press, without “Hey Life”.
 
    The press works backwards: it comes after the request, not before it. It needs no detection on the iPhone, but it always uses Full recording transcription, so it is slower than the Transcription fast track.
 
    It works with a short press on a Limitless pendant and with one tap on an Omi that streams live. A long press on a Limitless pendant is different: it pauses or resumes recording. The iPhone ignores presses that the pendant repeats after a reconnection.
 
-   The computer takes the last uninterrupted speech before the press, with pauses of at most 15 seconds, and only words that began before it. If another person spoke last, or the word times cannot separate before from after, Life says so and does nothing.
+   The computer takes the last uninterrupted speech before the press, with pauses of at most 15 seconds, and only words that began before it. Each turn is marked as the owner, someone else or unsure. Only confirmed owner turns count as the owner’s words. Unless all turns are, an outgoing message waits for Send. With no speech, Life follows the button instruction alone.
 
 - **Full recording transcription** (Voice server): Uploads the complete recording to the voice server, which transcribes the audio and identifies speakers.
 
