@@ -141,7 +141,7 @@ export const CHANGE_AI_ACCOUNT = connectorTool({
       ? { result: "done", usage }
       : { result: "done" };
   },
-  says: "Uses one AI account's saved limit reset, allows reading its usage, or turns on OpenRouter, from his phone or Mac app.",
+  says: "Uses one AI account's saved limit reset, allows reading its usage, or turns on OpenRouter, from {{owner}}'s phone or Mac app.",
   surfaces: ["connector"],
 });
 

@@ -86,7 +86,7 @@ export const ReminderSettlement = z.strictObject({
   outcome: z
     .enum(["tell", "quiet", "wait"])
     .describe(
-      "`tell`: what he waits for happened, or the moment is good. `quiet`: it is already dealt with, so telling adds nothing; it ends unsaid, or skips this one when it is for every time or has a set time ahead. `wait`: not yet"
+      "`tell`: what {{owner}} waits for happened, or the moment is good. `quiet`: it is already dealt with, so telling adds nothing; it ends unsaid, or skips this one when it is for every time or has a set time ahead. `wait`: not yet"
     ),
   revision: z.int().describe("The reminder's `revision`, as you were given it"),
   until: z.iso

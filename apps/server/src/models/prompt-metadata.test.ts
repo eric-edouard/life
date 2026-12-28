@@ -14,6 +14,7 @@ test("q4-import-without-truth / q4-metadata-keeps-owner-slot / q4-owner-name-ref
     const request = await import("./apps/server/src/memory/owner-requests/owner-request-pages.ts");
     await import("./apps/server/src/memory/owner-requests/owner-request-preview.ts");
     const {SUBMIT_REQUEST_FOR_OWNER} = await import("./apps/server/src/host/http/tools/owner-request-tools.ts");
+    const {namingOwner} = await import("./apps/server/src/host/http/mcp-tool.ts");
     const {needPageOf} = await import("./apps/server/src/memory/asks/needs.ts");
     const metadata = JSON.stringify(SUBMIT_REQUEST_FOR_OWNER);
     assert.equal(typeof SUBMIT_REQUEST_FOR_OWNER.says[1], "function");
@@ -32,7 +33,7 @@ test("q4-import-without-truth / q4-metadata-keeps-owner-slot / q4-owner-name-ref
       assert(page.includes("Avery"));
       assert(!page.includes("{{owner}}"));
     }
-    const averyToolPage = SUBMIT_REQUEST_FOR_OWNER.says[1]();
+    const averyToolPage = namingOwner(SUBMIT_REQUEST_FOR_OWNER.says[1]());
     assert(averyToolPage.includes("Avery"));
     assert(!averyToolPage.includes("{{owner}}"));
     owner("Rowan");

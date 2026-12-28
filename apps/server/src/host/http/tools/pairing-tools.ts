@@ -40,7 +40,7 @@ export const MINT_PAIRING_CODE = connectorTool({
     });
     return Promise.resolve(minted);
   },
-  says: "Mints a pairing code on his phone or Mac app.",
+  says: "Mints a pairing code on {{owner}}'s phone or Mac app.",
   surfaces: ["connector"],
 });
 
@@ -64,7 +64,7 @@ export const REVOKE_PAIRED_APP = sharedWrite({
       .boolean()
       .optional()
       .describe(
-        'Verified phone or Mac app only: his tap on "Are you sure?" in his app'
+        'Verified phone or Mac app only: {{owner}}\'s tap on "Are you sure?" in {{owner}}\'s app'
       ),
     said: z
       .string()
@@ -72,7 +72,7 @@ export const REVOKE_PAIRED_APP = sharedWrite({
       .max(2000)
       .optional()
       .describe(
-        "His words of this ask, verbatim; required except for a verified phone or Mac app tap"
+        "{{owner}}'s words of this ask, verbatim; required except for a verified phone or Mac app tap"
       ),
   }),
   isHisOnly: true,
@@ -110,7 +110,7 @@ export const REVOKE_PAIRED_APP = sharedWrite({
     return revoked;
   },
   says: [
-    'After his "Are you sure?": revoke a paired app.',
-    "Revoke one of his paired apps: `client`, as `read_settings`' `pairedApps` give it (`name`, `agent` for an agent's pairing, `isPhone`). Its tokens are refused from its next call, it never refreshes again, and a phone's link to his Mac ends at its next connection; pairing it again takes a new code on his Mac (a Mac step). The connector only: his confirming tap (`confirmed`). Ask Life only: on typed words, never spoken. Returns `{client, name, revoked}`.",
+    'After {{owner}}\'s "Are you sure?": revoke a paired app.',
+    "Revoke one of {{owner}}'s paired apps: `client`, as `read_settings`' `pairedApps` give it (`name`, `agent` for an agent's pairing, `isPhone`). Its tokens are refused from its next call, it never refreshes again, and a phone's link to {{owner}}'s Mac ends at its next connection; pairing it again takes a new code on {{owner}}'s Mac (a Mac step). The connector only: {{owner}}'s confirming tap (`confirmed`). Ask Life only: on typed words, never spoken. Returns `{client, name, revoked}`.",
   ],
 });

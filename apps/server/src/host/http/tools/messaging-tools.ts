@@ -129,7 +129,7 @@ const changeLocalChatStateOf = (
         .min(1)
         .max(2000)
         .optional()
-        .describe("His words of this ask, verbatim"),
+        .describe("{{owner}}'s words of this ask, verbatim"),
     }),
     isHisOnly: true,
     isOffered,
@@ -147,7 +147,7 @@ const changeLocalChatStateOf = (
     },
     says: [
       "Life-only chat marks: pin, mute, archive, hide.",
-      "On his tap, or (Ask Life only) on his words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default); `filter` alone changes one of his chat filters, his words for what to keep out of his list: `words` adds one; with its `id`, new `words`, `on` or `remove`. A chat he unarchives stays listed whatever they say. Exactly one scope. Each is one action log line naming the app or his words.",
+      "On {{owner}}'s tap, or (Ask Life only) on {{owner}}'s words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default); `filter` alone changes one of {{owner}}'s chat filters, {{owner}}'s words for what to keep out of {{owner}}'s list: `words` adds one; with its `id`, new `words`, `on` or `remove`. A chat {{owner}} unarchives stays listed whatever they say. Exactly one scope. Each is one action log line naming the app or {{owner}}'s words.",
     ],
   });
 
@@ -205,8 +205,8 @@ export function messagingToolsOf(
       name: "read_chat_list",
       run: (a, caller) => readList(a, isOwnersApp(caller)),
       says: [
-        "His chats on every app but mail, as Messaging lists them.",
-        "His chats on every messaging app but mail, newest first (pinned first), as the Messaging tab lists them: each row's last message, unread, marks and open draft, and `reaction`, the newest someone put on a message of his since; `networkReach` per app; `filters`, what he wants kept out of the list in his own words, with how many each keeps out (`caught`) and has still to read (`toRead`); `filter`, an id, lists those, each with `why`. `merged`: one row per person. Paged by `earlier`. With no messaging source on: no chats.",
+        "{{owner}}'s chats on every app but mail, as Messaging lists them.",
+        "{{owner}}'s chats on every messaging app but mail, newest first (pinned first), as the Messaging tab lists them: each row's last message, unread, marks and open draft, and `reaction`, the newest someone put on a message of {{owner}}'s since; `networkReach` per app; `filters`, what {{owner}} wants kept out of the list in {{owner}}'s own words, with how many each keeps out (`caught`) and has still to read (`toRead`); `filter`, an id, lists those, each with `why`. `merged`: one row per person. Paged by `earlier`. With no messaging source on: no chats.",
       ],
       surfaces: ["connector"],
     }),
@@ -281,8 +281,8 @@ export function messagingToolsOf(
       name: "adapt_message_to_chat_language",
       run: (a) => adaptMessageToChatLanguage(a, model.translate),
       says: [
-        "His words in a chat's language, as he writes there.",
-        "On his tap of Send in a chat he writes to in another language, before anything goes: his `text` written in `into` (a BCP 47 code) the way he writes in `chat`. His words, the target, the chat's last 10 messages and its style go to his provider (off: don't tap it). Answers `{text, back}`: the translation and what it says back in his language, with `differs` when a reader would take something else from it, and `withoutChatStyle: true` when the chat's style is still being made and only its messages guided the wording; nothing is stored.",
+        "{{owner}}'s words in a chat's language, as {{owner}} writes there.",
+        "On {{owner}}'s tap of Send in a chat {{owner}} writes to in another language, before anything goes: {{owner}}'s `text` written in `into` (a BCP 47 code) the way {{owner}} writes in `chat`. {{owner}}'s words, the target, the chat's last 10 messages and its style go to {{owner}}'s provider (off: don't tap it). Answers `{text, back}`: the translation and what it says back in {{owner}}'s language, with `differs` when a reader would take something else from it, and `withoutChatStyle: true` when the chat's style is still being made and only its messages guided the wording; nothing is stored.",
       ],
       surfaces: ["connector"],
     }),
@@ -332,7 +332,7 @@ export function messagingToolsOf(
       },
       says: [
         "A voice note's words with their times.",
-        "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. The voice server reuses stored text. Older notes without timings return empty words and are never transcribed again. New notes follow the transcription switch and language mode. Cloud transcription uses Microsoft MAI on Azure via OpenRouter with zero data retention. A note he deleted or cut words from, or not on this Mac: no words.",
+        "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. The voice server reuses stored text. Older notes without timings return empty words and are never transcribed again. New notes follow the transcription switch and language mode. Cloud transcription uses Microsoft MAI on Azure via OpenRouter with zero data retention. A note {{owner}} deleted or cut words from, or not on this Mac: no words.",
       ],
       surfaces: ["connector"],
     }),
@@ -453,8 +453,8 @@ export function messagingToolsOf(
           isOwnersApp: isOwnersApp(caller),
         }),
       says: [
-        "His own chat acts from his phone or Mac app, on his tap: unreact, unsend, mark read, typing. Never a send.",
-        "His phone or Mac app only, on his tap; no words leave. `act`: `unreact` (`message`, `key`: his own reaction removed), `unsend` (`message`, `confirmed: true`: his own message deleted for everyone, within the chat's window), `read` (`message`: read in Life through it at once, then his read receipt when he turned receipts on for that network), `typing` (`typing` true or false, when he turned typing on). Answers `{done: true}`, `{done: false, skipped}`, `{done: false, unsure}` or `{refused}`.",
+        "{{owner}}'s own chat acts from {{owner}}'s phone or Mac app, on {{owner}}'s tap: unreact, unsend, mark read, typing. Never a send.",
+        "{{owner}}'s phone or Mac app only, on {{owner}}'s tap; no words leave. `act`: `unreact` (`message`, `key`: {{owner}}'s own reaction removed), `unsend` (`message`, `confirmed: true`: {{owner}}'s own message deleted for everyone, within the chat's window), `read` (`message`: read in Life through it at once, then {{owner}}'s read receipt when {{owner}} turned receipts on for that network), `typing` (`typing` true or false, when {{owner}} turned typing on). Answers `{done: true}`, `{done: false, skipped}`, `{done: false, unsure}` or `{refused}`.",
       ],
       surfaces: ["connector"],
     }),
@@ -469,7 +469,7 @@ export function messagingToolsOf(
       ownerAppRefusal: PHONE_RECONNECT_REFUSAL,
       run: (a, caller) =>
         reconnect(a, { isOwnersApp: isOwnersApp(caller) }, caller.report),
-      says: "Connects a messaging app from his phone or Mac app.",
+      says: "Connects a messaging app from {{owner}}'s phone or Mac app.",
       surfaces: ["connector"],
     }),
   ];

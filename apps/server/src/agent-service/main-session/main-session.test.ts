@@ -28,7 +28,7 @@ import { readLedger } from "../../memory/ledger/read-ledger";
 import * as matters from "../../memory/matters/matters";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import {
-  RECIPIENT_RULE,
+  readRecipientRule,
   readAskPage,
 } from "../../memory/owner-requests/owner-request-pages";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -965,10 +965,10 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
 
 // His direction of 27 Nov 2026: a name that fits several people is picked from context, asked only when unsure.
 test("the draft page, every agent's rules and the main session's brief hold the recipient rule", () => {
-  expect(readAskPage("ask/draft")).toContain(RECIPIENT_RULE);
-  expect(readMainBrief()).toContain(RECIPIENT_RULE);
+  expect(readAskPage("ask/draft")).toContain(readRecipientRule());
+  expect(readMainBrief()).toContain(readRecipientRule());
   expect(rulesOf({ brief: "", id: "agent_test", role: null }, true)).toContain(
-    RECIPIENT_RULE
+    readRecipientRule()
   );
 });
 

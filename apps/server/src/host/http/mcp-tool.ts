@@ -458,12 +458,7 @@ const standardSchemaOf = (s: z.ZodObject): StandardSchemaWithJSON => {
     const key = `${io} ${options.target} ${owner}`;
     const known =
       made.get(key) ??
-      (JSON.parse(
-        JSON.stringify(std.jsonSchema[io](options)).replaceAll(
-          "{{owner}}",
-          () => JSON.stringify(owner).slice(1, -1)
-        )
-      ) as Record<string, unknown>);
+      namingOwnerIn(std.jsonSchema[io](options), owner);
     made.set(key, known);
     return known;
   };
@@ -480,6 +475,14 @@ const standardSchemaOf = (s: z.ZodObject): StandardSchemaWithJSON => {
     },
   };
 };
+
+/** `value` with every `{{owner}}` in its texts the owner's name. Pure. */
+export const namingOwnerIn = <T>(value: T, owner: string): T =>
+  JSON.parse(
+    JSON.stringify(value).replaceAll("{{owner}}", () =>
+      JSON.stringify(owner).slice(1, -1)
+    )
+  ) as T;
 
 const namesOf = (names: readonly string[]) =>
   names.map((n) => `\`${n}\``).join(", ");
@@ -605,7 +608,7 @@ export const descriptionOf = (
   hasPage: boolean,
   isHisOnly?: true
 ) =>
-  `${isHisOnly ? "His token only. " : ""}${line}${hasPage ? ` More: \`fetch("ask/${name}")\`.` : ""}`;
+  `${isHisOnly ? "{{owner}}'s token only. " : ""}${line}${hasPage ? ` More: \`fetch("ask/${name}")\`.` : ""}`;
 
 /** Agent defaults apply before the reader runs; owner paging is only what its app asked for. */
 const pageArgsOf = (

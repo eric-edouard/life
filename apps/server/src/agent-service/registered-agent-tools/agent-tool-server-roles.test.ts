@@ -28,6 +28,7 @@ import {
   on,
   seeding,
 } from "../test-support/test-agent-service";
+import { readsServerOf } from "./agent-tool-mcp";
 import { mainSessionToolsOf } from "./main-session-tools";
 
 const dir = mkdtempSync(join(tmpdir(), "agent-tools-roles-"));
@@ -389,6 +390,89 @@ test("each role's agent tool server lists its own tools alone, within its descri
     }
   } finally {
     own.mockRestore();
+  }
+});
+
+// Prompts name the owner, never a pronoun; so does every tool text an agent reads (28 Dec 2026: "his" beside another man
+// was ambiguous, and wrong for another owner).
+test("tool-texts-name-the-owner: no list, argument or tool page of any role says he, him or his, and no slot is left", async () => {
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  const wasCalendar = settings().appointmentsCalendar;
+  setSettings({
+    appointmentsCalendar: { account: "a@example.com", calendar: "cal" },
+  });
+  const said: string[] = [];
+  const check = (from: string, text: string) => {
+    for (const [found] of text.matchAll(
+      /.{0,40}(?:\b(?:he|him|his|himself)\b|\{\{owner\}\}).{0,20}/gi
+    )) {
+      said.push(`${from}: ${found}`);
+    }
+  };
+  try {
+    for (const [role, id, power] of [
+      ["main", ofRole("main"), "full"],
+      ["worker", agent(), "full"],
+      ["reader", agent(), "reads"],
+      ["reminders", ofRole("reminders"), "full"],
+      ["peers", ofRole("peers"), "full"],
+      ["host_update", ofRole("host_update"), "full"],
+    ] as const) {
+      for (const path of ["mcp", "reads"] as const) {
+        check(
+          `${role} ${path}`,
+          await agentToolRpcOf(service, path, id, { method: "tools/list" }, power)
+        );
+      }
+      for (const name of readsServerOf(service, id).pages.keys()) {
+        check(
+          `${role} ask/${name}`,
+          await fetchAtReadsOf(service, id, `ask/${name}`, power)
+        );
+      }
+    }
+  } finally {
+    own.mockRestore();
+    setSettings({ appointmentsCalendar: wasCalendar });
+  }
+  expect([...new Set(said)]).toEqual([]);
+});
+
+test("new-reads-by-role: his conversation is the main session's alone, the calendar and exact chat search the main session's, workers' and readers'", async () => {
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  const wasCalendar = settings().appointmentsCalendar;
+  setSettings({
+    appointmentsCalendar: { account: "a@example.com", calendar: "cal" },
+  });
+  const NEW = ["read_calendar", "read_life_conversation", "search_chat_messages"];
+  const heldBy = async (id: string, power: AgentPower) =>
+    (await readsListOf(id, power))
+      .map((t) => t.name)
+      .filter((n) => NEW.includes(n))
+      .toSorted();
+  try {
+    expect(await heldBy(ofRole("main"), "full")).toEqual(NEW);
+    const shared = ["read_calendar", "search_chat_messages"];
+    expect(await heldBy(agent(), "full")).toEqual(shared);
+    expect(await heldBy(agent(), "reads")).toEqual(shared);
+    for (const narrow of ["reminders", "peers", "host_update"] as const) {
+      expect(await heldBy(ofRole(narrow), "full")).toEqual([]);
+    }
+    // What he hid in Life stays hidden, even asked for by name.
+    for (const [name, args] of [
+      ["search_chat_messages", { includeHidden: true, q: "dinner" }],
+      ["read_life_conversation", { includeHidden: true }],
+    ] as const) {
+      expect(
+        await agentToolRpcOf(service, "reads", ofRole("main"), {
+          method: "tools/call",
+          params: { arguments: args, name },
+        })
+      ).toContain("the owner's own apps' only");
+    }
+  } finally {
+    own.mockRestore();
+    setSettings({ appointmentsCalendar: wasCalendar });
   }
 });
 

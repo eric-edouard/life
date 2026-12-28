@@ -38,7 +38,11 @@ export const readRequestRules = () =>
 
 /** Who a message goes to when a name fits several people (his direction of 27 Nov 2026): context first, his ask only when unsure. */
 export const RECIPIENT_RULE =
-  "when a name fits several people, pick the one the context makes certain (who the matter or ask is about, who he last wrote to about it: `read_chat_history` with `who`, `read_people_and_organizations`); only when it is not certain, ask him which one, the likeliest people as the answers, and nothing else";
+  "when a name fits several people, pick the one the context makes certain (who the matter or ask is about, who {{owner}} last wrote to about it: `read_chat_history` with `who`, `read_people_and_organizations`); only when it is not certain, ask {{owner}} which one, the likeliest people as the answers, and nothing else";
+
+/** `RECIPIENT_RULE` for a brief, whose slots are filled once: his name already in it. */
+export const readRecipientRule = () =>
+  RECIPIENT_RULE.replaceAll("{{owner}}", () => readOwnerName());
 
 /** The pages `fetch("ask/<name>")` opens (`prompts/ask-pages.v12.md`, one `## <name>` heading each: `draft`, `options`, `payment`, `plan`, `visual`; and `push`, its own prompt). */
 const PAGES: Record<string, string> = Object.fromEntries([

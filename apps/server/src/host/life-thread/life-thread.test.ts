@@ -10,6 +10,7 @@ import {
 import { appendFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 
+import { createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import * as agentChoices from "../../agent-service-reads/agent-choices";
@@ -43,6 +44,7 @@ import { Correction } from "../../records/correction";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { readOpenRequests } from "../open-requests/open-requests";
+import { buildServer } from "../http/mcp";
 import { AGENT_PAGE_CHARS, agentPageOf } from "./agent-page";
 import {
   deletionThreadReads,
@@ -1313,6 +1315,52 @@ it("agent-page-was-940k: an agent's page is bounded, and what it left out is one
     AGENT_PAGE_CHARS * 1.5
   );
   expect(await lengthFor({})).toBeLessThan(AGENT_PAGE_CHARS * 1.5);
+
+  // conversation-pages-lose-nothing: the main session's reads keep each page within their budget, and paging back by
+  // `earlier` meets every entry once, the newest first.
+  const reads = createMcpHandler(
+    () => buildServer("reads", { isMainSession: true }).mcp
+  );
+  const met: number[] = [];
+  let before: string | null = null;
+  do {
+    const res = await reads.fetch(
+      new Request("http://127.0.0.1/reads", {
+        body: JSON.stringify({
+          id: 1,
+          jsonrpc: "2.0",
+          method: "tools/call",
+          params: {
+            arguments: before === null ? {} : { before },
+            name: "read_life_conversation",
+          },
+        }),
+        headers: {
+          accept: "application/json, text/event-stream",
+          "content-type": "application/json",
+        },
+        method: "POST",
+      })
+    );
+    const line = (await res.text()).split("\n").find((l) => l.startsWith("data:"));
+    const text = z
+      .object({
+        result: z.object({ content: z.array(z.object({ text: z.string() })) }),
+      })
+      .parse(JSON.parse(line?.slice(5) ?? "{}")).result.content[0]?.text ?? "";
+    expect(text.length).toBeLessThanOrEqual(30_000);
+    const body = z
+      .looseObject({
+        cut: z.unknown().optional(),
+        earlier: z.string().nullable(),
+        items: z.array(z.looseObject({ id: z.number().optional(), kind: z.string() })),
+      })
+      .parse(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)));
+    expect(body.cut).toBeUndefined();
+    met.unshift(...body.items.flatMap((i) => (i.kind === "entry" ? [i.id ?? 0] : [])));
+    ({ earlier: before } = body);
+  } while (before !== null && met[0] !== 1 && met.length < 400);
+  expect(met).toEqual(Array.from({ length: 200 }, (_, i) => i + 1));
 });
 
 it("agent-page-skips-no-entry: a cut among older cards stays above the oldest entry here while more entries wait", () => {

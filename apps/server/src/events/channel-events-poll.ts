@@ -151,11 +151,11 @@ const channelArgumentsOf = (c: EventChannel) =>
 
 const CHANNEL_ABOUT: Record<string, string> = {
   [CONVERSATION_RECORDED]:
-    "A recorded conversation of his (the lifelog): its id, its span (`at` to `until`), who was on it (person:<id>) and its first turn's ref (`turn`), never a word.",
+    "A recorded conversation of {{owner}}'s (the lifelog): its id, its span (`at` to `until`), who was on it (person:<id>) and its first turn's ref (`turn`), never a word.",
   [PAYMENT_BOOKED]:
-    "A payment booked in his accounts, money out or in: its amount, currency, EUR, whether it is spending, the money app's category, its day (and time when known), never the merchant or his note.",
+    "A payment booked in {{owner}}'s accounts, money out or in: its amount, currency, EUR, whether it is spending, the money app's category, its day (and time when known), never the merchant or {{owner}}'s note.",
   [STAY_ARRIVED]:
-    "His arrival at a place: when, and its coordinates, never the place's name.",
+    "{{owner}}'s arrival at a place: when, and its coordinates, never the place's name.",
 };
 
 /** `events/list`'s lines for these events. */
@@ -163,7 +163,7 @@ export const channelEventTypes = (channels = EVENT_CHANNELS) => [
   {
     delivery: DELIVERY,
     description:
-      "A call of his that ended (phone, FaceTime or a chat app), once the voice server holds its words or has moved past it unrecorded (`recordings` empty): the chat, who was on it, its span (`at` to `until`) and where its recorded turns are (`recordings`), never a word. For what was said, `fetch` a `recordings[].turn` ref with `at` and `until` set to the call's span. Name the chat or person: a bare filter wakes on every call.",
+      "A call of {{owner}}'s that ended (phone, FaceTime or a chat app), once the voice server holds its words or has moved past it unrecorded (`recordings` empty): the chat, who was on it, its span (`at` to `until`) and where its recorded turns are (`recordings`), never a word. For what was said, `fetch` a `recordings[].turn` ref with `at` and `until` set to the call's span. Name the chat or person: a bare filter wakes on every call.",
     inputSchema: z.toJSONSchema(callArgumentsOf(callAppsOf()), { io: "input" }),
     name: CALL_ENDED,
     payloadSchema: z.toJSONSchema(CallPayload),

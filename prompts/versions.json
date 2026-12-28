@@ -317,8 +317,8 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage spending-stop: spending-stop-slots-compose, spending-stop-standing-contract-kept; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
     "sha256": "46b57c6e1673f803ca05f9a57f2e299b1c43214f0e5b7654071aa847ad33734b"
   },
-  "worker-brief.v1.md": {
-    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
-    "sha256": "0727f5b522bfef036ac608bf5b60588701ace59e7e33c70c2e79878cbfd10e82"
+  "worker-brief.v2.md": {
+    "rechecked": "PENDING",
+    "sha256": "2ee2dab7a53b8d0a92ea9e4017c7c80a0a9445717c7a8c680926450c81534f0c"
   }
 }

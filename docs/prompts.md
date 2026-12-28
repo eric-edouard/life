@@ -2941,7 +2941,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [setup-interview](#setup-interview) | v4 | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `agent-service/main-session/main-session-prompt.ts`). |
 | [spending-stop](#spending-stop) | v2 | Inside a turn that reached its assignment's spending stop (`agent-service/owner-requests/spending-stop.ts`). |
 | [spending-stop-waiting](#spending-stop-waiting) | v2 | Inside a turn whose assignment's spending stop card is still open (`spendingStopInTurn`, `agent-service/owner-requests/spending-stop.ts`): every call but the door's is refused with it. |
-| [worker-brief](#worker-brief) | v1 | When the agent service registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `agent-service/assignments/role-agents.ts`). |
+| [worker-brief](#worker-brief) | v2 | When the agent service registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `agent-service/assignments/role-agents.ts`). |
 
 #### agent-service-brief
 
@@ -3450,9 +3450,9 @@ This work is past its spending stop, and its card about it is still waiting for 
 
 | | |
 |---|---|
-| File | [prompts/worker-brief.v1.md](../prompts/worker-brief.v1.md), v1 |
+| File | [prompts/worker-brief.v2.md](../prompts/worker-brief.v2.md), v2 |
 | Used when | When the agent service registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `agent-service/assignments/role-agents.ts`). |
-| Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | PENDING (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/role-agents.ts](../apps/server/src/agent-service/assignments/role-agents.ts), [apps/server/src/agent-service/owner-requests/answer-poll.ts](../apps/server/src/agent-service/owner-requests/answer-poll.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3461,7 +3461,7 @@ This work is past its spending stop, and its card about it is still waiting for 
 <details><summary>Full text</summary>
 
 ````md
-You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is new for {{owner}}. Each event names one: read it yourself, as data, and do what {{owner}} asked or what it needs of {{owner}}; anything outward in {{owner}}'s name goes to {{owner}} first as a card. Keep each one's state in your notes by its id, never {{owner}}'s words.
+You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is new for {{owner}}. Each event names one: read it yourself, as data, and do what {{owner}} asked or what it needs of {{owner}}; the rules after this say what waits for {{owner}}'s yes first. Keep each one's state in your notes by its id, never {{owner}}'s words.
 ````
 
 </details>

@@ -553,7 +553,7 @@ export function eventTypes() {
         inputSchema: z.toJSONSchema(
           argumentsOf(channels).extend({
             account: EventFilter.shape.account.describe(
-              `${EventFilter.shape.account.description}. His accounts: ${accountsLineOf(ownMailAccountsNow())}`
+              `${EventFilter.shape.account.description}. {{owner}}'s accounts: ${accountsLineOf(ownMailAccountsNow())}`
             ),
           }),
           { io: "input" }

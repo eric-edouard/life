@@ -53,7 +53,7 @@ export const REMOVE_OR_RESTORE_LIFE_APPOINTMENT = sharedWrite({
     }
     return done;
   },
-  says: "His Remove or Undo of an appointment Life added to his calendar, only on his own tap or words: `remove` deletes its event (already gone counts) and Life never writes it again; `restore` lifts that and writes it again. `result`: `removed`, `restored`, or `failed` with its `reason` (then nothing changed).",
+  says: "{{owner}}'s Remove or Undo of an appointment Life added to {{owner}}'s calendar, only on {{owner}}'s own tap or words: `remove` deletes its event (already gone counts) and Life never writes it again; `restore` lifts that and writes it again. `result`: `removed`, `restored`, or `failed` with its `reason` (then nothing changed).",
 });
 
 export const APPOINTMENT_TOOLS = [
@@ -98,8 +98,8 @@ export const APPOINTMENT_TOOLS = [
       return deepLink ? { ...found, deepLink } : found;
     },
     says: [
-      "One appointment Life added to the owner's calendar (marked `(Life)`), by its push's `pushId` or its `apt_…` id: its title, times, place, link, source message, Matter, and whether he removed it (`remove_or_restore_life_appointment`, on his tap or words).",
-      "One appointment Life keeps in his calendar (an event it added, marked `(Life)`), by its push's `pushId` (16 hex) or its id (`apt_…`), JSON: `appointment`, `pushId`, `title`, `startsAt` and `endsAt` (instants, or days when `allDay`; the end exclusive), `where`, `link` (a meeting link from the messages), `from` (the message it was read from: `chat`, `message` ref, `sender` (a party), `at`, `text`; null when Life can't open it), `matterId`, `addedAt` (its first event), `removedAt` (when he removed it; null while it is in his calendar).",
+      "One appointment Life added to the owner's calendar (marked `(Life)`), by its push's `pushId` or its `apt_…` id: its title, times, place, link, source message, Matter, and whether {{owner}} removed it (`remove_or_restore_life_appointment`, on {{owner}}'s tap or words).",
+      "One appointment Life keeps in {{owner}}'s calendar (an event it added, marked `(Life)`), by its push's `pushId` (16 hex) or its id (`apt_…`), JSON: `appointment`, `pushId`, `title`, `startsAt` and `endsAt` (instants, or days when `allDay`; the end exclusive), `where`, `link` (a meeting link from the messages), `from` (the message it was read from: `chat`, `message` ref, `sender` (a party), `at`, `text`; null when Life can't open it), `matterId`, `addedAt` (its first event), `removedAt` (when {{owner}} removed it; null while it is in {{owner}}'s calendar).",
     ],
     surfaces: ["connector", "reads"],
   }),
@@ -110,7 +110,7 @@ export const APPOINTMENT_TOOLS = [
     name: "read_next_calendar_event",
     run: async () => ({ event: await readNextCalendarEvent() }),
     // His phone's own read, no agent's: what it gives is under "next calendar event" in the glossary.
-    says: "The next event, for his phone's widget.",
+    says: "The next event, for {{owner}}'s phone's widget.",
     surfaces: ["connector"],
   }),
 ];
