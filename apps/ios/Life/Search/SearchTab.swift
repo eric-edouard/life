@@ -26,7 +26,7 @@ struct SearchTab: View {
     private var words: String { life.search.query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        PageRouter(path: Bindable(door).searchPath) {
+        PageRouter(path: Bindable(door).searchPath.rootStack) {
             ZStack(alignment: .bottom) {
                 SearchList(
                     words: life.search.board.words, isTyping: !words.isEmpty, kept: $kept, search: life.search,
@@ -71,7 +71,9 @@ struct SearchTab: View {
                 refreshPeople()
             }
             // A second tap on Search, already there.
-            .onChange(of: door.searchFocusAsks) { isFocused = true }
+            .onChange(of: door.searchFocusAsks, initial: RootView.showsDetailBesideRoot) {
+                if door.searchFocusAsks > 0 && door.selectedTab == .search { isFocused = true }
+            }
             .onChange(of: words) { search() }
             .onChange(of: settings.value, initial: true) { readSettings() }
             // The people read join what is found; dropped, all is found again without him typing.

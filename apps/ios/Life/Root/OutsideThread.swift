@@ -239,9 +239,44 @@ extension OutsideThread: TabbedPage {
     /// The top Life page (Ask, Matter, or Profile) `AskField` speaks to.
     var topField: OutsideThread? { pages.topField }
     /// Whether the visible destination currently shows Life's shared composer.
-    var hasLifeComposer: Bool { pages.hasLifeComposer }
+    var hasLifeComposer: Bool {
+        if RootView.showsDetailBesideRoot { return isRootVisible(.life) }
+        return pages.hasLifeComposer
+    }
 
-    func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool { pages.isTopLayer(page, in: tab) }
+    func prepareListSelection() {
+        guard RootView.showsDetailBesideRoot else { return }
+        pages.keepPages(settingsHomeIndex.map { $0 + 1 } ?? 0, in: selectedTab)
+    }
+
+    func selectSidebar(_ tab: AppTab, focusSearch: Bool = false) {
+        pages.selectSidebar(tab, settingsIndex: settingsHomeIndex)
+        if focusSearch { searchFocusAsks += 1 }
+    }
+
+    func keepPages(_ count: Int, in tab: AppTab) { pages.keepPages(count, in: tab) }
+
+    var visibleChatIndex: Int? {
+        guard selectedTab == .messaging, settingsHomeIndex == nil else { return nil }
+        return messagingPath.lastIndex { if case .chatPage = $0.what { true } else { false } }
+    }
+
+    func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool {
+        if pages.isTopLayer(page, in: tab) { return true }
+        guard RootView.showsDetailBesideRoot, tab == .messaging, modals.isEmpty,
+            let index = visibleChatIndex
+        else { return false }
+        return messagingPath[index].id == page
+    }
+    var settingsHomeIndex: Int? {
+        path(of: selectedTab).lastIndex { if case .settings(nil) = $0.what { true } else { false } }
+    }
+
+    func isRootVisible(_ tab: AppTab) -> Bool {
+        // Settings replaces the root, so a hidden thread must still receive notifications.
+        pages.isTopLayer(nil, in: tab, besideRoot: RootView.showsDetailBesideRoot && settingsHomeIndex == nil)
+    }
+
     func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }
     /// Nothing over Settings' pages: no modal, or only the Settings sheet holding them.
     var isSettingsUncovered: Bool { modals.last.map { $0.what.modalNavigation == .settings } ?? true }
@@ -253,7 +288,15 @@ extension OutsideThread: TabbedPage {
     /// The page in front of him, nothing over it.
     private var pageInFront: OutsideThread? { modals.isEmpty ? path(of: selectedTab).last?.what : nil }
     /// The chat in front of him, nothing over it.
-    var chatInFront: ChatPageTarget? { if case .chatPage(let shown) = pageInFront { shown.target } else { nil } }
+    var chatInFront: ChatPageTarget? {
+        if RootView.showsDetailBesideRoot, modals.isEmpty, let index = visibleChatIndex,
+            case .chatPage(let chat) = messagingPath[index].what
+        {
+            return chat.target
+        }
+        if case .chatPage(let shown) = pageInFront { return shown.target }
+        return nil
+    }
     /// What stands in front of him, sent with his words: the thread's rows only with nothing over them, a page by its ref
     /// alone, and nothing at all from a locked phone or another app.
     func screenInFront(cards: ThreadRequests) -> MainSessionScreen {
@@ -518,6 +561,7 @@ private struct ModalLevel: ViewModifier {
                 let page = AnyView(
                     sheetEnvironment.apply(
                         to: sheetPage(shown.what)
+                            .presentedPage(shown.what) { door.closeModal(from: level) }
                             .scrollEdgeEffectStyle(.soft, for: .vertical)
                             .modifier(Self(level: level + 1)),
                         life: life, door: door, pageZoom: zoom))
@@ -542,6 +586,7 @@ private struct ModalLevel: ViewModifier {
                     let page = AnyView(
                         sheetEnvironment.apply(
                             to: sheetPage(shown.what)
+                                .presentedPage(shown.what) { door.closeModal(from: level) }
                                 .scrollEdgeEffectStyle(.soft, for: .vertical)
                                 .modifier(Self(level: level + 1)),
                             life: life, door: door, pageZoom: zoom))

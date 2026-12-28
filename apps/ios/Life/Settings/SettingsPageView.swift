@@ -13,7 +13,7 @@ struct SettingsPageView: View {
     @Environment(ReadStore<RegisteredAgents>.self) private var agents
 
     var body: some View {
-        content.background(Palette.bg.ignoresSafeArea()).environment(\.settingsAsk, page.ask)
+        destinationContent { content }.background(Palette.bg.ignoresSafeArea()).environment(\.settingsAsk, page.ask)
             .task { await readForLink() }
     }
 

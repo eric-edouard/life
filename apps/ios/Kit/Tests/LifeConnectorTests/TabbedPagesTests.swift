@@ -481,3 +481,35 @@ func onlyTheSelectedRootCanStandBesideItsLastPage(besideRoot: Bool) {
     #expect(!visible(last))
     #expect(pages.isTopLayer(nil, in: .messaging, besideRoot: besideRoot) == besideRoot)
 }
+
+@MainActor @Test func desktopSelectionsReplaceDetailAndRestoreThePageUnderSettings() {
+    let dropped = Dropped()
+    let pages = dropped.pages
+    pages.open(.ask(UUID()))
+    let request = pages.lifePath.first?.id
+    pages.selectSidebar(.messaging, settingsIndex: nil)
+    pages.open(.chat)
+    let first = pages.messagingPath[0].id
+    pages.open(.file)
+    let detail = pages.messagingPath[1].id
+    pages.keepPages(0, in: .messaging)
+    pages.open(.chat)
+    #expect(dropped.ids == [detail, first])
+    #expect(pages.messagingPath.count == 1)
+    pages.keepPages(pages.messagingPath.count - 1, in: .messaging)
+    #expect(pages.messagingPath.isEmpty)
+
+    pages.selectSidebar(.life, settingsIndex: nil)
+    pages.open(.matter)  // A pushed Settings home above the request.
+    pages.open(.file)
+    pages.keepPages(2, in: .life)
+    pages.open(.file)
+    #expect(pages.lifePath.count == 3)
+    pages.selectSidebar(.life, settingsIndex: 1)
+    #expect(pages.lifePath.map(\.id) == [request].compactMap { $0 })
+    pages.selectSidebar(.search, settingsIndex: nil)
+    pages.open(.file)
+    let preview = pages.searchPath.first?.id
+    pages.selectSidebar(.search, settingsIndex: nil)
+    #expect(pages.searchPath.first?.id == preview)
+}

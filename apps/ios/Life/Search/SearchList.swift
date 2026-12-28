@@ -158,7 +158,7 @@ struct SearchList: View {
             .frame(minHeight: Metrics.tapTarget)
             .accessibilityElement(children: .combine)
         } else if isPhoneAlone {
-            SettingsAside(text: "Only results from this iPhone.")
+            SettingsAside(text: "Only results from this \(DestinationCopy.device).")
             if !reachability.isOutOfReach { tryAgain.frame(maxWidth: .infinity) }
         } else {
             if !board.isWhole {
@@ -205,7 +205,7 @@ struct SearchList: View {
                 nothing("Nothing found", "Not in your mail, notes, photos or recordings.")
             } else if isPhoneAlone {
                 VStack(spacing: Metrics.Spacing.xl) {
-                    statement("Nothing on this iPhone", "Your computer gave no answer.")
+                    statement("Nothing on this \(DestinationCopy.device)", "Your computer gave no answer.")
                     if !reachability.isOutOfReach { tryAgain }
                 }
             } else {
@@ -256,6 +256,7 @@ struct SearchList: View {
     // MARK: Opening
 
     private func open(_ opens: SearchFind.Opens, title: String, at: Date? = nil, zoom source: String) {
+        door.prepareListSelection()
         switch opens {
         case .matter(let id):
             door.open(
@@ -345,6 +346,7 @@ struct SearchList: View {
             .contentShape(.rect)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+        .pointerRow()
     }
 }
 

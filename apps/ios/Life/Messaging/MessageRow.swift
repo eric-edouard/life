@@ -181,6 +181,13 @@ struct MessageRow: View {
             // Over every tap inside it (a reply's quote, a voice note's play, a file, "Edited"): a long press anywhere
             // on the message lifts it; a short tap still reaches what it lands on.
             .highPriorityGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in focus(focused) })
+            .messageMenu(
+                actions: { focused.acts },
+                reactions: {
+                    guard canAct, item.look.body == .bubble, !isLine, !isCall else { return nil }
+                    return chat.takes(in: message.chat)?.reaction.quick(mostUsed: mostUsed, mine: mine)
+                }, mine: mine, pick: react, remove: unreact, more: { isPickingEmoji = true }
+            )
             .accessibilityAction(named: "Actions") { focus(focused) }
     }
 

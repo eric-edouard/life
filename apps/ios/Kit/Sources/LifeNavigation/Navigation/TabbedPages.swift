@@ -163,6 +163,17 @@ public final class TabbedPages<Page: TabbedPage> {
         drop(old.id)
     }
 
+    /// A new selection replaces the detail pane and leaves its list in place.
+    public func keepPages(_ count: Int, in tab: AppTab) {
+        close(Array(pages(in: tab).dropFirst(count)))
+    }
+
+    /// Leaving Settings restores the exact page underneath, even for the same tab.
+    public func selectSidebar(_ tab: AppTab, settingsIndex: Int?) {
+        if let settingsIndex { keepPages(settingsIndex, in: selectedTab) }
+        selectedTab = tab
+    }
+
     /// Pops the selected tab's pages.
     public func closeOverlays() { setPath(of: selectedTab, to: []) }
 

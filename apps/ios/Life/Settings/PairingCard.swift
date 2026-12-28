@@ -67,7 +67,7 @@ import SwiftUI
         ].compactMap(\.self)
         guard !now.isEmpty else { return nil }
         return
-            "This replaces the pairing this phone has now: \(now.joined(separator: " and ")). Pair only if it moved to the address above."
+            "This replaces the pairing this \(DestinationCopy.phone) has now: \(now.joined(separator: " and ")). Pair only if it moved to the address above."
     }
 
     func checkLines(for connection: Connection) -> [CheckLine] {
@@ -77,11 +77,14 @@ import SwiftUI
         let subject = "Your \(host)"
         var words =
             connection == .life
-            ? [GlanceCopy.theLinkIsValid, "\(subject) accepts this phone", "Your thread is ready"]
-            : [GlanceCopy.theLinkIsValid, "\(subject) accepts this phone"]
+            ? [GlanceCopy.theLinkIsValid, "\(subject) accepts this \(DestinationCopy.phone)", "Your thread is ready"]
+            : [GlanceCopy.theLinkIsValid, "\(subject) accepts this \(DestinationCopy.phone)"]
         if let failed = run.failedAt, words.indices.contains(failed) {
             words[failed] =
-                ["The link did not work", "Your \(host) did not accept this phone", "Your thread did not read"][
+                [
+                    "The link did not work", "Your \(host) did not accept this \(DestinationCopy.phone)",
+                    "Your thread did not read",
+                ][
                     failed]
         }
         return CheckLine.lines(

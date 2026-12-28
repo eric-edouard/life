@@ -33,9 +33,17 @@ export function extraDesignDecisionChecksOf({
   return {
     "native-push-pages": () => {
       const rootView = app("Root/RootView");
-      expect(rootView).toContain("PageRouter(path: Bindable(door).lifePath)");
+      expect(rootView).toContain(
+        "PageRouter(path: Bindable(door).lifePath.rootStack)"
+      );
       expect(rootView).toContain(
         ".navigationDestination(for: OutsideThreadDoor.Shown.self)"
+      );
+      expect(app("Root/Phone/PhoneShell")).toContain(
+        "var rootStack: Self { self }"
+      );
+      expect(app("Root/Mac/MacShell")).toContain(
+        "var rootStack: Self { .constant([]) }"
       );
       const door = app("Root/OutsideThread");
       expect(door).toContain("struct OverlayPage");

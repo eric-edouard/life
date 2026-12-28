@@ -92,7 +92,7 @@ struct ReachLook: View {
         switch state {
         case .trying: "Trying your computer"
         case .noAnswer: "Still no answer"
-        case .phoneOffline: "This iPhone is offline"
+        case .phoneOffline: "This \(DestinationCopy.device) is offline"
         case .connected: "Connected again"
         }
     }

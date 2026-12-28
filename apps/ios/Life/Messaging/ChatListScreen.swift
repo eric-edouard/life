@@ -164,6 +164,7 @@ struct ChatListScreen: View {
             if !list.isArchived, held.archivedCount > 0 {
                 let archivedSource = zoomID(zoomScope, "archived")
                 Button {
+                    door.prepareListSelection()
                     door.open(.archivedChats, zoom: .from(archivedSource))
                 } label: {
                     HStack(spacing: Metrics.Spacing.m) {
@@ -220,8 +221,8 @@ struct ChatListScreen: View {
         if messageSearch?.hasFailed == true {
             SettingsAside(
                 text: hostUpdates.isUpdatingComputer
-                    ? "Your computer is updating. Showing chats on your iPhone."
-                    : "Your computer isn’t answering. Showing chats on your iPhone."
+                    ? "Your computer is updating. Showing chats on your \(DestinationCopy.device)."
+                    : "Your computer isn’t answering. Showing chats on your \(DestinationCopy.device)."
             )
             .transition(Motion.fade)
         }
@@ -236,6 +237,7 @@ struct ChatListScreen: View {
                 tokens: tokens,
                 zoom: source
             ) {
+                door.prepareListSelection()
                 door.open(
                     .chatPage(ChatPagePresentation(target: .chat(ref), name: chat.name)),
                     zoom: .from(source)
@@ -263,6 +265,7 @@ struct ChatListScreen: View {
                 zoom: source
             ) {
                 let around = MessageRef(hit.message.id)
+                door.prepareListSelection()
                 door.open(
                     .chatPage(ChatPagePresentation(target: .chat(ref), name: hit.chat.name, around: around)),
                     zoom: .from(source)

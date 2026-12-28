@@ -15,7 +15,8 @@ struct PairPage: View {
     @Environment(\.dayPresence) private var presence
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
-    @State private var camera = InlineQRPreview.isAvailable ? AVCaptureDevice.authorizationStatus(for: .video) : .restricted
+    @State private var camera =
+        InlineQRPreview.isAvailable ? AVCaptureDevice.authorizationStatus(for: .video) : .restricted
     @State private var scanError: String?
     @State private var zoomScope = UUID()
 
@@ -30,12 +31,16 @@ struct PairPage: View {
                 } else {
                     DayPage(title: "Pairing isn’t available here yet", lead: "Open the pairing link on your iPhone.") {
                         EmptyView()
-                    } foot: { EmptyView() }
+                    } foot: {
+                        EmptyView()
+                    }
                 }
             }
         }
         .onChange(of: scenePhase) {
-            if scenePhase == .active { camera = InlineQRPreview.isAvailable ? AVCaptureDevice.authorizationStatus(for: .video) : .restricted }
+            if scenePhase == .active {
+                camera = InlineQRPreview.isAvailable ? AVCaptureDevice.authorizationStatus(for: .video) : .restricted
+            }
         }
     }
 
@@ -132,7 +137,7 @@ struct PairPage: View {
             lead: !isDone
                 ? "To \(addresses(of: offer))"
                 : offer.isAllKept
-                    ? "Your computer and this iPhone now talk\nto each other, wherever you are."
+                    ? "Your computer and this \(DestinationCopy.device) now talk\nto each other, wherever you are."
                     : offer.runs.values.compactMap(\.reason).first ?? "Wake your computer, then try again."
         ) {
             LinkPicture(state: !isDone ? .going : offer.isAllKept ? .together : .apart)
