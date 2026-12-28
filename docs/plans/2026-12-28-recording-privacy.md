@@ -134,15 +134,13 @@ After landing, read the live install once: no choice stored, no holding store, t
   A computer that dies loses what was waiting.
   - **Every deletion settles the ledger first**, then removes the bytes. A restart finishes what the ledger already calls deleted before any upload is
     accepted, so a crash between the two never reads as "lost" and never asks a phone to send it again.
-  - **Moving to another computer** stops every service, so nothing would delete what waits on the old one. The "Prepare to move" screen says how
-    many recordings are still waiting and that moving deletes them. His tap makes the voice server, while it still runs, take no more uploads, decide
-    every waiting block once more, let the matches in and delete the rest with "Delete now", unfinished "Words only" audio included. Only once that is finished is
-    the "preparing" gate written (on Windows it stops the voice server), do the services stop and the final snapshots start. So the snapshot already says "deleted", and a resume, a
-    takeover or a phone that was offline can't bring anything back. A check that takes over 5 minutes counts as undecided. If the voice server can't finish the deletion,
-    prepare stops with the reason. Until the gate is written, the pause on uploads is only in the voice server's memory, under a short lease that the preparing process renews: it
-    finishes uploads already under way first, and uploads start again when prepare fails, the gate can't be written, that process dies or the voice server restarts. The gate is written only under the very lease
-    the deletion finished under: a lost or renewed-by-another lease, or a restart, sends prepare back to deleting before it may park the computer. If a later step fails, those recordings are gone, as the screen said; everything kept is untouched. Phones keep and later
-    send what they hadn't sent. With no holding store this step doesn't exist.
+  - **Moving to another computer** stops every service, so nothing would delete what waits on the old one. "Prepare to move" deletes the whole
+    holding store there, once the backups are saved and right before the computer is parked (`eraseHeldRecordings`, `host/backups/move.ts`). A deletion that fails stops the
+    move with its reason. The archive in the backup still waits for those recordings, so wherever Life starts next, the new computer or a resumed
+    old one, its start counts them as lost and takes them again from any phone that still has them, to be judged as the first time. What a phone had
+    let go is lost, as when a computer dies; so is who was heard in a conversation the move cut in two. With no holding store this step does nothing, and the screen stays as it is.
+    (Changed 28 Dec 2026. Before: a last check, a pause on uploads under a lease and a count on the screen. That lost the owner's own words
+    not yet heard, and needed far more to go right.)
 - **D6, approved is separate from named.** New archive table `voice_approvals`: `personId` (may be empty), scope (`always` or
   `once`), source (`spoken` or `owner`), `approvedAt`, `undoneAt`, `endedAt`, `spans` and nothing of the voice itself. `spans` is
   written once, for `once` only: the source and the exact capture times it covers. An `always` approval has none and covers speech captured before its `endedAt`, or all while that is empty. The frozen evidence is in a second new table, `voice_clips`: up to
@@ -277,9 +275,10 @@ After landing, read the live install once: no choice stored, no holding store, t
 - **Every input:** owner; named and approved; named, not approved; approved, unnamed; unknown; broadcast; too short; overlap; no words;
   no speech; unreadable; no capture time; a conversation across a changed choice; the owner speaking last; two phones changing
   the choice out of order; a late pack across a change; imports (never held).
-- **Moving and restoring:** with voices waiting and "Words only" words unfinished: a nightly backup, a prepare that fails or is killed at each step, before the gate too (uploads start again), one that is resumed, a
+- **Moving and restoring:** with voices waiting and "Words only" words unfinished: a nightly backup, a prepare that fails before and at the deletion, one that is resumed, a
   move to a Mac, a move to a computer without local speech, a restore that rolls back. No backup fails or reports missing audio for them, and nothing waiting is
-  left on a parked computer. A phone that was offline and still has the discarded pages reconnects after the move, after a resume, and after a takeover from that same snapshot: they stay gone. A stricter choice
+  left on a parked computer. A phone that still has those pages sends them again, and they wait and are judged there. What was already deleted stays
+  gone after the move, a resume or a takeover. A stricter choice
   in Life's backup beside an older voice backup, or none, with a new phone: nothing enters before the two agree.
 - **Who may change it:** an agent, spoken words, a connected chat app and the Mac app calling directly are each refused; the phone's tap isn't.
 - **Spoken yes:** the 48 invented talks (French, Thai, English) become an eval: no false approval after the second model, at least 18
@@ -309,7 +308,7 @@ doesn't have; D07 adds the settings, onboarding and the choice route in one land
 - [ ] Releases: frozen decisions, cutter separation, the shared page and retries, and real-speaker measurement of the cut (D3) · D02c
   - [x] "My conversations": whole conversations enter, one recording across two is cut (`keeping/held-voices.ts`, `store/holding.ts` `releaseHeld`)
   - [ ] "People who agreed": the owner's own voice cut out of what others say, with the frozen decision, and its measurement on real speakers
-- [ ] Moving to another computer, interrupted pauses included (D5) · D02d
+- [x] Moving to another computer (D5) · D02d
 - [ ] "Words only" audio, its part of moving, export and raw backup rules (D10, D13 raw backup) · D03
 - [ ] iPhone custody, pack release and playback from the computer; the same playback on Android (D13) · D04
 - [ ] Approvals and the spoken yes, with its eval and real-speaker checks (D6, D7) · D05

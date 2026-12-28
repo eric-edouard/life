@@ -6,7 +6,7 @@ import type { MacRequest, RelayAnswer } from "@life/web-relay/wire";
 import { z } from "zod";
 
 import { clock, HOUR, SECOND } from "../../core/clock";
-import { readJson } from "../../core/files";
+import { onceReleased, readJson } from "../../core/files";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { held } from "../../core/lock";
 import { log } from "../../core/log";
@@ -418,6 +418,31 @@ async function snapshotVoiceIntoRepo(
   }
 }
 
+// What the voice server's holding store keeps (voice-server/src/store/holding.ts) is in no backup, and nothing would delete
+// it on a parked computer. The archive still waits for it, so wherever Life starts next takes it as lost, and the phones send
+// again what they still have. The folder goes first: the store's file is what says the folder is Life's.
+async function eraseHeldRecordings(support: string): Promise<void> {
+  const store = join(support, "holding.sqlite");
+  if (!existsSync(store)) {
+    return;
+  }
+  try {
+    for (const path of [
+      join(support, "holding"),
+      `${store}-wal`,
+      `${store}-shm`,
+      store,
+    ]) {
+      await onceReleased(() => rmSync(path, { force: true, recursive: true }));
+    }
+  } catch (error) {
+    throw new MoveError(
+      "voice_backup_failed",
+      `Life couldn't delete the recordings still waiting on this computer: ${errorOf(error).error}`
+    );
+  }
+}
+
 async function verifyPreparePreconditions(
   hostId: string,
   deps: MoveDeps
@@ -667,6 +692,7 @@ export async function prepareMove(
       );
     }
     emitMoveProgress(deps, 3, "parking", "Parking this computer");
+    await eraseHeldRecordings(voicePaths.support);
     const parkedAt = clock().toISOString();
     const voiceField =
       voiceSnapshotId !== null && voiceSnapshotId.length > 0
