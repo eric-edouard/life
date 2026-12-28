@@ -1502,7 +1502,7 @@ test.skipIf(!browser)(
         await route.fulfill({ body: "{}\nexit: 0" });
       });
 
-      // 2. AI step: opening step=ai before init routes through YouStep so Always On is disclosed, then AI renders standalone memory providers.
+      // 2. AI step: opening step=ai before init routes through YouStep for identity confirmation, then AI renders standalone memory providers.
       await page.goto(setupPageUrlOf(setup.url, "ai"));
       await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
       await page.locator("#name").fill("Sample Person");
@@ -1874,13 +1874,10 @@ test.skipIf(!browser)(
       await page.locator("#go", { hasText: "Start" }).click();
       await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
       expect(await page.locator("#name").inputValue()).toBe("Sam Rivera");
-      // Optional email/phone start folded; Always On defaults checked with honest Windows copy (no thermal claim).
+      // Optional email/phone start folded; power stays in Computer sleep.
       expect(await page.locator(".more-opts").getAttribute("open")).toBeNull();
       const bodyText = (await page.locator("body").textContent()) ?? "";
-      expect(bodyText).toContain("Keep this PC always on");
-      expect(bodyText).toContain("10% battery");
-      expect(bodyText).not.toContain("too hot");
-      expect(await page.locator("[data-never-sleep]").isChecked()).toBe(true);
+      expect(bodyText).not.toContain("Keep this PC always on");
 
       // Expand optional contact details, confirm invalid phone disables continuing, then clear it via button.
       await page.locator(".more-opts > summary").click();
@@ -1891,21 +1888,16 @@ test.skipIf(!browser)(
       await page.locator("#go", { hasText: "That’s me" }).waitFor();
       expect(await page.locator("#go").isDisabled()).toBe(false);
 
-      // Turn Always On off (verifying copy switches immediately), advance to AI, reload the browser tab:
-      // pre-init reload returns to YouStep with keepsAwake=false preserved so detached confirmation can never run init.
-      await page.locator("[data-never-sleep]").uncheck();
-      expect(await page.locator(".toggle-note").innerText()).toContain(
-        "usual sleep settings"
-      );
+      // Back and reload must both return to identity without a sleep decision.
       await page.locator("#go").click();
       await page.locator('[data-ai="claude"]').waitFor();
       await page.locator("#back").click();
-      expect(await page.locator("[data-never-sleep]").isChecked()).toBe(false);
+      expect(await page.locator("[data-never-sleep]").count()).toBe(0);
       await page.locator("#go", { hasText: "That’s me" }).click();
       await page.locator('[data-ai="claude"]').waitFor();
       await page.reload();
-      await page.locator("[data-never-sleep]").waitFor();
-      expect(await page.locator("[data-never-sleep]").isChecked()).toBe(false);
+      await page.locator("#name").waitFor();
+      expect(await page.locator("[data-never-sleep]").count()).toBe(0);
       await page.locator("#go", { hasText: "That’s me" }).click();
       await page.locator('[data-ai="claude"]').waitFor();
       await page.locator('[data-ai="claude"]').click();
@@ -1915,10 +1907,6 @@ test.skipIf(!browser)(
       expect(
         initCommands[0]?.[initCommands[0].indexOf("--never-sleep") + 1]
       ).toBe("false");
-      expect(
-        await page.evaluate(() => sessionStorage.getItem("keepsAwake"))
-      ).toBeNull();
-
       // Verify fresh `#<key>&step=pair` before init (and when `/app` fails) hides Back so users cannot walk backward into AI without YouStep.
       for (const failApp of [false, true]) {
         const pairPage = await newSetupPage(browser);
@@ -2753,6 +2741,7 @@ test.skipIf(!browser)(
       await page.goto(setupPageUrlOf(setup.url, "computer"));
       const box = page.locator("[data-setup-report]");
       await box.waitFor();
+      expect(await box.getAttribute("role")).toBe("switch");
       expect(await box.isChecked()).toBe(true);
       await box.uncheck();
       await page.locator("[data-retry-report]").waitFor();
@@ -3781,7 +3770,7 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "Setup focuses h2.q on step entry, submits inputs on Enter, toggles brand .switch, and navigates radiogroups with arrow keys",
+  "Setup focuses h2.q on step entry, submits inputs on Enter, and navigates radiogroups with arrow keys",
   async () => {
     if (!browser) {
       return;
@@ -3873,17 +3862,12 @@ test.skipIf(!browser)(
       expect(entryInfo.bodyFont).not.toContain("DM Sans");
       expect(entryInfo.headingFont).toContain("DM Sans");
 
-      // Advance to You step: heading gets focus, power toggle is a brand .switch.
+      // Advance to You step: heading gets focus.
       await page.locator("#go", { hasText: "Start" }).click();
       await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
       expect(
         await page.evaluate(() => document.activeElement?.textContent)
       ).toBe("Is this you?");
-
-      const sw = page.locator('[data-never-sleep][role="switch"].switch');
-      expect(await sw.getAttribute("aria-checked")).toBe("true");
-      await sw.click();
-      expect(await sw.getAttribute("aria-checked")).toBe("false");
 
       // Pressing Enter in #name submits the step cleanly and lands on AI step with h2.q focused.
       await page.locator("#name").focus();

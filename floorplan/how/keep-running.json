@@ -120,7 +120,7 @@
       "id": "awake",
       "label": "Sleep prevented",
       "runs": "computer",
-      "summary": "“Never sleep” is on by default. It ends at 10% battery, or when a Mac is too hot.",
+      "summary": "Keep awake is off after a fresh desktop setup. It ends at 10% battery, or when a Mac is too hot.",
       "details": "The phone can reach Life only while the computer is awake. The watcher compares the setting with the state of the computer every minute. On a Mac, staying awake with a closed lid needs the owner's password once, for a rule that allows exactly two commands: sleep prevented, and sleep allowed. Without it, Life can only prevent sleep while the Mac is open and connected to power.\n\nOn Windows, Life changes the lid and sleep settings of the current power plan, and keeps the old values to put them back.\n\nOn battery, sleep is allowed at 10% and prevented again only above 20% or on power, so that it does not switch back and forth. The heat check exists on the Mac only. If the owner puts the Mac to sleep from the phone, Life leaves it asleep until somebody uses it. Quitting Life ends its hold. A setting made by the owner or another program is not touched.",
       "code": [
         "apps/server/src/host/platform/never-sleep.ts",

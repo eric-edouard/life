@@ -499,7 +499,7 @@ test("D7 Windows progressSteps tracks deferred sources -> messaging -> far flow 
   S.explicitStep = "";
 });
 
-test("Windows pre-init external AI entry and Back from pair cannot bypass YouStep Always On disclosure", () => {
+test("Windows pre-init external AI entry and Back from pair cannot bypass identity confirmation", () => {
   // Delayed or failed `/app` (`S.app === null`) must ALSO guard YouStep and refuse `init` construction.
   S.app = null;
   S.name = "Sample Person";
@@ -645,26 +645,13 @@ test("A picked name ticks each stage as it passes, and his earlier pick is asked
   expect(drawn.at(-1)).toContain("It finishes by itself");
 });
 
-test("Windows setup power toggle uses brand .switch and option lists use role=radiogroup", async () => {
+test("Windows setup separates identity from power and option lists use role=radiogroup", async () => {
   const prev = {
     folders: S.folders,
     ints: S.ints,
-    keepsAwake: S.keepsAwake,
   };
   try {
-    S.keepsAwake = true;
-    const youOn = createStepsUI({ S }).identity();
-    expect(youOn).toContain(
-      'class="switch" role="switch" aria-checked="true" data-never-sleep'
-    );
-    expect(youOn).not.toContain('type="checkbox" data-never-sleep');
-
-    S.keepsAwake = false;
-    const youOff = createStepsUI({ S }).identity();
-    expect(youOff).toContain(
-      'class="switch" role="switch" aria-checked="false" data-never-sleep'
-    );
-
+    expect(createStepsUI({ S }).identity()).not.toContain("data-never-sleep");
     S.folders = [
       { name: "OneDrive", path: "C:\\Users\\test\\OneDrive" },
       { name: "Google Drive", path: "C:\\Users\\test\\Google Drive" },
@@ -724,6 +711,5 @@ test("Windows setup power toggle uses brand .switch and option lists use role=ra
   } finally {
     S.folders = prev.folders;
     S.ints = prev.ints;
-    S.keepsAwake = prev.keepsAwake;
   }
 });
