@@ -354,6 +354,7 @@ def publish(pr, path, lock, branch="main"):
         inspect_range(attempt, "--proof")
     record(path, attempt)
     if pr:
+        # Locked merge omits --prepare so merge-pr.ts is strictly verify-only and never dispatches/waits under flock.
         merged = subprocess.run([*DOOR, pr], stdout=subprocess.PIPE, text=True, pass_fds=(lock.fileno(),),
                                 env={**os.environ, "LIFE_PUBLICATION_RECORD": str(path)})
         if merged.stdout:

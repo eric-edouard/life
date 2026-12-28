@@ -748,6 +748,12 @@ const parsePrViewJson = (raw: string): PrViewData | undefined => {
   }
 };
 
+/** Static dispatch/wait is restricted strictly to `--prepare` (outside the publication lock); locked merges and `--check-only` are verify-only. */
+export const isStaticGateReadOnly = (
+  prepare: boolean,
+  hasPriorErrors: boolean
+): boolean => !prepare || hasPriorErrors;
+
 const readPrViewSafe = (pr: string): PrViewData | undefined => {
   const res = execGhWithRetry(["pr", "view", pr, "--json", PR_VIEW_FIELDS], {
     exec: (cmd) => execSyncResult(cmd, { timeout: PR_REFETCH_TIMEOUT_MS }),
@@ -847,7 +853,7 @@ const main = (): void => {
   );
   if (baseRefName === "main" && !ignoreBase) {
     const staticReader = createGitHubStaticGateReader(repository);
-    // Never dispatch or wait in --check-only mode or when other admission checks already failed.
+    // Restrict static dispatch/wait strictly to --prepare (outside flock); locked merges and --check-only are verify-only.
     const staticOutcome = ensureStaticCheckForMerge({
       baseOid,
       body,
@@ -858,7 +864,7 @@ const main = (): void => {
       headRepositoryNameWithOwner: data.headRepository?.nameWithOwner,
       isBaseShaStaticRed: staticReader.isBaseShaStaticRed,
       isCrossRepository: data.isCrossRepository,
-      isReadOnly: checkOnly || errors.length > 0,
+      isReadOnly: isStaticGateReadOnly(prepare, errors.length > 0),
       mergeBaseOid,
       readJobs: staticReader.readJobs,
       readRuns: staticReader.readRuns,

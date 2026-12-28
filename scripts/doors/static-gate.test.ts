@@ -128,6 +128,24 @@ describe("isShaStaticRedOf", () => {
         BASE
       )
     ).toBe(false);
+    // Partial API failure alongside a failed run returns undefined (unreadable run could be green).
+    expect(
+      isShaStaticRedOf(
+        [run({ head_sha: BASE, id: 201 }), run({ head_sha: BASE, id: 202 })],
+        (id) =>
+          id === 201 ? undefined : [job("Static checks (Linux)", "failure")],
+        BASE
+      )
+    ).toBeUndefined();
+    // If an earlier or later run proved green, an unreadable sibling does not make it unknown.
+    expect(
+      isShaStaticRedOf(
+        [run({ head_sha: BASE, id: 203 }), run({ head_sha: BASE, id: 204 })],
+        (id) =>
+          id === 203 ? undefined : [job("Static checks (Linux)", "success")],
+        BASE
+      )
+    ).toBe(false);
   });
 });
 
@@ -233,6 +251,18 @@ describe("checkStaticCheckForMerge", () => {
     expect(
       checkStaticCheckForMerge({
         baseOid: BASE,
+        body: "Static-check-inherited: partial API outage on base",
+        files: ["apps/server/src/x.ts"],
+        headRefOid: HEAD,
+        isBaseShaStaticRed: () => undefined,
+        mergeBaseOid: OLD_BASE,
+        readVerdictForHead: () => ({ isBaseRed: false, isGreen: false }),
+      })[0]
+    ).toContain("Static-check-inherited refused: could not verify");
+
+    expect(
+      checkStaticCheckForMerge({
+        baseOid: BASE,
         body: "```\nStatic-check-inherited: fenced example\n```",
         files: ["apps/server/src/x.ts"],
         headRefOid: HEAD,
@@ -294,16 +324,53 @@ describe("classifyStaticRun", () => {
     expect(
       classifyStaticRun(run(), [job("Static checks (Linux)", "cancelled")])
     ).toBe("retryable");
-    // Hung actions/checkout timeout before Run synthetic checks -> retryable.
+    // Hung actions/checkout timeout before any later workflow step (teardown Complete job allowed) -> retryable.
     expect(
       classifyStaticRun(run(), [
         job("Static checks (Linux)", "failure", [
           { conclusion: "success", name: "Set up job" },
           { conclusion: "failure", name: "Run actions/checkout@v7" },
           { conclusion: "skipped", name: "Run synthetic checks" },
+          { conclusion: "success", name: "Complete job" },
         ]),
       ])
     ).toBe("retryable");
+    // Failed bun install --frozen-lockfile is NOT retryable infra.
+    expect(
+      classifyStaticRun(run(), [
+        job("Static checks (Linux)", "failure", [
+          { conclusion: "success", name: "Set up job" },
+          {
+            conclusion: "success",
+            name: "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          },
+          {
+            conclusion: "failure",
+            name: "Run bun install --frozen-lockfile --ignore-scripts",
+          },
+          { conclusion: "skipped", name: "Run synthetic checks" },
+        ]),
+      ])
+    ).toBe("failed");
+    // Checkout failure followed by a later workflow step that actually ran -> failed (never retried).
+    expect(
+      classifyStaticRun(run(), [
+        job("Static checks (Linux)", "failure", [
+          { conclusion: "failure", name: "Run actions/checkout@v7" },
+          { conclusion: "failure", name: "Run synthetic checks" },
+        ]),
+      ])
+    ).toBe("failed");
+    // Post checkout failure after real steps -> failed.
+    expect(
+      classifyStaticRun(run(), [
+        job("Static checks (Linux)", "failure", [
+          { conclusion: "success", name: "Run actions/checkout@v7" },
+          { conclusion: "success", name: "Run synthetic checks" },
+          { conclusion: "failure", name: "Post Run actions/checkout@v7" },
+        ]),
+      ])
+    ).toBe("failed");
     // Actual synthetic check failure -> failed (never retried).
     expect(
       classifyStaticRun(run(), [
@@ -629,18 +696,173 @@ describe("ensureStaticCheckForMerge", () => {
     );
     expect(unreadable.errors[0]).toContain("Could not verify");
 
-    // Bounded wait timeout refuses cleanly.
+    // Bounded wait timeout refuses cleanly and does not start API calls at or past the deadline.
     const clockTimeout = makeClock();
+    let timeoutReadRunsCalls = 0;
     const timedOut = ensureStaticCheckForMerge(
       baseEnsure({
         now: clockTimeout.now,
         pollIntervalMs: 30,
-        readRuns: () => [],
+        readRuns: () => {
+          timeoutReadRunsCalls += 1;
+          return [];
+        },
         sleep: clockTimeout.sleep,
         waitTimeoutMs: 60,
       })
     );
     expect(timedOut.errors[0]).toContain("Timed out");
     expect(clockTimeout.now()).toBe(60);
+    // 1 initial read at t=0, 1 poll read at t=30; NO poll read at t=60 (deadline reached).
+    expect(timeoutReadRunsCalls).toBe(2);
+  });
+
+  test("refuses Static-check-inherited fail-closed when base SHA verification is partial/unreadable", () => {
+    const outcome = ensureStaticCheckForMerge(
+      baseEnsure({
+        body: "Static-check-inherited: partial base outage",
+        isBaseShaStaticRed: () =>
+          isShaStaticRedOf(
+            [
+              run({ head_sha: BASE, id: 701 }),
+              run({ head_sha: BASE, id: 702 }),
+            ],
+            (id) =>
+              id === 701
+                ? undefined
+                : [job("Static checks (Linux)", "failure")],
+            BASE
+          ),
+        mergeBaseOid: OLD_BASE,
+        readJobs: () => [],
+        readRuns: () => [],
+      })
+    );
+    expect(outcome.waited).toBe(false);
+    expect(outcome.errors[0]).toContain(
+      "Static-check-inherited refused: could not verify"
+    );
+  });
+
+  test("does not redispatch when a pending-jobs run finishes with a genuine failure before the next poll", () => {
+    const clock = makeClock();
+    const dispatches: string[] = [];
+    let poll = 0;
+    const outcome = ensureStaticCheckForMerge(
+      baseEnsure({
+        dispatchStaticWorkflow: (ref) => {
+          dispatches.push(ref);
+          return { ok: true };
+        },
+        now: clock.now,
+        readJobs: () =>
+          poll === 1
+            ? [{ conclusion: null, name: "Plan checks", status: "in_progress" }]
+            : [
+                job("Plan checks", "success"),
+                job("Static checks (Linux)", "failure", [
+                  { conclusion: "success", name: "Run actions/checkout@v7" },
+                  { conclusion: "failure", name: "Run synthetic checks" },
+                ]),
+              ],
+        readRuns: () => {
+          poll += 1;
+          return [
+            run({
+              html_url: "https://github.com/owner/life/actions/runs/801",
+              id: 801,
+              status: poll === 1 ? "in_progress" : "completed",
+            }),
+          ];
+        },
+        sleep: clock.sleep,
+      })
+    );
+    expect(dispatches).toEqual([]);
+    expect(outcome.waited).toBe(true);
+    expect(outcome.errors[0]).toContain(
+      "https://github.com/owner/life/actions/runs/801"
+    );
+  });
+
+  test("does not redispatch on bun install failure", () => {
+    const clock = makeClock();
+    const dispatches: string[] = [];
+    const outcome = ensureStaticCheckForMerge(
+      baseEnsure({
+        dispatchStaticWorkflow: (ref) => {
+          dispatches.push(ref);
+          return { ok: true };
+        },
+        now: clock.now,
+        readJobs: () => [
+          job("Static checks (Linux)", "failure", [
+            { conclusion: "success", name: "Run actions/checkout@v7" },
+            {
+              conclusion: "failure",
+              name: "Run bun install --frozen-lockfile --ignore-scripts",
+            },
+            { conclusion: "skipped", name: "Run synthetic checks" },
+          ]),
+        ],
+        readRuns: () =>
+          dispatches.length === 0
+            ? []
+            : [
+                run({
+                  html_url: "https://github.com/owner/life/actions/runs/802",
+                  id: 802,
+                  status: "completed",
+                }),
+              ],
+        sleep: clock.sleep,
+      })
+    );
+    expect(dispatches).toEqual(["feat/test"]);
+    expect(outcome.errors[0]).toContain(
+      "https://github.com/owner/life/actions/runs/802"
+    );
+  });
+
+  test("enforces one shared deadline across dispatch, sleep, and slow API reads without accepting late green evidence", () => {
+    let time = 0;
+    const observedTimeouts: number[] = [];
+    let readJobsCalls = 0;
+    const outcome = ensureStaticCheckForMerge(
+      baseEnsure({
+        dispatchStaticWorkflow: (_ref, timeoutMs) => {
+          if (timeoutMs !== undefined) {
+            observedTimeouts.push(timeoutMs);
+          }
+          time += 20;
+          return { ok: true };
+        },
+        now: () => time,
+        pollIntervalMs: 30,
+        readJobs: (_runId, timeoutMs) => {
+          readJobsCalls += 1;
+          if (timeoutMs !== undefined) {
+            observedTimeouts.push(timeoutMs);
+          }
+          // Slow API call pushes clock past the 60ms deadline even though it returns green.
+          time += 15;
+          return [job("Static checks (Linux)", "success")];
+        },
+        readRuns: (_sha, timeoutMs) => {
+          if (timeoutMs !== undefined) {
+            observedTimeouts.push(timeoutMs);
+          }
+          return time === 0 ? [] : [run({ id: 901, status: "completed" })];
+        },
+        sleep: (ms) => {
+          time += ms;
+        },
+        waitTimeoutMs: 60,
+      })
+    );
+    // Dispatch at t=0 got remaining=60 -> t=20; sleep(30) -> t=50; readRuns got remaining=10; readJobs got remaining=10 -> t=65 > 60 -> refused!
+    expect(observedTimeouts).toEqual([60, 10, 10]);
+    expect(readJobsCalls).toBe(1);
+    expect(outcome.errors[0]).toContain("Timed out");
   });
 });

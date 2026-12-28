@@ -7,6 +7,7 @@ import {
   checkPostWaitPrPreconditions,
   checkPrForMerge,
   isOpenIssueJson,
+  isStaticGateReadOnly,
   isStrictPath,
   mergeArgs,
   reviewEvidenceOf,
@@ -551,5 +552,12 @@ describe("post-wait PR precondition re-check", () => {
     );
     expect(res.exitCode).toBe(2);
     expect(res.stderr.toString()).toContain("--prepare");
+  });
+
+  it("restricts static-gate dispatch/wait strictly to --prepare without prior errors", () => {
+    expect(isStaticGateReadOnly(true, false)).toBe(false);
+    expect(isStaticGateReadOnly(true, true)).toBe(true);
+    expect(isStaticGateReadOnly(false, false)).toBe(true);
+    expect(isStaticGateReadOnly(false, true)).toBe(true);
   });
 });

@@ -13,9 +13,10 @@ const WORKFLOW_FILE = "portable.yml";
 const WORKFLOW_PATH = `.github/workflows/${WORKFLOW_FILE}`;
 const STATIC_JOB_NAME = "Static checks (Linux)";
 const PLAN_JOB_NAME = "Plan checks";
-const PLAN_STEP_NAME = "Plan hosted check groups";
 const BASE_STATIC_JOB_NAME = "Base / Static checks (Linux)";
 const BASE_CHECK_STEP_NAME = "Run synthetic checks";
+const CHECKOUT_STEP_PREFIX = "Run actions/checkout@";
+const TEARDOWN_STEP = /^(?:Post |Complete job$)/u;
 const ALLOWED_EVENTS = new Set(["pull_request", "push", "workflow_dispatch"]);
 const ACTIVE_STATUSES = new Set([
   "queued",
@@ -151,14 +152,16 @@ export const isShaStaticRedOf = (
   runs: StaticGateRun[],
   readJobs: (runId: number) => StaticGateJob[] | undefined,
   sha: string
-): boolean => {
+): boolean | undefined => {
   let hasFailure = false;
+  let hasUnreadable = false;
   for (const run of runs) {
     if (!isTrustedUnfilteredRun(run, sha)) {
       continue;
     }
     const jobs = readJobs(run.id);
     if (jobs === undefined) {
+      hasUnreadable = true;
       continue;
     }
     if (
@@ -182,7 +185,7 @@ export const isShaStaticRedOf = (
       hasFailure = true;
     }
   }
-  return hasFailure;
+  return hasUnreadable ? undefined : hasFailure;
 };
 
 const hasInheritedBypass = (body: string): boolean =>
@@ -221,11 +224,17 @@ export const checkStaticCheckForMerge = (
   }
   if (hasInheritedBypass(input.body)) {
     // Only trust `Base / Static checks (Linux)` from the PR run when its merge-base is the current `origin/main` tip.
-    const isRed =
-      (input.mergeBaseOid === input.baseOid && verdict.isBaseRed) ||
-      input.isBaseShaStaticRed(input.baseOid) === true;
-    if (isRed) {
+    if (input.mergeBaseOid === input.baseOid && verdict.isBaseRed) {
       return [];
+    }
+    const baseStaticRed = input.isBaseShaStaticRed(input.baseOid);
+    if (baseStaticRed === true) {
+      return [];
+    }
+    if (baseStaticRed === undefined) {
+      return [
+        `Static-check-inherited refused: could not verify "${STATIC_JOB_NAME}" on origin/main (${input.baseOid.slice(0, 12)}) from GitHub Actions; retry once GitHub is reachable.`,
+      ];
     }
     return [
       `Static-check-inherited refused: origin/main (${input.baseOid.slice(0, 12)}) is not proven red in "${STATIC_JOB_NAME}". Fix the static check failure and re-run \`gh workflow run portable.yml --ref <branch> -f group=static\`.`,
@@ -238,9 +247,17 @@ export const checkStaticCheckForMerge = (
 
 const ghJson = <S extends z.ZodType>(
   path: string,
-  schema: S
+  schema: S,
+  timeoutMs?: number
 ): z.infer<S> | undefined => {
-  const res = execSyncResult(["gh", "api", path], { timeout: GH_TIMEOUT_MS });
+  const timeout =
+    timeoutMs === undefined
+      ? GH_TIMEOUT_MS
+      : Math.min(GH_TIMEOUT_MS, Math.floor(timeoutMs));
+  if (timeout <= 0) {
+    return undefined;
+  }
+  const res = execSyncResult(["gh", "api", path], { timeout });
   if (res.code !== 0) {
     return undefined;
   }
@@ -260,29 +277,36 @@ export type StaticRunClass =
   | "pending-jobs"
   | "retryable";
 
-const isPreStepInfraFailure = (
-  job: StaticGateJob,
-  targetStepName: string
-): boolean => {
+/** Proven `actions/checkout` infra failure: the checkout step failed/timed out/cancelled and 0 later workflow steps ran. */
+const isCheckoutInfraFailure = (job: StaticGateJob): boolean => {
   const { steps } = job;
   if (!steps || steps.length === 0) {
     return false;
   }
-  const targetIdx = steps.findIndex((step) => step.name === targetStepName);
-  const targetStep = targetIdx === -1 ? undefined : steps[targetIdx];
+  const checkoutIdx = steps.findIndex((step) =>
+    step.name.startsWith(CHECKOUT_STEP_PREFIX)
+  );
+  if (checkoutIdx === -1) {
+    return false;
+  }
+  const checkoutStep = steps[checkoutIdx];
   if (
-    targetStep?.conclusion === "failure" ||
-    targetStep?.conclusion === "success"
+    checkoutStep?.conclusion !== "failure" &&
+    checkoutStep?.conclusion !== "timed_out" &&
+    checkoutStep?.conclusion !== "cancelled"
   ) {
     return false;
   }
-  const before = targetIdx === -1 ? steps : steps.slice(0, targetIdx);
-  return before.some(
-    (step) =>
-      step.conclusion === "failure" ||
-      step.conclusion === "timed_out" ||
-      step.conclusion === "cancelled"
-  );
+  return steps
+    .slice(checkoutIdx + 1)
+    .filter((step) => !TEARDOWN_STEP.test(step.name))
+    .every(
+      (step) =>
+        (step.conclusion === "skipped" ||
+          step.conclusion === null ||
+          step.conclusion === undefined) &&
+        step.status !== "in_progress"
+    );
 };
 
 /** Classifies a trusted unfiltered `portable.yml` run for static-gate waiting and single-retry decisions. */
@@ -307,7 +331,7 @@ export const classifyStaticRun = (
     if (
       (staticJob.conclusion === "failure" ||
         staticJob.conclusion === "timed_out") &&
-      isPreStepInfraFailure(staticJob, BASE_CHECK_STEP_NAME)
+      isCheckoutInfraFailure(staticJob)
     ) {
       return "retryable";
     }
@@ -327,9 +351,7 @@ export const classifyStaticRun = (
       planJob.conclusion === "failure" ||
       planJob.conclusion === "timed_out"
     ) {
-      return isPreStepInfraFailure(planJob, PLAN_STEP_NAME)
-        ? "retryable"
-        : "failed";
+      return isCheckoutInfraFailure(planJob) ? "retryable" : "failed";
     }
     return run.status === "completed" ? "not-static" : "pending-jobs";
   }
@@ -348,7 +370,10 @@ const runUrlOf = (run: StaticGateRun, repository: string): string =>
 export interface EnsureStaticCheckInput {
   baseOid: string;
   body: string;
-  dispatchStaticWorkflow: (headRefName: string) => {
+  dispatchStaticWorkflow: (
+    headRefName: string,
+    timeoutMs?: number
+  ) => {
     error?: string;
     ok: boolean;
   };
@@ -364,8 +389,8 @@ export interface EnsureStaticCheckInput {
   mergeBaseOid: string;
   now?: () => number;
   pollIntervalMs?: number;
-  readJobs: (runId: number) => StaticGateJob[] | undefined;
-  readRuns: (sha: string) => StaticGateRun[] | undefined;
+  readJobs: (runId: number, timeoutMs?: number) => StaticGateJob[] | undefined;
+  readRuns: (sha: string, timeoutMs?: number) => StaticGateRun[] | undefined;
   repository: string;
   sleep?: (ms: number) => void;
   waitTimeoutMs?: number;
@@ -385,14 +410,21 @@ interface InspectedRun {
 const inspectTrustedRuns = (
   runs: StaticGateRun[],
   headRefOid: string,
-  readJobs: (runId: number) => StaticGateJob[] | undefined
-): InspectedRun[] | undefined => {
+  readJobs: (runId: number) => StaticGateJob[] | undefined,
+  hasBudget?: () => boolean
+): InspectedRun[] | "timeout" | undefined => {
   const out: InspectedRun[] = [];
   for (const run of runs) {
     if (!isTrustedUnfilteredRun(run, headRefOid)) {
       continue;
     }
+    if (hasBudget !== undefined && !hasBudget()) {
+      return "timeout";
+    }
     const jobs = readJobs(run.id);
+    if (hasBudget !== undefined && !hasBudget()) {
+      return "timeout";
+    }
     if (jobs === undefined) {
       return undefined;
     }
@@ -402,9 +434,9 @@ const inspectTrustedRuns = (
 };
 
 /**
- * Ensures `"Static checks (Linux)"` is green on `headRefOid`. In read-only mode (`--check-only`), never dispatches or
- * waits. Otherwise, adopts an active static run or dispatches `group=static` once, polls boundedly (6m), and retries
- * at most once on `cancelled` or pre-`"Run synthetic checks"` infra failure.
+ * Ensures `"Static checks (Linux)"` is green on `headRefOid`. In read-only mode (`--check-only` or locked merge),
+ * never dispatches or waits. Otherwise (`--prepare`), adopts an active static run or dispatches `group=static` once,
+ * polls under one shared deadline (6m), and retries at most once on `cancelled` or proven `actions/checkout` failure.
  */
 export const ensureStaticCheckForMerge = (
   input: EnsureStaticCheckInput
@@ -428,6 +460,8 @@ export const ensureStaticCheckForMerge = (
   const pollIntervalMs = input.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
   const jobsAppearTimeoutMs =
     input.jobsAppearTimeoutMs ?? DEFAULT_JOBS_APPEAR_TIMEOUT_MS;
+  const deadline = now() + waitTimeoutMs;
+  const remainingMs = (): number => deadline - now();
 
   const initialRuns = input.readRuns(input.headRefOid);
   if (initialRuns === undefined) {
@@ -443,7 +477,7 @@ export const ensureStaticCheckForMerge = (
     input.headRefOid,
     input.readJobs
   );
-  if (initialInspected === undefined) {
+  if (initialInspected === undefined || initialInspected === "timeout") {
     return {
       errors: [
         `Could not verify "${STATIC_JOB_NAME}" jobs on ${shortHead} from GitHub Actions; retry once GitHub is reachable`,
@@ -458,11 +492,20 @@ export const ensureStaticCheckForMerge = (
     const isBaseRed = initialInspected.some((item) =>
       item.jobs.some(isBaseStaticFailed)
     );
-    const isRed =
-      (input.mergeBaseOid === input.baseOid && isBaseRed) ||
-      input.isBaseShaStaticRed(input.baseOid) === true;
-    if (isRed) {
+    if (input.mergeBaseOid === input.baseOid && isBaseRed) {
       return { errors: [], waited: false };
+    }
+    const baseStaticRed = input.isBaseShaStaticRed(input.baseOid);
+    if (baseStaticRed === true) {
+      return { errors: [], waited: false };
+    }
+    if (baseStaticRed === undefined) {
+      return {
+        errors: [
+          `Static-check-inherited refused: could not verify "${STATIC_JOB_NAME}" on origin/main (${input.baseOid.slice(0, 12)}) from GitHub Actions; retry once GitHub is reachable.`,
+        ],
+        waited: false,
+      };
     }
     return {
       errors: [
@@ -504,34 +547,66 @@ export const ensureStaticCheckForMerge = (
   let waited = false;
   let lastRunUrl: string | undefined;
 
-  const dispatchOnce = (reason: string): string | undefined => {
+  const timedOutOutcome = (): EnsureStaticCheckOutcome => {
+    const suffix = lastRunUrl === undefined ? "" : ` (${lastRunUrl})`;
+    return {
+      errors: [
+        `Timed out after ${Math.ceil(waitTimeoutMs / 60_000)}m waiting for "${STATIC_JOB_NAME}" on ${shortHead}${suffix}.`,
+      ],
+      waited,
+    };
+  };
+
+  const dispatchOnce = (
+    reason: string
+  ): { error?: string; timedOut: boolean } => {
+    const left = remainingMs();
+    if (left <= 0) {
+      return { timedOut: true };
+    }
     log(
       `Dispatching "${STATIC_JOB_NAME}" (${WORKFLOW_FILE} --ref ${input.headRefName} -f group=static; ${reason})...`
     );
-    const res = input.dispatchStaticWorkflow(input.headRefName);
+    const res = input.dispatchStaticWorkflow(input.headRefName, left);
     if (!res.ok) {
-      return `Failed to dispatch "${STATIC_JOB_NAME}" on ${input.headRefName}: ${res.error ?? "unknown error"}`;
+      return remainingMs() <= 0
+        ? { timedOut: true }
+        : {
+            error: `Failed to dispatch "${STATIC_JOB_NAME}" on ${input.headRefName}: ${res.error ?? "unknown error"}`,
+            timedOut: false,
+          };
     }
-    return undefined;
+    return { timedOut: false };
   };
 
   const maybeRetry = (
     failedRun: StaticGateRun,
     runs: StaticGateRun[]
-  ): string | undefined => {
+  ): { error?: string; timedOut: boolean } => {
     const url = runUrlOf(failedRun, input.repository);
     if (retriesUsed >= MAX_AUTO_RETRIES) {
-      return `"${STATIC_JOB_NAME}" was cancelled or hit an infra failure again after automatic retry on ${shortHead} (${url}).`;
+      return {
+        error: `"${STATIC_JOB_NAME}" was cancelled or hit an infra failure again after automatic retry on ${shortHead} (${url}).`,
+        timedOut: false,
+      };
     }
     retriesUsed += 1;
     ignoredRunIds.add(failedRun.id);
     for (const r of runs) {
       preDispatchRunIds.add(r.id);
     }
-    const err = dispatchOnce(
-      `automatic retry ${retriesUsed}/${MAX_AUTO_RETRIES} after cancelled/infra failure at ${url}`
+    const dispatchedRetry = dispatchOnce(
+      `automatic retry ${retriesUsed}/${MAX_AUTO_RETRIES} after cancelled/checkout failure at ${url}`
     );
-    return err === undefined ? undefined : `${err} (previous run: ${url})`;
+    if (dispatchedRetry.timedOut) {
+      return { timedOut: true };
+    }
+    return dispatchedRetry.error === undefined
+      ? { timedOut: false }
+      : {
+          error: `${dispatchedRetry.error} (previous run: ${url})`,
+          timedOut: false,
+        };
   };
 
   const activeStatic = initialInspected.find(
@@ -550,6 +625,7 @@ export const ensureStaticCheckForMerge = (
       `Waiting for active "${STATIC_JOB_NAME}" on ${shortHead} (${lastRunUrl})...`
     );
   } else if (pendingJobsRun !== undefined) {
+    trackedRunId = pendingJobsRun.run.id;
     pendingJobsSince = now();
     lastRunUrl = runUrlOf(pendingJobsRun.run, input.repository);
     log(
@@ -570,24 +646,33 @@ export const ensureStaticCheckForMerge = (
     for (const r of initialRuns) {
       preDispatchRunIds.add(r.id);
     }
-    const err = dispatchOnce(`head ${shortHead}`);
-    if (err !== undefined) {
-      return { errors: [err], waited: false };
+    const initialDispatch = dispatchOnce(`head ${shortHead}`);
+    if (initialDispatch.timedOut) {
+      return timedOutOutcome();
+    }
+    if (initialDispatch.error !== undefined) {
+      return { errors: [initialDispatch.error], waited: false };
     }
     dispatched = true;
     waited = true;
   }
 
-  const deadline = now() + waitTimeoutMs;
-  while (now() < deadline) {
-    const remaining = deadline - now();
-    if (remaining <= 0) {
+  while (remainingMs() > 0) {
+    const beforeSleep = remainingMs();
+    if (beforeSleep <= 0) {
       break;
     }
-    sleep(Math.min(pollIntervalMs, remaining));
+    sleep(Math.min(pollIntervalMs, beforeSleep));
     waited = true;
 
-    const runs = input.readRuns(input.headRefOid);
+    const beforeRuns = remainingMs();
+    if (beforeRuns <= 0) {
+      break;
+    }
+    const runs = input.readRuns(input.headRefOid, beforeRuns);
+    if (remainingMs() <= 0) {
+      break;
+    }
     if (runs === undefined) {
       return {
         errors: [
@@ -599,8 +684,12 @@ export const ensureStaticCheckForMerge = (
     const inspected = inspectTrustedRuns(
       runs,
       input.headRefOid,
-      input.readJobs
+      (runId) => input.readJobs(runId, remainingMs()),
+      () => remainingMs() > 0
     );
+    if (inspected === "timeout" || remainingMs() <= 0) {
+      break;
+    }
     if (inspected === undefined) {
       return {
         errors: [
@@ -614,79 +703,99 @@ export const ensureStaticCheckForMerge = (
     }
 
     if (!dispatched) {
-      if (trackedRunId !== undefined) {
-        const currentTrackedId = trackedRunId;
-        const tracked = inspected.find(
-          (item) => item.run.id === currentTrackedId
+      const currentTrackedId = trackedRunId;
+      const tracked =
+        currentTrackedId === undefined
+          ? undefined
+          : inspected.find((item) => item.run.id === currentTrackedId);
+      if (tracked === undefined || tracked.classification === "not-static") {
+        const otherActive = inspected.find(
+          (item) =>
+            ACTIVE_STATUSES.has(item.run.status) &&
+            item.classification === "active"
         );
-        if (tracked === undefined || tracked.classification === "not-static") {
-          for (const r of runs) {
-            preDispatchRunIds.add(r.id);
-          }
-          const err = dispatchOnce("active run did not include static checks");
-          if (err !== undefined) {
-            return { errors: [err], waited };
-          }
-          trackedRunId = undefined;
-          dispatched = true;
+        if (otherActive !== undefined) {
+          trackedRunId = otherActive.run.id;
+          lastRunUrl = runUrlOf(otherActive.run, input.repository);
+          pendingJobsSince = undefined;
           continue;
         }
-        lastRunUrl = runUrlOf(tracked.run, input.repository);
-        if (
-          tracked.classification === "active" ||
-          tracked.classification === "pending-jobs"
-        ) {
-          continue;
+        const existingFailed = inspected
+          .filter((item) => item.classification === "failed")
+          .sort((a, b) => b.run.id - a.run.id)[0];
+        if (existingFailed !== undefined) {
+          return {
+            errors: [
+              `"${STATIC_JOB_NAME}" failed on ${shortHead} (${runUrlOf(existingFailed.run, input.repository)}); fix the failure and re-run.`,
+            ],
+            waited,
+          };
         }
-        if (tracked.classification === "retryable") {
-          const err = maybeRetry(tracked.run, runs);
-          if (err !== undefined) {
-            return { errors: [err], waited };
-          }
-          trackedRunId = undefined;
-          dispatched = true;
-          continue;
+        for (const r of runs) {
+          preDispatchRunIds.add(r.id);
         }
-        return {
-          errors: [
-            `"${STATIC_JOB_NAME}" failed on ${shortHead} (${lastRunUrl}); fix the failure and re-run.`,
-          ],
-          waited,
-        };
+        const dispatchedNext = dispatchOnce(
+          "active run did not include static checks"
+        );
+        if (dispatchedNext.timedOut) {
+          break;
+        }
+        if (dispatchedNext.error !== undefined) {
+          return { errors: [dispatchedNext.error], waited };
+        }
+        trackedRunId = undefined;
+        pendingJobsSince = undefined;
+        dispatched = true;
+        continue;
       }
-
-      const appearedActive = inspected.find(
-        (item) =>
-          ACTIVE_STATUSES.has(item.run.status) &&
-          item.classification === "active"
-      );
-      if (appearedActive !== undefined) {
-        trackedRunId = appearedActive.run.id;
-        lastRunUrl = runUrlOf(appearedActive.run, input.repository);
+      lastRunUrl = runUrlOf(tracked.run, input.repository);
+      if (tracked.classification === "active") {
         pendingJobsSince = undefined;
         continue;
       }
-      const stillPending = inspected.some(
-        (item) =>
-          ACTIVE_STATUSES.has(item.run.status) &&
-          item.classification === "pending-jobs"
-      );
-      if (
-        stillPending &&
-        now() - (pendingJobsSince ?? now()) < jobsAppearTimeoutMs
-      ) {
+      if (tracked.classification === "pending-jobs") {
+        if (
+          pendingJobsSince === undefined ||
+          now() - pendingJobsSince < jobsAppearTimeoutMs
+        ) {
+          continue;
+        }
+        for (const r of runs) {
+          preDispatchRunIds.add(r.id);
+        }
+        const dispatchedNext = dispatchOnce(
+          "no active run includes static checks"
+        );
+        if (dispatchedNext.timedOut) {
+          break;
+        }
+        if (dispatchedNext.error !== undefined) {
+          return { errors: [dispatchedNext.error], waited };
+        }
+        trackedRunId = undefined;
+        pendingJobsSince = undefined;
+        dispatched = true;
         continue;
       }
-      for (const r of runs) {
-        preDispatchRunIds.add(r.id);
+      if (tracked.classification === "retryable") {
+        const retried = maybeRetry(tracked.run, runs);
+        if (retried.timedOut) {
+          break;
+        }
+        if (retried.error !== undefined) {
+          return { errors: [retried.error], waited };
+        }
+        trackedRunId = undefined;
+        pendingJobsSince = undefined;
+        dispatched = true;
+        continue;
       }
-      const err = dispatchOnce("no active run includes static checks");
-      if (err !== undefined) {
-        return { errors: [err], waited };
-      }
-      pendingJobsSince = undefined;
-      dispatched = true;
-      continue;
+      return {
+        errors: [
+          `"${STATIC_JOB_NAME}" failed on ${shortHead} (${lastRunUrl}); fix the failure and re-run.`,
+        ],
+        waited,
+      };
     }
 
     const current = inspected
@@ -708,9 +817,12 @@ export const ensureStaticCheckForMerge = (
       continue;
     }
     if (current.classification === "retryable") {
-      const err = maybeRetry(current.run, runs);
-      if (err !== undefined) {
-        return { errors: [err], waited };
+      const retried = maybeRetry(current.run, runs);
+      if (retried.timedOut) {
+        break;
+      }
+      if (retried.error !== undefined) {
+        return { errors: [retried.error], waited };
       }
       continue;
     }
@@ -722,29 +834,39 @@ export const ensureStaticCheckForMerge = (
     };
   }
 
-  const suffix = lastRunUrl === undefined ? "" : ` (${lastRunUrl})`;
-  return {
-    errors: [
-      `Timed out after ${Math.ceil(waitTimeoutMs / 60_000)}m waiting for "${STATIC_JOB_NAME}" on ${shortHead}${suffix}.`,
-    ],
-    waited,
-  };
+  return timedOutOutcome();
 };
 
 export const createGitHubStaticGateReader = (repository: string) => {
-  const readRuns = (sha: string): StaticGateRun[] | undefined =>
+  const readRuns = (
+    sha: string,
+    timeoutMs?: number
+  ): StaticGateRun[] | undefined =>
     ghJson(
       `repos/${repository}/actions/workflows/${WORKFLOW_FILE}/runs?head_sha=${sha}&per_page=${RUNS_PAGE}`,
-      RunsResponseSchema
+      RunsResponseSchema,
+      timeoutMs
     )?.workflow_runs;
-  const readJobs = (runId: number): StaticGateJob[] | undefined =>
+  const readJobs = (
+    runId: number,
+    timeoutMs?: number
+  ): StaticGateJob[] | undefined =>
     ghJson(
       `repos/${repository}/actions/runs/${runId}/jobs?per_page=${JOBS_PAGE}`,
-      JobsResponseSchema
+      JobsResponseSchema,
+      timeoutMs
     )?.jobs;
   const dispatchStaticWorkflow = (
-    headRefName: string
+    headRefName: string,
+    timeoutMs?: number
   ): { error?: string; ok: boolean } => {
+    const timeout =
+      timeoutMs === undefined
+        ? GH_DISPATCH_TIMEOUT_MS
+        : Math.min(GH_DISPATCH_TIMEOUT_MS, Math.floor(timeoutMs));
+    if (timeout <= 0) {
+      return { error: "wait deadline exceeded before dispatch", ok: false };
+    }
     const res = execSyncResult(
       [
         "gh",
@@ -758,7 +880,7 @@ export const createGitHubStaticGateReader = (repository: string) => {
         "-f",
         "group=static",
       ],
-      { timeout: GH_DISPATCH_TIMEOUT_MS }
+      { timeout }
     );
     if (res.code !== 0) {
       return {

@@ -843,6 +843,45 @@ class Admission(Fixture):
                 turn.main("merge", "7")
         self.assertFalse(self.path.exists())
 
+    def test_prepare_runs_outside_lock_and_locked_door_omits_prepare(self):
+        head = self.ready
+        turn.git("push", "-q", "origin", "HEAD:topic")
+        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
+                    headRefName="topic", headRefOid=head, mergeable="MERGEABLE")
+        original_read = turn.read
+        def fake_read(*args):
+            return json.dumps(data) if args[0] == "gh" else original_read(*args)
+        lock_path, _ = turn.files_of("main")
+        calls_file = Path.cwd() / ".git/door-calls.jsonl"
+        door_script = Path.cwd() / ".git/lock-probe-door.py"
+        door_script.write_text(
+            "import fcntl, json, pathlib, sys\n"
+            f"lock_path = pathlib.Path({str(lock_path)!r})\n"
+            f"calls_file = pathlib.Path({str(calls_file)!r})\n"
+            "with lock_path.open('a') as f:\n"
+            "    try:\n"
+            "        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+            "        lock_held = False\n"
+            "        fcntl.flock(f, fcntl.LOCK_UN)\n"
+            "    except BlockingIOError:\n"
+            "        lock_held = True\n"
+            "with calls_file.open('a') as out:\n"
+            "    out.write(json.dumps({'args': sys.argv[1:], 'lock_held': lock_held}) + '\\n')\n"
+            "if '--prepare' in sys.argv:\n"
+            "    sys.exit(0)\n"
+            "print('Verified remote squash ' + 'a' * 40 + ' on origin/main for #7')\n"
+        )
+        with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", (sys.executable, str(door_script))):
+            turn.main("merge", "7")
+        calls = [json.loads(line) for line in calls_file.read_text().splitlines()]
+        self.assertEqual(
+            calls,
+            [
+                {"args": ["7", "--prepare"], "lock_held": False},
+                {"args": ["7"], "lock_held": True},
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
