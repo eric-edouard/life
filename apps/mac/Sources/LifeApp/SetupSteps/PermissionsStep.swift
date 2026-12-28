@@ -3,7 +3,7 @@ import LifeAppCore
 import SwiftUI
 
 /// Step 2, unified Mac Permissions screen ("Let's make you a power user" — Variant C: four System Settings tiles +
-/// one expandable row for the six quick Allow dialogs).
+/// one expandable row for the five quick Allow dialogs).
 struct PermissionsStep: View {
     let setup: Setup
     @Environment(\.accessibilityReduceMotion) private var still
