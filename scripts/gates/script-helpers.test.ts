@@ -437,6 +437,105 @@ describe("release-cache-boundary", () => {
     expect(
       z.string().parse(windows.steps[winRestore]?.with?.["restore-keys"])
     ).toContain("release-windows-pkg-");
+
+    const t3LookupKeyOutput = "$" + "{{ steps.key.outputs.value }}";
+    const t3WindowsKeyRef = "$" + "{{ needs.t3-lookup.outputs.key }}";
+    const assertReleaseCacheIsolation = (raw: string): void => {
+      const doc = z
+        .object({
+          jobs: z.record(
+            z.string(),
+            z.object({
+              outputs: z.record(z.string(), z.string()).optional(),
+              steps: z
+                .array(
+                  z.object({
+                    id: z.string().optional(),
+                    run: z.string().optional(),
+                    uses: z.string().optional(),
+                    with: z.record(z.string(), z.unknown()).optional(),
+                  })
+                )
+                .optional(),
+            })
+          ),
+        })
+        .parse(YAML.parse(raw));
+      const lookupJob = doc.jobs["t3-lookup"];
+      const lookupKeyStep = lookupJob?.steps?.find((s) => s.id === "key");
+      const lookupRestore = lookupJob?.steps?.find((s) => s.id === "lookup");
+      if (
+        !stepRun(lookupKeyStep?.run).includes("value=release-windows-t3-") ||
+        lookupJob?.outputs?.key !== t3LookupKeyOutput ||
+        lookupRestore?.with?.key !== t3LookupKeyOutput ||
+        lookupRestore?.with?.["restore-keys"] !== undefined
+      ) {
+        throw new Error("t3-lookup must look up only release-windows-t3-*");
+      }
+      const winT3Restore = doc.jobs.windows?.steps?.find(
+        (s) =>
+          stepUses(s.uses).startsWith("actions/cache/restore@") &&
+          s.with?.path === "embedded-t3-win"
+      );
+      if (
+        winT3Restore?.with?.key !== t3WindowsKeyRef ||
+        winT3Restore?.with?.["restore-keys"] !== undefined ||
+        winT3Restore?.with?.["fail-on-cache-miss"] !== true
+      ) {
+        throw new Error(
+          "windows T3 restore must restore only needs.t3-lookup.outputs.key with no fallback"
+        );
+      }
+      for (const [jobName, job] of Object.entries(doc.jobs)) {
+        for (const step of job.steps ?? []) {
+          if (!stepUses(step.uses).startsWith("actions/cache/restore@")) {
+            continue;
+          }
+          const key = z.string().parse(step.with?.key);
+          const isWiredT3Key =
+            (jobName === "t3-lookup" && key === t3LookupKeyOutput) ||
+            (jobName === "windows" && key === t3WindowsKeyRef);
+          if (!key.startsWith("release-") && !isWiredT3Key) {
+            throw new Error(`Non-release cache key in ${jobName}: ${key}`);
+          }
+          const restoreKeys = step.with?.["restore-keys"];
+          if (restoreKeys !== undefined) {
+            const prefixes = z
+              .string()
+              .parse(restoreKeys)
+              .split("\n")
+              .map((line) => line.trim())
+              .filter(Boolean);
+            if (
+              prefixes.length === 0 ||
+              prefixes.some((prefix) => !prefix.startsWith("release-"))
+            ) {
+              throw new Error(
+                `Non-release restore-keys in ${jobName}: ${prefixes.join(", ")}`
+              );
+            }
+          }
+        }
+      }
+    };
+
+    assertReleaseCacheIsolation(releaseWorkflow);
+    expect(() =>
+      assertReleaseCacheIsolation(
+        releaseWorkflow.replace(
+          `key: ${t3WindowsKeyRef}`,
+          "key: windows-t3-main-key"
+        )
+      )
+    ).toThrow(/windows T3 restore|Non-release cache key/u);
+    expect(() =>
+      assertReleaseCacheIsolation(
+        releaseWorkflow.replace(
+          "restore-keys: |\n            release-mac-build-",
+          "restore-keys: |\n            release-mac-build-\n            mac-app-build-cache-"
+        )
+      )
+    ).toThrow(/Non-release restore-keys/u);
   });
 });
 describe("release-ref-boundary", () => {
