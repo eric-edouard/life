@@ -19,7 +19,8 @@ import {
   http2Post,
   pushTokenDigest,
 } from "@life/push-relay/apns-request";
-import { Push, RelayPush } from "@life/push-relay/push";
+import type { Push } from "@life/push-relay/push";
+import { RelayPush } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
 
 import { createApp } from "../app";

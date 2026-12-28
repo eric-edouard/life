@@ -781,7 +781,7 @@ test("with a service that only recognizes voices, a confirmed turn is embedded a
   });
   const { app } = buildApp({ IDENTITY_TRANSCRIPTION: "off" });
   const read = async (): Promise<unknown> =>
-    (await app.request("/owner-voice", { headers: auth })).json();
+    await (await app.request("/owner-voice", { headers: auth })).json();
   expect(await read()).toEqual({
     exemplars: 0,
     state: "unavailable",

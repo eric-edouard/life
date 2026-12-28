@@ -100,7 +100,12 @@ async function phoneMemoryFor({
     readPeople(),
     readHiddenSubjectsNow(clock(), undefined, { mustBeCurrent: true }),
   ]);
-  return readPhoneMemoryHits(query, { byMeaning, limit, people, visibility });
+  return await readPhoneMemoryHits(query, {
+    byMeaning,
+    limit,
+    people,
+    visibility,
+  });
 }
 
 /** The matters and projects his phone's Search names (`phoneNamesInWorker`). */
@@ -115,7 +120,7 @@ async function phoneNamesFor({
     readPeople(),
     readHiddenSubjectsNow(clock(), undefined, { mustBeCurrent: true }),
   ]);
-  return readPhoneNameHits(query, limit, people, visibility);
+  return await readPhoneNameHits(query, limit, people, visibility);
 }
 
 /** Hits read to find a word in what a row shows. */

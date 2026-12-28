@@ -14,8 +14,8 @@ import {
   getFloorplanCommitDelta,
   hasDrift,
   matchesAnyGlob,
-  type ProductArchitecture,
 } from "./drift-sweeper";
+import type { ProductArchitecture } from "./drift-sweeper";
 
 describe("drift-sweeper path matching", () => {
   it("matches globs and normalizes Windows separators", () => {

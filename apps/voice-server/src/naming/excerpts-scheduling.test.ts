@@ -28,7 +28,8 @@ import {
   testDb,
 } from "../test-support/testing";
 import { withDictationPriority } from "../transcribe/speech-service";
-import { type ExcerptSamplerOptions, excerptSampler } from "./excerpts";
+import { excerptSampler } from "./excerpts";
+import type { ExcerptSamplerOptions } from "./excerpts";
 
 // Host naming deadline (apps/server/src/host/watcher/hearing-queue.ts `NAMING_MS`).
 const NAMING_MS = 40_000;

@@ -7,11 +7,8 @@ import { PluginId } from "../core/plugin-id";
 import { notDone } from "../core/refused";
 import { isObject } from "../core/settings-schema";
 import type { PluginSettingField } from "./contract";
-import {
-  type InstalledPluginInfo,
-  listInstalledPlugins,
-  setPluginEnabled,
-} from "./plugin-state";
+import { listInstalledPlugins, setPluginEnabled } from "./plugin-state";
+import type { InstalledPluginInfo } from "./plugin-state";
 
 const defaultDataRoot = (): string => join(LIFE_STATE_DIR, "plugin-data");
 

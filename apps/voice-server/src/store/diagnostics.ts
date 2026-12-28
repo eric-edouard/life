@@ -8,8 +8,8 @@ import { clock, DAY } from "@life/server/src/core/clock";
 import {
   repeatBucketOf,
   reportToDeveloper,
-  type VoiceStage,
 } from "@life/server/src/core/developer-reporting";
+import type { VoiceStage } from "@life/server/src/core/developer-reporting";
 import type { Db } from "@voice/db";
 import { diagnosticKinds, diagnostics, heartbeats } from "@voice/db/schema";
 import { and, desc, eq, gte, lt } from "drizzle-orm";

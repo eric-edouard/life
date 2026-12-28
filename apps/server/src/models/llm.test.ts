@@ -16,7 +16,8 @@ import { LOG_DIR, logEvents, logFileOf } from "../core/log";
 import { FLASH_MODEL } from "../core/model-selection";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { MACHINE_DIR } from "../core/platform";
-import { type Settings, settings, setSettings } from "../core/settings";
+import { settings, setSettings } from "../core/settings";
+import type { Settings } from "../core/settings";
 import type { CallReads } from "./contract/model-call";
 import { extractJson, TIERS } from "./contract/model-call";
 import {

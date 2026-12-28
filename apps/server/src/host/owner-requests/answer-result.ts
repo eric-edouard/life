@@ -126,7 +126,7 @@ async function ownerRequestResult(ref: string, key?: string) {
     await Bun.sleep(POLL_MS);
     d = questionOf(ref) as SubmittedRequestForOwner;
   }
-  return readOwnerRequestResult(d, ref, key);
+  return await readOwnerRequestResult(d, ref, key);
 }
 
 /** A non-request answer's result by check and answer, kept in memory a while: a repeat after a dropped connection gets it, not "no open check". */

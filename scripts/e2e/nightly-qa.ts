@@ -5,7 +5,6 @@
 
 import {
   appendFileSync,
-  type Dirent,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -13,6 +12,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import type { Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";

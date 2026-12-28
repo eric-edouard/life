@@ -6,11 +6,8 @@ import { writeJson, writeWhole } from "../core/files";
 import { AGENT_CHOICES } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
 import { ZONES } from "../memory/store/memory-paths";
-import {
-  accountNameOf,
-  selectionChoicesOf,
-  type AgentChoices,
-} from "./agent-choices";
+import { accountNameOf, selectionChoicesOf } from "./agent-choices";
+import type { AgentChoices } from "./agent-choices";
 import { builtInOf, selectionOf } from "./agent-service-read";
 
 // His defaults (his words of 19 and 23 Dec 2026) for what he set none of: Claude Sonnet 5.6 at medium (Opus 5.5 where
