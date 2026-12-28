@@ -61,8 +61,8 @@ Remove computer call recording completely from Life per the owner's explicit "nu
 - **Phone apps (iOS & Android twins):**
   - Remove `voice.listensToCalls` setting name, `Call recording` tile & `.calls` picture (`ConnectionAndSetupPage.swift` / `ConnectionAndSetupPage.kt`), `.calls` onboarding window (`FinishWindow.swift` / `FinishStage.kt`), `TeachVoiceInlineRow` / `callsVoicePromptDismissed` (`ConnectionAndSetupPage`, `SpeechToTextPage`, `PendantPages.kt`), and `listensToCalls` branch of `showsVoiceIdentity` / `HelperAnswers.swift` / `CatalogMetadata.swift` / `SettingNames.swift` / `SettingNames.kt` / `SettingsMap.swift` / `SettingsMap.kt`.
   - Keep `Teach Life your voice` for pendant pairing (`Hey Life` speaker verification) intact.
-- **Docs, design pages, floorplan, glossary:**
-  - Remove computer call recording from `SECURITY.md`, `NOTICE` (check if any Rust/Swift audio dep notice is only for `life-listen`), `docs/glossary.md`, `docs/architecture.md`, `docs/product.md`, `docs/sources.md`, `docs/operations.md`, `docs/use/windows.md`, `docs/voice/SECURITY.md`, `docs/voice/processing.md`, `docs/voice/sync.md`, `docs/voice/decisions.md`, `docs/design/2026-12-23-settings-depth/index.html`, `docs/design/2026-12-25-move-life/*`, `floorplan/how/calls.json`, `floorplan/architecture.json`, `floorplan/descriptions/*`, `floorplan/product/architecture.json`, `apps/voice-server/src/thin-phone/README.md`, `apps/voice-server/AGENTS.md`.
+- **Docs, design pages, glossary:**
+  - Remove computer call recording from `SECURITY.md`, `NOTICE` (check if any Rust/Swift audio dep notice is only for `life-listen`), `docs/glossary.md`, `docs/architecture.md`, `docs/product.md`, `docs/sources.md`, `docs/operations.md`, `docs/use/windows.md`, `docs/voice/SECURITY.md`, `docs/voice/processing.md`, `docs/voice/sync.md`, `docs/voice/decisions.md`, `docs/design/2026-12-23-settings-depth/index.html`, `docs/design/2026-12-25-move-life/*`, `apps/voice-server/src/thin-phone/README.md`, `apps/voice-server/AGENTS.md`.
 
 ### 2. Stored recordings (`computer:<uuid>`, 490 jobs / ~7.3h, 23–26 Dec 2026) — Owner Decision Pending
 - **Default (Recommended): Keep archived calls readable, drained & deduplicated.**
@@ -108,7 +108,7 @@ Remove computer call recording completely from Life per the owner's explicit "nu
 - [x] Core settings migration, spool cleanup & voice-server ingest removal · M2
 - [x] Mac & Windows helpers, permissions, host supervisor & packaging removal · M3
 - [x] iOS & Android UI, onboarding & settings removal · M4
-- [x] Docs, design pages, floorplan, wire fixtures & gates update · M5
+- [x] Docs, design pages, wire fixtures & gates update · M5
 - [x] Checks, independent PR review, land on main & intent-verifier PASS · M6
 
 ## Outcome

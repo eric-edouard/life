@@ -311,12 +311,12 @@ The repo around it is a Bun workspace:
 | `rules/` | Life's own `bun lint` rules and fixtures (`rules/lint/`), Fallow effect/import/export policies (`rules/fallow/`), Swift ast-grep syntax rules and rejection fixtures (`sgconfig.yml`); gate and probe coverage is in `docs/health/gates.md` |
 | `plan/` | Dated implementation plans, decisions and verification results retained with the code |
 | `openspec/` | Product journeys with source and test references |
-| `floorplan/` | The Product, Technical and How it works maps: their boxes, connections and file descriptions ([how to read and update them](../floorplan/README.md)) |
+| `docs-site/` | The public docs at `hostedbyme.app/docs`: how to use Life and how it works ([how to write and publish them](STYLE.md)) |
 | `docs/` | The docs this table sits in: plans, handoffs, designs, how-tos |
 | `licenses/` | The licence of vendored code; a font's is kept in its app or folder |
 | `derived/` | Generated, gitignored: a checkout's state |
 | root | `package.json` (the workspace and its version catalog), `bun.lock`, `tsconfig.json`, `oxlint.config.ts` and `oxfmt.config.ts` (`bun lint` and `bun fmt`), `.fallowrc.json` (the zones), `sgconfig.yml` (Swift AST rules), `bunfig.toml` (a hoisted install, for Codex's binary), `skills-lock.json` (the skills CLI's lock of the skills in `.claude/skills`), `.work-on-code.json`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`, `SECURITY.md`, `LICENSE`, `NOTICE` |
-| root dotfiles | `.agents` (project plugin catalog), `.claude` (rules, skills, agents and plugin settings), `.codex` (project plugin settings), `.githooks` (outgoing content and main admission), `.github` (release and synthetic workflows), `.env.example`, `.git-blame-ignore-revs` (the formatting commit `git blame` skips), `.gitattributes`, `.gitignore`, `.swift-format` (the Swift formatter's one config), `.swiftlint.yml` (semantic Swift lint), `.periphery.yml` (build-backed Swift unused-code scan) |
+| root dotfiles | `.claude` (rules, skills, agents and settings), `.githooks` (outgoing content and main admission), `.github` (release and synthetic workflows), `.env.example`, `.git-blame-ignore-revs` (the formatting commit `git blame` skips), `.gitattributes`, `.gitignore`, `.swift-format` (the Swift formatter's one config), `.swiftlint.yml` (semantic Swift lint), `.periphery.yml` (build-backed Swift unused-code scan) |
 
 Query-plan fixtures explain disposable-store reads and single-statement writes. Exceptions for existing scans and
 correlated subqueries are named by reader, with exact counts. Native schemas are shared with their reader tests;
