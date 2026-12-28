@@ -53,6 +53,7 @@ struct ThreadView: View, Equatable {
     @State private var confirmedVoiceTurns: Set<OwnerVoiceTurnKey> = []
     @Environment(\.designCatalog) private var catalog
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
+    @Environment(\.readingWidth) private var readingWidth
     @Environment(\.calendar) private var calendar
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
@@ -514,6 +515,10 @@ struct ThreadView: View, Equatable {
         cards.threadRows { life.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options) }
     }
 
+    private var maxColumnWidth: CGFloat {
+        readingWidth.isFinite ? max(0, readingWidth - Metrics.gutter * 2) : .infinity
+    }
+
     private var requestSpace: ThreadRequestSpace {
         let restingHeight = fullHeight > 0 ? max(240, fullHeight - 180) : ThreadRequestSpace.standard.availableHeight
         let width = columnWidth > 0 ? columnWidth : ThreadRequestSpace.standard.columnWidth
@@ -631,7 +636,7 @@ struct ThreadView: View, Equatable {
             }
             .scrollTargetLayout()
             .coordinateSpace(name: Self.stack)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: maxColumnWidth, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width
             } action: {
@@ -640,6 +645,7 @@ struct ThreadView: View, Equatable {
                     fullHeight = 0
                 }
             }
+            .frame(maxWidth: .infinity)
             .padding(.vertical, catalog.number("thread.gutter"))
             .coordinateSpace(.named(Self.space))
             .background {

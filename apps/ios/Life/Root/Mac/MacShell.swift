@@ -112,6 +112,7 @@ private struct MacShell<Root: View, Detail: View>: View {
             .background(Palette.bg)
             .background(WindowLimits())
         }
+        .environment(\.readingWidth, Metrics.desktopReadingWidth)
         .task(id: phase == .active ? pairing : nil) { await refreshPendantStatus() }
     }
 

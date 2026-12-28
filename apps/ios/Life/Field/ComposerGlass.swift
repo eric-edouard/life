@@ -41,6 +41,7 @@ extension View {
             .padding(.top, Metrics.Spacing.s)
             // The Duo rail ends one spacing step below the safe area. Keep the usual gap above the keyboard.
             .padding(.bottom, sideBar != nil && !isKeyboardUp ? -Metrics.Spacing.s : Metrics.Spacing.s)
+            .readingWidth()
     }
 }
 
