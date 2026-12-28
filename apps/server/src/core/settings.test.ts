@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import {
+  mkdtempSync,
   readdirSync,
   readFileSync,
-  mkdtempSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -205,10 +206,14 @@ test("the backfill runs on his engine unless he names another", () => {
 // messaging-defaults-in-schema (owner, 9 Dec 2026): every key of the messaging block keeps its default in the schema alone.
 test("settings-external-write: same-size in-place edits and repeated corrupt reads never return stale values", () => {
   const before = readSettings();
+  const sameTick = new Date("2026-12-28T12:00:00.000Z");
   try {
     writeFileSync(SETTINGS, JSON.stringify({ budget: { monthlyUsd: 40 } }));
+    utimesSync(SETTINGS, sameTick, sameTick);
     expect(settings().budget?.monthlyUsd).toBe(40);
     writeFileSync(SETTINGS, JSON.stringify({ budget: { monthlyUsd: 50 } }));
+    // Reproduce coarse Windows NTFS mtime ticks where an in-place same-size edit keeps inode, size, and mtime identical.
+    utimesSync(SETTINGS, sameTick, sameTick);
     expect(settings().budget?.monthlyUsd).toBe(50);
     writeFileSync(SETTINGS, "{");
     expect(() => settings()).toThrow();
