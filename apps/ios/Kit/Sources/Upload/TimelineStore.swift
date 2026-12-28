@@ -25,6 +25,7 @@ final class TimelineStore {
         if let prior = DeviceKind(deviceID: deviceID)?.deviceID, prior != deviceID {
             try Self.migrateSingleDeviceID(db, from: prior, to: deviceID)
         }
+        try indexUnlistedIfNeeded(derived, deviceID: deviceID)
     }
 
     /// Moves a fixed pendant timeline cache (`omi-pendant` / `limitless-pendant`) to its per-device slot once
@@ -43,6 +44,17 @@ final class TimelineStore {
                     "UPDATE \(table) SET device_id = ?2 WHERE device_id = ?1", [.text(prior), .text(current)])
             }
         }
+    }
+
+    /// Once per stored device, indexes any analysis sidecars already on disk that `sidecars` lacks (for example,
+    /// recordings of a forgotten or replaced pendant analysed on an older build whose scanner dropped them).
+    func indexUnlistedIfNeeded(_ derived: DerivedAudioDirectory, deviceID: String) throws {
+        var state = try scanState(deviceID: deviceID)
+        guard state.sidecarsIndexed != true else { return }
+        try indexUnlisted(derived, deviceID: deviceID)
+        state = try scanState(deviceID: deviceID)
+        state.sidecarsIndexed = true
+        try setScanState(state, deviceID: deviceID)
     }
 
     /// Oct 15: the scanner stopped listing the derived directory; the worker hands it each sidecar instead. A sidecar an
@@ -505,6 +517,8 @@ struct ScanState: Codable, Equatable {
     /// Indices the device reported unreadable (`SourceStore.gaps`).
     var gaps: [UInt64] = []
     var pauses = Mark()
+    /// Whether existing sidecars on disk for this device have been checked against the index (`indexUnlistedIfNeeded`).
+    var sidecarsIndexed: Bool?
 
     /// How many rows an append-mostly input held, and its latest key.
     struct Mark: Codable, Equatable {

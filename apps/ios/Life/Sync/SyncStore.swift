@@ -730,7 +730,7 @@ final class SyncStore {
             let uploader = try Uploader(
                 source: source, scanner: scanner, client: client,
                 directory: support.appending(path: "upload", directoryHint: .isDirectory),
-                isActive: hasActivePendant,
+                isActive: hasActivePendant, backupDeviceID: CaptureStore.lastDeviceID,
                 inBackground: { Self.inBackground.withLock { $0 } }, event: appEvent)
             let worker = DerivedAudioWorker(
                 store: source, output: derived,

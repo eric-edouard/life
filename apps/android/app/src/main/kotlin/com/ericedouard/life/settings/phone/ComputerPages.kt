@@ -763,7 +763,7 @@ internal fun ConnectionContent(app: App) {
                     answers = app.store.answers,
                     settingsModel = model,
                     pendantQueued = pendant.queued,
-                    isPendantSyncing = pendant.syncing || chosenPendant == null,
+                    isPendantSyncing = pendant.syncing || (chosenPendant == null && app.store.pendant.uploadAfterForget),
                     pendantUploadError = pendant.uploadError,
                     onCheckConnection = { target ->
                         checkConnection(target, app.store::api, { app.store.pairing.pairing }, app.store::voiceHttp, { app.store.network.isThere })

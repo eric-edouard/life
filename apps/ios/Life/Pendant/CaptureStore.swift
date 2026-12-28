@@ -110,6 +110,7 @@ final class CaptureStore {
 
     nonisolated private static let knownDeviceKey = "pendantPeripheral"
     private static let knownKindKey = "pendantKind"
+    private static let lastDeviceIDKey = "lastPendantDeviceID"
     /// The paired pendant's kind, kept with it: known before it connects.
     /// The storage slot defaults to Limitless. Guidance must never infer a device from that default.
     var guidanceKind: DeviceKind? {
@@ -145,6 +146,8 @@ final class CaptureStore {
     /// replacement pendant) never collide on one source. Receipts inside it are scoped to a flash life keyed by the
     /// Pendant's serial and flash generation (`SourceStore.flashLife`).
     static var deviceID: String { pairedKind.deviceID(for: pairedPeripheral) }
+    /// The last paired pendant's source id, kept across Forget so raw backups keep uploading under it.
+    static var lastDeviceID: String? { UserDefaults.standard.string(forKey: lastDeviceIDKey) }
     /// Raw audio is never excluded from backups.
     private static let protection = FileProtectionType.completeUntilFirstUserAuthentication
 
@@ -240,9 +243,8 @@ final class CaptureStore {
     private func openExistingSourceStoreIfNeeded() {
         guard sourceStore == nil else { return }
         let directory = root.appending(path: "source", directoryHint: .isDirectory)
-        guard FileManager.default.fileExists(atPath: directory.appending(path: "source.sqlite").path) else { return }
         do {
-            sourceStore = try SourceStore(directory: directory, fileProtection: Self.protection)
+            sourceStore = try SourceStore.openExisting(in: directory, fileProtection: Self.protection)
         } catch {
             availability = .unavailable(report(error))
         }
@@ -417,6 +419,9 @@ final class CaptureStore {
         isPairing = true
         await omiUpdate.checkAtSetup(linksUp: status.linksUp)
         await coordinator?.forget()
+        if Self.pairedPeripheral != nil {
+            UserDefaults.standard.set(Self.deviceID, forKey: Self.lastDeviceIDKey)
+        }
         UserDefaults.standard.removeObject(forKey: Self.knownDeviceKey)
         hasKnownPendant = false
         // Clear last-known recording state and emit a fresh heartbeat immediately so the server exits Paired.
@@ -614,6 +619,8 @@ final class CaptureStore {
             if persistKnownDevice {
                 UserDefaults.standard.set(id.uuidString, forKey: Self.knownDeviceKey)
                 UserDefaults.standard.set(new.deviceKind?.rawValue, forKey: Self.knownKindKey)
+                UserDefaults.standard.set(
+                    (new.deviceKind ?? Self.pairedKind).deviceID(for: id), forKey: Self.lastDeviceIDKey)
             } else {
                 #if DEBUG
                     Self.fakePairedKind = new.deviceKind

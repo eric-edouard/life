@@ -114,6 +114,7 @@ extension Uploader {
 
     private func backupSource() async throws -> String {
         if let activeDeviceID { return activeDeviceID }
+        if let backupDeviceID { return backupDeviceID }
         return try await source.devices().max() ?? deviceID
     }
 

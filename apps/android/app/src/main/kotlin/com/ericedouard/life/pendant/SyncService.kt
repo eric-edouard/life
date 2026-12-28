@@ -332,6 +332,8 @@ class SyncService : Service() {
 /** This phone forgets its pendant: clears lastKnown, sends an immediate heartbeat so the server exits Paired, stops the
  * pendant job (and SyncService if no location job remains), and still uploads what the phone holds. */
 fun forgetPendant(context: Context, store: Store) {
+    val wasSyncOn = store.pendant.isSyncOn
+    store.pendant.uploadAfterForget = wasSyncOn
     store.pendant.recorder = null
     store.pendant.setSync(false, owed = false)
     store.omiUpdater.forget()
@@ -346,8 +348,8 @@ fun forgetPendant(context: Context, store: Store) {
     } else {
         context.stopService(Intent(context, SyncService::class.java))
     }
-    // What waited for its next recording goes now, on the pendant's own clock: that one may never come here.
-    UploadWorker.start(context, now = true)
+    // What waited for its next recording goes now only if sync was on when he forgot it.
+    if (wasSyncOn) UploadWorker.start(context, now = true)
 }
 
 /** Whether the phone couldn't store what came, whatever the pendant did. */

@@ -33,6 +33,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             isUnread = Half.Voice in store.pairing.status.value.unread,
             hasPendant = store.pendant.recorder != null,
             hasWaiting = hasWaiting,
+            uploadAfterForget = store.pendant.uploadAfterForget,
         )
         if (turn != Turn.Send || pairing == null) return if (turn == Turn.Later) Result.retry() else Result.success()
         val clock = LimitlessClock(store.pendant)
@@ -60,6 +61,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             )
         }
         val result = if (upload.isSuccess && store.pendant.presses.waiting.isEmpty()) Result.success() else Result.retry()
+        if (result is Result.Success && store.outbox.count == 0L) store.pendant.uploadAfterForget = false
         val elapsedMs = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
         store.reportProgress(
             PhoneReport.workerRun(
@@ -86,7 +88,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             val store = Store.of(context)
             val pendant = store.pendant
             val hasWaiting = store.outbox.count > 0 || pendant.presses.waiting.isNotEmpty()
-            if (!mayUpload(pendant.isSyncOn, hasPendant = pendant.recorder != null, hasWaiting = hasWaiting)) return
+            if (!mayUpload(pendant.isSyncOn, hasPendant = pendant.recorder != null, hasWaiting = hasWaiting, uploadAfterForget = pendant.uploadAfterForget)) return
             val hasPressed = pendant.presses.isJustNow(System.currentTimeMillis())
             val work = OneTimeWorkRequestBuilder<UploadWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -96,22 +98,27 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             WorkManager.getInstance(context).enqueueUniqueWork(NAME, policy(now || hasPressed, uploading.isLocked, mustFollow = hasPaired || hasPressed), work)
         }
 
-        /** Sync is on, or a forgotten pendant left recordings waiting to finish uploading. Turning sync off while a
-         * pendant is still paired keeps recordings on this phone. */
-        internal fun mayUpload(isSyncOn: Boolean, hasPendant: Boolean, hasWaiting: Boolean) =
-            isSyncOn || (!hasPendant && hasWaiting)
+        /** Sync is on, or sync was on when the owner forgot their pendant and recordings are still waiting.
+         * Turning sync off holds recordings on this phone, including across Forget or when no record exists. */
+        internal fun mayUpload(
+            isSyncOn: Boolean,
+            hasPendant: Boolean,
+            hasWaiting: Boolean,
+            uploadAfterForget: Boolean = false,
+        ) = isSyncOn || (!hasPendant && hasWaiting && uploadAfterForget)
 
-        /** What a run does. Sync may have gone off since it was asked for: then nothing leaves while a pendant is still
-         * paired; forgotten-pendant recordings waiting in the outbox still go. A pairing the phone can't read now is
-         * tried again; with none, pairing starts an upload (`Store.pairing`). */
+        /** What a run does. Sync may have gone off since it was asked for: then nothing leaves unless sync was on at
+         * Forget and recordings are still waiting. A pairing the phone can't read now is tried again; with none,
+         * pairing starts an upload (`Store.pairing`). */
         internal fun turn(
             isSyncOn: Boolean,
             isPaired: Boolean,
             isUnread: Boolean,
             hasPendant: Boolean = true,
             hasWaiting: Boolean = false,
+            uploadAfterForget: Boolean = false,
         ) = when {
-            !mayUpload(isSyncOn, hasPendant = hasPendant, hasWaiting = hasWaiting) -> Turn.Nothing
+            !mayUpload(isSyncOn, hasPendant = hasPendant, hasWaiting = hasWaiting, uploadAfterForget = uploadAfterForget) -> Turn.Nothing
             isPaired -> Turn.Send
             isUnread -> Turn.Later
             else -> Turn.Nothing

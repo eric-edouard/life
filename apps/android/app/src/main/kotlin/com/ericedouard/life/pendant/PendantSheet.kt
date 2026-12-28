@@ -79,6 +79,9 @@ fun PendantSheet(
                     if (status.uploadError != null) brand.flag else if (status.lastUpload != null) brand.ok else brand.muted,
                     status.uploadError ?: status.lastUpload?.let { moment(context, it) } ?: "None yet",
                 )
+                if (!isSyncOn && !store.uploadAfterForget && status.queued > 0) {
+                    SwitchRow("Sync with this phone", isOn = false, change = setSync)
+                }
             }
         }
         Wide("Pair a pendant", primary = true, pair)
