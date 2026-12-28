@@ -3,21 +3,21 @@ import { describe, expect, test } from "bun:test";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
-import { SECOND } from "../../core/clock";
-import { AGENT_SERVICE_STORE } from "../../core/paths";
-import { readTasks } from "../../memory/ledger/read-ledger";
-import { LEDGER } from "../../memory/store/memory-paths";
+import { SCHEMA } from "../../../../agent-service-reads/agent-service-schema";
+import { SECOND } from "../../../../core/clock";
+import { AGENT_SERVICE_STORE } from "../../../../core/paths";
+import { readTasks } from "../../../../memory/ledger/read-ledger";
+import { LEDGER } from "../../../../memory/store/memory-paths";
 import {
   conversation,
   turnFixture as fed,
   pageFixture,
   voiceServer,
   voiceStore,
-} from "../../test-data/store-fixtures";
-import { apply } from "../../voice-server/voice-server-feed";
+} from "../../../../test-data/store-fixtures";
+import { apply } from "../../../../voice-server/voice-server-feed";
+import { hear } from "../wake/hear-wake-words";
 import { hearPress } from "./hear-press";
-import { hear } from "./hear-wake-words";
 
 const NONE = null;
 const AT = Date.parse("2026-10-19T10:00:00.000Z");

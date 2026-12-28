@@ -100,19 +100,23 @@
       "name": "Conversation thread reader",
       "description": "Merges requests, answers, owner requests and checks by time into pages, hiding what the owner deleted."
     },
-    "apps/server/src/host/watcher/hear-press.ts": {
+    "apps/server/src/host/watcher/spoken-ask/press/hear-press.ts": {
       "name": "Pendant button press requests",
       "description": "Takes the words spoken just before a short press of the pendant button as a request."
     },
-    "apps/server/src/host/watcher/hear-wake-words.ts": {
+    "apps/server/src/host/watcher/spoken-ask/wake/hear-wake-words.ts": {
       "name": "Wake word detection",
       "description": "Finds “hey Life” in recorded speech, keeps the owner's words that follow and files them as a request."
     },
-    "apps/server/src/host/watcher/hearing-queue.ts": {
+    "apps/server/src/host/watcher/spoken-ask/heard-turn.ts": {
+      "name": "Heard turn",
+      "description": "One spoken turn as the hearing reads it, and whether “hey Life” is in it. Shared by the wake and the button."
+    },
+    "apps/server/src/host/watcher/spoken-ask/hearing-queue.ts": {
       "name": "Speech hearing retry queue",
       "description": "Queues recorded conversations waiting to be checked for requests, waiting for speaker names and retrying failures."
     },
-    "apps/server/src/host/watcher/marked-wake-ends.ts": {
+    "apps/server/src/host/watcher/spoken-ask/wake/marked-wake-ends.ts": {
       "name": "Unheard wake endings",
       "description": "Records a reason for a wake that the phone acknowledged but that produced no request, so the owner still gets a reply."
     },

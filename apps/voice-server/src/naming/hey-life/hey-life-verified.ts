@@ -7,49 +7,60 @@
 // messages for his own Send. Under `everything` (and always for follow-ups, which have no greeting of their own),
 // every kept word must belong to a clean >=1.5 s turn confirmed his, and an unsure or short post-wake turn refuses.
 // A bystander alone can never trigger Life.
-import { LOCAL_SPEECH_LANGUAGES } from "@life/server/src/core/local-speech-languages";
-import {
-  anchoredWakeOf,
-  anchoredWakesOf,
-  wakes,
-} from "@life/server/src/core/wake-words";
+import { anchoredWakeOf, wakes } from "@life/server/src/core/wake-words";
 import type { Db } from "@voice/db";
-import type { ParsedTranscript } from "@voice/db/schema";
 
-import type { ProfilesByModel } from "../speakers/index";
+import type { ProfilesByModel } from "../../speakers/index";
 import {
   cleanClipRange,
   IDENTITY_SAMPLE_RATE,
-  isClearlyNotOwner,
-  ownerTurnOf,
   readProfiles,
   RECOGNITION,
   sampleRange,
-} from "../speakers/index";
-import type { Switches } from "../store/index";
+} from "../../speakers/index";
+import type { Switches } from "../../store/index";
 import {
   keepsOnlyAgreed,
   keepsOnlySomeVoices,
-  modelKey,
   quietIn,
   record,
   switches,
-} from "../store/index";
+} from "../../store/index";
 import type {
   Embedding,
   Heard,
   IdentityConfig,
   TranscriptionConfig,
   Unanswered,
-} from "../transcribe/index";
+} from "../../transcribe/index";
 import {
   effectiveTranscriber,
   embedRanges,
-  routeIn,
-  isSpeechServiceTranscribing,
   transcribeBlock,
-  warmSpeechService,
-} from "../transcribe/index";
+} from "../../transcribe/index";
+import {
+  expandedSampleRange,
+  isForeign,
+  isLanguageUnheard,
+  joinedOf,
+  LETTER_OR_DIGIT,
+  outsideStatsOf,
+  placedWordsOf,
+  turnsOnlyOf,
+} from "../spoken-ask/clip-words";
+import type { CandidateSample } from "../spoken-ask/turn-voices";
+import {
+  isVoiceCheckLocal,
+  QUIET_SLACK_MS,
+  turnVoicesOf,
+} from "../spoken-ask/turn-voices";
+import {
+  anchoredWordsOf,
+  greetingSampleTurnOf,
+  judgedFrom,
+  LEAD_IN_S,
+  wakeMatchesOf,
+} from "./greeting";
 
 /** Why the words are not verified as his. Never his words: a reason, for his phone's event and the server's. */
 export const NOT_VERIFIED = [
@@ -67,23 +78,6 @@ export const NOT_VERIFIED = [
 ] as const;
 export type NotVerified = (typeof NOT_VERIFIED)[number];
 
-/** Maximum pause (seconds) between adjacent words of one anchored wake phrase ("Hey" ... "Life"). */
-const WAKE_WORD_GAP_S = 1;
-/**
- * Maximum gap (seconds) between a word's span and the nearest turn, or two turns of one speaker, to absorb ASR
- * (Parakeet) vs. diarization (Sortformer) onset/offset jitter (~180 ms observed live). Any word matched this way expands that
- * turn's ECAPA sample range (without crossing another turn) so its audio enters voice verification.
- */
-const BOUNDARY_SLACK = 0.35;
-/**
- * How far into a first send's audio a word is only a lead-in to the greeting. The phone's audio opens 2 s before the end
- * of the page its detector fired on (`HeyLifeWakeGate`, `wakePreRollSeconds`): a word after this, before the greeting,
- * was said to a wake this transcript wrote some other way ("Hi Life, don't call yet. Hey Life, call").
- */
-const LEAD_IN_S = 1;
-/** How far before `from` a quiet range still holds the audio: the preview's own slack (`SPAN_SLACK_MS`). */
-const QUIET_SLACK_MS = 1000;
-
 /** Matches `apps/voice-identity/app.py` `MAX_SECONDS`: `clips_of` caps any embedded clip here. */
 const MAX_EMBED_SECONDS = 30;
 
@@ -91,107 +85,6 @@ const MAX_EMBED_SECONDS = 30;
 const MIN_WAKE_SAMPLES = Math.round(
   RECOGNITION.minTurnSeconds * IDENTITY_SAMPLE_RATE
 );
-
-const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
-/** Nothing but sentence marks. Never "%", "€" or "+": those are said, and leaving one out changes his request. */
-const SENTENCE_MARKS = /^[.,?!;:…。，、？！]+$/u;
-
-/** Whether all words spanning `[matchStart, matchEnd)` belong to one speaker with no pause over `WAKE_WORD_GAP_S`. */
-function isContiguousWake(
-  words: readonly { end: number; start: number }[],
-  spans: readonly { end: number; start: number }[],
-  owners: readonly number[],
-  turns: readonly { speaker: string }[],
-  matchStart: number,
-  matchEnd: number
-): boolean {
-  let prevIdx: number | undefined;
-  for (const [i, span] of spans.entries()) {
-    if (span.end <= matchStart || span.start >= matchEnd) {
-      continue;
-    }
-    if (prevIdx !== undefined) {
-      const prev = words[prevIdx];
-      const curr = words[i];
-      const prevOwner = owners[prevIdx];
-      const currOwner = owners[i];
-      const prevSpeaker =
-        prevOwner === undefined ? undefined : turns[prevOwner]?.speaker;
-      const currSpeaker =
-        currOwner === undefined ? undefined : turns[currOwner]?.speaker;
-      if (
-        prev === undefined ||
-        curr === undefined ||
-        prevSpeaker !== currSpeaker ||
-        curr.start - prev.end > WAKE_WORD_GAP_S ||
-        prev.start - curr.end > WAKE_WORD_GAP_S
-      ) {
-        return false;
-      }
-    }
-    prevIdx = i;
-  }
-  return prevIdx !== undefined;
-}
-
-/** `words` as one text, joined by single spaces, and where each one is in it. */
-function joinedOf(words: readonly { text: string }[]) {
-  const spans: { end: number; start: number }[] = [];
-  const parts: string[] = [];
-  let cursor = 0;
-  for (const w of words) {
-    const token = w.text.trim();
-    spans.push({ end: cursor + token.length, start: cursor });
-    parts.push(token);
-    cursor += token.length + 1;
-  }
-  return { spans, text: parts.join(" ") };
-}
-
-/**
- * The index in `words` (all heard, whoever said them) from which each must be judged: the first greeting, misheard ones
- * included, or the first word past `LEAD_IN_S`, never later than his greeting (`anchor`).
- */
-function judgedFrom(
-  words: readonly { start: number; text: string }[],
-  anchor: number
-): number {
-  const { spans, text } = joinedOf(words);
-  const greeting = text.search(wakes().wake);
-  const first = words.findIndex(
-    (w, i) =>
-      w.start > LEAD_IN_S ||
-      (greeting !== -1 && (spans[i]?.end ?? 0) > greeting)
-  );
-  return first === -1 ? anchor : Math.min(first, anchor);
-}
-
-/**
- * The wake that anchors the request in `words` (joined by single spaces; the shared rule, `anchoredWakeOf`), returning
- * the text from that greeting onward and the index in `words` of the wake's first word, or null when the wake is
- * absent, misheard, bare or split across speakers or a pause.
- */
-function anchoredWordsOf(
-  words: readonly { end: number; start: number; text: string }[],
-  owners: readonly number[],
-  turns: readonly { speaker: string }[]
-): { firstWord: number; text: string } | null {
-  const { spans, text } = joinedOf(words);
-  const wake = anchoredWakeOf(text);
-  if (
-    wake === undefined ||
-    !isContiguousWake(words, spans, owners, turns, wake.start, wake.end)
-  ) {
-    return null;
-  }
-  const firstWord = spans.findIndex((s) => s.end > wake.start);
-  return firstWord === -1 ? null : { firstWord, text: text.slice(wake.start) };
-}
-
-export interface CandidateSample {
-  range: [number, number];
-  turnIndex: number;
-}
 
 export interface HeyLifeCandidates {
   candidates: CandidateSample[];
@@ -209,162 +102,8 @@ export interface VerifiedHeyLifeText {
   text: string;
 }
 
-interface ContiguousWake {
-  firstWord: number;
-  offsetInFirstWord: number;
-  speaker: string;
-  turnIndex: number;
-}
-
 /**
- * Every anchored Life greeting in `words` whose tokens all fall in turns of one speaker (via `wordTurns`) with no
- * pause over `WAKE_WORD_GAP_S`. Returns each candidate wake with its first word index, character offset in that word,
- * turn index, and speaker label.
- */
-function wakeMatchesOf(
-  words: readonly { end: number; start: number; text: string }[],
-  wordTurns: readonly (readonly number[])[],
-  turns: readonly { speaker: string }[]
-): ContiguousWake[] {
-  const { spans, text } = joinedOf(words);
-  const found: ContiguousWake[] = [];
-  for (const wake of anchoredWakesOf(text)) {
-    const indices: number[] = [];
-    for (const [i, span] of spans.entries()) {
-      if (span.end > wake.start && span.start < wake.end) {
-        indices.push(i);
-      }
-    }
-    if (indices.length === 0) continue;
-    let hasGap = false;
-    for (let k = 1; k < indices.length; k += 1) {
-      const prevIdx = indices[k - 1];
-      const currIdx = indices[k];
-      const prev = prevIdx === undefined ? undefined : words[prevIdx];
-      const curr = currIdx === undefined ? undefined : words[currIdx];
-      if (
-        !prev ||
-        !curr ||
-        curr.start - prev.end > WAKE_WORD_GAP_S ||
-        prev.start - curr.end > WAKE_WORD_GAP_S
-      ) {
-        hasGap = true;
-        break;
-      }
-    }
-    if (hasGap) continue;
-    const firstWord = indices[0];
-    const firstSpan = firstWord === undefined ? undefined : spans[firstWord];
-    if (firstWord === undefined || firstSpan === undefined) continue;
-    const speakerSets = indices.map(
-      (i) =>
-        new Set(
-          (wordTurns[i] ?? []).flatMap((t) => {
-            const sp = turns[t]?.speaker;
-            return sp === undefined ? [] : [sp];
-          })
-        )
-    );
-    const commonSpeakers = [...(speakerSets[0] ?? [])].filter((sp) =>
-      speakerSets.every((s) => s.has(sp))
-    );
-    for (const speaker of commonSpeakers) {
-      const turnIndex = (wordTurns[firstWord] ?? []).findLast(
-        (t) => turns[t]?.speaker === speaker
-      );
-      if (turnIndex !== undefined) {
-        found.push({
-          firstWord,
-          offsetInFirstWord: Math.max(0, wake.start - firstSpan.start),
-          speaker,
-          turnIndex,
-        });
-      }
-    }
-  }
-  return found;
-}
-
-/**
- * The turn whose clean sample judges greeting `wake`: its own turn when that turn has a clean >=1.5 s range, else
- * the longest clean >=1.5 s range among later turns of the same speaker label. Never an earlier turn.
- */
-function greetingSampleTurnOf(
-  wake: Pick<ContiguousWake, "speaker" | "turnIndex">,
-  turns: readonly { speaker: string }[],
-  rangesByTurn: ReadonlyMap<number, [number, number]>
-): number | undefined {
-  if (rangesByTurn.has(wake.turnIndex)) {
-    return wake.turnIndex;
-  }
-  let bestTurn: number | undefined;
-  let bestLen = 0;
-  for (let i = wake.turnIndex + 1; i < turns.length; i += 1) {
-    if (turns[i]?.speaker !== wake.speaker) continue;
-    const range = rangesByTurn.get(i);
-    if (!range) continue;
-    const len = range[1] - range[0];
-    if (len > bestLen) {
-      bestLen = len;
-      bestTurn = i;
-    }
-  }
-  return bestTurn;
-}
-
-/** Expands untrimmed edges of `base` to cover boundary-slack words owned by turn `i`, without crossing other speakers. */
-function expandedSampleRange(
-  heard: Pick<Heard, "turns">,
-  words: readonly { end: number; start: number }[],
-  owners: readonly (number | null)[],
-  i: number,
-  base: [number, number]
-): [number, number] | null {
-  const self = heard.turns[i];
-  let [start, end] = base;
-  const canExpandStart = self !== undefined && start <= self.start;
-  const canExpandEnd = self !== undefined && end >= self.end;
-  for (const [wIdx, owner] of owners.entries()) {
-    if (owner !== i) continue;
-    const w = words[wIdx];
-    if (!w) continue;
-    if (canExpandStart && w.start < start) start = w.start;
-    if (canExpandEnd && w.end > end) end = w.end;
-  }
-  if (self) {
-    for (const [j, other] of heard.turns.entries()) {
-      if (j === i || other.speaker === self.speaker) continue;
-      if (other.end <= self.start && other.end > start) start = other.end;
-      if (other.start >= self.end && other.start < end) end = other.start;
-    }
-  }
-  return end > start ? [start, end] : null;
-}
-
-type HeardTurn = Heard["turns"][number];
-
-const isHeardLanguage = (language: string | null): boolean =>
-  LOCAL_SPEECH_LANGUAGES.some(([code]) => code === language);
-
-/**
- * Thai by guess or by score: the local model writes other words for it, so it is never taken as a wrong guess. The
- * scores say nothing beside a heard language: for a sure German turn all three are tiny leftovers.
- */
-const isThai = ({ language, scores }: HeardTurn): boolean =>
-  language === "th" ||
-  (!isHeardLanguage(language) &&
-    scores !== null &&
-    scores.th > Math.max(scores.en, scores.fr));
-
-/** Whether a turn may be in a language the local model does not hear: what the spoken path sends to MAI, or Thai. */
-const isForeign = (turn: HeardTurn): boolean => {
-  const route = routeIn("hybrid", { turns: [turn] });
-  return isThai(turn) || route.kind === "whole" || route.routed.length > 0;
-};
-
-/**
- * Assigns each non-empty word to its speaker turn (strict overlap, else the turns within `BOUNDARY_SLACK`; between two
- * turns of one speaker, the later one), computes clean ECAPA sample ranges (extended to include any `BOUNDARY_SLACK`
+ * Places each word on its speaker turn (`placedWordsOf`), computes clean ECAPA sample ranges (extended to include any `BOUNDARY_SLACK`
  * words without crossing neighbouring turns), and checks that the candidate turns contain a valid wake before calling ECAPA.
  */
 export function heyLifeCandidatesOf(
@@ -374,55 +113,15 @@ export function heyLifeCandidatesOf(
     continuation = false,
   }: { check?: Switches["heyLifeCheck"]; continuation?: boolean } = {}
 ): HeyLifeCandidates | { why: NotVerified } {
-  const nearTurnsOf = (w: { end: number; start: number }): number[] => {
-    const within = (slack: number) =>
-      heard.turns.flatMap((t, i) =>
-        w.end > t.start - slack && w.start < t.end + slack ? [i] : []
-      );
-    const overlapped = within(0);
-    // Absorb Parakeet-vs-Sortformer onset/offset jitter.
-    return overlapped.length > 0 ? overlapped : within(BOUNDARY_SLACK);
-  };
-  const turnsOf = (w: { end: number; start: number }): number[] => {
-    const near = nearTurnsOf(w);
-    const speakers = new Set(near.map((i) => heard.turns[i]?.speaker));
-    return speakers.size === 1 ? near : [];
-  };
-  // A sentence mark alone that no turn holds is not a word anyone said: the local model can end quiet audio with a "."
-  // or "?" of no length, which refused his whole request (23 Dec 2026).
-  const words = heard.words.filter(
-    (w) =>
-      w.text.trim() !== "" &&
-      (!SENTENCE_MARKS.test(w.text.trim()) || nearTurnsOf(w).length > 0)
-  );
+  const { owners, touching, words, wordTurns } = placedWordsOf(heard);
   if (words.length === 0) {
     return { why: "no_speech" };
   }
-
-  const wordTurns = words.map((w) => nearTurnsOf(w));
-  const touching = words.map((w) => turnsOf(w));
-  const owners = touching.map((t) => t.at(-1) ?? null);
   const wordedTurns = [...new Set(wordTurns.flat())];
   if (wordedTurns.length === 0) {
     return { why: "words_outside_turns" };
   }
-
-  const parsed: ParsedTranscript = {
-    languageCode: "",
-    languageProbability: 0,
-    turns: heard.turns.map((t) => ({
-      end: t.end,
-      speakerId: t.speaker,
-      start: t.start,
-      text: "",
-    })),
-    words: heard.words.map((w) => ({
-      ...w,
-      logprob: null,
-      spacing: " ",
-      speakerId: null,
-    })),
-  };
+  const parsed = turnsOnlyOf(heard);
 
   if (check === "wake" && !continuation) {
     const matches = wakeMatchesOf(words, wordTurns, heard.turns);
@@ -584,21 +283,6 @@ export function heyLifeCandidatesOf(
 }
 
 /**
- * Whether his request may hold words the local model did not hear. Judged on `his` turns in it alone: Thai refuses;
- * another guess on a turn under `shortTurnSeconds` is taken as wrong beside another of them in a heard language.
- */
-const isLanguageUnheard = (his: HeardTurn[]): boolean =>
-  his.some(
-    (t) =>
-      isThai(t) ||
-      (isForeign(t) &&
-        !(
-          t.end - t.start < RECOGNITION.shortTurnSeconds &&
-          his.some((other) => isHeardLanguage(other.language))
-        ))
-  );
-
-/**
  * Keeps only words belonging to candidate turns that ECAPA verified as his (`ownerTurnOf`) and extracts the
  * anchored "Hey Life" request from them alone. From the first greeting anyone said or `LEAD_IN_S` (a continuation: from
  * its first word), a turn that is clearly someone else's is cut out; an unsure one, or his own words before his greeting,
@@ -622,33 +306,14 @@ export function heyLifeOwnerTextOf(
   if (embeddings.length !== sampled.candidates.length) {
     return { why: "no_clean_sample" };
   }
-  const present = embeddings.filter((e): e is Embedding => e !== null);
-  if (present.length === 0) {
-    return { why: "no_clean_sample" };
+  const voices = turnVoicesOf(sampled.candidates, embeddings, profiles);
+  if ("why" in voices) {
+    return voices;
   }
-  const models = new Set(present.map(modelKey));
-  const [model] = models;
-  const voices = model === undefined ? undefined : profiles.get(model);
-  if (models.size !== 1 || voices?.people.some((p) => p.isOwner) !== true) {
-    return { why: "no_profile" };
-  }
-  const embeddedTurns = new Set<number>();
-  const ownerTurns = new Set<number>();
-  const othersTurns = new Set<number>();
+  const { embeddedTurns, othersTurns, ownerTurns } = voices;
   const rangesByTurn = new Map(
     sampled.candidates.map((c) => [c.turnIndex, c.range] as const)
   );
-  for (const [i, candidate] of sampled.candidates.entries()) {
-    const e = embeddings[i];
-    if (e !== null && e !== undefined) {
-      embeddedTurns.add(candidate.turnIndex);
-      if (ownerTurnOf(e.embedding, e.durationSeconds, voices) !== null) {
-        ownerTurns.add(candidate.turnIndex);
-      } else if (isClearlyNotOwner(e.embedding, voices)) {
-        othersTurns.add(candidate.turnIndex);
-      }
-    }
-  }
   if (ownerTurns.size === 0) {
     return { why: "not_his" };
   }
@@ -790,63 +455,6 @@ export function heyLifeOwnerTextOf(
     }
   }
   return { text: request.text };
-}
-
-/** Numeric diagnostics for `words_outside_turns` (counts and milliseconds only, never words). */
-function outsideStatsOf(heard: Pick<Heard, "turns" | "words">): {
-  maxGapMs: number;
-  outsideCount: number;
-} {
-  let outsideCount = 0;
-  let maxGapS = 0;
-  for (const w of heard.words) {
-    const text = w.text.trim();
-    if (text === "" || SENTENCE_MARKS.test(text)) continue;
-    let overlaps = 0;
-    let nearest = Number.POSITIVE_INFINITY;
-    for (const t of heard.turns) {
-      if (w.end > t.start && w.start < t.end) {
-        overlaps += 1;
-        nearest = 0;
-      } else {
-        const gap = w.end <= t.start ? t.start - w.end : w.start - t.end;
-        if (gap < nearest) nearest = gap;
-      }
-    }
-    if (overlaps !== 1 && nearest > BOUNDARY_SLACK) {
-      outsideCount += 1;
-      if (Number.isFinite(nearest) && nearest > maxGapS) maxGapS = nearest;
-    }
-  }
-  return { maxGapMs: Math.round(maxGapS * 1000), outsideCount };
-}
-
-/** Whether this computer can check whose words they are: its own speech service hears words, and he chose it over MAI. */
-const isVoiceCheckLocal = (
-  config: IdentityConfig & TranscriptionConfig
-): boolean =>
-  effectiveTranscriber(config) !== "mai" && isSpeechServiceTranscribing(config);
-
-/**
- * At his wake: loads the models `hearVerifiedHeyLife` uses while he still talks. Unloaded after 5 idle minutes, they would
- * else load once he stops, inside the few seconds his phone waits for the verdict. Logs how long it took.
- */
-export async function warmVerifiedHeyLife({
-  config,
-  db,
-}: {
-  config: IdentityConfig & TranscriptionConfig;
-  db: Db;
-}): Promise<void> {
-  if (!isVoiceCheckLocal(config)) {
-    return;
-  }
-  const start = performance.now();
-  const said = await warmSpeechService(config);
-  record(db, "hey_life.warmed", {
-    ...("error" in said && { error: said.error }),
-    ms: Math.round(performance.now() - start),
-  });
 }
 
 /** Least audio worth comparing early, and least new audio before the same ask is heard again (seconds). */

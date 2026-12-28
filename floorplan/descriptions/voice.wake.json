@@ -1,8 +1,20 @@
 {
   "files": {
-    "apps/voice-server/src/naming/hey-life-verified.ts": {
+    "apps/voice-server/src/naming/hey-life/greeting.ts": {
+      "name": "Hey Life greeting",
+      "description": "Finds where “Hey Life” is in a clip's words and which turn's voice judges it."
+    },
+    "apps/voice-server/src/naming/hey-life/hey-life-verified.ts": {
       "name": "Owner-verified request words",
       "description": "Returns only the words of a Hey Life request that match the owner's voice, checked on the computer."
+    },
+    "apps/voice-server/src/naming/spoken-ask/clip-words.ts": {
+      "name": "Live clip words",
+      "description": "Places each word of a live clip on its speaker turn, and says what may have gone unheard."
+    },
+    "apps/voice-server/src/naming/spoken-ask/turn-voices.ts": {
+      "name": "Live clip voices",
+      "description": "Says which turns of a live clip are the owner's, someone else's or unsure, on this computer alone."
     },
     "apps/voice-server/src/wake/clips.ts": {
       "name": "Wake training clips",

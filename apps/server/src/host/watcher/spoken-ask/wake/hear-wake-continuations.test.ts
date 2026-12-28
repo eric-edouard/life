@@ -1,20 +1,20 @@
 import { expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 
-import { readTasks } from "../../memory/ledger/read-ledger";
-import { LEDGER } from "../../memory/store/memory-paths";
+import { readTasks } from "../../../../memory/ledger/read-ledger";
+import { LEDGER } from "../../../../memory/store/memory-paths";
 import {
   conversation,
   turnFixture as fed,
   pageFixture,
   voiceServer,
   voiceStore,
-} from "../../test-data/store-fixtures";
-import { voiceDbOf } from "../../test-data/voice-store-test-db";
-import { apply, poll } from "../../voice-server/voice-server-feed";
+} from "../../../../test-data/store-fixtures";
+import { voiceDbOf } from "../../../../test-data/voice-store-test-db";
+import { apply, poll } from "../../../../voice-server/voice-server-feed";
+import { fold } from "../hearing-queue";
+import type { Pending } from "../hearing-queue";
 import { hear } from "./hear-wake-words";
-import { fold } from "./hearing-queue";
-import type { Pending } from "./hearing-queue";
 
 const NONE: null = null;
 

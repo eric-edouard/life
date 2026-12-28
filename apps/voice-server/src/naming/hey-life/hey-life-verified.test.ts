@@ -1,20 +1,20 @@
 import { describe, expect, it, spyOn } from "bun:test";
 
-import type { ProfilesByModel } from "../speakers/index";
+import type { ProfilesByModel } from "../../speakers/index";
 import {
   addQuietRange,
   loadRecordingChoices,
   setSwitches,
-} from "../store/index";
+} from "../../store/index";
 import {
   fakeSpeechService,
   pendantOgg,
   spokenWord,
   testConfig,
   testDb,
-} from "../test-support/testing";
-import type { Heard } from "../transcribe/index";
-import { withDictationPriority } from "../transcribe/speech-service";
+} from "../../test-support/testing";
+import type { Heard } from "../../transcribe/index";
+import { withDictationPriority } from "../../transcribe/speech-service";
 import {
   hearVerifiedHeyLife,
   heyLifeCandidatesOf,

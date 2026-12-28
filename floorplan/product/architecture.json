@@ -385,10 +385,11 @@
         "apps/android/app/src/main/kotlin/com/ericedouard/life/heylife/**",
         "apps/android/app/src/main/kotlin/com/ericedouard/life/wake/**",
         "apps/voice-server/src/wake/**",
-        "apps/voice-server/src/naming/hey-life*.ts",
+        "apps/voice-server/src/naming/hey-life/**",
+        "apps/voice-server/src/naming/spoken-ask/**",
         "apps/server/src/host/watcher/hear-*.ts",
-        "apps/server/src/host/watcher/hearing-queue.ts",
-        "apps/server/src/host/watcher/marked-wake-ends.ts"
+        "apps/server/src/host/watcher/spoken-ask/hearing-queue.ts",
+        "apps/server/src/host/watcher/spoken-ask/wake/marked-wake-ends.ts"
       ],
       "details": "On-device detection on iPhone and Android is off by default. Without it, Life still finds the request later, when the recording reaches the computer. A press on the pendant can also send what the owner just said."
     },

@@ -1,7 +1,7 @@
-# A pendant press asks Life as fast as "Hey Life" [READY FOR REVIEW]
+# A pendant press asks Life as fast as "Hey Life" [IN PROGRESS]
 
 Created: 2026-12-28
-Updated: 2026-12-28 (third version; two reviews; P01 cleared to start)
+Updated: 2026-12-28 (three reviews; passed with one change, made here)
 Branch: t3/omi-onepress-button-behavior
 PRs: none yet
 
@@ -50,8 +50,9 @@ Done when, on a real pendant of each kind:
 - The 3 s rule moves to the phone, before an id exists. Any press that reached the host gets its own outcome.
 - **A press while "Hey Life" is listening** belongs to that wake. The phone decides before anything is queued: it saves the
   press on disk under the wake and ends the request there. Once the wake's ask is accepted or left to the recording, the press is
-  dropped. If it turns out nobody said "Hey Life", the press goes out as a normal one, with its own id and time. After a restart the phone sends what it saved
-  as a normal press, and the host closes it on the wake's ask when there is one (`matchPress`, as today).
+  dropped. If it turns out nobody said "Hey Life", the press goes out as a normal one, with its own id and time. After a restart
+  the saved press keeps waiting under its wake until the thread shows how that wake ended (every marked wake ends with an
+  entry): asked, it is dropped; not a wake, it goes out. It never goes out while the wake is undecided.
 - Presses already stored keep their handled mark. No migration, no new column.
 
 ## What the main session is allowed to do
@@ -137,7 +138,7 @@ The two triggers import the shared folder, never each other. A `Press/` folder a
 ## P01: the split, nothing else changes
 
 - Voice server: `hey-life-verified.ts` (1,103 lines) splits into hearing a clip, warming and voice comparison (shared) and
-  the greeting anchor and his words after it (Hey Life). Its exports to `routes/` keep their names.
+  the greeting anchor and his words after it (Hey Life). Its exports to `routes/` keep their names, but for warming (`warmVoiceCheck`), now shared.
 - Life server: the watcher files and their tests move to the folders above. What `hear-press.ts` and
   `hear-wake-words.ts` take from each other moves to the shared folder.
 - iPhone: `HeyLifeLiveWords` splits into the live audio (shared) and the live preview (Hey Life). `HeyLifeState` becomes

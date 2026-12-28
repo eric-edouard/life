@@ -1,17 +1,21 @@
-import { clock, MIN } from "../../core/clock";
-import { AGENT_SERVICE_ID } from "../../core/life-names";
-import { ASK_JOIN_GAP_MS } from "../../core/quiet";
-import { LEADING_NAME, TRAILING_GREETING, wakes } from "../../core/wake-words";
+import { clock, MIN } from "../../../../core/clock";
+import { AGENT_SERVICE_ID } from "../../../../core/life-names";
+import { ASK_JOIN_GAP_MS } from "../../../../core/quiet";
+import {
+  LEADING_NAME,
+  TRAILING_GREETING,
+  wakes,
+} from "../../../../core/wake-words";
 import {
   readEach,
   readRequiredTranscript,
-} from "../../memory/units/unit-words";
+} from "../../../../memory/units/unit-words";
 import {
   isAcceleratedCut,
   isSettledAfter,
   wakeRangeOf,
-} from "../../voice-server/voice-server-speech";
-import type { Store } from "../../voice-server/voice-store";
+} from "../../../../voice-server/voice-server-speech";
+import type { Store } from "../../../../voice-server/voice-store";
 import {
   parseTurnRef,
   turnRef,
@@ -19,54 +23,16 @@ import {
   twinTurnRefs,
   whose,
   writeMarks,
-} from "../../voice-server/voice-turns";
-import { ask, readAskForRef, readAsksForRefs } from "../acts/asks";
-import { NAMING_MS } from "./hearing-queue";
+} from "../../../../voice-server/voice-turns";
+import { ask, readAskForRef, readAsksForRefs } from "../../../acts/asks";
+import type { Turn } from "../heard-turn";
+import { overlapsWakeRange, wakeOf, wakeWords } from "../heard-turn";
+import { NAMING_MS } from "../hearing-queue";
 
 // Hears "hey Life" in his recorded speech: his turns that follow are a span (someone else's words in between are left
 // out and end nothing; the ask says only that someone spoke, `interjected`). Every span is recorded in the store as a
 // mark (`writeMarks`): Life keeps what he says to it. Every span is also an ask of the agent service (`ask`), which routes it to
 // one agent (`agent-service/main-session/spoken-and-told-ask-intake.ts`). No model call: the two words wake it, and the agent judges the rest.
-
-/** Boundary jitter tolerance when matching an on-device wake interval to a turn whose "Hey" was clipped by overlapping speech. */
-const WAKE_OVERLAP_TOLERANCE_MS = 500;
-
-type Confidence = "high" | "low";
-
-/** Phrase match only. Speaker authorization covers the entire candidate in hear. */
-export const wakeOf = (t: Turn): Confidence | undefined => {
-  const words = wakeWords(t);
-  if (words.some((w) => wakes().isName(w)) && t.who !== "other") {
-    return "high";
-  }
-  if (words.length > 0 && t.who === "me") {
-    // When the dedicated on-device wake detector already marked this exact interval and speaker ID
-    // confirmed the owner's voice, a Parakeet near-miss like "Hey live" has two independent signals.
-    return overlapsWakeRange(t) ? "high" : "low";
-  }
-  return undefined;
-};
-
-/** The wake words in a turn: Life's name or a misheard one. */
-export const wakeWords = (t: Turn): string[] =>
-  [...t.text.matchAll(new RegExp(wakes().wake, "gi"))].flatMap((m) =>
-    m[1] !== undefined && m[1] !== "" ? [m[1]] : []
-  );
-
-/** One turn as the hearing sees it: whose it is (his, unattributed, someone else's) and its words. */
-export interface Turn {
-  at: string;
-  /** How the voice server attributed its speaker: `owner` (manual answer) never verifies a wake span. */
-  basis?: "owner" | "recognized" | null;
-  /** When it ended, and when the voice server's feed first brought it (both `at` on a turn stored before 20 Oct). */
-  end: string;
-  ref: string;
-  seen: string;
-  text: string;
-  /** Matched on-device wake detector interval on this turn's job, when present; `closedAt`, where his request ended for good. */
-  wake?: { closedAt?: string; end: string; start: string } | null;
-  who: "me" | "unknown" | "other";
-}
 
 /** True when a wake clip or diarization split "Hey" (turn `t`) and "Life" (next turn `next`) across adjacent turns. */
 const isSplitWake = (t: Turn | undefined, next: Turn | undefined): boolean =>
@@ -77,20 +43,6 @@ const isSplitWake = (t: Turn | undefined, next: Turn | undefined): boolean =>
   Date.parse(next.at) - Date.parse(t.end) <= ASK_JOIN_GAP_MS &&
   TRAILING_GREETING.test(t.text) &&
   LEADING_NAME.test(next.text);
-
-/** True when `t`'s capture span overlaps its job's on-device wake interval (within boundary tolerance). */
-const overlapsWakeRange = (
-  t: Turn | undefined
-): t is Turn & { wake: { end: string; start: string } } => {
-  if (!t?.wake) {
-    return false;
-  }
-  const turnStart = Date.parse(t.at);
-  const turnEnd = Date.parse(t.end);
-  const wakeStart = Date.parse(t.wake.start) - WAKE_OVERLAP_TOLERANCE_MS;
-  const wakeEnd = Date.parse(t.wake.end) + WAKE_OVERLAP_TOLERANCE_MS;
-  return turnStart <= wakeEnd && turnEnd >= wakeStart;
-};
 
 /**
  * True when an on-device wake mark overlaps this candidate turn and it begins with "Life"

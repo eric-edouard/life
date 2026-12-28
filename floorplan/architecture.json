@@ -810,8 +810,8 @@
         "apps/server/src/host/life-thread/**",
         "apps/server/src/host/acts/asks.ts",
         "apps/server/src/host/watcher/hear-*.ts",
-        "apps/server/src/host/watcher/hearing-queue.ts",
-        "apps/server/src/host/watcher/marked-wake-ends.ts"
+        "apps/server/src/host/watcher/spoken-ask/hearing-queue.ts",
+        "apps/server/src/host/watcher/spoken-ask/wake/marked-wake-ends.ts"
       ]
     },
     {
@@ -1230,7 +1230,8 @@
       "summary": "Checks the owner’s voice in a spoken request, and finds “Hey Life” in recordings.",
       "paths": [
         "apps/voice-server/src/wake/**",
-        "apps/voice-server/src/naming/hey-life*.ts"
+        "apps/voice-server/src/naming/hey-life/**",
+        "apps/voice-server/src/naming/spoken-ask/**"
       ]
     },
     {

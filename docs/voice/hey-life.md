@@ -13,8 +13,8 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 | Request end, weighed | what his phone asks, and when two answers close the ask | Kit `HeyLife/HeyLifeRequestEnd.swift` |
 | Ask state | the one place that says what an ask is doing; every surface draws it | Kit `LifeThreadState/Thread/HeyLifeAsks.swift` |
 | Outside Life | leads Life's Live Activity, else a notification | Kit `Glance/HeyLifeOutside.swift` (the rules), `apps/ios/Life/LiveActivity/HeyLifeLiveActivity.swift` (carries them out on `LifeActivityHost`) |
-| Voice check | which words are his, for the send by itself | `apps/voice-server/src/naming/hey-life-verified.ts` |
-| Recording | the slower way, when the phone sent nothing | `apps/server/src/host/watcher/hear-wake-words.ts` |
+| Voice check | which words are his, for the send by itself | `apps/voice-server/src/naming/hey-life/hey-life-verified.ts` |
+| Recording | the slower way, when the phone sent nothing | `apps/server/src/host/watcher/spoken-ask/wake/hear-wake-words.ts` |
 | Entry | one ask, one entry in the thread | `apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts` |
 
 - The run decides and orders. It draws nothing, knows no thread and makes no request: `LifeApp` hands it those as
@@ -81,7 +81,7 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   pages whose indexes follow each other, the pendant's uptime says whether sound is missing (`lostMillis`), since a clock
   set moves only their stamps. A missing index is measured by both, and a restart refuses (`pendant_restarted`).
 - An accepted wake loads the voice check's models at once, on the paired computer, while he still talks
-  (`warmVerifiedHeyLife`; `hey_life.warmed` says how long it took): idle ones would else load inside the 12 s his phone waits.
+  (`warmVoiceCheck`; `hey_life.warmed` says how long it took): idle ones would else load inside the 12 s his phone waits.
 - The voice check judges the packets up to the cut only (1 s more after quiet). The model never says whose words they are.
 - The request starts at the first greeting with Life's own name ("ey Life" counts) whose voice is his (`core/wake-words.ts`,
   `anchoredWakesOf`). "Hey Life" said again is part of it.

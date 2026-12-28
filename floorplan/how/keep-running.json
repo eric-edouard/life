@@ -158,7 +158,7 @@
       "code": [
         "apps/server/src/sources/bridges/bridged-copy.ts",
         "apps/server/src/host/watcher/watch.ts",
-        "apps/server/src/host/watcher/hearing-queue.ts",
+        "apps/server/src/host/watcher/spoken-ask/hearing-queue.ts",
         "apps/server/src/host/bridges/bridges.ts"
       ]
     },

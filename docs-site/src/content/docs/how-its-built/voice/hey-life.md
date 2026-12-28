@@ -57,7 +57,7 @@ An outgoing message can send immediately when the owner explicitly asks for it. 
 
 - `apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift`: transcription fast track flow
 - `apps/server/src/host/status/hey-life-request-end.ts`: fast-model cutoff check
-- `apps/voice-server/src/naming/hey-life-verified.ts`: speaker verification
+- `apps/voice-server/src/naming/hey-life/hey-life-verified.ts`: speaker verification
 - `apps/server/src/agent-service/main-session/thread-entries.ts`: start-time deduplication
 
 Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Hey Life and dictation](../../ask-life/hey-life-and-dictation.md#privacy-and-security).

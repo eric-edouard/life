@@ -1,22 +1,23 @@
 import { expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 
-import { SECOND } from "../../core/clock";
-import { wakePartsOf, wakes } from "../../core/wake-words";
-import { readTasks } from "../../memory/ledger/read-ledger";
-import { LEDGER } from "../../memory/store/memory-paths";
+import { SECOND } from "../../../../core/clock";
+import { wakePartsOf, wakes } from "../../../../core/wake-words";
+import { readTasks } from "../../../../memory/ledger/read-ledger";
+import { LEDGER } from "../../../../memory/store/memory-paths";
 import {
   conversation,
   turnFixture as fed,
   pageFixture,
   voiceServer,
   voiceStore,
-} from "../../test-data/store-fixtures";
-import { voiceDbOf } from "../../test-data/voice-store-test-db";
-import { apply } from "../../voice-server/voice-server-feed";
-import { whose } from "../../voice-server/voice-turns";
-import type { Turn } from "./hear-wake-words";
-import { hear, spansIn, speechIn, wakeOf } from "./hear-wake-words";
+} from "../../../../test-data/store-fixtures";
+import { voiceDbOf } from "../../../../test-data/voice-store-test-db";
+import { apply } from "../../../../voice-server/voice-server-feed";
+import { whose } from "../../../../voice-server/voice-turns";
+import type { Turn } from "../heard-turn";
+import { wakeOf } from "../heard-turn";
+import { hear, spansIn, speechIn } from "./hear-wake-words";
 
 test('"hey Life" wakes Life as lifelog writes it (audit of 21 Oct), never an idiom', (): void => {
   for (const said of [

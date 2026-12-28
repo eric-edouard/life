@@ -1,40 +1,40 @@
-import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
-import { wasAwaitingAnswer } from "../../agent-service-reads/thread-reads";
-import { clock } from "../../core/clock";
-import { AGENT_SERVICE_ID } from "../../core/life-names";
-import { ASK_JOIN_GAP_MS } from "../../core/quiet";
-import { deletionsNow } from "../../memory/corrections/corrections";
-import type { Deletions } from "../../memory/corrections/deletions";
+import { readAgentServiceStore } from "../../../../agent-service-reads/agent-service-read";
+import { wasAwaitingAnswer } from "../../../../agent-service-reads/thread-reads";
+import { clock } from "../../../../core/clock";
+import { AGENT_SERVICE_ID } from "../../../../core/life-names";
+import { ASK_JOIN_GAP_MS } from "../../../../core/quiet";
+import { deletionsNow } from "../../../../memory/corrections/corrections";
+import type { Deletions } from "../../../../memory/corrections/deletions";
 import {
   isCut,
   isGone,
   NO_DELETIONS,
-} from "../../memory/corrections/deletions";
+} from "../../../../memory/corrections/deletions";
 import {
   readEach,
   readRequiredTranscript,
-} from "../../memory/units/unit-words";
+} from "../../../../memory/units/unit-words";
 import {
   handledPressesBetween,
   markPressHandled,
   previousHandledPressAt,
-} from "../../voice-server/voice-server-feed";
+} from "../../../../voice-server/voice-server-feed";
 import {
   latestConversationOfSource,
   readJobsOfSource,
-} from "../../voice-server/voice-server-speech";
-import type { TranscriptTurn } from "../../voice-server/voice-server-transcript";
-import type { Store } from "../../voice-server/voice-store";
+} from "../../../../voice-server/voice-server-speech";
+import type { TranscriptTurn } from "../../../../voice-server/voice-server-transcript";
+import type { Store } from "../../../../voice-server/voice-store";
 import {
   turnsBetween,
   turnRef,
   whose,
   writeMarks,
-} from "../../voice-server/voice-turns";
-import { ask, readAskForRef, readLatestSpokenAsk } from "../acts/asks";
-import type { Turn } from "./hear-wake-words";
-import { wakeOf, wakeWords } from "./hear-wake-words";
-import type { Pending } from "./hearing-queue";
+} from "../../../../voice-server/voice-turns";
+import { ask, readAskForRef, readLatestSpokenAsk } from "../../../acts/asks";
+import type { Turn } from "../heard-turn";
+import { wakeOf, wakeWords } from "../heard-turn";
+import type { Pending } from "../hearing-queue";
 
 /** Small grace past `pressedAt` only for the tail/end of a word that started at or before `pressedAt`. */
 const PRESS_WORD_GRACE_MS = 500;

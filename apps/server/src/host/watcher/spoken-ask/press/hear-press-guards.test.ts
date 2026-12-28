@@ -1,23 +1,23 @@
 import { describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 
-import { appendJsonl } from "../../core/jsonl";
-import { readTasks } from "../../memory/ledger/read-ledger";
-import { CORRECTIONS, LEDGER } from "../../memory/store/memory-paths";
-import { Correction } from "../../records/correction";
+import { appendJsonl } from "../../../../core/jsonl";
+import { readTasks } from "../../../../memory/ledger/read-ledger";
+import { CORRECTIONS, LEDGER } from "../../../../memory/store/memory-paths";
+import { Correction } from "../../../../records/correction";
 import {
   conversation,
   turnFixture as fed,
   pageFixture,
   voiceServer,
   voiceStore,
-} from "../../test-data/store-fixtures";
-import { voiceDbOf } from "../../test-data/voice-store-test-db";
-import type { StoredPress } from "../../voice-server/voice-server-feed";
-import { apply } from "../../voice-server/voice-server-feed";
+} from "../../../../test-data/store-fixtures";
+import { voiceDbOf } from "../../../../test-data/voice-store-test-db";
+import type { StoredPress } from "../../../../voice-server/voice-server-feed";
+import { apply } from "../../../../voice-server/voice-server-feed";
+import { drainPendingPresses } from "../../watch";
+import { hear } from "../wake/hear-wake-words";
 import { boundedTurnText, hearPress } from "./hear-press";
-import { hear } from "./hear-wake-words";
-import { drainPendingPresses } from "./watch";
 
 const NOW = Date.parse("2026-10-19T10:05:00.000Z");
 const FIVE_SEC_MS = 5000;

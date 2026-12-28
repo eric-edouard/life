@@ -1,21 +1,24 @@
 import { expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 
-import { SECOND } from "../../core/clock";
-import { AGENT_SERVICE_ID } from "../../core/life-names";
-import { readTasks } from "../../memory/ledger/read-ledger";
-import { LEDGER } from "../../memory/store/memory-paths";
+import { SECOND } from "../../../../core/clock";
+import { AGENT_SERVICE_ID } from "../../../../core/life-names";
+import { readTasks } from "../../../../memory/ledger/read-ledger";
+import { LEDGER } from "../../../../memory/store/memory-paths";
 import {
   conversation,
   turnFixture as fed,
   pageFixture,
   voiceServer,
   voiceStore,
-} from "../../test-data/store-fixtures";
-import { apply } from "../../voice-server/voice-server-feed";
-import { readConversations, turnRef } from "../../voice-server/voice-turns";
+} from "../../../../test-data/store-fixtures";
+import { apply } from "../../../../voice-server/voice-server-feed";
+import {
+  readConversations,
+  turnRef,
+} from "../../../../voice-server/voice-turns";
+import { resumed } from "../hearing-queue";
 import { hear } from "./hear-wake-words";
-import { resumed } from "./hearing-queue";
 import { endSilentMarkedWakes } from "./marked-wake-ends";
 
 const NONE: null = null;

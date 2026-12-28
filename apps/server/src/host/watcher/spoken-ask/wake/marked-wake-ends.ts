@@ -1,12 +1,12 @@
-import { HOUR, iso, MIN, SECOND } from "../../core/clock";
-import { AGENT_SERVICE_ID } from "../../core/life-names";
-import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
-import { ASK_JOIN_GAP_MS } from "../../core/quiet";
-import type { MarkedWakeEnd } from "../../records/ledger-entry";
-import type { MarkedJob } from "../../voice-server/voice-server-speech";
-import { readMarkedJobs } from "../../voice-server/voice-server-speech";
-import type { Store } from "../../voice-server/voice-store";
+import { HOUR, iso, MIN, SECOND } from "../../../../core/clock";
+import { AGENT_SERVICE_ID } from "../../../../core/life-names";
+import { log } from "../../../../core/log";
+import { errorOf } from "../../../../core/log-line";
+import { ASK_JOIN_GAP_MS } from "../../../../core/quiet";
+import type { MarkedWakeEnd } from "../../../../records/ledger-entry";
+import type { MarkedJob } from "../../../../voice-server/voice-server-speech";
+import { readMarkedJobs } from "../../../../voice-server/voice-server-speech";
+import type { Store } from "../../../../voice-server/voice-store";
 import {
   hasMark,
   readTurnsOfJob,
@@ -14,10 +14,10 @@ import {
   turnsBetween,
   twinTurnRefs,
   whose,
-} from "../../voice-server/voice-turns";
-import { ask, readAskForRef, readAsksForRefs } from "../acts/asks";
-import { NAMING_MS } from "./hearing-queue";
-import type { Pending } from "./hearing-queue";
+} from "../../../../voice-server/voice-turns";
+import { ask, readAskForRef, readAsksForRefs } from "../../../acts/asks";
+import { NAMING_MS } from "../hearing-queue";
+import type { Pending } from "../hearing-queue";
 
 // A wake his phone marked ("On it") always ends with something he sees (`.claude/rules/agent-service.md`, "Every spoken ask
 // ends with something he sees"). When the hearing (`hear-wake-words.ts`) made no ask of a marked recording, this pass
