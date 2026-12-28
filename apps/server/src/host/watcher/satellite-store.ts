@@ -16,6 +16,7 @@ import { readJson, writeJson } from "../../core/files";
 import { APP_MACHINE_DIR } from "../../core/platform";
 import { writePrivate } from "../../core/secret";
 import { openReadOnly, openWritable } from "../../core/sqlite";
+import { purgePrimarySentinelDescriptions } from "../../sources/photos/photos-descriptions";
 
 // Isolated satellite storage under `APP_MACHINE_DIR/satellite/` (mode 0700): config, OAuth tokens (0600),
 // bounded screen-words spool, monotonic batch sequence, and photo sync state. Never touches parked host state.
@@ -125,6 +126,7 @@ function purgeCrossHostSyncState(root: string): void {
   rmSync(p.photoSyncDb, { force: true });
   rmSync(`${p.photoSyncDb}-wal`, { force: true });
   rmSync(`${p.photoSyncDb}-shm`, { force: true });
+  purgePrimarySentinelDescriptions(p.photoDescriptions);
 }
 
 export function writeSatelliteConfig(
@@ -183,6 +185,7 @@ export function purgeSatelliteAuthAndSpool(root = SATELLITE_ROOT): void {
   rmSync(p.screenSpool, { force: true });
   rmSync(p.pendingScreenBatch, { force: true });
   rmSync(p.seq, { force: true });
+  purgePrimarySentinelDescriptions(p.photoDescriptions);
 }
 
 export function readPendingScreenBatch(

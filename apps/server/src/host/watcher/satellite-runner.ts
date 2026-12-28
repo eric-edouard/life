@@ -428,6 +428,101 @@ const boundSatellitePhotoItem = (
  * 3. Diffs local `Photos.sqlite` against `photo-sync-state.sqlite` to emit byte-bounded `upserts` and `removals`.
  * 4. Commits each chunk to `photo-sync-state.sqlite` ONLY after durable HTTP `200` ack.
  */
+const DESCRIBED_CHECK_BATCH = 500;
+const DESCRIBED_CHECK_MAX_BATCHES = 50;
+const DescribedCheckReply = z.object({
+  described: z.array(z.string()),
+});
+
+/**
+ * Asks the primary which waiting local photos it already has described (by UUID, cloudGuid, or fingerprint) and marks
+ * them handled in the satellite's local descriptions store (with `text: null`) so local Qwen never re-describes photos
+ * that were already processed on the primary or moved from this Mac. Best-effort: transient errors never block sync.
+ */
+async function markPrimaryDescribedPhotos(
+  since: Date,
+  paths: ReturnType<typeof satellitePaths>,
+  expected: { clientId: string; origin: string },
+  opts: {
+    fetchFn?: SatelliteFetch;
+    library?: string;
+    now?: () => Date;
+    root: string;
+  }
+): Promise<void> {
+  const photos = SOURCES.find((src) => src.photos)?.photos;
+  if (!photos) {
+    return;
+  }
+  const checked = new Set<string>();
+  for (
+    let batchIdx = 0;
+    batchIdx < DESCRIBED_CHECK_MAX_BATCHES;
+    batchIdx += 1
+  ) {
+    if (checkPairingIdentity(expected, opts.root, "photos") !== "ok") {
+      return;
+    }
+    const waiting = photos.waiting(
+      DESCRIBED_CHECK_BATCH,
+      since,
+      opts.library ?? photos.libraryDir,
+      paths.photoDescriptions
+    );
+    const toCheck = waiting.filter((w) => !checked.has(w.uuid));
+    if (toCheck.length === 0) {
+      return;
+    }
+    for (const w of toCheck) {
+      checked.add(w.uuid);
+    }
+    const res = await authedSatelliteFetch(
+      "/satellite/photos/described",
+      {
+        body: JSON.stringify({
+          items: toCheck.map((w) => ({
+            ...(w.cloudGuid !== undefined ? { cloudGuid: w.cloudGuid } : {}),
+            ...(w.fingerprint !== undefined
+              ? { fingerprint: w.fingerprint }
+              : {}),
+            uuid: w.uuid,
+          })),
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+      { ...opts, collector: "photos", expected }
+    );
+    if (res.state !== "ok" || !res.response.ok) {
+      return;
+    }
+    const parsed = DescribedCheckReply.safeParse(
+      await res.response.json().catch(() => null)
+    );
+    if (!parsed.success || parsed.data.described.length === 0) {
+      return;
+    }
+    const known = new Set(parsed.data.described);
+    const matched = toCheck.filter((w) => known.has(w.uuid));
+    if (matched.length === 0) {
+      return;
+    }
+    if (checkPairingIdentity(expected, opts.root, "photos") !== "ok") {
+      return;
+    }
+    photos.writeDescriptions(
+      matched.map((w) => ({
+        ...(w.cloudGuid !== undefined ? { cloudGuid: w.cloudGuid } : {}),
+        ...(w.fingerprint !== undefined ? { fingerprint: w.fingerprint } : {}),
+        model: "primary",
+        outcome: "described",
+        uuid: w.uuid,
+      })),
+      paths.photoDescriptions
+    );
+  }
+}
+
 export async function syncPhotosPass(
   opts: {
     describe?: typeof describePhotos;
@@ -499,6 +594,34 @@ export async function syncPhotosPass(
     remote.config.photos.prompt !== undefined &&
     remote.config.photos.prompt !== ""
   ) {
+    if (opts.describe === undefined) {
+      try {
+        await markPrimaryDescribedPhotos(since, paths, expected, {
+          ...(opts.fetchFn !== undefined ? { fetchFn: opts.fetchFn } : {}),
+          ...(opts.library !== undefined ? { library: opts.library } : {}),
+          ...(opts.now !== undefined ? { now: opts.now } : {}),
+          root,
+        });
+      } catch (error) {
+        log("photos.describe", {
+          error: errorOf(error).error,
+          ok: false,
+          satellite: true,
+        });
+      }
+      // Recheck pairing identity, disable, and pause after the lookup before launching local Qwen.
+      const preQwenCheck = checkPairingIdentity(expected, root, "photos");
+      if (preQwenCheck !== "ok") {
+        return {
+          removed: 0,
+          state:
+            preQwenCheck === "disabled" || preQwenCheck === "paused"
+              ? preQwenCheck
+              : "reauth_required",
+          upserted: 0,
+        };
+      }
+    }
     try {
       await (opts.describe ?? describePhotos)(from, {
         descriptions: paths.photoDescriptions,

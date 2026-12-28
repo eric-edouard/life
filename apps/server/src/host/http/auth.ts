@@ -200,6 +200,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/satellite/config",
     "/satellite/heartbeat",
     "/satellite/photos",
+    "/satellite/photos/described",
     "/satellite/screen-words",
     "/satellite/unpair",
   ],
