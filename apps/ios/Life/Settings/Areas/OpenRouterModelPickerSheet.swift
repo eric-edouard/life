@@ -426,8 +426,7 @@ private struct OpenRouterModelDetailView: View {
                 Text("In use")
                     .font(.bodyStrong)
                     .foregroundStyle(Palette.ok)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 50)
+                    .frame(maxWidth: .infinity, minHeight: PillStyle.Size.large.rawValue)
                     .background(Palette.tint, in: .capsule)
             } else {
                 ActionPill(isCompact: false, title: "Use \(model.name)", isBusy: false, action: onUse)
@@ -460,6 +459,7 @@ struct OpenRouterRetentionPicture: View {
     @State private var isGone = false
 
     private static let lines = ["Dinner with Nadia on Friday", "Rent is due"]
+    private static let cardMinHeight: CGFloat = 124
 
     var body: some View {
         let layout =
@@ -473,23 +473,24 @@ struct OpenRouterRetentionPicture: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isImage)
         .accessibilityLabel(OpenRouterPickerCatalog.pictureSpoken(for: retention) ?? "")
-        .onAppear {
-            guard retention.keepsNothing else { isGone = false; return }
-            if reduceMotion {
-                isGone = true
-            } else {
-                isGone = false
-                DispatchQueue.main.async { isGone = true }
-            }
+        .task(id: retention) {
+            await revealRetention()
         }
-        .onChange(of: retention) { _, next in
-            guard next.keepsNothing else { isGone = false; return }
-            if reduceMotion {
-                isGone = true
-            } else {
-                isGone = false
-                DispatchQueue.main.async { isGone = true }
-            }
+    }
+
+    private func revealRetention() async {
+        guard retention.keepsNothing else {
+            isGone = false
+            return
+        }
+        if reduceMotion {
+            isGone = true
+            return
+        }
+        isGone = false
+        await Task.yield()
+        if !Task.isCancelled {
+            isGone = true
         }
     }
 
@@ -519,7 +520,7 @@ struct OpenRouterRetentionPicture: View {
                 }
             }
             .padding(Metrics.Spacing.content)
-            .frame(maxWidth: .infinity, minHeight: 124, alignment: .center)
+            .frame(maxWidth: .infinity, minHeight: Self.cardMinHeight, alignment: .center)
             .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.sheet))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
