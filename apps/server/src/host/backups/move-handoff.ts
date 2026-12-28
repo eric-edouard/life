@@ -149,17 +149,16 @@ export function readMoveUsed(
       ? readdirSync(pluginsDir)
           .filter((file) => file.endsWith(".json"))
           .map((file) => file.slice(0, -".json".length))
-          .filter(
-            (id) =>
-              PluginId.safeParse(id).success &&
-              Object.entries(
-                readJsonObject(join(pluginsDir, `${id}.json`))
-              ).some(
+          .filter((id) => PluginId.safeParse(id).success)
+          .flatMap((id) =>
+            Object.entries(readJsonObject(join(pluginsDir, `${id}.json`)))
+              .filter(
                 ([key, value]) =>
                   PLUGIN_SECRET_KEY_PATTERN.test(key) &&
                   typeof value === "string" &&
                   value.trim() !== ""
               )
+              .map(([key]) => `${id}/${key}`)
           )
           .toSorted()
       : [],

@@ -51,18 +51,27 @@ export interface MoveSummary {
   lines: MoveLine[];
 }
 
+/** A plugin installed here: its files and its switch came with the backup, its keys didn't. */
+export interface MovedPlugin {
+  id: string;
+  /** Switched on and allowed: one that is off needs no key. */
+  isOn: boolean;
+  isStarted: boolean;
+  /** The keys it is given; it never sees another. */
+  keys: readonly string[];
+}
+
 /** What works here now, beside the integrations. */
 export interface MoveChecks {
   address: string | undefined;
   /** The apps paired here, each by its pairing. */
   apps: readonly string[];
   isAddressWaiting: boolean;
-  /** The plugins that start here. */
-  loadedPlugins: readonly string[];
   /** What 1Password answered to the sign-in saved here; refused without one, or without its tool. */
   onePassword: SignInAnswer;
   /** What OpenRouter answered to the key saved here; refused without one. */
   openRouter: SignInAnswer;
+  plugins: readonly MovedPlugin[];
   /** What this computer is signed in to, read as the old one's was. */
   used: MoveUsed;
 }
@@ -153,6 +162,29 @@ function carriedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
   return lines;
 }
 
+/** The plugins' line: only a plugin can try its own keys, so those the old computer held are here, and it starts. */
+function pluginLinesOf(
+  held: readonly string[],
+  { plugins, used }: MoveChecks
+): MoveLine[] {
+  const needed = held.flatMap((name) => {
+    const [id = "", key = ""] = name.split("/");
+    const plugin = plugins.find((p) => p.id === id);
+    return plugin && !(plugin.isOn && plugin.keys.includes(key))
+      ? []
+      : [plugin?.isStarted === true && used.plugins.includes(name)];
+  });
+  return needed.length === 0
+    ? []
+    : [
+        {
+          id: "plugins",
+          name: "Plugins",
+          state: needed.every(Boolean) ? "done" : "todo",
+        },
+      ];
+}
+
 /** What only the old computer could tell was used. Signed in again from the phone, but for the phone itself and plugins, whose keys only a command sets. */
 function usedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
   const { used } = receipt;
@@ -189,22 +221,7 @@ function usedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
           },
         ]
       : []),
-    ...(used.plugins.length > 0
-      ? [
-          {
-            id: "plugins",
-            name: "Plugins",
-            // Only the plugin itself can try its keys: held here, and it starts.
-            state: isDone(
-              used.plugins.every(
-                (id) =>
-                  now.used.plugins.includes(id) &&
-                  now.loadedPlugins.includes(id)
-              )
-            ),
-          },
-        ]
-      : []),
+    ...pluginLinesOf(used.plugins, now),
     ...(used.connectedLives
       ? [
           {
@@ -248,14 +265,23 @@ async function askOnePassword(): Promise<SignInAnswer> {
   if (!(await readOnePasswordStatus()).opSupported) {
     return "refused";
   }
-  const savedAt = statSync(SECRETS.onePassword).mtimeMs;
+  // Disconnected meanwhile.
+  const savedAt = statSync(SECRETS.onePassword, {
+    throwIfNoEntry: false,
+  })?.mtimeMs;
+  if (savedAt === undefined) {
+    return "refused";
+  }
   const now = clock().getTime();
   const last = readOnePasswordAnswer();
   if (isAnswerFresh(last, savedAt, now)) {
     return last.state;
   }
   const state = await checkOnePasswordSignIn();
-  writeOnePasswordAnswer({ askedAt: now, savedAt, state });
+  // Done clicked meanwhile: nothing is kept.
+  if (readMoveReceipt() !== null) {
+    writeOnePasswordAnswer({ askedAt: now, savedAt, state });
+  }
   return state;
 }
 
@@ -273,9 +299,9 @@ async function askOpenRouter(): Promise<SignInAnswer> {
       : "works";
 }
 
-/** The move's list as it stands, with the plugins that started here; null when no move is left to finish. */
+/** The move's list as it stands, with the plugins here; null when no move is left to finish. */
 export async function readMoveSummary(
-  loadedPlugins: readonly string[]
+  plugins: readonly MovedPlugin[]
 ): Promise<MoveSummary | null> {
   const receipt = readMoveReceipt();
   if (receipt === null) {
@@ -287,16 +313,18 @@ export async function readMoveSummary(
     integrationsNow(),
     receipt.used?.onePassword === true && used.onePassword
       ? askOnePassword()
-      : "refused",
-    receipt.failed.includes("openrouter") ? askOpenRouter() : "refused",
+      : ("refused" as const),
+    receipt.failed.includes("openrouter")
+      ? askOpenRouter()
+      : ("refused" as const),
   ]);
   return moveSummaryOf(receipt, rows, {
     address: held.address,
     apps: readPairedAppIds(),
     isAddressWaiting: held.isWaiting,
-    loadedPlugins,
     onePassword,
     openRouter,
+    plugins,
     used,
   });
 }

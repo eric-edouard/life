@@ -18,7 +18,7 @@ export const MoveUsed = z.object({
   connectedLives: z.boolean(),
   onePassword: z.boolean(),
   phone: z.boolean(),
-  /** The plugins that held a sign-in. */
+  /** The names of the keys its plugins held, each `<plugin>/<KEY>`. */
   plugins: z.array(z.string()),
 });
 export type MoveUsed = z.infer<typeof MoveUsed>;

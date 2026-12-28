@@ -37,7 +37,7 @@ agents that act for him. This page says what it protects and what it does not.
   transfer voucher (cryptographically invalidated by `transfer-cancel` if the parked host resumes), (2) authorized non-phone
   OAuth clients and active refresh hashes (never the host's OAuth signing key, pairing codes, phone, satellite or Mac app clients, their refresh hashes or their endpoint ids),
   (3) Life's dedicated `OPENROUTER_API_KEY`, and (4) plain facts of what must be signed in again, no key: whether 1Password,
-  Connected Lives and a phone were used, and the names of the plugins that held a sign-in. On `restoreFromMove()`, the receiving host merges those non-phone OAuth
+  Connected Lives and a phone were used, and the names of the plugins that held a key and of those keys, never their values. On `restoreFromMove()`, the receiving host merges those non-phone OAuth
   records under its own signing key, restores `OPENROUTER_API_KEY` mode 600, and claims the relay address under its own fresh
   iroh key and ACME account. The sign-in keys are
   `LIFE_STATE_DIR/sign-in-keys.json`, written by `life sign-in` alone. gog's keyring password is one of them: Life makes it at

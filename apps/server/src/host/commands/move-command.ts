@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { Command } from "commander";
 
 import { readLoadedPluginIds } from "../../plugins/loader";
+import { listInstalledPlugins } from "../../plugins/plugin-state";
 import type { MoveProgressEvent } from "../backups/move";
 import {
   discoverMoveSources,
@@ -13,9 +14,27 @@ import {
 } from "../backups/move";
 import { removeMoveReceipt } from "../backups/move-receipt";
 import { restoreFromMove } from "../backups/move-restore";
+import type { MovedPlugin } from "../status/move-summary";
 import { readMoveSummary } from "../status/move-summary";
 import type { ExitSlot } from "./cli-output";
 import { addSub, printJson } from "./cli-output";
+
+function readMovedPlugins(): MovedPlugin[] {
+  const started = readLoadedPluginIds();
+  // One whose manifest can't be read says nothing of its keys: as good as missing.
+  return listInstalledPlugins().flatMap(({ enabled, id, permissions }) =>
+    id === undefined
+      ? []
+      : [
+          {
+            id,
+            isOn: enabled,
+            isStarted: started.includes(id),
+            keys: permissions?.secrets ?? [],
+          },
+        ]
+  );
+}
 
 async function readKeyFromStdin(): Promise<string> {
   const chunks: Buffer[] = [];
@@ -91,7 +110,7 @@ export const buildMoveCommand = (
   });
 
   addSub(cmd, "summary", slot, async () =>
-    printJson(await readMoveSummary(readLoadedPluginIds()))
+    printJson(await readMoveSummary(readMovedPlugins()))
   );
 
   addSub(cmd, "finish", slot, () => {

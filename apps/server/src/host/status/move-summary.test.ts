@@ -17,9 +17,9 @@ const NOTHING: MoveChecks = {
   address: undefined,
   apps: [],
   isAddressWaiting: false,
-  loadedPlugins: [],
   onePassword: "refused",
   openRouter: "refused",
+  plugins: [],
   used: {
     connectedLives: false,
     onePassword: false,
@@ -201,19 +201,53 @@ describe("what is left after a move", () => {
     ).toEqual({ one_password: "done", openrouter: "done" });
   });
 
-  test("plugins tick only with their keys here and once they start", () => {
+  test("plugins tick only with the keys they had, once they start; one that is off is not asked for", () => {
+    const names = ["bank/BANK_TOKEN", "weather/WEATHER_KEY"];
     const receipt: MoveReceipt = {
       ...RECEIPT,
-      used: { ...NOTHING.used, plugins: ["bank", "weather"] },
+      used: { ...NOTHING.used, plugins: names },
     };
-    const used = { ...NOTHING.used, plugins: ["bank", "weather"] };
-    const loadedPlugins = ["bank", "weather"];
-    expect(statesOf(receipt, [], { used }).plugins).toBe("todo");
-    expect(statesOf(receipt, [], { loadedPlugins }).plugins).toBe("todo");
+    const bank = {
+      id: "bank",
+      isOn: true,
+      isStarted: true,
+      keys: ["BANK_TOKEN"],
+    };
+    const weather = { ...bank, id: "weather", keys: ["WEATHER_KEY"] };
+    const stateWith = (
+      plugins: MoveChecks["plugins"],
+      held: string[] = names
+    ) =>
+      statesOf(receipt, [], {
+        plugins,
+        used: { ...NOTHING.used, plugins: held },
+      }).plugins;
+    expect(stateWith([bank, weather])).toBe("done");
+    expect(stateWith([bank, weather], [])).toBe("todo");
+    // Another name than the plugin reads is no key.
     expect(
-      statesOf(receipt, [], { loadedPlugins: ["bank"], used }).plugins
+      stateWith([bank, weather], ["bank/BANK_TOKN", "weather/WEATHER_KEY"])
     ).toBe("todo");
-    expect(statesOf(receipt, [], { loadedPlugins, used }).plugins).toBe("done");
+    expect(stateWith([bank, { ...weather, isStarted: false }])).toBe("todo");
+    // Its files didn't come.
+    expect(stateWith([bank])).toBe("todo");
+    const off = { isOn: false, isStarted: false };
+    expect(stateWith([bank, { ...weather, ...off }], ["bank/BANK_TOKEN"])).toBe(
+      "done"
+    );
+    expect(
+      stateWith(
+        [
+          { ...bank, ...off },
+          { ...weather, ...off },
+        ],
+        []
+      )
+    ).toBeUndefined();
+    // A key it never reads was never used.
+    expect(
+      stateWith([{ ...bank, keys: [] }, weather], ["weather/WEATHER_KEY"])
+    ).toBe("done");
   });
 
   test("1Password is asked again after an hour, or at once for a new sign-in", () => {
@@ -242,12 +276,15 @@ describe("what is left after a move", () => {
           connectedLives: true,
           onePassword: true,
           phone: false,
-          plugins: ["weather", "bank"],
+          plugins: ["weather/WEATHER_KEY", "bank/BANK_TOKEN"],
         },
         voice: false,
       },
       [],
-      { ...NOTHING, used: { ...NOTHING.used, plugins: ["weather"] } }
+      {
+        ...NOTHING,
+        used: { ...NOTHING.used, plugins: ["weather/WEATHER_KEY"] },
+      }
     );
     expect(lines).toEqual([
       { id: "one_password", name: "1Password", state: "todo" },
