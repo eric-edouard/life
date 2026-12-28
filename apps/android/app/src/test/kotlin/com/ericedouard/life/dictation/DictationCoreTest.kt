@@ -224,7 +224,7 @@ class DictationCoreTest {
         }
     }
 
-    @Test fun partialRecoveryCannotReplaceCompleteAudioOrDisappearBeforeInsertion() = runBlocking {
+    @Test fun partialRecoveryCannotReplaceCompleteRetryAcrossUnpairAndRepair() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val recovery = DictationRecoveryStore(temp.newFolder("partial"))
@@ -254,11 +254,20 @@ class DictationCoreTest {
             )
             engine.configure(Dictation.Target.Composer, suspending = false)
             engine.start()
-            engine.pause()
+            engine.send("thread")
             assertEquals(Dictation.Problem.NotWrittenRetry(encoded), engine.state.value.problem)
             assertTrue(clip.pcmFile.exists())
+            val host = DictationHost(engine, scope)
+            host.onPairingChanged()
+            host.restorePendingRecovery(recovery)
+            assertEquals(1, attempts)
+            assertEquals(id, engine.state.value.activeRecoveryId)
+            assertEquals(Dictation.Problem.NotWrittenRetry(encoded), engine.state.value.problem)
+            assertFalse(engine.state.value.isSending)
+            assertArrayEquals(prefix + byteArrayOf(2), recovery.loadPcm(id))
             engine.fix { error("unexpected settings") }
             val landed = engine.state.value.landed!!
+            assertFalse(landed.sends)
             assertEquals("first few words and the rest", landed.words)
             assertEquals(prefix.size + 1L, clip.pcmFile.length())
             engine.confirmLanded(landed.recoveryId)

@@ -358,7 +358,12 @@ class Dictation(
         stopTasks()
         lastConsumedLandedId = null
         disarmedLandedId = null
-        _state.value = Snapshot(isRefused = isPermissionRefused())
+        val retry = _state.value.problem?.takeIf { it.hasSavedAudio }
+        _state.value = Snapshot(
+            isRefused = isPermissionRefused(),
+            problem = retry,
+            activeRecoveryId = _state.value.activeRecoveryId.takeIf { retry != null },
+        )
     }
 
     /** Deletes on-disk recovery audio ONLY after `landed.words` confirmed insertion into the destination draft. */
@@ -477,8 +482,12 @@ class Dictation(
         _state.update { it.copy(phase = Phase.Rest, problem = problem, isSending = false) }
     }
 
-    internal fun localPcm(audio: ByteArray): ByteArray? =
-        if (DictationCapture.isOggAudio(audio)) loadActiveRecoveryPcm() else audio.takeIf { it.isNotEmpty() }
+    internal fun localPcm(audio: ByteArray): ByteArray? {
+        if (!DictationCapture.isOggAudio(audio)) return audio.takeIf { it.isNotEmpty() }
+        // Only prefer the recovery copy to complete encoded audio if every write succeeded.
+        if (recoveryStore?.isIncomplete(_state.value.activeRecoveryId) == true) return null
+        return loadActiveRecoveryPcm()
+    }
 
     private fun loadActiveRecoveryPcm(): ByteArray? {
         val id = _state.value.activeRecoveryId ?: return null

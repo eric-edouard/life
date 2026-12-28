@@ -67,7 +67,7 @@ class DictationRecoveryStore(private val directory: File) {
 
     internal fun isIncomplete(id: String?): Boolean = id != null && id in incomplete
 
-    fun loadPcm(id: String): ByteArray = if (isIncomplete(id)) byteArrayOf() else pcmFile(id).readBytes()
+    fun loadPcm(id: String): ByteArray = pcmFile(id).readBytes()
 
     /** Deletes `.pcm` and `.json` for `id`. Call ONLY after confirmed draft insertion, expiry or discard. */
     @Synchronized
