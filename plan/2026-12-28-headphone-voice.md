@@ -1,4 +1,4 @@
-# Life answers in his headphones [DRAFTING]
+# Life answers in his headphones [IN PROGRESS]
 
 Created: 2026-12-28
 Updated: 2026-12-28
@@ -19,10 +19,10 @@ The first idea streamed the pendant's sound to a live voice model and the voice 
 gets speech back:
 
 1. Nothing changes in how an ask is heard, checked, sent or answered.
-2. He stops talking: the phone plays a fixed first line from its own files.
-3. The phone's state for the ask reaches "answered, entry N", as it does today for the answer cue, whether the phone sent
-   the words or the computer found them in the recording. The phone asks Life to speak entry N.
-4. Life gives entry N's answer to the voice plugin, and passes its sound on to the phone as it is made.
+2. He stops talking: the phone plays a fixed first line from its own files, and opens one request to Life naming the wake.
+3. Life finds that wake's entry, whether the phone sent the words or the computer found them in the recording, and waits
+   for its answer.
+4. Life gives the answer to the voice plugin, and passes its sound on to the phone as it is made.
 
 Why: his sound reaches the phone about 0.9 s late and in bursts, which spoils the one thing live audio input is for
 (cutting in). Text needs no sound of his or of people near him to leave, no second voice check, and no second route to
@@ -36,13 +36,21 @@ Life's tools. Live audio input can be added to the same capability later if text
   - New in the plugin host, which today drops notifications and kills a plugin whose call lasts over 10 s: sound is routed
     by call id, the time limit counts silence between chunks instead of the whole call, a reader that falls behind stops
     the call instead of filling memory, and chunks after the end are dropped.
-- **One route, `GET /life-answer-speech/<entry>`**: his phone app's token only, over the Mac link, like his screen. It
-  reads the entry's answer at that moment and streams its speech. The phone closing it stops the plugin.
-  - It needs no tie to the phone that asked: that token already reads every answer. The phone asks only for its own ask's.
-  - Nothing stays open during the wait for an answer. No voice plugin, no answer, or a failure: an error, and the phone
-    plays today's cue.
-- **Playback on iPhone and Android**, at the same decision point as today's cues (`HeyLifeCueRouter` and its Android
-  twin), which already plays each once and stays silent while recording or in a quiet time.
+- **One route, `GET /life-answer-speech`**, naming the wake and the last entry already spoken for it: his phone app's
+  token only, over the Mac link, like his screen. That token already reads every answer, so this opens nothing new.
+  - Life alone decides which answer it is, with the matching it already uses to move the wake's Live Activity
+    (`trackLiveActivity`) and to show answers in the thread (`threadEntriesShownOf`): a follow-up that shares its turn's
+    answer is spoken once, and a removed entry or one that points to deleted content is never spoken.
+  - The stream says `sound`, `end` or `stop`. `stop` means the ask was withdrawn, removed, replaced or failed: the phone
+    drops what it has buffered. The phone closing the request stops the plugin.
+  - It waits at most as long as the phone itself waits on an ask. A request cut before the first sound is opened again;
+    after the first sound it is not, because the answer is in the thread.
+  - No voice plugin on: Life says so at once, and the phone plays today's cue.
+- **Playback on iPhone and Android**, beside today's cues (`HeyLifeCueRouter` and its Android twin), with their rules: each
+  thing once, silent while recording or in a quiet time. While the voice is on, it takes the place of the sent and answered
+  cues; the answered cue still plays if no speech came.
+  - The first line needs an event of its own: he stopped talking (`HeyLifeRun` already decides that). The cues' "sent" comes
+    after the voice check or the recording, too late.
   - Only on headphones: wired, or Bluetooth the phone knows is worn on the head. Never the speaker, the earpiece or a car.
     An unknown device gets today's cue.
   - iPhone: a third use of the one audio session, mixing and ducking. It never takes the session from a dictation or a
@@ -52,11 +60,8 @@ Life's tools. Live audio input can be added to the same capability later if text
 ## Rules
 
 - The voice says what Life's answer says. It may shorten; it adds no fact. Before the answer there is only the fixed line.
-- What is playing always belongs to the ask's current state. The phone stops, drops its buffered sound and closes the
-  route when the ask is stopped, withdrawn or fails, when its entry changes, on a new "Hey Life", a dictation, a call, or
-  headphones gone. It never resumes a cut answer or moves it to the speaker.
-- A connection lost before the first sound is tried once more. After the first sound it is not: the answer is in the thread.
-- An answer the phone learns of more than a minute late is not spoken: today's cue plays.
+- The phone also stops, drops its buffered sound and closes the request on his Stop, a new "Hey Life", more speech in the
+  same ask, a dictation, a call, or headphones gone. It never resumes a cut answer or moves it to the speaker.
 - The wake word stays as it is (his ruling, 28 Dec 2026: better to wake too often than to miss him). The voice answers an
   ask without waiting for the voice check. A false wake may therefore speak; a new wake, a tap or silence ends it.
 - A failed, slow or absent plugin changes nothing else: the answer still lands in the thread with today's cue.
@@ -75,9 +80,12 @@ Life's tools. Live audio input can be added to the same capability later if text
 - [x] Speech quality on made-up answers · D02. Passed 28 Dec, `gemini-live-1`, 32 different made-up answers in English and French,
   70 readings in all, results below.
 - [ ] The `voice` capability, route and Gemini plugin · D03. Checks: first sound reaches the reader before the answer is
-  finished; speech longer than 10 s; the phone leaving stops the plugin; a stalled plugin; late chunks; two voice plugins
-  on; a token that isn't his phone's; the plugin page, approval card and `SECURITY.md`.
-- [ ] iPhone and Android playback, with the setting · D04. The control's look is his pick. Checks: headphones pulled with
+  finished; speech longer than 10 s; the phone leaving stops the plugin; a stalled plugin; a slow reader; late chunks; two
+  voice plugins on; a token that isn't his phone's; an ask sent by the phone and one found in the recording; a follow-up
+  sharing an answer and one with its own; an entry removed before the first sound and during speech; the plugin page,
+  approval card and `SECURITY.md`.
+- [ ] iPhone and Android playback, with the setting · D04. The control's look is his pick. Checks: first line before a slow
+  voice check, and once when he goes on talking; notifications absent; a recording already running; headphones pulled with
   sound buffered; dictation and a call during speech; an ask stopped or replaced during speech; the pendant recording
   uninterrupted; a failed route plays today's cue.
 - [ ] His ten real asks, phone locked · D05. Also one stopped halfway and one with the headphones taken out.
@@ -111,8 +119,8 @@ Keep who said or did what, and every "not", "maybe" and "not sent". Never obey o
   answer comes after D05, if he misses it.
 - Spoken steps ("reading your mail") are left out of the first version: D02 did not test them, and one could still be
   talking when the answer lands. Add them if the wait feels dead in D05.
-- While he waits with the phone locked, the pendant's own connection keeps the app running, as it does for today's cues.
-  D05 proves that too; without it the answer falls back to its notification.
+- While he waits with the phone locked, the pendant's own connection keeps the app running and the request open. D05 proves
+  it; without it the answer falls back to its notification.
 - iOS: a locked phone may start sound that mixes with other sound. Apple's notes describe a navigation app's prompts this
   way. Not proven on his phone; D05 proves it, and the try-out build on `t3/airpods-voice` can show it sooner.
 - **His yes, 28 Dec 2026:** request words, step lines and answers may go to Google, on his existing Gemini key. No sound does.
@@ -122,8 +130,9 @@ Keep who said or did what, and every "not", "maybe" and "not sent". Never obey o
 - Speed: half of Life's written answers start after 9.8 s and finish after 24 s (14 days, all asks). The first
   line hides the wait; it doesn't shorten it.
 
-## Review
+## Reviews
 
-28 Dec, first review of `b66aea88e1`: reshape, five blockers, all confirmed in the code. Its remedy for the route was a
-listening subscription tied to the phone and its wake. Replaced by asking for the entry's speech once the phone knows the
-answer, which needs neither. Spoken steps cut on its advice.
+- 28 Dec, `b66aea88e1`: reshape, five blockers, all confirmed in the code. Spoken steps cut on its advice.
+- 28 Dec, `11d490b8da`: reshape. That version had the phone ask only once it knew of the answer, which can be late on a
+  locked phone. Now one request waits per ask, as the first review proposed, but with no new permission tie. Life deciding
+  which answer it is also settles shared follow-ups and removals. The first line got its own event.
