@@ -826,26 +826,14 @@ describe("host compatibility and silent phones", () => {
   it("embeds host compatibility and silent-phone logic cleanly in the page script", () => {
     const html = otaLandingHtml({ title: "Life" });
     const script = html.split("<script>")[1]?.split("</script>")[0] ?? "";
-    const evalFns = runInNewContext(
-      `${script.split("const $ =")[0]}\n;({ installViewOf, phoneRowsOf })`,
+    const status = statusWith({
+      host: { currentVersion: "1.5.0", state: "too_old" },
+    });
+    const phones = [phoneOn("20261215.0900", SILENT_HOURS * MINUTES_PER_HOUR)];
+    const shown: unknown = runInNewContext(
+      `${script.split("const $ =")[0]}\n;[installViewOf(${JSON.stringify(status)}, 0, ${NOW}).title, phoneRowsOf(${JSON.stringify(latest)}, ${JSON.stringify(phones)}, ${NOW})[0].build].join(" | ")`,
       {}
-    ) as {
-      installViewOf: typeof installViewOf;
-      phoneRowsOf: typeof phoneRowsOf;
-    };
-    expect(
-      evalFns.installViewOf(
-        statusWith({ host: { currentVersion: "1.5.0", state: "too_old" } }),
-        0,
-        NOW
-      ).title
-    ).toBe("Waiting for your Mac");
-    expect(
-      evalFns.phoneRowsOf(
-        latest,
-        [phoneOn("20261215.0900", SILENT_HOURS * MINUTES_PER_HOUR)],
-        NOW
-      )[0]?.build
-    ).toBe("Build unknown");
+    );
+    expect(shown).toBe("Waiting for your Mac | Build unknown");
   });
 });

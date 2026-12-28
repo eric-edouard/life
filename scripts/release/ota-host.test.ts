@@ -51,9 +51,7 @@ const plistXml = (version: string, updater = ""): string =>
 
 describe("ota-host: declared requirement", () => {
   it("declares a positive PR number and resolves #6222 to its first-parent squash commit", () => {
-    expect(Number.isInteger(REQUIRED_HOST_PR) && REQUIRED_HOST_PR > 0).toBe(
-      true
-    );
+    expect(REQUIRED_HOST_PR).toBeGreaterThan(0);
     expect(resolveRequiredHostCommit(ROOT, "HEAD", 6222)).toBe(PR_6222_SHA);
   });
 

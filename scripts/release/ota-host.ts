@@ -140,31 +140,13 @@ export const readInstalledHostInfo = (
     const bytes = readFileSync(infoPlistPath);
     if (bytes.subarray(0, 6).toString("ascii") === "bplist") {
       const res = Bun.spawnSync(
-        ["/usr/bin/plutil", "-convert", "json", "-o", "-", infoPlistPath],
+        ["/usr/bin/plutil", "-convert", "xml1", "-o", "-", infoPlistPath],
         { stderr: "ignore", stdout: "pipe", timeout: GIT_TIMEOUT_MS }
       );
       if (res.exitCode !== 0) {
         return undefined;
       }
-      const parsed = JSON.parse(new TextDecoder().decode(res.stdout)) as Record<
-        string,
-        unknown
-      >;
-      const rawVersion =
-        typeof parsed.CFBundleShortVersionString === "string"
-          ? parsed.CFBundleShortVersionString
-          : typeof parsed.CFBundleVersion === "string"
-            ? parsed.CFBundleVersion
-            : "";
-      const version = rawVersion.trim();
-      if (version === "") {
-        return undefined;
-      }
-      const updater =
-        typeof parsed.LifeMainUpdater === "string"
-          ? parsed.LifeMainUpdater.trim()
-          : "";
-      return { isDevMain: updater !== "", version };
+      return parseInfoPlistXml(new TextDecoder().decode(res.stdout));
     }
     return parseInfoPlistXml(bytes.toString("utf-8"));
   } catch {

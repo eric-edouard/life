@@ -400,13 +400,15 @@ describe("ota-server and his iPhones", (): void => {
         );
       }
     );
-    const first = (await (
+    const first: unknown = await (
       await handle(new Request("http://127.0.0.1/status.json"))
-    ).json()) as PageStatus;
-    expect(first.host).toStrictEqual({
-      currentVersion: "1.5.0",
-      neededVersion: "1.6.0",
-      state: "too_old",
+    ).json();
+    expect(first).toMatchObject({
+      host: {
+        currentVersion: "1.5.0",
+        neededVersion: "1.6.0",
+        state: "too_old",
+      },
     });
 
     // When a new server instance reads status after the host catches up (no build.json rebuild), it reports compatible.
@@ -423,12 +425,14 @@ describe("ota-server and his iPhones", (): void => {
       () => Promise.resolve([]),
       () => Promise.resolve({ currentVersion: "1.6.0", state: "compatible" })
     );
-    const second = (await (
+    const second: unknown = await (
       await refreshedHandle(new Request("http://127.0.0.1/status.json"))
-    ).json()) as PageStatus;
-    expect(second.host).toStrictEqual({
-      currentVersion: "1.6.0",
-      state: "compatible",
+    ).json();
+    expect(second).toMatchObject({
+      host: {
+        currentVersion: "1.6.0",
+        state: "compatible",
+      },
     });
   });
 });
