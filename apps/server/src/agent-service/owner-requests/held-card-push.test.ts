@@ -97,8 +97,13 @@ const submitCard = (
       ...more,
     },
     clock(),
-    (asked) =>
-      Promise.resolve({ ...asked, channel: "whatsapp", chat: "made-up-chat" }),
+    () =>
+      Promise.resolve({
+        channel: "whatsapp",
+        chat: "made-up-chat",
+        text: "Approved.",
+        to: "Print Shop",
+      }),
     // As every agent's card is: the gate reads it, where a paired app's is delivered as it is asked.
     {
       assignment: "asg_000000000001",
