@@ -5,6 +5,7 @@ export const PRE_PROMPT_REFUSAL_REASONS = [
   "account_mismatch",
   "model_unavailable",
   "account_unavailable",
+  "model_paused",
   "check_unavailable",
   "missing_host_hooks",
 ] as const;

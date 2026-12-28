@@ -685,7 +685,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     expect(() => convertedFileOf(`${cut}\n`)).toThrow();
   });
 
-  test("agents on a model OpenRouter no longer runs go to Flash; others, and past turns, keep theirs", async () => {
+  test("only the old flash alias converts on startup, preserving selected OpenRouter models and past turns", async () => {
     using dir = testWorkspace();
     const folder = join(dir.path, "agent-service");
     mkdirSync(folder);
@@ -723,7 +723,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       agt_claude: "made-up-claude",
       agt_flash: PI_FLASH,
       agt_none: null,
-      agt_other: PI_FLASH,
+      agt_other: "openrouter/made-up/model",
       agt_v010: PI_FLASH,
     });
     expect(db.query("select model from turn").values()).toEqual([

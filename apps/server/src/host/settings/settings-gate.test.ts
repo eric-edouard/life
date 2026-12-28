@@ -18,6 +18,7 @@ import {
   writeSettings,
 } from "../../core/settings";
 import { TRUTH } from "../../memory/identity/read-truth";
+import * as auth from "../../models/runtime-auth";
 import { OwnerChange } from "../../records/owner-change";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { voiceServer } from "../../test-data/store-fixtures";
@@ -1262,5 +1263,91 @@ test("setting_toggled emits closed-enum toggles with 60s bucket progression and 
   } finally {
     send.mockRestore();
     resetSettingToggleWindow();
+  }
+});
+
+test("Settings explains a paused choice and keeps a missing choice by name", async () => {
+  const model = "example/large";
+  const missing = "example/missing";
+  const read = spyOn(auth, "readOpenRouterCatalog").mockResolvedValue({
+    fetchedAt: Date.now(),
+    models: [
+      {
+        id: model,
+        name: "Large",
+        created: 0,
+        contextLength: 64000,
+        inputPerM: 1,
+        outputPerM: 2,
+      },
+    ],
+    flagged: new Set([model]),
+    zdrByModel: new Map(),
+    endpointsByModel: new Map([[model, []]]),
+  });
+  const choices = spyOn(catalog, "readAgentChoices").mockReturnValue({
+    at: new Date().toISOString(),
+    instances: [
+      {
+        instanceId: "pi",
+        driver: "pi",
+        label: "Pi",
+        models: [{ id: `openrouter/${model}`, name: "Large", options: [] }],
+      },
+    ],
+  });
+  try {
+    setSettings({
+      engine: "openrouter",
+      openrouter: { model },
+      agentService: {
+        defaultSelection: { instanceId: "pi", model: `openrouter/${model}` },
+      },
+    });
+    const view = () =>
+      readSettingsView({ section: "agents" }, () =>
+        Promise.resolve(new Map<string, MacStepStatus>())
+      );
+    const paused = await view();
+    expect(paused.openRouterModels).toMatchObject([
+      { id: model, retention: "flagged", isAccepted: false },
+    ]);
+    expect(paused.openRouterPauses).toEqual(
+      (["memory", "agents"] as const).map((use) => ({
+        model,
+        name: "Large",
+        reason: "retention",
+        use,
+      }))
+    );
+    const choice = paused.settings
+      .find((s) => s.key === "agentService.defaultSelection")
+      ?.choices?.find(
+        (c) => "agent" in c && c.agent?.openRouterModel === model
+      );
+    expect(choice).toMatchObject({
+      agent: {
+        openRouterModel: model,
+        retention: "flagged",
+        isAccepted: false,
+      },
+    });
+    for (const from of ["typed", "spoken", "agent", "terminal"] as const)
+      await expect(
+        changeSetting([], "keep using it", from, undefined, undefined, model)
+      ).rejects.toThrow("Choose this model in Settings");
+    await changeSetting([], "tap", "tap", undefined, undefined, model);
+    expect((await view()).openRouterPauses).toBeUndefined();
+    setSettings({ openrouter: { model: missing, mayKeepCopy: [model] } });
+    const lost = await view();
+    expect(lost.openRouterPauses).toEqual([
+      { model: missing, name: missing, reason: "unchecked", use: "memory" },
+    ]);
+    expect(
+      lost.openRouterModels?.find((m) => m.id === missing)?.retention
+    ).toBe("unknown");
+  } finally {
+    read.mockRestore();
+    choices.mockRestore();
   }
 });

@@ -12,7 +12,7 @@ import { gogJson } from "../../core/gog";
 import { isTodoListAvailable } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
-import { settings } from "../../core/settings";
+import { settings, selectedPiModels } from "../../core/settings";
 import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
 import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
 import { llmFor, providerBySetupInstance, providerOf } from "../../models/llm";
@@ -23,6 +23,7 @@ import {
   openRouterCatalogList,
   openRouterSettingOverlay,
   readOpenRouterCatalog,
+  retentionLabel,
 } from "../../models/runtime-auth";
 import { listPluginSettingRows } from "../../plugins/plugin-settings";
 import { goalPartsOf } from "../../records/owner-text";
@@ -143,27 +144,70 @@ function readProfile() {
  * its words and status, and the words every step's row shares; with Profile, `profile`;
  * and, with Devices and pairing, his paired apps.
  */
+
+type ModelPause = {
+  use: "agents" | "memory";
+  model: string;
+  name: string;
+  reason: "unchecked" | "retention";
+};
 type OpenRouterOverlay = ReturnType<typeof openRouterSettingOverlay> & {
   models: OpenRouterCatalogModel[];
+  pauses: ModelPause[];
 };
 
 const loadOpenRouterOverlay = async (
   current: Settings,
   fetchLive: boolean,
-  isOpenRouterActive: boolean
+  usesMemory: boolean,
+  choices: ReturnType<typeof readAgentChoices>
 ): Promise<OpenRouterOverlay> => {
   const activeModel = current.openrouter?.model ?? DEFAULT_OPENROUTER_MODEL;
   const catalog = fetchLive ? await readOpenRouterCatalog() : undefined;
-  if (catalog && isOpenRouterActive) {
-    await ensureModelEndpoints(activeModel, catalog);
-  }
+  const agents = selectedPiModels(current);
+  if (catalog)
+    await Promise.all(
+      [
+        ...new Set([
+          activeModel,
+          ...agents,
+          ...(current.openrouter?.mayKeepCopy ?? []),
+        ]),
+      ].map((id) => ensureModelEndpoints(id, catalog))
+    );
+  const models = openRouterCatalogList(
+    catalog,
+    activeModel,
+    current.openrouter?.mayKeepCopy,
+    current.openrouter?.speed
+  );
+  const pauses: ModelPause[] = [];
+  const check = (use: ModelPause["use"], model: string) => {
+    const row = models.find((m) => m.id === model);
+    const piModel = choices?.instances
+      .find((i) => i.instanceId === "pi")
+      ?.models.find((m) => m.id === `openrouter/${model}`);
+    const offered = use === "memory" || piModel !== undefined;
+    const name =
+      row && row.retention !== "unknown"
+        ? row.name
+        : (piModel?.name ?? row?.name ?? model);
+    if (!offered || !row || row.retention === "unknown") {
+      if (!catalog && offered && model === DEFAULT_OPENROUTER_MODEL) return;
+      pauses.push({ use, model, name, reason: "unchecked" });
+    } else if (row.retention !== "nothing" && !row.isAccepted)
+      pauses.push({ use, model, name, reason: "retention" });
+  };
+  if (usesMemory) check("memory", activeModel);
+  for (const id of agents) check("agents", id);
   return {
     ...openRouterSettingOverlay(
       current.openrouter?.speed ?? "balanced",
       catalog,
       activeModel
     ),
-    models: openRouterCatalogList(catalog),
+    models,
+    pauses,
   };
 };
 
@@ -173,13 +217,11 @@ const readOpenRouterOverlay = (
   needsAIOverview: boolean,
   catalog: ReturnType<typeof readAgentChoices>
 ): Promise<OpenRouterOverlay> | undefined => {
-  const isOpenRouterActive =
-    [current.engine, current.backfillEngine].some(
-      (engine) =>
-        engine !== undefined && providerOf(engine).hasSpeedRouting === true
-    ) ||
-    current.agentService?.setupProvider === "pi" ||
-    current.agentService?.defaultSelection?.instanceId === "pi";
+  const usesMemory = [current.engine, current.backfillEngine].some(
+    (engine) =>
+      engine !== undefined && providerOf(engine).hasSpeedRouting === true
+  );
+  const isOpenRouterActive = usesMemory || selectedPiModels(current).size > 0;
   const hasPiAccount =
     catalog?.instances.some(
       (i) => i.instanceId === "pi" || i.driver === "pi"
@@ -190,10 +232,10 @@ const readOpenRouterOverlay = (
     (d): boolean => d.key === "openrouter.speed" || d.key === "openrouter.model"
   );
   // Always populate `openRouterModels` when AI settings are read so Claude/ChatGPT users
-  // can browse OpenRouter ZDR models when switching or setting per-project overrides;
+  // can browse OpenRouter models when switching or setting per-project overrides;
   // only hit the network when OpenRouter is active, connected in T3, or has a key.
   return hasOpenRouterRow || needsAIOverview
-    ? loadOpenRouterOverlay(current, fetchLive, isOpenRouterActive)
+    ? loadOpenRouterOverlay(current, fetchLive, usesMemory, catalog)
     : undefined;
 };
 
@@ -253,9 +295,7 @@ const overlayRowOf = (
     const activeId = current.openrouter?.model ?? DEFAULT_OPENROUTER_MODEL;
     const match = overlay?.models.find((m) => m.id === activeId);
     return {
-      caption: match
-        ? `${match.name} · ${match.hostCount} zero-retention ${match.hostCount === 1 ? "host" : "hosts"}`
-        : "DeepSeek V4.1 Flash (recommended)",
+      caption: match ? retentionLabel(match) : activeId,
       choices: d.choices,
     };
   }
@@ -267,7 +307,37 @@ const overlayRowOf = (
       setupProvider !== undefined
         ? `${setupProvider.accountLabel ?? setupProvider.label} from setup`
         : "None";
-    const choices = selectionChoicesOf(catalog);
+    const choices = selectionChoicesOf(
+      catalog?.instances
+        ? {
+            ...catalog,
+            instances: catalog.instances.map((instance) =>
+              instance.driver !== "pi"
+                ? instance
+                : {
+                    ...instance,
+                    models: instance.models.map((m) => {
+                      const openRouterModel =
+                        m.openRouterModel ??
+                        (m.id.startsWith("openrouter/")
+                          ? m.id.slice("openrouter/".length)
+                          : undefined);
+                      if (openRouterModel === undefined) return m;
+                      const match = overlay?.models.find(
+                        (row) => row.id === openRouterModel
+                      );
+                      return {
+                        ...m,
+                        openRouterModel,
+                        retention: match?.retention ?? "unknown",
+                        isAccepted: match?.isAccepted ?? false,
+                      };
+                    }),
+                  }
+            ),
+          }
+        : undefined
+    );
     // A saved model can inherit effort even when the menu only offers explicit efforts.
     const saved =
       d.key === "agentService.roleSelections"
@@ -289,6 +359,16 @@ const overlayRowOf = (
         value: { ...saved, model: saved.model },
       });
     }
+    const unchecked = overlay?.pauses.find(
+      (p) =>
+        p.use === "agents" &&
+        p.reason === "unchecked" &&
+        saved?.instanceId === "pi" &&
+        saved.model === `openrouter/${p.model}`
+    );
+    const uncheckedCaption = unchecked
+      ? `${unchecked.name} · Couldn't check`
+      : undefined;
     const backupNote = backupSentenceOf(catalog, now);
     if (d.key === "agentService.roleSelections") {
       // Ask Life is the only standing role. Keep the existing page and write rules, including reset confirmation.
@@ -347,7 +427,7 @@ const overlayRowOf = (
           ].join(" ")
         : baseCaption;
       return {
-        caption,
+        caption: uncheckedCaption ?? caption,
         choices: [
           { label: inherited, value: null },
           ...choices.map(({ agent, label, value }) => ({
@@ -388,7 +468,8 @@ const overlayRowOf = (
           : []),
     ];
     return {
-      caption: parts.length > 0 ? parts.join(" ") : d.caption,
+      caption:
+        uncheckedCaption ?? (parts.length > 0 ? parts.join(" ") : d.caption),
       choices: [{ label: setup, value: null }, ...choices],
     };
   }
@@ -505,6 +586,12 @@ export async function readSettingsView(
   const aiOverview = needsAIOverview
     ? readAIAccountsOverview({ catalog, current, words })
     : undefined;
+  if (aiOverview?.memory.engine === "openrouter" && openRouterOverlay) {
+    const active = openRouterOverlay.models.find(
+      (m) => m.id === (current.openrouter?.model ?? DEFAULT_OPENROUTER_MODEL)
+    );
+    if (active) aiOverview.memory.status = retentionLabel(active);
+  }
   const rows = defs.map((d, i) => {
     const value = values[i];
     const stepStatus =
@@ -570,7 +657,12 @@ export async function readSettingsView(
       ? { aiOverview }
       : {}),
     ...(openRouterOverlay !== undefined
-      ? { openRouterModels: openRouterOverlay.models }
+      ? {
+          openRouterModels: openRouterOverlay.models,
+          ...(openRouterOverlay.pauses.length
+            ? { openRouterPauses: openRouterOverlay.pauses }
+            : {}),
+        }
       : {}),
     ...(includes("agents") && { automation: readAutomation(current) }),
     ...(visibleSteps.length > 0 && {

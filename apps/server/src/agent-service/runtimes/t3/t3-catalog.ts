@@ -15,8 +15,14 @@ import type {
 import { AGENT_CHOICES } from "../../../core/paths";
 import { settings } from "../../../core/settings";
 import { providerBySetupInstance } from "../../../models/llm";
+import {
+  openRouterCatalogList,
+  readOpenRouterCatalog,
+  type OpenRouterCatalogModel,
+} from "../../../models/runtime-auth";
 import type { PrePromptRefusal } from "../../../wire/main-session-wire";
 import { READS_THREAD } from "../tool-guard";
+import { preparePiRoute } from "./pi-routes";
 import { readT3Usage } from "./t3-usage";
 
 // T3's catalog of what an agent can run on, read over its own `server.getConfig` (`config.providers`, one per provider
@@ -522,6 +528,15 @@ export async function requireT3Selection(
   const name = accountNameOf(instance);
   const model = resolveCatalogModel(instance, name, s.model ?? null);
   assertSelectionOptions(name, model, s.options);
+  if (instance.driver === "pi" && model.slug.startsWith("openrouter/")) {
+    const pause = await preparePiRoute(model.slug.slice("openrouter/".length));
+    if (pause)
+      throw new SelectionRefused(pause.name, {
+        model: pause.name.slice(0, 200),
+        reason:
+          pause.pause === "retention" ? "model_paused" : "check_unavailable",
+      });
+  }
   return {
     instanceId: instance.instanceId,
     model: model.slug,
@@ -534,7 +549,40 @@ const isReasoningOf = (d: Descriptor) =>
   d.type === "select" && d.role === "reasoning";
 
 /** The catalog as the owner picks from it (`AgentChoices`): each instance's words, its models and their options. */
-export const agentChoicesOf = (catalog: T3Catalog): AgentChoices => ({
+function piChoice(slug: string, models: readonly OpenRouterCatalogModel[]) {
+  if (!slug.startsWith("openrouter/")) return {};
+  const openRouterModel = slug.slice("openrouter/".length);
+  const match = models.find((m) => m.id === openRouterModel);
+  if (!match)
+    return {
+      openRouterModel,
+      retention: "unknown" as const,
+      isAccepted: false,
+    };
+  const {
+    retention,
+    isAccepted,
+    tier,
+    maker,
+    inputPerM,
+    outputPerM,
+    priceMultiple,
+  } = match;
+  return {
+    openRouterModel,
+    retention,
+    isAccepted,
+    tier,
+    maker,
+    inputPerM,
+    outputPerM,
+    priceMultiple,
+  };
+}
+export const agentChoicesOf = (
+  catalog: T3Catalog,
+  models: readonly OpenRouterCatalogModel[] = []
+): AgentChoices => ({
   at: clock().toISOString(),
   instances: catalog.map((p) => ({
     driver: p.driver,
@@ -542,6 +590,7 @@ export const agentChoicesOf = (catalog: T3Catalog): AgentChoices => ({
     label: accountNameOf(p),
     models: p.models.map((m) => ({
       id: m.slug,
+      ...(p.driver === "pi" ? piChoice(m.slug, models) : {}),
       ...(m.isDefault ? { isDefault: true } : {}),
       name: m.name,
       options: m.options.flatMap((d) =>
@@ -665,7 +714,17 @@ export async function refreshAgentChoices(
       : "another provider";
   });
   signIns = { at: realTime(), providers: [...new Set(providers)] };
-  const choices = agentChoicesOf(catalogOf(config));
+  const instances = catalogOf(config);
+  const cfg = settings().openrouter;
+  const models = instances.some((p) => p.driver === "pi")
+    ? openRouterCatalogList(
+        await readOpenRouterCatalog(),
+        cfg?.model,
+        cfg?.mayKeepCopy,
+        cfg?.speed
+      )
+    : [];
+  const choices = agentChoicesOf(instances, models);
   choices.planUsages = accountPlanUsagesOf(config.providers);
   const reservePercent = settings().subscriptionReservePercent ?? 75;
   const usage = await readT3Usage(client, { reservePercent });

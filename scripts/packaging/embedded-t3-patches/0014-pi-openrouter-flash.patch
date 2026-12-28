@@ -1,65 +1,147 @@
 diff --git a/packages/provider-pi/src/server/mcpExtensionSource.ts b/packages/provider-pi/src/server/mcpExtensionSource.ts
 --- a/packages/provider-pi/src/server/mcpExtensionSource.ts
 +++ b/packages/provider-pi/src/server/mcpExtensionSource.ts
-@@ -700,6 +700,25 @@
-     // reject even a short conversation. Remove this cap when Pi accounts for
+@@ -112,4 +112,5 @@
+ import * as NodeChildProcess from "node:child_process";
+ import * as NodeCrypto from "node:crypto";
++import * as NodeFS from "node:fs";
+ import * as NodeFSP from "node:fs/promises";
+ import * as NodeOS from "node:os";
+@@ -699,6 +700,7 @@
+
+   pi.on("before_provider_request", (event, ctx) => {
++    const refuse = { model: "life-invalid/route-unavailable", messages: [] };
+     const payload = event.payload;
+-    if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return;
++    if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return ctx.model?.provider === "openrouter" ? refuse : undefined;
+     const replacement = { ...payload } as Record<string, unknown>;
+     let changed = false;
+@@ -709,4 +711,33 @@
      // the current request prefix reliably (api/simple-options + utils/estimate).
      if (ctx.model?.provider === "openrouter") {
-+      // Enforce zero-retention endpoints excluding Anthropic/OpenAI on every OpenRouter model.
-+      delete replacement.models;
-+      delete replacement.route;
-+      replacement.provider = {
-+        allow_fallbacks: false,
-+        data_collection: "deny",
-+        ignore: ["Anthropic", "OpenAI"],
-+        zdr: true,
-+      };
-+      // Enable OpenRouter's ZDR web search server tool on full turns (never on read-only threads).
-+      const threadId = typeof process.env.T3CODE_THREAD_ID === "string" ? process.env.T3CODE_THREAD_ID : "";
-+      if (!threadId.startsWith("life-reads-")) {
-+        const existingTools = Array.isArray(replacement.tools) ? replacement.tools : [];
-+        const hasWebSearch = existingTools.some((t: { type?: unknown }) => t?.type === "openrouter:web_search");
-+        if (!hasWebSearch) {
-+          replacement.tools = [...existingTools, { type: "openrouter:web_search", parameters: { engine: "exa" } }];
++      // A thrown hook would send the original words. Always return a replacement on refusal.
++      try {
++        const home = process.env.PI_CODING_AGENT_DIR;
++        const id = replacement.model;
++        if (!home || typeof id !== "string" || !id) return refuse;
++        const routes = JSON.parse(NodeFS.readFileSync(NodePath.join(home, "openrouter-routes.json"), "utf8"));
++        if (!Object.hasOwn(routes, id)) return refuse;
++        const { provider, until } = routes[id];
++        const hosts = provider.only;
++        if (!Number.isSafeInteger(until) || until <= Date.now() ||
++            provider.data_collection !== "deny" || provider.allow_fallbacks !== false ||
++            (provider.zdr !== undefined && provider.zdr !== true) ||
++            !Array.isArray(hosts) || !hosts.length ||
++            !hosts.every((host: unknown) => typeof host === "string" && /^[a-z0-9][a-z0-9._/-]*$/i.test(host)) ||
++            JSON.stringify(hosts) !== JSON.stringify(provider.order) ||
++            Object.keys(provider).some(key => !["only", "order", "data_collection", "allow_fallbacks", "zdr"].includes(key))) return refuse;
++        delete replacement.models;
++        delete replacement.route;
++        replacement.provider = provider;
++        if (!process.env.T3CODE_THREAD_ID?.startsWith("life-reads-")) {
++          const tools = Array.isArray(replacement.tools) ? replacement.tools : [];
++          if (!tools.some((t: { type?: unknown }) => t?.type === "openrouter:web_search")) {
++            replacement.tools = [...tools, { type: "openrouter:web_search", parameters: { engine: "exa" } }];
++          }
 +        }
++        changed = true;
++      } catch {
++        return refuse;
 +      }
-+      changed = true;
        for (const key of ["max_tokens", "max_completion_tokens"]) {
          const limit = replacement[key];
-         if (typeof limit === "number" && Number.isFinite(limit) && limit > 32_768) {
 diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packages/provider-pi/src/server/mcpExtensionSource.test.ts
 --- a/packages/provider-pi/src/server/mcpExtensionSource.test.ts
 +++ b/packages/provider-pi/src/server/mcpExtensionSource.test.ts
-@@ -1047,7 +1047,31 @@
-     assert.equal(result?.[key], 32_768);
-     assert.strictEqual(result?.messages, payload.messages);
+@@ -1,3 +1,5 @@
+ // oxlint-disable effecttsgo/node-builtin-import -- Pi extensions run outside Effect; these tests exercise their native filesystem boundary.
++import * as NodeFS from "node:fs";
++import * as NodeHTTP from "node:http";
+ import * as NodeFSP from "node:fs/promises";
+ import * as NodePath from "node:path";
+@@ -732,5 +734,5 @@
+ });
+
+-async function loadRequestHook() {
++async function loadRequestHook(env: Record<string, string> = {}) {
+   const handlers = new Map<string, RequestHook>();
+   const commands = new Map<string, CommandHandler>();
+@@ -742,5 +744,5 @@
+   );
+   await NodeVM.runInNewContext(`${source}\nt3McpExtension(pi)`, {
+-    process: { env: {} },
++    NodeFS, NodePath, process: { env },
+     pi: {
+       on: (name: string, handler: RequestHook) => handlers.set(name, handler),
+@@ -1036,19 +1038,56 @@
+ });
+
+-describe("Pi upstream output-budget workaround", () => {
+-  it.each(["max_tokens"])("caps %s without changing the conversation or tools", async (key) => {
+-    const hook = await loadRequestHook();
+-    const payload = {
+-      model: "moonshotai/kimi-k2.6",
+-      messages: [{ role: "user", content: "hello" }],
+-      tools: [{ type: "function", function: { name: "read" } }],
+-      [key]: 231_969,
+-    };
+-    const result = hook({ payload }, { model: { provider: "openrouter" } });
+-    assert.equal(result?.[key], 32_768);
+-    assert.strictEqual(result?.messages, payload.messages);
 -    assert.strictEqual(result?.tools, payload.tools);
-+    assert.equal(
-+      Array.isArray(result?.tools) &&
-+        result.tools.some((t: { type?: unknown }) => t?.type === "openrouter:web_search"),
-+      true,
-+    );
-     assert.equal(result?.model, payload.model);
-+    assert.equal(JSON.stringify(result?.provider), JSON.stringify({
-+      allow_fallbacks: false,
-+      data_collection: "deny",
-+      ignore: ["Anthropic", "OpenAI"],
-+      zdr: true,
-+    }));
-+    const prevThread = process.env.T3CODE_THREAD_ID;
+-    assert.equal(result?.model, payload.model);
+-    assert.equal(payload[key], 231_969);
++describe("Pi OpenRouter request boundary", () => {
++  it("rechecks the payload model on turns, resume and compaction and never forwards refused words", async () => {
++    const home = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "pi-routes-"));
++    const path = NodePath.join(home, "openrouter-routes.json");
++    const env = { PI_CODING_AGENT_DIR: home, T3CODE_THREAD_ID: "life-main" };
++    const hook = await loadRequestHook(env);
++    const model = "example/large";
++    const provider = { allow_fallbacks: false, data_collection: "deny", only: ["host"], order: ["host"], zdr: true };
++    const until = Date.now() + 60_000;
++    const route = { provider, until };
++    const server = NodeHTTP.createServer(async (req, res) => {
++      let body = "";
++      for await (const chunk of req) body += chunk;
++      res.end(body);
++    });
 +    try {
-+      process.env.T3CODE_THREAD_ID = "life-reads-1";
-+      const reads = hook({ payload }, { model: { provider: "openrouter" } });
-+      assert.strictEqual(reads?.tools, payload.tools);
++      await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
++      const address = server.address();
++      if (!address || typeof address === "string") throw new Error("no listener");
++      const send = async (id: string, word: string) => {
++        const payload = { model: id, messages: [{ role: "user", content: word }], tools: [{ type: "function", name: "private" }], models: ["other"], route: "fallback", max_tokens: 231_969 };
++        const body = hook({ payload }, { model: { provider: "openrouter", id: model } }) ?? payload;
++        const res = await fetch("http://127.0.0.1:" + address.port, { method: "POST", body: JSON.stringify(body) });
++        assert.equal(payload.max_tokens, 231_969);
++        return JSON.parse(await res.text());
++      };
++      const refused = { model: "life-invalid/route-unavailable", messages: [] };
++      assert.deepEqual(await send(model, "secret"), refused);
++      for (const raw of ["{", "{}", JSON.stringify({ [model]: { provider: {}, until } }), JSON.stringify({ [model]: { provider, until: 1 } })]) {
++        await NodeFSP.writeFile(path, raw);
++        assert.deepEqual(await send(model, "secret"), refused);
++      }
++      await NodeFSP.writeFile(path, JSON.stringify({ [model]: route }));
++      assert.deepEqual(await send("other/model", "compaction"), refused);
++      const full = await send(model, "hello");
++      assert.deepEqual(full.provider, provider);
++      assert.equal(full.max_tokens, 32_768);
++      assert.equal(full.messages[0].content, "hello");
++      assert.equal(full.tools[1].type, "openrouter:web_search");
++      assert.isUndefined(full.models);
++      assert.isUndefined(full.route);
++      env.T3CODE_THREAD_ID = "life-reads-1";
++      await NodeFSP.writeFile(path, JSON.stringify({ [model]: { provider: { ...provider, zdr: undefined }, until } }));
++      const resumed = await send(model, "resume");
++      assert.isUndefined(resumed.provider.zdr);
++      assert.lengthOf(resumed.tools, 1);
++      await NodeFSP.unlink(path);
++      assert.deepEqual(await send(model, "compaction"), refused);
 +    } finally {
-+      if (prevThread === undefined) delete process.env.T3CODE_THREAD_ID;
-+      else process.env.T3CODE_THREAD_ID = prevThread;
++      server.close();
++      await NodeFSP.rm(home, { recursive: true, force: true });
 +    }
-+    const small = hook({ payload: { model: "moonshotai/kimi-k3.1-pro", models: ["other"], route: "fallback" } }, { model: { provider: "openrouter" } });
-+    assert.equal(small?.model, "moonshotai/kimi-k3.1-pro");
-+    assert.isUndefined(small?.models);
-+    assert.isUndefined(small?.route);
-+    assert.equal(Array.isArray(small?.tools), true);
-     assert.equal(payload[key], 231_969);
    });
  });

@@ -86,12 +86,9 @@ const RUNTIME_COLUMNS = [
   ["move", "from_runtime"],
 ] as const;
 
-/**
- * A stored `model` T3 offers no more, beside its instance `runtime`: OpenRouter's others (until v0.14), and `flash`, pi's
- * one model by the name v0.10 gave it. An agent left on one waits for him to pick another.
- */
+/** Pi's retired v0.10 alias. Keep every explicit T3 model slug. */
 const isRetiredModel = (runtime: string, model: string) =>
-  `((${model} like 'openrouter/%' and ${model} != '${PI_FLASH}') or (${runtime} = 'pi' and ${model} = 'flash'))`;
+  `(${runtime} = 'pi' and ${model} = 'flash')`;
 
 const MODEL_COLUMNS = [
   ["agent", "runtime", "model"],
@@ -379,8 +376,7 @@ export const STORE_STEPS: readonly StoreStep[] = [
       hasTable(db, "thread_entry") && !hasColumn(db, "thread_entry", "kind"),
   },
   {
-    // As the settings converter does (`convertFlash`): OpenRouter runs DeepSeek Flash alone. Past turns keep the model
-    // they ran on.
+    // Past turns keep the model they ran on.
     change: (db) => {
       for (const [table, runtime, model] of MODEL_COLUMNS) {
         db.run(

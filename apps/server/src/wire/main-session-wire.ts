@@ -435,6 +435,13 @@ export function presentPrePromptRefusal(refusal: PrePromptRefusal): {
         isBlocked: false,
         text: `${program} isn't available on your computer now.`,
       };
+    case "model_paused":
+      return {
+        action: "open_agents_settings",
+        canContinue: true,
+        isBlocked: false,
+        text: `${refusal.model ?? "Your model"} may now keep a copy. Life stopped using it.`,
+      };
     case "check_unavailable":
       return {
         canContinue: true,
@@ -615,7 +622,9 @@ export const isInterrupted = (error: string | null | undefined): boolean => {
   const stored = parseStoredFailure(error);
   if (stored !== undefined) {
     return (
-      stored.failure === "usage_limit" || stored.reason === "check_unavailable"
+      stored.failure === "usage_limit" ||
+      stored.reason === "check_unavailable" ||
+      stored.reason === "model_paused"
     );
   }
   return (

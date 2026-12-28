@@ -38,6 +38,7 @@ import { recordTurnPlanInStore } from "../../store/turn-writes";
 import { isReadingThisLife } from "../connector-reads";
 import { agentEnvOf, guardToolHooksOf } from "../send-guard-env";
 import { inTurnSpendingStop, runningUsdOf } from "../spending-in-turn";
+import { renewPiRoute } from "./pi-routes";
 import {
   readClassifiedT3Refusal,
   refreshAgentChoices,
@@ -638,6 +639,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     if (usedBackup) {
       agent.recordBackup?.(modelSelection);
     }
+    const stopRenewing = renewPiRoute(modelSelection.model);
     const run = await runT3Turn(
       {
         active,
@@ -669,10 +671,13 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         ref,
         signal,
       }
-    );
+    ).catch((error: unknown) => {
+      stopRenewing();
+      throw error;
+    });
     return {
       ...run,
-      ended: run.ended.then(async (end) => {
+      ended: run.ended.finally(stopRenewing).then(async (end) => {
         if (end.ok || end.failure !== "provider") {
           return usedBackup ? { ...end, usedBackup } : end;
         }

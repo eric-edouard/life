@@ -2,11 +2,13 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import * as reporting from "../../core/developer-reporting";
 import * as lifeLog from "../../core/log";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { readLifeConversation } from "../../host/life-thread/life-thread";
+import { presentThreadFailure } from "../../wire/main-session-wire";
 import type { Runtime } from "../contracts/contract";
 import { T3CallFailed } from "../runtimes/t3/t3-client";
 import { t3RuntimesOf } from "../runtimes/t3/t3-runtime";
@@ -15,7 +17,12 @@ import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { fakeT3Runtime as fakeT3 } from "../test-support/t3-runtime-harness";
 import type { TestAgentService } from "../test-support/test-agent-service";
-import { advance, seeding, setup } from "../test-support/test-agent-service";
+import {
+  advance,
+  seeding,
+  setup,
+  askedOf,
+} from "../test-support/test-agent-service";
 import { askLife } from "./main-session";
 import { COULD_NOT_START } from "./main-turn-end";
 
@@ -540,5 +547,55 @@ test("p0-1-startup-refused-is-check-unavailable: a known T3 startup refusal stay
     );
   } finally {
     reports.mockRestore();
+  }
+});
+
+test("a paused model keeps the ask through restart and Continue carries its words after acceptance", async () => {
+  const model = "example/large";
+  const selection = { instanceId: "pi", model: `openrouter/${model}` };
+  setSettings({ agentService: { defaultSelection: selection } });
+  t.agentService.runtimes = {
+    pi: {
+      ...t.fake.runtime,
+      refusal: () =>
+        Promise.resolve({
+          detail: "waiting",
+          refusal: { reason: "model_paused" as const, model: "Large" },
+        }),
+    },
+  };
+  const ask = { key: "paused-model", words: "Find the blue book" };
+  const first = await askLife(t.agentService, ask, () => undefined);
+  expect(first).toMatchObject({
+    kind: "error",
+    code: "interrupted",
+    action: "open_agents_settings",
+    what: "Large may now keep a copy. Life stopped using it.",
+  });
+  if (first.kind !== "error" || first.entry === undefined)
+    throw new Error("Missing paused ask");
+  const db = openAgentServiceStore(t.path);
+  try {
+    const agentService = {
+      ...t.agentService,
+      db,
+      runtimes: { pi: t.fake.runtime },
+    };
+    expect(
+      presentThreadFailure(threadEntriesAskedIn(db, "", "9999")[0]?.error, {
+        timeZoneOf: () => "UTC",
+      })
+    ).toMatchObject({ canContinue: true, action: "open_agents_settings" });
+    setSettings({ openrouter: { mayKeepCopy: [model] } });
+    const { answer } = await askedOf(
+      { ...t, agentService },
+      { key: "resume-paused", words: "Continue", continues: first.entry },
+      (ref) => t.fake.hear(ref, { kind: "words", text: "Found it." })
+    );
+    expect(t.fake.said.at(-1)?.message).toContain(ask.words);
+    expect(answer.kind).toBe("reply");
+  } finally {
+    db.close();
+    setSettings({ openrouter: null });
   }
 });
