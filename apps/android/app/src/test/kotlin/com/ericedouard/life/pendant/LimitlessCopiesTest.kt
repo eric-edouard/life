@@ -27,7 +27,7 @@ class LimitlessCopiesTest {
     private var settled = 0
     private val state get() = store.status.value.recording
     private val uploads = mutableListOf<Boolean>()
-    private val presses = mutableListOf<Pair<Press, Boolean>>()
+    private val presses = mutableListOf<Pair<com.ericedouard.life.press.ButtonReport, Boolean>>()
 
     /** One link, until `whileUp` is through; without it, until the link fails by itself. */
     private fun link(pendant: FakeLimitless, address: String = "A", whileUp: (suspend () -> Unit)?): Throwable = runBlocking {
@@ -258,18 +258,18 @@ class LimitlessCopiesTest {
             pendant.sayPress(at)
             pendant.pressLong()
             until { state is RecordingState.Paused }
-            pendant.pressShort(at + 60_000)
+            pendant.pressShort(at + 1_000)
             until { presses.size == 2 }
         }
         link(pendant) {
             until { settled == 2 }
-            pendant.sayPress(at + 60_000)
-            pendant.pressShort(at + 61_000)
+            pendant.sayPress(at + 1_000)
+            pendant.pressShort(at + 2_000)
             until { presses.size == 3 }
         }
         assertEquals(at, presses.first().first.at)
         assertEquals("only the held button pauses", listOf(false, true), presses.take(2).map { it.second })
-        assertEquals("each its own", 3, presses.map { it.first.id }.toSet().size)
+        assertEquals("each its own", 3, presses.map { it.first.at }.toSet().size)
     }
 
     /** It says "not recording" at every silence. */

@@ -93,6 +93,7 @@ data class SpokenAskState(
     val isPartlyUnconfirmed: Boolean = false,
     val isClosed: Boolean = false,
     val waitingOn: HeyLifeWait? = null,
+    val firstWakeEndMs: Long = wakeEndMs,
 ) {
     sealed interface Phase {
         data object Listening : Phase

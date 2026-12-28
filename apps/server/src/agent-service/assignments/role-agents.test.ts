@@ -130,7 +130,7 @@ test("a standing role's session is titled by its role until he names it; a namel
   });
   const w = agentOf(agentService.db, workerId);
   const workerTitle = w && sessionAgentFor(agentService.db, w).title;
-  expect(workerTitle).toBe("Worker");
+  expect(workerTitle).toMatch(/^Worker · since \d+ \w+$/u);
   expect(workerTitle).not.toContain("secret worker brief");
 });
 

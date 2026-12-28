@@ -15,6 +15,7 @@ import { clock, HOUR } from "../../core/clock";
 import { readJson, whileBusy, writeJson } from "../../core/files";
 import { MACHINE_DIR } from "../../core/platform";
 import { hostPlatform } from "../platform/host-platform";
+import { parkedStatePath } from "../platform/host-role";
 
 // Non-PII ownership lease (`active-host.json`, beside the `restic/` repo folder) and local parked marker
 // (`MACHINE_DIR/move-parked.json`) for moving a Life instance between computers without split-brain.
@@ -162,9 +163,6 @@ export const currentLeasePlatform = (): LeasePlatform =>
 /** Path of the non-PII handoff lease file beside a local `restic/` repository folder. */
 export const leasePathOf = (repository: string): string =>
   join(dirname(resolve(repository)), "active-host.json");
-
-export const parkedStatePath = (machineDir = MACHINE_DIR): string =>
-  join(machineDir, "move-parked.json");
 
 export const hostIdPath = (machineDir = MACHINE_DIR): string =>
   join(machineDir, "host-id");

@@ -216,7 +216,7 @@ object SettingsMap {
         // His default on card alerts, written as an instruction: about when Life notifies him.
         put("instruction.loudness", Home.More(SettingsArea.Interruptions))
         computerPages.keys.forEach { put(it, Home.Page(SettingsArea.Computer)) }
-        (listOf(PENDANT_LIGHT, HEY_LIFE, TRANSCRIBER) + speechToText + recordingPrivacy)
+        (listOf(PENDANT_LIGHT, HEY_LIFE, TRANSCRIBER, "voice.pressInstruction") + speechToText + recordingPrivacy)
             .forEach { put(it, Home.Page(SettingsArea.Pendant)) }
         listOf("phone.appearance", "phone.haptics").forEach { put(it, Home.Page(SettingsArea.Phone)) }
         more.forEach { (area, groups) -> groups.keys.forEach { put(it, Home.More(area)) } }

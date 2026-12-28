@@ -679,7 +679,7 @@ export function createStepsUI(ctx) {
       aiInterrupted === "codex"
         ? "ChatGPT"
         : aiInterrupted === "openrouter"
-          ? "DeepSeek"
+          ? "OpenRouter"
           : aiInterrupted === "claude"
             ? "Claude"
             : aiInterrupted === "both"
@@ -1165,7 +1165,8 @@ export function createStepsUI(ctx) {
                     title: "Choose a custom web address",
                   }
                 : null;
-      const hasBrokenCapability =
+      const needsAttention =
+        deferred ||
         (readiness !== null && readiness.memory.kind !== "ready") ||
         readiness?.agents.kind === "not_ready" ||
         (Array.isArray(state.ints) &&
@@ -1173,12 +1174,12 @@ export function createStepsUI(ctx) {
         (typeof state.backupWhy === "string" && state.backupWhy !== "");
       const heading = !isPaired
         ? "Life is running"
-        : hasBrokenCapability
+        : needsAttention
           ? "Connected — a few things still need you"
           : "You’re connected";
       const lead = !isPaired
         ? "You can pair your phone anytime."
-        : hasBrokenCapability
+        : needsAttention
           ? "Life is running on this PC, but a few things still need your attention."
           : "Life is running on this PC. Go on with your phone.";
       const voiceNote =

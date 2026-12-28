@@ -41,7 +41,8 @@ test("status gives the Pendant, the phone, the model calls, the chain's steps an
   const app = createApp(
     services(testConfig("http://localhost:1"), env.db, { intelligence: null })
   );
-  const observedAt = "2026-10-01T02:30:00.000Z";
+  const observedAt = new Date(Date.now() - 60_000).toISOString();
+  const recordingKnownAt = new Date(Date.now() - 120_000).toISOString();
   storeHeartbeat(env.db, {
     build: {
       appBuild: "1",
@@ -58,7 +59,7 @@ test("status gives the Pendant, the phone, the model calls, the chain's steps an
     reason: "periodic",
     recording: {
       lastKnown: "recording",
-      lastKnownAt: "2026-10-01T02:29:00.000Z",
+      lastKnownAt: recordingKnownAt,
       state: "recording",
     },
     sync: "caught_up",
@@ -99,9 +100,11 @@ test("status gives the Pendant, the phone, the model calls, the chain's steps an
     batteryPercent: 64,
     charging: "charging",
     connection: "ready",
+    isAskingPhone: null,
     knownAt: observedAt,
+    linkedPlatform: "ios",
     recording: "recording",
-    recordingKnownAt: "2026-10-01T02:29:00.000Z",
+    recordingKnownAt,
   });
   expect(status.phoneHeartbeats[0].sync).toBe("caught_up");
   expect(status.mac).toEqual({ llm: { able: false, reason: null } });

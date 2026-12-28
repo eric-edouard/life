@@ -23,6 +23,7 @@ import com.ericedouard.life.thread.ThreadActionReceiver
 import com.ericedouard.life.thread.ThreadActionTap
 import com.ericedouard.life.thread.ThreadNotification
 import com.ericedouard.life.thread.WireEntry
+import com.ericedouard.life.thread.withPressAnswer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -216,7 +217,7 @@ data class LiveNotificationSnapshot(
         fun fromEntry(pairingId: String, entry: WireEntry, nowMs: Long): LiveNotificationSnapshot {
             val step = entry.progress?.let { "${it.verb} ${it.what}".trim() }?.takeIf { it.isNotEmpty() }
             val updatedMs = entry.progress?.at?.toEpochMilli() ?: entry.at.toEpochMilli()
-            val isStale = !entry.isSettled && (nowMs - updatedMs) >= STALE_AFTER_MS
+            val isStale = entry.pressId == null && !entry.isSettled && (nowMs - updatedMs) >= STALE_AFTER_MS
             val deepLink = "life://open?screen=entry/${entry.id}"
             val errorText = entry.error?.let { ThreadNotification.clipped(it, ERROR_CLIP_LIMIT) }
             val isCalmDismissal = entry.words.isNullOrBlank() && entry.error?.let(HeyLifeCueRouter::isCalmWakeDismissal) == true
@@ -234,6 +235,7 @@ data class LiveNotificationSnapshot(
                     errorText != null -> errorText
                     entry.isSettled -> "Tap to read the answer."
                     isStale -> "Open Life to check your ask."
+                    entry.pressId != null -> "On it"
                     else -> step ?: entry.words?.takeIf { it.isNotBlank() } ?: "Working on your question."
                 },
                 shortChip = when {
@@ -360,8 +362,9 @@ class LiveNotificationController(
             currentValue?.takeIf { it.id.startsWith("entry:") }
         }
         val shownEntryId = shownId?.id?.removePrefix("entry:")?.toIntOrNull()
-        val liveEntry = entries.lastOrNull { !it.isSettled }
-            ?: shownEntryId?.let { id -> entries.firstOrNull { it.id == id && it.isSettled } }
+        val resolved = entries.map { it.withPressAnswer(entries) }
+        val liveEntry = resolved.lastOrNull { !it.isSettled }
+            ?: shownEntryId?.let { id -> resolved.firstOrNull { it.id == id && it.isSettled } }
         if (liveEntry != null) {
             publish(LiveNotificationSnapshot.fromEntry(pairingId, liveEntry, atMs))
         } else if (shownId != null && shownId.isOngoing) {

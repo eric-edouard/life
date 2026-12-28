@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 
+import { cached } from "../../core/cached";
 import { clock, HOUR } from "../../core/clock";
 import type { GoogleAccount } from "../../core/gog";
 import { readGoogleAccounts, wasLastAccountsReadFailed } from "../../core/gog";
@@ -26,6 +27,7 @@ import {
 import { payments } from "../../payments/backend";
 import { notifyPhone } from "../../phone-push/voice-server-push";
 import { NETWORKS } from "../../sources/shared/networks";
+import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
 import { newestTurn } from "../../voice-server/voice-store";
 import type { BridgeCheck } from "../bridges/bridge-check";
 import { latestBridgeChecks } from "../bridges/bridge-check";
@@ -49,11 +51,13 @@ import {
 } from "../health/broken-setup";
 import { isCrashLoopCard } from "../health/crash-card";
 import { readSignIns, wantsSignIn } from "../health/networks-to-sign-in";
+import { safe } from "../health/safe-read";
 import { readWatcherHealth, WATCHER_SILENT_MS } from "../health/watcher-health";
 import {
   aiFactsOf,
   isGoogleSet,
   needsAccess,
+  pendantChoiceOf,
   readEngineCheckFor,
 } from "../integrations/integrations";
 import { alertKeyOf, markTold, unsent } from "../outputs/report";
@@ -219,13 +223,18 @@ const HEARING_CARDS = new Set([
 
 /** The red cards, each with what explains it while that lasts (its Google account, its access, its network, voice), and whether he turned it off since. */
 const readRedCards = (
-  on: ReturnType<typeof enabledSources>
+  on: ReturnType<typeof enabledSources>,
+  hasPendant: boolean | undefined
 ): readonly RedCard[] =>
   readConfirmedRed().map((card) => {
     if (HEARING_CARDS.has(card.id)) {
       const isOff =
         !on.some((d) => d.kind === "voice") ||
-        (card.id === "pendant" && settings().phone?.noPendant === true);
+        (card.id === "pendant" &&
+          pendantChoiceOf({
+            hasPendant,
+            noPendant: settings().phone?.noPendant,
+          }) === "none");
       return { ...card, coveredBy: HEARS, isOff };
     }
     if (card.id === "contacts") {
@@ -263,19 +272,24 @@ const readSetup = async (now: Date): Promise<SetupRead> => {
   const { integration, label } = providerOf(engine);
   const on = enabledSources();
   const signedOut = readSignIns().filter((s) => s.state === "signed-out");
-  const [check, google, voice, bridgeChecks, night] = await Promise.all([
-    readEngineCheckFor(engine),
-    readGoogleAccounts().then((accounts) =>
-      googleCheckOf(
-        accounts,
-        wasLastAccountsReadFailed(),
-        isGoogleSet(new Set(on.map((d) => d.name)))
-      )
-    ),
-    voiceStatus(),
-    latestBridgeChecks().catch(() => new Map<string, BridgeCheck>()),
-    nightCheckOf(readState(scheduleAt(now)), processingSince(), now),
-  ]);
+  const [check, google, voice, liveVoice, bridgeChecks, night] =
+    await Promise.all([
+      readEngineCheckFor(engine),
+      readGoogleAccounts().then((accounts) =>
+        googleCheckOf(
+          accounts,
+          wasLastAccountsReadFailed(),
+          isGoogleSet(new Set(on.map((d) => d.name)))
+        )
+      ),
+      voiceStatus(),
+      cached("voice-server", 30_000, () => safe(readVoiceServerStatus)),
+      latestBridgeChecks().catch(() => new Map<string, BridgeCheck>()),
+      nightCheckOf(readState(scheduleAt(now)), processingSince(), now),
+    ]);
+  const hasPendant = liveVoice.ok
+    ? Boolean(liveVoice.value.pendant)
+    : undefined;
   return {
     access: on.some(needsAccess)
       ? readFullDiskAccess() === "done"
@@ -288,7 +302,7 @@ const readSetup = async (now: Date): Promise<SetupRead> => {
     google,
     night,
     now: now.getTime(),
-    red: readRedCards(on),
+    red: readRedCards(on, hasPendant),
     report: reportCheckOf(readReportDelivery(now)),
     signedOut,
     voice: voiceCheckOf(
