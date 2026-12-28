@@ -689,3 +689,128 @@ describe("press without a wake", (): void => {
     });
   }
 });
+
+const pressOf = (id: string, pressedAt: string) => ({
+  id,
+  pressedAt,
+  sourceId: "pendant-1",
+});
+
+describe("a press beside a wake of another shape", (): void => {
+  for (const wakeFirst of [true, false]) {
+    test(`a split wake and a press ask its words once, wake first: ${wakeFirst}`, async (): Promise<void> => {
+      const server = voiceServer({
+        "/transcription-jobs/job-1/transcript": () => ({
+          turns: [{ text: "Hey." }, { text: "Life, send Ana the plan." }],
+        }),
+      });
+      const store = seedStore(
+        "c1",
+        "job-1",
+        "pendant-1",
+        "2026-10-19T10:00:05.000Z",
+        [
+          {
+            ...fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE, "c1", true),
+            endAt: "2026-10-19T10:00:01.000Z",
+          },
+          {
+            ...fed(1, "2026-10-19T10:00:01.500Z", NONE, NONE, "c1", true),
+            endAt: "2026-10-19T10:00:04.000Z",
+          },
+        ]
+      );
+      const press = () =>
+        hearPress(store, pressOf("split", "2026-10-19T10:00:05.000Z"), NOW);
+      try {
+        if (wakeFirst) await hear(store, "c1", "", NOW);
+        await press();
+        await hear(store, "c1", "", NOW);
+        await press();
+        const quotes = readTasks().map((t) => t.ask.instruction.quote);
+        expect(quotes.filter((q) => q.includes("send Ana"))).toHaveLength(1);
+        expect(quotes).toHaveLength(wakeFirst ? 2 : 1);
+      } finally {
+        server.close();
+        await rm(LEDGER, { force: true });
+      }
+    });
+  }
+
+  for (const next of ["Hey Life, what time is it?", "and then we left."]) {
+    test(`a press mid-turn takes only the words before it, then: ${next}`, async (): Promise<void> => {
+      const before = "Send Ana the plan. ";
+      const text = `${before}${next}`;
+      const server = voiceServer({
+        "/transcription-jobs/job-1/transcript": () => ({
+          turns: [
+            {
+              captureTiming: {
+                at: "2026-10-19T10:00:00.000Z",
+                text,
+                words: uniformWords(text),
+              },
+              text,
+            },
+          ],
+        }),
+      });
+      const store = seedStore(
+        "c1",
+        "job-1",
+        "pendant-1",
+        "2026-10-19T10:00:06.000Z",
+        [
+          {
+            ...fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE, "c1", true),
+            endAt: "2026-10-19T10:00:04.000Z",
+          },
+        ]
+      );
+      try {
+        // Four words of 350 ms end at 1.4 s, where the fifth starts.
+        await hearPress(store, pressOf("mid", "2026-10-19T10:00:01.390Z"), NOW);
+        await hear(store, "c1", "", NOW);
+        await hear(store, "c1", "", NOW);
+        expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
+          before.trim(),
+          ...(next.startsWith("Hey Life") ? [next] : []),
+        ]);
+      } finally {
+        server.close();
+        await rm(LEDGER, { force: true });
+      }
+    });
+  }
+
+  test("a refused wake leaves its words to the press", async (): Promise<void> => {
+    const text = "Hey Life, send Ana the plan.";
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": () => ({ turns: [{ text }] }),
+    });
+    const store = seedStore(
+      "c1",
+      "job-1",
+      "pendant-1",
+      "2026-10-19T10:00:05.000Z",
+      [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE, "c1", false),
+          endAt: "2026-10-19T10:00:04.000Z",
+        },
+      ]
+    );
+    try {
+      await hear(store, "c1", "", NOW);
+      await hearPress(store, pressOf("retry", "2026-10-19T10:00:05.000Z"), NOW);
+      const asks = readTasks().map((t) => t.ask);
+      expect(asks.map((a) => a.instruction.quote)).toStrictEqual(["", ""]);
+      expect(asks[1]?.after.pressTurns).toMatchObject([
+        { text, who: "unsure" },
+      ]);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+});

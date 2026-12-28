@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { clock, MIN } from "../../../../core/clock";
 import { AGENT_SERVICE_ID } from "../../../../core/life-names";
 import { ASK_JOIN_GAP_MS } from "../../../../core/quiet";
@@ -25,6 +27,7 @@ import {
   whose,
   writeMarks,
 } from "../../../../voice-server/voice-turns";
+import { PressTurns } from "../../../../wire/main-session-wire";
 import { ask, readAskForRef, readAsksForRefs } from "../../../acts/asks";
 import type { Turn } from "../heard-turn";
 import { overlapsWakeRange, wakeOf, wakeWords } from "../heard-turn";
@@ -524,6 +527,67 @@ const twinAskOf = (
   return asks.length > 0 ? "refused" : undefined;
 };
 
+/** The turns a press took, and the words of each, side by side. */
+const PressCover = z.object({
+  pressRefs: z.array(z.string()),
+  pressTurns: PressTurns,
+});
+
+/**
+ * The turns a press already asked, under its own id: a lookup by a wake's first turn alone would ask them again. A press
+ * takes a turn only up to its instant, so a wake said later in that turn is still his to ask: the turn then keeps only
+ * the words after the press.
+ */
+const takeOutPressed = (
+  store: Store,
+  conversation: string,
+  turns: Turn[]
+): Set<string> => {
+  const pressed = new Set<string>();
+  const [first] = turns;
+  const last = turns.at(-1);
+  if (!first || !last) {
+    return pressed;
+  }
+  const refs = pressRefsBetween(
+    store,
+    first.at,
+    new Date(Date.parse(last.end) + ASK_JOIN_GAP_MS).toISOString()
+  );
+  const asks = (refs.length > 0 ? readAsksForRefs(refs) : [])
+    .filter((a) => a.after.conversation === conversation)
+    .toSorted(
+      (a, b) =>
+        Date.parse(a.instruction?.at ?? a.at) -
+        Date.parse(b.instruction?.at ?? b.at)
+    );
+  // Where in each turn the newest press that took some of it stopped.
+  const until = new Map<string, number>();
+  for (const { after } of asks) {
+    const { pressRefs = [], pressTurns } =
+      PressCover.safeParse(after).data ?? {};
+    for (const [i, ref] of pressRefs.entries()) {
+      const text = turns.find((t) => t.ref === ref)?.text ?? "";
+      const said = pressTurns?.[i]?.text ?? "";
+      const at = text.indexOf(said, until.get(ref) ?? 0);
+      until.set(ref, at === -1 ? text.length : at + said.length);
+    }
+  }
+  for (const [i, t] of turns.entries()) {
+    const end = until.get(t.ref);
+    if (end === undefined) {
+      continue;
+    }
+    const rest = { ...t, text: t.text.slice(end).trim() };
+    if (wakeWords(rest).length > 0 || isSplitWake(rest, turns[i + 1])) {
+      t.text = rest.text;
+    } else {
+      pressed.add(t.ref);
+    }
+  }
+  return pressed;
+};
+
 export const hear = async (
   store: Store,
   conversation: string,
@@ -535,6 +599,7 @@ export const hear = async (
     conversation,
     since
   );
+  const pressed = takeOutPressed(store, conversation, turns);
   const candidates = spansIn(turns, from);
   const start = continuationStart(turns, conversation, firstAtFrom);
   const leadingContinuation =
@@ -585,31 +650,6 @@ export const hear = async (
     }
     return false;
   };
-
-  // An older phone may have sent the same speech as a press. It owns its turns under
-  // the press id now, so a lookup by the first turn alone would ask them again.
-  const pressed = new Set<string>();
-  if (
-    turns[0] &&
-    last &&
-    (candidates.length || leadingContinuation || tailContinuations.length)
-  ) {
-    const refs = pressRefsBetween(
-      store,
-      turns[0].at,
-      new Date(Date.parse(last.end) + ASK_JOIN_GAP_MS).toISOString()
-    );
-    for (const a of refs.length ? readAsksForRefs(refs) : []) {
-      if (
-        a.after.conversation === conversation &&
-        Array.isArray(a.after.pressRefs)
-      ) {
-        for (const ref of a.after.pressRefs) {
-          if (typeof ref === "string") pressed.add(ref);
-        }
-      }
-    }
-  }
 
   // Asked already from the other recording of the same words: marked here too, never asked again.
   const askedElsewhere: ReturnType<typeof spansIn> = [];

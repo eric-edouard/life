@@ -263,7 +263,7 @@ previous press on that device. Each press opens one entry, keyed by its own id, 
 `voice.pressInstruction` ("When I press the button") and the turns by speaker, as data; in silence, with the
 instruction alone. Only turns confirmed as his are his words. Unless every turn is, a message waits for his Send, and the
 instruction itself approves no send and no deletion. Words a "Hey Life" already asked are not asked again: the press then goes with no
-turns. A press waits while that wake is still being heard, and for earlier presses on its device.
+turns. A "Hey Life" Life refused asked nothing, so its words go with the press. A "Hey Life" said after the press is its own ask. A press waits while that wake is still being heard, and for earlier presses on its device.
 
 `POST /dictation/press` hears a press's last 30 seconds from live audio, on this computer alone, for the phone to send as
 `ask_life`'s `press`. It shares the entry with the recording's press: whichever comes first is answered, once.

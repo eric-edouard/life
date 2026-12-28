@@ -314,34 +314,44 @@ const pressSpanOf = (
   return start === -1 ? span : span.slice(start);
 };
 
-/** Keep a registered wake's key only when it already covers the press.
- * Uninterrupted turns beyond its last spoken turn belong to the new press,
+/**
+ * The newest turn of `span` an ask already took its words from, and until when. Found by what was registered, never by
+ * the words, so a wake in any shape (a split "Hey" and "Life", a marked name) covers its turns. A refused wake asked
+ * nothing and covers nothing.
+ */
+const askedIn = (conversation: string, span: readonly BoundedTurn[]) => {
+  for (let index = span.length - 1; index >= 0; index -= 1) {
+    const asked = readAskForRef(span[index]?.ref ?? "");
+    const ended = Date.parse(asked?.timing?.ended ?? "");
+    if (
+      asked?.after.conversation === conversation &&
+      Number.isFinite(ended) &&
+      !(asked.after.confidence === "low" && !asked.instruction?.quote)
+    ) {
+      return { ended, index, trigger: asked.after.trigger };
+    }
+  }
+  return undefined;
+};
+
+/** Uninterrupted turns beyond an asked wake's last spoken turn belong to the new press,
  * even when transcription registered the wake in the middle of those words. */
 const freshPressSpan = (
   conversation: string,
   span: BoundedTurn[]
 ): BoundedTurn[] => {
-  const [first] = span;
-  if (!first || first.trimmedStart || !wakeOf(first)) {
-    return span;
-  }
-  const registered = readAskForRef(first.ref);
-  const registeredEnded = registered?.timing?.ended ?? "";
-  if (
-    registered?.after.conversation !== conversation ||
-    registeredEnded === ""
-  ) {
+  const asked = askedIn(conversation, span);
+  if (!asked) {
     return span;
   }
   // A press may have ended mid-turn. On retry the rest of that turn
   // has a later feed end, but its start still belongs to the saved ask.
-  const ended = Date.parse(registeredEnded);
   const uncovered = span.findIndex(
-    (t) =>
-      t !== first &&
-      (registered.after.trigger === "press"
-        ? Date.parse(t.at) >= ended && t.boundedEndMs > ended
-        : Date.parse(t.end) > ended)
+    (t, i) =>
+      i > asked.index &&
+      (asked.trigger === "press"
+        ? Date.parse(t.at) >= asked.ended && t.boundedEndMs > asked.ended
+        : Date.parse(t.end) > asked.ended)
   );
   return uncovered === -1 ? span : span.slice(uncovered);
 };
@@ -467,19 +477,22 @@ export const hearPress = async (
   const full = Number.isFinite(prevPressMs)
     ? slices(Number.NEGATIVE_INFINITY)
     : bounded;
-  const first = pressSpanOf(full, endIdx, Number.NEGATIVE_INFINITY)[0];
+  const whole = pressSpanOf(full, endIdx, Number.NEGATIVE_INFINITY);
+  const asked = askedIn(conversation, whole);
+  if (asked && asked.ended >= tail.boundedEndMs) {
+    return recordNoFreshSpeechPress(store, press, now);
+  }
+  const [first] = whole;
   const queued = pending?.get(conversation);
-  if (first && hasPossibleWake(first) && !first.trimmedStart) {
-    const prior = readAskForRef(first.ref);
-    if (
-      prior?.timing?.ended !== undefined &&
-      Date.parse(prior.timing.ended) >= tail.boundedEndMs
-    ) {
-      return recordNoFreshSpeechPress(store, press, now);
-    }
-    if (!prior && queued && Date.parse(queued.from) <= Date.parse(first.at)) {
-      return { heard: false, marked: false };
-    }
+  if (
+    first &&
+    !asked &&
+    !readAskForRef(first.ref) &&
+    hasPossibleWake(first) &&
+    queued &&
+    Date.parse(queued.from) <= Date.parse(first.at)
+  ) {
+    return { heard: false, marked: false };
   }
   return submitPress(store, press, conversation, span, tail, now);
 };
