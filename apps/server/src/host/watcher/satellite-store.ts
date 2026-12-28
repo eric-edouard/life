@@ -109,6 +109,16 @@ const HelperUpdateState = z.object({
 });
 export type HelperUpdateState = z.infer<typeof HelperUpdateState>;
 
+/**
+ * Whether his host may read this Mac's files: his choice on this Mac for the pairing `clientId`, `paused` by his Pause here.
+ * Written only by commands run on this Mac, never from anything the host says: the host's resume leaves it paused.
+ */
+const FilesSwitch = z.object({
+  clientId: z.string().min(1),
+  on: z.boolean(),
+  paused: z.boolean(),
+});
+
 export const PendingScreenBatchSchema = z.object({
   items: z.array(SpooledScreenItemSchema),
   origin: z.string().optional(),
@@ -118,6 +128,7 @@ export type PendingScreenBatch = z.infer<typeof PendingScreenBatchSchema>;
 
 export const satellitePaths = (root = SATELLITE_ROOT) => ({
   config: join(root, "config.json"),
+  files: join(root, "files.json"),
   hostVersion: join(root, "host-version.json"),
   logDir: join(root, "log"),
   pendingScreenBatch: join(root, "pending-screen-batch.json"),
@@ -154,6 +165,48 @@ export function readSatelliteConfig(
   }
   const parsed = SatelliteConfig.safeParse(raw);
   return parsed.success ? parsed.data : undefined;
+}
+
+const readFilesSwitch = (root: string) =>
+  FilesSwitch.safeParse(readJson<unknown>(satellitePaths(root).files)).data;
+
+/** Changes the files switch of the pairing now on this Mac; one given to an earlier pairing counts as off. */
+export function changeFilesSwitch(
+  change: { on?: boolean; paused?: boolean },
+  root = SATELLITE_ROOT
+): void {
+  const clientId = readSatelliteToken(root)?.clientId;
+  if (clientId === undefined) {
+    return;
+  }
+  const kept = readFilesSwitch(root);
+  writeJson(satellitePaths(root).files, {
+    ...(kept?.clientId === clientId ? kept : { on: false, paused: false }),
+    ...change,
+    clientId,
+  });
+}
+
+/**
+ * The files switch now: `on` as he sees it, and `clientId`, the pairing that may read this Mac's files at this moment (none
+ * while off, paused here or by the host, unpaired or signed out). A host's resume after his Pause here reads as off.
+ */
+export function readFilesAccess(root = SATELLITE_ROOT): {
+  clientId?: string;
+  on: boolean;
+} {
+  const kept = readFilesSwitch(root);
+  const cfg = readSatelliteConfig(root);
+  const token = readSatelliteToken(root);
+  if (!cfg || kept?.on !== true || token?.clientId !== kept.clientId) {
+    return { on: false };
+  }
+  if (cfg.paused === true) {
+    return { on: true };
+  }
+  return kept.paused || token.status !== "ok"
+    ? { on: !kept.paused }
+    : { clientId: kept.clientId, on: true };
 }
 
 function purgeCrossHostSyncState(root: string): void {
@@ -232,6 +285,7 @@ export function unpairSatelliteLocal(root = SATELLITE_ROOT): void {
   purgeSatelliteAuthAndSpool(root);
   const p = satellitePaths(root);
   rmSync(p.config, { force: true });
+  rmSync(p.files, { force: true });
   rmSync(p.photoSyncDb, { force: true });
   rmSync(`${p.photoSyncDb}-wal`, { force: true });
   rmSync(`${p.photoSyncDb}-shm`, { force: true });
@@ -509,6 +563,33 @@ export async function ensureValidAccessToken({
   if (!forceRefresh && nowMs < tok.expiresAt - REFRESH_SKEW_MS) {
     return { accessToken: tok.accessToken, state: "ok" };
   }
+  // One refresh at a time per token: the host takes a refresh token twice at most, and the collectors and each command's
+  // result ask side by side.
+  const key = `${root}\n${tok.refreshToken}`;
+  const refreshing =
+    refreshes.get(key) ??
+    refreshAccessToken({ cfg, fetchFn, nowMs, root, tok }).finally(() => {
+      refreshes.delete(key);
+    });
+  refreshes.set(key, refreshing);
+  return await refreshing;
+}
+
+const refreshes = new Map<string, Promise<TokenCheckResult>>();
+
+async function refreshAccessToken({
+  cfg,
+  fetchFn,
+  nowMs,
+  root,
+  tok,
+}: {
+  cfg: SatelliteConfig;
+  fetchFn: SatelliteFetch;
+  nowMs: number;
+  root: string;
+  tok: SatelliteToken;
+}): Promise<TokenCheckResult> {
   const body = new URLSearchParams({
     client_id: tok.clientId,
     grant_type: "refresh_token",

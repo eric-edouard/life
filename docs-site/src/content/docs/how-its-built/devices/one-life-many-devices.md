@@ -7,6 +7,8 @@ code:
   - apps/server/src/host/connector/oauth.ts
   - apps/server/src/host/http/satellite-routes.ts
   - apps/server/src/host/watcher/satellite-runner.ts
+  - apps/server/src/host/watcher/satellite-files.ts
+  - apps/server/src/host/connector/second-mac.ts
 ---
 
 One computer, the host, holds the memory and runs Life. Every other device connects with an access token whose claim determines which routes and actions the host accepts.
@@ -48,8 +50,12 @@ The owner copies a pairing key starting with `LIFE1-` from the host. The key wor
 | `POST /satellite/screen-words` | Up to 50 screen readings as text |
 | `POST /satellite/heartbeat` | Device name, version, state and missing permissions, sent every 5 minutes; the host replies with its version and update-check setting |
 | `GET /satellite/config` | Host name and collection settings |
+| `GET /satellite/commands` | Read-only commands from the owner's agents, while **Files** is on; held up to 10 seconds |
+| `POST /satellite/commands/:id` | One command's output, of any size, with its exit code and the end of its errors |
 
-Photos and screenshots are never uploaded. Duplicate batches of screen text are ignored. Unknown fields in uploads are stripped, and a batch rejected because of a version mismatch stays in the queue.
+The photo and screen routes never carry a photo or a screenshot. Duplicate batches of screen text are ignored. Unknown fields in uploads are stripped, and a batch rejected because of a version mismatch stays in the queue.
+
+**Files** is stored on the second Mac, and no host answer changes it. While it is on, an agent's `run_read_only_on_second_mac` call waits in the gateway's memory until the second Mac asks for work. The second Mac runs the command in a macOS sandbox that allows reading files, running programs and writing to one temporary folder, and refuses the network, other apps and the Keychain service. The output is saved as a file on the host, and the tool returns its path and the first 40,000 bytes of text. Only agents at full power have the tool.
 
 When the host's version is newer and its update checks are on, the second Mac installs that release automatically from GitHub using Sparkle, which verifies the signature and refuses older versions.
 
@@ -59,6 +65,8 @@ When the host's version is newer and its update checks are on, the second Mac in
 - `apps/server/src/host/connector/oauth.ts`: pairing and token issuance
 - `apps/server/src/host/http/satellite-routes.ts`: second Mac HTTP routes
 - `apps/server/src/host/watcher/satellite-runner.ts`: second Mac upload client
+- `apps/server/src/host/watcher/satellite-files.ts`: commands on the second Mac and their sandbox
+- `apps/server/src/host/connector/second-mac.ts`: command queue on the host
 
 Privacy and security: what each part reads, stores and sends, and how to turn it off:
 
