@@ -18,6 +18,7 @@ import { readSwiftReceipt } from "./promotion-swift";
 const PROMOTION_TITLE = /^Promote v\d+\.\d+\.\d+ · \d+ changes?$/u;
 const PROMOTION_GROUPS = ["static", "voice", "application", "apple"] as const;
 const STATIC_JOB_LABEL = "Static checks (Linux)";
+const WINDOWS_JOBS = "Windows install & Codex proof / ";
 const SWIFT_JOB_LABEL = "iOS & macOS Swift checks (macOS)";
 const CANCEL_TIMEOUT_MS = 10_000;
 const WORKFLOW = ".github/workflows/portable.yml";
@@ -234,7 +235,7 @@ const JOB_GROUPS: Record<string, ScopedGroup> = {
 };
 
 const jobGroupOf = (name: string): ScopedGroup | undefined => {
-  if (name.startsWith("Windows install & Codex proof / ")) {
+  if (name.startsWith(WINDOWS_JOBS)) {
     return "windows";
   }
   return JOB_GROUPS[name];
@@ -316,11 +317,25 @@ const isSwiftStarved = (jobs: JobRecord[]): boolean =>
     (j: JobRecord): boolean => j.name === SWIFT_JOB_LABEL && isNeverStarted(j)
   );
 
-/** The jobs a full run always runs beside the four groups. */
-const isPackagedJob: ((name: string) => boolean)[] = [
-  (name) => name === "Mac packaged onboarding & Codex proof",
-  (name) => name === "Android Kotlin compile (Linux)",
-  (name) => name.startsWith("Windows install & Codex proof / "),
+/** The jobs a full run always runs beside the four groups; promotion-swift.test.ts holds them to the workflows. */
+const PACKAGED_JOBS: string[] = [
+  "Mac packaged onboarding & Codex proof",
+  "Android Kotlin compile (Linux)",
+  ...[
+    "Ask Life in the installed app on claudeAgent and a loopback model; a send refused",
+    "Ask Life in the installed app on codex and a loopback model; a send refused",
+    "Build the Windows installer on Windows",
+    "Install as the pilot did and drive setup in Chromium",
+    "Pair a loopback phone with life.exe offline",
+    "Run the messaging server and bridges in the installed app",
+    "Synapse's own file-path tests on the source Life patches",
+    "Update installed Windows Life from N to N+1 (desktop)",
+    "Update installed Windows Life from N to N+1 (recovery-repair)",
+    "Update installed Windows Life from N to N+1 (recovery-rollback)",
+    "Verify Windows Codex signature & loopback",
+    "Windows T3 / Look up the staged Windows T3",
+    "Windows tray desktop probe",
+  ].map((name) => `${WINDOWS_JOBS}${name}`),
 ];
 /** The jobs a healthy full run skips (portable.yml, windows-codex.yml). A run cancelled early skips others too. */
 const SKIPPED_BY_DESIGN = new Set([
@@ -328,8 +343,8 @@ const SKIPPED_BY_DESIGN = new Set([
   ["Base / $", "{{ matrix.label }}"].join(""),
   "Compare failed checks",
   "Prune Swift build caches",
-  "Windows install & Codex proof / Download the public Windows installer",
-  "Windows install & Codex proof / Windows T3 / Prepare Windows x64 runtime on macOS",
+  `${WINDOWS_JOBS}Download the public Windows installer`,
+  `${WINDOWS_JOBS}Windows T3 / Prepare Windows x64 runtime on macOS`,
   "failed",
 ]);
 
@@ -339,8 +354,8 @@ const isRestProven = (rest: JobRecord[]): boolean =>
     ({ conclusion, name }: JobRecord): boolean =>
       conclusion === "success" || SKIPPED_BY_DESIGN.has(name)
   ) &&
-  isPackagedJob.every((isIt) =>
-    rest.some((j) => isIt(j.name) && j.conclusion === "success")
+  PACKAGED_JOBS.every((name) =>
+    rest.some((j) => j.name === name && j.conclusion === "success")
   );
 
 /**
@@ -608,12 +623,14 @@ export {
   isSwiftStarved,
   isUnpassed,
   latestRunOf,
+  PACKAGED_JOBS,
   PROMOTION_GROUPS,
   readJobs,
   readRun,
   scopedGroupOf,
   settledByOwnMac,
   settleStarvedSwift,
+  SKIPPED_BY_DESIGN,
   STATIC_JOB_LABEL,
   startRunOn,
   verifyRunOf,

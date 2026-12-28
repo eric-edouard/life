@@ -16,6 +16,7 @@ import { execSyncResult } from "../shared/script-cli";
 import { stepPromotion } from "./promotion";
 import type { Io } from "./promotion-io";
 import { claimRepair, reportRepair } from "./promotion-repair";
+import { PACKAGED_JOBS } from "./promotion-run";
 import type { PromotionState } from "./promotion-state";
 import { readState } from "./promotion-state";
 
@@ -58,9 +59,7 @@ const JOBS = [
   "Voice tests (Linux)",
   "Server & script tests (Linux)",
   "iOS & macOS Swift checks (macOS)",
-  "Mac packaged onboarding & Codex proof",
-  "Android Kotlin compile (Linux)",
-  "Windows install & Codex proof / Build the Windows installer on Windows",
+  ...PACKAGED_JOBS,
 ];
 // The publisher, with a lost response after the production push when the rehearsal asks for one.
 const PUBLISHER = `import os, sys, publication as p

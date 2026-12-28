@@ -1,6 +1,8 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+
+import { z } from "zod";
 
 import { hostedGroups } from "../gates/hosted-check";
 import { execSyncResult } from "../shared/script-cli";
@@ -17,7 +19,11 @@ import {
   tip,
 } from "./promotion-rehearsal-fixture";
 import type { JobRecord, RunRecord } from "./promotion-run";
-import { settleStarvedSwift } from "./promotion-run";
+import {
+  PACKAGED_JOBS,
+  settleStarvedSwift,
+  SKIPPED_BY_DESIGN,
+} from "./promotion-run";
 import type { PromotionState } from "./promotion-state";
 import { readState } from "./promotion-state";
 import {
@@ -202,9 +208,7 @@ describe("own Mac answers for Swift checks GitHub never started", () => {
     };
     const rest = [
       job(VOICE),
-      job(WINDOWS),
-      job("Mac packaged onboarding & Codex proof"),
-      job("Android Kotlin compile (Linux)"),
+      ...PACKAGED_JOBS.map((name) => job(name)),
       job("Compare failed checks", { conclusion: "skipped" }),
     ];
     const jobs = [...rest, job(SWIFT, starved)];
@@ -237,7 +241,11 @@ describe("own Mac answers for Swift checks GitHub never started", () => {
       [run, [...without(VOICE), job(VOICE, starved)], {}],
       [run, [...without(VOICE), job(VOICE, { conclusion: "failure" })], {}],
       [run, [...without(VOICE), job(VOICE, { conclusion: "skipped" })], {}],
-      [run, without(WINDOWS), {}],
+      ...PACKAGED_JOBS.map((name): (typeof refused)[number] => [
+        run,
+        without(name),
+        {},
+      ]),
       [run, scoped, {}],
       [run, [...rest, job(SWIFT, { conclusion: "cancelled" })], {}],
       [run, [...rest, job(SWIFT, { ...starved, steps: [{}] })], {}],
@@ -254,6 +262,67 @@ describe("own Mac answers for Swift checks GitHub never started", () => {
       );
     }
   });
+});
+
+const MatrixEntry = z.record(z.string(), z.string());
+const Workflow = z.object({
+  jobs: z.record(
+    z.string(),
+    z.object({
+      name: z.string().default(""),
+      strategy: z
+        .object({
+          matrix: z.union([
+            z.object({ include: z.array(MatrixEntry) }),
+            z.record(z.string(), z.array(z.string())),
+          ]),
+        })
+        .optional(),
+      uses: z.string().optional(),
+    })
+  ),
+});
+
+/** The names GitHub gives a called workflow's jobs, matrix entries spelled out. */
+const jobNamesIn = async (file: string, prefix: string): Promise<string[]> => {
+  const path = join(import.meta.dir, "../../.github/workflows", file);
+  const { jobs } = Workflow.parse(Bun.YAML.parse(await Bun.file(path).text()));
+  const names = await Promise.all(
+    Object.values(jobs).map(
+      async ({ name, strategy, uses }): Promise<string[]> => {
+        if (uses !== undefined) {
+          return await jobNamesIn(basename(uses), `${prefix}${name} / `);
+        }
+        const found = /\$\{\{ matrix\.(?<key>\w+) \}\}/u.exec(name);
+        const key = found?.groups?.key ?? "";
+        const matrix = strategy?.matrix ?? {};
+        const entries = MatrixEntry.array().safeParse(
+          "include" in matrix ? matrix.include : undefined
+        );
+        const values = entries.success
+          ? entries.data.map((entry) => entry[key] ?? "")
+          : z.array(z.string()).parse(Object.values(matrix).flat());
+        return found === null
+          ? [`${prefix}${name}`]
+          : values.map((v) => `${prefix}${name.replace(found[0], v)}`);
+      }
+    )
+  );
+  return names.flat();
+};
+
+it("names every packaged job the workflows hold, and no other", async () => {
+  const windows = "Windows install & Codex proof / ";
+  const known = [...PACKAGED_JOBS, ...SKIPPED_BY_DESIGN];
+  expect(known.filter((name) => name.startsWith(windows)).toSorted()).toEqual(
+    (await jobNamesIn("windows-codex.yml", windows)).toSorted()
+  );
+  const portable = await Bun.file(
+    join(import.meta.dir, "../../.github/workflows/portable.yml")
+  ).text();
+  for (const name of PACKAGED_JOBS.slice(0, 2)) {
+    expect(portable).toContain(`name: ${name}\n`);
+  }
 });
 
 describe("promotion-swift worker", () => {
