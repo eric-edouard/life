@@ -10,14 +10,21 @@ import {
   test,
   spyOn,
 } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { RelayPush } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
-import { alertPushToken, ownerVoice, people } from "@voice/db/schema";
+import {
+  alertPushToken,
+  ownerVoice,
+  people,
+  recordingChoices,
+  voiceClips,
+} from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -26,6 +33,8 @@ import { exportArchive } from "./backup/export";
 import { pendantOggOpus } from "./cut/audio";
 import { services } from "./services";
 import { diskAudioStore } from "./store/audio-store";
+import { withHeldAudio } from "./store/holding-sweep";
+import { loadRecordingChoices } from "./store/recording-choices";
 import { loadSwitches, setSwitches } from "./store/switches";
 import {
   fakeMai,
@@ -381,7 +390,7 @@ function living(mode: Mode, audioDir: string) {
         outside.push({ push, to: "push" });
         return Promise.resolve({ body: "", status: 200 });
       },
-      audio: diskAudioStore(audioDir),
+      audio: withHeldAudio(db, diskAudioStore(audioDir)),
       intelligence: model,
       search: null,
       vad,
@@ -391,9 +400,16 @@ function living(mode: Mode, audioDir: string) {
 }
 
 /** What the day's phones and the owner do, in his order; the server's rounds run one at a time so each run is alike. */
-async function liveTheDay(mode: Mode, dir: string): Promise<unknown> {
+async function liveTheDay(
+  mode: Mode,
+  dir: string,
+  dayAfter?: (
+    left: ReturnType<typeof living> & { dir: string }
+  ) => Promise<void>
+): Promise<unknown> {
   const audioDir = join(dir, "audio");
-  const { app, now, outside, s, vad } = living(mode, audioDir);
+  const lived = living(mode, audioDir);
+  const { app, now, outside, s, vad } = lived;
   const { db } = env;
   const answers: unknown[] = [];
   const ask = async (method: string, path: string, body?: object) => {
@@ -445,9 +461,11 @@ async function liveTheDay(mode: Mode, dir: string): Promise<unknown> {
         spans: talks.map(spanOf),
       });
     }
+    await s.held.pass();
     await s.worker.work();
     await s.excerpts.pending();
     await s.rolling.drain();
+    await s.letGoOfHeardAudio();
   };
 
   try {
@@ -512,6 +530,7 @@ async function liveTheDay(mode: Mode, dir: string): Promise<unknown> {
     await s.pages.run();
     await round();
 
+    await dayAfter?.({ ...lived, dir });
     const { cursor: _, ...feed } = z
       .looseObject({ cursor: z.string() })
       .parse(await ask("GET", "/changes"));
@@ -545,13 +564,25 @@ async function liveTheDay(mode: Mode, dir: string): Promise<unknown> {
     // Through JSON, as the fixture is.
     return JSON.parse(JSON.stringify(normalizer(names)(day)));
   } finally {
+    await s.held.stop();
     await s.worker.stop();
     vad.stop();
   }
 }
 
-async function dayUnder(mode: Mode): Promise<unknown> {
+async function dayUnder(
+  mode: Mode,
+  choice?: Pick<typeof recordingChoices.$inferInsert, "audio" | "voices">,
+  dayAfter?: Parameters<typeof liveTheDay>[2]
+): Promise<unknown> {
   env.reset();
+  if (choice) {
+    env.db
+      .insert(recordingChoices)
+      .values({ ...choice, at: at(-60), revision: 1 })
+      .run();
+  }
+  loadRecordingChoices(env.db);
   loadSwitches(env.db);
   setSystemTime(at(0));
   setSwitches(env.db, { ai: true, transcriber: mode.transcriber });
@@ -577,7 +608,7 @@ async function dayUnder(mode: Mode): Promise<unknown> {
   // How long a call took is this computer's affair.
   const stopwatch = spyOn(performance, "now").mockReturnValue(0);
   try {
-    return await liveTheDay(mode, dir);
+    return await liveTheDay(mode, dir, dayAfter);
   } finally {
     stopwatch.mockRestore();
     await rm(dir, { force: true, recursive: true });
@@ -604,3 +635,77 @@ test.each(MODES)(
   // A whole day each: on a busy computer, slow is not different.
   60_000
 );
+
+// Everything one way of keeping less must leave nothing of, wherever it is written or sent: rows read back whole, files byte by byte.
+async function leftBehind(dir: string, outside: unknown[]) {
+  const rows = env.db
+    .all<{ name: string }>(
+      sql`select name from sqlite_master where type = 'table'`
+    )
+    .flatMap(({ name }) =>
+      env.db.all<Record<string, unknown>>(sql.raw(`select * from "${name}"`))
+    )
+    .flatMap((row) => Object.values(row))
+    .map((value) =>
+      isCompressed(value) ? Bun.zstdDecompressSync(value) : value
+    );
+  const files = await Promise.all(
+    (await readdir(dir, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => Bun.file(join(entry.parentPath, entry.name)).bytes())
+  );
+  return Buffer.concat(
+    [...rows, ...files, JSON.stringify(outside)].map((value) =>
+      Buffer.from(value instanceof Uint8Array ? value : String(value))
+    )
+  );
+}
+// A stretch of a talk's sound, as any file holds it.
+const soundOf = ({ page }: Talk) =>
+  Buffer.from(
+    [100, 101, 102, 103].flatMap((i) => [8, i, 0, Math.floor(page / 10)])
+  );
+
+test("leak: a day later nothing of a talk without the owner is anywhere, and under Words only no pendant's sound is", async () => {
+  const folder = dirname(env.db.$client.filename);
+  await dayUnder(
+    { transcriber: "mai" },
+    { audio: "words", voices: "my_conversations" },
+    async ({ dir, outside, s }) => {
+      // While it waits, its words are nowhere, and its sound left the computer for nobody.
+      expect((await leftBehind(dir, outside)).includes("someone-100-")).toBe(
+        false
+      );
+      expect(existsSync(join(folder, "holding"))).toBe(true);
+      setSystemTime(at(100 + 25 * 60));
+      await s.held.pass();
+      await s.pages.run();
+      await exportArchive(
+        env.db,
+        join(dir, "audio"),
+        join(dir, "a-day-later"),
+        ARCHIVE_COPY_WORKER_URL
+      );
+      const left = await leftBehind(dir, outside);
+      const waiting = await leftBehind(join(folder, "holding"), []);
+      for (const word of ["someone-100-", "someoneElse-100-", "someone-0-"]) {
+        expect([word, left.includes(word)]).toEqual([word, false]);
+      }
+      expect(left.includes(soundOf(STRANGERS))).toBe(false);
+      expect(waiting.includes(soundOf(STRANGERS))).toBe(false);
+      // His own talk stays in words, with who was in it, and the import whole: the search above does find what is there.
+      expect(left.includes("owner-1-")).toBe(true);
+      expect(left.includes("clara-1-")).toBe(true);
+      // Of its sound, only the one short clip a named person is known by.
+      expect(
+        (await readdir(dir, { recursive: true })).filter(
+          (path) => path.endsWith(".ogg") && !path.includes("import")
+        )
+      ).toEqual([]);
+      const clips = env.db.select().from(voiceClips).all();
+      expect(clips.length).toBeGreaterThan(0);
+      expect(clips.every((clip) => clip.durationSeconds <= 10)).toBe(true);
+      expect(left.includes(soundOf(IMPORTED))).toBe(true);
+    }
+  );
+}, 60_000);
