@@ -65,6 +65,8 @@ object SettingsMap {
     const val SPENDING_LIMIT = "budget.monthlyUsd"
     const val ACCOUNT_DEFAULTS = "agentService.instanceDefaults"
     const val NOTIFICATION_WORDING = "phone.notificationWording"
+    /** The Google account the nightly report is emailed from and to: the page Computer alerts. */
+    const val NIGHTLY_REPORT = "nightlyReportAccount"
     /** The sources he hid from memory: Life keeps reading them, and memory's reads leave them out. */
     const val HIDDEN_SOURCES = "memory.hiddenSources"
 
@@ -132,7 +134,7 @@ object SettingsMap {
             Group(
                 "",
                 listOf(Entry(pendantAlerts, "Pendant alerts")) +
-                    one("preferences.cardDeadlineMarginHours", "mail", NOTIFICATION_WORDING),
+                    one("preferences.cardDeadlineMarginHours", NIGHTLY_REPORT, NOTIFICATION_WORDING),
             ),
         ),
         SettingsArea.Automation to listOf(

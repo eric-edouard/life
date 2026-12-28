@@ -1,0 +1,47 @@
+package com.ericedouard.life.settings
+
+import com.ericedouard.life.settings.phone.NightlyReport
+import com.ericedouard.life.settings.phone.NightlyReport.Account
+import com.ericedouard.life.settings.phone.NightlyReport.Act
+import com.ericedouard.life.settings.phone.NightlyReport.Last
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Regression case `nightly-report-by-email` (the iPhone's `NightlyReportTests`). */
+class NightlyReportTest {
+    private val ada = "ada@example.com"
+    private val bob = "bob@example.com"
+    private fun report(vararg accounts: Account, last: Last? = null) = NightlyReport(accounts.toList(), "phone", last)
+
+    @Test fun eachChoiceSaysWhatATapDoes() {
+        val ready = report(Account(ada, true), Account(bob, false))
+        assertEquals(listOf(Act.TurnOn(ada), Act.SignIn), ready.choices(null).map { it.act })
+        assertEquals(listOf(true, false), ready.choices(ada).map { it.isChosen })
+        assertEquals(Act.Nothing, ready.choices(ada).first().act)
+        // An account he signed out of stays shown while the report goes to it.
+        val gone = ready.choices("cam@example.com")
+        assertTrue(gone.size == 3 && gone.first().isChosen && gone.first().act == Act.SignIn)
+        assertEquals(listOf(Act.SignIn), report().choices(null).map { it.act })
+        // Google unread is never "connect Google".
+        assertEquals(listOf(Act.Nothing), NightlyReport(null, "phone").choices(null).map { it.act })
+        assertEquals(listOf(true), NightlyReport(null, "phone").choices(ada).map { it.isChosen })
+    }
+
+    @Test fun theLastEmailIsSaidAsItWent() {
+        val now = Instant.parse("2026-12-28T09:00:00Z")
+        fun standing(last: Last?, canSend: Boolean = true) =
+            report(Account(ada, canSend), last = last).standing(ada, now, ZoneId.of("UTC"), Locale.UK)
+        assertEquals("First one tomorrow morning", standing(null).words)
+        assertEquals("Last sent today, 05:32", standing(Last("sent", "2026-12-28T05:32:00.000Z")).words)
+        assertEquals("Last sent yesterday, 05:32", standing(Last("sent", "2026-12-27T05:32:00.000Z")).words)
+        assertTrue(standing(Last("failed", "2026-12-28T05:32:00.000Z")).isFlagged)
+        assertEquals("Google needs you to sign in again.", standing(Last("failed", "2026-12-28T05:32:00.000Z", true)).words)
+        assertTrue(standing(null, canSend = false).isFlagged)
+        assertFalse(standing(Last("unsure", "2026-12-28T05:32:00.000Z")).isFlagged)
+    }
+}

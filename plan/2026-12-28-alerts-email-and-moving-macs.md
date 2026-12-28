@@ -3,10 +3,11 @@
 Created: 2026-12-28
 Updated: 2026-12-28
 Branch: t3/alerts-email-moving-macs (plan); one branch per PR below
-PRs: none yet
+PRs: #6266, #6268, #6260 merged; PR C open
 
 Plan review: passed on 48029be0a (28 Dec 2026, third round). The owner picked on 28 Dec 2026: "Go with your picks".
-Waiting on: the owner's yes to the settings conversion and the two drawings (PR C and D only).
+The owner said yes on 28 Dec 2026 to the settings conversion and to both drawings (Computer alerts, and the move page).
+Waiting on: nothing.
 
 ## Goal
 
@@ -42,8 +43,8 @@ Waiting on: the owner's yes to the settings conversion and the two drawings (PR 
   send the address is derived from that account, read fresh (never the 5-minute cache) as one Life still holds. A
   known missing send scope is refused. gog can't prove the send scope by a read, so until a report has gone the row never claims it
   works; a definite refusal asks to sign in again, an uncertain outcome is said as uncertain. The function takes a
-  report and its key: no recipient, CC or sender input, and no agent, prompt or tool reaches it. It lives in
-  `gmail-send.ts`, the one place allowed to name gog's send. Turning it on or changing the account needs the owner's own paired
+  report and its key: no recipient, CC or sender input, and no agent, prompt or tool reaches it. It lives in its
+  own file, `nightly-report-send.ts`, so the general send stays private to cards. Turning it on or changing the account needs the owner's own paired
   app, checked by the server; an agent's token, a generic settings write, a reset or an undo can only turn it off.
 - **D4 · Resend leaves Life.** `byMail`, the key, the `{from, to}` setting, its docs and its report line in SECURITY.md are deleted.
   The relay's own Resend use stays. Life stops reading the owner's Keychain item and never deletes it.
@@ -170,19 +171,19 @@ different signatures, so one's permission blocks the other's.
 One forward settings step (`.claude/rules/memory.md`, "Changing stored data?", category C: backup, atomic write, frozen
 fixture). `mail.from` moves to a field used only to recognise past reports; `mail` goes; the new setting starts **off**, for everyone, the owner
 included, since P1 says one tap turns it on. This differs from
-what the owner saw on 28 Dec, so it needs their yes before C is built. Tested: old phone with new host, new phone with old host, an old backup. `scripts/e2e/nightly-qa.ts`
+what the owner saw on 28 Dec, so it needed their yes (given 28 Dec). Tested: old phone with new host, new phone with old host, an old backup. `scripts/e2e/nightly-qa.ts`
 keeps its own mail outside the app. This also replaces the owner's failing setting on the Mac mini.
 
 ## Milestones
 
 - [x] The owner's picks · M0
 - [x] Independent plan review passes · M1
-- [ ] PR A: docs correction, dead permission repair · M2
+- [x] PR A: docs correction, dead permission repair · M2 (#6260)
 - [x] PR B: lasting alerts join broken setup, computer fallback · M3 (#6266)
-- [ ] Settings page drawn and picked (Gmail experiment done) · M4
+- [x] Settings page drawn and picked (Gmail experiment done) · M4
 - [ ] PR C: email from the owner's Google, Resend removed · M5
-- [ ] Move summary drawn and picked, then PR D on Mac and Windows · M6
-- [ ] PR E: both phones say when a deletion left to-dos behind · M7
+- [ ] Move summary (drawn and picked), PR D on Mac and Windows · M6
+- [x] PR E: both phones say when a deletion left to-dos behind · M7 (#6268)
 
 A and B are independent and come first: they fix what is hurting now. C needs B, so nobody loses alerts when Resend goes.
 

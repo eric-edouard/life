@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, mock, spyOn, test } from "bun:test";
 
 import { clock, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
@@ -8,12 +8,15 @@ import * as proc from "../../core/proc";
 import { setSettings, settings } from "../../core/settings";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { entryLine, LedgerEntry } from "../../records/ledger-entry";
+import { isNightlySubject } from "../../sources/mail/nightly-report-mail";
+import type { mailNightlyReport } from "../../sources/mail/nightly-report-send";
 import { action, madeBy } from "../../test-data/record-fixtures";
 import { WATCHER_HEALTH } from "../health/watcher-health";
 import { notifyArgs } from "../platform/notify";
 import type { Night } from "./report";
 import {
   actFailedReport,
+  deliverNightlyReport,
   failureReport,
   alertKeyOf,
   markTold,
@@ -21,7 +24,6 @@ import {
   untoldCards,
   pastReport,
   redCards,
-  reportKey,
   sendReport,
   successReport,
 } from "./report";
@@ -148,12 +150,12 @@ const night = (facts: number) =>
   }) as unknown as Night & { paged: NonNullable<Night["paged"]> };
 
 test("the success email includes every fact, counts pages and lists models once", () => {
-  const { subject, text, html, attachments } = successReport(
+  const { subject, text, html } = successReport(
     "2026-10-15",
     221_000,
     night(564)
   );
-  expect(subject).toBe("Life · 15 Oct · 564 new key observations, 1 page");
+  expect(subject).toBe("Life · Nightly report · 15 Oct 2026");
   expect(text).toContain("What it found (564)");
   for (let i = 0; i < 564; i += 1) {
     expect(text).toContain(`- fact ${i} [Shop]`);
@@ -176,12 +178,6 @@ test("the success email includes every fact, counts pages and lists models once"
   expect(html).not.toMatch(MORE);
   expect(html).toContain("the plumber");
   expect(html).toContain("OK · memory committed");
-  expect(attachments).toEqual([
-    {
-      content: Buffer.from(html).toString("base64"),
-      filename: "life-2026-10-15.html",
-    },
-  ]);
 });
 
 test("every report section includes all rows beyond the former 15-row cap", () => {
@@ -223,7 +219,7 @@ test("the Actions section lists problems first, then each action with his words;
     problems: ["Reminders: helper unavailable"],
   };
   const { subject, text, html } = successReport("2026-10-15", 1000, n);
-  expect(subject).toEndWith(", 2 actions");
+  expect(isNightlySubject(subject)).toBe(true);
   expect(text).toContain(
     "Actions (3)\n- Problem: Reminders: helper unavailable\n"
   );
@@ -425,12 +421,11 @@ test("a failed action's alert carries his words and the error", () => {
   expect(mail.text).toContain("write that down in the to-dos");
 });
 
-test("the subject counts the key observations it lists, not every new observation", () => {
+test("the report counts the key observations it lists, not every new observation", () => {
   const n = night(3);
   (n as { observed: number }).observed = 90;
-  const { subject, text } = successReport("2026-10-18", 1000, n);
-  expect(subject).toContain("3 new key observations");
-  expect(subject).not.toContain("90");
+  const { html, text } = successReport("2026-10-18", 1000, n);
+  expect(html).toContain("3 new key observations");
   expect(text).toContain("What it found (3)");
   expect(text).toContain("90 new observations since the last night");
 });
@@ -478,38 +473,60 @@ test("the success email says the window it read and counts the new observations"
   }
 });
 
-test("a send goes out once per id: a second one with the same id never reaches Resend", async () => {
-  const env = { ...process.env };
-  process.env.RESEND_PERSONAL_API_KEY = "test";
-  const post = spyOn(globalThis, "fetch").mockResolvedValue(
-    Response.json({ id: "email_1" })
+test("a send goes out once per id: a second one with the same id is skipped", async () => {
+  const mail = actFailedReport(action({ error: "boom", result: "failed" }));
+  // An instant in its key makes no colon in the page's name: Windows refuses one.
+  const once = "test/2026-12-28T10:00:00.000Z";
+  expect(await sendReport(once, mail)).toEndWith(
+    "test-2026-12-28T10-00-00.000Z.html"
   );
+  expect(await sendReport(once, mail)).toBeNull();
+  markTold(["test/loop"]);
+  expect(await sendReport("test/loop", mail)).toBeNull();
+});
+
+test("nightly-report-by-email: the page is always kept, its email tried once a night and only while he has it on", async () => {
+  const before = settings().nightlyReportAccount;
+  const mail = { html: "<p>hi</p>", subject: "s", text: "hi" };
+  const spawned = spyOn(proc, "execOk").mockResolvedValue("");
+  const send = mock<typeof mailNightlyReport>();
   try {
-    const mail = actFailedReport(action({ error: "boom", result: "failed" }));
-    const once = reportKey("test-once");
-    expect(await sendReport(once, mail)).toBe("email_1");
-    expect(await sendReport(once, mail)).toBeNull();
-    expect(post).toHaveBeenCalledTimes(1);
-    // An alert never waits on mail (28 Dec 2026).
-    // An instant in its key makes no colon in the page's name: Windows refuses one.
-    expect(await sendReport("test/2026-12-28T10:00:00.000Z", mail)).toEndWith(
-      "test-2026-12-28T10-00-00.000Z.html"
-    );
-    markTold(["test/loop"]);
-    expect(await sendReport("test/loop", mail)).toBeNull();
-    expect(post).toHaveBeenCalledTimes(1);
+    setSettings({ nightlyReportAccount: undefined });
+    const kept = await deliverNightlyReport("test-off", mail, send);
+    expect(kept.page).toEndWith("nightly-test-off.html");
+    expect(kept.delivery).toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+
+    setSettings({ nightlyReportAccount: "ada@example.com" });
+    send.mockResolvedValue("gmail:1");
+    expect(
+      (await deliverNightlyReport("test-on", mail, send)).delivery
+    ).toEqual({ result: { ok: true }, to: "ada@example.com" });
+    expect(send).toHaveBeenLastCalledWith("ada@example.com", {
+      ...mail,
+      file: "nightly-test-on.html",
+    });
+    // Gmail never said: tried once, never again.
+    send.mockRejectedValue(new Error("may have gone: read Sent"));
+    expect(
+      (await deliverNightlyReport("test-unsure", mail, send)).delivery?.result
+    ).toEqual({ error: "may have gone: read Sent", ok: false });
+    expect(
+      (await deliverNightlyReport("test-unsure", mail, send)).delivery
+    ).toBeUndefined();
+    expect(send).toHaveBeenCalledTimes(2);
+    // His pick: the report never notifies.
+    expect(spawned).not.toHaveBeenCalled();
   } finally {
-    post.mockRestore();
-    process.env = env;
+    spawned.mockRestore();
+    setSettings({ nightlyReportAccount: before });
   }
 });
 
-// 19 Dec 2026: a suite run with no mail setting showed him a real "STUCK" lock notification.
+// 19 Dec 2026: a suite run showed him a real "STUCK" lock notification.
 test("a report kept on the Mac during a test run writes its page but never notifies his real Mac", async () => {
-  const before = settings().mail;
   const spawned = spyOn(proc, "execOk").mockResolvedValue(undefined as never);
   try {
-    setSettings({ mail: undefined });
     const page = await sendReport(
       "test/on-mac",
       actFailedReport(action({ error: "boom", result: "failed" }))
@@ -518,7 +535,6 @@ test("a report kept on the Mac during a test run writes its page but never notif
     expect(spawned).not.toHaveBeenCalled();
   } finally {
     spawned.mockRestore();
-    setSettings({ mail: before });
   }
 });
 

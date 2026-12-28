@@ -29,7 +29,7 @@ import {
   readPayments,
 } from "../integrations/integrations";
 import { readListedRequests } from "../open-requests/open-requests";
-import { EMAIL_STEP, mailedTo } from "../outputs/report";
+import { EMAIL_STEP } from "../outputs/report";
 import { readFullDiskAccess } from "../platform/mac-access";
 import { agentServiceCard } from "./agent-service-status";
 import { jobCards } from "./job-cards";
@@ -301,7 +301,10 @@ function outputCards(r: Reads): Card[] {
     {
       ...firstOf(
         [mailFailed > 0, { tone: "warn", word: `${mailFailed} failed` }],
-        [!mailedTo(), { tone: "idle", word: "kept on the Mac" }],
+        [
+          settings().nightlyReportAccount === undefined,
+          { tone: "idle", word: "kept on the Mac" },
+        ],
         [true, { tone: "ok", word: "sending" }]
       ),
       group: "outputs",

@@ -48,6 +48,7 @@ import {
   connectorOrigin,
 } from "../connector/connector-http";
 import { readPairingCodeEnds, readPairedApps } from "../connector/oauth-store";
+import { readNightlyReport } from "../outputs/report-delivery";
 import type { HostComputer } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readHostPower } from "../platform/never-sleep";
@@ -695,6 +696,10 @@ export async function readSettingsView(
       ...connectorAddressOf(connectorOrigin()),
       pairedApps: readPairedApps(),
       ...readPairingCodeEnds(),
+    }),
+    // What Computer alerts draws; Google's answer is the one the steps above read, 5 minutes old at most.
+    ...(defs.some((d) => d.key === "nightlyReportAccount") && {
+      nightlyReport: await readNightlyReport(clock()),
     }),
     ...(includes("profile") && { profile: readProfile() }),
     // The sources he hid from memory, as the fact an agent reads (`hiddenSourcesLineOf`).

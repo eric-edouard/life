@@ -18,13 +18,11 @@ change, quit Life from its menu and open it again, so it reads the new settings.
 
 ## The report by email
 
-By default the nightly report arrives as a notification. To get it by email you need a [Resend](https://resend.com)
-account with a domain to send from. Keep its API key in the Keychain, where the app passes it to Life:
+The nightly report stays on your computer. To get it by email too, open **Settings › Interruptions › Alerts and
+wording › Computer alerts** on your phone and tap **By email**. It goes from your own Google account to that same
+address, once a night. If Google isn't connected yet, the same tap signs you in first.
 
-```sh
-security add-generic-password -s Life -a RESEND_PERSONAL_API_KEY -w
-bun life settings set mail '{"from":"life@your-domain.com","to":"you@example.com"}' --said "mail me the report" --yes
-```
+Only a tap in the app turns it on. The same page turns it off.
 
 ## Where your code lives
 

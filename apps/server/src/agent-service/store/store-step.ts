@@ -497,6 +497,16 @@ export const STORE_STEPS: readonly StoreStep[] = [
     id: "retired-call-recording-setting-block",
     isBefore: (db) => answersWithRetiredBlocks(db).length > 0,
   },
+  {
+    // Answers showing the retired `mail` setting show the one that took its place (28 Dec 2026).
+    change: (db) => {
+      for (const { answer, id } of answersWithRetiredBlocks(db)) {
+        db.run("update thread_entry set answer = ? where id = ?", [answer, id]);
+      }
+    },
+    id: "renamed-mail-setting-block",
+    isBefore: (db) => answersWithRetiredBlocks(db).length > 0,
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

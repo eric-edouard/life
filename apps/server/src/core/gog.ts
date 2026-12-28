@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -157,6 +157,9 @@ const SCOPE_URL = "https://www.googleapis.com/auth/";
 /** The read-only scope Gmail is read under: only a grant carrying it is copied (`sources/mail/gmail-archive.ts`). */
 export const GMAIL_SCOPE = `${SCOPE_URL}gmail.readonly`;
 
+/** The scope a mail is sent under: `connectGoogle` asks for it; only a send proves it (`SCOPE_PROBES`). */
+export const GMAIL_SEND_SCOPE = `${SCOPE_URL}gmail.send`;
+
 /** The read-only scope Google Contacts is read under: `connectGoogle` asks for it, and only a grant carrying it is read. */
 export const CONTACTS_SCOPE = `${SCOPE_URL}contacts.readonly`;
 
@@ -259,6 +262,10 @@ export const readGoogleConsentRevision = () =>
   existsSync(GOOGLE_CONSENT_REVISION)
     ? readFileSync(GOOGLE_CONSENT_REVISION, "utf8")
     : "";
+
+/** When he last signed an account in here; undefined before the first. */
+export const readGoogleConsentAt = (): Date | undefined =>
+  statSync(GOOGLE_CONSENT_REVISION, { throwIfNoEntry: false })?.mtime;
 
 let isAccountsReadFailed = false;
 /** Whether the last read of the accounts failed: its empty answer then means "unknown", never "signed out". */
@@ -378,27 +385,26 @@ export const latestGoogleAccountsIfRead = (): GoogleAccount[] | undefined => {
   return undefined;
 };
 
-async function readAccountsNow(run?: GogRunner) {
-  isAccountsReadFailed = false;
+/** The accounts as gog holds them at this moment, never the 5-minute answer; undefined when gog couldn't say. */
+export async function readGoogleAccountsAfresh(
+  run?: GogRunner
+): Promise<GoogleAccount[] | undefined> {
   // No password means no keyring yet, so no account: the first `connectGoogle` makes it, and until then this is no call.
   if (!gogKeyringPassword()) {
     return [];
   }
   try {
-    const answer: AccountsAnswer = await gogJson(
-      "auth",
-      undefined,
-      ["list", "--check"],
-      run
+    return googleAccountsOf(
+      await gogJson<AccountsAnswer>("auth", undefined, ["list", "--check"], run)
     );
-    return googleAccountsOf(answer);
   } catch (e) {
-    log("source.read", {
-      ...errorOf(e),
-      ok: false,
-      source: "google accounts",
-    });
-    isAccountsReadFailed = true;
-    return [];
+    log("source.read", { ...errorOf(e), ok: false, source: "google accounts" });
+    return undefined;
   }
+}
+
+async function readAccountsNow(run?: GogRunner) {
+  const held = await readGoogleAccountsAfresh(run);
+  isAccountsReadFailed = held === undefined;
+  return held ?? [];
 }

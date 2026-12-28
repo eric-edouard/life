@@ -262,6 +262,10 @@
   },
   "connectorAddress": "https://life.example.test/mcp",
   "pairedApps": [],
+  "nightlyReport": {
+    "accounts": [],
+    "alertsOn": "computer"
+  },
   "profile": {
     "about": "The owner, in tests.",
     "called": "Test",
@@ -793,48 +797,23 @@
       "value": 90
     },
     {
-      "caption": "Mail requires both addresses",
       "control": {
-        "editor": {
-          "fields": [
-            {
-              "editor": {
-                "kind": "text"
-              },
-              "key": "from",
-              "label": "From",
-              "required": true
-            },
-            {
-              "editor": {
-                "kind": "text"
-              },
-              "key": "to",
-              "label": "To",
-              "required": true
-            }
-          ],
-          "kind": "object"
-        },
-        "kind": "page"
+        "kind": "text"
       },
       "default": null,
       "info": {
-        "default": "Mac, so nothing leaves your Mac unless you configure email delivery.",
-        "effect": "Set both addresses to receive alerts in your inbox. Reset to keep them as local notifications.",
-        "note": "Mail sends report summaries through your email provider.",
-        "title": "Mac alerts",
-        "what": "Chooses where Life sends nightly reports and system health alerts."
+        "default": "Off, so the report stays on your Mac.",
+        "effect": "Alerts come to your phone, or show on your Mac when no phone is paired. The report is always kept on your Mac.",
+        "note": "Only your tap in Settings turns it on.",
+        "title": "Computer alerts",
+        "what": "Emails you the nightly report from your own Google account, to that same address."
       },
-      "isChanged": true,
-      "key": "mail",
-      "label": "Mac alerts",
-      "rules": ["leaves", "disable"],
+      "isChanged": false,
+      "key": "nightlyReportAccount",
+      "label": "Computer alerts",
+      "rules": ["leaves"],
       "section": "notifications",
-      "value": {
-        "from": "alerts@life.example.test",
-        "to": "owner@example.test"
-      }
+      "value": null
     },
     {
       "choices": [
@@ -2820,10 +2799,10 @@
       "default": false,
       "info": {
         "default": "Off, so Life builds only your core memory and matters until you turn this on.",
-        "effect": "Turn on to keep your views and health notes updated on your pages. Turn off to stop updating those sections without deleting your memory.",
+        "effect": "Turn on to keep your views and health notes updated on your own page. Turn off to hide and stop updating those sections without deleting your memory.",
         "note": "Sends memory context to your AI provider and uses extra AI quota.",
         "title": "About me",
-        "what": "Adds Views and Health sections about you to people pages built from your memory."
+        "what": "Adds Views and Health sections about you to your own page built from your memory."
       },
       "isChanged": false,
       "key": "personal.aboutMe",

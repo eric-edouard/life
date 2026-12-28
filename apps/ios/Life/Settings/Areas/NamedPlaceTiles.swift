@@ -8,8 +8,8 @@ import SwiftUI
 /// Alerts and wording: how Life's notifications read, and what makes them come.
 struct AlertsAndWordingTiles: View {
     private static let deadlines = "preferences.cardDeadlineMarginHours"
-    private static let mail = "mail"
-    static let drawn = Set([SettingsMap.notificationWording, deadlines, mail] + SettingsMap.pendantAlerts)
+    static let drawn = Set(
+        [SettingsMap.notificationWording, deadlines, SettingsMap.nightlyReport] + SettingsMap.pendantAlerts)
 
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(CaptureStore.self) private var capture
@@ -47,7 +47,8 @@ struct AlertsAndWordingTiles: View {
                 PlacePicture { Self.margin(value.number ?? 0, in: $0) }
             }
             PlaceSettingTile(
-                key: Self.mail, words: view?.setting(Self.mail)?.value == .null ? "On your computer only" : "By mail"
+                key: SettingsMap.nightlyReport,
+                words: view?.setting(SettingsMap.nightlyReport)?.value == .null ? "On your computer" : "By email"
             ) { value in
                 PlacePicture { _ in /* its glyph alone */ }
                     .placeGlyph(.mail, at: CGPoint(x: 70, y: 40), size: 64, isLit: value != .null)

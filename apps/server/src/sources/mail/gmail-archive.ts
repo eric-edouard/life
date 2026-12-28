@@ -33,6 +33,7 @@ import {
 import { GMAIL_CALL_MS } from "./gmail-copy";
 import { isToSelf, readOwnMailAddresses, recipientsFieldOf } from "./mail";
 import { mailWordsOf, mimePart } from "./mail-mime";
+import { isNightlyReportMail } from "./nightly-report-mail";
 
 // The Gmail reader: reads `archive/gmail.sqlite` (copied by `gmail-copy.ts`), never from Google (except on-demand file
 // bytes via `readGmailFileBytes`).
@@ -409,7 +410,7 @@ const gmailTextOf = (text: string, subject: string | null): string => {
 /**
  * Its mail since `since`, from the archive's copy, for every account it holds: `bulk` from a
  * list header, its text its own words (the quoted history stays stored), his own mail to himself marked as his words
- * to Life. Whether he wrote a message is his own addresses'
+ * to Life, and Life's own nightly report left out. Whether he wrote a message is his own addresses'
  * (Mail's, gog's, and the accounts the copy holds), not the account it was copied under.
  */
 export function readGmail(
@@ -447,7 +448,7 @@ export function readGmail(
       }),
       sender: (raw) => raw,
     }
-  );
+  ).filter((e) => !isNightlyReportMail(e, e.chatName ?? ""));
 }
 
 /** The id `readGmail` gives the message whose send returned `gmail:<API id>` (its `sendId`); `id` as it is when the copy doesn't hold it. Of a message two accounts hold, its first row, as `rowsSql` reads it. */

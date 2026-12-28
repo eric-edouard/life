@@ -659,6 +659,9 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         public let isLocked: Bool?
     }
 
+    /// What Computer alerts draws; nil from a read without it.
+    public let nightlyReport: NightlyReport?
+
     /// Reversible Hide in Life summary (`Settings → Privacy → Hidden`, V10); nil from older hosts or narrowed reads.
     public let hiddenInLife: HiddenInLife?
 
@@ -916,7 +919,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         case version, aiOverview, openRouterModels, openRouterPauses, sections, settings, macSteps, macStepWords,
             pairedApps, connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, automation,
             yesterday, setupSteps, agentScopes, openPairingExpiresAt, lockedPairingExpiresAt, usedPairingExpiresAt,
-            hiddenInLife
+            hiddenInLife, nightlyReport
     }
 
     public init(from decoder: any Decoder) throws {
@@ -929,6 +932,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         yesterday = try c.decodeIfPresent(YesterdayNotifications.self, forKey: .yesterday)
         agentScopes = try c.decodeIfPresent([AgentScopeName].self, forKey: .agentScopes)
         hiddenInLife = try c.decodeIfPresent(HiddenInLife.self, forKey: .hiddenInLife)
+        nightlyReport = try c.decodeIfPresent(NightlyReport.self, forKey: .nightlyReport)
         sections = try c.decode([Section].self, forKey: .sections)
         macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
         setupSteps = try c.decodeIfPresent([ListedSetupStep].self, forKey: .setupSteps)

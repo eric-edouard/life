@@ -214,7 +214,12 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   "At my Mac" from an owner app, `isOwnersApp`), only into his note-to-self chat, a fixed text, every message unsent after (SECURITY.md S14), one test
   at a time on this Mac (a lock file); its rows leave memory by id (`testRows`, merged into the file as it is now, never
   dropped), and a test where nothing passed leaves the proof as it was.
-- A file he approved leaves the Mac for its network (`SECURITY.md`). Life's only other mail and notifications go to him.
+- A file he approved leaves the Mac for its network (`SECURITY.md`). Notifications go to him alone.
+- Life's only other mail is the nightly report, from his own Google account to that same address (`mailNightlyReport`,
+  `sources/mail/nightly-report-send.ts`; his yes of 28 Dec 2026). `nightlyReportAccount` names an account, never a recipient; only his tap
+  in a paired app sets it (`assertNightlyReportAccount`), anything else can only turn it off. The account is read afresh at each send,
+  the try is recorded before Gmail has it, and an unknown outcome is never sent again. Its exact subject, from him to himself, keeps it out of
+  memory (`isNightlyReportMail`).
 
 ## The connector
 

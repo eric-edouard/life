@@ -166,7 +166,7 @@ class SettingTest {
 
     @Test fun turningAServiceOffAsksAndNeverWhenItIsAlreadyOff() {
         val view = wireSettings()
-        for (key in listOf("backup", "connector", "agentService", "transcription", "todoList", "mail", "autoAdd", "voice.speakers")) {
+        for (key in listOf("backup", "connector", "agentService", "transcription", "todoList", "autoAdd", "voice.speakers")) {
             val service = view.setting(key)!!
             assertTrue(key, "disable" in service.rules)
             val isTodo = key == "todoList"
@@ -208,14 +208,13 @@ class SettingTest {
     @Test fun aStructuredValueStartsFromLifesOwnShape() {
         val view = wireSettings()
         for (key in listOf(
-            "mail", "todoList", "appointmentsCalendar", "pastCalendar", "payments.payWith", "deviceNames",
+            "todoList", "appointmentsCalendar", "pastCalendar", "payments.payWith", "deviceNames",
             "agentService.roleSelections", "agentService.claudeLogin", "personal.histories",
         )) {
             assertEquals(key, SettingControl.Kind.Page, view.setting(key)!!.control.kind)
             assertNotNull(key, view.setting(key)!!.control.editor)
         }
         fun editor(key: String) = view.setting(key)!!.control.editor!!
-        assertEquals(json("""{"from":"","to":""}"""), editor("mail").emptyValue)
         val (reminders, google) = editor("todoList").variants
         assertEquals(listOf("Reminders", "Google"), listOf(reminders, google).map { it.variantLabel })
         assertTrue(reminders.acceptsVariant(json("""{"backend":"reminders"}""")))

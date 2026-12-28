@@ -18,7 +18,7 @@ afterEach(async (): Promise<void> => {
   await rm(OWNER_CHANGES, { force: true });
 });
 
-it("bun life settings set writes its pairs together (mail's two addresses), resets a key, and refuses the old whole-part write", async (): Promise<void> => {
+it("bun life settings set asks his yes to widen what leaves, resets a key, and refuses the old whole-part write", async (): Promise<void> => {
   const run = (args: string[]): Promise<number> =>
     runCommander(buildSettingsCommand, args);
   const quiet = [spyOn(console, "log"), spyOn(console, "error")];
@@ -26,28 +26,28 @@ it("bun life settings set writes its pairs together (mail's two addresses), rese
     s.mockImplementation(() => undefined);
   }
   try {
-    const mail = [
-      "set",
-      "mail",
-      JSON.stringify({ from: "life@example.com", to: "ada@example.com" }),
-    ];
     // Widening what leaves the Mac needs his "Are you sure?".
-    expect(await run([...mail, "--said", "mail me"])).toBe(2);
-    expect(await run([...mail, "--said", "mail me", "--yes"])).toBe(0);
-    expect(readSettings().mail).toStrictEqual({
-      from: "life@example.com",
-      to: "ada@example.com",
-    });
-    // Disabling mail (`disable` rule) also needs his "Are you sure?".
-    expect(await run(["reset", "mail", "--said", "no mail"])).toBe(2);
-    expect(await run(["reset", "mail", "--said", "no mail", "--yes"])).toBe(0);
-    expect(readSettings().mail).toBeUndefined();
+    const repos = ["set", "githubRepos", '["ada/engine"]', "--said", "read it"];
+    expect(await run(repos)).toBe(2);
+    expect(await run([...repos, "--yes"])).toBe(0);
+    expect(readSettings().githubRepos).toStrictEqual(["ada/engine"]);
+    expect(await run(["reset", "githubRepos", "--said", "stop"])).toBe(0);
+    // The report's email is his tap alone, his yes in the terminal or not.
+    expect(
+      await run([
+        "set",
+        "nightlyReportAccount",
+        "ada@example.com",
+        "--said",
+        "mail me",
+        "--yes",
+      ])
+    ).toBe(2);
     // No `--said`, an odd pair, or setup's old JSON: refused, nothing written.
     expect(await run(["set", "reposFolder", "~/Code"])).toBe(2);
     expect(await run(["set", "reposFolder", "--said", "x"])).toBe(2);
     expect(await run(["set", '{"reposFolder":"~/Code"}', "--setup"])).toBe(2);
-    const { mail: _, ...rest } = BEFORE;
-    expect(readSettings()).toStrictEqual(rest);
+    expect(readSettings()).toStrictEqual(BEFORE);
   } finally {
     for (const s of quiet) {
       s.mockRestore();

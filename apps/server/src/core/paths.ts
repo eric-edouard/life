@@ -47,11 +47,10 @@ export const selfCommandOf = (args: string[]): [string, ...string[]] => {
  */
 const TEST_FILE = /[._](?:test|spec)\.[cm]?[jt]sx?$/u;
 export const isTestRunnerOf = (main: string) => TEST_FILE.test(main);
-/** `bun test`: tests never touch the real log or data, nor mail with his key (a test sets its own). */
+/** `bun test`: tests never touch the real log or data. */
 export const TEST = process.env.NODE_ENV === "test" || isTestRunnerOf(Bun.main);
 if (TEST) {
   process.env.NODE_ENV = "test";
-  delete process.env.RESEND_PERSONAL_API_KEY;
 }
 /** The made-up data tests read (apps/server/src/test-data). */
 export const FIXTURES = join(import.meta.dir, "..", "test-data");

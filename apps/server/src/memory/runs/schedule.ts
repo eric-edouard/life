@@ -33,10 +33,12 @@ export const isOutOfTries = (used: number) => used >= MAX_ATTEMPTS;
 export interface JobState {
   attempts: number;
   date: string;
-  /** Report/alert delivery failure, kept separate from whether the night's memory work itself succeeded. */
+  /** The report's last email, kept apart from whether the night's memory work succeeded: why it failed, and when each last happened. */
   deliveryError?: string;
   deliveryFailedAt?: string;
   deliveryOkAt?: string;
+  /** The account all three speak of. */
+  deliveryTo?: string;
   /** When the last failed try ended: its wait counts from there, never from its start (a night may run for hours). */
   failedAt?: string;
   /** The instant the job's tick started, for comparing its date in the host's current zone. */
@@ -306,6 +308,7 @@ export function recordState(
     ...(prev?.deliveryOkAt !== undefined
       ? { deliveryOkAt: prev.deliveryOkAt }
       : {}),
+    ...(prev?.deliveryTo !== undefined ? { deliveryTo: prev.deliveryTo } : {}),
     failedAt: ok ? undefined : clock().toISOString(),
     lastAt: tick.now.toISOString(),
     okAt: ok ? clock().toISOString() : prev?.okAt,
@@ -315,9 +318,10 @@ export function recordState(
   return state;
 }
 
-/** Records whether the nightly report/alert delivery succeeded, without altering whether memory itself succeeded. */
+/** Records how the report's one email to `to` went, without altering whether memory itself succeeded. */
 export function recordNightlyDelivery(
   tick: ScheduleTime,
+  to: string,
   result: { ok: true } | { ok: false; error: string }
 ) {
   const prev = readState(tick, "nightly");
@@ -327,6 +331,9 @@ export function recordNightlyDelivery(
   const nowIso = clock().toISOString();
   const next: JobState = {
     ...prev,
+    // What went to another account says nothing of this one.
+    ...(prev.deliveryTo === to ? {} : { deliveryOkAt: undefined }),
+    deliveryTo: to,
     ...(result.ok
       ? {
           deliveryError: undefined,

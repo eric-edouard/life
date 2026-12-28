@@ -87,6 +87,7 @@ import type { Mail } from "../outputs/report";
 import {
   alertKeyOf,
   failureReport,
+  deliverNightlyReport,
   keepReport,
   pastCards,
   pastReport,
@@ -621,16 +622,11 @@ export async function runNight(
       emit({ id: await keepReport(reportKey(rec.run), mail), kind: "report" });
     }
   } else {
-    let deliveryError: string | undefined;
-    const id = await sendReport(reportKey(rec.run), mail, (err) => {
-      deliveryError = err;
-    });
-    if (deliveryError !== undefined) {
-      recordNightlyDelivery(tick, { error: deliveryError, ok: false });
-    } else if (id !== null) {
-      recordNightlyDelivery(tick, { ok: true });
+    const { delivery, page } = await deliverNightlyReport(rec.run, mail);
+    if (delivery) {
+      recordNightlyDelivery(tick, delivery.to, delivery.result);
     }
-    emit({ id, kind: "report" });
+    emit({ id: page, kind: "report" });
   }
   return { failed: Number(Boolean(failure)) };
 }

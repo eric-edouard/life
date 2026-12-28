@@ -1,7 +1,6 @@
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { MIN } from "../../core/clock";
-import { digest } from "../../core/hash";
 import { count } from "../../core/lists";
 import { log, logFileOf, recentEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -25,6 +24,7 @@ import { enabledSources, listening } from "../../memory/units/sources";
 import { LIFE_MAIL } from "../../memory/units/units";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { entryLine } from "../../records/ledger-entry";
+import { mailNightlyReport } from "../../sources/mail/nightly-report-send";
 import type { Card } from "../health/card";
 import { isCrashLoopCard } from "../health/crash-card";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
@@ -32,8 +32,9 @@ import { notifyHere } from "../platform/notify";
 import type { Digest, Section } from "./report-mail";
 import { renderHtml } from "./report-mail";
 
-// The nightly report: one HTML email (with a plain-text alternative) to the owner's own address, composed by code from the steps' summaries
-// (no model). `sendReport` also carries the alerts (a failed action or delivery, the lock, a card in red).
+// The nightly report, composed by code from the steps' summaries (no model): a page kept on this computer, and, once he
+// turned it on, one email from his Google account to itself (`deliverNightlyReport`). `sendReport` carries the alerts (a
+// failed action, a deletion's leftovers, what happened and is over): a notification here, never an email.
 
 type Result<T extends (...args: never[]) => Promise<unknown>> = Awaited<
   ReturnType<T>
@@ -168,7 +169,7 @@ function watcherLine() {
   return `the watcher is NOT POLLING (last good poll ${h?.lastOkAt ? localTime(h.lastOkAt) : "never"}), so its store, read as it stands, may lag`;
 }
 
-/** The email of a night that committed. */
+/** The report of a night that committed. */
 export function successReport(day: string, ms: number, n: Night) {
   const { date, weekday } = when(day);
   const changes = n.paged?.changes ?? [];
@@ -185,108 +186,94 @@ export function successReport(day: string, ms: number, n: Night) {
       [n.episodes, n.extracted, n.paged].flatMap((s) => (s ? [s.model] : []))
     ),
   ].join(", ");
-  const mail = compose(
-    `${date} · ${count(n.keyObservations.length, "new key observation")}, ${count(changes.length, "page")}${done.length > 0 ? `, ${count(done.length, "action")}` : ""}`,
-    {
-      date,
-      failure: null,
-      models,
-      notes: [
-        n.paged
-          ? `Corrections applied: ${n.paged.corrections}; observations retired: ${n.retired}`
-          : `Pages paused for subscription reserve. Observations retired: ${n.retired}`,
-        ...(lifeRequests.length > 0
-          ? [
-              "Checks: Life keeps using its guesses; to settle one, tell Life in a chat or the app.",
-            ]
-          : []),
-        ...(n.paged && n.paged.dropped.length > 0
-          ? [
-              `Pages no longer kept (git has them): ${n.paged.dropped.join(", ")}`,
-            ]
-          : []),
-        `Verdicts agree with your labels ${percent(a.agreement)} of the time (${a.labeled} labels)`,
-        `Sources on: ${
-          enabledSources()
-            .map((s) => s.label)
-            .join(", ") || "none (turn one on to start)"
-        }`,
-        `Voice server: ${watcherLine()}`,
-        `Read ${when(n.from).date}–${date}: ${n.episodes.units} units, ${count(n.episodes.episodes, "episode")} on ${count(n.episodes.read, "day")}, ${n.extracted.read} extracted, ${n.observed} new observations since the last night, ${n.episodes.people.length} people inferred`,
-        ...(n.files
-          ? [
-              `Files: ${n.files.described} described, ${n.files.read} read by code, ${n.files.copied} copied${n.files.failed > 0 ? `; ${count(n.files.failed, "call")} failed (a file still not described stays a tag until the next night)` : ""}${n.files.missing.length > 0 ? `; not on PATH: ${n.files.missing.join(", ")}` : ""}`,
-            ]
-          : []),
-        n.archive,
-        n.backup,
-        ...(n.quota ? [n.quota] : []),
-        ...(n.screen ? [n.screen] : []),
-        ...n.spent,
-        "Failures: none",
-      ],
-      preheader: `${count(n.keyObservations.length, "new key observation")} on ${count(changes.length, "page")}, ${count(n.episodes.people.length, "new person")}. Verdicts agree ${percent(a.agreement)}.`,
-      sections: [
-        { kind: "pairs", list: requestsForOwner, title: "Waiting on you" },
-        { kind: "pairs", list: n.agents, title: "Agents" },
-        { kind: "pairs", list: n.birthdays, title: "Birthdays" },
-        { kind: "pairs", list: n.done, title: "Done" },
-        {
-          kind: "pairs",
-          list: lifeRequests.map((c) => ({
-            name: c.question,
-            relation: `${c.context ? `${c.context} · ` : ""}${ridesText(c.ridesOn)}`,
-          })),
-          title: "Checks",
-        },
-        {
-          kind: "pairs",
-          list: [
-            ...problems.map((relation) => ({ name: "Problem", relation })),
-            ...done.map((x) => ({
-              name: `${time(x.at)} · ${x.kind}`,
-              relation: entryLine(x),
-            })),
-          ],
-          title: "Actions",
-        },
-        { kind: "pairs", list: n.marked, title: "Told Life" },
-        {
-          kind: "observations",
-          list: n.keyObservations,
-          title: "What it found",
-        },
-        { kind: "pairs", list: n.episodes.people, title: "New people" },
-        { kind: "changes", list: changes, title: "What changed" },
-      ],
-      stats: [
-        {
-          label: "new key observations",
-          value: String(n.keyObservations.length),
-        },
-        { label: "pages changed", value: String(changes.length) },
-        { label: "people inferred", value: String(n.episodes.people.length) },
-        { label: "agreement", value: percent(a.agreement) },
-        { label: "duration", value: duration(ms) },
-        { label: "units read", value: String(n.episodes.units) },
-      ],
-      verdict: "OK · memory committed",
-      weekday,
-    }
-  );
-  // Large bodies can be clipped by mail clients; the attachment always has every row.
-  return {
-    ...mail,
-    attachments: [
-      {
-        content: Buffer.from(mail.html).toString("base64"),
-        filename: `life-${day}.html`,
-      },
+  // The whole subject, with nothing of the night in it: both mail readers know the report by it (`isNightlySubject`).
+  return compose(`Nightly report · ${date} ${day.slice(0, 4)}`, {
+    date,
+    failure: null,
+    models,
+    notes: [
+      n.paged
+        ? `Corrections applied: ${n.paged.corrections}; observations retired: ${n.retired}`
+        : `Pages paused for subscription reserve. Observations retired: ${n.retired}`,
+      ...(lifeRequests.length > 0
+        ? [
+            "Checks: Life keeps using its guesses; to settle one, tell Life in a chat or the app.",
+          ]
+        : []),
+      ...(n.paged && n.paged.dropped.length > 0
+        ? [`Pages no longer kept (git has them): ${n.paged.dropped.join(", ")}`]
+        : []),
+      `Verdicts agree with your labels ${percent(a.agreement)} of the time (${a.labeled} labels)`,
+      `Sources on: ${
+        enabledSources()
+          .map((s) => s.label)
+          .join(", ") || "none (turn one on to start)"
+      }`,
+      `Voice server: ${watcherLine()}`,
+      `Read ${when(n.from).date}–${date}: ${n.episodes.units} units, ${count(n.episodes.episodes, "episode")} on ${count(n.episodes.read, "day")}, ${n.extracted.read} extracted, ${n.observed} new observations since the last night, ${n.episodes.people.length} people inferred`,
+      ...(n.files
+        ? [
+            `Files: ${n.files.described} described, ${n.files.read} read by code, ${n.files.copied} copied${n.files.failed > 0 ? `; ${count(n.files.failed, "call")} failed (a file still not described stays a tag until the next night)` : ""}${n.files.missing.length > 0 ? `; not on PATH: ${n.files.missing.join(", ")}` : ""}`,
+          ]
+        : []),
+      n.archive,
+      n.backup,
+      ...(n.quota ? [n.quota] : []),
+      ...(n.screen ? [n.screen] : []),
+      ...n.spent,
+      "Failures: none",
     ],
-  };
+    preheader: `${count(n.keyObservations.length, "new key observation")} on ${count(changes.length, "page")}, ${count(n.episodes.people.length, "new person")}. Verdicts agree ${percent(a.agreement)}.`,
+    sections: [
+      { kind: "pairs", list: requestsForOwner, title: "Waiting on you" },
+      { kind: "pairs", list: n.agents, title: "Agents" },
+      { kind: "pairs", list: n.birthdays, title: "Birthdays" },
+      { kind: "pairs", list: n.done, title: "Done" },
+      {
+        kind: "pairs",
+        list: lifeRequests.map((c) => ({
+          name: c.question,
+          relation: `${c.context ? `${c.context} · ` : ""}${ridesText(c.ridesOn)}`,
+        })),
+        title: "Checks",
+      },
+      {
+        kind: "pairs",
+        list: [
+          ...problems.map((relation) => ({ name: "Problem", relation })),
+          ...done.map((x) => ({
+            name: `${time(x.at)} · ${x.kind}`,
+            relation: entryLine(x),
+          })),
+        ],
+        title: "Actions",
+      },
+      { kind: "pairs", list: n.marked, title: "Told Life" },
+      {
+        kind: "observations",
+        list: n.keyObservations,
+        title: "What it found",
+      },
+      { kind: "pairs", list: n.episodes.people, title: "New people" },
+      { kind: "changes", list: changes, title: "What changed" },
+    ],
+    stats: [
+      {
+        label: "new key observations",
+        value: String(n.keyObservations.length),
+      },
+      { label: "pages changed", value: String(changes.length) },
+      { label: "people inferred", value: String(n.episodes.people.length) },
+      { label: "agreement", value: percent(a.agreement) },
+      { label: "duration", value: duration(ms) },
+      { label: "units read", value: String(n.episodes.units) },
+    ],
+    verdict: "OK · memory committed",
+    weekday,
+  });
 }
 
-/** The email of a run (a night, a backfill) that stopped at `step`, at `at`, and will not try again. */
+/** The report of a run (a night, a backfill) that stopped at `step`, at `at`, and will not try again. */
 export function failureReport(
   at: string,
   ms: number,
@@ -308,7 +295,7 @@ export function failureReport(
   });
 }
 
-/** An alert email: one failure box (or an all-clear) and a few notes, none of the nightly's digest. */
+/** An alert: one failure box (or an all-clear) and a few notes, none of the nightly's digest. */
 function alert(
   at: string,
   label: string,
@@ -388,9 +375,7 @@ export const pastReport = (
     subject: past.map((c) => `${c.name} ${c.word}`).join(", "),
     verdict: "FAILING",
   });
-export type Mail = ReturnType<typeof compose> & {
-  attachments?: { content: string; filename: string }[];
-};
+export type Mail = ReturnType<typeof compose>;
 
 let sent: Set<string> | undefined;
 /** The keys among `keys` not sent yet: the `email.sent` log of the last 8 days, read once per process. */
@@ -410,46 +395,72 @@ export async function untoldCards(cards: readonly Card[], now: Date) {
 /** A failed delivery is logged as a run error of step `email.<kind>` (`sendReport`). */
 export const EMAIL_STEP = "email.";
 
-/** Where reports are mailed (the `mail` setting); none: they are kept on the Mac. */
-export const mailedTo = () => settings().mail?.to;
-
 /** The nightly report's key for the night run `run` (`sendReport`). */
 export const reportKey = (run: string) => `nightly/${run}`;
 
 /**
- * Delivers a report once per key (`<kind>/<run or incident>`; the kind names the step in the log): the nightly by mail when
- * the `mail` setting is there; every alert, and the nightly without it, on the computer (`onMac`): a mail that can't leave
- * must never take an alert with it (28 Dec 2026). Skipped when every key went out already (`unsent`), one
- * `email.sent` line per new key, whichever way it went. A failed delivery is logged and returns null: it never changes
- * how the night ended, and the caller may try again.
+ * Tells an alert once per key (`<kind>/<run or incident>`; the kind names the step in the log), on the computer
+ * (`onMac`): it never waits on mail (28 Dec 2026). Skipped when every key went out already (`unsent`), one `email.sent`
+ * line per new key. A failure is logged and returns null: the caller may try again.
  */
-export async function sendReport(
-  id: string | string[],
-  mail: Mail,
-  onFailure?: (error: string) => void
-) {
+export async function sendReport(id: string | string[], mail: Mail) {
   const keys = await unsent([id].flat());
   if (keys.length === 0) {
     return null;
   }
   try {
     refuseOutwardInCopy("a report");
-    const to =
-      keys[0]?.startsWith(reportKey("")) === true ? mailedTo() : undefined;
-    const sentAs = await (to ? byMail(keys, mail, to) : onMac(keys, mail));
-    for (const k of keys) {
-      log("email.sent", { id: sentAs, key: k });
-      sent?.add(k);
-    }
+    const sentAs = await onMac(keys, mail);
+    recordSent(keys, sentAs);
     return sentAs;
   } catch (e) {
-    const err = errorOf(e);
     log("run.error", {
-      ...err,
+      ...errorOf(e),
       step: `${EMAIL_STEP}${keys[0]?.split("/")[0]}`,
     });
-    onFailure?.(err.error);
     return null;
+  }
+}
+
+/** The nightly report's email, once tried: how it went. */
+export interface NightlyDelivery {
+  result: { ok: true } | { error: string; ok: false };
+  to: string;
+}
+
+/**
+ * The good night's report: its page kept on this computer, saying nothing (his pick P3, 28 Dec 2026), then one email
+ * while he has it on. The try is recorded before Gmail is asked, so nothing ever sends the same night twice, an answer that
+ * never came included. `delivery` is absent when nothing was tried.
+ */
+export async function deliverNightlyReport(
+  run: string,
+  mail: Mail,
+  send: typeof mailNightlyReport = mailNightlyReport
+): Promise<{ delivery?: NightlyDelivery; page: string }> {
+  const key = reportKey(run);
+  const page = await keepReport(key, mail);
+  const to = settings().nightlyReportAccount;
+  if (to === undefined || (await unsent([key])).length === 0) {
+    return { page };
+  }
+  try {
+    refuseOutwardInCopy("a report");
+    recordSent([key], "gmail");
+    await send(to, { ...mail, file: basename(page) });
+    return { delivery: { result: { ok: true }, to }, page };
+  } catch (e) {
+    const err = errorOf(e);
+    log("run.error", { ...err, step: `${EMAIL_STEP}nightly` });
+    return { delivery: { result: { error: err.error, ok: false }, to }, page };
+  }
+}
+
+/** One `email.sent` line per key, by the way it went. */
+function recordSent(keys: readonly string[], id: string) {
+  for (const key of keys) {
+    log("email.sent", { id, key });
+    sent?.add(key);
   }
 }
 
@@ -476,36 +487,4 @@ async function onMac(keys: string[], mail: Mail) {
 }
 
 /** Marks `keys` as told another way (`sendReport` then skips them). */
-export function markTold(keys: string[]) {
-  for (const key of keys) {
-    log("email.sent", { id: "broken-setup", key });
-    sent?.add(key);
-  }
-}
-
-/** A report mailed with Resend's API to his address; its idempotency key covers a retry of the same keys. */
-async function byMail(keys: string[], mail: Mail, to: string) {
-  const key = process.env.RESEND_PERSONAL_API_KEY;
-  if (!key) {
-    throw new Error("RESEND_PERSONAL_API_KEY is not set");
-  }
-  const res = await fetch("https://api.resend.com/emails", {
-    body: JSON.stringify({
-      from: `Life <${LIFE_MAIL.from}>`,
-      to: [to],
-      ...mail,
-    }),
-    headers: {
-      authorization: `Bearer ${key}`,
-      "content-type": "application/json",
-      "idempotency-key": `life/${digest("sha256", keys.join(" "), 32)}`,
-    },
-    method: "POST",
-    signal: AbortSignal.timeout(30_000),
-  });
-  const body = (await res.json()) as { id?: string; message?: string };
-  if (!(res.ok && body.id)) {
-    throw new Error(`Resend ${res.status}: ${body.message ?? "no id"}`);
-  }
-  return body.id;
-}
+export const markTold = (keys: string[]) => recordSent(keys, "broken-setup");

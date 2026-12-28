@@ -8,10 +8,15 @@
     extension View {
         /// A Pendant or Phone page over made-up settings: `values` are JSON by key, `unknown` the keys Life couldn't read.
         func areaPreview(
-            _ values: [String: String] = [:], unknown: Set<String> = [], cloudStep: String = "done", isRead: Bool = true
+            _ values: [String: String] = [:], unknown: Set<String> = [], cloudStep: String = "done",
+            isRead: Bool = true,
+            nightlyReport: String = "null"
         ) -> some View {
             let life = LifeStore(path: NetworkPath())
-            if isRead, let view = AreaSample.view(values, unknown: unknown, cloudStep: cloudStep) {
+            if isRead,
+                let view = AreaSample.view(
+                    values, unknown: unknown, cloudStep: cloudStep, nightlyReport: nightlyReport)
+            {
                 life.settings.apply(.succeeded(view, .now))
             }
             let capture = CaptureStore.preview(.healthyRecording)
@@ -94,7 +99,7 @@
                 "preferences.cardDeadlineMarginHours", "Before a deadline", "notifications",
                 pills([("6 hours", "6"), ("A day", "24")]), "24"
             ),
-            ("mail", "Emails", "notifications", page("to", "Address"), #"{"to":"me@example.com"}"#),
+            ("nightlyReportAccount", "Computer alerts", "notifications", #""control":{"kind":"text"}"#, "null"),
             ("agentService", "Life’s agent", "agents", onOff, "true"),
             ("agentService.requestedWorkSince", "Only work you asked for", "agents", onOff, "false"),
             ("messaging.agentReplies", "Draft replies", "agents", onOff, "true"),
@@ -129,7 +134,7 @@
             return madeUp {
                 try SettingsView.parsed(
                     """
-                    {"sections":[],"settings":[\(rows.joined(separator: ","))],
+                    {"sections":[],"nightlyReport":\(nightlyReport),"settings":[\(rows.joined(separator: ","))],
                     "macSteps":[{"id":"transcription","label":"Cloud transcription","section":"pendant",
                     "status":"\(cloudStep)","canOpen":false}],
                     "macStepWords":{"button":"Set up","buttonCaption":"On your computer","statuses":{"needed":"Not set up"}}}

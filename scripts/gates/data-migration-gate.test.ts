@@ -281,14 +281,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     }
 
     // Frozen v0.14 settings (current, full optional-fields coverage across all 36 v0.14 keys, + legacy Flash OpenRouter) parse/convert strictly.
-    expect(
-      checkFrozenRecord(
-        "v0.14:settings.json",
-        Settings,
-        fixture.settings.current
-      )
-    ).toBeUndefined();
-    // The pacing numbers retired after v0.14 leave through the settings converter; everything else is as frozen.
+    // What was retired after v0.14 (the pacing numbers, `mail`) leaves through the settings converter; everything else is as frozen.
     using numbers = testWorkspace();
     const numbersPath = join(numbers.path, "settings.json");
     /** `frozen` as the settings converter leaves it on disk. */
@@ -299,6 +292,16 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
         .record(z.string(), z.unknown())
         .parse(JSON.parse(readFileSync(numbersPath, "utf8")));
     };
+    const current = convertedOf(fixture.settings.current);
+    expect(
+      checkFrozenRecord("v0.14:settings.json", Settings, current)
+    ).toBeUndefined();
+    // The report by email starts off; its old sender is kept so its past mails stay out of memory.
+    expect([
+      current.mail,
+      current.nightlyReportAccount,
+      current.pastReportSender,
+    ]).toEqual([undefined, undefined, "alerts@life.example.test"]);
     const withOptionalFields = convertedOf(fixture.settings.withOptionalFields);
     expect(
       checkFrozenRecord(
@@ -874,7 +877,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     }
   );
 
-  test("stored answers holding retired voice.listensToCalls in life:settings convert at v32 behind one copy", async () => {
+  test("stored answers naming a retired or renamed setting in life:settings convert behind one copy", async () => {
     using dir = testWorkspace();
     const folder = join(dir.path, "agent-service");
     mkdirSync(folder);
@@ -885,6 +888,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       '```life:settings\n{"keys":["voice.listensToCalls"]}\n```',
       '```life:settings\n{"keys":["host.screenOnPhone","voice.listensToCalls"]}\n```',
       '```life:settings\n{"keys":["connection"]}\n```',
+      '```life:settings\n{"keys":["mail"]}\n```',
     ]) {
       seed.run(
         "insert into thread_entry (asked_at, answer) values ('2026-12-28T00:00:00Z', ?)",
@@ -909,6 +913,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       ["Call recording (removed)"],
       ['```life:settings\n{"keys":["host.screenOnPhone"]}\n```'],
       ['```life:settings\n{"keys":["connection"]}\n```'],
+      ['```life:settings\n{"keys":["nightlyReportAccount"]}\n```'],
     ]);
     // Remaining settings blocks still parse strictly under current BLOCKS.settings.body.
     const settingsPayloads = rows
@@ -918,7 +923,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
           : undefined
       )
       .filter((payload): payload is string => payload !== undefined);
-    expect(settingsPayloads).toHaveLength(2);
+    expect(settingsPayloads).toHaveLength(3);
     expect(
       settingsPayloads.every(
         (payload) => BLOCKS.settings.body.safeParse(JSON.parse(payload)).success

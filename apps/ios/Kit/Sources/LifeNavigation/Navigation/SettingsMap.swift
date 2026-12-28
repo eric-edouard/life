@@ -93,6 +93,8 @@ public enum SettingsMap {
     public static let siri = "phone.siri"
     public static let promptSuggestions = "agentService.promptSuggestions"
     public static let notificationWording = "phone.notificationWording"
+    /// The Google account the nightly report is emailed from and to: the page Computer alerts.
+    public static let nightlyReport = "nightlyReportAccount"
 
     public static let agentAI = "agentService.defaultSelection"
     public static let askLifeAI = "agentService.roleSelections"
@@ -139,7 +141,7 @@ public enum SettingsMap {
                 title: "",
                 entries: [
                     .several("Pendant alerts", pendantAlerts), .one("preferences.cardDeadlineMarginHours"),
-                    .one("mail"), .one(notificationWording),
+                    .one(nightlyReport), .one(notificationWording),
                 ])
         ],
         .automation: [

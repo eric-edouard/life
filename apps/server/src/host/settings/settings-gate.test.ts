@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 
 import * as catalog from "../../agent-service-reads/agent-choices";
+import * as gog from "../../core/gog";
 import { rowsOf } from "../../core/jsonl";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { Settings } from "../../core/settings";
@@ -19,6 +20,7 @@ import {
 } from "../../core/settings";
 import { TRUTH } from "../../memory/identity/read-truth";
 import * as auth from "../../models/runtime-auth";
+import type { OwnerChangeFrom } from "../../records/owner-change";
 import { OwnerChange } from "../../records/owner-change";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { voiceServer } from "../../test-data/store-fixtures";
@@ -161,10 +163,6 @@ test("a switch keeps its part: the agent service off and on again, the connector
   expect(readSettings().personal).toStrictEqual({ aboutMe: {} });
   await set("personal.aboutMe", false);
   expect(readSettings().personal).toBeUndefined();
-  // Mail turns on only by its two addresses.
-  await set("mail", null);
-  expect(readSettings().mail).toBeUndefined();
-  await expect(set("mail", true)).rejects.toThrow("Not done");
 });
 
 test("settings-read-no-live-status: every setting has its words, value and default, by section", async (): Promise<void> => {
@@ -273,7 +271,6 @@ test("destructiveSettingChangesConfirm: service-disable settings including conne
     "agentService",
     "transcription",
     "todoList",
-    "mail",
     "autoAdd",
     "voice.speakers",
   ];
@@ -473,7 +470,7 @@ test("settings-single-read: readSettingsView reads settings.json once per call a
   expect(agentsOnly.profile).toBeUndefined();
 });
 
-test("settings-child-off-switch: child writes refuse while their switch is off, and mail is one composite write", async (): Promise<void> => {
+test("settings-child-off-switch: child writes refuse while their switch is off", async (): Promise<void> => {
   await set("agentService", false);
   await expect(
     set("agentService.defaultSelection", {
@@ -494,30 +491,51 @@ test("settings-child-off-switch: child writes refuse while their switch is off, 
     ...BEFORE.connector,
     off: true,
   });
+});
 
-  // Turning mail on sets both addresses together; resetting one alone fails cleanly with Not done (never raw ZodError).
-  await changeSetting(
-    [
-      {
-        key: "mail",
-        value: { from: "life@example.com", to: "owner@example.com" },
-      },
-    ],
-    "test",
-    "typed",
-    { by: "tap" }
-  );
-  expect(readSettings().mail).toStrictEqual({
-    from: "life@example.com",
-    to: "owner@example.com",
-  });
-  await expect(set("mail", { from: "life@example.com" })).rejects.toThrow(
-    NOT_DONE
-  );
-  expect(readSettings().mail).toStrictEqual({
-    from: "life@example.com",
-    to: "owner@example.com",
-  });
+test("nightly-report-by-email: only his tap turns it on, on an account that may send; every other door can only turn it off", async (): Promise<void> => {
+  const address = "ada@example.com";
+  const account = { address, scopes: [gog.GMAIL_SEND_SCOPE], valid: true };
+  const held = spyOn(gog, "readGoogleAccountsAfresh");
+  const on = (from: OwnerChangeFrom, value: unknown = address) =>
+    changeSetting([{ key: "nightlyReportAccount", value }], "test", from, {
+      by: "tap",
+    });
+  try {
+    held.mockResolvedValue([account]);
+    for (const from of [
+      "agent",
+      "card",
+      "filter",
+      "setup",
+      "spoken",
+      "terminal",
+      "typed",
+    ] as const) {
+      await expect(on(from), from).rejects.toThrow(NOT_DONE);
+    }
+    expect(readSettings().nightlyReportAccount).toBeUndefined();
+    // An account he doesn't hold here, one signed in without sending, and an answer Google never gave.
+    await expect(on("tap", "bob@example.com")).rejects.toThrow("Sign in");
+    held.mockResolvedValue([{ ...account, scopes: [gog.GMAIL_SCOPE] }]);
+    await expect(on("tap")).rejects.toThrow("Sign in");
+    held.mockResolvedValue(undefined);
+    await expect(on("tap")).rejects.toThrow("couldn't be reached");
+    // An old app's two addresses fit no setting.
+    await expect(
+      on("tap", { from: "life@example.com", to: address })
+    ).rejects.toThrow(NOT_DONE);
+    expect(readSettings().nightlyReportAccount).toBeUndefined();
+    held.mockResolvedValue([account]);
+    await on("tap");
+    expect(readSettings().nightlyReportAccount).toBe(address);
+    // Off asks Google nothing.
+    held.mockResolvedValue(undefined);
+    await on("terminal", null);
+    expect(readSettings()).toStrictEqual(BEFORE);
+  } finally {
+    held.mockRestore();
+  }
 });
 
 describe("settings-voice-legacy-normalize", (): void => {
@@ -689,10 +707,9 @@ test("settings-pair-is-one: when the second key of a pair is refused, neither is
   expect(readSettings()).toEqual(before);
 });
 
-test("structured-settings-editors: mail and every composite value exposes editable schema fields", async (): Promise<void> => {
+test("structured-settings-editors: every composite value exposes editable schema fields", async (): Promise<void> => {
   const view = await readSettingsView({}, async () => new Map());
   for (const key of [
-    "mail",
     "todoList",
     "appointmentsCalendar",
     "pastCalendar",
@@ -708,15 +725,6 @@ test("structured-settings-editors: mail and every composite value exposes editab
       kind: "page",
     });
   }
-  await set("mail", { from: "life@example.com", to: "owner@example.com" });
-  expect(readSettings().mail).toStrictEqual({
-    from: "life@example.com",
-    to: "owner@example.com",
-  });
-  await expect(
-    set("mail", { from: "invalid", to: "owner@example.com" })
-  ).rejects.toThrow("Not done");
-  expect(readSettings().mail?.from).toBe("life@example.com");
 });
 
 test("settings-host-words: Windows projects computer words while macOS keeps Mac words", async (): Promise<void> => {
