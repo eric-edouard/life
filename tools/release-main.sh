@@ -287,6 +287,7 @@ Ask the owner only for a decision that is his, by mail, with the options." |
     say "main tests red at ${sha:0:9}: no repair coordinator could start"; return 1 }
   thread=${started##*$'\n'}
   say "main tests red at ${sha:0:9}: repair coordinator started: $thread"
+  return 0 # A log that can't be written must not forget the one that started.
 }
 [[ $LANE == tests ]] && { watch_tests; exit 0 }
 

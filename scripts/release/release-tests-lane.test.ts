@@ -122,6 +122,15 @@ describe("release-tests-lane", () => {
     expect(result.callsNow()).toContain(`Last green commit: ${at.head}`);
   });
 
+  it.concurrent("main-tests-watch-repairs-once: a started coordinator is remembered even when the log can't be written", async () => {
+    const result = await tick(
+      ({ first }) => [{ conclusion: "failure", headSha: first }],
+      { before: ({ state }) => mkdir(join(state, "release.log")) }
+    );
+    expect(result.calls).toContain("repair-agent ");
+    expect(result.read("tests.repair")).toBe(`${FIXTURE_NOW} thread-1`);
+  });
+
   it.concurrent("main-tests-watch-second-coordinator: after 2 hours of red the next one is told of the first, even past a failed launch", async () => {
     // regression case: main-tests-watch-second-coordinator
     const since = `${FIXTURE_NOW - 2 * AN_HOUR_S} thread-0`;
