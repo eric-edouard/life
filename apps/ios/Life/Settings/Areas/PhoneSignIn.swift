@@ -22,7 +22,7 @@ final class SignInSheet: NSObject, ASWebAuthenticationPresentationContextProvidi
         /// Nil: the page that asked is gone, so there is nothing to say.
         var words: String? {
             switch self {
-            case .portTaken: "Another app on this iPhone is in the way. Finish at your computer."
+            case .portTaken: "Another app on this \(DestinationCopy.device) is in the way. Finish at your computer."
             case .left: "Sign-in wasn’t finished. Try again."
             case .away: "Sign-in stopped while you were away. Try again."
             case .tooLong: "That took too long. Try again."

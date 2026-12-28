@@ -955,3 +955,23 @@ func nonAllowlistedAndInferenceToolsNeverRetryOnDrop(tool: String) async throws 
     await #expect(throws: MCPError.unreachable) { try await gateway.call("read_pending_owner_requests") }
     #expect(gatewayAttempts.withLock { $0 } == 1)
 }
+
+@Test func liveFlowReadsOnlyThePairedHost() async throws {
+    let host = newHost()
+    let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+    let api = MCPLifeAPI(
+        client: client(host: host) { request in
+            #expect(request.url.path == "/live-flow")
+            #expect(request.method == "GET")
+            #expect(request.headers.first { $0.key.lowercased() == "authorization" }?.value == "Bearer access-1")
+            return .json(
+                """
+                {"sources":[],"computer":{"name":"Home","group":0,"health":"ok","arrived":4,"hostOnly":true},"life":[]}
+                """)
+        })
+    let flow = try await api.readLiveFlow(for: target)
+    #expect(flow.computer.arrived == 4)
+    await #expect(throws: (any Error).self) {
+        try await api.readLiveFlow(for: PairingTarget(origin: target.origin, clientID: "different"))
+    }
+}

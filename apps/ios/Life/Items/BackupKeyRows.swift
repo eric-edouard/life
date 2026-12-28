@@ -45,11 +45,13 @@ struct BackupKeyRows: View {
     private func show(_ backup: BackupKeys.Kept) {
         Task {
             guard await LifeStore.authenticateDeviceOwner(reason: "Show your backup key") else {
-                refused = (backup.id, "Needs \(PhoneBiometry.current.name) or this iPhone’s passcode")
+                refused = (
+                    backup.id, "Needs \(PhoneBiometry.current.name) or this \(DestinationCopy.device)’s passcode"
+                )
                 return
             }
             guard let key = BackupKeys().read(backup.id) else {
-                refused = (backup.id, "This iPhone couldn’t read this key. Try again.")
+                refused = (backup.id, "This \(DestinationCopy.device) couldn’t read this key. Try again.")
                 return
             }
             Motion.animate(Motion.standard) { (shown, refused) = ((backup.id, key), nil) }

@@ -599,7 +599,8 @@ jobs:
           restore-keys: |
             mac-app-build-cache-
       - name: Build unsigned Life.app
-        run: bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
+        # macos-26 carries Xcode 26.3 (no 26.5 Catalyst SDK or xcodegen); Catalyst builds are checked in the xcode-27 apple job.
+        run: bun scripts/packaging/app.ts "$RUNNER_TEMP/dist" --skip-catalyst
       - name: Install the messaging homeserver with the developer tools hidden
         timeout-minutes: 10
         run: bun scripts/e2e/packaged-homeserver.ts "$RUNNER_TEMP/dist/Life.app"

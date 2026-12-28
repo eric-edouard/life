@@ -431,8 +431,9 @@ struct LinkPicture: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             state == .together
-                ? "Your computer and this iPhone, connected"
-                : state == .going ? "Your computer and this iPhone, connecting" : "Your computer, not answering")
+                ? "Your computer and this \(DestinationCopy.device), connected"
+                : state == .going
+                    ? "Your computer and this \(DestinationCopy.device), connecting" : "Your computer, not answering")
     }
 
     private var dots: some View {

@@ -23,7 +23,7 @@ struct PhoneControls: ViewModifier {
 
     @State private var places = BarButtonPlaces()
 
-    private var isShown: Bool { rail != nil || !isRailOnly }
+    private var isShown: Bool { !RootView.showsDetailBesideRoot && (rail != nil || !isRailOnly) }
     /// Unfolded Duo portrait: no vertical rail, regular width — Pendant sits cleanly to the left of Settings.
     private var isDuoPortrait: Bool { phoneLayout == .openUpright }
 

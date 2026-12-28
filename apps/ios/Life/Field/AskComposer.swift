@@ -130,6 +130,10 @@ struct AskComposer<Plus: View>: View {
                             : Text(""),
                         axis: isSearch ? .horizontal : .vertical
                     )
+                    .composerReturn(isSearch: isSearch) {
+                        guard keys == .send(isLit: true), !isDictationShown, !isPendantActive else { return }
+                        submit(text)
+                    }
                     .submitLabel(isSearch ? .search : .return)
                     .onSubmit { if isSearch { submit(text) } }
                     .contentTransition(.identity)

@@ -44,8 +44,18 @@ rm -rf $S/life-build && mkdir -p $S/life-build
 # The owner's builds report error categories like release builds (his yes of 19 Dec 2026): the repo's public PostHog
 # ingestion token (SECURITY.md, developer reporting). An unreadable variable builds without it, as before.
 : ${POSTHOG_PROJECT_TOKEN:=$(gh variable get POSTHOG_PROJECT_TOKEN 2>/dev/null)}
+# Local owner auto-updates embed the Catalyst app even before a Developer ID profile is provisioned on this Mac;
+# distribution releases (`scripts/packaging/app.ts`) still strictly require LIFE_CATALYST_PROVISIONING_PROFILE.
+catalyst_args=()
+rm -f $S/build.log
+if [[ -z "${LIFE_CATALYST_PROVISIONING_PROFILE:-}" && "${LIFE_SKIP_CATALYST:-}" != "1" ]]; then
+  catalyst_warn="CATALYST_UNPROVISIONED: build-and-swap: LIFE_CATALYST_PROVISIONING_PROFILE not set; building local Mac Catalyst app with --allow-unprovisioned-catalyst"
+  echo "$catalyst_warn"
+  echo "$catalyst_warn" > $S/build.log
+  catalyst_args+=(--allow-unprovisioned-catalyst)
+fi
 # LIFE_MAIN_UPDATER: this build has no update feed, so its menu asks release-main.sh instead (MainUpdate.swift).
-POSTHOG_PROJECT_TOKEN=$POSTHOG_PROJECT_TOKEN LIFE_SIGN_IDENTITY=$LIFE_SIGN_IDENTITY LIFE_MAIN_UPDATER=$SP/release-main.sh bun scripts/packaging/app.ts $S/life-build 2>&1 | bun scripts/gates/scrub-check.ts --mask > $S/build.log || { echo BUILD_BAD; exit 1; }
+POSTHOG_PROJECT_TOKEN=$POSTHOG_PROJECT_TOKEN LIFE_SIGN_IDENTITY=$LIFE_SIGN_IDENTITY LIFE_CATALYST_PROVISIONING_PROFILE=${LIFE_CATALYST_PROVISIONING_PROFILE:-} LIFE_MAIN_UPDATER=$SP/release-main.sh bun scripts/packaging/app.ts $S/life-build "${catalyst_args[@]}" 2>&1 | bun scripts/gates/scrub-check.ts --mask >> $S/build.log || { echo BUILD_BAD; exit 1; }
 codesign --verify --deep --strict $S/life-build/Life.app || { echo BUILD_BAD; exit 1; }
 D="$STATE/agent-service/agent-service.sqlite"
 n=0

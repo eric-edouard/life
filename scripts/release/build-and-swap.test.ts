@@ -25,6 +25,7 @@ async function runBuildAndSwap(
     // regression case: mac-update-from-its-menu (without the job's path, the app hides Check for Updates…)
     bunStub = 'case "$1:$LIFE_MAIN_UPDATER" in scripts/packaging/app.ts:*/tools/release-main.sh) ;; scripts/packaging/app.ts:*) exit 1 ;; esac; exit 0',
     drain = "echo 0",
+    extraEnv,
     held,
     isServiceRunning = true,
     night,
@@ -33,6 +34,7 @@ async function runBuildAndSwap(
   }: {
     bunStub?: string;
     drain?: string;
+    extraEnv?: Record<string, string>;
     /** The release state file holding the Mac: the owner's kill switch or the Mac's own hold. */
     held?: "hold" | "mac.hold";
     isServiceRunning?: boolean;
@@ -44,6 +46,7 @@ async function runBuildAndSwap(
     parked?: boolean;
   } = {}
 ): Promise<{
+  buildLog: string;
   exitCode: number;
   sleeps: string[];
   stderr: string;
@@ -111,6 +114,7 @@ async function runBuildAndSwap(
         LIFE_TOOLS_STATE: state,
         PATH: `${bin}:/usr/bin:/bin`,
         TZ: "UTC",
+        ...extraEnv,
       },
       stderr: "pipe",
       stdout: "pipe",
@@ -119,7 +123,12 @@ async function runBuildAndSwap(
   const sleepText = (await Bun.file(sleeps).exists())
     ? await readFile(sleeps, "utf-8")
     : "";
+  const buildLogFile = join(state, "build.log");
+  const buildLog = (await Bun.file(buildLogFile).exists())
+    ? await readFile(buildLogFile, "utf-8")
+    : "";
   return {
+    buildLog,
     exitCode: proc.exitCode ?? 1,
     sleeps: sleepText.trim().split("\n").filter(Boolean),
     stderr: proc.stderr.toString(),
@@ -311,6 +320,52 @@ describe("build-and-swap", () => {
     expect(cwd).toEndWith("/derived/mac-build");
     expect(sha).toBe(first);
     expect(git("rev-parse", "HEAD")).toBe(second);
+  });
+
+  it("handles both unprovisioned and provisioned Catalyst runs locally", async () => {
+    const swap = "#!/bin/zsh\necho SWAP_OK\nexit 0\n";
+    // Without LIFE_CATALYST_PROVISIONING_PROFILE, passes --allow-unprovisioned-catalyst and logs clearly.
+    const unprovisioned = await runBuildAndSwap(swap, {
+      bunStub:
+        'if [ "$1" = "scripts/packaging/app.ts" ]; then case " $* " in *" --allow-unprovisioned-catalyst "*) ;; *) exit 1 ;; esac; [ -z "$LIFE_CATALYST_PROVISIONING_PROFILE" ] || exit 1; fi; exit 0',
+    });
+    expect(unprovisioned.exitCode).toBe(0);
+    expect(unprovisioned.stdout).toContain("CATALYST_UNPROVISIONED:");
+    expect(unprovisioned.stdout).toContain("--allow-unprovisioned-catalyst");
+    expect(unprovisioned.buildLog).toContain("CATALYST_UNPROVISIONED:");
+
+    // release-main.sh preserves CATALYST_UNPROVISIONED in its release log on SWAP_OK.
+    const releaseMain = await readFile(
+      join(REPO, "tools", "release-main.sh"),
+      "utf-8"
+    );
+    expect(releaseMain).toContain("CATALYST_UNPROVISIONED");
+    const parentLog = Bun.spawnSync(
+      [
+        "/bin/zsh",
+        "-c",
+        `say() { print -r -- "$*"; }; HEAD=abcdef123456; out=$'CATALYST_UNPROVISIONED: test warning\\nSWAP_OK'; [[ $out == *CATALYST_UNPROVISIONED* ]] && say "mac warning \${HEAD:0:9}: $(print -r -- $out | grep -m1 CATALYST_UNPROVISIONED)"; say "mac released \${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"`,
+      ],
+      { stdout: "pipe" }
+    );
+    expect(parentLog.exitCode).toBe(0);
+    expect(parentLog.stdout.toString()).toContain(
+      "mac warning abcdef123: CATALYST_UNPROVISIONED: test warning"
+    );
+    expect(parentLog.stdout.toString()).toContain(
+      "mac released abcdef123: SWAP_OK"
+    );
+
+    // With LIFE_CATALYST_PROVISIONING_PROFILE set, forwards it without --allow-unprovisioned-catalyst.
+    const provisioned = await runBuildAndSwap(swap, {
+      bunStub:
+        'if [ "$1" = "scripts/packaging/app.ts" ]; then case " $* " in *" --allow-unprovisioned-catalyst "*) exit 1 ;; esac; [ "$LIFE_CATALYST_PROVISIONING_PROFILE" = "/tmp/test.provisionprofile" ] || exit 1; fi; exit 0',
+      extraEnv: {
+        LIFE_CATALYST_PROVISIONING_PROFILE: "/tmp/test.provisionprofile",
+      },
+    });
+    expect(provisioned.exitCode).toBe(0);
+    expect(provisioned.stdout).not.toContain("--allow-unprovisioned-catalyst");
   });
 });
 

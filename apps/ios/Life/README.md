@@ -9,7 +9,11 @@ and Mac folders for Mac Catalyst. Keep the same interface on both sides. Only th
 - `Pendant/Phone/` and `Pendant/Mac/` select device services, alarms, wake detection and firmware.
 - `LiveActivity/Phone/` and `LiveActivity/Mac/` select the activity host and debug gallery.
 - `Onboarding/Phone/` and `Onboarding/Mac/` select the QR scanner and local Mac pairing. `Pendant/Mac/PhoneServices.swift` supplies the Mac owner prompt.
-- `Root/Phone/` and `Root/Mac/` select modal sheet environment forwarding.
+- `Root/Phone/` preserves the tab tree. `Root/Mac/` places the same routes beside their roots. Both select modal sheet environment forwarding.
+- `Settings/Phone/` keeps the phone pages. `Settings/Mac/` shows the live flow and settings index.
+- `Messaging/Phone/` keeps touch actions. `Messaging/Mac/` exposes those actions on right-click.
+- `Field/Phone/` keeps the phone keyboard. `Field/Mac/` submits the composer on Return.
+- `DesignSystem/Phone/` and `DesignSystem/Mac/` supply local device wording and pointer behavior.
 
 The logic without a screen is next door, in `../Kit` and `../LifeWire`.
 

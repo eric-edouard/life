@@ -11,7 +11,7 @@ const CHAT_HEIGHT =
 const SCENE_LINK = /^\[.+\](?:\(.+\)|\[.+\])$/;
 /** No tab bar during onboarding or while unpaired: the tabs are drawn only past them. */
 const TABS_ONCE_SET_UP =
-  /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*Group \{\s*if isTabBarAtBottom \{\s*TabStack\([\s\S]+TabView\(/;
+  /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*authenticated \{\s*Group \{\s*if isTabBarAtBottom \{\s*TabStack\([\s\S]+TabView\(/;
 /** A bar drawing its own frosted glass instead of the `Glass.bar` token (`soft-glass-composer`). */
 const FROSTED_GLASS = /glassEffect\(\.regular/u;
 /** The system's own search field and glass button, frosted (`clear-nav-glass`). */
@@ -612,10 +612,14 @@ const checks: Record<string, () => void> = {
   },
   "search-third-tab": () => {
     const search = app("Search/SearchTab");
-    expect(search).toContain("PageRouter(path: Bindable(door).searchPath)");
+    expect(search).toContain(
+      "PageRouter(path: Bindable(door).searchPath.rootStack)"
+    );
     expect(search).toContain(".composerBarInsets(");
     expect(search).toContain("CompactTabsSlot(layer: AppTab.search.rawValue)");
-    expect(search).toContain("onChange(of: door.searchFocusAsks)");
+    expect(search).toContain(
+      "onChange(of: door.searchFocusAsks, initial: RootView.showsDetailBesideRoot)"
+    );
     // Three rows a kind, and nothing said before every read has answered: Kit's, and tested there.
     expect(app("Search/SearchList")).toContain("board.isSettled");
   },
@@ -627,7 +631,7 @@ const checks: Record<string, () => void> = {
     expect(rootView).not.toContain("tabBarMinimizeBehavior");
     expect(rootView).toMatch(TABS_ONCE_SET_UP);
     expect(app("Messaging/MessagingTab")).toContain(
-      "PageRouter(path: Bindable(door).messagingPath)"
+      "PageRouter(path: Bindable(door).messagingPath.rootStack)"
     );
   },
   "one-loading-look": () => {

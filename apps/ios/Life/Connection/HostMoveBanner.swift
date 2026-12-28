@@ -12,9 +12,10 @@ struct HostMovePausedBar: View {
 
     private var recordingsNote: String {
         if sync.summary.uploading {
-            return "Voice recordings are waiting safely on this iPhone to sync once your new computer connects."
+            return
+                "Voice recordings are waiting safely on this \(DestinationCopy.device) to sync once your new computer connects."
         }
-        return "Local voice recordings stay safe on this iPhone until your new computer connects."
+        return "Local voice recordings stay safe on this \(DestinationCopy.device) until your new computer connects."
     }
 
     var body: some View {

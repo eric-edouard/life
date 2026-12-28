@@ -87,6 +87,16 @@ it("the PR numbers come from squash and merge subjects only", () => {
   ).toStrictEqual(["12", "34", ""]);
 });
 
+it("forwards Catalyst packaging env vars alongside LIFE_SIGN_IDENTITY for Mac builds", () => {
+  const macCreds = zsh('print -r -- "$RELEASE_CREDENTIALS[mac]"', "")
+    .trim()
+    .split(/\s+/u);
+  expect(macCreds).toContain("LIFE_SIGN_IDENTITY");
+  expect(macCreds).toContain("LIFE_CATALYST_PROVISIONING_PROFILE");
+  expect(macCreds).toContain("LIFE_ALLOW_UNPROVISIONED_CATALYST");
+  expect(macCreds).toContain("LIFE_SKIP_CATALYST");
+});
+
 // Regression case: phone-notes-without-user (17 Dec 2026): the stripped environment hid the sign-in, and the log hid why.
 describe("a phone build's news", (): void => {
   it("phone-notes-without-user: Claude gets the user's name and no secret, and its words are kept for the log", async (): Promise<void> => {

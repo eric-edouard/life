@@ -201,7 +201,7 @@ struct UpdatesPage: View {
         if updates.checkingNow || (!updates.hasLoaded && !isPhoneOffline) { return "Checking for updates" }
         if updates.sending { return "Updating your computer" }
 
-        if isPhoneOffline && updates.isInProgress { return "Your iPhone is offline" }
+        if isPhoneOffline && updates.isInProgress { return "Your \(DestinationCopy.device) is offline" }
         if updates.isInProgress {
             if updates.isSilentTenMinutes() { return "Your computer hasn’t come back" }
             if updates.isSilentThreeMinutes() { return "Still updating" }
@@ -227,11 +227,11 @@ struct UpdatesPage: View {
 
         switch updates.coordination {
         case .phoneFirst:
-            return "Update this iPhone first"
+            return "Update this \(DestinationCopy.device) first"
         case .phoneOnly:
             return updates.phone?.advice == .updatePhone
-                ? "Update this iPhone to reconnect Life"
-                : "Update Life on this iPhone"
+                ? "Update this \(DestinationCopy.device) to reconnect Life"
+                : "Update Life on this \(DestinationCopy.device)"
         case .computerFirst:
             if let target = updates.status?.target { return "Life \(target) is ready" }
             return "Update your computer first"
@@ -263,7 +263,7 @@ struct UpdatesPage: View {
 
         if updates.isInProgress {
             if isPhoneOffline {
-                return "Life checks again once your iPhone is back online."
+                return "Life checks again once your \(DestinationCopy.device) is back online."
             }
             if updates.isSilentTenMinutes() {
                 return "The update may still be running."
@@ -273,7 +273,7 @@ struct UpdatesPage: View {
             }
             let disconnect = updates.disconnectStage(isPhoneOffline: isPhoneOffline)
             if disconnect != .connected {
-                return "Life is restarting there. This phone reconnects by itself."
+                return "Life is restarting there. This \(DestinationCopy.phone) reconnects by itself."
             }
             switch updates.status?.phase {
             case .downloading:
@@ -287,12 +287,13 @@ struct UpdatesPage: View {
                 }
                 return waitingCopy(for: updates.status?.reason, since: updates.waitingSince)
             case .installing:
-                return "Life is restarting there. This phone reconnects by itself."
+                return "Life is restarting there. This \(DestinationCopy.phone) reconnects by itself."
             case .checking:
                 switch updates.lastKnownStage {
                 case "preparing": return "Getting ready."
                 case "backingUp": return "Copying your data first, to be safe."
-                case "restarting": return "Life is restarting there. This phone reconnects by itself."
+                case "restarting":
+                    return "Life is restarting there. This \(DestinationCopy.phone) reconnects by itself."
                 case "migrating": return "Updating your data. Keep your computer on."
                 default: return "Making sure everything works."
                 }
@@ -306,12 +307,12 @@ struct UpdatesPage: View {
         }
 
         if updates.phoneHandoffUnfinished(installedBuild: installedBuild) {
-            return "If you don’t see Update, it may still be reaching your iPhone."
+            return "If you don’t see Update, it may still be reaching your \(DestinationCopy.device)."
         }
 
         if updates.status?.phase == .updated {
             if updates.needsPhoneUpdate {
-                return "Now update Life on this iPhone. \(phoneStoreInstruction)"
+                return "Now update Life on this \(DestinationCopy.device). \(phoneStoreInstruction)"
             }
             if updates.phone?.advice == .updateComputer {
                 return "Open Life on your computer to finish updating."
@@ -331,7 +332,7 @@ struct UpdatesPage: View {
         case .phoneOnly:
             return phoneStoreInstruction
         case .computerFirst:
-            return "First your computer, then this iPhone."
+            return "First your computer, then this \(DestinationCopy.device)."
         case .computerOnly:
             if updates.isAcceptedOnComputerOnly {
                 return "This one has to be installed there."
@@ -786,7 +787,7 @@ struct SettingsUpdateCard: View {
         if let target = updates.status?.target, updates.hasComputerUpdateAvailable {
             return "Life \(target) is ready"
         }
-        if updates.needsPhoneUpdate { return "Update Life on this iPhone" }
+        if updates.needsPhoneUpdate { return "Update Life on this \(DestinationCopy.device)" }
         return "Update available"
     }
 
@@ -794,7 +795,7 @@ struct SettingsUpdateCard: View {
         if updates.isInProgress { return "Life restarts there and comes back by itself." }
         if updates.needsRecoveryAttention { return "Open Updates to see what happened." }
         if updates.canChoose { return "On your computer. Life restarts for a few minutes." }
-        if updates.needsPhoneUpdate { return "On this iPhone." }
+        if updates.needsPhoneUpdate { return "On this \(DestinationCopy.device)." }
         return "On your computer."
     }
 

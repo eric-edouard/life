@@ -281,6 +281,65 @@ describe("macOS minimum of what Life.app carries", () => {
     }
   });
 
+  it("allows 26.5 inside the embedded Catalyst app while keeping 14.0 for the outer host", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "app-minimum-catalyst-"));
+    try {
+      const { stubs } = await setupStubBridgeEnv(dir);
+      const app = join(dir, "Life.app");
+      const outerBin = join(app, "Contents", "MacOS", "Life");
+      const innerBin = join(
+        app,
+        "Contents",
+        "Helpers",
+        "Life.app",
+        "Contents",
+        "MacOS",
+        "Life"
+      );
+      await mkdir(join(app, "Contents", "MacOS"), { recursive: true });
+      await mkdir(
+        join(app, "Contents", "Helpers", "Life.app", "Contents", "MacOS"),
+        { recursive: true }
+      );
+      await writeFile(outerBin, Buffer.from("cffaedfe00000002", "hex"));
+      await writeFile(innerBin, Buffer.from("cffaedfe00000002", "hex"));
+      await writeStub(
+        stubs,
+        "otool",
+        'case "$2" in *Contents/Helpers/Life.app/*) echo "    minos 26.5" ;; *) echo "    minos 14.0" ;; esac'
+      );
+      const check = () =>
+        runWithStubs(
+          stubs,
+          `import { checkAppMacOSMinimum } from ${mod}; await checkAppMacOSMinimum(${JSON.stringify(app)});`
+        );
+      await check();
+
+      await writeStub(
+        stubs,
+        "otool",
+        'case "$2" in *Contents/Helpers/Life.app/*) echo "    minos 26.5.1" ;; *) echo "    minos 14.0" ;; esac'
+      );
+      await expect(check()).rejects.toThrow("needs macOS 26.5.1");
+
+      await writeStub(
+        stubs,
+        "otool",
+        'case "$2" in *Contents/Helpers/Life.app/*) echo "    minos 26.10" ;; *) echo "    minos 14.0" ;; esac'
+      );
+      await expect(check()).rejects.toThrow("needs macOS 26.10");
+
+      await writeStub(
+        stubs,
+        "otool",
+        'case "$2" in *Contents/Helpers/Life.app/*) echo "    minos 26.5" ;; *) echo "    minos 14.0.1" ;; esac'
+      );
+      await expect(check()).rejects.toThrow("needs macOS 14.0.1");
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
   it("the app's build scans everything it holds, before the app is signed", async () => {
     const build = await readFile(join(import.meta.dir, "app.ts"), "utf8");
     const scan = build.indexOf("checkAppMacOSMinimum(app)");

@@ -33,6 +33,11 @@ public enum LifeProcesses {
         executable.hasPrefix(app.path + "/") && !executable.contains("/Sparkle.framework/")
     }
 
+    /// The embedded Mac Catalyst client inside Life.app (`AppLauncher.client`).
+    static func isEmbeddedClient(executable: String, app: URL = Files.app) -> Bool {
+        executable.hasPrefix(app.path + "/Contents/Helpers/Life.app/")
+    }
+
     /// The Node that Life lends to agents' tools (what an agent left running on it is no command of Life's), and the
     /// photo model's server, which outlives the helper that started it.
     static func isLentTool(executable: String, app: URL = Files.app) -> Bool {
@@ -143,7 +148,10 @@ public enum LifeProcesses {
     /// leftovers of `isLentTool` are asked to end: they run until the next restart, and would fail every update.
     public static func clear() -> Bool {
         guard stopJobs() else { return false }
-        for process in readable() where isLentTool(executable: process.executable) { kill(process.pid, SIGTERM) }
+        for process in readable()
+        where isLentTool(executable: process.executable) || isEmbeddedClient(executable: process.executable) {
+            kill(process.pid, SIGTERM)
+        }
         for _ in 0..<100 {
             if running().isEmpty { return true }
             Thread.sleep(forTimeInterval: 0.2)

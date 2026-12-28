@@ -24,7 +24,8 @@ export LIFE_SPARKLE_KEY LIFE_APPCAST_URL=https://localhost:8443/appcast.xml
 
 build() {
   local version=$1 dir="$out/$1"
-  LIFE_VERSION=$version bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
+  # Rehearsal runners still use Xcode 26.3 (no 26.5 Catalyst SDK or xcodegen).
+  LIFE_VERSION=$version LIFE_SKIP_CATALYST=1 bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
   mkdir -p "$dir"
   ditto -c -k --norsrc --keepParent "$RUNNER_TEMP/dist/Life.app" "$dir/Life-$version.zip"
   apps/mac/Frameworks/bin/generate_appcast --download-url-prefix https://localhost:8443/ --ed-key-file - "$dir" <<<"$seed"

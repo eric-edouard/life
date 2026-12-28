@@ -30,12 +30,14 @@ function swap({
   wrongVersion = false,
   interrupted = false,
   disabled = false,
+  stubbornCatalyst = false,
 }: {
   appCrash: boolean;
   helpersUp: boolean;
   wrongVersion?: boolean;
   interrupted?: boolean;
   disabled?: boolean;
+  stubbornCatalyst?: boolean;
 }) {
   const root = mkdtempSync(join(tmpdir(), "swap-life-"));
   dirs.push(root);
@@ -84,6 +86,7 @@ function swap({
     "pgrep",
     `version=$(cat '${apps}/Life.app/version')
 case "$*" in
+ *Contents/Helpers/Life\\\\.app/*) exit ${stubbornCatalyst ? 0 : 1} ;;
  *"life archive("*|*"life watch"*) [ "$version" = previous ] || exit ${helpersUp ? 0 : 1} ;;
  *"life desk("*) [ "$version" = previous ] && [ "${disabled}" = false ] ;;
  *"life agent-service("*) [ "$version" = new ] && [ "${disabled}" = false ] && [ "${helpersUp}" = true ] ;;
@@ -120,14 +123,20 @@ esac`
     ],
     { env }
   );
+  const callLines = existsSync(calls)
+    ? readFileSync(calls, "utf-8").split("\n")
+    : [];
+  const norm = (line: string) =>
+    line
+      .replaceAll(apps.replaceAll(".", "\\."), "APPS")
+      .replaceAll(apps, "APPS");
   return {
     apps: readdirSync(apps).filter((name) => name.endsWith(".app")),
     code: run.exitCode,
-    opens: (existsSync(calls) ? readFileSync(calls, "utf-8") : "")
-      .split("\n")
-      .filter((line) => line.startsWith("open "))
-      .map((line) => line.replace(apps, "APPS")),
+    opens: callLines.filter((line) => line.startsWith("open ")).map(norm),
     out: run.stdout.toString(),
+    pgreps: callLines.filter((line) => line.startsWith("pgrep ")).map(norm),
+    pkills: callLines.filter((line) => line.startsWith("pkill ")).map(norm),
     version: readFileSync(join(apps, "Life.app/version"), "utf-8"),
   };
 }
@@ -179,6 +188,47 @@ describe("application switch", (): void => {
     expect(result.code).toBe(1);
     expect(result.version).toBe("previous");
     expect(result.out).toContain("BUNDLE VERSION MISMATCH");
+  });
+
+  it("swap-life-terminates-catalyst: swap and rollback match exact escaped path (no LifeXapp) and SIGKILL stubborn clients", () => {
+    const termKill =
+      "pkill -TERM -f ^APPS/Life\\.app/Contents/Helpers/Life\\.app/";
+    const forceKill =
+      "pkill -KILL -f ^APPS/Life\\.app/Contents/Helpers/Life\\.app/";
+
+    // Normal exit: sends SIGTERM, checks pgrep, never escalates to SIGKILL.
+    const clean = swap({ appCrash: false, helpersUp: true });
+    expect(clean.pkills).toContain(termKill);
+    expect(clean.pkills).not.toContain(forceKill);
+
+    // Exact regex check: escaped dots match the embedded Catalyst binary and reject LifeXapp lookalikes.
+    const pattern = new RegExp("^APPS/Life\\.app/Contents/Helpers/Life\\.app/");
+    expect(
+      pattern.test(
+        "APPS/Life.app/Contents/Helpers/Life.app/Contents/MacOS/Life"
+      )
+    ).toBe(true);
+    expect(
+      pattern.test(
+        "APPS/LifeXapp/Contents/Helpers/Life.app/Contents/MacOS/Life"
+      )
+    ).toBe(false);
+    expect(
+      pattern.test(
+        "APPS/Life.app/Contents/Helpers/LifeXapp/Contents/MacOS/Life"
+      )
+    ).toBe(false);
+
+    // Stubborn client: bounded wait after SIGTERM escalates to SIGKILL on both swap and rollback.
+    const stubborn = swap({
+      appCrash: true,
+      helpersUp: false,
+      stubbornCatalyst: true,
+    });
+    expect(stubborn.pkills.filter((line) => line === termKill)).toHaveLength(2);
+    expect(stubborn.pkills.filter((line) => line === forceKill)).toHaveLength(
+      2
+    );
   });
 
   it("swap-life-rolls-back: never start an older app over interrupted data", (): void => {

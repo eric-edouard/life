@@ -23,7 +23,7 @@ struct MessagingTab: View {
     @FocusState private var isSearchFocused: Bool
 
     var body: some View {
-        PageRouter(path: Bindable(door).messagingPath) {
+        PageRouter(path: Bindable(door).messagingPath.rootStack) {
             ZStack(alignment: .bottom) {
                 ChatListScreen(list: messaging.list, searchQuery: searchQuery, messageSearch: messageSearch)
                     // Its top edge is all Life's (`EdgeBlur`).
