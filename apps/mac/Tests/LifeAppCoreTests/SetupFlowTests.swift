@@ -297,10 +297,11 @@ struct SetupReplayGateway: WebAddressGateway {
         for paired in [true, false] {
             let replay = try Replay(paired: paired)
             defer { replay.supervisor.stop() }
-            replay.replies["settings never-sleep grant"] = (0, #"{"granted":true}"#, "")
+            replay.replies["settings never-sleep plugged-in"] = (0, #"{"granted":true}"#, "")
             let setup = replay.setup(pageID: "power")
             await setup.refresh()
             #expect(setup.step == .power)
+            setup.choosePower(.pluggedIn)
             await setup.submitPower()
             #expect(setup.closingState == (paired ? .connected : .pairLater))
         }
@@ -766,7 +767,7 @@ func lateLanguageReadIsDiscarded() async throws {
 func replayEverySetupPage() async throws {
     let replay = try Replay(started: false)
     replay.replies["settings"] = (0, "{\"sources\":[]}", "")
-    replay.replies["settings never-sleep grant"] = (0, "{\"granted\":true}", "")
+    replay.replies["settings never-sleep plugged-in"] = (0, "{\"granted\":true}", "")
     replay.replies["backup check"] = (0, "{\"ready\":false}", "")
     replay.replies["pair --link"] = (0, "life://pair?code=fixture-code", "")
     let computer = URL(filePath: #filePath).deletingLastPathComponent()
@@ -808,9 +809,75 @@ func replayEverySetupPage() async throws {
     // PowerStep remains reachable from Settings / phone Mac steps after dropping from first-run order.
     setup.jump(to: .power)
     #expect(setup.step == .power)
-    setup.keepsAwake = true
+    setup.choosePower(.pluggedIn)
     await setup.submitPower()
-    #expect(replay.ran.contains(["settings", "set", "host.neverSleep", "true", "--setup"]))
+    #expect(replay.ran.contains(["settings", "never-sleep", "plugged-in"]))
+}
+
+@MainActor @Test("Only a confirmed laptop offers closed-lid power, and a refusal preserves the old choice")
+func optionalPowerModes() async throws {
+    for battery in ["false", "null", "true"] {
+        let replay = try Replay()
+        let power = replay.setup(pageID: "power")
+        defer { replay.supervisor.stop(); power.pause() }
+        replay.replies["settings never-sleep status"] = (
+            0, #"{"isWanted":false,"hasBattery":\#(battery),"isPluggedInOnly":false,"isGranted":false}"#, ""
+        )
+        await power.refresh()
+        await power.readPower()
+        #expect(power.powerMode == .off)
+        #expect(!power.needsPowerApproval)
+        power.choosePower(.closedLid)
+        if battery == "true" {
+            #expect(power.needsPowerApproval)
+            replay.replies["settings never-sleep closed-lid"] = (0, #"{"granted":false}"#, "")
+            await power.submitPower()
+            #expect(power.powerMode == .off && power.saveWhy != nil && power.closingState == nil)
+        } else {
+            #expect(power.powerMode == .off && !power.canChooseClosedLid)
+        }
+        power.choosePower(.pluggedIn)
+        #expect(!power.needsPowerApproval && power.saveWhy == nil)
+        replay.replies["settings never-sleep plugged-in"] = (0, #"{"granted":true}"#, "")
+        await power.submitPower()
+        #expect(power.closingState == .pairLater)
+        let attempts = replay.ran.filter { $0 == ["settings", "never-sleep", "closed-lid"] }
+        #expect(attempts.count == (battery == "true" ? 1 : 0))
+        #expect(!replay.ran.contains { $0.starts(with: ["settings", "set"]) })
+    }
+}
+
+@MainActor @Test("A saved grant does not override plugged-in mode or ask twice. Unknown hardware keeps saved intent.")
+func savedPowerModes() async throws {
+    let replay = try Replay()
+    let power = replay.setup(pageID: "power")
+    defer { replay.supervisor.stop(); power.pause() }
+    await power.refresh()
+    replay.replies["settings never-sleep status"] = (
+        0, #"{"isWanted":true,"isPluggedInOnly":false,"isGranted":true}"#, ""
+    )
+    await power.readPower()
+    #expect(power.powerMode == nil && !power.canChooseClosedLid)
+    await power.submitPower()
+    #expect(power.closingState == nil)
+    replay.replies["settings never-sleep status"] = (
+        0, #"{"isWanted":true,"hasBattery":true,"isPluggedInOnly":true,"isGranted":true,"isHeld":true}"#, ""
+    )
+    await power.readPower()
+    #expect(power.powerMode == .pluggedIn && power.hasLidHold)
+    power.choosePower(.closedLid)
+    #expect(power.powerMode == .closedLid && !power.needsPowerApproval)
+    power.jump(to: .power)
+    replay.replies["settings never-sleep status"] = (
+        0, #"{"isWanted":true,"hasBattery":true,"isPluggedInOnly":false,"isGranted":true}"#, ""
+    )
+    await power.readPower()
+    #expect(power.powerMode == .closedLid && !power.needsPowerApproval)
+    #expect(!replay.ran.contains { $0 == ["settings", "never-sleep", "closed-lid"] })
+    power.choosePower(.off)
+    replay.replies["settings never-sleep off"] = (0, #"{"granted":true}"#, "")
+    await power.submitPower()
+    #expect(power.closingState == .pairLater)
 }
 
 @MainActor
@@ -818,29 +885,18 @@ func replayEverySetupPage() async throws {
     "Mac initialization never invokes an administrator prompt. Power is a separate choice."
 )
 func alwaysOnPowerFlowOnInit() async throws {
-    for granted in [true, false] {
-        let replay = try Replay()
-        replay.replies["settings never-sleep grant"] = (0, "{\"granted\":\(granted)}", "")
-        let power = replay.setup(step: .power)
-        defer { replay.supervisor.stop(); power.pause() }
-        await power.refresh()
-        power.keepsAwake = true
-        await power.submitPower()
-        #expect(replay.ran.filter { $0 == ["settings", "never-sleep", "grant"] }.count == 1)
-        #expect((power.saveWhy == nil) == granted)
-    }
     let off = try Replay(started: false)
     let setupOff = off.setup(step: .ai)
     defer { off.supervisor.stop(); setupOff.pause() }
     await setupOff.refresh()
     setupOff.name = "Sample Owner"
-    #expect(!setupOff.keepsAwake)
+    #expect(setupOff.powerMode == nil)
     setupOff.confirmYou()
     await setupOff.pick(.claude)
     let initOff = try #require(off.ran.first { $0.first == "init" })
     let idxOff = try #require(initOff.firstIndex(of: "--never-sleep"))
     #expect(initOff[idxOff + 1] == "false")
-    #expect(off.ran.contains(["settings", "never-sleep", "grant"]) == false)
+    #expect(!off.ran.contains { $0.starts(with: ["settings", "never-sleep"]) })
     #expect(setupOff.aiAnswer == "Continue")
 }
 
@@ -1986,7 +2042,6 @@ internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
 
     // A cold launch before init must not trust an unconfirmed identity.
     disclosedSetup.name = "Sample Owner"
-    disclosedSetup.keepsAwake = false
     disclosedSetup.confirmYou()
     #expect(disclosedSetup.step == .ai)
     disclosedSetup.pause()
@@ -1996,7 +2051,7 @@ internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
     await reopened.refresh()
     #expect(reopened.needsIdentityConfirmation)
     #expect(reopened.step == .ai)
-    #expect(reopened.keepsAwake == false)
+    #expect(reopened.powerMode == nil)
     reopened.ai = .claude
     #expect(reopened.aiCommand == nil)
     reopened.name = "Sample Owner"
@@ -2006,8 +2061,7 @@ internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
     let initRun = try #require(withFDA.ran.first { $0.first == "init" })
     let nsIndex = try #require(initRun.firstIndex(of: "--never-sleep"))
     #expect(initRun[nsIndex + 1] == "false")
-    #expect(!withFDA.ran.contains { $0 == ["settings", "never-sleep", "grant"] })
-    #expect(withFDA.defaults.object(forKey: Setup.keptNeverSleep) == nil)
+    #expect(!withFDA.ran.contains { $0.starts(with: ["settings", "never-sleep"]) })
 }
 
 @MainActor
@@ -2071,9 +2125,9 @@ func farSaveBlocksBackAndDuplicateSubmits() async throws {
 
 @MainActor
 @Test(
-    "move-restore-permissions-handoff: restoreMove persists pending move permissions, shows summary, and opens Permissions in move mode even when FDA is already on"
+    "after a move, one list: what the helper read and this Mac's permissions, each opening its page and coming back"
 )
-func restoreMoveHandsOffToPermissionsEvenWhenFDAIsOn() async throws {
+func moveListOpensEachPageAndComesBack() async throws {
     let replay = try Replay(started: false, paired: false, fullDiskAccess: false)
     replay.replies["settings"] = (0, #"{"engine":"claude","sources":["notes"]}"#, "")
     replay.replies["backup check"] = (0, #"{"ready":true}"#, "")
@@ -2090,6 +2144,8 @@ func restoreMoveHandsOffToPermissionsEvenWhenFDAIsOn() async throws {
     replay.holdRun = { args in
         if args.prefix(2) == ["move", "restore"] {
             replay.info = try! answer(started: true, paired: false, wanted: [], fullDiskAccess: false)
+            // The read right after the restore fails: what this Mac had before never stands for it.
+            replay.replies["settings"] = (1, "", "")
         }
     }
 
@@ -2102,46 +2158,69 @@ func restoreMoveHandsOffToPermissionsEvenWhenFDAIsOn() async throws {
     let ok = await setup.restoreMove(key: "recovery-key-123")
     #expect(ok)
     #expect(setup.moveMode == .restored)
-    #expect(setup.moveRestoreSummary == MoveRestoreSummary(lifeFiles: 15, voiceRestored: true))
     #expect(setup.moveStage == 4)
-    #expect(replay.defaults.bool(forKey: Setup.movePermissionsPending))
-    #expect(!replay.defaults.bool(forKey: Setup.permissionsCompleted))
+    #expect(setup.effectiveMoveMode == .restored)
+    #expect(setup.moveLines == nil, "nothing is said before it was read")
+    setup.moveSummary = MoveSummary(brought: "Memory came with it.", lines: [])
+    setup.movePermissions = Dictionary(uniqueKeysWithValues: setup.applicablePermissions.map { ($0, .on) })
+    #expect(!setup.isMoveDone, "which permissions count isn't known yet")
+    setup.moveSummary = nil
+    replay.replies["settings"] = (0, #"{"engine":"claude","sources":["notes"]}"#, "")
 
-    setup.continueAfterRestore()
-    #expect(setup.moveMode == nil)
-    #expect(setup.step == .permissions)
-    #expect(setup.permissionsMode == .move)
-
-    // Even if Full Disk Access turns on, Permissions does not auto-advance until explicit Continue.
-    replay.info = try answer(started: true, paired: false, wanted: [], fullDiskAccess: true)
+    // The list: what the helper read, then this Mac's own permissions.
+    replay.replies["move summary"] = (
+        0,
+        """
+        {"brought":"Memory and messages came with it.","lines":[
+        {"id":"google","name":"Google","state":"todo","act":"Sign in","step":"sources"},
+        {"id":"apps","name":"Paired apps","state":"failed","act":"Pair","step":"pair"}]}
+        """, ""
+    )
     await setup.refresh()
-    #expect(setup.step == .permissions)
+    #expect(setup.hasReadSettings, "a failed read is tried again")
+    let lines = try #require(setup.moveLines)
+    #expect(lines.prefix(2).map(\.id) == ["google", "apps"])
+    #expect(lines[1].state == .failed)
+    #expect(lines.contains { $0.id == "full_disk_access" && $0.step == "permissions" })
+    #expect(!setup.isMoveDone)
+
+    // Life kept nothing of the move, or a permission wasn't read: neither is done.
+    replay.replies["move summary"] = (0, "null", "")
+    await setup.refresh()
+    #expect(setup.moveLines?.first?.state == .unknown)
+    #expect(!setup.isMoveDone)
+    replay.replies["move summary"] = (0, #"{"brought":"Memory came with it.","lines":[]}"#, "")
+    await setup.refresh()
+    setup.movePermissions = [:]
+    #expect(setup.moveLines?.isEmpty == false && !setup.isMoveDone)
+    // What Life can't be sure of doesn't hold "Done" back.
+    setup.movePermissions = Dictionary(uniqueKeysWithValues: setup.applicablePermissions.map { ($0, .on) })
+    let others = MoveLine(id: "others", name: "1Password and plugins", state: .unknown, isOptional: true)
+    setup.moveSummary = MoveSummary(brought: "Memory came with it.", lines: [others])
+    #expect(setup.isMoveDone)
+    setup.moveSummary = MoveSummary(brought: "Memory came with it.", lines: lines)
+
+    // Each line opens its page, and that page's end or Back returns to the list.
+    setup.openMoveLine(lines[0])
+    #expect(setup.step == .sources && setup.canGoBack)
+    setup.advance()
+    #expect(setup.step == .move && setup.effectiveMoveMode == .restored)
+    setup.openMoveLine(lines[1])
+    #expect(setup.step == .pair)
+    setup.back()
+    #expect(setup.step == .move && setup.effectiveMoveMode == .restored)
+    let disk = try #require(lines.first { $0.id == "full_disk_access" })
+    setup.openMoveLine(disk)
+    #expect(setup.step == .permissions && setup.permissionsMode == .move)
+    #expect(replay.defaults.bool(forKey: Setup.movePermissionsPending), "a Quit & Reopen comes back to the list")
     setup.completePermissions()
-    #expect(setup.step == .ai)
+    #expect(setup.step == .move && setup.effectiveMoveMode == .restored)
+    #expect(!replay.defaults.bool(forKey: Setup.movePermissionsPending))
 
-    // When Full Disk Access is already granted on restore, continueAfterRestore still opens Permissions in move mode.
-    let replayGranted = try Replay(started: false, paired: false, fullDiskAccess: true)
-    replayGranted.replies["settings"] = (0, #"{"engine":"claude","sources":["notes"]}"#, "")
-    replayGranted.replies["backup check"] = (0, #"{"ready":true}"#, "")
-    replayGranted.replies["move restore /tmp/backup --key-stdin --progress"] = (0, #"{"ok":true}"#, "")
-    replayGranted.holdRun = { args in
-        if args.prefix(2) == ["move", "restore"] {
-            replayGranted.info = try! answer(started: true, paired: false, wanted: [], fullDiskAccess: true)
-        }
-    }
-    let setupGranted = replayGranted.setup(step: .move)
-    defer { replayGranted.supervisor.stop(); setupGranted.pause() }
-    await setupGranted.refresh()
-    setupGranted.moveMode = .arrive
-    setupGranted.moveFolder = "/tmp/backup"
-
-    let okGranted = await setupGranted.restoreMove(key: "recovery-key-123")
-    #expect(okGranted)
-    #expect(setupGranted.moveMode == .restored)
-    #expect(replayGranted.defaults.bool(forKey: Setup.movePermissionsPending))
-    setupGranted.continueAfterRestore()
-    #expect(setupGranted.step == .permissions)
-    #expect(setupGranted.permissionsMode == .move)
+    // "Finish later" ends setup and leaves the move open.
+    await setup.leaveMoveList()
+    #expect(setup.closingState != nil)
+    #expect(!replay.ran.contains(["move", "finish"]))
 }
 
 @MainActor

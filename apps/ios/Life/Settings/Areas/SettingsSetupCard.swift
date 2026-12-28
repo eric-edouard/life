@@ -253,7 +253,8 @@ struct SetupStepSheet: View {
                 FinishAtComputer(step: step, didNotHold: opening.didNotHold, onDone: close)
             } else {
                 ComputerStepView(
-                    id: opening.id, isRepair: opening.isRepair, didNotHold: opening.didNotHold, onDone: close)
+                    id: opening.id, isRepair: opening.isRepair, asksAgain: opening.asksAgain,
+                    didNotHold: opening.didNotHold, onDone: close)
             }
             if opening.didNotHold, !isDone {
                 Button("Send a problem report") {
@@ -273,6 +274,7 @@ struct SetupStepSheet: View {
 struct ComputerStepView: View {
     let id: String
     let isRepair: Bool
+    var asksAgain = false
     /// His tap that led here already asked for the window.
     var opensAtOnce = false
     /// It is back within a week of its last fix.
@@ -291,7 +293,7 @@ struct ComputerStepView: View {
 
     var body: some View {
         let now = ComputerStepStage(
-            id, view: settings.value, isRepair: isRepair, didNotHold: didNotHold,
+            id, view: settings.value, isRepair: isRepair, asksAgain: asksAgain, didNotHold: didNotHold,
             isOutOfReach: reachability.isOutOfReach)
         // Its page of the phone's setup is leaving: it goes as it was.
         let stage = presence.isShown ? now : last ?? now

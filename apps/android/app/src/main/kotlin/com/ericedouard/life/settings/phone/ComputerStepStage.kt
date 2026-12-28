@@ -17,7 +17,7 @@ internal object ComputerStepWords {
         "reach" to Words("Life answers when you are away from home.", "Choose your web address"),
         "computer_screen" to Words("See your computer here, and use it.", "Allow Life when your computer asks"),
         "unlock" to Words("Unlock your computer from here.", "Allow Life in Login Items and Accessibility"),
-        "power" to Words("Life keeps working with the lid closed.", "Enter your computer’s password"),
+        "power" to Words("Keep your computer awake.", "Choose when it stays awake"),
         "backup" to Words("Your memory survives a broken computer.", "Choose where the copy goes"),
         "permission:full_disk_access" to Words("Life can read protected data on your computer for the sources you choose.", "Turn on Life under Full Disk Access"),
         "permission:accessibility" to Words("You can use your computer from here.", "Turn on Life under Accessibility"),

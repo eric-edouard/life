@@ -199,8 +199,11 @@ const runSetupBody = z.object({
   input: z.string().optional(),
 });
 
+type StartupRegistration = "checking" | "registered" | "failed" | "off";
+
 /** The page's server: its address (with the key in its fragment), opening it at a step, and its stop. */
 interface SetupServer {
+  setStartupRegistration: (status: StartupRegistration) => void;
   /** Closes the server: the supervisor quitting. */
   close: () => void;
   /** The supervisor looked again: speech is installed or checked when his choice needs it (`speech-installation.ts`). */
@@ -355,6 +358,8 @@ const isMoveCommand = (rest: readonly string[]): boolean => {
     rest.length === 1 &&
     (verb === "discover" ||
       verb === "status" ||
+      verb === "summary" ||
+      verb === "finish" ||
       verb === "prepare" ||
       verb === "resume")
   ) {
@@ -499,7 +504,9 @@ const LIMITS_MS = new Map([
 const isReadOnlyCommand = (args: readonly string[]): boolean =>
   READ_ONLY_COMMANDS.has(args.join(" ")) ||
   (isVoiceStepCommand(args) && args[1] !== "owner-confirm") ||
-  (args[0] === "move" && (args[1] === "discover" || args[1] === "status")) ||
+  // `finish` ends the move's list alone: nothing for the supervisor to reconcile.
+  (args[0] === "move" &&
+    ["discover", "finish", "status", "summary"].includes(args[1] ?? "")) ||
   (args[0] === "web-address" && (args[1] === "status" || args[1] === "check"));
 
 /** The last run of each command that finishes without the page, by its first word: a second one waits for it, so a
@@ -709,6 +716,7 @@ export function serveSetup(
   signInHost: NetworkSignInHost = NETWORK_SIGN_IN_HOST,
   aroundMove?: <T>(task: () => Promise<T>) => Promise<T>
 ): SetupServer {
+  let startupRegistration: StartupRegistration = "checking";
   const key = keyRefusal();
   const speech = speechInstallation(run, reporter, onMutate, () => {
     openAt("langs").catch((error: unknown) => {
@@ -784,6 +792,7 @@ export function serveSetup(
       reporter.progress();
       return Response.json({
         ...answer,
+        startupRegistration,
         speechJob: speech.status(),
         phonePairProblem: phonePairProblemOf(connectorOrigin(), {
           hasMacLink: await hasPhoneLink(),
@@ -871,6 +880,9 @@ export function serveSetup(
     },
     keepSpeech: () => speech.keepSpeech(),
     open: openAt,
+    setStartupRegistration: (status) => {
+      startupRegistration = status;
+    },
     url,
   };
 }

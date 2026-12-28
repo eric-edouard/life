@@ -1,62 +1,62 @@
-<figure class="scene" id="dictation-escalation" aria-label="Two dictated messages on an iPhone set to English. The first, all English, stops on the iPhone. The second ends with “I’ll wait in front of the station” in Japanese and climbs to the paired computer, then to the cloud, because the owner’s setting is “on this computer and cloud”.">
+<figure class="scene" id="dictation-escalation" aria-label="Two dictated messages on an iPhone set to English, read from top to bottom. The first, all English, goes straight from the iPhone into the field. The second ends with “I’ll wait in front of the station” in Japanese. It goes to the paired computer, then its Japanese part to the cloud, because the owner’s setting is “on this computer and cloud”.">
 <style>
-#dictation-escalation .floor, #dictation-escalation .between, #dictation-escalation .waits { display: grid; grid-template-columns: 8rem minmax(0, 0.8fr) minmax(0, 1fr); gap: 0.5rem 1rem; }
-#dictation-escalation .floor { align-items: center; padding: 0.875rem 1rem; border-radius: var(--block); background: var(--tile); }
-#dictation-escalation .floor > p:first-child { font-size: 0.8125rem; }
-#dictation-escalation .floor > p:first-child b { display: block; font-size: 0.9375rem; }
+/* Two messages side by side. Each falls to the field through as many places as it needs. */
+#dictation-escalation .fall { display: grid; grid-template-columns: 8.5rem minmax(0, 0.8fr) minmax(0, 1fr); }
+#dictation-escalation .floor { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 5.5rem; border-radius: var(--block); background: var(--tile); }
+#dictation-escalation .floor > * { padding: 0.875rem 1rem; }
+#dictation-escalation .floor > .pass { padding-block: 0; }
+#dictation-escalation .where { font-size: 0.8125rem; }
+#dictation-escalation .where b { display: block; font-size: 0.9375rem; }
 #dictation-escalation .own { background: var(--tint); }
-#dictation-escalation .own .say { align-self: start; }
-#dictation-escalation .between { padding: 0 1rem; height: 2.25rem; align-items: center; }
-#dictation-escalation .between > p { grid-column: 3; display: flex; gap: 0.625rem; align-items: center; height: 100%; font-size: 0.8125rem; }
-/* The way up: how far from the phone the sound goes. */
-#dictation-escalation .up { width: 2.5px; height: 100%; margin-left: 0.75rem; border-radius: 2px; background: var(--blume-accent); }
-#dictation-escalation .between > p.trace { transform-origin: bottom; }
-#dictation-escalation.plays .between > p:not(.on) { transform: scaleY(0); }
-#dictation-escalation.plays .rise:not(.on) { transform: translateY(1.5rem); }
+#dictation-escalation .own > * { align-self: start; }
+#dictation-escalation .between { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; height: 2.5rem; }
+#dictation-escalation .between > * { padding-inline: 1rem; }
+/* The path down. In a place that is not asked, it goes through. */
+#dictation-escalation .pass { display: flex; gap: 0.75rem; align-items: center; height: 100%; font-size: 0.8125rem; }
+#dictation-escalation .pass .path { position: static; flex: none; align-self: stretch; margin-left: 0.5rem; }
+#dictation-escalation .one { grid-column: 2; }
+#dictation-escalation .two { grid-column: 3; }
 #dictation-escalation .phrases { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 #dictation-escalation .phrases span { padding: 0.3125rem 0.625rem; border-radius: 8px; background: color-mix(in srgb, var(--blume-accent) 16%, transparent); }
 #dictation-escalation .phrases small { display: block; font-size: 0.75rem; }
 #dictation-escalation .sound { display: flex; gap: 2px; height: 2rem; align-items: center; }
-#dictation-escalation .sound i { flex: 1; height: var(--h); border-radius: 2px; background: var(--blume-muted-foreground); transition: background-color var(--move); }
-#dictation-escalation:not(.plays) .sound i, #dictation-escalation .sound.off i { background: var(--ok); }
-#dictation-escalation:not(.plays) .sound i.bare, #dictation-escalation .sound.off i.bare { background: var(--flag); }
+#dictation-escalation .sound i { flex: 1; height: var(--h); border-radius: 2px; background: var(--blume-muted-foreground); }
+#dictation-escalation .sound i { background: var(--ok); }
+#dictation-escalation .sound i.bare { background: var(--flag); }
 #dictation-escalation .say b { display: block; margin: 0.25rem 0; font-weight: 450; }
 #dictation-escalation .good { color: var(--ok); }
 #dictation-escalation .doubt { color: var(--flag); }
-#dictation-escalation .field { margin-top: 0.375rem; background: none; padding-block: 0.625rem; }
-#dictation-escalation .field .node { width: fit-content; background: var(--tint); color: var(--blume-foreground); }
+#dictation-escalation .field > * { padding: 0; }
+#dictation-escalation .field { min-height: 0; padding-block: 0.5rem; background: none; }
+#dictation-escalation .field .where { padding-left: 1rem; }
+#dictation-escalation .field .node { justify-self: start; margin-left: 0.5rem; padding: 0.625rem 0.875rem; background: var(--tint); color: var(--blume-foreground); }
 #dictation-escalation .field .node.trace { background: color-mix(in srgb, var(--blume-accent) 16%, transparent); color: var(--blume-accent); }
-#dictation-escalation .waits { --unit: 0.66%; grid-template-columns: 8rem minmax(0, 1fr); padding: 0.75rem 1rem 0; font-size: 0.8125rem; }
-#dictation-escalation .waits b { display: block; font-size: 0.9375rem; }
-#dictation-escalation .waits li { display: grid; grid-template-columns: 2.25rem 1fr; align-items: center; }
-#dictation-escalation .waits li span:last-child { position: relative; padding: 0.125rem 0 0.125rem calc(var(--s) * var(--unit) + 0.625rem); }
-#dictation-escalation .waits li span:last-child::before { content: ""; position: absolute; left: 0; top: 0.4375rem; width: calc(var(--s) * var(--unit)); height: 0.5rem; border-radius: 4px; background: var(--wire); }
-#dictation-escalation .waits li.trace span:last-child::before { background: var(--blume-accent); }
 @media (max-width: 640px) {
-  #dictation-escalation .floor { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: 0.25rem 0.75rem; padding: 0.625rem 0.75rem; }
-  #dictation-escalation .floor > p:first-child { grid-column: 1 / -1; }
-  #dictation-escalation .floor > p:first-child b { display: inline; margin-right: 0.375rem; font-size: 0.875rem; }
-  #dictation-escalation .between { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: 0 0.75rem; padding: 0 0.75rem; height: 1.625rem; }
-  #dictation-escalation .between > p { grid-column: 2; }
-  #dictation-escalation .up { flex: none; }
-  #dictation-escalation .waits { --unit: 0.42%; }
-  #dictation-escalation .waits b { display: inline; margin-right: 0.375rem; font-size: 0.875rem; }
-  #dictation-escalation .field { padding-block: 0.375rem; }
-  #dictation-escalation .field .node { padding: 0.375rem 0.625rem; }
-  #dictation-escalation .phrases span { padding-block: 0.1875rem; font-size: 0.8125rem; }
-  #dictation-escalation .say p { font-size: 0.8125rem; }
-  #dictation-escalation .waits { grid-template-columns: 1fr; padding-inline: 0.75rem; gap: 0.25rem; }
+  #dictation-escalation .fall { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr); }
+  #dictation-escalation .floor { grid-template-rows: auto 1fr; min-height: 0; }
+  #dictation-escalation .floor > * { padding: 0.375rem 0.75rem 0.625rem; }
+  #dictation-escalation .floor > .where { grid-column: 1 / -1; padding-block: 0.625rem 0; }
+  #dictation-escalation .where b { display: inline; margin-right: 0.375rem; font-size: 0.875rem; }
+  #dictation-escalation .one { grid-column: 1; }
+  #dictation-escalation .two { grid-column: 2; }
+  #dictation-escalation .between > * { padding-inline: 0.75rem; }
+  #dictation-escalation .pass { gap: 0.5rem; font-size: 0.75rem; line-height: 1.25; }
+  #dictation-escalation .say p, #dictation-escalation .phrases span { font-size: 0.8125rem; }
+  #dictation-escalation .field > .where { padding: 0 0.75rem 0.375rem; }
+  #dictation-escalation .field .node { margin: 0 0.25rem; padding: 0.5rem 0.625rem; }
 }
 </style>
-<div class="floor"><p><b>Cloud</b>MAI Transcribe 2.5</p><p data-at="3">Not used</p><div class="phrases trace rise" data-at="8"><span lang="ja">駅前で待ってるね</span></div></div>
-<div class="between"><p class="trace" data-at="8"><i class="up"></i>Only the Japanese turn</p></div>
-<div class="floor"><p><b>Paired computer</b>Parakeet, VoxLingua107</p><p data-at="3">Not used</p><div class="phrases trace rise" data-at="6"><span>See you at eight<small data-at="7">English</small></span><span>echo no my day<small data-at="7">Japanese, not local</small></span></div></div>
-<div class="between"><p class="trace" data-at="5"><i class="up"></i>The whole recording</p></div>
-<div class="floor own"><p><b>iPhone</b>Apple’s speech model</p>
-<div class="say"><div class="sound" data-at="1" data-until="3"><i style="--h:11%"></i><i style="--h:14%"></i><i style="--h:94%"></i><i style="--h:92%"></i><i style="--h:100%"></i><i style="--h:59%"></i><i style="--h:58%"></i><i style="--h:100%"></i><i style="--h:95%"></i><i style="--h:58%"></i><i style="--h:47%"></i><i style="--h:92%"></i><i style="--h:73%"></i><i style="--h:53%"></i><i style="--h:46%"></i><i style="--h:40%"></i><i style="--h:85%"></i><i style="--h:92%"></i><i style="--h:55%"></i><i style="--h:36%"></i><i style="--h:43%"></i><i style="--h:42%"></i><i style="--h:39%"></i><i style="--h:59%"></i><i style="--h:65%"></i><i style="--h:38%"></i><i style="--h:94%"></i><i style="--h:76%"></i><i style="--h:91%"></i><i style="--h:60%"></i><i style="--h:64%"></i><i style="--h:72%"></i><i style="--h:98%"></i><i style="--h:35%"></i><i style="--h:45%"></i><i style="--h:93%"></i><i style="--h:70%"></i><i style="--h:87%"></i><i style="--h:12%"></i><i style="--h:14%"></i></div><b data-at="2">Dinner with Mia at 8</b><p class="good" data-at="3">Every stretch has sure words</p></div>
-<div class="say"><div class="sound" data-at="1" data-until="4"><i style="--h:11%"></i><i style="--h:69%"></i><i style="--h:79%"></i><i style="--h:53%"></i><i style="--h:83%"></i><i style="--h:36%"></i><i style="--h:82%"></i><i style="--h:96%"></i><i style="--h:70%"></i><i style="--h:93%"></i><i style="--h:64%"></i><i style="--h:35%"></i><i style="--h:53%"></i><i style="--h:91%"></i><i style="--h:82%"></i><i style="--h:55%"></i><i style="--h:78%"></i><i style="--h:61%"></i><i style="--h:42%"></i><i style="--h:60%"></i><i style="--h:8%"></i><i class="bare" style="--h:12%"></i><i class="bare" style="--h:78%"></i><i class="bare" style="--h:86%"></i><i class="bare" style="--h:46%"></i><i class="bare" style="--h:37%"></i><i class="bare" style="--h:42%"></i><i class="bare" style="--h:100%"></i><i class="bare" style="--h:63%"></i><i class="bare" style="--h:46%"></i><i class="bare" style="--h:89%"></i><i class="bare" style="--h:91%"></i><i class="bare" style="--h:49%"></i><i class="bare" style="--h:89%"></i><i class="bare" style="--h:52%"></i><i class="bare" style="--h:75%"></i><i class="bare" style="--h:55%"></i><i class="bare" style="--h:41%"></i><i class="bare" style="--h:56%"></i><i class="bare" style="--h:99%"></i><i class="bare" style="--h:45%"></i><i class="bare" style="--h:86%"></i><i class="bare" style="--h:88%"></i><i class="bare" style="--h:95%"></i><i class="bare" style="--h:96%"></i><i class="bare" style="--h:84%"></i><i class="bare" style="--h:38%"></i><i class="bare" style="--h:13%"></i></div><b data-at="2">See you at eight</b><p class="doubt" data-at="4">3.4 s of voice without sure words</p></div></div>
-<div class="floor field"><p><b>Text field</b></p><div class="node" data-at="3">Dinner with Mia at 8</div><div class="node trace" data-at="9">See you at eight <span lang="ja">駅前で待ってるね</span></div></div>
-<div class="waits" data-at="5"><p><b>Longest wait</b>For the computer</p><ul><li class="wait"><span>4 s</span><span style="--s:4">mild doubt, no answer yet</span></li><li class="wait trace"><span>15 s</span><span style="--s:15">strong doubt</span></li><li class="wait"><span>90 s</span><span style="--s:90">Apple gave nothing</span></li></ul></div>
+<div class="fall">
+<div class="floor own"><p class="where"><b>iPhone</b>Apple’s speech model</p>
+<div class="say one"><div class="sound"><i style="--h:11%"></i><i style="--h:14%"></i><i style="--h:94%"></i><i style="--h:92%"></i><i style="--h:100%"></i><i style="--h:59%"></i><i style="--h:58%"></i><i style="--h:100%"></i><i style="--h:95%"></i><i style="--h:58%"></i><i style="--h:47%"></i><i style="--h:92%"></i><i style="--h:73%"></i><i style="--h:53%"></i><i style="--h:46%"></i><i style="--h:40%"></i><i style="--h:85%"></i><i style="--h:92%"></i><i style="--h:55%"></i><i style="--h:36%"></i><i style="--h:43%"></i><i style="--h:42%"></i><i style="--h:39%"></i><i style="--h:59%"></i><i style="--h:65%"></i><i style="--h:38%"></i><i style="--h:94%"></i><i style="--h:76%"></i><i style="--h:91%"></i><i style="--h:60%"></i><i style="--h:64%"></i><i style="--h:72%"></i><i style="--h:98%"></i><i style="--h:35%"></i><i style="--h:45%"></i><i style="--h:93%"></i><i style="--h:70%"></i><i style="--h:87%"></i><i style="--h:12%"></i><i style="--h:14%"></i></div><b>Dinner with Mia at 8</b><p class="good">Every stretch has sure words</p></div>
+<div class="say two"><div class="sound"><i style="--h:11%"></i><i style="--h:69%"></i><i style="--h:79%"></i><i style="--h:53%"></i><i style="--h:83%"></i><i style="--h:36%"></i><i style="--h:82%"></i><i style="--h:96%"></i><i style="--h:70%"></i><i style="--h:93%"></i><i style="--h:64%"></i><i style="--h:35%"></i><i style="--h:53%"></i><i style="--h:91%"></i><i style="--h:82%"></i><i style="--h:55%"></i><i style="--h:78%"></i><i style="--h:61%"></i><i style="--h:42%"></i><i style="--h:60%"></i><i style="--h:8%"></i><i class="bare" style="--h:12%"></i><i class="bare" style="--h:78%"></i><i class="bare" style="--h:86%"></i><i class="bare" style="--h:46%"></i><i class="bare" style="--h:37%"></i><i class="bare" style="--h:42%"></i><i class="bare" style="--h:100%"></i><i class="bare" style="--h:63%"></i><i class="bare" style="--h:46%"></i><i class="bare" style="--h:89%"></i><i class="bare" style="--h:91%"></i><i class="bare" style="--h:49%"></i><i class="bare" style="--h:89%"></i><i class="bare" style="--h:52%"></i><i class="bare" style="--h:75%"></i><i class="bare" style="--h:55%"></i><i class="bare" style="--h:41%"></i><i class="bare" style="--h:56%"></i><i class="bare" style="--h:99%"></i><i class="bare" style="--h:45%"></i><i class="bare" style="--h:86%"></i><i class="bare" style="--h:88%"></i><i class="bare" style="--h:95%"></i><i class="bare" style="--h:96%"></i><i class="bare" style="--h:84%"></i><i class="bare" style="--h:38%"></i><i class="bare" style="--h:13%"></i></div><b>See you at eight</b><p class="doubt">3.4 s of voice without sure words</p></div></div>
+<div class="between"><p class="pass one"><i class="path" data-flow="3" data-as="plain"></i></p><p class="pass trace two"><i class="path trace" data-flow="5"></i>The whole recording</p></div>
+<div class="floor"><p class="where"><b>Paired computer</b>Parakeet, VoxLingua107</p><p class="pass one"><i class="path" data-flow="3.1" data-as="plain"></i>Not asked</p><div class="phrases trace two"><span data-lit="6">See you at eight<small>English</small></span><span data-lit="6">echo no my day<small>Japanese, not local</small></span></div></div>
+<div class="between"><p class="pass one"><i class="path" data-flow="3.2" data-as="plain"></i></p><p class="pass trace two"><i class="path trace" data-flow="8"></i>Only the Japanese part</p></div>
+<div class="floor"><p class="where"><b>Cloud</b>MAI Transcribe 2.5. Off by default</p><p class="pass one"><i class="path" data-flow="3.3" data-as="plain"></i>Not asked</p><div class="phrases trace two"><span data-lit="8" lang="ja">駅前で待ってるね</span></div></div>
+<div class="between"><p class="pass one"><i class="path" data-flow="3.4" data-as="plain"></i></p><p class="pass trace two"><i class="path trace" data-flow="9"></i>Joined in order</p></div>
+<div class="floor field"><p class="where"><b>Text field</b></p><div class="node one" data-lit="3.4">Dinner with Mia at 8</div><div class="node trace two" data-lit="9">See you at eight <span lang="ja">駅前で待ってるね</span></div></div>
+</div>
 <ol class="beats">
 <li>The owner dictates two messages. The second one ends in Japanese.</li>
 <li>Apple’s model hears both on the iPhone, and leaves the Japanese out.</li>
@@ -65,7 +65,7 @@
 <li>The recording goes to the paired computer. Apple’s words wait up to 15 seconds.</li>
 <li>Parakeet writes the whole recording.</li>
 <li>VoxLingua107 checks each phrase. Japanese is not one of the six local languages.</li>
-<li>If the owner allows the cloud, only that turn goes, with spelling hints.</li>
+<li>This owner allows the cloud, so only that part goes there, with spelling hints.</li>
 <li>The complete text goes into the field.</li>
 </ol>
 </figure>

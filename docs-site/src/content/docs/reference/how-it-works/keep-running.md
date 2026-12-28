@@ -103,7 +103,7 @@ The desktop app is the program that watches the others. It opens at login by def
 
    The Mac app has no such separate watcher.
 
-- **Sleep prevented** (Computer): “Never sleep” is on by default. It ends at 10% battery, or when a Mac is too hot.
+- **Sleep prevented** (Computer): Keep awake is off after a fresh desktop setup. It ends at 10% battery, or when a Mac is too hot.
 
    The phone can reach Life only while the computer is awake. The watcher compares the setting with the state of the computer every minute. On a Mac, staying awake with a closed lid needs the owner's password once, for a rule that allows exactly two commands: sleep prevented, and sleep allowed. Without it, Life can only prevent sleep while the Mac is open and connected to power.
 
@@ -111,11 +111,11 @@ The desktop app is the program that watches the others. It opens at login by def
 
    On battery, sleep is allowed at 10% and prevented again only above 20% or on power, so that it does not switch back and forth. The heat check exists on the Mac only. If the owner puts the Mac to sleep from the phone, Life leaves it asleep until somebody uses it. Quitting Life ends its hold. A setting made by the owner or another program is not touched.
 
-- **Problem shown to the owner** (You): The menu bar or tray names the problem and offers “Try again”. A red status is also reported once a day.
+- **Problem shown to the owner** (You): The menu bar or tray names the problem and offers “Try again”. A lasting problem is also sent to the phone once.
 
-   The report is checked at each half-hourly run. It covers what Life cannot run or read: a crash loop, a job that failed 3 times or takes too long, a source that cannot be read. A source that is only quiet is not a red problem.
+   Life looks for problems every 5 minutes. It looks for what Life cannot run or read: a crash loop, a job that failed 3 times or takes too long, a source that cannot be read. A source that is only quiet is not a red problem.
 
-   Each problem is reported at most once a day, by email if the owner set an address, otherwise on the computer. Without internet, the report waits.
+   Each lasting problem is told once, by a notification on the phone. If no phone is paired or the notification cannot be sent, it shows once on the computer, and Life tries the phone again at the next look.
 
    The computer cannot report that it is switched off itself. The phone does that. See [Private connection](private-connection.md).
 

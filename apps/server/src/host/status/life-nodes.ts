@@ -47,9 +47,8 @@ export interface MemoryRead {
   lastCaptureAt?: string | null;
   /** Absent when Life's own status could not be read. */
   nights?: {
-    /** Report/alert email delivery failure, separate from whether memory itself succeeded. */
-    deliveryError?: string;
-    deliveryFailedAt?: string;
+    /** The nightly report's email failed (`readReportDelivery`): said apart from whether memory itself succeeded. */
+    isReportUnsent?: true;
     /** The last full review that failed, when none has succeeded since. */
     failedAt: string | null;
     nextAt: string;
@@ -116,7 +115,7 @@ const memoryStateOf = (
       status: `The last full review was on ${dayWordsOf(okAt, r.now)}. New messages are still saved.`,
     };
   }
-  if (r.nights.deliveryError !== undefined) {
+  if (r.nights.isReportUnsent === true) {
     return {
       action: seeAll("memory"),
       health: "broken",
@@ -181,7 +180,7 @@ export function memoryNodeOf(r: MemoryRead): OverviewNode {
                   },
                 ]
               : []),
-            ...(r.nights.deliveryError !== undefined
+            ...(r.nights.isReportUnsent === true
               ? [{ label: "Report email", value: "Failed" }]
               : []),
             {

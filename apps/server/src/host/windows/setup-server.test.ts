@@ -105,6 +105,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "gatewayFingerprint",
     "importRunning",
     "moveParked",
+    "moveUnfinished",
     "nightlyCommand",
     "nightlyEveryMinutes",
     "openAtLogin",
@@ -117,12 +118,20 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "showExportRecordings",
     "showTeachVoice",
     "started",
+    "startupRegistration",
     "status",
     "supervised",
     "transcriptionStatus",
     "unlockFromPhone",
     "updateChecks",
   ]);
+  expect(app.startupRegistration).toBe("checking");
+  for (const status of ["failed", "registered", "off"] as const) {
+    setup.setStartupRegistration(status);
+    expect(await (await read("/app")).json()).toMatchObject({
+      startupRegistration: status,
+    });
+  }
   expect(typeof app.started).toBe("boolean");
   expect(app.phonePairProblem).toBeNull();
   const settings = z

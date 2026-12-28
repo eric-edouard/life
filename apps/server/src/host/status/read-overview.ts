@@ -77,6 +77,7 @@ import {
   assistantImportNow,
 } from "../integrations/unfinished-imports";
 import { readWaitingCount } from "../open-requests/open-requests";
+import { readReportDelivery } from "../outputs/report-delivery";
 import { hostPlatform } from "../platform/host-platform";
 import { isHeldByLife } from "../platform/never-sleep";
 import {
@@ -330,11 +331,8 @@ function nightsOf(
   tick: ReturnType<typeof scheduleAt>
 ): NonNullable<MemoryRead["nights"]> {
   return {
-    ...(night?.deliveryError !== undefined
-      ? { deliveryError: night.deliveryError }
-      : {}),
-    ...(night?.deliveryFailedAt !== undefined
-      ? { deliveryFailedAt: night.deliveryFailedAt }
+    ...(readReportDelivery(tick.now, night)?.state === "failed"
+      ? { isReportUnsent: true }
       : {}),
     failedAt:
       night?.status === "failed" ? (night.failedAt ?? night.lastAt) : null,

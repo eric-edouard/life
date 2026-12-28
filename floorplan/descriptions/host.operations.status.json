@@ -110,7 +110,7 @@
     },
     "apps/server/src/host/status/snapshot.ts": {
       "name": "Status card snapshot",
-      "description": "Builds a card for every part that can break, for the nightly alert email."
+      "description": "Builds a card for every part that can break, for the health screens and the nightly report."
     },
     "apps/server/src/host/status/source-nodes.ts": {
       "name": "Overview source nodes",

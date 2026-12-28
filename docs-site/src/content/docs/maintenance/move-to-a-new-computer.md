@@ -12,7 +12,8 @@ Move Life between Macs, between Windows PCs, or from one to the other using your
 3. Life stops messaging bridges and background work, runs a fresh memory and voice backup, writes an encrypted handoff snapshot, and parks the old computer so two copies do not run at once.
 4. Wait for your cloud folder to finish syncing to the new computer.
 5. Install Life on the new computer, restore from your backup folder, and enter your recovery key.
-6. Re-pair your phone and sign back in to per-computer services (messaging networks, Google, 1Password, Claude or ChatGPT logins and Mac permissions).
+6. Life then lists what is left to reconnect: only what you used, such as your phone, messaging networks, Google, 1Password, your AI account and Mac permissions. Most lines have a button that opens the right page. 1Password and connected Lives are reconnected in **Settings** on your phone, and plugin keys are added again in Terminal with `bun life plugin secret set`. A line gets a tick once it is connected here. For 1Password and plugins, that means a sign-in is saved here: Life does not test it. If something did not come over, or Life cannot tell, the line says so.
+7. Click **Finish later** to stop. The list stays under **Finish setup** until everything Life knows you used is connected and you click **Done**.
 
 The handoff snapshot lets the new computer reclaim your web address, non-phone connected assistants and OpenRouter key. If you cancel, you can resume Life on the old computer.
 
@@ -25,12 +26,12 @@ The handoff snapshot lets the new computer reclaim your web address, non-phone c
 
 ## Privacy and security
 
-- Reads: Memory, archive, voice data, settings, and (during a planned move) your web address transfer voucher, non-phone assistant tokens and OpenRouter key.
+- Reads: Memory, archive, voice data, settings, and (during a planned move) your web address transfer voucher, non-phone assistant tokens, OpenRouter key, and which services you used.
 - Stored: Encrypted backup and move-handoff snapshots in your cloud folder.
 - Leaves your computer: Encrypted backup blocks go to your cloud storage provider; only your recovery key opens them.
 - Who approves: You start the move on the old computer and enter your recovery key on the new one.
 - Turn it off: Resume the old computer to cancel a planned move, or delete the backup folder after moving.
-- Limits: The encrypted handoff snapshot holds your web address voucher, non-phone assistant tokens and OpenRouter key, and can stay in your backup folder after the move.
+- Limits: The encrypted handoff snapshot holds your web address voucher, non-phone assistant tokens, OpenRouter key and the names of services you used, and can stay in your backup folder after the move.
 
 How it works: [Backup and move](../how-its-built/privacy/backup-and-move.md).
 

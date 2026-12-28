@@ -65,6 +65,7 @@ struct SettingsPageView: View {
         case .developer: DeveloperPage()
         case .section(let id): SettingsSectionPage(id: id)
         case .value(SettingsMap.notificationWording): NotificationWordingPage()
+        case .value(SettingsMap.nightlyReport): ComputerAlertsPage()
         case .value(TodoApp.key): TodoListPage()
         case .value(let key): SettingValuePage(key: key)
         case .phone(let phonePage): phonePage.view
@@ -112,7 +113,7 @@ extension SettingsPath {
         case .area(let area), .defaults(let area): area.ask
         case .more(let area): area.ask
         case .ai: .aiUsage
-        case .value(SettingsMap.notificationWording): .interruptions
+        case .value(SettingsMap.notificationWording), .value(SettingsMap.nightlyReport): .interruptions
         case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide,
             .speechToText:
             .pendant

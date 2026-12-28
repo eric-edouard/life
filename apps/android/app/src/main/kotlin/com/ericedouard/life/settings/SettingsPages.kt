@@ -241,7 +241,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         }
         SettingsArea.Computer -> {
             val sleep = ComputerSleep.of(view, model::shown)
-            SettingsRow("Computer sleep", sleep.line, isFlagged = sleep.needsSetup) { app.pages.open(SettingsPathPage(SettingsPath.ComputerSleep)) }
+            SettingsRow("Computer sleep", sleep.line) { app.pages.open(SettingsPathPage(SettingsPath.ComputerSleep)) }
             WhileInFront { app.hostUpdates.refresh() }
             SettingsRow(app, SettingsPath.Updates, "Updates", app.hostUpdates.summary, isFlagged = app.hostUpdates.hasFailed)
             RememberedScreenRow(

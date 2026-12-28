@@ -480,6 +480,20 @@ const claudeFlow = (
 };
 
 describe("windows-setup-claude", (): void => {
+  it("shows refreshed AI descriptions without platform overrides", () => {
+    const saved = S.app;
+    try {
+      const picks = aiPicks().map((pick) => ({
+        ...pick,
+        line: `Updated ${pick.name}`,
+      }));
+      S.app = { setup: { aiPicks: picks }, started: false };
+      expect(aiPicks()).toEqual(picks);
+    } finally {
+      S.app = saved;
+    }
+  });
+
   it("uses the chosen memory account, with Claude and DeepSeek under More options", () => {
     S.app = { started: true };
     S.settings = { engine: "claude" };
@@ -489,6 +503,7 @@ describe("windows-setup-claude", (): void => {
     expect(html).toContain('data-ai="claude"');
     expect(html).not.toContain("In use");
     expect(html).not.toContain('role="radio"');
+    expect(html).not.toContain("Edit details");
     expect(html).toContain("Claude Pro or Max");
     expect(html).toContain("ChatGPT");
     expect(html).toContain("OpenRouter");
@@ -1179,28 +1194,15 @@ describe("windows-ai-accounts-limits-and-backup", () => {
   });
 });
 
-describe("D3 simplified YouStep and always-on power choice", () => {
-  test("aiCommand passes explicit --never-sleep true/false to init and YouStep omits thermal claims on Windows", () => {
+describe("D3 identity confirmation", () => {
+  test("aiCommand leaves sleep unchanged on first run", () => {
     S.app = { started: false };
     S.name = "Sam Rivera";
     S.ai = "claude";
-    S.keepsAwake = true;
     S.youConfirmed = false;
     expect(aiCommand()).toBeNull();
     S.youConfirmed = true;
     expect(aiCommand()).toContain("--never-sleep");
-    expect(aiCommand()).toEqual([
-      "init",
-      "--name",
-      "Sam Rivera",
-      "--engine",
-      "claude",
-      "--language",
-      "English",
-      "--never-sleep",
-      "true",
-    ]);
-    S.keepsAwake = false;
     expect(aiCommand()).toEqual([
       "init",
       "--name",
@@ -1223,21 +1225,14 @@ describe("D3 simplified YouStep and always-on power choice", () => {
     if (!hasYouStep(ui)) {
       throw new TypeError("missing you step renderer");
     }
-    S.keepsAwake = true;
     S.computer = { suggestedName: "Sam Rivera" };
     const withSuggestion = ui.identity();
     expect(withSuggestion).toContain("We found this name on your PC.");
     expect(withSuggestion).toContain("Add email or phone (optional)");
-    expect(withSuggestion).toContain("Keep this PC always on");
-    expect(withSuggestion).toContain("10% battery");
+    expect(withSuggestion).not.toContain("Keep this PC always on");
+    expect(withSuggestion).not.toContain("10% battery");
     expect(withSuggestion).not.toContain("too hot");
     expect(withSuggestion).not.toContain("—");
-
-    S.keepsAwake = false;
-    const withOff = ui.identity();
-    expect(withOff).toContain("usual sleep settings");
-    expect(withOff).not.toContain("10% battery");
-    S.keepsAwake = true;
 
     S.computer = {};
     expect(ui.identity()).not.toContain("We found this name on your PC.");

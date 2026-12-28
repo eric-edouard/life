@@ -104,7 +104,6 @@ extension Setting {
     private var named: String? {
         switch value {
         case .record(let parts):
-            if key == "mail" { return parts["to"]?.text.map { "To \($0)" } }
             if let calendar = parts["calendar"]?.text { return calendar }
             return parts["backend"]?.text.map { $0.prefix(1).uppercased() + $0.dropFirst() }
         case .list(let items):

@@ -77,12 +77,14 @@ const storeOnePasswordCache = (entry: MatchCache): void => {
 };
 
 /** Reads the saved 1Password connection from `SECRETS.onePassword`, or undefined when absent or unreadable. */
-const readOnePasswordConnection = (): OnePasswordConnection | undefined => {
-  if (!existsSync(SECRETS.onePassword)) {
+const readOnePasswordConnection = (
+  path = SECRETS.onePassword
+): OnePasswordConnection | undefined => {
+  if (!existsSync(path)) {
     return undefined;
   }
   try {
-    const raw: unknown = JSON.parse(readFileSync(SECRETS.onePassword, "utf8"));
+    const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
     const parsed = ConnectionSchema.safeParse(raw);
     if (
       !parsed.success ||

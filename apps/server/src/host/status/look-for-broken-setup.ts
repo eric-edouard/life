@@ -57,6 +57,8 @@ import {
   readEngineCheckFor,
 } from "../integrations/integrations";
 import { alertKeyOf, markTold, unsent } from "../outputs/report";
+import type { ReportDelivery } from "../outputs/report-delivery";
+import { readReportDelivery } from "../outputs/report-delivery";
 import { readFullDiskAccess } from "../platform/mac-access";
 import { notifyHere } from "../platform/notify";
 import { SPEECH_NEEDS_SETUP_WHY, voiceStatus } from "../processes/voice";
@@ -119,6 +121,19 @@ export function backupCheckOf(
     ? { check: "broken", isNeverMade: copy.okAt === undefined, problem }
     : { check: copy?.okAt === undefined ? "unread" : "works" };
 }
+
+/** The report's email: off with email off, or once he signed in again (`reportDeliveryOf`); one Gmail never answered says nothing. Pure. */
+export const reportCheckOf = (
+  last: ReportDelivery | undefined
+): SetupRead["report"] => {
+  if (last?.state === "failed") {
+    return { check: "broken", needsSignIn: last.needsSignIn };
+  }
+  return {
+    check:
+      last === undefined ? "off" : last.state === "sent" ? "works" : "unread",
+  };
+};
 
 const voiceCheckOf = (
   isVoiceOn: boolean,
@@ -274,6 +289,7 @@ const readSetup = async (now: Date): Promise<SetupRead> => {
     night,
     now: now.getTime(),
     red: readRedCards(on),
+    report: reportCheckOf(readReportDelivery(now)),
     signedOut,
     voice: voiceCheckOf(
       on.some((d) => d.kind === "voice"),

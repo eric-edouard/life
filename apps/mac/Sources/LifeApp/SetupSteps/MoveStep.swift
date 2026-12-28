@@ -7,7 +7,7 @@ import SwiftUI
 /// - Combined filling L-and-computers visual + ticking stage list driven by real helper progress (Pick #2 A+B)
 /// - Calm resting state with live iCloud Drive upload status when applicable
 /// - iCloud Keychain auto-unlock on Mac with recovery-key fallback
-/// - Concise post-restore summary before handing off into unanswered onboarding steps (Pick #3 B)
+/// - After it, one list of what is left to reconnect, read as it stands (the owner, 28 Dec 2026)
 struct MoveStep: View {
     let setup: Setup
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -326,42 +326,26 @@ struct MoveStep: View {
     // MARK: - Post-restore summary view
 
     private var restoredView: some View {
-        let voiceRestored = setup.moveRestoreSummary?.voiceRestored == true
-        return SetupPage(
+        SetupPage(
             setup: setup,
-            answer: "Continue",
+            answer: setup.isMoveDone ? "Done" : "Finish later",
             isAnswerOn: true,
-            act: { setup.continueAfterRestore() }
+            act: { Task { await setup.leaveMoveList() } }
         ) {
             Part(at: 0) { Mark() }
-            Part(at: 1) { Question("Your Life is on this Mac") }
-            Part(at: 2) {
-                Lead("Here is what moved over and what still needs to be reconnected on this computer.")
-            }
-            Part(at: 3) {
-                Tile {
-                    VStack(alignment: .leading, spacing: Brand.Spacing.s) {
-                        Text("Carried over")
-                            .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
-                            .foregroundStyle(Brand.fg)
-                        summaryRow(
-                            ok: true,
-                            text: voiceRestored
-                                ? "Memory, message archive, voice recordings and settings"
-                                : "Memory, message archive and settings"
-                        )
-                        summaryRow(ok: true, text: "Your Life web address and authorized apps")
+            Part(at: 1) { Question("Your Life is here") }
+            if let summary = setup.moveSummary, let lines = setup.moveLines {
+                Part(at: 2) { Lead(Self.lead(summary.brought, lines, isDone: setup.isMoveDone)) }
+                if !lines.isEmpty {
+                    Part(at: 3) {
+                        Tile { ForEach(lines) { line in moveRow(line) } }
                     }
                 }
-            }
-            Part(at: 4) {
-                Tile {
-                    VStack(alignment: .leading, spacing: Brand.Spacing.s) {
-                        Text("Still to reconnect on this Mac")
-                            .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
-                            .foregroundStyle(Brand.fg)
-                        summaryRow(ok: false, text: "Messaging bridges and Google accounts")
-                        summaryRow(ok: false, text: "AI provider sign-ins and macOS permissions")
+            } else {
+                Part(at: 2) {
+                    HStack(spacing: Brand.Spacing.s) {
+                        Spinner()
+                        Sentence("Checking what is left to reconnect…")
                     }
                 }
             }
@@ -385,23 +369,53 @@ struct MoveStep: View {
         }
     }
 
-    private func summaryRow(ok: Bool, text: String) -> some View {
-        HStack(spacing: Brand.Spacing.s) {
-            if ok {
+    static func lead(_ brought: String, _ lines: [MoveLine], isDone: Bool) -> String {
+        guard !lines.isEmpty else { return brought }
+        if isDone {
+            let isAllHere = lines.allSatisfy { $0.state == .done }
+            return "\(brought) \(isAllHere ? "Everything is reconnected." : "What’s left is up to you.")"
+        }
+        let count = NumberFormatter.localizedString(from: NSNumber(value: lines.count), number: .spellOut)
+        return
+            "\(brought) \(count.prefix(1).uppercased() + count.dropFirst()) \(lines.count == 1 ? "thing" : "things") to reconnect."
+    }
+
+    private func moveRow(_ line: MoveLine) -> some View {
+        HStack(spacing: Brand.Spacing.m) {
+            VStack(alignment: .leading, spacing: Brand.Spacing.optical) {
+                Text(line.name)
+                    .font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
+                    .foregroundStyle(Brand.fg)
+                if let detail = Self.detail(line) {
+                    Text(detail)
+                        .font(Brand.sans(Brand.TextSize.line))
+                        .foregroundStyle(line.state == .failed ? Brand.flag : Brand.muted)
+                }
+            }
+            Spacer(minLength: Brand.Spacing.s)
+            if line.state == .done {
                 Image(systemName: "checkmark")
                     .foregroundStyle(Brand.ok)
-                    .frame(width: 16)
-                    .accessibilityHidden(true)
-            } else {
-                Text("•")
-                    .font(Brand.sans(Brand.TextSize.line))
-                    .foregroundStyle(Brand.fg.opacity(0.35))
-                    .frame(width: 16)
-                    .accessibilityHidden(true)
+                    .accessibilityLabel("Reconnected")
+            } else if let act = line.act {
+                Chip(words: act, small: true) { setup.openMoveLine(line) }
+                    .accessibilityLabel("\(act), \(line.name)")
             }
-            Text(text)
-                .font(Brand.sans(Brand.TextSize.line))
-                .foregroundStyle(Brand.fg)
+        }
+        .frame(minHeight: Brand.Size.controlHeight)
+        .accessibilityElement(children: .contain)
+    }
+
+    static func detail(_ line: MoveLine) -> String? {
+        switch line.state {
+        case .done: nil
+        case .failed: "It didn’t come over"
+        case .unknown where line.act == nil && line.isOptional == true:
+            "Life can’t tell. If you used them: Settings on your phone, Terminal for plugin keys"
+        case .unknown: "Life can’t tell yet"
+        // A plugin's keys have no page: only its owner's own command sets them (`docs/use/plugins.md`).
+        case .todo where line.id == "plugins": "Add their keys again in Terminal"
+        case .todo: line.act == nil ? "In Settings on your phone" : nil
         }
     }
 

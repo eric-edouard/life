@@ -3,7 +3,8 @@
 #private-connection .board { display: grid; grid-template-columns: 10rem minmax(0, 1fr) 14rem; }
 #private-connection .side { border-radius: var(--panel); background: var(--tile); }
 #private-connection .side.phone { grid-area: 1 / 1 / 4 / 2; }
-#private-connection .side.host { grid-area: 1 / 3 / 5 / 4; }
+#private-connection .side.host { grid-area: 1 / 3 / 6 / 4; }
+#private-connection .r5 { grid-row: 5; align-self: center; }
 #private-connection .in { padding: 0.875rem 1rem; font-size: 0.8125rem; }
 #private-connection .in > b { font-size: 0.9375rem; }
 #private-connection .c1 { grid-column: 1; }
@@ -12,8 +13,7 @@
 #private-connection .r1 { grid-row: 1; padding-bottom: 0; }
 #private-connection .r2 { grid-row: 2; }
 #private-connection .r3 { grid-row: 3; }
-#private-connection .revoke { padding: 0.75rem 0.75rem 0; }
-#private-connection .r4 { grid-row: 4; }
+#private-connection .r4 { grid-row: 4; margin-top: 0.75rem; }
 #private-connection .node { padding: 0.5rem 0.75rem; background: var(--tint); }
 #private-connection .node.trace { background: color-mix(in srgb, var(--blume-accent) 18%, transparent); }
 #private-connection .node + .node { margin-top: 0.375rem; }
@@ -22,29 +22,23 @@
 #private-connection .qr svg { flex: none; width: 5.25rem; fill: var(--blume-foreground); }
 /* A line and the end it arrives at. */
 #private-connection .go { position: relative; padding: 0 0.75rem 0.5rem; font-size: 0.8125rem; text-align: center; }
-#private-connection .go::before, #private-connection .go::after { content: ""; position: absolute; background: var(--wire); transition: transform var(--move); }
-#private-connection .go::before { inset: auto 0 0; height: 2.5px; border-radius: 2px; transform-origin: left; }
+#private-connection .go .path { inset: auto 0 0; width: auto; height: 2.5px; }
+#private-connection .go::after { content: ""; position: absolute; background: var(--wire); }
 #private-connection .go::after { bottom: -3px; right: -4px; width: 8px; height: 8px; border-radius: 50%; }
-#private-connection .go.back::before { transform-origin: right; }
 #private-connection .go.back::after { right: auto; left: -4px; }
-#private-connection.plays .go:not(.on)::before { transform: scaleX(0); }
 #private-connection .pair { display: grid; align-content: center; gap: 1.25rem; }
 #private-connection .net { position: relative; min-height: 13rem; }
 #private-connection .net svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 #private-connection .net path { vector-effect: non-scaling-stroke; }
-#private-connection .net g { transform-origin: left; }
-#private-connection.plays .net g:not(.on) { opacity: 1; transform: scaleX(0); }
-#private-connection:not(.plays) .past, #private-connection .past.off { opacity: 0; }
 #private-connection .direct { position: absolute; inset: 0.375rem 0 auto; text-align: center; font-size: 0.8125rem; }
 #private-connection .relay { position: absolute; inset: auto 1.25rem 0; padding: 0.625rem 0.75rem; background: var(--tile); font-size: 0.8125rem; text-align: center; }
 /* The request as the relay has it: length, and nothing else. */
 #private-connection .sealed { display: flex; justify-content: center; gap: 3px; margin-bottom: 0.375rem; }
-#private-connection .sealed i { width: var(--w, 0.75rem); height: 0.5rem; border-radius: 2px; background: var(--blume-accent); transition: background-color var(--move); }
-#private-connection:not(.plays) .sealed i, #private-connection .sealed.off i { background: var(--blume-muted-foreground); }
+#private-connection .sealed i { width: var(--w, 0.75rem); height: 0.5rem; border-radius: 2px; background: var(--blume-accent); }
+#private-connection .sealed i { background: var(--blume-muted-foreground); }
 #private-connection .yes { color: var(--ok); }
 #private-connection .no { color: var(--flag); }
-#private-connection .go.no::before, #private-connection .go.no::after { background: var(--flag); }
-#private-connection .revoke { padding: 0.75rem 0.75rem 0; }
+#private-connection .go.no .path, #private-connection .go.no::after { background: var(--flag); }
 #private-connection .r4 { align-self: center; }
 @media (max-width: 640px) {
   #private-connection .board { grid-template-columns: 6rem minmax(0, 1fr) 8.75rem; }
@@ -62,40 +56,43 @@
 }
 </style>
 <div class="board">
-  <div class="side phone" data-at="1"></div>
-  <div class="side host" data-at="1"></div>
-  <p class="in c1 r1" data-at="1"><b>Phone</b> <code>7c1e…</code></p>
-  <p class="in c3 r1" data-at="1"><b>Host</b> <span>Mac or Windows PC</span></p>
-  <div class="in c1 r2" data-at="2"><b>Now holds</b><br>host’s key<br>relay address<br><span data-at="3">access token</span></div>
+  <div class="side phone"></div>
+  <div class="side host"></div>
+  <p class="in c1 r1"><b>Phone</b> <code>7c1e…</code></p>
+  <p class="in c3 r1"><b>Host</b> <span>Mac or Windows PC</span></p>
+  <div class="in c1 r2"><b>Now holds</b><br>host’s key<br>relay address<br><span>access token</span></div>
   <div class="c2 r2 pair">
-    <div class="go back" data-at="2">Scan</div>
-    <div class="go" data-at="3">Code, secret, own id</div>
+    <div class="go back">Scan<i class="path" data-flow="-2" data-as="plain"></i></div>
+    <div class="go">Code, secret, own id<i class="path" data-flow="3"></i></div>
   </div>
-  <div class="in c3 r2 qr" data-at="1"><svg viewBox="0 0 15 15" aria-hidden="true"><path fill-rule="evenodd" d="M5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM5 1h1v1h-1zM9 1h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM9 3h1v1h-1zM5 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM10 5h1v1h-1zM1 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM13 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM7 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM0 8h1v1h-1zM1 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM14 8h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM11 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM5 11h1v1h-1zM7 11h1v1h-1zM9 11h1v1h-1zM12 11h1v1h-1zM14 11h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM5 13h1v1h-1zM6 13h1v1h-1zM7 13h1v1h-1zM9 13h1v1h-1zM10 13h1v1h-1zM14 13h1v1h-1zM10 14h1v1h-1zM11 14h1v1h-1zM0 0h4v4h-4zM1 1v2h2v-2zM11 0h4v4h-4zM12 1v2h2v-2zM0 11h4v4h-4zM1 12v2h2v-2z"/></svg><span>host’s key<br>relay address<br>code<br>secret</span></div>
-  <div class="in c1 r3"><div class="node trace" data-at="4">“When is dinner with Mia?”</div></div>
+  <div class="in c3 r2 qr"><svg viewBox="0 0 15 15" aria-hidden="true"><path fill-rule="evenodd" d="M5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM5 1h1v1h-1zM9 1h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM9 3h1v1h-1zM5 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM10 5h1v1h-1zM1 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM13 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM7 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM0 8h1v1h-1zM1 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM14 8h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM11 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM5 11h1v1h-1zM7 11h1v1h-1zM9 11h1v1h-1zM12 11h1v1h-1zM14 11h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM5 13h1v1h-1zM6 13h1v1h-1zM7 13h1v1h-1zM9 13h1v1h-1zM10 13h1v1h-1zM14 13h1v1h-1zM10 14h1v1h-1zM11 14h1v1h-1zM0 0h4v4h-4zM1 1v2h2v-2zM11 0h4v4h-4zM12 1v2h2v-2zM0 11h4v4h-4zM1 12v2h2v-2z"/></svg><span>host’s key<br>relay address<br>code<br>secret</span></div>
+  <div class="in c1 r3"><div class="node trace" data-lit="3.5">“When is dinner with Mia?”</div></div>
   <div class="c2 r3 net">
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><g data-at="4"><path class="wire" d="M0 16C22 16 8 82 32 82H68C92 82 78 16 100 16"/></g><g class="past" data-at="4" data-until="6"><path class="wire trace" d="M0 16C22 16 8 82 32 82H68C92 82 78 16 100 16"/></g><g data-at="6"><path class="wire trace" d="M0 16H100"/></g></svg>
-    <p class="direct" data-at="6">Direct path</p>
-    <div class="node relay" data-at="4"><div class="sealed" data-at="4" data-until="6"><i></i><i style="--w:0.375rem"></i><i style="--w:1.25rem"></i><i style="--w:0.75rem"></i><i style="--w:0.5rem"></i></div><b>Relay</b><br><span data-at="5">sees ids, addresses, times, sizes</span></div>
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire" data-flow="4" data-as="sealed" d="M0 16C22 16 8 82 32 82H50"/><path class="wire" data-flow="5" data-as="sealed" d="M50 82H68C92 82 78 16 100 16"/><path class="wire trace" data-flow="6 8" data-as="sealed" d="M0 16H100"/></svg>
+    <p class="direct">Direct path</p>
+    <div class="node relay" data-lit="4"><div class="sealed"><i></i><i style="--w:0.375rem"></i><i style="--w:1.25rem"></i><i style="--w:0.75rem"></i><i style="--w:0.5rem"></i></div><b>Relay</b><br><span>sees ids, addresses, times, sizes</span></div>
   </div>
   <div class="in c3 r3">
-    <div class="node" data-at="3"><b>Paired ids</b><br><code>7c1e…</code> <span class="yes" data-at="7">matches</span></div>
-    <div class="node" data-at="3"><b>Access token</b><br><span class="yes" data-at="8">valid, 1 hour</span></div>
-    <div class="node trace" data-at="8">“When is dinner with Mia?”</div>
-    <p class="revoke" data-at="9"><b>Revoke</b><br>removes the id and the sign-in</p>
+    <div class="node" data-lit="3 7"><b>Paired ids</b><br><code>7c1e…</code> <span class="yes">matches</span></div>
+    <div class="node" data-lit="3"><b>Access token</b><br><span class="yes">valid, 1 hour</span></div>
+    <div class="node trace" data-lit="5 6 8">“When is dinner with Mia?”</div>
   </div>
-  <div class="in c1 r4" data-at="7"><b>Unknown</b><br><code>e02b…</code></div>
-  <div class="c2 r4"><div class="go no" data-at="7">Closed, nothing read</div></div>
+  <div class="in c1 r4"><b>Unknown</b><br><code>e02b…</code></div>
+  <div class="c2 r4"><div class="go no">Closed, nothing read<i class="path" data-flow="7" data-as="no"></i></div></div>
+  <div class="in c3 r4"><b>Not in the list</b></div>
+  <div class="in c1 r5"><b>If revoked</b><br><code>7c1e…</code></div>
+  <div class="c2 r5"><div class="go no">Closed, nothing read<i class="path" data-flow="9" data-as="no"></i></div></div>
+  <div class="in c3 r5"><b>Id removed</b><br>Sign-in removed</div>
 </div>
 <ol class="beats">
-<li>The QR code holds the host’s key, a relay, a code and a secret.</li>
+<li>The QR code holds the host’s public key, a relay, a code and a secret.</li>
 <li>The phone scans it. It now knows the host’s key and the relay.</li>
-<li>The phone sends the code, the secret and its id. It gets tokens.</li>
+<li>The phone sends the code, the secret and its id. Then it signs in with them and gets tokens.</li>
 <li>Later, a request goes to the host’s key, through the relay.</li>
 <li>The relay sees who, when and how much. The request itself is encrypted.</li>
 <li>When the two devices can reach each other, traffic moves to a direct path.</li>
 <li>The host compares the caller’s id with its list. An unknown id is closed unread.</li>
 <li>A known id is not enough. It also needs a valid token to read or change anything.</li>
-<li>Revoking the phone blocks new requests and closes an open link.</li>
+<li>A revoked phone becomes an unknown caller. Its open link closes too.</li>
 </ol>
 </figure>

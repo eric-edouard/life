@@ -6,15 +6,13 @@ import Testing
 @Test func structuredSettingsEditors() throws {
     let view = try SettingsView.parsed(wireText("life/read_settings.json"))
     for key in [
-        "mail", "todoList", "appointmentsCalendar", "pastCalendar", "payments.payWith", "deviceNames",
+        "todoList", "appointmentsCalendar", "pastCalendar", "payments.payWith", "deviceNames",
         "agentService.roleSelections", "agentService.claudeLogin", "personal.histories",
     ] {
         let setting = try #require(view.setting(key))
         #expect(setting.control == .page)
         #expect(setting.editor != nil)
     }
-    let mail = try #require(view.setting("mail")?.editor)
-    #expect(mail.emptyValue == .record(["from": .string(""), "to": .string("")]))
     let todo = try #require(view.setting("todoList")?.editor)
     guard case .union(let variants) = todo else { Issue.record("Expected backend variants"); return }
     #expect(variants.count == 2)

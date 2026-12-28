@@ -114,7 +114,6 @@ import { olderChatsPart, whatsappSetup } from "./setup-whatsapp.js";
  * @property {SetupFolder[]} folders
  * @property {boolean} hasBackup
  * @property {SetupIntegration[]} ints
- * @property {boolean} keepsAwake
  * @property {string} key
  * @property {Record<string, boolean>} langs
  * @property {string} link
@@ -303,6 +302,18 @@ function takeApp(app) {
   syncContact();
 }
 
+/** A page opened from the move's list goes back to it. */
+function returnToMoveList() {
+  if (S.returnStep !== "move") {
+    return false;
+  }
+  S.returnStep = "";
+  abortStreamsOutside("move");
+  actions.hideCode(false);
+  move.showList();
+  return true;
+}
+
 function go(by) {
   let keepExplicit = "";
   const from = stepNow();
@@ -315,6 +326,9 @@ function go(by) {
       draw();
       return;
     }
+    if (returnToMoveList()) {
+      return;
+    }
     const next = nextStep();
     if (next === null) {
       finish();
@@ -325,6 +339,8 @@ function go(by) {
       keepExplicit = next;
       keepAfterSources(true);
     }
+  } else if (by === -1 && returnToMoveList()) {
+    return;
   } else if (
     by === -1 &&
     from === "ai" &&
@@ -432,7 +448,7 @@ const messaging = messagingStep({
 const move = createMoveActions({
   command,
   draw,
-  nextStepAfterRestore: () => live().find((id) => id !== "computer") ?? "pair",
+  finish,
   readApp,
   readScreen: () => computerScreen.read(),
   readState,
@@ -455,6 +471,8 @@ const answer = () => {
 const quietStep = () =>
   ({ computer_screen: computerScreen, messaging, voice })[shownStep()];
 
+/** @type {Promise<void> | undefined} */
+let welcomeDiscovery;
 function enterDrawnStep(step) {
   if (step === "address") {
     actions.enterAddress();
@@ -466,7 +484,11 @@ function enterDrawnStep(step) {
     void actions.readBackupCheck().then(draw);
   } else if (step === "computer") {
     if (S.app?.started !== true && S.moveSourcesLoaded !== true) {
-      void move.discover(undefined, { silent: true });
+      welcomeDiscovery = move
+        .discover(undefined, { silent: true })
+        .finally(() => {
+          welcomeDiscovery = undefined;
+        });
     }
   } else if (step === "move") {
     if (S.app?.started !== true && S.moveSourcesLoaded !== true) {
@@ -538,6 +560,7 @@ function syncFooter() {
     (S.moveBusy ?? "") === "";
   back.hidden =
     !canBackOnMove &&
+    (S.returnStep !== "move" || Boolean(S.busy) || S.done) &&
     ((shownStep() !== "voice" &&
       !isInSourceFlow() &&
       !(shownStep() === "computer_screen" && S.screenAt > 0) &&
@@ -950,6 +973,7 @@ const handlers = createSetupHandlers({
   abortStreamsOutside,
   actions,
   answer,
+  waitForDiscovery: () => welcomeDiscovery,
   bumpAgentTaps: () => {
     agentTaps += 1;
   },
@@ -1020,13 +1044,15 @@ function watchPhone() {
 
 /** Setup is over (his phone paired, or he chose to pair later): the closing screen, reported as the `done` step. */
 function finish() {
+  if (returnToMoveList()) {
+    return;
+  }
   abortStreamsOutside("done");
   actions.hideCode();
   S.done = true;
   S.explicitStep = "";
   sessionStorage.removeItem("step");
   sessionStorage.removeItem("explicitStep");
-  sessionStorage.removeItem("keepsAwake");
   S.youConfirmed = false;
   S.confirmedDraft = null;
   S.youReviewNotice = "";

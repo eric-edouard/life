@@ -14,7 +14,7 @@
     },
     "apps/server/src/host/outputs/report.ts": {
       "name": "Nightly report and alerts",
-      "description": "Composes the nightly report and failure alerts from step results and emails them to the owner."
+      "description": "Composes the nightly report from step results and emails it to the owner's own Google account when that is on."
     }
   }
 }

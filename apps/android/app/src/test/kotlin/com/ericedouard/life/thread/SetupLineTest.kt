@@ -42,6 +42,7 @@ class SetupLineTest {
     @Test fun singleProblemOpensItsDirectFix() {
         assertEquals(SetupFix.Page(SettingsPath.Ai(AiPage.Memory)), SetupFix.of(fixCard("fix:broken/ai")))
         assertEquals(SetupFix.Backup, SetupFix.of(fixCard("fix:broken/backup")))
+        assertEquals(SetupFix.Page(SettingsPath.Value("nightlyReportAccount")), SetupFix.of(fixCard("fix:broken/report")))
         assertEquals(SetupFix.Card, SetupFix.of(fixCard("fix:broken/voice")))
         assertEquals(SetupFix.Card, SetupFix.of(fixCard("fix:broken/watcher")))
         assertEquals(SetupFix.Card, SetupFix.of(fixCard("fix:broken/card/night")))

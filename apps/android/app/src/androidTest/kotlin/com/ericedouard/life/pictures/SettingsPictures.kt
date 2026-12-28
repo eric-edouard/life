@@ -132,7 +132,7 @@ class SettingsPictures : Pictures() {
         see("Cancel")
     }
 
-    @Test fun structured() = at("settings-structured", "Settings, Computer alerts", "A value of two parts, each in its field.", "mail") { see("From") }
+    @Test fun structured() = at("settings-structured", "Settings, Computer alerts", "Where alerts and the nightly report reach him, and by email or not.", "nightlyReportAccount", Light, Dark, LargeText) { see("Connect Google to get it by email") }
 
     @Test fun date() = at("settings-date", "Settings, Photo descriptions", "A day picked in a calendar.", "describePhotos.from", Light, LargeText) { see("Photo descriptions") }
 

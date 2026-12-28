@@ -109,7 +109,7 @@ data object UnlockPage : SettingsPlace {
                     unlock.gate == UnlockStore.Gate.AllowTyping -> {
                         LaptopPicture(app.computerState)
                         UnlockTitle("Let Life type on your computer")
-                        Said("One permission on your computer, then Unlock works from this phone.", isLarge = true)
+                        Said("Allow Life in Accessibility on your computer.", isLarge = true)
                         OnComputer(app, "permission:accessibility", "Open on your computer", isPrimary = true)
                         Pill("Done", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
                             unlock.clearGate()
@@ -292,6 +292,7 @@ private fun UnlockPasswordEntry(
 
     UnlockTitle(title)
     Said(lead, isLarge = true)
+    if (!isChanging && again == null) Said("Type your computer’s password here once. If your computer needs permission, choose Unlock from phone in Life’s menu bar.")
 
     val text = password.text.toString()
     val tooLong = text.isNotEmpty() && !UnlockSeal.fits(text)
@@ -397,7 +398,7 @@ internal fun ComputerUnlockControls(app: App, computer: ComputerState) {
     if (unlock.gate == UnlockStore.Gate.AllowTyping) {
         UnlockTroubleCard(
             title = "Let Life type on your computer",
-            detail = "One permission on your computer, then Unlock works from here.",
+            detail = "Allow Life in Accessibility on your computer.",
             button = "Set up",
             isUrgent = false,
         ) { app.pages.open(UnlockPage) }

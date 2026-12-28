@@ -50,6 +50,8 @@ export interface SetupRead {
   /** Last night's work: `failed` once it is out of tries, `stuck` while a run holds memory over 3 hours. */
   night: { check: Check; problem?: "failed" | "stuck" };
   now: number;
+  /** The nightly report's email, while he has it on. */
+  report: { check: Check; needsSignIn?: boolean };
   /** The status cards confirmed red (`readConfirmedRed`), each past its own wait, and the problems above that say it already. */
   red: readonly RedCard[];
   /** The networks whose bridge signed him out (`readSignIns`, which itself keeps one it couldn't read). */
@@ -293,6 +295,19 @@ const causesOf = (
     check: r.backup.check,
     ref: BACKUP_REF,
     ...backupWordsOf(r.backup),
+  },
+  {
+    // Signed out of Google, the line above says it for both.
+    check:
+      r.google === "broken" && r.report.check === "broken"
+        ? "unread"
+        : r.report.check,
+    line:
+      r.report.needsSignIn === true
+        ? "Google needs you to sign in again."
+        : "You can still read it on your computer.",
+    ref: "fix:broken/report",
+    title: "Your nightly report isn’t arriving",
   },
 ];
 

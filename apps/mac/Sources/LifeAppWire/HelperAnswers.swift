@@ -40,6 +40,8 @@ public struct Info: Decodable, Sendable {
     public let importRunning: Bool?
     /// Whether this computer is parked for migration (`move-parked.json`).
     public let moveParked: Bool?
+    /// Whether a move's list is still open (`life move summary`): the menu's "Finish setup…".
+    public let moveUnfinished: Bool?
     /// Whether Sparkle looks for updates (the `updateChecks` setting), applied whenever it changes.
     public let updateChecks: Bool
     /// What setup draws: its pages, lists and words (`SETUP_CATALOG`).
@@ -91,8 +93,42 @@ public struct MoveCommandReply: Decodable, Sendable {
     public let ok: Bool
     public let code: String?
     public let error: String?
-    public let lifeFiles: Int?
-    public let voiceRestored: Bool?
+}
+
+/// What a move brought to this computer and what is left to reconnect (`life move summary`), each line read as it stands.
+public struct MoveSummary: Decodable, Equatable, Sendable {
+    public let brought: String
+    public let lines: [MoveLine]
+
+    public init(brought: String, lines: [MoveLine]) {
+        self.brought = brought
+        self.lines = lines
+    }
+}
+
+/// One thing used on the old computer.
+public struct MoveLine: Decodable, Equatable, Identifiable, Sendable {
+    public enum State: String, Decodable, Sendable { case done, failed, todo, unknown }
+
+    public let id: String
+    public let name: String
+    public let state: State
+    /// Its button's words, and the setup page it opens. None: it is done on the phone, or in Terminal for plugins.
+    public let act: String?
+    public let step: String?
+    /// Life can't be sure the old computer used it, or it can do without: said, but "Done" never waits for it.
+    public let isOptional: Bool?
+
+    public init(
+        id: String, name: String, state: State, act: String? = nil, step: String? = nil, isOptional: Bool? = nil
+    ) {
+        self.isOptional = isOptional
+        self.id = id
+        self.name = name
+        self.state = state
+        self.act = act
+        self.step = step
+    }
 }
 
 /// What this computer is (`life computer`, `apps/server/src/host/platform/computer.ts`): its line for setup's first step, whether

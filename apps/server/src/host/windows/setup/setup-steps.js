@@ -726,8 +726,19 @@ export function createStepsUI(ctx) {
     messaging: () => /** @type {() => string} */ (messagingPage)(),
     voice: () => /** @type {() => string} */ (voicePage)(),
     agents: () => agentsPage(S, memoryControls(true)),
-    ai: () =>
-      `${mark()}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked.</p>${memoryControls(false)}`,
+    ai() {
+      const { app, busy, flows } =
+        /** @type {{ app?: { started?: boolean } | null, busy?: unknown, flows?: { ai?: Flow } }} */ (
+          /** @type {unknown} */ (S)
+        );
+      const edit =
+        app?.started === false &&
+        (busy === null || busy === undefined) &&
+        flows?.ai?.running !== true
+          ? '<button type="button" class="chip quiet" data-edit-details>Edit details</button>'
+          : "";
+      return `${mark()}${edit}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked.</p>${memoryControls(false)}`;
+    },
     backup() {
       const { checkedBackup, hasBackup, saveWhy, settings } =
         /** @type {{ checkedBackup: boolean, hasBackup: boolean, saveWhy: string, settings: { backup?: { repository: string } | null } }} */ (
@@ -790,10 +801,33 @@ export function createStepsUI(ctx) {
       const reportErr = S.saveWhy
         ? `<div class="why-row">${whyLine(S.saveWhy)}<button type="button" class="chip sm" data-retry-report>Try again</button></div>`
         : "";
-      const moveState = /** @type {import("./setup-move.js").MoveUiState} */ (
-        /** @type {unknown} */ (S)
-      );
-      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div>${welcomeMoveHtml(moveState)}<label class="priv"><input type="checkbox" data-setup-report${reportChecked ? " checked" : ""}> Send setup progress (steps, errors, how long they take; never your data) to Life’s developer until setup is done</label>${reportErr}`;
+      const moveState =
+        /** @type {import("./setup-move.js").MoveUiState & { app?: { phonePaired?: boolean } | null }} */ (
+          /** @type {unknown} */ (S)
+        );
+      const access =
+        /** @type {{app?: { startupRegistration?: string, started?: boolean }, busy?: object | null}} */ (
+          /** @type {unknown} */ (S)
+        );
+      const startup = access.app?.startupRegistration;
+      const login =
+        startup === "registered"
+          ? "Registered"
+          : startup === "off"
+            ? "Off"
+            : startup === "failed"
+              ? "Couldn’t update startup. Life will try again."
+              : "Checking…";
+      // The supervisor writes setup.url in Life's own folder before it opens this page.
+      const checks =
+        access.app?.started === false && startup !== undefined
+          ? `<div class="tile"><div class="kv"><span>Life’s setup folder</span><b>Can save files</b></div><div class="kv"><span>Start at sign-in</span><b>${login}</b></div></div>`
+          : "";
+      const report =
+        moveState.app?.phonePaired === true
+          ? ""
+          : `<div><label class="toggle-row">Share setup progress<input class="switch" type="checkbox" role="switch" data-setup-report${access.busy ? " disabled" : ""}${reportChecked ? " checked" : ""}></label><div class="toggle-note">${reportChecked === true ? "Until your phone is paired, Life sends steps, outcomes and wait times to its developer via PostHog EU." : "When on, Life sends steps, outcomes and wait times to its developer via PostHog EU until your phone is paired."} Your answers and accounts stay private.</div>${reportErr}</div>`;
+      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p>${report}<div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div>${checks}${welcomeMoveHtml(moveState)}`;
     },
     computer_screen: () => /** @type {() => string} */ (computerScreenPage)(),
     move: () =>
@@ -1147,6 +1181,10 @@ export function createStepsUI(ctx) {
       const pairNowAction = isPaired
         ? ""
         : '<button type="button" class="chip" data-open-step="pair">Pair now</button>';
+      const finishMoveAction =
+        state.app?.moveUnfinished === true
+          ? '<button type="button" class="chip" data-move-list>Finish setup</button>'
+          : "";
       const featuredStep = nextAction?.step;
       const sourcesChip =
         featuredStep === "sources"
@@ -1169,7 +1207,7 @@ export function createStepsUI(ctx) {
           ? ""
           : '<button type="button" class="chip sm quiet" data-web="open">Web address</button>';
       const moreSettings = `<details class="more-opts"><summary>More settings</summary><div class="chips chips-start">${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-open-step="computer_screen">Screen and remote control</button><button type="button" class="chip sm quiet" data-open-step="move">Move to another computer</button><button type="button" class="chip sm quiet" data-review>Review setup</button></div></details>`;
-      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}<div class="chips chips-start"><a class="chip" href="/overview">Show Life</a>${pairNowAction}</div><div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></div>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}<div class="chips chips-start"><a class="chip" href="/overview">Show Life</a>${pairNowAction}${finishMoveAction}</div><div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></div>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const sourceRows =
@@ -1230,8 +1268,8 @@ export function createStepsUI(ctx) {
       return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${whyLine(S.saveWhy)}${skip}`;
     },
     identity() {
-      const { computer, email, keepsAwake, name, phone, youReviewNotice } =
-        /** @type {{ computer?: { suggestedName?: string } | false | null, email?: string, keepsAwake?: boolean, name?: string, phone?: string, youReviewNotice?: string }} */ (
+      const { computer, email, name, phone, youReviewNotice } =
+        /** @type {{ computer?: { suggestedName?: string } | false | null, email?: string, name?: string, phone?: string, youReviewNotice?: string }} */ (
           /** @type {unknown} */ (S)
         );
       const suggestedName =
@@ -1247,17 +1285,12 @@ export function createStepsUI(ctx) {
       const phoneHint = `<div class="why-row" id="phone-why"${badPhone ? "" : " hidden"}><span class="why">Use international format, like +33612345678, or leave blank.</span><button type="button" class="chip sm quiet" data-clear-phone>Clear phone</button></div>`;
       const detailsOpen =
         (email ?? "") !== "" || (phone ?? "") !== "" || badPhone;
-      const details = `<details class="more-opts"${detailsOpen ? " open" : ""}><summary>Add email or phone (optional)</summary><div class="more-fields"><div class="field"><label for="email">Email (optional)</label><input id="email" type="email" value="${esc(email)}" autocomplete="off"></div><div class="field"><label for="phone">Phone (optional)</label><input id="phone" type="tel" placeholder="+33612345678" value="${esc(phone)}" autocomplete="off" aria-invalid="${badPhone ? "true" : "false"}" aria-describedby="phone-why"></div>${phoneHint}<div class="priv">Life uses your name, email and phone to know which messages and mail are yours. You can change the Google address when you connect.</div></div></details>`;
-      const powerOn = keepsAwake !== false;
-      const powerText = powerOn
-        ? "Windows keeps this PC awake with the lid closed. The screen can turn off. At 10% battery the PC sleeps. Turning this off or quitting Life restores your power plan."
-        : "Windows uses your usual sleep settings. Life pauses when this PC sleeps.";
-      const power = `<div class="tile"><label class="toggle-row"><span><b>Keep this PC always on</b></span><button type="button" class="switch" role="switch" aria-checked="${powerOn}" data-never-sleep></button></label><div class="toggle-note">${powerText}</div></div>`;
+      const details = `<details class="more-opts"${detailsOpen ? " open" : ""}><summary>Add email or phone (optional)</summary><div class="more-fields"><div class="field"><label for="email">Email (optional)</label><input id="email" type="email" value="${esc(email)}" autocomplete="email"></div><div class="field"><label for="phone">Phone (optional)</label><input id="phone" type="tel" placeholder="+33612345678" value="${esc(phone)}" autocomplete="off" aria-invalid="${badPhone ? "true" : "false"}" aria-describedby="phone-why"></div>${phoneHint}<div class="priv">Life uses your name, email and phone to know which messages and mail are yours.</div></div></details>`;
       const reviewNote =
         typeof youReviewNotice === "string" && youReviewNotice !== ""
           ? `<div class="why" role="status">${esc(youReviewNotice)}</div>`
           : "";
-      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">${lead}</p>${reviewNote}<div class="field"><label for="name">Name</label><input id="name" value="${esc(name)}" autocomplete="off"></div>${details}${power}`;
+      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">${lead}</p>${reviewNote}<div class="field"><label for="name">Name</label><input id="name" value="${esc(name)}" autocomplete="off"></div>${details}`;
     },
   };
 }

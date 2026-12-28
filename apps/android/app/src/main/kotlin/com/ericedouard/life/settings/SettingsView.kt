@@ -17,6 +17,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import com.ericedouard.life.settings.ai.AiOverview
+import com.ericedouard.life.settings.phone.NightlyReport
 import com.ericedouard.life.settings.phone.PhoneSettings
 import com.ericedouard.life.settings.privacy.Profile
 import com.ericedouard.life.settings.privacy.listed
@@ -57,6 +58,8 @@ data class SettingsView(
     val profile: Profile? = null,
     /** Reversible Hide in Life summary (`Settings > Privacy > Hidden`, #5468); null from older hosts or narrowed reads. */
     val hiddenInLife: HiddenInLife? = null,
+    /** What Computer alerts draws; null from a read without it. */
+    val nightlyReport: NightlyReport? = null,
     /** When this read landed on the phone (used to clear `unsure` account acts after a fresh refresh). */
     val readAt: Instant? = null,
 ) {
@@ -65,8 +68,15 @@ data class SettingsView(
     /** Canonical hardware shape (`laptop` or `mini`) and whether a display is attached (`false` = headless). */
     @Serializable data class HostComputer(val shape: String, val hasScreen: Boolean? = null)
 
-    /** What never sleep is doing on his computer now: `needsGrant` waits for the computer's own password step. */
-    @Serializable data class HostPower(val state: String, val battery: Int? = null, val isHeld: Boolean = false)
+    @Serializable data class HostPower(
+        val state: String,
+        val battery: Int? = null,
+        val isHeld: Boolean = false,
+        val isPluggedInOnly: Boolean? = null,
+        val hasBattery: Boolean? = null,
+    ) {
+        val offersClosedLid: Boolean get() = isPluggedInOnly == true && hasBattery == true
+    }
 
     @Serializable data class HostScreen(val isLocked: Boolean? = null, val givesStills: Boolean = false)
 
@@ -190,11 +200,13 @@ data class SettingsView(
             val hostScreen = part("hostScreen")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostScreen>(it) } }
             val hostUnlock = part("hostUnlock")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostUnlock>(it) } }
             val hiddenInLife = part("hiddenInLife")?.let { reading { LifeAPI.json.decodeFromJsonElement<HiddenInLife>(it) } }
+            val nightlyReport = part("nightlyReport")?.let { reading { LifeAPI.json.decodeFromJsonElement<NightlyReport>(it) } }
             val stepWords = part("macStepWords")?.parts?.get("statuses")?.parts.orEmpty()
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
                 hostComputer, hostPower, aiOverview, openRouterModels, openRouterPauses, hostScreen, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
+                nightlyReport,
             )
         }
 

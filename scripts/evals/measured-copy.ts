@@ -21,7 +21,7 @@ export function writeMeasuredSettings(file: string) {
     appointmentsCalendar: _a,
     backup: _b,
     connector: _c,
-    mail: _m,
+    nightlyReportAccount: _n,
     pastCalendar: _p,
     todoList: _t,
     ...kept

@@ -128,6 +128,33 @@ describe("mail-draft-is-not-a-send", () => {
   });
 });
 
+it("nightly-report-by-email: the Apple Mail read leaves out Life's own report alone, with no body on disk", () => {
+  const base = mkdtempSync(join(tmpdir(), "mail-report-"));
+  const root = join(base, "V10");
+  mkdirSync(join(root, "MailData"), { recursive: true });
+  using db = new Database(join(root, "MailData", "Envelope Index"));
+  db.run(MAIL_STORE_SCHEMA);
+  const t = Date.parse("2026-12-28T05:32:00Z") / 1000;
+  const report = "Life · Nightly report · 28 Dec 2026";
+  db.run(`insert into mailboxes values (1, 'imap://acct/Sent')`);
+  db.run(`insert into subjects values (1, '${report}'), (2, 'Life · ideas')`);
+  db.run(
+    "insert into addresses values (1, 'me@mine.test', ''), (2, 'kit@example.test', '')"
+  );
+  // The report, his reply to it, the same subject to someone else, and his own note, all in one thread.
+  db.run(`insert into messages (ROWID, global_message_id, sender, subject_prefix, subject, date_received, mailbox, conversation_id)
+    values (1, 1, 1, null, 1, ${t}, 1, 7), (2, 2, 1, 'Re: ', 1, ${t + 1}, 1, 7),
+           (3, 3, 1, null, 1, ${t + 2}, 1, 7), (4, 4, 1, null, 2, ${t + 3}, 1, 7)`);
+  db.run(
+    "insert into recipients values (1, 1, 1, 0, 0), (2, 2, 1, 0, 0), (3, 3, 2, 0, 0), (4, 4, 1, 0, 0)"
+  );
+  const events = readMail(new Date("2026-12-28T00:00:00Z"), undefined, {
+    accountsDb: join(base, "none.sqlite"),
+    root,
+  });
+  expect(events.map((e) => e.id)).toEqual(["mail:2", "mail:3", "mail:4"]);
+});
+
 // Also: text/plain is preferred and quoted-printable decoded (Devis); an empty text/plain falls back to stripped base64 HTML.
 it("readMail reads every account, dedupes, skips junk and drafts, and knows the owner", () => {
   const base = mkdtempSync(join(tmpdir(), "mail-"));

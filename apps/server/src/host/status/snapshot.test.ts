@@ -61,23 +61,21 @@ test(
 );
 
 test(
-  "143-email-card: the Email card follows the mail setting: sending with an address, kept on the Mac without",
+  "143-email-card: the Email card follows the nightly report’s account: sending with one, kept on the Mac without",
   async () => {
     const { setSettings, settings } = await import("../../core/settings");
-    const { mail } = settings();
+    const { nightlyReportAccount } = settings();
     const email = async () => (await snapshot()).find((c) => c.id === "email");
     try {
-      setSettings({
-        mail: { from: "life@example.com", to: "owner@example.com" },
-      });
+      setSettings({ nightlyReportAccount: "owner@example.com" });
       expect(await email()).toMatchObject({ tone: "ok", word: "sending" });
-      setSettings({ mail: undefined });
+      setSettings({ nightlyReportAccount: undefined });
       expect(await email()).toMatchObject({
         tone: "idle",
         word: "kept on the Mac",
       });
     } finally {
-      setSettings({ mail });
+      setSettings({ nightlyReportAccount });
     }
   },
   MIN

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { setupPageUrlOf } from "../../apps/server/src/host/platform/children";
 import { hostPlatformFor } from "../../apps/server/src/host/platform/host-platform";
 import {
+  FIRST_RUN_STEPS,
   MAC_ONLY,
   STEPS,
 } from "../../apps/server/src/host/windows/setup/setup-state.js";
@@ -79,7 +80,43 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
   );
 });
 
-// Page names alone: what a page holds (its controls, words and failures) is compared by no test.
+test("desktop first run shares the same decisions and leaves power out of identity", () => {
+  expect(FIRST_RUN_STEPS).toEqual(
+    SETUP_CATALOG.firstRunPages.filter((id) => id !== "permissions")
+  );
+  const source = (path: string) =>
+    readFileSync(new URL(`../../apps/${path}`, import.meta.url), "utf8");
+  const windows = source("server/src/host/windows/setup/setup-steps.js");
+  for (const [view, words] of [
+    ["Computer", ["Welcome to Life", "Share setup progress", "PostHog EU"]],
+    [
+      "You",
+      [
+        "Is this you?",
+        "Add email or phone (optional)",
+        "Life uses your name, email and phone to know which messages and mail are yours.",
+      ],
+    ],
+    ["AI", ["Which AI should Life use?", "Edit details"]],
+    ["Pair", ["Now your phone", "Pair later"]],
+  ] as const) {
+    const mac = source(`mac/Sources/LifeApp/SetupSteps/${view}Step.swift`);
+    for (const word of words) {
+      expect(mac).toContain(word);
+      expect(windows).toContain(word);
+    }
+  }
+  expect(source("mac/Sources/LifeApp/SetupSteps/YouStep.swift")).not.toMatch(
+    /neverSleep|keepsAwake|always on/i
+  );
+  for (const init of [
+    source("mac/Sources/LifeAppCore/SetupAI.swift"),
+    source("server/src/host/windows/setup/setup-state.js"),
+  ]) {
+    expect(init).toMatch(/"--never-sleep",\s*"false"/);
+  }
+});
+
 test("setup-page-names: every page name of the catalog is drawn on Windows, or listed as the Mac's alone with its reason", (): void => {
   const drawn = Object.keys(createStepsUI({}));
   for (const page of ALL_SETUP_PAGES) {

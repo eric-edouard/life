@@ -26,6 +26,8 @@ enum Brand {
     static let faceSky = Color(light: 0x1f5f8b, dark: 0x86c5f0)
     /// Text on a filled button.
     static let on = Color(light: 0xf3f4f5, dark: 0x000000)
+    /// On track for switches: warm slate, never green (`ok` means "it worked").
+    static let switchOn = Color(light: 0x3b3935, dark: 0x56534e)
 
     /// Cream at a strength, over what it sits on: a quiet pill, a row under the pointer.
     static let tint = fg.opacity(0.1)
@@ -166,13 +168,8 @@ enum Brand {
         static let fast = Animation.easeOut(duration: 0.25)
         static let reveal = Animation.easeOut(duration: 0.35)
         static let stagger = 0.05
-        static let spin = Animation.linear(duration: 0.8).repeatForever(autoreverses: false)
-        static let fullTurn = 360.0
-        static let zeroTurn = 0.0
         static let rowHover = Animation.easeOut(duration: 0.2)
         static let automation = Animation.smooth(duration: 0.35)
-        static let spinnerArc: CGFloat = 0.75
-        static let spinnerWidth: CGFloat = 1.8
         /// How long a Copy chip reads "Copied" before it reads "Copy" again.
         static let copiedFor: Duration = .seconds(1.5)
         static func animate(_ animation: Animation, _ body: () -> Void) { withAnimation(animation, body) }

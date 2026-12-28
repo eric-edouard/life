@@ -11,11 +11,20 @@
 /* Time runs left to right. The note goes up while Claude works and comes down for Codex. */
 #any-provider .time { display: grid; grid-template-columns: 1fr 7rem 1fr; }
 #any-provider .time > .node { position: relative; background: var(--tint); }
-#any-provider .link { position: absolute; bottom: calc(100% + 0.25rem); left: calc(50% - 1.25px); width: 2.5px; height: 2.25rem; border-radius: 2px; background: var(--blume-accent); }
-#any-provider .ended { transition: opacity var(--move); }
-#any-provider:not(.plays) .ended, #any-provider:is([data-beat="4"], [data-beat="5"], [data-beat="6"], [data-beat="7"]) .ended { opacity: 0.55; }
+#any-provider .link { bottom: calc(100% + 0.25rem); left: calc(50% - 1.25px); height: 2.25rem; }
+#any-provider .ended .name { display: block; }
+#any-provider .ended { opacity: 0.55; }
 #any-provider .swap { display: grid; place-content: center; text-align: center; }
 #any-provider .swap b { display: block; }
+#any-provider .lost { display: block; }
+#any-provider .lost { color: var(--flag); }
+#any-provider .swap svg { width: 100%; height: 0.875rem; margin-top: 0.25rem; overflow: visible; }
+/* The way back runs under both sessions. */
+#any-provider .undo { grid-column: 1 / -1; position: relative; margin: 0.375rem 25% 0; height: 3.25rem; padding-top: 0.5rem; text-align: center; font-size: 0.8125rem; }
+#any-provider .undo svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#any-provider .undo .wire { stroke: var(--flag); stroke-dasharray: 5 6; }
+#any-provider .undo span { position: relative; }
+#any-provider .undo::before { content: ""; position: absolute; top: 0; left: -6px; width: 12px; height: 8px; background: var(--flag); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 #any-provider .limit { padding: 0.5rem 0.875rem 0; font-size: 0.8125rem; }
 #any-provider .begin { grid-column: 3; }
 #any-provider .flag { color: var(--flag); }
@@ -30,25 +39,27 @@
   #any-provider .time { grid-template-columns: 1fr 4.75rem 1fr; }
   #any-provider .time > .node { padding: 0.5rem 0.625rem; }
   #any-provider .swap { font-size: 0.75rem; }
+  #any-provider .undo { margin-inline: 10%; font-size: 0.75rem; }
   #any-provider .limit { padding-inline: 0.625rem 0; font-size: 0.75rem; }
 }
 </style>
 <p class="head"><b>Life</b>keeps the work, whoever runs it</p>
 <div class="held">
-  <div class="node" data-at="1"><b>Assignment</b>Book a flight</div>
-  <div class="node" data-at="1"><b>Matter</b>Trip with Mia</div>
-  <div class="node" data-at="1"><b>Waits</b>Mia’s reply</div>
-  <div class="node" data-at="1"><b>Budget</b>Cost so far</div>
-  <div class="node" data-at="1"><b>Approvals</b>Open requests</div>
-  <div class="node trace notes" data-at="1"><b>Notes</b><span data-at="2">Mia pays half</span></div>
+  <div class="node" data-lit="1"><b>Assignment</b>Book a flight</div>
+  <div class="node" data-lit="1"><b>Matter</b>Trip with Mia</div>
+  <div class="node" data-lit="1"><b>Waits</b>Mia’s reply</div>
+  <div class="node" data-lit="1"><b>Budget</b>Cost so far</div>
+  <div class="node" data-lit="1"><b>Approvals</b>Open requests</div>
+  <div class="node trace notes" data-lit="2"><b>Notes</b><span>Mia pays half</span></div>
 </div>
 <div class="t3">
   <div class="time">
-    <div class="node" data-at="2"><i class="link"></i><div class="ended"><b>Claude</b><span class="trace">“Mia pays half”</span><br>“No early flights”</div><span class="flag" data-at="6">Never noted, left behind</span></div>
-    <div class="swap" data-at="4"><b>Switch</b>one transaction</div>
-    <div class="node" data-at="5"><i class="link"></i><b>Codex</b><span class="trace">Mia pays half</span><br>New conversation</div>
-    <p class="limit" data-at="3">10 min to finish</p>
-    <p class="limit begin" data-at="7">30 min to begin, <span class="flag">or Claude again</span></p>
+    <div class="node" data-lit="7"><i class="path trace link" data-flow="-2"></i><div class="ended"><b class="name">Claude</b><span class="trace">“Mia pays half”</span><span class="lost">“No early flights”</span></div><span class="flag">Not in the notes: can be lost</span></div>
+    <div class="swap" data-lit="4"><b>Switch</b><svg viewBox="0 0 60 14" aria-hidden="true"><path class="wire trace" data-flow="4" d="M8 7H52"/><path class="wire trace" d="M46 1L52 7L46 13"/></svg></div>
+    <div class="node" data-lit="5"><i class="path trace link" data-flow="5"></i><b>Codex, now running</b><span class="trace">Mia pays half</span><br>New conversation</div>
+    <p class="limit">10 min to finish its turn</p>
+    <p class="limit begin">30 min to begin its work</p>
+    <div class="undo"><svg viewBox="0 0 100 52" preserveAspectRatio="none" aria-hidden="true"><path class="wire" data-flow="7" data-as="no" vector-effect="non-scaling-stroke" d="M100 4V28Q100 44 92 44H8Q0 44 0 28V6"/></svg><span class="flag">If not begun in time: back to Claude</span></div>
   </div>
   <p class="head"><b>Embedded T3 server</b>runs one session at a time for this agent</p>
 </div>
@@ -58,7 +69,7 @@
 <li>The owner asks for Codex. A running turn has 10 minutes to finish.</li>
 <li>One transaction changes the provider. No session runs at that moment.</li>
 <li>Codex starts from the matter, the notes and the files.</li>
-<li>Claude’s conversation is not copied. What was only said there stays behind.</li>
-<li>If Codex has not begun after 30 minutes, the change is undone.</li>
+<li>Claude’s conversation is not copied. What was only said there can be lost.</li>
+<li>If there is work and Codex has not begun it after 30 minutes, the change is undone.</li>
 </ol>
 </figure>

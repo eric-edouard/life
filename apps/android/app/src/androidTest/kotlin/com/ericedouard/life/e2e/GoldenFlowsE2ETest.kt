@@ -88,7 +88,7 @@ class GoldenFlowsE2ETest {
             }
 
             tap("Start with the night")
-            see("Life works while you sleep")
+            see("Keep your computer awake")
 
             tap("Later")
             see("Keep a spare copy")
@@ -101,7 +101,7 @@ class GoldenFlowsE2ETest {
             relaunch()
             see("Keep a spare copy")
             assertFalse("resumed walk must not return to intro", device.hasObject(By.textContains("Let’s switch on your day")))
-            assertFalse("resumed walk must not revisit deferred step", device.hasObject(By.textContains("Life works while you sleep")))
+            assertFalse("resumed walk must not revisit deferred step", device.hasObject(By.textContains("Keep your computer awake")))
         }
     }
 

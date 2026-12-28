@@ -628,11 +628,15 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     /// `read_settings`' `hostPower` (`readHostPower`, `host/platform/never-sleep.ts`).
     public struct HostPower: Decodable, Sendable, Equatable {
-        /// `on`, `off`, `battery` (lifted on a low battery), `heat`, `needsGrant` (the Mac's password step not done).
+        /// `on`, `off`, `battery`, `heat`, `pluggedIn`, `unplugged` or `stillHeld`.
         public let state: String
         public let isHeld: Bool
         public let isOnBattery: Bool?
         public let battery: Int?
+        public let isPluggedInOnly: Bool?
+        public let hasBattery: Bool?
+
+        public var offersClosedLid: Bool { isPluggedInOnly == true && hasBattery == true }
     }
 
     /// Screen lock and still capability on his computer (macOS and Windows); nil outside Your Mac/computer.
@@ -658,6 +662,9 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         /// Nil: the computer couldn't read it. Only an explicit false is open.
         public let isLocked: Bool?
     }
+
+    /// What Computer alerts draws; nil from a read without it.
+    public let nightlyReport: NightlyReport?
 
     /// Reversible Hide in Life summary (`Settings → Privacy → Hidden`, V10); nil from older hosts or narrowed reads.
     public let hiddenInLife: HiddenInLife?
@@ -916,7 +923,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         case version, aiOverview, openRouterModels, openRouterPauses, sections, settings, macSteps, macStepWords,
             pairedApps, connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, automation,
             yesterday, setupSteps, agentScopes, openPairingExpiresAt, lockedPairingExpiresAt, usedPairingExpiresAt,
-            hiddenInLife
+            hiddenInLife, nightlyReport
     }
 
     public init(from decoder: any Decoder) throws {
@@ -929,6 +936,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         yesterday = try c.decodeIfPresent(YesterdayNotifications.self, forKey: .yesterday)
         agentScopes = try c.decodeIfPresent([AgentScopeName].self, forKey: .agentScopes)
         hiddenInLife = try c.decodeIfPresent(HiddenInLife.self, forKey: .hiddenInLife)
+        nightlyReport = try c.decodeIfPresent(NightlyReport.self, forKey: .nightlyReport)
         sections = try c.decode([Section].self, forKey: .sections)
         macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
         setupSteps = try c.decodeIfPresent([ListedSetupStep].self, forKey: .setupSteps)

@@ -45,13 +45,12 @@ import {
  *   flows: Record<string, { at?: number, cancelled?: boolean, lines?: { controller?: AbortController }[] } | undefined>,
  *   folder: { path: string } | null,
  *   folders: { path: string }[],
- *   keepsAwake: boolean,
  *   langs: Record<string, boolean>,
  *   moveError?: string,
  *   moveErrorCode?: string,
  *   moveFolder?: string,
  *   moveKey?: string,
- *   moveMode?: "arrive" | "leave" | "resting",
+ *   moveMode?: "arrive" | "leave" | "resting" | "restored",
  *   name: string,
  *   openRouterKey?: string,
  *   origin: string,
@@ -112,12 +111,13 @@ import {
  *   finish: () => void,
  *   go: (by: number) => void,
  *   move?: {
- *     continueAfterRestore: () => void,
+ *     continueAfterRestore: () => Promise<void>,
  *     discover: (extraFolder?: string, opts?: { silent?: boolean }) => Promise<void>,
  *     leaveArrive: () => void,
  *     prepare: () => Promise<void>,
  *     restore: (takeover?: boolean) => Promise<void>,
  *     resume: () => Promise<void>,
+ *     showList: () => void,
  *     stop: () => void,
  *     syncPoll: () => void
  *   },
@@ -126,12 +126,13 @@ import {
  *   readAgents: (isPoll?: boolean) => Promise<void>,
  *   readState: (quick?: boolean) => Promise<void>,
  *   setSignIn: (flow: typeof AGENTS.signIn) => void,
+ *   waitForDiscovery: () => Promise<void> | undefined,
  *   startVoice: () => Promise<void>,
  * }} SetupHandlersCtx
  */
 
 const TAP_SELECTOR =
-  "[data-accounts],[data-ai-change],[data-check-far],[data-check-pair],[data-clear-phone],[data-close-page],[data-copy-text],[data-move-continue],[data-move-discover],[data-move-open],[data-move-pick],[data-move-prepare],[data-move-restore],[data-move-resume],[data-move-start-fresh],[data-move-takeover],[data-open-step],[data-openrouter-key-save],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-stop-backup],[data-src],[data-voice-openrouter]";
+  "[data-accounts],[data-ai-change],[data-check-far],[data-check-pair],[data-clear-phone],[data-edit-details],[data-close-page],[data-copy-text],[data-move-continue],[data-move-discover],[data-move-line],[data-move-list],[data-move-open],[data-move-pick],[data-move-prepare],[data-move-restore],[data-move-resume],[data-move-start-fresh],[data-move-takeover],[data-open-step],[data-openrouter-key-save],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-stop-backup],[data-src],[data-voice-openrouter]";
 
 /** Each plain control's T3 ask, by the data attribute its chip carries. */
 const PLAIN_AGENT_TAPS = [
@@ -476,6 +477,9 @@ export function createSetupHandlers(rawCtx) {
   /** @param {string} step */
   function openExplicitStep(step) {
     S.done = false;
+    if (S.returnStep === "move") {
+      S.returnStep = "";
+    }
     keepAfterSources(false);
     S.saveWhy = "";
     reportStep(step);
@@ -627,9 +631,23 @@ export function createSetupHandlers(rawCtx) {
     }, 1500);
   }
 
+  /** @param {boolean} wanted */
+  function saveReporting(wanted) {
+    S.reportWanted = wanted;
+    void busy("Saving…", async () => {
+      if (await actions.writeSetting("reporting.setup", wanted)) {
+        S.reportWanted = null;
+      }
+    });
+  }
+
   /** @param {DOMStringMap} data
    * @param {HTMLElement} el */
   function handleActionButtonTap(data, el) {
+    if (data.editDetails !== undefined) {
+      go(-1);
+      return;
+    }
     if (data.clearPhone !== undefined) {
       S.phone = "";
       S.drawn = "";
@@ -646,12 +664,7 @@ export function createSetupHandlers(rawCtx) {
         typeof S.reportWanted === "boolean"
           ? S.reportWanted
           : S.settings.reporting?.setup !== false;
-      void actions.writeSetting("reporting.setup", wanted).then((ok) => {
-        if (ok) {
-          S.reportWanted = null;
-        }
-        draw();
-      });
+      saveReporting(wanted);
       return;
     }
     if (data.retryWeb !== undefined) {
@@ -713,9 +726,19 @@ export function createSetupHandlers(rawCtx) {
     }
   }
 
+  function startComputer() {
+    if (S.reportWanted !== false) {
+      reportStep("computer", true);
+    }
+    go(1);
+  }
+
   /** @param {HTMLElement} el */
   function tap(el) {
-    if (stepNow() === "sources" && S.busy !== null) {
+    if (
+      S.busy !== null &&
+      (stepNow() === "sources" || stepNow() === "computer")
+    ) {
       return;
     }
     const data = el.dataset;
@@ -739,7 +762,7 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (data.moveStartFresh !== undefined) {
-      go(1);
+      startComputer();
       return;
     }
     if (data.movePick !== undefined) {
@@ -770,7 +793,20 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (data.moveContinue !== undefined) {
-      ctx.move?.continueAfterRestore();
+      void ctx.move?.continueAfterRestore();
+      return;
+    }
+    if (data.moveList !== undefined) {
+      S.done = false;
+      sessionStorage.removeItem("done");
+      ctx.move?.showList();
+      return;
+    }
+    if (data.moveLine !== undefined && data.moveLine !== "") {
+      openExplicitStep(data.moveLine);
+      // Its end, or Back, comes back to the list.
+      S.returnStep = "move";
+      draw();
       return;
     }
     if (data.openStep !== undefined && data.openStep !== "") {
@@ -979,14 +1015,7 @@ export function createSetupHandlers(rawCtx) {
     const setupReport = body.querySelector("[data-setup-report]");
     if (setupReport !== null) {
       setupReport.onchange = () => {
-        const wanted = setupReport.checked;
-        S.reportWanted = wanted;
-        void actions.writeSetting("reporting.setup", wanted).then((ok) => {
-          if (ok) {
-            S.reportWanted = null;
-          }
-          draw();
-        });
+        saveReporting(setupReport.checked);
       };
     }
     /** @type {HTMLInputElement | null} */
@@ -1007,22 +1036,6 @@ export function createSetupHandlers(rawCtx) {
         invalidateYouConfirmation();
       };
       submitOnEnter(email, "#go");
-    }
-    /** @type {HTMLButtonElement | null} */
-    const neverSleep = body.querySelector("[data-never-sleep]");
-    if (neverSleep !== null) {
-      neverSleep.onclick = () => {
-        S.keepsAwake = S.keepsAwake === false;
-        neverSleep.setAttribute("aria-checked", String(S.keepsAwake));
-        sessionStorage.setItem("keepsAwake", S.keepsAwake ? "true" : "false");
-        invalidateYouConfirmation();
-        const note = body.querySelector(".toggle-note");
-        if (note !== null) {
-          note.textContent = S.keepsAwake
-            ? "Windows keeps this PC awake with the lid closed. The screen can turn off. At 10% battery the PC sleeps. Turning this off or quitting Life restores your power plan."
-            : "Windows uses your usual sleep settings. Life pauses when this PC sleeps.";
-        }
-      };
     }
     /** @type {HTMLInputElement | null} */
     const phone = body.querySelector("#phone");
@@ -1098,6 +1111,10 @@ export function createSetupHandlers(rawCtx) {
       if (S.returnStep !== "") {
         const backTo = S.returnStep;
         S.returnStep = "";
+        if (backTo === "move") {
+          ctx.move?.showList();
+          return;
+        }
         S.explicitStep = backTo;
         S.current = backTo;
         sessionStorage.setItem("explicitStep", backTo);
@@ -1130,9 +1147,19 @@ export function createSetupHandlers(rawCtx) {
       }
       await busy("Setting up the copy…", actions.startBackup);
     },
-    computer: () => {
-      reportStep("computer", true);
-      go(1);
+    computer: async () => {
+      const lookup = ctx.waitForDiscovery();
+      if (lookup !== undefined) {
+        await busy("Looking for a Life backup…", () => lookup);
+      }
+      if (
+        stepNow() === "computer" &&
+        answer() !== null &&
+        !S.done &&
+        !isAnswerOff()
+      ) {
+        startComputer();
+      }
     },
     computer_screen: () => ctx.computerScreen.answered(),
     far: async () => {

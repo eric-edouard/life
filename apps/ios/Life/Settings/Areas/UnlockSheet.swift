@@ -127,7 +127,8 @@ struct UnlockSheet: View {
             SettingsFailure(text: failure)
         case .allowTyping:
             computerStage(
-                "Let Life type there", "Your computer has to allow it once.", does: "Turn on Life in the list",
+                "Let Life type there", "Allow Life in Accessibility on your computer.",
+                does: "Turn on Life in the list",
                 step: "permission:accessibility", state: state)
         case .other:
             UnlockSheetLook(state: state, close: close)
@@ -237,7 +238,8 @@ struct UnlockSheet: View {
         switch again {
         case .faceChanged: "\(PhoneBiometry.current.name) changed, so this iPhone forgot the password."
         case .wrong: "The last one didn’t work."
-        case nil: "Type your computer’s password once. It becomes the key."
+        case nil:
+            "Type your computer’s password here once. If your computer needs permission, choose Unlock from phone in Life’s menu bar."
         }
     }
 

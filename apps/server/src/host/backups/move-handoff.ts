@@ -14,12 +14,14 @@ import type { MacRequest, RelayAnswer } from "@life/web-relay/wire";
 import { AddressLabel } from "@life/web-relay/wire";
 import { z } from "zod";
 
+import { activeConnectedLifeNames } from "../../agent-service-reads/peer-reads";
 import { clock, HOUR } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { syncPiOpenRouterAuth } from "../../core/pi-login";
+import { PLUGIN_SECRET_KEY_PATTERN, PluginId } from "../../core/plugin-id";
 import type { exec } from "../../core/proc";
 import {
   interpretResticBackup,
@@ -37,9 +39,14 @@ import {
 import { askWebRelay, signWithMacLinkKey } from "../connector/mac-link";
 import {
   exportMoveOAuthHandoff,
+  hasPairedPhone,
+  readAppPairingIds,
   mergeMoveOAuthHandoff,
   MoveOAuthHandoff,
 } from "../connector/oauth-store";
+import { readOnePasswordConnection } from "../site-sign-in/one-password-vault";
+import type { HandoffPart } from "./move-receipt";
+import { MoveUsed } from "./move-receipt";
 
 // Move-only encrypted handoff payload: staged ONLY by `prepareMove()` into an encrypted restic
 // `move-handoff` snapshot (in a temporary 0700 directory removed in `finally`), and read back ONLY
@@ -69,15 +76,94 @@ export const MoveHandoffPayload = z.object({
   oauth: MoveOAuthHandoff.optional(),
   openRouterKey: z.string().min(1).optional(),
   relayTransfer: RelayTransferVoucher.optional(),
+  /** What the old computer used that this payload can't carry (`move-receipt.ts`); none from an older Life. */
+  used: MoveUsed.optional(),
   version: z.literal(1),
 });
 export type MoveHandoffPayload = z.infer<typeof MoveHandoffPayload>;
 
 export interface ApplyHandoffResult {
+  /** The parts that were carried and couldn't be applied: one never keeps the others back. */
+  failed: HandoffPart[];
   oauthClientsMerged: number;
   oauthRefreshMerged: number;
   openRouterKeyRestored: boolean;
   relayTransferStaged: boolean;
+}
+
+export const relayAddressOf = (voucher: RelayTransferVoucher): string =>
+  `${voucher.name}${RELAY_DOMAIN_SUFFIX}`;
+
+/** The parts `payload` carries. */
+export const handoffPartsOf = (payload: MoveHandoffPayload): HandoffPart[] => [
+  ...(payload.relayTransfer === undefined ? [] : ["address" as const]),
+  ...(payload.oauth === undefined ? [] : ["apps" as const]),
+  ...(payload.openRouterKey === undefined ? [] : ["openrouter" as const]),
+];
+
+/** The web address this computer has, and whether one that moved is still on its way. */
+export function readHeldAddress(stateDir = LIFE_STATE_DIR) {
+  const web = readJsonObject(
+    join(
+      statePathOf(stateDir, SECRET_DIRS.webAddress, "web-address"),
+      "state.json"
+    )
+  );
+  return {
+    address: typeof web.address === "string" ? web.address : undefined,
+    isWaiting: web.pendingTransfer !== undefined,
+  };
+}
+
+/** The apps paired with this computer but for his phone, each by its pairing. */
+export const readPairedAppIds = (stateDir = LIFE_STATE_DIR): string[] =>
+  readAppPairingIds(
+    clock().getTime(),
+    statePathOf(stateDir, SECRETS.oauth, "oauth/state.json")
+  );
+
+/** What a computer is signed in to that no backup or handoff brings, as plain facts. */
+export function readMoveUsed(
+  stateDir = LIFE_STATE_DIR,
+  now = clock().getTime()
+): MoveUsed {
+  const pluginsDir = statePathOf(
+    stateDir,
+    SECRET_DIRS.pluginSecrets,
+    "plugin-secrets"
+  );
+  return {
+    connectedLives:
+      activeConnectedLifeNames(
+        statePathOf(stateDir, SECRET_DIRS.peers, "peers")
+      ).length > 0,
+    onePassword:
+      readOnePasswordConnection(
+        statePathOf(stateDir, SECRETS.onePassword, "1password.json")
+      ) !== undefined,
+    phone: hasPairedPhone(
+      now,
+      statePathOf(stateDir, SECRETS.oauth, "oauth/state.json")
+    ),
+    plugins: existsSync(pluginsDir)
+      ? readdirSync(pluginsDir)
+          .filter((file) => file.endsWith(".json"))
+          .map((file) => file.slice(0, -".json".length))
+          .filter(
+            (id) =>
+              PluginId.safeParse(id).success &&
+              Object.entries(
+                readJsonObject(join(pluginsDir, `${id}.json`))
+              ).some(
+                ([key, value]) =>
+                  PLUGIN_SECRET_KEY_PATTERN.test(key) &&
+                  typeof value === "string" &&
+                  value.trim() !== ""
+              )
+          )
+          .toSorted()
+      : [],
+  };
 }
 
 const statePathOf = (stateDir: string, livePath: string, fallback: string) =>
@@ -162,7 +248,7 @@ export function collectMoveHandoff({
 }: {
   now?: number;
   stateDir?: string;
-} = {}): MoveHandoffPayload | null {
+} = {}): MoveHandoffPayload {
   const relayTransfer = buildRelayTransferVoucher(stateDir, now);
   const oauthPath = statePathOf(stateDir, SECRETS.oauth, "oauth/state.json");
   const oauth = exportMoveOAuthHandoff(now, oauthPath);
@@ -185,13 +271,11 @@ export function collectMoveHandoff({
       ? readOpenRouterKey()
       : readOpenRouterKey(stringKeys, {});
 
-  if (relayTransfer === undefined && !hasOAuth && openRouterKey === undefined) {
-    return null;
-  }
   return {
     ...(hasOAuth ? { oauth } : {}),
     ...(openRouterKey !== undefined ? { openRouterKey } : {}),
     ...(relayTransfer !== undefined ? { relayTransfer } : {}),
+    used: readMoveUsed(stateDir, now),
     version: 1,
   };
 }
@@ -284,7 +368,14 @@ const HandoffSnapshotList = z.array(
   z.object({ id: z.string(), time: z.string() })
 );
 
-/** Reads the latest encrypted `move-handoff` snapshot from restic, or `null` if absent. */
+/** What the backup's handoff turned out to be: `none`, the old computer never prepared; `unreadable`, it is there and can't be read. */
+export type ReadHandoff =
+  | { payload: MoveHandoffPayload; state: "read" }
+  | { state: "none" | "unreadable" };
+
+const UNREADABLE = { state: "unreadable" } as const;
+
+/** Reads the latest encrypted `move-handoff` snapshot from restic. */
 export async function unpackMoveHandoffFromRepo({
   env,
   resticBin,
@@ -293,7 +384,7 @@ export async function unpackMoveHandoffFromRepo({
   env: Record<string, string | undefined>;
   resticBin: string;
   runExec: typeof exec;
-}): Promise<MoveHandoffPayload | null> {
+}): Promise<ReadHandoff> {
   const listed = await runExec(
     [
       resticBin,
@@ -307,19 +398,18 @@ export async function unpackMoveHandoffFromRepo({
     { env, timeout: HOUR }
   );
   if (listed.code !== 0) {
-    return null;
+    return UNREADABLE;
   }
   let snapshots: { id: string; time: string }[];
   try {
-    const parsed = HandoffSnapshotList.safeParse(JSON.parse(listed.stdout));
-    snapshots = parsed.success ? parsed.data : [];
+    snapshots = HandoffSnapshotList.parse(JSON.parse(listed.stdout));
   } catch {
-    return null;
+    return UNREADABLE;
   }
   snapshots.sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
   const latest = snapshots[0];
   if (!latest) {
-    return null;
+    return { state: "none" };
   }
   const targetDir = mkdtempSync(join(tmpdir(), "life-move-handoff-unpack-"));
   try {
@@ -329,25 +419,71 @@ export async function unpackMoveHandoffFromRepo({
       { env, timeout: HOUR }
     );
     if (out.code !== 0) {
-      return null;
+      return UNREADABLE;
     }
     const file = findHandoffFile(targetDir);
     if (file === undefined) {
-      return null;
+      return UNREADABLE;
     }
     const parsed = MoveHandoffPayload.safeParse(
       JSON.parse(readFileSync(file, "utf8"))
     );
-    return parsed.success ? parsed.data : null;
+    return parsed.success
+      ? { payload: parsed.data, state: "read" }
+      : UNREADABLE;
   } catch {
-    return null;
+    return UNREADABLE;
   } finally {
     rmSync(targetDir, { force: true, recursive: true });
   }
 }
 
+function restoreOpenRouterKey(
+  key: string,
+  stateDir: string,
+  syncPi: boolean
+): void {
+  const path = statePathOf(stateDir, SECRETS.signInKeys, "sign-in-keys.json");
+  writePrivate(
+    path,
+    JSON.stringify({ ...readJsonObject(path), OPENROUTER_API_KEY: key })
+  );
+  if (!syncPi) {
+    return;
+  }
+  try {
+    syncPiOpenRouterAuth(undefined, key);
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "move.handoff.pi-sync" });
+  }
+}
+
+/** Whether the address is now waiting to be claimed: not on the computer it came from. */
+function stageRelayTransfer(
+  voucher: RelayTransferVoucher,
+  stateDir: string
+): boolean {
+  const path = join(
+    statePathOf(stateDir, SECRET_DIRS.webAddress, "web-address"),
+    "state.json"
+  );
+  const keyPath = statePathOf(stateDir, SECRETS.macLinkKey, "mac-link.key");
+  if (signWithMacLinkKey("check", keyPath)?.macId === voucher.fromMacId) {
+    return false;
+  }
+  writePrivate(
+    path,
+    JSON.stringify(
+      { ...readJsonObject(path), pendingTransfer: voucher },
+      null,
+      2
+    )
+  );
+  return true;
+}
+
 /**
- * Applies a restored move-only handoff payload onto the destination host's state directory:
+ * Applies a restored move-only handoff payload onto the destination host's state directory, each part on its own:
  * - Merges authorized non-phone OAuth clients + live refresh hashes (preserving destination signing key & phone trust).
  * - Restores `OPENROUTER_API_KEY` with private `0600` permissions (and syncs Pi auth on live installs).
  * - Stages `pendingTransfer` in `web-address/state.json` whenever this host differs from the voucher's source Mac
@@ -365,69 +501,46 @@ export function applyMoveHandoff(
     syncPi?: boolean;
   } = {}
 ): ApplyHandoffResult {
-  let oauthClientsMerged = 0;
-  let oauthRefreshMerged = 0;
-  if (payload.oauth !== undefined) {
-    const oauthPath = statePathOf(stateDir, SECRETS.oauth, "oauth/state.json");
-    const merged = mergeMoveOAuthHandoff(payload.oauth, now, oauthPath);
-    oauthClientsMerged = merged.clientsMerged;
-    oauthRefreshMerged = merged.refreshMerged;
-  }
-
-  let openRouterKeyRestored = false;
-  if (
-    typeof payload.openRouterKey === "string" &&
-    payload.openRouterKey.trim().length > 0
-  ) {
-    const key = payload.openRouterKey.trim();
-    const signInKeysPath = statePathOf(
-      stateDir,
-      SECRETS.signInKeys,
-      "sign-in-keys.json"
-    );
-    const existing = readJsonObject(signInKeysPath);
-    writePrivate(
-      signInKeysPath,
-      JSON.stringify({ ...existing, OPENROUTER_API_KEY: key })
-    );
-    if (syncPi) {
-      try {
-        syncPiOpenRouterAuth(undefined, key);
-      } catch (error) {
-        log("run.error", { ...errorOf(error), step: "move.handoff.pi-sync" });
-      }
-    }
-    openRouterKeyRestored = true;
-  }
-
-  let relayTransferStaged = false;
-  if (payload.relayTransfer !== undefined) {
-    const webStatePath = join(
-      statePathOf(stateDir, SECRET_DIRS.webAddress, "web-address"),
-      "state.json"
-    );
-    const current = readJsonObject(webStatePath);
-    const keyPath = statePathOf(stateDir, SECRETS.macLinkKey, "mac-link.key");
-    const localMacId = signWithMacLinkKey("check", keyPath)?.macId;
-    if (localMacId !== payload.relayTransfer.fromMacId) {
-      writePrivate(
-        webStatePath,
-        JSON.stringify(
-          { ...current, pendingTransfer: payload.relayTransfer },
-          null,
-          2
-        )
-      );
-      relayTransferStaged = true;
-    }
-  }
-
-  return {
-    oauthClientsMerged,
-    oauthRefreshMerged,
-    openRouterKeyRestored,
-    relayTransferStaged,
+  const result: ApplyHandoffResult = {
+    failed: [],
+    oauthClientsMerged: 0,
+    oauthRefreshMerged: 0,
+    openRouterKeyRestored: false,
+    relayTransferStaged: false,
   };
+  const apply = (part: HandoffPart, run: () => void) => {
+    try {
+      run();
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: `move.handoff.${part}` });
+      result.failed.push(part);
+    }
+  };
+  const { oauth, openRouterKey, relayTransfer } = payload;
+  if (oauth !== undefined) {
+    apply("apps", () => {
+      const merged = mergeMoveOAuthHandoff(
+        oauth,
+        now,
+        statePathOf(stateDir, SECRETS.oauth, "oauth/state.json")
+      );
+      result.oauthClientsMerged = merged.clientsMerged;
+      result.oauthRefreshMerged = merged.refreshMerged;
+    });
+  }
+  const key = openRouterKey?.trim() ?? "";
+  if (key.length > 0) {
+    apply("openrouter", () => {
+      restoreOpenRouterKey(key, stateDir, syncPi);
+      result.openRouterKeyRestored = true;
+    });
+  }
+  if (relayTransfer !== undefined) {
+    apply("address", () => {
+      result.relayTransferStaged = stageRelayTransfer(relayTransfer, stateDir);
+    });
+  }
+  return result;
 }
 
 /**

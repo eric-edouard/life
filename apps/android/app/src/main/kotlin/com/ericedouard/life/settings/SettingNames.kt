@@ -43,7 +43,7 @@ internal object SettingNames {
         "reporting.setup" to Name("Setup progress"),
         "preferences.minInterruptImpact" to Name("Interruptions", listOf("When may Life interrupt you?")),
         "openAppAfterMinutes" to Name("Upload reminder"),
-        "mail" to Name("Computer alerts"),
+        "nightlyReportAccount" to Name("Computer alerts", listOf("Nightly report", "Emails")),
         "messaging.agentReplies" to Name("Draft replies", listOf("Drafts my replies")),
         "messaging.readReceipts" to Name("Read receipts", listOf("Let people see I read and type", "Read receipts and typing")),
         "messaging.typing" to Name("Typing"),

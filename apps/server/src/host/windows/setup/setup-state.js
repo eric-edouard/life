@@ -9,7 +9,7 @@ import { cleanPhone, E164, invalidPhone, isBackupSet } from "./setup-steps.js";
 /** The Mac's pages Windows has none of, each with why: any other page of the catalog must be here too. */
 export const MAC_ONLY = new Map([
   ["permissions", "macOS permission panes don't exist on Windows."],
-  ["power", "Windows offers Always on when confirming identity."],
+  ["power", "Windows manages sleep directly from Computer sleep."],
   ["unlock", "Unlock from iPhone works with a Mac only."],
 ]);
 
@@ -93,7 +93,6 @@ export const S = {
   // `backup check` answered: until then "not ready" is not known.
   checkedBackup: false,
   ints: [],
-  keepsAwake: storage?.getItem("keepsAwake") !== "false",
   key: "",
   langs: {},
   // The pills started from his saved languages, or from this PC's when none are saved.
@@ -146,21 +145,19 @@ export const S = {
 };
 
 /** @typedef {{
- *   confirmedDraft: { email: string, keepsAwake: boolean, name: string, phone: string } | null,
+ *   confirmedDraft: { email: string, name: string, phone: string } | null,
  *   email: string,
- *   keepsAwake: boolean,
  *   name: string,
  *   phone: string,
  *   youConfirmed: boolean,
  *   youReviewNotice: string
  * }} YouDraftState */
 
-/** Returns the normalized identity & power draft currently displayed on YouStep. */
+/** Returns the normalized identity draft currently displayed on YouStep. */
 export function currentIdentityDraft() {
   const state = /** @type {YouDraftState} */ (/** @type {unknown} */ (S));
   return {
     email: state.email.trim(),
-    keepsAwake: state.keepsAwake !== false,
     name: state.name.trim(),
     phone: cleanPhone(state.phone),
   };
@@ -179,12 +176,11 @@ export function isYouConfirmed() {
   return (
     state.confirmedDraft.name === now.name &&
     state.confirmedDraft.email === now.email &&
-    state.confirmedDraft.phone === now.phone &&
-    state.confirmedDraft.keepsAwake === now.keepsAwake
+    state.confirmedDraft.phone === now.phone
   );
 }
 
-/** Freezes the currently visible YouStep identity & power values in memory (never detached across reloads). */
+/** Freezes the currently visible YouStep identity values in memory (never detached across reloads). */
 export function confirmYouDraft() {
   const state = /** @type {YouDraftState} */ (/** @type {unknown} */ (S));
   state.confirmedDraft = currentIdentityDraft();
@@ -192,7 +188,7 @@ export function confirmYouDraft() {
   state.youReviewNotice = "";
 }
 
-/** Invalidates identity confirmation whenever any YouStep field or power preference changes. */
+/** Invalidates identity confirmation whenever any YouStep field changes. */
 export function invalidateYouConfirmation() {
   const state = /** @type {YouDraftState} */ (/** @type {unknown} */ (S));
   state.youConfirmed = false;
@@ -209,22 +205,7 @@ export const started = () => S.app?.started === true;
 
 /** Where his words go, and what each costs: the AI's picks from the latest `/app` refresh, falling back to the initial catalog. */
 export const AI_PICKS = SETUP_CATALOG.aiPicks;
-export const aiPicks = () =>
-  (S.app?.setup?.aiPicks ?? AI_PICKS).map((pick) => {
-    if (pick.id === "claude") {
-      return {
-        ...pick,
-        line: "Use your Claude Pro or Max plan. Your words go to Anthropic.",
-      };
-    }
-    if (pick.id === "codex") {
-      return {
-        ...pick,
-        line: "Use your ChatGPT plan. Your words go to OpenAI.",
-      };
-    }
-    return pick;
-  });
+export const aiPicks = () => S.app?.setup?.aiPicks ?? AI_PICKS;
 
 /** The PC's own language, named in English: what `init --language` writes his memory in. */
 export function memoryLanguage() {
@@ -326,7 +307,7 @@ export function nextStep() {
 }
 
 /** The step shown: an explicitly opened outside page stays active; otherwise the reached first-run step or next unanswered.
- * The AI page confirms identity and discloses Always on before initialization. */
+ * The AI page confirms identity before initialization. */
 export function stepNow() {
   const all = live();
   /** @type {string} */
@@ -482,7 +463,7 @@ export function picked() {
 /** The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name and email. */
 export function aiCommand() {
   const state =
-    /** @type {{ ai: string | null, confirmedDraft: { email: string, keepsAwake: boolean, name: string, phone: string } | null }} */ (
+    /** @type {{ ai: string | null, confirmedDraft: { email: string, name: string, phone: string } | null }} */ (
       /** @type {unknown} */ (S)
     );
   if (state.ai === null || state.ai === "") {
@@ -498,7 +479,7 @@ export function aiCommand() {
   if (draft.name === "" || (draft.phone !== "" && !E164.test(draft.phone))) {
     return null;
   }
-  const { email, keepsAwake, name, phone: cleaned } = draft;
+  const { email, name, phone: cleaned } = draft;
   return [
     "init",
     "--name",
@@ -508,7 +489,7 @@ export function aiCommand() {
     "--language",
     memoryLanguage(),
     "--never-sleep",
-    keepsAwake === false ? "false" : "true",
+    "false",
     ...(email !== "" ? ["--email", email] : []),
     ...(cleaned !== "" && E164.test(cleaned) ? ["--phone", cleaned] : []),
   ];

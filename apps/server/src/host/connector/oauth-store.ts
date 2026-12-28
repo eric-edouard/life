@@ -399,8 +399,11 @@ export function isSatelliteClient(s: Stored, clientId: string): boolean {
 }
 
 /** Setup completes only for a live, non-agent refresh belonging to a phone client. */
-export function hasPairedPhone(now = clock().getTime()) {
-  const s = readOAuthState();
+export function hasPairedPhone(
+  now = clock().getTime(),
+  oauthPath = SECRETS.oauth
+) {
+  const s = readOAuthStateAt(oauthPath);
   return Object.values(s.refresh).some(
     (r) =>
       !r.agent &&
@@ -423,8 +426,8 @@ const isPairedIn = (s: Stored, client: string, now = clock().getTime()) =>
   Object.values(s.refresh).some((r) => r.client === client && r.expires >= now);
 
 // One row per revocable client, even when several installations share a metadata URL.
-function readPairings(now: number) {
-  const s = readOAuthState();
+function readPairings(now: number, oauthPath = SECRETS.oauth) {
+  const s = readOAuthStateAt(oauthPath);
   const ids = [
     ...new Set([
       ...Object.keys(s.clients),
@@ -467,8 +470,11 @@ export function readPairedApps(now = clock().getTime()) {
 }
 
 /** Connected apps excludes agents, phones, satellites and clients without a live refresh. */
-export function readConnectedApps(now = clock().getTime()) {
-  return readPairings(now).flatMap(({ hasAccess, app }) => {
+export function readConnectedApps(
+  now = clock().getTime(),
+  oauthPath = SECRETS.oauth
+) {
+  return readPairings(now, oauthPath).flatMap(({ hasAccess, app }) => {
     const { agent, client, isPhone, isMacApp, isSatellite, name, lastUsedAt } =
       app;
     return !hasAccess || isPhone || isSatellite || agent !== undefined
@@ -482,6 +488,25 @@ export function readConnectedApps(now = clock().getTime()) {
           },
         ];
   });
+}
+
+/** The connected apps' pairings: the same app paired again is a new one, an agent under the same client is none. */
+export function readAppPairingIds(
+  now = clock().getTime(),
+  oauthPath = SECRETS.oauth
+): string[] {
+  const apps = new Set(
+    readConnectedApps(now, oauthPath).map(({ client }) => client)
+  );
+  return [
+    ...new Set(
+      Object.values(readOAuthStateAt(oauthPath).refresh)
+        .filter(
+          (r) => r.agent === undefined && r.expires >= now && apps.has(r.client)
+        )
+        .map((r) => r.pairingId ?? r.client)
+    ),
+  ];
 }
 
 /**

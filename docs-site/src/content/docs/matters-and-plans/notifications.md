@@ -22,7 +22,8 @@ Choose a level in **Settings**, **Interruptions**:
 - The deadline margin defaults to 3 hours. Change it in **Settings**, **Interruptions**, **Alerts and wording**, **Deadline margin**.
 - Sensitive subjects and expired deadlines stay silent. So do items you marked not useful and news Ask Life already gave you, unless you added a rule to be interrupted.
 - Customize preview text in **Settings**, **Interruptions**, **Alerts and wording**, **Notification wording**.
-- Computer issue emails are controlled in **Settings**, **Interruptions**, **Alerts and wording**, **Computer alerts**.
+- When something in Life breaks and Life cannot fix it, you get one notification on your phone. If your phone cannot be reached, it shows on your computer. No email account is needed.
+- The nightly report can also come by email, from your own Google account to itself. Turn it on in **Settings**, **Interruptions**, **Alerts and wording**, **Computer alerts**.
 
 ## Who can read the text
 
@@ -34,7 +35,7 @@ Choose a level in **Settings**, **Interruptions**:
 
 - Reads: Open cards, deadlines, standing instructions, calendar and Focus state.
 - Stored: Preferences and delivery records stay on your computer. Shown notifications stay on your phone until cleared.
-- Leaves your computer: Tokens, types, priorities and IDs go to Life's push relay, Apple and Google. iPhone Live Activities leave in plain text. Computer alerts leave through Resend if enabled. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Leaves your computer: Tokens, types, priorities and IDs go to Life's push relay, Apple and Google. iPhone Live Activities leave in plain text. The nightly report goes through your own Google account if you turned its email on. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You choose the interruption level and OS permissions. Code enforces delivery rules; the AI suggests urgency.
 - Turn it off: Pick **Only what I ask** in **Settings**, **Interruptions**, disable notifications in OS Settings, or turn off Live Activities for Life in iPhone Settings.
 - Limits: Anyone with your unlocked phone can read shown notifications. On Android, notification-listener apps can read text and tap actions.

@@ -47,6 +47,7 @@ declare module "*/setup-run.js" {
 }
 
 declare module "*/setup-state.js" {
+  export const FIRST_RUN_STEPS: readonly string[];
   export const LANGS: string[];
   export const MAC_ONLY: ReadonlyMap<string, string>;
   export const STEPS: string[];
@@ -256,7 +257,7 @@ declare module "*/setup-whatsapp.js" {
 
 declare module "*/setup-move.js" {
   export interface MoveActions {
-    continueAfterRestore: () => void;
+    continueAfterRestore: () => Promise<void>;
     discover: (
       extraFolder?: string,
       opts?: { silent?: boolean }
@@ -265,6 +266,7 @@ declare module "*/setup-move.js" {
     prepare: () => Promise<void>;
     restore: (takeover?: boolean) => Promise<void>;
     resume: () => Promise<void>;
+    showList: () => void;
     stop: () => void;
     syncPoll: () => void;
   }
@@ -276,7 +278,7 @@ declare module "*/setup-move.js" {
       onLine?: (line: string) => void
     ) => Promise<{ code: number; error?: string; out: string }>;
     draw: () => void;
-    nextStepAfterRestore: () => string;
+    finish: () => void;
     readApp: () => Promise<void>;
     readScreen?: () => Promise<void>;
     readState: (quick?: boolean) => Promise<void>;
