@@ -34,7 +34,7 @@ No settings, no new screen, no card, no model call. No notice for a refusal at t
 
 ## Checks
 
-`agent-turns/cannot-run-notices.test.ts`: the original case (a switch, a missing folder, both modes) and different ones (a matter's move to a signed-out AI, a model gone, retries spent), told once over many ticks, again only after a turn ran, silent before 10 minutes, on Stop and on a cut. `handoff-on-matter.test.ts`: handed work told in its own conversation. `setting-runtimes.test.ts`: a refused setting switch.
+`agent-turns/cannot-run-notices.test.ts`: the original case (a switch, a missing folder, both modes) and different ones (a matter's move to a signed-out AI, a model gone, retries spent), told once over many ticks, again only after a turn ran, silent before 10 minutes, on Stop and on a cut. `handoff-on-matter.test.ts`: handed work told in its own conversation. `setting-runtimes.test.ts`: a refused setting switch, a worker's too, and silence while the same switch is under way.
 
 ## Milestones
 

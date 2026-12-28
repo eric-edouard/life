@@ -18,7 +18,10 @@ import {
   runtimeOf,
   selectionOf,
 } from "../../agent-service-reads/agent-service-read";
-import { holderOfMatter } from "../../agent-service-reads/move-read";
+import {
+  holderOfMatter,
+  unfinishedMoves,
+} from "../../agent-service-reads/move-read";
 import { ASSIGNMENT_RESUMED } from "../../agent-service-reads/wake-policy";
 import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
@@ -651,6 +654,54 @@ export async function applyAgentChanges(agentService: AgentService) {
   saveCursor(db, CURSOR, page.cursor);
 }
 
+/** Switches one agent to the AI his setting names, in the caller's transaction: a refusal is told, as no answer waits for it. Nothing when its switch there is under way already. */
+function switchBySetting(
+  agentService: AgentService,
+  key: string,
+  to: { agentId: string; instanceId: string },
+  blocked: string | undefined
+): { agent: string; ask: string; refused: boolean } | null {
+  const { db } = agentService;
+  const move = {
+    agent_id: to.agentId,
+    assignment_id: null,
+    to_agent: null,
+    to_runtime: to.instanceId,
+  };
+  if (
+    unfinishedMoves(db).some(
+      (m) =>
+        m.agent_id === move.agent_id &&
+        m.assignment_id === null &&
+        m.to_runtime === move.to_runtime
+    )
+  ) {
+    return null;
+  }
+  const ask = `setting:${key}:${to.instanceId}:${now()}`;
+  const r = recordReassignmentOrRuntimeSwitch(
+    agentService,
+    ask,
+    { action: "hand_over", agent: to.agentId, runtime: to.instanceId },
+    { blocked }
+  );
+  const error = "error" in r ? r.error : null;
+  recordAgentChange(db, { agentId: to.agentId, appliedAt: now(), ask, error });
+  if (error !== null) {
+    tellMoveNotDone(db, move, error);
+  }
+  return { agent: to.agentId, ask, refused: error !== null };
+}
+
+const logSettingSwitch = (
+  done: NonNullable<ReturnType<typeof switchBySetting>>
+): void =>
+  log("agent-service.change", {
+    agent: done.agent,
+    ask: done.ask,
+    ...(done.refused ? { refused: "refused" } : {}),
+  });
+
 function commitRoleRuntimeSetting(
   agentService: AgentService,
   role: "main",
@@ -661,47 +712,12 @@ function commitRoleRuntimeSetting(
   const { db } = agentService;
   const done = db.transaction(() => {
     upsertRoleRuntimeSeen(db, role, wantKey, now());
-    if (switchTo === undefined) {
-      return null;
-    }
-    const ask = `setting:${role}:${switchTo.instanceId}:${now()}`;
-    const r = recordReassignmentOrRuntimeSwitch(
-      agentService,
-      ask,
-      {
-        action: "hand_over",
-        agent: switchTo.agentId,
-        runtime: switchTo.instanceId,
-      },
-      { blocked }
-    );
-    recordAgentChange(db, {
-      agentId: switchTo.agentId,
-      appliedAt: now(),
-      ask,
-      error: "error" in r ? r.error : null,
-    });
-    if ("error" in r) {
-      // He changed a setting and no answer waits for this.
-      tellMoveNotDone(
-        db,
-        {
-          agent_id: switchTo.agentId,
-          assignment_id: null,
-          to_agent: null,
-          to_runtime: switchTo.instanceId,
-        },
-        r.error
-      );
-    }
-    return { ask, refused: "error" in r };
+    return switchTo === undefined
+      ? null
+      : switchBySetting(agentService, role, switchTo, blocked);
   })();
   if (done) {
-    log("agent-service.change", {
-      agent: switchTo?.agentId,
-      ask: done.ask,
-      ...(done.refused ? { refused: "refused" } : {}),
-    });
+    logSettingSwitch(done);
   }
 }
 
@@ -802,33 +818,18 @@ async function followWorkerRuntimeSetting(
   }
   const results = runAgentServiceTransaction(db, () => {
     upsertRoleRuntimeSeen(db, WORKERS_RUNTIME_KEY, wantKey, now());
-    return workers.map((worker) => {
-      const ask = `setting:worker:${worker.id}:${want.instanceId}:${now()}`;
-      const r = recordReassignmentOrRuntimeSwitch(
-        agentService,
-        ask,
-        {
-          action: "hand_over",
-          agent: worker.id,
-          runtime: want.instanceId,
-        },
-        { blocked }
-      );
-      recordAgentChange(db, {
-        agentId: worker.id,
-        appliedAt: now(),
-        ask,
-        error: "error" in r ? r.error : null,
-      });
-      return { agent: worker.id, ask, refused: "error" in r };
-    });
+    return workers.flatMap(
+      (worker) =>
+        switchBySetting(
+          agentService,
+          `worker:${worker.id}`,
+          { agentId: worker.id, instanceId: want.instanceId },
+          blocked
+        ) ?? []
+    );
   });
   for (const done of results) {
-    log("agent-service.change", {
-      agent: done.agent,
-      ask: done.ask,
-      ...(done.refused ? { refused: "refused" } : {}),
-    });
+    logSettingSwitch(done);
   }
 }
 
