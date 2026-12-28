@@ -115,4 +115,6 @@ The owner can accept an update on the phone or at the computer. On Windows, an u
 
    The iPhone app cannot install itself. The button opens TestFlight, Apple's app for test versions. With automatic updates turned on there, no action is needed. See [Signed, verifiable releases](releases.md).
 
+Privacy and security: [Updates](../../maintenance/updates.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

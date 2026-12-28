@@ -127,4 +127,6 @@ Instant detection is off by default and needs an iPhone or Android phone with a 
 
    Every turn must be recognised as the owner by voice. A name the owner corrected by hand is not enough. If a voice has no name yet, the computer waits up to 40 seconds, and then refuses. A detected “Hey Life” that leads to nothing still ends with a visible reason, such as “That didn't sound like you”.
 
+Privacy and security: [Hey Life and dictation](../../ask-life/hey-life-and-dictation.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

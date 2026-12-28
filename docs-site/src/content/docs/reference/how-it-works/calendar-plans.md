@@ -111,4 +111,6 @@ Recordings do not create events: only new chat messages and emails do. A plan th
 
    An event that was confirmed before comes back as confirmed.
 
+Privacy and security: [To-dos, reminders and calendar](../../matters-and-plans/to-dos-reminders-and-calendar.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

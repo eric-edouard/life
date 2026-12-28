@@ -107,4 +107,6 @@ The limits: Windows packages are not signed. A Mac file can be published by hand
 
    After the GitHub release is public, the build goes to Apple's beta review and the external test group. Apple decides when those users receive it. TestFlight installs it according to each user's update setting.
 
+Privacy and security: [Updates](../../maintenance/updates.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

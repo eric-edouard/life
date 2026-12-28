@@ -50,6 +50,6 @@ Photos and screenshots are never sent. A repeated batch of screen text is ignore
 - `apps/server/src/host/http/satellite-routes.ts`: what the second Mac may post
 - `apps/server/src/host/watcher/satellite-runner.ts`: what the second Mac sends
 
-Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Pair or remove a device](../../devices-and-connections/pair-or-remove-a-device.md#privacy-and-security).
+Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Pair or remove a device](../../devices-and-connections/pair-or-remove-a-device.md#privacy-and-security), [Add a second Mac](../../devices-and-connections/add-a-second-mac.md#privacy-and-security) and [Connect ChatGPT or Claude](../../devices-and-connections/connect-chatgpt-or-claude.md#privacy-and-security).
 
 More detail: [Assistant access](../../reference/how-it-works/assistant-access.md) and [Security and privacy](../../reference/how-it-works/security.md).

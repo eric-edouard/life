@@ -91,4 +91,6 @@ The default level is “Life decides”. A busy moment delays a notification by 
 
    It does not invent what it cannot know. After the first moment where a level would have decided differently, the rest of the day might have gone differently too, so the result is marked as approximate. If the stored facts no longer explain the real decision, no comparison is shown for that request.
 
+Privacy and security: [Notifications](../../matters-and-plans/notifications.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).
