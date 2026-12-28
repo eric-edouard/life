@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
+import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { stamp } from "../../models/llm";
 import { Correction } from "../../records/correction";
@@ -19,6 +20,7 @@ import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { cutOf } from "../corrections/deletions";
+import { preserveComputerCallTwinDeletions } from "../delete-from-memory";
 import type { Step } from "../runs/run";
 import { CORRECTIONS } from "../store/memory-paths";
 import { time } from "../time/zone-store";
@@ -459,65 +461,50 @@ test("deleting or cutting a spoken turn immediately hides its summary and downst
 test("a summary read from the other recording's copy of a deleted turn hides, and one made after the deletion shows", async () => {
   const s = sceneOf([{ day: 0, turns: 20 }]);
   try {
-    // The scene's recording is the computer's; the Pendant heard its fourth minute too.
-    const start = Date.parse("2026-10-10T10:00:00.000Z");
-    const at = (ms: number) => new Date(start + ms).toISOString();
-    const job = (id: string, sourceId: string) => ({
-      captureEnd: at(20 * MIN),
-      captureStart: at(0),
-      endedOnSilence: true,
-      firstPage: 0,
-      id,
-      lastPage: 1,
-      sourceId,
-      state: "completed" as const,
-    });
-    const store = s.open();
-    apply(
-      store,
-      pageFixture({
-        conversations: [
-          conversation("pendant", { endAt: at(20 * MIN), startAt: at(0) }),
-        ],
-        jobs: [job(`job-${n}-0`, "computer:desk"), job("jp", "pendant-1")],
-        turns: [
-          {
-            ...turnFixture(0, at(4 * MIN + 500), null, null, "pendant", true),
-            endAt: at(4 * MIN + 900),
-            jobId: "jp",
-          },
-        ],
-      }),
-      SEEN
-    );
-    voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
-    // One conversation is read here, the computer's: the Pendant's words are the same.
-    voiceDbOf(store).run("update turns set is_owner = 0 where job_id = 'jp'");
-    voiceDbOf(store).run(
-      "update turns set end_at = strftime('%Y-%m-%dT%H:%M:%fZ', start_at, '+2 seconds') where job_id <> 'jp'"
-    );
-    store.close();
     await run(s, () => SAID);
     expect(await currentSummaries(s.open, s.where)).toHaveLength(1);
-    const deleteAt = (when: string) => {
-      rmSync(CORRECTIONS, { force: true });
-      appendJsonl(CORRECTIONS, Correction, [
-        {
-          at: when,
-          cuts: [],
-          kind: "deleted",
-          oldHashes: [],
-          refs: ["jp:0"],
-          said: "0123456789abcdef",
-          schemaVersion: 1,
-          shown: [],
-          withSources: false,
-        },
-      ]);
-    };
-    deleteAt(new Date(Date.now() + 60_000).toISOString());
+
+    // The current scene holds the Pendant recording. Before refolding, the v4
+    // projection also held a deleted computer copy of its fourth minute.
+    const stateDir = await mkdtemp(join(dir, "before-refold-"));
+    const watch = join(stateDir, "watch");
+    const store = openStore(watch);
+    try {
+      const db = voiceDbOf(store);
+      db.run(`pragma user_version = 4;
+        update feed_state set refolding = 0 where id = 1;
+        insert into transcription_jobs (id,source_id) values ('desktop','computer:desk'), ('job-${n}-0','pendant-1');
+        insert into turns (job_id,turn_index,conversation_id,start_at,end_at) values
+          ('desktop',0,'desk','2026-10-10T10:04:00.500Z','2026-10-10T10:04:00.900Z'),
+          ('job-${n}-0',4,'c1','2026-10-10T10:04:00.000Z','2026-10-10T10:04:02.000Z');`);
+    } finally {
+      store.close();
+    }
+    await writeFile(storeFiles(watch).cursor, JSON.stringify({ cursor: "75" }));
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: new Date().toISOString(),
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["desktop:0"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    expect(
+      await preserveComputerCallTwinDeletions({
+        archiveState: { hasComputerCalls: true, maxSeq: 75 },
+        commit: false,
+        dataDir: OWNER_DATA_DIR,
+        now: Date.now,
+        stateDir,
+      })
+    ).toBe(1);
     expect(await currentSummaries(s.open, s.where)).toEqual([]);
-    deleteAt("2026-10-11T00:00:00.000Z");
+    await run(s, () => SAID);
     expect(await currentSummaries(s.open, s.where)).toHaveLength(1);
   } finally {
     rmSync(CORRECTIONS, { force: true });

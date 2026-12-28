@@ -34,16 +34,18 @@ import {
   readRetiredDailyTodoLimit,
 } from "../../core/settings";
 import { openReadOnly } from "../../core/sqlite";
-import { preserveComputerCallTwinDeletions } from "../../memory/delete-from-memory";
+import type { VoiceArchiveSeqState } from "../../memory/delete-from-memory";
+import {
+  needsComputerTwinDeletionPreservation,
+  preserveComputerCallTwinDeletions,
+} from "../../memory/delete-from-memory";
 import {
   convertedFileOf,
   convertInstructionsAtStart,
 } from "../../memory/matters/convert-instructions-v2";
 import { INSTRUCTIONS_FILE } from "../../memory/matters/instructions";
 import { convertDailyTodoLimit } from "../../memory/matters/matter-direct";
-import type { VoiceArchiveSeqState } from "../../memory/units/computer-twin-deletions-read";
-import { needsComputerTwinDeletionPreservation } from "../../memory/units/computer-twin-deletions-read";
-import { readVoiceArchiveSeq } from "../../voice-server/voice-archive-seq";
+import { readVoiceArchiveSeq as readArchiveSequence } from "../../voice-server/voice-archive-seq";
 import { readSettingWords } from "../health/owner-changes";
 import {
   writeConnectorOriginPolicy,
@@ -65,6 +67,9 @@ import {
   startMigrationHeartbeat,
   writeMigrationProgress,
 } from "./recovery-handshake";
+
+const readVoiceArchiveSeq = (path: string) =>
+  readArchiveSequence(path, hostPlatform);
 
 // Layer-clean exclusive host startup admission (plan/2026-12-22-continuous-updates-and-migrations.md §6):
 // - Holds machine startup lock (`host-migrations.lock`), never wrapping the whole sequence in `memory-lock`.
