@@ -484,10 +484,6 @@
       "status": "covered",
       "tests": ["scripts/e2e/packaged-onboarding.ts"]
     },
-    "capture.calls": {
-      "status": "uncovered",
-      "reason": "System call audio capture requires live audio routing outside headless E2E."
-    },
     "capture.documents": {
       "status": "covered",
       "tests": [

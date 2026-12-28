@@ -12,19 +12,19 @@ Moments: `fresh`, `waiting`, `missing`, `later`, `back`, `denied`, `restricted`,
 
 | | A. One list | B. One at a time | C. Four and a quick row |
 | --- | --- | --- | --- |
-| Shape | Ten slim rows, two groups | One open row with a large picture, the next opens by itself | Four tiles, then one row for the six quick ones |
+| Shape | Nine slim rows, two groups | One open row with a large picture, the next opens by itself | Four tiles, then one row for the five quick ones |
 | Fits the window at rest | Yes, just | No, it scrolls | Yes, with room |
 | What explains it | Words | Picture and words | Small picture and words when opened |
-| Presses for the six quick ones | 1, then 6 Allows | 12 | 1, then 6 Allows |
-| Weak spot | Dense; ten buttons at once | Slow; the end is far away | The six are one level down until opened |
+| Presses for the five quick ones | 1, then 5 Allows | 10 | 1, then 5 Allows |
+| Weak spot | Dense; nine buttons at once | Slow; the end is far away | The five are one level down until opened |
 
-**Recommended: C.** The four that need a trip to System Settings are the real work, so they get the space. The six that take one press stop looking like six more chores. It is still the accordion that was asked for: every permission has its own row and state.
+**Recommended: C.** The four that need a trip to System Settings are the real work, so they get the space. The five that take one press stop looking like five more chores. It is still the accordion that was asked for: every permission has its own row and state.
 
 ## Decisions for the owner
 
 1. **Structure:** A, B or C. Recommended: C.
 2. **Can Full Disk Access wait?** Recommended: yes. "Skip for now" stays quiet and the page says what is lost: Messages, Apple Notes and Apple Mail. Today it is required before `init`, so that Quit & Reopen never interrupts running services. If skipped, turning it on later costs one restart. The toggle at the top shows both.
-3. **Do Computer screen and Unlock stay as pages?** Recommended: yes, as one-press choices, skipped when their permission is off. Allowing Screen Recording is not agreeing to have calls remembered, so that yes stays separate. The alternative is a switch inside each row: two pages fewer, but permission and consent blur.
+3. **Do Computer screen and Unlock stay as pages?** Recommended: yes, as one-press choices, skipped when their permission is off. Allowing Screen Recording is not agreeing to have screen words remembered, so that yes stays separate. The alternative is a switch inside each row: two pages fewer, but permission and consent blur.
 
 One consequence for a picked design: Move Life shows two cards on Welcome when it finds a backup. Looking in iCloud Drive there causes the surprise dialog. Here Life looks once Full Disk Access is on, and shows the same two cards right after this page. "I already have a Life" on Welcome still looks at once, and may bring that one dialog.
 
@@ -33,16 +33,16 @@ One consequence for a picked design: Move Life shows two cards on Welcome when i
 | Row | What it lets happen | Status read | Asked by | Turns green |
 | --- | --- | --- | --- | --- |
 | Full Disk Access | Messages, Apple Notes, Apple Mail, local databases, cloud backup folders | `readFullDiskAccess()` | Opens `Privacy_AllFiles` | After Life reopens |
-| Screen & System Audio Recording | Seeing and hearing: words on screen, calls and system audio, this Mac shown on the phone | `CGPreflightScreenCaptureAccess()` | `CGRequestScreenCaptureAccess()`, then `Privacy_ScreenCapture` | After Life reopens |
+| Screen & System Audio Recording | Seeing this Mac: words on screen, this Mac shown on the phone | `CGPreflightScreenCaptureAccess()` | `CGRequestScreenCaptureAccess()`, then `Privacy_ScreenCapture` | After Life reopens |
 | Device Control and Data Access (Accessibility before macOS 27) | Clicking and typing: Life's agents, the phone, the password at the lock screen, react and reply in Messages | `AXIsProcessTrusted()` | `AXIsProcessTrustedWithOptions`, then `Privacy_Accessibility` | At once |
 | Login Items | Life opens at login. Nothing else | `SMAppService.mainApp` status | `openSystemSettingsLoginItems()` | At once |
-| Contacts, Calendars, Reminders, Photos, Microphone, Messages | One dialog each | `life-eventkit access status` | `life-eventkit access ask --of=<check>` | On Allow |
+| Contacts, Calendars, Reminders, Photos, Messages | One dialog each | `life-eventkit access status` | `life-eventkit access ask --of=<check>` | On Allow |
 
 - **Seeing is not clicking.** The two are separate rows with separate words. Turning on one never implies the other.
 - **Two switches stay out of this page.** The root unlock helper registers, and asks for its own background switch, only after a yes on Unlock. Always on's password is asked once, after the AI is chosen.
-- **Screen Time is neither.** Time per app is a source of its own. Remembering the screen and remembering calls are two choices on the next page.
+- **Screen Time is neither.** Time per app is a source of its own. Remembering the screen and seeing this Mac from your phone are choices on the next page.
 - **Opt-outs are choices.** Photos, a source or a provider turned off in Life shows "Off, as you chose". It is never asked for, counted, or drawn in `flag`. Notifications are not on this page and never count as missing here.
-- **Counts are live.** "Allow 6 in a row" counts what is neither on nor opted out.
+- **Counts are live.** "Allow 5 in a row" counts what is neither on nor opted out.
 
 ### The pane's name depends on macOS
 
@@ -54,7 +54,7 @@ Read on macOS 27.2.1 from `SecurityPrivacyExtension.appex`, `Localizable.loctabl
 | `SCREENANDAUDIOCAPTURE`, `SCREEN_CAPTURE_HEADER` | Screen & System Audio Recording |
 | `ACCESSIBILITY` | **Device Control and Data Access** |
 | `AUTOMATION` | Automation |
-| `CONTACTS`, `CALENDARS`, `REMINDERS`, `PHOTOS`, `MICROPHONE` | Contacts, Calendars, Reminders, Photos, Microphone |
+| `CONTACTS`, `CALENDARS`, `REMINDERS`, `PHOTOS` | Contacts, Calendars, Reminders, Photos |
 
 - **macOS 27 and later:** Device Control and Data Access. **macOS 26 and earlier:** Accessibility.
 - Same grant, link and calls on both: `Privacy_Accessibility`, `AXIsProcessTrusted`, `AXIsProcessTrustedWithOptions`.
@@ -64,7 +64,7 @@ Read on macOS 27.2.1 from `SecurityPrivacyExtension.appex`, `Localizable.loctabl
 
 ## Whose permission it is
 
-macOS gives a child process the permissions of its **responsible app**. Life (`app.life.mac`) is that app for its agent service, the embedded T3, Claude, the screen and audio helpers, and the bundled desktop control (`agent-desktop`). One grant to Life covers a helper that macOS attributes to Life.
+macOS gives a child process the permissions of its **responsible app**. Life (`app.life.mac`) is that app for its agent service, the embedded T3, Claude, the screen helper, and the bundled desktop control (`agent-desktop`). One grant to Life covers a helper that macOS attributes to Life.
 
 - **It covers only that.** Not another terminal, not a separately installed T3, not a tool with a signed host of its own, and not any other permission.
 - **Check it where it runs:** in Life's own process, or through Life's agent runtime. Never over SSH, from Terminal or from a standalone T3: those answer for another app. Never ask anyone to give SSH a permission.
@@ -96,7 +96,7 @@ macOS gives a child process the permissions of its **responsible app**. Life (`a
 - **Locked Mac:** reached when setup was opened from the phone. Every press waits for a person to unlock. Life never fakes progress and never touches macOS's permission database.
 - **One cream button:** Full Disk Access while it is off, Accessibility when it is denied after a move, Reopen Life when that is what is left, else Continue. B puts it in the open row.
 - **Required Full Disk Access on a managed Mac** still lets them go on: "Continue without it". Nobody can be asked for what they can't change.
-- **"You're a power user" is earned.** The title and "Every permission is on" show only when every row is `on` or `opted_out`. `restricted`, `fail` and `checking` all prevent it. Opened from Settings, the page names the gap: "Microphone couldn't be checked."
+- **"You're a power user" is earned.** The title and "Every permission is on" show only when every row is `on` or `opted_out`. `restricted`, `fail` and `checking` all prevent it. Opened from Settings, the page names the gap: "Photos couldn't be checked."
 - **Reduce Motion:** no travel or scaling, states swap in place.
 
 ## Is it really a permission?
@@ -155,11 +155,11 @@ These look like a missing permission and aren't. None of them may open System Se
 
 - **Can Life see the switch before it reopens?** Not proven for Full Disk Access or Screen Recording. If a fresh helper can't see it, `restart` can't be read. Show the banner then as a question ("Already switched it on?") once the person comes back from the pane without a green row.
 - **Can a System Settings row be told "denied" from "never asked"?** The public reads for Full Disk Access, Screen Recording and Accessibility only say yes or no. macOS's own permission database records the difference, and Life can read it once Full Disk Access is on, but its format is undocumented. If that read isn't dependable, show `off`. Never guess `denied`.
-- **Can `restricted` be read?** Contacts, Calendars, Reminders, Photos and Microphone report it; `Access.swift` folds it into `refused` today and must stop. The System Settings rows have no public read for it. If a profile can't be detected, show `off`, and never reopen the pane by itself.
+- **Can `restricted` be read?** Contacts, Calendars, Reminders and Photos report it; `Access.swift` folds it into `refused` today and must stop. The System Settings rows have no public read for it. If a profile can't be detected, show `off`, and never reopen the pane by itself.
 - **Reminders runs inside `life-eventkit`.** `app.ts` includes `NSRemindersFullAccessUsageDescription` and `com.apple.security.personal-information.reminders`, so macOS grants Reminders access directly to Life.app.
 - **Can another app's sheet be seen?** Not proven. Window owners may be readable before Screen Recording is on, titles are not. If it can't be seen, keep the sequencing rule and drop the banner.
 - **The dialogs' own sentences** (`scripts/packaging/app.ts`) are too narrow for asking up front. Calendars says Life "writes what happened as past events", and Messages speaks of sending and archiving. The drawing uses new sentences for Calendars, Photos, Messages and Reminders; the build must change or add the real ones.
-- **All ten reads must work before `init`,** as the Full Disk Access read already does.
+- **All nine reads must work before `init`,** as the Full Disk Access read already does.
 - **Changing a denied permission in System Settings may also ask for Quit & Reopen.** The same return covers it.
 
 ## Related screens, migration handoff & scope boundaries
