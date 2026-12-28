@@ -227,6 +227,14 @@ test("each source has its own reading: only what is told anew, or loses a fact, 
   expect(
     changedIn(readingsOf(m, new Map([[m.id, [paid]]]), "Ana moved."))
   ).toEqual(["person:me"]);
+  // Two episodes told in the same words never share a reading: swapped wordings are still seen to have changed.
+  const twins = [
+    ...wordsReadByRefOf(
+      { ref: "person:me", text: "" },
+      situationInputOf([m, { ...m, id: other.id }], (ref) => ref).episodes
+    ).values(),
+  ];
+  expect(new Set(twins).size).toBe(3);
 });
 
 test("a fact in no episode reaches the page it is about, rebuilds it, and may be cited as that page", () => {
