@@ -29,10 +29,7 @@ export const jobsWithHeldAudio = (db: Db) =>
     .where(isInHoldingSql(transcriptionJobs.objectKey))
     .all();
 
-export type PersonClip = Omit<
-  typeof voiceClips.$inferInsert,
-  "approvalId" | "jobId" | "personId"
-> & { personId: string };
+export type PersonClip = Omit<typeof voiceClips.$inferInsert, "jobId">;
 
 const clipOf = (db: Db, personId: string) =>
   db.select().from(voiceClips).where(eq(voiceClips.personId, personId)).get();

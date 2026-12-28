@@ -2,7 +2,7 @@ import Foundation
 import SourceStore
 import Timeline
 
-/// Raw audio of times the owner doesn't keep whole ("My conversations", "People who agreed", "Words only"; docs/voice/formats.md,
+/// Raw audio of times the owner doesn't keep whole ("My conversations", "Words only"; docs/voice/formats.md,
 /// "Raw audio he doesn't keep"). The server says which times those are, never this phone's own idea of his choice. Their
 /// pages never go into the raw backup, and leave the phone a day after they came, once their speech was sent. While he keeps
 /// everything the server names none, and nothing here runs.

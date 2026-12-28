@@ -476,7 +476,6 @@ export {
   everKeptOnlySomeVoices,
   everKeptWordsOnly,
   keepsLess,
-  keepsOnlyAgreed,
   keepsOnlySomeVoices,
   loadRecordingChoices,
   recordingChoice,
