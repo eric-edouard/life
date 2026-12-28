@@ -7,6 +7,8 @@ code:
 
 Local plugins are separate from the Life plugin for Claude. They add data sources, read-only tools, card actions, annotations, event listeners or payment trackers from a local folder on your computer. Life does not download plugins over the network. Plugins installed or enabled with the CLI stay disabled until you approve them, though a valid folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next start without a card.
 
+For a folder placed by hand, run `bun life plugin enable <id>` to give it the installation id required for actions.
+
 ## Review a plugin first
 
 Before installing, read the plugin's `plugin.json` manifest and code:

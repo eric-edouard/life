@@ -82,11 +82,12 @@ export default { id: "lifecycle-demo", name: "Lifecycle Demo" };
     );
 
     const installed = installPluginFromDir(src, { dir: pluginsDir });
+    expect(installed.installId).toBeString();
     expect(installed).toEqual({
       dir: "lifecycle-demo",
       enabled: true,
       id: "lifecycle-demo",
-      installId: expect.any(String),
+      installId: installed.installId,
       name: "Lifecycle Demo",
       permissions: {
         dataDir: true,
@@ -137,7 +138,7 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "lif
     );
 
     installPluginFromDir(src, { dir: pluginsDir });
-    setPluginEnabled("lifecycle-toggle", false, pluginsDir);
+    await setPluginEnabled("lifecycle-toggle", false, pluginsDir);
     expect(readPluginState(pluginsDir)).toMatchObject({
       disabled: ["lifecycle-toggle"],
     });
@@ -150,7 +151,7 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "lif
     ]);
     expect(existsSync(markerPath)).toBe(false);
 
-    setPluginEnabled("lifecycle-toggle", true, pluginsDir);
+    await setPluginEnabled("lifecycle-toggle", true, pluginsDir);
     expect(readPluginState(pluginsDir)).toMatchObject({ disabled: [] });
     expect(listInstalledPlugins(pluginsDir)[0]?.enabled).toBe(true);
 
@@ -160,7 +161,7 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "lif
     expect(readFileSync(markerPath, "utf-8")).toBe("loaded");
   });
 
-  test("removeInstalledPlugin removes plugin folder, clears disabled state, and honours purgeData", () => {
+  test("removeInstalledPlugin removes plugin folder, clears disabled state, and honours purgeData", async () => {
     const pluginsDir = makeTempDir();
     const dataRoot = makeTempDir();
     const src = makeSourcePlugin(
@@ -173,7 +174,7 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "lif
     );
 
     installPluginFromDir(src, { dir: pluginsDir });
-    setPluginEnabled("lifecycle-sub", false, pluginsDir);
+    await setPluginEnabled("lifecycle-sub", false, pluginsDir);
     const pluginDataDir = join(dataRoot, "lifecycle-sub");
     mkdirSync(pluginDataDir, { recursive: true });
     writeFileSync(join(pluginDataDir, "cache.json"), "{}");
@@ -372,12 +373,12 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "pen
 
     // Fast-path no-op for unrelated requestId.
     expect(
-      settlePluginApproval("dec_999999999999", ["allow"], pluginsDir)
+      await settlePluginApproval("dec_999999999999", ["allow"], pluginsDir)
     ).toBeNull();
 
     // Settling alpha with "allow" enables alpha and preserves beta's pendingApproval.
     expect(
-      settlePluginApproval("dec_111111111111", ["allow"], pluginsDir)
+      await settlePluginApproval("dec_111111111111", ["allow"], pluginsDir)
     ).toEqual({ approved: true, id: "pending-alpha" });
     expect(readPluginState(pluginsDir)).toMatchObject({
       disabled: ["pending-beta"],
@@ -390,18 +391,18 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "pen
     });
 
     // Explicitly toggling alpha preserves beta's pendingApproval.
-    setPluginEnabled("pending-alpha", false, pluginsDir);
+    await setPluginEnabled("pending-alpha", false, pluginsDir);
     expect(readPluginState(pluginsDir).pendingApproval).toMatchObject({
       "pending-beta": {
         requestedAt: "2026-12-25T10:01:00.000Z",
         requestId: "dec_222222222222",
       },
     });
-    setPluginEnabled("pending-alpha", true, pluginsDir);
+    await setPluginEnabled("pending-alpha", true, pluginsDir);
 
     // Settling beta with "deny" clears pendingApproval and keeps beta disabled.
     expect(
-      settlePluginApproval("dec_222222222222", ["deny"], pluginsDir)
+      await settlePluginApproval("dec_222222222222", ["deny"], pluginsDir)
     ).toEqual({ approved: false, id: "pending-beta" });
     expect(readPluginState(pluginsDir)).toMatchObject({
       disabled: ["pending-beta"],

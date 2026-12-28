@@ -13,10 +13,10 @@ import {
 } from "../plugins/loader";
 
 // Observe the real search worker's registries without adding a test operation to its protocol.
-parentPort?.on("message", async ({ probe }: { probe: string }) => {
+async function probeWorker({ probe }: { probe: string }) {
   if (probe === "close") {
     closePlugins();
-    parentPort?.postMessage({ probe });
+    parentPort?.postMessage({ probe }, []);
     return;
   }
   const tool = registeredPluginTools().find((t) => t.pluginId === "probe");
@@ -35,6 +35,19 @@ parentPort?.on("message", async ({ probe }: { probe: string }) => {
       entityId: "a",
       type: "day.closed",
     });
-    parentPort?.postMessage({ probe, result: calls.map((c) => c.status) });
-  } else parentPort?.postMessage({ probe, result: readLoadedPluginIds() });
+    parentPort?.postMessage({ probe, result: calls.map((c) => c.status) }, []);
+  } else
+    parentPort?.postMessage(
+      {
+        probe,
+        result:
+          probe === "calls" && !tool && !action && !backend
+            ? "unregistered"
+            : readLoadedPluginIds(),
+      },
+      []
+    );
+}
+parentPort?.on("message", (message: { probe: string }) => {
+  void probeWorker(message);
 });

@@ -7,7 +7,11 @@ import { MODEL_ENV } from "../core/cli-env";
 import { clock } from "../core/clock";
 import { log } from "../core/log";
 import { pathInside } from "../core/path-inside";
-import { allowlistEnv, killProcess } from "../core/proc";
+import {
+  allowlistEnv,
+  spawnGroupedChild,
+  stopGroupedChild,
+} from "../core/proc";
 import { isObject } from "../core/settings-schema";
 import type { PaymentsBackend } from "../payments/contract";
 import { Payment, PaymentsSync } from "../payments/contract";
@@ -216,7 +220,7 @@ class PluginProcess implements SubprocessHandle {
         `plugin "${this.id}" backing off for ${remaining}ms after ${this.crashCount} crash(es)`
       );
     }
-    const proc = Bun.spawn(this.cmd, {
+    const proc = spawnGroupedChild(this.cmd, {
       cwd: this.cwd,
       env: this.env,
       stderr: "ignore",
@@ -401,10 +405,7 @@ class PluginProcess implements SubprocessHandle {
       // Stream closed or terminated.
     } finally {
       if (this.proc === proc) {
-        this.proc = null;
-        this.initPromise = null;
-        this.recordCrash();
-        this.rejectAll(new Error(`plugin "${this.id}" exited unexpectedly`));
+        this.killCurrent(`plugin "${this.id}" exited unexpectedly`);
       }
     }
   }
@@ -427,7 +428,7 @@ class PluginProcess implements SubprocessHandle {
     }
     this.rejectAll(new Error(reason));
     if (proc !== null) {
-      killProcess(proc);
+      stopGroupedChild(proc);
     }
   }
 

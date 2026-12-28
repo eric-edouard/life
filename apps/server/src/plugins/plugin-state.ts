@@ -23,6 +23,7 @@ import { SOURCE_NAMES } from "../core/source-name";
 import { PluginManifest } from "./contract";
 import { purgePendingPluginActions } from "./plugin-actions";
 import {
+  withPluginLock,
   PendingApprovalSchema,
   readPluginState,
   type PluginState,
@@ -30,7 +31,7 @@ import {
 } from "./plugin-authority";
 import { removePluginSecrets } from "./plugin-secrets";
 
-export { readPluginState };
+export { readPluginState } from "./plugin-authority";
 
 export interface InstalledPluginInfo {
   capabilities?: PluginManifest["capabilities"];
@@ -122,10 +123,11 @@ export function setPluginEnabled(
   id: string,
   enabled: boolean,
   dir = defaultPluginsDir(),
-  expected?: Pick<InstalledPluginInfo, "installId">
-): void {
+  expected?: Pick<InstalledPluginInfo, "installId">,
+  requestingApproval = false
+) {
   const key = PluginId.parse(id);
-  locked(dir, () => {
+  return withPluginLock(dir, () => {
     const state = readPluginState(dir);
     if (
       expected &&
@@ -133,8 +135,16 @@ export function setPluginEnabled(
         state.pendingApproval?.[key])
     )
       throw new Error("plugin changed during approval");
+    if (
+      (enabled || requestingApproval) &&
+      state.installs?.[key] === undefined &&
+      existsSync(join(dir, key))
+    ) {
+      state.installs = { ...state.installs, [key]: randomUUID() };
+    }
     changeEnabled(state, key, enabled);
     writeState(dir, state);
+    return state.installs?.[key];
   });
 }
 
@@ -163,16 +173,27 @@ export function settlePluginApproval(
   requestId: string,
   chosenOptions: readonly string[],
   dir = defaultPluginsDir()
-): { approved: boolean; id: PluginId } | null {
-  if (!readPluginState(dir).pendingApproval) return null;
-  return locked(dir, () => {
-    const state = readPluginState(dir);
-    const match = Object.entries(state.pendingApproval ?? {}).find(
+) {
+  const find = (state: PluginState) =>
+    Object.entries(state.pendingApproval ?? {}).find(
       ([, entry]) => entry.requestId === requestId
     );
-    if (!match || match[1].installId !== state.installs?.[match[0]])
-      return null;
-    const [id] = match;
+  if (!find(readPluginState(dir))) return Promise.resolve(null);
+  return withPluginLock(dir, () => {
+    const state = readPluginState(dir);
+    const match = find(state);
+    if (!match) return null;
+    const [id, entry] = match;
+    delete state.pendingApproval?.[id];
+    if (
+      entry.installId === undefined ||
+      entry.installId !== state.installs?.[id]
+    ) {
+      writeState(dir, state);
+      throw new Error(
+        "This approval has no matching plugin installation. Enable the plugin again."
+      );
+    }
     const approved = chosenOptions.includes("allow");
     changeEnabled(state, id, approved);
     writeState(dir, state);
@@ -306,53 +327,53 @@ export function installPluginFromDir(
   if (realSource === targetDir) {
     throw new Error(`plugin "${manifest.id}" is already at "${targetDir}"`);
   }
-  return locked(realPluginsDir, () => {
-    const alreadyInstalled =
-      lstatSync(targetDir, { throwIfNoEntry: false }) !== undefined;
-    if (alreadyInstalled && opts?.force !== true) {
-      throw new Error(
-        `plugin "${manifest.id}" is already installed (use --force to overwrite)`
-      );
-    }
-
-    const state = readPluginState(realPluginsDir);
-    const installId = randomUUID();
-    state.installs = { ...state.installs, [manifest.id]: installId };
-    changeEnabled(state, manifest.id, false);
-    writeState(realPluginsDir, state);
-    purgePendingPluginActions(manifest.id, realPluginsDir);
-    const stagingDir = join(
-      realPluginsDir,
-      `.installing-${manifest.id}-${process.pid}`
-    );
-    rmSync(stagingDir, { force: true, recursive: true });
+  const installId = randomUUID();
+  const stagingDir = join(realPluginsDir, `.installing-${installId}`);
+  const previousDir = join(realPluginsDir, `.replacing-${installId}`);
+  try {
+    let copyError: Error | undefined;
     try {
       copyConfinedDir(realSource, realSource, stagingDir);
-      if (alreadyInstalled) {
-        rmSync(targetDir, { force: true, recursive: true });
-      }
-      renameSync(stagingDir, targetDir);
     } catch (error) {
-      rmSync(stagingDir, { force: true, recursive: true });
-      throw error;
+      copyError = error instanceof Error ? error : new Error(String(error));
     }
-
-    const enabled = opts?.enabled ?? true;
-    if (enabled) {
-      changeEnabled(state, manifest.id, true);
+    return locked(realPluginsDir, () => {
+      const alreadyInstalled =
+        lstatSync(targetDir, { throwIfNoEntry: false }) !== undefined;
+      if (alreadyInstalled && opts?.force !== true)
+        throw new Error(
+          `plugin "${manifest.id}" is already installed (use --force to overwrite)`
+        );
+      const state = readPluginState(realPluginsDir);
+      state.installs = { ...state.installs, [manifest.id]: installId };
+      changeEnabled(state, manifest.id, false);
       writeState(realPluginsDir, state);
-    }
-    return {
-      ...(manifest.capabilities ? { capabilities: manifest.capabilities } : {}),
-      dir: manifest.id,
-      enabled,
-      id: manifest.id,
-      installId,
-      name: manifest.name,
-      ...(manifest.permissions ? { permissions: manifest.permissions } : {}),
-      ...(manifest.settings ? { settings: manifest.settings } : {}),
-    };
-  });
+      purgePendingPluginActions(manifest.id, realPluginsDir);
+      if (copyError !== undefined) throw copyError;
+      if (alreadyInstalled) renameSync(targetDir, previousDir);
+      renameSync(stagingDir, targetDir);
+      const enabled = opts?.enabled ?? true;
+      if (enabled) {
+        changeEnabled(state, manifest.id, true);
+        writeState(realPluginsDir, state);
+      }
+      return {
+        ...(manifest.capabilities
+          ? { capabilities: manifest.capabilities }
+          : {}),
+        dir: manifest.id,
+        enabled,
+        id: manifest.id,
+        installId,
+        name: manifest.name,
+        ...(manifest.permissions ? { permissions: manifest.permissions } : {}),
+        ...(manifest.settings ? { settings: manifest.settings } : {}),
+      };
+    });
+  } finally {
+    rmSync(stagingDir, { force: true, recursive: true });
+    rmSync(previousDir, { force: true, recursive: true });
+  }
 }
 
 /** Removes an installed plugin folder, clears its disabled, pending-approval and secret entries, and optionally purges its data dir. */

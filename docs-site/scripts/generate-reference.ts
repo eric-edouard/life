@@ -184,7 +184,7 @@ function generatePluginApi(): string {
     `- Source kinds (\`source.kind\`): ${backticks(sourceKinds)}.`,
     `- Holding nouns (\`source.holding.noun\`): ${backticks(holdingNouns)}.`,
     `- Domain events (\`events\`): ${backticks(events)}.`,
-    `- Annotation entity kinds (\`entity.kind\`): ${backticks(entityKinds)} (\`day\` is accepted on write but not projected on any read surface yet).`,
+    `- Annotation entity kinds (\`entity.kind\`): ${backticks(entityKinds)}.`,
     `- Annotation tones (\`tone\`): ${backticks(annotationTones)} (default \`neutral\`).`,
     "",
     "## Subprocess protocol (Life to plugin)",

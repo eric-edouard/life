@@ -79,9 +79,10 @@ interface LoadedPlugin {
   inputs: string;
   close: () => void;
   isClosed: () => boolean;
+  available: () => boolean;
 }
 const active = new Map<string, LoadedPlugin>();
-const failures = new Map<string, string>();
+const failures = new Map<string, { inputs: string; retryAt: number }>();
 let timer: ReturnType<typeof setInterval> | undefined;
 let generation = 0;
 let running: Promise<PluginLoadResult> | undefined;
@@ -96,13 +97,16 @@ let exitHookRegistered = false;
 export const readLoadedPluginIds = (): readonly string[] => [...active.keys()];
 
 /** Registered read-only MCP tools contributed by loaded plugins. */
-export const registeredPluginTools = (): readonly RegisteredPluginTool[] => [
-  ...pluginTools.values(),
-];
+export const registeredPluginTools = (): readonly RegisteredPluginTool[] =>
+  [...pluginTools.values()].filter(
+    (item) => active.get(item.pluginId)?.available() === true
+  );
 
 /** Registered read-only card-draft action proposals contributed by loaded plugins. */
-export const registeredPluginActions =
-  (): readonly RegisteredPluginAction[] => [...pluginActions.values()];
+export const registeredPluginActions = (): readonly RegisteredPluginAction[] =>
+  [...pluginActions.values()].filter(
+    (item) => active.get(item.pluginId)?.available() === true
+  );
 
 /** Executes a loaded plugin action by plugin id and raw or namespaced action name. */
 export async function executeRegisteredPluginAction(
@@ -114,6 +118,7 @@ export async function executeRegisteredPluginAction(
   const action = [...pluginActions.values()].find(
     (entry) =>
       entry.pluginId === pluginId &&
+      installId !== undefined &&
       entry.installId === installId &&
       (entry.actionName === actionName || entry.name === actionName)
   );
@@ -347,7 +352,8 @@ function registerLoadedPlugin(
   manifest: PluginManifest,
   plugin: LifePlugin,
   installId: string | undefined,
-  undo: Array<() => void>
+  available: () => boolean,
+  undo: (() => void)[]
 ): void {
   assertDeclaredCapabilities(manifest, plugin);
   const seen = new Set<string>();
@@ -358,7 +364,7 @@ function registerLoadedPlugin(
     seen
   );
   if (plugin.payments !== undefined) {
-    registerPaymentsBackend(plugin.id, plugin.payments, plugin.name);
+    registerPaymentsBackend(plugin.id, plugin.payments, plugin.name, available);
     undo.push(() => unregisterPaymentsBackend(plugin.id));
   }
   if (plugin.source !== undefined) {
@@ -366,12 +372,17 @@ function registerLoadedPlugin(
   }
   for (const tool of preparedTools) {
     pluginTools.set(tool.name, tool);
-    undo.push(() => pluginTools.delete(tool.name));
+    undo.push(() => {
+      pluginTools.delete(tool.name);
+    });
   }
-  for (const action of preparedActions) {
-    pluginActions.set(action.name, { ...action, installId });
-    undo.push(() => pluginActions.delete(action.name));
-  }
+  if (installId !== undefined)
+    for (const action of preparedActions) {
+      pluginActions.set(action.name, { ...action, installId });
+      undo.push(() => {
+        pluginActions.delete(action.name);
+      });
+    }
   if (
     plugin.onEvent !== undefined &&
     manifest.events !== undefined &&
@@ -384,7 +395,9 @@ function registerLoadedPlugin(
     });
   }
   undo.push(
-    () => pluginEventListeners.delete(plugin.id),
+    () => {
+      pluginEventListeners.delete(plugin.id);
+    },
     () => clearPluginActionProposals(plugin.id)
   );
 }
@@ -398,8 +411,9 @@ async function reconcile(
   const result: PluginLoadResult = { loaded: [], skipped: [] };
   const skip = (id: string, reason: string, inputs: string) => {
     result.skipped.push({ dir: id, reason });
-    if (failures.get(id) !== inputs) log("plugins.skip", { dir: id, reason });
-    failures.set(id, inputs);
+    if (failures.get(id)?.inputs !== inputs)
+      log("plugins.skip", { dir: id, reason });
+    failures.set(id, { inputs, retryAt: performance.now() + 1000 });
   };
   const drop = (id: string) => {
     active.get(id)?.close();
@@ -411,7 +425,10 @@ async function reconcile(
     state = readPluginState(dir);
     folders = existsSync(dir)
       ? readdirSync(dir, { withFileTypes: true })
-          .filter((e) => e.isDirectory() || e.isSymbolicLink())
+          .filter(
+            (e) =>
+              !e.name.startsWith(".") && (e.isDirectory() || e.isSymbolicLink())
+          )
           .map((e) => e.name)
           .sort()
       : [];
@@ -421,7 +438,9 @@ async function reconcile(
     skip(dir, reasonOf(error), "unreadable");
     return result;
   }
-  startupFolders ??= new Set(folders.filter((id) => !state.installs?.[id]));
+  startupFolders ??= new Set(
+    folders.filter((id) => state.installs?.[id] === undefined)
+  );
   for (const id of [...active.keys(), ...failures.keys()]) {
     if (!folders.includes(id)) {
       drop(id);
@@ -431,8 +450,8 @@ async function reconcile(
   }
   for (const id of folders) {
     const installId = state.installs?.[id];
-    if (installId) startupFolders?.delete(id);
-    if (!installId && !startupFolders?.has(id)) {
+    if (installId !== undefined) startupFolders.delete(id);
+    if (installId === undefined && !startupFolders.has(id)) {
       drop(id);
       continue;
     }
@@ -445,9 +464,9 @@ async function reconcile(
       continue;
     }
     let inputs = JSON.stringify([installId]);
-    const undo: Array<() => void> = [];
+    const undo: (() => void)[] = [];
     const close = () => {
-      for (const remove of undo.reverse()) remove();
+      for (const remove of undo.toReversed()) remove();
       undo.length = 0;
     };
     try {
@@ -459,7 +478,7 @@ async function reconcile(
       );
       if (manifest.id !== id)
         throw new Error(
-          'manifest id "' + manifest.id + '" does not match folder "' + id + '"'
+          `manifest id "${manifest.id}" does not match folder "${id}"`
         );
       const settings = readPluginSettings(id, manifest.settings ?? []);
       const secrets = readPluginSecrets(id);
@@ -470,7 +489,9 @@ async function reconcile(
         continue;
       }
       drop(id);
-      if (failures.get(id) === inputs) continue;
+      const failure = failures.get(id);
+      if (failure?.inputs === inputs && performance.now() < failure.retryAt)
+        continue;
       const { handle, plugin } = await createSubprocessPlugin(
         manifest,
         realpathSync(path),
@@ -485,8 +506,21 @@ async function reconcile(
         break;
       }
       handle.checkAuthority();
-      registerLoadedPlugin(manifest, plugin, installId, undo);
-      active.set(id, { inputs, close, isClosed: () => handle.isClosed() });
+      const available = () => {
+        try {
+          handle.checkAuthority();
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      registerLoadedPlugin(manifest, plugin, installId, available, undo);
+      active.set(id, {
+        inputs,
+        close,
+        available,
+        isClosed: () => handle.isClosed(),
+      });
       failures.delete(id);
       result.loaded.push(id);
     } catch (error) {

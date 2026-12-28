@@ -314,12 +314,12 @@ export function listPluginSettingRows(
 }
 
 export interface PreparedPluginSettingChange {
-  commit: () => {
+  commit: () => Promise<{
     after: unknown;
     before: unknown;
     default: unknown;
     label: string;
-  };
+  }>;
 }
 
 /** Validates one `plugin.<id>.<fieldKey>` change without writing to disk. */
@@ -363,8 +363,8 @@ export function preparePluginSettingChange(
     }
     const wasEnabled = plugin.enabled;
     return {
-      commit: () => {
-        setPluginEnabled(pluginId, nextEnabled, pluginsDir, plugin);
+      commit: async () => {
+        await setPluginEnabled(pluginId, nextEnabled, pluginsDir, plugin);
         return {
           after: nextEnabled,
           before: wasEnabled,
@@ -382,7 +382,9 @@ export function preparePluginSettingChange(
     const chatsLabel = `${pluginLabel}: Allowed chats`;
     return {
       commit: () =>
-        writePluginAllowedChats(pluginId, value, dataRoot, chatsLabel),
+        Promise.resolve(
+          writePluginAllowedChats(pluginId, value, dataRoot, chatsLabel)
+        ),
     };
   }
 
@@ -403,15 +405,16 @@ export function preparePluginSettingChange(
   const pluginSettings = plugin.settings;
   const label = `${pluginLabel}: ${field.label}`;
   return {
-    commit: () => ({
-      ...writePluginSetting(
-        pluginId,
-        pluginSettings,
-        fieldKey,
-        value,
-        dataRoot
-      ),
-      label,
-    }),
+    commit: () =>
+      Promise.resolve({
+        ...writePluginSetting(
+          pluginId,
+          pluginSettings,
+          fieldKey,
+          value,
+          dataRoot
+        ),
+        label,
+      }),
   };
 }

@@ -28,6 +28,7 @@ import {
   settlePluginAction,
 } from "./plugin-actions";
 import { pluginSettingsPath } from "./plugin-settings";
+import { setPluginEnabled } from "./plugin-state";
 
 const createdDirs: string[] = [];
 
@@ -659,6 +660,7 @@ process.stdin.on("data", (chunk) => {
       CARD_PLUGIN_SERVER
     );
 
+    await setPluginEnabled("card-plugin", true, root);
     const loaded = await loadPlugins(root);
     expect(loaded.loaded).toEqual(["card-plugin"]);
 
@@ -673,20 +675,21 @@ process.stdin.on("data", (chunk) => {
     setFakeNow(currentMs);
 
     registerPluginCardSubmitter({
-      submit: (card) => {
+      submit: async (card) => {
         cardSeq += 1;
         const id = `dec_plugin_${cardSeq}`;
-        registerPendingPluginAction(
+        await registerPendingPluginAction(
           id,
           {
             actionName: card.action,
+            installId: card.installId,
             payload: card.params,
             pluginId: card.pluginId,
             requestedAt: new Date(currentMs).toISOString(),
           },
           root
         );
-        return Promise.resolve({ id });
+        return { id };
       },
     });
 

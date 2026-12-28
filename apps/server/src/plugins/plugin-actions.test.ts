@@ -166,7 +166,7 @@ createInterface({input:process.stdin}).on("line",line=>{
     ).toBeNull();
 
     // 1. Deny never invokes execute and removes pending entry.
-    registerPendingPluginAction(
+    await registerPendingPluginAction(
       "dec_deny00000001",
       {
         actionName: "succeed",
@@ -190,7 +190,7 @@ createInterface({input:process.stdin}).on("line",line=>{
     ).toBeNull();
 
     // 2. Allow executes strictly once; repeat returns null and never re-executes.
-    registerPendingPluginAction(
+    await registerPendingPluginAction(
       "dec_allow0000001",
       {
         actionName: "succeed",
@@ -214,7 +214,7 @@ createInterface({input:process.stdin}).on("line",line=>{
     ).toBeNull();
 
     // 3. Failure deletes pending entry BEFORE executing so a second settle never retries.
-    registerPendingPluginAction(
+    await registerPendingPluginAction(
       "dec_fail00000001",
       {
         actionName: "fail_once",
@@ -249,7 +249,7 @@ createInterface({input:process.stdin}).on("line",line=>{
     ).rejects.toThrow(/is not loaded/);
   });
 
-  test("removeInstalledPlugin purges pending actions for that plugin while preserving others", () => {
+  test("removeInstalledPlugin purges pending actions for that plugin while preserving others", async () => {
     const pluginsDir = makeTempDir();
     const srcA = makeSourcePlugin(
       { command: ["bun", "index.mjs"], id: "purge-alpha", name: "Purge Alpha" },
@@ -268,7 +268,7 @@ createInterface({input:process.stdin}).on("line",line=>{
     const installedA = installPluginFromDir(srcA, { dir: pluginsDir });
     const installedB = installPluginFromDir(srcB, { dir: pluginsDir });
 
-    registerPendingPluginAction(
+    await registerPendingPluginAction(
       "dec_alpha0000001",
       {
         actionName: "do_a",
@@ -279,7 +279,7 @@ createInterface({input:process.stdin}).on("line",line=>{
       },
       pluginsDir
     );
-    registerPendingPluginAction(
+    await registerPendingPluginAction(
       "dec_beta00000001",
       {
         actionName: "do_b",

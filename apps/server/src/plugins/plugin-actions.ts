@@ -5,12 +5,11 @@ import { z } from "zod";
 
 import { clock, MIN } from "../core/clock";
 import { readJsonIfThere, writeJson } from "../core/files";
-import { withSyncLock } from "../core/lock";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { PluginId } from "../core/plugin-id";
 import { notDone } from "../core/refused";
 import type { PluginActionProposal, PluginToolAnswer } from "./contract";
-import { assertPluginAuthority } from "./plugin-authority";
+import { withPluginLock, assertPluginAuthority } from "./plugin-authority";
 
 export const PLUGIN_ACTION_PROPOSAL_ID_RE = /^pp_[0-9a-f]{24}$/;
 
@@ -158,13 +157,17 @@ function writePendingPluginActions(
 }
 
 /** Persists a card-bound pending plugin action atomically in `<dir>/pending-actions.json`. */
-export function registerPendingPluginAction(
+export async function registerPendingPluginAction(
   requestId: string,
   entry: PendingPluginAction,
   dir = defaultPluginsDir()
-): void {
+): Promise<void> {
   const validated = PendingPluginActionSchema.parse(entry);
-  withSyncLock(join(dir, "state.lock"), () => {
+  await withPluginLock(dir, () => {
+    if (entry.installId === undefined)
+      throw new Error(
+        "Enable this plugin to give its actions an installation id."
+      );
     assertPluginAuthority(entry.pluginId, entry.installId, dir);
     const current = readPendingPluginActions(dir);
     writePendingPluginActions(dir, { ...current, [requestId]: validated });
@@ -198,11 +201,8 @@ export async function settlePluginAction(
   chosenOptions: readonly string[],
   dir = defaultPluginsDir()
 ): Promise<SettlePluginActionResult | null> {
-  const raw = readJsonIfThere<unknown>(pendingActionsPathOf(dir));
-  if (raw === undefined) {
-    return null;
-  }
-  const entry = withSyncLock(join(dir, "state.lock"), () => {
+  if (!Object.hasOwn(readPendingPluginActions(dir), requestId)) return null;
+  const entry = await withPluginLock(dir, () => {
     const current = readPendingPluginActions(dir);
     const entry = current[requestId];
     if (entry === undefined) {
@@ -216,6 +216,10 @@ export async function settlePluginAction(
     return entry;
   });
   if (!entry) return null;
+  if (entry.installId === undefined)
+    throw new Error(
+      "This action has no matching plugin installation. Request it again."
+    );
 
   if (!chosenOptions.includes("allow")) {
     return {

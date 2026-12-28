@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { LIFE_STATE_DIR } from "../../core/paths";
 import {
+  readPluginState,
   setPluginEnabled,
   setPluginPendingApproval,
 } from "../../plugins/plugin-state";
@@ -43,8 +44,8 @@ function installFixturePlugin(): void {
   writeFileSync(join(pluginDir, "index.mjs"), "export default {};\n");
 }
 
-afterEach(() => {
-  setPluginEnabled(TEST_PLUGIN_ID, true);
+afterEach(async () => {
+  await setPluginEnabled(TEST_PLUGIN_ID, true);
   rmSync(pluginDir, { force: true, recursive: true });
   rmSync(pluginDataDir, { force: true, recursive: true });
 });
@@ -153,7 +154,9 @@ describe("declarative plugin settings via readSettingsView & changeSetting", () 
     setPluginPendingApproval(
       TEST_PLUGIN_ID,
       "req_wire_1",
-      "2026-12-26T00:00:00Z"
+      "2026-12-26T00:00:00Z",
+      undefined,
+      readPluginState().installs?.[TEST_PLUGIN_ID]
     );
     await expect(
       changeSetting(

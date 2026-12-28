@@ -20,6 +20,7 @@ import {
   settlePluginAction,
 } from "../../../plugins/plugin-actions";
 import {
+  setPluginEnabled,
   installPluginFromDir,
   removeInstalledPlugin,
 } from "../../../plugins/plugin-state";
@@ -472,6 +473,7 @@ return reply(req.id,{
 `)
     );
 
+    await setPluginEnabled("sub-actions", true, root);
     const loadRes = await loadPlugins(root);
     expect(loadRes.loaded).toEqual(["sub-actions"]);
     expect(loadRes.skipped).toHaveLength(1);

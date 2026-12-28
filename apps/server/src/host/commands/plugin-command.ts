@@ -111,8 +111,14 @@ async function requestPluginApproval(
 ): Promise<string> {
   const pluginId = PluginId.parse(info.id ?? info.dir);
   const now = clock();
-  if (verb === "enable" && info.enabled)
-    setPluginEnabled(pluginId, false, undefined, info);
+  if (verb === "enable")
+    info.installId = await setPluginEnabled(
+      pluginId,
+      false,
+      undefined,
+      info,
+      true
+    );
   const submitted = await submitOwnerRequest(
     OWNER_ASKER,
     pluginApprovalAskOf(info, verb, now),
@@ -192,7 +198,7 @@ export function buildPluginCommand(slot: ExitSlot): Command {
       refusingCommand(async () => {
         const pluginId = PluginId.parse(id);
         if (opts.yes === true) {
-          setPluginEnabled(pluginId, true);
+          await setPluginEnabled(pluginId, true);
           writeLine(`enabled ${pluginId}`);
           return 0;
         }
@@ -216,8 +222,8 @@ export function buildPluginCommand(slot: ExitSlot): Command {
     { options: ["--yes"] }
   );
   addSub(cmd, "disable <id>", slot, (id: string) =>
-    refusingCommand(() => {
-      setPluginEnabled(id, false);
+    refusingCommand(async () => {
+      await setPluginEnabled(id, false);
       writeLine(`disabled ${id}`);
       return 0;
     })

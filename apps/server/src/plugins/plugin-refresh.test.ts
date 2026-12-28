@@ -12,6 +12,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 
+import { z } from "zod";
+
+import { takeOwned, releasePath } from "../core/lock";
 import { LIFE_STATE_DIR, TEST_SHARES_COPY } from "../core/paths";
 import { sourceByName } from "../memory/units/sources";
 import { payments, paymentsBackendName } from "../payments/backend";
@@ -101,7 +104,7 @@ async function until(check: () => boolean) {
 }
 function elsewhere(code: string) {
   const result = Bun.spawnSync(
-    [process.execPath, "-e", 'import * as p from "./plugin-state.ts";' + code],
+    [process.execPath, "-e", `import * as p from "./plugin-state.ts";${code}`],
     {
       cwd: import.meta.dir,
       env: { ...process.env, [TEST_SHARES_COPY]: "1" },
@@ -154,19 +157,27 @@ test("another process revokes the very next host and search worker calls before 
         resolve(message.result);
       };
       worker.on("message", receive);
-      worker.postMessage({ id: 1, isRunningMatters: true, probe });
+      worker.postMessage({ id: 1, isRunningMatters: true, probe }, []);
     });
   }
   try {
     await until(() => lines().length === 2);
     await Bun.sleep(80);
-    expect(await ask("calls")).toEqual(Array(4).fill("fulfilled"));
+    expect(await ask("calls")).toEqual([
+      "fulfilled",
+      "fulfilled",
+      "fulfilled",
+      "fulfilled",
+    ]);
     const before = lines();
-    elsewhere('p.setPluginEnabled("probe",false)');
-    expect(await ask("calls")).toEqual(Array(4).fill("rejected"));
-    await expect(tool()?.run({})).rejects.toThrow();
-    await expect(registeredPluginActions()[0]?.propose({})).rejects.toThrow();
-    await expect(payments()?.readSync()).rejects.toThrow();
+    const oldTool = tool();
+    const oldAction = registeredPluginActions()[0];
+    const oldBank = payments();
+    elsewhere('await p.setPluginEnabled("probe",false)');
+    expect(await ask("calls")).toEqual("unregistered");
+    await expect(oldTool?.run({})).rejects.toThrow();
+    await expect(oldAction?.propose({})).rejects.toThrow();
+    await expect(oldBank?.readSync()).rejects.toThrow();
     expect(() => sourceByName("probe")?.holding?.()).toThrow();
     await notifyPluginEvent({
       at: "2026-01-01T00:00:00Z",
@@ -181,11 +192,16 @@ test("another process revokes the very next host and search worker calls before 
       sourceByName("probe"),
       payments(),
       registeredPluginActions()[0],
-    ]).toEqual(Array(4).fill(undefined));
-    elsewhere('p.setPluginEnabled("probe",true)');
+    ]).toEqual([undefined, undefined, undefined, undefined]);
+    elsewhere('await p.setPluginEnabled("probe",true)');
     await until(() => lines().length === before.length + 2);
     await Bun.sleep(80);
-    expect(await ask("calls")).toEqual(Array(4).fill("fulfilled"));
+    expect(await ask("calls")).toEqual([
+      "fulfilled",
+      "fulfilled",
+      "fulfilled",
+      "fulfilled",
+    ]);
     expect(await tool()?.run({})).toMatchObject({ version: "one" });
     await ask("close");
   } finally {
@@ -201,7 +217,7 @@ test("approval, setting, secret and replacement reload only that plugin", async 
   await loadPlugins();
   const other = await tool("other")?.run({});
   expect(tool()).toBeUndefined();
-  settlePluginApproval("first", ["allow"]);
+  await settlePluginApproval("first", ["allow"]);
   await reconcilePlugins();
   expect(await tool()?.run({})).toMatchObject({ version: "one" });
   writePluginSetting("probe", fields, "color", "green");
@@ -214,7 +230,7 @@ test("approval, setting, secret and replacement reload only that plugin", async 
   await reconcilePlugins();
   expect(await tool()?.run({})).not.toHaveProperty("key");
   const old = tool();
-  registerPendingPluginAction("a", {
+  await registerPendingPluginAction("a", {
     actionName: "act",
     installId: first.installId,
     payload: {},
@@ -222,7 +238,7 @@ test("approval, setting, secret and replacement reload only that plugin", async 
     requestedAt: "now",
   });
   fixture("probe", "two");
-  elsewhere("p.installPluginFromDir(" + JSON.stringify(src) + ",{force:true})");
+  elsewhere(`p.installPluginFromDir(${JSON.stringify(src)},{force:true})`);
   await expect(old?.run({})).rejects.toThrow();
   await reconcilePlugins();
   expect(await tool()?.run({})).toMatchObject({ version: "two" });
@@ -231,7 +247,7 @@ test("approval, setting, secret and replacement reload only that plugin", async 
   expect(() =>
     setPluginPendingApproval("probe", "old", "now", dir, first.installId)
   ).toThrow();
-  expect(settlePluginApproval("old", ["allow"])).toBeNull();
+  expect(await settlePluginApproval("old", ["allow"])).toBeNull();
 });
 
 test("replacement during initialize, pending approval and late response cannot cross installs", async () => {
@@ -240,17 +256,17 @@ test("replacement during initialize, pending approval and late response cannot c
   const loading = loadPlugins();
   await until(() => lines().length === 1);
   fixture("probe", "new");
-  elsewhere("p.installPluginFromDir(" + JSON.stringify(src) + ",{force:true})");
+  elsewhere(`p.installPluginFromDir(${JSON.stringify(src)},{force:true})`);
   expect((await loading).loaded).toEqual([]);
   await reconcilePlugins();
   const pending = tool()?.run({ slow: true });
   await until(() => lines().includes("probe tools.call"));
-  setPluginEnabled("probe", false);
+  await setPluginEnabled("probe", false);
   await expect(pending).rejects.toThrow();
   const waiting = installPluginFromDir(src, { enabled: false, force: true });
   setPluginPendingApproval("probe", "wait", "now", dir, waiting.installId);
   installPluginFromDir(src, { enabled: false, force: true });
-  expect(settlePluginApproval("wait", ["allow"])).toBeNull();
+  expect(await settlePluginApproval("wait", ["allow"])).toBeNull();
   expect((await reconcilePlugins()).loaded).toEqual([]);
 });
 
@@ -264,7 +280,7 @@ test.each(["probe", "second"])(
     installPluginFromDir(fixture(other));
     await reconcilePlugins();
     expect(payments()).toBeUndefined();
-    setPluginEnabled(id, false);
+    await setPluginEnabled(id, false);
     await reconcilePlugins();
     expect(paymentsBackendName()).toBe(other);
   }
@@ -278,7 +294,7 @@ test.each(["disable", "replace"])(
     await loadPlugins();
     const old = tool();
     await expect(old?.run({ crash: true })).rejects.toThrow();
-    if (change === "disable") setPluginEnabled("probe", false);
+    if (change === "disable") await setPluginEnabled("probe", false);
     else installPluginFromDir(src, { force: true });
     await Bun.sleep(550);
     await expect(old?.run({})).rejects.toThrow();
@@ -298,7 +314,7 @@ test("failed start is reported once per change and corrupt state closes the chil
   const saved = readFileSync(statePath);
   try {
     writeFileSync(statePath, "{");
-    await expect(tool()?.run({})).rejects.toThrow();
+    expect(tool()).toBeUndefined();
   } finally {
     writeFileSync(statePath, saved);
   }
@@ -313,6 +329,122 @@ test("a folder placed by hand waits for startup and removal revokes its cached h
   closePlugins();
   expect((await loadPlugins()).loaded).toEqual(["probe"]);
   const old = tool();
+  expect(registeredPluginActions()).toHaveLength(0);
+  expect(await old?.run({})).toMatchObject({ version: "one" });
   removeInstalledPlugin("probe");
   await expect(old?.run({})).rejects.toThrow();
+});
+
+test("missing installation ids cannot authorize replacement code", async () => {
+  cpSync(fixture(), join(dir, "probe"), { recursive: true });
+  writeFileSync(
+    join(dir, "state.json"),
+    JSON.stringify({
+      disabled: ["probe"],
+      pendingApproval: { probe: { requestId: "old", requestedAt: "now" } },
+    })
+  );
+  await expect(
+    Promise.resolve().then(() => settlePluginApproval("old", ["allow"]))
+  ).rejects.toThrow(/installation/);
+  expect(await settlePluginApproval("old", ["allow"])).toBeNull();
+  writeFileSync(
+    join(dir, "pending-actions.json"),
+    JSON.stringify({
+      old: {
+        pluginId: "probe",
+        actionName: "act",
+        payload: {},
+        requestedAt: "now",
+      },
+    })
+  );
+  await expect(settlePluginAction("old", ["allow"])).rejects.toThrow(
+    /installation/
+  );
+  expect(await settlePluginAction("old", ["allow"])).toBeNull();
+  await loadPlugins();
+  expect(tool()).toBeUndefined();
+  await setPluginEnabled("probe", true);
+  await reconcilePlugins();
+  expect(registeredPluginActions()[0]?.installId).toBeString();
+});
+test("revocation ends a child and descendant ignoring termination", async () => {
+  const src = fixture();
+  const file = join(src, "server.mjs");
+  writeFileSync(
+    file,
+    [
+      'process.on("SIGTERM",()=>{});const child=Bun.spawn([process.execPath,"-e","process.on(\'SIGTERM\',()=>{});setInterval(()=>{},1000)"],{stdout:"ignore"});\n',
+      readFileSync(file, "utf8").replace(
+        "pid:process.pid",
+        "pid:process.pid,child:child.pid"
+      ),
+    ].join("")
+  );
+  installPluginFromDir(src);
+  await loadPlugins();
+  const ids = z
+    .object({ pid: z.number(), child: z.number() })
+    .parse(await tool()?.run({}));
+  await Bun.sleep(100);
+  try {
+    await setPluginEnabled("probe", false);
+    await reconcilePlugins();
+    await Bun.sleep(850);
+    for (const pid of [ids.pid, ids.child])
+      expect(() => process.kill(pid, 0)).toThrow();
+  } finally {
+    for (const pid of [ids.pid, ids.child])
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        /* gone */
+      }
+  }
+});
+test("an unrelated answer ignores a held plugin lock and settlement yields", async () => {
+  const first = installPluginFromDir(fixture(), { enabled: false });
+  setPluginPendingApproval("probe", "mine", "now", dir, first.installId);
+  const path = join(dir, "state.lock");
+  const owner = takeOwned(path);
+  if (owner === null) throw new Error("lock busy");
+  const timer = setTimeout(() => {
+    releasePath(path, owner);
+  }, 60);
+  try {
+    const result = await Promise.race([
+      Promise.resolve().then(() => settlePluginApproval("other", ["allow"])),
+      Bun.sleep(150).then(() => "blocked"),
+    ]);
+    expect(result).toBeNull();
+    expect(await settlePluginApproval("mine", ["allow"])).toEqual({
+      id: "probe",
+      approved: true,
+    });
+  } finally {
+    clearTimeout(timer);
+    releasePath(path, owner);
+  }
+}, 15000);
+test("enable after revocation during startup retries unchanged inputs", async () => {
+  installPluginFromDir(fixture("probe", "one", 200));
+  const loading = loadPlugins();
+  await until(() => lines().length === 1);
+  await setPluginEnabled("probe", false);
+  await loading;
+  await setPluginEnabled("probe", true);
+  await Bun.sleep(1150);
+  await reconcilePlugins();
+  expect(tool()).toBeDefined();
+});
+test("before refresh disabled registrations disappear including the payments health provider", async () => {
+  installPluginFromDir(fixture());
+  await loadPlugins();
+  await setPluginEnabled("probe", false);
+  expect([payments(), tool(), registeredPluginActions()[0]]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });

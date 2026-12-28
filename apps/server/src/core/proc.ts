@@ -349,3 +349,46 @@ export function allowlistEnv(
   }
   return { ...env, ...overrides };
 }
+
+// Include children still initializing and groups whose leader closed stdout.
+const groupedChildren = new Set<Bun.Subprocess>();
+function forceStop(proc: Bun.Subprocess) {
+  if (WINDOWS) {
+    if (proc.exitCode === null) killTree(proc.pid);
+  } else killGroup(proc.pid, "SIGKILL");
+  groupedChildren.delete(proc);
+}
+process.once("exit", () => {
+  for (const child of groupedChildren) forceStop(child);
+});
+export function stopGroupedChild(proc: Bun.Subprocess) {
+  if (!groupedChildren.has(proc)) return;
+  if (WINDOWS) {
+    forceStop(proc);
+    return;
+  }
+  killGroup(proc.pid, "SIGTERM");
+  const timer = setTimeout(() => forceStop(proc), 250);
+  void proc.exited.then(() => {
+    if (!killGroup(proc.pid, 0)) {
+      clearTimeout(timer);
+      groupedChildren.delete(proc);
+    }
+  });
+}
+
+export function spawnGroupedChild(
+  cmd: string[],
+  options: {
+    cwd: string;
+    env: Record<string, string | undefined>;
+    stdin: "pipe";
+    stdout: "pipe";
+    stderr: "ignore";
+    windowsHide: true;
+  }
+) {
+  const child = Bun.spawn(cmd, { ...options, detached: !WINDOWS });
+  groupedChildren.add(child);
+  return child;
+}

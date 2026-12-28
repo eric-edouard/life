@@ -470,9 +470,12 @@ function createAnswerStepReporter(
   };
 }
 
-function settlePluginApprovalSafe(ref: string, options: readonly string[]) {
+async function settlePluginApprovalSafe(
+  ref: string,
+  options: readonly string[]
+) {
   try {
-    settlePluginApproval(ref, options);
+    await settlePluginApproval(ref, options);
   } catch (error) {
     log("run.error", { ...errorOf(error), step: "plugins.settle-approval" });
   }
@@ -636,7 +639,7 @@ async function answer(
     startAgent,
   }).finally(() => endCardSendInFlight(ref, answerId));
   if (isNonDeferredSubmittedRequestAnswer(check, asRead)) {
-    settlePluginApprovalSafe(ref, asRead.options);
+    await settlePluginApprovalSafe(ref, asRead.options);
     await settlePluginActionSafe(ref, asRead.options, via);
     void notifyPluginEvent({
       at: at(),

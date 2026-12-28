@@ -331,7 +331,7 @@ describe("examples/plugins/github E2E", () => {
 
     // 9b. Settling with "deny" never invokes fake gh.
     const deniedProposal = consumePluginActionProposal(proposed.proposalId);
-    registerPendingPluginAction(
+    await registerPendingPluginAction(
       "dec_ghdeny000001",
       {
         actionName: deniedProposal.actionName,
@@ -362,7 +362,7 @@ describe("examples/plugins/github E2E", () => {
     const allowedProposal = consumePluginActionProposal(
       proposedAgain.proposalId
     );
-    registerPendingPluginAction(
+    await registerPendingPluginAction(
       "dec_ghallow00001",
       {
         actionName: allowedProposal.actionName,

@@ -153,11 +153,14 @@ test.each(["install", "enable", "action"])(
         enabled: false,
       });
       pending.resolve({ id: "dec_example00001" });
-      if (kind === "action")
-        await expect(attempt).rejects.toThrow(/disabled|replaced/);
-      else expect(await attempt).toBe(2);
+      const result = await attempt.catch((error: unknown) => String(error));
+      expect(String(result)).toMatch(
+        kind === "action" ? /disabled|replaced/ : /^2$/
+      );
       expect(readPluginState().installs?.[id]).toBe(replacement.installId);
-      expect(settlePluginApproval("dec_example00001", ["allow"])).toBeNull();
+      expect(
+        await settlePluginApproval("dec_example00001", ["allow"])
+      ).toBeNull();
       expect(
         await settlePluginAction("dec_example00001", ["allow"])
       ).toBeNull();

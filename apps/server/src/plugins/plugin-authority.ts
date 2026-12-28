@@ -4,8 +4,13 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { readJsonIfThere } from "../core/files";
+import { oneAtATimeAcross } from "../core/lock";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { PluginId } from "../core/plugin-id";
+
+export const withPluginLock = <T>(dir: string, run: () => T) =>
+  oneAtATimeAcross(join(dir, "state.lock"), 10)(() => Promise.try(run));
+
 export const PendingApprovalSchema = z
   .object({
     installId: z.string().optional(),
@@ -45,6 +50,6 @@ export function assertPluginAuthority(
     state.pendingApproval?.[id] ||
     state.installs?.[id] !== installId
   ) {
-    throw new Error('plugin "' + id + '" is disabled, pending or replaced');
+    throw new Error(`plugin "${id}" is disabled, pending or replaced`);
   }
 }

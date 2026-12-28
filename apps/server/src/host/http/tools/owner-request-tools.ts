@@ -150,7 +150,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       acknowledgeRecentMail
     );
     if (typeof submitted.id === "string" && submitted.id.length > 0) {
-      registerPendingPluginAction(submitted.id, {
+      await registerPendingPluginAction(submitted.id, {
         actionName: consumed.actionName,
         installId: consumed.installId,
         payload: consumed.payload,

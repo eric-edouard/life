@@ -772,7 +772,7 @@ export const pluginCardSubmitter: PluginCardSubmitter = {
       pluginProactiveCardAskOf(card, now),
       now
     );
-    registerPendingPluginAction(submitted.id, {
+    await registerPendingPluginAction(submitted.id, {
       actionName: card.action,
       installId: card.installId,
       payload: card.params,

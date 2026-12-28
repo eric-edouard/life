@@ -35,7 +35,7 @@ Every plugin declares `id` (matching its folder name and runtime `id`), `name`, 
 - Source kinds (`source.kind`): `chat`, `mail`, `own_writing`, `photos`.
 - Holding nouns (`source.holding.noun`): `calls`, `commits`, `conversations`, `events`, `items`, `messages`, `notes`, `photos`, `readings`, `tasks`.
 - Domain events (`events`): `day.closed`, `draft.created`, `exchange.settled`, `message.received`.
-- Annotation entity kinds (`entity.kind`): `chat`, `draft`, `matter`, `message`, `person` (`day` is accepted on write but not projected on any read surface yet).
+- Annotation entity kinds (`entity.kind`): `chat`, `draft`, `matter`, `message`, `person`.
 - Annotation tones (`tone`): `caution`, `info`, `neutral`, `warning` (default `neutral`).
 
 ## Subprocess protocol (Life to plugin)
