@@ -318,9 +318,23 @@ describe("macOS minimum of what Life.app carries", () => {
       await writeStub(
         stubs,
         "otool",
-        'case "$2" in *Contents/Helpers/Life.app/*) echo "    minos 27.0" ;; *) echo "    minos 14.0" ;; esac'
+        'case "$2" in *Contents/Helpers/Life.app/*) echo "    minos 26.5.1" ;; *) echo "    minos 14.0" ;; esac'
       );
-      await expect(check()).rejects.toThrow("needs macOS 27.0");
+      await expect(check()).rejects.toThrow("needs macOS 26.5.1");
+
+      await writeStub(
+        stubs,
+        "otool",
+        'case "$2" in *Contents/Helpers/Life.app/*) echo "    minos 26.10" ;; *) echo "    minos 14.0" ;; esac'
+      );
+      await expect(check()).rejects.toThrow("needs macOS 26.10");
+
+      await writeStub(
+        stubs,
+        "otool",
+        'case "$2" in *Contents/Helpers/Life.app/*) echo "    minos 26.5" ;; *) echo "    minos 14.0.1" ;; esac'
+      );
+      await expect(check()).rejects.toThrow("needs macOS 14.0.1");
     } finally {
       await rm(dir, { force: true, recursive: true });
     }

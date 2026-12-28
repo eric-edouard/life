@@ -28,7 +28,11 @@ import { allowlistEnv, exec, execOk } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
 
 import { parseScriptArgs } from "../shared/script-cli";
-import { CATALYST_EMBED_REL, CATALYST_MACOS_MINIMUM } from "./catalyst";
+import {
+  CATALYST_EMBED_REL,
+  CATALYST_MACOS_MINIMUM,
+  versionExceeds,
+} from "./catalyst";
 
 // The programs Life runs that a new Mac does not have, built at a pinned version for Life.app (scripts/packaging/app.ts):
 // git (macOS has none until the developer tools are installed, #1515) and gog in `Helpers/tools/bin`, one folder on the
@@ -61,7 +65,7 @@ async function checkMacOSMinimum(file: string, maximum = MACOS_MINIMUM) {
       /\bminos (\S+)|LC_VERSION_MIN_MACOSX\n.*\n\s*version (\S+)/gu
     ),
   ].map((m) => m[1] ?? m[2] ?? "");
-  const newer = needs.find((v) => Number.parseFloat(v) > Number(maximum));
+  const newer = needs.find((v) => versionExceeds(v, maximum));
   if (needs.length === 0 || newer !== undefined) {
     throw new Error(
       `${file} needs macOS ${newer ?? "(unknown)"}, allowed minimum is ${maximum}`

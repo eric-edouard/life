@@ -11,11 +11,35 @@ import {
   CATALYST_MACOS_MINIMUM,
   extractProfileTeamId,
   signEmbeddedCatalystApp,
+  validateProvisioningProfile,
   verifyEmbeddedCatalystLayout,
   versionAtLeast,
+  versionExceeds,
 } from "./catalyst";
 
 const ROOT = join(import.meta.dir, "../..");
+
+const makeProfileXml = ({
+  appId = `FA22AU429R.${CATALYST_BUNDLE_ID}`,
+  keychainGroups = ["FA22AU429R.*"],
+  teamId = "FA22AU429R",
+}: {
+  appId?: string;
+  keychainGroups?: string[];
+  teamId?: string;
+} = {}): string => `<plist version="1.0"><dict>
+  <key>TeamIdentifier</key>
+  <array><string>${teamId}</string></array>
+  <key>Entitlements</key>
+  <dict>
+    <key>com.apple.application-identifier</key>
+    <string>${appId}</string>
+    <key>keychain-access-groups</key>
+    <array>
+      ${keychainGroups.map((g) => `<string>${g}</string>`).join("\n      ")}
+    </array>
+  </dict>
+</dict></plist>`;
 
 describe("Mac Catalyst packaging contract", () => {
   it("matches AppLauncher.swift and apps/ios/project.yml constants", async () => {
@@ -56,20 +80,53 @@ describe("Mac Catalyst packaging contract", () => {
     expect(outerSign).toBeGreaterThan(minCheck);
   });
 
-  it("compares dotted SDK versions accurately", () => {
+  it("compares dotted SDK and OS versions component-wise", () => {
     expect(versionAtLeast("26.5", "26.5")).toBe(true);
     expect(versionAtLeast("27.2", "26.5")).toBe(true);
+    expect(versionAtLeast("26.10", "26.5")).toBe(true);
     expect(versionAtLeast("26.3", "26.5")).toBe(false);
     expect(versionAtLeast("14.0", "26.5")).toBe(false);
+    expect(versionExceeds("14.0.1", "14.0")).toBe(true);
+    expect(versionExceeds("26.5.1", "26.5")).toBe(true);
+    expect(versionExceeds("26.10", "26.5")).toBe(true);
+    expect(versionExceeds("14.0", "14.0")).toBe(false);
+    expect(versionExceeds("26.5", "26.5")).toBe(false);
+    expect(versionExceeds("not-a-version", "14.0")).toBe(true);
   });
 
-  it("extracts TeamIdentifier and merges Keychain entitlements only when provisioned", () => {
-    const sampleProfile = `<plist version="1.0"><dict>
-      <key>TeamIdentifier</key>
-      <array><string>FA22AU429R</string></array>
-    </dict></plist>`;
-    expect(extractProfileTeamId(sampleProfile)).toBe("FA22AU429R");
+  it("validates provisioning profile TeamIdentifier, application-identifier, and keychain-access-groups", () => {
+    const valid = makeProfileXml();
+    expect(extractProfileTeamId(valid)).toBe("FA22AU429R");
     expect(extractProfileTeamId("<plist><dict></dict></plist>")).toBeNull();
+    expect(validateProvisioningProfile(valid)).toEqual({
+      applicationIdentifier: `FA22AU429R.${CATALYST_BUNDLE_ID}`,
+      teamId: "FA22AU429R",
+    });
+
+    expect(
+      validateProvisioningProfile(
+        makeProfileXml({ keychainGroups: [`FA22AU429R.${CATALYST_BUNDLE_ID}`] })
+      )
+    ).toEqual({
+      applicationIdentifier: `FA22AU429R.${CATALYST_BUNDLE_ID}`,
+      teamId: "FA22AU429R",
+    });
+
+    expect(() =>
+      validateProvisioningProfile(
+        makeProfileXml({ appId: "FA22AU429R.com.ericedouard.other" })
+      )
+    ).toThrow("com.apple.application-identifier");
+
+    expect(() =>
+      validateProvisioningProfile(
+        makeProfileXml({ keychainGroups: ["FA22AU429R.com.ericedouard.other"] })
+      )
+    ).toThrow("keychain-access-groups");
+
+    expect(() =>
+      validateProvisioningProfile(makeProfileXml({ keychainGroups: [] }))
+    ).toThrow("keychain-access-groups");
 
     const base = `<plist version="1.0"><dict>
     <key>com.apple.security.app-sandbox</key>
@@ -78,7 +135,7 @@ describe("Mac Catalyst packaging contract", () => {
     expect(buildCatalystEntitlementsXml(base, null)).toBe(base);
     const merged = buildCatalystEntitlementsXml(base, "FA22AU429R");
     expect(merged).toContain("com.apple.application-identifier");
-    expect(merged).toContain("FA22AU429R.com.ericedouard.life.desktop");
+    expect(merged).toContain(`FA22AU429R.${CATALYST_BUNDLE_ID}`);
     expect(merged).toContain("keychain-access-groups");
   });
 
@@ -92,7 +149,7 @@ describe("Mac Catalyst packaging contract", () => {
       const ent = join(dir, "catalyst.entitlements.plist");
       await mkdir(irohFw, { recursive: true });
       await writeFile(dylib, "stub");
-      await writeFile(ent, "<plist><dict/></plist>");
+      await writeFile(ent, "<plist><dict></dict></plist>");
 
       const order: string[] = [];
       await signEmbeddedCatalystApp(embedded, {
@@ -126,8 +183,104 @@ describe("Mac Catalyst packaging contract", () => {
     }
   });
 
+  it("requires a valid matching provisioning profile for non-ad-hoc signing (both name and SHA-1 fingerprint)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "catalyst-dist-sign-"));
+    try {
+      const embedded = join(dir, "Life.app");
+      await mkdir(join(embedded, "Contents"), { recursive: true });
+      const ent = join(dir, "catalyst.entitlements.plist");
+      await writeFile(
+        ent,
+        "<plist><dict><key>com.apple.security.app-sandbox</key><true/></dict></plist>"
+      );
+      const profilePath = join(dir, "catalyst.provisionprofile");
+      await writeFile(profilePath, "stub-cms");
+
+      const noop = () => Promise.resolve();
+
+      // Missing profile fails for both Developer ID name and SHA-1 fingerprint identities.
+      for (const identity of [
+        "Developer ID Application: Example Team (FA22AU429R)",
+        "8FAFA5E5A85BE2903317DB3CB253478D856C37EE",
+      ]) {
+        await expect(
+          signEmbeddedCatalystApp(embedded, {
+            entitlementsFile: ent,
+            identity,
+            sign: noop,
+            signWith: noop,
+          })
+        ).rejects.toThrow("requires LIFE_CATALYST_PROVISIONING_PROFILE");
+      }
+
+      // Explicit local-dev opt-in succeeds with base entitlements.
+      let usedEnt = "";
+      await signEmbeddedCatalystApp(embedded, {
+        allowUnprovisioned: true,
+        entitlementsFile: ent,
+        identity: "8FAFA5E5A85BE2903317DB3CB253478D856C37EE",
+        sign: noop,
+        signWith: (entFile) => {
+          usedEnt = entFile;
+          return Promise.resolve();
+        },
+      });
+      expect(usedEnt).toBe(ent);
+
+      // Mismatched app-id fails.
+      await expect(
+        signEmbeddedCatalystApp(embedded, {
+          decodeProfile: () =>
+            Promise.resolve(
+              makeProfileXml({ appId: "FA22AU429R.com.wrong.app" })
+            ),
+          entitlementsFile: ent,
+          identity: "Developer ID Application: Example Team (FA22AU429R)",
+          provisioningProfile: profilePath,
+          sign: noop,
+          signWith: noop,
+        })
+      ).rejects.toThrow("com.apple.application-identifier");
+
+      // Mismatched keychain-access-groups fails.
+      await expect(
+        signEmbeddedCatalystApp(embedded, {
+          decodeProfile: () =>
+            Promise.resolve(
+              makeProfileXml({ keychainGroups: ["FA22AU429R.com.wrong.app"] })
+            ),
+          entitlementsFile: ent,
+          identity: "8FAFA5E5A85BE2903317DB3CB253478D856C37EE",
+          provisioningProfile: profilePath,
+          sign: noop,
+          signWith: noop,
+        })
+      ).rejects.toThrow("keychain-access-groups");
+
+      // Matching profile succeeds and writes merged Keychain entitlements.
+      let provisionedEnt = "";
+      await signEmbeddedCatalystApp(embedded, {
+        decodeProfile: () => Promise.resolve(makeProfileXml()),
+        entitlementsFile: ent,
+        identity: "Developer ID Application: Example Team (FA22AU429R)",
+        provisioningProfile: profilePath,
+        sign: noop,
+        signWith: (entFile) => {
+          provisionedEnt = entFile;
+          return Promise.resolve();
+        },
+      });
+      expect(provisionedEnt).toBe(`${ent}.provisioned.plist`);
+      const merged = await readFile(provisionedEnt, "utf8");
+      expect(merged).toContain(`FA22AU429R.${CATALYST_BUNDLE_ID}`);
+      expect(merged).toContain("keychain-access-groups");
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
   it.skipIf(process.platform !== "darwin")(
-    "verifies outer 14.0 and inner 26.5 Info.plist metadata",
+    "verifies outer <= 14.0 and inner 26.5 Info.plist metadata",
     async () => {
       const dir = await mkdtemp(join(tmpdir(), "catalyst-layout-"));
       try {
@@ -158,6 +311,18 @@ describe("Mac Catalyst packaging contract", () => {
           outerMinOs: "14.0",
         });
 
+        await writeFile(
+          join(outer, "Contents", "Info.plist"),
+          plist("app.life.mac", "14.0.1")
+        );
+        await expect(verifyEmbeddedCatalystLayout(outer)).rejects.toThrow(
+          "Outer Life.app LSMinimumSystemVersion"
+        );
+
+        await writeFile(
+          join(outer, "Contents", "Info.plist"),
+          plist("app.life.mac", "14.0")
+        );
         await writeFile(
           join(inner, "Contents", "Info.plist"),
           plist("com.wrong.id", CATALYST_MACOS_MINIMUM)

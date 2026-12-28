@@ -180,6 +180,8 @@ jobs:
 
       - name: Build, sign, notarize
         env:
+          # macos-15/macos-26 carry Xcode 26.3 (no 26.5 Catalyst SDK, xcodegen, or Developer ID Catalyst profile yet).
+          LIFE_SKIP_CATALYST: "1"
           POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
           LIFE_RELEASES_REPO: ${{ github.repository }}
           LIFE_RELEASE_NOTES_FILE: dist/approved-notes.md

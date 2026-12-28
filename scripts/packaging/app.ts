@@ -72,14 +72,18 @@ const ROOT = join(import.meta.dir, "../..");
 const parsed = parseScriptArgs({
   allowPositionals: true,
   options: {
+    "allow-unprovisioned-catalyst": { type: "boolean" },
     "skip-catalyst": { type: "boolean" },
     sparkle: { type: "boolean" },
   },
   usage:
-    "Usage: bun scripts/packaging/app.ts [out] [--sparkle] [--skip-catalyst]",
+    "Usage: bun scripts/packaging/app.ts [out] [--sparkle] [--skip-catalyst] [--allow-unprovisioned-catalyst]",
 });
 const sparkleOnly = Boolean(parsed.values.sparkle);
 const skipCatalyst = Boolean(parsed.values["skip-catalyst"]);
+const allowUnprovisionedCatalyst = Boolean(
+  parsed.values["allow-unprovisioned-catalyst"]
+);
 const out =
   (!sparkleOnly ? parsed.positionals[0] : undefined) ?? join(ROOT, "dist");
 const app = join(out, "Life.app");
@@ -517,6 +521,7 @@ await timedStep("synapse", () =>
 
 const embeddedCatalyst = await timedStep("catalyst app", () =>
   buildAndEmbedCatalystApp({
+    allowUnprovisioned: allowUnprovisionedCatalyst,
     app,
     buildCache: BUILD_CACHE,
     identity,

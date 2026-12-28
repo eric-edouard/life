@@ -226,7 +226,8 @@ jobs:
       - name: Run macOS packaged onboarding and Ask Life send-guard proof
         if: matrix.leg == 'mac-e2e'
         run: |
-          bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
+          # mac-e2e runs on macos-26 (Xcode 26.3, no 26.5 Catalyst SDK or xcodegen).
+          bun scripts/packaging/app.ts "$RUNNER_TEMP/dist" --skip-catalyst
           bun scripts/e2e/packaged-homeserver.ts "$RUNNER_TEMP/dist/Life.app"
           bun scripts/e2e/packaged-onboarding.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life"
           CLI_PREFIX="$HOME/Library/Caches/life-e2e-cli"

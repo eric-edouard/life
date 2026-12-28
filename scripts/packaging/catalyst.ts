@@ -10,6 +10,8 @@ export const CATALYST_EMBED_REL = "Contents/Helpers/Life.app";
 export const CATALYST_BUNDLE_ID = "com.ericedouard.life.desktop";
 /** Minimum macOS version of the embedded Mac Catalyst client (matches `apps/ios/project.yml` & `AppLauncher.swift`). */
 export const CATALYST_MACOS_MINIMUM = "26.5";
+/** Maximum allowed `LSMinimumSystemVersion` for the outer `Life.app` host bundle. */
+export const OUTER_MACOS_MINIMUM = "14.0";
 /** Relative path to the Catalyst entitlements plist. */
 export const CATALYST_ENTITLEMENTS_REL = "apps/ios/Catalyst.entitlements";
 
@@ -17,11 +19,13 @@ type Sign = (file: string) => Promise<unknown>;
 type SignWith = (entitlementsFile: string, file: string) => Promise<unknown>;
 
 export interface CatalystOptions {
+  /** Local-dev opt-in allowing non-ad-hoc signing without a provisioning profile (Keychain writes will fail). */
+  allowUnprovisioned?: boolean;
   /** Destination outer `Life.app` bundle path. */
   app: string;
   /** Shared build cache root (for XcodeGen cache, DerivedData, SourcePackages). */
   buildCache: string;
-  /** Signing identity (`-` for ad hoc, or Apple Development / Developer ID). */
+  /** Signing identity (`-` for ad hoc, or Apple Development / Developer ID / SHA-1 fingerprint). */
   identity: string;
   /** Scratch directory for staged entitlements (same output dir `app.ts` uses). */
   out: string;
@@ -40,13 +44,23 @@ export interface CatalystOptions {
 }
 
 const IOS_SDK_VERSION = /\bmacosx(\d+\.\d+)|\biphoneos(\d+\.\d+)/gu;
+const DOTTED_VERSION = /^\d+(?:\.\d+)*$/u;
 
-/** Compares dotted major.minor version strings (e.g. `26.5` vs `26.3`). */
+/** Parses a dotted numeric version string into integer components, or returns `null` if invalid. */
+function parseVersion(version: string): number[] | null {
+  if (!DOTTED_VERSION.test(version)) {
+    return null;
+  }
+  return version.split(".").map((part) => Number.parseInt(part, 10));
+}
+
+/** Compares dotted numeric version strings component-wise (e.g. `26.10 > 26.5`, `14.0.1 > 14.0`). */
 export function versionAtLeast(actual: string, minimum: string): boolean {
-  const parse = (v: string) =>
-    v.split(".").map((part) => Number.parseInt(part, 10) || 0);
-  const a = parse(actual);
-  const b = parse(minimum);
+  const a = parseVersion(actual);
+  const b = parseVersion(minimum);
+  if (a === null || b === null) {
+    return false;
+  }
   const len = Math.max(a.length, b.length);
   for (let i = 0; i < len; i += 1) {
     const diff = (a[i] ?? 0) - (b[i] ?? 0);
@@ -55,6 +69,11 @@ export function versionAtLeast(actual: string, minimum: string): boolean {
     }
   }
   return true;
+}
+
+/** True when `actual` is strictly newer than `maximum` (or unparseable), using integer-component comparison. */
+export function versionExceeds(actual: string, maximum: string): boolean {
+  return !versionAtLeast(maximum, actual);
 }
 
 /** Verifies `xcodegen` and an Xcode SDK >= `CATALYST_MACOS_MINIMUM` are present before attempting a Catalyst build. */
@@ -89,6 +108,75 @@ export function extractProfileTeamId(profilePlistXml: string): string | null {
     );
   const team = match?.[1]?.trim();
   return team !== undefined && team.length > 0 ? team : null;
+}
+
+/** Extracts the `<dict>...</dict>` body of `<key>Entitlements</key>` from a decoded provisioning profile plist. */
+function extractEntitlementsDict(profilePlistXml: string): string | null {
+  const startMatch = /<key>Entitlements<\/key>\s*<dict>/u.exec(profilePlistXml);
+  if (startMatch === null) {
+    return null;
+  }
+  const bodyStart = startMatch.index + startMatch[0].length;
+  let depth = 1;
+  const tagPattern = /<(\/?)dict>/gu;
+  tagPattern.lastIndex = bodyStart;
+  for (
+    let m = tagPattern.exec(profilePlistXml);
+    m !== null;
+    m = tagPattern.exec(profilePlistXml)
+  ) {
+    depth += m[1] === "/" ? -1 : 1;
+    if (depth === 0) {
+      return profilePlistXml.slice(bodyStart, m.index);
+    }
+  }
+  return null;
+}
+
+/**
+ * Validates that a decoded provisioning profile authorizes `bundleId` and its Data Protection Keychain access group.
+ * Checks `TeamIdentifier`, `Entitlements["com.apple.application-identifier"]`, and `Entitlements["keychain-access-groups"]`.
+ */
+export function validateProvisioningProfile(
+  profilePlistXml: string,
+  bundleId = CATALYST_BUNDLE_ID
+): { applicationIdentifier: string; teamId: string } {
+  const teamId = extractProfileTeamId(profilePlistXml);
+  if (teamId === null) {
+    throw new Error("Provisioning profile has no TeamIdentifier");
+  }
+  const entitlements = extractEntitlementsDict(profilePlistXml);
+  if (entitlements === null) {
+    throw new Error("Provisioning profile has no Entitlements dictionary");
+  }
+  const expectedAppId = `${teamId}.${bundleId}`;
+  const appIdMatch =
+    /<key>com\.apple\.application-identifier<\/key>\s*<string>([^<]+)<\/string>/u.exec(
+      entitlements
+    );
+  const actualAppId = appIdMatch?.[1]?.trim();
+  if (actualAppId !== expectedAppId) {
+    throw new Error(
+      `Provisioning profile com.apple.application-identifier is "${actualAppId ?? "(missing)"}", expected "${expectedAppId}"`
+    );
+  }
+  const kcBlock =
+    /<key>keychain-access-groups<\/key>\s*<array>([\s\S]*?)<\/array>/u.exec(
+      entitlements
+    )?.[1];
+  const kcGroups =
+    kcBlock === undefined
+      ? []
+      : [...kcBlock.matchAll(/<string>([^<]+)<\/string>/gu)].map((m) =>
+          (m[1] ?? "").trim()
+        );
+  const allowedGroups = new Set([expectedAppId, `${teamId}.*`]);
+  if (!kcGroups.some((g) => allowedGroups.has(g))) {
+    throw new Error(
+      `Provisioning profile keychain-access-groups (${kcGroups.join(", ") || "none"}) does not authorize "${expectedAppId}"`
+    );
+  }
+  return { applicationIdentifier: expectedAppId, teamId };
 }
 
 /**
@@ -130,16 +218,21 @@ async function readPlistKey(plistPath: string, key: string): Promise<string> {
 /**
  * Signs nested frameworks and dylibs inside the embedded Catalyst app, then signs the embedded app bundle itself
  * with Catalyst entitlements (inside-out signing before the outer `Life.app` is signed).
+ * Non-ad-hoc signing (`identity !== "-"`) requires a matching provisioning profile unless `allowUnprovisioned` is set.
  */
 export async function signEmbeddedCatalystApp(
   embeddedApp: string,
   {
+    allowUnprovisioned = false,
+    decodeProfile,
     entitlementsFile,
     identity,
     provisioningProfile,
     sign,
     signWith,
   }: {
+    allowUnprovisioned?: boolean;
+    decodeProfile?: (profilePath: string) => Promise<string>;
     entitlementsFile: string;
     identity: string;
     provisioningProfile?: string;
@@ -147,33 +240,28 @@ export async function signEmbeddedCatalystApp(
     signWith: SignWith;
   }
 ): Promise<void> {
+  const isSigned = identity !== "-";
+  const hasProfile =
+    provisioningProfile !== undefined && provisioningProfile.length > 0;
   let effectiveEntitlements = entitlementsFile;
-  if (provisioningProfile !== undefined && provisioningProfile.length > 0) {
+
+  if (hasProfile) {
     if (!existsSync(provisioningProfile)) {
       throw new Error(
         `LIFE_CATALYST_PROVISIONING_PROFILE not found: ${provisioningProfile}`
       );
     }
+    const decoded = await (decodeProfile
+      ? decodeProfile(provisioningProfile)
+      : execOk(["security", "cms", "-D", "-i", provisioningProfile]));
+    const { teamId } = validateProvisioningProfile(decoded, CATALYST_BUNDLE_ID);
     const destProfile = join(
       embeddedApp,
       "Contents",
       "embedded.provisionprofile"
     );
     await cp(provisioningProfile, destProfile);
-    if (identity !== "-") {
-      const decoded = await execOk([
-        "security",
-        "cms",
-        "-D",
-        "-i",
-        provisioningProfile,
-      ]);
-      const teamId = extractProfileTeamId(decoded);
-      if (teamId === null) {
-        throw new Error(
-          `Provisioning profile has no TeamIdentifier: ${provisioningProfile}`
-        );
-      }
+    if (isSigned) {
       const mergedXml = buildCatalystEntitlementsXml(
         await readFile(entitlementsFile, "utf-8"),
         teamId
@@ -181,9 +269,13 @@ export async function signEmbeddedCatalystApp(
       effectiveEntitlements = `${entitlementsFile}.provisioned.plist`;
       await writeFile(effectiveEntitlements, mergedXml);
     }
-  } else if (identity.startsWith("Developer ID Application")) {
-    process.stderr.write(
-      `catalyst: no LIFE_CATALYST_PROVISIONING_PROFILE set — signing without a provisioning profile; Data Protection Keychain writes require a Developer ID provisioning profile for ${CATALYST_BUNDLE_ID}.\n`
+  } else if (
+    isSigned &&
+    !allowUnprovisioned &&
+    process.env.LIFE_ALLOW_UNPROVISIONED_CATALYST !== "1"
+  ) {
+    throw new Error(
+      `Signed Mac Catalyst build (identity "${identity}") requires LIFE_CATALYST_PROVISIONING_PROFILE authorizing ${CATALYST_BUNDLE_ID} and its keychain-access-groups (Data Protection Keychain fails without it); pass --allow-unprovisioned-catalyst (LIFE_ALLOW_UNPROVISIONED_CATALYST=1) only for local dev.`
     );
   }
 
@@ -228,6 +320,11 @@ export async function verifyEmbeddedCatalystLayout(outerApp: string): Promise<{
   if (outerBundleId !== "app.life.mac") {
     throw new Error(
       `Outer Life.app CFBundleIdentifier is ${outerBundleId}, expected app.life.mac`
+    );
+  }
+  if (versionExceeds(outerMinOs, OUTER_MACOS_MINIMUM)) {
+    throw new Error(
+      `Outer Life.app LSMinimumSystemVersion is ${outerMinOs}, must be <= ${OUTER_MACOS_MINIMUM}`
     );
   }
   if (innerBundleId !== CATALYST_BUNDLE_ID) {
@@ -357,6 +454,7 @@ export async function buildAndEmbedCatalystApp(
   await cp(join(opts.root, CATALYST_ENTITLEMENTS_REL), stagedEntitlements);
 
   await signEmbeddedCatalystApp(embeddedApp, {
+    allowUnprovisioned: opts.allowUnprovisioned,
     entitlementsFile: stagedEntitlements,
     identity: opts.identity,
     provisioningProfile:
