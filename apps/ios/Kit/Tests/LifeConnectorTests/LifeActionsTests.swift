@@ -67,7 +67,10 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readComputerLoad() async throws -> VersionedReadResponse<ComputerLoad> {
         throw CancellationError()
     }
-    func readLiveFlow(for _: PairingTarget) async throws -> LiveFlow {
+    func overviewRequest(
+        method _: String, path _: String, query _: [URLQueryItem], body _: Data?, contentType _: String?,
+        timeout _: TimeInterval, for _: PairingTarget
+    ) async throws -> OverviewHTTPResponse {
         throw CancellationError()
     }
     func readScreenWordsToday() async throws -> VersionedReadResponse<ScreenToday> { throw CancellationError() }

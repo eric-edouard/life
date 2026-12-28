@@ -124,8 +124,8 @@ function strip({ forgetting, readAt, start }, today, isQuiet) {
   );
 }
 
-/** @param {ScreenState} state @param {{ forget: () => void, showAll: () => void }} given */
-function chosenPart(state, { forget, showAll }) {
+/** @param {ScreenState} state @param {{ computerName: string, forget: () => void, showAll: () => void }} given */
+function chosenPart(state, { computerName, forget, showAll }) {
   const { forgetting, isLong, span } = state;
   if (span === undefined) {
     return [];
@@ -167,7 +167,7 @@ function chosenPart(state, { forget, showAll }) {
       h(
         "p",
         { class: "status bad", role: "alert" },
-        "Your PC didn’t answer, so Life can’t tell if they’re gone. Trying again is safe."
+        `${computerName === "your PC" ? "Your PC" : computerName} didn’t answer, so Life can’t tell if they’re gone. Trying again is safe.`
       ),
     h(
       "button",
@@ -226,12 +226,13 @@ function apps({ problem, saving }, today, { other, toggle }) {
 }
 
 /**
- * @param {{ back: () => void, choose: (span: Span) => void, close: () => void, control: OverviewControl, forget: () => void, other: () => void, showAll: () => void, state: ScreenState, status: HTMLElement, toggle: (app: ScreenToday["apps"][number]) => void }} given
+ * @param {{ back: () => void, choose: (span: Span) => void, close: () => void, computerName?: string, control: OverviewControl, forget: () => void, other: () => void, showAll: () => void, state: ScreenState, status: HTMLElement, toggle: (app: ScreenToday["apps"][number]) => void }} given
  */
 export function screenOf({
   back,
   choose,
   close,
+  computerName = "your PC",
   control,
   forget,
   other,
@@ -295,7 +296,7 @@ export function screenOf({
                   )
                 )
               ),
-              ...chosenPart(state, { forget, showAll })
+              ...chosenPart(state, { computerName, forget, showAll })
             ),
           apps(state, today, { other, toggle }),
           h(
@@ -314,7 +315,7 @@ export function screenOf({
             "p",
             { class: "status", role: "status" },
             state.isAway
-              ? "Your PC isn’t answering. This page fills in by itself when it’s back."
+              ? `${computerName === "your PC" ? "Your PC" : computerName} isn’t answering. This page fills in by itself when it’s back.`
               : spinner()
           ),
         ]),
@@ -324,7 +325,7 @@ export function screenOf({
       h(
         "p",
         {},
-        "Words only, never pictures. They stay on your PC. Only your AI reads them, to answer you."
+        `Words only, never pictures. They stay on ${computerName}. Only your AI reads them, to answer you.`
       )
     ),
   ];

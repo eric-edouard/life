@@ -956,24 +956,57 @@ func nonAllowlistedAndInferenceToolsNeverRetryOnDrop(tool: String) async throws 
     #expect(gatewayAttempts.withLock { $0 } == 1)
 }
 
-@Test func liveFlowReadsOnlyThePairedHost() async throws {
+@Test func overviewRequestAddsBearerPreservesRealStatusesAndRefreshesOn401() async throws {
     let host = newHost()
     let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+    let attempts = Mutex(0)
     let api = MCPLifeAPI(
         client: client(host: host) { request in
-            #expect(request.url.path == "/live-flow")
-            #expect(request.method == "GET")
-            #expect(request.headers.first { $0.key.lowercased() == "authorization" }?.value == "Bearer access-1")
-            return .json(
-                """
-                {"sources":[{"id":"whatsapp","name":"WhatsApp","icon":"whatsapp","line":"4 today","group":0,"health":"future_state","arrived":4,"hostOnly":true}],"computer":{"id":"computer","name":"Home","icon":"computer","line":"Awake","group":0,"health":"ok","arrived":4,"hostOnly":true},"life":[]}
-                """)
+            if request.url.path.hasSuffix("/token") {
+                return tokenReply(access: "access-2")
+            }
+            let auth = request.headers.first { $0.key.lowercased() == "authorization" }?.value
+            switch request.url.path {
+            case "/status/overview":
+                let count = attempts.withLock { n -> Int in
+                    n += 1
+                    return n
+                }
+                if count == 1 {
+                    #expect(auth == "Bearer access-1")
+                    return Reply(status: 401)
+                }
+                #expect(auth == "Bearer access-2")
+                return .json(#"{"headline":"All good"}"#)
+            case "/overview/press":
+                #expect(request.method == "POST")
+                #expect(auth == "Bearer access-2")
+                return Reply(
+                    status: 400, headers: ["content-type": "application/json"],
+                    chunks: [Data(#"{"error":"Refused: needs confirmation."}"#.utf8)])
+            default:
+                return Reply(status: 404)
+            }
         })
-    let flow = try await api.readLiveFlow(for: target)
-    #expect(flow.computer.id == "computer")
-    #expect(flow.computer.arrived == 4)
-    #expect(flow.sources.first?.health == .unknown)
+    let ok = try await api.overviewRequest(
+        method: "GET", path: "/status/overview", query: [], body: nil, contentType: nil, timeout: 20, for: target)
+    #expect(ok.statusCode == 200)
+    #expect(String(decoding: ok.data, as: UTF8.self).contains("All good"))
+
+    let refused = try await api.overviewRequest(
+        method: "POST", path: "/overview/press", query: [],
+        body: Data(#"{"kind":"choose","control":"x","choice":"y"}"#.utf8), contentType: "application/json",
+        timeout: 65, for: target)
+    #expect(refused.statusCode == 400)
+    #expect(String(decoding: refused.data, as: UTF8.self).contains("needs confirmation"))
+
+    let missing = try await api.overviewRequest(
+        method: "GET", path: "/overview/key-unsaved", query: [], body: nil, contentType: nil, timeout: 20, for: target)
+    #expect(missing.statusCode == 404)
+
     await #expect(throws: (any Error).self) {
-        try await api.readLiveFlow(for: PairingTarget(origin: target.origin, clientID: "different"))
+        _ = try await api.overviewRequest(
+            method: "GET", path: "/status/overview", query: [], body: nil, contentType: nil, timeout: 20,
+            for: PairingTarget(origin: target.origin, clientID: "different"))
     }
 }

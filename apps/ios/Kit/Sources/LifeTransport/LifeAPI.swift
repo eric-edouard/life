@@ -2,6 +2,19 @@ import LifeWire
 import Foundation
 import Wire
 
+/// Raw HTTP response returned by the paired computer for an allowlisted Mac overview request.
+public struct OverviewHTTPResponse: Sendable {
+    public let statusCode: Int
+    public let contentType: String
+    public let data: Data
+
+    public init(statusCode: Int, contentType: String, data: Data) {
+        self.statusCode = statusCode
+        self.contentType = contentType
+        self.data = data
+    }
+}
+
 /// Connector operations and their wire names. Cache original JSON, decode with JSONDecoder.wire and pass ifNot on versioned reads.
 public protocol LifeAPI: Sendable {
     /// The card a push names, from `target` (nil: the Life paired now).
@@ -28,8 +41,11 @@ public protocol LifeAPI: Sendable {
     func readIntegrations() async throws -> VersionedReadResponse<IntegrationList>
     /// His computer's processor, memory and disk as they are loaded now (`read_system_resource_samples`, `computer`).
     func readComputerLoad() async throws -> VersionedReadResponse<ComputerLoad>
-    /// Live source/host/Life activity flow (`GET /live-flow`) for the Mac Settings overview map.
-    func readLiveFlow(for target: PairingTarget) async throws -> LiveFlow
+    /// Allowlisted Mac overview request (`GET /status/overview`, `activity`, `words`, `settings`, `screen`, and writes).
+    func overviewRequest(
+        method: String, path: String, query: [URLQueryItem], body: Data?, contentType: String?,
+        timeout: TimeInterval, for target: PairingTarget
+    ) async throws -> OverviewHTTPResponse
     /// What Life read on his computer's screen today, titles and times (`read_screen_words_today`): his token's alone.
     func readScreenWordsToday() async throws -> VersionedReadResponse<ScreenToday>
     /// Hey Life readiness counts and 30-day missed wake turns (`read_hey_life_readiness`), local and deterministic.
@@ -247,6 +263,13 @@ extension LifeAPI {
     }
 
     public func readProject(_: String, for _: PairingTarget) async throws -> String { throw MCPError.unreachable }
+
+    public func overviewRequest(
+        method _: String, path _: String, query _: [URLQueryItem], body _: Data?, contentType _: String?,
+        timeout _: TimeInterval, for _: PairingTarget
+    ) async throws -> OverviewHTTPResponse {
+        OverviewHTTPResponse(statusCode: 404, contentType: "text/plain; charset=utf-8", data: Data("not found".utf8))
+    }
 
     public func searchPhone(query: String, tier: PhoneSearchReply.Tier, limit: Int? = nil) async throws
         -> PhoneSearchReply

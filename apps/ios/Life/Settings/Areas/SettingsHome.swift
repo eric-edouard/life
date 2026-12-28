@@ -41,12 +41,11 @@ struct SettingsHome: View {
             life: life, capture: capture, onboarding: onboarding, reminders: reminders)
         let fixes = life.isOutOfReach ? [] : SettingsAlert.unsaid(cards.fixes, by: needs.all)
         let calm = needs.isEmpty && !fixes.contains(where: \.isBrokenSetup) ? calm(view, needs) : nil
-        SettingsPageScaffold(
+        SettingsHomeScaffold(
             title: calm?.title ?? "", titleFont: .settingsState, question: calm?.line, bar: GlanceCopy.settings,
             ask: .home
         ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                SettingsTopFlow()
                 // One at a time: the next shows once this one is settled or put away.
                 if let alert = needs.alerts.first {
                     VStack(spacing: Metrics.Spacing.xs) {

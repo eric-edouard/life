@@ -232,7 +232,7 @@ export function createActivity({ back, read }) {
 
   /** The next lines, and on while the end is in sight: a page may hold few. */
   async function readNext() {
-    if (isReading || (hasRead && cursor === null)) {
+    if (el.hidden === true || isReading || (hasRead && cursor === null)) {
       return;
     }
     const mine = turn;

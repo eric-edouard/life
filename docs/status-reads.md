@@ -318,7 +318,7 @@ helper's commands (`init`, `ai`, `settings set`, `backup start`, `pair`, `connec
 
 # Host activity
 
-Everything this host takes in, works out and does, at three levels (`host/status/host-activity.ts`). Nothing is stored for it: it is read from the log, the sources and the action log. Only the app on this computer reads it (`LOCAL_PORT`, loopback `Host`, no `Origin`, `local.key`): no agent, paired app or phone.
+Everything this host takes in, works out and does, at three levels (`host/status/host-activity.ts`). Nothing is stored for it: it is read from the log, the sources and the action log. The raw `/status/activity*` routes stay local (`LOCAL_PORT`, loopback `Host`, no `Origin`, `local.key`); the worded overview routes (`/status/overview/activity`, `/status/overview/words`) also reach the owner's paired Mac app (`appKindOfAuth === "macApp"`, `host/http/mac-overview-routes.ts`). No agent, phone or ordinary paired app reads them.
 
 | Route | Answers |
 |---|---|
@@ -330,20 +330,9 @@ Everything this host takes in, works out and does, at three levels (`host/status
 - A source that fails is in `unreadable`, never logged by this read: a refresh would fill the log it shows.
 - A line about deleted or hidden words stays, since it holds none of them. Its words do not open.
 
-# Live flow
-
-`GET /live-flow` on the connector requires a currently paired phone or Mac app. It returns `LiveFlow` with
-`sources` on the left, `computer` in the middle, `life` on the right and the paired `satellite` (`name`, `health`,
-`line`, `state`, and optional `hostComputer`) or null.
-Array order and `group` place each node. Each node carries `id`, `name`, `icon`, short display `line`, `health`,
-today's `arrived` count, and optional `hostComputer` (for the computer node). `hostOnly` means a helper cannot run that
-part. Helper-capable sources also name their current collector in `collectedOn` (`primary` or `satellite`).
-Free-text `status` is excluded so account addresses never cross `/live-flow`.
-The response is never cached. A 503 means the overview is still loading.
-
 # Life's window
 
-What Life's own window shows, on a Mac and on Windows (`wire/overview.ts`, `host/status/read-overview.ts`; the plan is `plan/2026-12-22-computer-overview.md`). The host decides every word, state and button, the apps only draw. Same admission as host activity, and nothing is stored.
+What Life's own window shows, on a Mac, on Windows, and at the top of Settings in the owner's paired Mac app (`wire/overview.ts`, `host/status/read-overview.ts`; the plans are `plan/2026-12-22-computer-overview.md` and `plan/2026-12-28-mac-original-overview.md`). The host decides every word, state and button, the apps only draw. On `LOCAL_PORT` it uses local admission; on the connector (`host/http/mac-overview-routes.ts`) it requires the paired Mac app's token (`appKindOfAuth === "macApp"`), rewrites computer references to the paired computer's name, and allows only `turn_on` and `choose` on `/overview/press` (leaving `key-unsaved`, exports, imports, `continue_import`, `pair-link`, and local-screen actions local-only). Nothing is stored.
 
 | Route | Answers |
 |---|---|

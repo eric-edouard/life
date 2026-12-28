@@ -44,7 +44,7 @@ import { computerSignInRoutes } from "./computer-sign-in-routes";
 import { watchHolds } from "./gateway-holds";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 import { liveActivityRoutes } from "./live-activity-routes";
-import { liveFlowRoute } from "./live-flow-route";
+import { macOverviewRoutes } from "./mac-overview-routes";
 import { serveMacPairing } from "./mac-pairing-socket";
 import { createMcp } from "./mcp";
 import {
@@ -513,7 +513,7 @@ export function publicPortRoutes(
     .route("/", vaultConnectRoute())
     .route("/", phoneReportingRoute())
     .route("/", liveActivityRoutes())
-    .route("/", liveFlowRoute(readOverview))
+    .route("/", macOverviewRoutes({ readOverview }))
     .route("/", hostUpdateRoutes())
     .route("/", notificationsTestRoute())
     .route("/", backupRoutes())

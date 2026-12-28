@@ -520,11 +520,11 @@ import SwiftUI
                     "access_token": "e2e-access-\(name)", "refresh_token": "e2e-refresh-\(name)", "expires_in": 3600,
                 ])
             case "/mcp": return tool(held: held, step: step, steps: Array(steps), log: log)
-            case "/live-flow" where held.scenario.voice?.pendant != nil:
-                guard let data = Self.contents(of: held.fixtures.appending(path: "e2e/live-flow.json")) else {
+            case "/status/overview":
+                guard let data = Self.contents(of: held.fixtures.appending(path: "overview/everything.json")) else {
                     return Reply(status: 404)
                 }
-                return Reply(chunks: [data])
+                return Reply(headers: ["content-type": "application/json"], chunks: [data])
             // The computer's update status, as the run last wrote it: a screen walks through an update live.
             case "/host-update":
                 let status = held.dir.appending(path: "host-update.json")
