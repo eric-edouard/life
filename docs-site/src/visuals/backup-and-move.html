@@ -1,6 +1,6 @@
-<figure class="scene" id="backup-and-move" aria-label="Two paths from an old computer to a new one. The encrypted copy goes through the cloud folder. The backup key goes through the owner and never enters that folder. The example is one memory, “Dinner with Mia”.">
+<figure class="scene" id="backup-and-move" aria-label="Two paths from an old computer to a new one. Every day, encrypted copies go into the cloud folder. The backup key goes through the owner and never enters that folder. For a move, one more record goes along, the old computer stops and the new one becomes active. The example is one memory, “Dinner with Mia”.">
 <style>
-#backup-and-move .trip { display: grid; grid-template-columns: 1fr 2.25rem 11.5rem 2.25rem 1fr; grid-template-rows: auto repeat(4, minmax(2.5rem, auto)) auto repeat(2, 2.25rem) 4rem; align-items: center; }
+#backup-and-move .trip { display: grid; grid-template-columns: minmax(0, 1fr) 2.25rem 11rem 2.25rem minmax(0, 1fr); grid-template-rows: auto repeat(5, 3rem) 1rem 3.5rem; align-items: center; }
 /* Places are fills behind the rows. What is between them is outside both computers. */
 #backup-and-move .place { align-self: stretch; border-radius: var(--block); background: var(--tile); }
 #backup-and-move .old { grid-column: 1; }
@@ -8,117 +8,98 @@
 #backup-and-move .mid { grid-column: 3; }
 #backup-and-move .in { grid-column: 4; }
 #backup-and-move .new { grid-column: 5; }
-#backup-and-move p { padding-inline: 1rem; }
-#backup-and-move .old:not(.place) { margin-right: 1.25rem; }
-#backup-and-move .new:not(.place) { margin-left: 1.25rem; }
-#backup-and-move .head { padding-block: 0.875rem 0.5rem; }
+#backup-and-move .trip p { padding-inline: 1rem; line-height: 1.3; }
+#backup-and-move .head { align-self: start; padding-block: 0.875rem 0.625rem; }
 #backup-and-move .head b { display: block; font-size: 0.9375rem; }
-#backup-and-move .example { padding: 0.375rem 0.625rem; border-radius: var(--control); background: color-mix(in srgb, var(--blume-accent) 16%, transparent); }
-#backup-and-move .old.example { margin-left: 0.375rem; }
-#backup-and-move .new.example { margin: 0 0.375rem 0 1.625rem; }
-#backup-and-move .example b { display: block; color: inherit; }
-#backup-and-move .good { color: var(--ok); }
-#backup-and-move .ask { color: var(--flag); }
-#backup-and-move .swap { display: grid; }
-#backup-and-move .swap > * { grid-area: 1 / 1; }
+#backup-and-move .state { display: inline-grid; margin-top: 0.375rem; }
+#backup-and-move .state > * { grid-area: 1 / 1; justify-self: start; padding: 0.1875rem 0.625rem; border-radius: 99px; background: var(--tint); color: var(--blume-foreground); font-size: 0.8125rem; }
+#backup-and-move .state .active { background: color-mix(in srgb, var(--ok) 20%, var(--tile)); color: var(--ok); }
 #backup-and-move:not(.plays) .was, #backup-and-move .was.off { opacity: 0; }
+#backup-and-move .good { color: var(--ok); }
+#backup-and-move small { display: block; font-size: 0.75rem; }
 /* A path between two places. */
-#backup-and-move .way { height: 2.5px; border-radius: 2px; background: var(--wire); transform-origin: left; }
-#backup-and-move .way.trace { background: var(--blume-accent); }
-#backup-and-move .out.way { margin-left: -0.75rem; }
-#backup-and-move .in.way { margin-right: -0.75rem; }
+#backup-and-move .way { position: relative; height: 2.5px; margin-inline: 0.25rem; background: var(--line); transform-origin: left; }
+#backup-and-move .way { --line: var(--wire); }
+#backup-and-move .way.trace { --line: var(--blume-accent); }
+#backup-and-move .way.key { --line: var(--blume-foreground); }
+#backup-and-move .way::after { content: ""; position: absolute; right: 0; top: -2.75px; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
 #backup-and-move.plays .way:not(.on) { opacity: 1; transform: scaleX(0); }
-/* The key works at the edge of each computer: the copy passes it on the way out and on the way in. */
-#backup-and-move .lock { align-self: stretch; width: 2.5px; border-radius: 2px; margin: 0.375rem 0 calc(2rem - 1.25px); background: var(--blume-foreground); transform-origin: bottom; }
-#backup-and-move .old.lock { justify-self: end; margin-right: 0.75rem; }
-#backup-and-move .new.lock { justify-self: start; margin-left: 0.75rem; }
-#backup-and-move.plays .lock:not(.on) { opacity: 1; transform: scaleY(0); }
-#backup-and-move .way.key { background: var(--blume-foreground); }
-/* Overlaps the upright part, so the corner has no gap. */
-#backup-and-move .out.way.key { margin-left: calc(-0.75rem - 2.5px); }
-#backup-and-move .in.way.key { margin-right: calc(-0.75rem - 2.5px); }
-#backup-and-move .hold { display: flex; gap: 0.5rem; align-items: center; color: var(--blume-foreground); font-weight: 600; }
-#backup-and-move svg { flex: none; width: 1.375rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-/* Twenty parts: one of them is the 5% that is read back. */
-#backup-and-move .parts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.3125rem; padding: 0 1rem; }
-#backup-and-move .parts i { aspect-ratio: 1; border-radius: 6px; background: var(--wire); transition: background-color var(--move); }
-#backup-and-move .parts .trace { background: color-mix(in srgb, var(--blume-accent) 55%, var(--tile)); }
+/* A copy as the folder has it: sealed parts. */
+#backup-and-move .parts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; margin-inline: 1rem; }
+#backup-and-move .parts i { height: 1.125rem; border-radius: 4px; background: var(--wire); transition: background-color var(--move); }
+#backup-and-move .parts.trace i { background: color-mix(in srgb, var(--blume-accent) 55%, var(--tile)); }
 #backup-and-move:not(.plays) .parts .read, #backup-and-move .parts .read.on { background: var(--ok); }
 #backup-and-move.plays .parts .read:not(.on) { opacity: 1; transform: none; }
-#backup-and-move .foot { align-self: start; padding-block: 0.625rem 0.5rem; }
+#backup-and-move .hold { display: flex; gap: 0.5rem; align-items: center; color: var(--blume-foreground); font-weight: 600; }
+#backup-and-move svg { flex: none; width: 1.375rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#backup-and-move .notes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-top: 1rem; font-size: 0.8125rem; }
+#backup-and-move .notes p { padding-inline: 1rem; }
+#backup-and-move .notes b { display: block; }
 @media (max-width: 640px) {
   #backup-and-move { font-size: 0.8125rem; }
-  #backup-and-move .trip { grid-template-columns: 1fr 0.75rem 6rem 0.75rem 1fr; grid-template-rows: auto repeat(4, minmax(2.75rem, auto)) auto repeat(2, 2.5rem) 5rem; }
-  #backup-and-move p { padding-inline: 0.625rem; }
-  #backup-and-move .old:not(.place) { margin-right: 0.75rem; }
-  #backup-and-move .new:not(.place) { margin-left: 0.75rem; }
-  #backup-and-move .example { padding-inline: 0.375rem; }
-  #backup-and-move .old.example { margin-left: 0.25rem; }
-  #backup-and-move .new.example { margin: 0 0.25rem 0 1rem; }
-  #backup-and-move .old.lock { margin-right: 0.5rem; }
-  #backup-and-move .new.lock { margin-left: 0.5rem; }
-  #backup-and-move .lock { margin-bottom: calc(2.5rem - 1.25px); }
-  #backup-and-move .out.way { margin-left: -0.5rem; }
-  #backup-and-move .in.way { margin-right: -0.5rem; }
-  #backup-and-move .out.way.key { margin-left: calc(-0.5rem - 2.5px); }
-  #backup-and-move .in.way.key { margin-right: calc(-0.5rem - 2.5px); }
-  #backup-and-move .parts { grid-template-columns: repeat(4, 1fr); gap: 0.25rem; padding-inline: 0.625rem; }
-  #backup-and-move .hold { flex-direction: column; gap: 0.125rem; align-items: flex-start; line-height: 1.25; }
+  #backup-and-move .trip { grid-template-columns: minmax(0, 1fr) 1rem 6.25rem 1rem minmax(0, 1fr); grid-template-rows: auto repeat(5, 2.75rem) 0.75rem 3.25rem; }
+  #backup-and-move .trip p { padding-inline: 0.625rem 0.25rem; }
+  #backup-and-move .way { margin-inline: 0.125rem; }
+  #backup-and-move .parts { gap: 2px; margin-inline: 0.5rem; }
+  #backup-and-move .hold { gap: 0.25rem; font-size: 0.75rem; }
+  #backup-and-move .trip .mid.hold { padding-inline: 0.5rem 0; }
+  #backup-and-move svg { width: 1.125rem; }
+  #backup-and-move .notes { grid-template-columns: 1fr; gap: 0.375rem; }
+  #backup-and-move .notes p { padding-inline: 0.625rem; }
+  #backup-and-move .notes b { display: inline; margin-right: 0.375rem; }
 }
 </style>
 <div class="trip">
-  <div class="place old" style="grid-row: 1 / 10"></div>
+  <div class="place old" style="grid-row: 1 / 9"></div>
   <div class="place mid" style="grid-row: 1 / 7"></div>
-  <div class="place mid" style="grid-row: 9" data-at="4"></div>
-  <div class="place new" style="grid-row: 1 / 10"></div>
-
-  <p class="old head" style="grid-row: 1"><b>Old computer</b><span class="swap"><span class="good was" data-at="0" data-until="6">Active</span><span data-at="6">Stopped</span></span></p>
-  <p class="mid head" style="grid-row: 1"><b>Cloud folder</b><span data-at="4">Has no key</span></p>
-  <p class="new head" style="grid-row: 1"><b>New computer</b><span class="swap"><span class="was" data-at="0" data-until="9">Empty</span><span class="good" data-at="9">Active</span></span></p>
-
-  <p class="old example trace" style="grid-row: 2" data-at="1"><b>Memory</b>Dinner with Mia</p>
-  <p class="old" style="grid-row: 3" data-at="1">Chats, settings</p>
-  <p class="old" style="grid-row: 4" data-at="1">Agent work</p>
-  <p class="old" style="grid-row: 5" data-at="1">Recordings</p>
-  <p class="old foot" style="grid-row: 6" data-at="2"><b>Not copied</b></p>
-  <p class="old" style="grid-row: 7" data-at="2">Search indexes</p>
-  <p class="old" style="grid-row: 8" data-at="2">Sign-ins</p>
-  <p class="old hold" style="grid-row: 9" data-at="2"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Key</p>
-
-  <i class="old lock" style="grid-row: 2 / 10" data-at="3"></i>
+  <div class="place mid" style="grid-row: 8" data-at="4"></div>
+  <div class="place new" style="grid-row: 1 / 9"></div>
+  <div class="old head" style="grid-row: 1"><p><b>Old computer</b><span class="state"><span class="active was" data-at="0" data-until="6">Active</span><span data-at="6">Stopped</span></span></p></div>
+  <div class="mid head" style="grid-row: 1"><p><b>Cloud folder</b>Has no key</p></div>
+  <div class="new head" style="grid-row: 1"><p><b>New computer</b><span class="state"><span class="was" data-at="0" data-until="9">Empty</span><span class="active" data-at="9">Active</span></span></p></div>
+  <p class="old trace" style="grid-row: 2" data-at="1">Memory<small>Dinner with Mia</small></p>
   <i class="out way trace" style="grid-row: 2" data-at="4"></i>
-  <i class="out way" style="grid-row: 3" data-at="4"></i>
-  <i class="out way" style="grid-row: 4" data-at="4"></i>
-  <i class="out way" style="grid-row: 5" data-at="4"></i>
-  <i class="out way key" style="grid-row: 9" data-at="4"></i>
-
-  <div class="mid parts" style="grid-row: 2 / 6" data-at="4"><i></i><i></i><i class="trace"></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="trace"></i><i></i><i></i><i></i><i class="read" data-at="5"></i><i></i><i></i><i class="trace"></i><i></i><i></i><i></i></div>
-  <p class="mid foot good" style="grid-row: 6" data-at="5">5% read back</p>
-  <p class="mid hold" style="grid-row: 9" data-at="4"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Owner’s copy</p>
-
-  <i class="in way key" style="grid-row: 9" data-at="7"></i>
-  <i class="new lock" style="grid-row: 2 / 10" data-at="7"></i>
-  <p class="new hold" style="grid-row: 9" data-at="7"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Key</p>
-
+  <div class="mid parts trace" style="grid-row: 2" data-at="4"><i></i><i></i><i></i><i></i><i></i><i class="read" data-at="5"></i><i></i><i></i><i></i><i></i></div>
   <i class="in way trace" style="grid-row: 2" data-at="8"></i>
+  <p class="new trace" style="grid-row: 2" data-at="8">Memory<small>Dinner with Mia</small></p>
+  <p class="old" style="grid-row: 3" data-at="1">Chats, settings</p>
+  <i class="out way" style="grid-row: 3" data-at="4"></i>
+  <div class="mid parts" style="grid-row: 3" data-at="4"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <i class="in way" style="grid-row: 3" data-at="8"></i>
-  <i class="in way" style="grid-row: 4" data-at="8"></i>
-  <i class="in way" style="grid-row: 5" data-at="8"></i>
-  <p class="new example trace" style="grid-row: 2" data-at="8"><b>Memory</b>Dinner with Mia</p>
   <p class="new" style="grid-row: 3" data-at="8">Chats, settings</p>
+  <p class="old" style="grid-row: 4" data-at="1">Agent work</p>
+  <i class="out way" style="grid-row: 4" data-at="4"></i>
+  <div class="mid parts" style="grid-row: 4" data-at="4"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <i class="in way" style="grid-row: 4" data-at="8"></i>
   <p class="new" style="grid-row: 4" data-at="8">Agent work</p>
+  <p class="old" style="grid-row: 5" data-at="1">Recordings</p>
+  <i class="out way" style="grid-row: 5" data-at="4"></i>
+  <div class="mid parts" style="grid-row: 5" data-at="4"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <i class="in way" style="grid-row: 5" data-at="8"></i>
   <p class="new" style="grid-row: 5" data-at="8">Recordings</p>
-  <p class="new foot good" style="grid-row: 6" data-at="8">Files verified</p>
-  <p class="new" style="grid-row: 7" data-at="9">Indexes rebuilt</p>
-  <p class="new ask" style="grid-row: 8" data-at="9">Sign in again</p>
+  <p class="old" style="grid-row: 6" data-at="6">Handoff<small>for a move only</small></p>
+  <i class="out way" style="grid-row: 6" data-at="6"></i>
+  <div class="mid parts" style="grid-row: 6" data-at="6"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <i class="in way" style="grid-row: 6" data-at="8"></i>
+  <p class="new" style="grid-row: 6" data-at="8">Handoff<small>for a move only</small></p>
+  <p class="old hold" style="grid-row: 8" data-at="2"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Key</p>
+  <i class="out way key" style="grid-row: 8" data-at="4"></i>
+  <p class="mid hold" style="grid-row: 8" data-at="4"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Owner’s copy</p>
+  <i class="in way key" style="grid-row: 8" data-at="7"></i>
+  <p class="new hold" style="grid-row: 8" data-at="7"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Key</p>
+</div>
+<div class="notes">
+  <p data-at="2"><b>Not copied</b>Search indexes, most sign-ins</p>
+  <p data-at="5"><b class="good">5% read back</b>Memory: after each backup. Recordings: on Sundays</p>
+  <p data-at="8"><b class="good">Every file verified</b><span data-at="9">Indexes rebuilt, sign in again</span></p>
 </div>
 <ol class="beats">
 <li>Once a day, Life copies the memory, chats, settings, agent work and recordings.</li>
-<li>Search indexes, sign-ins and the backup key stay out of the copy.</li>
+<li>Search indexes, most sign-ins and the backup key stay out of the copy.</li>
 <li>The key encrypts the copy on the computer, before anything reaches the folder.</li>
 <li>The cloud folder receives encrypted parts. The key goes to the owner instead.</li>
-<li>Life reads back 5% of the stored data to check it.</li>
-<li>For a move, the old computer stops writing, then makes a last backup.</li>
+<li>Life reads back 5% of the stored data: daily for the memory, on Sundays for recordings.</li>
+<li>For a move, the old computer stops, then makes a last backup with a handoff record.</li>
 <li>On the new computer, the owner supplies the key.</li>
 <li>Life decrypts the copy and verifies every file before it moves them into place.</li>
 <li>Life rebuilds the indexes, the owner signs in again, and one computer is active.</li>

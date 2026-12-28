@@ -21,6 +21,9 @@
 #deleting-a-memory .swap > .before { opacity: 0; }
 #deleting-a-memory.plays .swap > .before.on:not(.off) { opacity: 1; }
 #deleting-a-memory.plays .swap > [data-at]:not(.on) { transform: none; }
+#deleting-a-memory .swap2 > * { transition: none; }
+#deleting-a-memory:not(.plays) .was, #deleting-a-memory .was.off, #deleting-a-memory.plays .again:not(.on) { display: none; }
+#deleting-a-memory .again { color: var(--ok); }
 /* Hidden: the place stays, the words do not. */
 #deleting-a-memory .gone { transition: background-color var(--move); }
 #deleting-a-memory.plays[data-beat="0"] .gone, #deleting-a-memory.plays[data-beat="1"] .gone, #deleting-a-memory.plays[data-beat="2"] .gone, #deleting-a-memory.plays[data-beat="3"] .gone, #deleting-a-memory.plays[data-beat="4"] .gone { background: color-mix(in srgb, var(--blume-accent) 16%, transparent); }
@@ -68,7 +71,7 @@
   <div class="node read gone" data-at="1"><small>Message</small><div class="swap"><span class="trace before" data-at="1" data-until="5">Dinner is a surprise for Leo</span><span data-at="5">Hidden</span></div></div>
   <div class="node trace stored" data-at="1"><small>Fact</small>Mia plans a surprise</div>
   <div class="node read gone" data-at="1"><small>Fact</small><div class="swap"><span class="trace before" data-at="1" data-until="5">Mia plans a surprise</span><span data-at="5">Hidden</span></div></div>
-  <div class="node stored made" data-at="1"><small>Summary</small><div class="swap"><span class="trace before" data-at="1" data-until="6">Planning Leo’s surprise</span><span data-at="6">Planning a dinner</span></div></div>
+  <div class="node stored made" data-at="1"><small>Summary, <span class="swap2"><span data-at="0" data-until="6" class="was">a generated file</span><span data-at="6" class="again">generated again</span></span></small><div class="swap"><span class="trace before" data-at="1" data-until="6">Planning Leo’s surprise</span><span data-at="6">Planning a dinner</span></div></div>
   <div class="node read gone redone" data-at="1"><small>Summary</small><div class="swap"><span class="trace before" data-at="1" data-until="5">Planning Leo’s surprise</span><span class="before" data-at="5" data-until="6">Hidden</span><span data-at="6">Planning a dinner</span></div></div>
   <div class="node stored" data-at="1"><small>Another message</small>Bring the blue chairs</div>
   <div class="node read" data-at="1"><small>Another message</small>Bring the blue chairs</div>
@@ -89,7 +92,7 @@
 <li>The list has a code. If the list changes, the code changes too.</li>
 <li>Confirming with that code adds one record: ids and a time, no words.</li>
 <li>Every read applies the record. All three texts are hidden.</li>
-<li>Later, a model writes a new summary without the deleted words.</li>
+<li>The message and the fact stay stored. A model writes only the summary again.</li>
 <li>This is not an erasure. The words remain in these places.</li>
 </ol>
 </figure>
