@@ -158,7 +158,7 @@ final class SyncStore {
     @ObservationIgnored private var changingPairing = false
 
     func queuePress(_ press: ShortPress, queued: @escaping (Bool) -> Void) {
-        if !changingPairing, let uploader = setUp()?.uploader {
+        if let uploader = setUp()?.uploader {
             Task {
                 do {
                     try await uploader.notePress(id: press.id, at: press.at)
@@ -473,7 +473,7 @@ final class SyncStore {
             } else {
                 let uploadDir = URL.applicationSupportDirectory.appending(
                     path: "lifelog/upload", directoryHint: .isDirectory)
-                try? Uploader.resetServerState(in: uploadDir)
+                do { try await Uploader.resetServerState(in: uploadDir) } catch { _ = report(error) }
             }
         }
         resetPairingRead()
@@ -497,7 +497,7 @@ final class SyncStore {
         await current?.value
         await backingUp?.value
         do {
-            try Uploader.resetServerState(
+            try await Uploader.resetServerState(
                 in: URL.applicationSupportDirectory.appending(path: "lifelog/upload", directoryHint: .isDirectory),
                 pressesOnly: true)
         } catch { _ = report(error) }
@@ -695,6 +695,7 @@ final class SyncStore {
     /// yet) or in the simulator with a simulated Pendant it runs without a capture half: edits, push token, and the
     /// feed still sync, and it rebuilds with capture once a source store opens.
     private func setUp() -> Driver? {
+        guard !changingPairing else { return nil }
         // Pairing another kind of pendant (an Omi), another Voice server, or opening the source store rebuilds the driver.
         let deviceID = CaptureStore.deviceID
         let pinned = DeviceToken.app.pinned

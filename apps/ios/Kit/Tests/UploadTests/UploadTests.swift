@@ -968,7 +968,7 @@ func legacyLivePackedOmiRecordsUploadThroughTimelineAndClearNotOnTheMac(evidence
     let before = try #require(try await uploader.status())
     try await old.notePress(id: "old", at: at(1))
     fence.advance()
-    try Uploader.resetServerState(in: directory, pressesOnly: true)
+    try await Uploader.resetServerState(in: directory, pressesOnly: true)
     await #expect(throws: CancellationError.self) { try await old.notePress(id: "late", at: at(2)) }
     #expect(try await uploader.status() == before)
     try await uploader.run(savedThrough: nil)
