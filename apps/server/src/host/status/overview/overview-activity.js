@@ -26,6 +26,8 @@ const LAYERS = /** @type {const} */ ([
 /** A longer conversation is folded. */
 const FOLD_LINES = 12;
 const FOLD_CHARS = 1400;
+/** Skip a background poll tick right after the newest page was just fetched. */
+const MIN_REFRESH_MS = 2000;
 
 /** @param {string} at */
 const timeOf = (at) => new Date(at).toLocaleTimeString("en-GB");
@@ -40,6 +42,7 @@ function foldedOf(text) {
 /** @param {{ back: () => void, read: (path: string) => Promise<Response> }} given */
 export function createActivity({ back, read }) {
   let layer = "";
+  let freshAt = 0;
   /** @type {ActivityWords[]} */
   let lines = [];
   /** @type {string | null} */
@@ -236,6 +239,7 @@ export function createActivity({ back, read }) {
       return;
     }
     const mine = turn;
+    const isFirst = !hasRead;
     isReading = true;
     hasFailed = false;
     draw();
@@ -248,6 +252,9 @@ export function createActivity({ back, read }) {
       lines = [...lines, ...got.lines.filter((line) => !known.has(line.id))];
       ({ cursor } = got);
       hasRead = true;
+      if (isFirst) {
+        freshAt = Date.now();
+      }
       clearUiFailure("activity");
     } catch {
       if (mine !== turn) {
@@ -277,6 +284,7 @@ export function createActivity({ back, read }) {
   /** @param {string} name */
   function show(name) {
     layer = name;
+    freshAt = Date.now();
     turn += 1;
     lines = [];
     cursor = null;
@@ -305,7 +313,7 @@ export function createActivity({ back, read }) {
     el,
     /** What happened since: the newest page again, over what is shown. */
     async refresh() {
-      if (!hasRead || isReading) {
+      if (!hasRead || isReading || Date.now() - freshAt < MIN_REFRESH_MS) {
         return;
       }
       const mine = turn;
@@ -313,6 +321,7 @@ export function createActivity({ back, read }) {
       if (!got || mine !== turn || isBusy()) {
         return;
       }
+      freshAt = Date.now();
       const known = new Set(lines.map((line) => line.id));
       const at = got.lines.findIndex((line) => known.has(line.id));
       if (at !== -1) {
