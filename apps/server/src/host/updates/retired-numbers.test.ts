@@ -28,6 +28,7 @@ const Frozen = z.object({
   settings: z.object({
     withOptionalFields: z.looseObject({
       agentService: z.record(z.string(), z.unknown()),
+      mail: z.object({ from: z.string(), to: z.string() }),
       phone: z.record(z.string(), z.unknown()),
       preferences: z.record(z.string(), z.unknown()),
     }),
@@ -441,15 +442,20 @@ for (const { kept, version, written } of PUBLIC_VERSIONS) {
         expect(() => readSettings(life.settings)).not.toThrow();
         const after = text();
         expect(JSON.parse(after)).toEqual({
-          ...on(kept, {
-            calendarReminderMinutes: 10,
-            callsPastSpendingStop: 2,
-            cardDeadlineMarginHours: 4,
-            importantWorkStopTimes: 2,
-            minInterruptImpact: level === "high" ? "high" : "medium",
-            pastMonthWakeDelayMinutes: 30,
-            workSpendingStopPercent: 20,
-          }),
+          ...without(
+            on(kept, {
+              calendarReminderMinutes: 10,
+              callsPastSpendingStop: 2,
+              cardDeadlineMarginHours: 4,
+              importantWorkStopTimes: 2,
+              minInterruptImpact: level === "high" ? "high" : "medium",
+              pastMonthWakeDelayMinutes: 30,
+              workSpendingStopPercent: 20,
+            }),
+            "mail"
+          ),
+          // The `{from, to}` mail setting became `pastReportSender` on 28 Dec 2026.
+          pastReportSender: V0_17.mail.from,
           // Dictation has no engine to choose since 23 Dec 2026.
           phone: without(V0_17.phone, "dictation"),
         });
