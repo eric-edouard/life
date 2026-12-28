@@ -2,18 +2,19 @@
 title: "Hey Life"
 description: "Detects “Hey Life” on the pendant, transcribes via the Transcription fast track and Full recording transcription, and runs one request."
 code:
-  - apps/ios/Kit/Sources/AudioPipeline/HeyLifeLiveWords.swift
-  - apps/ios/Kit/Sources/AudioPipeline/HeyLifeWakeGate.swift
+  - apps/ios/Kit/Sources/AudioPipeline/HeyLife/HeyLifeLiveWords.swift
+  - apps/ios/Kit/Sources/AudioPipeline/SpokenAsk/SpokenAskLiveAudio.swift
+  - apps/ios/Kit/Sources/AudioPipeline/HeyLife/HeyLifeWakeGate.swift
   - apps/ios/Kit/Sources/Capture/DrainCoordinator+OmiLive.swift
   - apps/ios/Kit/Sources/Capture/DrainCoordinator.swift
   - apps/ios/Kit/Sources/Capture/PressClock.swift
-  - apps/ios/Kit/Sources/Glance/HeyLife.swift
-  - apps/ios/Kit/Sources/Glance/HeyLifeOutside.swift
-  - apps/ios/Kit/Sources/Glance/HeyLifeSpeechEnd.swift
+  - apps/ios/Kit/Sources/Glance/SpokenAsk/SpokenAskState.swift
+  - apps/ios/Kit/Sources/Glance/SpokenAsk/HeyLifeOutside.swift
+  - apps/ios/Kit/Sources/Glance/HeyLife/HeyLifeSpeechEnd.swift
   - apps/ios/Kit/Sources/HeyLife/HeyLifeRequestEnd.swift
   - apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift
   - apps/ios/Kit/Sources/HeyLife/HeyLifeVoice.swift
-  - apps/ios/Kit/Sources/LifeThreadState/Thread/HeyLifeAsks.swift
+  - apps/ios/Kit/Sources/LifeThreadState/Thread/SpokenAsk/SpokenAsks.swift
   - apps/ios/Kit/Sources/LifeThreadState/Thread/LifeThread.swift
   - apps/ios/Kit/Sources/Upload/Uploader.swift
   - apps/ios/Life/LiveActivity/HeyLifeLiveActivity.swift
@@ -27,17 +28,21 @@ code:
   - apps/server/src/core/quiet.ts
   - apps/server/src/core/wake-words.ts
   - apps/server/src/host/status/hey-life-request-end.ts
-  - apps/server/src/host/watcher/hear-press.ts
-  - apps/server/src/host/watcher/hear-wake-words.ts
-  - apps/server/src/host/watcher/hearing-queue.ts
-  - apps/server/src/host/watcher/marked-wake-ends.ts
+  - apps/server/src/host/watcher/spoken-ask/press/hear-press.ts
+  - apps/server/src/host/watcher/spoken-ask/wake/hear-wake-words.ts
+  - apps/server/src/host/watcher/spoken-ask/heard-turn.ts
+  - apps/server/src/host/watcher/spoken-ask/hearing-queue.ts
+  - apps/server/src/host/watcher/spoken-ask/wake/marked-wake-ends.ts
   - apps/server/src/models/contract/model-call.ts
   - apps/server/src/models/providers/claude.ts
   - apps/server/src/voice-server/voice-server-speech.ts
   - apps/server/src/wire/settings/setting-rows.json
   - apps/voice-identity/app.py
   - apps/voice-server/src/cut/cutter.ts
-  - apps/voice-server/src/naming/hey-life-verified.ts
+  - apps/voice-server/src/naming/hey-life/greeting.ts
+  - apps/voice-server/src/naming/hey-life/hey-life-verified.ts
+  - apps/voice-server/src/naming/spoken-ask/clip-words.ts
+  - apps/voice-server/src/naming/spoken-ask/turn-voices.ts
   - apps/voice-server/src/routes/field-dictation.ts
   - apps/voice-server/src/speakers/decide.ts
   - apps/voice-server/src/speakers/recognition.ts
@@ -47,6 +52,7 @@ code:
   - apps/voice-server/src/transcribe/speech-service.ts
   - prompts/hey-life-request-end.v*.md
   - apps/android/app/src/main/kotlin/com/ericedouard/life/heylife/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/spokenask/**
   - apps/android/app/src/main/kotlin/com/ericedouard/life/wake/**
 ---
 

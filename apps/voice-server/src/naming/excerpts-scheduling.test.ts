@@ -31,7 +31,7 @@ import { withDictationPriority } from "../transcribe/speech-service";
 import { excerptSampler } from "./excerpts";
 import type { ExcerptSamplerOptions } from "./excerpts";
 
-// Host naming deadline (apps/server/src/host/watcher/hearing-queue.ts `NAMING_MS`).
+// Host naming deadline (apps/server/src/host/watcher/spoken-ask/hearing-queue.ts `NAMING_MS`).
 const NAMING_MS = 40_000;
 const BASE_AT = Date.parse("2026-10-01T08:00:00Z");
 

@@ -5,7 +5,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
 
 import { regroupAfterCommit } from "../cut/index";
-import { warmVerifiedHeyLife } from "../naming/index";
+import { warmVoiceCheck } from "../naming/index";
 import type { Services } from "../services";
 import { Instant, OffsetInstant, TimelineSpan } from "../shared/index";
 import {
@@ -91,7 +91,7 @@ export function timelineRoutes({
               "application/json": {
                 schema: z
                   .object({
-                    // The phone's ask this wake opened or joined (`HeyLifeState.id`): its Live Activity's key.
+                    // The phone's ask this wake opened or joined (`SpokenAskState.id`): its Live Activity's key.
                     ask: ActivityAskId.optional(),
                     end: OffsetInstant,
                     // The phone already shows that ask's Live Activity (the app in front): no push-to-start.
@@ -130,7 +130,7 @@ export function timelineRoutes({
             .marked(wake, hasActivity, { askId: ask, sourceId })
             .catch((error: unknown) => reportError(db, "heyLife", error));
           // Not waited for either: a slow or failed load never touches the wake.
-          warmVerifiedHeyLife({ config, db }).catch((error: unknown) =>
+          warmVoiceCheck({ config, db }).catch((error: unknown) =>
             reportError(db, "heyLife", error)
           );
         }

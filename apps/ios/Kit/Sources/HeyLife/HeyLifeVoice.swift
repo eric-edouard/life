@@ -14,7 +14,7 @@ extension SileroDetector: HeyLifeVoiceModel {}
 
 /// The one place that decides which of the Pendant's live frames are speech while an ask is heard: Silero, the recorder's
 /// own voice check, never loudness, since a room can be louder than he is. Everything downstream still compares a level
-/// with `HeyLifeState.speechLevel` (`HeyLifeSpeechEnd`, `HeyLifeTurnRecord`, the reopen rule, `HeyLifeAsks`): this puts
+/// with `SpokenAskState.speechLevel` (`HeyLifeSpeechEnd`, `HeyLifeTurnRecord`, the reopen rule, `SpokenAsks`): this puts
 /// each level on its true side of it, and the meter still moves with the sound. Anyone's voice counts, not his alone.
 ///
 /// Its state carries on over audio that follows on, and starts over at a gap or an older instant (a new wake's kept
@@ -90,7 +90,7 @@ public final class HeyLifeVoice: Sendable {
             return Heard(level: level, frames: frames)
         }
         func side(_ level: Double, _ isVoice: Bool) -> Double {
-            isVoice ? max(level, HeyLifeState.speechLevel) : min(level, HeyLifeState.speechLevel - 0.01)
+            isVoice ? max(level, SpokenAskState.speechLevel) : min(level, SpokenAskState.speechLevel - 0.01)
         }
         // Two frames make the page speech, as they reopen an ask (`HeyLifeRun.heardPage`).
         return Heard(level: side(level, voiced.count { $0 } >= 2), frames: zip(frames, voiced).map(side))

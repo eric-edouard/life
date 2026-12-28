@@ -14,12 +14,12 @@ import Wire
 
 private let t0 = Date(timeIntervalSinceReferenceDate: 787_924_900)
 
-private func wake(_ at: TimeInterval, heard: TimeInterval = 1) -> HeyLifeState.Wake {
+private func wake(_ at: TimeInterval, heard: TimeInterval = 1) -> SpokenAskState.Wake {
     .init(start: t0.addingTimeInterval(at), end: t0.addingTimeInterval(at + heard))
 }
 
-private func ask(_ phase: HeyLifeState.Phase, level: Double? = nil) -> HeyLifeState {
-    HeyLifeState(wakes: [wake(0)], phase: phase, joinsUntil: t0.addingTimeInterval(16), level: level)
+private func ask(_ phase: SpokenAskState.Phase, level: Double? = nil) -> SpokenAskState {
+    SpokenAskState(wakes: [wake(0)], phase: phase, joinsUntil: t0.addingTimeInterval(16), level: level)
 }
 
 private func entry(
@@ -75,7 +75,7 @@ private func opens(_ url: URL) -> ScreenLink? {
 }
 
 @Test func eachStateHasOneWordForTheIslandAndOpensItsEntryOnceLifeHasOne() {
-    let cases: [(HeyLifeState.Phase, String, ScreenLink)] = [
+    let cases: [(SpokenAskState.Phase, String, ScreenLink)] = [
         (.listening, "Listening", .thread),
         (.transcribing, "Transcribing", .thread),
         (.answering(entry: 7, step: "Reading mail"), "Answering", .entry(7)),
@@ -95,7 +95,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(listening.level == 0.6)
     #expect(listening.title == "Listening…")
     #expect(listening.subline == nil)
-    for phase: HeyLifeState.Phase in [.transcribing, .answering(entry: 1, step: nil), .ended(.offline)] {
+    for phase: SpokenAskState.Phase in [.transcribing, .answering(entry: 1, step: nil), .ended(.offline)] {
         let shown = HeyLifePresentation(ask(phase, level: 0.6))
         #expect(shown.level == nil)
         #expect(shown.title != "Listening…")
@@ -114,12 +114,12 @@ private func opens(_ url: URL) -> ScreenLink? {
 // MARK: The Live Activity's state
 
 @Test func theActivitysStateIsTheAskItselfAndRoundTrips() throws {
-    for phase: HeyLifeState.Phase in [
+    for phase: SpokenAskState.Phase in [
         .listening, .transcribing, .answering(entry: 1, step: "Reading mail"), .answered(entry: 1, firstLine: "Done."),
         .entryEnded(entry: 2, line: "You stopped this.", canContinue: false), .ended(.pendantDropped),
     ] {
         let state = ask(phase, level: 0.4)
-        let decoded = try JSONDecoder().decode(HeyLifeState.self, from: JSONEncoder().encode(state))
+        let decoded = try JSONDecoder().decode(SpokenAskState.self, from: JSONEncoder().encode(state))
         #expect(decoded == state)
         // A small payload, far under ActivityKit's 4 KB.
         #expect(try JSONEncoder().encode(state).count < 1024)
@@ -129,20 +129,20 @@ private func opens(_ url: URL) -> ScreenLink? {
 @Test func aStaleActivityWithNoNewsSaysSoAndOneWithNewsOrAnEndStaysAsItIs() {
     let now = t0.addingTimeInterval(40)
     // Before an entry: the same bound as the reducer's `noNews`, its join window's close plus `noNewsAfter`.
-    let staleAt = t0.addingTimeInterval(16 + HeyLifeState.noNewsAfter)
+    let staleAt = t0.addingTimeInterval(16 + SpokenAskState.noNewsAfter)
     #expect(ask(.listening).staleAt(now: now) == staleAt)
     #expect(ask(.transcribing).staleAt(now: now) == staleAt)
     #expect(ask(.transcribing).shown(isStale: true).phase == .ended(.noNews))
     #expect(ask(.listening).shown(isStale: false).phase == .listening)
     // Answering: a suspended app never leaves "Life is answering" up for hours; each step pushes the bound on.
     let answering = ask(.answering(entry: 4, step: "Reading mail"))
-    #expect(answering.staleAt(now: now) == now.addingTimeInterval(HeyLifeState.answeringStaleAfter))
+    #expect(answering.staleAt(now: now) == now.addingTimeInterval(SpokenAskState.answeringStaleAfter))
     let stale = answering.shown(isStale: true)
     #expect(
         stale.phase
             == .entryEnded(entry: 4, line: "Life hasn’t heard back from your computer about this.", canContinue: false))
     #expect(HeyLifePresentation(stale).link == URL(string: "life://open?screen=entry/4"))
-    for phase: HeyLifeState.Phase in [
+    for phase: SpokenAskState.Phase in [
         .answered(entry: 1, firstLine: nil), .ended(.offline),
         .entryEnded(entry: 1, line: "You stopped this.", canContinue: false),
     ] {
@@ -170,7 +170,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(
         ask(.entryEnded(entry: 1, line: "Stopped.", canContinue: true)).activityStep(after: nil, at: nil, now: now)
             == .end(stays: HeyLifeActivityStep.endStays))
-    for phase: HeyLifeState.Phase in [.listening, .transcribing, .answering(entry: 1, step: nil)] {
+    for phase: SpokenAskState.Phase in [.listening, .transcribing, .answering(entry: 1, step: nil)] {
         #expect(ask(phase).activityStep(after: nil, at: nil, now: now) == .update)
     }
     // The same state, or only its level within `levelEvery`, is no update; a new phase always is.
@@ -193,7 +193,7 @@ private func opens(_ url: URL) -> ScreenLink? {
 
 @Test func aDelayedAskMovesOnWhenItsEntryLands() throws {
     for end in HeyLifeEnd.allCases where !end.isFinal {
-        var asks = HeyLifeAsks()
+        var asks = SpokenAsks()
         asks.heard(wake(0), joinGap: 15)
         asks.ended(end)
         asks.received([try entry(5, at: 60, wakeStart: 0)])
@@ -204,7 +204,7 @@ private func opens(_ url: URL) -> ScreenLink? {
 // MARK: The phone's own signals
 
 @Test func hisVoiceKeepsTheJoinWindowOpenButQuietOrNoiseLaterDoesNot() {
-    var asks = HeyLifeAsks()
+    var asks = SpokenAsks()
     asks.heard(wake(0), joinGap: 15)
     #expect(asks.shown?.joinsUntil == t0.addingTimeInterval(16))
     // Quiet: drawn, but the window stays where Life put it.
@@ -225,10 +225,10 @@ private func opens(_ url: URL) -> ScreenLink? {
 }
 
 @Test func noNoiseKeepsAnAskListeningPastItsLongestListening() {
-    var asks = HeyLifeAsks()
+    var asks = SpokenAsks()
     asks.heard(wake(0), joinGap: 15)
     // Counted from the first wake's start, as the voice server counts it.
-    let most = t0.addingTimeInterval(HeyLifeState.longestListening)
+    let most = t0.addingTimeInterval(SpokenAskState.longestListening)
     var at: TimeInterval = 2
     while at < 400 {
         asks.heard(level: 0.9, at: t0.addingTimeInterval(at), joinGap: 15)
@@ -246,13 +246,13 @@ private func opens(_ url: URL) -> ScreenLink? {
 @Test func failingUploadsEndOnlyAnAskWhoseWordsAreNotSentOnceTheyHeld() {
     let since = t0.addingTimeInterval(2)
     let held = since.addingTimeInterval(HeyLifeEnd.holds)
-    var sent = HeyLifeAsks()
+    var sent = SpokenAsks()
     sent.heard(wake(0), joinGap: 15)
     sent.uploadsFailing(sentThrough: t0.addingTimeInterval(20), since: since, now: held)
     #expect(sent.shown?.phase == .listening)
 
     for sentThrough in [nil, t0.addingTimeInterval(10)] {
-        var unsent = HeyLifeAsks()
+        var unsent = SpokenAsks()
         unsent.heard(wake(0), joinGap: 15)
         // One failed fragment is not enough.
         unsent.uploadsFailing(sentThrough: sentThrough, since: since, now: since.addingTimeInterval(1))
@@ -265,7 +265,7 @@ private func opens(_ url: URL) -> ScreenLink? {
 /// 23 Dec 2026: his computer restarted, came back, and a wake 33 s after the last failed read stopped listening at once.
 @Test func aFailureFromBeforeTheWakeNeverStopsItsListening() {
     let before = t0.addingTimeInterval(-33)
-    var reach = HeyLifeAsks()
+    var reach = SpokenAsks()
     reach.heard(wake(0), joinGap: 15)
     // However late it is asked about, a try from before the wake says nothing of it.
     reach.outOfReach(isOffline: false, since: before, triedAt: before, now: t0.addingTimeInterval(25))
@@ -275,7 +275,7 @@ private func opens(_ url: URL) -> ScreenLink? {
         isOffline: false, since: before, triedAt: t0.addingTimeInterval(2), now: t0.addingTimeInterval(2))
     #expect(reach.shown?.phase == .ended(.macNotAnswering))
 
-    var uploads = HeyLifeAsks()
+    var uploads = SpokenAsks()
     uploads.heard(wake(0), joinGap: 15)
     uploads.uploadsFailing(sentThrough: nil, since: before, now: t0.addingTimeInterval(HeyLifeEnd.holds - 1))
     #expect(uploads.shown?.phase == .listening)
@@ -284,7 +284,7 @@ private func opens(_ url: URL) -> ScreenLink? {
 }
 
 @Test func lifeOutOfReachEndsAnAskOnlyOnceItLasted() {
-    var asks = HeyLifeAsks()
+    var asks = SpokenAsks()
     asks.heard(wake(0), joinGap: 15)
     let since = t0.addingTimeInterval(3)
     asks.outOfReach(isOffline: false, since: since, triedAt: since, now: since)
@@ -293,7 +293,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     asks.outOfReach(isOffline: false, since: since, triedAt: since, now: since.addingTimeInterval(HeyLifeEnd.holds))
     #expect(asks.shown?.phase == .ended(.macNotAnswering))
 
-    var offline = HeyLifeAsks()
+    var offline = SpokenAsks()
     offline.heard(wake(0), joinGap: 15)
     offline.outOfReach(isOffline: true, since: since, triedAt: since, now: since.addingTimeInterval(60))
     #expect(offline.shown?.phase == .ended(.offline))
@@ -310,7 +310,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(ended.isToasted(endToasted: nil))
     #expect(!ended.isToasted(endToasted: ended.id))
     // Another ask's end is news again: another wake, so another id.
-    let other = HeyLifeState(
+    let other = SpokenAskState(
         wakes: [wake(60)], phase: .ended(.offline), joinsUntil: t0.addingTimeInterval(76))
     #expect(other.isToasted(endToasted: ended.id))
     var listening = ended
@@ -330,12 +330,12 @@ private func opens(_ url: URL) -> ScreenLink? {
 }
 
 @Test func thePendantStoppingEndsAnAskOnlyWhileItListens() throws {
-    var asks = HeyLifeAsks()
+    var asks = SpokenAsks()
     asks.heard(wake(0), joinGap: 15)
     asks.interrupted(.pendantDropped)
     #expect(asks.shown?.phase == .ended(.pendantDropped))
 
-    var later = HeyLifeAsks()
+    var later = SpokenAsks()
     later.heard(wake(0), joinGap: 15)
     later.advance(to: t0.addingTimeInterval(16))
     later.interrupted(.liveLost)
@@ -349,7 +349,7 @@ private func opens(_ url: URL) -> ScreenLink? {
 @MainActor @Test func anEndOnlyThePhoneKnowsStaysInTheThreadUntilAnythingNewerLands() throws {
     let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0 })
     let calendar = Calendar(identifier: .gregorian)
-    var changes: [HeyLifeState?] = []
+    var changes: [SpokenAskState?] = []
     thread.onHeyLifeChange = { changes.append($0) }
     thread.adopt([try entry(1, at: -60)])
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
@@ -908,7 +908,7 @@ func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throw
 
 // Two wakes joined, the first one sent: what follows is of the wake that was sent, and its cancel is of the rest alone.
 @Test func aFollowUpAndItsCancelNameTheWakeThatWasSent() throws {
-    var asks = HeyLifeAsks()
+    var asks = SpokenAsks()
     asks.heard(wake(0), joinGap: 15)
     asks.heard(wake(4), joinGap: 15)
     let ask = try #require(asks.shown?.id)
@@ -1005,7 +1005,7 @@ func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throw
     #expect(world.isShown && asks.shown?.phase == .transcribing && asks.nextChange == until)
     asks.advance(to: until)
     #expect(asks.shown?.acceptsContinuation == false)
-    #expect(asks.nextChange == until.addingTimeInterval(HeyLifeState.noNewsAfter))
+    #expect(asks.nextChange == until.addingTimeInterval(SpokenAskState.noNewsAfter))
     world.letGo()
 }
 

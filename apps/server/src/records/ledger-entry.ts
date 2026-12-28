@@ -147,7 +147,7 @@ export const isSpokenOrForwardedOwnerAsk = (a: LedgerEntry) =>
     a.after.trigger === "press" ||
     a.after.markedWakeEnd !== undefined);
 
-/** Why a wake his phone marked ended with no ask of his words (`host/watcher/marked-wake-ends.ts`): someone else's voice, a voice not identified as his, no request after the wake, or its words never written down. */
+/** Why a wake his phone marked ended with no ask of his words (`host/watcher/spoken-ask/wake/marked-wake-ends.ts`): someone else's voice, a voice not identified as his, no request after the wake, or its words never written down. */
 export type MarkedWakeEnd =
   | "notYou"
   | "voiceUnknown"

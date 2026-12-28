@@ -11,7 +11,7 @@ export const RECORDING_ENDS_ON_SILENCE_AFTER = MIN / 2;
 
 /**
  * A pause longer than this between two of his turns (one's end to the next's start) closes a spoken ask
- * (`host/watcher/hear-wake-words.ts`). His phone reads it from the thread (`read_life_conversation`'s `askJoinGapMs`) to
+ * (`host/watcher/spoken-ask/wake/hear-wake-words.ts`). His phone reads it from the thread (`read_life_conversation`'s `askJoinGapMs`) to
  * say whether more speech still joins, and the voice server's Pendant page shows a wake and the speech joining it as one
  * passage (`apps/voice-server/src/reads/latest-turns.ts`).
  */
@@ -19,7 +19,7 @@ export const ASK_JOIN_GAP_MS = 15_000;
 
 /**
  * Two "Hey Life" starts this close are one wake, for Life and the voice server alike (his phone's own detector has its
- * half: Kit's `HeyLifeState.Wake.isSame`). A sent entry whose speech starts later than this after its wake is a
+ * half: Kit's `SpokenAskState.Wake.isSame`). A sent entry whose speech starts later than this after its wake is a
  * follow-up of it (`thread-entries.ts`).
  */
 export const WAKE_TOLERANCE_MS = 1000;

@@ -15,7 +15,7 @@ import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.files.ThreadFile
-import com.ericedouard.life.heylife.HeyLifeCueRouter
+import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import com.ericedouard.life.thread.ThreadEntry.Phase
 import java.time.Duration
 import java.time.Instant

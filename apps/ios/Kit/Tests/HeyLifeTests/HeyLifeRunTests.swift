@@ -15,7 +15,7 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
 
 @MainActor private final class World {
     var now = t0
-    var asks = HeyLifeAsks()
+    var asks = SpokenAsks()
     var isListening = false
     var isQuiet = false
     var isDictating = false
@@ -131,7 +131,7 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
     }
 
     /// As the thread does: every change of the newest ask is followed.
-    func change(_ edit: (inout HeyLifeAsks) -> Void) {
+    func change(_ edit: (inout SpokenAsks) -> Void) {
         let before = asks.shown
         edit(&asks)
         if asks.shown != before { run.follow(asks.shown) }
@@ -468,7 +468,7 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         let world = World()
         world.voice = HeyLifeVoice { Issue.record($0) }
         let soft = try Sound.speech().map { $0 / 40 }
-        #expect((HeyLifeSpeechEnd.levels(of: soft, sampleRate: 16_000).max() ?? 1) < HeyLifeState.speechLevel)
+        #expect((HeyLifeSpeechEnd.levels(of: soft, sampleRate: 16_000).max() ?? 1) < SpokenAskState.speechLevel)
         world.wake()
         await world.sound(at: 0, soft + .init(repeating: 0, count: 32_000))
         #expect(world.ended.count == 1)

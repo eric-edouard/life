@@ -128,7 +128,7 @@ test("an ask typed in the app is told by the phone's own key, once per change, a
 });
 
 // The Lock Screen showed "[330 metres tall](https://…" (23 Dec 2026); the phone's own first line has the same cases
-// (`HeyLifeAsks.firstLine`).
+// (`SpokenAsks.firstLine`).
 test("an answer's first line is its words, never Markdown's marks, a link's address, code or a table", async () => {
   const cases: [answer: string, firstLine: string | undefined][] = [
     [
