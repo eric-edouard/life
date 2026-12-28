@@ -171,9 +171,9 @@ export const queueSentBacks = (
   }
 };
 
-/** Card `d` dated for the gate by when it was asked: a draft's revision keeps the old card's `at`, which names an earlier turn. */
+/** Card `d` dated for the gate by when it was asked: a draft's revision keeps the old card's `at`, which names an earlier turn (any other's `at` is its own). */
 const askedNowOf = (d: SubmittedRequestForOwner): SubmittedRequestForOwner =>
-  d.revises !== undefined && d.shownAt !== undefined
+  d.draft !== undefined && d.revises !== undefined && d.shownAt !== undefined
     ? { ...d, at: d.shownAt }
     : d;
 

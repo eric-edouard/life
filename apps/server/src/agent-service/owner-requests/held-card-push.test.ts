@@ -338,6 +338,29 @@ describe("own-replacement: a card an agent replaces by itself shows at once, its
     }
   });
 
+  it("a plain card replaced before the gate's first look keeps its own turn: his quiet over, it pushes at Only what I ask", async () => {
+    await withGateEnv(async (h) => {
+      setLevel("asked");
+      const turnEndsAt = inHours(0) + MIN;
+      h.spies.push(
+        spyOn(requestAssignments, "requestAssignmentsOf").mockImplementation(
+          (_db, cards) => new Map(cards.map((c) => [c.id, "asg_000000000001"]))
+        )
+      );
+      writing(h.store.db, () =>
+        h.store.db.run(
+          "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at) values ('agt_000000000001', 'asg_000000000001', 'answer', ?1, ?1, ?2)",
+          [iso(clock().getTime()), iso(turnEndsAt)]
+        )
+      );
+      const old = await submitCard("now", 48);
+      await submitCard("now", 48, { changed: ["condition"], revises: old.id });
+      tell("quiet", { until: iso(inHours(1)) });
+      expect(await tickAt(h, turnEndsAt + MIN)).toBe(0);
+      expect(await tickAt(h, inHours(2))).toBe(1);
+    });
+  });
+
   it("asked `none`, or under his quiet, it does not push", async () => {
     await withGateEnv(async (h) => {
       await replaceAfterAnswer(h, "none");
