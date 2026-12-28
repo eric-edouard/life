@@ -31,7 +31,7 @@ Detection on the phone is off by default. Your computer finds "Hey Life" in uplo
 
 Your iPhone or Android phone detects "Hey Life" on device and cuts the request after 1.2 seconds of quiet. Your computer then checks whether you finished, cancelled or triggered it by accident. If the phone misses the live wake, or the switch is off, your computer finds "Hey Life" in the uploaded recording and answers later.
 
-You can also press the pendant button just after speaking: a short press on a Limitless pendant, or one tap on an Omi that streams live. Life then acts on what was just heard, by you or the people near you, following your button instruction. On iPhone, change it in **Settings** › **Pendant** › **When I press the button**, or ask Life. A press works in silence too. If anyone else spoke, or a voice is unsure, outgoing messages wait for **Send**.
+You can also press the pendant button just after speaking: a short press on a Limitless pendant, or one tap on an Omi that streams live. Life then acts on what was just heard, by you or the people near you, following your button instruction. On iPhone and Android, change it in **Settings** › **Pendant** › **When I press the button**, or ask Life. A press works in silence too. If anyone else spoke, or a voice is unsure, outgoing messages wait for **Send**.
 
 ## Voice verification
 

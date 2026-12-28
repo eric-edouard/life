@@ -4,6 +4,7 @@ import Wire
 
 extension ServerClient {
     /// `maySend` is asked again right before the sound leaves, on each try: signing in may take seconds, in which he can pause.
+    @preconcurrency
     public func pressTurns(
         _ ogg: Data, from: Date, to: Date, maySend: @Sendable () -> Bool
     ) async throws -> [MainSessionRequest.Press.Turn] {
