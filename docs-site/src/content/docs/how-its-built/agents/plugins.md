@@ -1,6 +1,8 @@
 ---
 title: Plugin system
 description: How Life loads local plugins, connects their capabilities, asks before actions, and limits memory reads and failures.
+code:
+  - apps/server/src/plugins/**
 ---
 
 At startup, Life reads enabled plugin folders from `$LIFE_STATE_DIR/plugins/`, starts either an in-process module or a stdio JSON-RPC subprocess, and registers the plugin's sources, tools, actions, payments backend, or event listener. Life never downloads or updates plugins over the network.

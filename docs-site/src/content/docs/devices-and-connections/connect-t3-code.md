@@ -1,6 +1,12 @@
 ---
 title: Connect T3 Code
 description: Let T3 Code threads ask you decisions through Life, and let Life start and steer threads in your T3 Code.
+code:
+  - apps/server/src/core/helper-environment.ts
+  - apps/server/src/host/cli.ts
+  - apps/server/src/host/http/event-poll.ts
+  - apps/server/src/host/http/tools/event-tools.ts
+  - apps/server/src/host/http/tools/owner-request-tools.ts
 ---
 
 T3 Code threads can send their questions to Life as cards, wait for your answer and continue with it. Life can also start, read and steer threads in your T3 Code when you ask it to. You can set up either direction alone.
