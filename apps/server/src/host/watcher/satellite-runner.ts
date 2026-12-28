@@ -430,6 +430,8 @@ const boundSatellitePhotoItem = (
  */
 const DESCRIBED_CHECK_BATCH = 500;
 const DESCRIBED_CHECK_MAX_BATCHES = 50;
+/** Sentinel origin stored in `descriptions.model` for primary-owned photos (matched by `purgePrimarySentinelDescriptions`). */
+const PRIMARY_SENTINEL = { origin: "primary" } as const;
 const DescribedCheckReply = z.object({
   described: z.array(z.string()),
 });
@@ -519,7 +521,7 @@ async function markPrimaryDescribedPhotos(
       matched.map((w) => ({
         ...(w.cloudGuid !== undefined ? { cloudGuid: w.cloudGuid } : {}),
         ...(w.fingerprint !== undefined ? { fingerprint: w.fingerprint } : {}),
-        model: "primary",
+        model: PRIMARY_SENTINEL.origin,
         outcome: "described",
         uuid: w.uuid,
       })),
