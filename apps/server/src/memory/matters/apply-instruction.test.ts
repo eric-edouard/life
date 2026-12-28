@@ -11,6 +11,7 @@ import { appendOwnerInstruction, applyInstruction } from "./apply-instruction";
 import { INSTRUCTIONS, instructionsNow } from "./instructions";
 import { matterOpsOf, reopenMatter } from "./matter-controls";
 import { readUnmergedMatters } from "./matter-index-reads";
+import { retryPausedRules } from "./rule-matches";
 
 // The one way an instruction comes in: kept, then applied to the open work at once. Made-up shops and suppliers.
 
@@ -625,4 +626,43 @@ test("unrelated matter refusal is not surfaced for a scoped grant, while a match
     garageRefusal.id,
     kitchenRefusal.id,
   ]);
+});
+
+test("a model pause leaves the original work due without spending a try", async () => {
+  const paused = Object.assign(new Error("waiting"), { name: "model_paused" });
+  const { file, id } = openMatterIn("Restock cups");
+  const ops = matterOpsOf(undefined, file);
+  const result = await applyInstruction(
+    { said, scope: "supplier orders", text: said },
+    { ...ops, match: () => Promise.reject(paused) }
+  );
+  expect(result.matchingPaused).toBe(true);
+  expect(instructionsNow()).toHaveLength(1);
+  await expect(
+    retryPausedRules({ ...ops, match: () => Promise.reject(paused) })
+  ).rejects.toBe(paused);
+  await retryPausedRules({
+    ...ops,
+    match: (_r, live) => Promise.resolve([...live]),
+  });
+  expect(
+    readUnmergedMatters(NO_DELETIONS, file).find((m) => m.id === id)?.closed
+      ?.ending
+  ).toBe("dropped");
+});
+
+test("a paused instruction ended before retry never closes anything", async () => {
+  const { file } = openMatterIn("Restock cups");
+  const ops = matterOpsOf(undefined, file);
+  const rule = { said, scope: "supplier orders", text: said };
+  const paused = Object.assign(new Error("waiting"), { name: "model_paused" });
+  const { line } = await applyInstruction(rule, {
+    ...ops,
+    match: () => Promise.reject(paused),
+  });
+  await applyInstruction({ ...rule, replaces: line.id, until: "now" }, ops);
+  const match = mock(() => Promise.resolve([]));
+  await retryPausedRules({ ...ops, match });
+  expect(match).not.toHaveBeenCalled();
+  expect(readUnmergedMatters(NO_DELETIONS, file)[0]?.lifecycle).toBe("open");
 });

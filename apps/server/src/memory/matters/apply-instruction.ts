@@ -6,6 +6,7 @@ import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { notDone } from "../../core/refused";
+import { isModelPaused } from "../../models/runtime-auth";
 import type { MatterNow } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import { isGone } from "../corrections/deletions";
@@ -227,9 +228,15 @@ export async function applyInstruction(
     instructionsNow(now),
     apply.readMatter
   );
-  const closed = await applyRuleToOpenMatters(line, apply, true);
+  const closed = await applyRuleToOpenMatters(line, apply, true).catch(
+    (error: unknown) => {
+      if (!isModelPaused(error)) throw error;
+      return undefined;
+    }
+  );
   return {
-    closed,
+    closed: closed ?? [],
+    ...(closed === undefined ? { matchingPaused: true } : {}),
     line,
     ...(standingRestraints.length > 0 ? { standingRestraints } : {}),
   };
