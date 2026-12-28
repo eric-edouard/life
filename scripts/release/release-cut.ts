@@ -1107,9 +1107,11 @@ const startRelease = async (
       return reconciled;
     }
   }
+  const activePause = await readReleasePauseMarker(io.common);
   if (
     existingPending?.awaitingApproval === true &&
     existingPending.completedAt !== undefined &&
+    activePause?.version === existingPending.version &&
     !published.includes(existingPending.version)
   ) {
     if (tag !== undefined && tag !== existingPending.version) {

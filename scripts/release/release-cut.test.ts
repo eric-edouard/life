@@ -1008,6 +1008,67 @@ describe("speculative release notes reuse and invalidation", () => {
         await Bun.file(join(io.common, "life-promotion-paused")).exists()
       ).toBe(false);
       expect((await readPending(io.common))?.awaitingApproval).toBeUndefined();
+
+      // Workflow failure clears the release pause -> subsequent startRelease does NOT re-select the failed tag.
+      run("commit", "--allow-empty", "-m", "Next change after failure");
+      const nextCommit = run("rev-parse", "HEAD");
+      run("tag", "v0.10.1", nextCommit);
+      run("update-ref", "refs/remotes/origin/production", nextCommit);
+      io.readPublished = () => ["v0.9.0"];
+      await writeFile(
+        join(io.common, "life-release/pending.json"),
+        JSON.stringify({
+          awaitingApproval: true,
+          awaitingTestFlight: true,
+          changesFile: specStart.notesPath,
+          commit: candidate,
+          completedAt: "2026-12-28T00:00:00Z",
+          header: reconciledPending?.header,
+          launchedAt: reconciledPending?.launchedAt,
+          previous: "v0.9.0",
+          reusedSpeculative: true,
+          version: "v0.10.0",
+        })
+      );
+      await writeFile(
+        join(io.common, "life-release/paused-promotion"),
+        JSON.stringify({ version: "v0.10.0" })
+      );
+      await writeFile(join(io.common, "life-promotion-paused"), "");
+      io.readReleaseRun = () => ({
+        attempt: 1,
+        isFailed: true,
+        updatedAt: "2026-12-28T00:10:00Z",
+        url: "https://github.com/owner/life/actions/runs/999",
+      });
+      const failedResume = await resumePromotionIfPublished(io);
+      expect(failedResume).toEqual({
+        outcome: "unpublished",
+        version: "v0.10.0",
+      });
+      const afterFailure = await startRelease(io);
+      expect(afterFailure.version).toBe("v0.11.0");
+      expect(afterFailure.reusedSpeculative).toBeUndefined();
+
+      // Manual abandonment (removing paused-promotion) also stops resuming the abandoned tag.
+      await writeFile(
+        join(io.common, "life-release/pending.json"),
+        JSON.stringify({
+          awaitingApproval: true,
+          awaitingTestFlight: true,
+          changesFile: specStart.notesPath,
+          commit: candidate,
+          completedAt: "2026-12-28T00:00:00Z",
+          header: reconciledPending?.header,
+          launchedAt: reconciledPending?.launchedAt,
+          previous: "v0.9.0",
+          reusedSpeculative: true,
+          version: "v0.10.0",
+        })
+      );
+      const afterAbandon = await startRelease(io);
+      expect(afterAbandon.version).toBe("v0.11.0");
+      expect(afterAbandon.reusedSpeculative).toBeUndefined();
     },
     TEST_TIMEOUT_MS
   );

@@ -536,16 +536,14 @@ describe("explicit speculative approval", () => {
       { isAnnotated: true, message: specTagMessage(), peeledCommit: COMMIT }
     );
     io.readSpeculative = () => readSpeculative(common);
+    const expectedNewerRaw = `${JSON.stringify(newerRecord, undefined, 2)}\n`;
     const origApprove = io.approve;
     io.approve = (runId, ids) => {
       origApprove(runId, ids);
       pollCount += 1;
       if (pollCount === 1) {
         // Supersede speculative.json with a newer candidate before the second deployment approval.
-        writeFileSync(
-          speculativePathOf(common),
-          `${JSON.stringify(newerRecord, undefined, 2)}\n`
-        );
+        writeFileSync(speculativePathOf(common), expectedNewerRaw);
       }
     };
 
@@ -558,7 +556,8 @@ describe("explicit speculative approval", () => {
     ).rejects.toThrow("speculative.json does not authorize");
     expect(approvals).toEqual([[1]]);
     // Approver is strictly read-only on speculative.json and never overwrites the newer candidate.
-    const latest = await readSpeculative(common);
-    expect(latest).toEqual(newerRecord);
+    expect(await Bun.file(speculativePathOf(common)).text()).toBe(
+      expectedNewerRaw
+    );
   });
 });
