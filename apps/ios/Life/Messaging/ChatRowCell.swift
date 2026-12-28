@@ -32,6 +32,7 @@ struct ChatRowCell: View {
             label
         }
         .buttonStyle(.plain)
+        .pointerRow()
         .pageZoomSource(zoomID)
         .accessibilityIdentifier(AID.chatRow)
         .accessibilityHint(acts.isEnabled ? "" : OutOfReachNotice.of(isOffline: life.isOffline).messagingWords)

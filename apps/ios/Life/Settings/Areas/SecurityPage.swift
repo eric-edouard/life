@@ -114,7 +114,9 @@ struct SecurityPage: View {
         let logins = life.savedLogins.list().count + (life.isMacPasswordKept ? 1 : 0)
         SettingsRowButton(
             title: "Saved logins",
-            detail: logins == 0 ? "None yet" : logins == 1 ? "1 on this iPhone" : "\(logins) on this iPhone",
+            detail: logins == 0
+                ? "None yet"
+                : logins == 1 ? "1 on this \(DestinationCopy.device)" : "\(logins) on this \(DestinationCopy.device)",
             mark: .key, id: AID.vault,
             zooming: { door.openSettings(.vault, zoom: .from($0)) }
         )

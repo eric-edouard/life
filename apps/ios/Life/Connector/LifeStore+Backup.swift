@@ -18,11 +18,11 @@ extension LifeStore {
         do {
             let key = try await api.startHostBackup(folder.path)
             guard life?.generation == pairedLife?.generation else {
-                return "This iPhone is paired with another computer now. Try again."
+                return "This \(DestinationCopy.device) is paired with another computer now. Try again."
             }
             guard BackupKeys().keep(key, place: folder.name) else {
                 return
-                    "Your backup is on, but this iPhone couldn’t keep its key. Try again, or save it on your computer."
+                    "Your backup is on, but this \(DestinationCopy.device) couldn’t keep its key. Try again, or save it on your computer."
             }
         } catch {
             return MCPError.of(error).reason

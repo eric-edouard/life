@@ -33,7 +33,9 @@ struct ComputerConnectionPage: View {
     }
 
     private var subtitle: String {
-        if memoryHealth == .up && recordingsHealth == .up { return "This iPhone reaches your computer" }
+        if memoryHealth == .up && recordingsHealth == .up {
+            return "This \(DestinationCopy.device) reaches your computer"
+        }
         if !hasFailure && (memoryHealth == .checking || recordingsHealth == .checking) {
             return "Checking connection…"
         }
@@ -44,7 +46,8 @@ struct ComputerConnectionPage: View {
     private var failureNote: String? {
         guard hasFailure else { return nil }
         if memoryHealth == .up && recordingsHealth != .up {
-            return ConnectionCheck.reason(.server, sync.outcome) ?? "New recordings wait safely on this iPhone."
+            return ConnectionCheck.reason(.server, sync.outcome)
+                ?? "New recordings wait safely on this \(DestinationCopy.device)."
         }
         return ConnectionCheck.reason(.life, life.outcome) ?? "Life can’t reach your computer right now."
     }
@@ -84,7 +87,7 @@ struct ComputerConnectionPage: View {
                     if let connector = view?.setting("connector") {
                         SettingsLiveSwitch(
                             setting: connector, title: "Other apps can connect",
-                            detail: "Off also disconnects this iPhone")
+                            detail: "Off also disconnects this \(DestinationCopy.device)")
                     }
                     if let view {
                         let apps = ConnectedAppsPage.grouped(view.pairedApps).count

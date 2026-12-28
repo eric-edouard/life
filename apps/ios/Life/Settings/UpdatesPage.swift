@@ -227,11 +227,11 @@ struct UpdatesPage: View {
 
         switch updates.coordination {
         case .phoneFirst:
-            return "Update this iPhone first"
+            return "Update this \(DestinationCopy.device) first"
         case .phoneOnly:
             return updates.phone?.advice == .updatePhone
-                ? "Update this iPhone to reconnect Life"
-                : "Update Life on this iPhone"
+                ? "Update this \(DestinationCopy.device) to reconnect Life"
+                : "Update Life on this \(DestinationCopy.device)"
         case .computerFirst:
             if let target = updates.status?.target { return "Life \(target) is ready" }
             return "Update your computer first"
@@ -311,7 +311,7 @@ struct UpdatesPage: View {
 
         if updates.status?.phase == .updated {
             if updates.needsPhoneUpdate {
-                return "Now update Life on this iPhone. \(phoneStoreInstruction)"
+                return "Now update Life on this \(DestinationCopy.device). \(phoneStoreInstruction)"
             }
             if updates.phone?.advice == .updateComputer {
                 return "Open Life on your computer to finish updating."
@@ -331,7 +331,7 @@ struct UpdatesPage: View {
         case .phoneOnly:
             return phoneStoreInstruction
         case .computerFirst:
-            return "First your computer, then this iPhone."
+            return "First your computer, then this \(DestinationCopy.device)."
         case .computerOnly:
             if updates.isAcceptedOnComputerOnly {
                 return "This one has to be installed there."
@@ -786,7 +786,7 @@ struct SettingsUpdateCard: View {
         if let target = updates.status?.target, updates.hasComputerUpdateAvailable {
             return "Life \(target) is ready"
         }
-        if updates.needsPhoneUpdate { return "Update Life on this iPhone" }
+        if updates.needsPhoneUpdate { return "Update Life on this \(DestinationCopy.device)" }
         return "Update available"
     }
 
@@ -794,7 +794,7 @@ struct SettingsUpdateCard: View {
         if updates.isInProgress { return "Life restarts there and comes back by itself." }
         if updates.needsRecoveryAttention { return "Open Updates to see what happened." }
         if updates.canChoose { return "On your computer. Life restarts for a few minutes." }
-        if updates.needsPhoneUpdate { return "On this iPhone." }
+        if updates.needsPhoneUpdate { return "On this \(DestinationCopy.device)." }
         return "On your computer."
     }
 

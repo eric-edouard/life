@@ -33,7 +33,8 @@ extension SettingsAlert {
         switch self {
         case .leftTyped:
             Words(title: UnlockTrouble.leftTyped.title, line: UnlockTrouble.leftTyped.detail)
-        case .offline: Words(title: "This iPhone is offline", line: "Life comes back as soon as you’re online.")
+        case .offline:
+            Words(title: "This \(DestinationCopy.device) is offline", line: "Life comes back as soon as you’re online.")
         case .outOfReach:
             Words(
                 title: "Can’t reach your computer",

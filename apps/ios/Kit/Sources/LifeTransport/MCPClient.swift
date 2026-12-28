@@ -481,7 +481,7 @@ public struct MCPClient: Sendable {
     }
 
     /// One exchange with Life's file door, its body and answer in memory.
-    private func files(
+    fileprivate func files(
         method: String, path: String, query: [URLQueryItem] = [], body: Data?, type: String?,
         timeout: TimeInterval = readTimeoutSeconds, for target: PairingTarget? = nil
     ) async throws -> Data {
@@ -780,5 +780,12 @@ extension MCPClient {
             throw URLError(.cannotParseResponse)
         }
         return ArtifactPreviewPayload(manifest: manifest, wrapperHTML: html, verifiedDigest: manifest.digest)
+    }
+}
+
+extension MCPLifeAPI {
+    public func readLiveFlow(for target: PairingTarget) async throws -> LiveFlow {
+        let data = try await client.files(method: "GET", path: "live-flow", body: nil, type: nil, for: target)
+        return try JSONDecoder().decode(LiveFlow.self, from: data)
     }
 }

@@ -285,7 +285,9 @@ private struct ComputerStepLine: View {
                     action: open
                 )
                 .accessibilityLabel(needsHim ? "Set up \(step.label)" : "Open \(step.label)")
-                .accessibilityHint(step.signsInHere ? "Signs in on this iPhone" : "Opens on your computer")
+                .accessibilityHint(
+                    step.signsInHere ? "Signs in on this \(DestinationCopy.device)" : "Opens on your computer"
+                )
                 .accessibilityIdentifier(AID.macStep(step.id))
             }
         }

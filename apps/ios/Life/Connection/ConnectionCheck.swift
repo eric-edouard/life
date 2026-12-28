@@ -98,7 +98,7 @@ enum ConnectionCheck {
             ("Your computer did not pair this phone. Make a new link on your computer.", false)
         case ServerClient.ClientError.server(401, _, _):
             ("The server did not accept this link’s token. Make a new one on your computer.", false)
-        case is Pairing.NotKept: ("This iPhone could not keep the pairing.", false)
+        case is Pairing.NotKept: ("This \(DestinationCopy.device) could not keep the pairing.", false)
         case is ServerClient.ClientError, is URLError: (SyncStore.sentence(error), false)
         default: (MCPError.of(error).reason, false)
         }

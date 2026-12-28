@@ -33,7 +33,10 @@ struct SavedLoginsPage: View {
             } else {
                 VStack(spacing: Metrics.Spacing.l) {
                     LockedLogins(count: count)
-                    SettingsNoteLine(text: count == 1 ? "1 login on this iPhone" : "\(count) logins on this iPhone")
+                    SettingsNoteLine(
+                        text: count == 1
+                            ? "1 login on this \(DestinationCopy.device)"
+                            : "\(count) logins on this \(DestinationCopy.device)")
                     Button(showWords, action: show).buttonStyle(.pill(.filled))
                 }
             }

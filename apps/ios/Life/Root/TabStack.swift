@@ -77,7 +77,7 @@ private struct TabRoot: ViewModifier {
     @Environment(OutsideThreadDoor.self) private var door
 
     func body(content: Content) -> some View {
-        let isTop = door.isTopLayer(nil, in: tab)
+        let isTop = door.isRootVisible(tab)
         content.environment(\.isTopLayer, isTop)
             .onChange(of: isTop, initial: true) { changed(isTop) }
     }

@@ -26,7 +26,7 @@ struct SearchTab: View {
     private var words: String { life.search.query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        PageRouter(path: Bindable(door).searchPath) {
+        PageRouter(path: Bindable(door).searchPath.rootStack) {
             ZStack(alignment: .bottom) {
                 SearchList(
                     words: life.search.board.words, isTyping: !words.isEmpty, kept: $kept, search: life.search,

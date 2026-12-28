@@ -34,7 +34,7 @@ struct RootView: View {
 
     @Environment(SyncStore.self) private var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeStore.self) var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(MessagingStore.self) private var messaging
     @Environment(HostUpdates.self) private var hostUpdates
@@ -121,7 +121,7 @@ struct RootView: View {
         }
     }
 
-    @ViewBuilder private func tab(for tab: AppTab) -> some View {
+    @ViewBuilder func tab(for tab: AppTab) -> some View {
         switch tab {
         case .life: lifeTab
         case .messaging: MessagingTab(settingsCenterY: $settingsCenterY)
@@ -160,79 +160,81 @@ struct RootView: View {
                 OnboardingFlowView()
                     .transition(.opacity)
             } else {
-                Group {
-                    if isTabBarAtBottom {
-                        TabStack(selection: door.selectedTab) { tab(for: $0) }
-                    } else {
-                        // The system's own bar, on the Duo's vertical rail.
-                        TabView(selection: tabSelection) {
-                            // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter
-                            // in the bar's secondary tint when not chosen; the others are outlined until chosen, so the
-                            // choice never rests on the lens alone.
-                            Tab(value: AppTab.life) {
-                                tab(for: .life)
-                                    .toolbarVisibility(systemTabBar, for: .tabBar)
-                            } label: {
-                                Label(GlanceCopy.life, image: "tab.life")
+                authenticated {
+                    Group {
+                        if isTabBarAtBottom {
+                            TabStack(selection: door.selectedTab) { tab(for: $0) }
+                        } else {
+                            // The system's own bar, on the Duo's vertical rail.
+                            TabView(selection: tabSelection) {
+                                // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter
+                                // in the bar's secondary tint when not chosen; the others are outlined until chosen, so the
+                                // choice never rests on the lens alone.
+                                Tab(value: AppTab.life) {
+                                    tab(for: .life)
+                                        .toolbarVisibility(systemTabBar, for: .tabBar)
+                                } label: {
+                                    Label(GlanceCopy.life, image: "tab.life")
+                                }
+                                .accessibilityIdentifier(AID.lifeTab)
+                                Tab(value: AppTab.messaging) {
+                                    tab(for: .messaging)
+                                        .toolbarVisibility(systemTabBar, for: .tabBar)
+                                } label: {
+                                    let isOn: Bool = door.selectedTab == .messaging
+                                    Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
+                                }
+                                .badge(messaging.list.unreadChats ?? 0)
+                                .accessibilityIdentifier(AID.messagingTab)
+                                // Never the system's search role: it sets the tab apart, at the other end of the bar.
+                                Tab(value: AppTab.search) {
+                                    tab(for: .search)
+                                        .toolbarVisibility(systemTabBar, for: .tabBar)
+                                } label: {
+                                    let isOn: Bool = door.selectedTab == .search
+                                    Label(GlanceCopy.search, image: isOn ? "tab.search" : "tab.search.outline")
+                                }
+                                .accessibilityIdentifier(AID.searchTab)
                             }
-                            .accessibilityIdentifier(AID.lifeTab)
-                            Tab(value: AppTab.messaging) {
-                                tab(for: .messaging)
-                                    .toolbarVisibility(systemTabBar, for: .tabBar)
-                            } label: {
-                                let isOn: Bool = door.selectedTab == .messaging
-                                Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
-                            }
-                            .badge(messaging.list.unreadChats ?? 0)
-                            .accessibilityIdentifier(AID.messagingTab)
-                            // Never the system's search role: it sets the tab apart, at the other end of the bar.
-                            Tab(value: AppTab.search) {
-                                tab(for: .search)
-                                    .toolbarVisibility(systemTabBar, for: .tabBar)
-                            } label: {
-                                let isOn: Bool = door.selectedTab == .search
-                                Label(GlanceCopy.search, image: isOn ? "tab.search" : "tab.search.outline")
-                            }
-                            .accessibilityIdentifier(AID.searchTab)
+                            // The chosen tab in cream (`fg`), never the system's white or blue.
+                            .tint(Palette.fg)
                         }
-                        // The chosen tab in cream (`fg`), never the system's white or blue.
-                        .tint(Palette.fg)
                     }
-                }
-                // Drawn once over every tab in the room each page's own bottom `safeAreaBar` (`CompactTabsSlot`)
-                // reserves, so every vertical scroll view owns its native `.soft` bottom scroll-edge blur directly.
-                // Stay pinned at the screen bottom while fading out behind a rising keyboard.
-                .overlay(alignment: .bottom) { CompactTabs() }
-                .environment(\.areCompactTabsShown, areCompactTabsShown)
-                .environment(\.homeIndicatorRoom, homeIndicatorRoom)
-                .environment(\.nativeTopBarCenterY, settingsCenterY)
-                .background {
-                    Color.clear.ignoresSafeArea(.keyboard).onGeometryChange(for: CGFloat.self) {
-                        $0.safeAreaInsets.bottom
-                    } action: { next in
-                        if abs(homeIndicatorRoom - next) > 0.5 { homeIndicatorRoom = next }
+                    // Drawn once over every tab in the room each page's own bottom `safeAreaBar` (`CompactTabsSlot`)
+                    // reserves, so every vertical scroll view owns its native `.soft` bottom scroll-edge blur directly.
+                    // Stay pinned at the screen bottom while fading out behind a rising keyboard.
+                    .overlay(alignment: .bottom) { CompactTabs() }
+                    .environment(\.areCompactTabsShown, areCompactTabsShown)
+                    .environment(\.homeIndicatorRoom, homeIndicatorRoom)
+                    .environment(\.nativeTopBarCenterY, settingsCenterY)
+                    .background {
+                        Color.clear.ignoresSafeArea(.keyboard).onGeometryChange(for: CGFloat.self) {
+                            $0.safeAreaInsets.bottom
+                        } action: { next in
+                            if abs(homeIndicatorRoom - next) > 0.5 { homeIndicatorRoom = next }
+                        }
                     }
+                    // The software keyboard hides them on its own notice, never on the field's focus a beat before it, so
+                    // their room goes as the keyboard lifts the field (on its spring, `Motion.keyboardRoom`) and the field only
+                    // ever moves up; it gives it back as soon as the keyboard starts down (a pan dismissal's release).
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) {
+                        notice in
+                        // Freeze keyboard/tab chrome while inactive/backgrounded (App Switcher, Control Center) so
+                        // remote InputUI scene detach never flashes or toggles `CompactTabs`.
+                        guard scenePhase == .active else { return }
+                        // Turning the Duo posts a show notice for a keyboard of no height, ending under the screen: not up.
+                        let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+                        let screen = (notice.object as? UIScreen)?.bounds
+                        isKeyboardUp = end.map { KeyboardNotice.isOnScreen(end: $0, screen: screen) } ?? true
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
+                        _ in
+                        guard scenePhase == .active else { return }
+                        isKeyboardUp = false
+                    }
+                    // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
+                    .task(id: isComposerFocused) { await observeHardwareKeyboard() }
                 }
-                // The software keyboard hides them on its own notice, never on the field's focus a beat before it, so
-                // their room goes as the keyboard lifts the field (on its spring, `Motion.keyboardRoom`) and the field only
-                // ever moves up; it gives it back as soon as the keyboard starts down (a pan dismissal's release).
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) {
-                    notice in
-                    // Freeze keyboard/tab chrome while inactive/backgrounded (App Switcher, Control Center) so
-                    // remote InputUI scene detach never flashes or toggles `CompactTabs`.
-                    guard scenePhase == .active else { return }
-                    // Turning the Duo posts a show notice for a keyboard of no height, ending under the screen: not up.
-                    let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
-                    let screen = (notice.object as? UIScreen)?.bounds
-                    isKeyboardUp = end.map { KeyboardNotice.isOnScreen(end: $0, screen: screen) } ?? true
-                }
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
-                    _ in
-                    guard scenePhase == .active else { return }
-                    isKeyboardUp = false
-                }
-                // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
-                .task(id: isComposerFocused) { await observeHardwareKeyboard() }
                 // Every toast, over every tab and every page pushed on them, floating at the top over whatever is there
                 // (the owner's rulings, 17 Dec 2026). Life out of reach is the first to post one.
                 .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }
@@ -445,7 +447,7 @@ struct RootView: View {
             }
         }
         // Suppress thread/Hey Life notification banners & post-send continuations while on the main Life thread.
-        .onChange(of: visibility.isOnMainThread(isTopLayer: door.isTopLayer(nil, in: .life)), initial: true) {
+        .onChange(of: visibility.isOnMainThread(isTopLayer: door.isRootVisible(.life)), initial: true) {
             _, onThread in
             capture.notifier.isOnMainThread = onThread
             thread.isOnMainThread = onThread
@@ -552,7 +554,7 @@ struct RootView: View {
             .modifier(
                 MainSessionPillHost(
                     settingsCenterY: sideBar == nil ? settingsCenterY : nil,
-                    isVisible: door.isTopLayer(nil, in: .life) && !showsDedicatedOnboarding,
+                    isVisible: door.isRootVisible(.life) && !showsDedicatedOnboarding,
                     isExpanded: $isSessionPillExpanded
                 )
             )
@@ -576,13 +578,13 @@ struct RootView: View {
     }
 
     private var lifeStack: some View {
-        PageRouter(path: Bindable(door).lifePath) {
+        PageRouter(path: Bindable(door).lifePath.rootStack) {
             ZStack(alignment: .bottom) {
                 ThreadView(thread: thread, isInterviewShown: $isInterviewShown, topRoom: roomUnderPill)
                     .equatable()
                     .id(parties.generation.current)
                     .toastsUnderHeader()
-                    .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
+                    .environment(\.isTopLayer, door.isRootVisible(.life))
                     .environment(\.isInThread, true)
                 BottomTabBlurOverlay(layer: AppTab.life.rawValue)
                 ThreadJumpButton()
@@ -657,7 +659,7 @@ struct RootView: View {
     }
 
     /// On Life's stack, so the thread and every page pushed on it take them.
-    private func lifeEnvironment(_ stack: some View) -> some View {
+    func lifeEnvironment(_ stack: some View) -> some View {
         stack
             .modifier(ProvideFillAsk(actions: FillAsk(fill: fillAsk, reply: replyToAnswer, answer: answerInOwnWords)))
             .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
@@ -671,7 +673,7 @@ struct RootView: View {
     }
 
     private var visibleSetupLine: SetupLine? {
-        door.isTopLayer(nil, in: .life) ? setupLine : nil
+        door.isRootVisible(.life) ? setupLine : nil
     }
 
     private var screenInFront: MainSessionScreen { door.screenInFront(cards: cards) }

@@ -242,6 +242,10 @@ extension OutsideThread: TabbedPage {
     var hasLifeComposer: Bool { pages.hasLifeComposer }
 
     func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool { pages.isTopLayer(page, in: tab) }
+    func isRootVisible(_ tab: AppTab) -> Bool {
+        pages.isTopLayer(nil, in: tab, besideRoot: RootView.showsDetailBesideRoot)
+    }
+
     func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }
     /// Nothing over Settings' pages: no modal, or only the Settings sheet holding them.
     var isSettingsUncovered: Bool { modals.last.map { $0.what.modalNavigation == .settings } ?? true }
@@ -516,6 +520,7 @@ private struct ModalLevel: ViewModifier {
             ) { shown in
                 let page = AnyView(
                     sheetPage(shown.what)
+                        .presentedPage(shown.what) { door.closeModal(from: level) }
                         .scrollEdgeEffectStyle(.soft, for: .vertical)
                         .modifier(Self(level: level + 1)))
                 if let id = shown.zoomFrom, let zoom {
@@ -536,6 +541,7 @@ private struct ModalLevel: ViewModifier {
                 } else {
                     let page = AnyView(
                         sheetPage(shown.what)
+                            .presentedPage(shown.what) { door.closeModal(from: level) }
                             .scrollEdgeEffectStyle(.soft, for: .vertical)
                             .modifier(Self(level: level + 1)))
                     if let id = shown.zoomFrom, let zoom {

@@ -40,7 +40,7 @@ extension LifeStore {
         do {
             let callback = try await sheet.callback(of: page)
             guard life?.generation == pairedLife?.generation else {
-                return .failed("This iPhone is paired with another computer now. Try again.")
+                return .failed("This \(DestinationCopy.device) is paired with another computer now. Try again.")
             }
             try await api.finishComputerSignIn(flow: flow, callback: callback)
             return .done
