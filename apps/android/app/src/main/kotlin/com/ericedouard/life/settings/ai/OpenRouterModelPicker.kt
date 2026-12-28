@@ -475,7 +475,7 @@ private fun OpenRouterModelDetail(
                         .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
                         .clickable { showMore = !showMore }
                         .padding(horizontal = 4.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                 ) {
                     BasicText(
                         if (showMore) "Hide info" else "More info",
