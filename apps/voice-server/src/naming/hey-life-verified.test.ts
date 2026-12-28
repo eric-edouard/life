@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 
 import type { ProfilesByModel } from "../speakers/index";
-import { addQuietRange, setSwitches } from "../store/index";
+import {
+  addQuietRange,
+  loadRecordingChoices,
+  setSwitches,
+} from "../store/index";
 import {
   fakeSpeechService,
   pendantOgg,
@@ -1192,6 +1196,35 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
       expect(logged[0]?.data).toMatch(/"hearingMs":\d+/);
     } finally {
       await speech.server.stop(true);
+    }
+  });
+
+  it("checks every voice when only people who agreed are kept, whatever his Hey Life choice", async () => {
+    const answerUnder = async (voices: string) => {
+      const { check, env, speech } = world();
+      env.db.$client.run(
+        `insert into recording_choices (revision, at, voices, audio) values (1, 0, '${voices}', 'audio_and_words')`
+      );
+      loadRecordingChoices(env.db);
+      speech.heard = heardOf(
+        [...soFar.turns, turn("1", 18, 19.8)],
+        [...soFar.words, ...said(18.2, "no don't")]
+      );
+      try {
+        return await check(([start]) =>
+          start >= 18 ? axis(11).map((v, i) => (i === 5 ? 0.45 : v)) : HIS
+        );
+      } finally {
+        env.db.$client.run("delete from recording_choices");
+        loadRecordingChoices(env.db);
+        await speech.server.stop(true);
+      }
+    };
+    expect(await answerUnder("people_who_agreed")).toEqual({
+      why: "unsure_voice",
+    });
+    for (const voices of ["everyone", "my_conversations"]) {
+      expect(await answerUnder(voices)).toHaveProperty("text");
     }
   });
 

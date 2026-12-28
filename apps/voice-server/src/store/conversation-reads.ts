@@ -31,8 +31,16 @@ export const readConversation = (db: Db, id: string) =>
 export function conversationFactsSql(
   stalledBefore: number,
   ids: string[],
-  due: SQL
+  due: SQL,
+  // What waits outside the archive (holding.ts `waitingSpans`), unfinished like an open fragment.
+  waiting: { end: number; sourceId: string; start: number }[] = []
 ) {
+  const isHeld =
+    waiting.length > 0
+      ? sql` or exists (select 1 from json_each(${JSON.stringify(waiting)}) h
+          where h.value ->> 'sourceId' = c.source_id and h.value ->> 'start' < c.capture_ended_at
+            and h.value ->> 'end' > c.capture_started_at)`
+      : sql``;
   // The unary + keeps SQLite off the source's index: by source it walked every later job of the source, each row
   // read from disk, for each conversation; by state it reads the few jobs waiting or failed.
   const jobIn = (...states: string[]) =>
@@ -49,7 +57,7 @@ export function conversationFactsSql(
           and s.heard_through < c.capture_ended_at, 1) as stalled,
         ${jobIn(...unfinishedJobStates)}
           or exists (select 1 from speech_fragments f where f.source_id = c.source_id
-            and f.object_key is not null and ${touchesJob("c", "f")}) as busy,
+            and f.object_key is not null and ${touchesJob("c", "f")})${isHeld} as busy,
         ${jobIn("submitted")} as sent, ${jobIn("failed")} as failed,
         exists (select 1 from transcription_jobs j where +j.source_id = c.source_id
           and ${touchesJob()} and ${waitsForCredits("j")}) as for_credits,

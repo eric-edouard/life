@@ -284,12 +284,12 @@ doesn't have; D07 adds the settings, onboarding and the choice route in one land
   - [x] Store and ledger: the fragment door, repeated uploads, deletion, recovery at start (`store/holding.ts`, `store/held-pages.ts`)
   - [x] A thin phone's raw pages in `holding/`, let go once processed (`store/held-raw-pages.ts`)
   - [x] Blocks, voice check and decision, deletion at 24 hours and 7 days, late quiet ranges (`keeping/held-voices.ts`)
-  - [ ] "Sent through", button presses, wakes and completion read unsettled rows as unfinished; Hey Life's stricter check (D12); D11
+  - [x] Button presses and conversations read what waits as unfinished; Hey Life's stricter check (D12); without local speech recordings wait, never the cloud (D11, its page comes with D07)
 - [ ] Releases: frozen decisions, cutter separation, the shared page and retries, and real-speaker measurement of the cut (D3) · D02c
 - [ ] Moving to another computer, interrupted pauses included (D5) · D02d
 - [ ] "Words only" audio, its part of moving, export and raw backup rules (D10, D13 raw backup) · D03
 - [ ] iPhone custody, pack release and playback from the computer; the same playback on Android (D13) · D04
 - [ ] Approvals and the spoken yes, with its eval and real-speaker checks (D6, D7) · D05
-- [ ] Life's message, Undo, "Just this once" and the New voices page on both phones (D8, D9, D14) · D06
+- [ ] Life's message, Undo, "Just this once", the New voices page on both phones, and why something waits unheard on the health card (D4, D8, D9, D14) · D06
 - [ ] All checks above on an isolated install with real devices, then settings, choice route and onboarding together (D1, D15) · D07
 - [ ] Live install read once as unchanged; `SECURITY.md`, `docs/voice/`, glossary, prompts and amended rules checked whole (each written in the PR that needs it) · D08

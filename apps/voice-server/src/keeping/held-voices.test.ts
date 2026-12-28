@@ -24,7 +24,15 @@ import {
 
 import { storeFragment } from "../cut/cutter";
 import { services } from "../services";
-import { heldBlocks, heldRecordings, recoverHolding } from "../store/holding";
+import { latestSeq } from "../store/change-log";
+import { readConversationFacts } from "../store/conversation-state";
+import {
+  heldBlocks,
+  heldRecordings,
+  recoverHolding,
+  settleHeld,
+} from "../store/holding";
+import { recordPress, settlePendingPresses } from "../store/presses";
 import { loadRecordingChoices } from "../store/recording-choices";
 import {
   fakeSpeechService,
@@ -335,6 +343,41 @@ test("a start after a crash in the middle of a deletion ends it", async () => {
   await recoverHolding(db);
   expect(heldBlocks(db)).toEqual([]);
   expect(readdirSync(join(folder, "holding"))).toEqual([]);
+});
+
+test("what waits is work not finished: for its conversation, and for a button press in it", async () => {
+  talk("1", 0, 10);
+  talk("2", 30, 40);
+  const id = await send(1, 1);
+  recordPress(db, {
+    id: crypto.randomUUID(),
+    pressedAt: at(2),
+    sourceId: PENDANT,
+  });
+  const busy = () =>
+    readConversationFacts<{ busy: number; id: string }>(
+      db,
+      0,
+      db
+        .select()
+        .from(conversations)
+        .all()
+        .map((c) => c.id)
+    )
+      .toSorted((a, b) => a.id.localeCompare(b.id))
+      .map((c) => c.busy);
+  expect(busy()).toEqual([1, 0]);
+  expect(settlePendingPresses(db)).toEqual([]);
+  const before = latestSeq(db);
+  await settleHeld(db, [id], "deleted");
+  expect(busy()).toEqual([0, 0]);
+  expect(settlePendingPresses(db)).toHaveLength(1);
+  // Where the conversation stands is read again.
+  expect(
+    db.$client
+      .query("select kind from change_log where seq > ? order by seq")
+      .values(before)
+  ).toEqual([["conversation"], ["press"]]);
 });
 
 test("with no choice stored a pass does nothing", async () => {

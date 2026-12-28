@@ -450,6 +450,7 @@ export {
 export {
   everKeptOnlySomeVoices,
   hasRecordingChoice,
+  keepsOnlyAgreed,
   keepsOnlySomeVoices,
   loadRecordingChoices,
 } from "./recording-choices";

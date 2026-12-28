@@ -14,12 +14,16 @@ import type { JobMap } from "@voice/db/schema";
 import { heldPages } from "@voice/db/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
+import { captureRange } from "../shared/index";
 import type { AudioStore } from "./audio-store";
 import { diskAudioStore, storeAudio } from "./audio-store";
+import { logChange } from "./change-log";
+import { conversationsOver } from "./grouping";
 import { heldAlready } from "./held-pages";
 import { HELD, heldRawKeys, forgetLostRawPages } from "./held-raw-pages";
 import type { BlockIdentity } from "./jobs";
 import { holderOf, withdrawRows } from "./jobs";
+import { everKeptOnlySomeVoices } from "./recording-choices";
 import type { Sample } from "./samples";
 
 type Outcome = "deleted" | "released";
@@ -163,6 +167,7 @@ export async function hold(
         : null);
     if (!holder) {
       tx.insert(heldPages).values({ id, pages, sourceId }).run();
+      logConversationsOf(tx, [{ map, sourceId }]);
     }
     return holder;
   });
@@ -218,6 +223,27 @@ export const heldRecordings = (db: Db): HeldRecording[] =>
 
 export const heldAudio = (db: Db, id: string) => audioOf(db).get(keyOf(id));
 
+/** When what still waits was captured. */
+export const waitingSpans = (db: Db) =>
+  everKeptOnlySomeVoices()
+    ? heldRecordings(db).flatMap(({ map, sourceId }) => {
+        const range = captureRange(map);
+        return range ? [{ ...range, sourceId }] : [];
+      })
+    : [];
+
+// Where their conversations stand is read again (conversation-state.ts).
+const logConversationsOf = (
+  tx: Db,
+  recordings: Pick<HeldRecording, "map" | "sourceId">[]
+) => {
+  const ids = recordings.flatMap(({ map, sourceId }) => {
+    const range = captureRange(map);
+    return range ? conversationsOver(tx, sourceId, range) : [];
+  });
+  logChange(tx, "conversation", [...new Set(ids)]);
+};
+
 export const heldBlocks = (db: Db): HeldBlock[] =>
   existsSync(fileOf(db))
     ? withHolding(db, (client) =>
@@ -267,10 +293,14 @@ export const saveHeldVoices = (
 // The ledger first, all of them at once, then the audio: cut off between the two, they read as settled and
 // `recoverHolding` ends it.
 export async function settleHeld(db: Db, ids: string[], outcome: Outcome) {
-  db.update(heldPages)
-    .set({ outcome, settledAt: clock() })
-    .where(and(inArray(heldPages.id, ids), isNull(heldPages.settledAt)))
-    .run();
+  const recordings = heldRecordings(db).filter((r) => ids.includes(r.id));
+  db.transaction((tx) => {
+    tx.update(heldPages)
+      .set({ outcome, settledAt: clock() })
+      .where(and(inArray(heldPages.id, ids), isNull(heldPages.settledAt)))
+      .run();
+    logConversationsOf(tx, recordings);
+  });
   await erase(db, ids);
 }
 

@@ -34,6 +34,12 @@ const choicesDuring = (range: { end: number; start: number } | null) =>
 // Whether any choice ever kept only some voices. Until one does, a raw page needs no reading at the door.
 export const everKeptOnlySomeVoices = () => keepsOnlySomeVoices(null);
 
+// "People who agreed" now: nobody else's word may pass for the owner's, so "Hey Life" checks every one of them.
+export const keepsOnlyAgreed = () => {
+  const now = current.at(-1)?.voices as string | undefined;
+  return now !== undefined && now !== "everyone" && now !== "my_conversations";
+};
+
 // Whether only some voices of a recording may be kept. Any choice but "everyone" says so, one this version can't read
 // included.
 export const keepsOnlySomeVoices = (
