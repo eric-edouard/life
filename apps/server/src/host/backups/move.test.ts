@@ -37,6 +37,7 @@ import {
   repositoryPathOf,
   resumeMove,
   stopMacLaunchdWriters,
+  waitForSupervisedStop,
 } from "./move";
 import {
   isMoveParked,
@@ -435,7 +436,11 @@ describe("recordings that wait in the holding store", () => {
                 snapshotId: "life-snap",
                 state: "ok",
               }
-            : { error: "disk full", state: "failed" }
+            : {
+                at: "2026-12-28T17:00:00.000Z",
+                error: "disk full",
+                state: "failed",
+              }
         ),
       exec: makeFakeResticExec({ validKey: "pw" }).fakeExec,
       isBackupReady: () => Promise.resolve(true),
@@ -507,6 +512,23 @@ describe("recordings that wait in the holding store", () => {
       expect(isMoveParked(machineDir)).toBe(false);
     }
   );
+
+  test("on Windows a move from the command line waits until the voice server is stopped, or gives up", async () => {
+    const answers = [true, true, false];
+    let slept = 0;
+    const sleep = () => {
+      slept += 1;
+      return Promise.resolve();
+    };
+    await waitForSupervisedStop(
+      () => Promise.resolve(answers.shift() ?? false),
+      sleep
+    );
+    expect(slept).toBe(2);
+    await expect(
+      waitForSupervisedStop(() => Promise.resolve(true), sleep)
+    ).rejects.toMatchObject({ code: "backup_failed" });
+  });
 
   test("a folder of that name without the store's file isn't Life's to delete", async () => {
     const support = makeTemp("life-voice-");
