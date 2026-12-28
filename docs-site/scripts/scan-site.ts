@@ -2,12 +2,16 @@
 // the scan must first recognise the owner's own directory, or nothing is published.
 import { join } from "node:path";
 
+import { loadTruth } from "@life/server/src/memory/identity/read-truth";
+
 import { scanDirectory } from "../../scripts/gates/scrub-check";
 
 const [site = "", ownerData = ""] = process.argv.slice(2);
 if (site === "" || ownerData === "") {
   throw new Error("Usage: scan-site.ts <built site> <owner data folder>");
 }
+// Throws when a file of the directory is missing or unreadable.
+await loadTruth(ownerData);
 const truthDir = join(ownerData, "truth");
 const control = await scanDirectory(truthDir, { truthDir });
 if (!control.findings.some(({ kind }) => kind === "personal")) {
