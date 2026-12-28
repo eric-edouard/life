@@ -372,10 +372,10 @@ private struct OpenRouterModelDetailView: View {
             .accessibilityElement(children: .combine)
 
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                if let price = OpenRouterPickerCatalog.priceLine(model) {
-                    priceRow(price)
+                if let price = OpenRouterPickerCatalog.detailPriceLine(model) {
+                    factRow("Price", price)
                 }
-                Text("For memory and agents").font(.line).foregroundStyle(Palette.muted)
+                factRow("Used for", "Memory and agents")
             }
 
             if let warning = job.warning(for: model.tier) {
@@ -435,15 +435,15 @@ private struct OpenRouterModelDetailView: View {
         }
     }
 
-    private func priceRow(_ price: String) -> some View {
+    private func factRow(_ label: String, _ value: String) -> some View {
         let layout =
             dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.optical))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Metrics.Spacing.m))
         return layout {
-            Text("Price").font(.body15).foregroundStyle(Palette.muted)
+            Text(label).font(.body15).foregroundStyle(Palette.muted)
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: Metrics.Spacing.m) }
-            Text(price).font(.body15).foregroundStyle(Palette.fg)
+            Text(value).font(.body15).foregroundStyle(Palette.fg)
                 .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -532,7 +532,8 @@ struct OpenRouterPauseCard: View {
     let isBusy: Bool
     let isDisabled: Bool
     let onKeepUsing: () -> Void
-    let onChooseAnother: () -> Void
+    /// Nil when the paused model is another choice's (a project's): this page can't replace it.
+    let onChooseAnother: (() -> Void)?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -551,9 +552,11 @@ struct OpenRouterPauseCard: View {
                     ActionPill(isCompact: false, title: "Keep using it", isBusy: isBusy, action: onKeepUsing)
                         .disabled(isDisabled)
                 }
-                Button("Choose another", action: onChooseAnother)
-                    .buttonStyle(.pill(.quiet))
-                    .disabled(isBusy || isDisabled)
+                if let onChooseAnother {
+                    Button("Choose another", action: onChooseAnother)
+                        .buttonStyle(.pill(.quiet))
+                        .disabled(isBusy || isDisabled)
+                }
             }
         }
         .padding(Metrics.Spacing.l)

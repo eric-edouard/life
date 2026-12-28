@@ -20,6 +20,20 @@ struct MemoryAIPage: View {
         PicturePage(title: setting?.label ?? "Memory AI", subtitle: "Which AI builds your memory?") {
             if let known {
                 choice(known)
+                if (picked ?? known.value).text == "openrouter", let pause = view?.openRouterPause(for: .memory) {
+                    OpenRouterPauseCard(
+                        pause: pause,
+                        isBusy: modelChange.isBusy,
+                        isDisabled: life.isOutOfReach,
+                        onKeepUsing: {
+                            modelChange.use(
+                                view?.setting(SettingsMap.openRouterModel)?.value ?? .null, named: pause.name,
+                                canUndo: false, acceptsRetention: pause.model, life: life, door: door)
+                        },
+                        onChooseAnother: { openPicker(in: view, .system) }
+                    )
+                    .padding(.top, Metrics.Spacing.l)
+                }
             } else if view != nil {
                 Text("Unknown").font(.titleLight).foregroundStyle(Palette.muted)
             } else {
@@ -37,38 +51,6 @@ struct MemoryAIPage: View {
                 if isOpenRouter, let modelSetting = view?.setting(SettingsMap.openRouterModel) {
                     let catalog = view?.openRouterModels ?? []
                     let currentId = modelSetting.value.text
-                    let pause = view?.openRouterPause(for: .memory)
-                    let openPicker: (ZoomOrigin) -> Void = { zoom in
-                        door.open(
-                            .aiSheet(
-                                .openRouterModel(
-                                    currentId: currentId,
-                                    job: .memory,
-                                    pausedModelId: pause?.reason == .retention ? pause?.model : nil
-                                ) { pickedModel, acceptsRetention in
-                                    let nextValue: SettingValue =
-                                        pickedModel.isRecommended ? .null : .string(pickedModel.savedId)
-                                    modelChange.use(
-                                        nextValue, named: pickedModel.name,
-                                        acceptsRetention: acceptsRetention, life: life, door: door)
-                                }
-                            ),
-                            zoom: zoom
-                        )
-                    }
-                    if let pause {
-                        OpenRouterPauseCard(
-                            pause: pause,
-                            isBusy: modelChange.isBusy,
-                            isDisabled: life.isOutOfReach,
-                            onKeepUsing: {
-                                modelChange.use(
-                                    modelSetting.value, named: pause.name, canUndo: false,
-                                    acceptsRetention: pause.model, life: life, door: door)
-                            },
-                            onChooseAnother: { openPicker(.system) }
-                        )
-                    }
                     let modelName: String = {
                         if let currentId, !currentId.isEmpty {
                             return catalog.first { $0.id == currentId }?.name ?? currentId
@@ -77,7 +59,7 @@ struct MemoryAIPage: View {
                     }()
                     SettingsRowButton(
                         title: "Model", detail: modelName, id: AID.settingsRow(modelSetting.key),
-                        zooming: { openPicker(.from($0)) }
+                        zooming: { openPicker(in: view, .from($0)) }
                     )
                     .disabled(modelChange.isBusy || life.isOutOfReach)
                     AISwitchResult(change: modelChange)
@@ -96,6 +78,24 @@ struct MemoryAIPage: View {
             }
         }
         .task { await life.refreshSettings() }
+    }
+
+    private func openPicker(in view: SettingsView?, _ zoom: ZoomOrigin) {
+        let pause = view?.openRouterPause(for: .memory)
+        door.open(
+            .aiSheet(
+                .openRouterModel(
+                    currentId: view?.setting(SettingsMap.openRouterModel)?.value.text,
+                    job: .memory,
+                    pausedModelId: pause?.reason == .retention ? pause?.model : nil
+                ) { pickedModel, acceptsRetention in
+                    modelChange.use(
+                        pickedModel.isRecommended ? .null : .string(pickedModel.savedId), named: pickedModel.name,
+                        acceptsRetention: acceptsRetention, life: life, door: door)
+                }
+            ),
+            zoom: zoom
+        )
     }
 
     /// The recommended one first; one this app doesn't know, last.
@@ -132,14 +132,8 @@ struct MemoryAIPage: View {
                     name: name,
                     facts: [("Data kept", terms.dataKept), ("Price", terms.price)])
             }
-            if shown.text == "openrouter" {
-                let note: String =
-                    switch retention {
-                    case .nothing: "Recommended: this model keeps no data."
-                    case .flagged, .noPromise: "This model may keep a copy of what Life sends."
-                    case .unknown, nil: "Couldn’t check whether this model keeps a copy."
-                    }
-                SettingsNoteLine(text: note)
+            if shown.text == "openrouter", retention == .nothing {
+                SettingsNoteLine(text: "Your words are gone once it answers.")
             }
         }
     }

@@ -183,6 +183,11 @@ public enum OpenRouterPickerCatalog {
         return String(format: "About %.1f× the price", mult)
     }
 
+    /// The model page has no list around it: the price names what it is compared with.
+    public static func detailPriceLine(_ model: OpenRouterPickerModel) -> String? {
+        priceLine(model)?.replacing("the price", with: "DeepSeek V4.1 Flash")
+    }
+
     public static func retentionCopy(for retention: OpenRouterRetention) -> (title: String, body: String) {
         switch retention {
         case .nothing:

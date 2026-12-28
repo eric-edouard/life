@@ -111,10 +111,9 @@ struct AgentAIPage: View {
         -> some View
     {
         let menu = AgentMenu(choices: choices, stored: value)
-        let agentPause =
-            pick.instanceId == AIAccountChangeRequest.openRouter ? view.openRouterPause(for: .agents) : nil
+        let pauses = (view.openRouterPauses ?? []).filter { $0.use == .agents }
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            if let agentPause {
+            ForEach(pauses, id: \.model) { agentPause in
                 let agentModels = OpenRouterPickerCatalog.agentModels(
                     from: menu.models, catalog: view.openRouterModels ?? [], currentId: menu.model)
                 OpenRouterPauseCard(
@@ -124,29 +123,31 @@ struct AgentAIPage: View {
                     onKeepUsing: {
                         use(value, named: agentPause.name, canUndo: false, acceptsRetention: agentPause.model)
                     },
-                    onChooseAnother: {
-                        door.open(
-                            .aiSheet(
-                                .openRouterModel(
-                                    currentId: menu.model,
-                                    job: .agents,
-                                    models: agentModels,
-                                    pausedModelId: agentPause.reason == .retention ? agentPause.model : nil
-                                ) { picked, acceptsRetention in
-                                    var next = menu
-                                    next.chooseModel(picked.savedId)
-                                    let chosen =
-                                        next.selected
-                                        ?? pick.value(model: picked.savedId)
-                                        ?? next.draft
-                                    if let chosen {
-                                        use(chosen, named: picked.name, acceptsRetention: acceptsRetention)
+                    onChooseAnother: menu.model != "openrouter/\(agentPause.model)"
+                        ? nil
+                        : {
+                            door.open(
+                                .aiSheet(
+                                    .openRouterModel(
+                                        currentId: menu.model,
+                                        job: .agents,
+                                        models: agentModels,
+                                        pausedModelId: agentPause.reason == .retention ? agentPause.model : nil
+                                    ) { picked, acceptsRetention in
+                                        var next = menu
+                                        next.chooseModel(picked.savedId)
+                                        let chosen =
+                                            next.selected
+                                            ?? pick.value(model: picked.savedId)
+                                            ?? next.draft
+                                        if let chosen {
+                                            use(chosen, named: picked.name, acceptsRetention: acceptsRetention)
+                                        }
                                     }
-                                }
-                            ),
-                            zoom: .system
-                        )
-                    }
+                                ),
+                                zoom: .system
+                            )
+                        }
                 )
             }
             AIChoiceLines(menu: menu, showsAccounts: false) { next, acceptsRetention in
