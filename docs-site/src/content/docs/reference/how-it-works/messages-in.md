@@ -113,4 +113,6 @@ iMessage and Apple Mail exist only on a Mac. On Windows, Life runs the same six 
 
    The record survives a restart of Life. A failure is therefore not forgotten because the program started again.
 
+Privacy and security: [Connect a network](../../messaging/connect-a-network.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

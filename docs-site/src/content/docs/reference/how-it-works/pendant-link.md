@@ -131,4 +131,6 @@ This page describes the iPhone app with a Limitless Pendant or an Omi. The Andro
 
    iOS starts an app again after such a crash and returns its Bluetooth connection. Pages that were not stored are not confirmed, so the pendant still has them. The exception is Omi firmware 3.0.21 to 3.0.23. The crash report shows the developer where the code stood still.
 
+Privacy and security: [Set up a pendant](../../voice-and-recordings/set-up-a-pendant.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

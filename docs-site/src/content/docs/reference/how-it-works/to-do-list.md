@@ -101,4 +101,6 @@ Life changes the list only on the owner's words or tap. Automatic adding is a se
 
    It is a statement about the list, and nothing more. An item with the title “Write to Tom” that the owner adds in the app does not make an agent write to Tom.
 
+Privacy and security: [To-dos, reminders and calendar](../../matters-and-plans/to-dos-reminders-and-calendar.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

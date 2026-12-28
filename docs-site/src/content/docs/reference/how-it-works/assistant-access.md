@@ -99,4 +99,6 @@ The address is created after a phone (iPhone or Android) is paired. New addresse
 
    Turning off the connector stops the address for all assistants, and disconnects the phone too. What an assistant already read stays with the company that runs it.
 
+Privacy and security: [Connect ChatGPT or Claude](../../devices-and-connections/connect-chatgpt-or-claude.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

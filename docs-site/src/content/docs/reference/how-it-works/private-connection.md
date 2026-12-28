@@ -99,4 +99,6 @@ The link is on by default and starts at the first pairing. It depends on a publi
 
    The Connector switch stops the link, the relay traffic and the web address together. It is on by default. Turning it off from the phone disconnects that phone too, so it can only be turned on again at the computer.
 
+Privacy and security: [Pair or remove a device](../../devices-and-connections/pair-or-remove-a-device.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

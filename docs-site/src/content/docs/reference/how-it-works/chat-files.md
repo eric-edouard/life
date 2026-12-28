@@ -99,4 +99,6 @@ Life reads the files of recent messages by itself: today's when they arrive, and
 
    The description becomes text of the day, next to Apple's place and scene words. This text can go to the AI provider like other text. Videos and screenshots are not described.
 
+Privacy and security: [Read and reply](../../messaging/read-and-reply.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

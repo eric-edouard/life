@@ -40,4 +40,6 @@ Code in `apps/server/src/` flows downward: each layer imports only from layers a
 3. The HTTP gateway serves the MCP connector (`/mcp`), phone sync and the Events extension.
 4. When an agent runs, Life passes memory and priorities to the embedded T3 server and enforces approvals, budgets and send guards in code.
 
+Privacy and security: [Overview](../privacy-and-security/overview.md) and [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+
 Next: [Contributing](contributing.md).

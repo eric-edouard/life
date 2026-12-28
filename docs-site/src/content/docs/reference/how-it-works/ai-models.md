@@ -117,4 +117,6 @@ The default is Claude at the lightest level. Memory work on a subscription adds 
 
    Cloud speech is off by default. If the owner turns it on, the sound goes to Microsoft's MAI model on Azure through OpenRouter, with the demand to keep nothing. That can be only the parts in a language Parakeet does not know, or everything. See [Transcription](transcription.md).
 
+Privacy and security: [AI models and spending](../../agents-and-ai/ai-models-and-spending.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

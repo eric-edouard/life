@@ -103,4 +103,6 @@ Recognition is on by default and runs on the computer. Voice measurements are ne
 
    A guess stays a guess. It creates no person, changes no transcript and teaches no voice. It can appear as the first suggestion in the question. A sure guess also appears in search and reading as “named by Life”.
 
+Privacy and security: [Transcription and speakers](../../voice-and-recordings/transcription-and-speakers.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

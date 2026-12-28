@@ -103,4 +103,6 @@ Life also judges how close each person is to the owner, because only some people
 
    The facts about everybody else are not lost. They remain in memory, where a search finds them. See [Pages and situations](pages.md).
 
+Privacy and security: [People and organizations](../../memory/people-and-organizations.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

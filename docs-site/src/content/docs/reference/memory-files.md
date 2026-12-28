@@ -57,4 +57,6 @@ Host state is local to the computer and is not committed to your data repository
 | `agent-service/agent-service.sqlite` | SQLite | Registered agents, waits, turns and queued events. |
 | `plugins/<id>/`, `plugin-data/<id>/` | Files / JSON | Installed plugins and their settings, state and annotations. |
 
+Privacy and security: [Storage and encryption](../privacy-and-security/storage-and-encryption.md) and [Deletion and retention](../privacy-and-security/deletion-and-retention.md).
+
 Next: [Architecture](architecture.md).

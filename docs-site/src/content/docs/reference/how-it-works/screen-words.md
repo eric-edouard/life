@@ -127,4 +127,6 @@ It is off until the owner turns it on, and it works on a Mac and on a Windows PC
 
    Turning it off does not delete anything. The owner deletes stored words separately.
 
+Privacy and security: [Screen Time and screen words](../../sources/screen-time-and-screen-words.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).
