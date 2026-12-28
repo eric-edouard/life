@@ -1,0 +1,89 @@
+<figure class="scene" id="context-every-turn" aria-label="The model’s context at four moments: the first ask gets the whole picture, later asks only what changed, compaction leaves a summary, and the next ask gets the whole picture again. The example is dinner with Mia, which moves from 7 to 8.">
+<style>
+#context-every-turn .rules { display: flex; flex-wrap: wrap; gap: 0 0.75rem; margin-bottom: 1.25rem; }
+#context-every-turn .turns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.25rem 0.625rem; }
+#context-every-turn .turn { display: grid; grid-template-rows: auto 1fr; gap: 0.5rem; }
+#context-every-turn .turn > p { min-height: 2.5rem; font-size: 0.8125rem; }
+#context-every-turn .turn > p b { display: block; font-size: 0.9375rem; }
+/* The window: it fills downwards, and its empty part stays in sight. */
+#context-every-turn .window { display: flex; flex-direction: column; gap: 0.25rem; height: 25rem; padding: 0.375rem; border-radius: var(--block); background: var(--tile); font-size: 0.8125rem; line-height: 1.35; }
+#context-every-turn .window > * { padding: 0.375rem 0.625rem; border-radius: var(--control); }
+#context-every-turn .sent { background: var(--tint); }
+#context-every-turn .sent.trace { background: color-mix(in srgb, var(--blume-accent) 16%, transparent); }
+#context-every-turn .held { min-height: 6.5rem; }
+#context-every-turn .said { margin-left: 0.75rem; background: var(--blume-foreground); color: var(--blume-background); }
+#context-every-turn .fill { flex: 1; display: grid; align-content: center; background: var(--tint); transform-origin: top; }
+#context-every-turn.plays .fill:not(.on) { transform: scaleY(0); opacity: 1; }
+#context-every-turn .fresh { display: grid; grid-template-columns: 1fr 1.4fr; align-items: center; gap: 0.5rem 1rem; margin-top: 1.25rem; }
+#context-every-turn .talk { display: flex; gap: 4px; height: 1.75rem; align-items: end; }
+#context-every-turn .talk i { flex: 1; height: 100%; border-radius: 3px; background: var(--blume-muted-foreground); }
+#context-every-turn .talk i.old { flex: 0.35; height: 40%; background: var(--wire); }
+@media (max-width: 640px) {
+  #context-every-turn .rules { margin-bottom: 0.75rem; padding-block: 0.5rem; font-size: 0.8125rem; }
+  #context-every-turn .turns { grid-template-columns: 1fr 1fr; gap: 0.75rem 0.5rem; }
+  #context-every-turn .turn { gap: 0.25rem; }
+  #context-every-turn .turn > p { min-height: 0; }
+  #context-every-turn .window { height: 14.25rem; gap: 0.1875rem; padding: 0.3125rem; font-size: 0.75rem; line-height: 1.25; }
+  #context-every-turn .window > * { padding: 0.25rem 0.5rem; }
+  #context-every-turn .held { min-height: 3.5rem; }
+  #context-every-turn .fresh { grid-template-columns: 1fr; margin-top: 0.75rem; }
+  #context-every-turn .talk { height: 1.125rem; }
+}
+</style>
+<div class="node rules" data-at="2"><b>Instructions</b> <span>Set before every turn, not in the message</span></div>
+<div class="turns">
+  <div class="turn" data-at="1">
+    <p><b>First ask</b>Everything</p>
+    <div class="window">
+      <div class="sent trace" data-at="1">Situation<br><b>Mia: dinner at 7</b></div>
+      <div class="sent" data-at="1">Running matters</div>
+      <div class="sent" data-at="1">Latest chats</div>
+      <div class="sent" data-at="1">Reminders, open questions</div>
+      <div class="said" data-at="3">What’s on tonight?</div>
+    </div>
+  </div>
+  <div class="turn" data-at="4">
+    <p><b>Later asks</b>Only what changed</p>
+    <div class="window">
+      <div class="sent held">First ask, still in the session</div>
+      <div class="sent trace" data-at="4">One paragraph<br><b>Mia: dinner at 8</b></div>
+      <div class="sent" data-at="5">Since the last ask</div>
+      <div class="said" data-at="5">When do I leave?</div>
+      <div class="fill" data-at="6">More asks, answers and tool results</div>
+    </div>
+  </div>
+  <div class="turn" data-at="7">
+    <p><b>Compacted</b>By the provider</p>
+    <div class="window">
+      <div class="sent" data-at="7">A summary of the conversation</div>
+    </div>
+  </div>
+  <div class="turn" data-at="8">
+    <p><b>Next ask</b>Everything again</p>
+    <div class="window">
+      <div class="sent" data-at="8">The summary</div>
+      <div class="sent trace" data-at="8">Situation<br><b>Mia: dinner at 8</b></div>
+      <div class="sent" data-at="8">Running matters</div>
+      <div class="sent" data-at="8">Latest chats</div>
+      <div class="sent" data-at="8">Reminders, open questions</div>
+      <div class="sent" data-at="8">Since the last ask</div>
+      <div class="said" data-at="8">Is Mia still coming?</div>
+    </div>
+  </div>
+</div>
+<div class="node fresh" data-at="9">
+  <p><b>Session gone</b><br>A new one also gets the last 12 exchanges and some older words</p>
+  <div class="talk"><i class="old"></i><i class="old"></i><i class="old"></i><i class="old"></i><i class="old"></i><i class="old"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+</div>
+<ol class="beats">
+<li>The first ask of a session carries the whole picture, as data.</li>
+<li>Instructions take another way: Life sets them on the thread before every turn.</li>
+<li>The owner’s words always come last in the message.</li>
+<li>The session still holds that picture, so the next ask carries only changes.</li>
+<li>Each ask also says what happened since the last one.</li>
+<li>Asks, answers and tool results fill the context.</li>
+<li>The provider compacts it into a summary. Exact lines can be lost.</li>
+<li>Life hears of it and sends the whole picture again, as it is now.</li>
+<li>If the session is gone, a new one also gets the last 12 exchanges.</li>
+</ol>
+</figure>
