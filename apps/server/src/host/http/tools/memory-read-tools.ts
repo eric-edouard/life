@@ -745,7 +745,7 @@ export const MEMORY_READ_TOOLS = [
     }),
     name: "read_places_visited",
     run: (a) => readPlacesVisited(a),
-    says: "Where the owner was, from {{owner}}'s phone's location history, over the whole history. `at` an instant or a date, or `place` (part of a name), or `latitude`+`longitude` (+`radiusM`; you supply the coordinates). Each stay lists the conversations recorded during it; who {{owner}} was with: `read_day`.",
+    says: "Where {{owner}} was, from {{owner}}'s phone location history. Pass `at` (instant or date), `place` (part of a name), or `latitude`+`longitude` (+`radiusM`; you supply coordinates). Each stay lists conversations recorded during it; who {{owner}} was with: `read_day`.",
     surfaces: ["connector", "reads"],
   }),
   connectorTool({
