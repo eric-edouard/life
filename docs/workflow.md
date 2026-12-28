@@ -131,7 +131,7 @@ stateDiagram-v2
   Escalated --> Idle: the owner runs tools/promote.sh resume promotion
 ```
 
-Main stages the Windows T3 when its inputs change (`windows-t3-stage.yml`), so a promotion finds it built.
+Main stages the Windows T3 on Linux when its inputs change (`windows-t3-stage.yml`), so a promotion finds it built.
 A healthy batch costs no model call except the verifier approval. Swift checks GitHub gave no Mac may be answered by the owner's own build Mac ([Promotion](releasing.md#promotion)); other
 jobs that never got a runner rerun alone, up to six times,
 then mail. A hung job or a failed dispatch retries the same snapshot without a model, twice at most, then mails. A failed batch stops tracking main: its recheck takes its own

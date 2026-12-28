@@ -378,8 +378,8 @@ A helper Mac (a second Mac that only collects for the host) runs the same `Life.
 
 ### Windows builds
 
-A separate macOS runner stages the pinned Windows T3 runtime (`scripts/packaging/windows-t3.ts`) in parallel with
-Mac signing. Windows builds as soon as its runtime is ready. The Windows job builds with local speech (`LIFE_WINDOWS_LOCAL_SPEECH=1`) and that
+A Linux runner stages the pinned Windows T3 runtime (`scripts/packaging/windows-t3.ts`) in parallel with
+Mac signing: its JavaScript is the same on every system, and its Windows programs are pinned downloads. Windows builds as soon as its runtime is ready. The Windows job builds with local speech (`LIFE_WINDOWS_LOCAL_SPEECH=1`) and that
 T3 bundle, installs the result silently and runs the setup and phone-link check. A manual run from `production` does
 all of this as a dry run. On a tag the Windows job runs when its inputs change and `LIFE_WINDOWS_RELEASE` is enabled.
 New downloads are named `LifeApp-<version>-win-Setup.exe` and `LifeApp-<version>-win-Portable.zip`. Windows
@@ -399,7 +399,7 @@ and Ask Life with made-up data. It never touches Google: that build carries the 
 
 Life CI runs the [Windows install & Codex proof](../.github/workflows/windows-codex.yml) on promotion, on full
 dispatches and on scoped branch dispatches that touch Windows paths (`hosted-plan.ts`), or alone with
-`group: windows`. Its installed tier builds one installer on a Windows runner with the Mac-staged T3 (cached by its
+`group: windows`. Its installed tier builds one installer on a Windows runner with the Linux-staged T3 (cached by its
 pin, and staged from main when the pin's files change, `windows-t3-stage.yml`), installs it without `--silent`, checks that Velopack starts Life and that `life.exe` carries Life's icon and
 version, then drives setup in Chromium (`scripts/e2e/windows-setup.ts`); screenshots and logs are its `windows-installed`
 artifact. Its pairing job installs the same build with `life.exe` blocked from the internet by a firewall rule and
@@ -410,7 +410,7 @@ readiness. Record pairing through the real relay, provider sign-in and restart s
 
 For a local test copy, use `bun scripts/packaging/windows.ts <version>` with `LIFE_GOOGLE_CLIENT` pointing to the
 Desktop client document; add `LIFE_WINDOWS_LOCAL_SPEECH=1`, and `LIFE_WINDOWS_T3_BUNDLE` set to the output of
-`bun scripts/packaging/windows-t3.ts` (it needs the matching Mac build cached). Keep it outside the checkout. The
+`bun scripts/packaging/windows-t3.ts` (it needs this computer's own T3 build of the same pin cached, on a Mac or Linux x64). Keep it outside the checkout. The
 installer is in `dist/windows/releases`. On other hosts, install the pinned Windows optional dependencies with
 `bun install --ignore-scripts --frozen-lockfile --os=win32 --cpu=x64` before compiling. Leave `LIFE_RELEASES_REPO`
 unset for a manual-update copy. A local copy is for your own test machine only: never hand a person a Windows
@@ -448,7 +448,7 @@ The hosted synthetic jobs (branch runs, promotion batches, main's Swift cache re
 `.github/workflows/release.yml` runs `scripts/release/release.ts` on GitHub's macOS runner for
 selected Mac builds on public minor tags. The publish job attests the ZIP and DMG and only then
 publishes, so anyone can check that a file was built from that tag by that workflow (a Mac file published by hand has none):
-`gh attestation verify Life-<version>.dmg --repo eric-edouard/life`. Use public minor tags such as `v1.2.0`. Prerelease suffixes are rejected. Run it manually from `production` with a numeric `x.y.z` version for a dry run. Its Windows runtime `stage` job has its own macOS slot (`mac-slot-release-stage`) instead of queueing behind Life CI's; a promotion may wait behind it. Windows distribution stays off unless the maintainer explicitly enables the LIFE_WINDOWS_RELEASE repository variable for tags (see [Windows builds](#windows-builds)). The Mac runner selects Xcode 26.3 and Go 1.27.4 with automatic compiler switching disabled. Before opening the signing keychain it checks the packaging tools, parses the three Swift manifests and installs Homebrew’s `librsvg` for `rsvg-convert`. A local check with Xcode 27.2 does not prove the hosted build. This rehearsal signs and notarizes the Mac build without attesting or publishing it. Every Mac build then proves on the runner that the new app passes Gatekeeper with its ticket stapled, that the latest published release accepts it as its update (the zip's EdDSA signature under that release's own key and the same signer, both required where Sparkle accepts either, so a deliberate key or signer change needs this step changed too; a higher version, so a rehearsal's version must be above the latest release's) and that the previous release still installs, which is the rollback since Sparkle never downgrades (`scripts/release/check-mac-update.ts`). A latest release that stops passing Gatekeeper fails every later run until the step is changed. Run one before the first tag. The `release-manual` environment accepts only branch `production` and starts signing without a reviewer once dispatched. The `release-tags` environment accepts only tags matching `v*` and stays reviewer-protected so nothing signs or publishes unattended. His word "release" approves it through `tools/promote.sh release` (see [Each release](#each-release)). Keep administrator bypass disabled. Both environments need the same eight secrets. Repository copies still exist during migration, so other workflows could still request them. Keep PR jobs disabled until removal and access tests are complete.
+`gh attestation verify Life-<version>.dmg --repo eric-edouard/life`. Use public minor tags such as `v1.2.0`. Prerelease suffixes are rejected. Run it manually from `production` with a numeric `x.y.z` version for a dry run. Its Windows runtime `stage` job runs on Linux and waits for no Mac. Windows distribution stays off unless the maintainer explicitly enables the LIFE_WINDOWS_RELEASE repository variable for tags (see [Windows builds](#windows-builds)). The Mac runner selects Xcode 26.3 and Go 1.27.4 with automatic compiler switching disabled. Before opening the signing keychain it checks the packaging tools, parses the three Swift manifests and installs Homebrew’s `librsvg` for `rsvg-convert`. A local check with Xcode 27.2 does not prove the hosted build. This rehearsal signs and notarizes the Mac build without attesting or publishing it. Every Mac build then proves on the runner that the new app passes Gatekeeper with its ticket stapled, that the latest published release accepts it as its update (the zip's EdDSA signature under that release's own key and the same signer, both required where Sparkle accepts either, so a deliberate key or signer change needs this step changed too; a higher version, so a rehearsal's version must be above the latest release's) and that the previous release still installs, which is the rollback since Sparkle never downgrades (`scripts/release/check-mac-update.ts`). A latest release that stops passing Gatekeeper fails every later run until the step is changed. Run one before the first tag. The `release-manual` environment accepts only branch `production` and starts signing without a reviewer once dispatched. The `release-tags` environment accepts only tags matching `v*` and stays reviewer-protected so nothing signs or publishes unattended. His word "release" approves it through `tools/promote.sh release` (see [Each release](#each-release)). Keep administrator bypass disabled. Both environments need the same eight secrets. Repository copies still exist during migration, so other workflows could still request them. Keep PR jobs disabled until removal and access tests are complete.
 
 - Secrets: `DEVELOPER_ID_P12_BASE64` and `DEVELOPER_ID_P12_PASSWORD` (the Developer ID Application certificate, exported
   from the release keychain), `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID` (the App Store Connect API key),
@@ -467,7 +467,7 @@ parallel warm jobs (`warm-mac`, `warm-windows-t3`, `warm-windows-pkg`), each che
 grows:
 
 - `warm-mac` (`macos-26`, `mac-slot-main`) saves `~/Library/Caches/app.life.build` as `release-mac-build-<commit>`.
-- `warm-windows-t3` (`macos-26`, `mac-slot-release-stage`, running in parallel with `warm-mac`) saves the staged Windows
+- `warm-windows-t3` (`ubuntu-24.04`) saves the staged Windows
   T3 as `release-windows-t3-<hash>`.
 - `warm-windows-pkg` (`windows-latest`) saves `~/.dotnet/tools` (`vpk`), `dist/synapse-windows`,
   `dist/windows-cache/bridges-bin` and `apps/windows-screen/target` as `release-windows-pkg-<hash>` (never caching
