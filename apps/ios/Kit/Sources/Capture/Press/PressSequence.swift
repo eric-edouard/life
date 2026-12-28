@@ -22,11 +22,18 @@ public struct PressEvent: Codable, Sendable {
 
 struct PressSequence: Codable {
     private var last: PressEvent?
+    private var observedStamp: UInt64?
+    private var observedCounter: UInt64?
 
     mutating func take(_ event: PressEvent) -> ShortPress? {
+        // A suppressed repeat becomes the next reconnect status, but never moves the audio boundary.
+        if let stamp = event.stamp {
+            guard stamp != observedStamp || event.counter != observedCounter else { return nil }
+            observedStamp = stamp
+            observedCounter = event.counter
+        }
         var previous: CaptureInstant?
         if let last {
-            if event.stamp != nil, event.stamp == last.stamp, event.counter == last.counter { return nil }
             if event.elapsed >= last.elapsed {
                 let interval = Int64(event.elapsed - last.elapsed)
                 guard interval >= 3_000 else { return nil }

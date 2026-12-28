@@ -24,27 +24,14 @@ extension AppDelegate {
                          hasActivity: heyLifeOutside.ask(holding: wake.start)?.isShowing ?? false)
         }
         guard let pairing = pressPairing else { return }
-        saveButton(event, mark: mark, pairing: pairing)
-    }
-
-    private func saveButton(_ event: PressEvent, mark: WakePresses.Mark?, pairing: String) {
-        let store = capture.wakePresses
         do {
-            guard let press = try store.accept(event, wake: mark, pairing: pairing) else { return }
+            guard let press = try capture.wakePresses.accept(event, wake: mark, pairing: pairing) else { return }
             appEvent("capture.short_press", ["id": press.id, "paused": press.isPausedAtPress ? "1" : "0"])
             if let mark, life.thread.heyLife.shown?.id == mark.ask {
                 heyLifeRun.finishListening(at: press.at.date)
             }
             life.thread.reconcilePresses()
-        } catch {
-            _ = report(error)
-            let generation = store.generation
-            Task {
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                guard generation == store.generation, pairing == pressPairing else { return }
-                saveButton(event, mark: mark, pairing: pairing)
-            }
-        }
+        } catch { _ = report(error) }
     }
 
     func resolveButtons(liveOnly: Bool = false, decision: (Date) -> Bool?) {
@@ -55,7 +42,7 @@ extension AppDelegate {
                 if store.takeLive(press.id) {
                     beginPress(press)
                 } else {
-                    sync.queuePress(press) { [capture] in Self.queued(press, in: capture, success: $0) }
+                    sync.queuePress(press) { [capture] in capture.wakePresses.queued(press.id, success: $0) }
                 }
             }
             guard !liveOnly, let client = sync.client else { return }
@@ -64,11 +51,19 @@ extension AppDelegate {
                 Task {
                     guard pairing == pressPairing else { return }
                     do {
-                        guard try await client.postWake(source: source, start: mark.start, end: mark.end,
-                                                        ask: mark.ask, hasActivity: mark.hasActivity),
-                            pairing == pressPairing,
-                            try await client.postWakeSpeechEnd(source: source, start: mark.start, speechEnd: end, closed: false)
-                        else { store.retryMark(mark.start); return }
+                        let accepted = try await client.postWake(
+                            source: source, start: mark.start, end: mark.end, ask: mark.ask, hasActivity: mark.hasActivity)
+                        guard pairing == pressPairing else { return }
+                        if !accepted {
+                            // A stopped worker or disabled switch cannot disprove a previous registration.
+                            // Let history release an explicit noRequest, then drop any unresolved hold.
+                            await life.thread.refreshConversation?()
+                            guard pairing == pressPairing else { return }
+                            try store.refused(mark, pairing: pairing)
+                            return
+                        }
+                        try await client.postWakeSpeechEnd(
+                            source: source, start: mark.start, speechEnd: end, closed: false)
                         sync.run(audio: false)
                     } catch { store.retryMark(mark.start) }
                 }
@@ -76,14 +71,10 @@ extension AppDelegate {
         } catch { _ = report(error) }
     }
 
-    private static func queued(_ press: ShortPress, in capture: CaptureStore, success: Bool) {
-        do { try capture.wakePresses.queued(press.id, success: success) } catch { _ = report(error) }
-    }
-
     private func beginPress(_ press: ShortPress) {
         let screen = life.readScreenInFront()
         life.thread.showPress(id: press.id, at: press.at.date)
-        sync.pressTriggered(press) { [capture] in Self.queued(press, in: capture, success: $0) }
+        sync.pressTriggered(press) { [capture] in capture.wakePresses.queued(press.id, success: $0) }
         guard !press.isPausedAtPress, let pairing = pressPairing, let client = sync.client, let library else { return }
         let audio = capture.pressAudio
         Task {

@@ -257,11 +257,14 @@ intake then trims any words spoken after the press (`captureTiming.words`), dedu
 spoken "Hey Life" wake, and runs the same main-session spoken-ask path (never typed-ask authority and never the cut
 `POST /quick-transcriptions` shortcut). The firmware's `double` event (raw 3) does nothing.
 
-The iPhone saves the last accepted button event and any presses still owed to the uploader for this pairing.
+The iPhone saves the latest button stamp and counter, the last accepted press time and presses still owed
+to the uploader for this pairing. If the write fails, the same press continues in memory.
 A repeated status after restart or a press within three elapsed seconds gets no new id. A clock change breaks
 the previous audio boundary. During a listening wake the iPhone saves the press under the wake before ending
 speech there. After a restart it restores the wake mark and speech end and waits for the thread. Only
-`markedWakeEnd` of `noRequest` releases that press. A restored upload keeps the original id and skips the live ask.
+`markedWakeEnd` of `noRequest` releases that press. If the computer refuses the mark, the phone checks history once
+and drops an unresolved press because an earlier registration may still produce an answer.
+A restored upload keeps the original id and skips the live ask. Forgetting the computer clears pending presses.
 Otherwise the iPhone shows “On it” at once and waits up to two seconds for live audio. The last 30 seconds stop
 at the press and start no earlier than the previous one. A packet crossing the press stays out. If the check or
 ask fails, the recording still carries the same id.

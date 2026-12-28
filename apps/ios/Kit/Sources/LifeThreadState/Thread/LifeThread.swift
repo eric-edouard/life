@@ -283,11 +283,12 @@ public final class LifeThread {
         // Life's own record says the most: whether it settled, and what it handed over. One sharing an earlier ask's
         // answer has an empty one of its own.
         if let saved {
-            let isSettled = saved.error != nil || saved.answer?.isEmpty == false
+            let reply = saved.replyEntry.flatMap { number in wire.first { $0.id == number } } ?? saved
+            let isSettled = saved.error != nil || reply.error != nil || reply.answer?.isEmpty == false
             return AskedAsk(
                 id: id, words: words,
                 standing: isSettled
-                    ? .settled(isWorkRunning: isWorkRunning(on: saved.id) ?? false) : .taken(entry: saved.id))
+                    ? .settled(isWorkRunning: isWorkRunning(on: reply.id) ?? false) : .taken(entry: saved.id))
         }
         guard let row else { return nil }
         let standing: AskedAsk.Standing =

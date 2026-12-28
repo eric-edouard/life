@@ -259,9 +259,13 @@ public actor Uploader {
 
     /// Persists a live short press so fragment cutting and server notification survive restarts.
     public func notePress(id: String, at: CaptureInstant) throws {
-        try db.run(
-            "INSERT OR IGNORE INTO pending_presses (source_id, id, pressed_at_ms, posted) VALUES (?1, ?2, ?3, 0)",
-            [.text(deviceID), .text(id), .int(at.millis)])
+        // BEGIN IMMEDIATE serializes this check and insert with the pairing reset's DELETE.
+        try db.transaction {
+            guard client.isCurrent() else { throw CancellationError() }
+            try db.run(
+                "INSERT OR IGNORE INTO pending_presses (source_id, id, pressed_at_ms, posted) VALUES (?1, ?2, ?3, 0)",
+                [.text(deviceID), .text(id), .int(at.millis)])
+        }
     }
 
     private struct PendingPress: Equatable {
@@ -309,11 +313,15 @@ public actor Uploader {
 
     /// Clears upload cursors and backup records on disk when no `Uploader` instance is open yet (for example, re-pairing
     /// on cold launch before the first sync run).
-    public static func resetServerState(in directory: URL) throws {
+    public static func resetServerState(in directory: URL, pressesOnly: Bool = false) throws {
         let path = directory.appending(path: "upload.sqlite").path
         guard FileManager.default.fileExists(atPath: path) else { return }
         let db = try SQLite(path: path)
         try db.migrate(Self.migrations, tooNew: UploadError.unknownSchemaVersion)
+        if pressesOnly {
+            try db.run("DELETE FROM pending_presses")
+            return
+        }
         try db.transaction {
             try db.run("DELETE FROM sources")
             try db.run("DELETE FROM backup")

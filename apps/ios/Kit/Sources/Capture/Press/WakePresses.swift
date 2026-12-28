@@ -2,7 +2,7 @@ import Foundation
 import Timeline
 
 /// One atomic receipt owns the last button and all presses still owed to this pairing.
-/// No live side effect precedes its write. Only the uploader may acknowledge a released id.
+/// A failed write leaves the same receipt in memory. Only the uploader acknowledges a released id.
 @preconcurrency @MainActor public final class WakePresses {
     public struct Mark: Codable, Sendable, Equatable {
         public let start: Date
@@ -31,9 +31,12 @@ import Timeline
     private var inFlight = Set<String>()
     private var live = Set<String>()
     private var marking = Set<Date>()
-    public private(set) var generation = 0
+    private let onWriteError: (any Error) -> Void
 
-    public init(file: URL) { self.file = file }
+    public init(file: URL, onWriteError: @escaping (any Error) -> Void = { _ in }) {
+        self.file = file
+        self.onWriteError = onWriteError
+    }
 
     private func read(_ pairing: String) throws -> State {
         if state == nil {
@@ -48,13 +51,13 @@ import Timeline
         return State(pairing: pairing)
     }
 
-    private func save(_ next: State) throws {
-        try PropertyListEncoder().encode(next).write(to: file, options: .atomic)
+    private func save(_ next: State) {
         state = next
+        do { try PropertyListEncoder().encode(next).write(to: file, options: .atomic) }
+        catch { onWriteError(error) }
     }
 
     public func clear() throws {
-        generation += 1
         state = nil
         inFlight.removeAll()
         live.removeAll()
@@ -64,9 +67,9 @@ import Timeline
 
     public func accept(_ event: PressEvent, wake: Mark?, pairing: String) throws -> ShortPress? {
         var next = try read(pairing)
+        defer { save(next) }
         guard let press = next.sequence.take(event) else { return nil }
         next.items.append(Item(press: press, wake: wake))
-        try save(next)
         live.insert(press.id)
         return press
     }
@@ -79,6 +82,13 @@ import Timeline
                 marking.insert(mark.start).inserted else { return nil }
             return (mark, item.press.at.date)
         }
+    }
+
+    public func refused(_ mark: Mark, pairing: String) throws {
+        var next = try read(pairing)
+        next.items.removeAll { $0.wake == mark }
+        save(next)
+        marking.remove(mark.start)
     }
 
     public func retryMark(_ start: Date) { marking.remove(start) }
@@ -95,7 +105,7 @@ import Timeline
             return release ? Item(press: item.press, wake: nil) : nil
         }
         if changed {
-            try save(next)
+            save(next)
             live.formIntersection(next.items.map(\.press.id))
             marking.formIntersection(next.items.compactMap { $0.wake?.start })
         }
@@ -107,10 +117,10 @@ import Timeline
     /// A retry or a restored press only needs the durable upload, never a second notification or live ask.
     public func takeLive(_ id: String) -> Bool { live.remove(id) != nil }
 
-    public func queued(_ id: String, success: Bool) throws {
+    public func queued(_ id: String, success: Bool) {
         inFlight.remove(id)
         guard success, var next = state, next.items.contains(where: { $0.press.id == id }) else { return }
         next.items.removeAll { $0.press.id == id }
-        try save(next)
+        save(next)
     }
 }

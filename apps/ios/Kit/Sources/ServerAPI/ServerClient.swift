@@ -51,7 +51,7 @@ public struct ServerClient: Sendable {
     /// The Mac link the paired server is reached over (nil: directly), read with it on each request.
     let macLink: @Sendable () -> MacLinkAddress?
     /// Whether this client's pairing is still active; false stops in-flight work before sending or applying answers.
-    let isCurrent: @Sendable () -> Bool
+    package let isCurrent: @Sendable () -> Bool
     /// Each request's outcome as it lands, its error or nil, and when (`MacReach`).
     let heard: @Sendable ((any Error)?, Date) -> Void
     let session: URLSession

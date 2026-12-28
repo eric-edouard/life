@@ -954,3 +954,23 @@ func legacyLivePackedOmiRecordsUploadThroughTimelineAndClearNotOnTheMac(evidence
     let tables = try db.query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name") { $0.text(0) }
     #expect(tables == ["backup", "pending_presses", "sources"])
 }
+
+@Test func pressResetFencesOldEnqueuesAndKeepsUploadCursor() async throws {
+    let fixture = try ScannerFixture()
+    let host = "press-reset-\(UUID().uuidString).test"
+    let directory = fixture.directory.appending(path: "upload")
+    let fence = PairingFence()
+    let server = try #require(URL(string: "https://example.test"))
+    let client = try #require(fence.client(.init(server: server)))
+    let old = try Uploader(source: fixture.source, scanner: try fixture.scanner(), client: client, directory: directory)
+    let uploader = try makeUploader(fixture, host: host)
+    try await uploader.run(savedThrough: nil)
+    let before = try #require(try await uploader.status())
+    try await old.notePress(id: "old", at: at(1))
+    fence.advance()
+    try Uploader.resetServerState(in: directory, pressesOnly: true)
+    await #expect(throws: CancellationError.self) { try await old.notePress(id: "late", at: at(2)) }
+    #expect(try await uploader.status() == before)
+    try await uploader.run(savedThrough: nil)
+    #expect(RebuildServer.requests(host, "POST", "/sources/limitless-pendant/presses").isEmpty)
+}

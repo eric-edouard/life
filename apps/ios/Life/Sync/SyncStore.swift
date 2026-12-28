@@ -155,8 +155,10 @@ final class SyncStore {
         queuePress(press, queued: queued)
     }
 
+    @ObservationIgnored private var changingPairing = false
+
     func queuePress(_ press: ShortPress, queued: @escaping (Bool) -> Void) {
-        if let uploader = setUp()?.uploader {
+        if !changingPairing, let uploader = setUp()?.uploader {
             Task {
                 do {
                     try await uploader.notePress(id: press.id, at: press.at)
@@ -486,6 +488,7 @@ final class SyncStore {
     }
 
     private func stopPairingWork() async {
+        changingPairing = true
         fence.advance()
         polling?.cancel()
         preempted = false
@@ -493,9 +496,15 @@ final class SyncStore {
         backingUp?.cancel()
         await current?.value
         await backingUp?.value
+        do {
+            try Uploader.resetServerState(
+                in: URL.applicationSupportDirectory.appending(path: "lifelog/upload", directoryHint: .isDirectory),
+                pressesOnly: true)
+        } catch { _ = report(error) }
     }
 
     private func resetPairingRead() {
+        changingPairing = false
         voiceChecks.reset()
         lastWakeHeardAt = nil
         driver = nil

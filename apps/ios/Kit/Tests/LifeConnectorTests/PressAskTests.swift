@@ -100,3 +100,26 @@ private let buttonID = UUID().uuidString.lowercased()
     #expect(thread.entries.isEmpty)
     #expect(ended)
 }
+
+@MainActor @Test(arguments: [false, true]) func pressAndTypedActivitiesEndWithSharedReply(press: Bool) throws {
+    let thread = LifeThread(api: FakeLife())
+    var outside = AskedOutside()
+    var ended = false
+    thread.onAskedChange = { ask in
+        for command in outside.follow(ask, isInFront: true) {
+            if case .end = command { ended = true }
+        }
+    }
+    if press {
+        thread.showPress(id: buttonID, at: buttonAt)
+    } else {
+        thread.ask("And tomorrow?", screen: .init(), at: buttonAt, key: buttonID)
+    }
+    var joined = try wireEntry(9, words: "And tomorrow?", answer: "", at: buttonAt, askKey: press ? nil : buttonID)
+    if press { joined.pressId = buttonID }
+    joined.replyEntry = 8
+    thread.adopt([try wireEntry(8, words: "Today?"), joined])
+    #expect(!ended)
+    thread.adopt([try wireEntry(8, words: "Today?", answer: "Both days."), joined])
+    #expect(ended)
+}
