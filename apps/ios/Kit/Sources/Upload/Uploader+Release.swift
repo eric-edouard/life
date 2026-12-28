@@ -48,16 +48,16 @@ extension Uploader {
         let before = now.addingTimeInterval(-Self.keptBeforeLettingGo)
         let beforeUnsent = now.addingTimeInterval(-Self.keptOfAReplacedPendant)
         let due = pages.filter {
-            ($0.index < sent && $0.receivedAt < before) || (device != deviceID && $0.receivedAt < beforeUnsent)
+            ($0.index < sent && $0.receivedAt < before) || (device != activeDeviceID && $0.receivedAt < beforeUnsent)
         }.map(\.index)
         if !due.isEmpty {
             try await scanner.dropPlayback(deviceID: device, of: IndexSet(due.map(Int.init)))
             // A pendant replaced since anchors no page after its last one.
             let anchors =
-                try await scanner.anchorPages(deviceID: device) + (device == deviceID ? [] : [UInt64(Int64.max)])
+                try await scanner.anchorPages(deviceID: device) + (device == activeDeviceID ? [] : [UInt64(Int64.max)])
             try await source.release(deviceID: device, pages: due, anchors: anchors)
             // The pages not to send are read again: these are among them now.
-            held = nil
+            heldByDevice.removeValue(forKey: device)
             event("audio.let_go", ["pages": "\(due.count)"])
         }
         let gone = try await source.releasedPages(deviceID: device)

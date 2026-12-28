@@ -206,6 +206,7 @@ final class CaptureStore {
         #endif
         health.start(client: client)
         startTransport()
+        openExistingSourceStoreIfNeeded()
     }
 
     /// iOS asks for Bluetooth when the central is built, so it is built at his Allow (the onboarding) or at launch once
@@ -232,6 +233,19 @@ final class CaptureStore {
         guard let transport else { return }
         let known = UserDefaults.standard.string(forKey: Self.knownDeviceKey).flatMap(UUID.init)
         boot(transport, directory: root.appending(path: "source", directoryHint: .isDirectory), knownDevice: known)
+    }
+
+    /// Opens an existing source store without starting Bluetooth so recordings left by a forgotten pendant still upload
+    /// after a relaunch (even when "I don't use one" was tapped or Bluetooth is not determined).
+    private func openExistingSourceStoreIfNeeded() {
+        guard sourceStore == nil else { return }
+        let directory = root.appending(path: "source", directoryHint: .isDirectory)
+        guard FileManager.default.fileExists(atPath: directory.appending(path: "source.sqlite").path) else { return }
+        do {
+            sourceStore = try SourceStore(directory: directory, fileProtection: Self.protection)
+        } catch {
+            availability = .unavailable(report(error))
+        }
     }
 
     // MARK: Intents
@@ -420,6 +434,7 @@ final class CaptureStore {
             status, connectionSince: .now, lastContact: nil, phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog)
         snapshots.publish(status, isPaired: false)
         onPendantForgotten?()
+        onAudioSaved?()
     }
 
     /// The light Life holds for him (`phone.pendantLight`): sent while the Pendant is connected, else when it next

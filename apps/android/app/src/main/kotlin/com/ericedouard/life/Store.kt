@@ -1173,6 +1173,13 @@ class Store(private val context: Context) {
 
     init {
         scope.launch { siteSignInProfile.eraseIfMarked() }
+        scope.launch(Dispatchers.IO) {
+            val waiting = outbox.count
+            if (waiting > 0) {
+                pendant.change { it.copy(queued = waiting) }
+                UploadWorker.start(context, now = false)
+            }
+        }
     }
 
     /** Persisted bounded LRU of visual resting heights (digests + integer dp heights only, zero HTML/PII). */

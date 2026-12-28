@@ -171,6 +171,7 @@ class ConnectionCheckTest {
         assertEquals("None", waitingWords(0, isSyncOn = false))
         assertEquals("1 record", waitingWords(1, isSyncOn = true))
         assertEquals("2 records. Sync is off, so they stay on this phone.", waitingWords(2, isSyncOn = false))
+        assertEquals("2 records", waitingWords(2, isSyncOn = false, hasPendant = false))
     }
 
     @Test fun aPairingCodeCountsDownToItsEnd() {

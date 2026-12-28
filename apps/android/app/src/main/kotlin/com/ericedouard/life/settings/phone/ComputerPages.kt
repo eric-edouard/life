@@ -748,6 +748,7 @@ internal fun ConnectionContent(app: App) {
     val context = LocalContext.current
     val model = app.store.settingsModel
     val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
+    val chosenPendant by app.store.pendant.chosen.collectAsStateWithLifecycle()
     WhileInFront { model.refresh() }
     PageFrame(app, "Connection", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Computer)) }) { padding ->
         SettingsColumn(padding) {
@@ -762,7 +763,7 @@ internal fun ConnectionContent(app: App) {
                     answers = app.store.answers,
                     settingsModel = model,
                     pendantQueued = pendant.queued,
-                    isPendantSyncing = pendant.syncing,
+                    isPendantSyncing = pendant.syncing || chosenPendant == null,
                     pendantUploadError = pendant.uploadError,
                     onCheckConnection = { target ->
                         checkConnection(target, app.store::api, { app.store.pairing.pairing }, app.store::voiceHttp, { app.store.network.isThere })

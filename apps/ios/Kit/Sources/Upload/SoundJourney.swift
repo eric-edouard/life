@@ -55,6 +55,12 @@ public struct SoundJourney: Sendable, Equatable {
         }
     }
 
+    /// Whether this phone still holds audio waiting to upload or has a failing upload.
+    public var hasPhoneUploadsWaiting: Bool {
+        if case .some = holding(.phone) { return true }
+        return standing == .uploadFailed
+    }
+
     /// Less than this is the passage being spoken, not a backlog.
     public static let passing: Duration = .seconds(5)
     /// Words usually come within a few minutes of the sound.

@@ -86,6 +86,8 @@ public actor TimelineScanner {
     private let source: SourceStore
     private let derived: DerivedAudioDirectory
     private let library: LibraryStore
+    private let database: URL
+    private let flushes: Bool
     private let store: TimelineStore
     private var checkedPlacement = false
 
@@ -106,9 +108,19 @@ public actor TimelineScanner {
         self.source = source
         self.derived = derived
         self.library = library
+        self.database = database
+        self.flushes = flushes
         self.deviceID = deviceID
         self.policy = policy
         store = try TimelineStore(file: database, derived: derived, deviceID: deviceID, flushes: flushes)
+    }
+
+    /// A sibling scanner over the same `timeline.sqlite` for another stored pendant.
+    nonisolated package func scanner(for otherDeviceID: String) throws -> TimelineScanner {
+        if otherDeviceID == deviceID { return self }
+        return try TimelineScanner(
+            source: source, derived: derived, library: library, database: database,
+            deviceID: otherDeviceID, flushes: flushes, policy: policy)
     }
 
     /// The timeline as the last scan left it, at no cost: nothing is read until asked.
@@ -201,9 +213,9 @@ public actor TimelineScanner {
     /// Indexes a sidecar the worker wrote or found finished (`DerivedAudioWorker.run`), and pulls the facts owed back
     /// to where it changes them (`TimelineStore.index`).
     func index(_ segment: PlaybackSegment) throws {
-        guard segment.deviceID == deviceID else { return }
         try store.index(
-            [(derived.sidecarURL(deviceID, pages: segment.pages).lastPathComponent, segment)], deviceID: deviceID)
+            [(derived.sidecarURL(segment.deviceID, pages: segment.pages).lastPathComponent, segment)],
+            deviceID: segment.deviceID)
     }
 
     // MARK: Reads

@@ -27,11 +27,21 @@ class SyncDecisionsTest {
     }
 
     @Test fun anUploadGoesOnlyWhileSyncIsOnAndWaitsForAPairingItCannotRead() {
-        fun turn(isSyncOn: Boolean = true, isPaired: Boolean = false, isUnread: Boolean = false) = UploadWorker.turn(isSyncOn, isPaired, isUnread)
+        fun turn(
+            isSyncOn: Boolean = true,
+            isPaired: Boolean = false,
+            isUnread: Boolean = false,
+            hasPendant: Boolean = true,
+            hasWaiting: Boolean = false,
+        ) = UploadWorker.turn(isSyncOn, isPaired, isUnread, hasPendant = hasPendant, hasWaiting = hasWaiting)
         assertEquals(UploadWorker.Turn.Send, turn(isPaired = true))
-        assertEquals("sync went off since", UploadWorker.Turn.Nothing, turn(isSyncOn = false, isPaired = true))
+        assertEquals("sync went off since", UploadWorker.Turn.Nothing, turn(isSyncOn = false, isPaired = true, hasWaiting = true))
         assertEquals(UploadWorker.Turn.Later, turn(isUnread = true))
         assertEquals("pairing starts one", UploadWorker.Turn.Nothing, turn())
+        // Forgotten pendant: sync was turned off, but waiting recordings still upload.
+        assertEquals(UploadWorker.Turn.Send, turn(isSyncOn = false, isPaired = true, hasPendant = false, hasWaiting = true))
+        assertEquals(UploadWorker.Turn.Later, turn(isSyncOn = false, isUnread = true, hasPendant = false, hasWaiting = true))
+        assertEquals(UploadWorker.Turn.Nothing, turn(isSyncOn = false, isPaired = true, hasPendant = false, hasWaiting = false))
     }
 
     @Test fun onlyAPendantThatIsHereStartsSync() {
