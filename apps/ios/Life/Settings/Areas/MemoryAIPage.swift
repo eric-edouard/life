@@ -37,24 +37,47 @@ struct MemoryAIPage: View {
                 if isOpenRouter, let modelSetting = view?.setting(SettingsMap.openRouterModel) {
                     let catalog = view?.openRouterModels ?? []
                     let currentId = modelSetting.value.text
-                    let modelName =
-                        catalog.first { $0.id == currentId }?.name
-                        ?? catalog.first(where: \.isRecommended)?.name
-                        ?? "DeepSeek V4.1 Flash"
+                    let pause = view?.openRouterPause(for: .memory)
+                    let openPicker: (ZoomOrigin) -> Void = { zoom in
+                        door.open(
+                            .aiSheet(
+                                .openRouterModel(
+                                    currentId: currentId,
+                                    job: .memory,
+                                    pausedModelId: pause?.reason == .retention ? pause?.model : nil
+                                ) { pickedModel, acceptsRetention in
+                                    let nextValue: SettingValue =
+                                        pickedModel.isRecommended ? .null : .string(pickedModel.savedId)
+                                    modelChange.use(
+                                        nextValue, named: pickedModel.name,
+                                        acceptsRetention: acceptsRetention, life: life, door: door)
+                                }
+                            ),
+                            zoom: zoom
+                        )
+                    }
+                    if let pause {
+                        OpenRouterPauseCard(
+                            pause: pause,
+                            isBusy: modelChange.isBusy,
+                            isDisabled: life.isOutOfReach,
+                            onKeepUsing: {
+                                modelChange.use(
+                                    modelSetting.value, named: pause.name, canUndo: false,
+                                    acceptsRetention: pause.model, life: life, door: door)
+                            },
+                            onChooseAnother: { openPicker(.system) }
+                        )
+                    }
+                    let modelName: String = {
+                        if let currentId, !currentId.isEmpty {
+                            return catalog.first { $0.id == currentId }?.name ?? currentId
+                        }
+                        return catalog.first(where: \.isRecommended)?.name ?? "DeepSeek V4.1 Flash"
+                    }()
                     SettingsRowButton(
                         title: "Model", detail: modelName, id: AID.settingsRow(modelSetting.key),
-                        zooming: { source in
-                            door.open(
-                                .aiSheet(
-                                    .openRouterModel(currentId: currentId, job: .memory) { pickedModel in
-                                        let nextValue: SettingValue =
-                                            pickedModel.isRecommended ? .null : .string(pickedModel.id)
-                                        modelChange.use(nextValue, named: pickedModel.name, life: life, door: door)
-                                    }
-                                ),
-                                zoom: .from(source)
-                            )
-                        }
+                        zooming: { openPicker(.from($0)) }
                     )
                     .disabled(modelChange.isBusy || life.isOutOfReach)
                     AISwitchResult(change: modelChange)
@@ -97,7 +120,8 @@ struct MemoryAIPage: View {
     private func picture(_ setting: Setting) -> some View {
         let shown = picked ?? setting.value
         let name = setting.words(shown) ?? "Unknown"
-        let terms = AccountTerms(shown.text)
+        let retention = settings.value?.openRouterRetention(for: .memory)
+        let terms = AccountTerms(shown.text, openRouterRetention: retention)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             ExampleFigure(
                 caption: "Example",
@@ -108,7 +132,15 @@ struct MemoryAIPage: View {
                     name: name,
                     facts: [("Data kept", terms.dataKept), ("Price", terms.price)])
             }
-            if shown.text == "openrouter" { SettingsNoteLine(text: "Recommended: it keeps no data.") }
+            if shown.text == "openrouter" {
+                let note: String =
+                    switch retention {
+                    case .nothing: "Recommended: this model keeps no data."
+                    case .flagged, .noPromise: "This model may keep a copy of what Life sends."
+                    case .unknown, nil: "Couldn’t check whether this model keeps a copy."
+                    }
+                SettingsNoteLine(text: note)
+            }
         }
     }
 }

@@ -85,7 +85,7 @@ struct AgentAIPage: View {
                 .init(
                     title: "Turn on OpenRouter?",
                     message:
-                        "Ask Life and your agents will use OpenRouter. You pay by use. No company keeps your words.",
+                        "Ask Life and your agents will use OpenRouter. You pay by use. Models keep nothing you send, unless marked.",
                     action: "Turn on"
                 ) { Task { await turnOnOpenRouter() } }), zoom: .system)
     }
@@ -111,14 +111,54 @@ struct AgentAIPage: View {
         -> some View
     {
         let menu = AgentMenu(choices: choices, stored: value)
+        let agentPause =
+            pick.instanceId == AIAccountChangeRequest.openRouter ? view.openRouterPause(for: .agents) : nil
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            AIChoiceLines(menu: menu, showsAccounts: false) { next in
+            if let agentPause {
+                let agentModels = OpenRouterPickerCatalog.agentModels(
+                    from: menu.models, catalog: view.openRouterModels ?? [], currentId: menu.model)
+                OpenRouterPauseCard(
+                    pause: agentPause,
+                    isBusy: change.isBusy,
+                    isDisabled: life.isOutOfReach,
+                    onKeepUsing: {
+                        use(value, named: agentPause.name, canUndo: false, acceptsRetention: agentPause.model)
+                    },
+                    onChooseAnother: {
+                        door.open(
+                            .aiSheet(
+                                .openRouterModel(
+                                    currentId: menu.model,
+                                    job: .agents,
+                                    models: agentModels,
+                                    pausedModelId: agentPause.reason == .retention ? agentPause.model : nil
+                                ) { picked, acceptsRetention in
+                                    var next = menu
+                                    next.chooseModel(picked.savedId)
+                                    let chosen =
+                                        next.selected
+                                        ?? pick.value(model: picked.savedId)
+                                        ?? next.draft
+                                    if let chosen {
+                                        use(chosen, named: picked.name, acceptsRetention: acceptsRetention)
+                                    }
+                                }
+                            ),
+                            zoom: .system
+                        )
+                    }
+                )
+            }
+            AIChoiceLines(menu: menu, showsAccounts: false) { next, acceptsRetention in
                 let chosen =
                     next.selected
                     ?? (next.model == menu.model ? nil : next.model.flatMap { pick.value(model: $0) })
                     ?? next.draft
                 if let chosen {
-                    use(chosen, named: AISelection(chosen)?.words(in: choices, withAccount: false) ?? "it")
+                    use(
+                        chosen,
+                        named: AISelection(chosen)?.words(in: choices, withAccount: false) ?? "it",
+                        acceptsRetention: acceptsRetention)
                 }
             }
             if pick.instanceId == AIAccountChangeRequest.openRouter,
@@ -172,9 +212,11 @@ struct AgentAIPage: View {
         return parts.isEmpty ? "None" : parts.joined(separator: ", ")
     }
 
-    private func use(_ value: SettingValue, named name: String, canUndo: Bool = true) {
+    private func use(
+        _ value: SettingValue, named name: String, canUndo: Bool = true, acceptsRetention: String? = nil
+    ) {
         tapped = value
-        change.use(value, named: name, canUndo: canUndo, life: life, door: door)
+        change.use(value, named: name, canUndo: canUndo, acceptsRetention: acceptsRetention, life: life, door: door)
     }
 }
 

@@ -92,10 +92,17 @@ struct SharedWithPage: View {
     }
 
     private func terms(_ recipient: DataRecipient, _ view: SettingsView) -> AccountTerms {
-        if recipient.buildsMemory { return AccountTerms(view.aiOverview?.memory.engine) }
-        if recipient.runsAgents {
-            return AccountTerms(view.aiOverview?.accounts?.first { $0.instanceId == recipient.id }?.driver)
+        let memoryIsOpenRouter = recipient.buildsMemory && view.aiOverview?.memory.engine == "openrouter"
+        let agentDriver = view.aiOverview?.accounts?.first { $0.instanceId == recipient.id }?.driver
+        let agentIsOpenRouter =
+            recipient.runsAgents
+            && (recipient.id == AIAccountChangeRequest.openRouter || agentDriver == "pi" || agentDriver == "openrouter")
+        if memoryIsOpenRouter || agentIsOpenRouter {
+            let retention = view.openRouterRetention(buildsMemory: memoryIsOpenRouter, runsAgents: agentIsOpenRouter)
+            return AccountTerms("openrouter", openRouterRetention: retention)
         }
+        if recipient.buildsMemory { return AccountTerms(view.aiOverview?.memory.engine) }
+        if recipient.runsAgents { return AccountTerms(agentDriver) }
         return AccountTerms(recipient.id)
     }
 
