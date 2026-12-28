@@ -1,0 +1,85 @@
+<figure class="scene" id="writing-style" aria-label="The owner’s messages with two people, Mia and Mr Berg, give two stored styles. The same request, “I will be 15 minutes late”, then becomes two different drafts.">
+<style>
+#writing-style .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+#writing-style .cap { grid-column: 1 / -1; padding: 1.5rem 0 0.5rem; font-size: 0.8125rem; }
+#writing-style .who { padding-bottom: 0.625rem; }
+#writing-style .who b { font-size: 0.9375rem; }
+#writing-style .chat { display: grid; gap: 0.375rem; align-content: start; }
+/* The owner on the right, as in a chat. */
+#writing-style .say { justify-self: start; max-width: 88%; padding: 0.4375rem 0.75rem; border-radius: var(--block); background: var(--tile); }
+#writing-style .own { justify-self: end; background: var(--tint); color: var(--blume-foreground); }
+#writing-style .life { justify-self: end; background: var(--tile); }
+#writing-style .life span { transition: opacity var(--move); }
+#writing-style:not(.plays) .life span, #writing-style .life.off span { opacity: 0.55; text-decoration: line-through; }
+#writing-style .life em { display: block; font-size: 0.8125rem; font-style: normal; }
+#writing-style:not(.plays) .life em, #writing-style .life.off em { color: var(--flag); }
+#writing-style mark { white-space: nowrap; border-radius: 4px; background: none; color: inherit; transition: background-color var(--move), box-shadow var(--move); }
+#writing-style:not(.plays) mark, #writing-style:is([data-beat="4"], [data-beat="5"], [data-beat="6"], [data-beat="7"]) mark { background: color-mix(in srgb, var(--ok) 30%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 30%, transparent); }
+#writing-style .node b { display: block; padding-bottom: 0.375rem; }
+#writing-style .node p + p { padding-top: 0.25rem; }
+#writing-style .found, #writing-style .lost { position: relative; }
+#writing-style .result { font-size: 0.8125rem; }
+#writing-style .found .result { color: var(--ok); }
+#writing-style .lost .result { color: var(--flag); }
+#writing-style:not(.plays) .lost q, #writing-style .lost.off q { opacity: 0.55; text-decoration: line-through; }
+#writing-style q { quotes: "“" "”"; }
+#writing-style .file { padding-top: 0.5rem; }
+#writing-style .ask { width: fit-content; margin: 1.5rem auto 0; text-align: center; }
+#writing-style .fork { display: block; width: 100%; height: 3rem; margin: 0.25rem 0; overflow: visible; }
+#writing-style .fork path { vector-effect: non-scaling-stroke; }
+/* An unsent draft wears Life's dashed outline. */
+#writing-style .draft { justify-self: center; align-self: start; padding: 0.5rem 0.875rem; border-radius: var(--block); outline: 1.5px dashed var(--blume-muted-foreground); outline-offset: -1.5px; font-size: 0.9375rem; }
+@media (max-width: 640px) {
+  #writing-style { font-size: 0.8125rem; }
+  #writing-style .pair { gap: 0 0.625rem; }
+  #writing-style .cap { padding-top: 1rem; }
+  #writing-style .say { max-width: 94%; padding: 0.375rem 0.625rem; }
+  #writing-style .node { padding: 0.5rem 0.625rem; }
+  #writing-style .ask { margin-top: 1rem; }
+  #writing-style .fork { height: 2.25rem; }
+  #writing-style .draft { padding: 0.4375rem 0.75rem; font-size: 0.875rem; }
+}
+</style>
+<div class="pair">
+  <p class="who"><b>Mia</b>, a friend</p>
+  <p class="who"><b>Mr Berg</b>, the landlord</p>
+  <div class="chat">
+    <p class="say" data-at="1">did you find the pan??</p>
+    <p class="say own" data-at="1">yesss got it, <mark>see u there</mark></p>
+    <p class="say life" data-at="1" data-until="2"><span>I look forward to seeing you.</span><em>Written by Life</em></p>
+  </div>
+  <div class="chat">
+    <p class="say" data-at="1">Is the heating working?</p>
+    <p class="say own" data-at="1"><mark>Hello Mr Berg</mark>, yes, it is. Thank you.</p>
+    <p class="say life" data-at="1" data-until="2"><span>All good now, cheers!</span><em>Written by Life</em></p>
+  </div>
+  <p class="cap" data-at="3">How the owner writes to each</p>
+  <div class="node" data-at="3">
+    <b>Short, lowercase, no greeting</b>
+    <p class="found"><q>see u there</q> <span class="result" data-at="4">found</span></p>
+    <p class="lost" data-at="3" data-until="4"><q>later mate</q> <span class="result" data-at="4">dropped</span></p>
+    <p class="file" data-at="5"><code>mia.json</code></p>
+  </div>
+  <div class="node" data-at="3">
+    <b>Full sentences, opens with the name</b>
+    <p class="found"><q>Hello Mr Berg</q> <span class="result" data-at="4">found</span></p>
+    <p class="lost" data-at="3" data-until="4"><q>Kind regards</q> <span class="result" data-at="4">dropped</span></p>
+    <p class="file" data-at="5"><code>mr-berg.json</code></p>
+  </div>
+</div>
+<p class="node trace ask" data-at="6">Tell them both I will be 15 minutes late</p>
+<svg class="fork" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true" data-at="7"><path class="wire trace" d="M50 1C50 30 24 6 24 35M50 1C50 30 76 6 76 35"/></svg>
+<div class="pair">
+  <p class="draft trace" data-at="7">gonna be 15 min late, sorry!!</p>
+  <p class="draft trace" data-at="7">Hello Mr Berg, I will arrive 15 minutes late. I am sorry.</p>
+</div>
+<ol class="beats">
+<li>Life reads the newest messages with each person, from both sides.</li>
+<li>Chat messages that Life wrote are taken out, so they cannot shape the style.</li>
+<li>A model describes how the owner writes to each person, with examples.</li>
+<li>Code looks for each example in the owner’s own messages, and drops the others.</li>
+<li>Each person gets one stored style. Making it again replaces the whole file.</li>
+<li>Later, the owner wants to tell both people the same thing.</li>
+<li>The agent reads each style, then writes a different draft for each person.</li>
+</ol>
+</figure>
