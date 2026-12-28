@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { testWorkspace } from "../shared/test-workspace";
+import { UnsureLaunch } from "./private-agent";
 import type { ReleaseIo } from "./release-cut";
 import { resumePromotionIfPublished } from "./release-cut";
 
@@ -128,6 +129,45 @@ describe("Pilots at the approved tag", () => {
     await resumePromotionIfPublished(io);
     expect(calls).toBe(2);
   });
+
+  it.each([
+    { launcher: "works", launches: 1 },
+    { launcher: "never answers", launches: 1 },
+    { launcher: "fails", launches: 3 },
+  ])(
+    "an enqueue that throws starts one agent and sends one mail when the launcher $launcher and mail fails first",
+    async ({ launcher, launches }) => {
+      using dir = testWorkspace();
+      await pushedRelease(dir.path);
+      const titles: string[] = [];
+      const mails: string[] = [];
+      const { io } = triggerIo(dir.path, {
+        enqueuePilots: () => Promise.reject(new Error("unreadable record")),
+        launchAgent: (_brief, title) => {
+          titles.push(title);
+          if (launcher === "fails") throw new Error("launcher down");
+          if (launcher === "never answers") throw new UnsureLaunch("cut off");
+          return "thread-fake-1";
+        },
+        mail: (_subject, text) => {
+          mails.push(text);
+          return mails.length > 1;
+        },
+        readIsPrepareSucceeded: () => true,
+      });
+      for (let step = 0; step < 5; step += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- one promoter step after the other
+        await resumePromotionIfPublished(io);
+      }
+      expect(titles).toEqual(
+        Array.from({ length: launches }, () => "TestFlight repair")
+      );
+      expect(mails).toHaveLength(2);
+      expect(mails[1]).toContain(
+        launcher === "fails" ? "did not start" : "asked an agent"
+      );
+    }
+  );
 
   it("keeps the old path: publication alone still enqueues Pilots", async () => {
     using dir = testWorkspace();

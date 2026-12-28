@@ -438,7 +438,9 @@ launcher that starts promotion repairs. It lands a fix on main, then runs, from 
 `LIFE_PROMOTION_ROOT=<checkout> tools/promote.sh testflight-retry <version>`: the release is verified and enqueued from
 the start and delivered at once, three retries at most. The command refuses once an upload may have reached Apple; only
 Apple's answer settles that build. The owner is mailed on the first failure and once the retries are spent. An enqueue
-that throws starts the same agent once, and every later step tries it again. The retry needs a production that already
+that throws starts the same agent and mails the same way, each once, and every later step tries the enqueue again. A
+launcher that fails is tried three times; one cut off after five minutes may have started its agent, so it is not. The
+retry needs a production that already
 has this record's fields: an older one cannot read them, so to roll production back past them first remove `repair` from
 `testflight.json` and `testFlightRepair` from `pending.json` in `life-release/`.
 

@@ -2,6 +2,7 @@
 // The agent repairs the cause on main, then runs `tools/promote.sh testflight-retry <version>` (testflight-delivery.ts);
 // that command, never the agent, judges whether another upload is safe.
 import { maskCredentials } from "../gates/scrub-check";
+import { UnsureLaunch } from "./private-agent";
 import { LOST_RECEIPT_ERROR } from "./testflight-reconcile";
 import type { DeliveryAttempt } from "./testflight-state";
 import {
@@ -62,7 +63,7 @@ const needsRepairAgent = (attempt: DeliveryAttempt | undefined): boolean =>
   attempt.repair?.startedAt === undefined &&
   (attempt.repair?.launches ?? 0) < MAX_LAUNCHES;
 
-/** Starts the failed delivery's agent once. Saved before the launch, so a crash never starts a second one. */
+/** Starts the failed delivery's agent once. Saved before the launch, so neither a crash nor a launcher that never answered starts a second one. */
 const startRepairAgent = async (
   io: Pick<DeliveryIo, "common" | "launchAgent" | "now">
 ): Promise<void> => {
@@ -92,14 +93,17 @@ const startRepairAgent = async (
     process.stderr.write(
       `${attempt.version} ${REPAIR_TITLE} did not start: ${maskCredentials(String(error))}\n`
     );
-    await writeTestFlightState(stateDir, {
-      ...state,
-      attempt: { ...attempt, repair },
-    });
+    if (!(error instanceof UnsureLaunch)) {
+      await writeTestFlightState(stateDir, {
+        ...state,
+        attempt: { ...attempt, repair },
+      });
+    }
   }
 };
 
 export {
+  MAX_LAUNCHES,
   needsRepairAgent,
   REPAIR_TITLE,
   repairBriefOf,

@@ -130,15 +130,18 @@ const signAdHoc = async (
   });
 };
 
+/** A bundle signed without entitlements prints nothing: it has none. */
 const entitlementKeys = async (plist: string): Promise<string[]> =>
-  Object.keys(
-    JSON.parse(
-      await execOk(
-        ["/usr/bin/plutil", "-convert", "json", "-o", "-", "--", "-"],
-        { stdin: plist }
-      )
-    )
-  );
+  plist.trim() === ""
+    ? []
+    : Object.keys(
+        JSON.parse(
+          await execOk(
+            ["/usr/bin/plutil", "-convert", "json", "-o", "-", "--", "-"],
+            { stdin: plist }
+          )
+        )
+      );
 
 /** The exported app must carry every entitlement its targets declare: without one, push or the shared data silently stops. */
 const verifyExportedEntitlements = async (

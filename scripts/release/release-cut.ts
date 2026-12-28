@@ -13,7 +13,11 @@ import {
   parseScriptArgs,
   withScratchDir,
 } from "../shared/script-cli";
-import { launcherCommandOf, launchPrivateAgent } from "./private-agent";
+import {
+  launcherCommandOf,
+  launchPrivateAgent,
+  UnsureLaunch,
+} from "./private-agent";
 import type {
   PauseStatus,
   PendingRelease,
@@ -54,7 +58,7 @@ import {
 } from "./release-notes";
 import { readIsPrepareSucceeded } from "./release-run";
 import { enqueuePilotsDelivery, realDeliveryIo } from "./testflight-delivery";
-import { REPAIR_TITLE, repairBriefOf } from "./testflight-repair";
+import { MAX_LAUNCHES, REPAIR_TITLE, repairBriefOf } from "./testflight-repair";
 import { claimTestFlight } from "./testflight-state";
 
 const INLINE_CHANGES_LIMIT = 40_000;
@@ -125,10 +129,52 @@ interface ResumeResult {
 }
 
 /**
- * Hands an approved or published release to internal Pilots delivery once; "pending" asks again next step. An enqueue
- * that throws recorded nothing to repair (an unreadable record throws every time), so its first throw starts the repair
- * agent and mails; later steps keep trying in silence.
+ * An enqueue that throws recorded nothing to repair (an unreadable record throws every time): one agent and one mail
+ * for the release. Each is saved on its own, so a launcher or a mail that fails is tried again at the next step.
  */
+const reportEnqueueFailure = async (
+  io: Pick<ReleaseIo, "common" | "launchAgent" | "mail">,
+  pending: PendingRelease,
+  detail: string
+): Promise<void> => {
+  let repair = pending.testFlightRepair ?? {
+    isAgentStarted: false,
+    isMailed: false,
+    launches: 0,
+  };
+  const save = async (change: Partial<typeof repair>): Promise<void> => {
+    repair = { ...repair, ...change };
+    await writePending(io.common, { ...pending, testFlightRepair: repair });
+  };
+  if (!repair.isAgentStarted && repair.launches < MAX_LAUNCHES) {
+    // Saved before the launch, so a crash never starts a second agent.
+    await save({ isAgentStarted: true, launches: repair.launches + 1 });
+    try {
+      io.launchAgent(
+        repairBriefOf({ ...pending, error: `enqueue threw: ${detail}` }),
+        REPAIR_TITLE,
+        "coordinate"
+      );
+    } catch (error: unknown) {
+      await save({ isAgentStarted: error instanceof UnsureLaunch });
+    }
+  }
+  if (
+    !repair.isMailed &&
+    io.mail(
+      `Life ${pending.version} TestFlight enqueue failed`,
+      `Release ${pending.version} is approved or published, but enqueueing TestFlight delivery failed: ${detail}\n${
+        repair.isAgentStarted
+          ? `Life asked an agent named ${REPAIR_TITLE} to fix it.`
+          : "Its repair agent did not start."
+      }`
+    )
+  ) {
+    await save({ isMailed: true });
+  }
+};
+
+/** Hands an approved or published release to internal Pilots delivery once; "pending" asks again next step. */
 const triggerPilotsDelivery = async (
   io: Pick<ReleaseIo, "common" | "enqueuePilots" | "launchAgent" | "mail">,
   pending: PendingRelease,
@@ -146,26 +192,10 @@ const triggerPilotsDelivery = async (
       if (outcome === "pending") return;
     }
   } catch (error: unknown) {
-    if (pending.testFlightRepair === true) {
-      return;
-    }
-    await writePending(io.common, { ...pending, testFlightRepair: true });
-    const detail = maskCredentials(
-      error instanceof Error ? error.message : String(error)
-    );
-    let repair = "An agent named TestFlight repair is on it.";
-    try {
-      io.launchAgent(
-        repairBriefOf({ ...pending, error: `enqueue threw: ${detail}` }),
-        REPAIR_TITLE,
-        "coordinate"
-      );
-    } catch {
-      repair = "Its repair agent did not start either.";
-    }
-    io.mail(
-      `Life ${pending.version} TestFlight enqueue failed`,
-      `Release ${pending.version} is approved or published, but enqueueing TestFlight delivery failed: ${detail}\n${repair}`
+    await reportEnqueueFailure(
+      io,
+      pending,
+      maskCredentials(error instanceof Error ? error.message : String(error))
     );
     return;
   }

@@ -1,6 +1,7 @@
 import { describe, expect, test as it } from "bun:test";
 
 import { testWorkspace } from "../shared/test-workspace";
+import { launchPrivateAgent, UnsureLaunch } from "./private-agent";
 import {
   createSyntheticRepo,
   makeDeliveryFixture,
@@ -119,6 +120,44 @@ describe("TestFlight repair", () => {
     },
     TEST_TIMEOUT_MS
   );
+
+  it(
+    "never starts a second agent after a launcher that did not answer",
+    async () => {
+      using ws = testWorkspace();
+      const { fx, repo } = await failedRelease(ws.path, {
+        launcherOk: () => {
+          throw new UnsureLaunch("cut off");
+        },
+      });
+      await startRepairAgent(fx.io);
+      await startRepairAgent(fx.io);
+      expect(fx.launches).toHaveLength(1);
+      expect(await needsTestFlightWorker(repo.common)).toBe(false);
+      expect(fx.mails).toHaveLength(1);
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it("cuts off a launcher that hangs, and tells that from one that fails", () => {
+    using ws = testWorkspace();
+    const launch = (command: string): string => {
+      const before = process.env.LIFE_PROMOTION_AGENT;
+      process.env.LIFE_PROMOTION_AGENT = command;
+      try {
+        return launchPrivateAgent(
+          { brief: "b", cwd: ws.path, role: "coordinate", title: "t" },
+          300
+        );
+      } finally {
+        if (before === undefined) delete process.env.LIFE_PROMOTION_AGENT;
+        else process.env.LIFE_PROMOTION_AGENT = before;
+      }
+    };
+    expect(() => launch("sleep 30; true")).toThrow(UnsureLaunch);
+    expect(() => launch("false")).toThrow("Agent launcher failed: exit 1");
+    expect(launch("echo thread-1; true")).toBe("thread-1");
+  });
 
   it(
     "keeps the retry count through failures at enqueue and at the archive, then stops and mails",

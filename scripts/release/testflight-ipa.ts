@@ -78,10 +78,12 @@ const exportIpa = async (out: string, teamId: string): Promise<void> => {
     { timeout: RELEASE_TIMEOUT }
   );
   if (result.code !== 0) {
-    // The command line holds the key's ids: only Xcode's own words go into the failure, its mail and its repair.
-    throw new Error(
-      `App Store export failed: ${result.stderr.trim().slice(-1500)}`
+    // These words reach a mail and a repair brief: neither the command line nor the key's ids go with them.
+    const said = [key[PRIVATE_KEY_PATH], key[KEY_ID], key[ISSUER_ID]].reduce(
+      (text, id) => text.replaceAll(id, "[signing key]"),
+      result.stderr
     );
+    throw new Error(`App Store export failed: ${said.trim().slice(-1500)}`);
   }
 };
 
