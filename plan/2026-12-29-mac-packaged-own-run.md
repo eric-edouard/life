@@ -23,7 +23,7 @@ while the first run goes on. Nothing reaches production with that check missing,
 
 ## Design
 
-1. **Ask once.** When the packaged job of the candidate's run never started, the promoter dispatches the existing `mac-e2e`
+1. **Ask once per attempt.** When the packaged job of the candidate's run never started, the promoter dispatches the existing `mac-e2e`
    group on the same branch, titled `Mac package for run <primary run id>`. GitHub's dispatch answer gives the new
    run's id. It is kept beside the own Mac's Swift receipt as `<candidate>-package.json`: `{ primary, spare }`, first
    written without `spare`, so a restart or a lost answer never asks twice.
@@ -38,7 +38,8 @@ while the first run goes on. Nothing reaches production with that check missing,
 4. **Fall back.** When the primary run has ended with only starved Mac jobs, the promoter waits for the spare, at most
    75 minutes after asking. If the spare fails, starves or is late, the promoter deletes the record, then cancels the
    spare, then reruns the primary run as today. A deleted record can never count later. A real failure in that rerun
-   reaches repair with its logs, as now. The spare itself is never rerun.
+   reaches repair with its logs, as now. The spare itself is never rerun; a primary attempt
+   that starves again asks for a new one, so `MAX_RERUNS` bounds both.
 5. **Stop.** Giving up on or replacing the candidate deletes the record and cancels the spare the same way, since it would
    hold the one promotion slot for packaged checks.
 6. **Finding the primary run.** `findRun` skips runs titled as spares.
