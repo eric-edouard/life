@@ -63,6 +63,48 @@ describe("phone reporting", (): void => {
       send.mockRestore();
     }
   });
+  it("only the paired phone can submit a keyed press with optional screen alone", async () => {
+    const relay = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(reply)
+    );
+    const press = { at: "2026-10-19T10:42:00Z", id: "press-one", turns: [] };
+    const send = async (
+      isPhone: boolean,
+      extra: object = {},
+      key: string | null = "one"
+    ) => {
+      const auth = await token({ agent: undefined, phone: isPhone });
+      const { json } = await rpc(auth, "tools/call", {
+        _meta: key ? { "life/answerKey": key } : {},
+        arguments: { press, ...extra },
+        name: "ask_life",
+      });
+      return json.result.content[0].text;
+    };
+    try {
+      expect(await send(false)).toContain("paired phone");
+      expect(await send(true, {}, null)).toContain("needs a key");
+      for (const extra of [
+        { words: "yes" },
+        { wakeStart: press.at },
+        { tap: true },
+        { stop: true },
+        { siri: true },
+        { files: [{ id: "file", name: "a", type: "image/png" }] },
+        { isPartlyUnconfirmed: true },
+        { ringing: {} },
+        { catalog: 1 },
+      ]) {
+        expect(await send(true, extra)).toBeString();
+      }
+      expect(relay).not.toHaveBeenCalled();
+      expect(
+        JSON.parse(await send(true, { screen: { tab: "thread" } })).kind
+      ).toBe("reply");
+    } finally {
+      relay.mockRestore();
+    }
+  });
   it("only his phone hands over what he asked Siri", async (): Promise<void> => {
     const relay = spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(reply)

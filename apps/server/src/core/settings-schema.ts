@@ -480,6 +480,7 @@ export const Settings = z
          * granted to the voice server by `LIFE_WAKE_CLIP_GRANTED` with the key (`host/processes/voice.ts`).
          */
         heyLifeTranscriber: z.enum(["local", "mai"]).optional(),
+        pressInstruction: z.string().trim().min(1).max(8000).optional(),
         speakers: z.boolean().optional(),
         /**
          * His explicit transcription mode (`voice.transcriber`): `local` (on this computer only), `hybrid` (six local

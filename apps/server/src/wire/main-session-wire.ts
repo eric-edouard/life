@@ -651,9 +651,33 @@ export const AskFile = z
   .strict();
 export type AskFile = z.infer<typeof AskFile>;
 
-/** Whether an ask is one he asks (his words, his files, or both), not his Stop, a reaction or his presence. */
-export const isAskOf = (a: { files?: unknown[]; words?: string }) =>
-  Boolean(a.words || a.files?.length);
+/** Whether an ask is one he asks (his words, files or pendant press), not his Stop, a reaction or his presence. */
+export const isAskOf = (a: {
+  files?: unknown[];
+  press?: unknown;
+  words?: string;
+}) => Boolean(a.press || a.words || a.files?.length);
+
+export const PressTurns = z.array(
+  z.strictObject({
+    text: z.string().trim().min(1),
+    who: z.enum(["owner", "other", "unsure"]),
+  })
+);
+
+const PendantPress = z.strictObject({
+  at: z.iso.datetime({ offset: true }),
+  id: z.string().min(1).max(120),
+  turns: PressTurns.max(128).refine(
+    (turns) => turns.map((t) => t.text).join(" ").length <= 8000
+  ),
+});
+
+export const ownerPressWordsOf = (turns: z.infer<typeof PressTurns>) =>
+  turns
+    .filter((t) => t.who === "owner")
+    .map((t) => t.text)
+    .join(" ");
 
 /** A reaction: one emoji. */
 const Reaction = z.string().min(1).max(16);
@@ -775,6 +799,7 @@ export const MainSessionAskFields = z
     matter: MatterId.optional(),
     opened: z.literal(true).optional(),
     phoneChanges: PhoneChanges.optional(),
+    press: PendantPress.optional(),
     react: z
       .object({ entry: z.number().int().min(1), with: Reaction.nullable() })
       .strict()
@@ -800,13 +825,19 @@ export const MainSessionAskFields = z
   })
   .strict();
 export const MainSessionAsk = MainSessionAskFields.refine(
-  (a) =>
-    [isAskOf(a) || undefined, a.react, a.stop].filter((x) => x !== undefined)
-      .length <= 1,
-  {
-    message: "`words` (or `files`), `react` and `stop` go one at a time",
-  }
+  ({ press, key, screen: _screen, ...rest }) =>
+    press === undefined ||
+    (key !== undefined && Object.values(rest).every((v) => v === undefined)),
+  { message: "A press goes only with a key and optional screen." }
 )
+  .refine(
+    (a) =>
+      [isAskOf(a) || undefined, a.react, a.stop].filter((x) => x !== undefined)
+        .length <= 1,
+    {
+      message: "`words` (or `files`), `react` and `stop` go one at a time",
+    }
+  )
   .refine(
     (a) =>
       isAskOf(a) ||
