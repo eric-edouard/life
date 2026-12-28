@@ -40,6 +40,7 @@ function foldedOf(text) {
 /** @param {{ back: () => void, read: (path: string) => Promise<Response> }} given */
 export function createActivity({ back, read }) {
   let layer = "";
+  let skipNextRefresh = false;
   /** @type {ActivityWords[]} */
   let lines = [];
   /** @type {string | null} */
@@ -277,6 +278,7 @@ export function createActivity({ back, read }) {
   /** @param {string} name */
   function show(name) {
     layer = name;
+    skipNextRefresh = true;
     turn += 1;
     lines = [];
     cursor = null;
@@ -306,6 +308,10 @@ export function createActivity({ back, read }) {
     /** What happened since: the newest page again, over what is shown. */
     async refresh() {
       if (!hasRead || isReading) {
+        return;
+      }
+      if (skipNextRefresh) {
+        skipNextRefresh = false;
         return;
       }
       const mine = turn;
