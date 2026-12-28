@@ -56,7 +56,7 @@ class PairingStoreTest {
     private fun restarted(seal: Seal = this.seal) = PairingStore(prefs, seal, left = {})
 
     @Test fun repairingTheSameComputerFencesQueuedButtonCallbacksAndKeepsCursors() {
-        val presses = Presses(prefs)
+        val presses = Presses(prefs, now = { 50_000L })
         val computer = PairingStore(prefs, seal, left = presses::forgetPairing)
         computer.save(credentials())
         val generation = presses.generation

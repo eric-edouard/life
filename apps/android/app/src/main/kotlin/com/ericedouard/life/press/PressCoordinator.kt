@@ -6,6 +6,7 @@ import com.ericedouard.life.spokenask.SpokenAskLiveAudio
 import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.AskResult
 import com.ericedouard.life.thread.WireEntry
+import com.ericedouard.life.thread.withPressAnswer
 import com.ericedouard.life.thread.askLife
 import com.ericedouard.life.thread.readLifeConversation
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +35,7 @@ internal class PressCoordinator(
 ) {
     val pending = MutableStateFlow<List<Press>>(emptyList())
 
+    private val expiry = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
     private val shared = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     internal fun trackReply(id: String, result: AskResult) {
@@ -54,27 +56,23 @@ internal class PressCoordinator(
         val life = api() ?: return
         val history = life.readLifeConversation(includeHidden = true)
         if (life.pairingId == api()?.pairingId && pairing == pairingId()) {
-            queue.refused(pairing, item, history.entries)
+            queue.follow(pairing, history.entries, item)
         }
-    }
-
-    fun resolve(pairing: String, wakeStart: Long, falseWake: Boolean) {
-        if (pairing != pairingId()) return
-        for (item in queue.resolve(pairing, wakeStart, falseWake)) start(item, pairing, false, null)
     }
 
     fun follow(entries: List<WireEntry>) {
         val pairing = pairingId() ?: return
-        for (entry in entries) {
-            val wake = entry.wakeStart ?: continue
-            if (entry.markedWakeEnd != null || !entry.words.isNullOrBlank()) {
-                resolve(pairing, wake.toEpochMilli(), entry.markedWakeEnd == "noRequest" && entry.words.isNullOrBlank())
-            }
+        for (item in queue.follow(pairing, entries)) start(item, pairing, false, null)
+        val seen = mutableSetOf<String>()
+        for (press in pending.value) {
+            val own = entries.firstOrNull { it.pressId == press.id }
+            val reply = shared[press.id]
+            val resolved = own?.withPressAnswer(entries)
+                ?: entries.firstOrNull { it.id == reply }?.copy(pressId = press.id)
+            if (resolved?.isSettled == true) seen.add(press.id)
+            else if (resolved != null) expireAfterSilence(press)
         }
-        val seen = entries.mapNotNull { it.pressId }.toMutableSet()
-        val answered = entries.filter { it.isSettled }.map { it.id }.toSet()
-        for ((id, reply) in shared) if (reply in answered) seen.add(id)
-        seen.forEach { shared.remove(it) }
+        seen.forEach { shared.remove(it); expiry.remove(it)?.cancel() }
         if (pending.value.lastOrNull()?.let { it.id in seen } == true) clearReceipt()
         pending.update { list -> list.filterNot { it.id in seen } }
     }
@@ -82,18 +80,25 @@ internal class PressCoordinator(
     fun forget() {
         queue.forgetPairing()
         shared.clear()
+        expiry.values.forEach { it.cancel() }
+        expiry.clear()
         pending.value = emptyList()
         clearReceipt()
+    }
+
+    private fun expireAfterSilence(press: Press) {
+        expiry.put(press.id, scope.launch {
+            delay(pendingMs)
+            expiry.remove(press.id)
+            shared.remove(press.id)
+            pending.update { it - press }
+        })?.cancel()
     }
 
     private fun start(item: AcceptedPress, pairing: String?, paused: Boolean, from: AskedFrom?) {
         val press = item.press
         pending.update { it + press }
-        scope.launch {
-            delay(pendingMs)
-            shared.remove(press.id)
-            pending.update { it - press }
-        }
+        expireAfterSilence(press)
         hurry()
         runCatching { receipt() }
         if (paused || pairing == null || !recording()) return

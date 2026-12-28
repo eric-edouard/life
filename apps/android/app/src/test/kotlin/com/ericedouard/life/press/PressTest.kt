@@ -104,18 +104,18 @@ class PressTest {
 
     @Test fun clockSurvivesRestartAndNeverSlidesOnDuplicateReports() {
         val prefs = FakePreferences()
-        val first = Presses(prefs).receive(report, "p", null)!!
+        val first = Presses(prefs, now = { 50_000L }).receive(report, "p", null)!!
         assertEquals(first.press.id, UUID.fromString(first.press.id).toString())
-        val queue = Presses(prefs)
+        val queue = Presses(prefs, now = { 50_000L })
         assertNull(queue.receive(report.copy(at = 43_000, elapsedMs = 13_000), "p", null))
         assertEquals(40_000L, queue.receive(report.copy(at = 43_001, elapsedMs = 13_001), "p", null)!!.previousAt)
         assertEquals(2, queue.waiting.size)
         queue.forgetPairing()
-        assertTrue(Presses(prefs).waiting.isEmpty())
+        assertTrue(Presses(prefs, now = { 50_000L }).waiting.isEmpty())
     }
 
     @Test fun monotonicRuleIgnoresWallClockJumpsAndDropsFutureBoundary() {
-        val queue = Presses(FakePreferences())
+        val queue = Presses(FakePreferences(), now = { 50_000L })
         queue.receive(report, "p", null)!!
         assertNull(queue.receive(report.copy(at = 90_000, elapsedMs = 12_500), "p", null))
         val moved = queue.receive(report.copy(at = 30_000, elapsedMs = 13_100), "p", null)!!
@@ -125,11 +125,11 @@ class PressTest {
 
     @Test fun aSuppressedFirmwareRepeatCannotReturnAfterRestart() {
         val prefs = FakePreferences()
-        val queue = Presses(prefs)
+        val queue = Presses(prefs, now = { 50_000L })
         queue.receive(report.copy(event = "1:40000"), "p", null)!!
         val repeat = report.copy(at = 41_000, event = "2:41000", elapsedMs = 11_000)
         assertNull(queue.receive(repeat, "p", null))
-        val restarted = Presses(prefs)
+        val restarted = Presses(prefs, now = { 50_000L })
         assertNull(restarted.receive(repeat.copy(elapsedMs = 18_000), "p", null))
         assertEquals(40_000L, restarted.receive(report.copy(event = "3:49000", at = 49_000, elapsedMs = 19_000), "p", null)!!.previousAt)
     }
@@ -138,7 +138,7 @@ class PressTest {
         for (wake in listOf(null, 35_000L)) {
             val prefs = FakePreferences().apply { isFull = true }
             var failures = 0
-            val queue = Presses(prefs) { failures++ }
+            val queue = Presses(prefs, now = { 50_000L }) { failures++ }
             var work = 0
             var accepted = 0
             val coordinator = PressCoordinator(this, queue, audio, { "p" }, { null }, { error("offline") },
@@ -154,23 +154,23 @@ class PressTest {
         }
     }
 
-    @Test fun refusedWakeAfterRestartNeedsAHistoryReadAndOnlyTheRecordingGetsThePress() {
+    @Test fun refusedWakeDropsAnUnresolvedHold() {
         for (asked in listOf(true, false)) {
             val prefs = FakePreferences()
-            val item = Presses(prefs).receive(report, "p", 35_000, 36_500)!!
-            val queue = Presses(prefs)
+            val item = Presses(prefs, now = { 50_000L }).receive(report, "p", 35_000, 36_500)!!
+            val queue = Presses(prefs, now = { 50_000L })
             assertTrue(queue.waiting.isEmpty())
             val history = if (asked) listOf(WireEntry(2, Instant.EPOCH, words = "tea",
                 wakeStart = Instant.ofEpochMilli(35_000))) else emptyList()
-            queue.refused("p", item, history)
-            queue.refused("p", item, emptyList())
+            queue.follow("p", history, item)
+            queue.follow("p", emptyList(), item)
             assertTrue(queue.unmarked("p").isEmpty())
-            assertEquals(if (asked) emptyList() else listOf(item.press), queue.waiting)
+            assertTrue(queue.waiting.isEmpty())
         }
     }
 
     @Test fun steeredPressEndsWhenItsSharedAnswerLands() = runBlocking {
-        val queue = Presses(FakePreferences())
+        val queue = Presses(FakePreferences(), now = { 50_000L })
         val coordinator = PressCoordinator(this, queue, audio, { "p" }, { null }, { error("offline") },
             { null }, { null }, { false }, {}, {}, pendingMs = 20)
         coordinator.receive(report, false, null, null) {}
@@ -178,12 +178,21 @@ class PressTest {
         coordinator.trackReply(id, AskResult.parse("""{"kind":"reply","entry":3,"replyEntry":2,"text":""}"""))
         coordinator.follow(listOf(WireEntry(2, Instant.EPOCH)))
         assertEquals(1, coordinator.pending.value.size)
-        coordinator.follow(listOf(WireEntry(2, Instant.EPOCH, answer = "done")))
+        val press = WireEntry(3, Instant.EPOCH, pressId = id, answer = "", replyEntry = 2)
+        val reply = WireEntry(2, Instant.EPOCH, answer = "done")
+        val running = listOf(com.ericedouard.life.thread.Handed(running = true))
+        coordinator.follow(listOf(press))
+        assertEquals(1, coordinator.pending.value.size)
+        coordinator.follow(listOf(press.copy(handed = running), reply))
+        assertEquals(1, coordinator.pending.value.size)
+        coordinator.follow(listOf(press, reply.copy(handed = running)))
+        assertEquals(1, coordinator.pending.value.size)
+        coordinator.follow(listOf(press, reply))
         assertTrue(coordinator.pending.value.isEmpty())
     }
 
     @Test fun pendingBubbleExpiresWithoutAnyHistoryEvenWhenAnEntryWasAssigned() = runBlocking {
-        val queue = Presses(FakePreferences())
+        val queue = Presses(FakePreferences(), now = { 50_000L })
         val coordinator = PressCoordinator(this, queue, audio, { "p" }, { null }, { error("offline") },
             { null }, { null }, { false }, {}, {}, pendingMs = 5)
         coordinator.receive(report, false, null, null) {}
@@ -197,11 +206,24 @@ class PressTest {
         assertEquals(1, queue.waiting.size)
     }
 
+    @Test fun markedHoldExpiresOnlyAfterOneDayEvenIfHistoryLaterSaysNoRequest() {
+        val prefs = FakePreferences()
+        var now = 35_000L
+        val queue = Presses(prefs, now = { now })
+        val saved = queue.receive(report, "p", now, 36_500)!!
+        queue.marked("p", saved)
+        now += 86_400_001L
+        assertTrue(queue.resolve("p", 35_000, true).isEmpty())
+        now = 35_000L
+        assertTrue(queue.resolve("p", 35_000, true).isEmpty())
+        assertTrue(queue.waiting.isEmpty())
+    }
+
     @Test fun restartWaitsForWakeAndUnpairErasesIt() = runBlocking {
         for (end in listOf("noRequest", "notYou", "voiceUnknown", "wordsFailed", "asked", "unpaired")) {
             val prefs = FakePreferences()
-            val saved = Presses(prefs).receive(report, "p", 35_000, 36_500)!!
-            val queue = Presses(prefs)
+            val saved = Presses(prefs, now = { 50_000L }).receive(report, "p", 35_000, 36_500)!!
+            val queue = Presses(prefs, now = { 50_000L })
             val coordinator = PressCoordinator(this, queue, audio, { "p" }, { null }, { error("offline") },
                 { null }, { null }, { false }, {}, {})
             val entry = WireEntry(1, Instant.EPOCH, wakeStart = Instant.ofEpochMilli(35_000))
@@ -228,8 +250,8 @@ class PressTest {
 
     @Test fun postedWakeNamesOnlyTheWakeAndItsEndAndSurvivesRestart() = runBlocking {
         val prefs = FakePreferences()
-        val saved = Presses(prefs).receive(report, "p", 35_000, 36_500)!!
-        val queue = Presses(prefs)
+        val saved = Presses(prefs, now = { 50_000L }).receive(report, "p", 35_000, 36_500)!!
+        val queue = Presses(prefs, now = { 50_000L })
         assertEquals(listOf(saved), queue.unmarked("p"))
         assertTrue(queue.unmarked("other").isEmpty())
         val paths = mutableListOf<String>()
@@ -247,7 +269,7 @@ class PressTest {
             assertTrue(saved.markWake(pairing, LifeOAuth.defaultHttp))
             queue.marked("p", saved)
             assertEquals(listOf("/voice/sources/test/wakes", "/voice/sources/test/wakes/speech-end"), paths)
-            assertTrue(Presses(prefs).unmarked("p").isEmpty())
+            assertTrue(Presses(prefs, now = { 50_000L }).unmarked("p").isEmpty())
             assertTrue(queue.waiting.isEmpty())
             assertEquals(saved.press, queue.resolve("p", 35_000, true).single().press)
         } finally {

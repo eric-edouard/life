@@ -186,7 +186,8 @@ data class WireEntry(
     /** Both sides' reactions on this exchange (`by`: `"owner"` or `"life"`, rows A078 & A079). */
     val reactions: List<Reaction> = emptyList(),
 ) {
-    val isSettled: Boolean get() = answeredAt != null || answer != null || error != null
+    val isSettled: Boolean get() = (answeredAt != null || answer != null || error != null) &&
+        (pressId == null || (handed.none { it.running } && (replyEntry == null || !answer.isNullOrEmpty() || error != null)))
 
     /** Last reaction given by Life (`"life"`), if any. */
     val lifeReaction: String? get() = reactions.lastOrNull { it.by == "life" }?.with?.takeIf { it.isNotEmpty() }
@@ -344,6 +345,7 @@ data class Handed(
 /** A steered press has no answer text of its own. Its ongoing notification ends with the shared reply. */
 internal fun WireEntry.withPressAnswer(entries: List<WireEntry>): WireEntry {
     if (pressId == null || replyEntry == null || !answer.isNullOrEmpty() || error != null) return this
-    val shared = entries.firstOrNull { it.id == replyEntry && it.isSettled } ?: return this
-    return copy(answer = shared.answer, answeredAt = shared.answeredAt, error = shared.error)
+    val shared = entries.firstOrNull { it.id == replyEntry } ?: return this
+    return copy(replyEntry = null, answer = shared.answer, answeredAt = shared.answeredAt,
+        error = shared.error, handed = handed + shared.handed)
 }

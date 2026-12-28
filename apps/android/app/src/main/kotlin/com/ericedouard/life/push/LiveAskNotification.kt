@@ -217,7 +217,7 @@ data class LiveNotificationSnapshot(
         fun fromEntry(pairingId: String, entry: WireEntry, nowMs: Long): LiveNotificationSnapshot {
             val step = entry.progress?.let { "${it.verb} ${it.what}".trim() }?.takeIf { it.isNotEmpty() }
             val updatedMs = entry.progress?.at?.toEpochMilli() ?: entry.at.toEpochMilli()
-            val isStale = !entry.isSettled && (nowMs - updatedMs) >= STALE_AFTER_MS
+            val isStale = entry.pressId == null && !entry.isSettled && (nowMs - updatedMs) >= STALE_AFTER_MS
             val deepLink = "life://open?screen=entry/${entry.id}"
             val errorText = entry.error?.let { ThreadNotification.clipped(it, ERROR_CLIP_LIMIT) }
             val isCalmDismissal = entry.words.isNullOrBlank() && entry.error?.let(HeyLifeCueRouter::isCalmWakeDismissal) == true

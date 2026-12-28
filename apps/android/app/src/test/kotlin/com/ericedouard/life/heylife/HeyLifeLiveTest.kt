@@ -41,16 +41,16 @@ class HeyLifeLiveTest {
                         HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 3_000L)
                     },
                     fetchVerified = { if (missed) HeyLifeVerified(why = "no_wake") else HeyLifeVerified(text = "tea") },
-                    onClosedWake = { _, start, falseWake ->
+                    onClosedWake = { _, start ->
                         assertEquals(1_000L, start)
-                        decisions += falseWake
+                        decisions += true
                     },
                 )
                 val wake = coordinator.onWake(1_000, 1_600)!!
                 coordinator.finishAtButton(wake.id, 3_000)
                 coordinator.finishAtButton(wake.id, 3_000)
-                assertEquals(listOf(missed), decisions)
-                if (missed) assertNull(coordinator.state.value) else assertEquals("tea", coordinator.state.value?.sent)
+                assertEquals(if (missed) emptyList() else listOf(true), decisions)
+                if (missed) assertNull(coordinator.state.value?.sent) else assertEquals("tea", coordinator.state.value?.sent)
             } finally {
                 scope.cancel()
             }

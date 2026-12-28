@@ -1,6 +1,7 @@
 package com.ericedouard.life.press
 
 import android.content.SharedPreferences
+import com.ericedouard.life.thread.WireEntry
 import androidx.core.content.edit
 import kotlin.math.abs
 import kotlinx.serialization.Serializable
@@ -12,7 +13,7 @@ import kotlinx.serialization.json.Json
 data class Press(val id: String, val source: String, val at: Long)
 
 /** The presses the server doesn't have yet, kept over a restart as his recordings are. */
-class Presses(private val prefs: SharedPreferences, private val saveFailed: () -> Unit = {}) {
+class Presses(private val prefs: SharedPreferences, private val now: () -> Long = System::currentTimeMillis, private val saveFailed: () -> Unit = {}) {
     @Volatile var generation = 0L
         private set
 
@@ -20,7 +21,13 @@ class Presses(private val prefs: SharedPreferences, private val saveFailed: () -
         @Synchronized get() = prefs.getString(KEY, null)?.let { Json.decodeFromString<List<Press>>(it) }.orEmpty()
 
     private val held: List<AcceptedPress>
-        get() = prefs.getString(HELD, null)?.let { Json.decodeFromString<List<AcceptedPress>>(it) }.orEmpty()
+        get() {
+            val saved = prefs.getString(HELD, null)?.let { Json.decodeFromString<List<AcceptedPress>>(it) } ?: return emptyList()
+            val cutoff = now() - 86_400_000L
+            val fresh = saved.filter { (it.wakeStart ?: it.press.at) >= cutoff }
+            if (fresh.size != saved.size) save(prefs.edit().putString(HELD, Json.encodeToString(fresh)))
+            return fresh
+        }
 
     /** One disk transaction before a wake can close or an upload can see a press. */
     @Synchronized fun receive(report: ButtonReport, pairing: String?, wakeStart: Long?, wakeEnd: Long? = null,
@@ -61,12 +68,16 @@ class Presses(private val prefs: SharedPreferences, private val saveFailed: () -
     @Synchronized fun unmarked(pairing: String): List<AcceptedPress> =
         if (prefs.getString(PAIRING, null) != pairing) emptyList() else held.filter { !it.marked && it.wakeEnd != null }
 
-    /** A definite refusal of the wake mark (Hey Life off) still needs a successful history read. */
-    @Synchronized fun refused(pairing: String, item: AcceptedPress, history: List<com.ericedouard.life.thread.WireEntry>) {
-        if (item !in unmarked(pairing)) return
-        val entries = history.filter { it.wakeStart?.toEpochMilli() == item.wakeStart }
-        val taken = entries.any { !it.words.isNullOrBlank() || (it.markedWakeEnd != null && it.markedWakeEnd != "noRequest") }
-        resolve(pairing, requireNotNull(item.wakeStart), !taken)
+    /** A refused registration ends an unresolved hold. Only an explicit noRequest can release it. */
+    @Synchronized fun follow(pairing: String, history: List<WireEntry>, refused: AcceptedPress? = null): List<AcceptedPress> {
+        if (prefs.getString(PAIRING, null) != pairing) return emptyList()
+        val holds = if (refused == null) held else unmarked(pairing).filter { it == refused }
+        return holds.mapNotNull { it.wakeStart }.distinct().flatMap { wake ->
+            val entries = history.filter { it.wakeStart?.toEpochMilli() == wake }
+            val taken = entries.any { !it.words.isNullOrBlank() || (it.markedWakeEnd != null && it.markedWakeEnd != "noRequest") }
+            val missed = entries.any { it.markedWakeEnd == "noRequest" }
+            if (taken || missed || refused != null) resolve(pairing, wake, missed && !taken) else emptyList()
+        }
     }
 
     @Synchronized fun marked(pairing: String, item: AcceptedPress) {

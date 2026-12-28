@@ -399,7 +399,7 @@ class Store(private val context: Context) {
                 writer.finish()
             }.getOrNull()
         },
-        onClosedWake = { pairing, wake, missed -> presses.resolve(pairing, wake, missed) },
+        onClosedWake = { pairing, wake -> pendant.presses.resolve(pairing, wake, false) },
         onAskHeard = { heyLifeAskTransport.heard(it) },
         sendVerified = { send, onProgress -> heyLifeAskTransport.sendVerified(send, onProgress) },
         cancelTurn = { wakeStartMs, wroteAtMs, cancelReason ->

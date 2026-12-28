@@ -469,12 +469,27 @@ class OmiLiveSessionTest {
             val freedAfterOffline = omi.freed.toList()
 
             // Stream 26 frames across a backward wall-clock jump -> persisted under disjoint band, monotonic timestamps, zero ADVANCE.
-            for (i in 0 until 15) omi.sendLiveFrame(byteArrayOf(0xB8.toByte(), i.toByte()))
+            val first = clock
+            for (i in 0 until 15) {
+                omi.sendLiveFrame(byteArrayOf(0xB8.toByte(), i.toByte()))
+                clock += 20
+            }
             clock -= 10_000L
             for (i in 15 until 26) omi.sendLiveFrame(byteArrayOf(0xB8.toByte(), i.toByte()))
 
             waitUntil { batches.size >= 2 }
             assertTrue("Live records must be persisted on disk BEFORE observer hears them", persistedBeforeObserver.get())
+            val batch = batches.first()
+            assertEquals(first, batch.startMillis)
+            // A quiet interval ending inside the first pack must exclude its first three frames.
+            val audio = com.ericedouard.life.spokenask.SpokenAskLiveAudio({ false }, { false },
+                { listOf(com.ericedouard.life.spokenask.QuietInterval("p", first, first + 55)) },
+                { frames -> frames.map { it.last() }.toByteArray() })
+            audio.append(batch.packets.mapIndexed { i, data ->
+                com.ericedouard.life.spokenask.LiveOpusPacket(batch.startMillis + i * 20L, 0, 0, null, data)
+            }, first + 500)
+            val cut = audio.contiguousWindow(first, first + 100, "p")!!
+            assertEquals(listOf<Byte>(3, 4), cut.ogg.toList())
             assertEquals("Live records must NEVER trigger ADVANCE", freedAfterOffline, omi.freed)
 
             val allPages = allOutboxPages(outbox)

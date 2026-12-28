@@ -58,7 +58,7 @@ class HeyLifeLiveCoordinator(
     private val fetchRequestEnd: suspend (List<String>) -> HeyLifeRequestEndReading? = { null },
     private val fetchVerified: suspend (HeyLifeAudioWindow) -> HeyLifeVerified = { HeyLifeVerified() },
     /** A new ask was heard, at its wake. */
-    private val onClosedWake: (String, Long, Boolean) -> Unit = { _, _, _ -> },
+    private val onClosedWake: (String, Long) -> Unit = { _, _ -> },
     private val onAskHeard: (askId: String) -> Unit = {},
     private val sendVerified: suspend (HeyLifeVerifiedSend, onProgress: (HeyLifeSendOutcome) -> Unit) -> HeyLifeSendOutcome = { _, _ -> HeyLifeSendOutcome.Accepted },
     private val cancelTurn: suspend (wakeStartMs: Long, wroteAtMs: Long, cancelReason: String?) -> Boolean = { _, _, _ -> true },
@@ -242,7 +242,7 @@ class HeyLifeLiveCoordinator(
         val wakeStarts = session.activeWakeStartsMs()
         val cancelledAtMs = nowMs()
         if (!session.cancel()) return false
-        onClosedWake(activePairing, current.wakeStartMs, false)
+        onClosedWake(activePairing, current.wakeStartMs)
         cancelJobs()
         requestEnd.reset()
         activeAskId = null
@@ -681,13 +681,6 @@ class HeyLifeLiveCoordinator(
             val current = session.state ?: return@launch
             if (current.id != askId || current.phase != SpokenAskState.Phase.Transcribing || current.sent != null) return@launch
             if (isQuiet(snap.fromMs, snap.toMs)) return@launch
-            if (byButton && verdict.why == "no_wake" && !current.isContinuation) {
-                session.cancel()
-                publish(null)
-                onClosedWake(activePairing, current.wakeStartMs, true)
-                cancelJobs()
-                return@launch
-            }
             val sentWords = session.onVerdict(askId, verdict, activePairing)
             publish(session.state)
             if (sentWords == null) return@launch
@@ -708,7 +701,7 @@ class HeyLifeLiveCoordinator(
                 HeyLifeSendOutcome.Held("Waiting for a connection")
             }
             if (byButton && outcome !is HeyLifeSendOutcome.Held && outcome != HeyLifeSendOutcome.Rejected) {
-                onClosedWake(activePairing, current.wakeStartMs, false)
+                onClosedWake(activePairing, current.wakeStartMs)
             }
             applySendOutcome(askId, activePairing, outcome)
         }

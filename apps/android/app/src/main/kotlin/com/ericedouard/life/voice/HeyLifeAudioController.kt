@@ -47,7 +47,7 @@ internal class HeyLifeAudioController(
     private val quietOutbox: () -> FileQuietRangeOutbox,
     private val hapticsEnabled: () -> Boolean,
     private val encodeOggOpus: (List<ByteArray>) -> ByteArray?,
-    private val onClosedWake: (String, Long, Boolean) -> Unit = { _, _, _ -> },
+    private val onClosedWake: (String, Long) -> Unit = { _, _ -> },
     private val onAskHeard: (askId: String) -> Unit,
     private val sendVerified: suspend (HeyLifeVerifiedSend, (HeyLifeSendOutcome) -> Unit) -> HeyLifeSendOutcome,
     private val cancelTurn: suspend (wakeStartMs: Long, wroteAtMs: Long, cancelReason: String?) -> Boolean,

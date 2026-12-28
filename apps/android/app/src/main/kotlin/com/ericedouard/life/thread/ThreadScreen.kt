@@ -125,10 +125,15 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val model = app.thread
     val pending by app.store.presses.pending.collectAsStateWithLifecycle()
     val allLines = remember(model.timeline.lines, pending) {
-        model.timeline.lines + pending.map { press ->
+        val visible = model.timeline.lines.mapNotNull { (it as? Line.Turn)?.entry?.pressId }.toSet()
+        val waiting = pending.map { it.id }.toSet()
+        val lines = if (waiting.isEmpty()) model.timeline.lines else model.timeline.lines.map { line ->
+            if (line is Line.Turn && line.entry.pressId in waiting) line.copy(entry = line.entry.copy(words = "On it")) else line
+        }
+        lines + pending.filterNot { it.id in visible }.map { press ->
             val entry = ThreadEntry(
                 id = "press-${press.id}", at = java.time.Instant.ofEpochMilli(press.at),
-                phase = ThreadEntry.Phase.Sending, words = "On it", isSpoken = true, isPress = true,
+                phase = ThreadEntry.Phase.Sending, words = "On it", isSpoken = true, pressId = press.id,
             )
             Line.Turn(entry, origin = null, response = null, day = null)
         }
