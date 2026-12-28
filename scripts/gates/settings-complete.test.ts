@@ -312,6 +312,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   lifeEndpoint: "paired connector endpoint; device-local pairing state",
   lightBrightnessLevel:
     "last brightness applied to this pendant; phone.pendantLight owns the setting",
+  "mac.sidebar.collapsed":
+    "device-local Mac Catalyst sidebar collapsed state, not a synced Life setting",
   macPairingWasRevoked:
     "device-local flag showing that the Mac app pairing was revoked until paired again",
   macReach: "last connector reachability state",
