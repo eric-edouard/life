@@ -7,7 +7,7 @@ import { esc, mark, whyLine } from "./setup-agents.js";
 
 /**
  * What a move left to reconnect, as `life move summary` reads it (`host/status/move-summary.ts`).
- * @typedef {{ act?: string, id: string, name: string, state: "done" | "failed" | "todo" | "unknown", step?: string }} MoveLine
+ * @typedef {{ act?: string, id: string, isOptional?: boolean, name: string, state: "done" | "failed" | "todo" | "unknown", step?: string }} MoveLine
  * @typedef {{ brought: string, lines: MoveLine[] }} MoveSummary
  * @typedef {{
  *   activeHost: { hostId: string, platform: string, state: string, updatedAt: string, parkedAt?: string } | null,
@@ -230,19 +230,16 @@ function moveLeadOf({ brought, lines }) {
     return brought;
   }
   if (isMoveDone({ brought, lines })) {
-    return `${brought} Everything ${lines.some(isNeverKnown) ? "Life can check " : ""}is reconnected.`;
+    return `${brought} ${lines.every((line) => line.state === "done") ? "Everything is reconnected." : "What’s left is up to you."}`;
   }
   const count = COUNT_WORDS[lines.length] ?? String(lines.length);
   return `${brought} ${count} ${lines.length === 1 ? "thing" : "things"} to reconnect.`;
 }
 
-/** What a backup without the old computer's list can never tell: said, and never waited for. @param {MoveLine} line */
-const isNeverKnown = (line) => line.id === "others";
-
-/** Whether everything Life can check of what the old computer used works here. @param {MoveSummary | null | undefined} summary */
+/** Whether everything Life knows the old computer used works here. @param {MoveSummary | null | undefined} summary */
 export const isMoveDone = (summary) =>
   summary?.lines.every(
-    (line) => line.state === "done" || isNeverKnown(line)
+    (line) => line.state === "done" || line.isOptional === true
   ) === true;
 
 /** @param {MoveLine} line */
@@ -251,7 +248,7 @@ function moveRowHtml(line) {
     line.state === "failed"
       ? '<small class="flag">It didn’t come over</small>'
       : line.state === "unknown"
-        ? `<small>${isNeverKnown(line) ? "Life can’t tell. If you used them: Settings on your phone, Terminal for plugin keys" : "Life can’t tell yet"}</small>`
+        ? `<small>${line.act === undefined && line.isOptional === true ? "Life can’t tell. If you used them: Settings on your phone, Terminal for plugin keys" : "Life can’t tell yet"}</small>`
         : line.state === "todo" && line.act === undefined
           ? // A plugin's keys have no page: only its owner's own command sets them (docs/use/plugins.md).
             `<small>${line.id === "plugins" ? "Add their keys again in Terminal" : "In Settings on your phone"}</small>`

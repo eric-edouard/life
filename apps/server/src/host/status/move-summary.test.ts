@@ -153,6 +153,36 @@ describe("what is left after a move", () => {
     ).toBe("unknown");
   });
 
+  test("only what the old computer surely used holds the list open", () => {
+    const heldBy = (
+      receipt: Partial<MoveReceipt>,
+      now: Partial<MoveChecks> = {}
+    ) =>
+      moveSummaryOf({ ...RECEIPT, ...receipt }, [], { ...NOTHING, ...now })
+        .lines.filter(
+          (line) => line.state !== "done" && line.isOptional !== true
+        )
+        .map((line) => line.id);
+    expect(heldBy({ handoff: "none", used: undefined })).toEqual([]);
+    expect(heldBy({ handoff: "unreadable", used: undefined })).toEqual([]);
+    expect(heldBy({ failed: ["address", "apps"] })).toEqual([
+      "address",
+      "apps",
+      "phone",
+    ]);
+    // An address of its own does; one still on its way is waited for.
+    const kept = {
+      address: "ines.hostedbyme.app",
+      had: { address: "own.hostedbyme.app", apps: [] },
+    };
+    const own = { address: "own.hostedbyme.app" };
+    expect(heldBy(kept, own)).toEqual(["phone"]);
+    expect(heldBy(kept, { ...own, isAddressWaiting: true })).toEqual([
+      "address",
+      "phone",
+    ]);
+  });
+
   test("1Password ticks only with its sign-in and its tool", () => {
     const receipt: MoveReceipt = {
       ...RECEIPT,

@@ -2193,9 +2193,9 @@ func moveListOpensEachPageAndComesBack() async throws {
     await setup.refresh()
     setup.movePermissions = [:]
     #expect(setup.moveLines?.isEmpty == false && !setup.isMoveDone)
-    // What no one can ever tell doesn't hold "Done" back.
+    // What Life can't be sure of doesn't hold "Done" back.
     setup.movePermissions = Dictionary(uniqueKeysWithValues: setup.applicablePermissions.map { ($0, .on) })
-    let others = MoveLine(id: "others", name: "1Password and plugins", state: .unknown)
+    let others = MoveLine(id: "others", name: "1Password and plugins", state: .unknown, isOptional: true)
     setup.moveSummary = MoveSummary(brought: "Memory came with it.", lines: [others])
     #expect(setup.isMoveDone)
     setup.moveSummary = MoveSummary(brought: "Memory came with it.", lines: lines)

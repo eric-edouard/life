@@ -21,7 +21,7 @@ internal struct MoveListRenderedUITests {
                     {"id":"apps","name":"Paired apps","state":"failed","act":"Pair","step":"pair"},
                     {"id":"one_password","name":"1Password","state":"todo"},
                     {"id":"plugins","name":"Plugins","state":"todo"},
-                    {"id":"others","name":"1Password, plugins and Connected Lives","state":"unknown"}]}
+                    {"id":"others","name":"1Password, plugins and Connected Lives","state":"unknown","isOptional":true}]}
                     """, ""
                 )
             })
