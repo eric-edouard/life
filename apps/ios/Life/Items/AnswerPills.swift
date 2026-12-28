@@ -119,7 +119,6 @@ struct AnswerPills: View {
 
     private func pillWithCaption(_ answer: Answer, _ kind: PillStyle.Kind, isPrimarySlot: Bool) -> some View {
         let isDisabled = disabled.contains(answer.id)
-        let isBusy = answer.id == busy
         let caption = captionContent(for: answer, isDisabled: isDisabled)
         return VStack(spacing: Metrics.Spacing.xs) {
             pill(answer, kind, isPrimarySlot: isPrimarySlot)
