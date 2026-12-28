@@ -1,3 +1,4 @@
+import Incidents
 import LifeThreadState
 import LifeUI
 import LifeWire
@@ -73,7 +74,7 @@ struct PendantButton: View {
     static func zoomID(_ scope: String) -> String { "toolbar.pendant.\(scope)" }
 
     @Environment(OutsideThreadDoor.self) private var door
-    private var status = PendantButtonStatus()
+    private var values = PendantButtonValues()
 
     var body: some View {
         Button {
@@ -98,11 +99,11 @@ struct PendantButton: View {
                 mark.frame(width: Metrics.Spacing.xl, height: Metrics.Spacing.xl).contentShape(.circle)
             }
         }
-        .accessibilityLabel(status.accessibilityLabel)
+        .accessibilityLabel(values.status.accessibilityLabel)
     }
 
     @ViewBuilder private var mark: some View {
-        if let color = status.dotColor {
+        if let color = values.status.dotColor {
             StateDot(color: color, isLit: true)
         } else {
             Circle().strokeBorder(Palette.muted, lineWidth: 1.6).frame(width: Metrics.dot, height: Metrics.dot)
@@ -146,5 +147,15 @@ struct SettingsButton: View {
         }
         .accessibilityLabel(GlanceCopy.settings)
         .accessibilityIdentifier("thread.settings")
+    }
+}
+
+private extension PendantButtonStatus {
+    var dotColor: Color? {
+        switch self {
+        case .listening: Palette.ai
+        case .recording: Palette.fg
+        case .idle, .unknown: nil
+        }
     }
 }

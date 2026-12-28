@@ -32,7 +32,7 @@ private struct DesktopPage: View {
     var body: some View {
         Group {
             if case .pendant = page.what {
-                DesktopPendantPage()
+                ReportedPendantView()
             } else {
                 RoutePageContent.view(for: page.what, life: life)
             }
@@ -46,47 +46,11 @@ private struct DesktopPage: View {
     }
 }
 
-private struct DesktopPendantPage: View {
-    private var status = PendantButtonStatus()
-
-    var body: some View {
-        SettingsPageScaffold(title: "Pendant") {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                SettingsFactRow(title: "Status", detail: status.statusText, isFlagged: status.isBroken) {
-                    mark
-                }
-                if let why = status.integration?.why, !why.isEmpty {
-                    Text(why)
-                        .font(.line)
-                        .foregroundStyle(status.isBroken ? Palette.flag : Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let holds = status.integration?.holds, !holds.isEmpty {
-                    SettingsFactRow(title: "Recordings", detail: holds)
-                }
-                Text("Pairing, recording, and firmware updates live in Life on your iPhone.")
-                    .font(.line)
-                    .foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, Metrics.Spacing.s)
-            }
-        }
-    }
-
-    @ViewBuilder private var mark: some View {
-        if let color = status.dotColor {
-            StateDot(color: color, isLit: true)
-        } else {
-            Circle().strokeBorder(Palette.muted, lineWidth: 1.6).frame(width: Metrics.dot, height: Metrics.dot)
-        }
-    }
-}
-
 private enum MacSidebarLayout {
     static let scope = "mac.sidebar"
     static let compactWidthThreshold: CGFloat = 1120
     static let railWidth: CGFloat = 72
-    static let expandedWidth: CGFloat = 186
+    static let expandedWidth: CGFloat = 238
 }
 
 private struct MacShell<Root: View, Detail: View>: View {
@@ -103,16 +67,22 @@ private struct MacShell<Root: View, Detail: View>: View {
     @AppStorage("mac.sidebar.collapsed") private var isSidebarCollapsed = false
     @Namespace private var tabPill
     @State private var hiddenContext: UUID?
-    private var pendantStatus = PendantButtonStatus()
+    @State private var pendant = DesktopPendant()
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var pendantStatus = PendantButtonValues()
+
+    private var pendantPairing: PairedLife? {
+        phase != .background && (pendantStatus.isAvailable || door.isPendantInFront) ? pairing : nil
+    }
 
     private var tab: AppTab { door.selectedTab }
     private var path: [Page] { door.path(of: tab) }
     private var settingsIndex: Int? { door.settingsHomeIndex }
-    private var selectedSidebarTab: AppTab? { settingsIndex == nil ? tab : nil }
+    private var selectedSidebarTab: AppTab? { door.coverIndex == nil ? tab : nil }
 
     var body: some View {
         GeometryReader { proxy in
-            let forcesCompact = proxy.size.width < MacSidebarLayout.compactWidthThreshold
+            let forcesCompact = proxy.size.width < MacSidebarLayout.compactWidthThreshold || typeSize > .xLarge
             let compact = forcesCompact || isSidebarCollapsed
             let width = compact ? MacSidebarLayout.railWidth : MacSidebarLayout.expandedWidth
             let available = max(0, proxy.size.width - width)
@@ -128,7 +98,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                     // Each mounted tab keeps its own width so switching tabs or opening Settings never squeezes
                     // ThreadView (preventing re-wrapping and scroll resets).
                     ForEach(AppTab.allCases, id: \.self) { item in
-                        let visible = item == tab && settingsIndex == nil
+                        let visible = item == tab && door.coverIndex == nil
                         root(item)
                             .frame(width: rootWidth(for: item, available: available), alignment: .leading)
                             .opacity(visible ? 1 : 0)
@@ -136,15 +106,15 @@ private struct MacShell<Root: View, Detail: View>: View {
                             .accessibilityHidden(!visible)
                     }
 
-                    if settingsIndex == nil, detailWidth > 0 {
+                    if door.coverIndex == nil, detailWidth > 0 {
                         detailArea(available: available)
                             .frame(width: detailWidth)
                             .frame(maxHeight: .infinity)
                             .padding(.leading, activeRootWidth)
                     }
 
-                    if let index = settingsIndex {
-                        settingsStack(from: index)
+                    if let index = door.coverIndex {
+                        coverStack(from: index)
                             .frame(width: available)
                             .frame(maxHeight: .infinity)
                             .background(Palette.bg)
@@ -158,8 +128,12 @@ private struct MacShell<Root: View, Detail: View>: View {
             .background(Palette.bg)
             .background(WindowLimits())
         }
+        .environment(pendant)
+        .task(id: pendantPairing) {
+            await pendant.follow(pendantPairing)
+        }
         .environment(\.readingWidth, Metrics.desktopReadingWidth)
-        .task(id: phase == .active ? pairing : nil) { await refreshPendantStatus() }
+        .task(id: phase != .background ? pairing : nil) { await refreshPendantStatus() }
     }
 
     @ViewBuilder private func detailArea(available: CGFloat) -> some View {
@@ -186,7 +160,7 @@ private struct MacShell<Root: View, Detail: View>: View {
     }
 
     private func refreshPendantStatus() async {
-        guard phase == .active else { return }
+        guard phase != .background else { return }
         while !Task.isCancelled {
             await refresh()
             try? await Task.sleep(for: .seconds(60))
@@ -196,11 +170,7 @@ private struct MacShell<Root: View, Detail: View>: View {
     private func rootWidth(for item: AppTab, available: CGFloat) -> CGFloat {
         switch item {
         case .life:
-            let nonSettingsPages = door.path(of: .life).prefix {
-                if case .settings(nil) = $0.what { return false }
-                return true
-            }
-            return nonSettingsPages.isEmpty ? available : available * 0.52
+            return door.path(of: .life).first.map { $0.what.coversRoot ? available : available * 0.52 } ?? available
         case .search: return min(460, available * 0.44)
         case .messaging: return min(340, available * 0.30)
         }
@@ -227,6 +197,14 @@ private struct MacShell<Root: View, Detail: View>: View {
         .clipped()
     }
 
+    @ViewBuilder private func coverStack(from index: Int) -> some View {
+        if case .pendant = path[index].what {
+            stack(from: index)
+        } else {
+            settingsStack(from: index)
+        }
+    }
+
     private func settingsStack(from index: Int) -> some View {
         let pages = path
         let slice = Array(pages.dropFirst(index + 1))
@@ -239,6 +217,7 @@ private struct MacShell<Root: View, Detail: View>: View {
             })
         return PageRouter(path: binding) {
             SettingsHome()
+                .toolbarBackground(.hidden, for: .navigationBar)
                 .environment(\.isTopLayer, slice.isEmpty && door.modals.isEmpty)
                 .navigationDestination(for: Page.self) { page in detail(page) }
         }
@@ -265,6 +244,7 @@ private struct MacShell<Root: View, Detail: View>: View {
         if let index = settingsIndex {
             door.keepPages(index + 1, in: tab)
         } else {
+            if let index = door.coverIndex { door.keepPages(index, in: tab) }
             door.open(.settings(nil), zoom: .system)
         }
     }
@@ -373,12 +353,13 @@ private struct MacShell<Root: View, Detail: View>: View {
                         if compact, count > 0 {
                             CountBadge(count: count, color: Palette.unread)
                                 .dynamicTypeSize(...DynamicTypeSize.large)
-                                .offset(x: Metrics.countBadge / 2, y: -Metrics.Spacing.xs)
+                                .offset(x: Metrics.Spacing.m, y: -Metrics.Spacing.m)
                                 .appears(.scale.combined(with: .opacity))
                         }
                     }
                 if !compact {
                     Text(title)
+                        .fixedSize(horizontal: true, vertical: false)
                         .font(isSelected ? .lineStrong : .line)
                         .foregroundStyle(isSelected ? Palette.fg : Palette.muted)
                     Spacer(minLength: 0)
@@ -394,13 +375,11 @@ private struct MacShell<Root: View, Detail: View>: View {
                 if isSelected {
                     if reduceMotion {
                         Capsule()
-                            .fill(.clear)
-                            .glassEffect(.control, in: .capsule)
+                            .fill(Palette.tint)
                             .transition(Motion.fade)
                     } else {
                         Capsule()
-                            .fill(.clear)
-                            .glassEffect(.control, in: .capsule)
+                            .fill(Palette.tint)
                             .matchedGeometryEffect(id: "mac.sidebar.tabPill", in: tabPill)
                     }
                 }
@@ -425,33 +404,33 @@ private struct MacShell<Root: View, Detail: View>: View {
             PendantButton(scope: MacSidebarLayout.scope, isRailButton: true, action: openPendant)
                 .buttonStyle(.plain)
                 .glassEffect(glass, in: .circle)
-                .help(pendantStatus.accessibilityLabel)
+                .help(pendant.status.accessibilityLabel)
                 .accessibilityAddTraits(door.isPendantInFront ? .isSelected : [])
         } else {
             PendantButton(scope: MacSidebarLayout.scope, title: "Pendant", action: openPendant)
                 .buttonStyle(.plain)
                 .glassEffect(glass, in: .capsule)
-                .help(pendantStatus.accessibilityLabel)
+                .help(pendant.status.accessibilityLabel)
                 .accessibilityAddTraits(door.isPendantInFront ? .isSelected : [])
         }
     }
 
     @ViewBuilder private func sidebarSettingsButton(compact: Bool) -> some View {
-        let glass: Glass = settingsIndex != nil ? .control.interactive() : .bar.interactive()
+        let glass: Glass = settingsIndex != nil && !door.isPendantInFront ? .control.interactive() : .bar.interactive()
         if compact {
             SettingsButton(scope: MacSidebarLayout.scope, isRailButton: true, action: settings)
                 .buttonStyle(.plain)
                 .glassEffect(glass, in: .circle)
                 .keyboardShortcut("4")
                 .help(GlanceCopy.settings)
-                .accessibilityAddTraits(settingsIndex != nil ? .isSelected : [])
+                .accessibilityAddTraits(settingsIndex != nil && !door.isPendantInFront ? .isSelected : [])
         } else {
             SettingsButton(scope: MacSidebarLayout.scope, title: GlanceCopy.settings, action: settings)
                 .buttonStyle(.plain)
                 .glassEffect(glass, in: .capsule)
                 .keyboardShortcut("4")
                 .help(GlanceCopy.settings)
-                .accessibilityAddTraits(settingsIndex != nil ? .isSelected : [])
+                .accessibilityAddTraits(settingsIndex != nil && !door.isPendantInFront ? .isSelected : [])
         }
     }
 }

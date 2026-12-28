@@ -144,6 +144,13 @@ extension OutsideThread: TabbedPage {
         }
     }
 
+    var coversRoot: Bool {
+        switch self {
+        case .settings(nil), .pendant: true
+        default: false
+        }
+    }
+
     /// Pages pushed on a tab's `NavigationStack`, beneath the persistent `AskField`.
     var isPushed: Bool {
         switch self {
@@ -246,18 +253,18 @@ extension OutsideThread: TabbedPage {
 
     func prepareListSelection() {
         guard RootView.showsDetailBesideRoot else { return }
-        pages.keepPages(settingsHomeIndex.map { $0 + 1 } ?? 0, in: selectedTab)
+        pages.keepPages(coverIndex.map { $0 + 1 } ?? 0, in: selectedTab)
     }
 
     func selectSidebar(_ tab: AppTab, focusSearch: Bool = false) {
-        pages.selectSidebar(tab, settingsIndex: settingsHomeIndex)
+        pages.selectSidebar(tab, settingsIndex: coverIndex)
         if focusSearch { searchFocusAsks += 1 }
     }
 
     func keepPages(_ count: Int, in tab: AppTab) { pages.keepPages(count, in: tab) }
 
     var visibleChatIndex: Int? {
-        guard selectedTab == .messaging, settingsHomeIndex == nil else { return nil }
+        guard selectedTab == .messaging, coverIndex == nil else { return nil }
         return messagingPath.lastIndex { if case .chatPage = $0.what { true } else { false } }
     }
 
@@ -268,13 +275,14 @@ extension OutsideThread: TabbedPage {
         else { return false }
         return messagingPath[index].id == page
     }
+    var coverIndex: Int? { pages.coverIndex }
     var settingsHomeIndex: Int? {
         path(of: selectedTab).lastIndex { if case .settings(nil) = $0.what { true } else { false } }
     }
 
     func isRootVisible(_ tab: AppTab) -> Bool {
         // Settings replaces the root, so a hidden thread must still receive notifications.
-        pages.isTopLayer(nil, in: tab, besideRoot: RootView.showsDetailBesideRoot && settingsHomeIndex == nil)
+        pages.isTopLayer(nil, in: tab, besideRoot: RootView.showsDetailBesideRoot && coverIndex == nil)
     }
 
     func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }

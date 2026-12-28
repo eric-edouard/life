@@ -20,6 +20,7 @@ public protocol TabbedPage {
     /// tab holds it, so it never lands under him later.
     var isLanding: Bool { get }
     var modalNavigation: ModalNavigation? { get }
+    var coversRoot: Bool { get }
 }
 
 public enum ModalNavigation: Sendable { case settings, forward }
@@ -27,6 +28,7 @@ public enum ModalNavigation: Sendable { case settings, forward }
 extension TabbedPage {
     public var modalNavigation: ModalNavigation? { nil }
     public var isLanding: Bool { false }
+    public var coversRoot: Bool { false }
 }
 
 /// Which tabs the app shows: the system's (where its tabs are not a bar at the bottom: its side bar on the Duo unfolded
@@ -167,6 +169,9 @@ public final class TabbedPages<Page: TabbedPage> {
     public func keepPages(_ count: Int, in tab: AppTab) {
         close(Array(pages(in: tab).dropFirst(count)))
     }
+
+    /// The sidebar leaves the whole stack of full-width pages, restoring the detail beneath it.
+    public var coverIndex: Int? { pages(in: selectedTab).firstIndex { $0.what.coversRoot } }
 
     /// Leaving Settings restores the exact page underneath, even for the same tab.
     public func selectSidebar(_ tab: AppTab, settingsIndex: Int?) {

@@ -10,6 +10,7 @@ struct LatestTurnsView: View {
     let latest: LatestTurns
     /// Live reachability of the paired computer's voice server (`PendantView.health`).
     var isVoiceServerReachable = true
+    var allowsVoiceConfirmation = true
     /// Optional overrides for synthetic poses and previews; live screens use `SyncStore.client`.
     var loadCandidates: (@Sendable ([OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates)?
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
@@ -71,7 +72,7 @@ struct LatestTurnsView: View {
 
     var body: some View {
         let passages = latest.passages.filter { !$0.lines.isEmpty }
-        let guesses = ownerGuessTurns(in: passages)
+        let guesses = allowsVoiceConfirmation ? ownerGuessTurns(in: passages) : []
         let isOnline = loadCandidates != nil || (sync.path.network != .none && isVoiceServerReachable)
         let isSyncHealthy = !sync.pull.hasFailed
         let isLifeReachable = reachability.map { !$0.isOutOfReach } ?? true

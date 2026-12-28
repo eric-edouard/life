@@ -10,7 +10,66 @@ import SourceStore
 import SwiftUI
 import Upload
 
-struct PendantScreen: View {
+func pendantRecordingLine(since: Date?) -> String {
+    since.map { "Recording since \($0.formatted(date: .omitted, time: .shortened))" } ?? "Recording"
+}
+
+/// Both devices draw the same page. Only the device holding the pendant supplies controls.
+struct PendantScreen<Controls: View, Details: View>: View {
+    let isOn: Bool
+    let isFlag: Bool
+    let line: String?
+    let latest: LatestTurns?
+    var isVoiceServerReachable = true
+    var allowsVoiceConfirmation = true
+    var loadCandidates: (@Sendable ([OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates)?
+    var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
+    @ViewBuilder let controls: Controls
+    @ViewBuilder let details: Details
+    @State private var readRow: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.gutter) {
+                VStack(spacing: Metrics.Spacing.m) {
+                    Circle().fill(Palette.tint).frame(width: Metrics.Tile.light, height: Metrics.Tile.light)
+                        .overlay {
+                            if isOn {
+                                StateDot(color: Palette.fg, isLit: true).scaleEffect(1.15)
+                            } else {
+                                StillRing(progress: 0)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                    Text(GlanceCopy.pendant).font(.profileName).accessibilityIdentifier("pendant.status")
+                    if let line {
+                        Text(line).font(.line).foregroundStyle(isFlag ? Palette.flag : Palette.muted)
+                            .multilineTextAlignment(.center)
+                    }
+                    controls
+                }
+                .frame(maxWidth: .infinity)
+                details
+                if let latest {
+                    LatestTurnsView(
+                        latest: latest, isVoiceServerReachable: isVoiceServerReachable,
+                        allowsVoiceConfirmation: allowsVoiceConfirmation,
+                        loadCandidates: loadCandidates, confirmOwnerVoice: confirmOwnerVoice
+                    )
+                    .padding(.top, Metrics.Spacing.m).appears(Motion.fade)
+                }
+            }
+            .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
+            .readingWidth()
+        }
+        .scrollPosition(id: $readRow, anchor: .top)
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .background(Palette.bg)
+    }
+}
+
+struct CapturePendantScreen: View {
     let capture: CaptureFacts
     /// What the voice server heard last, `nil` until it answered (`PendantView`).
     var latest: LatestTurns?
@@ -33,8 +92,6 @@ struct PendantScreen: View {
     /// The recovery button tapped last, and what came of it (`RowState.tap`).
     @State private var recovering: Recovery?
     @State private var recovered = RowState.known
-    /// The row he reads at the top of the page, which stays put when new speech lands above it.
-    @State private var readRow: String?
     @State private var zoomScope: UUID = .init()
     @State private var barPlaces = BarButtonPlaces()
 
@@ -42,31 +99,22 @@ struct PendantScreen: View {
         TimelineView(.explicit(capture.boundaries(after: .now))) { timeline in
             let now = timeline.date
             let reading = capture.reading(at: now)
-            ScrollView {
-                VStack(alignment: .leading, spacing: Metrics.gutter) {
-                    status(reading, now: now)
-                    if reading.state != .noPendant {
-                        boxes(reading)
-                        if let journey { SoundJourneyView(journey: journey, reading: reading) }
-                        if capture.pairedKind == .omi { firmware }
-                        OmiUpdateSection(startsFolded: !isLetGo)
-                        if let latest {
-                            LatestTurnsView(
-                                latest: latest,
-                                isVoiceServerReachable: isVoiceServerReachable,
-                                loadCandidates: loadCandidates,
-                                confirmOwnerVoice: confirmOwnerVoice
-                            )
-                            .padding(.top, Metrics.Spacing.m).appears(Motion.fade)
-                        }
-                    }
+            PendantScreen(
+                isOn: (reading.state == .recording || reading.state == .syncing) && !reading.isFlag,
+                isFlag: reading.isFlag, line: line(reading),
+                latest: reading.state == .noPendant ? nil : latest,
+                isVoiceServerReachable: isVoiceServerReachable,
+                loadCandidates: loadCandidates, confirmOwnerVoice: confirmOwnerVoice
+            ) {
+                status(reading, now: now)
+            } details: {
+                if reading.state != .noPendant {
+                    boxes(reading)
+                    if let journey { SoundJourneyView(journey: journey, reading: reading) }
+                    if capture.pairedKind == .omi { firmware }
+                    OmiUpdateSection(startsFolded: !isLetGo)
                 }
-                .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
-                .readingWidth()
             }
-            .scrollPosition(id: $readRow, anchor: .top)
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollEdgeEffectStyle(.soft, for: .vertical)
             .refreshes { await actions.refresh() }
             .safeAreaBar(edge: .bottom) { if reading.state == .noPendant { pairButton } }
             .background(Palette.bg)
@@ -99,22 +147,7 @@ struct PendantScreen: View {
     /// The pendant's page, like a profile (the lab's D): its light as a round face, its name, one line; pause at the
     /// end while it is fine; when it needs him, only the fix: why, and the answer that does it.
     private func status(_ reading: PendantReading, now: Date) -> some View {
-        VStack(spacing: Metrics.Spacing.m) {
-            let isOn = (reading.state == .recording || reading.state == .syncing) && !reading.isFlag
-            Circle().fill(Palette.tint).frame(width: Metrics.Tile.light, height: Metrics.Tile.light)
-                .overlay {
-                    if isOn {
-                        StateDot(color: Palette.fg, isLit: true).scaleEffect(1.15)
-                    } else {
-                        StillRing(progress: 0)
-                    }
-                }
-                .accessibilityHidden(true)
-            Text(GlanceCopy.pendant).font(.profileName).accessibilityIdentifier("pendant.status")
-            if let line = line(reading) {
-                Text(line).font(.line).foregroundStyle(reading.isFlag ? Palette.flag : Palette.muted)
-                    .multilineTextAlignment(.center)
-            }
+        Group {
             if reading.isSavingBacklog,
                 case .catchingUp = SyncSummary(capture.status.sync, lastCaughtUp: capture.lastCaughtUp)
             {
@@ -207,7 +240,6 @@ struct PendantScreen: View {
             // Below the conditions, so "Reconnected" stays while its condition goes.
             if recovering != nil { TapLine(state: recovered == .saving ? .known : recovered) }
         }
-        .frame(maxWidth: .infinity)
         .motion(Motion.standard, value: reading.conditions.map(\.means))
         // "Still not fixed" holds only while the conditions it was about do.
         .onChange(of: reading.conditions.map(\.means)) { if case .refused = recovered { recovered = .known } }
@@ -237,7 +269,7 @@ struct PendantScreen: View {
             }
         }
         switch reading.state {
-        case .recording: return reading.since.map { "Recording since \(clock($0))" } ?? "Recording"
+        case .recording: return pendantRecordingLine(since: reading.since)
         case .notRecording: return reading.pausedAt.map { "Paused at \(clock($0))" } ?? "Not recording"
         case .noPendant: return nil
         default: return String(reading.state.word.dropLast())

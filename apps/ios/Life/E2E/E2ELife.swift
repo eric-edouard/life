@@ -227,6 +227,7 @@ import SwiftUI
         }
         /// `"voice": {}`: the fake voice server is paired. `clip`: the fixture a cited turn's clip is, when not the wire's.
         internal struct VoiceServer: Decodable, Sendable {
+            internal var pendant: String?
             internal var clip: String?
             internal var ownerVoice: String?
         }
@@ -519,6 +520,11 @@ import SwiftUI
                     "access_token": "e2e-access-\(name)", "refresh_token": "e2e-refresh-\(name)", "expires_in": 3600,
                 ])
             case "/mcp": return tool(held: held, step: step, steps: Array(steps), log: log)
+            case "/live-flow" where held.scenario.voice?.pendant != nil:
+                guard let data = Self.contents(of: held.fixtures.appending(path: "e2e/live-flow.json")) else {
+                    return Reply(status: 404)
+                }
+                return Reply(chunks: [data])
             // The computer's update status, as the run last wrote it: a screen walks through an update live.
             case "/host-update":
                 let status = held.dir.appending(path: "host-update.json")
@@ -618,6 +624,17 @@ import SwiftUI
         private static func voiceReply(to url: URL, held: Held, log: ([String: Any]) -> Void) -> Reply {
             log(["voice": url.path()])
             switch url.path() {
+            case "/status/live":
+                guard let pose = held.scenario.voice?.pendant, pose != "unknown" else {
+                    return json(["pendant": NSNull()])
+                }
+                let at = Date.now.addingTimeInterval(pose == "stale" ? -3600 : -5).formatted(.iso8601)
+                let pendant: [String: Any] = [
+                    "connection": "ready", "recording": pose == "idle" ? "not_recording" : "recording",
+                    "batteryPercent": pose == "low" ? 12 : 76, "charging": pose == "low" ? "unverified" : "charging",
+                    "knownAt": at, "recordingKnownAt": at,
+                ]
+                return json(["pendant": pendant])
             case "/owner-voice":
                 let state = held.scenario.voice?.ownerVoice ?? "needed"
                 return json(["state": state, "exemplars": state == "ready" ? 4 : 0])
@@ -628,6 +645,7 @@ import SwiftUI
             }
             let file: String? =
                 switch url.path() {
+                case "/turns/latest" where held.scenario.voice?.pendant != nil: "wire/latest-turns.json"
                 case "/turns/clip": held.scenario.voice?.clip ?? "wire/turn-clip.json"
                 case let path where path.hasPrefix("/conversations/"): "wire/conversation.json"
                 default: nil

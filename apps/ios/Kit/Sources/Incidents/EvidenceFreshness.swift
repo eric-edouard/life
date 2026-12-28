@@ -45,6 +45,12 @@ public enum ChargeReading: Sendable, Equatable {
     case notCharging
     case unknown
 
+    /// The low-battery tint on the pendant page, independent of the notification threshold.
+    public func isLow(percent: Int?, isCurrent: Bool) -> Bool {
+        guard isCurrent, self != .charging, let percent else { return false }
+        return percent <= 20
+    }
+
     /// Suffix for a live battery reading: `", charging"`, an optional time-left estimate when confirmed not charging,
     /// or empty when charging state is unknown. Never shows a drain estimate while charging or unknown.
     public func liveSuffix(timeLeft: String? = nil) -> String {

@@ -51,13 +51,10 @@ extension CaptureFacts {
         let isRecording = status.lastKnownRecording?.value == .recording
         return .init(
             percent: level.value, isCurrent: isCurrent, charge: charge,
-            isLow: isCurrent && charge != .charging && level.value <= Self.lowAtOrBelow,
+            isLow: charge.isLow(percent: level.value, isCurrent: isCurrent),
             timeLeft: charge == .notCharging ? batteryLife.timeLeft(recording: isRecording, from: level.value) : nil,
             at: level.at)
     }
-
-    /// Low as the iPhone draws it.
-    private static let lowAtOrBelow = 20
 }
 
 extension Duration {
