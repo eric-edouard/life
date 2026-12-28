@@ -3,8 +3,10 @@ import { z } from "zod";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { SIGN_IN_FILES } from "../../core/paths";
 import { notDone } from "../../core/refused";
-import { readSatelliteStatus } from "../../host/connector/satellite-status";
-import { callSecondMac } from "../../host/connector/second-mac";
+import {
+  callSecondMac,
+  hasSecondMacFiles,
+} from "../../host/connector/second-mac";
 import { SiteActSchema } from "../../host/site-sign-in/signed-in-site-call";
 import { canSignInNow } from "../../memory/asks/access";
 import type { AgentService } from "../store/agent-service-writes";
@@ -76,8 +78,7 @@ export function outsideWorkToolsOf(
         computer: z.string().min(1).optional(),
         wait: z.string().min(1).optional(),
       }),
-      isOffered: (): boolean =>
-        Object.values(readSatelliteStatus()).some((s) => s.files === true),
+      isOffered: hasSecondMacFiles,
       name: "run_read_only_on_second_mac",
       run: async ({ command, computer, wait }, s) => {
         if ((await readAssignmentPower(agentService.db, s)) !== "full") {

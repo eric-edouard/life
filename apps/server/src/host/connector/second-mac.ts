@@ -294,6 +294,10 @@ export async function askSecondMac(
   return await answerOf(run);
 }
 
+/** Whether a second Mac last said its Files switch is on. */
+export const hasSecondMacFiles = (): boolean =>
+  Object.values(readSatelliteStatus()).some((s) => s.files === true);
+
 const ASK_URL = `http://127.0.0.1:${LOCAL_PORT}/second-mac`;
 
 /** Asks the gateway's queue from the agent tool server; its refusal comes back as the error's words. */
