@@ -3,7 +3,7 @@
 public enum SavedLineAnswer: Decodable, Equatable, Sendable {
     /// Nothing is removed yet: what would go, to confirm.
     case asks(SavedLinePreview)
-    /// It is gone, but for `todosLeft` to-dos his list app would not let go of.
+    /// It is gone, but for `todosLeft` to-dos Life could not take off his list, or could not tell.
     case removed(todosLeft: Int = 0)
 
     private enum CodingKeys: String, CodingKey { case at, confirm, todosLeft }
@@ -18,10 +18,9 @@ public enum SavedLineAnswer: Decodable, Equatable, Sendable {
         }
     }
 
-    /// Said where he removed it, as only he can take them off.
+    /// Said where he removed it, as only he can look.
     public static func leftWords(_ count: Int) -> String {
-        "Removed from memory. \(count == 1 ? "1 to-do is" : "\(count) to-dos are") still on your list. "
-            + "Take \(count == 1 ? "it" : "them") off there."
+        "Removed from memory. \(count == 1 ? "1 to-do" : "\(count) to-dos") may still be on your list. Check there."
     }
 }
 
@@ -42,10 +41,12 @@ public struct SavedLinePreview: Decodable, Equatable, Sendable {
 
     public static let title = "Remove this from memory?"
 
+    /// The to-dos that go with it.
+    public var todos: Int { reaches.todoItems.count }
+
     /// What the question says goes, and what stays.
     public var message: String {
         let cards = reaches.cards.count
-        let todos = reaches.todoItems.count
         return [
             "Life forgets this and the facts it took from it.",
             saidAloud ? "You said this aloud. The recording stays, so Life can still learn from it." : nil,

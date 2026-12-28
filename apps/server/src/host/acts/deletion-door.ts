@@ -67,7 +67,7 @@ async function reportTodosLeft(
 /**
  * The preview, or with its `confirm` the deletion itself and the to-do items it reached removed from his list; `removed`
  * is how many left it. Once the deletion stands no to-do item makes this throw: `todosLeft` counts
- * those that stayed (`todoError` says why), and one report names them.
+ * those it could not take off, one he took off himself included (`todoError` says why), and one report names them.
  */
 export async function deleteFromMemoryAndTodoItems(
   ask: unknown,

@@ -74,7 +74,7 @@ struct SavedWordsSheet: View {
             if removal.phase == .removed { removed() }
             guard isShown else { return }
             if removal.phase == .removed {
-                // To-dos left on his list: the sheet stays to say so.
+                // To-dos that may still be on his list: the sheet stays to say so.
                 if removal.todosLeft == 0 { close() }
             } else if hasChanged {
                 ask(removal)

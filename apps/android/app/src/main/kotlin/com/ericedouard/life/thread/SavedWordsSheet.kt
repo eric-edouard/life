@@ -139,7 +139,7 @@ internal fun SavedWordsSheet(
                             val changed = active.remove(shown)
                             stateTick += 1
                             when {
-                                // To-dos left on his list: the sheet stays to say so.
+                                // To-dos that may still be on his list: the sheet stays to say so.
                                 active.phase == SavedLineRemoval.Phase.Removed -> if (active.todosLeft == 0) onDismiss()
                                 changed -> confirmPreview = active.preview
                             }

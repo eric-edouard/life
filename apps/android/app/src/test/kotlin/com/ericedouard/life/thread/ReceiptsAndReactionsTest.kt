@@ -253,8 +253,8 @@ class ReceiptsAndReactionsTest {
         assertFalse(left.remove(first))
         assertEquals(SavedLineRemoval.Phase.Removed, left.phase)
         assertEquals(2, left.todosLeft)
-        assertEquals("Removed from memory. 2 to-dos are still on your list. Take them off there.", SavedLineAnswer.leftWords(2))
-        assertEquals("Removed from memory. 1 to-do is still on your list. Take it off there.", SavedLineAnswer.leftWords(1))
+        assertEquals("Removed from memory. 2 to-dos may still be on your list. Check there.", SavedLineAnswer.leftWords(2))
+        assertEquals("Removed from memory. 1 to-do may still be on your list. Check there.", SavedLineAnswer.leftWords(1))
 
         // Already removed on initial read sets AlreadyRemoved.
         val alreadyGone = SavedLineRemoval {
@@ -280,6 +280,23 @@ class ReceiptsAndReactionsTest {
         assertFalse(retried.remove(first))
         assertEquals(SavedLineRemoval.Phase.Removed, retried.phase)
         assertNull(retried.failure)
+        assertEquals(0, retried.todosLeft)
+
+        // What became of its to-dos was in the lost answer: he is told to look.
+        val withTodos = (SavedLineAnswer.parse(previewJson("a", todos = 2), LifeAPI.json) as SavedLineAnswer.Asks).preview
+        val unknownScript = ArrayDeque<Result<SavedLineAnswer>>(
+            listOf(
+                Result.success(SavedLineAnswer.Asks(withTodos)),
+                Result.failure(LifeError.Unreachable),
+                Result.failure(LifeError.Refused(LifeError.ALREADY_REMOVED, isAlreadyRemoved = true)),
+            ),
+        )
+        val unknown = SavedLineRemoval { unknownScript.removeFirst().getOrThrow() }
+        unknown.read()
+        assertFalse(unknown.remove(withTodos))
+        assertEquals(0, unknown.todosLeft)
+        assertFalse(unknown.remove(withTodos))
+        assertEquals(2, unknown.todosLeft)
     }
 
     /** A080 — `MemoryReceipt.of` caps inline rows at 3 with the expected constant. */

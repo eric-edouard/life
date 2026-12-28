@@ -90,11 +90,13 @@ data class SavedLinePreview(
     @Serializable data class Reaches(val cards: List<String> = emptyList(), val todoItems: List<String> = emptyList())
     @Serializable data class Copy(val id: String)
 
+    /** The to-dos that go with it. */
+    val todos: Int get() = reaches.todoItems.size
+
     /** Exact plain confirmation text explaining what goes and what stays. */
     val message: String
         get() {
             val cards = reaches.cards.size
-            val todos = reaches.todoItems.size
             return listOfNotNull(
                 "Life forgets this and the facts it took from it.",
                 if (saidAloud) "You said this aloud. The recording stays, so Life can still learn from it." else null,
@@ -123,14 +125,13 @@ data class SavedLinePreview(
 /** Answer from `delete_from_memory` on a saved line (`SavedLineAnswer.swift`). */
 sealed interface SavedLineAnswer {
     data class Asks(val preview: SavedLinePreview) : SavedLineAnswer
-    /** It is gone, but for [todosLeft] to-dos his list app would not let go of. */
+    /** It is gone, but for [todosLeft] to-dos Life could not take off his list, or could not tell. */
     data class Removed(val todosLeft: Int = 0) : SavedLineAnswer
 
     companion object {
-        /** Said where he removed it, as only he can take them off (`SavedLineAnswer.leftWords`). */
+        /** Said where he removed it, as only he can look (`SavedLineAnswer.leftWords`). */
         fun leftWords(count: Int): String =
-            if (count == 1) "Removed from memory. 1 to-do is still on your list. Take it off there."
-            else "Removed from memory. $count to-dos are still on your list. Take them off there."
+            "Removed from memory. ${if (count == 1) "1 to-do" else "$count to-dos"} may still be on your list. Check there."
 
         fun parse(text: String, json: kotlinx.serialization.json.Json): SavedLineAnswer {
             val obj = json.parseToJsonElement(text) as? JsonObject
@@ -155,7 +156,7 @@ class SavedLineRemoval(private val call: suspend (confirm: String?) -> SavedLine
     var failure: String? = null
         private set
 
-    /** To-dos still on his list once it is `Removed`. */
+    /** To-dos that may still be on his list once it is `Removed`. */
     var todosLeft: Int = 0
         private set
     val isBusy: Boolean get() = phase == Phase.Reading || phase == Phase.Removing
@@ -189,7 +190,8 @@ class SavedLineRemoval(private val call: suspend (confirm: String?) -> SavedLine
             }
         } catch (e: LifeError) {
             if (e is LifeError.Refused && e.isAlreadyRemoved) {
-                // Lost confirm answer followed by retry: treat this sheet's own removal as done.
+                // Lost confirm answer followed by retry: this sheet's own removal stands; what became of its to-dos was in that answer.
+                if (confirm != null) todosLeft = preview?.todos ?: 0
                 phase = if (confirm == null) Phase.AlreadyRemoved else Phase.Removed
             } else {
                 failure = e.reason

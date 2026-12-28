@@ -108,7 +108,18 @@ private final class Script: Sendable {
     #expect(await retried.remove(shown) == false)
     #expect(retried.phase == .open && retried.failure == MCPError.unreachable.reason)
     #expect(await retried.remove(shown) == false)
-    #expect(retried.phase == .removed && retried.failure == nil)
+    #expect(retried.phase == .removed && retried.failure == nil && retried.todosLeft == 0)
+}
+
+/// What became of its to-dos was in the lost answer: he is told to look.
+@MainActor @Test func aLostAnswerNeverHidesItsToDos() async throws {
+    let shown = try preview(todos: 2)
+    let removal = Script([.success(.asks(shown)), .failure(.unreachable), .failure(.alreadyRemoved)]).removal()
+    await removal.read()
+    _ = await removal.remove(shown)
+    #expect(removal.todosLeft == 0)
+    _ = await removal.remove(shown)
+    #expect(removal.phase == .removed && removal.todosLeft == 2)
 }
 
 @MainActor @Test func aReadThatFailedIsTriedAgainOnTheTap() async throws {
@@ -127,6 +138,6 @@ private final class Script: Sendable {
     #expect(await removal.remove(shown) == false)
     #expect(removal.phase == .removed && removal.todosLeft == 2 && removal.failure == nil)
     #expect(
-        SavedLineAnswer.leftWords(2) == "Removed from memory. 2 to-dos are still on your list. Take them off there.")
-    #expect(SavedLineAnswer.leftWords(1) == "Removed from memory. 1 to-do is still on your list. Take it off there.")
+        SavedLineAnswer.leftWords(2) == "Removed from memory. 2 to-dos may still be on your list. Check there.")
+    #expect(SavedLineAnswer.leftWords(1) == "Removed from memory. 1 to-do may still be on your list. Check there.")
 }
