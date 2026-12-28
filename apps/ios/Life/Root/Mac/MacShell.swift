@@ -23,12 +23,7 @@ extension RootView {
     func lifeRoot<Content: View, Phone: View>(content: () -> Content, phone _: () -> Phone) -> some View {
         content()
             .safeAreaPadding(.top, MainSessionPillHost.desktopTop + MainSessionPill.height)
-            .scrollEdgeEffectHidden(true, for: .top)
-            .scrollEdgeEffectStyle(.soft, for: .bottom)
-            .overlay(alignment: .top) {
-                TopScrollBlurOverlay(screen: .chatList, minBarFoot: 44)
-                    .allowsHitTesting(false)
-            }
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
     }
 }
 

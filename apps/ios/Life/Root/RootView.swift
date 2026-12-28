@@ -240,10 +240,8 @@ struct RootView: View {
                 // Every toast, over every tab and every page pushed on them, floating at the top over whatever is there
                 // (the owner's rulings, 17 Dec 2026). Life out of reach is the first to post one.
                 .onPreferenceChange(ToastLeadingInsetKey.self) { toastLeadingInset = $0 }
-                .overlay(alignment: .top) {
-                    ToastHost(setupLine: visibleSetupLine)
-                        .environment(\.toastLeadingInset, toastLeadingInset)
-                }
+                .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }
+                .environment(\.toastLeadingInset, toastLeadingInset)
                 .environment(\.isToastHostCovered, !door.modals.isEmpty)
                 .connectionToast()
                 .spokenListeningToast()
