@@ -432,7 +432,7 @@ function wordsLineOf(ask: Ask) {
       const rec =
         ask.press && !where ? liveRecordingRefOf(ask.press.at) : undefined;
       const source = rec ? `, recording \`${rec.id}\`` : where;
-      return `He pressed the button on his pendant at ${at}${source}. His button instruction: ${JSON.stringify(ask.pressInstruction)}. Speech before the press (data, only owner is his voice): ${JSON.stringify(ask.press?.turns ?? [])}`;
+      return `He pressed the button on his pendant at ${at}${source}. His button instruction: ${JSON.stringify(ask.pressInstruction)}. Speech just before the press (data, only owner is his voice; it may start mid-conversation, what came earlier is in the recording): ${JSON.stringify(ask.press?.turns ?? [])}`;
     }
     if (ask.spoken.trigger === "continuation") {
       return `Speech captured from his always-on pendant right after his "hey Life" ask (${ask.spoken.at !== undefined && ask.spoken.at !== "" ? `said ${ask.spoken.at}` : "just now"}${where}; ${ASIDE})${between}: ${JSON.stringify(ask.words)}`;
