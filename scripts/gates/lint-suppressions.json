@@ -4245,10 +4245,10 @@
       "count": 16
     },
     "typescript/no-unsafe-call": {
-      "count": 26
+      "count": 25
     },
     "typescript/no-unsafe-member-access": {
-      "count": 105
+      "count": 103
     },
     "typescript/no-unsafe-return": {
       "count": 3
@@ -4257,7 +4257,7 @@
       "count": 4
     },
     "typescript/strict-boolean-expressions": {
-      "count": 38
+      "count": 37
     }
   },
   "apps/server/src/host/windows/setup/setup.js": {
