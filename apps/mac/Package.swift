@@ -44,15 +44,22 @@ let package = Package(
             name: "HelperTests",
             dependencies: [
                 "LifeApp", "LifeAppWire", "MacRecovery", "Sparkle",
+                .product(name: "Wire", package: "LifeWire"),
             ],
             path: "Tests/HelperTests",
             swiftSettings: kSettings),
         // The helper and gateway answers, using LifeWire's integration shape and the server-written wire fixtures.
         .target(
-            name: "LifeAppWire", dependencies: [.product(name: "LifeWire", package: "LifeWire")],
+            name: "LifeAppWire",
+            dependencies: [
+                .product(name: "LifeWire", package: "LifeWire"),
+                .product(name: "Wire", package: "LifeWire"),
+            ],
             path: "Sources/LifeAppWire", swiftSettings: kSettings),
         .testTarget(
-            name: "LifeAppWireTests", dependencies: ["LifeAppWire"], path: "Tests/LifeAppWireTests",
+            name: "LifeAppWireTests",
+            dependencies: ["LifeAppWire", .product(name: "Wire", package: "LifeWire")],
+            path: "Tests/LifeAppWireTests",
             swiftSettings: kSettings),
         // The app's rules without its windows, pure rules plus the sign-in driver (SwiftUI only for `Layout`): setup's step
         // order, language mode and phone check, the network sign-in and its web view's policy, the pills' wrapping,
@@ -63,7 +70,9 @@ let package = Package(
             dependencies: ["LifeAppWire", .product(name: "LifeWire", package: "LifeWire")], path: "Sources/LifeAppCore",
             swiftSettings: kSettings),
         .testTarget(
-            name: "LifeAppCoreTests", dependencies: ["LifeAppCore"], path: "Tests/LifeAppCoreTests",
+            name: "LifeAppCoreTests",
+            dependencies: ["LifeAppCore", .product(name: "Wire", package: "LifeWire")],
+            path: "Tests/LifeAppCoreTests",
             swiftSettings: kSettings),
         // Minimal dlopen bridge for the six private ReminderKit operations EventKit does not expose.
         .target(name: "LifeReminderKit", path: "Sources/LifeReminderKit", swiftSettings: kSettings),

@@ -116,23 +116,62 @@ import Sparkle
         Files.read(UUID.self, root.appending(path: tx.id.uuidString).appending(path: "user-cancel")) == tx.id
     }
 
-    var lastFailureFile: URL { root.appending(path: "last-failure.json") }
+    static let terminalFailurePhases: Set<Transaction.Phase> = [.failed, .rolledBack, .manual, .repairNeeded]
+
+    static func lastFailureFile(in root: URL) -> URL {
+        root.appending(path: "last-failure.json")
+    }
+
+    var lastFailureFile: URL { Self.lastFailureFile(in: root) }
+
+    /// Shared check for whether a persisted transaction is ignored (user-cancelled, already cleared, or superseded by a newer failure).
+    static func isIgnoredTransaction(_ tx: Transaction, root: URL) -> Bool {
+        let attemptId = tx.id.uuidString.lowercased()
+        let failure = Files.read(LastFailure.self, lastFailureFile(in: root))
+        let ignoredUserCancel =
+            (tx.phase == .prepared || tx.phase == .installing || tx.phase == .failed)
+            && isUserCancelled(tx, root: root)
+        let ignoredClearedFailure =
+            terminalFailurePhases.contains(tx.phase)
+            && failure?.attemptId == attemptId && failure?.cleared == true
+        let ignoredSupersededTerminal =
+            tx.phase.terminal
+            && failure != nil && failure?.attemptId != attemptId && (failure?.at ?? 0) > tx.since
+        return ignoredUserCancel || ignoredClearedFailure || ignoredSupersededTerminal
+    }
 
     /// Opening a window can precede Sparkle's first tick. Read the healed journal without consuming update requests.
-    func needsRecoveryWindow(role: MacRole) -> Bool {
-        if ["failed", "manual", "rolledBack"].contains(status.phase) { return true }
+    static func needsRecoveryWindow(
+        role: MacRole,
+        status: UpdateStatus? = nil,
+        root: URL = Files.root,
+        canPublish: Bool = Bundle.main.bundleURL.path == Files.app.path
+    ) -> Bool {
+        if let phase = status?.phase, ["failed", "manual", "rolledBack"].contains(phase) { return true }
         guard role == .host, canPublish else { return false }
-        let failure = Files.read(LastFailure.self, lastFailureFile)
+        let failure = Files.read(LastFailure.self, lastFailureFile(in: root))
         let outstanding = failure != nil && failure?.cleared != true
+        let current =
+            status?.current
+            ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
         guard let tx = Files.read(Transaction.self, root.appending(path: "transaction.json")),
-            tx.phase.terminal, [tx.old, tx.target].contains(status.current)
+            tx.phase.terminal, [tx.old, tx.target].contains(current)
         else { return outstanding }
+        if tx.phase == .updated {
+            return isIgnoredTransaction(tx, root: root) ? outstanding : false
+        }
+        if tx.phase == .failed, isUserCancelled(tx, root: root) { return outstanding }
         if let failure, failure.at > tx.since, failure.attemptId != tx.id.uuidString.lowercased() {
             return outstanding
         }
-        if tx.phase == .updated { return false }
-        if tx.phase == .failed, Self.isUserCancelled(tx, root: root) { return outstanding }
-        return !isClearedFailureAttempt(tx.id.uuidString.lowercased())
+        if terminalFailurePhases.contains(tx.phase) {
+            return !isIgnoredTransaction(tx, root: root)
+        }
+        return outstanding
+    }
+
+    func needsRecoveryWindow(role: MacRole) -> Bool {
+        Self.needsRecoveryWindow(role: role, status: status, root: root, canPublish: canPublish)
     }
 
     func isClearedFailureAttempt(_ attemptId: String) -> Bool {

@@ -4,6 +4,7 @@ import LifeAppCore
 import LifeAppWire
 import Testing
 import WebKit
+import Wire
 @testable import LifeApp
 
 /// Tests for the native Mac `OverviewWindow` hosting the shared `/overview` web page in a `WKWebView`.
@@ -20,7 +21,7 @@ internal struct OverviewWindowTests {
             JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
         whole["started"] = true
         whole["status"] = ["key": key, "url": url]
-        let info = try JSONDecoder.life().decode(Info.self, from: JSONSerialization.data(withJSONObject: whole))
+        let info = try JSONDecoder.wire.decode(Info.self, from: JSONSerialization.data(withJSONObject: whole))
         let supervisor = Supervisor(
             readInfo: { .success(info) },
             process: { _ in
@@ -38,7 +39,6 @@ internal struct OverviewWindowTests {
         OverviewNativeActions(
             showSetup: { _ in },
             openExternal: { _ in },
-            runHelper: { _ in Helper.CommandResult(code: 0, out: "", err: "") },
             signIn: { _, _, _, _ in },
             chooseRecordings: { nil },
             importRecordings: { _ in },
@@ -50,7 +50,7 @@ internal struct OverviewWindowTests {
         "overview-url-and-policy: builds loopback /overview URL with hash key and optional end notice; rejects non-loopback"
     )
     internal func urlAndPolicy() throws {
-        let status = try JSONDecoder.life().decode(
+        let status = try JSONDecoder.wire.decode(
             Status.self, from: Data(#"{"url":"http://127.0.0.1:4193/","key":"secret-key-123"}"#.utf8))
         let plain = try #require(OverviewWebPolicy.overviewURL(status: status))
         #expect(plain.absoluteString == "http://127.0.0.1:4193/overview#secret-key-123")
@@ -141,7 +141,6 @@ internal struct OverviewWindowTests {
             actions: OverviewNativeActions(
                 showSetup: { shownStep = $0 },
                 openExternal: { _ in },
-                runHelper: { _ in Helper.CommandResult(code: 0, out: "", err: "") },
                 signIn: { network, _, _, done in
                     signedInNetwork = network
                     done()

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import MacRecovery
 
 enum MacRole {
     case host, parked, helper
@@ -36,7 +37,7 @@ struct AppLauncher {
         host: URL = Bundle.main.bundleURL,
         system: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
     ) {
-        client = host.appending(path: "Contents/Helpers/Life.app", directoryHint: .isDirectory)
+        client = host.appending(path: LifeProcesses.embeddedClientRelativePath, directoryHint: .isDirectory)
         supported = system.majorVersion > 26 || (system.majorVersion == 26 && system.minorVersion >= 5)
     }
 

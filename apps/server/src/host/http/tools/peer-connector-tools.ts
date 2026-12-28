@@ -27,10 +27,8 @@ import {
   unpairPeer,
   updatePeerTrust,
 } from "../../connector/peer-store";
-import { isOwnersApp } from "../../connector/tool-call";
-import type { Caller } from "../../connector/tool-call";
 import { recordOwnerChange } from "../../health/owner-changes";
-import type { ConnectorTool, LifeServer } from "../mcp-tool";
+import type { ConnectorTool } from "../mcp-tool";
 import { connectorTool } from "../mcp-tool";
 
 // Phone-facing Connected Lives connector tools (one source of truth for Settings › Privacy › Connected Lives
@@ -265,10 +263,7 @@ export const MANAGE_CONNECTED_LIFE = connectorTool({
   isHisOnly: true,
   name: "manage_connected_life",
   ownerAppOnly: "phoneOrMac",
-  run: async (args, caller: Caller<LifeServer>) => {
-    if (!isOwnersApp(caller)) {
-      throw notDone("only his phone or Mac app may manage Connected Lives.");
-    }
+  run: async (args) => {
     if (args.action === "invite") {
       return await handleInvite(args);
     }

@@ -173,6 +173,32 @@ const isProbeClient = (clientId: string, client?: { name?: string }): boolean =>
   client?.name?.toLowerCase() === "probe" ||
   client?.name?.toLowerCase().startsWith("life-probe") === true;
 
+/** How many mutually exclusive OAuth principal kinds are present among `kinds`. */
+export const kindCountOf = (...kinds: readonly unknown[]): number =>
+  kinds.filter((k) => k === true || (typeof k === "string" && k !== "")).length;
+
+/** True when at most one mutually exclusive OAuth principal kind is present. */
+export const hasSingleKind = (...kinds: readonly unknown[]): boolean =>
+  kindCountOf(...kinds) <= 1;
+
+const isUsableRefresh = (
+  r: { expires: number; uses?: number },
+  now: number
+): boolean => r.expires >= now && (r.uses ?? 0) < 2;
+
+const isMovableOAuthClient = (
+  s: Stored,
+  id: string,
+  client?: { macApp?: boolean; name?: string }
+): boolean =>
+  !(
+    client?.macApp === true ||
+    isPhoneClient(s, id) ||
+    s.clients[id]?.macApp === true ||
+    isSatelliteClient(s, id) ||
+    isProbeClient(id, client ?? s.clients[id])
+  );
+
 /**
  * Extracts authorized non-phone, non-probe OAuth clients and live refresh hashes for the encrypted move-only handoff.
  * Never exports signing keys, pairing codes, phone trust, or `phoneIds`.
@@ -184,27 +210,14 @@ export function exportMoveOAuthHandoff(
   const s = readOAuthStateAt(oauthPath);
   const clients: MoveOAuthHandoff["clients"] = {};
   for (const [id, c] of Object.entries(s.clients)) {
-    if (
-      isPhoneClient(s, id) ||
-      s.clients[id]?.macApp ||
-      isSatelliteClient(s, id) ||
-      isProbeClient(id, c)
-    ) {
+    if (!isMovableOAuthClient(s, id, c)) {
       continue;
     }
     clients[id] = { name: c.name, redirects: [...c.redirects] };
   }
   const refresh: MoveOAuthHandoff["refresh"] = {};
   for (const [hash, r] of Object.entries(s.refresh)) {
-    if (r.expires < now || (r.uses ?? 0) >= 2) {
-      continue;
-    }
-    if (
-      isPhoneClient(s, r.client) ||
-      s.clients[r.client]?.macApp ||
-      isSatelliteClient(s, r.client) ||
-      isProbeClient(r.client, s.clients[r.client])
-    ) {
+    if (!isUsableRefresh(r, now) || !isMovableOAuthClient(s, r.client)) {
       continue;
     }
     refresh[hash] = {
@@ -230,13 +243,7 @@ export function mergeMoveOAuthHandoff(
     const nextClients = { ...s.clients };
     let clientsMerged = 0;
     for (const [id, c] of Object.entries(handoff.clients)) {
-      if (
-        c.macApp === true ||
-        isPhoneClient(s, id) ||
-        s.clients[id]?.macApp ||
-        isSatelliteClient(s, id) ||
-        isProbeClient(id, c)
-      ) {
+      if (!isMovableOAuthClient(s, id, c)) {
         continue;
       }
       if (!(id in nextClients)) {
@@ -247,20 +254,13 @@ export function mergeMoveOAuthHandoff(
     const nextRefresh = { ...s.refresh };
     let refreshMerged = 0;
     for (const [hash, r] of Object.entries(handoff.refresh)) {
-      if (r.expires < now || (r.uses ?? 0) >= 2) {
+      if (!isUsableRefresh(r, now)) {
         continue;
       }
       if (
         s.grants?.[r.client] ||
         r.macApp === true ||
-        handoff.clients[r.client]?.macApp === true ||
-        isPhoneClient(s, r.client) ||
-        s.clients[r.client]?.macApp ||
-        isSatelliteClient(s, r.client) ||
-        isProbeClient(
-          r.client,
-          handoff.clients[r.client] ?? s.clients[r.client]
-        )
+        !isMovableOAuthClient(s, r.client, handoff.clients[r.client])
       ) {
         continue;
       }
@@ -625,9 +625,12 @@ export function matchesGrant(
       ? s.grants?.[claims.pairingId]
       : undefined;
   return (
-    [claims.agent, claims.phone, claims.macApp, claims.satellite].filter(
-      Boolean
-    ).length <= 1 &&
+    hasSingleKind(
+      claims.agent,
+      claims.phone,
+      claims.macApp,
+      claims.satellite
+    ) &&
     (Object.hasOwn(s.clients, client)
       ? claims.pairingId === s.grants?.[client]?.id
       : (pending?.client === client && pending.codeExpires >= now) ||

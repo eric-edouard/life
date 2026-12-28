@@ -5,10 +5,8 @@ import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { notDone } from "../../../core/refused";
 import { callProviderSetup } from "../../connector/provider-setup-call";
-import { isOwnersApp } from "../../connector/tool-call";
-import type { Caller } from "../../connector/tool-call";
 import { recordOwnerChange } from "../../health/owner-changes";
-import type { ConnectorTool, LifeServer } from "../mcp-tool";
+import type { ConnectorTool } from "../mcp-tool";
 import { connectorTool } from "../mcp-tool";
 
 // His phone's three acts on one AI account (each after "Are you sure?"): use a reset saved on it or let the embedded T3
@@ -101,13 +99,7 @@ export const CHANGE_AI_ACCOUNT = connectorTool({
   isHisOnly: true,
   name: "change_ai_account",
   ownerAppOnly: "phoneOrMac",
-  run: async (
-    ask: Ask,
-    caller: Caller<LifeServer>
-  ): Promise<AIAccountChanged> => {
-    if (!isOwnersApp(caller)) {
-      throw notDone("only his phone or Mac app may change an AI account.");
-    }
+  run: async (ask: Ask): Promise<AIAccountChanged> => {
     if (ask.act === "use_saved_reset" && ask.savedCount === undefined) {
       throw notDone("look at your saved resets again, then choose one.");
     }

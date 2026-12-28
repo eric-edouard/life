@@ -2,6 +2,7 @@ import Foundation
 import LifeAppWire
 import LifeWire
 import Testing
+import Wire
 
 /// What the server's tests write (`fixtures/wire/life/`, `expectWire`), read with the app's own types: a
 /// shape changed on one side fails the gate.
@@ -14,7 +15,7 @@ private func fixture(_ name: String) throws -> Data {
 
 @Test("mac-status-integrations-decodes: every row of /status/integrations, each field the app reads")
 func statusIntegrationsDecode() throws {
-    let rows = try JSONDecoder.life().decode([Integration].self, from: fixture("read_integrations"))
+    let rows = try JSONDecoder.wire.decode([Integration].self, from: fixture("read_integrations"))
     #expect(
         rows.map(\.id) == ["ai", "source:notes", "source:gmail", "network:telegram", "pendant", "source:apple-health"])
     // Every group of the server's union uses the shared wire model.
@@ -212,7 +213,7 @@ func sharedIntegrationCompatibility() throws {
     let data = Data(
         #"{"id":"future","group":"future","state":"future","name":"Future","icon":"voice","privacy":"Local","requirements":[{"kind":"device"}]}"#
             .utf8)
-    let row = try JSONDecoder.life().decode(Integration.self, from: data)
+    let row = try JSONDecoder.wire.decode(Integration.self, from: data)
     #expect(row.group == .unknown && row.state == .unknown)
     #expect(row.value == nil && row.howFarBack == nil)
     #expect(row.requirements.first?.done == nil)
@@ -321,38 +322,9 @@ func setupReportStatusDecodes() throws {
     #expect(HelperRead.parse(SetupReportStatus.self, code: 1, out: #""on""#) == .failure(.exited))
 }
 
-@Test("overview-from-a-newer-host: a health and a button this app does not know still draw their node")
-func overviewReadsWhatItDoesNotKnow() throws {
-    func node(health: String, action: String, controls: String = "[]") throws -> OverviewState.Node {
-        let json = """
-            {"id":"notes","name":"Notes","icon":"notes","group":0,"health":"\(health)","line":"Today","arrived":1,
-            "status":"Working","about":"","facts":[],"accounts":[],"recentTitle":null,"recent":[],"privacy":null,
-            "action":\(action),"controls":\(controls)}
-            """
-        return try JSONDecoder.life().decode(OverviewState.Node.self, from: Data(json.utf8))
-    }
-    let known = try node(
-        health: "broken", action: #"{"does":{"kind":"permission","permission":"full_disk_access"},"words":"Allow"}"#)
-    #expect(
-        known.health == .broken && known.action?.does == .permission(.fullDiskAccess) && known.action?.words == "Allow")
-    let newer = try node(health: "resting", action: #"{"does":{"kind":"sing"},"words":"Sing"}"#)
-    #expect(newer.health == .unknown && newer.action == nil && newer.status == "Working")
-    let control = { (look: String) in
-        #"""
-        {"id":"login","label":"Open at login","look":"\#(look)","now":"on","detail":null,"fix":null,"choices":[
-        {"id":"on","label":"On","confirm":null,"does":{"kind":"choose","control":"login","choice":"on"}}]}
-        """#
-    }
-    let mixed = try node(health: "ok", action: "null", controls: "[\(control("dial")),\(control("switch"))]")
-    #expect(mixed.controls.map(\.look) == [.switch])
-    #expect(mixed.controls.first?.choices.first?.does == .choose(control: "login", choice: "on"))
-    let none = try node(health: "ok", action: "null")
-    #expect(none.action == nil)
-}
-
 @Test("mac-status-settings-roundtrip: GET /status/settings JSON with ISO dates and POST 400 refusals decode cleanly")
 func statusSettingsRoundTrip() throws {
-    // Server fixture round-trip through HelperRead.decode (uses JSONDecoder.life() ISO 8601 date strategy).
+    // Server fixture round-trip through HelperRead.decode (uses JSONDecoder.wire ISO 8601 date strategy).
     let view = try HelperRead.decode(SettingsView.self, from: fixture("read_settings"))
     #expect(!view.sections.isEmpty)
     #expect(!view.settings.isEmpty)

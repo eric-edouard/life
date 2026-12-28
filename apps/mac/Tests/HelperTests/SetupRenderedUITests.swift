@@ -5,6 +5,7 @@ import LifeWire
 import os
 import SwiftUI
 import Testing
+import Wire
 @testable import LifeApp
 
 @MainActor
@@ -980,7 +981,7 @@ internal struct SetupRenderedUITests {
         let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        let decoder: JSONDecoder = .life()
+        let decoder: JSONDecoder = .wire
         let aiWorking: Integration = try decoder.decode(
             Integration.self,
             from: Data(
@@ -1150,7 +1151,7 @@ internal struct SetupRenderedUITests {
         let defaults: UserDefaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        let decoder: JSONDecoder = .life()
+        let decoder: JSONDecoder = .wire
         let brokenBridge: Integration = try decoder.decode(
             Integration.self,
             from: Data(

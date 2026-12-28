@@ -4,6 +4,7 @@ import LifeAppCore
 import LifeAppWire
 import LifeWire
 import Testing
+import Wire
 @testable import LifeApp
 
 @MainActor
@@ -40,7 +41,7 @@ internal enum RenderedSetupHarness {
         if let aiOverview { obj["aiOverview"] = aiOverview }
         obj.merge(extra) { _, new in new }
         let encoded: Data = try JSONSerialization.data(withJSONObject: obj)
-        return try JSONDecoder.life().decode(Info.self, from: encoded)
+        return try JSONDecoder.wire.decode(Info.self, from: encoded)
     }
 
     internal static func makeIntegration(
@@ -56,7 +57,7 @@ internal enum RenderedSetupHarness {
             obj[key] = value
         }
         let encoded: Data = try JSONSerialization.data(withJSONObject: obj)
-        return try JSONDecoder.life().decode(Integration.self, from: encoded)
+        return try JSONDecoder.wire.decode(Integration.self, from: encoded)
     }
 
     internal static func makeSupervisor(

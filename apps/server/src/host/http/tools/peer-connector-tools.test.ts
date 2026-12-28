@@ -165,12 +165,7 @@ describe("Connected Lives connector tools", () => {
       trust: "ask_first",
     });
 
-    await expect(
-      MANAGE_CONNECTED_LIFE.run(
-        { action: "pause", peer: "Leo" },
-        nonPhoneCaller
-      )
-    ).rejects.toThrow("phone");
+    expect(MANAGE_CONNECTED_LIFE.ownerAppOnly).toBe("phoneOrMac");
 
     const updated = await MANAGE_CONNECTED_LIFE.run(
       {

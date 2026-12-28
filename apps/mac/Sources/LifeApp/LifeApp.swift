@@ -149,8 +149,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openOrFocusApp(links: [URL] = []) async -> Bool {
         await healing?.value
         guard !quitting.isQuitting else { return true }
-        let session = updates?.session ?? UpdateSession()
-        return await launcher.openOrFocusApp(links: links, role: role, updates: session)
+        let needsRecovery =
+            updates?.session.needsRecoveryWindow(role: role)
+            ?? UpdateSession.needsRecoveryWindow(role: role)
+        guard !needsRecovery else { return false }
+        return await launcher.openOrFocusApp(links: links, role: role, updates: updates?.session)
     }
 
     private func openClientOrWindow(links: [URL] = []) {
@@ -198,6 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isKeyBehind = SetupWindow.open != nil && Setup.unsavedKeyPage(info) != nil
         if needsSetup, OverviewWindow.window != nil || isKeyBehind || launcher.isRunning {
             OverviewWindow.close()
+            launcher.quit(NSWorkspace.shared.runningApplications, location: \.bundleURL) { _ = $0.terminate() }
             showSetup()
         } else if !needsSetup, SetupWindow.open != nil {
             SetupWindow.close()

@@ -206,7 +206,8 @@ export function createStatusReads(
     isPaired?: (clientId: string) => boolean;
     refusal?: (req: Request) => Promise<Response | null>;
   } = {},
-  isBeforeBoundary = () => isBeforeWriteBoundary()
+  isBeforeBoundary = () => isBeforeWriteBoundary(),
+  readOverview = createOverview(webAddressStatus)
 ) {
   const admit = localAdmission(port, refusal);
   const admitOverview = async (req: Request) => {
@@ -241,7 +242,6 @@ export function createStatusReads(
   const ackHandoffs = handoffOps.ack ?? acknowledgeComputerHandoffs;
   const openHandoff = handoffOps.open ?? openComputerHandoffAction;
   const clearHandoff = handoffOps.clear ?? clearComputerHandoff;
-  const readOverview = createOverview(webAddressStatus);
   const pairedPhones = new Hono()
     .use(
       "*",

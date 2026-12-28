@@ -25,16 +25,8 @@ extension MacUpdates: SPUUserDriver {
                 session.clearLastFailureOnSuccess(updatedAt: tx.since)
             }
             let attemptId = tx.id.uuidString.lowercased()
-            let ignoredUserCancel =
-                (tx.phase == .prepared || tx.phase == .installing || tx.phase == .failed)
-                && UpdateSession.isUserCancelled(tx, root: session.root)
-            let ignoredClearedFailure =
-                (tx.phase == .failed || tx.phase == .rolledBack || tx.phase == .manual || tx.phase == .repairNeeded)
-                && session.isClearedFailureAttempt(attemptId)
-            let ignoredSupersededTerminal =
-                tx.phase.terminal && session.hasNewerFailureRecord(than: tx.since, excluding: attemptId)
-            if session.remote == nil && !session.isCancellingSparkleSession && !ignoredUserCancel
-                && !ignoredClearedFailure && !ignoredSupersededTerminal
+            if session.remote == nil && !session.isCancellingSparkleSession
+                && !UpdateSession.isIgnoredTransaction(tx, root: session.root)
                 && (!tx.phase.terminal || session.status.target == nil || session.status.phase == "checking"),
                 [tx.old, tx.target].contains(session.status.current)
             {

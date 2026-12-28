@@ -3,6 +3,7 @@ import {
   copyFile,
   mkdir,
   mkdtemp,
+  open,
   readdir,
   readFile,
   rename,
@@ -31,6 +32,7 @@ import { parseScriptArgs } from "../shared/script-cli";
 import {
   CATALYST_EMBED_REL,
   CATALYST_MACOS_MINIMUM,
+  OUTER_MACOS_MINIMUM,
   versionExceeds,
 } from "./catalyst";
 
@@ -48,7 +50,7 @@ import {
 const GIT_KEPT = ["git", "git-remote-http", "git-http-fetch"];
 
 /** The oldest macOS Life.app opens on (`LSMinimumSystemVersion`). */
-export const MACOS_MINIMUM = "14.0";
+export const MACOS_MINIMUM = OUTER_MACOS_MINIMUM;
 /** Without a target, a C or Go program needs the build machine's own macOS. Go's flags replace its defaults, so they keep `-O2 -g`. */
 const CGO_FLAGS = `-O2 -g -mmacosx-version-min=${MACOS_MINIMUM}`;
 const MACOS_TARGET = {
@@ -73,8 +75,28 @@ async function checkMacOSMinimum(file: string, maximum = MACOS_MINIMUM) {
   }
 }
 
-/** The first four bytes of a macOS program or library: one chip, or universal. */
-const MACH_O = new Set(["cffaedfe", "cafebabe", "cafebabf"]);
+/** Mach-O's magic numbers, either byte order, and 32/64-bit universal binaries. */
+export const MACH_O_MAGICS = new Set([
+  "feedface",
+  "feedfacf",
+  "cefaedfe",
+  "cffaedfe",
+  "cafebabe",
+  "bebafeca",
+  "cafebabf",
+]);
+
+/** True when `file` starts with a 4-byte Mach-O or universal binary magic number. */
+export async function isMachOFile(file: string): Promise<boolean> {
+  const f = await open(file, "r");
+  try {
+    const head = Buffer.alloc(4);
+    const { bytesRead } = await f.read(head, 0, 4, 0);
+    return bytesRead === 4 && MACH_O_MAGICS.has(head.toString("hex"));
+  } finally {
+    await f.close();
+  }
+}
 
 /** Throws when any program or library in the folder `app` needs a newer macOS than Life.app opens on, whoever built it.
  * The embedded Mac Catalyst client (`Contents/Helpers/Life.app`) has its own 26.5 floor. */
@@ -83,14 +105,7 @@ export async function checkAppMacOSMinimum(app: string) {
   const entries = await readdir(app, { recursive: true, withFileTypes: true });
   for (const entry of entries) {
     const file = join(entry.parentPath, entry.name);
-    if (
-      entry.isFile() &&
-      MACH_O.has(
-        Buffer.from(await Bun.file(file).slice(0, 4).arrayBuffer()).toString(
-          "hex"
-        )
-      )
-    ) {
+    if (entry.isFile() && (await isMachOFile(file))) {
       const floor = file.startsWith(catalystPrefix)
         ? CATALYST_MACOS_MINIMUM
         : MACOS_MINIMUM;
