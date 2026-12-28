@@ -139,6 +139,16 @@ snapshot plus only its fixes, picked from main, so main's newer breakage waits f
 whose test landed on main after the snapshot is picked the same way without a model. The details, including versions and the bootstrap, are in
 [Releasing, Promotion](releasing.md#promotion).
 
+Two consequences to check before answering "what is blocking the release?":
+
+- **While a batch is being repaired, nothing automatic runs the slow suites on newer main.** The next batch meets all of that
+  breakage at once.
+- **This page describes main's promoter; the live one runs production's code.** A promoter change listed below works
+  only once a promotion has carried it. Compare with `git show origin/production:scripts/doors/promotion.ts`.
+
+The target is one hour from main to a public release (`plan/2026-12-28-one-hour-releases.md`). The state is in
+`<git common dir>/life-promotion.json`, the history in `life-promotion.log` beside it.
+
 ## When something goes red
 
 Nobody waits on the owner, and nobody hand-patches production. Each kind of red has one owner.
@@ -226,6 +236,7 @@ in its final message, and the thread settles.
 | 26 Dec | The owner: gate `main` merges on the fast ~90s `Static checks (Linux)` (`scripts/doors/static-gate.ts`) for non-direct PRs, while slow Mac/Windows/Voice/Server suites still never block `main`. Direct-only PRs skip CI; red-`main` repair PRs can pass `Static-check-inherited: <reason>` only when `main` itself is proven red. | `scripts/doors/static-gate.ts`, `AGENTS.md` |
 | 28 Dec | Reverse #5872 scoped repair prechecks (repaired candidates run full 4-group proof immediately), split promotion Mac slots into `mac-slot-promote-apple` (`xcode-27`) and `mac-slot-promote-packaged` (`macos-26`), lower batch cadence to 10m with 60s active polling (idle fast-exit), let release-owned pause hold only `production` pushes while checks keep running, and add coordinator flake `retry` (1 per candidate SHA) plus `repair-history.md`. | `scripts/doors/promotion*.ts`, `scripts/gates/hosted-plan.ts`, `tools/promote.sh` |
 | 28 Dec | Speculative sign & notarize during proof (`promote.sh ship`): once a verifier-approved candidate enters `hosted`, run privacy audit + canonical notes + `vX.Y.0-rc.<short8>` signing/attestation in parallel with proof, then reuse on `vX.Y.0` only after cryptographic producer attestation + manifest + SHA-256 verification (clean `fresh` fallback on any mismatch or repair). | `scripts/release/speculative-manifest.ts`, `scripts/release/release-{cut,run,ship,notes}.ts`, `.github/workflows/release.yml` |
+| 28 Dec | The owner approved server tests running on main continuously, the newest commit winning, with automatic repair and no wait for a merge. **Not built yet:** #6258 shipped only the 10-minute cadence, which stops while a batch is being repaired. | the owner, in the one-hour release thread |
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.
