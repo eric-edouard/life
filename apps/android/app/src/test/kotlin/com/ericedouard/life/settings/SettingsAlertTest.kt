@@ -127,7 +127,7 @@ class SettingsAlertTest {
     @Test fun aComputerThatNoLongerKnowsThisPhoneSaysSoOverWhatItSaidBefore() {
         val broken = view(mapOf("backup" to "broken", "power" to "needed"))
         for (facts in listOf(read(broken, LifeError.UnknownPhone, listOf(signal())), read(broken, null, listOf(signal()), LifeError.UnknownPhone))) {
-            assertEquals(listOf(SettingsAlert.NotLetIn(LifeError.UnknownPhone.reason)), facts.alerts())
+            assertEquals(listOf(SettingsAlert.NotLetIn("Your computer doesn’t know this phone right now. Life keeps trying. If this stays, or you removed this phone, pair again.")), facts.alerts())
             assertNull(facts.needs(SettingsReminders(), now).setup)
             assertFalse(facts.isSolved(SettingsAlert.NOT_LET_IN))
             // "Never" about a computer that sleeps each night says nothing of this.

@@ -134,13 +134,14 @@ class LifeActionsTest {
     /** The Mac link's own refusals: nothing of his left, so his send reads "Not sent", unless an earlier try was cut off. */
     @Test fun aSendTheMacLinkNeverLetGoIsNotSent() {
         for ((error, expectedTries) in listOf(LifeError.UnknownPhone to LifeActions.TRIES, LifeError.KeyUnusable to 1)) {
-            val call = ScriptedCall({ throw error })
+            val call = ScriptedCall(*Array(expectedTries) { { throw error } })
             val state = run(call)
             assertEquals(error.reason, failure(state).reason)
             assertEquals(DraftDelivery.NotSent, DraftDelivery.of(state))
             assertEquals(expectedTries, call.keys.size)
             assertTrue(failure(state).canTryAgain)
-            assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(run(ScriptedCall({ throw CallError.StreamDropped }, { throw error }))))
+            val afterDrop = ScriptedCall({ throw CallError.StreamDropped }, *Array(expectedTries) { { throw error } })
+            assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(run(afterDrop)))
         }
     }
 

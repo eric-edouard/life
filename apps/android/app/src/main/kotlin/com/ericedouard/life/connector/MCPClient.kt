@@ -411,6 +411,9 @@ class MCPClient(
         if (isFresh) return@withLock held.tokens.access
         val tokens = try {
             oauth.refresh(held)
+        } catch (e: LifeError.UnknownPhone) {
+            if (store.load()?.pairingId != pairingId) throw LifeError.NotPaired
+            throw e
         } catch (e: LifeError.Failed) {
             // The call itself never left: nothing of his may have gone.
             throw if (e.isGateways) LifeError.Unreachable else LifeError.Failed(NOT_SIGNED_IN, hasGone = false)

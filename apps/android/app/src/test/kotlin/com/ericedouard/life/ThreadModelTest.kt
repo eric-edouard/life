@@ -261,7 +261,7 @@ class ThreadModelTest {
         }
     }
 
-    /** The computer answers, but not this phone: the outage is over and what waited still waits. */
+    /** The computer refuses this phone: it stays out of reach with UnknownPhone, and nothing leaves. */
     @Test fun aComputerThatForgotThisPhoneEndsTheOutageAndSendsNothing() = runBlocking {
         var refusal: IOException = IOException("silent")
         val http = LifeOAuth.defaultHttp.newBuilder().addInterceptor { throw refusal }.build()
@@ -271,7 +271,8 @@ class ThreadModelTest {
         assertNotNull(model.outOfReachSince)
         refusal = MacLinkNotPaired()
         model.refresh()
-        assertNull(model.outOfReachSince)
+        assertNotNull(model.outOfReachSince)
+        assertEquals(OutOfReachReason.UnknownPhone, model.outOfReachReason)
         assertTrue("nothing leaves", model.answers.isOutOfReach.value)
     }
 
