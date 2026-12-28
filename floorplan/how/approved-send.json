@@ -122,7 +122,7 @@
       "label": "Last checks before sending",
       "runs": "computer",
       "summary": "Checks that the draft, its files and the chat are still as approved. Any difference stops the send.",
-      "details": "Life compares the version once more. In a chat, it checks that nobody has written since the draft was made, including the owner from another device. If the chat cannot be read, nothing is sent. This check on new messages applies to chats, not to email.\n\nEach file is copied to a private folder and its digest is computed again. A file that changed or disappeared stops the send.\n\nAfter a refusal here, nothing has left the computer and the draft opens again.",
+      "details": "Life compares the version once more, then records “send started”. The checks of the chat and the files come after that line, so if the computer stops during them, the result is “may have gone” even though nothing left.\n\nIn a chat, Life checks that nobody has written since the draft was made, including the owner from another device. If the chat cannot be read, nothing is sent. This check applies only to Life's own words sent from outside that chat: not to words the owner wrote, a draft sent from the chat's own page, or email.\n\nEach file is copied to a private folder and its digest is computed again. A file that changed or disappeared stops the send.\n\nAfter a refusal here, nothing has left the computer and the draft opens again.",
       "code": [
         "apps/server/src/memory/owner-requests/draft-send.ts",
         "apps/server/src/memory/owner-requests/send-files.ts",

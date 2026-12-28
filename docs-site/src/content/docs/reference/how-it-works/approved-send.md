@@ -55,7 +55,9 @@ There is one shorter way. In the Ask Life conversation (or through a connected a
 
 6. **Last checks before sending** (Computer): Checks that the draft, its files and the chat are still as approved. Any difference stops the send.
 
-   Life compares the version once more. In a chat, it checks that nobody has written since the draft was made, including the owner from another device. If the chat cannot be read, nothing is sent. This check on new messages applies to chats, not to email.
+   Life compares the version once more, then records “send started”. The checks of the chat and the files come after that line, so if the computer stops during them, the result is “may have gone” even though nothing left.
+
+   In a chat, Life checks that nobody has written since the draft was made, including the owner from another device. If the chat cannot be read, nothing is sent. This check applies only to Life's own words sent from outside that chat: not to words the owner wrote, a draft sent from the chat's own page, or email.
 
    Each file is copied to a private folder and its digest is computed again. A file that changed or disappeared stops the send.
 
