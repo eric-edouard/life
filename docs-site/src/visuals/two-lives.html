@@ -1,4 +1,4 @@
-<figure class="scene" id="two-lives" aria-label="Leo’s Life asks Mia’s Life one question. Only the question and one approved answer cross between their two computers. The example is “Is Mia free for dinner on Friday?”.">
+<figure class="scene" id="two-lives" aria-label="One Life host sends a question to a connected Life host. Only the question and one approved answer cross between the two hosts. The example is a schedule question.">
 <style>
 #two-lives .board { display: grid; grid-template-columns: 11.5rem 6rem minmax(0, 1fr); }
 #two-lives .life { border-radius: var(--panel); background: var(--tile); padding: 0.875rem; }
@@ -16,7 +16,7 @@
 #two-lives .go .path { inset: auto 0 0; width: auto; height: 2.5px; }
 #two-lives .go::after { content: ""; position: absolute; background: var(--blume-accent); bottom: -3px; right: -4px; width: 8px; height: 8px; border-radius: 50%; }
 #two-lives .back::after { right: auto; left: -4px; }
-/* What Mia's Life may read. It has no wire out. */
+/* Local data on the receiving host. It has no wire out. */
 #two-lives .kept { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.375rem; font-size: 0.8125rem; line-height: 1.3; }
 #two-lives .kept p { grid-column: 1 / -1; padding-left: 0.125rem; }
 #two-lives .kept .node { padding: 0.5rem 0.625rem; }
@@ -47,30 +47,30 @@
 </style>
 <div class="board">
   <div class="life leo">
-    <div><p class="name"><b>Leo’s Life</b>Leo’s computer</p><div class="node trace" data-lit="1">“Is Mia free for dinner on Friday?”</div></div>
-    <div><p class="name">Leo’s conversation</p><div class="node trace" data-lit="7">“Free after 7”</div></div>
+    <div><p class="name"><b>Requesting Life</b>Host A</p><div class="node trace" data-lit="1">Ask: schedule question</div></div>
+    <div><p class="name">Host A conversation</p><div class="node trace" data-lit="7">Reply: availability</div></div>
   </div>
   <div class="gap">
     <p class="go">Question<i class="path trace" data-flow="2"></i></p>
     <p class="go back">Answer<i class="path trace" data-flow="7"></i></p>
   </div>
   <div class="life mia">
-    <p class="name"><b>Mia’s Life</b>Mia’s computer</p>
-    <div class="kept"><p>Closed to Leo</p><div class="node" data-lit="3"><b>Calendar</b>Fri 5 to 7, dentist</div><div class="node" data-lit="3"><b>Chats</b>“Late on Friday?”</div><div class="node" data-lit="3"><b>Memory</b>People, facts</div></div>
-    <div class="answer"><span>One answer</span><span class="draft trace" data-lit="4">Free after 7</span></div>
+    <p class="name"><b>Receiving Life</b>Host B</p>
+    <div class="kept"><p>Local only (no remote access)</p><div class="node" data-lit="3"><b>Calendar</b>Events</div><div class="node" data-lit="3"><b>Chats</b>Messages</div><div class="node" data-lit="3"><b>Memory</b>People, facts</div></div>
+    <div class="answer"><span>Draft reply</span><span class="draft trace" data-lit="4">Availability text</span></div>
     <div class="gate">
-      <div class="node" data-lit="5"><b>Ask me first</b><br>Waits on a card<br><i>Send answer</i><i class="no">Don’t share</i></div>
-      <div class="node" data-lit="6"><b>Answer directly</b><br>Mia’s instructions apply. It can still ask.</div>
+      <div class="node" data-lit="5"><b>Ask me first</b><br>Waits on card<br><i>Send answer</i><i class="no">Don’t share</i></div>
+      <div class="node" data-lit="6"><b>Answer directly</b><br>Owner instructions apply; can still ask.</div>
     </div>
   </div>
 </div>
 <ol class="beats">
-<li>Leo asks if Mia is free on Friday. Mia has a separate Life.</li>
-<li>The question crosses an encrypted link. Leo cannot open Mia’s data.</li>
-<li>A read-only agent on Mia’s computer looks it up in Mia’s own data.</li>
-<li>It writes one answer. Leo gets no access to what it read.</li>
-<li>With “Ask me first”, the answer waits on a card until Mia taps Send answer.</li>
-<li>With “Answer directly”, the agent may send it without asking Mia.</li>
-<li>Only the text of the answer comes back, into Leo’s conversation.</li>
+<li>Host A sends a question to Host B, a separate connected Life.</li>
+<li>The question crosses an encrypted iroh link. Host A has no access to Host B’s data.</li>
+<li>A read-only agent on Host B looks up the answer in Host B’s local data.</li>
+<li>The agent drafts a single text reply. Host A receives no access to the source records.</li>
+<li>With Ask me first, the draft waits on a card until Host B’s owner taps Send answer.</li>
+<li>With Answer directly, the agent can send the reply without asking first.</li>
+<li>Only the reply text returns to Host A’s conversation.</li>
 </ol>
 </figure>

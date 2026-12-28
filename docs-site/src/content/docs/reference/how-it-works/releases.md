@@ -1,9 +1,9 @@
 ---
 title: "Signed, verifiable releases"
-description: "How a merged change becomes a tested, signed release, and how a user or the app can check it."
+description: "Builds, signs, attests and publishes releases from verified commits, and lets users or the app verify each file."
 ---
 
-How a merged change becomes a tested, signed release, and how a user or the app can check it.
+Builds, signs, attests and publishes releases from verified commits, and lets users or the app verify each file.
 
 The installed app should come from the tagged commit that built it. A public release is built from a tagged commit on GitHub's computers. Files published by that workflow have a public record, called a provenance attestation, that names the commit and the workflow. Anyone can check it.
 
@@ -69,19 +69,19 @@ The limits: Windows packages are not signed. A Mac file can be published by hand
 
    A Mac release can also be published by hand on the maintainer's decision, after the same Mac checks. Its app is signed and notarized, but it has no GitHub attestation.
 
-10. **Check by anyone** (You): One GitHub command compares a downloaded file with its public build record.
+10. **Public attestation check** (You): One GitHub command compares a downloaded file with its public build record.
 
    With GitHub's command-line program installed, run: gh attestation verify <file> --repo <life-repo>. Success means that this exact file was built by a workflow in Life's repository.
 
    If no attestation is found, the file was changed, came from elsewhere or was published by hand. The command cannot tell these cases apart. On a Mac, the developer signature and Apple's notarization can still be checked.
 
-11. **Check before installation** (Computer): The installed app checks the downloaded update. It installs only after the user accepts.
+11. **Pre-install update check** (Computer): The installed app checks the downloaded update. It installs only after the user accepts.
 
    On a Mac, the update program Sparkle looks for a new version every hour. Sparkle checks the download before it installs it. Before publication, the release job has already checked the update signature and the signer. Automatic download and installation are off.
 
    On Windows, Life looks when it starts and every six hours. It compares the package's size and SHA-256 checksum with the feed. This detects a damaged or different file, but it is not a publisher's signature.
 
-   Update checks are on by default and can be turned off. See [Updates without losing data](updates.md).
+   Update checks are on by default and can be turned off. See [App updates](updates.md).
 
 ## Other paths
 

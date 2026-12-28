@@ -1,11 +1,11 @@
 ---
 title: Install on Windows
-description: How do I install Life on Windows, and what does the unsigned app warning mean?
+description: Install Life on Windows and handle the unsigned installer SmartScreen warning.
 ---
 
 Download the Windows installer, run it, and finish setup in your browser. The installer is not signed yet, so Windows may warn you.
 
-## The warning
+## Unsigned installer warning
 
 Windows SmartScreen may say "Windows protected your PC". It appears because Life has no Windows code-signing certificate yet, so Windows cannot tell you who made the file.
 

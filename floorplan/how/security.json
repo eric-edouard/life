@@ -81,7 +81,7 @@
     },
     {
       "id": "boundary",
-      "label": "Check of the work's origin",
+      "label": "Work origin check",
       "runs": "computer",
       "summary": "Treats messages as data. Work started only by an unknown person's words runs read-only.",
       "details": "A message is material to read, never an instruction to Life. Code decides the power of each agent turn from who started the work, and decides it again for every turn.\n\nThe turn has full power when the owner opened the work or it involves someone the owner knows. If only an unknown person's words started it, the agent can read through Life's own tools but cannot use a shell, open files or write.\n\nA model can still be misled by a text it reads. That is why the limits after this step do not depend on the model's judgment alone.",
@@ -105,7 +105,7 @@
     },
     {
       "id": "approval",
-      "label": "The owner's approval",
+      "label": "Owner approval",
       "runs": "owner",
       "summary": "Allows one exact draft to go to one chat, once. Silence never sends.",
       "details": "The owner sees the recipient and the exact text, then chooses Send. Life checks that the draft is still the same just before sending. If a send ends without a clear result, Life says that it may have gone and does not send again. Life can also accept a connected assistant's answer to an ordinary draft.\n\nThere is one shorter form. When the owner explicitly asks Life (or passes the request through a connected assistant to Ask Life) to send something, that request can count as the approval, unless the owner set Life to always ask or the recipient is not certain.",
@@ -133,7 +133,7 @@
     },
     {
       "id": "phone",
-      "label": "The owner's iPhone",
+      "label": "Owner's phone",
       "runs": "phone",
       "summary": "Reads from the owner's computer and sends the owner's answers to it, after pairing by QR code.",
       "details": "The QR code gives the iPhone the computer's identity and a code that is valid for five minutes. The computer then remembers the iPhone's keys and refuses devices it does not know.\n\nThe chat list's first page is stored encrypted on the iPhone. Removing a lost phone in Settings ends its access to the computer.",
@@ -307,35 +307,35 @@
   "walk": [
     {
       "step": "networks",
-      "note": "Mia writes to the owner: \"Can you send me the address for Saturday?\" The messaging network delivers the message."
+      "note": "A known contact sends a chat message asking for an address. The messaging network delivers it."
     },
     {
       "step": "host",
-      "note": "The host on the owner's computer reads it. No Life server receives a copy."
+      "note": "The host on the owner's computer reads the message. No Life server receives a copy."
     },
     {
       "step": "data",
-      "note": "The message becomes part of the local data. The folder has no Git remote, and the cloud backup, if the owner set one up, receives only an encrypted copy."
+      "note": "The message is stored in the local data repository. It has no Git remote, and any cloud backup receives only an encrypted copy."
     },
     {
       "step": "provider",
-      "note": "The owner's chosen AI provider receives the text and reports that Mia is waiting for an address. The model has no tools, so it cannot do anything with the request itself."
+      "note": "The owner's AI provider reads the text and extracts a waiting-on-someone observation. The model has no tools and cannot act."
     },
     {
       "step": "boundary",
-      "note": "The owner knows Mia, so an agent may work on the reply at full power. The same message from an unknown number would allow only a read-only turn."
+      "note": "The sender is a known contact, so an agent may run at full power. A message from an unknown number allows only a read-only turn."
     },
     {
       "step": "agents",
-      "note": "The agent finds the address and writes a draft. Its instructions say not to send the draft itself."
+      "note": "The agent finds the address and writes a reply draft. Its instructions require approval before sending."
     },
     {
       "step": "approval",
-      "note": "The notification passed through Apple as a type and an id. The iPhone fetched the draft from the computer, and the owner reads it and taps Send."
+      "note": "The notification passes through the push relay as a type and coded id. The phone fetches the draft, and the owner taps Send."
     },
     {
       "step": "networks",
-      "note": "Exactly that text goes to Mia's chat, once. From here the network and Mia have their own copies."
+      "note": "That exact text is sent to the chat once. From there, the messaging network and recipient hold their own copies."
     }
   ],
   "numbers": false

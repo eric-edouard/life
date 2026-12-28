@@ -1,4 +1,4 @@
-<figure class="scene" id="any-provider" aria-label="Life stores the work. The embedded T3 server runs one session for it, and a switch replaces the provider: Claude ends, one transaction, Codex begins. The notes are the way from one to the other. The example is a flight for Mia.">
+<figure class="scene" id="any-provider" aria-label="Life stores assignment state, matters, waits, budget, approvals, and notes on the host. The embedded T3 server runs one provider session at a time, switching from Claude to Codex in one transaction with a 30-minute rollback.">
 <style>
 #any-provider .head { padding-bottom: 0.5rem; font-size: 0.8125rem; }
 #any-provider .head b { margin-right: 0.375rem; font-size: 0.9375rem; }
@@ -43,33 +43,33 @@
   #any-provider .limit { padding-inline: 0.625rem 0; font-size: 0.75rem; }
 }
 </style>
-<p class="head"><b>Life</b>keeps the work, whoever runs it</p>
+<p class="head"><b>Life</b>stores state independently of the provider</p>
 <div class="held">
-  <div class="node" data-lit="1"><b>Assignment</b>Book a flight</div>
-  <div class="node" data-lit="1"><b>Matter</b>Trip with Mia</div>
-  <div class="node" data-lit="1"><b>Waits</b>Mia’s reply</div>
-  <div class="node" data-lit="1"><b>Budget</b>Cost so far</div>
+  <div class="node" data-lit="1"><b>Assignment</b>Task brief</div>
+  <div class="node" data-lit="1"><b>Matter</b>Travel plan</div>
+  <div class="node" data-lit="1"><b>Waits</b>Reply event</div>
+  <div class="node" data-lit="1"><b>Budget</b>Spend to date</div>
   <div class="node" data-lit="1"><b>Approvals</b>Open requests</div>
-  <div class="node trace notes" data-lit="2"><b>Notes</b><span>Mia pays half</span></div>
+  <div class="node trace notes" data-lit="2"><b>Notes</b><span>Saved working note</span></div>
 </div>
 <div class="t3">
   <div class="time">
-    <div class="node" data-lit="7"><i class="path trace link" data-flow="-2"></i><div class="ended"><b class="name">Claude</b><span class="trace">“Mia pays half”</span><span class="lost">“No early flights”</span></div><span class="flag">Not in the notes: can be lost</span></div>
+    <div class="node" data-lit="7"><i class="path trace link" data-flow="-2"></i><div class="ended"><b class="name">Claude</b><span class="trace">Saved working note</span><span class="lost">Unsaved chat detail</span></div><span class="flag">Not in notes: can be lost</span></div>
     <div class="swap" data-lit="4"><b>Switch</b><svg viewBox="0 0 60 14" aria-hidden="true"><path class="wire trace" data-flow="4" d="M8 7H52"/><path class="wire trace" d="M46 1L52 7L46 13"/></svg></div>
-    <div class="node" data-lit="5"><i class="path trace link" data-flow="5"></i><b>Codex, now running</b><span class="trace">Mia pays half</span><br>New conversation</div>
-    <p class="limit">10 min to finish its turn</p>
-    <p class="limit begin">30 min to begin its work</p>
-    <div class="undo"><svg viewBox="0 0 100 52" preserveAspectRatio="none" aria-hidden="true"><path class="wire" data-flow="7" data-as="no" vector-effect="non-scaling-stroke" d="M100 4V28Q100 44 92 44H8Q0 44 0 28V6"/></svg><span class="flag">If not begun in time: back to Claude</span></div>
+    <div class="node" data-lit="5"><i class="path trace link" data-flow="5"></i><b>Codex session</b><span class="trace">Saved working note</span><br>New conversation</div>
+    <p class="limit">10 min to finish turn</p>
+    <p class="limit begin">30 min to begin work</p>
+    <div class="undo"><svg viewBox="0 0 100 52" preserveAspectRatio="none" aria-hidden="true"><path class="wire" data-flow="7" data-as="no" vector-effect="non-scaling-stroke" d="M100 4V28Q100 44 92 44H8Q0 44 0 28V6"/></svg><span class="flag">If not begun in time: restore Claude</span></div>
   </div>
-  <p class="head"><b>Embedded T3 server</b>runs one session at a time for this agent</p>
+  <p class="head"><b>Embedded T3 server</b>runs one session at a time per agent</p>
 </div>
 <ol class="beats">
-<li>Life stores the work and the agent’s notes.</li>
-<li>T3 runs Claude’s session. Claude saves what must last in the notes.</li>
-<li>The owner asks for Codex. A running turn has 10 minutes to finish.</li>
-<li>One transaction changes the provider. No session runs at that moment.</li>
-<li>Codex starts from the matter, the notes and the files.</li>
-<li>Claude’s conversation is not copied. What was only said there can be lost.</li>
-<li>If there is work and Codex has not begun it after 30 minutes, the change is undone.</li>
+<li>Life stores the assignment, matter state, and working notes on the host.</li>
+<li>The embedded T3 server runs the Claude session, which writes durable facts to working notes.</li>
+<li>The owner requests a switch to Codex. Any running turn has 10 minutes to finish.</li>
+<li>One transaction updates the provider after the old session stops.</li>
+<li>Codex starts a new session from the matter, working notes, and workspace files.</li>
+<li>Claude’s conversation transcript is not copied; unsaved details can be lost.</li>
+<li>If work is pending and Codex does not begin within 30 minutes, the switch rolls back.</li>
 </ol>
 </figure>

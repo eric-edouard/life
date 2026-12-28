@@ -1,6 +1,6 @@
 ---
 title: Requirements and costs
-description: What computer, phone and AI account do I need, and what does it cost?
+description: Supported computers, phones, disk space and AI account costs.
 ---
 
 You need a Mac or a Windows PC that stays on, an AI account, and an iPhone or Android phone. Life is free today. You pay your AI provider.

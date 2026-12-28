@@ -1,6 +1,6 @@
 ---
 title: Connect another Life
-description: How do two people connect their Lives, limit what is shared, and disconnect?
+description: Connect your Life to another person's Life, set sharing rules and disconnect.
 ---
 
 You can link your Life to someone else's so their Life can ask yours questions, such as when you are free, without either computer running programs on the other. Manage links in **Settings**, **Privacy**, **Connected Lives**.
@@ -34,11 +34,11 @@ Tap **Pause** to stop answering until you tap **Resume**. Tap **Disconnect** and
 
 - Reads: Your memory, to answer questions from the connected Life.
 - Stored: The link, its rules and its history are stored on your computer and left out of backups. Copies of questions and answers in your Life conversation or in agents' work can still be backed up.
-- Leaves your computer: Questions and answers travel end-to-end encrypted over the private link. Your AI provider also receives text used to draft answers.
+- Leaves your computer: Questions and answers are sent end-to-end encrypted over the private link. Your AI provider also receives text used to draft answers.
 - Who approves: You approve the link. With **Ask me first**, you approve each answer. With **Answer directly**, the AI decides within your instructions.
 - Turn it off: Tap **Pause** or **Disconnect** in **Settings**, **Privacy**, **Connected Lives**.
 - Limits: With **Answer directly**, the AI can share details you did not expect, and filtering can miss secrets written in an unusual way.
 
-How it works: [Two Lives](../how-its-built/devices/two-lives.md).
+How it works: [Connected Lives](../how-its-built/devices/two-lives.md).
 
 Next: [Install a plugin](install-a-plugin.md).

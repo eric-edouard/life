@@ -1,6 +1,6 @@
 ---
 title: Updates
-description: How do updates work, and how do I turn off checks?
+description: How computer, phone and agent updates are checked, approved and disabled.
 ---
 
 Life checks GitHub for new releases automatically and lets you approve computer updates from your computer or paired phone. Turn off checks in **Settings**, **Computer**, **Updates**.

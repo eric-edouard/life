@@ -1,6 +1,6 @@
 ---
 title: Install a plugin
-description: How do I review what a plugin can do, install it and remove it?
+description: Review a plugin's manifest, install it from a local folder and remove it.
 ---
 
 Plugins add data sources, read-only tools, card actions, annotations or payment trackers from a local folder on your computer. Life does not download plugins over the network. Plugins installed with the CLI stay disabled until you approve them, though a valid folder placed directly in the plugins folder can run at the next start without a card.

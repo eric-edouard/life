@@ -1,4 +1,4 @@
-<figure class="scene" id="many-devices" aria-label="A second Mac sends text about a photo into the host’s memory and cannot read it. Below, each device’s rights as a bar that gets longer: an app paired as an agent reads within a limit, ChatGPT or Claude uses the memory, the Mac app also confirms by tap, and the phone also unlocks a Mac, controls the screen and approves admin commands. The example is one photo of Mia at dinner.">
+<figure class="scene" id="many-devices" aria-label="A second Mac sends photo metadata and a text description to the host and cannot read memory. Below, each device’s permissions by token claim: an agent app reads within a limit, ChatGPT or Claude uses memory tools, the Mac app also approves cards by tap, and the phone also unlocks a Mac, controls the screen and approves admin commands.">
 <style>
 #many-devices .inward { display: grid; grid-template-columns: 11rem minmax(0, 1fr) 14rem; align-items: center; }
 #many-devices .inward > .node { align-self: stretch; padding: 0.875rem 1rem; border-radius: var(--block); }
@@ -38,23 +38,23 @@
 }
 </style>
 <div class="inward">
-  <div class="node" data-lit="2"><b>Second Mac</b><svg class="photo" viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="7"/><circle cx="16" cy="12" r="4"/><circle cx="32" cy="12" r="4"/><path d="M8 27a8 8 0 0 1 16 0zM24 27a8 8 0 0 1 16 0z"/></svg>Photo stays, cannot read the memory</div>
+  <div class="node" data-lit="2"><b>Second Mac</b><svg class="photo" viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="7"/><circle cx="16" cy="12" r="4"/><circle cx="32" cy="12" r="4"/><path d="M8 27a8 8 0 0 1 16 0zM24 27a8 8 0 0 1 16 0z"/></svg>Photo stays local, no memory read</div>
   <div class="go trace">Text, HTTPS<br><code>satellite</code><i class="path trace" data-flow="2"></i></div>
-  <div class="node" data-lit="1"><b>Host</b>Holds the memory<div class="node trace memory" data-lit="2">“Mia at a table with two plates of pasta”</div></div>
+  <div class="node" data-lit="1"><b>Host</b>Holds memory<div class="node trace memory" data-lit="2">Photo description (text)</div></div>
 </div>
-<p class="title"><b>What each device may do with it</b></p>
-<div class="row"><p class="who"><b>App paired as an agent</b><code>agent</code>, HTTPS or local</p><div class="bar"><span data-lit="3" class="part" style="--much:14%">Read, with a limit</span></div></div>
-<div class="row"><p class="who"><b>ChatGPT, Claude</b>no claim, HTTPS</p><div class="bar"><span data-lit="4" style="--much:18%">Use the memory</span></div></div>
-<div class="row"><p class="who"><b>Mac app</b><code>macApp</code>, iroh</p><div class="bar"><span data-lit="5" style="--much:18%">Use the memory</span><span data-lit="5" style="--much:30%">Confirm by tap</span></div></div>
-<div class="row"><p class="who"><b>Phone</b><code>phone</code>, iroh</p><div class="bar"><span data-lit="6" style="--much:18%">Use the memory</span><span data-lit="6" style="--much:30%">Confirm by tap</span><span data-lit="6" style="--much:44%">Unlock, screen, admin</span></div></div>
-<div class="node token" data-lit="7"><b>A token with two claims</b><span><code>phone</code> and <code>macApp</code></span><span class="no">Refused</span></div>
+<p class="title"><b>Permissions by token claim</b></p>
+<div class="row"><p class="who"><b>Agent app</b><code>agent</code>, HTTPS or local</p><div class="bar"><span data-lit="3" class="part" style="--much:14%">Read, size-limited</span></div></div>
+<div class="row"><p class="who"><b>ChatGPT, Claude</b>no claim, HTTPS</p><div class="bar"><span data-lit="4" style="--much:18%">Memory tools</span></div></div>
+<div class="row"><p class="who"><b>Mac app</b><code>macApp</code>, iroh</p><div class="bar"><span data-lit="5" style="--much:18%">Memory tools</span><span data-lit="5" style="--much:30%">Approve by tap</span></div></div>
+<div class="row"><p class="who"><b>Phone</b><code>phone</code>, iroh</p><div class="bar"><span data-lit="6" style="--much:18%">Memory tools</span><span data-lit="6" style="--much:30%">Approve by tap</span><span data-lit="6" style="--much:44%">Unlock, screen, admin</span></div></div>
+<div class="node token" data-lit="7"><b>Token with two claims</b><span><code>phone</code> and <code>macApp</code></span><span class="no">Refused</span></div>
 <ol class="beats">
-<li>One Mac or Windows PC, the host, holds the memory and does the work.</li>
-<li>A second Mac describes a photo and sends the text. It cannot read the memory.</li>
-<li>An app paired under an agent’s name can only read, within a size limit.</li>
-<li>ChatGPT or Claude can use the memory tools, on the owner’s words.</li>
-<li>The Mac app can too. A tap there counts as the owner’s yes.</li>
+<li>One computer, the host, stores memory and runs Life.</li>
+<li>A second Mac sends photo metadata and text descriptions. It cannot read memory.</li>
+<li>An app paired as an agent can only read within a size limit.</li>
+<li>ChatGPT or Claude can call memory tools on the owner’s request.</li>
+<li>The Mac app can use memory tools and approve cards by tap.</li>
 <li>Only the phone can also unlock a Mac, control the screen or approve an admin command.</li>
-<li>The claim in the token sets the rights. The host refuses a token that carries two.</li>
+<li>The token claim sets permissions. The host refuses any token carrying two claims.</li>
 </ol>
 </figure>

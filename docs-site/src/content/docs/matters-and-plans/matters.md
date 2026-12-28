@@ -1,11 +1,11 @@
 ---
 title: Matters
-description: How does Life track something until it is finished?
+description: How Life opens, updates and wakes matters from incoming activity, and how to hold, close or drop them.
 ---
 
 Life watches incoming messages, emails and voice recordings to open a matter when something needs follow-through. It tracks the goal, open steps and waits until the matter closes.
 
-## How a matter moves
+## Matter lifecycle
 
 1. Life reads new messages, emails and voice turns and opens or updates a matter.
 2. Each matter holds a goal, open steps, and waits such as a reply, payment, call, place or date.
@@ -35,6 +35,6 @@ You can change a matter in Life, through Ask Life or through an assistant you co
 - Turn it off: Turn off sources in **Settings**, **Privacy**, **Data sources**, or hide a matter in **Settings**, **Privacy**, **Hidden**.
 - Limits: A stranger's message can open a matter, though unattended agent turns on it stay read-only. Life can still open matters from a source you only hid.
 
-How it works: [From a message to work](../how-its-built/agents/from-message-to-work.md).
+How it works: [Message triage and agent start](../how-its-built/agents/from-message-to-work.md).
 
 Next: [Requests and undo](requests-and-undo.md).

@@ -1,6 +1,6 @@
 ---
 title: Back up and restore
-description: What is backed up, and what is not?
+description: Configure nightly encrypted cloud backups, see what is included and restore from a backup.
 ---
 
 Life runs a nightly encrypted backup of your memory, message archive, voice data and settings into a cloud folder you choose. Sign-in secrets, AI keys and caches stay out of regular backups.
@@ -41,6 +41,6 @@ Install Life, choose your backup folder and enter your recovery key. After resto
 - Turn it off: Turn off backup or delete the backup folder in your cloud storage.
 - Limits: Deleted memory items stay in older backups until those snapshots expire or you delete the folder. Non-`.env` secrets in project work folders are backed up.
 
-How it works: [Backup and move](../how-its-built/privacy/backup-and-move.md).
+How it works: [Encrypted backup and computer move](../how-its-built/privacy/backup-and-move.md).
 
 Next: [Move to a new computer](move-to-a-new-computer.md).

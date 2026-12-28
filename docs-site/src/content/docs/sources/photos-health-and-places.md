@@ -1,6 +1,6 @@
 ---
 title: Photos, health and places
-description: What does Life read about photos, sleep, workouts and places?
+description: Reading Apple Photos metadata and local descriptions, syncing sleep and workouts and recording places.
 ---
 
 Life reads photo metadata and writes photo descriptions locally on a Mac, syncs sleep and workouts from Apple Health or Android Health Connect, and records places from your phone.

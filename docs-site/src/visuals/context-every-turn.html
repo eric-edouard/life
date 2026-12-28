@@ -1,4 +1,4 @@
-<figure class="scene" id="context-every-turn" aria-label="What the model has at four moments, with what the session already holds apart from what Life sends now. The first ask gets the whole picture, later asks only what changed. After a compaction, or in a new session, Life sends the whole picture again. The example is dinner with Mia, which moves from 7 to 8.">
+<figure class="scene" id="context-every-turn" aria-label="Context sent to the model at four stages, separating session history from data sent in the current message. The first ask sends full state; later asks send only changes. After compaction or session replacement, Life sends full state again.">
 <style>
 #context-every-turn .rules { display: flex; flex-wrap: wrap; gap: 0 0.75rem; margin-bottom: 1.5rem; }
 /* Instructions go into every turn. */
@@ -26,46 +26,46 @@
   #context-every-turn .turn .said { flex: 0 1 auto; margin: 0 0 0 auto; }
 }
 </style>
-<div class="node rules" data-lit="2"><b>Instructions</b> <span>Set before every turn, not in the message</span></div>
+<div class="node rules" data-lit="2"><b>Instructions</b> <span>Set on thread before every turn, not in the message</span></div>
 <div class="turns">
   <div class="turn"><i class="path" data-flow="2"></i>
-    <p><b>First ask</b>Sends everything</p>
-    <div class="sent trace" data-lit="1">Situation<br><b>Mia: dinner at 7</b></div>
+    <p><b>First ask</b>Full state</p>
+    <div class="sent trace" data-lit="1">Situation<br><b>Plan: 19:00</b></div>
     <div class="sent" data-lit="1">Matters, chats, reminders</div>
-    <div class="said" data-lit="3">What’s on tonight?</div>
+    <div class="said" data-lit="3">Owner ask: schedule</div>
   </div>
   <div class="turn"><i class="path" data-flow="4.1"></i>
-    <p><b>Later asks</b>Sends what changed</p>
-    <div class="held" data-lit="3.5"><b>Already there</b><br>The first ask and its answer</div>
-    <div class="sent trace" data-lit="4">One paragraph<br><b>Mia: dinner at 8</b></div>
-    <div class="sent" data-lit="4">Since the last ask</div>
-    <div class="said" data-lit="5">When do I leave?</div>
+    <p><b>Later asks</b>Changes only</p>
+    <div class="held" data-lit="3.5"><b>In session</b><br>First ask and answer</div>
+    <div class="sent trace" data-lit="4">Changed paragraph<br><b>Plan: 20:00</b></div>
+    <div class="sent" data-lit="4">Changes since last ask</div>
+    <div class="said" data-lit="5">Owner ask: timing</div>
   </div>
   <div class="turn"><i class="path" data-flow="6.6"></i>
-    <p><b>After compaction</b>Sends everything again</p>
-    <div class="held" data-lit="6"><b>Already there</b><br>The provider’s summary</div>
-    <div class="sent trace" data-lit="7">Situation<br><b>Mia: dinner at 8</b></div>
+    <p><b>After compaction</b>Full state again</p>
+    <div class="held" data-lit="6"><b>In session</b><br>Provider summary</div>
+    <div class="sent trace" data-lit="7">Situation<br><b>Plan: 20:00</b></div>
     <div class="sent" data-lit="7">Matters, chats, reminders</div>
-    <div class="sent" data-lit="7">Since the last ask</div>
-    <div class="said" data-lit="7.5">Is Mia still coming?</div>
+    <div class="sent" data-lit="7">Changes since last ask</div>
+    <div class="said" data-lit="7.5">Owner ask: follow-up</div>
   </div>
   <div class="turn"><i class="path" data-flow="8.1"></i>
-    <p><b>Replaced session</b>Sends everything, plus history</p>
-    <div class="sent" data-lit="8">Up to 12 recent exchanges, some older words</div>
-    <div class="sent trace" data-lit="8">Situation<br><b>Mia: dinner at 8</b></div>
+    <p><b>Replaced session</b>Full state and history</p>
+    <div class="sent" data-lit="8">Up to 12 exchanges, older owner words</div>
+    <div class="sent trace" data-lit="8">Situation<br><b>Plan: 20:00</b></div>
     <div class="sent" data-lit="8">Matters, chats, reminders</div>
-    <div class="sent" data-lit="8">Since the last ask</div>
-    <div class="said" data-lit="8.5">Is Mia still coming?</div>
+    <div class="sent" data-lit="8">Changes since last ask</div>
+    <div class="said" data-lit="8.5">Owner ask: follow-up</div>
   </div>
 </div>
 <ol class="beats">
-<li>The first ask of a session carries the whole picture, as data.</li>
-<li>Instructions take another way: Life sets them on the thread before every turn.</li>
-<li>The owner’s words always come last in the message.</li>
-<li>The session still holds that picture, so the next ask carries only changes.</li>
-<li>Each ask also says what happened since the last one.</li>
-<li>When the context is long, the provider compacts it into a summary. Exact lines can be lost.</li>
-<li>With the next ask, Life sends the whole picture again, as it is now.</li>
-<li>If the session is replaced, the new one also gets up to 12 recent exchanges.</li>
+<li>The first ask of a session includes the full state as data.</li>
+<li>Instructions are set on the thread before every turn, outside the message.</li>
+<li>The owner’s ask is placed last in the message.</li>
+<li>Because the session holds prior context, later asks include only changes.</li>
+<li>Each ask also includes events since the previous ask.</li>
+<li>When context grows long, the provider compacts it into a summary, which can drop exact lines.</li>
+<li>After compaction, the next ask sends the full current state again.</li>
+<li>If the session is replaced, the new session also receives up to 12 recent exchanges.</li>
 </ol>
 </figure>

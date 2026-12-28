@@ -1,6 +1,6 @@
 ---
 title: Screen Time and screen words
-description: What does Life keep about app use and the words on my screen, and what does it skip?
+description: Archiving macOS Screen Time, capturing front-window text with Remember the screen and what is excluded.
 ---
 
 Screen Time tracks which apps and website domains you use on Mac and synced iOS devices, without page URLs or content. **Remember the screen** is off by default; when turned on, it reads visible text from your front window on Mac or Windows so you can search what you saw.
@@ -19,7 +19,7 @@ Turn on **Remember the screen** in **Settings**, **Computer**, **Remember the sc
 - Life uses screen words only when you search or ask, not to build your memory.
 - You can forget a recent time range or exclude apps on the **Remember the screen** page.
 
-## What screen words skips
+## Excluded windows and apps
 
 - Life's own window, Life's browser pages, and iPhone Mirroring or Phone Link windows.
 - Built-in password managers and credential prompts (including 1Password, Apple Passwords, Keychain Access, Bitwarden, Dashlane, LastPass, KeePassXC, Proton Pass, NordPass and others).

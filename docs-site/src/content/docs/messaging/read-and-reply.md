@@ -1,6 +1,6 @@
 ---
 title: Read and reply
-description: What can I do in a chat, and what differs by network?
+description: Chat actions available in Life's Messaging tab and how support differs by network.
 ---
 
 The Messaging tab on iPhone, Android and Mac combines your connected chat networks in one list, except email. Available actions depend on what each network and chat allow right now.
@@ -11,7 +11,7 @@ The Messaging tab on iPhone, Android and Mac combines your connected chat networ
 - Message actions: react, unreact, reply, edit, unsend, forward, copy, play voice notes and open the chat in its app. Life shows only actions the chat supports.
 - Life-only marks: pin, mute, archive, mark unread or hide a chat in Life. These stay in Life and do not change WhatsApp, Telegram or other apps.
 
-## What differs by network
+## Network differences
 
 | Feature | Difference |
 | --- | --- |

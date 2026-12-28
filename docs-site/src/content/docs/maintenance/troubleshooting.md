@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: Why is Life offline, stuck or missing data?
+description: Diagnose offline status, stuck helpers, missing data and pairing errors.
 ---
 
 Most issues come from a sleeping computer, a revoked OS permission, a helper that keeps crashing or an expired pairing code. Check your computer's status in **Settings**, **Computer** first.

@@ -1,4 +1,4 @@
-<figure class="scene" id="day-to-memory" aria-label="One day passes through five layers: sources, units, episodes, facts and pages. The example is one message, “Dinner moved to 8”.">
+<figure class="scene" id="day-to-memory" aria-label="Memory processing pipeline across five layers: sources, units, episodes, facts and pages, tracing a plan change in a chat message.">
 <style>
 #day-to-memory .layer { display: grid; grid-template-columns: 9.5rem 1fr; gap: 0 1rem; padding-bottom: 2rem; }
 #day-to-memory .layer > p { padding-top: 0.5rem; font-size: 0.8125rem; }
@@ -31,17 +31,17 @@
 }
 </style>
 <div class="layer">
-  <p><b>Sources</b>Everything from one day</p>
+  <p><b>Sources</b>All inputs from one day</p>
   <div>
     <div class="day"><i class="trace"></i><i style="--h:60%"></i><i></i><i style="--h:25%"></i><i style="--h:70%"></i><i style="--h:35%"></i><i></i><i style="--h:80%"></i><i style="--h:30%"></i><i style="--h:55%"></i><i></i><i style="--h:20%"></i><i style="--h:65%"></i><i style="--h:35%"></i><i style="--h:75%"></i><i></i><i style="--h:25%"></i><i style="--h:50%"></i><i style="--h:60%"></i><i style="--h:30%"></i><i style="--h:70%"></i><i></i><i style="--h:25%"></i><i style="--h:55%"></i><i style="--h:45%"></i><i style="--h:80%"></i><i style="--h:30%"></i><i style="--h:60%"></i><i></i><i style="--h:35%"></i></div>
-    <p class="said">Mia: <span class="trace">“<mark>Dinner moved to 8</mark>, see you there”</span></p>
+    <p class="said">Chat message (plan): <span class="trace"><mark>quote from the message</mark></span></p>
   </div>
 </div>
 <div class="layer">
-  <p><b>Units</b>Cut by code</p>
+  <p><b>Units</b>Split by code</p>
   <div class="row units"><i class="path trace" data-flow="2 -8.3"></i>
     <div class="node trace" data-lit="2 8.2">Chat</div>
-    <div class="node" data-lit="2">Talk</div>
+    <div class="node" data-lit="2">Voice</div>
     <div class="node" data-lit="2">Email</div>
     <div class="node other">Code</div>
     <div class="node other noise" data-lit="3" style="--lit: var(--flag)">Promo</div>
@@ -49,32 +49,32 @@
   </div>
 </div>
 <div class="layer">
-  <p><b>Episodes</b>A model reads the whole day</p>
+  <p><b>Episodes</b>Grouped by AI model</p>
   <div class="row"><i class="path trace" data-flow="4 -8.2"></i>
-    <div class="node trace episode" data-lit="4 8.1">Dinner with Mia</div>
-    <div class="node rest">Site</div>
+    <div class="node trace episode" data-lit="4 8.1">Plan change episode</div>
+    <div class="node rest">Work</div>
   </div>
 </div>
 <div class="layer">
-  <p><b>Facts</b>A model proposes, code checks</p>
+  <p><b>Facts</b>Extracted by model, checked by code</p>
   <div class="row"><i class="path trace" data-flow="5 -8.1"></i>
-    <div class="node trace fact" data-lit="5 8"><b>Dinner with Mia is at 8</b><br>“<mark>Dinner moved to 8</mark>”<br><span class="checked" data-lit="6" style="--lit: var(--ok)">Quote found in the source</span></div>
+    <div class="node trace fact" data-lit="5 8"><b>Choice: plan updated</b><br>“<mark>quote from the message</mark>”<br><span class="checked" data-lit="6" style="--lit: var(--ok)">Quote verified in source</span></div>
   </div>
 </div>
 <div class="layer">
-  <p><b>Pages</b>A model writes, code checks</p>
+  <p><b>Pages</b>Written by model, checked by code</p>
   <div class="row"><i class="path trace" data-flow="7 -8"></i>
-    <div class="node trace page" data-lit="7"><b>Mia</b><br>Moved dinner to 8 <code>[1]</code></div>
+    <div class="node trace page" data-lit="7"><b>Person page</b><br>Plan updated <code>[1]</code></div>
   </div>
 </div>
 <ol class="beats">
-<li>A day arrives from every source: messages, recordings, mail, notes, code.</li>
-<li>Code cuts it into units: one chat, talk or email thread, on one day.</li>
-<li>Fixed rules drop promotions and login codes before any model runs.</li>
-<li>A model reads the whole day and groups units into episodes.</li>
-<li>A model proposes facts from each episode. Each one must quote its source.</li>
-<li>Code looks for that quote. If the words are not there, the fact is refused.</li>
-<li>At night, changed facts become lines on the pages for people and areas.</li>
-<li>Every line keeps its source, so any page can be traced back to the exact words.</li>
+<li>Inputs arrive from all enabled sources: chats, transcripts from voice, mail, notes and code.</li>
+<li>Code splits each source into units: one chat, recording or email thread on one day.</li>
+<li>Deterministic rules drop noise such as promotions and login codes before any model runs.</li>
+<li>An AI model reads the day's units and groups related ones into episodes.</li>
+<li>An AI model extracts facts from each episode, each with an exact quote from its source.</li>
+<li>Code verifies each quote against the source text and rejects any fact whose quote is missing.</li>
+<li>During the nightly run, changed facts update the affected person and area pages.</li>
+<li>Every page line cites its fact and source, keeping a traceable link to the original text.</li>
 </ol>
 </figure>

@@ -1,8 +1,8 @@
 {
   "id": "dictation",
   "label": "Dictation",
-  "summary": "Speech becomes text in a field of the iPhone app: the iPhone hears it, and the paired computer helps when the iPhone is unsure.",
-  "details": "The owner taps the microphone in a field of the iPhone app, speaks, and finds the words at the cursor. A tap starts and stops. Holding the button records while it is held.\n\nThere is nothing to choose. The iPhone is fast, private and works without the computer, but it knows only the languages in its own settings. So it judges its own result, and only a doubtful recording goes to the paired computer, which knows more. No words show while the owner speaks.\n\nThe words are inserted as the speech model wrote them. No AI model rewrites, shortens or formats them. Life only adds the needed spaces.\n\nThese steps describe the iPhone app. The Android app has dictation too, with its own rules: if every part has a confidence of 0.8 or more, its own words are used. Otherwise the paired computer hears the recording. If no computer is paired or it does not answer, any words the phone recognized go in the field, marked as possibly wrong, and are never sent automatically. Life has no keyboard for other apps and no dictation into apps on the Mac or PC. “Ask Life” through Siri is separate: Apple turns that speech into text and Life receives the question.",
+  "summary": "Transcribes speech into iPhone app text fields on device, falling back to the paired host when confidence is low.",
+  "details": "The owner taps the microphone in a field of the iPhone app, speaks, and finds the words at the cursor. A tap starts and stops. Holding the button records while it is held.\n\nThere is nothing to choose. The iPhone is fast, private and works without the computer, but it knows only the languages in its own settings. It evaluates its own confidence and sends only low-confidence recordings to the paired host, which supports more languages. No words show while the owner speaks.\n\nThe words are inserted as the speech model wrote them. No AI model rewrites, shortens or formats them. Life only adds the needed spaces.\n\nThese steps describe the iPhone app. The Android app has dictation too, with its own rules: if every part has a confidence of 0.8 or more, its own words are used. Otherwise the paired host transcribes the recording. If no computer is paired or it does not answer, any words the phone recognized go in the field, marked as possibly wrong, and are never sent automatically. Life has no keyboard for other apps and no dictation into apps on the Mac or PC. “Ask Life” through Siri is separate: Apple turns that speech into text and Life receives the question.",
   "product": [
     "ask.dictation"
   ],
@@ -14,7 +14,7 @@
   "steps": [
     {
       "id": "field",
-      "label": "Microphone in a field",
+      "label": "Microphone input",
       "runs": "owner",
       "summary": "The owner taps or holds the microphone in the Ask Life field, a chat, or another text field of the iPhone app.",
       "details": "Two kinds of field exist. The large message fields, for Ask Life, chats and drafts, also keep a saved copy of the sound after a failure. Other fields, such as goals, instructions and searches, do not.\n\nA press shorter than 0.3 seconds starts a recording that goes on until the next tap. A longer press records while the button is held. Password fields have no microphone; take care with secrets spoken into other fields.",
@@ -27,10 +27,10 @@
     },
     {
       "id": "record",
-      "label": "Recording",
+      "label": "Audio capture",
       "runs": "phone",
       "summary": "The iPhone records up to 10 minutes, and leaves marked dictation out of its pendant speech upload.",
-      "details": "The pendant hears the owner dictate too. Before the microphone opens, the iPhone stores this time range, with 2 seconds added on each side, and leaves it out of the pendant speech it uploads. “Hey Life” is ignored during that time. The raw recording still keeps the sound, and the voice server does not exclude phone dictation again if speech gets through.\n\nIn the message fields the sound is also written to a file on the iPhone while the owner speaks. It is deleted when the words are in the field, when the owner discards it, or after 7 days. A crash or a lost connection therefore does not lose the speech. The file is not part of the iCloud backup.\n\nA recording under half a second is dropped. A phone call or the time limit ends the recording, and the words so far are still used.",
+      "details": "The pendant also captures the owner's speech. Before the microphone opens, the iPhone stores this time range, with 2 seconds added on each side, and leaves it out of the pendant speech it uploads. “Hey Life” is ignored during that time. The raw recording still keeps the sound, and the voice server does not exclude phone dictation again if speech gets through.\n\nIn the message fields the sound is also written to a file on the iPhone while the owner speaks. It is deleted when the words are in the field, when the owner discards it, or after 7 days. A crash or a lost connection therefore does not lose the speech. The file is not part of the iCloud backup.\n\nA recording under half a second is dropped. A phone call or the time limit ends the recording, and the words so far are still used.",
       "code": [
         "apps/ios/Life/Dictation/DictationCapture.swift",
         "apps/ios/Kit/Sources/AudioPipeline/DictationRecording.swift",
@@ -40,10 +40,10 @@
     },
     {
       "id": "apple",
-      "label": "Apple speech on the iPhone",
+      "label": "On-device Apple speech",
       "runs": "phone",
       "summary": "Apple's local model transcribes the whole recording after the owner stops, in several languages at once.",
-      "details": "Life uses Apple's newer on-device speech recognition, and Apple's dictation model where the first does not support the iPhone or the language. No sound goes to Apple. Apple may once download the model for a language to the iPhone.\n\nThe first three languages of the iPhone's language settings are heard, and the result Apple is surest of is used. A language only the older model knows, such as Thai, is tried when the others sound wrong, so it never slows them. So Life needs no language detector. No words show meanwhile, and the owner's list of names is not used.",
+      "details": "Life uses Apple's newer on-device speech recognition, and Apple's dictation model where the first does not support the iPhone or the language. No sound goes to Apple. Apple may once download the model for a language to the iPhone.\n\nThe first three languages of the iPhone's language settings are tried, and the result with the highest confidence is used. A language only the older model knows, such as Thai, is tried when the others have low confidence, so it never slows them. So Life needs no language detector. No words show meanwhile, and the owner's list of names is not used.",
       "code": [
         "apps/ios/Kit/Sources/FieldDictation/AppleSpeechDictation.swift",
         "apps/ios/Kit/Sources/FieldDictation/AppleSpeechLiveBackend.swift"
@@ -51,10 +51,10 @@
     },
     {
       "id": "check",
-      "label": "Check of Apple's result",
+      "label": "Confidence check",
       "runs": "phone",
-      "summary": "Low confidence, or speech without words, makes the iPhone ask the paired computer.",
-      "details": "When the owner speaks a language the iPhone does not listen for, Apple does not report an error. It writes similar-sounding words with low confidence, or leaves that part out and stays sure of the rest. So Life looks at two things: the average confidence, and how many seconds of voice have no sure word.\n\nSure words are used at once, and nothing leaves the iPhone. Doubtful ones wait for the computer: 4 seconds if the doubt is mild and the computer has not answered yet, 15 seconds otherwise, 90 if Apple gave nothing. Without an answer Apple's words are used, under a line that says some may be wrong, and nothing is sent by itself.",
+      "summary": "Routes low-confidence results or untranscribed speech to the paired host.",
+      "details": "When the owner speaks a language not in the iPhone's language list, Apple does not report an error. It writes similar-sounding words with low confidence, or leaves that part out and stays sure of the rest. So Life looks at two things: the average confidence, and how many seconds of voice have no sure word.\n\nSure words are used at once, and nothing leaves the iPhone. Doubtful ones wait for the computer: 4 seconds if the doubt is mild and the computer has not answered yet, 15 seconds otherwise, 90 if Apple gave nothing. Without an answer Apple's words are used, under a line that says some may be wrong, and nothing is sent by itself.",
       "code": [
         "apps/ios/Kit/Sources/FieldDictation/AppleThenHost.swift",
         "apps/ios/Kit/Sources/FieldDictation/Doubt.swift",
@@ -63,10 +63,10 @@
     },
     {
       "id": "ahead",
-      "label": "Head start on the computer",
+      "label": "Streaming host pre-transcription",
       "runs": "voice",
       "summary": "While the owner still speaks, the first doubtful seconds start sending the recording to the computer.",
-      "details": "Every 4 seconds the iPhone listens to the last 4 seconds. While they are clear, nothing is sent. From the first doubtful ones on, the recording so far goes to the computer until the owner stops, also if the owner then cancels.\n\nParakeet on the computer writes it as it comes. After about 20 seconds the speech service settles the older words at a pause and only listens to the newer part, so little is left to do at the end. These words are not shown and never use the cloud. The computer keeps the sound in memory only.",
+      "details": "Every 4 seconds the iPhone checks the last 4 seconds. While they are clear, nothing is sent. From the first doubtful ones on, the recording so far goes to the computer until the owner stops, also if the owner then cancels.\n\nParakeet on the computer transcribes it as it comes. After about 20 seconds the speech service settles the older words at a pause and transcribes only the newer part, so little is left to do at the end. These words are not shown and never use the cloud. The computer keeps the sound in memory only.",
       "code": [
         "apps/ios/Kit/Sources/FieldDictation/AppleThenHost.swift",
         "apps/ios/Kit/Sources/FieldDictation/Dictation+Streaming.swift",
@@ -77,7 +77,7 @@
     },
     {
       "id": "local",
-      "label": "Final words from the computer",
+      "label": "Host local transcription",
       "runs": "voice",
       "summary": "After the stop, Parakeet writes the complete text and a second model checks the language of each phrase.",
       "details": "Parakeet covers English, French, German, Spanish, Italian and Portuguese, and the owner can mix them. VoxLingua107, a language detector, checks phrase by phrase, because Parakeet writes wrong words or none for a language it does not know.\n\nIf every phrase is in another language and only local speech is allowed, the computer gives nothing and Apple's words are used. If only a part is, the local words are inserted, marked as possibly wrong. Speech in another language goes further only when the owner allowed the mixed setting, “on this computer and cloud”.\n\nThe computer keeps no sound. It remembers a finished text for 10 minutes in memory, so the same recording sent twice is not transcribed or paid for twice.",
@@ -90,7 +90,7 @@
     },
     {
       "id": "route",
-      "label": "Computer's transcription rule",
+      "label": "Host transcription routing",
       "runs": "voice",
       "summary": "What the computer may send on follows its own setting: local, mixed or cloud.",
       "details": "This is the same rule as for pendant recordings. Local: everything stays on the computer. Mixed: Parakeet writes the six languages, and only turns of at least one second in another recognised language go to the cloud. Cloud: the whole recording goes.\n\nWith the cloud setting, the whole recording goes there after the stop, and Parakeet writes nothing. With the mixed setting, only a dictation with another language in it reaches the cloud.\n\nIf a cloud part comes back without words, the whole answer counts as failed. Life does not insert a text with a missing piece.",
@@ -104,7 +104,7 @@
     },
     {
       "id": "vocabulary",
-      "label": "Names and own terms",
+      "label": "Custom vocabulary",
       "runs": "stored",
       "summary": "The owner's word list and the names of known people help the cloud model spell them.",
       "details": "The voice server holds a list of terms from the owner and the names and other names of people. Up to 100 of them, the owner's list first, go with each recording sent to the cloud model. This means those names leave the computer together with the sound.\n\nNeither Apple's recognition nor Parakeet receives this list. An unusual name is therefore more likely to be misspelled there, and no later step corrects it.",
@@ -115,7 +115,7 @@
     },
     {
       "id": "cloud",
-      "label": "Microsoft speech in the cloud",
+      "label": "Cloud transcription",
       "runs": "outside",
       "summary": "OpenRouter passes the sound to Microsoft's MAI Transcribe 2.5, with a demand to store nothing.",
       "details": "The iPhone never contacts the cloud itself: the paired computer sends the recording. Each request allows only Microsoft Azure, asks for zero data retention and forbids data collection. It is paid by use.\n\nOnly a doubtful dictation arrives here, and only if the computer's Speech to text setting allows the cloud. In the mixed setting, only the parts in another language arrive.",
@@ -127,7 +127,7 @@
     },
     {
       "id": "insert",
-      "label": "Words at the cursor",
+      "label": "Text insertion",
       "runs": "phone",
       "summary": "The iPhone puts the text where the cursor was, with the needed spaces, and changes nothing else.",
       "details": "The words replace the selection or go to the cursor as it was when the recording started. If the field changed meanwhile, they go to the end, so no newer text is overwritten. Only after this is the saved sound deleted.\n\nThere is no clean-up of the text by an AI model: filler words and repetitions stay, if the speech model wrote them. Punctuation comes from the speech model too.\n\nIf the owner chose to send, the text is sent now. An empty result in a message field never sends the older draft.",
@@ -139,7 +139,7 @@
     },
     {
       "id": "retry",
-      "label": "Failure and another try",
+      "label": "Failure and retry",
       "runs": "phone",
       "summary": "If neither the iPhone nor the computer gives words, the message field keeps the recording and offers Try again or Discard.",
       "details": "The iPhone waits at most 120 seconds. Then it shows the problem, keeps the sound, and tries the same recording again when the owner taps Try again.\n\nIn message fields the sound also survives a restart of the app. It is offered again only in the same chat, and is never sent by itself. Small fields keep it only while they are open.",
@@ -231,27 +231,27 @@
   "walk": [
     {
       "step": "field",
-      "note": "Tom's iPhone is set to English. In the Ask Life field Tom taps the microphone and says in French: “Rappelle-moi d'acheter du pain demain.”"
+      "note": "With the iPhone set to English, the owner taps the microphone in the Ask Life field and dictates a reminder in French."
     },
     {
       "step": "record",
-      "note": "The iPhone records 4 seconds and marks this time, so the pendant's copy is not transcribed as well."
+      "note": "The iPhone records 4 seconds and marks the time range so the pendant's copy is excluded from upload."
     },
     {
       "step": "apple",
-      "note": "Apple's English model writes words that sound similar but make no sense."
+      "note": "Apple's English model produces phonetically similar English words."
     },
     {
       "step": "check",
-      "note": "Their average confidence is 0.31, below 0.5. The iPhone sends this one recording to Tom's paired computer."
+      "note": "The average confidence is 0.31, below the 0.5 threshold. The iPhone sends the recording to the paired host."
     },
     {
       "step": "local",
-      "note": "The computer is set to local speech. Parakeet knows French and writes the sentence correctly. Nothing goes to the cloud."
+      "note": "The host is set to local transcription. Parakeet recognizes French and produces the transcript locally. Nothing goes to the cloud."
     },
     {
       "step": "insert",
-      "note": "The French sentence appears at the cursor, exactly as spoken, and the saved sound is deleted."
+      "note": "The French text is inserted at the cursor as transcribed, and the saved audio file is deleted."
     }
   ],
   "aside": [

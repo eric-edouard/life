@@ -1,11 +1,11 @@
 ---
-title: "How an agent works and waits"
-description: "An agent works in separate runs, called turns. Between them no model runs: code waits for an event, a date or the owner."
+title: "Agent turns and waits"
+description: "Runs agent work in separate turns. Between turns no model runs; code waits for an event, a date or the owner."
 ---
 
-An agent works in separate runs, called turns. Between them no model runs: code waits for an event, a date or the owner.
+Runs agent work in separate turns. Between turns no model runs; code waits for an event, a date or the owner.
 
-The owner can give work to an agent and forget about it. The agent reads what it needs, reports, and continues days later when an answer arrives or a date comes.
+The owner can assign work to a registered agent. The agent reads what it needs, reports progress, and resumes days later when an event arrives or a date is reached.
 
 Keeping a model running for days would be slow and expensive, and a restart would lose the work. So work is cut into turns. At the end of a turn the agent finishes, or states what it waits for. Code stores this and checks for it at no model cost.
 
@@ -21,7 +21,7 @@ Life does not run the models itself. It includes its own copy of the T3 server, 
 
    A new session starts when the old one is lost, full, or may contain words the owner deleted. It then receives the last 12 exchanges and the open work.
 
-   Other agents and read-only turns are always unloaded after a turn. See [From a question to an answer](answer.md).
+   Other agents and read-only turns are always unloaded after a turn. See [Question answering](answer.md).
 
 2. **Assignment** (Stored on your computer): Stores one piece of work, the agent that has it, and the words that started it.
 
@@ -33,9 +33,9 @@ Life does not run the models itself. It includes its own copy of the T3 server, 
 
    This record prevents two turns of the same agent at once. After a crash, it also shows which events the agent had received.
 
-   The owner's answers go first, then new assignments, then the work due longest. Access is decided again for each turn. See [What an agent may do](agent-limits.md).
+   The owner's answers go first, then new assignments, then the work due longest. Access is decided again for each turn. See [Agent permissions](agent-limits.md).
 
-4. **Context for the turn** (Computer): Gives the agent the matter as it is now, the owner's words, its notes, and what happened since.
+4. **Turn context** (Computer): Gives the agent the matter as it is now, the owner's words, its notes, and what happened since.
 
    The agent receives the goal, next step, people, earlier requests to the owner and its working notes. The owner's standing instructions are sent again at each turn.
 
@@ -47,9 +47,9 @@ Life does not run the models itself. It includes its own copy of the T3 server, 
 
    The agent can search memory, read chats, write notes, submit a request to the owner, and give part of the work to helper agents. The turn stays open until every helper has answered.
 
-   News that arrives meanwhile is added to the running turn. If the owner writes, the agent must read those words before it can finish. See [What an agent may do](agent-limits.md).
+   News that arrives meanwhile is added to the running turn. If the owner writes, the agent must read those words before it can finish. See [Agent permissions](agent-limits.md).
 
-6. **End of the turn** (Computer): Checks that the agent either finished or said what it waits for, and reminds it once if not.
+6. **Turn completion** (Computer): Checks that the agent either finished or said what it waits for, and reminds it once if not.
 
    Without an answer to the reminder, work that has no matter waits 24 hours. Work on a matter is released: the matter stays open and keeps its own waiting conditions.
 
@@ -69,9 +69,9 @@ Life does not run the models itself. It includes its own copy of the T3 server, 
 
 ## Other paths
 
-- **News of a matter** (Computer): Offers new work to an agent when a matter opens or changes, if the owner's settings allow it.
+- **Matter update** (Computer): Offers new work to an agent when a matter opens or changes, if the owner's settings allow it.
 
-   A model has already judged the news, and code has checked whether an agent may start. See [How Life decides what to do](attention.md).
+   A model has already judged the news, and code has checked whether an agent may start. See [Message triage and agent start](attention.md).
 
 - **Move to another agent** (You): Gives a matter to another agent, or changes the AI provider of an agent, on the owner's word.
 

@@ -1,23 +1,23 @@
 ---
 title: "Hey Life"
-description: "From “Hey Life” said near the pendant to one checked request and its answer, by a fast path and a slower one."
+description: "Detects “Hey Life” on the pendant, transcribes via the Transcription fast track and Full recording transcription, and runs one request."
 ---
 
-From “Hey Life” said near the pendant to one checked request and its answer, by a fast path and a slower one.
+Detects “Hey Life” on the pendant, transcribes via the Transcription fast track and Full recording transcription, and runs one request.
 
-The owner says “Hey Life” and a request near the pendant. The phone shows that it listens, shows the words, finds the end of the request without a tap, and shows the answer. The owner can go on talking and add to the same request.
+Life processes each “Hey Life” voice request from the pendant on two paths. The Transcription fast track transcribes live audio while the owner speaks, verifies the voice during the confirmation pause, and sends the request when the pause completes. Full recording transcription processes the complete recording later and covers anything the fast track missed. Life matches both by the start time of “Hey Life” so a request runs once.
 
-The hard part is a microphone that stays on among other people. Life must know that it was called, who spoke, where the request ends and what was said to somebody else. No single test decides all of this. A small model detects the phrase, a voice detector finds silence, a fast AI model reads the meaning, and a speaker check compares the voice.
+Because the pendant microphone records everyone nearby, Life combines four checks: a wake-phrase detector finds “Hey Life”, a voice activity detector finds silence, a fast AI model detects when speech switches to another listener, and speaker verification compares the voice against the owner's stored voice.
 
-Two paths carry the same words. The fast path starts verifying the live sound during the quiet confirmation pause and sends as soon as the pause completes. The slower path uses the complete recording. If the wake phrase itself is not confirmed as the owner's voice, the fast path sends nothing and the recording decides. The start time of “Hey Life” lets Life recognise both as one request.
+If the wake phrase is not confirmed as the owner's voice, the Transcription fast track sends nothing and Full recording transcription decides.
 
-Instant detection is off by default and needs an iPhone or Android phone with a Limitless pendant, or an Omi that streams live. It listens to the pendant, not to the phone's own microphone. Without it, Life still finds “Hey Life” in the recording, later. By default Life checks that the owner said “Hey Life” and keeps uncertain words after it (holding any outgoing message for Send); “Only my voice, every word” enforces the stricter check.
+Instant detection is off by default and requires an iPhone or Android phone with a Limitless pendant or a live-streaming Omi. It listens to the pendant, not the phone microphone. Without it, Full recording transcription still finds “Hey Life” in recordings. By default Life verifies the owner said “Hey Life” and keeps uncertain trailing words (holding outgoing messages for Send); “Only my voice, every word” enforces verification on every word.
 
 [Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Ahey-life).
 
 ## Steps
 
-1. **Live sound** (Pendant): The pendant sends short pieces of sound to the phone over Bluetooth while it also records.
+1. **Live pendant audio** (Pendant): Streams compressed audio pages from the pendant to the phone over Bluetooth while recording.
 
    The pendant hears everybody near it. It sends its compressed sound in pages of about a second and a half. The phone stores each page first and then passes a copy to the detector, so detection never delays the recording.
 
@@ -25,7 +25,7 @@ Instant detection is off by default and needs an iPhone or Android phone with a 
 
    A Limitless pendant sends these pages. An Omi must be in its live streaming mode. If detection is still busy with one page, it skips the next one; the recording still has it.
 
-2. **Detection of “Hey Life”** (Phone): A small model on the phone scores each piece of sound and starts a request at 0.94 or more.
+2. **Wake phrase detection** (Phone): Scores each audio page with a local model on the phone and opens a request at 0.94 or higher.
 
    The model knows only this phrase. On iPhone it runs on the main processor, because iOS does not let an app in the background use the graphics or neural processor. The phone downloads the model from the paired computer and checks its fingerprint before use.
 
@@ -33,7 +33,7 @@ Instant detection is off by default and needs an iPhone or Android phone with a 
 
    Detection only opens a request. It does not say whose voice it was, and it gives no permission to act. The phone shows that it listens, and the time of the phrase is kept for the recording.
 
-3. **Live words** (Voice server): The computer turns the sound since “Hey Life” into words again and again while the owner speaks.
+3. **Transcription fast track** (Voice server): Transcribes live audio since “Hey Life” repeatedly on the computer while the owner speaks.
 
    The phone sends the sound from half a second before “Hey Life” up to now. New sound arrives in pages, so this happens about once a second. The Parakeet speech model on the computer writes the words, with the time of each one. This sound never goes to a cloud service.
 
@@ -41,9 +41,9 @@ Instant detection is off by default and needs an iPhone or Android phone with a 
 
    These words prove nothing about the speaker, so they are never sent by themselves. If the computer has no local speech service, no live words appear.
 
-4. **AI check of the end** (Computer): A fast AI model reads the live words and names the last line still said to Life. It gets 3 seconds.
+4. **AI end-of-request check** (Computer): Reads numbered lines of live text with a fast AI model to identify the last line addressed to Life, within 3 seconds.
 
-   Silence is not enough: after a request, the owner may turn to a friend without a pause. The phone cuts the live words into numbered lines and asks one question: which is the last line that still belongs to the request? The model may only answer with a line number.
+   Silence is not enough: after a request, the owner may turn to another person without a pause. The phone cuts the live words into numbered lines and asks one question: which is the last line that still belongs to the request? The model may only answer with a line number.
 
    The computer uses the fastest model level of the AI provider the owner chose: Haiku with Claude, GPT-6.1 Sol at low effort with Codex, DeepSeek Flash without reasoning through OpenRouter. The instructions say that corrections, background and a second task are still the request, and that the lines are data, not commands.
 
@@ -51,7 +51,7 @@ Instant detection is off by default and needs an iPhone or Android phone with a 
 
    The text of the lines goes to that AI provider and can contain words of people nearby. Life stores neither the lines nor the reply.
 
-5. **End of the request** (Phone): The phone stops at 1.2 seconds without a voice, or earlier when the AI model finds a change of listener.
+5. **Request end detection** (Phone): Closes listening after 1.2 seconds without speech, or earlier when the AI model detects a change of listener.
 
    Two rules run side by side. The first is silence: a small voice detector on the phone says for each tenth of a second whether it holds a voice. At least half a second of voice followed by 1.2 seconds without one ends the request. Loudness is not used, because a noisy room would keep the request open for ever. In a test on 42 recorded requests, a limit of 1.2 seconds cut 2 of them short, the same as 2 seconds; 0.8 seconds cut 6.
 
@@ -59,7 +59,7 @@ Instant detection is off by default and needs an iPhone or Android phone with a 
 
    The two ends mean different things. After silence, the owner may go on and Life listens again. After the AI model's decision the request is closed: nothing said later joins it without a new “Hey Life”. Listening stops in any case 120 seconds after the first “Hey Life”. If the voice detector cannot load, loudness is used instead.
 
-6. **Check of the owner's voice** (Voice server): The computer separates the speakers and compares each part with the owner's voice before anything is sent.
+6. **Owner voice verification** (Voice server): Separates speakers and compares each segment against the owner's stored voice before sending.
 
    The phone sends the sound up to the end once more. Local models split it into turns, one speaker each, and write the words. Another model turns the voice of each turn into 192 numbers, which are compared with the stored examples of the owner's voice.
 
@@ -67,9 +67,9 @@ Instant detection is off by default and needs an iPhone or Android phone with a 
 
    By default, Life checks that the owner said “Hey Life” and cuts out words clearly spoken by somebody else, while uncertain words can remain and mark the request partly unconfirmed (an outgoing message then waits for Send). Choosing “Only my voice, every word” refuses the whole request on any uncertain part. A “Hey Life” by a guest starts nothing. So do missing sound, a language the local model does not know, or no taught voice.
 
-   The phone waits at most 12 seconds for the answer. A refusal is not an error: the recording still follows. When all transcription is set to the cloud, this check is not available and the recording always decides. See [Speaker recognition](speakers.md).
+   The phone waits at most 12 seconds for the answer. A refusal is not an error: Full recording transcription still follows. When all transcription is set to the cloud, this check is not available and Full recording transcription always decides. See [Speaker identification](speakers.md).
 
-7. **Automatic send** (Phone): The phone sends the checked words with the time of “Hey Life”, marking whether any part stayed unconfirmed.
+7. **Automatic send** (Phone): Sends verified text with the “Hey Life” start time, marking whether any part remained unconfirmed.
 
    Only the words returned by the voice check are sent, not the live words on the screen. If the owner started to speak again during the check, the phone drops the result, listens on and checks the longer request at its new end.
 
@@ -77,25 +77,25 @@ Instant detection is off by default and needs an iPhone or Android phone with a 
 
    A tap on Send skips the voice check: the tap itself is the approval of the visible words. The × before that cancels the whole request, on the computer too. Once a request was sent, × only drops the words said after it.
 
-8. **One request** (Computer): The computer compares times and keeps one entry for the same words, whichever path came first.
+8. **Request deduplication** (Computer): Matches start times and speech ranges so the Transcription fast track and Full recording transcription create one entry.
 
-   The fast request and the recording can both arrive. Their texts may differ, because the words were written twice. So the computer compares times, not text: the start of “Hey Life” and the stretch of speech already sent.
+   Both the Transcription fast track and Full recording transcription can produce a request. Their texts may differ, because the words were written twice. So the computer compares times, not text: the start of “Hey Life” and the stretch of speech already sent.
 
-   If the recording holds only the same words, it opens nothing. If the owner said more after the send, only that later part is asked, as a follow-up. If the recording was first, the fast request joins the existing entry. A cancelled request leaves a mark, so its recording cannot start it again.
+   If the recording holds only the same words, it opens nothing. If the owner said more after the send, only that later part is asked, as a follow-up. If the recording was first, the fast track request joins the existing entry. A cancelled request leaves a mark, so its recording cannot start it again.
 
    A request to send a message to somebody has one more rule. If it ended by silence, the message can be sent at once. If the AI model closed it, the message waits as a draft for a tap, because a “no, don't send it” said just afterwards would not have been heard.
 
-9. **Answer** (Phone): The answer appears in the conversation. The Lock Screen shows each state from listening to the first line.
+9. **Answer delivery** (Phone): Displays the answer in the conversation and updates the Lock Screen from listening to the first line.
 
    The request is an ordinary one from here: the same agent, tools and conversation as a typed question. The answer comes back as text.
 
    On iPhone a Live Activity on the Lock Screen follows the request: listening, writing the words, working, answered. If iOS does not let the app start one in the background, one notification takes its place and changes with the state.
 
-   A request always ends with something visible: an answer, a refusal with its reason, or a delay such as no connection. If nothing arrives for 3 minutes after listening ended, the phone says so. See [From a question to an answer](answer.md).
+   A request always ends with something visible: an answer, a refusal with its reason, or a delay such as no connection. If nothing arrives for 3 minutes after listening ended, the phone says so. See [Question answering](answer.md).
 
 ## Other paths
 
-- **Follow-up** (Phone): Life keeps listening for 15 seconds after the last speech, so the owner can add to the request without “Hey Life”.
+- **Follow-up listening** (Phone): Keeps listening for 15 seconds after speech ends so the owner can add to the request without repeating “Hey Life”.
 
    When a request ended by silence, the phone keeps listening, also while Life already works or has answered. Two tenths of a second of new voice open a follow-up. Each new speech moves the 15 seconds forward, up to 120 seconds after the first “Hey Life”.
 
@@ -103,23 +103,23 @@ Instant detection is off by default and needs an iPhone or Android phone with a 
 
    There is no follow-up after a request closed by the AI model, after a cancelled one, or after one that ended in an error. A new “Hey Life” always starts a new request once the earlier one was sent.
 
-- **Pendant button** (Pendant): A short press sends what the owner has just said, without “Hey Life”.
+- **Pendant button** (Pendant): Marks the preceding speech as a request on a short button press, without “Hey Life”.
 
-   The press works backwards: it comes after the request, not before it. It needs no detection on the iPhone, but it always uses the recording, so it is slower than the fast path.
+   The press works backwards: it comes after the request, not before it. It needs no detection on the iPhone, but it always uses Full recording transcription, so it is slower than the Transcription fast track.
 
    It works with a short press on a Limitless pendant and with one tap on an Omi that streams live. A long press on a Limitless pendant is different: it pauses or resumes recording. The iPhone ignores presses that the pendant repeats after a reconnection.
 
    The computer takes the last uninterrupted speech before the press, with pauses of at most 15 seconds, and only words that began before it. If another person spoke last, or the word times cannot separate before from after, Life says so and does nothing.
 
-- **Slower path: the recording** (Voice server): The complete recording reaches the voice server, which writes its words and names its speakers.
+- **Full recording transcription** (Voice server): Uploads the complete recording to the voice server, which transcribes the audio and identifies speakers.
 
    The phone uploads the stored sound in any case. This path works when detection is off, the live sound had a gap, or the voice check refused.
 
    A “Hey Life” or a press speeds it up. The phone cuts the upload at the end of speech and sends without its usual pause. The voice server closes the recording there, or after a pause of 2 seconds, instead of waiting for 30 seconds of silence, and transcribes it first.
 
-   By default the words are written on the computer. A separate setting can send only the part from “Hey Life” to the end of its recording to Microsoft through OpenRouter. If no answer comes within 5 seconds, the local words are used. See [Transcription](transcription.md).
+   By default the words are written on the computer. A separate setting can send only the part from “Hey Life” to the end of its recording to Microsoft through OpenRouter. If no answer comes within 5 seconds, the local words are used. See [Recording transcription](transcription.md).
 
-- **Request found in the recording** (Computer): The computer searches the text for “Hey Life” and collects the owner's words that follow it.
+- **Wake phrase match in transcript** (Computer): Searches the full transcript for “Hey Life” and collects the owner's following turns.
 
    No AI model is used here. The computer accepts common spellings of the greeting. “Hey live” is a likely mistake of the speech model: it counts only in the owner's voice, and only when the phone detected the phrase at that moment too.
 

@@ -1,54 +1,56 @@
 ---
-title: One Life, many devices
-description: What does each device store, and what may it do?
+title: Device roles and permissions
+description: What each paired device stores, how it connects to the host, and which routes its token allows.
 ---
 
-One computer, the host, holds the memory and does the work. Every other device connects with a token that decides what the host accepts.
+One computer, the host, holds the memory and runs Life. Every other device connects with an access token whose claim determines which routes and actions the host accepts.
 
 <!-- visual: many-devices -->
 
-## What each device may do
+## Device permissions
 
-| Device | Token claim | It may | Way in |
+| Device | Token claim | Permissions | Transport |
 | --- | --- | --- | --- |
-| Phone | `phone` | Use the memory, confirm by tap, unlock a Mac, control the screen, approve an admin command | iroh |
-| Mac app | `macApp` | Use the memory, confirm by tap | iroh |
-| ChatGPT, Claude | none | Use the memory tools on the owner's words | HTTPS |
-| App paired under an agent's name | `agent` | Read within a size limit. Tools reserved for the owner are refused | HTTPS, or loopback on the host |
-| Second Mac | `satellite` | Use the `/satellite/*` routes, and nothing else | HTTPS |
+| Phone | `phone` | Use memory tools, approve cards by tap, unlock a Mac, control the screen, approve an admin command | iroh |
+| Mac app | `macApp` | Use memory tools, approve cards by tap | iroh |
+| ChatGPT, Claude | none | Use memory tools on the owner's request | HTTPS |
+| App paired as an agent | `agent` | Read within a size limit; owner-only tools are refused | HTTPS, or loopback on the host |
+| Second Mac | `satellite` | Call `/satellite/*` routes only | HTTPS |
 
-The claims exclude one another. `ownerTokens` refuses a token that carries two. The second Mac gets 403 on `/mcp`, and every other token gets 403 on `/satellite/*`.
+Token claims are mutually exclusive. `ownerTokens` refuses any token that carries more than one claim. A `satellite` token receives HTTP 403 on `/mcp`, and every other token receives HTTP 403 on `/satellite/*`.
 
-The host signs each access token for one hour. A renewal token lasts 90 days from its last use.
+The host signs each access token for 1 hour. A refresh token lasts 90 days from its last use.
 
-## What each device stores
+## Storage by device
 
-- **Host:** the memory, the archive, the recordings and the keys.
-- **Phone:** its connection key, tokens, a cache of what it showed, and recordings waiting to upload.
-- **Mac app:** its connection key, tokens and a cache.
-- **Second Mac:** its tokens, its photos, and up to 2,000 screen readings or 5 MiB waiting to be sent. When that is full, it drops the oldest.
-- **Assistants:** what they read goes to the company that runs them. What it keeps depends on that company.
-
-## The second Mac
-
-The owner copies a key that starts with `LIFE1-` from the host. It works once, for 5 minutes, and needs a host with an HTTPS address. Only one second Mac is paired at a time: a new one replaces the last.
-
-| Request | Carries |
+| Device | Stored data |
 | --- | --- |
-| `POST /satellite/photos` | Photo details, such as the date, place, people's names and text in the photo, and descriptions written on that Mac |
-| `POST /satellite/photos/described` | Photo ids. The host answers which of them already have a description, never the text |
-| `POST /satellite/screen-words` | Up to 50 screen readings, as text |
-| `POST /satellite/heartbeat` | Name, state and missing permissions, every 5 minutes |
-| `GET /satellite/config` | The host's name and collection settings |
+| Host | Memory, archive, recordings and keys |
+| Phone | Connection key, tokens, a cache of displayed items, and recordings waiting to upload |
+| Mac app | Connection key, tokens and a cache |
+| Second Mac | Tokens, local photos, and a queue of up to 2,000 screen readings or 5 MiB (oldest entries are dropped when full) |
+| Assistants (ChatGPT, Claude) | Data read by the assistant is sent to its provider; retention depends on that provider |
 
-Photos and screenshots are never sent. A repeated batch of screen text is ignored.
+## Second Mac
+
+The owner copies a pairing key starting with `LIFE1-` from the host. The key works once, expires after 5 minutes, and requires a host with an HTTPS address. Only one second Mac can be paired at a time; pairing a new one replaces the previous one.
+
+| Route | Payload |
+| --- | --- |
+| `POST /satellite/photos` | Photo metadata (date, location, people's names, text in the photo) and descriptions generated on that Mac |
+| `POST /satellite/photos/described` | Photo ids; the host returns which ids already have a description, never the description text |
+| `POST /satellite/screen-words` | Up to 50 screen readings as text |
+| `POST /satellite/heartbeat` | Device name, state and missing permissions, sent every 5 minutes |
+| `GET /satellite/config` | Host name and collection settings |
+
+Photos and screenshots are never uploaded. Duplicate batches of screen text are ignored.
 
 ## In the code
 
-- `apps/server/src/host/http/auth.ts`: claims, and who may call each route
-- `apps/server/src/host/connector/oauth.ts`: pairing and tokens
-- `apps/server/src/host/http/satellite-routes.ts`: what the second Mac may post
-- `apps/server/src/host/watcher/satellite-runner.ts`: what the second Mac sends
+- `apps/server/src/host/http/auth.ts`: token claims and route authorization
+- `apps/server/src/host/connector/oauth.ts`: pairing and token issuance
+- `apps/server/src/host/http/satellite-routes.ts`: second Mac HTTP routes
+- `apps/server/src/host/watcher/satellite-runner.ts`: second Mac upload client
 
 Privacy and security: what each part reads, stores and sends, and how to turn it off:
 

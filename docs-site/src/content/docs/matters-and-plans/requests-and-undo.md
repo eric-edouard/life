@@ -1,6 +1,6 @@
 ---
 title: Requests and undo
-description: What does Life ask me to decide, including payments, and what can I undo?
+description: Types of decision cards Life shows, including payments and security checks, and which answers can be undone.
 ---
 
 When Life or an agent needs a decision, it shows one card with choices. You can answer it, put it off, or undo an answer while nothing irreversible has happened.

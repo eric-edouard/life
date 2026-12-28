@@ -1,6 +1,6 @@
 ---
 title: Deletion and retention
-description: What does deleting remove, and what remains?
+description: What memory deletion hides, what stays on disk and in backups, and how to hide or stop a source.
 ---
 
 Deleting something from Life's memory hides it everywhere Life reads memory. It does not erase the original, Life's archive, the version history or your backups.

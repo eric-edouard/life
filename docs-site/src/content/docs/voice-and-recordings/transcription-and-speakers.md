@@ -1,11 +1,11 @@
 ---
 title: Transcription and speakers
-description: Where is speech transcribed, and how are speakers recognized?
+description: Local and cloud speech-to-text modes, custom words and local speaker voiceprint recognition.
 ---
 
 By default, Life transcribes recordings and recognizes speakers on your computer. You can opt in to cloud transcription for other languages or all recordings.
 
-## Where speech is transcribed
+## Transcription modes
 
 Open **Settings**, **Pendant**, **Speech to text** and choose a mode:
 
@@ -19,7 +19,7 @@ Life does not silently switch to cloud transcription if local setup or an API ke
 
 Add hard-to-spell names under **Custom words** in **Settings**, **Pendant**, **Speech to text**.
 
-## How speakers are recognized
+## Speaker recognition
 
 Your computer builds local voiceprints to match speakers across recordings. It attempts a match once a speaker has at least 8 seconds of clean speech, and leaves ambiguous voices unnamed.
 
@@ -36,6 +36,6 @@ Your computer builds local voiceprints to match speakers across recordings. It a
 - Turn it off: Set **Speech to text** and **“Hey Life” questions** to **On your computer**.
 - Limits: Speaker recognition can misattribute a turn in noisy rooms or short clips. Voiceprints rely on disk encryption (FileVault or BitLocker).
 
-How it works: [A recording becomes a transcript](../how-its-built/voice/recording-to-transcript.md) and [Voices get names](../how-its-built/voice/voices-and-names.md).
+How it works: [Recording transcription](../how-its-built/voice/recording-to-transcript.md) and [Speaker identification](../how-its-built/voice/voices-and-names.md).
 
 Next: [Choose sources](../sources/choose-sources.md).

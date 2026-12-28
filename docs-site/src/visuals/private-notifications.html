@@ -1,4 +1,4 @@
-<figure class="scene" id="private-notifications" aria-label="Four parties in a row: the computer, the push relay, Apple or Google, and the phone. A notification passes all four without words. The phone fetches the words from the computer over an encrypted link. The example is a draft for Mia, “8 works, see you there”.">
+<figure class="scene" id="private-notifications" aria-label="Four parties in a row: the host, the push relay, Apple or Google, and the phone. A push payload passes all four without notification text. The phone fetches the draft text from the host over an encrypted connection. An exception bar below shows a Live Activity on iPhone.">
 <style>
 #private-notifications .parties { display: grid; grid-template-columns: 1.15fr 1fr 1fr 1.15fr; gap: 0 1.5rem; }
 #private-notifications .party { display: flex; flex-direction: column; }
@@ -45,10 +45,10 @@
 }
 </style>
 <div class="parties">
-  <div class="party"><b>Computer</b><div class="node trace" data-lit="1 5"><small>Draft for Mia</small>8 works, see you there</div></div>
-  <div class="party"><b>Push relay</b><div class="node" data-lit="2"><i class="path" data-flow="2" data-as="plain"></i><small>Can read</small><p>Type: new request<br>Loudness: active<br>Number: <code>9c41…</code></p></div></div>
-  <div class="party"><b>Apple or Google</b><div class="node" data-lit="3"><i class="path" data-flow="3" data-as="plain"></i><small>Can read</small><p>The same three</p><p>Apple only: <span class="general">“Life needs your answer”</span></p></div></div>
-  <div class="party phone"><b>Phone</b><div class="node trace" data-lit="4 7"><i class="path" data-flow="4" data-as="plain"></i><small>Shown</small><b class="words">Draft for Mia</b><br>8 works, see you there</div></div>
+  <div class="party"><b>Host</b><div class="node trace" data-lit="1 5"><small>Draft for approval</small>Reply to chat message</div></div>
+  <div class="party"><b>Push relay</b><div class="node" data-lit="2"><i class="path" data-flow="2" data-as="plain"></i><small>Receives</small><p>Type: new request<br>Loudness: active<br>ID: <code>9c41…</code></p></div></div>
+  <div class="party"><b>Apple or Google</b><div class="node" data-lit="3"><i class="path" data-flow="3" data-as="plain"></i><small>Receives</small><p>Same three fields</p><p>Apple only: <span class="general">“Life needs your answer”</span></p></div></div>
+  <div class="party phone"><b>Phone</b><div class="node trace" data-lit="4 7"><i class="path" data-flow="4" data-as="plain"></i><small>Displays</small><b class="words">Draft for approval</b><br>Reply to chat message</div></div>
   <div class="link">
     <svg class="wide" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <path class="wire" data-flow="5" data-as="plain" d="M92 8V88Q92 95 90.5 95H9.5Q8 95 8 88V8"/>
@@ -58,20 +58,20 @@
       <path class="wire" data-flow="-5" data-as="plain" d="M8 95H74Q80 95 80 93V11Q80 9 74 9H8"/>
       <path class="wire trace" data-flow="6" d="M8 15H22Q28 15 28 17V86Q28 88 22 88H8"/>
     </svg>
-    <p class="name">Encrypted link</p>
-    <p class="run words trace"><span>The words</span></p>
+    <p class="name">Encrypted connection</p>
+    <p class="run words trace"><span>Draft text</span></p>
     <p class="run ask"><span><code>9c41…</code></span></p>
   </div>
-  <div class="live"><b>Exception: Live Activity on iPhone</b><div class="bar trace"><i class="path trace" data-flow="8"></i><span>“When is dinner?”</span><span>Relay reads it</span><span>Apple reads it</span><span>“When is dinner?”</span></div></div>
+  <div class="live"><b>Exception: Live Activity on iPhone</b><div class="bar trace"><i class="path trace" data-flow="8"></i><span>Voice ask text</span><span>Relay reads it</span><span>Apple reads it</span><span>Voice ask text</span></div></div>
 </div>
 <ol class="beats">
-<li>Life has a draft to approve. Its words are on the computer.</li>
-<li>The push relay gets a type, a loudness and a number. No words.</li>
-<li>For Apple, the relay adds a fixed text. Google gets no text at all.</li>
-<li>The phone receives the push and wakes a part of Life before showing it.</li>
-<li>Over the encrypted link, the phone asks the computer about that number.</li>
-<li>The words come back over that link, past the relay, Apple and Google.</li>
-<li>The phone shows the words. If that read fails, the fixed text stays.</li>
-<li>A Live Activity is different: its words do pass through the relay and Apple.</li>
+<li>The host has a draft awaiting approval. Its text stays on the host.</li>
+<li>The push relay receives a type, a loudness level and an identifier, with no text.</li>
+<li>For Apple, the relay adds a fixed fallback text. Google receives data only.</li>
+<li>The phone receives the push and wakes a background handler before displaying it.</li>
+<li>Over the encrypted connection, the phone requests the notification for that identifier.</li>
+<li>The host returns the draft text over the encrypted connection, bypassing the relay, Apple and Google.</li>
+<li>The phone displays the draft text. If the fetch fails, the fixed fallback text stays.</li>
+<li>A Live Activity on iPhone is an exception: its text passes through the push relay and Apple in plain text.</li>
 </ol>
 </figure>

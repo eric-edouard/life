@@ -1,6 +1,6 @@
 ---
 title: Settings
-description: What does each setting do, including keeping the computer awake?
+description: Reference for every setting area in the app, including computer sleep options.
 ---
 
 Settings are grouped into nine areas in the app. Most changes apply right away; settings that send data outside your computer ask you to confirm first.

@@ -1,4 +1,4 @@
-<figure class="scene" id="private-connection" aria-label="A phone pairs once with the host by QR code, then sends every request over an encrypted link, first through a relay, then directly. The example is the question “When is dinner with Mia?”.">
+<figure class="scene" id="private-connection" aria-label="A phone pairs once with the host by QR code, then sends each request over an encrypted iroh link, first through the connection relay and then directly. The example is an owner ask.">
 <style>
 #private-connection .board { display: grid; grid-template-columns: 10rem minmax(0, 1fr) 14rem; }
 #private-connection .side { border-radius: var(--panel); background: var(--tile); }
@@ -60,39 +60,39 @@
   <div class="side host"></div>
   <p class="in c1 r1"><b>Phone</b> <code>7c1e…</code></p>
   <p class="in c3 r1"><b>Host</b> <span>Mac or Windows PC</span></p>
-  <div class="in c1 r2"><b>Now holds</b><br>host’s key<br>relay address<br><span>access token</span></div>
+  <div class="in c1 r2"><b>Phone stores</b><br>host key<br>relay address<br><span>access token</span></div>
   <div class="c2 r2 pair">
     <div class="go back">Scan<i class="path" data-flow="-2" data-as="plain"></i></div>
-    <div class="go">Code, secret, own id<i class="path" data-flow="3"></i></div>
+    <div class="go">Code, secret, id<i class="path" data-flow="3"></i></div>
   </div>
-  <div class="in c3 r2 qr"><svg viewBox="0 0 15 15" aria-hidden="true"><path fill-rule="evenodd" d="M5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM5 1h1v1h-1zM9 1h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM9 3h1v1h-1zM5 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM10 5h1v1h-1zM1 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM13 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM7 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM0 8h1v1h-1zM1 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM14 8h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM11 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM5 11h1v1h-1zM7 11h1v1h-1zM9 11h1v1h-1zM12 11h1v1h-1zM14 11h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM5 13h1v1h-1zM6 13h1v1h-1zM7 13h1v1h-1zM9 13h1v1h-1zM10 13h1v1h-1zM14 13h1v1h-1zM10 14h1v1h-1zM11 14h1v1h-1zM0 0h4v4h-4zM1 1v2h2v-2zM11 0h4v4h-4zM12 1v2h2v-2zM0 11h4v4h-4zM1 12v2h2v-2z"/></svg><span>host’s key<br>relay address<br>code<br>secret</span></div>
-  <div class="in c1 r3"><div class="node trace" data-lit="3.5">“When is dinner with Mia?”</div></div>
+  <div class="in c3 r2 qr"><svg viewBox="0 0 15 15" aria-hidden="true"><path fill-rule="evenodd" d="M5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM5 1h1v1h-1zM9 1h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM9 3h1v1h-1zM5 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM10 5h1v1h-1zM1 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM13 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM7 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM0 8h1v1h-1zM1 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM14 8h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM11 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM5 11h1v1h-1zM7 11h1v1h-1zM9 11h1v1h-1zM12 11h1v1h-1zM14 11h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM5 13h1v1h-1zM6 13h1v1h-1zM7 13h1v1h-1zM9 13h1v1h-1zM10 13h1v1h-1zM14 13h1v1h-1zM10 14h1v1h-1zM11 14h1v1h-1zM0 0h4v4h-4zM1 1v2h2v-2zM11 0h4v4h-4zM12 1v2h2v-2zM0 11h4v4h-4zM1 12v2h2v-2z"/></svg><span>host key<br>relay address<br>code<br>secret</span></div>
+  <div class="in c1 r3"><div class="node trace" data-lit="3.5">Ask: calendar question</div></div>
   <div class="c2 r3 net">
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire" data-flow="4" data-as="sealed" d="M0 16C22 16 8 82 32 82H50"/><path class="wire" data-flow="5" data-as="sealed" d="M50 82H68C92 82 78 16 100 16"/><path class="wire trace" data-flow="6 8" data-as="sealed" d="M0 16H100"/></svg>
     <p class="direct">Direct path</p>
-    <div class="node relay" data-lit="4"><div class="sealed"><i></i><i style="--w:0.375rem"></i><i style="--w:1.25rem"></i><i style="--w:0.75rem"></i><i style="--w:0.5rem"></i></div><b>Relay</b><br><span>sees ids, addresses, times, sizes</span></div>
+    <div class="node relay" data-lit="4"><div class="sealed"><i></i><i style="--w:0.375rem"></i><i style="--w:1.25rem"></i><i style="--w:0.75rem"></i><i style="--w:0.5rem"></i></div><b>Connection relay</b><br><span>ids, IPs, times, sizes</span></div>
   </div>
   <div class="in c3 r3">
-    <div class="node" data-lit="3 7"><b>Paired ids</b><br><code>7c1e…</code> <span class="yes">matches</span></div>
+    <div class="node" data-lit="3 7"><b>Paired ids</b><br><code>7c1e…</code> <span class="yes">matched</span></div>
     <div class="node" data-lit="3"><b>Access token</b><br><span class="yes">valid, 1 hour</span></div>
-    <div class="node trace" data-lit="5 6 8">“When is dinner with Mia?”</div>
+    <div class="node trace" data-lit="5 6 8">Ask: calendar question</div>
   </div>
   <div class="in c1 r4"><b>Unknown</b><br><code>e02b…</code></div>
-  <div class="c2 r4"><div class="go no">Closed, nothing read<i class="path" data-flow="7" data-as="no"></i></div></div>
-  <div class="in c3 r4"><b>Not in the list</b></div>
-  <div class="in c1 r5"><b>If revoked</b><br><code>7c1e…</code></div>
-  <div class="c2 r5"><div class="go no">Closed, nothing read<i class="path" data-flow="9" data-as="no"></i></div></div>
+  <div class="c2 r4"><div class="go no">Closed, unread<i class="path" data-flow="7" data-as="no"></i></div></div>
+  <div class="in c3 r4"><b>Not paired</b></div>
+  <div class="in c1 r5"><b>Revoked</b><br><code>7c1e…</code></div>
+  <div class="c2 r5"><div class="go no">Closed, unread<i class="path" data-flow="9" data-as="no"></i></div></div>
   <div class="in c3 r5"><b>Id removed</b><br>Sign-in removed</div>
 </div>
 <ol class="beats">
-<li>The QR code holds the host’s public key, a relay, a code and a secret.</li>
-<li>The phone scans it. It now knows the host’s key and the relay.</li>
-<li>The phone sends the code, the secret and its id. Then it signs in with them and gets tokens.</li>
-<li>Later, a request goes to the host’s key, through the relay.</li>
-<li>The relay sees who, when and how much. The request itself is encrypted.</li>
-<li>When the two devices can reach each other, traffic moves to a direct path.</li>
-<li>The host compares the caller’s id with its list. An unknown id is closed unread.</li>
-<li>A known id is not enough. It also needs a valid token to read or change anything.</li>
-<li>A revoked phone becomes an unknown caller. Its open link closes too.</li>
+<li>The QR code contains the host public key, connection relay address, code and secret.</li>
+<li>The phone scans the QR code and stores the host key and relay address.</li>
+<li>The phone sends the code, secret and endpoint id, then signs in to receive tokens.</li>
+<li>Later, each request goes to the host public key through the connection relay.</li>
+<li>The connection relay sees endpoints, timestamps and sizes. The request payload is encrypted.</li>
+<li>When both devices can reach each other, iroh switches to a direct path.</li>
+<li>The host checks the caller’s endpoint id against its paired list. Unknown ids are closed unread.</li>
+<li>A paired id is not enough; each HTTP request also requires a valid access token.</li>
+<li>Revoking a phone removes its id and sign-in, and closes its open connection.</li>
 </ol>
 </figure>

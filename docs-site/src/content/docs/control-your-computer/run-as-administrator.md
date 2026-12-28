@@ -1,6 +1,6 @@
 ---
 title: Run as administrator
-description: How do I approve one administrator command?
+description: Approve a single administrator command on your Mac from your paired phone.
 ---
 
 When an agent needs administrator rights on your Mac, it sends an approval card showing the command. You approve it once from your paired iPhone or Android phone with your Mac password. This feature is Mac-only.
@@ -29,7 +29,7 @@ If macOS rejects the password, the card stays open so you can try again.
 
 - Reads: Your Mac password on approval, and the last 4 KB of command output (with your password scrubbed).
 - Stored: Your password is not logged or saved on your Mac. On your phone, it stays in biometric Keychain or Keystore if saved. The card, your approval and trimmed output are stored on your Mac.
-- Leaves your computer: Your password travels from your phone over the end-to-end encrypted private link. The command and trimmed output go to the AI provider running the agent.
+- Leaves your computer: Your password is sent from your phone over the end-to-end encrypted private link. The command and trimmed output go to the AI provider running the agent.
 - Who approves: Code allows your paired phone over the private link. The Mac app, connected assistants and agents cannot approve it.
 - Turn it off: Decline the card to refuse. To remove a saved password from your phone, turn off **Unlock from iPhone** (**Unlock from phone** on Android) in **Settings**, **Security**.
 - Limits: A running command has no timeout. Malware running as your Mac user could intercept the password during approval, and the command runs with full administrator rights.

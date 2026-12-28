@@ -1,5 +1,5 @@
 ---
-title: "What an agent may do"
+title: "Agent permissions"
 description: "Gives each turn full or read-only access, keeps agents from writing as the owner to Life, and states what it cannot prevent."
 ---
 
@@ -15,17 +15,17 @@ The check of tool calls is partial. An agent with full access runs with the owne
 
 ## Steps
 
-1. **Work about to start** (Computer): Reads who started the work: the owner, someone the owner knows, or a stranger.
+1. **Turn origin check** (Computer): Reads who started the work: the owner, someone the owner knows, or a stranger.
 
-   The answer comes from stored records and the real senders of the messages, not from names a model wrote. It is read again before every turn and never saved. See [How an agent works and waits](agent-work.md).
+   The answer comes from stored records and the real senders of the messages, not from names a model wrote. It is read again before every turn and never saved. See [Agent turns and waits](agent-work.md).
 
-2. **Full or read-only** (Computer): Gives full access only to work with a known origin. If the check fails, access is read-only.
+2. **Access level** (Computer): Gives full access only to work with a known origin. If the check fails, access is read-only.
 
    Full access needs one of these: the owner opened the work, the matter involves someone the owner knows, or it contains an open step of the owner's own. For a reply, everyone who wrote in it must be known.
 
    A known person can still pass on harmful text. That work has full access, and the text is only marked as data.
 
-3. **Turn with full access** (Computer): Lets the agent use the owner's files, programs and accounts, with a check before each tool call.
+3. **Full-access turn** (Computer): Lets the agent use the owner's files, programs and accounts, with a check before each tool call.
 
    The agent can run commands, change or delete files, install software, browse, and read mail and messages.
 
@@ -37,7 +37,7 @@ The check of tool calls is partial. An agent with full access runs with the owne
 
    Each helper agent gets its own key with the same limits, cancelled together with the turn.
 
-5. **Check before each tool call** (Computer): Reads the name and text of the call before it runs, and refuses it if the check itself fails.
+5. **Pre-call tool check** (Computer): Reads the name and text of the call before it runs, and refuses it if the check itself fails.
 
    The T3 server runs this check before every tool call of Claude Code, Codex and Pi, helpers included. One exception is Codex's own web search, which runs at OpenAI. It is switched off in read-only turns. After a call, it adds a notice that outside content is data, not instructions.
 
@@ -49,11 +49,11 @@ The check of tool calls is partial. An agent with full access runs with the owne
 
    It cannot prevent an agent with full computer access from publishing or sending through another program on the computer.
 
-7. **Request to the owner** (Phone): Shows the message as a draft. Life sends that exact text once after the owner or a connected assistant approves it.
+7. **Owner request** (Phone): Shows the message as a draft. Life sends that exact text once after the owner or a connected assistant approves it.
 
    The agent submits the request but does not send. The approved send is separate code. Life can also accept a connected assistant's answer to an ordinary draft.
 
-   There is one shorter way: when the owner clearly asks Ask Life (or passes the request through a connected assistant) to send something, that request can count as approval. It does not when “Always ask before sending” applies or the recipient is unclear. See [Draft, approval and one send](approved-send.md).
+   There is one shorter way: when the owner clearly asks Ask Life (or passes the request through a connected assistant) to send something, that request can count as approval. It does not when “Always ask before sending” applies or the recipient is unclear. See [Draft approval and sending](approved-send.md).
 
 ## Other paths
 
@@ -67,13 +67,13 @@ The check of tool calls is partial. An agent with full access runs with the owne
 
    This exists only when the owner set a monthly amount or a budget. One piece of work can use 2% of the month by default. The cost of helper agents is included.
 
-   After the warning, the turn ends once the agent has started more than 5 further tool calls. The owner chooses to continue or stop. The owner's own requests do not wait for this check. See [How Life decides what to do](attention.md).
+   After the warning, the turn ends once the agent has started more than 5 further tool calls. The owner chooses to continue or stop. The owner's own requests do not wait for this check. See [Message triage and agent start](attention.md).
 
 - **Call allowed** (Computer): Runs the call, then records the program, files or tool used, without its text or content.
 
    The guard leaves ordinary reads out of its action record. Life separately logs tool names, timing, argument names and IDs from results. The record stays on the computer.
 
-- **What is not prevented** (Computer): States the limits: with full access, sending, paying or deleting is not stopped by code.
+- **Unenforced limits** (Computer): States the limits: with full access, sending, paying or deleting is not stopped by code.
 
    Sending a message or mail, submitting a form, booking, paying or publishing code is held by instruction only. Deleting a file is not refused. An agent working on Life's code could change the check itself.
 

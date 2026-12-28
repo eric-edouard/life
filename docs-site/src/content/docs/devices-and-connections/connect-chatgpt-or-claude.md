@@ -1,6 +1,6 @@
 ---
 title: Connect ChatGPT or Claude
-description: How do I give another assistant access to Life, and remove it?
+description: Connect ChatGPT, Claude or another compatible assistant to Life and revoke access.
 ---
 
 You can connect ChatGPT, Claude, Claude Code or another compatible assistant to Life using your computer's web address and a 6-character code. Remove any assistant in **Settings**, **Security**, **Connected apps**.
@@ -33,7 +33,7 @@ Open **Settings**, **Security**, **Connected apps**, tap the assistant, then tap
 
 - Reads: Memory, chats and status the assistant requests through Life's connector tools.
 - Stored: The assistant's registration and token hashes are stored on your computer.
-- Leaves your computer: Responses travel over an encrypted connection through Life's web relay (decrypted on your computer) to the assistant's servers. The sign-in page loads fonts from Google Fonts.
+- Leaves your computer: Responses are sent over an encrypted connection through Life's web relay (decrypted on your computer) to the assistant's servers. The sign-in page loads fonts from Google Fonts.
 - Who approves: You, with the 6-character code. Once connected, the assistant reports your answers to drafts, and Life trusts that report.
 - Turn it off: Tap **Revoke** in **Settings**, **Security**, **Connected apps**, or turn off **Away from home** (**Remote access** on Android) in **Settings**, **Computer**, **Connection and setup**, **Connection**.
 - Limits: A malicious text in a chat with the assistant could make it read your memory, answer a draft or give Life a task in your name. Life cannot check that the words are yours.

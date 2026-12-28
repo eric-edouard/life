@@ -1,55 +1,55 @@
 ---
-title: Private connection
-description: How does a phone reach the host from any network, and who can see the traffic?
+title: Encrypted phone connection
+description: How a paired phone connects to the host over iroh, what the connection relay sees, and how requests and revocations are enforced.
 ---
 
-The phone calls the host by its public key, not by an address. The host checks two things in order: is this device paired, and does this request carry a valid token.
+The phone connects to the host by the host's iroh public key over an encrypted tunnel. The host verifies that the caller's endpoint id is paired, then forwards each HTTP request to its local server, which verifies the access token.
 
 <!-- visual: private-connection -->
 
 ## Pairing
 
-The QR code carries the connector's address, a 6-character code and a secret of 32 random bytes. For a connection through iroh, it also carries the host's public key and the relay's address. The code lasts 5 minutes and stops after 5 wrong tries.
+The QR code contains the connector address, a 6-character code and a 32-byte random secret. For an iroh connection, it also contains the host's public key and the connection relay address. The code expires after 5 minutes or 5 wrong attempts.
 
-1. The phone opens `life/pair/1` and sends the code, the secret and its ids. The host answers `ok` or `refused`, and lets those ids in for the sign-in.
+1. The phone opens `life/pair/1` and sends the code, the secret and its endpoint ids. The host responds `ok` or `refused`, and admits those ids for sign-in.
 2. The phone signs in with the same code and secret. This spends the code and pairs the ids.
 
-An id is the public half of a device's key. iroh proves that the caller holds the other half. An iPhone has two ids, one for the app and one for its notifications. Android has one.
+An endpoint id is the public key of a device's iroh identity; iroh verifies that the caller holds the matching private key. An iPhone registers two ids (one for the app and one for its notification extension). Android registers one.
 
-The code alone can approve an ordinary app. Only the secret gives the rights of the owner's phone. Keep the QR code private while the code is valid.
+The 6-character code alone can authorize an ordinary app. Only the 32-byte secret grants `phone` permissions. Keep the QR code private while the code is valid.
 
-## What the relay sees
+## Connection relay visibility
 
-| It sees | It cannot see |
+| Visible to the connection relay | Hidden (encrypted) |
 | --- | --- |
-| Both IP addresses and ids | Requests and answers |
-| When the devices connect | Tokens |
-| How much data moves | Files and recordings |
+| Both IP addresses and endpoint ids | Requests and responses |
+| Connection timestamps | Tokens |
+| Traffic volume | Files and recordings |
 
-The relay is n0's public iroh relay in Singapore. Its address is fixed in the code. iroh moves to a direct path when it finds one. Otherwise the relay keeps carrying the traffic.
+The connection relay is n0's public iroh relay in Singapore, with its address fixed in code. iroh switches to a direct peer-to-peer path when both devices can reach each other; otherwise traffic stays on the connection relay.
 
-## Each request
+## Request verification
 
-| Check | If it fails |
+| Check | Failure result |
 | --- | --- |
-| The caller's id is paired | The connection closes with code 401. No request is read |
-| The host can read its list of ids | The connection closes with code 0 |
-| The access token is valid | HTTP 401 or 403 |
+| Caller endpoint id is paired | Connection closes with code 401 before any request is read |
+| Host can read its paired id list | Connection closes with code 0 |
+| Access token is valid | HTTP 401 or 403 |
 
-The phone opens `life/1` and sends each request on its own stream. The host passes the stream to its own local port, where the token is checked.
+The phone opens `life/1` and sends each HTTP request on its own stream. The host forwards the stream to its local HTTP port, where the access token is verified.
 
 ## Revoking a phone
 
-One write removes the phone's sign-in, renewal token and ids. Its access token is refused at the next request. An open link closes at once, or within about a second if another process made the change. A voice request that the host already accepted can still finish.
+One write removes the phone's sign-in, refresh token and paired endpoint ids. Its access token is refused on the next request. An open connection closes immediately, or within about 1 second if another process wrote the change. A voice request already accepted by the host can still finish.
 
 ## In the code
 
-- `apps/server/src/host/connector/mac-link.ts`: the link and the id check
-- `apps/server/src/host/connector/link-admission.ts`: which ids are let in
-- `apps/server/src/host/connector/oauth.ts`: the code, the secret and the tokens
-- `apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift`: the iPhone's side
-- `apps/android/app/src/main/kotlin/com/ericedouard/life/maclink/MacLink.kt`: the Android side
+- `apps/server/src/host/connector/mac-link.ts`: iroh listener and endpoint id check
+- `apps/server/src/host/connector/link-admission.ts`: paired endpoint id admission
+- `apps/server/src/host/connector/oauth.ts`: pairing code, secret and token issuance
+- `apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift`: iOS client transport
+- `apps/android/app/src/main/kotlin/com/ericedouard/life/maclink/MacLink.kt`: Android client transport
 
 Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Pair or remove a device](../../devices-and-connections/pair-or-remove-a-device.md#privacy-and-security).
 
-More detail: [Private connection, step by step](../../reference/how-it-works/private-connection.md).
+More detail: [Encrypted phone connection](../../reference/how-it-works/private-connection.md).

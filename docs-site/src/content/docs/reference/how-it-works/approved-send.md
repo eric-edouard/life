@@ -1,5 +1,5 @@
 ---
-title: "Draft, approval and one send"
+title: "Draft approval and sending"
 description: "Sends one draft into one chat after the owner or a connected assistant approves the exact version shown, once, and never repeats it."
 ---
 
@@ -17,7 +17,7 @@ There is one shorter way. In the Ask Life conversation (or through a connected a
 
 ## Steps
 
-1. **Draft for one chat** (Computer): Receives a draft from an agent or Ask Life, and finds the one chat it is for. Refuses if none or several match.
+1. **Draft creation** (Computer): Receives a draft from an agent or Ask Life, and finds the one chat it is for. Refuses if none or several match.
 
    The draft names a person or a chat. Code looks for the matching chat among the last 365 days and fixes the destination before anything is shown. If it finds no chat, or several possible ones, it stores nothing and explains why to the agent.
 
@@ -25,7 +25,7 @@ There is one shorter way. In the Ask Life conversation (or through a connected a
 
    The “Draft my replies” setting starts reply drafts without a request. Setup turns it on with the default level, “Asks first”. The level “Only when asked” turns it off.
 
-   How the draft takes the owner's manner of writing is explained in “Style and language of a message”. See [What an agent may do](agent-limits.md).
+   How the draft takes the owner's manner of writing is explained in “Writing style profiles”. See [Agent permissions](agent-limits.md).
 
 2. **Stored owner request** (Stored on your computer): Stores the text, the files, the destination and the options as one record. Each later change adds a line to it.
 
@@ -35,25 +35,25 @@ There is one shorter way. In the Ask Life conversation (or through a connected a
 
    If the channel cannot send when the draft is created, for example because the bridge does not run on this computer, the draft has no Send option and can only be copied.
 
-3. **Same draft on every screen** (Phone): Shows the one stored draft in the chat, on the matter's page, on Home and in a notification.
+3. **Synchronized draft display** (Phone): Shows the one stored draft in the chat, on the matter's page, on Home and in a notification.
 
    Every place reads the same record. The chat shows the draft below the latest messages, and the notification offers Send, Edit and Later. An answer in one place closes the draft in the others. iPhone and Android render draft bubbles using the chat's stored formatting capabilities and show link destinations before approval.
 
-   If the owner answers directly in the chat, or sends an email in the same thread, code withdraws the draft. It looks for this every 30 seconds. The matter then becomes the owner's to handle. See [Private notifications](notification-privacy.md).
+   If the owner answers directly in the chat, or sends an email in the same thread, code withdraws the draft. It looks for this every 30 seconds. The matter then becomes the owner's to handle. See [Notification privacy](notification-privacy.md).
 
-4. **Edit by hand** (You): Replaces the draft with the words the owner typed. No agent can write over them.
+4. **Manual edit** (You): Replaces the draft with the words the owner typed. No agent can write over them.
 
    The edit is saved in the same owner request, so every screen shows the new words. It is made without a notification. The edit also carries the version that was on screen, and is refused if the draft has changed, was answered or is already being sent.
 
    After an edit by hand, the matter is the owner's to handle: Life starts no new work on it, and an agent cannot replace the edited text.
 
-5. **Approval of one version** (You): Sends the approval from the app or a connected assistant with the draft version shown. A changed draft is refused.
+5. **Versioned approval** (You): Sends the approval from the app or a connected assistant with the draft version shown. A changed draft is refused.
 
    The version is 16 characters computed from everything that would be sent, and from the options. A translation or the recent messages displayed next to the draft are not part of it.
 
    If the stored draft has another version, Life answers that it changed and must be read again. Nothing is sent. If the connection drops and the phone repeats the same answer, Life returns the stored result instead of sending a second time.
 
-6. **Last checks before sending** (Computer): Checks that the draft, its files and the chat are still as approved. Any difference stops the send.
+6. **Pre-send checks** (Computer): Checks that the draft, its files and the chat are still as approved. Any difference stops the send.
 
    Life compares the version once more, then records “send started”. The checks of the chat and the files come after that line, so if the computer stops during them, the result is “may have gone” even though nothing left.
 
@@ -63,7 +63,7 @@ There is one shorter way. In the Ask Life conversation (or through a connected a
 
    After a refusal here, nothing has left the computer and the draft opens again.
 
-7. **One recorded send** (Computer): Records that the send has started, then hands the message over once. A chat has only one send at a time.
+7. **Single recorded send** (Computer): Records that the send has started, then hands the message over once. A chat has only one send at a time.
 
    The line “send started” is written before the message is handed over. After a crash, Life therefore knows that the message may have gone, and does not send it again.
 
@@ -79,13 +79,13 @@ There is one shorter way. In the Ask Life conversation (or through a connected a
 
    Email goes through Gmail with a program called gog, sending HTML alongside plain text when formatted, from one of the owner's addresses and in the same thread. Files can total 25 MB. It never replies to everyone and adds no tracking.
 
-9. **Sent, not sent or uncertain** (Stored on your computer): Records one of three results. Only a message that certainly did not leave can be sent again.
+9. **Send outcome** (Stored on your computer): Records one of three results. Only a message that certainly did not leave can be sent again.
 
    “Sent” closes the draft. “Not sent” means that nothing left the computer: the draft opens again with the reason.
 
    Everything else is “may have gone”: no confirmation in time, a lost connection, or a computer that stopped during the send. The draft stays answered, without a second Send button, and the app gives a link to check in the messaging app.
 
-10. **Undo after sending** (You): Deletes the sent message for everyone where the network still allows it, and opens the draft again.
+10. **Post-send undo** (You): Deletes the sent message for everyone where the network still allows it, and opens the draft again.
 
    The app offers Undo only if the network can delete this message now. The time limit is counted from the start of the send. Undo is not offered once the agent has already continued with the answer.
 
@@ -93,19 +93,19 @@ There is one shorter way. In the Ask Life conversation (or through a connected a
 
 ## Other paths
 
-- **New message in the chat** (Outside service): Makes an agent's draft out of date. The app hides Send until a new draft is ready.
+- **Incoming chat message** (Outside service): Makes an agent's draft out of date. The app hides Send until a new draft is ready.
 
    When somebody else writes in the chat after the draft was made, the app shows “Life is redrafting…”. Send is not offered during this time, only Stop, because the draft answers an older state of the conversation.
 
-   A draft the owner edited by hand is kept as it is. See [How Life decides what to do](attention.md).
+   A draft the owner edited by hand is kept as it is. See [Message triage and agent start](attention.md).
 
-- **New draft by the agent** (Computer): Gives the agent the new message or the owner's requested change, and puts its new draft in place of the old one.
+- **Agent draft revision** (Computer): Gives the agent the new message or the owner's requested change, and puts its new draft in place of the old one.
 
    The owner can ask for a change in words, such as “shorter”. The request goes to the agent that wrote the draft, with the draft. A new message in the chat reaches the agent the same way as any news about its matter.
 
-   The new draft replaces the old one and has a new version, so an approval of the old one no longer counts. If a requested change is not ready after 10 minutes, the app shows “Not changed” and Send is available again. See [How an agent works and waits](agent-work.md).
+   The new draft replaces the old one and has a new version, so an approval of the old one no longer counts. If a requested change is not ready after 10 minutes, the app shows “Not changed” and Send is available again. See [Agent turns and waits](agent-work.md).
 
-- **“Send it” in the conversation** (You): Approves the draft directly when the owner's own words in this request ask Life to send it.
+- **Direct send request** (You): Approves the draft directly when the owner's own words in this request ask Life to send it.
 
    This works in the Ask Life conversation: typed, spoken with Hey Life, asked through Siri, or passed to Ask Life by a connected assistant in the owner's name. The session must quote the words from the current request. An earlier request, a summary or a stopped request does not count. Other agents cannot use it.
 

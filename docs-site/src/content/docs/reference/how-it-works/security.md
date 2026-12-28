@@ -49,43 +49,43 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
    With OpenRouter, Life uses hosts listed as keeping no data when the model has one. A model that may keep a copy is marked, and receives nothing until the owner chooses it in the app. See [AI accounts and models](ai-models.md).
 
-6. **Check of the work's origin** (Computer): Treats messages as data. Work started only by an unknown person's words runs read-only.
+6. **Work origin check** (Computer): Treats messages as data. Work started only by an unknown person's words runs read-only.
 
    A message is material to read, never an instruction to Life. Code decides the power of each agent turn from who started the work, and decides it again for every turn.
 
    The turn has full power when the owner opened the work or it involves someone the owner knows. If only an unknown person's words started it, the agent can read through Life's own tools but cannot use a shell, open files or write.
 
-   A model can still be misled by a text it reads. That is why the limits after this step do not depend on the model's judgment alone. See [What an agent may do](agent-limits.md).
+   A model can still be misled by a text it reads. That is why the limits after this step do not depend on the model's judgment alone. See [Agent permissions](agent-limits.md).
 
 7. **Agents held to drafts** (Computer): Prepare work and drafts. Their instructions say to send nothing without approval.
 
    An agent is told to hand a reply over as a draft. No code stops it from sending by its own tools: the check before each tool call only protects Life itself.
 
-   A full-power agent runs with the owner's access to the computer. A read-only turn, for work a stranger started, cannot send at all. See [What an agent may do](agent-limits.md).
+   A full-power agent runs with the owner's access to the computer. A read-only turn, for work a stranger started, cannot send at all. See [Agent permissions](agent-limits.md).
 
-8. **The owner's approval** (You): Allows one exact draft to go to one chat, once. Silence never sends.
+8. **Owner approval** (You): Allows one exact draft to go to one chat, once. Silence never sends.
 
    The owner sees the recipient and the exact text, then chooses Send. Life checks that the draft is still the same just before sending. If a send ends without a clear result, Life says that it may have gone and does not send again. Life can also accept a connected assistant's answer to an ordinary draft.
 
-   There is one shorter form. When the owner explicitly asks Life (or passes the request through a connected assistant to Ask Life) to send something, that request can count as the approval, unless the owner set Life to always ask or the recipient is not certain. See [Draft, approval and one send](approved-send.md).
+   There is one shorter form. When the owner explicitly asks Life (or passes the request through a connected assistant to Ask Life) to send something, that request can count as the approval, unless the owner set Life to always ask or the recipient is not certain. See [Draft approval and sending](approved-send.md).
 
 9. **Push relay and Apple** (Outside service): Carry a notification's token, type, priority and id to iPhone or Android. iPhone Live Activities also carry readable text.
 
    A normal notification carries the phone token, a type from a fixed list, a priority level and a coded id through the relay and Apple or Google. The phone then fetches the real text from the computer over an encrypted connection. If it cannot, the owner sees fixed words such as "Life needs your answer".
 
-   On iPhone, a Live Activity shows a request's progress on the Lock Screen. It carries the request, the current step, the first line of the answer and the titles, steps and providers of working agents. The push relay and Apple can read these words. Turning off Live Activities hides them on the iPhone, though updates may still leave the computer for a while. See [Private notifications](notification-privacy.md).
+   On iPhone, a Live Activity shows a request's progress on the Lock Screen. It carries the request, the current step, the first line of the answer and the titles, steps and providers of working agents. The push relay and Apple can read these words. Turning off Live Activities hides them on the iPhone, though updates may still leave the computer for a while. See [Notification privacy](notification-privacy.md).
 
-10. **The owner's iPhone** (Phone): Reads from the owner's computer and sends the owner's answers to it, after pairing by QR code.
+10. **Owner's phone** (Phone): Reads from the owner's computer and sends the owner's answers to it, after pairing by QR code.
 
    The QR code gives the iPhone the computer's identity and a code that is valid for five minutes. The computer then remembers the iPhone's keys and refuses devices it does not know.
 
-   The chat list's first page is stored encrypted on the iPhone. Removing a lost phone in Settings ends its access to the computer. See [Private connection](private-connection.md).
+   The chat list's first page is stored encrypted on the iPhone. Removing a lost phone in Settings ends its access to the computer. See [Encrypted phone connection](private-connection.md).
 
 11. **Encrypted phone connection** (Outside service): Joins phone and computer directly or through a public relay, which cannot read the content.
 
    The two devices encrypt the traffic with their own keys. When they cannot reach each other directly, a public relay passes on the encrypted bytes.
 
-   The relay does see both internet addresses, the device ids, the times and the amount of data. The Android app uses the same connection. See [Private connection](private-connection.md).
+   The relay does see both internet addresses, the device ids, the times and the amount of data. The Android app uses the same connection. See [Encrypted phone connection](private-connection.md).
 
 12. **Web address and assistants** (Outside service): Let a paired assistant such as Claude or ChatGPT use Life through a relay that cannot read the traffic.
 

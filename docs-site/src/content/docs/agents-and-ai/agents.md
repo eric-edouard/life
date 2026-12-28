@@ -1,6 +1,6 @@
 ---
 title: Agents
-description: How do I give an agent work and stop it, and what can it not be stopped from doing?
+description: How to start, steer and stop agents, their access levels, and what Life's tool checks do not block.
 ---
 
 Tell Ask Life what you want done, or tap Start on a matter card. Life runs agents on your computer to research, prepare drafts and work on tasks, and you can stop any agent at any time.
@@ -33,6 +33,6 @@ This check is not a sandbox. An agent with full access runs programs as your com
 - Turn it off: Switch off **Automatic work** in **Settings**, **Automation**, **Agents and apps**, or stop an agent from its page.
 - Limits: Tool checks block Life's built-in actions, not arbitrary programs or scripts run on a full-access turn.
 
-How it works: [From a message to work](../how-its-built/agents/from-message-to-work.md).
+How it works: [Message triage and agent start](../how-its-built/agents/from-message-to-work.md).
 
 Next: [Automation level](automation-level.md).

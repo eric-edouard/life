@@ -174,7 +174,7 @@ function generateMcpTools(): string {
   return [
     "---",
     "title: MCP tools",
-    "description: Which tools exist, and which ones can write? Generated from code.",
+    "description: Life’s MCP tools and their read or write access. Generated from code.",
     "---",
     "",
     "An assistant connected with owner access, such as ChatGPT or Claude, counts as you: it can read your memory, change settings, answer cards, and use `ask_life` to start agents or send a message in your name. It cannot call the tools under Life apps only, or approve unlocking, administrator commands or website sign-ins. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).",
@@ -219,7 +219,7 @@ function generatePluginApi(): string {
   return [
     "---",
     "title: Plugin API",
-    "description: How do I build a plugin, and what can it declare and call? Generated from code.",
+    "description: Plugin manifest, declarations and API calls. Generated from code.",
     "---",
     "",
     "A Life plugin is a local folder under `$LIFE_STATE_DIR/plugins/<id>/` with a `plugin.json` manifest and either an in-process ES module (`entry`) or an out-of-process JSON-RPC 2.0 stdio command (`command`). Life loads enabled plugins at startup and never fetches plugins over the network.",
@@ -463,7 +463,7 @@ function generateHowIndex(
   const lines = [
     "---",
     "title: How it works and maps",
-    "description: Where are the interactive maps and the 35 step-by-step mechanism pages?",
+    "description: Links to the interactive maps and the 35 mechanism pages.",
     "---",
     "",
     `Life publishes three interactive maps and ${pages.size} step-by-step mechanism pages generated from the same data.`,

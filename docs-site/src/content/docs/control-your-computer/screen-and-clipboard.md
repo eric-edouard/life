@@ -1,6 +1,6 @@
 ---
 title: Screen and clipboard
-description: How do I use my computer from my phone?
+description: View your computer screen, send input and share clipboard text from your phone.
 ---
 
 You can view your computer's screen, click, type and share clipboard text from your paired iPhone or Android phone. It works on Mac and Windows while your computer is awake and unlocked.
@@ -31,7 +31,7 @@ Open **Settings**, **Computer** and tap the screen preview, or rotate your iPhon
 
 - Reads: Live screen video, a preview still for **Settings**, **Computer**, and clipboard text up to 64 KB when you copy or paste.
 - Stored: Screen video, input and clipboard text are not saved. Life logs that a view happened and why it ended.
-- Leaves your computer: Video, input and clipboard text travel end-to-end encrypted over the private link to your phone.
+- Leaves your computer: Video, input and clipboard text are sent end-to-end encrypted over the private link to your phone.
 - Who approves: Code allows your paired phone over the private link. The Mac app and connected assistants cannot use it.
 - Turn it off: Turn off **Screen on your phone** in **Settings**, **Computer**, **Connection and setup**, or remove the phone in **Settings**, **Security**, **Connected apps**.
 - Limits: Anyone holding your unlocked paired phone can control your computer without another biometric check.

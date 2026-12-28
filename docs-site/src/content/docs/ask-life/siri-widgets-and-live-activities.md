@@ -1,6 +1,6 @@
 ---
 title: Siri, widgets and Live Activities
-description: How do I use Life without opening the app?
+description: Using Life through Siri, Shortcuts, widgets, Lock Screen controls and live progress updates.
 ---
 
 On iPhone you can use Siri, Shortcuts, Control Center, Lock Screen controls, Home Screen widgets and Live Activities. On Android you can use Home Screen widgets and an ongoing live notification.
@@ -11,7 +11,7 @@ On iPhone you can use Siri, Shortcuts, Control Center, Lock Screen controls, Hom
 - On iOS 27.3, in some builds of the app, Siri can also save words to memory, add a reminder and look up a person.
 - Shortcuts also provide **Pendant Recording Status**, **Pause Pendant Recording**, **Resume Pendant Recording** and **Sync Life**.
 
-Siri needs your iPhone unlocked. Life treats what Siri hands over as your request, so asking it to send a message can send it without another approval. Turn it off in **Settings**, **Phone**, **Text and messaging**, **Siri**.
+Siri needs your iPhone unlocked. Life treats text from Siri as your request, so asking it to send a message can send it without another approval. Turn it off in **Settings**, **Phone**, **Text and messaging**, **Siri**.
 
 ## Widgets and controls
 

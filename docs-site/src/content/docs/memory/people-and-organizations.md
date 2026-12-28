@@ -1,6 +1,6 @@
 ---
 title: People and organizations
-description: How does Life match one person across apps?
+description: How Life matches phone numbers, emails, handles and voices to one person, and how it scores closeness.
 ---
 
 Life matches phone numbers, emails, chat handles, names and voices to one person in a fixed trust order. Your corrections come first, then your directory, then your contacts, then Life's guesses.
@@ -37,6 +37,6 @@ Tell Ask Life to merge duplicates, reassign a handle or dismiss a question about
 - Turn it off: Remove Contacts permission on Mac, or turn off Gmail to stop reading Google Contacts.
 - Limits: Life's guesses can split or merge people wrongly until corrected. Third-party spoken claims carry lower confidence.
 
-How it works: [Who is who](../how-its-built/memory/who-is-who.md).
+How it works: [Identity matching](../how-its-built/memory/who-is-who.md).
 
 Next: [Areas, projects and add-ons](areas-projects-and-add-ons.md).

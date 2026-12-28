@@ -1,4 +1,4 @@
-<figure class="scene" id="who-is-who" aria-label="A chat name, a voice, a phone number and an email address each go down the same four sources until one knows them: the owner’s word, the directory, contact cards, a model’s guess. All four read as Mia Moreau. A second account with the same name stays apart until the owner answers.">
+<figure class="scene" id="who-is-who" aria-label="Four identifiers for Person 1 (a chat handle, a voice ID, a phone number and an email address) are checked against four sources in order: owner corrections, directory, contact cards and model inference. All four resolve to Person 1. A second account sharing only the name stays separate until the owner confirms.">
 <style>
 #who-is-who .names, #who-is-who .band { display: grid; grid-template-columns: 13rem repeat(4, minmax(0, 1fr)); }
 #who-is-who .names { padding-bottom: 0.875rem; }
@@ -55,32 +55,32 @@
 }
 </style>
 <div class="names">
-  <p><b>Chat</b>Mimi</p>
-  <p><b>Voice</b>Mia Moreau</p>
+  <p><b>Chat</b>handle_1</p>
+  <p><b>Voice</b>Person 1</p>
   <p><b>Phone</b>06&nbsp;39&nbsp;98 01&nbsp;02</p>
-  <p><b>Email</b>mm@<wbr>example.net</p>
+  <p><b>Email</b>p1@<wbr>example.net</p>
 </div>
-<div class="band node"><p><b>1. Owner’s word</b>“Mimi is Mia”</p><span class="known" data-lit="2">Mia</span><i>no<i class="path" data-flow="2.5" data-as="plain"></i></i><i>no<i class="path" data-flow="2.5" data-as="plain"></i></i><i>no<i class="path" data-flow="2.5" data-as="plain"></i></i></div>
-<div class="band node"><p><b>2. Directory</b>Mia Moreau<u>,</u><br> <mark>mia@example.org</mark></p><s>not asked</s><span class="known" data-lit="3">Mia</span><i>no<i class="path" data-flow="3.5" data-as="plain"></i></i><i>no<i class="path" data-flow="3.5" data-as="plain"></i></i></div>
-<div class="band node"><p><b>3. Contact card</b>+33 6 39 98 01 02<u>,</u><br> <mark>mia@example.org</mark></p><s>not asked</s><s>not asked</s><span class="known" data-lit="4">Mia</span><i>no<i class="path" data-flow="4.5" data-as="plain"></i></i></div>
-<div class="band node"><p><b>4. Model’s guess</b>“Mia here, new address”<u>,</u><br> 0.9 confidence</p><s>not asked</s><s>not asked</s><s>not asked</s><span class="known" data-lit="5">Mia</span></div>
+<div class="band node"><p><b>1. Owner correction</b>handle_1 = Person 1</p><span class="known" data-lit="2">Person 1</span><i>no<i class="path" data-flow="2.5" data-as="plain"></i></i><i>no<i class="path" data-flow="2.5" data-as="plain"></i></i><i>no<i class="path" data-flow="2.5" data-as="plain"></i></i></div>
+<div class="band node"><p><b>2. Directory</b>Person 1<u>,</u><br> <mark>p1@example.org</mark></p><s>skipped</s><span class="known" data-lit="3">Person 1</span><i>no<i class="path" data-flow="3.5" data-as="plain"></i></i><i>no<i class="path" data-flow="3.5" data-as="plain"></i></i></div>
+<div class="band node"><p><b>3. Contact card</b>+33 6 39 98 01 02<u>,</u><br> <mark>p1@example.org</mark></p><s>skipped</s><s>skipped</s><span class="known" data-lit="4">Person 1</span><i>no<i class="path" data-flow="4.5" data-as="plain"></i></i></div>
+<div class="band node"><p><b>4. Model inference</b>quote with new email<u>,</u><br> 0.9 confidence</p><s>skipped</s><s>skipped</s><s>skipped</s><span class="known" data-lit="5">Person 1</span></div>
 <div class="people">
-  <div class="node trace one" data-lit="6"><b>Mia Moreau</b>One person: the directory and the card share <mark>mia@example.org</mark></div>
-  <div class="other"><b>Mia Moreau</b>Telegram 77120455, a guess at 0.6<div class="asks"><span class="said" data-lit="8" style="--lit: var(--ok)">Owner: same person</span></div></div>
+  <div class="node trace one" data-lit="6"><b>Person 1</b>Merged: directory and card share <mark>p1@example.org</mark></div>
+  <div class="other"><b>Person 1</b>Telegram 77120455, inference at 0.6<div class="asks"><span class="said" data-lit="8" style="--lit: var(--ok)">Owner: same person</span></div></div>
 </div>
 <div class="fact" data-lit="9">
-  <p><b>Fact from March</b>“I land at 6 on Friday”</p>
-  <p>Stored: 77120455<br>Read now: <span class="trace">Mia Moreau</span></p>
+  <p><b>Stored fact (March)</b>Plan from Telegram 77120455</p>
+  <p>Stored: 77120455<br>Resolved: <span class="trace">Person 1</span></p>
 </div>
 <ol class="beats">
-<li>One person reaches Life under four different names.</li>
-<li>The owner’s word is checked first. It knows Mimi, so nothing else is asked about that name.</li>
-<li>Next, the directory, the owner’s list of people. It knows the voice.</li>
-<li>Next, contact cards. One holds this number, written another way.</li>
-<li>Last, a model’s guess. It counts only with a quote found in the messages.</li>
-<li>The card and the directory share an address, so they are one Mia. The other names lead to her too.</li>
-<li>Another account shares only the name, and its guess is weak. A fact depends on it, so Life asks.</li>
-<li>The owner answers. One added line joins the two.</li>
-<li>No old fact is rewritten. Each is matched to its person when it is read.</li>
+<li>Four identifiers for Person 1 arrive from different sources.</li>
+<li>Owner corrections are checked first; handle_1 matches, so lower sources are skipped.</li>
+<li>The directory is checked next and matches the voice identity.</li>
+<li>Contact cards are checked next and match the phone number by its last 9 digits.</li>
+<li>Model inference is checked last and applies only when backed by a verified quote.</li>
+<li>The directory and contact card share p1@example.org, merging all four identifiers into Person 1.</li>
+<li>A second account shares only the name at 0.6 confidence; because a fact depends on it, Life asks.</li>
+<li>The owner confirms they are the same person, appending one same-person line to corrections.</li>
+<li>Stored facts are not rewritten; each is resolved to Person 1 when read.</li>
 </ol>
 </figure>

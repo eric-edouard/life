@@ -1,6 +1,6 @@
 ---
 title: What leaves your computer
-description: Which services receive data, including usage and error reports, and how do I turn each one off?
+description: External services that receive data from Life, what each receives, its default state and how to turn it off.
 ---
 
 Your memory stays on your computer. Life sends parts of it to the services below. Each table says what a service receives and how to stop it.

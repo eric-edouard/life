@@ -1,55 +1,55 @@
 ---
-title: Writing style
-description: How does Life learn how the owner writes to one person, without learning from its own drafts?
+title: Writing style profiles
+description: How Life builds a writing style profile per recipient, excludes chat messages it wrote, and applies the profile to drafting and translation.
 ---
 
-Life stores one short description of how the owner writes to each person. Agents read it before they draft, so the same request gives a different message for a friend and for a landlord.
+Life reads recent chat messages and emails for a person, chat, or email address, filters out chat messages that Life wrote, and generates a JSON style profile describing how both sides write. Agents read this profile when drafting messages or translating text for that recipient.
 
 <!-- visual: writing-style -->
 
-## Whose style applies
+## Profile selection
 
-| Draft for | Style used |
+| Recipient | Profile used |
 | --- | --- |
-| A person with a page in Life | That person's, from private chats and emails together |
-| A group, or a private chat with somebody without a page | That chat's |
-| An email address without a page | That address's |
+| Person with a page in Life | That person's profile, from private chats and emails combined |
+| Group chat, or private chat with someone without a page | That chat's profile |
+| Email address without a page | That email address's profile |
 
-Each style is one JSON file in `memory/communication-styles/`. It describes how both sides write.
+Each profile is one JSON file in `memory/communication-styles/` and describes how both sides write.
 
-## What the model reads
+## Sampling and filtering
 
-The sample is the newest 120 chat messages and 30 emails, from both sides, cut at 500 and 800 characters. Calls, reactions, newsletters and messages deleted from Life are left out. A message that its sender deleted can still be in the sample.
+The sample includes up to the newest 120 chat messages and 30 emails from both sides, truncated at 500 characters for chats and 800 characters for emails. Calls, reactions, newsletters, and messages deleted from Life are excluded. A message deleted by its sender in the messaging app can still appear in the sample.
 
-A chat message is removed when its text and chat match a draft that Life sent. Parts the owner rewrote by hand stay. Typed text counts too, unless it was translated before sending.
+A chat message is excluded when its text and chat match a draft that Life sent. Parts rewritten by the owner remain. Owner-typed text is included unless it was translated before sending.
 
-A sent email draft has no chat to match, so Life does not remove it, and its words can influence the style.
+A sent email draft has no chat identifier to match, so Life does not exclude it, and its wording can influence the profile.
 
-## What code checks
+## Verification and limits
 
-- With fewer than 5 messages from the owner, no style is made and no model is called.
-- An example must have at least 8 characters and be found in a chat message by the same writer. Emails give no examples, because they can contain quoted older messages.
-- A description stays even when its examples are dropped.
-- Nothing checks that a draft follows the style. The owner can read a draft before it is sent.
+- With fewer than 5 messages from the owner, no profile is generated and no model is called.
+- Each quoted example must be at least 8 characters long and appear verbatim in a chat message by the same writer. Emails do not supply examples because they can contain quoted older messages.
+- A style description is kept even when its examples are dropped.
+- No code checks whether a draft follows the profile. The owner can review a draft before sending.
 
-## When it is made
+## Creation and refresh triggers
 
-When an agent opens a chat that has no style yet, it adds a line to `style-wants.jsonl`. The watcher reads it every 10 seconds and makes the style when memory is not locked by another run.
+When an agent opens a chat that has no profile yet, it appends a line to `style-wants.jsonl`. The watcher polls that file every 10 seconds and generates the profile when memory is not locked by another run.
 
-A style is made again after 30 new messages, or after the owner sends typed words or edits a draft. This waits 10 minutes and happens at most once a day for each style. The nightly run also renews styles older than a week whose messages changed.
+A profile is regenerated after 30 new messages, or after the owner sends typed messages or edits a draft. Regeneration waits 10 minutes and runs at most once per day per profile. The nightly run also refreshes profiles older than 7 days whose underlying messages changed.
 
 ## Translation
 
-When the owner sends a message in another language, the model gets the owner's words, the stored style and the last 10 messages. If the style is still being made, it gets no style.
+When the owner sends a message in another language, the model receives the owner's text, the stored style profile, and the last 10 messages. If the profile is still being generated, translation runs without a profile.
 
 ## In the code
 
-- `apps/server/src/memory/communication-styles/style-samples.ts`: the sample and its limits
-- `apps/server/src/memory/owner-requests/sent-drafts.ts`: which sent text is not the owner's
-- `apps/server/src/memory/communication-styles/communication-styles.ts`: the model call and the example check
-- `apps/server/src/host/watcher/style-refresh.ts`: when a style is made
+- `apps/server/src/memory/communication-styles/style-samples.ts`: sample selection and limits
+- `apps/server/src/memory/owner-requests/sent-drafts.ts`: matching drafts sent by Life
+- `apps/server/src/memory/communication-styles/communication-styles.ts`: model call and example verification
+- `apps/server/src/host/watcher/style-refresh.ts`: creation and refresh scheduling
 - `apps/server/src/host/messaging/translate-text.ts`: translation
 
 Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Writing style and translation](../../messaging/writing-style-and-translation.md#privacy-and-security).
 
-More detail: [Style and language of a message](../../reference/how-it-works/writing-style.md) and [Draft, approval and one send](../../reference/how-it-works/approved-send.md).
+More detail: [Writing style profiles](../../reference/how-it-works/writing-style.md) and [Draft approval and sending](../../reference/how-it-works/approved-send.md).

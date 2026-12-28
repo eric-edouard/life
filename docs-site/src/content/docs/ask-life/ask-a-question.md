@@ -1,11 +1,11 @@
 ---
 title: Ask a question
-description: What can I ask, attach, share and follow up on?
+description: Asking Life questions, attaching files, sharing from other apps and managing running answers.
 ---
 
 You talk to Life in one running conversation on your iPhone, Android phone or Mac. Ask about your memory, attach files or share from another app, add to a question while Life works, or stop it.
 
-## What you can ask
+## Questions and actions
 
 - Questions about your messages, emails, notes, recordings, photos, people and plans.
 - Actions: draft a reply, save a fact to memory, add a to-do, set a reminder or start an agent.
@@ -33,6 +33,6 @@ Ask Life needs your computer awake and reachable.
 - Turn it off: Delete turns through Life, or remove a device in **Settings**, **Security**, **Connected apps**.
 - Limits: Life's secret filter does not check attached files. Agents started from Ask Life run programs as your computer user. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).
 
-How it works: [Context on every turn](../how-its-built/agents/context-every-turn.md).
+How it works: [Context sent to the model](../how-its-built/agents/context-every-turn.md).
 
 Next: [Hey Life and dictation](hey-life-and-dictation.md).

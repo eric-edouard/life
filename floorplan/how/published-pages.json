@@ -29,7 +29,7 @@
       "label": "Agent writes the page",
       "runs": "computer",
       "summary": "An agent writes the page as Markdown for a report, or as HTML with scripts for a game or a tool.",
-      "details": "Making a page takes minutes, so Ask Life usually passes it to another agent. Before writing HTML, the agent is told to load a design skill, unless the owner asked for another look.\n\nEverything must be inside the page: styles, scripts and pictures. The source can have 512 KB, with up to 16 pictures of 512 KB each, and 2 MB for the finished result. The page cannot remember anything between visits.",
+      "details": "Making a page takes minutes, so Ask Life usually passes it to another agent. Before writing HTML, the agent is told to load a design skill, unless the owner asked for another look.\n\nEverything must be inside the page: styles, scripts and pictures. The source can have 512 KB, with up to 16 pictures of 512 KB each, and 2 MB for the finished result. The page cannot store state between visits.",
       "code": [
         "apps/server/src/agent-service/registered-agent-tools/artifact-tools.ts",
         "assets/default-skills/frontend-design/SKILL.md",
@@ -86,7 +86,7 @@
     },
     {
       "id": "takedown",
-      "label": "Taking a page down",
+      "label": "Page takedown",
       "runs": "owner",
       "summary": "The owner asks to take the page down. Its link stops at the next request and never works again.",
       "details": "The same proof of the owner's words is needed. The entry is removed from the list, and the draft stays private on the computer. Publishing it again later creates a new link.\n\nTurning off the connector makes all public pages unreachable at once. Neither can recall a copy that a visitor saved.",
@@ -107,7 +107,7 @@
     },
     {
       "id": "reach",
-      "label": "Test of the link",
+      "label": "Link reachability check",
       "runs": "computer",
       "summary": "The computer opens the new public link once and compares the fingerprint, waiting at most 10 seconds.",
       "details": "The agent is told not to call the page live if the test fails. The page is published all the same, and can start to work when the connection returns.",
@@ -153,7 +153,7 @@
     },
     {
       "id": "isolation",
-      "label": "Isolation in the browser",
+      "label": "Browser isolation",
       "runs": "outside",
       "summary": "The visitor's browser gives the page an identity of its own, without storage, cookies or network requests.",
       "details": "The page shares a web address with Life's connector. The sandbox rule makes the browser treat it as a different site all the same. A script in the page can draw, play sound and calculate, but it cannot call Life or load anything.\n\nIn a Markdown report, scripts do not run at all. Other websites cannot show the page inside a frame. The page can still contain links to other sites, as any web page can, so the isolation does not make its content trustworthy.",
@@ -242,23 +242,23 @@
   "walk": [
     {
       "step": "request",
-      "note": "Mia says: “Make a quiz about birds that I can send to Tom.”"
+      "note": "The owner asks for a shareable interactive page in the conversation."
     },
     {
       "step": "make",
-      "note": "An agent writes the quiz as an HTML page with ten questions and a picture for each."
+      "note": "An agent writes the page as HTML with embedded images and scripts."
     },
     {
       "step": "check",
-      "note": "Code reports that a font from another website will not load. The agent replaces it and stores a second version."
+      "note": "Code reports that an external font will not load. The agent replaces it and stores a second version."
     },
     {
       "step": "revision",
-      "note": "The second version is stored privately with its fingerprints."
+      "note": "The second version is stored privately with its SHA-256 fingerprints."
     },
     {
       "step": "permission",
-      "note": "The agent names Mia's request. It came from the conversation, so the tool allows publishing."
+      "note": "The agent cites the owner's request from the conversation, so the tool allows publishing."
     },
     {
       "step": "publication",
@@ -266,23 +266,23 @@
     },
     {
       "step": "reach",
-      "note": "The computer opens the link and receives that version. The agent gives the link to Mia."
+      "note": "The computer opens the link and confirms that version's fingerprint. The agent returns the link to the owner."
     },
     {
       "step": "visitor",
-      "note": "Mia sends the link to Tom, who opens it on a phone."
+      "note": "The owner shares the link with a recipient, who opens it in a mobile browser."
     },
     {
       "step": "relay",
-      "note": "The relay reads the name in the address and passes the encrypted connection to Mia's computer."
+      "note": "The web relay reads the hostname in the address and passes the encrypted connection to the owner's computer."
     },
     {
       "step": "serve",
-      "note": "The computer sends the quiz. When Mia later has a question corrected and the page published again, Tom's link shows the new version."
+      "note": "The computer serves the page. If the owner later publishes a corrected version, the same link serves the new version."
     },
     {
       "step": "isolation",
-      "note": "Tom's browser shows the quiz as a page without access to other sites, storage or cookies."
+      "note": "The recipient's browser isolates the page without access to other sites, storage or cookies."
     }
   ]
 }

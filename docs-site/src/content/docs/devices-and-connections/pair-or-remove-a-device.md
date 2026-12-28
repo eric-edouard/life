@@ -1,6 +1,6 @@
 ---
 title: Pair or remove a device
-description: How do I add a phone or Mac, or remove one I lost?
+description: Pair an iPhone, Android phone or Mac app, and revoke lost or old devices.
 ---
 
 Pair an iPhone or Android phone by scanning a 5-minute QR code on your computer. Open Life on the same Mac to pair the Mac app. Remove any device in **Settings**, **Security**, **Connected apps**.
@@ -39,6 +39,6 @@ Removing a phone ends its access to Life, including screen control and recording
 - Turn it off: Tap **Revoke** in **Settings**, **Security**, **Connected apps**, or turn off **Other apps can connect** (**App connections** on Android) in **Settings**, **Computer**, **Connection and setup**, **Connection**.
 - Limits: Anyone holding your unlocked paired phone can read chats, approve drafts and control your screen until you revoke it.
 
-How it works: [Private connection](../how-its-built/devices/private-connection.md).
+How it works: [Encrypted phone connection](../how-its-built/devices/private-connection.md).
 
 Next: [Add a second Mac](add-a-second-mac.md).

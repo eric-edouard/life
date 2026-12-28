@@ -1,6 +1,6 @@
 ---
 title: Architecture
-description: How is the code organized?
+description: Programs, server layers and folders of the codebase.
 ---
 
 Life runs on your Mac or Windows PC as a local server paired with your phone apps. The repository is a Bun workspace split by runtime: the main server, the separate voice server, the phone and Mac apps, and two relays (a TLS passthrough web relay and a push relay).

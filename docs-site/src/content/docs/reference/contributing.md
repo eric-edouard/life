@@ -1,6 +1,6 @@
 ---
 title: Contributing
-description: How do I build, test and submit a change?
+description: Repository setup, tests and pull requests.
 ---
 
 Life's source repository is private today. This page covers how someone with repository access sets up a clone, runs tests and submits a change.

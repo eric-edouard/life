@@ -1,6 +1,6 @@
 ---
 title: MCP tools
-description: Which tools exist, and which ones can write? Generated from code.
+description: Life’s MCP tools and their read or write access. Generated from code.
 ---
 
 An assistant connected with owner access, such as ChatGPT or Claude, counts as you: it can read your memory, change settings, answer cards, and use `ask_life` to start agents or send a message in your name. It cannot call the tools under Life apps only, or approve unlocking, administrator commands or website sign-ins. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).

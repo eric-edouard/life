@@ -1,54 +1,56 @@
 ---
-title: Deleting a memory
-description: What does a deletion change, and which copies remain?
+title: Memory deletion
+description: How Life records a memory deletion, filters it on read, and leaves source copies unchanged.
 ---
 
-A deletion adds one record to Life's memory, and every read applies it. Stored lines are not edited, and the original words remain in several places.
+A deletion request appends one record to Life's memory corrections log instead of modifying stored files. Every memory read filters out the deleted records, while the original text remains in source apps, archives and backups.
 
 <!-- visual: deleting-a-memory -->
 
 ## Preview and confirmation
 
-`delete_from_memory` takes up to 200 record ids (`refs`) and 50 quotes to cut from inside a line (`cuts`). Without a valid `confirm`, it writes nothing and returns a preview: the records reached, the copies that stay, and a code.
+`delete_from_memory` accepts up to 200 record ids (`refs`) and 50 substrings to redact inside a line (`cuts`). Without a valid `confirm` digest, it writes nothing and returns a preview listing the affected records, the copies that remain, and a confirmation digest.
 
-The code is the first 16 hexadecimal characters of a SHA-256 digest over that exact set. The confirming call works the set out again. If the code differs, the caller gets a new preview.
+The digest is the first 16 hexadecimal characters of a SHA-256 hash over that exact set. The confirming call recomputes the set; if the digest differs, it returns a new preview.
 
-The owner's own apps and the main session, on the owner's words, can call it. A registered agent is refused. A line saved directly with Life can only be deleted from the owner's phone.
+Only the owner's apps and the main session, acting on the owner's request, can call it. Registered agents are rejected. A line saved directly in Life can only be deleted from the owner's phone.
 
-## The record
+## Deletion record
 
-Life appends one line of kind `deleted` to `memory/corrections.jsonl`:
+Life appends one record of kind `deleted` to `memory/corrections.jsonl`:
 
-| Field | Holds |
+| Field | Contents |
 | --- | --- |
-| `refs` | Ids that are hidden whole |
-| `cuts` | For cut words: line id, start, end and a digest |
-| `shown` | Generated texts that could contain the words |
-| `oldHashes` | Hashes of the units as they were before |
-| `said` | A digest of the request, never its words |
+| `refs` | Record ids hidden whole |
+| `cuts` | Redacted substrings: line id, start, end and digest |
+| `shown` | Generated texts that could contain the deleted content |
+| `oldHashes` | Hashes of the units before deletion |
+| `said` | Digest of the deletion request, never its text |
 
 A cut applies only while the text at that position still matches its digest.
 
-## What each read does
+## Read filtering
 
-- **Message:** left out, or its cut words blanked.
-- **Fact:** hidden when it cites a deleted line, or was read from a unit listed in `oldHashes`. Other facts from the same unit are hidden too, until a model reads it again. Finished chapters of voice recordings are an exception: their other facts stay visible.
-- **Summary:** hidden until a version newer than the deletion exists.
+| Record type | Read behavior |
+| --- | --- |
+| Message | Omitted whole, or cut substrings blanked |
+| Fact | Hidden when it cites a deleted line or came from a unit listed in `oldHashes`. Other facts from the same unit are hidden until a model re-reads it, except finished chapters of voice recordings, whose other facts stay visible |
+| Summary | Hidden until a version newer than the deletion exists |
 
-Life then reads the affected days again and updates the index. If another process holds the memory lock, that work waits for the nightly run. The deletion already applies.
+Life then re-reads the affected days and updates the search index. If another process holds the memory lock, that work waits for the nightly run, while the deletion already applies on read.
 
 ## Limits
 
-- The words remain in the chat app, the message archive, recordings, the data folder's files and Git history, and backups. No code in Life removes them there.
-- Copies worded differently may not be found. After a cut, other records containing the same words stay unless selected from the preview.
-- A linked to-do item can stay if the to-do app refuses its removal. Life reports it.
+- The original text remains in the chat app, the message archive, voice recordings, the data folder's files and Git history, and backups. No code in Life erases those copies.
+- Copies worded differently may not be matched. After a cut, other records containing the same text remain unless selected from the preview.
+- A linked to-do item remains if the to-do app rejects removal. Life reports the failure.
 
 ## In the code
 
-- `apps/server/src/memory/delete-from-memory.ts`: preview, code and the one write
-- `apps/server/src/memory/corrections/deletions.ts`: how reads apply a deletion
-- `apps/server/src/records/correction.ts`: the record
-- `apps/server/src/host/acts/deletion-door.ts`: linked to-do items
+- `apps/server/src/memory/delete-from-memory.ts`: preview, confirmation digest and write
+- `apps/server/src/memory/corrections/deletions.ts`: read-time filtering
+- `apps/server/src/records/correction.ts`: deletion record schema
+- `apps/server/src/host/acts/deletion-door.ts`: linked to-do item removal
 
 Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Correct, hide or delete](../../memory/correct-hide-or-delete.md#privacy-and-security).
 

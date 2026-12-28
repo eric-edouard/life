@@ -1,6 +1,6 @@
 ---
 title: Install on Mac
-description: How do I install Life on a Mac, and which permissions does it ask for?
+description: Install Life on a Mac and grant the macOS permissions your features need.
 ---
 
 Open the `.dmg`, drag Life to `Applications`, and follow the setup window. Life asks for the macOS permissions your chosen features need.

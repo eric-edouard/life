@@ -1,17 +1,17 @@
 ---
 title: Deleted and edited messages
-description: Which deleted messages does Life keep, and which does it miss?
+description: Which edited and deleted messages Life archives locally, and which sources or cases it misses.
 ---
 
 Life keeps edited and deleted messages from linked messaging networks once it copies them into its archive on your computer. It misses anything deleted before that copy runs, and does not archive iMessage or Apple Mail.
 
-## How Life keeps them
+## Archiving edits and deletions
 
 - Life copies events from linked bridges about every 5 seconds, and faster when new chat activity wakes it.
 - Each edit or deletion is stored as a new version in Life's local archive, keeping earlier versions readable in Life.
 - Gmail is polled about once a minute; messages already copied stay in the archive even if later deleted in Gmail.
 
-## What Life misses
+## Unarchived messages
 
 | Case | Why |
 | --- | --- |
@@ -30,6 +30,6 @@ Life keeps edited and deleted messages from linked messaging networks once it co
 - Turn it off: Turn off a source in **Settings**, **Privacy**, **Data sources**, or remove the network. Existing archive copies stay on your computer.
 - Limits: Deleting something from memory hides it in Life. It stays in the archive. See [Deletion and retention](../privacy-and-security/deletion-and-retention.md).
 
-How it works: [Every version of a message](../how-its-built/privacy/every-version-of-a-message.md).
+How it works: [Message version history](../how-its-built/privacy/every-version-of-a-message.md).
 
 Next: [Set up a pendant](../voice-and-recordings/set-up-a-pendant.md).

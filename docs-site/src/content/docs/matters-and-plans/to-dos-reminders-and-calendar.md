@@ -1,6 +1,6 @@
 ---
 title: To-dos, reminders and calendar
-description: Where does Life write to-dos and events?
+description: Connected to-do apps, local Life reminders, and optional calendar sync settings.
 ---
 
 Life writes to-dos to one task app you choose, writes calendar events to Google Calendar or Apple Calendar, and keeps its own reminders on your computer and phone. Nothing is written to external apps until you connect them.

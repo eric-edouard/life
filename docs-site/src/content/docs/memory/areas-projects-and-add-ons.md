@@ -1,6 +1,6 @@
 ---
 title: Areas, projects and add-ons
-description: How does Life organize what it knows, and what do the optional add-ons write about people?
+description: How Life structures areas, projects, summary pages and current situations, and what the four optional add-ons add.
 ---
 
 Life organizes memory into areas, projects, goals, people and organizations that you define, plus summary pages and current situations it builds from your activity. Four optional add-ons, all off by default, add extra sections about you, other people, close relationships and monthly timelines.

@@ -1,8 +1,8 @@
 {
   "id": "agent-work",
-  "label": "How an agent works and waits",
-  "summary": "An agent works in separate runs, called turns. Between them no model runs: code waits for an event, a date or the owner.",
-  "details": "The owner can give work to an agent and forget about it. The agent reads what it needs, reports, and continues days later when an answer arrives or a date comes.\n\nKeeping a model running for days would be slow and expensive, and a restart would lose the work. So work is cut into turns. At the end of a turn the agent finishes, or states what it waits for. Code stores this and checks for it at no model cost.\n\nLife does not run the models itself. It includes its own copy of the T3 server, which starts Claude Code, Codex or Pi with the owner's own accounts. The agent service is off until setup turns it on. An agent has one turn at a time, and Life starts at most 3 turns in each check, every 5 seconds.",
+  "label": "Agent turns and waits",
+  "summary": "Runs agent work in separate turns. Between turns no model runs; code waits for an event, a date or the owner.",
+  "details": "The owner can assign work to a registered agent. The agent reads what it needs, reports progress, and resumes days later when an event arrives or a date is reached.\n\nKeeping a model running for days would be slow and expensive, and a restart would lose the work. So work is cut into turns. At the end of a turn the agent finishes, or states what it waits for. Code stores this and checks for it at no model cost.\n\nLife does not run the models itself. It includes its own copy of the T3 server, which starts Claude Code, Codex or Pi with the owner's own accounts. The agent service is off until setup turns it on. An agent has one turn at a time, and Life starts at most 3 turns in each check, every 5 seconds.",
   "product": [
     "agents.registered",
     "agents.delegation",
@@ -35,7 +35,7 @@
     },
     {
       "id": "matter-news",
-      "label": "News of a matter",
+      "label": "Matter update",
       "runs": "computer",
       "summary": "Offers new work to an agent when a matter opens or changes, if the owner's settings allow it.",
       "details": "A model has already judged the news, and code has checked whether an agent may start.",
@@ -83,7 +83,7 @@
     },
     {
       "id": "context",
-      "label": "Context for the turn",
+      "label": "Turn context",
       "runs": "computer",
       "summary": "Gives the agent the matter as it is now, the owner's words, its notes, and what happened since.",
       "details": "The agent receives the goal, next step, people, earlier requests to the owner and its working notes. The owner's standing instructions are sent again at each turn.\n\nNews is given as facts: who wrote, when, and in which chat. The words of a message are not passed on as an instruction. The agent opens them itself, as data.",
@@ -120,7 +120,7 @@
     },
     {
       "id": "end",
-      "label": "End of the turn",
+      "label": "Turn completion",
       "runs": "computer",
       "summary": "Checks that the agent either finished or said what it waits for, and reminds it once if not.",
       "details": "Without an answer to the reminder, work that has no matter waits 24 hours. Work on a matter is released: the matter stays open and keeps its own waiting conditions.\n\nWaiting for the owner's answer to a request is also a valid end.",
@@ -230,35 +230,35 @@
   "walk": [
     {
       "step": "ask-life",
-      "note": "The owner asks Life to find a date for a dinner with Mia and Tom."
+      "note": "The owner asks Life to schedule a dinner with two known contacts."
     },
     {
       "step": "assignment",
-      "note": "The session gives this work to a registered agent, with the owner's own words."
+      "note": "The Ask Life session assigns the work to a registered agent with the owner's exact words."
     },
     {
       "step": "claim",
-      "note": "The agent has no other turn running, so its first turn is recorded and starts."
+      "note": "The agent has no active turn, so its first turn is reserved and starts."
     },
     {
       "step": "context",
-      "note": "It receives the request, who Mia and Tom are, and the owner's rules."
+      "note": "The turn receives the request, directory entries for both contacts, and the owner's standing instructions."
     },
     {
       "step": "turn",
-      "note": "It reads the calendar and submits two drafts for the owner's approval. The owner sends both."
+      "note": "The agent reads the calendar and submits two message drafts for owner approval. The owner approves and sends both."
     },
     {
       "step": "end",
-      "note": "The agent states that it waits for a message from Mia or Tom, until Friday."
+      "note": "The agent registers a wait condition for a reply from either contact, with an end date of Friday."
     },
     {
       "step": "waiting",
-      "note": "The conditions are stored. No model runs, and a restart of the computer changes nothing."
+      "note": "The waiting conditions are stored. No model runs, and a computer restart does not lose the state."
     },
     {
       "step": "event",
-      "note": "Mia answers, then Tom, within a minute. Code matches both messages and makes one turn due."
+      "note": "Both contacts reply within a minute. Code matches both messages against the waiting conditions and schedules one turn."
     },
     {
       "step": "claim",
@@ -266,7 +266,7 @@
     },
     {
       "step": "context",
-      "note": "The agent is told who wrote and where. It continues with its earlier notes and later reports the date that suits everyone."
+      "note": "The agent receives the sender and chat metadata for both replies, continues from its earlier notes, and reports the agreed date."
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "id": "releases",
   "label": "Signed, verifiable releases",
-  "summary": "How a merged change becomes a tested, signed release, and how a user or the app can check it.",
+  "summary": "Builds, signs, attests and publishes releases from verified commits, and lets users or the app verify each file.",
   "details": "The installed app should come from the tagged commit that built it. A public release is built from a tagged commit on GitHub's computers. Files published by that workflow have a public record, called a provenance attestation, that names the commit and the workflow. Anyone can check it.\n\nThe Mac app is also signed with a developer certificate and checked by Apple. The app verifies an update before installing it, and the owner of the computer accepts each installation.\n\nThe limits: Windows packages are not signed. A Mac file can be published by hand when GitHub has no free Mac, and such a file has no attestation. The iPhone build is signed on the maintainer's Mac and has no attestation either. Life does not promise that a second build from the same code gives identical bytes. The attestation proves where a file was built, not that the code is free of errors.",
   "product": [
     "system.updates"
@@ -143,7 +143,7 @@
     },
     {
       "id": "verify",
-      "label": "Check by anyone",
+      "label": "Public attestation check",
       "runs": "owner",
       "summary": "One GitHub command compares a downloaded file with its public build record.",
       "details": "With GitHub's command-line program installed, run: gh attestation verify <file> --repo <life-repo>. Success means that this exact file was built by a workflow in Life's repository.\n\nIf no attestation is found, the file was changed, came from elsewhere or was published by hand. The command cannot tell these cases apart. On a Mac, the developer signature and Apple's notarization can still be checked.",
@@ -154,7 +154,7 @@
     },
     {
       "id": "update",
-      "label": "Check before installation",
+      "label": "Pre-install update check",
       "runs": "computer",
       "summary": "The installed app checks the downloaded update. It installs only after the user accepts.",
       "details": "On a Mac, the update program Sparkle looks for a new version every hour. Sparkle checks the download before it installs it. Before publication, the release job has already checked the update signature and the signer. Automatic download and installation are off.\n\nOn Windows, Life looks when it starts and every six hours. It compares the package's size and SHA-256 checksum with the feed. This detects a damaged or different file, but it is not a publisher's signature.\n\nUpdate checks are on by default and can be turned off.",
@@ -255,7 +255,7 @@
   "walk": [
     {
       "step": "merge",
-      "note": "A fix for the Mac app is merged on main. Tom, who uses Life, does not receive it yet."
+      "note": "A fix for the Mac app is merged on main. Installed user apps do not receive it yet."
     },
     {
       "step": "promotion",
@@ -267,19 +267,19 @@
     },
     {
       "step": "tag",
-      "note": "The commit gets the example tag v1.2.0. GitHub confirms the notes, the audit line and the production commit."
+      "note": "The commit gets the tag v1.2.0. GitHub confirms the notes, the audit line and the production commit."
     },
     {
       "step": "build",
-      "note": "A GitHub computer builds the Mac app from that commit."
+      "note": "A GitHub runner builds the Mac app from that commit."
     },
     {
       "step": "sign",
-      "note": "The app is signed and notarized by Apple. The update file gets its own signature."
+      "note": "The app is signed and notarized by Apple. The update file gets its own EdDSA signature."
     },
     {
       "step": "proof",
-      "note": "The job confirms that the previous release would accept this file as its update and that the previous release still installs."
+      "note": "The job confirms that the previous release accepts this file as its update and that the previous release still installs."
     },
     {
       "step": "attest",
@@ -287,15 +287,15 @@
     },
     {
       "step": "publish",
-      "note": "The files and notes become public together."
+      "note": "The files, feeds and release notes are published together."
     },
     {
       "step": "verify",
-      "note": "Before installing, Mia runs one GitHub command on the downloaded file. It confirms that GitHub built it from the public code."
+      "note": "Before installing, a user runs the GitHub attestation command on the downloaded file to confirm it was built from the public code."
     },
     {
       "step": "update",
-      "note": "Tom's Mac finds version 1.2.0 within an hour. Tom accepts it, and the app checks the signature before it installs the update."
+      "note": "An installed Mac app detects version 1.2.0 within an hour. The owner accepts it, and the app verifies the signature before installing."
     }
   ]
 }
