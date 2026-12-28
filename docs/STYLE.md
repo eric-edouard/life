@@ -24,7 +24,7 @@ The pages are the one description of how Life works: edit them directly. Only `r
 `reference/plugin-api.md` are generated, by `bun scripts/generate-reference.ts` from the code.
 After a change lands on main, `docs-site/publish.sh` builds main and puts it online.
 
-Each page lists the code it describes under `code:` in its front matter (paths or globs, never shown to readers).
+Each page lists the code it describes under `code:` in its front matter (paths or globs; only the Markdown version of the page shows them).
 `bun docs-site/scripts/docs-drift.ts <commit>` lists the pages whose code changed since that commit, the changed files no
 page lists, and the listed files that no longer exist. A nightly job uses it to correct the pages.
 

@@ -21,7 +21,7 @@ function route(item: Item): Item {
   };
 }
 
-// `code:` lists the files a page describes. scripts/docs-drift.ts reads it; the site never shows it.
+// `code:` lists the files a page describes. scripts/docs-drift.ts reads it; the rendered page does not show it.
 const codeList = {
   "~standard": {
     vendor: "life",
