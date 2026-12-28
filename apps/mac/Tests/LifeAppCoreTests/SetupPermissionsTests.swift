@@ -820,4 +820,50 @@ internal struct SetupPermissionsTests {
         await h.setup.repairPermission(.accessibility)
         #expect(h.cleared == [.accessibility])
     }
+
+    @Test("Declining one permission, then visiting System Settings for another, or closing the page, offers no Fix it")
+    func declinedIsNotRefused() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        h.setup.sources = ["imessage"]
+        await h.setup.actOnPermission(.accessibility)
+        await h.setup.refreshPermissions(becameActive: true)
+        await h.setup.actOnPermission(.fullDiskAccess)
+        h.settingsVisits = 1
+        await h.setup.refreshPermissions(becameActive: true)
+        #expect(h.setup.permissionState(.accessibility) == .off)
+
+        // Screen Recording declined, the window closed: a later launch has nothing to repair.
+        await h.setup.actOnPermission(.screenRecording)
+        h.setup.cancelSettingsReturn()
+        h.setup.pause()
+        let later = try Harness(snapshot: Self.makeSnapshot(defaultState: .off), defaults: h.defaults)
+        defer { later.supervisor.stop(); later.setup.pause() }
+        await later.supervisor.refresh()
+        await later.setup.enterPermissions()
+        #expect(later.setup.permissionState(.screenRecording) == .off)
+    }
+
+    @Test("Fix it and Reopen Life never cross: whichever began first goes on alone")
+    func repairAndReopen() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        h.setup.permissionStates[.accessibility] = .refused
+        h.setup.settingsVisitsSeen[.accessibility] = 0
+        h.duringRead = { h.setup.reopenLifeForPermissions() }
+        await h.setup.repairPermission(.accessibility)
+        #expect(!h.reopened)
+        #expect(h.cleared == [.accessibility])
+        #expect(h.asked == [.accessibility])
+
+        h.setup.permissionStates[.accessibility] = .refused
+        h.setup.reopenLifeForPermissions()
+        #expect(h.reopened)
+        await h.setup.repairPermission(.accessibility)
+        #expect(h.cleared == [.accessibility])
+    }
 }

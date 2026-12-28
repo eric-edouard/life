@@ -678,15 +678,20 @@ extension Setup {
     /// Fix it: clears macOS's entry of Life for this one permission, then asks again. Reads it once more first, and does
     /// nothing when it works, or when he was in System Settings since it was offered: a yes just given is never cleared.
     public func repairPermission(_ id: PermissionID) async {
-        guard !isAskingPermission, permissionState(id) == .refused else { return }
+        guard !isAskingPermission, !isReopeningLife, permissionState(id) == .refused else { return }
         let visit = permissionVisit
+        // Held from the read to the answer, so Life never reopens between the clearing and the question.
+        isAskingPermission = true
         await refreshPermissions()
-        guard isStillOnPermissions(visit), permissionState(id) == .refused, !isAskingPermission else { return }
-        if isMacLockedForPermissions {
-            permissionStates[id] = .locked
+        guard isStillOnPermissions(visit), permissionState(id) == .refused else {
+            isAskingPermission = false
             return
         }
-        isAskingPermission = true
+        if isMacLockedForPermissions {
+            permissionStates[id] = .locked
+            isAskingPermission = false
+            return
+        }
         let isCleared = await host.clearPermission(id)
         isAskingPermission = false
         // Not cleared: System Settings is what is left.
@@ -740,6 +745,8 @@ extension Setup {
         host.defaults.set(true, forKey: Self.returningFromSettings)
         host.defaults.set(id.rawValue, forKey: Self.returningPermissionRow)
         markSent([id])
+        // This visit is for this row alone: another one, once declined, is not refused by it.
+        settingsVisitsSeen = settingsVisitsSeen.filter { permissionState($0.key) == .refused }
         settingsVisitsSeen[id] = host.systemSettingsVisits()
         expandedPermission = id
         showNotListedHelp = false
@@ -788,7 +795,7 @@ extension Setup {
     }
 
     public func reopenLifeForPermissions() {
-        guard !isReopeningLife else { return }
+        guard !isReopeningLife, !isAskingPermission else { return }
         keep(.permissions)
         isReopeningLife = true
         host.defaults.set(true, forKey: Self.returningFromSettings)
@@ -805,7 +812,6 @@ extension Setup {
     /// Continue, skip, close Settings or finish a newly verified first-run disk request.
     public func completePermissions() {
         cancelSettingsReturn()
-        host.defaults.removeObject(forKey: Self.sentPermissionRows)
         if permissionsMode == .settings {
             explicit = nil
             host.closeWindow()

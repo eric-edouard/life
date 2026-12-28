@@ -272,6 +272,7 @@ public final class Setup {
         expandedPermission = nil
         showNotListedHelp = false
         invalidatePermissionAttempt()
+        host.defaults.removeObject(forKey: Self.sentPermissionRows)
         leavePermissions()
     }
 
@@ -282,7 +283,7 @@ public final class Setup {
         host.defaults.removeObject(forKey: Self.returningFromSettings)
         host.defaults.removeObject(forKey: Self.returningPermissionRow)
     }
-    var isAskingPermission = false
+    public internal(set) var isAskingPermission = false
     /// Quick permissions whose question ended without a yes, or never came: System Settings is what is left.
     var askedInVain: Set<PermissionID> = []
     /// Visits to System Settings (`SetupHost.systemSettingsVisits`) when a row was last sent there or judged.

@@ -101,7 +101,7 @@ struct PermissionsStep: View {
             permissionChip(setup.isReopeningLife ? "Reopening…" : "Reopen Life", isCream: true) {
                 setup.reopenLifeForPermissions()
             }
-            .disabled(setup.isReopeningLife)
+            .disabled(setup.isReopeningLife || setup.isAskingPermission)
         }
         .padding(.vertical, Brand.Spacing.m)
         .padding(.horizontal, Brand.Spacing.l)
