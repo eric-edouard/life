@@ -29,6 +29,7 @@ data class QuietRangeEntry(
     val finalized: Boolean,
     val sessionId: String,
     val source: String = SOURCE_PLAYBACK,
+    val reservedAtElapsedMs: Long? = null,
 ) {
     val span get() = QuietSpan(startMs, endMs)
 
@@ -49,7 +50,10 @@ data class QuietRangeEntry(
 }
 
 // Replace both timestamps in one write, dropping the second row when the intervals overlap again.
-private fun List<QuietRangeEntry>.replacing(entry: QuietRangeEntry, extra: QuietSpan?): List<QuietRangeEntry> {
+private fun List<QuietRangeEntry>.replacing(
+    input: QuietRangeEntry, extra: QuietSpan?, elapsedMs: () -> Long,
+): List<QuietRangeEntry> {
+    val entry = if (input.finalized) input else input.copy(reservedAtElapsedMs = elapsedMs())
     val secondId = "${entry.id}:phone"
     val kept = filterNot { it.id == entry.id || it.id == secondId } + entry
     return if (extra == null) kept else kept + entry.copy(id = secondId, startMs = extra.startMs, endMs = extra.endMs)
@@ -57,6 +61,7 @@ private fun List<QuietRangeEntry>.replacing(entry: QuietRangeEntry, extra: Quiet
 
 /** Local durable outbox for quiet ranges (mirroring iOS `LibraryStore` + `UploadDriver`). */
 interface QuietRangeOutbox {
+    val elapsedMs: () -> Long get() = { System.nanoTime() / 1_000_000L }
     suspend fun save(entry: QuietRangeEntry, extra: QuietSpan? = null): Boolean
     suspend fun remove(id: String)
     suspend fun all(): List<QuietRangeEntry>
@@ -72,9 +77,11 @@ interface QuietRangeOutbox {
         activeSessionId: String,
         writer: QuietRangeWriter,
     ): Boolean {
-        // A wall-clock jump cannot expire a live reservation. A new process has a new session ID.
         return try {
-            all().map { it.repaired() }.filter { it.finalized || it.sessionId != activeSessionId }
+            all().map { it.repaired() }.filter {
+                it.finalized || it.sessionId != activeSessionId || it.reservedAtElapsedMs == null ||
+                    elapsedMs() - it.reservedAtElapsedMs >= PlaybackQuiet.RESERVE_MS
+            }
                 .all { flushEntry(it.copy(pairingId = pairingId), writer) }
         } catch (_: IOException) {
             false
@@ -103,7 +110,7 @@ class MemoryQuietRangeOutbox : QuietRangeOutbox {
     private val lock = Any()
 
     override suspend fun save(entry: QuietRangeEntry, extra: QuietSpan?): Boolean {
-        synchronized(lock) { entries = entries.replacing(entry, extra) }
+        synchronized(lock) { entries = entries.replacing(entry, extra, elapsedMs) }
         return true
     }
 
@@ -118,14 +125,17 @@ class MemoryQuietRangeOutbox : QuietRangeOutbox {
  * Atomic JSON-file outbox stored in app-private `filesDir` (excluded from backups by `res/xml/no_backup.xml`).
  * Writes to a sibling temp file, fsyncs its descriptor, and atomically renames over the live file.
  */
-class FileQuietRangeOutbox(private val file: File) : QuietRangeOutbox {
+class FileQuietRangeOutbox(
+    private val file: File,
+    override val elapsedMs: () -> Long = android.os.SystemClock::elapsedRealtime,
+) : QuietRangeOutbox {
     private val mutex = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun save(entry: QuietRangeEntry, extra: QuietSpan?): Boolean = withContext(Dispatchers.IO) {
         mutex.withLock {
             try {
-                writeLocked(readLocked().replacing(entry, extra))
+                writeLocked(readLocked().replacing(entry, extra, elapsedMs))
             } catch (_: IOException) {
                 false
             }

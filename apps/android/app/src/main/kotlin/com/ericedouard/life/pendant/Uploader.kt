@@ -63,6 +63,13 @@ class Uploader(
         var uploaded = false
         var rebands = 0
         while (true) {
+            // Before ANY audio page uploads (including each file in a backlog): flush persisted wake cancellations first.
+            if (!flushWakeCancels()) {
+                throw IOException("Pending wake cancellations still waiting; audio upload deferred")
+            }
+            // Before each file: one he made while a backlog goes doesn't wait for its end.
+            for (press in presses.waiting) if (attempt { runInterruptible { if (send(press)) presses.remove(press) } }.isFailure) break
+            val file = outbox.files().firstOrNull { !clock.holdsBack(it) } ?: return uploaded
             // Before ANY audio page uploads: flush finalized or crashed/abandoned quiet ranges and defer while live playback holds a reservation.
             if (quietOutbox != null && quietPairingId != null) {
                 val writer = quietWriter ?: QuietRangeWriter { id, span, _, source ->
@@ -75,13 +82,6 @@ class Uploader(
                     throw IOException("Quiet range still pending; audio upload deferred")
                 }
             }
-            // Before ANY audio page uploads (including each file in a backlog): flush persisted wake cancellations first.
-            if (!flushWakeCancels()) {
-                throw IOException("Pending wake cancellations still waiting; audio upload deferred")
-            }
-            // Before each file: one he made while a backlog goes doesn't wait for its end.
-            for (press in presses.waiting) if (attempt { runInterruptible { if (send(press)) presses.remove(press) } }.isFailure) break
-            val file = outbox.files().firstOrNull { !clock.holdsBack(it) } ?: return uploaded
             try {
                 for (batch in batches(Outbox.records(file))) {
                     currentCoroutineContext().ensureActive()

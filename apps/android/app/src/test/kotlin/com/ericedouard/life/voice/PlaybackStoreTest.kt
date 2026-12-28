@@ -2,7 +2,11 @@ package com.ericedouard.life.voice
 
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.Pairing
+import com.ericedouard.life.connector.FakeLife
+import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.dictation.DictationRun
+import com.ericedouard.life.dictation.openDictation
 import com.ericedouard.life.pendant.LimitlessClock
 import com.ericedouard.life.pendant.OmiRecord
 import com.ericedouard.life.pendant.Outbox
@@ -315,7 +319,7 @@ class PlaybackStoreTest {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val outboxFile = File(dir, FileQuietRangeOutbox.FILE_NAME)
-            val proc1Outbox = FileQuietRangeOutbox(outboxFile)
+            val proc1Outbox = FileQuietRangeOutbox(outboxFile) { 0L }
             val clock = FakeClock(startMs = 1_790_000_000_000L)
             val t0 = clock.nowMs()
             val pairing = Pairing("http://127.0.0.1:${server.address.port}", "tok")
@@ -401,7 +405,7 @@ class PlaybackStoreTest {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val outboxFile = File(dir, FileQuietRangeOutbox.FILE_NAME)
-            val quietOutbox = FileQuietRangeOutbox(outboxFile)
+            val quietOutbox = FileQuietRangeOutbox(outboxFile) { 0L }
             val clock = FakeClock(startMs = 1_790_000_000_000L)
             val pairing = Pairing("http://127.0.0.1:${server.address.port}", "tok")
             val pairingId = "pair-1"
@@ -505,16 +509,90 @@ class PlaybackStoreTest {
         }
     }
 
+    @Test fun cancelledStartsExpireAtThirtyElapsedSecondsInTheSameProcess() = runBlocking {
+        val dir = java.nio.file.Files.createTempDirectory("quiet-cancel").toFile()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            var tick = 100L
+            val disk = FileQuietRangeOutbox(File(dir, "quiet")) { tick }
+            val committed = CompletableDeferred<Unit>()
+            val interrupted = object : QuietRangeOutbox by disk {
+                override suspend fun save(entry: QuietRangeEntry, extra: QuietSpan?): Boolean {
+                    check(disk.save(entry, extra))
+                    committed.complete(Unit)
+                    kotlinx.coroutines.awaitCancellation()
+                }
+            }
+            val player = PlaybackStore(FakeBackend(mutableListOf()), FakeRoutes(speaker),
+                { _, _, _, _ -> error("premature upload") }, { "p" }, scope,
+                quietOutbox = interrupted, sessionId = "live")
+            val playback = async { player.playBytes("clip", byteArrayOf(1)) }
+            committed.await()
+            playback.cancel()
+            playback.join()
+
+            val ready = CompletableDeferred<Unit>()
+            val release = CountDownLatch(1)
+            var finished = false
+            val dictation = async {
+                openDictation {
+                    check(disk.save(QuietRangeEntry("d", "p", 100, 32100, false, "live", "dictation")))
+                    ready.complete(Unit)
+                    check(release.await(5, TimeUnit.SECONDS))
+                    DictationRun(level = { 0f }) { finished = true; byteArrayOf() }
+                }
+            }
+            ready.await()
+            dictation.cancel()
+            release.countDown()
+            dictation.join()
+            assertTrue("cancelled handoff must finish the microphone", finished)
+            assertEquals(listOf(100L, 100L), disk.all().map { it.reservedAtElapsedMs })
+            val pages = Outbox(dir)
+            pages.append(Uploader.SHARED_SOURCE, listOf(1L to ByteArray(OmiRecord.SIZE)))
+            pages.close()
+            FakeLife().use { host ->
+                val sent = Collections.synchronizedList(mutableListOf<String>())
+                host.voice { request ->
+                    request.requestBody.readBytes()
+                    sent += "audio"
+                    request.answer(200, """{"highestPage":1,"labeledUntil":null}""")
+                }
+                val prefs = FakePreferences()
+                val uploader = Uploader(Pairing(host.origin + "/voice", "phone"), pages, dir, OkHttpClient(),
+                    LimitlessClock(PendantStore(prefs)), Presses(prefs), quietOutbox = disk,
+                    quietWriter = QuietRangeWriter { _, _, _, source -> sent.add(source) },
+                    quietPairingId = "p", sessionId = "live") { error("Unexpected reband") }
+                tick += 29_999
+                assertTrue(runCatching { uploader.upload() }.exceptionOrNull() is IOException)
+                assertTrue(sent.isEmpty())
+                tick++
+                assertTrue(uploader.upload())
+                assertEquals(listOf("playback", "dictation", "audio"), sent)
+                assertEquals(0L, pages.count)
+            }
+            assertTrue(disk.all().isEmpty())
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun aJumpCannotExpirePlaybackAndRestartPostsBothSavedIntervals() = runBlocking {
         val dir = java.nio.file.Files.createTempDirectory("quiet-jump").toFile()
         try {
             val file = File(dir, FileQuietRangeOutbox.FILE_NAME)
-            val disk = FileQuietRangeOutbox(file)
+            var tick = 0L
+            val disk = FileQuietRangeOutbox(file) { tick }
             val start = 1_790_000_000_000L
             val spans = quietSpans(start, 15_000, start + 21_615_000, false)
             val entry = QuietRangeEntry("q", "p", spans.first().startMs, spans.first().endMs, false, "live")
+            assertTrue(disk.save(entry))
+            tick = 15_000L
             assertTrue(disk.save(entry, spans.last()))
+            tick = 30_000L
             assertTrue(disk.flushDue("p", "live") { _, _, _, _ -> error("live reservation") })
+            assertEquals(2, disk.all().size)
             val sent = mutableListOf<QuietSpan>()
             assertTrue(FileQuietRangeOutbox(file).flushDue("p", "restart") { _, span, _, _ -> sent.add(span) })
             assertEquals(spans, sent)
@@ -529,7 +607,7 @@ class PlaybackStoreTest {
         val dir = java.nio.file.Files.createTempDirectory("quiet-clock").toFile()
         try {
             val file = File(dir, FileQuietRangeOutbox.FILE_NAME)
-            val disk = FileQuietRangeOutbox(file)
+            val disk = FileQuietRangeOutbox(file) { 0L }
             val start = 1_790_000_000_000L
             assertTrue(disk.save(QuietRangeEntry("dictation-old", "p", start, start + 900_000L,
                 false, "crashed", "dictation")))
@@ -577,12 +655,11 @@ class PlaybackStoreTest {
         }
         try {
             val outboxFile = File(dir, FileQuietRangeOutbox.FILE_NAME)
-            val quietOutbox = FileQuietRangeOutbox(outboxFile)
-            assertTrue(quietOutbox.save(QuietRangeEntry("q1", "pair-1", 1000L, 6000L, finalized = true, sessionId = "s1")))
+            val quietOutbox = FileQuietRangeOutbox(outboxFile) { 0L }
+            var first = true
             val audioOutbox = Outbox(File(dir, "audio"))
             val scratch = File(dir, "scratch").apply { mkdirs() }
             audioOutbox.append(Uploader.SHARED_SOURCE, listOf(1L to ByteArray(OmiRecord.SIZE) { it.toByte() }))
-            audioOutbox.close()
             val uploader = Uploader(
                 pairing = Pairing("http://127.0.0.1:${server.address.port}", "tok"),
                 outbox = audioOutbox,
@@ -592,6 +669,15 @@ class PlaybackStoreTest {
                 presses = Presses(FakePreferences()),
                 quietOutbox = quietOutbox,
                 quietPairingId = "pair-1",
+                flushWakeCancels = {
+                    // A recording closes while the worker waits. Its new mark must precede the first PUT.
+                    if (first) {
+                        first = false
+                        assertTrue(quietOutbox.save(QuietRangeEntry("q1", "pair-1", 1000L, 6000L, true, "s1")))
+                        audioOutbox.close()
+                    }
+                    true
+                },
             ) { error("Unexpected reband") }
 
             for (refusal in listOf(503, 401, 400)) {

@@ -30,6 +30,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.math.sqrt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,6 +42,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+
+// A cancelled dispatcher handoff can discard the result after the microphone has already opened.
+internal suspend fun openDictation(open: suspend () -> DictationRun): DictationRun {
+    var pending: DictationRun? = null
+    try {
+        return withContext(Dispatchers.IO) { open().also { pending = it } }
+    } catch (cancelled: CancellationException) {
+        withContext(NonCancellable) { runCatching { pending?.finish?.invoke() } }
+        throw cancelled
+    }
+}
 
 /**
  * Captures 16 kHz mono Int16 PCM once through `AudioRecord`, persists it progressively to [DictationRecoveryStore],
@@ -60,7 +76,7 @@ class DictationCapture(
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
 
     @SuppressLint("MissingPermission")
-    suspend fun begin(target: String, onEnded: () -> Unit): DictationRun = withContext(Dispatchers.IO) {
+    suspend fun begin(target: String, onEnded: () -> Unit): DictationRun = openDictation {
         if (isPermissionRefused()) throw DictationStartException(DictationStartFailure.Refused)
 
         val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -88,11 +104,20 @@ class DictationCapture(
             mark(nowMs(), finalized = true)
             throw DictationStartException(DictationStartFailure.Busy)
         }
-        val started = recoveryStore.begin(target = target, createdAtMs = startedMs)
+        val started: DictationRecoveryStore.Started
+        val fileOut: FileOutputStream
+        try {
+            started = recoveryStore.begin(target = target, createdAtMs = startedMs)
+            fileOut = FileOutputStream(started.pcmFile, true)
+        } catch (failure: Throwable) {
+            record.release()
+            throw failure
+        }
         val pcmBuffer = ByteArrayOutputStream()
         val latestRms = AtomicReference(0f)
         val running = AtomicBoolean(true)
-        val fileOut = FileOutputStream(started.pcmFile, true)
+        val awake = context.getSystemService(android.os.PowerManager::class.java)
+            ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "life:dictation")
         val reader = Thread({
             val chunk = ByteArray(READ_BYTES)
             try {
@@ -112,6 +137,8 @@ class DictationCapture(
                     }
                 }
             } finally {
+                running.set(false)
+                runCatching { awake?.release() }
                 runCatching { fileOut.flush(); fileOut.fd.sync(); fileOut.close() }
             }
         }, "life-dictation-pcm")
@@ -132,6 +159,8 @@ class DictationCapture(
                 audioManager.requestAudioFocus(focusRequest)
                 focusRequested = true
             }
+            currentCoroutineContext().ensureActive()
+            awake?.acquire(MAX_RECORDING_MS + RENEW_INTERVAL_MS)
             record.startRecording()
             if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 throw DictationStartException(DictationStartFailure.Busy)
@@ -142,7 +171,7 @@ class DictationCapture(
                 renewJob = scope.launch {
                     while (running.get()) {
                         delay(RENEW_INTERVAL_MS)
-                        if (!running.get()) break
+                        if (!running.get() || elapsed() >= MAX_RECORDING_MS) break
                         mark(nowMs(), finalized = false)
                     }
                 }
@@ -151,6 +180,7 @@ class DictationCapture(
             isRecording = false
             running.set(false)
             renewJob?.cancel()
+            runCatching { awake?.release() }
             runCatching { fileOut.close() }
             runCatching { record.release() }
             if (focusRequested) runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
@@ -168,12 +198,12 @@ class DictationCapture(
             },
             recoveryId = started.recording.id,
             finish = {
-                withContext(Dispatchers.IO) {
+                withContext(Dispatchers.IO + NonCancellable) {
                     try {
                         // Stop -> join reader -> release so the reader thread never calls read() on a released AudioRecord.
                         running.set(false)
                         isRecording = false
-                        renewJob?.cancel()
+                        renewJob?.cancelAndJoin()
                         runCatching { record.stop() }
                         runCatching { reader.join(1_500L) }
                         runCatching { record.release() }
