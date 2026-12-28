@@ -10,7 +10,7 @@ import { audioTiering, healthWatch, resticFor } from "./backup/index";
 import type { Rolling } from "./intelligence/index";
 import { rollingVoices } from "./intelligence/index";
 import type { HeldVoices } from "./keeping/index";
-import { heldVoices } from "./keeping/index";
+import { heldVoices, letGoOfHeardAudio } from "./keeping/index";
 import type { MacModel, ModelCalls, RunModelCall } from "./mac/index";
 import { macProvider, modelCalls } from "./mac/index";
 import type { ExcerptSampler, QueueCache } from "./naming/index";
@@ -176,6 +176,8 @@ export function services(
     held,
     heyLife,
     intelligence,
+    // The audio of what only the words are kept of goes once it was heard.
+    letGoOfHeardAudio: () => letGoOfHeardAudio(db, audio, excerpts.isOn()),
     notice,
     nudge,
     pages,

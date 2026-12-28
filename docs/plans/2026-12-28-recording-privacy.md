@@ -189,13 +189,14 @@ After landing, read the live install once: no choice stored, no holding store, t
 
   Each step can be repeated, and an open Undo goes on after a restart: turns already deleted from memory count as done. Append-only history, old backups and a notification already shown keep their copy, and the text
   says so. Undo doesn't touch what the owner approved himself for the same person.
-- **D10, "Words only".** Blocks of such recordings are stored under `holding/` too, so no backup ever has their audio. The export's two audio checks
-  (`archivedAudioDigests`, `readReferencedAudioKeys`) leave out exactly those keys: the first would fail every backup, the second would retake the
-  snapshot and report missing audio each night. After a restore or a move, a job whose words weren't finished ends as "the audio
-  wasn't kept", never retried. The audio goes once the
-  words are complete (every part heard by its chosen transcriber, no error) and its voices are read. Otherwise it waits up
-  to 7 days for another try. One clear clip of up to 10 seconds stays per named person, the owner and each approval, so a new
-  recognition model can learn them again (`voice_clips`). Playback says the audio wasn't kept.
+- **D10, "Words only".** The audio of such a recording keeps its usual key behind `holding/` (`holding/fragments/…`, `holding/blocks/…`), so
+  whatever reads audio works as before and no export, backup or cloud tier ever has it (`store/held-keys.ts`). The export's two audio checks
+  (`archivedAudioDigests`, `readReferencedAudioKeys`) leave out exactly those keys. A recording that touches both choices is words only, and
+  its audio never joins one that is kept. A thin phone's raw pages follow the same rule. Imports keep their audio.
+  The audio goes once the job is transcribed and its voices are read, or after 7 days whatever stopped that; a job still queued then fails with "its audio
+  wasn't kept" (`keeping/words-only.ts`). One clip of up to 10 seconds stays per surely named person, the owner included, the longest found, so a new
+  recognition model can learn them again (`voice_clips`). It goes when the owner says somebody else spoke the turn it was cut from. After a restore or a move, a job whose audio is gone and
+  that was never sent is withdrawn: a phone that still has the pages sends them again. Playback says the audio wasn't kept (D04).
 - **D11, what a computer needs.** "My conversations" and "People who agreed" need local speech and the owner's voice taught.
   Without local speech (Windows and smaller Macs on cloud transcription) nothing can tell voices apart before the cloud hears them, so both
   show unavailable with the reason. "Words only" works everywhere. Without a taught voice, tapping one opens that step. If local
@@ -309,8 +310,8 @@ doesn't have; D07 adds the settings, onboarding and the choice route in one land
   - [x] "My conversations": whole conversations enter, one recording across two is cut (`keeping/held-voices.ts`, `store/holding.ts` `releaseHeld`)
   - [ ] "People who agreed": the owner's own voice cut out of what others say, with the frozen decision, and its measurement on real speakers
 - [x] Moving to another computer (D5) · D02d
-- [ ] "Words only" audio, its part of moving, export and raw backup rules (D10, D13 raw backup) · D03
-- [ ] iPhone custody, pack release and playback from the computer; the same playback on Android (D13) · D04
+- [x] "Words only" audio, its part of moving and export (D10) · D03
+- [ ] iPhone custody, raw backup rules, pack release and playback from the computer; the same playback on Android (D13) · D04
 - [ ] Approvals and the spoken yes, with its eval and real-speaker checks (D6, D7) · D05
 - [ ] Life's message, Undo, "Just this once", the New voices page on both phones, and why something waits unheard on the health card (D4, D8, D9, D14) · D06
 - [ ] All checks above on an isolated install with real devices, then settings, choice route and onboarding together (D1, D15) · D07

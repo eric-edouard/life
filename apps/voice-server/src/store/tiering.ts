@@ -39,6 +39,8 @@ const selectTierCandidates = (
   const where = and(
     eq(jobs.state, "completed"),
     isNotNull(jobs.objectKey),
+    // Audio on its way out stays where no backup reads it.
+    sql`${jobs.objectKey} not like 'holding/%'`,
     lt(jobs.audioTier, AUDIO_TIER_COLD),
     tierCondition,
     lt(jobs.completedAt, completedBefore),

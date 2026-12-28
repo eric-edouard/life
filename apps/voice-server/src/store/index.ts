@@ -161,13 +161,13 @@ export {
   saveOwnerHeard,
   saveHeldVoices,
   waitingRecordings,
-  withHeldPages,
 } from "./held-recordings";
 export {
   eraseSettled,
   hold,
   releaseHeld,
   recoverHolding,
+  speechKey,
   settleHeld,
   withdrawHeld,
 } from "./holding";
@@ -184,8 +184,15 @@ export {
   readRawFile,
   partOf,
 } from "./held-raw-pages";
-export { sweepLater } from "./holding-sweep";
-export { HELD, PLAIN } from "./held-keys";
+export { sweepLater, withHeldAudio } from "./holding-sweep";
+export { HELD, inHolding, isInHolding, PLAIN } from "./held-keys";
+export {
+  dropMisnamedClips,
+  forgetJobAudio,
+  jobsWithHeldAudio,
+  mergeVoiceClips,
+  type PersonClip,
+} from "./held-job-audio";
 export { inTransaction } from "./in-transaction";
 export {
   claimDueJobs,
@@ -464,7 +471,10 @@ export {
   wakeShadowEvents,
 } from "./wake-reads";
 export {
+  everKeptLess,
   everKeptOnlySomeVoices,
+  everKeptWordsOnly,
+  keepsLess,
   keepsOnlyAgreed,
   keepsOnlySomeVoices,
   loadRecordingChoices,

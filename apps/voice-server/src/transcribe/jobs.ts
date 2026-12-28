@@ -39,6 +39,7 @@ import {
   settlePendingPresses,
   switches,
   touchesQuiet,
+  isInHolding,
   withdrawJob,
 } from "../store/index";
 import type { MaiUse, TranscriptionConfig } from "./config";
@@ -244,6 +245,12 @@ async function send(
   }
   if (!bytes) {
     onAudioRead?.();
+    // Audio of the holding store is in no backup: after a restore whoever still has the pages sends them again.
+    if (isInHolding(job.objectKey)) {
+      back(w.db, job, "its audio is not in the holding store");
+      await withdrawJob(w.db, w.audio, job.id);
+      return;
+    }
     fail(w.db, job, "its audio is not in the audio store");
     return;
   }

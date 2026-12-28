@@ -34,7 +34,7 @@ export function copyArchiveFile(file: string, to: string) {
   }
 }
 
-// The snapshot owns the expected hashes. Unbackfilled jobs have no object to verify.
+// The snapshot owns the expected hashes. Unbackfilled jobs have no object to verify, and the holding store's is in no backup.
 export const archivedAudioDigests = function* archivedAudioDigests(
   file: string
 ): Generator<{ key: string; sha: string }> {
@@ -45,7 +45,7 @@ export const archivedAudioDigests = function* archivedAudioDigests(
         `select key, sha256 as sha from backup_files
          where kind in ('pack','source_db') and pruned_at is null
        union all select object_key as key, audio_sha256 as sha from transcription_jobs
-       where object_key is not null and state = 'completed'`
+       where object_key is not null and object_key not like 'holding/%' and state = 'completed'`
       )
       .iterate();
   } finally {
@@ -62,8 +62,10 @@ export const readReferencedAudioKeys = (file: string): Set<string> => {
       db
         .query<{ key: string }, []>(
           `select key from backup_files where kind in ('pack','source_db') and pruned_at is null
-           union select object_key from transcription_jobs where object_key is not null
-           union select object_key from speech_fragments where object_key is not null
+           union select object_key from transcription_jobs
+             where object_key is not null and object_key not like 'holding/%'
+           union select object_key from speech_fragments
+             where object_key is not null and object_key not like 'holding/%'
            union select object_key from raw_pages
              where object_key not in ('', 'lost') and object_key not like 'holding/%'`
         )

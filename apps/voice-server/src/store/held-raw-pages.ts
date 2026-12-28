@@ -21,10 +21,7 @@ import { pagesKey, storeAudio } from "./audio-store";
 import { reportError } from "./error-reporting";
 import { HELD, isHeldKey, isNamed } from "./held-keys";
 import { sweepLater } from "./holding-sweep";
-import {
-  everKeptOnlySomeVoices,
-  keepsOnlySomeVoices,
-} from "./recording-choices";
+import { everKeptLess, keepsLess } from "./recording-choices";
 
 /** The key of a raw page whose bytes were deleted. */
 export const RAW_PAGE_GONE = "";
@@ -50,7 +47,7 @@ const UNREAD_MS = 3_600_000;
  * only what the store says.
  */
 export async function readRawFile(db: Db, audio: AudioStore, key: string) {
-  if (!everKeptOnlySomeVoices()) {
+  if (!everKeptLess()) {
     return await audio.get(key);
   }
   const bytes = await audio.get(key).catch((error: unknown) => {
@@ -105,7 +102,7 @@ export async function forgetLostPages(
   rows: (typeof rawPages.$inferSelect)[],
   bytes: Map<number, Uint8Array>
 ) {
-  if (!everKeptOnlySomeVoices()) {
+  if (!everKeptLess()) {
     return false;
   }
   const lost = rows.filter(
@@ -157,8 +154,7 @@ export async function keepPlacedPages(
   }[]
 ) {
   const free = pages.filter(
-    ({ at, row }) =>
-      row.objectKey.startsWith(`${HELD}/`) && !keepsOnlySomeVoices(at)
+    ({ at, row }) => row.objectKey.startsWith(`${HELD}/`) && !keepsLess(at)
   );
   const [first] = free;
   if (!first) {
@@ -319,7 +315,7 @@ export const isRawGone = (
   first: number,
   last: number
 ) =>
-  everKeptOnlySomeVoices() &&
+  everKeptLess() &&
   Boolean(
     db
       .select({ page: rawPages.pageIndex })

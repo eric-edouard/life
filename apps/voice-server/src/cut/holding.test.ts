@@ -24,12 +24,9 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { heldPages, speechFragments } from "@voice/db/schema";
 
 import { memoryAudioStore } from "../store/audio-store";
-import {
-  heldAudio,
-  heldRecordings,
-  withHeldPages,
-} from "../store/held-recordings";
+import { heldAudio, heldRecordings } from "../store/held-recordings";
 import { recoverHolding, settleHeld } from "../store/holding";
+import { withHeldAudio } from "../store/holding-sweep";
 import { sourcePages } from "../store/jobs";
 import { loadRecordingChoices } from "../store/recording-choices";
 import { testDb } from "../test-support/testing";
@@ -164,7 +161,7 @@ test("a start stopped while it empties another archive's store goes on at the ne
 
 test("audio left by another archive's store goes at a start, chosen or not", async () => {
   choose(1, 0, "my_conversations");
-  await withHeldPages(env.db, audio).put(
+  await withHeldAudio(env.db, audio).put(
     "holding/pages/x/0-a.bin",
     new Uint8Array(4)
   );

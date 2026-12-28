@@ -28,7 +28,7 @@ import type { SpanFacts } from "../shared/index";
 import { ledgerPages } from "./held-pages";
 import { RAW_PAGE_LOST } from "./held-raw-pages";
 import { heldPagesNear } from "./jobs";
-import { everKeptOnlySomeVoices } from "./recording-choices";
+import { everKeptLess } from "./recording-choices";
 import { saveSpans } from "./timeline-spans";
 
 export function ingestState(db: Pick<Db, "select">, sourceId: string) {
@@ -117,7 +117,7 @@ export function commitPages(
     }
     // The source exists once its pages do (page-processing.ts finds its sources there).
     tx.insert(sources).values({ id: sourceId }).onConflictDoNothing().run();
-    if (everKeptOnlySomeVoices()) {
+    if (everKeptLess()) {
       restoreLostPages(tx, sourceId, now.fresh);
     }
     tx.insert(rawPages)

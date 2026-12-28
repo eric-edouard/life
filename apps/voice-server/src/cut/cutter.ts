@@ -36,6 +36,8 @@ import {
   heldAlready,
   hold,
   holderOf,
+  inHolding,
+  isInHolding,
   insertFragment,
   inTransaction,
   everKeptOnlySomeVoices,
@@ -46,6 +48,7 @@ import {
   record,
   reportError,
   settlePendingPresses,
+  speechKey,
   storeAudio,
   takeOpenFragment,
   touchesQuiet,
@@ -315,7 +318,10 @@ const fragmentBlocks = function* fragmentBlocks(
   for (const row of openFragments(db)) {
     if (
       group[0] !== undefined &&
-      group[0].fragment.sourceId !== row.fragment.sourceId
+      // Audio to keep and audio to let go are never one file.
+      (group[0].fragment.sourceId !== row.fragment.sourceId ||
+        isInHolding(group[0].fragment.objectKey) !==
+          isInHolding(row.fragment.objectKey))
     ) {
       yield* decidedBlocks(group, now, true, presses, greetings);
     }
@@ -389,7 +395,8 @@ const close = async (
     own.flatMap((f) => f.pages).sort(([a], [b]) => a - b)
   );
   const sha = sha256Hex(joined.audio);
-  const key = blockKey(first.sourceId, pages.at(0)?.[0] ?? 0, sha);
+  const plain = blockKey(first.sourceId, pages.at(0)?.[0] ?? 0, sha);
+  const key = isInHolding(first.objectKey) ? inHolding(plain) : plain;
   await audio.put(key, joined.audio);
   // A quiet range came while its audio was read and stored: no job, and its fragments wait (the one it
   // touches is withdrawn at the next close).
@@ -543,15 +550,20 @@ const takeIn = async (
   if (known !== null) {
     return known;
   }
-  const key = fragmentKey(
+  const captured = captureRange(upload.map);
+  const key = speechKey(
     upload.sourceId,
-    upload.pages.at(0)?.[0] ?? 0,
-    upload.audioSha256
+    captured,
+    fragmentKey(
+      upload.sourceId,
+      upload.pages.at(0)?.[0] ?? 0,
+      upload.audioSha256
+    )
   );
   if (!(await storeAudio(audio, key, bytes))) {
     return "unavailable";
   }
-  const range = captureRange(upload.map) ?? { end: 0, start: 0 };
+  const range = captured ?? { end: 0, start: 0 };
   try {
     return inTransaction(db, (tx) => {
       // The first stricter choice may have come while these were written, and the same pages under it.

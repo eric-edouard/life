@@ -11,8 +11,10 @@ import {
   jobAssignmentRows,
   loadTranscript,
   logChange,
+  dropMisnamedClips,
   mergePersonNames,
   mergeSpeakerAssignments,
+  mergeVoiceClips,
   mergingPeople,
   moveVoiceProfiles,
   readPeople,
@@ -69,11 +71,9 @@ export function assignIn(
     personId,
     status: statusOf(target, personId),
   });
-  setEvidence(
-    tx,
-    samples.map((sample) => sample.id),
-    candidates ? null : personId
-  );
+  const sampleIds = samples.map((sample) => sample.id);
+  setEvidence(tx, sampleIds, candidates ? null : personId);
+  dropMisnamedClips(tx, sampleIds, candidates ? null : personId);
   if (candidates) {
     // Its turns decide among them before the summaries the phone asks for.
     recognizeJob(tx, jobId, readProfiles(tx));
@@ -151,6 +151,7 @@ export function merge(db: Db, intoId: string, fromId: string) {
     });
     moveVoiceProfiles(tx, fromId, { personId: intoId });
     const moved = mergeSpeakerAssignments(tx, intoId, fromId);
+    mergeVoiceClips(tx, intoId, fromId);
     deleteMergedPerson(tx, fromId);
     logChange(tx, "person", [intoId, fromId]);
     logChange(
