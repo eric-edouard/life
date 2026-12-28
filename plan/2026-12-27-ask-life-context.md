@@ -38,13 +38,14 @@ and the running matters 11 times.
      whole, its own cites included, then runs the same checks on it as on any part (`isHeldBy`). The writer never gives a
      kept line new cites, so a wrong number brings back a line that was true today on evidence still shown, never words on
      evidence that is not theirs.
-   - The gate on which wording is offered does not move (`lastPartsOf`: every ref shown before is still shown, the same
-     retention words, same local day, same prompt variant, no newer correction). Relaxing it line by line was rejected in
-     review: a loose fact cites the page and an episode's facts leave without it, so a line's cites cannot prove its
-     evidence is still there. A rebuild after a lost fact is still written from nothing.
+   - Which wording is offered is decided line by line (`lastPartsOf`, changed 28 Dec 2026): same local day, same prompt
+     variant, same retention words, no newer correction, and everything the line cites or links reads as it did then
+     (`wordsReadByRefOf`: the page with its loose facts, an episode with its facts). First landed as all or nothing,
+     because a cite still being there does not prove its evidence is. Live, one reworded episode among about 297 voided
+     every line: 8 of the first 9 rebuilds started from nothing. Comparing words, not refs, meets that objection: over 51
+     real rebuilds, 86% of lines read on unchanged evidence.
    - The model still decides the contents from the evidence first, so a wrong line is corrected by writing it afresh.
-   - Added in review: the page's and each episode's words are among what must read the same (`wordsReadRefsOf`), and a
-     correction during the call refuses the write (`refuseIfCorrectedSince`).
+   - Added in review: a correction during the call refuses the write (`refuseIfCorrectedSince`).
    - Prompt version: `memory-owner-situation.v2`. The owner approved "the writer keeps unchanged bullets by id" on
      27 Dec 2026.
    - Measured before landing on kept real inputs, sizes only: share of paragraphs unchanged, against today's 26%, and

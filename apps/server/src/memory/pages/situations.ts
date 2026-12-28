@@ -32,6 +32,7 @@ import {
 import { peopleReadsOf } from "../people/people-reads";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
+import { lifeRefsOf } from "../refs/refs";
 import { refContext } from "../runs/model-context";
 import {
   begin,
@@ -154,12 +155,17 @@ export const backingRefsOf = (episodes: Episode[], facts: FactsByEpisode) => {
   ]);
 };
 
-/** The words read under refs that outlive a rewording (the page's own, each episode's), by their digest: once one is told anew, no line of the last version is kept. */
-export const wordsReadRefsOf = (page: string, episodes: Episode[]) =>
-  [
-    page,
-    ...episodes.map((m) => JSON.stringify([m.id, m.place, m.title, m.what])),
-  ].map((words) => `read:${digest("sha256", words, 16)}`);
+/** What each ref a part may cite was read as, by its digest: the page with its loose facts, each episode with the facts shown of it. */
+export const wordsReadByRefOf = (
+  page: { ref: string; text: string },
+  episodes: ReturnType<typeof situationInputOf>["episodes"]
+): ReadonlyMap<string, string> =>
+  new Map(
+    [{ id: page.ref, text: page.text }, ...episodes].map((source) => [
+      source.id,
+      `read:${digest("sha256", JSON.stringify(source), 16)}`,
+    ])
+  );
 
 /**
  * What a situation's digest holds: its episodes with their facts, the page's digest and, while the `personas` add-on is
@@ -357,13 +363,14 @@ export const mayKeepRefOf = (mayKeep?: string) =>
   `may-keep:${mayKeep === undefined ? "none" : digest("sha256", mayKeep, 16)}`;
 
 /**
- * The parts of his page's last version the next one may keep, only when all hold, else none and it is written from
- * nothing: built earlier this local day (a wrong line lives a day at most), still shown (no deletion reached it) under the
- * prompt variant in force, no correction of his newer than it, and every ref it was shown among this build's (`shown`), so
- * a kept line rests only on what the new page lists too.
+ * The parts of his page's last version the next one may keep. None, and it is written from nothing, unless that version
+ * was built earlier this local day (a wrong line lives a day at most), is still shown (no deletion reached it) under the
+ * prompt variant and the retention words in force, with no correction of his newer than it. Then each part whose every
+ * source reads now as it did then (`wordsReadByRefOf`): one told anew, or a fact of it gone, takes the parts resting on
+ * it, and no other.
  */
 export function lastPartsOf(
-  shown: ReadonlySet<string>,
+  read: ReadonlyMap<string, string>,
   {
     corrections,
     mayKeep,
@@ -375,12 +382,23 @@ export function lastPartsOf(
   }
 ) {
   const last = readSituation(OWNER);
-  return last &&
-    localDate(last.built) === today &&
-    last.madeBy.prompt === promptNameNow(OWNER_SITUATION_PROMPT, mayKeep) &&
-    !corrections.some((c) => Date.parse(c.at) > Date.parse(last.built)) &&
-    last.shown.every((ref) => shown.has(ref))
-    ? last.parts
+  if (
+    !last ||
+    localDate(last.built) !== today ||
+    last.madeBy.prompt !== promptNameNow(OWNER_SITUATION_PROMPT, mayKeep) ||
+    corrections.some((c) => Date.parse(c.at) > Date.parse(last.built))
+  ) {
+    return [];
+  }
+  const shown = new Set(last.shown);
+  const readsTheSame = (ref: string) => {
+    const words = read.get(ref);
+    return words !== undefined && shown.has(words);
+  };
+  return shown.has(mayKeepRefOf(mayKeep))
+    ? last.parts.filter((p) =>
+        [...p.cites, ...lifeRefsOf(p.markdown)].every(readsTheSame)
+      )
     : [];
 }
 
@@ -502,18 +520,17 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
         });
         // Before the call too: one refused after it is paid for nothing.
         refuseIfDeletedSince(step.now);
+        const read = wordsReadByRefOf({ ref: t.ref, text }, digested.episodes);
         const rests = [
           ...citable,
           ...backingRefsOf(t.episodes, facts),
           ...theirs.flatMap((f) => [f.unit, f.id]),
-          ...(t.ref === OWNER
-            ? [mayKeepRefOf(mayKeep), ...wordsReadRefsOf(page, t.episodes)]
-            : []),
+          ...(t.ref === OWNER ? [mayKeepRefOf(mayKeep), ...read.values()] : []),
         ];
         // Prior wording is never evidence for a quote, number or citation.
         const last =
           t.ref === OWNER
-            ? lastPartsOf(new Set(rests), {
+            ? lastPartsOf(read, {
                 corrections: readCorrections(),
                 mayKeep,
                 today: step.today,

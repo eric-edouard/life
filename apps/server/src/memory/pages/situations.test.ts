@@ -22,7 +22,7 @@ import {
 import { readSituationNow } from "./situation-reads";
 import {
   backingRefsOf,
-  wordsReadRefsOf,
+  wordsReadByRefOf,
   inNoEpisode,
   looseFactsOf,
   ownerWordOn,
@@ -184,7 +184,7 @@ test("each episode of the last ten days comes with its facts, an older one witho
   ]);
 });
 
-test("a fact backs a kept line only while the call is shown it: a newer episode moves an older one past the window", () => {
+test("a fact is among what a situation was shown only while the call sees it: a newer episode moves an older one past the window", () => {
   const old = ep(1, "2026-11-01", "person:ana");
   const facts = new Map([
     [
@@ -200,20 +200,33 @@ test("a fact backs a kept line only while the call is shown it: a newer episode 
   ]);
 });
 
-test("a page or an episode told anew under its own ref keeps no line of the last version; the same words do", () => {
+test("each source has its own reading: only what is told anew, or loses a fact, reads differently", () => {
   const m = ep(1, "2026-11-01", "person:ana");
-  const read = wordsReadRefsOf("Ana moves on Friday.", [m]);
-  expect(wordsReadRefsOf("Ana moves on Friday.", [{ ...m }])).toEqual(read);
-  expect(wordsReadRefsOf("Ana moves.", [m])).not.toEqual(read);
+  const other = ep(2, "2026-11-01", "person:ana");
+  const paid = {
+    at: "2026-11-01 09:00",
+    by: "Ana",
+    id: "obs_1",
+    text: "Paid.",
+  };
+  const readingsOf = (
+    first = m,
+    facts = new Map([[m.id, [paid]]]),
+    text = "Ana moves on Friday."
+  ) =>
+    wordsReadByRefOf(
+      { ref: "person:me", text },
+      situationInputOf([first, other], (ref) => ref, text, [], facts).episodes
+    );
+  const before = readingsOf();
+  const changedIn = (after: ReadonlyMap<string, string>) =>
+    [...before.keys()].filter((ref) => after.get(ref) !== before.get(ref));
+  expect(changedIn(readingsOf({ ...m }))).toEqual([]);
+  expect(changedIn(readingsOf({ ...m, what: "They called." }))).toEqual([m.id]);
+  expect(changedIn(readingsOf(m, new Map()))).toEqual([m.id]);
   expect(
-    wordsReadRefsOf("Ana moves on Friday.", [{ ...m, what: "They called." }])
-  ).not.toEqual(read);
-  // Two episodes told in the same words: one told anew is still seen to be gone.
-  const twin = { ...m, id: ep(2, "2026-11-01", "person:ana").id };
-  const now = new Set(wordsReadRefsOf("", [{ ...m, what: "Moved." }, twin]));
-  expect(wordsReadRefsOf("", [m, twin]).every((ref) => now.has(ref))).toBe(
-    false
-  );
+    changedIn(readingsOf(m, new Map([[m.id, [paid]]]), "Ana moved."))
+  ).toEqual(["person:me"]);
 });
 
 test("a fact in no episode reaches the page it is about, rebuilds it, and may be cited as that page", () => {

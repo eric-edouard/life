@@ -14,7 +14,19 @@ import { lastPartsOf, mayKeepRefOf } from "./situations";
 
 const A = "ep_aaaaaaaaaaaa";
 const FACT = "obs_aaaaaaaaaaaa";
+const B = "ep_bbbbbbbbbbbb";
 const PART = { cites: [A], markdown: "- You sleep at Dana's since 3 Nov." };
+const LINKED = {
+  cites: [A],
+  markdown: `- [Dana](life:${B}) cooks on Friday.`,
+};
+const ON_PAGE = { cites: [OWNER], markdown: "- You like early trains." };
+const PARTS = [PART, LINKED, ON_PAGE];
+const READ = {
+  [A]: "read:aaaaaaaaaaaaaaaa",
+  [B]: "read:bbbbbbbbbbbbbbbb",
+  [OWNER]: "read:0000000000000000",
+};
 const BUILT = "2026-11-06T09:00:00.000Z";
 const TODAY = "2026-11-06";
 
@@ -29,9 +41,9 @@ const store = (prompt = promptNameOf(OWNER_SITUATION_PROMPT)) =>
     built: BUILT,
     inputs: "0123456789abcdef",
     madeBy: { engine: "claude", model: "m", prompt, run: "r" },
-    parts: [PART],
+    parts: PARTS,
     schemaVersion: 2,
-    shown: [OWNER, A, FACT, mayKeepRefOf()],
+    shown: [OWNER, A, B, FACT, mayKeepRefOf(), ...Object.values(READ)],
     subject: OWNER,
   });
 
@@ -39,18 +51,15 @@ const now = (
   over: {
     corrections?: Correction[];
     mayKeep?: string;
-    shown?: string[];
+    read?: Record<string, string>;
     today?: string;
   } = {}
 ) =>
-  lastPartsOf(
-    new Set(over.shown ?? [OWNER, A, FACT, mayKeepRefOf(over.mayKeep)]),
-    {
-      corrections: over.corrections ?? [],
-      mayKeep: over.mayKeep,
-      today: over.today ?? TODAY,
-    }
-  );
+  lastPartsOf(new Map(Object.entries(over.read ?? READ)), {
+    corrections: over.corrections ?? [],
+    mayKeep: over.mayKeep,
+    today: over.today ?? TODAY,
+  });
 
 const said = (c: object, at = "2026-11-06T10:00:00.000Z") => [
   Correction.parse({ at, schemaVersion: 1, ...c }),
@@ -58,7 +67,7 @@ const said = (c: object, at = "2026-11-06T10:00:00.000Z") => [
 
 test("the page built earlier the same day is shown, his older corrections and all", () => {
   store();
-  expect(now()).toEqual([PART]);
+  expect(now()).toEqual(PARTS);
   expect(
     now({
       corrections: said(
@@ -66,7 +75,7 @@ test("the page built earlier the same day is shown, his older corrections and al
         "2026-11-05T10:00:00.000Z"
       ),
     })
-  ).toEqual([PART]);
+  ).toEqual(PARTS);
 });
 
 test.each([
@@ -89,22 +98,34 @@ test.each([
   expect(now({ corrections: said(correction) })).toEqual([]);
 });
 
-test("no last page once a ref it was shown is gone: superseded or read again", () => {
+test("a source told anew or gone takes the lines resting on it or linking to it, and no other", () => {
   store();
-  expect(now({ shown: [OWNER, A, mayKeepRefOf()] })).toEqual([]);
+  expect(now({ read: { ...READ, [B]: "read:cccccccccccccccc" } })).toEqual([
+    PART,
+    ON_PAGE,
+  ]);
+  expect(now({ read: { [A]: READ[A], [B]: READ[B] } })).toEqual([PART, LINKED]);
+  expect(now({ read: { ...READ, [A]: "read:cccccccccccccccc" } })).toEqual([
+    ON_PAGE,
+  ]);
+});
+
+test("a new source leaves every earlier line", () => {
+  store();
+  expect(
+    now({ read: { ...READ, ep_cccccccccccc: "read:cccccccccccccccc" } })
+  ).toEqual(PARTS);
 });
 
 test("no last page once his words on what Life may keep change", () => {
   store();
-  expect(now({ shown: [OWNER, A, FACT, mayKeepRefOf("No health.")] })).toEqual(
-    []
-  );
+  expect(now({ mayKeep: "No health." })).toEqual([]);
 });
 
 test("no last page once an add-on is switched off", () => {
   setSettings({ personal: { aboutMe: {}, personas: {}, relationships: {} } });
   store();
-  expect(now()).toEqual([PART]);
+  expect(now()).toEqual(PARTS);
   setSettings({ personal: null });
   expect(now()).toEqual([]);
 });
