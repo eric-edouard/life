@@ -1,3 +1,4 @@
+import Foundation
 import LifeNavigation
 import Testing
 
@@ -102,19 +103,27 @@ struct SettingsColumnRowTests {
 
     @Test func escapeDeduplicatorDropsCrossSourceDoubleDeliveryOnly() {
         var dedup = SettingsEscapeDeduplicator()
-        #expect(dedup.shouldHandle(source: .webView, at: 10.0))
+        let first = dedup.shouldHandle(source: .webView, at: 10.0)
+        #expect(first)
         // Same keypress delivered by SwiftUI shortcut 5ms later is dropped.
-        #expect(!dedup.shouldHandle(source: .shortcut, at: 10.005))
+        let duplicate = dedup.shouldHandle(source: .shortcut, at: 10.005)
+        #expect(!duplicate)
         // Rapid second press from the same source always runs.
-        #expect(dedup.shouldHandle(source: .webView, at: 10.05))
+        let secondSame = dedup.shouldHandle(source: .webView, at: 10.05)
+        #expect(secondSame)
         // Cross-source after window runs normally.
-        #expect(dedup.shouldHandle(source: .shortcut, at: 10.25))
+        let laterOther = dedup.shouldHandle(source: .shortcut, at: 10.25)
+        #expect(laterOther)
     }
 
     @Test func settingsNeedsMarkedAreasIncludesEveryAlert() {
-        let alerts: [SettingsAlert] = [.memoryAIStopped, .pendantFull, .backupStopped]
-        let needs = SettingsNeeds(all: alerts, setup: nil, reminders: SettingsReminders(), now: .now)
-        #expect(needs.markedAreas == Set([.aiUsage, .pendant, .computer]))
+        let alerts: [SettingsAlert] = [
+            .signedOut(source: "whatsapp", name: "WhatsApp"),
+            .pendantFull,
+            .backupStopped,
+        ]
+        let needs = SettingsNeeds(all: alerts, setup: nil, reminders: SettingsReminders(), now: Date())
+        #expect(needs.markedAreas == Set([.phone, .pendant, .computer]))
         #expect(MacColumnLayout.settingsMapTarget == OverviewNodeSettings.mapTargetWidth)
     }
 }
