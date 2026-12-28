@@ -344,6 +344,7 @@ export async function lookForBrokenSetup(host = local) {
   // Written first: the phone reads the words by the push's id.
   writeKeptBroken(kept, host.at);
   const isPaired = host.isPaired();
+  const toldNow = new Set<string>();
   for (const refs of toTellOf(kept)) {
     const problems = kept.problems.filter((p) => refs.includes(p.ref));
     const [first] = refs;
@@ -351,6 +352,7 @@ export async function lookForBrokenSetup(host = local) {
     if (isPaired && first !== undefined && (await host.push(first))) {
       for (const problem of problems) {
         problem.isTold = true;
+        toldNow.add(problem.ref);
       }
       writeKeptBroken(kept, host.at);
       continue;
@@ -365,18 +367,15 @@ export async function lookForBrokenSetup(host = local) {
       }
       for (const problem of news) {
         problem.isToldHere = true;
+        toldNow.add(problem.ref);
       }
       writeKeptBroken(kept, host.at);
     }
   }
-  // A crash loop he heard of while it lasted is not told again once over (`pastCards`).
-  const told = new Set(
-    kept.problems
-      .filter((p) => p.isTold || p.isToldHere === true)
-      .map((p) => p.ref)
-  );
+  // A crash loop he hears of while it lasts is not told again once over (`pastCards`). One that began under words he had
+  // already read is.
   const loops = read.red.filter(
-    (c) => isCrashLoopCard(c) && told.has(redWordsOf(c).ref)
+    (c) => isCrashLoopCard(c) && toldNow.has(redWordsOf(c).ref)
   );
   if (loops.length > 0) {
     await host.markTold(loops.map((c) => alertKeyOf(c, now)));

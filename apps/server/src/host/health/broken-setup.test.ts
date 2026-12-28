@@ -716,7 +716,7 @@ test("a crash loop counts as told only once a notification went out", async () =
   });
   const marked: string[] = [];
   await looks({}, -5, -5, { marked, pushed: [] });
-  const tell = (isHeard: boolean) =>
+  const tell = (isHeard: boolean, red = [loop]) =>
     lookForBrokenSetup({
       at,
       isPaired: () => false,
@@ -726,7 +726,7 @@ test("a crash loop counts as told only once a notification went out", async () =
       },
       now: () => new Date(NOW),
       push: () => Promise.resolve(false),
-      read: () => Promise.resolve({ ...WORKS, red: [loop] }),
+      read: () => Promise.resolve({ ...WORKS, red }),
       readWorked: () => Promise.resolve([]),
       tellHere: () =>
         isHeard ? Promise.resolve() : Promise.reject(new Error("no answer")),
@@ -736,6 +736,16 @@ test("a crash loop counts as told only once a notification went out", async () =
   await tell(true);
   expect(marked).toHaveLength(1);
   expect(marked[0]).toStartWith("alert/crashes/loop/");
+
+  // A task he already heard of never speaks for a loop that joins it later.
+  rmSync(at, { force: true });
+  marked.length = 0;
+  const task = redCard("background-tasks", "Background tasks", "failed", {
+    group: "capture",
+  });
+  await tell(true, [task]);
+  await tell(true, [task, loop]);
+  expect(marked).toEqual([]);
 });
 
 test("a recording the computer can't read is not a silent phone, and unread questions are not a crash", () => {
