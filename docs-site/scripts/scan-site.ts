@@ -4,8 +4,8 @@ import { join } from "node:path";
 
 import { scanDirectory } from "../../scripts/gates/scrub-check";
 
-const [site, ownerData] = process.argv.slice(2);
-if (site === undefined || ownerData === undefined) {
+const [site = "", ownerData = ""] = process.argv.slice(2);
+if (site === "" || ownerData === "") {
   throw new Error("Usage: scan-site.ts <built site> <owner data folder>");
 }
 const truthDir = join(ownerData, "truth");
