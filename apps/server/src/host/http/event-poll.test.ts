@@ -16,6 +16,7 @@ import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
   SubmittedRequestEvent,
+  withdrawnOf,
 } from "../../memory/owner-requests/submitted-request-events";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { CHAT_MARKS } from "../messaging/chat-marks";
@@ -407,11 +408,7 @@ test("outside-agent-wait: waiting holds again from the cursor it reached until a
 // Regression case: outside-agent-card-wait (28 Dec 2026). The owner's own thread waits on one card it asked, by its id.
 test("outside-agent-card-wait: an answer given before the wait is news, another card's is not, and only the owner may ask", async () => {
   const at = new Date(Date.now() - 60_000);
-  const [mine, other] = ["dec_0000000000e1", "dec_0000000000e2"];
-  for (const [id, asker] of [
-    [mine, "owner"],
-    [other, "t3-test"],
-  ] as const) {
+  const askCard = (id: string, asker: string) => {
     appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
       {
         asker,
@@ -432,7 +429,10 @@ test("outside-agent-card-wait: an answer given before the wait is news, another 
       },
     ]);
     recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, at);
-  }
+  };
+  const [mine, other] = ["dec_0000000000e1", "dec_0000000000e2"];
+  askCard(mine, "owner");
+  askCard(other, "t3-test");
   const card = { arguments: {}, cursor: null, name: mine };
   const owner = { kind: "owner" } as const;
   await answerSubmittedRequest(other, ["no"], undefined, { via: "connector" });
@@ -448,6 +448,21 @@ test("outside-agent-card-wait: an answer given before the wait is news, another 
     (await pollEvents({ ...card, cursor: news.cursor }, undefined, owner))
       .events
   ).toEqual([]);
+  // Its asker's own withdrawal ends the wait too: the card is gone.
+  const gone = "dec_0000000000e3";
+  askCard(gone, "t3-test");
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+    withdrawnOf(gone, new Date(), "no longer needed"),
+  ]);
+  await Bun.sleep(2);
+  expect(
+    (await waitForEvents({ ...card, name: gone }, 50)).events
+  ).toMatchObject([
+    {
+      data: { id: gone, why: "no longer needed" },
+      name: "requestForOwner.withdrawn",
+    },
+  ]);
   await expect(pollEvents(card, "t3-test", T3_TEST)).rejects.toThrow(
     "No event"
   );

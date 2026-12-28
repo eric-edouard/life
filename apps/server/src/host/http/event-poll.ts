@@ -68,9 +68,15 @@ const readCardEvents = async (id: string, cursor: string | null) => {
     throw new EventPollError("not_found", `No card ${id}`, { kind: "card" });
   }
   const from = cursor ?? ownerRequestCursorOf(new Date(card.at));
+  // A poll keeps the asker's own withdrawal from it; a waiter hears any, or it would wait forever on a card that is gone.
+  const cards = questions.map((d) =>
+    d === card && d.withdrawn
+      ? { ...d, withdrawn: { ...d.withdrawn, byOwner: true as const } }
+      : d
+  );
   const polls = OWNER_REQUEST_EVENTS.filter(
     (name) => name !== OWNER_REQUEST_DRAFT_EDITED
-  ).map((name) => pollOwnerRequests(name, from, card.asker, questions, now));
+  ).map((name) => pollOwnerRequests(name, from, card.asker, cards, now));
   return {
     ...pollOwnerRequests(OWNER_REQUEST_ANSWERED, from, card.asker, [], now),
     events: polls.flatMap((r) => r.events.filter((e) => e.data.id === id)),

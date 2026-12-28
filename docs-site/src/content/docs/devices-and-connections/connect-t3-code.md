@@ -84,8 +84,8 @@ You coordinate the work in this project. I talk to you, not to the threads you s
 ## Privacy and security
 
 - Reads: A paired thread reads your memory through Life's connector. A linked Life reads the projects and threads in your T3 Code.
-- Stored: Cards and answers stay on Life's computer. Each T3 Code server keeps its own threads and its side of the link.
-- Leaves your computer: What a thread reads from Life goes to that thread's AI provider. What Life reads from your T3 Code goes to the provider of Life's agent. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Stored: Life keeps cards and answers on its computer. A thread that receives an answer keeps a copy in its T3 Code server, on the computer that runs it. Each T3 Code server also keeps its side of the link.
+- Leaves your computer: What a thread reads from Life, your answers included, goes to that thread's AI provider. What Life reads from your T3 Code goes to the provider of Life's agent. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You approve the connector with the code from `life pair`, and the link with the code from `t3 pair`. You answer cards in the Life app.
 - Turn it off: Revoke the connector in **Settings**, **Security**, **Connected apps** in Life. Revoke the link in **Settings**, **Sharing & access** in T3 Code.
 - Limits: A full-access link lets Life's agents run programs wherever your T3 Code runs, outside Life's tool checks and task spending limit. T3 Code threads also run programs as your computer user, so pairing as an agent does not stop a thread from reaching Life's files another way.
