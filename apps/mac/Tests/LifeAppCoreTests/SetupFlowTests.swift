@@ -1922,6 +1922,52 @@ internal func deferredSourceFlowDotsAndStandaloneEntry() async throws {
 }
 
 @MainActor
+@Test("A backup found after Mac access offers Move before sign-in without interrupting identity edits")
+func moveOfferAfterPermissions() async throws {
+    let replay = try Replay(started: false, paired: false, fullDiskAccess: true)
+    let setup = replay.setup(step: .ai)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.name = "Sample Owner"
+    replay.replies["move discover"] = (
+        0,
+        #"[{"name":"Cloud","folder":"/tmp/cloud","repository":"/tmp/cloud/Life backup/restic","hasConfig":true}]"#,
+        ""
+    )
+    setup.checkForMoveBeforeSignIn()
+    #expect(setup.needsIdentityConfirmation && setup.moveOffer == nil)
+    setup.confirmYou()
+    #expect(setup.checkingForMove)
+    await setup.pick(.claude)
+    #expect(!replay.ran.contains { $0.first == "init" })
+    for _ in 0..<100 where setup.checkingForMove { await Task.yield() }
+    #expect(setup.moveOffer?.folder == "/tmp/cloud")
+    await setup.pick(.claude)
+    #expect(!replay.ran.contains { $0.first == "init" })
+    setup.startNewLife()
+    #expect(setup.step == .ai && setup.moveOffer == nil && setup.hasMatchingIdentityConfirmation)
+    await setup.pick(.claude)
+    #expect(replay.ran.contains { $0.first == "init" })
+}
+
+@MainActor
+@Test("A failed backup search releases provider selection")
+func moveOfferAfterPermissionsFailure() async throws {
+    let replay = try Replay(started: false)
+    let setup = replay.setup(step: .ai)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.name = "Sample Owner"
+    setup.confirmYou()
+    replay.replies["move discover"] = (1, "", "Unavailable")
+    setup.checkForMoveBeforeSignIn()
+    for _ in 0..<100 where setup.checkingForMove { await Task.yield() }
+    #expect(!setup.checkingForMove && setup.moveOffer == nil)
+    await setup.pick(.claude)
+    #expect(replay.ran.contains { $0.first == "init" })
+}
+
+@MainActor
 @Test("A pre-init link or restart cannot bypass identity confirmation")
 internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
     let withFDA = try Replay(started: false, fullDiskAccess: true)

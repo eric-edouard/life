@@ -47,12 +47,6 @@ extension Setup {
         screenUse.parts.first { !isAllowed($0) && screenAsked.contains($0) }
     }
 
-    /// The part the answer asks next: missing, and not asked on this visit. One he left off is never asked twice.
-    private var nextPart: ScreenPart? {
-        guard refusedPart != .screen else { return nil }
-        return screenUse.parts.first { !isAllowed($0) && !screenAsked.contains($0) }
-    }
-
     /// The first missing permission for the current screen use (when opened from Settings), so the view can link to its
     /// row on the unified Permissions page instead of presenting an inline permission wall.
     public var missingScreenPermission: PermissionID? {
@@ -68,15 +62,16 @@ extension Setup {
 
     /// The cream answer: one-press choice per screen use (no inline permission walls).
     public var screenAnswer: String? {
-        if isSavingScreen { return "Saving…" }
-        if screenSaveFailed { return "Try again" }
+        if isSavingScreen { return "Checking…" }
+        if screenSaveFailed || refusedPart != nil { return "Try again" }
+        if let missing = screenUse.parts.first(where: { !isAllowed($0) }) { return missing.answer }
         guard isOn(screenUse) || saidYesToUse else { return ScreenPart.screen.answer }
         return isScreenAlone && screenAt == screenUses.count - 1 ? "Done" : "Continue"
     }
 
     /// "Not now", while this use is still his to turn on.
     public var canLeaveScreenOff: Bool {
-        !(isOn(screenUse) || saidYesToUse) || screenSaveFailed
+        !isOn(screenUse) || screenSaveFailed || !screenUse.parts.allSatisfy(isAllowed)
     }
 
     /// Opened from his settings on a Mac already set up: the page alone, which ends where it began.
@@ -101,10 +96,24 @@ extension Setup {
     }
 
     public func enterScreen() async {
+        let attempt = permissionAttempt
+        let operation = UUID()
+        screenOperation = operation
+        defer { if screenOperation == operation { screenOperation = nil } }
         let returned = host.defaults.string(forKey: Self.keptScreenUse).flatMap(ScreenUse.init(rawValue:))
         await readScreenAccess()
-        await readSettings(refreshVoice: false)
+        let settings = await readAnswer(["settings"], as: SetupSettings.self, operation: .settings)
+        guard !Task.isCancelled, screenOperation == operation, permissionAttempt == attempt else { return }
+        if let settings {
+            screenOnPhone = settings.host?.screenOnPhone
+            remembersWords = settings.screen?.remembersWords
+            screenSource = settings.screen?.source
+        }
         screenUses = (isScreenAlone || supervisor.info?.started == true) ? usesToFix : localScreenUses
+        // Fixing a permission can remove this use from usesToFix during Quit & Reopen.
+        if let returned, localScreenUses.contains(returned), !screenUses.contains(returned) {
+            screenUses = [returned]
+        }
         show(returned.flatMap(screenUses.firstIndex(of:)) ?? 0)
         saidYesToUse = returned == screenUse
     }
@@ -117,25 +126,43 @@ extension Setup {
     }
 
     /// What macOS allows now, silently; a failed read keeps the last one.
-    public func readScreenAccess() async {
+    @discardableResult
+    public func readScreenAccess() async -> Bool {
         let read = await host.run(["computer-screen", "status"])
         guard case .success(let access) = HelperRead.parse([String: String].self, code: read.code, out: read.out)
-        else { return }
+        else { return false }
         screenAccess = access
         if let screen = access[ScreenPart.screen.rawValue] {
             UsageReporter.shared.recordPermission("screen_recording", state: screen == "done" ? "granted" : "denied")
         }
+        return true
     }
 
-    /// The cream answer: one press turns this use on and moves to the next (permissions are handled on PermissionsStep).
+    /// Check again on a tap, including after Settings. Opening a pane never proves a grant.
     public func answerScreen() async {
-        guard !isSavingScreen else { return }
-        if !isOn(screenUse) { guard await save(true) else { return } }
-        showNextUse()
+        guard !isSavingScreen, step == .computerScreen else { return }
+        let use = screenUse
+        let attempt = permissionAttempt
+        let operation = UUID()
+        screenOperation = operation
+        defer { if screenOperation == operation { screenOperation = nil } }
+        let read = await readScreenAccess()
+        guard screenOperation == operation, attempt == permissionAttempt, step == .computerScreen, screenUse == use
+        else { return }
+        guard read, use.parts.allSatisfy({ screenAccess[$0.rawValue] != nil }) else {
+            saveWhy = "Life couldn’t check screen permissions. Try again."
+            return
+        }
+        if let missing = use.parts.first(where: { !isAllowed($0) }) {
+            await ask(missing)
+            return
+        }
+        if !isOn(use) { guard await save(true) else { return } }
+        if attempt == permissionAttempt, step == .computerScreen, screenUse == use { showNextUse() }
     }
 
     /// Shows him one permission: macOS' question the first time, its pane after that.
-    public func ask(_ part: ScreenPart) async {
+    private func ask(_ part: ScreenPart) async {
         screenAsked.removeAll { $0 == part }
         screenAsked.append(part)
         saidYesToUse = true
@@ -144,19 +171,22 @@ extension Setup {
         host.defaults.set(true, forKey: Self.returningFromSettings)
         host.defaults.set(screenUse.rawValue, forKey: Self.keptScreenUse)
         let asked = await host.run(["computer-screen", "ask", part.rawValue])
+        guard step == .computerScreen, screenAsked.contains(part) else { return }
         saveWhy = asked.code == 0 ? nil : "Life couldn’t open System Settings. Try again."
     }
 
     /// "Not now": in setup this use alone stays off; from his settings, on a Mac already set up, nothing changes.
     public func leaveScreenOff() async {
         guard !isSavingScreen else { return }
+        let use = screenUse
+        let operation = UUID()
+        screenOperation = operation
+        defer { if screenOperation == operation { screenOperation = nil } }
         if !isScreenAlone { guard await save(false) else { return } }
-        showNextUse()
+        if step == .computerScreen, screenUse == use { showNextUse() }
     }
 
     private func save(_ isOn: Bool) async -> Bool {
-        isSavingScreen = true
-        defer { isSavingScreen = false }
         screenSaveFailed = !(await writeSetting(screenUse.setting, isOn))
         if screenSaveFailed { saveWhy = "Life couldn’t save your choice. Nothing changed." }
         return !screenSaveFailed
@@ -170,12 +200,14 @@ extension Setup {
     func showUseBefore() { show(screenAt - 1) }
 
     private func show(_ at: Int) {
+        if host.defaults.string(forKey: Self.keptScreenUse) != nil { cancelSettingsReturn() }
         host.defaults.removeObject(forKey: Self.keptScreenUse)
         (screenAt, screenAsked, saidYesToUse, screenSaveFailed) = (at, [], false, false)
         saveWhy = nil
     }
 
     private func leaveScreen() {
+        if host.defaults.string(forKey: Self.keptScreenUse) != nil { cancelSettingsReturn() }
         host.defaults.removeObject(forKey: Self.keptScreenUse)
         guard isScreenAlone else {
             advance()

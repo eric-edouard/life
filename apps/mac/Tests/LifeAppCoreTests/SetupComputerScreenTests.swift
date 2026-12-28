@@ -50,7 +50,34 @@ import Testing
         return setup
     }
 
-    @Test("setup-screen-uses: each yes is one press with no inline permission walls")
+    @Test("A tap during screen entry cannot start an ask that entry would erase")
+    func tapDuringEntry() async throws {
+        let mac = try ScreenMac()
+        let setup = await opened(mac)
+        defer { mac.replay.supervisor.stop(); setup.pause() }
+        mac.replay.holdRun = { args in
+            if args == ["settings"] { await setup.answerScreen() }
+        }
+        await setup.enterScreen()
+        #expect(mac.asked.isEmpty && !setup.isSavingScreen)
+        await setup.answerScreen()
+        #expect(mac.asked == ["screen_recording"])
+    }
+
+    @Test("Closing setup while checking access never opens Settings afterward")
+    func closeDuringRead() async throws {
+        let mac = try ScreenMac()
+        let setup = await opened(mac)
+        defer { mac.replay.supervisor.stop(); setup.pause() }
+        mac.replay.holdRun = { args in
+            if args == ["computer-screen", "status"] { setup.cancelSettingsReturn() }
+        }
+        await setup.answerScreen()
+        #expect(mac.asked.isEmpty && mac.remembersWords == nil)
+        #expect(!mac.replay.defaults.bool(forKey: Setup.returningFromSettings))
+    }
+
+    @Test("setup-screen-uses: each yes requests only its missing permission and waits for proof")
     func oneUseAtATime() async throws {
         let mac = try ScreenMac()
         let setup = await opened(mac)
@@ -58,10 +85,47 @@ import Testing
         #expect(setup.step == .computerScreen && setup.screenUse == .find)
         #expect(setup.screenAnswer == "Turn it on" && setup.canLeaveScreenOff)
         await setup.answerScreen()
+        #expect(mac.asked == ["screen_recording"] && mac.remembersWords == nil)
+        #expect(setup.screenUse == .find && setup.canLeaveScreenOff && setup.screenAnswer == "Try again")
+        mac.allow(.screen)
+        await setup.answerScreen()
         #expect(mac.remembersWords == true && mac.screenOnPhone == nil && setup.screenUse == .phone)
+        #expect(!mac.replay.defaults.bool(forKey: Setup.returningFromSettings))
+        #expect(setup.screenAnswer == "Allow control")
+        await setup.answerScreen()
+        #expect(mac.asked == ["screen_recording", "accessibility"] && mac.screenOnPhone == nil)
+        #expect(setup.screenUse == .phone && setup.canLeaveScreenOff)
+        mac.allow(.control)
         await setup.answerScreen()
         #expect(mac.screenOnPhone == true && setup.step == .ai)
-        #expect(mac.asked.isEmpty)
+    }
+
+    @Test("setup-screen-stale: an unreadable status cannot authorize a use even after an earlier grant")
+    func staleGrant() async throws {
+        let mac = try ScreenMac()
+        mac.allow(.screen)
+        let setup = await opened(mac)
+        defer { mac.replay.supervisor.stop(); setup.pause() }
+        mac.replay.replies["computer-screen status"] = (1, "", "")
+        await setup.answerScreen()
+        #expect(mac.remembersWords == nil && setup.screenUse == .find && setup.saveWhy != nil)
+        #expect(mac.asked.isEmpty && setup.canLeaveScreenOff)
+    }
+
+    @Test("setup-screen-return: Quit & Reopen resumes the requested use even after a grant changes the list")
+    func resumeAfterGrant() async throws {
+        let mac = try ScreenMac(started: true, settings: ["host.screenOnPhone": true])
+        mac.allow(.control)
+        let first = await opened(mac)
+        await first.answerScreen()
+        #expect(mac.asked == ["screen_recording"] && first.screenUse == .phone)
+        mac.allow(.screen)
+        let later = await opened(mac, step: nil)
+        defer { mac.replay.supervisor.stop(); first.pause(); later.pause() }
+        #expect(later.step == .computerScreen && later.screenUse == .phone && later.screenAnswer == "Done")
+        await later.answerScreen()
+        #expect(later.closingState != nil && mac.remembersWords == nil)
+        #expect(mac.asked == ["screen_recording"])
     }
 
     @Test("setup-screen-allowed: a use macOS already allows takes one tap and asks nothing")
@@ -158,7 +222,9 @@ import Testing
         defer { broken.replay.supervisor.stop(); fix.pause() }
         #expect(fix.screenUse == .phone && fix.progressSteps.isEmpty && !fix.canGoBack)
         #expect(fix.missingScreenPermission == .accessibility)
-        #expect(fix.screenAnswer == "Done")
+        #expect(fix.screenAnswer == "Allow control" && fix.canLeaveScreenOff)
+        await fix.answerScreen()
+        #expect(broken.asked == ["accessibility"] && fix.closingState == nil)
         // Not now changes nothing there.
         await fix.leaveScreenOff()
         #expect(broken.screenOnPhone == true && fix.closingState != nil)
