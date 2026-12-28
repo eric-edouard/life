@@ -39,7 +39,7 @@ Outgoing translation review works in both the iPhone and Android apps. It appear
 
 4. **Removal of Life's drafts** (Computer): Takes out the text that Life wrote and sent for the owner, so that Life never learns its own style.
 
-   Life keeps a record of every draft it sent. A message with the same text in the same chat is removed from the sample. The decision is made for each single message of a draft: a part that the owner rewrote by hand stays, because those are the owner's words.
+   Life keeps a record of every draft it sent, including the wire text when formatting changed it. A message with the same text in the same chat is removed from the sample. The decision is made for each single message of a draft: a part that the owner rewrote by hand stays, because those are the owner's words.
 
    What the owner typed always counts, with one exception. Text that was translated before sending is the translator's language and not the owner's, so it is removed too.
 

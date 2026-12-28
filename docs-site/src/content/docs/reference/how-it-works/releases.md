@@ -23,7 +23,7 @@ The limits: Windows packages are not signed. A Mac file can be published by hand
 
 2. **Verified production version** (GitHub): Runs all checks on one exact commit before the production branch moves to it.
 
-   While main has unverified work, the maintainer's Mac starts a new round at most every 30 minutes. It fixes one commit, runs the complete checks on GitHub's computers and runs the remaining checks on the Mac.
+   While main has unverified work, the maintainer's Mac starts a new round at most every 30 minutes. It fixes one commit, runs the complete checks on GitHub's computers and runs the remaining checks on the Mac. When GitHub's macOS Swift job ends without getting a runner, the maintainer's own build Mac can run the full Swift check on a clean detached checkout of that exact commit and write a verified receipt; only a pass counts, and any failure or timeout still falls back to GitHub reruns.
 
    A failure leaves production where it is and starts a repair. A change to the checks themselves needs an independent approval first. Each successful round gets an internal version number.
 
@@ -101,7 +101,9 @@ The limits: Windows packages are not signed. A Mac file can be published by hand
 
 - **iPhone release** (Outside service): The maintainer's Mac signs the iPhone app and uploads it to TestFlight, Apple's test service.
 
-   The Mac first checks the approved tag, then builds from a clean copy of its commit. It uploads only if the iPhone app changed. The internal test group can receive the build before the computer versions are public.
+   The Mac first checks the approved tag, archives unsigned from a clean copy of its commit, and signs at export with the App Store Connect key and the tag's declared entitlements. It uploads only if the iPhone app changed. The internal test group can receive the build before the computer versions are public.
+
+   If delivery fails before an upload starts, the promoter starts one “TestFlight repair” agent that can fix the cause and retry up to three times. An uncertain upload is never retried and is settled against Apple.
 
    After the GitHub release is public, the build goes to Apple's beta review and the external test group. Apple decides when those users receive it. TestFlight installs it according to each user's update setting.
 

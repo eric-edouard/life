@@ -29,7 +29,7 @@ The link is on by default and starts at the first pairing. It depends on a publi
 
    The two are separate on purpose. The short code can be read aloud or typed, and it approves an ordinary app. Only the secret in the QR code gives a device the rights of the owner’s phone.
 
-   The same QR code also carries the phone’s token for the voice server, so one scan pairs both.
+   Voice uses the phone’s Life grant, so one scan pairs both.
 
 3. **Proof of pairing** (Computer): The phone sends the code, the secret and its ids. If they are right, the host stores the ids as paired.
 
@@ -57,7 +57,7 @@ The link is on by default and starts at the first pairing. It depends on a publi
 
 7. **Requests over the link** (Computer): Each request gets its own stream to the host: tools, recordings, files, notification words and the screen.
 
-   The host pipes each stream to its own port on the computer. Tools and files go to the gateway, which checks an access token on every request. Recordings go on to the voice server, which checks its own token.
+   The host pipes each stream to its own port on the computer. Tools and files go to the gateway, which checks an access token on every request. Only paired phones can send recordings. The gateway uses a separate key on the computer to forward them to the voice server.
 
    A stream is read only as fast as the other side takes it, so a large upload does not fill memory. An upload may last as long as needed, but it fails after 60 seconds without movement. See [Computer control](screen-control.md).
 
