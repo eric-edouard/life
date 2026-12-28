@@ -528,16 +528,22 @@ private func ringer(
     #expect(await center.set["reminder.rem_a.\(at.ISO8601Format())"] != nil)
 }
 
-/// Regression case `reminder-revoked-phone-kept-ringing`: unpaired, its own notifications stayed.
-@Test func anUnpairedPhoneClearsItsOwnRings() async throws {
+/// Regression case `reminder-revoked-phone-kept-ringing` (D1): a refusal or unreadable pairing keeps rings set;
+/// only Forget clears them.
+@Test func aRefusalKeepsRingsAndForgetClearsThem() async throws {
     let (api, center) = (FakeLife(), MadeUpCenter())
     api.rings.withLock { $0 = try? plan() }
     let ringer = try ringer(api, center)
     await ringer.sync(paired: paired)
     await ringer.sync(paired: nil)
     #expect(await center.set.count == 3)
+    api.ringingRefusal.withLock { $0 = .unknownPhone }
+    await ringer.sync(paired: paired)
+    #expect(await center.set.count == 3)
     api.ringingRefusal.withLock { $0 = .notPaired }
     await ringer.sync(paired: paired)
+    #expect(await center.set.count == 3)
+    await ringer.forget()
     #expect(await center.set.isEmpty)
     #expect(await center.clearedAll)
 }
@@ -751,14 +757,19 @@ private func ringer(
     #expect(await alarms.set.isEmpty)
 }
 
-/// Regression case `reminder-alarm-outlived-the-pairing`.
-@Test func anUnpairedPhoneCancelsItsAlarms() async throws {
+/// Regression case `reminder-alarm-outlived-the-pairing` (D1): a refusal keeps alarms set; only Forget cancels them.
+@Test func aRefusalKeepsAlarmsAndForgetCancelsThem() async throws {
     let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
     api.rings.withLock { $0 = try? alarmPlan() }
     let ringer = try ringer(api, center, alarms)
     await ringer.sync(paired: paired)
+    api.ringingRefusal.withLock { $0 = .unknownPhone }
+    await ringer.sync(paired: paired)
+    #expect(await alarms.set.count == 1)
     api.ringingRefusal.withLock { $0 = .notPaired }
     await ringer.sync(paired: paired)
+    #expect(await alarms.set.count == 1)
+    await ringer.forget()
     #expect(await alarms.set.isEmpty)
 }
 

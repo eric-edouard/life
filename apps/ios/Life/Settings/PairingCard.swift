@@ -65,8 +65,11 @@ import SwiftUI
             server.flatMap { _ in sync.server.map { "the server at \($0.addressWordsInSentence)" } },
         ].compactMap(\.self)
         guard !now.isEmpty else { return nil }
+        let waiting =
+            self.life != nil && life.pairedOrigin != nil
+            ? " Answers, drafts and files still waiting on this \(DestinationCopy.phone) will be deleted." : ""
         return
-            "This replaces the pairing \(PairingDevice.name) has now: \(now.joined(separator: " and ")). Pair only if it moved to the address above."
+            "This replaces the pairing \(PairingDevice.name) has now: \(now.joined(separator: " and ")). Pair only if it moved to the address above.\(waiting)"
     }
 
     func checkLines(for connection: Connection) -> [CheckLine] {

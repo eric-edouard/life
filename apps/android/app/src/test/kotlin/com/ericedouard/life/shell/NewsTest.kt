@@ -1,6 +1,7 @@
 package com.ericedouard.life.shell
 
 import com.ericedouard.life.answers.AnswerQueue.Catchup
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.toasts.Toasts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -18,7 +19,7 @@ class NewsTest {
         assertEquals(listOf("Your computer isn’t answering"), toasts.titles())
         assertNull(toasts.stack.shown.single().millis)
         // The phone lost its network too: the same toast says so.
-        toasts.tellConnection("09:12", isOffline = true)
+        toasts.tellConnection("09:12", reason = OutOfReachReason.Offline)
         assertEquals(listOf("You’re offline"), toasts.titles())
         toasts.tellConnection(null)
         assertEquals(listOf("Back online"), toasts.titles())
@@ -91,7 +92,7 @@ class NewsTest {
         assertEquals(UPDATE_FAILURE, firstEntry.subject)
 
         // 3. Offline withdraws UPDATE_FAILURE programmatically WITHOUT acknowledging it!
-        toasts.syncConnectionNews(since = "09:12", isOffline = true, unseenFailureKey = "attempt-1", unseenFailureTitle = "The update stopped")
+        toasts.syncConnectionNews(since = "09:12", reason = OutOfReachReason.Offline, unseenFailureKey = "attempt-1", unseenFailureTitle = "The update stopped")
         assertNull(acknowledged)
         assertEquals(listOf("You’re offline"), toasts.titles())
 
@@ -115,7 +116,7 @@ class NewsTest {
         assertTrue(toasts.titles().isEmpty())
 
         // Offline -> reconnect stays quiet for attempt-1.
-        toasts.syncConnectionNews(since = "09:15", isOffline = true)
+        toasts.syncConnectionNews(since = "09:15", reason = OutOfReachReason.Offline)
         toasts.syncConnectionNews(since = null)
         assertEquals(listOf("Back online"), toasts.titles())
 

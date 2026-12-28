@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.people.PersonPage
 import com.ericedouard.life.shell.Page
@@ -131,9 +132,10 @@ data class DraftLandingPage(val ref: String, val name: String? = null) : Page {
                     if (!ask.isAnswerable) NotifiedDraft.Card else NotifiedDraft.of(card)
                 },
                 whyOutOfReach = {
-                    if (app.thread.outOfReachSince != null || app.store.answers.isOutOfReach.value) {
+                    val reason = app.thread.outOfReachReason ?: app.store.answers.outOfReachReason.value
+                    if (reason != null || app.thread.outOfReachSince != null || app.store.answers.isOutOfReach.value) {
                         if (app.hostUpdates.isUpdatingComputer) "Your computer is updating right now."
-                        else "Your computer isn’t answering right now."
+                        else (reason ?: OutOfReachReason.NotAnswering).pageLoadLine
                     } else null
                 },
             )

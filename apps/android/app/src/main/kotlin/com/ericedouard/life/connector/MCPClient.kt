@@ -52,7 +52,7 @@ interface TokenStore {
 
     /** Replaces (or, null, clears) the held credentials only while they are still pairing `pairingId`'s, in one step:
      * a refresh or a refusal of an earlier pairing never touches a newer one. Whether it did. */
-    fun swap(pairingId: String, credentials: LifeCredentials?): Boolean
+    fun swap(pairingId: String, credentials: LifeCredentials): Boolean
 }
 
 /**
@@ -161,11 +161,11 @@ class MCPClient(
                     throw e
                 }
                 if (result != null) return@failingAsLifeError result
-                if (refreshedBearer) throw LifeError.NotPaired
+                if (refreshedBearer) throw LifeError.UnknownPhone
                 refreshedBearer = true
                 bearer = bearer(pairingId, rejected = bearer)
             }
-            throw LifeError.NotPaired
+            throw LifeError.UnknownPhone
         }
     }
 
@@ -285,11 +285,11 @@ class MCPClient(
                     continue
                 }
                 if (answer != null) return@failingAsLifeError answer.value
-                if (refreshedBearer) throw LifeError.NotPaired
+                if (refreshedBearer) throw LifeError.UnknownPhone
                 refreshedBearer = true
                 bearer = bearer(pairingId, rejected = bearer)
             }
-            throw LifeError.NotPaired
+            throw LifeError.UnknownPhone
         }
     }
 
@@ -354,11 +354,11 @@ class MCPClient(
                     throw if (hasGone && known == LifeError.Unreachable) LifeError.StreamDropped else known
                 }
                 if (answer != null) return@failingAsLifeError answer.value
-                if (refreshedBearer) throw LifeError.NotPaired
+                if (refreshedBearer) throw LifeError.UnknownPhone
                 refreshedBearer = true
                 bearer = bearer(pairingId, rejected = bearer)
             }
-            throw LifeError.NotPaired
+            throw LifeError.UnknownPhone
         }
     }
 
@@ -411,9 +411,6 @@ class MCPClient(
         if (isFresh) return@withLock held.tokens.access
         val tokens = try {
             oauth.refresh(held)
-        } catch (e: LifeError.NotPaired) {
-            store.swap(pairingId, null)
-            throw e
         } catch (e: LifeError.Failed) {
             // The call itself never left: nothing of his may have gone.
             throw if (e.isGateways) LifeError.Unreachable else LifeError.Failed(NOT_SIGNED_IN, hasGone = false)

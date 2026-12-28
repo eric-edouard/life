@@ -18,7 +18,7 @@ Most issues come from a sleeping computer, a revoked OS permission, a helper tha
 1. Computer is asleep or off: wake it. To keep it reachable, open **Settings**, **Computer**, **Computer sleep** and choose **Never**. At 10% battery or less it can still sleep, until it has power or more than 20%. A Mac can also sleep while it is too hot.
 2. Life was quit on Windows: quitting from the system tray stops everything, including messaging connections. Reopen Life.
 3. Connections are off: check **Other apps can connect** (**App connections** on Android) in **Settings**, **Computer**, **Connection and setup**, **Connection**.
-4. The phone was removed: generate a new QR code on your computer and pair again.
+4. The phone was removed: generate a new QR code on your computer and pair again. What was already kept on the phone stays until you tap Forget or pair again.
 
 ## A helper is stuck or red
 

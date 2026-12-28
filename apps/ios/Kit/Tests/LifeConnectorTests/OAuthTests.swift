@@ -88,12 +88,24 @@ private func life(host: String, code: String = "ABC234") -> @Sendable (Seen) -> 
     #expect(paired.endpoint.clientID == "client-9")
 }
 
-@Test func aRefreshLifeRefusesForGoodIsNotPaired() async throws {
+@Test func aRefreshLifeRefusesIsUnknownPhone() async throws {
     let host = newHost()
     let session = Stub.session(host: host, life(host: host))
     let oauth = LifeOAuth(session: session, now: { epoch })
     // "refresh-1" is not the one Life holds.
-    await #expect(throws: MCPError.notPaired) { try await oauth.refresh(credentials(host: host)) }
+    await #expect(throws: MCPError.unknownPhone) { try await oauth.refresh(credentials(host: host)) }
+}
+
+@Test func aLinkRefusedDuringRefreshIsAskedOnceNotTwice() async throws {
+    let host = newHost()
+    let calls = Mutex(0)
+    let session = Stub.session(host: host) { _ in
+        calls.withLock { $0 += 1 }
+        return Reply(failure: .userAuthenticationRequired)
+    }
+    let oauth = LifeOAuth(session: session, now: { epoch })
+    await #expect(throws: MCPError.unknownPhone) { try await oauth.refresh(credentials(host: host)) }
+    #expect(calls.withLock { $0 } == 1)
 }
 
 @Test func aRefreshWhoseReplyWasLostIsAskedOnceMore() async throws {

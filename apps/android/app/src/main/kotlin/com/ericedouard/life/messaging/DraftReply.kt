@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.DraftBarState
@@ -233,6 +234,7 @@ fun ChatPageDraft.whyNotSend(
     networks: List<ListedNetwork>?,
     failedReviewFileIDs: Set<String> = emptySet(),
     loadedReviewFileIDs: Set<String>? = null,
+    outOfReachReason: OutOfReachReason? = null,
 ): String? {
     val stored = draft ?: return "Review and send on your computer"
     if (reviewFiles.isNotEmpty()) {
@@ -246,7 +248,7 @@ fun ChatPageDraft.whyNotSend(
         }
     }
     if (stored.sendBlocked != null) return null
-    if (isLifeOutOfReach) return "Your computer is offline"
+    if (isLifeOutOfReach) return (outOfReachReason ?: OutOfReachReason.NotAnswering).draftBlockedLine
     if (revision?.state == RequestForOwner.Revision.State.REDOING) return "Life is changing it. Send waits for the new words."
     if (isRecipientGuessed) return "Life isn’t sure who this goes to. Say who on your computer, then send."
     if (!stored.isShownWhole(drawnFields)) return "Review and send on your computer"

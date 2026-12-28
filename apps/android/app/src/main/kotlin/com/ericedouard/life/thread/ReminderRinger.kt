@@ -151,8 +151,8 @@ class ReminderRinger(
         lock.withLock {
             try {
                 replan(pairing, pushToken, now, zone)
-            } catch (e: LifeError) {
-                if (e is LifeError.NotPaired) clearLocked() else resetKeptLocked(pairing, now, zone)
+            } catch (_: LifeError) {
+                resetKeptLocked(pairing, now, zone)
             }
         }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import Glance
 import LifeReadState
 import LifeWire
 import Observation
@@ -60,6 +61,15 @@ internal final class LifeReachability {
     internal var outOfReachSince: Date? { isOutOfReach ? lostSince ?? seenOutOfReachAt : nil }
     /// Out of reach because the phone has no way out (not because the Mac does not answer).
     internal var isOffline: Bool { !hasPath || lost == .offline }
+    /// Out of reach because the computer refused this phone's pairing.
+    internal var isUnknownPhone: Bool { hasPath && lost == .unknownPhone }
+    /// The one shared out-of-reach reason read by every surface.
+    internal var reach: AskedAsk.Reach {
+        if !hasPath || lost == .offline { return .offline }
+        if lost == .unknownPhone { return .unknownPhone }
+        if lost == .unreachable { return .computerNotAnswering }
+        return .here
+    }
     internal var lastAsked: Date { connection.asked }
 
     internal func setPairing(origin: URL?, clientID: String?) {

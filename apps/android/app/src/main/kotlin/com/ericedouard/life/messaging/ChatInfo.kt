@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,7 +100,7 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
             }
             val receipts = receiptNote(app.chats.sent(model.receipts))
             SettingsHeading(chatInfoHeading(receipts.takeIf { isOn }))
-            if (!isOn) Box(Modifier.inset.padding(vertical = 8.dp)) { QuietNote(Chats.OUT_OF_REACH) }
+            if (!isOn) Box(Modifier.inset.padding(vertical = 8.dp)) { QuietNote(Chats.outOfReachWords(app.thread.outOfReachReason)) }
             val refused = app.chats.notSaved(model.effectiveTarget)
             val network = listNetworks.firstOrNull { it.source == chat.networks.firstOrNull() }?.notify ?: "on"
             val person = chat.personNotify

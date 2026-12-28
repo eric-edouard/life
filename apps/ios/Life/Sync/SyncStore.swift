@@ -617,7 +617,11 @@ final class SyncStore {
         }
         // Not paired: recording and saving go on, and the status says so.
         if error as? ServerClient.ClientError == .notPaired { return }
-        if case ServerClient.ClientError.server(401, _, _) = error { tokenRefused = true }
+        if case ServerClient.ClientError.server(401, _, _) = error {
+            tokenRefused = true
+        } else if MCPError.of(error) == .unknownPhone {
+            tokenRefused = true
+        }
         if isPull { pull.failed(error, isAsked: isAsked) }
         _ = report(error)
     }
@@ -664,8 +668,9 @@ final class SyncStore {
         case ServerClient.ClientError.server(_, _, let message): message
         case ServerClient.ClientError.notPaired: notPaired
         case let error as URLError where error.isTransient: "No connection to the server. Try again once online."
-        // The Mac refused this phone over the Mac link (`MacLinkDialer`): pair again.
-        case let error as URLError where error.code == .userAuthenticationRequired: notPaired
+        // The Mac refused this phone over the Mac link or refresh (`MacLinkDialer` / `LifeSession`).
+        case MCPError.unknownPhone: MCPError.unknownPhone.reason
+        case let error as URLError where error.code == .userAuthenticationRequired: MCPError.unknownPhone.reason
         default: report(error)
         }
     }

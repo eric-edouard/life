@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -660,6 +662,7 @@ class Chats(
         const val RETRY_MILLIS = 5_000L
         const val TYPING_MILLIS = 15_000L
         const val OUT_OF_REACH = "Chat changes are unavailable until your computer answers."
+        fun outOfReachWords(reason: OutOfReachReason?): String = (reason ?: OutOfReachReason.NotAnswering).messagingWords
         private const val PAGES_KEPT = 8
     }
 }

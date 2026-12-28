@@ -1,5 +1,7 @@
 package com.ericedouard.life
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import androidx.compose.runtime.snapshots.Snapshot
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CallError
@@ -202,13 +204,13 @@ class ThreadModelTest {
             hasNetwork = false
             model.lostNetwork()
             assertNotNull(model.outOfReachSince)
-            assertTrue(model.isOffline && model.answers.isOutOfReach.value)
+            assertTrue(model.outOfReachReason == OutOfReachReason.Offline && model.answers.isOutOfReach.value)
             // A network again, and the computer silent.
             hasNetwork = true
             store.held = held.copy(endpoint = held.endpoint.copy(origin = "http://127.0.0.1:1", resource = "http://127.0.0.1:1/mcp"))
             val since = model.outOfReachSince
             model.refresh()
-            assertFalse(model.isOffline)
+            assertEquals(OutOfReachReason.NotAnswering, model.outOfReachReason)
             assertEquals(since, model.outOfReachSince)
             store.held = held
             assertTrue(model.refresh())
@@ -226,9 +228,9 @@ class ThreadModelTest {
             val model = ThreadModel(api, answers(this), this, records, hasNetwork = { true })
             model.lostNetwork()
             val since = model.outOfReachSince
-            assertTrue(model.isOffline && since != null)
+            assertTrue(model.outOfReachReason == OutOfReachReason.Offline && since != null)
             assertFalse(model.refresh())
-            assertFalse(model.isOffline)
+            assertEquals(OutOfReachReason.NotAnswering, model.outOfReachReason)
             assertEquals(since, model.outOfReachSince)
         }
     }

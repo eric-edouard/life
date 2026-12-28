@@ -178,11 +178,17 @@ class ConnectorTest {
         assertEquals("refresh-2", store.held!!.tokens.refresh)
     }
 
-    @Test fun aRefusedRefreshEndsThePairing() {
+    @Test fun aRefusedRefreshKeepsThePairingAndRecovers() {
         val held = life.pair()
-        val store = FakeLife.Memory(held.copy(tokens = held.tokens.copy(refresh = "spent", expiresAt = 0)))
-        assertEquals(LifeError.NotPaired, failure { MCPClient(store).call(held.pairingId, "read_life_conversation") })
-        assertEquals(null, store.held)
+        val expired = held.copy(tokens = held.tokens.copy(refresh = "spent", expiresAt = 0))
+        val store = FakeLife.Memory(expired)
+        assertEquals(LifeError.UnknownPhone, failure { MCPClient(store).call(held.pairingId, "read_life_conversation") })
+        assertEquals(expired, store.held)
+        // Once the real host answers again, the same pairing succeeds and saves one new token.
+        life.refreshToken = "spent"
+        assertEquals("""{"ok":true}""", MCPClient(store).call(held.pairingId, "read_life_conversation"))
+        assertEquals(held.pairingId, store.held?.pairingId)
+        assertEquals("refresh-2", store.held?.tokens?.refresh)
     }
 
     /** The computer sleeps behind a proxy that answers for it: not reached, nothing sent, the pairing kept. */

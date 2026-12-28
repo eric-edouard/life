@@ -1,5 +1,8 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.connector.OutOfReachReason
+import com.ericedouard.life.connector.LifeError
+
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -74,8 +77,9 @@ internal fun settingsFacts(app: App): SettingsFacts {
     val facts = SettingsFacts.of(
         model.view, model.failure, model.integrations, model.integrationsFailure,
         isOutOfReach = thread.outOfReachSince != null && !app.hostUpdates.isUpdatingComputer,
-        isOffline = thread.outOfReachSince != null && thread.isOffline,
+        isOffline = thread.outOfReachReason == OutOfReachReason.Offline,
         isPendantFull = isPendantFull(app), phone = mapOf(NotificationsStep.id to NotificationsStep.isDone(app)),
+        isUnknownPhone = thread.outOfReachReason == OutOfReachReason.UnknownPhone,
     )
     LaunchedEffect(facts) { app.store.settings.changeReminders { it.forgetSolved(facts::isSolved) } }
     return facts
@@ -336,8 +340,11 @@ private class Fix(private val app: App, private val landing: Landing, private va
             } finally {
                 isTrying = false
                 // Seen only while it still doesn't answer: the card goes once it does.
-                asked = if (app.thread.isOffline) "Still offline. Turn off Airplane mode, or join a Wi-Fi network."
-                else "Still no answer. At your computer: is it awake, is it online, and is Life open there?"
+                asked = when (app.thread.outOfReachReason) {
+                    OutOfReachReason.Offline -> "Still offline. Turn off Airplane mode, or join a Wi-Fi network."
+                    OutOfReachReason.UnknownPhone -> LifeError.UnknownPhone.reason
+                    else -> "Still no answer. At your computer: is it awake, is it online, and is Life open there?"
+                }
             }
         }
     }

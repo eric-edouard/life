@@ -43,7 +43,7 @@ sealed interface DraftDelivery {
     }
 
     companion object {
-        fun of(state: ActionState): DraftDelivery {
+        fun of(state: ActionState, isTapMayBeLost: Boolean = false): DraftDelivery {
             // A run's `handed` and `confirmed` are each one step, holding their latest message's.
             val confirmed = state.steps.firstOrNull { it.id == "confirmed" && it.passedAt != null }
             // `confirmed` names its `part` of `of`; a one-message send names none.
@@ -55,7 +55,7 @@ sealed interface DraftDelivery {
                     when {
                         stopped != null -> if (stopped.remainder == null) MayHaveGone else PartlySent(stopped.sent, stopped.of)
                         isAllConfirmed -> Sent
-                        state.failure.mayBeLost -> MayHaveGone
+                        state.failure.mayBeLost || (state.failure.isSameTap && isTapMayBeLost) -> MayHaveGone
                         // Handed over, then no word or an error of Life's: never "not sent". Its own "not sent" is no error.
                         state.steps.any { it.id == "handed" && it.passedAt != null } &&
                             (state.failure.isSameTap || state.failure.kind == CallError.REFUSED) -> MayHaveGone
@@ -191,8 +191,8 @@ fun ActionState.notificationOutcome(card: RequestForOwner, request: AnswerReques
 }
 
 /** A send's end, or where it stands: to `to` (the draft's), `title` naming what to check. */
-fun ActionState.sendOutcome(to: String?, title: String, channel: String?): SaidOutcome {
-    val delivery = DraftDelivery.of(this)
+fun ActionState.sendOutcome(to: String?, title: String, channel: String?, isTapMayBeLost: Boolean = false): SaidOutcome {
+    val delivery = DraftDelivery.of(this, isTapMayBeLost)
     val sent = SaidOutcome(DraftDelivery.Sent.word, if (to.isNullOrEmpty()) "Sent." else "Sent to $to.")
     if (this == ActionState.Idle) return SaidOutcome("Not sure.", "Open Life to check $title before trying again.")
     if (delivery == DraftDelivery.Sent) return sent

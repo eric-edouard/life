@@ -254,11 +254,16 @@ public enum AppUse {
     }
 
     /// Confirmation prompt when revoking a pairing.
-    public static func revokePrompt(isThisPhone: Bool) -> (title: String, message: String) {
+    public static func revokePrompt(isThisPhone: Bool, isPhone: Bool = true) -> (title: String, message: String) {
         if isThisPhone {
             (
                 "Revoke this phone?",
-                "This phone loses Life right away. Pair it again from your computer.",
+                "This phone loses Life right away. What’s on it stays until you tap Forget.",
+            )
+        } else if isPhone {
+            (
+                "Revoke this app?",
+                "It loses access right away. What’s on it stays: tap Forget on that phone, or erase it.",
             )
         } else {
             (

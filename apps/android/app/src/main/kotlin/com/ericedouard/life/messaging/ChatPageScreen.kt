@@ -76,6 +76,7 @@ import com.ericedouard.life.R
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.thread.AskRequest
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.proposePluginAction
 import com.ericedouard.life.settings.pluginSymbolDrawable
@@ -172,7 +173,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val newestMsg = model.messages.lastOrNull()
     val activeEntry = pageTarget?.let { DraftReply.findEntry(app.thread.entries, sends.draftAskID, it, newestMsg, sends.endedAsks) }
     val writing = pageTarget?.let { target ->
-        DraftReply.writing(activeEntry, target, newestMsg, activeEntry?.let { entry -> app.thread.live[entry.id] }, app.thread.isOffline)
+        DraftReply.writing(activeEntry, target, newestMsg, activeEntry?.let { entry -> app.thread.live[entry.id] }, app.thread.outOfReachReason == OutOfReachReason.Offline)
     }
     val hasWaitingDraft = DraftReply.hasWaitingDraft(openDrafts, sends)
     var draftReveal by remember(activeTarget) { mutableStateOf(PageDraftReveal(isPending = true)) }
@@ -664,7 +665,11 @@ private fun NothingRead(app: App, model: ChatPageModel, row: ChatRow?, refresh: 
                         isGroup = false, delivery = null, hisClock().time(row.last.at), isFlashed = false, app.chats.pictures, jump = {}, openVersions = {}, canHide = false, hide = null,
                     )
                 }
-                BasicText("This chat opens when your computer answers", Modifier.fillMaxWidth(), style = small(Brand.current.muted).copy(textAlign = TextAlign.Center))
+                BasicText(
+                    (app.thread.outOfReachReason ?: OutOfReachReason.NotAnswering).chatLoadLine,
+                    Modifier.fillMaxWidth(),
+                    style = small(Brand.current.muted).copy(textAlign = TextAlign.Center),
+                )
             }
             problem != null -> {
                 QuietNote(problem)

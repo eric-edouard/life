@@ -43,8 +43,8 @@ class PairedApps(private val model: SettingsModel, private val scope: CoroutineS
     fun revoke(app: PairedApp, view: SettingsView) = model.ask(
         view, if (isThisPhone(app)) "Revoke this phone?" else "Revoke this app?",
         when {
-            isThisPhone(app) -> "This phone loses Life right away. Pair it again from your computer."
-            app.isPhone -> "It loses access right away. Pair it again from your computer."
+            isThisPhone(app) -> "This phone loses Life right away. What’s on it stays until you tap Forget."
+            app.isPhone -> "It loses access right away. What’s on it stays: tap Forget on that phone, or erase it."
             else -> "It loses access right away. Pairing it again takes a new code."
         },
         "Revoke", isDestructive = true,

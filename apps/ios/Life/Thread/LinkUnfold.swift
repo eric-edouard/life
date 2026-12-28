@@ -25,9 +25,13 @@ struct LinkUnfold: View {
                     .transition(Motion.replaces)
             } else if read.phase == .unreachable {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    Text(GlanceCopy.canTReachYourComputer)
-                        .font(.body15)
-                        .foregroundStyle(Palette.muted)
+                    Text(
+                        life.isUnknownPhone
+                            ? "Your computer doesn’t know this \(DestinationCopy.phone) right now. It’ll open once your computer knows it again."
+                            : GlanceCopy.canTReachYourComputer
+                    )
+                    .font(.body15)
+                    .foregroundStyle(Palette.muted)
                     Button(PhoneCopy.tryAgain) { reload() }
                         .buttonStyle(.pill(.quiet))
                 }

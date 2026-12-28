@@ -516,7 +516,8 @@ public struct MCPLifeAPI: LifeAPI {
             return try await decodeWire(text, as: AIAccountChanged.self)
         } catch {
             switch MCPError.of(error) {
-            case .refused, .invalidArguments, .alreadyRemoved, .notPaired, .wrongCode, .offline: throw error
+            case .refused, .invalidArguments, .alreadyRemoved, .notPaired, .unknownPhone, .wrongCode, .offline:
+                throw error
             // An older Life has no such tool (the MCP SDK's words): nothing was asked.
             case .failed("Tool change_ai_account not found"):
                 throw MCPError.refused("Update Life on your computer to do this from your iPhone.")
