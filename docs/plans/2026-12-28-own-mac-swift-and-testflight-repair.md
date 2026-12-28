@@ -2,8 +2,8 @@
 
 Created: 2026-12-28
 Updated: 2026-12-28
-Branch: `t3/promoter-local-swift`
-PRs: none yet
+Branch: landed; closeout on `t3/own-mac-closeout`
+PRs: #6225, #6235, #6249
 
 ## Goal
 
@@ -69,8 +69,8 @@ PRs: none yet
 ## Milestones
 
 - [x] S01 Independent plan review
-- [ ] S02 TestFlight signs at export, and v1.4.0 or its successor reaches Pilots
-- [x] S03 "TestFlight repair" starts by itself and can retry (#6225; live proof under S05)
+- [x] S02 TestFlight signs at export, and v1.4.0 or its successor reaches Pilots (v1.5.0, 28 Dec, by the "TestFlight repair" agent alone)
+- [x] S03 "TestFlight repair" starts by itself and can retry (#6225; live 28 Dec: started by itself, delivered v1.5.0)
 - [ ] S04 Swift checks on the owner's Mac count where GitHub had none
 - [ ] S05 Strict review, landing, live proof on the promoter
 
