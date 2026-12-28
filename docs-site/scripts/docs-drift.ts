@@ -41,9 +41,8 @@ if (import.meta.main) {
   const since = process.argv[2];
   if (since === undefined) throw new Error("Usage: docs-drift.ts <commit>");
   const files = git("ls-files");
-  const changed = git("diff", "--name-only", `${since}..HEAD`).filter(
-    (file) => SOURCE.test(file) && !NOT_DOCUMENTED.some((g) => g.match(file))
-  );
+  // Without --no-renames a moved file shows only its new path, and the page listing the old one is missed.
+  const changed = git("diff", "--name-only", "--no-renames", `${since}..HEAD`);
   const listed = new Set<string>();
   const stale: string[] = [];
   const dead: string[] = [];
@@ -75,7 +74,14 @@ if (import.meta.main) {
       section("Pages whose code changed", stale),
       section(
         "Changed files no page lists",
-        changed.filter((f) => !listed.has(f)).map((f) => `- ${f}`)
+        changed
+          .filter(
+            (f) =>
+              !listed.has(f) &&
+              SOURCE.test(f) &&
+              !NOT_DOCUMENTED.some((g) => g.match(f))
+          )
+          .map((f) => `- ${f}`)
       ),
       section("Listed files that do not exist", dead),
       section("Pages without a code list", bare),

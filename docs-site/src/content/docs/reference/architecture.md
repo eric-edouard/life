@@ -73,7 +73,7 @@ The side in the first column opens the connection. Ports are on `127.0.0.1` unle
 | Voice server | Gateway (port 46201) | HTTP `GET /paired-phones/<id>` | Whether a phone is still paired |
 | Voice server | Speech service (port 47614) | HTTP with a shared secret | Audio, words and voice vectors |
 | Voice server and host | Embedder (port 47615) | HTTP `POST /v1/embeddings` | Text to vectors |
-| Voice server | Push relay, or Apple with your own key | HTTPS `POST /push` | Phone notifications (Android always uses the relay) |
+| Voice server | Push relay, or Apple with your own key | HTTPS `POST /push` (relay) or `POST /3/device/<token>` (Apple) | Phone notifications (Android always uses the relay) |
 | Host | Bridges (port 8008) | Matrix client API | Messages in and approved messages out |
 | Gateway | Agent service (port 46202) | HTTP `POST /main-session` with a local key | Your requests to Ask Life |
 | Agent service | Embedded T3 (port 46204) | HTTP and WebSocket | Agent turns |
@@ -84,7 +84,7 @@ The side in the first column opens the connection. Ports are on `127.0.0.1` unle
 | Host | AI providers | The `claude` or `codex` program, or HTTPS to the AI provider the owner chose | Model calls |
 | Voice server | AI providers, OpenRouter | The same model code; HTTPS | Optional names and summaries; cloud transcription, off by default |
 
-The host processes do not call each other for anything else. They share the data folder and SQLite stores, and memory writers take one lock.
+The host processes share the data folder and SQLite stores, and memory writers take one lock.
 
 ## Parts of the host
 

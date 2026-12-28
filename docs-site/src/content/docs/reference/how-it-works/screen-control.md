@@ -81,9 +81,9 @@ It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video enc
 
    The sign belongs to the same helper program that captures the screen, so it lasts exactly as long as the view.
 
-6. **Screen capture** (Computer): A helper program captures one display and encodes it as HEVC video, at up to 30 pictures a second.
+6. **Screen capture** (Computer): A helper program captures one display and encodes it as HEVC video, at up to 30 pictures a second, or 60 from a Mac over a fast direct connection.
 
-   It first shows the display with the front window, and the owner can choose another. On a Mac, **Phone screen** adds a temporary portrait display shaped for the phone. The longer side is at most 1920 pixels. The helper wakes the display and keeps it on during the view.
+   It first shows the display with the front window, and the owner can choose another. On a Mac, **Phone screen** adds a temporary portrait display shaped for the phone. The longer side is at most 1920 pixels, or 2560 from a Mac over a fast direct connection. The helper wakes the display and keeps it on during the view.
 
    A Mac encodes with its hardware. Windows uses the graphics card first, then a software encoder if one is installed. A PC without either says that it cannot show its screen.
 
