@@ -27,7 +27,7 @@ struct ChatRowCell: View {
     var body: some View {
         Button {
             let chat = ChatPagePresentation(target: row.target, name: row.name)
-            door.prepareListSelection()
+            if !list.isArchived { door.prepareListSelection() }
             door.open(.chatPage(chat), zoom: .from(zoomID))
         } label: {
             label
