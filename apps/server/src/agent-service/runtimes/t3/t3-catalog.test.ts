@@ -755,6 +755,7 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
   const epoch = Date.parse("2028-04-04T00:00:00Z");
   setSystemTime(epoch);
   let hostsOffline = false;
+  let withdrawn = false;
   let offline = false;
   const fetcher = spyOn(globalThis, "fetch").mockImplementation(
     Object.assign(async (input: Parameters<typeof fetch>[0]) => {
@@ -774,7 +775,9 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
         });
       if (url.endsWith("/zdr"))
         return Response.json({
-          data: [{ model_id: id, tag: "example", safety_retention: false }],
+          data: withdrawn
+            ? []
+            : [{ model_id: id, tag: "example", safety_retention: false }],
         });
       return Response.json({
         data: {
@@ -855,6 +858,17 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
     } finally {
       stop();
     }
+    // Mid-turn, a newer catalog withdraws the host's promise: the grant goes then, not near its end.
+    offline = false;
+    await requireT3Selection(client, pick(id));
+    expect(read()[id]?.until).toBe(expires + HOUR);
+    withdrawn = true;
+    setSystemTime(expires + 1000);
+    await readOpenRouterCatalog(undefined, true);
+    const stopWithdrawn = renewPiRoute(pick(id).model);
+    await Bun.sleep(15);
+    stopWithdrawn();
+    expect(read()[id]).toBeUndefined();
   } finally {
     fetcher.mockRestore();
     setSystemTime();

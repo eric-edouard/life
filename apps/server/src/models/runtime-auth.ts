@@ -42,6 +42,7 @@ export {
   type OpenRouterCatalogModel,
   openRouterCatalogList,
   openRouterSettingOverlay,
+  openRouterCatalogUntil,
   readOpenRouterCatalog,
   readOpenRouterRoute,
   openRouterMemoryStatus,

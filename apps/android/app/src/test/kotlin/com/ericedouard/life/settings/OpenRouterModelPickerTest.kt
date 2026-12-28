@@ -265,7 +265,7 @@ class OpenRouterModelPickerTest {
 
     @After fun stop() = life.close()
 
-    @Test fun acceptsRetentionGoesInSameChangeSettingRequestEvenForUnchangedPausedModel() = runBlocking<Unit> {
+    @Test fun keepUsingAcceptsTheModelAloneSoAChoiceMadeElsewhereStands() = runBlocking<Unit> {
         var heldModel: JsonElement = JsonPrimitive("anthropic/opus")
         life.mcp = { exchange, body ->
             val params = Json.parseToJsonElement(body).jsonObject["params"]!!.jsonObject
@@ -273,7 +273,7 @@ class OpenRouterModelPickerTest {
             val text = if (name == "change_setting") {
                 val args = params["arguments"]!!.jsonObject
                 sentArguments += args.toString()
-                heldModel = args["changes"]!!.jsonArray.single().jsonObject["value"]!!
+                args["changes"]!!.jsonArray.singleOrNull()?.let { heldModel = it.jsonObject["value"]!! }
                 "[]"
             } else {
                 """{"sections":[],"settings":[{"key":"openrouter.model","label":"Model","section":"ai","control":{"kind":"text"},"default":null,"value":$heldModel,"isChanged":true,"rules":[]}]}"""
@@ -287,21 +287,30 @@ class OpenRouterModelPickerTest {
         val model = SettingsModel({ store.held?.let { LifeAPI(client, it.pairingId) } }, this)
         assertNotNull(model.refresh())
 
-        // "Keep using it" on an already-selected paused model MUST still send change_setting with acceptsRetention.
+        // Another device switches model while the pause card still shows Opus.
         val setting = model.view!!.setting("openrouter.model")!!
-        model.change(setting, JsonPrimitive("anthropic/opus"), isConfirmed = true, acceptsRetention = "anthropic/opus")
+        heldModel = JsonPrimitive("example/other")
+        SettingSwitch(model, this, "openrouter.model").keepUsing("anthropic/opus", "Opus", 1)
         coroutineContext.job.children.forEach { it.join() }
+        assertEquals(JsonPrimitive("example/other"), model.view!!.setting("openrouter.model")!!.value)
 
         assertEquals(1, sentArguments.size)
         val firstArgs = Json.parseToJsonElement(sentArguments.single()).jsonObject
         assertEquals("anthropic/opus", firstArgs["acceptsRetention"]?.jsonPrimitive?.content)
-        assertEquals("openrouter.model", firstArgs["changes"]!!.jsonArray.single().jsonObject["key"]!!.jsonPrimitive.content)
+        assertEquals(0, firstArgs["changes"]!!.jsonArray.size)
+
+        // "Use <model>" sends the choice and its acceptance together.
+        model.change(setting, JsonPrimitive("anthropic/opus"), isConfirmed = true, acceptsRetention = "anthropic/opus")
+        coroutineContext.job.children.forEach { it.join() }
+        val useArgs = Json.parseToJsonElement(sentArguments.last()).jsonObject
+        assertEquals("anthropic/opus", useArgs["acceptsRetention"]?.jsonPrimitive?.content)
+        assertEquals("openrouter.model", useArgs["changes"]!!.jsonArray.single().jsonObject["key"]!!.jsonPrimitive.content)
 
         // Switching to a keeps-nothing model sends no acceptsRetention.
         model.change(model.view!!.setting("openrouter.model")!!, JsonPrimitive("deepseek/flash"), isConfirmed = false, acceptsRetention = null)
         coroutineContext.job.children.forEach { it.join() }
 
-        assertEquals(2, sentArguments.size)
+        assertEquals(3, sentArguments.size)
         val secondArgs = Json.parseToJsonElement(sentArguments.last()).jsonObject
         assertNull(secondArgs["acceptsRetention"])
     }

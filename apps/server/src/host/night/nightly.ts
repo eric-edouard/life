@@ -308,10 +308,7 @@ async function runNightly(
     return { failed: 0 };
   }
   // Offline (`isModelProviderReachable`): the tick runs nothing, so it spends no try and alerts nothing.
-  if (
-    !(force || (await isModelProviderReachable())) ||
-    (await isMemoryModelPaused(readEngine()))
-  ) {
+  if (!(force || (await isModelProviderReachable()))) {
     log("offline");
     emit({ kind: "offline" });
     return { failed: 0 };
@@ -329,7 +326,14 @@ async function runNightly(
   const here = await readZoneHere();
   await locked(() => noteZone(here, now));
   const tick = scheduleAt(now);
-  const { failed, isNight } = await memoryTurn(days, tick, force, emit);
+  // His model waits for his choice: memory waits with it, spending no try, while the backup and the bridges go on.
+  const isPaused = await isMemoryModelPaused(readEngine());
+  if (isPaused) {
+    emit({ kind: "paused" });
+  }
+  const { failed, isNight } = isPaused
+    ? { failed: 0, isNight: false }
+    : await memoryTurn(days, tick, force, emit);
   let code = failed;
   // The Past calendar follows the episodes each tick, those ending in the last 3 days, and the whole of it after the
   // night (past-calendar.ts); a failure only logs, the next tick tries again.
@@ -619,6 +623,7 @@ export async function runNight(
 
 export type NightEvent =
   | { kind: "offline" }
+  | { kind: "paused" }
   | { kind: "other-install"; note?: string }
   | { kind: "past"; result: NonNullable<Awaited<ReturnType<typeof syncPast>>> }
   | { kind: "report"; id: string | null };

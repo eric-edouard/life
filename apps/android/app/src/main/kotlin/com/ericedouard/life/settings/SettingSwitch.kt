@@ -37,6 +37,12 @@ class SettingSwitch(private val settings: SettingsModel, private val scope: Coro
         }
     }
 
+    /** "Keep using it" on a paused model: accepts that model alone and changes no choice. */
+    fun keepUsing(model: String, name: String, visit: Long) {
+        val setting = settings.view?.setting(key) ?: return
+        run(setting, visit, { settings.keepUsing(setting, model) }) { Outcome(visit, setting.readFrom, "Using $name now.") }
+    }
+
     fun undo(visit: Long) {
         val back = outcome(visit)?.undo ?: return
         val setting = settings.view?.setting(key) ?: return
@@ -52,21 +58,23 @@ class SettingSwitch(private val settings: SettingsModel, private val scope: Coro
         kept: () -> Outcome,
     ) {
         if (isBusy) return
-        fun send(confirmed: Boolean) {
-            if (isBusy) return
-            isBusy = true
-            scope.launch {
-                val save = settings.sent(setting, value, confirmed, acceptsRetention)
-                isBusy = false
-                val was = outcome(visit)
-                last = when (save) {
-                    SettingSave.Saved -> kept()
-                    is SettingSave.Refused -> Outcome(visit, setting.readFrom, was?.words, was?.undo, save.why)
-                    is SettingSave.Unknown -> Outcome(visit, setting.readFrom, problem = save.why)
-                    SettingSave.Passed -> null
-                }
+        fun send(confirmed: Boolean) = run(setting, visit, { settings.sent(setting, value, confirmed, acceptsRetention) }, kept)
+        if (isConfirmed) send(true) else settings.asking(setting, value, ::send)
+    }
+
+    private fun run(setting: Setting, visit: Long, send: suspend () -> SettingSave, kept: () -> Outcome) {
+        if (isBusy) return
+        isBusy = true
+        scope.launch {
+            val save = send()
+            isBusy = false
+            val was = outcome(visit)
+            last = when (save) {
+                SettingSave.Saved -> kept()
+                is SettingSave.Refused -> Outcome(visit, setting.readFrom, was?.words, was?.undo, save.why)
+                is SettingSave.Unknown -> Outcome(visit, setting.readFrom, problem = save.why)
+                SettingSave.Passed -> null
             }
         }
-        if (isConfirmed) send(true) else settings.asking(setting, value, ::send)
     }
 }

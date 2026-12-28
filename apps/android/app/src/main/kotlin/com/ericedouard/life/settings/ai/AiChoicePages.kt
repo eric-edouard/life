@@ -168,17 +168,7 @@ private fun MemoryChoice(app: App, view: SettingsView) {
     if (memoryPause != null) {
         OpenRouterPauseCard(
             pause = memoryPause,
-            onKeepUsing = {
-                if (modelSetting != null) {
-                    val valueToKeep = modelSetting.value.takeIf { it != JsonNull } ?: JsonPrimitive(memoryPause.model)
-                    app.store.settingsModel.change(
-                        modelSetting,
-                        valueToKeep,
-                        isConfirmed = true,
-                        acceptsRetention = memoryPause.model,
-                    )
-                }
-            },
+            onKeepUsing = { app.store.memorySwitch.keepUsing(memoryPause.model, memoryPause.name, visit) },
             onChooseAnother = { pickingModel = true },
         )
     }
@@ -323,16 +313,7 @@ private fun AgentChoice(app: App, view: SettingsView) {
                 )
             OpenRouterPauseCard(
                 pause = agentsPause,
-                onKeepUsing = {
-                    switch.use(
-                        shown,
-                        agentsPause.name,
-                        visit,
-                        canUndo = false,
-                        isConfirmed = true,
-                        acceptsRetention = agentsPause.model,
-                    )
-                },
+                onKeepUsing = { switch.keepUsing(agentsPause.model, agentsPause.name, visit) },
                 onChooseAnother = if (isCurrentModel) ({ openAgentPicker = true }) else null,
             )
         }

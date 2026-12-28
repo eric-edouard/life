@@ -31,6 +31,20 @@ import SwiftUI
         }
     }
 
+    /// "Keep using it" on a paused model: accepts that model alone and changes no choice.
+    func keepUsing(_ pause: OpenRouterPause, life: LifeStore) {
+        guard !isBusy else { return }
+        (failure, isBusy) = (nil, true)
+        Task {
+            let save = await life.changeSettings([], acceptsRetention: pause.model, under: key)
+            self.isBusy = false
+            Motion.animate {
+                self.failure = save.refusal
+                if save == .saved { self.change = Change(words: "Using \(pause.name) now.", undo: nil) }
+            }
+        }
+    }
+
     func undo(life: LifeStore, door: OutsideThreadDoor) {
         guard let back = change?.undo else { return }
         write(back, acceptsRetention: nil, life: life, door: door) {
@@ -44,7 +58,7 @@ import SwiftUI
     ) {
         guard !isBusy, let setting = life.settings.value?.setting(key) else { return }
         failure = nil
-        // Tapping "Use <model>" or "Keep using it" on a marked model is the confirmation: no second warning.
+        // Tapping "Use <model>" on a marked model is the confirmation: no second warning.
         if let acceptsRetention {
             isBusy = true
             Task {

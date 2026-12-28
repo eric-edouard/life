@@ -494,6 +494,12 @@ export const providerOfHosts = (hosts: string[], keepsNothing = true) => ({
   ...(keepsNothing ? { zdr: true } : {}),
 });
 
+/** Until when the newest catalog Life read holds; none when none is current. */
+export const openRouterCatalogUntil = () => {
+  const catalog = cachedOpenRouterCatalog();
+  return catalog && catalog.fetchedAt + LIMITS.catalogTtlMs;
+};
+
 export async function readOpenRouterRoute(
   model: string,
   speed: OpenRouterSpeed,

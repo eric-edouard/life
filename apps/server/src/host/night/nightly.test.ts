@@ -1,4 +1,11 @@
-import { afterAll, describe, expect, test as it, spyOn } from "bun:test";
+import {
+  afterAll,
+  describe,
+  expect,
+  setSystemTime,
+  spyOn,
+  test as it,
+} from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -330,7 +337,7 @@ it("a night with no source runs clean", (): void => {
     const paused = Bun.spawnSync(run, { env, timeout: 30000 });
     expect(paused.exitCode).toBe(0);
     expect(paused.stdout.toString() + paused.stderr.toString()).toMatch(
-      /offline: no tick/
+      /model is paused: no memory work/
     );
     writeFileSync(
       settingsFile,
@@ -341,7 +348,7 @@ it("a night with no source runs clean", (): void => {
     );
     const night = Bun.spawnSync(run, { env, timeout: 30_000 });
     expect(night.stdout.toString() + night.stderr.toString()).not.toContain(
-      "offline: no tick"
+      "is paused"
     );
     // Its error shown when it fails.
     expect(night.exitCode === 0 ? "" : night.stderr.toString()).toBe("");
@@ -780,8 +787,9 @@ describe("isBackfillTurn", (): void => {
   });
 });
 
-it("repeated pauses spend no nightly attempts or mail", async () => {
-  const tick = scheduleAt(new Date(), "UTC");
+it("a paused model spends no nightly attempt, while the day's backup and bridge restart still run", async () => {
+  setSystemTime(new Date(2028, 3, 4, 12));
+  const tick = scheduleAt(new Date());
   const before = readState(tick);
   const routes = spyOn(
     await import("../../models/runtime-auth"),
@@ -791,12 +799,31 @@ it("repeated pauses spend no nightly attempts or mail", async () => {
     await import("../../models/llm"),
     "isModelProviderReachable"
   ).mockResolvedValue(true);
+  const backup = spyOn(
+    await import("../backups/backup"),
+    "backup"
+  ).mockResolvedValue({ state: "off" } as never);
+  const bridges = spyOn(
+    await import("../bridges/bridges"),
+    "healBridges"
+  ).mockResolvedValue(undefined as never);
+  const past = spyOn(
+    await import("../outputs/past-calendar"),
+    "syncPast"
+  ).mockResolvedValue(undefined);
+  const health = spyOn(
+    await import("../status/snapshot"),
+    "snapshot"
+  ).mockRejectedValue(new Error("not read here"));
   try {
     for (let n = 0; n < 6; n += 1) expect(await runNightlyCommand(7)).toBe(0);
     expect(readState(tick)).toEqual(before);
     expect(routes).toHaveBeenCalledTimes(6);
+    expect(backup).toHaveBeenCalledTimes(1);
+    expect(bridges).toHaveBeenCalledTimes(1);
   } finally {
-    routes.mockRestore();
-    online.mockRestore();
+    for (const mock of [routes, online, backup, bridges, past, health])
+      mock.mockRestore();
+    setSystemTime();
   }
 });

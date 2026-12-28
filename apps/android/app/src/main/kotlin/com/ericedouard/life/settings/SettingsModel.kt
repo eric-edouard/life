@@ -233,6 +233,28 @@ class SettingsModel(
         return save
     }
 
+    /** "Keep using it" on `setting`'s paused model: accepts it and changes no choice, then reads what Life holds. */
+    suspend fun keepUsing(setting: Setting, model: String): SettingSave {
+        val api = lifeOf(setting) ?: return SettingSave.Refused(LifeError.NotPaired.reason)
+        return saves.pick(setting.key) {
+            val failure = try {
+                api.keepUsing(model)
+                null
+            } catch (e: LifeError) {
+                e
+            }
+            if (holds(api)) {
+                answered++
+                read(api)
+            }
+            when {
+                failure == null -> SettingSave.Saved
+                failure.isLost -> SettingSave.Unknown(UNKNOWN)
+                else -> SettingSave.Refused(failure.reason)
+            }
+        }
+    }
+
     /** How often `key` was changed here: another number, and he has changed it since. */
     fun picksOf(key: String): Int = newest[key] ?: 0
 

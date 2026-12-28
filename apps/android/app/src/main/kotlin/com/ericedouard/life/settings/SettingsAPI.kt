@@ -40,10 +40,15 @@ suspend fun LifeAPI.changeSkippedSetupStep(id: String, isSkipped: Boolean): Stri
 }
 
 /** His tap on one of his settings, kept by Life (`change_setting`, no words: a tap); `JsonNull` resets it. `confirmed`
- * once he said yes to "Are you sure?". `acceptsRetention` only on his tap of "Use <model>" or "Keep using it" for a
+ * once he said yes to "Are you sure?". `acceptsRetention` only on his tap of "Use <model>" for a
  * model that may keep a copy. */
 suspend fun LifeAPI.changeSetting(key: String, value: JsonElement, confirmed: Boolean, acceptsRetention: String? = null) {
     changeSettings(mapOf(key to value), confirmed, acceptsRetention)
+}
+
+/** "Keep using it" on a paused model: accepts that model alone. No choice is sent, so one made meanwhile on another device stands. */
+suspend fun LifeAPI.keepUsing(model: String) {
+    changeSettings(emptyMap(), confirmed = true, acceptsRetention = model)
 }
 
 /** Sets how much Life does unasked: `value` is a level, or `{undo}` of an earlier change of it. */

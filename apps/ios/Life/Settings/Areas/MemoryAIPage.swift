@@ -25,11 +25,7 @@ struct MemoryAIPage: View {
                         pause: pause,
                         isBusy: modelChange.isBusy,
                         isDisabled: life.isOutOfReach,
-                        onKeepUsing: {
-                            modelChange.use(
-                                view?.setting(SettingsMap.openRouterModel)?.value ?? .null, named: pause.name,
-                                canUndo: false, acceptsRetention: pause.model, life: life, door: door)
-                        },
+                        onKeepUsing: { modelChange.keepUsing(pause, life: life) },
                         onChooseAnother: { openPicker(in: view, .system) }
                     )
                     .padding(.top, Metrics.Spacing.l)

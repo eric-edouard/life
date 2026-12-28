@@ -4,7 +4,10 @@ import { clock, MIN, SECOND } from "../../../core/clock";
 import { memoryPiHome } from "../../../core/pi-login";
 import { writePrivate } from "../../../core/secret";
 import { settings } from "../../../core/settings";
-import { readOpenRouterRoute } from "../../../models/runtime-auth";
+import {
+  openRouterCatalogUntil,
+  readOpenRouterRoute,
+} from "../../../models/runtime-auth";
 
 type Route = Extract<
   Awaited<ReturnType<typeof readOpenRouterRoute>>,
@@ -63,11 +66,15 @@ export function renewPiRoute(slug: string) {
       publish(model);
       return;
     }
-    if (busy || left > MIN || refreshedUntil === route.until) return;
-    refreshedUntil = route.until;
+    if (busy) return;
+    // A newer catalog may have withdrawn a host's promise: its answer replaces the grant now, not near its end.
+    const newest = openRouterCatalogUntil();
+    const isSuperseded = newest !== undefined && newest !== route.until;
+    if (!isSuperseded && (left > MIN || refreshedUntil === route.until)) return;
+    if (!isSuperseded) refreshedUntil = route.until;
     busy = true;
     try {
-      await preparePiRoute(model, true);
+      await preparePiRoute(model, !isSuperseded);
     } finally {
       busy = false;
     }

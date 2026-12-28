@@ -120,9 +120,7 @@ struct AgentAIPage: View {
                     pause: agentPause,
                     isBusy: change.isBusy,
                     isDisabled: life.isOutOfReach,
-                    onKeepUsing: {
-                        use(value, named: agentPause.name, canUndo: false, acceptsRetention: agentPause.model)
-                    },
+                    onKeepUsing: { change.keepUsing(agentPause, life: life) },
                     onChooseAnother: menu.model != "openrouter/\(agentPause.model)"
                         ? nil
                         : {

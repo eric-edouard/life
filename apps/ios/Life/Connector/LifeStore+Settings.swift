@@ -23,10 +23,16 @@ extension LifeStore {
         }
     }
 
-    /// His one pick that writes several settings at once, all or none.
-    func changeSettings(_ changes: [SettingChangeRequest.Change], under key: String) async -> SettingSave {
+    /// His one pick that writes several settings at once, all or none. None with `acceptsRetention`: he keeps the model
+    /// he has, and a choice made meanwhile on another device stands.
+    func changeSettings(
+        _ changes: [SettingChangeRequest.Change], acceptsRetention: String? = nil, under key: String
+    ) async -> SettingSave {
         await settingSaves.pick(key) {
-            await write({ try await $0.changeSetting(SettingChangeRequest(changes: changes, confirmed: true)) }) {
+            await write({
+                try await $0.changeSetting(
+                    SettingChangeRequest(changes: changes, confirmed: true, acceptsRetention: acceptsRetention))
+            }) {
                 await self.refreshSettings()
             }
         }
