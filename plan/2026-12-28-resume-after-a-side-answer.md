@@ -24,22 +24,38 @@ So nothing was forgotten and no parent work was lost. The failure is the last st
 
 How often: 55 worker turns were woken by a card answer. In 5, an older card of the same work was still open at the end. All 5 ended with no new card and no word to him. At least 2 of those were separate messages, where silence was fine.
 
+## Baseline (made-up data, before any code change)
+
+Each case ran on today's brief ("old") and with the fact sentence plus the corrected `revises` help ("new"): Sonnet 4 times, Astra (the model of the incident) 3 times. The tool help was paraphrased in the prompt, so this shows direction only.
+
+| Case | Sonnet old / new | Astra old / new |
+|---|---|---|
+| Outdated card, its text seen in the session | replaced 4/4, 4/4 | 3/3, 3/3 |
+| Trip: date confirmed, hotel still open | replaced 4/4, 4/4 | 3/3, 3/3 |
+| Two unrelated drafts | silent 4/4, 4/4 | 3/3, 3/3 |
+| Fresh session, card listed without its text | told him 0/4, 0/4 | 0/3, 3/3 |
+| Fresh session, card listed with its text | not run | replaced 3/3, 3/3 |
+| Last answer, nothing left | no needless card 4/4, 4/4 | 3/3, 3/3 |
+
+So the card's text in the wake is what lets a fresh session see that a card is out of date, and the fact sentence helps the incident's model. The incident itself did not fail again in these simplified cases: its live proof is the count below. Astra mostly picked `push: none` on its replacement, without the real `push` help in front of it.
+
 ## Changes
 
 1. **Brief, new version: the missing fact alone.**
-   > What you write in your session stays there: only a card or `report_work_result` (`update: true` after the first result) reaches {{owner}}.
-2. **An agent may replace any open card of its own, drafts included, and the help says so.** Today a message draft without review files is refused unless he asked to change it. That protects nothing: the agent can already withdraw the same card and ask a new one, which leaves a gap where the chat is free for another asker. What stays in code: ownership, Face ID, sign-in and administrator cards, a draft he edited by hand, a card being sent, an answer that landed first.
-3. **A replacement he did not ask for goes through the normal gate.** Silent delivery stays for a change he asked for and for the main session's own cards. The gate already treats a card asked right after his answer as a follow-up, and still respects `push: none`.
-4. **`nextStepNow` prefers a card asked on this Matter** (merged ids resolved), then falls back to a shared step as today.
+   > What you write in your session stays there: {{owner}} hears of it only through a card or a `report_work_result` delivered to {{owner}}'s thread (`update: true` after the first result).
+2. **The `revises` help says what the code already allows.** An agent may replace its own open card when the work moved on, if it holds no message draft or carries review files, and any card the owner asked to change. No permission changes. (An earlier version of this plan also let an agent replace its own message drafts. The review showed it could undo his pending change or Stop, and no case needs it. Dropped.)
+3. **An agent's own replacement goes through the normal gate, and stays visible meanwhile.** When a registered agent replaces a card the owner can see, did not ask to change, and the two are not both drafts, `revisionDeliveryOf` writes a hold already over instead of a silent delivery. `deliveryOf` reads that as visible with its push still to decide, so the card is on his screen at once and the gate decides on its next tick: a follow-up to his answer pushes, `push: none` never does, his `quiet` and Only what I ask hold. No line would hide the card for up to ten minutes. Unchanged, silent: a change he asked for, the main session's cards, a paired app's (no gate reads them), draft for draft (it keeps the old card's time).
+4. **An agent is not woken by its own replacement.** `isWithdrawnForIt` already leaves out a replaced draft; it leaves out a replaced plain card too.
+5. **`pending_cards` carries each card's `context`** on a full-power turn only, like its draft.
+6. **`nextStepNow` prefers a card asked on this Matter** (ids are already resolved through merges), then falls back to a shared step as today.
 
-No stored shape, tool, setting or screen changes. iPhone, Mac and Android get 3 and 4 from the server.
+No stored shape, tool, setting or screen changes. iPhone, Mac and Android get 3 and 6 from the server.
 
 ## Not building
 
 - **Cascading Matters** (parent and child, a stack, a resume event). The worker already woke with everything it needed. A second record of "what comes next" would compete with the notes and could disagree with them.
 - **A code rule that reminds him of remaining cards, or refuses to end the turn.** It would have fired on all 5 turns, including those with nothing to say. Whether two cards belong together is the model's call.
-- **A sentence telling the worker what to do after an answer, or one telling the main session how to write a hand-off.** Both were in the first version of this plan. Each scripts judgment from one incident, and the second rests on an unproven cause. Add one only if a case below still fails with the fact and the tools right, and only the one that case needs.
-- **More card text in the wake.** The worker had card A in its session. Add the card's `context` to `pending_cards` only if the fresh-session case below fails.
+- **A sentence telling the worker what to do after an answer, how to choose `push`, or the main session how to write a hand-off.** Each scripts judgment from one incident.
 
 ## Safeguards unchanged
 
@@ -48,9 +64,9 @@ One approval covers one exact document. Showing a stamped preview files and send
 ## Checks
 
 Tests, made-up data:
-- An agent's own replacement reaches the gate and pushes after his answer. With `push: none` it stays silent. A change he asked for stays silent.
-- The replaced card is withdrawn in the same write, and an answer landing meanwhile refuses the replacement.
-- An agent replaces its own message draft in one write. One he edited by hand, or one being sent, is still refused.
+- An agent's own replacement is visible at once, and the gate pushes it after his answer. With `push: none`, `quiet` or Only what I ask it does not push. A change he asked for, a paired app's and the main session's replacement stay silent.
+- The replaced card is withdrawn in the same write and does not wake its own agent. Every refusal of `revisedOf` still holds.
+- `context` is in `pending_cards` at full power, and absent on a `reads` turn.
 - Two Matters sharing a step each show their own card. A Matter with only a shared card still shows it.
 
 Live cases of the brief, before and after, several runs each:
@@ -65,7 +81,7 @@ After landing, repeat the count above on new turns and read each silent one.
 ## Milestones
 
 - [x] Owner's go · P01
-- [ ] Baseline of the five cases on today's brief · M01
+- [x] Baseline on today's brief · M01
 - [ ] Replacement cards: help and delivery · M02
 - [ ] Brief version · M03
 - [ ] Next step shows the Matter's own card · M04
