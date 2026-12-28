@@ -22,11 +22,12 @@ public enum MoveBusyState: Equatable, Sendable {
 extension Setup {
     /// Resolved Move Life mode, matching what `MoveStep` renders even when opened via deep link with `moveMode == nil`.
     public var effectiveMoveMode: MoveMode {
+        if supervisor.currentRole == .helper { return .helper }
         if moveMode == .restored { return .restored }
         if moveMode == .arrive { return .arrive }
         if moveMode == .choose { return .choose }
         if moveMode == .helper { return .helper }
-        if supervisor.info?.moveParked == true { return .resting }
+        if supervisor.currentRole == .parked || supervisor.info?.moveParked == true { return .resting }
         // Back after a restart, with nothing asked for: the list he was on.
         if moveMode == nil, explicit == nil, supervisor.info?.moveUnfinished == true { return .restored }
         if let explicit = moveMode, explicit != .resting { return explicit }
@@ -121,7 +122,7 @@ extension Setup {
         moveErrorCode = nil
         moveKeychainNotice = nil
         moveStageDetail = nil
-        if supervisor.info?.moveParked == true {
+        if supervisor.currentRole == .parked || supervisor.info?.moveParked == true {
             moveMode = .resting
             return
         }
@@ -178,7 +179,7 @@ extension Setup {
             moveErrorCode = reply?.code
             return
         }
-        await supervisor.refresh()
+        await supervisor.start()
         await readSettings(refreshVoice: false)
         await readScreenAccess()
         explicit = nil

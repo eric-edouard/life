@@ -72,6 +72,7 @@ public final class Supervisor {
     private var isAsleep = false
     private var lastTick: Date?
 
+    private let role: @MainActor () -> MacRole
     private let admitStartup: @MainActor () async -> Int32
     private let startGatewayBeforeAdmission: Bool
     private let readInfo: @MainActor () async -> Result<Info, HelperReadFailure>
@@ -127,6 +128,8 @@ public final class Supervisor {
     public var onUpdateChecks: ((Bool) -> Void)?
     public var onFirstInfo: ((Info) -> Void)?
     public var onFailureRetry: ((String) -> Void)?
+    /// Fires when `start()` enters host mode so the app can wire login, unlock, updater and sleep handlers once.
+    public var onBecomingHost: (() -> Void)?
 
     public var failures: [Failure] {
         var rows: [Failure] = []
@@ -166,12 +169,17 @@ public final class Supervisor {
         return rows
     }
 
+    /// Live role of this Mac at the moment of the check.
+    public var currentRole: MacRole { role() }
+
     public var isBroken: Bool {
-        isFrozen || !failures.isEmpty || !handoffs.isEmpty || loginItemNeedsApproval || unlockDaemonNeedsApproval
+        guard currentRole == .host else { return false }
+        return isFrozen || !failures.isEmpty || !handoffs.isEmpty || loginItemNeedsApproval || unlockDaemonNeedsApproval
             || integrations.contains { $0.state == .broken && ($0.id != "pendant" || $0.isPendantPaired) }
     }
 
     public init(
+        role: @escaping @MainActor () -> MacRole = { .host },
         admitStartup: @escaping @MainActor () async -> Int32 = { 0 },
         startGatewayBeforeAdmission: Bool = false,
         readInfo: @escaping @MainActor () async -> Result<Info, HelperReadFailure>,
@@ -208,6 +216,7 @@ public final class Supervisor {
             Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in Task { @MainActor in fire() } }
         }
     ) {
+        self.role = role
         self.admitStartup = admitStartup; self.startGatewayBeforeAdmission = startGatewayBeforeAdmission
         self.readInfo = readInfo; self.process = process; self.refreshVoice = refreshVoice
         self.delay = delay; self.readIntegrations = readIntegrations; self.readEmbedderModel = readEmbedderModel
@@ -217,8 +226,52 @@ public final class Supervisor {
         self.now = now; self.runProcess = runProcess; self.makeTimer = makeTimer
     }
 
+    /// Single live role guard: host processes, reads, timers and watchdog run only while this Mac is the host.
+    /// Retires any active host work without setting `isStopped` so an explicit unpark/restore can resume once
+    /// `move-parked.json` is removed.
+    private func allowHost() -> Bool {
+        guard role() == .host else {
+            stopHostWork(markStopped: false)
+            return false
+        }
+        return true
+    }
+
+    private func stopHostWork(markStopped: Bool) {
+        if markStopped {
+            isStopped = true
+        } else {
+            let hadWork =
+                info != nil || !commands.isEmpty || nightly != nil || recovery != nil || handoffsWatcher != nil
+                || voiceRefresh != nil || timer != nil || watchdogTimer != nil || isReading || isFrozen
+                || helperFailure != nil || integrationsFailure != nil || nightlyFailure != nil
+                || !operationFailures.isEmpty || admitted
+            guard hadWork else { return }
+            info = nil; admitted = false
+            integrations = []; integrationsLoaded = false; embedderModel = nil
+            helperFailure = nil; integrationsFailure = nil; nightlyFailure = nil
+            operationFailures.removeAll(); occupied.removeAll()
+            onOpenAtLogin?(false)
+            onUnlockFromPhone?(false)
+        }
+        generation += 1; integrationRead += 1
+        cancelInFlightRefresh()
+        recovery?.cancel(); recovery = nil
+        handoffsWatcher?.cancel(); handoffsWatcher = nil; handoffs = []; handoffsVersion = nil
+        voiceRefresh?.cancel(); voiceRefresh = nil; voiceRefreshNumber += 1
+        readRetrySeconds = 1
+        timer?.invalidate(); timer = nil
+        watchdogTimer?.invalidate(); watchdogTimer = nil
+        heartbeat.reset()
+        isFrozen = false
+        endServices()
+        nightly?.terminationHandler = nil
+        if nightly?.isRunning == true { nightly?.terminate() }
+        nightly = nil
+    }
+
     public func refresh() async {
-        guard !isStopped, !isAsleep, !isMovePaused else { return }
+        guard allowHost(), !isStopped, !isAsleep, !isMovePaused else { return }
         if isReading {
             hasPendingRefresh = true
             await withCheckedContinuation { continuation in
@@ -259,7 +312,7 @@ public final class Supervisor {
     private func runRefreshLoop() async {
         while true {
             hasPendingRefresh = false
-            guard !Task.isCancelled, !isStopped, !isAsleep, !isMovePaused else { return }
+            guard !Task.isCancelled, !isStopped, !isAsleep, !isMovePaused, allowHost() else { return }
             let current = generation
             if !admitted {
                 if startGatewayBeforeAdmission {
@@ -270,7 +323,7 @@ public final class Supervisor {
                     }
                 }
                 let code = await admitStartup()
-                guard !Task.isCancelled, !isStopped, !isAsleep, generation == current else { return }
+                guard !Task.isCancelled, !isStopped, !isAsleep, generation == current, allowHost() else { return }
                 if hasPendingRefresh { continue }
                 if code != 0 {
                     helperFailure = HelperRead.failure(code: code)
@@ -281,7 +334,7 @@ public final class Supervisor {
                 admitted = true
             }
             let result = await readInfo()
-            guard !Task.isCancelled, !isStopped, !isAsleep, generation == current else { return }
+            guard !Task.isCancelled, !isStopped, !isAsleep, generation == current, allowHost() else { return }
             if hasPendingRefresh { continue }
             switch result {
             case .success(let loaded):
@@ -328,6 +381,7 @@ public final class Supervisor {
     }
 
     private func startVoiceRefresh() {
+        guard allowHost() else { return }
         let previous = voiceRefresh
         let current = generation
         voiceRefreshNumber += 1
@@ -341,9 +395,9 @@ public final class Supervisor {
     }
 
     private func runVoiceRefresh(generation current: Int) async {
-        guard !Task.isCancelled, !isStopped, !isAsleep else { return }
+        guard !Task.isCancelled, !isStopped, !isAsleep, allowHost() else { return }
         let code = await refreshVoice()
-        guard !Task.isCancelled, !isStopped, generation == current else { return }
+        guard !Task.isCancelled, !isStopped, generation == current, allowHost() else { return }
         report(HelperRead.failure(code: code), for: .voiceRefresh)
     }
 
@@ -358,12 +412,12 @@ public final class Supervisor {
     }
 
     public func refreshIntegrations() async {
-        guard !isStopped, !isAsleep, let info else { return }
+        guard allowHost(), !isStopped, !isAsleep, let info else { return }
         integrationRead += 1
         let read = integrationRead
         let current = generation
         let result = await readIntegrations(info)
-        guard !isStopped, !isAsleep, generation == current, integrationRead == read else { return }
+        guard !isStopped, !isAsleep, generation == current, integrationRead == read, allowHost() else { return }
         switch result {
         case .success(let loaded):
             integrations = loaded; integrationsFailure = nil; recordHeartbeat()
@@ -381,13 +435,13 @@ public final class Supervisor {
     }
 
     public func refreshEmbedderModel() async {
-        guard !isStopped, !isAsleep, let info, info.started else {
+        guard allowHost(), !isStopped, !isAsleep, let info, info.started else {
             embedderModel = nil
             return
         }
         let current = generation
         if case .success(let status) = await readEmbedderModel(info) {
-            guard !isStopped, !isAsleep, generation == current else { return }
+            guard !isStopped, !isAsleep, generation == current, allowHost() else { return }
             embedderModel = status
             if status.state == .ready || status.state == .downloading {
                 embedderPausedInMenu = false
@@ -398,7 +452,7 @@ public final class Supervisor {
 
     /// Toggles the on-demand semantic search model strictly through `POST /status/embedder` -> `settings-gate.ts` (`by: "tap"`).
     public func setSemanticModel(enabled: Bool) async {
-        guard !embedderActionBusy, let info else { return }
+        guard allowHost(), !embedderActionBusy, let info else { return }
         embedderActionBusy = true
         defer { embedderActionBusy = false }
         if case .success(let updated) = await setSemanticModelAction(info, enabled) {
@@ -410,14 +464,14 @@ public final class Supervisor {
 
     /// Reads active menu-bar handoffs now and immediately acknowledges any newly arrived steps back to the gateway.
     public func refreshHandoffs() async {
-        guard !isStopped, !isAsleep, let info, info.started else {
+        guard allowHost(), !isStopped, !isAsleep, let info, info.started else {
             handoffs = []
             handoffsVersion = nil
             return
         }
         let current = generation
         if case .success(let reply) = await readHandoffs(info, nil, 0) {
-            guard !isStopped, !isAsleep, generation == current else { return }
+            guard !isStopped, !isAsleep, generation == current, allowHost() else { return }
             await applyHandoffsReply(reply, info: info, generation: current)
         }
     }
@@ -456,7 +510,7 @@ public final class Supervisor {
     }
 
     private func startHandoffsWatcher() {
-        guard !isStopped, !isAsleep, let info, info.started else {
+        guard allowHost(), !isStopped, !isAsleep, let info, info.started else {
             handoffsWatcher?.cancel()
             handoffsWatcher = nil
             return
@@ -465,11 +519,12 @@ public final class Supervisor {
         let current = generation
         handoffsWatcher = Task { [weak self, handoffDelay] in
             while !Task.isCancelled {
-                guard let self, !self.isStopped, !self.isAsleep, self.generation == current,
+                guard let self, self.allowHost(), !self.isStopped, !self.isAsleep, self.generation == current,
                     let activeInfo = self.info, activeInfo.started
                 else { break }
                 let result = await self.readHandoffs(activeInfo, self.handoffsVersion, 25_000)
-                guard !Task.isCancelled, !self.isStopped, !self.isAsleep, self.generation == current else { break }
+                guard !Task.isCancelled, self.allowHost(), !self.isStopped, !self.isAsleep, self.generation == current
+                else { break }
                 switch result {
                 case .success(let reply):
                     await self.applyHandoffsReply(reply, info: activeInfo, generation: current)
@@ -501,7 +556,9 @@ public final class Supervisor {
     }
 
     public func perform(_ operation: Operation, command: @MainActor () async -> Int32) async {
+        guard allowHost() else { return }
         let code = await command()
+        guard allowHost() else { return }
         if code == Self.recordingsOccupied { occupied.insert(operation) } else { occupied.remove(operation) }
         report(HelperRead.failure(code: code), for: operation)
     }
@@ -520,10 +577,13 @@ public final class Supervisor {
     /// Re-enables refresh after `move prepare` or `move restore` finishes and reconciles current host state.
     public func resumeFromMove() async {
         isMovePaused = false
-        await refresh()
+        await start()
     }
 
     public func start() async {
+        guard allowHost() else { return }
+        onBecomingHost?()
+        isMovePaused = false
         isStopped = false
         recordHeartbeat()
         startWatchdog()
@@ -532,6 +592,7 @@ public final class Supervisor {
 
     /// Re-evaluates whether the supervisor's status heartbeat has gone silent past `SupervisorHeartbeat.frozenThreshold`.
     public func checkHeartbeat() {
+        guard allowHost() else { return }
         isFrozen = heartbeat.isFrozen(at: now())
     }
 
@@ -608,9 +669,12 @@ public final class Supervisor {
     }
 
     public func drainForUpdate() async -> Bool {
+        guard allowHost() else { return false }
         // `info` can be a minute old: an import begun since is asked for again before anything stops.
         await waitForRead()
-        guard canDrain, case .success(let latest) = await readInfo(), latest.importRunning != true else { return false }
+        guard allowHost(), canDrain, case .success(let latest) = await readInfo(), latest.importRunning != true else {
+            return false
+        }
         await waitForRead()
         guard canDrain else { return false }
         let workers = commands.values.compactMap(\.process)
@@ -623,36 +687,24 @@ public final class Supervisor {
         return false
     }
 
-    public func stop() {
-        isStopped = true; generation += 1; integrationRead += 1
-        cancelInFlightRefresh()
-        recovery?.cancel(); recovery = nil
-        handoffsWatcher?.cancel(); handoffsWatcher = nil; handoffs = []; handoffsVersion = nil
-        voiceRefresh?.cancel(); voiceRefresh = nil; voiceRefreshNumber += 1
-        readRetrySeconds = 1
-        timer?.invalidate(); timer = nil
-        watchdogTimer?.invalidate(); watchdogTimer = nil
-        heartbeat.reset()
-        isFrozen = false
-        endServices()
-        nightly?.terminationHandler = nil
-        if nightly?.isRunning == true { nightly?.terminate() }
-        nightly = nil
-    }
+    public func stop() { stopHostWork(markStopped: true) }
 
     /// Bounded retries after `restart()` so the newly spawned gateway can finish binding before setup reads stale `.off` rows.
     private static let restartReboundAttempts = 4
 
     public func restart() async {
+        guard allowHost() else { return }
         generation += 1
         let restartGeneration = generation
         cancelInFlightRefresh()
         endServices()
         await start()
-        guard !isStopped, !isAsleep, generation == restartGeneration, info?.started == true else { return }
+        guard allowHost(), !isStopped, !isAsleep, generation == restartGeneration, info?.started == true else { return }
         for _ in 0..<Self.restartReboundAttempts where integrationsFailure == .unreachable {
             do { try await handoffDelay(1) } catch { return }
-            guard !isStopped, !isAsleep, generation == restartGeneration, info?.started == true else { return }
+            guard allowHost(), !isStopped, !isAsleep, generation == restartGeneration, info?.started == true else {
+                return
+            }
             await refreshIntegrations()
         }
     }
@@ -671,6 +723,7 @@ public final class Supervisor {
 
     public func didWake() async {
         isAsleep = false
+        guard allowHost() else { return }
         recordHeartbeat()
         startWatchdog()
         await refresh()
@@ -678,6 +731,7 @@ public final class Supervisor {
 
     /// An explicit tap retries only that failure; automatic refresh keeps the command's backoff.
     public func retry(_ id: String) async {
+        guard allowHost() else { return }
         onFailureRetry?(id)
         if Operation(rawValue: id) == .voiceRefresh {
             await perform(.voiceRefresh, command: refreshVoice)
@@ -703,7 +757,7 @@ public final class Supervisor {
 
     private func keep(_ args: [String]) {
         let name = args.joined(separator: " ")
-        guard !isStopped, !isAsleep, commands[name] != nil else { return }
+        guard allowHost(), !isStopped, !isAsleep, commands[name] != nil else { return }
         if let eligible = commands[name]?.eligible, eligible > now() {
             scheduleCommand(args, after: max(1, Int(ceil(eligible.timeIntervalSince(now())))))
             return
@@ -748,7 +802,7 @@ public final class Supervisor {
 
     private func scheduleCommand(_ args: [String], after seconds: Int) {
         let name = args.joined(separator: " ")
-        guard !isStopped, !isAsleep else { return }
+        guard allowHost(), !isStopped, !isAsleep else { return }
         commands[name]?.retry?.cancel()
         commands[name]?.retry = Task { [weak self, delay] in
             do { try await delay(seconds) } catch { return }
@@ -760,7 +814,7 @@ public final class Supervisor {
 
     /// The existing due cadence; a running nightly is never overlapped or retried as a service.
     private func tickIfDue(isRetry: Bool = false) {
-        guard let info, info.started, info.moveParked != true, !isAsleep, !isStopped, !isUpdateActive,
+        guard allowHost(), let info, info.started, info.moveParked != true, !isAsleep, !isStopped, !isUpdateActive,
             nightly?.isRunning != true
         else { return }
         if !isRetry, let lastTick, now().timeIntervalSince(lastTick) < Double(info.nightlyEveryMinutes) * 60 { return }
@@ -768,7 +822,7 @@ public final class Supervisor {
     }
 
     private func tick(isRetry: Bool = false) {
-        guard let info, !isAsleep, !isStopped, !isUpdateActive, nightly?.isRunning != true else { return }
+        guard allowHost(), let info, !isAsleep, !isStopped, !isUpdateActive, nightly?.isRunning != true else { return }
         if !isRetry { lastTick = now() }
         let p = process(info.nightlyCommand)
         p.terminationHandler = { [weak self] p in

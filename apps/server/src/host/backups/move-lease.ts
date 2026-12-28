@@ -227,6 +227,10 @@ export function readParkedState(
   return parsed.success ? parsed.data : undefined;
 }
 
+/** Whether the local parked marker file exists on disk (including if damaged). */
+export const hasParkedMarker = (machineDir = MACHINE_DIR): boolean =>
+  existsSync(parkedStatePath(machineDir));
+
 /** Whether this computer is currently parked for migration. */
 export const isMoveParked = (machineDir = MACHINE_DIR): boolean =>
   readParkedState(machineDir) !== undefined;

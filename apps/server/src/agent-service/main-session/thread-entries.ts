@@ -57,6 +57,7 @@ export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
       isPartlyUnconfirmed: ask.isPartlyUnconfirmed === true,
       isFromNotification: ask.fromNotification === true,
       key: ask.key ?? null,
+      pressId: ask.press?.id,
       screen: ask.screen ? JSON.stringify(ask.screen) : null,
       ...(ask.wakeStart !== undefined && {
         wake: {

@@ -227,6 +227,16 @@ export function purgeSatelliteAuthAndSpool(root = SATELLITE_ROOT): void {
   purgePrimarySentinelDescriptions(p.photoDescriptions);
 }
 
+/** Explicit person-chosen unpair on this Mac: removes config.json and photo sync state along with credentials and spool. */
+export function unpairSatelliteLocal(root = SATELLITE_ROOT): void {
+  purgeSatelliteAuthAndSpool(root);
+  const p = satellitePaths(root);
+  rmSync(p.config, { force: true });
+  rmSync(p.photoSyncDb, { force: true });
+  rmSync(`${p.photoSyncDb}-wal`, { force: true });
+  rmSync(`${p.photoSyncDb}-shm`, { force: true });
+}
+
 export function readPendingScreenBatch(
   root = SATELLITE_ROOT
 ): PendingScreenBatch | undefined {
