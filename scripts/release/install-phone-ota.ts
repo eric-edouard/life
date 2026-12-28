@@ -21,7 +21,7 @@ import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs, timedStep } from "../shared/script-cli";
 import { archive as archiveDsyms } from "./dsyms";
-import { REQUIRED_HOST_COMMIT } from "./ota-host";
+import { REQUIRED_HOST_PR, resolveRequiredHostCommit } from "./ota-host";
 import type { OtaBuild } from "./ota-server";
 import {
   checkOtaServerFolder,
@@ -641,6 +641,11 @@ async function main() {
   const dirty = git(ROOT, ["diff", "--quiet", "HEAD"]).exitCode !== 0;
   // Pinned once: agents fast-forward the live checkout while a release builds.
   const head = gitOut(ROOT, ["rev-parse", "HEAD"]);
+  const requiredHostCommit = resolveRequiredHostCommit(
+    ROOT,
+    head,
+    REQUIRED_HOST_PR
+  );
   const sha = gitOut(ROOT, ["rev-parse", "--short", head]);
   const commit = `${sha}${dirty ? "+" : ""}`;
 
@@ -836,7 +841,7 @@ async function main() {
         earlier,
         installUrl,
         notes: opts.notes,
-        requiredHostCommit: REQUIRED_HOST_COMMIT,
+        requiredHostCommit,
         tookMs: clock().getTime() - Date.parse(startedAt),
       };
       await Bun.write(join(staged, "build.json"), JSON.stringify(latest));

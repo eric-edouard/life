@@ -6,16 +6,17 @@ import { existsSync, readFileSync } from "node:fs";
 import type { HostCompatibility, OtaHostConfig } from "./ota-types";
 
 /**
- * Oldest host commit that phone builds from this checkout require.
- * Raise this to the host commit whenever a phone-to-host contract change breaks older hosts
- * (3df04a29fd / #6222 moved phone `/voice/*` requests to paired Life sign-in).
+ * Oldest host PR that phone builds from this checkout require.
+ * Raise this to the PR number in the same PR that makes the iPhone incompatible with older hosts
+ * (#6222 moved phone `/voice/*` requests to paired Life sign-in).
  */
-export const REQUIRED_HOST_COMMIT = "3df04a29fdf28f6a3f7d0de024adda85594e1de9";
+export const REQUIRED_HOST_PR = 6222;
 
 const FULL_COMMIT_SHA = /^[0-9a-f]{40}$/u;
 const RELEASE_VERSION = /^\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?$/u;
 const PUBLIC_RELEASE_TAG = /^v(?<version>\d+\.\d+\.0)$/u;
 const SWAPPED_SHA = /^(?<sha>[0-9a-f]{7,40})\b/iu;
+const REVERT_SUBJECT = /^Revert\b/iu;
 const PLIST_SHORT_VERSION =
   /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/u;
 const PLIST_BUNDLE_VERSION =
@@ -23,6 +24,7 @@ const PLIST_BUNDLE_VERSION =
 const PLIST_MAIN_UPDATER =
   /<key>LifeMainUpdater<\/key>\s*<string>([^<]*)<\/string>/u;
 const GIT_TIMEOUT_MS = 3000;
+const GIT_ERROR_EXIT = -1;
 const SHORT_SHA_LEN = 7;
 
 export interface InstalledHostInfo {
@@ -50,16 +52,68 @@ const runGitDefault: GitRunner = (
       stdout: "pipe",
       timeout: GIT_TIMEOUT_MS,
     });
+    if (res.exitCode === null || Boolean(res.signalCode)) {
+      return { exitCode: GIT_ERROR_EXIT, stdout: "" };
+    }
     return {
-      exitCode: res.exitCode ?? 1,
+      exitCode: res.exitCode,
       stdout: new TextDecoder().decode(res.stdout),
     };
   } catch {
-    return { exitCode: 1, stdout: "" };
+    return { exitCode: GIT_ERROR_EXIT, stdout: "" };
   }
 };
 
-/** Parses Life.app's XML Info.plist without ever executing Life.app. */
+/**
+ * Resolves `prNumber` to the first-parent commit of `head` whose subject ends in ` (#<prNumber>)` (ignoring reverts).
+ * Fails loudly when missing or in a shallow clone so a build never ships without a resolved host requirement.
+ */
+export const resolveRequiredHostCommit = (
+  repoDir: string,
+  head: string,
+  prNumber: number,
+  runGit: GitRunner = runGitDefault
+): string => {
+  if (!Number.isInteger(prNumber) || prNumber <= 0) {
+    throw new Error(`Invalid REQUIRED_HOST_PR: ${String(prNumber)}`);
+  }
+  const log = runGit(repoDir, [
+    "log",
+    "--first-parent",
+    "--format=%H%x09%s",
+    head,
+  ]);
+  if (log.exitCode !== 0) {
+    throw new Error(
+      `Cannot read first-parent history of ${head} to resolve REQUIRED_HOST_PR #${prNumber}`
+    );
+  }
+  const suffix = ` (#${prNumber})`;
+  for (const line of log.stdout.split("\n")) {
+    const tab = line.indexOf("\t");
+    if (tab <= 0) {
+      continue;
+    }
+    const sha = line.slice(0, tab);
+    const subject = line.slice(tab + 1);
+    if (
+      FULL_COMMIT_SHA.test(sha) &&
+      subject.endsWith(suffix) &&
+      !REVERT_SUBJECT.test(subject)
+    ) {
+      return sha;
+    }
+  }
+  const shallow =
+    runGit(repoDir, ["rev-parse", "--is-shallow-repository"]).stdout.trim() ===
+    "true";
+  const hint = shallow ? " (repository is shallow; fetch full history)" : "";
+  throw new Error(
+    `Cannot resolve REQUIRED_HOST_PR #${prNumber} on first-parent history of ${head}${hint}`
+  );
+};
+
+/** Parses Life.app's XML Info.plist without ever executing Life.app (works on Linux CI where `plutil` is absent). */
 export const parseInfoPlistXml = (
   xml: string
 ): InstalledHostInfo | undefined => {
@@ -75,7 +129,7 @@ export const parseInfoPlistXml = (
   return { isDevMain: updater !== "", version };
 };
 
-/** Reads Life.app's Info.plist (XML or binary plist via read-only `plutil`) without ever launching Life.app. */
+/** Reads Life.app's Info.plist (XML directly, or binary plist via read-only `plutil`) without launching Life.app. */
 export const readInstalledHostInfo = (
   infoPlistPath: string
 ): InstalledHostInfo | undefined => {

@@ -604,7 +604,8 @@ describe("the page's script", () => {
 });
 
 describe("host compatibility and silent phones", () => {
-  const SILENT_HOURS = 8;
+  const QUIET_NIGHT_HOURS = 7;
+  const SILENT_HOURS = 13;
 
   it("blocks primary install when the main Mac host is too old and shows a quiet escape hatch", () => {
     const viewWithNeeded = installViewOf(
@@ -650,6 +651,57 @@ describe("host compatibility and silent phones", () => {
     expect(viewUnknownNeeded.action?.primary).toBe(false);
   });
 
+  it("does not offer Install anyway when the phone already reports or downloaded the newest build", () => {
+    const alreadyRunning = installViewOf(
+      statusWith({
+        host: {
+          currentVersion: "1.5.0",
+          neededVersion: "1.6.0",
+          state: "too_old",
+        },
+        phones: [phoneOn(latest.build, 2, 2, "iPhone18,3")],
+      }),
+      0,
+      NOW,
+      "iPhone18,3",
+      "iPhone18,3"
+    );
+    expect(alreadyRunning).toMatchObject({
+      isLive: false,
+      title: "Waiting for your Mac",
+      tone: "flag",
+    });
+    expect(alreadyRunning.action).toBeUndefined();
+    expect(alreadyRunning.detail).toContain("already has this build");
+    expect(alreadyRunning.detail).toContain("Life 1.6.0 or newer");
+    expect(alreadyRunning.detail).toContain("recordings wait on your iPhone");
+
+    // Phone's own recorded download was the newest build, even though its last report is older.
+    const alreadyDownloaded = installViewOf(
+      statusWith({
+        host: {
+          currentVersion: "1.5.0",
+          neededVersion: "1.6.0",
+          state: "too_old",
+        },
+        lastDownload: {
+          at: ago(MINUTES_AGO_FAR),
+          build: latest.build,
+          model: "iPhone18,3",
+        },
+        phones: [phoneOn("20261215.0900", 50, 50, "iPhone18,3")],
+      }),
+      0,
+      NOW,
+      "iPhone18,3",
+      "iPhone18,3"
+    );
+    expect(alreadyDownloaded.title).toBe("Waiting for your Mac");
+    expect(alreadyDownloaded.action).toBeUndefined();
+    expect(alreadyDownloaded.detail).toContain("already has this build");
+    expect(alreadyDownloaded.detail).toContain("Life 1.6.0 or newer");
+  });
+
   it("says when the host version could not be checked without claiming match or too old", () => {
     const view = installViewOf(
       statusWith({
@@ -685,7 +737,23 @@ describe("host compatibility and silent phones", () => {
     });
   });
 
-  it("never claims a silent phone or one older than its own download still runs the old build", () => {
+  it("keeps a phone seen 7 h ago known, and marks one past 12 h or older than its own download unknown", () => {
+    const quietNightPhone = phoneOn(
+      "20261215.0900",
+      QUIET_NIGHT_HOURS * MINUTES_PER_HOUR,
+      QUIET_NIGHT_HOURS * MINUTES_PER_HOUR,
+      "iPhone18,3"
+    );
+    expect(phoneRowsOf(latest, [quietNightPhone], NOW)).toEqual([
+      {
+        build: buildLabelOf("20261215.0900"),
+        model: "iPhone18,3",
+        name: "iPhone 17",
+        note: "Behind · seen 7 h ago",
+        tone: "flag",
+      },
+    ]);
+
     const silentPhone = phoneOn(
       "20261215.0900",
       SILENT_HOURS * MINUTES_PER_HOUR,
@@ -704,7 +772,7 @@ describe("host compatibility and silent phones", () => {
       title: "Current build unknown",
       tone: "quiet",
     });
-    expect(silentView.detail).toContain("8 h ago");
+    expect(silentView.detail).toContain("13 h ago");
     expect(silentView.detail).not.toContain("20261215");
 
     const silentRows = phoneRowsOf(latest, [silentPhone], NOW);
@@ -713,7 +781,7 @@ describe("host compatibility and silent phones", () => {
         build: "Build unknown",
         model: "iPhone18,3",
         name: "iPhone 17",
-        note: "Last reported 8 h ago",
+        note: "Last reported 13 h ago",
         tone: "quiet",
       },
     ]);

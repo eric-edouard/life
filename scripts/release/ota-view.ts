@@ -25,8 +25,8 @@ const MEGABYTE = 1_048_576;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_DAY = 86_400;
-/** A phone that has not reported for this long has gone silent: never claim it still runs its old build. */
-const SILENT_MS = 6 * SECONDS_PER_HOUR * SECOND_MS;
+/** A phone that has not reported for this long has gone silent (matches server `PHONE_SILENT_MS` = 12 h). */
+const SILENT_MS = 12 * SECONDS_PER_HOUR * SECOND_MS;
 const ASKING_DETAIL = "Tap Install on the alert if your iPhone shows one.";
 
 /** When a build was made (`YYYYMMDD.HHMM`, UTC), in ms; 0 for any other build. */
@@ -91,23 +91,47 @@ const isPhoneStale = (
   return (downloadAt > 0 && seenAt < downloadAt) || now - seenAt >= SILENT_MS;
 };
 
+/** Whether a phone already reports `latest.build` or its own recorded download was `latest.build`. */
+const phoneHasBuild = (
+  latest: PageBuild,
+  phone: PhoneReport | undefined,
+  lastDownload: PageStatus["lastDownload"]
+): boolean =>
+  phone !== undefined &&
+  (phone.build === latest.build ||
+    (lastDownload !== null &&
+      lastDownload !== undefined &&
+      lastDownload.model === phone.model &&
+      lastDownload.build === latest.build));
+
 /** Stage view when the running Mac host is too old or could not be checked: plain words, quiet escape hatch only. */
 const hostBlockedViewOf = (
   latest: PageBuild,
   host: HostCompatibility,
-  isInspectingOther: boolean
+  isInspectingOther: boolean,
+  hasBuild: boolean
 ): InstallView | undefined => {
   if (host.state === "compatible") {
     return undefined;
   }
-  const action = isInspectingOther
-    ? undefined
-    : installActionOf(latest, "Install anyway", false);
+  const action =
+    isInspectingOther || hasBuild
+      ? undefined
+      : installActionOf(latest, "Install anyway", false);
   if (host.state === "too_old") {
     const hasCurrent =
       host.currentVersion !== undefined && host.currentVersion !== "";
     const hasNeeded =
       host.neededVersion !== undefined && host.neededVersion !== "";
+    if (hasBuild) {
+      const need = hasNeeded
+        ? `Life ${host.neededVersion} or newer`
+        : "a newer version of Life";
+      const detail = hasCurrent
+        ? `Your iPhone already has this build, but your Mac runs Life ${host.currentVersion}. Your recordings wait on your iPhone until your Mac has ${need}.`
+        : `Your iPhone already has this build. Your recordings wait on your iPhone until your Mac has ${need}.`;
+      return quietViewOf("Waiting for your Mac", detail, "flag");
+    }
     const lead = hasNeeded
       ? hasCurrent
         ? `Your Mac runs Life ${host.currentVersion}, and this build needs Life ${host.neededVersion} or newer.`
@@ -127,7 +151,9 @@ const hostBlockedViewOf = (
   return {
     ...quietViewOf(
       "Couldn't check your Mac",
-      "This page can't tell which version of Life your Mac has. If it's too old for this build, your recordings wait on your iPhone until your Mac updates.",
+      hasBuild
+        ? "Your iPhone already has this build, and this page can't tell which version of Life your Mac has. If it's too old for this build, your recordings wait on your iPhone until your Mac updates."
+        : "This page can't tell which version of Life your Mac has. If it's too old for this build, your recordings wait on your iPhone until your Mac updates.",
       "flag"
     ),
     ...(action === undefined ? {} : { action }),
@@ -684,10 +710,17 @@ const installViewOf = (
     currentModel !== undefined &&
     selectedModel !== undefined &&
     selectedModel !== currentModel;
+  const phones = status.phones ?? [];
+  const focused = phoneByModelOf(phones, focusModel);
+  const hasBuild =
+    focused !== undefined
+      ? phoneHasBuild(latest, focused, status.lastDownload)
+      : phones.length > 0 &&
+        phones.every((p) => phoneHasBuild(latest, p, status.lastDownload));
   const blocked =
     status.host === undefined
       ? undefined
-      : hostBlockedViewOf(latest, status.host, isInspectingOther);
+      : hostBlockedViewOf(latest, status.host, isInspectingOther, hasBuild);
   if (blocked !== undefined) {
     return blocked;
   }
@@ -828,6 +861,7 @@ const EMBEDDED_FUNCTIONS: [string, (...args: never[]) => unknown][] = [
   ["oldestPhoneOf", oldestPhoneOf],
   ["oldestPhoneViewOf", oldestPhoneViewOf],
   ["phoneByModelOf", phoneByModelOf],
+  ["phoneHasBuild", phoneHasBuild],
   ["phoneNameOf", phoneNameOf],
   ["phoneRowsOf", phoneRowsOf],
   ["phoneViewOf", phoneViewOf],

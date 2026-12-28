@@ -108,12 +108,6 @@ interface PushFiles {
 /** One running server: its config, its parts and what it remembers between requests. */
 interface OtaServer {
   config: OtaConfig;
-  /** One reading of the running host's compatibility and when it was taken. */
-  host: {
-    at: number;
-    requiredCommit?: string;
-    value: HostCompatibility | undefined;
-  };
   ipa: RegExp;
   manifest: string;
   page: string;
@@ -552,23 +546,29 @@ const phoneNowOf = (server: OtaServer): Promise<PhoneState> => {
   );
 };
 
-const hostNowOf = async (
-  server: OtaServer,
-  requiredCommit: string | undefined
-): Promise<HostCompatibility | undefined> => {
-  if (requiredCommit === undefined || requiredCommit === "") {
-    return undefined;
-  }
-  if (
-    server.host.requiredCommit === requiredCommit &&
-    Date.now() - server.host.at <= TIMINGS_MS.hostCache
-  ) {
-    return server.host.value;
-  }
-  const at = Date.now();
-  const value = await server.readHost(requiredCommit);
-  server.host = { at, requiredCommit, value };
-  return value;
+const cachedHostReaderOf = (readHost: HostReader): HostReader => {
+  let cache: {
+    at: number;
+    requiredCommit?: string;
+    value: HostCompatibility | undefined;
+  } = { at: 0, value: undefined };
+  return async (
+    requiredCommit: string | undefined
+  ): Promise<HostCompatibility | undefined> => {
+    if (requiredCommit === undefined || requiredCommit === "") {
+      return undefined;
+    }
+    if (
+      cache.requiredCommit === requiredCommit &&
+      Date.now() - cache.at <= TIMINGS_MS.hostCache
+    ) {
+      return cache.value;
+    }
+    const at = Date.now();
+    const value = await readHost(requiredCommit);
+    cache = { at, requiredCommit, value };
+    return value;
+  };
 };
 
 /** The .ipa as a stream that counts what went, noting when all of it did or the iPhone hung up. Only the newest
@@ -713,7 +713,7 @@ const statusResponseOf = async (server: OtaServer): Promise<Response> => {
   );
   const [reported, host] = await Promise.all([
     phoneNowOf(server),
-    hostNowOf(server, status.latest?.requiredHostCommit),
+    server.readHost(status.latest?.requiredHostCommit),
   ]);
   return Response.json(
     {
@@ -824,11 +824,10 @@ const otaHandlerOf = (
   config: OtaConfig,
   push: OtaPush = otaPushOf(config, sendPush),
   readPhone: PhoneReader = phoneReaderOf(config.voice),
-  readHost: HostReader = hostReaderOf(config.host)
+  readHost: HostReader = cachedHostReaderOf(hostReaderOf(config.host))
 ): ((req: Request) => Promise<Response>) => {
   const server: OtaServer = {
     config,
-    host: { at: 0, value: undefined },
     ipa: new RegExp(`^/${config.ipaPrefix}-[0-9.]+\\.ipa$`),
     manifest: webManifestOf(config.title),
     page: otaLandingHtml(config),
@@ -847,7 +846,7 @@ if (import.meta.main) {
     join(import.meta.dir, "config.json")
   ).json();
   const push = otaPushOf(config, sendPush);
-  const readHost = hostReaderOf(config.host);
+  const readHost = cachedHostReaderOf(hostReaderOf(config.host));
   Bun.serve({
     fetch: otaHandlerOf(config, push, phoneReaderOf(config.voice), readHost),
     hostname: "127.0.0.1",
@@ -865,4 +864,4 @@ if (import.meta.main) {
 }
 
 export type { OtaBuild, OtaConfig, OtaEvent, OtaStatus, PushSend };
-export { otaHandlerOf, otaPushOf, statusOf };
+export { cachedHostReaderOf, otaHandlerOf, otaPushOf, statusOf };

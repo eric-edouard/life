@@ -8,7 +8,8 @@ import {
   parseInfoPlistXml,
   readDevHostCommit,
   readInstalledHostInfo,
-  REQUIRED_HOST_COMMIT,
+  REQUIRED_HOST_PR,
+  resolveRequiredHostCommit,
 } from "./ota-host";
 import {
   checkOtaServerFolder,
@@ -17,6 +18,7 @@ import {
 } from "./ota-server-folder";
 
 const ROOT = join(import.meta.dir, "../..");
+const PR_6222_SHA = "3df04a29fdf28f6a3f7d0de024adda85594e1de9";
 
 const gitIn = (cwd: string, args: string[]): string => {
   const res = Bun.spawnSync(["git", "-C", cwd, ...args], {
@@ -38,10 +40,8 @@ const gitIn = (cwd: string, args: string[]): string => {
   return new TextDecoder().decode(res.stdout).trim();
 };
 
-const plistXml = (
-  version: string,
-  updater = ""
-): string => `<?xml version="1.0" encoding="UTF-8"?>
+const plistXml = (version: string, updater = ""): string =>
+  `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
   <key>CFBundleShortVersionString</key><string>${version}</string>
   <key>CFBundleVersion</key><string>${version}</string>
@@ -50,24 +50,45 @@ const plistXml = (
 `;
 
 describe("ota-host: declared requirement", () => {
-  it("declares a real 40-char commit SHA that is an ancestor of HEAD", () => {
-    expect(REQUIRED_HOST_COMMIT).toMatch(/^[0-9a-f]{40}$/u);
-    expect(gitIn(ROOT, ["cat-file", "-t", REQUIRED_HOST_COMMIT])).toBe(
-      "commit"
+  it("declares a positive PR number and resolves #6222 to its first-parent squash commit", () => {
+    expect(Number.isInteger(REQUIRED_HOST_PR) && REQUIRED_HOST_PR > 0).toBe(
+      true
     );
-    const isAncestor = Bun.spawnSync(
-      [
-        "git",
-        "-C",
-        ROOT,
-        "merge-base",
-        "--is-ancestor",
-        REQUIRED_HOST_COMMIT,
-        "HEAD",
-      ],
-      { stderr: "ignore", stdout: "ignore" }
-    );
-    expect(isAncestor.exitCode).toBe(0);
+    expect(resolveRequiredHostCommit(ROOT, "HEAD", 6222)).toBe(PR_6222_SHA);
+  });
+
+  it("ignores mentions and reverts and fails loudly when the PR is missing", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ota-pr-resolve-"));
+    try {
+      await Bun.write(join(dir, "file.txt"), "1\n");
+      gitIn(dir, ["init", "-q"]);
+      gitIn(dir, ["add", "file.txt"]);
+      gitIn(dir, ["commit", "-q", "-m", "Base (#100)"]);
+      await Bun.write(join(dir, "file.txt"), "2\n");
+      gitIn(dir, [
+        "commit",
+        "-q",
+        "-am",
+        "Follow-up to (#6222): tweak (#6223)",
+      ]);
+      await Bun.write(join(dir, "file.txt"), "3\n");
+      gitIn(dir, ["commit", "-q", "-am", 'Revert "Voice auth (#6222)"']);
+      await Bun.write(join(dir, "file.txt"), "4\n");
+      gitIn(dir, ["commit", "-q", "-am", 'Revert "Voice auth" (#6222)']);
+      await Bun.write(join(dir, "file.txt"), "5\n");
+      gitIn(dir, ["commit", "-q", "-am", "Mentions #6222 in title"]);
+
+      expect(() => resolveRequiredHostCommit(dir, "HEAD", 6222)).toThrow(
+        /Cannot resolve REQUIRED_HOST_PR #6222/u
+      );
+
+      await Bun.write(join(dir, "file.txt"), "6\n");
+      gitIn(dir, ["commit", "-q", "-am", "Real contract change (#6222)"]);
+      const expected = gitIn(dir, ["rev-parse", "HEAD"]);
+      expect(resolveRequiredHostCommit(dir, "HEAD", 6222)).toBe(expected);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
   });
 
   it("bundles cleanly with the standalone OTA server folder", async () => {
@@ -117,6 +138,29 @@ describe("ota-host: Info.plist and compatibility checks", () => {
       await Bun.write(swappedPath, "abcdef123 at 2026-12-28 10:00:00\n");
       expect(readDevHostCommit(swappedPath)).toBe("abcdef123");
       expect(readDevHostCommit(join(dir, "missing.swapped"))).toBeUndefined();
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("treats timed-out or failed git (non-0/1 exit code) as unknown, never too_old", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ota-host-timeout-"));
+    try {
+      const infoPlistPath = join(dir, "Info.plist");
+      await Bun.write(infoPlistPath, plistXml("1.5.0"));
+      const config = { infoPlistPath, repoDir: dir };
+      const result = checkHostCompatibility(
+        config,
+        PR_6222_SHA,
+        (_repoDir, args) =>
+          args[0] === "rev-parse"
+            ? { exitCode: 0, stdout: "" }
+            : { exitCode: -1, stdout: "" }
+      );
+      expect(result).toStrictEqual({
+        currentVersion: "1.5.0",
+        state: "unknown",
+      });
     } finally {
       await rm(dir, { force: true, recursive: true });
     }
