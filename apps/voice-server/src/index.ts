@@ -12,7 +12,7 @@ import {
   readArchiveComputerCallState,
 } from "@voice/db";
 
-import { createApp } from "./app";
+import { createApp, LISTENER } from "./app";
 import { runCommand, snapshotArchive } from "./backup/index";
 import { regroupDirty } from "./cut/index";
 import { queueCache } from "./naming/index";
@@ -157,11 +157,9 @@ const app = createApp(s);
 
 // Before the sweeps below, whose first rounds read the most: a phone or Life asking now is answered between two of them.
 Bun.serve({
+  ...LISTENER,
   fetch: app.fetch,
   hostname: config.LISTEN_HOST,
-  // The feed holds a request up to 60 s (`wait`), and an upload from a slow phone takes a
-  // while; Bun's 10 s default would cut both off.
-  idleTimeout: 255,
   port: config.PORT,
 });
 

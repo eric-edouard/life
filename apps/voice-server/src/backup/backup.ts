@@ -34,6 +34,8 @@ import {
 import { copyArchive } from "./archive-copy";
 
 export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
+/** The phone's source.sqlite grows with every recording: one owner's passed 128 MiB within months. */
+export const MAX_SNAPSHOT_BYTES = 1024 * 1024 * 1024;
 // Snapshots kept per source (the phone's source.sqlite, the server's archive), one per UTC date.
 const SNAPSHOTS_KEPT = 7;
 

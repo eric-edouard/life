@@ -14,6 +14,7 @@ import type { RawFile } from "../backup/index";
 import {
   keepRaw,
   MAX_BACKUP_BYTES,
+  MAX_SNAPSHOT_BYTES,
   rawPack,
   rawSnapshot,
   readBackup,
@@ -42,7 +43,6 @@ const body = {
   },
   required: true,
 };
-const MAX_SNAPSHOT_BYTES = 128 * 1024 * 1024;
 const uploaded = {
   200: json(Stored, "Held; `stored` is false when it already was"),
   400: json(ApiError, "The body does not hash to X-Content-Sha256"),
@@ -86,7 +86,7 @@ export function backupRoutes({ audio, config, db }: Services) {
       createRoute({
         description:
           "A snapshot of the phone's source.sqlite (the receipts that tell how to read the packs), at " +
-          "most 128 MiB, hash in `X-Content-Sha256`. One per UTC date is kept, the last 7 dates; " +
+          "most 1 GiB, hash in `X-Content-Sha256`. One per UTC date is kept, the last 7 dates; " +
           "idempotent for the same bytes.",
         method: "put",
         path: "/backup/source-db/{sourceId}",
@@ -95,7 +95,7 @@ export function backupRoutes({ audio, config, db }: Services) {
           headers: ShaHeader,
           params: z.object({ sourceId: SourceId }),
         },
-        responses: { ...uploaded, 413: json(ApiError, "Over 128 MiB") },
+        responses: { ...uploaded, 413: json(ApiError, "Over 1 GiB") },
       }),
       (c) => {
         const { sourceId } = c.req.valid("param");
