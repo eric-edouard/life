@@ -2,6 +2,7 @@ import CaptureTypes
 import Capture
 import Foundation
 import PendantProtocol
+import Synchronization
 import Testing
 
 @testable import Health
@@ -141,19 +142,21 @@ private func keys(_ value: some Encodable) throws -> Set<String> {
         reason: .periodic, at: now, build: build, status: CaptureStatus(), connectionSince: now, lastContact: nil,
         phone: .init(batteryLevel: nil, charging: nil, freeBytes: nil, lowPowerMode: false), wakeLog: WakeLog(),
         isLinked: true)
-    try await outbox.enqueue(beat, path: "health/heartbeat", urgent: true)
+    try await outbox.enqueue(beat, path: "health/heartbeat", urgent: true, now: now)
 
-    var delivered: [(String, Data)] = []
-    await outbox.flush(lowPowerMode: false) { _, _ in .retry }
-    #expect(delivered.isEmpty, "before voice pairing completes, nothing is delivered and the report waits")
+    let delivered = Mutex<[(String, Data)]>([])
+    await outbox.flush(lowPowerMode: false, now: now) { _, _ in .retry }
+    #expect(
+        delivered.withLock { $0.isEmpty }, "before voice pairing completes, nothing is delivered and the report waits")
 
-    await outbox.flush(lowPowerMode: false) { path, body in
-        delivered.append((path, body))
+    await outbox.flush(lowPowerMode: false, now: now.addingTimeInterval(61)) { path, body in
+        delivered.withLock { $0.append((path, body)) }
         return .delivered
     }
-    #expect(delivered.count == 1)
-    #expect(delivered.first?.0 == "health/heartbeat")
-    let obj = try JSONSerialization.jsonObject(with: try #require(delivered.first?.1)) as? [String: Any]
+    let sent = delivered.withLock { $0 }
+    #expect(sent.count == 1)
+    #expect(sent.first?.0 == "health/heartbeat")
+    let obj = try JSONSerialization.jsonObject(with: try #require(sent.first?.1)) as? [String: Any]
     let pendant = try #require(obj?["pendant"] as? [String: Any])
     #expect(pendant["isLinked"] as? Bool == true)
 
