@@ -303,6 +303,7 @@ const SKIPPED_BY_DESIGN = new Set([
   // GitHub leaves a skipped matrix job its template for a name.
   ["Base / $", "{{ matrix.label }}"].join(""),
   "Compare failed checks",
+  "Prune Mac app build caches",
   "Prune Swift build caches",
   `${WINDOWS_JOBS}Download the public Windows installer`,
   `${WINDOWS_JOBS}Windows T3 / Prepare Windows x64 runtime on macOS`,

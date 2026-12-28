@@ -325,6 +325,31 @@ it("names every packaged job the workflows hold, and no other", async () => {
   }
 });
 
+it("expects a promotion to skip each job that only main runs", async () => {
+  const { jobs } = z
+    .object({
+      jobs: z.record(
+        z.string(),
+        z.object({ if: z.string().default(""), name: z.string().default("") })
+      ),
+    })
+    .parse(
+      Bun.YAML.parse(
+        await Bun.file(
+          join(import.meta.dir, "../../.github/workflows/portable.yml")
+        ).text()
+      )
+    );
+  const onlyOnMain = Object.values(jobs)
+    .filter((j) => j.if.includes("&& github.ref == 'refs/heads/main'"))
+    .map((j) => j.name);
+  expect(onlyOnMain.toSorted()).toEqual([
+    "Prune Mac app build caches",
+    "Prune Swift build caches",
+  ]);
+  expect(onlyOnMain.filter((name) => !SKIPPED_BY_DESIGN.has(name))).toEqual([]);
+});
+
 describe("promotion-swift worker", () => {
   const everyStep = hostedGroups.apple
     .map((name, i) =>
