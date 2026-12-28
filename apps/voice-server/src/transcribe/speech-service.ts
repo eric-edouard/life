@@ -225,7 +225,8 @@ type SpeechPriority = Priority | "early";
 
 // One embedding per `[start, end]` range (seconds) of an Ogg Opus file, in order; null for a range
 // the service could not use (past the end of the audio, or under half a second). `isHeld` is asked
-// before each call, as the audio leaves: null when it held one back.
+// before each call, as the audio leaves: null when it held one back. `keepsPartial`: when a later call fails, the
+// embeddings read before it, one for each of the first ranges.
 export async function embedRanges(
   config: IdentityConfig,
   ogg: Uint8Array,
@@ -233,9 +234,10 @@ export async function embedRanges(
   isHeld: () => boolean,
   priority: SpeechPriority = "ordinary",
   {
+    keepsPartial = false,
     localOnly = false,
     signal,
-  }: { localOnly?: boolean; signal?: AbortSignal } = {}
+  }: { keepsPartial?: boolean; localOnly?: boolean; signal?: AbortSignal } = {}
 ): Promise<{ embeddings: (Embedding | null)[] } | Unanswered | null> {
   if (localOnly) {
     if (!speechServiceSet(config)) {
@@ -262,7 +264,9 @@ export async function embedRanges(
     }
     // A wake's ranges go even under dictation: a "Hey Life" preview must not hold its own ask.
     if (priority === "ordinary" && isDictationPriorityActive()) {
-      return { error: "identity_busy", retryAfter: "2" };
+      return keepsPartial && i > 0
+        ? { embeddings }
+        : { error: "identity_busy", retryAfter: "2" };
     }
     const said = await post(config, "/embed-ranges", ogg, Ranges, {
       headers: {
@@ -275,7 +279,7 @@ export async function embedRanges(
       signal,
     });
     if (!("answer" in said)) {
-      return said;
+      return keepsPartial && i > 0 ? { embeddings } : said;
     }
     const { embeddings: some, ...model } = said.answer;
     embeddings.push(...some.map((e) => e && { ...e, ...model }));
@@ -290,8 +294,21 @@ export async function transcribeBlock(
   ogg: Uint8Array,
   signal?: AbortSignal,
   priority: SpeechPriority = "ordinary",
-  { languages = true }: { languages?: boolean } = {}
+  {
+    languages = true,
+    localOnly = false,
+  }: {
+    languages?: boolean;
+    /** Voices his choice may not keep: they go to this computer's own speech service or nowhere. */
+    localOnly?: boolean;
+  } = {}
 ): Promise<{ heard: Heard } | Unanswered> {
+  if (localOnly && !isLocalSpeechService(config)) {
+    return {
+      error: "identity_unavailable",
+      message: "No local speech service",
+    };
+  }
   if (priority === "ordinary" && isDictationPriorityActive()) {
     return { error: "identity_busy", retryAfter: "2" };
   }
@@ -302,6 +319,7 @@ export async function transcribeBlock(
       ...(priority === "early" && { "X-Early": "1" }),
       ...(!languages && { "X-Languages": "0" }),
     },
+    ...(localOnly && { proxy: false as const, redirect: "error" as const }),
     signal,
   });
   return "answer" in said ? { heard: said.answer } : said;
@@ -324,7 +342,7 @@ export const isLocalSpeechService = (config: IdentityConfig): boolean =>
     new URL(config.IDENTITY_URL).hostname
   );
 
-// Composer recordings may only reach the speech helper on this computer, even on a redirect.
+// Composer recordings may only reach the speech helper on this computer, never through a proxy or a redirect.
 // Uses POST /dictate with full pipeline priority (Parakeet-only on previews; languages on finals).
 // `isResumable`: the composer's own recording, so the service hears only what its earlier previews had not settled.
 export const transcribeComposer = async (
@@ -351,6 +369,7 @@ export const transcribeComposer = async (
         ...(isPreview ? { [previewHeader]: "1" } : {}),
         ...(isResumable ? { [resumableHeader]: "1" } : {}),
       },
+      proxy: false,
       redirect: "error",
       signal,
     })

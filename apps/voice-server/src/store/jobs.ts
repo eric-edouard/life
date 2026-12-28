@@ -44,6 +44,7 @@ import type { AudioStore } from "./audio-store";
 import { logChange } from "./change-log";
 import { reportError } from "./error-reporting";
 import { isJobHeldSql } from "./held-jobs";
+import { ledgerPages } from "./held-pages";
 import type { WakeMark } from "./job-claim";
 
 // One send of a job: the row as it was read, `requestSentAt` set when it left: to the speech
@@ -367,8 +368,8 @@ export function sourcePages(db: Db, sourceId: string, from = 0) {
     )
     .all();
   return {
-    blocks: [...held, ...open].flatMap(({ pages }) =>
-      pages ? [{ pages }] : []
+    blocks: [...held, ...open, ...ledgerPages(db, sourceId, from)].flatMap(
+      ({ pages }) => (pages ? [{ pages }] : [])
     ),
     handedOver: Boolean(source?.handedOverAt),
     sentThrough: source?.sentThrough?.toISOString() ?? null,

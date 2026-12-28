@@ -1,3 +1,4 @@
+import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import {
   hasRawPages,
@@ -18,18 +19,29 @@ import {
   lt,
   lte,
   max,
+  min,
+  ne,
   sql,
 } from "drizzle-orm";
 
 import type { SpanFacts } from "../shared/index";
+import { ledgerPages } from "./held-pages";
+import { RAW_PAGE_LOST } from "./held-raw-pages";
 import { heldPagesNear } from "./jobs";
+import { everKeptOnlySomeVoices } from "./recording-choices";
 import { saveSpans } from "./timeline-spans";
 
 export function ingestState(db: Pick<Db, "select">, sourceId: string) {
   const highest = db
     .select({ index: max(rawPages.pageIndex) })
     .from(rawPages)
-    .where(eq(rawPages.sourceId, sourceId))
+    .where(
+      and(
+        eq(rawPages.sourceId, sourceId),
+        // A phone goes on after this one: lost pages are asked for again.
+        ne(rawPages.objectKey, RAW_PAGE_LOST)
+      )
+    )
     .get()?.index;
   return {
     highestPage: highest ?? null,
@@ -68,7 +80,16 @@ export function unstored<T extends { index: number; sha256: string }>(
   if (clash) {
     return { conflict: clash.index };
   }
-  return { fresh: pages.filter((p) => !stored.has(p.index)), stored };
+  // Lost bytes are taken in again as new ones are.
+  const lost = new Set(
+    [...stored.values()]
+      .filter(({ key }) => key === RAW_PAGE_LOST)
+      .map(({ index }) => index)
+  );
+  for (const index of lost) {
+    stored.delete(index);
+  }
+  return { fresh: pages.filter((p) => !stored.has(p.index)), lost, stored };
 }
 
 export function commitPages(
@@ -78,11 +99,11 @@ export function commitPages(
     index: number;
     length: number;
     offset: number;
+    key: string;
     sha256: string;
     startMs?: number;
   }[],
   batch: { codec: (typeof rawPages.$inferInsert)["codec"] },
-  key: string,
   expectedFresh: number
 ) {
   return db.transaction((tx) => {
@@ -96,12 +117,15 @@ export function commitPages(
     }
     // The source exists once its pages do (page-processing.ts finds its sources there).
     tx.insert(sources).values({ id: sourceId }).onConflictDoNothing().run();
+    if (everKeptOnlySomeVoices()) {
+      restoreLostPages(tx, sourceId, now.fresh);
+    }
     tx.insert(rawPages)
       .values(
         now.fresh.map((p) => ({
           codec: batch.codec,
           length: p.length,
-          objectKey: key,
+          objectKey: p.key,
           offset: p.offset,
           pageIndex: p.index,
           sha256: p.sha256,
@@ -109,9 +133,57 @@ export function commitPages(
           startAt: p.startMs === undefined ? null : new Date(p.startMs),
         }))
       )
+      .onConflictDoNothing()
       .run();
     return ingestState(tx, sourceId);
   });
+}
+
+// Pages whose bytes were lost and came again: their rows are as they were, and the cut goes back to the piece
+// they are in.
+function restoreLostPages(
+  tx: Db,
+  sourceId: string,
+  pages: { index: number; key: string; offset: number }[]
+) {
+  let first: number | null = null;
+  for (const { index, key, offset } of pages) {
+    const restored = tx
+      .update(rawPages)
+      // The 7 days a part of a piece waits for the rest (`doneFilesSql`) run from now.
+      .set({ objectKey: key, offset, receivedAt: clock() })
+      .where(
+        and(
+          eq(rawPages.sourceId, sourceId),
+          eq(rawPages.pageIndex, index),
+          eq(rawPages.objectKey, RAW_PAGE_LOST)
+        )
+      )
+      .returning({ index: rawPages.pageIndex })
+      .all();
+    first ??= restored[0]?.index ?? null;
+  }
+  if (first !== null) {
+    // A piece is read whole, so what came again earlier waited for these.
+    const piece = tx
+      .select({ first: min(pagePieces.firstPage) })
+      .from(pagePieces)
+      .where(
+        and(
+          eq(pagePieces.sourceId, sourceId),
+          lte(pagePieces.firstPage, first),
+          gte(pagePieces.lastPage, first)
+        )
+      )
+      .get();
+    const from = piece?.first ?? first;
+    tx.update(sources)
+      .set({
+        pagesCutFrom: sql`min(coalesce(${sources.pagesCutFrom}, ${from}), ${from})`,
+      })
+      .where(eq(sources.id, sourceId))
+      .run();
+  }
 }
 
 export const pageObjectHeld = (db: Db, key: string) =>
@@ -144,7 +216,8 @@ export const allLabeled = (db: Db, sourceId: string) =>
 
 export const unlabeled = and(
   inArray(rawPages.codec, PROCESSED_CODECS),
-  eq(rawPages.labeled, false)
+  eq(rawPages.labeled, false),
+  ne(rawPages.objectKey, RAW_PAGE_LOST)
 );
 
 export function lastPagePiece(db: Db, sourceId: string) {
@@ -377,7 +450,9 @@ export const heldWindowPages = (
   wanted: [number, number][],
   from: number,
   until: number
-) =>
-  heldPagesNear(db, sourceId, wanted, (start, end) =>
+) => [
+  ...heldPagesNear(db, sourceId, wanted, (start, end) =>
     and(gt(end, new Date(from)), lt(start, new Date(until)))
-  );
+  ),
+  ...ledgerPages(db, sourceId, wanted[0]?.[0] ?? 0),
+];

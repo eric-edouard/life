@@ -2,8 +2,8 @@
 
 Created: 2026-12-28
 Updated: 2026-12-28
-Branch: `t3/recording-privacy-tables`
-PRs: D01 and D02a together
+Branch: `t3/recording-privacy-holding`
+PRs: #6273 (D01, D02a, merged), #6290 (D02b)
 Design: [picked mockup](../design/2026-12-28-recording-privacy/README.md)
 
 ## Goal
@@ -91,13 +91,13 @@ After landing, read the live install once: no choice stored, no holding store, t
   late is judged by when it recorded. A looser choice never rescues what already waits. Unknown capture time counts as the
   strictest choice ever made since the pendant's last known time, never as "Everyone".
 - **D3, the holding store decides, by block.** Blocks close by the cutter's own rule. Quiet ranges are checked before anything is
-  heard, and one that comes late deletes what it touches here. `transcribeBlock` and `embedRanges` then run on the computer. The
+  heard. One that comes late takes back the recording it touches and what was heard of its block, and the pages may come again without the range, as in the archive. `transcribeBlock` and `embedRanges` then run on the computer; only what each turn sounds like is kept, never its words. The
   result per voice is one of: **match** (a direct match to the owner or an approval, ahead of every other known voice, approved or
   not, by today's rules and thresholds), **no match**, **too little speech**, or **not checked** (service down, no positive result,
   owner's voice not taught, audio unreadable). Nearby guesses never count.
   - *Everyone* with *Words only*: no wait and no voice check; straight to the door.
-  - *My conversations*: conversations come from the existing pure `segment()`, fed the source's own timeline, pauses included, and
-    the held words. One match to the owner sends the whole conversation on, and later blocks of it as they come. A block
+  - *My conversations*: conversations are the archive's own, which it already groups from the source's timeline, pauses included;
+    a held word always lies inside speech that timeline has, so held words would add nothing. One match to the owner sends the whole conversation on, and later blocks of it as they come. A block
     wholly inside it goes byte for byte. One that spans a boundary, such as a 10 second pause of the pendant, is first cut there with `cutOggOpus`,
     so the owner's words before a pause never let in strangers after it.
   - *People who agreed*: `cutOggOpus` makes a new file with only the 20 ms packets of that voice's spans, and the map comes from that file.
@@ -110,7 +110,7 @@ After landing, read the live install once: no choice stored, no holding store, t
   - Progress stays true: the "sent through" mark, pages held, button presses, wakes and completion read unsettled ledger rows as work not
     finished, as they read an open fragment today.
 - **D4, deleted 24 hours after a check that worked.** Every block is decided again right before it is deleted, against the
-  current profiles and approvals. *No match* and *too little speech* go. *Not checked* is not a stranger: it waits, the existing health
+  current profiles and approvals. *No match* and *too little speech* go. *Not checked*, which one voice nobody could read is enough for unless the owner is among the others, is not a stranger: it waits, the existing health
   card says why within a day, and it goes at 7 days, so a fault never becomes a secret store. "Delete now" does it at once.
   Short "yeah, ok" lines of agreed people will be lost, and the setting says so.
 - **D5, what deleting means.** Its files and rows go from the holding store: `secure_delete` on, the log truncated after each
@@ -211,8 +211,17 @@ After landing, read the live install once: no choice stored, no holding store, t
     contains, damage reports included, read from the finished file. The computer refuses it before writing a byte if the revision isn't the
     current one, a range is restricted, or either is missing. With no choice stored, requests and answers are exactly as today.
   - Playback of these recordings comes from the computer (`/transcripts/{jobId}/audio`), cached under the job's current audio, not only its id.
-  - **Thin phone pages** go to `holding/`. An object goes when every page in it is processed; pages from an "Everyone" time in it are
-    copied to `pages/` first. Silent pages go as soon as they are processed, unreadable or unplaced ones after 7 days. A repeated or
+  - **Thin phone pages** go to `holding/`. A stamp says when a page began at the earliest, and a slow clock puts it later, so at the door
+    every choice from its stamp on applies: an upload is split, and only pages surely under "Everyone" go to `pages/`. An object is done when every page in it is processed
+    and nothing over the pieces it is in may still be taken back. Only then is each page's place final: those of an "Everyone" time, placed by the saved
+    pieces as the cut placed them, move to `pages/`, and the object goes. While `pages/` can't be written the whole object waits for it. One that can't be read as it came is tried again for 7 days, then goes, and holds back nothing else. A page whose bytes are gone or don't match its hash counts as lost. A pendant's time is known to about a second, and one missing page moves the next, so a choice also counts for what was captured up to 2 seconds from it.
+    A file no read works on for an hour counts as lost
+    too. When no pass of a source goes through for an hour, whatever the fault, its held pages go at 7 days. A file
+    in `holding/` that no row names is deleted, tried every 10 minutes until none is left, whatever is chosen now.
+    Known limit: when a pendant's clock stands still and pages before a switch to a stricter choice are missing or come more than two minutes late, speech
+    after the switch can be placed before it, by as much as those pages lasted. Nothing says how long they were, and guessing would change where everyone's
+    audio is placed, unchanged mode included. Pages lost before that (a restored archive) are
+    passed over, go back to `holding/` if they come again, whatever time is then said of them, and are cut once their whole piece is there; a part waits 7 days for the rest. Silent pages go as soon as they are processed, unreadable or unplaced ones after 7 days. A repeated or
     regrouped upload is checked against the stored page hashes, not the deleted object, so new pages in the same batch still land.
   - The ACK rule is untouched. "Never wipe the archive" gains named exceptions: released packs, processed `holding/` objects, "Words only" audio.
 - **D14, the "New voices" page.** Only the owner's paired phone reads it, through its own route on the holding store, behind the phone grant `/voice/*` already needs, so a revoked phone gets nothing: a short excerpt and its
@@ -280,12 +289,16 @@ doesn't have; D07 adds the settings, onboarding and the choice route in one land
 
 - [x] Unchanged-mode baseline: the synthetic day and its result on main as it is then, computer calls gone (`apps/voice-server/src/unchanged-mode.test.ts`; the server only: speed on a large archive comes with D02a, the phones with D04) · D01
 - [x] The four empty tables and `approvalId`, their migration, export and restore, and the unchanged mode's speed on a large archive (`scripts/bench-unchanged-mode.ts`: 60,000 jobs, old and new turn about, 25 ms from a closed block to its words on both) · D02a
-- [ ] Holding store and page ledger: blocks, decision, deletion and crash recovery, for iPhone fragments and thin-phone pages (D2 to D5, D11, D12), driven by choices only tests can make · D02b
+- [x] Holding store and page ledger: blocks, decision, deletion and crash recovery, for iPhone fragments and thin-phone pages (D2 to D5, D11, D12), driven by choices only tests can make · D02b
+  - [x] Store and ledger: the fragment door, repeated uploads, deletion, recovery at start (`store/holding.ts`, `store/held-pages.ts`)
+  - [x] A thin phone's raw pages in `holding/`, let go once processed (`store/held-raw-pages.ts`)
+  - [x] Blocks, voice check and decision, deletion at 24 hours and 7 days, late quiet ranges (`keeping/held-voices.ts`)
+  - [x] Button presses and conversations read what waits as unfinished; Hey Life's stricter check (D12); without local speech recordings wait, never the cloud (D11, its page comes with D07)
 - [ ] Releases: frozen decisions, cutter separation, the shared page and retries, and real-speaker measurement of the cut (D3) · D02c
 - [ ] Moving to another computer, interrupted pauses included (D5) · D02d
 - [ ] "Words only" audio, its part of moving, export and raw backup rules (D10, D13 raw backup) · D03
 - [ ] iPhone custody, pack release and playback from the computer; the same playback on Android (D13) · D04
 - [ ] Approvals and the spoken yes, with its eval and real-speaker checks (D6, D7) · D05
-- [ ] Life's message, Undo, "Just this once" and the New voices page on both phones (D8, D9, D14) · D06
+- [ ] Life's message, Undo, "Just this once", the New voices page on both phones, and why something waits unheard on the health card (D4, D8, D9, D14) · D06
 - [ ] All checks above on an isolated install with real devices, then settings, choice route and onboarding together (D1, D15) · D07
 - [ ] Live install read once as unchanged; `SECURITY.md`, `docs/voice/`, glossary, prompts and amended rules checked whole (each written in the PR that needs it) · D08

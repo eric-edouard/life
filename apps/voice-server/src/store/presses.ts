@@ -23,6 +23,7 @@ import {
 } from "drizzle-orm";
 
 import { logChange } from "./change-log";
+import { waitingSpans } from "./held-recordings";
 
 type ButtonPressRow = typeof buttonPresses.$inferSelect;
 
@@ -49,7 +50,12 @@ const hasOpenWorkForPress = (
     )
     .limit(1)
     .get();
-  if (openBefore) {
+  if (
+    openBefore ||
+    waitingSpans(tx).some(
+      (held) => held.sourceId === sourceId && held.start <= pressedMs
+    )
+  ) {
     return true;
   }
   const lookbackDate = new Date(pressedMs - PRESS_OVERLAP_LOOKBACK_MS);

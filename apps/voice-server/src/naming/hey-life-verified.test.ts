@@ -1,7 +1,11 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 
 import type { ProfilesByModel } from "../speakers/index";
-import { addQuietRange, setSwitches } from "../store/index";
+import {
+  addQuietRange,
+  loadRecordingChoices,
+  setSwitches,
+} from "../store/index";
 import {
   fakeSpeechService,
   pendantOgg,
@@ -1191,6 +1195,73 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
       expect(logged[0]?.data).toMatch(/"embedMs":\d+/);
       expect(logged[0]?.data).toMatch(/"hearingMs":\d+/);
     } finally {
+      await speech.server.stop(true);
+    }
+  });
+
+  it("checks every voice when only people who agreed are kept, whatever his Hey Life choice", async () => {
+    const answerUnder = async (voices: string, isOver = false) => {
+      const { check, env, speech } = world();
+      env.db.$client.run(
+        `insert into recording_choices (revision, at, voices, audio) values (1, 0, '${voices}', 'audio_and_words')`
+      );
+      if (isOver) {
+        // Changed after he spoke, before this check.
+        env.db.$client.run(
+          `insert into recording_choices (revision, at, voices, audio) values (2, ${FROM + 60_000}, 'everyone', 'audio_and_words')`
+        );
+      }
+      loadRecordingChoices(env.db);
+      speech.heard = heardOf(
+        [...soFar.turns, turn("1", 18, 19.8)],
+        [...soFar.words, ...said(18.2, "no don't")]
+      );
+      try {
+        return await check(([start]) =>
+          start >= 18 ? axis(11).map((v, i) => (i === 5 ? 0.45 : v)) : HIS
+        );
+      } finally {
+        env.db.$client.run("delete from recording_choices");
+        loadRecordingChoices(env.db);
+        await speech.server.stop(true);
+      }
+    };
+    expect(await answerUnder("people_who_agreed")).toEqual({
+      why: "unsure_voice",
+    });
+    expect(await answerUnder("people_who_agreed", true)).toEqual({
+      why: "unsure_voice",
+    });
+    for (const voices of ["everyone", "my_conversations"]) {
+      expect(await answerUnder(voices)).toHaveProperty("text");
+    }
+  });
+
+  it("sends no voice to a speech service elsewhere while his choice keeps only some voices", async () => {
+    const { at, env, speech } = world();
+    env.db.$client.run(
+      "insert into recording_choices (revision, at, voices, audio) values (1, 0, 'people_who_agreed', 'audio_and_words')"
+    );
+    loadRecordingChoices(env.db);
+    const elsewhere = {
+      ...at,
+      config: { ...at.config, IDENTITY_URL: "http://speech.invalid" },
+    };
+    const sent = spyOn(globalThis, "fetch");
+    try {
+      const range: [number, number] = [FROM, FROM + 14_000];
+      await prepareVerifiedHeyLife(elsewhere, pendantOgg(14), range, 14);
+      const answer = await hearVerifiedHeyLife(
+        elsewhere,
+        pendantOgg(14),
+        range
+      );
+      expect(answer).toMatchObject({ error: "identity_unavailable" });
+      expect(sent).not.toHaveBeenCalled();
+    } finally {
+      sent.mockRestore();
+      env.db.$client.run("delete from recording_choices");
+      loadRecordingChoices(env.db);
       await speech.server.stop(true);
     }
   });

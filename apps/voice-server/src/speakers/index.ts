@@ -24,6 +24,7 @@ export {
 } from "./owner-voice";
 export {
   closeProfilePairs,
+  match,
   type ProfilesByModel,
   readProfiles,
   readSpeakerProfiles,

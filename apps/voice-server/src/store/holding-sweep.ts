@@ -1,0 +1,70 @@
+// Files of the holding store no row names: a write that failed halfway, a deletion another program stopped (Windows), what
+// another archive's store left. A start deletes them, and what stays is tried again until none is left, whatever is chosen
+// now. Nothing is scheduled while there is none.
+import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+
+import { clock } from "@life/server/src/core/clock";
+import type { Db } from "@voice/db";
+
+import { reportError } from "./error-reporting";
+import { heldRawKeys } from "./held-keys";
+import {
+  besideArchive,
+  folderOf,
+  heldRecordings,
+  keyOf,
+} from "./held-recordings";
+
+const AGAIN_MS = 600_000;
+const planned = new WeakSet<Db>();
+
+/** The store's files, by key. */
+export function heldFiles(db: Db) {
+  mkdirSync(folderOf(db), { recursive: true });
+  return readdirSync(folderOf(db), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) =>
+      relative(besideArchive(db, ""), join(entry.parentPath, entry.name))
+        .split(sep)
+        .join("/")
+    );
+}
+
+/** Deletes the files no row names. One just written may be named in a moment, except at a start. No wait in here, so none can be. */
+export function sweepHolding(db: Db, { isStart = false } = {}) {
+  const named = new Set([
+    ...heldRecordings(db).map(({ id }) => keyOf(id)),
+    ...heldRawKeys(db),
+  ]);
+  for (const key of heldFiles(db).filter((file) => !named.has(file))) {
+    const path = besideArchive(db, key);
+    try {
+      if (isStart || clock().getTime() - statSync(path).mtimeMs >= AGAIN_MS) {
+        rmSync(path, { force: true });
+      } else {
+        sweepLater(db);
+      }
+    } catch (error) {
+      reportError(db, "holding sweep", error);
+      sweepLater(db);
+    }
+  }
+}
+
+/** Sweeps in a while: something could not be deleted now. */
+export function sweepLater(db: Db) {
+  if (planned.has(db)) {
+    return;
+  }
+  planned.add(db);
+  setTimeout(() => {
+    planned.delete(db);
+    try {
+      sweepHolding(db);
+    } catch (error) {
+      reportError(db, "holding sweep", error);
+      sweepLater(db);
+    }
+  }, AGAIN_MS).unref();
+}

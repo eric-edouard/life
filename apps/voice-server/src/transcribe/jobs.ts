@@ -619,6 +619,8 @@ export function jobWorker(
   // Set once by services.ts; nothing follows in tests that build a worker alone.
   let onCompleted: (job: Job, isWake: boolean) => Promise<void> = () =>
     Promise.resolve();
+  // Set once by services.ts: what else a stored fragment or the phone's timeline may let go on.
+  let onPoked: () => void = () => undefined;
   // A slot that frees (a send's end, a settled job, dictation done) sends what is queued.
   const slots = maiSlots(
     config.mai.slots,
@@ -705,18 +707,14 @@ export function jobWorker(
       : new Promise<void>((resolve) => {
           onCutRequest = resolve;
         });
+  /** The wakes a block closes at. */
+  const wakesToCut = () => (switches().heyLife ? held : []);
   async function closeDue() {
     needsCut = false;
     try {
       const at = stopped
         ? null
-        : await cut(
-            db,
-            audio,
-            now(),
-            priceAdmission,
-            switches().heyLife ? held : []
-          );
+        : await cut(db, audio, now(), priceAdmission, wakesToCut());
       clearTimeout(wake);
       if (at !== null) {
         wake = setTimeout(poke, at - now());
@@ -740,6 +738,7 @@ export function jobWorker(
   });
   // `work` for a caller that doesn't wait; a failure is logged.
   const poke = () => {
+    onPoked();
     if (held.length > 0) {
       needsCut = true;
       onCutRequest();
@@ -748,6 +747,7 @@ export function jobWorker(
   };
 
   return {
+    wakesToCut,
     // A wake of ask `ask` (the phone's, when it names one). Posted again, it replaces itself.
     markWake({ ask, ...next }: WakeMark & { ask?: string }) {
       if (!switches().heyLife || stopped) {
@@ -812,6 +812,10 @@ export function jobWorker(
     // What follows the wake job's local words, before its MAI send (services.ts).
     onWakeHeard(then: typeof onWakeHeard) {
       onWakeHeard = then;
+    },
+    // What goes on beside the jobs when they do (services.ts).
+    onPoked(then: typeof onPoked) {
+      onPoked = then;
     },
     // What follows every stored transcript (services.ts).
     onCompleted(then: typeof onCompleted) {

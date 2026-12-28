@@ -3,6 +3,7 @@ import { conversations, settled } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 
 import { conversationFactsSql } from "./conversation-reads";
+import { waitingSpans } from "./held-recordings";
 import { runDue } from "./runs";
 
 export function openConversations(db: Db) {
@@ -36,5 +37,7 @@ export function readConversationFacts<T extends object>(
       `readConversationFacts reads at most ${CONVERSATION_FACTS_PAGE} conversations`
     );
   }
-  return db.all<T>(conversationFactsSql(stalledBefore, ids, runDue(db, ids)));
+  return db.all<T>(
+    conversationFactsSql(stalledBefore, ids, runDue(db, ids), waitingSpans(db))
+  );
 }

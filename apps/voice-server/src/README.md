@@ -18,6 +18,7 @@ only the folders above it.
 | `speakers/`     | Decides who spoke each turn.                                                         |
 | `thin-phone/`   | Does the phone's share of the work for a phone that only passes sound on.            |
 | `transcribe/`   | Turns a piece of sound into words, here or in the cloud.                             |
+| `keeping/`     | Decides whose voices may stay, when the owner keeps only some.                        |
 | `backup/`       | Copies of the sound and the database, and their checks.                              |
 | `intelligence/` | Summaries of a conversation, and the titles the owner gives.                         |
 | `search/`       | Finds what was said.                                                                 |

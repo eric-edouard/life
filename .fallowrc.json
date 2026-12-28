@@ -521,6 +521,10 @@
         "patterns": ["apps/voice-server/src/intelligence/**"]
       },
       {
+        "name": "voice-keeping",
+        "patterns": ["apps/voice-server/src/keeping/**"]
+      },
+      {
         "name": "voice-naming",
         "patterns": ["apps/voice-server/src/naming/**"]
       },
@@ -4100,6 +4104,7 @@
           "voice-entry",
           "voice-intelligence",
           "voice-mac",
+          "voice-keeping",
           "voice-naming",
           "voice-phone",
           "voice-push",
@@ -4145,6 +4150,7 @@
           "voice-db",
           "voice-intelligence",
           "voice-mac",
+          "voice-keeping",
           "voice-naming",
           "voice-push",
           "voice-reads",
@@ -4260,6 +4266,19 @@
           "voice-db",
           "voice-mac",
           "voice-push",
+          "voice-shared",
+          "voice-speakers",
+          "voice-store",
+          "voice-transcribe"
+        ]
+      },
+      {
+        "from": "voice-keeping",
+        "allow": [
+          "core-pure",
+          "core-clock",
+          "voice-cut",
+          "voice-db",
           "voice-shared",
           "voice-speakers",
           "voice-store",

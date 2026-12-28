@@ -127,6 +127,7 @@ export {
   clearSourceDirty,
   closeAndClassify,
   conversationsBefore,
+  conversationsOver,
   dirtySources,
   groupingConversations,
   groupingSource,
@@ -146,6 +147,42 @@ export {
   refreshOwnerTimeZone,
   storeHeartbeat,
 } from "./heartbeats";
+export { heldAlready, wasHeld } from "./held-pages";
+export {
+  closeHeldBlock,
+  type HeldBlock,
+  heldAudio,
+  heldBlocks,
+  type HeldRecording,
+  heldSince,
+  type HeldVoice,
+  markHeldChecked,
+  saveHeldVoices,
+  waitingRecordings,
+  withHeldPages,
+} from "./held-recordings";
+export {
+  eraseSettled,
+  hold,
+  recoverHolding,
+  settleHeld,
+  withdrawHeld,
+} from "./holding";
+export {
+  RAW_PAGE_GONE,
+  deleteHeldRaw,
+  doneRawFiles,
+  forgetLostPages,
+  heldRawPagesKey,
+  isRawGone,
+  letGoOfStuckPages,
+  keepPlacedPages,
+  letGoOfRawPages,
+  readRawFile,
+  partOf,
+} from "./held-raw-pages";
+export { sweepLater } from "./holding-sweep";
+export { HELD, PLAIN } from "./held-keys";
 export { inTransaction } from "./in-transaction";
 export {
   claimDueJobs,
@@ -423,3 +460,9 @@ export {
   turnsOfJobs,
   wakeShadowEvents,
 } from "./wake-reads";
+export {
+  everKeptOnlySomeVoices,
+  keepsOnlyAgreed,
+  keepsOnlySomeVoices,
+  loadRecordingChoices,
+} from "./recording-choices";

@@ -23,9 +23,15 @@ import { singleFlight, unioned } from "../shared/index";
 import type { AudioStore } from "../store/index";
 import {
   allLabeled,
+  doneRawFiles,
+  everKeptOnlySomeVoices,
   firstPieceFrom,
   heldWindowPages,
+  isRawGone,
   labeledUntil,
+  keepPlacedPages,
+  letGoOfRawPages,
+  letGoOfStuckPages,
   nearbyPagePieces,
   newestPageReceived,
   pageCutCursor,
@@ -38,6 +44,7 @@ import {
   savePageCutCursor,
   saveSourceProgress,
   sourceHeardThrough,
+  withHeldPages,
 } from "../store/index";
 import type { PacketsOf, VadWorker } from "./page-audio";
 import { fragmentAudio } from "./page-audio";
@@ -65,10 +72,18 @@ const KEPT_MARGIN_MS = 5000;
 // How far a page held past the window's end may play (a page is a fraction of a second).
 const PAGE_REACH_MS = 60_000;
 
+// Passes that fail this long are a fault, not a bad moment.
+const FAILING_MS = 3_600_000;
+
 type PieceRow = typeof pagePieces.$inferSelect;
 type Loaded = Map<
   string,
-  { packets: Map<number, Uint8Array[]>; runs: PlacedRun[] }
+  {
+    bytes: Map<number, Uint8Array>;
+    packets: Map<number, Uint8Array[]>;
+    rows: ReturnType<typeof pagesForPiece>;
+    runs: PlacedRun[];
+  }
 >;
 type Step =
   | { kind: "moved"; page: number; stored: boolean }
@@ -95,7 +110,7 @@ function withoutFragment(
 
 export function pageProcessor(
   db: Db,
-  audio: AudioStore,
+  fragmentAudioStore: AudioStore,
   worker: { poke: () => void },
   {
     batchPages = 3000,
@@ -108,6 +123,7 @@ export function pageProcessor(
     vad: VadWorker;
   }
 ) {
+  const audio = withHeldPages(db, fragmentAudioStore);
   const labelBatch = pageLabeler(db, audio, { batchPages, now, vad });
   let afterRegroup: () => void = () => undefined;
 
@@ -120,9 +136,9 @@ export function pageProcessor(
       return known;
     }
     const rows = pagesForPiece(db, piece);
-    const bytes = await pageBytes(audio, rows);
+    const bytes = await pageBytes(db, audio, rows);
     if (!bytes) {
-      throw new Error(`pages of piece ${key} are not in the audio store`);
+      throw new Error(`pages of piece ${key} can't be read`);
     }
     const read = records(rows, bytes);
     const runs = placePages(read, {
@@ -130,12 +146,18 @@ export function pageProcessor(
       page: piece.firstPage - 1,
     }).flatMap((s) => s.runs);
     const out = {
+      bytes,
       packets: new Map(read.map((r) => [r.index, r.frames])),
+      rows,
       runs,
     };
     loaded.set(key, out);
     return out;
   }
+
+  // A piece whose pages were processed and deleted: the cut passes over it when something older takes the cursor back.
+  const isGone = ({ firstPage, lastPage, sourceId }: PieceRow) =>
+    isRawGone(db, sourceId, firstPage, lastPage);
 
   const cursorOf = (sourceId: string) =>
     pageCutCursor(db, sourceId)?.at ?? null;
@@ -171,6 +193,9 @@ export function pageProcessor(
     { end, loaded, span }: { end: number; loaded: Loaded; span: number }
   ) {
     const head = firstPieceFrom(db, sourceId, cursor, end);
+    if (head && isGone(head)) {
+      return { goneThrough: head.lastPage };
+    }
     const from =
       head &&
       (await readPieceRuns(head, loaded)).runs.find((r) => r.page >= cursor)
@@ -179,7 +204,9 @@ export function pageProcessor(
       return null;
     }
     const until = Math.min(from + span, end);
-    const window = piecesFrom(db, sourceId, cursor, until);
+    const window = piecesFrom(db, sourceId, cursor, until).filter(
+      (p) => !isGone(p)
+    );
     const loadedRuns = await Promise.all(
       window.map((p) => readPieceRuns(p, loaded))
     );
@@ -228,7 +255,7 @@ export function pageProcessor(
     }
     const result = await storeFragment(
       db,
-      audio,
+      fragmentAudioStore,
       {
         audioSha256: sha256Hex(rendered.audio),
         map: rendered.map,
@@ -262,6 +289,9 @@ export function pageProcessor(
     if (!w) {
       return { kind: "stop", waiting: null };
     }
+    if (w.goneThrough !== undefined) {
+      return { kind: "moved", page: w.goneThrough + 1, stored: false };
+    }
     const fragment = nextFragment(w.free.kept, w.runs, w.speech, opts.heard);
     const waiting = w.free.kept[0]?.[0] ?? null;
     if (!fragment) {
@@ -270,6 +300,9 @@ export function pageProcessor(
     const outcome = opts.room
       ? await send(sourceId, fragment, w)
       : "unavailable";
+    if (opts.room && outcome === "unavailable") {
+      unstored.add(sourceId);
+    }
     if (outcome === "unavailable" || outcome === "held") {
       return { kind: outcome === "held" ? "held" : "stop", waiting };
     }
@@ -326,7 +359,7 @@ export function pageProcessor(
   // `TimelineScanner.kept(in:)`: the pieces near `range` as spans and labels, the quiet ranges cut.
   function keptIn(sourceId: string, [start, end]: Interval) {
     const wide: Interval = [start - KEPT_MARGIN_MS, end + KEPT_MARGIN_MS];
-    const near = nearbyPagePieces(db, sourceId, wide);
+    const near = nearbyPagePieces(db, sourceId, wide).filter((p) => !isGone(p));
     const quiet = quietOf(db, sourceId, [start, end]);
     const intervals = near.map((p): Interval => [
       p.startAt.getTime(),
@@ -364,8 +397,52 @@ export function pageProcessor(
     };
   }
 
-  const pass = singleFlight<string>(async (sourceId) => {
-    const more = await labelBatch(sourceId);
+  // Raw pages the holding store is done with: each is placed by its saved piece, as the cut placed it, and only what is not
+  // of a time everyone's voice was kept is deleted. A piece with pages gone was placed when they went. A file whose pages
+  // can't be read as they came is tried again for 7 days, one whose kept pages can't be written until they are, and neither
+  // holds back another.
+  async function letGo(sourceId: string) {
+    const files: string[] = [];
+    for (const { isOld, key, pieces } of doneRawFiles(db, sourceId)) {
+      const placed = await placedIn(pieces).catch((error: unknown) => {
+        reportError(db, "held raw pages read", error);
+        return null;
+      });
+      if (placed ? await keepPlacedPages(db, audio, placed) : isOld) {
+        files.push(key);
+      }
+    }
+    await letGoOfRawPages(db, audio, sourceId, files);
+  }
+  async function placedIn(pieces: PieceRow[]) {
+    const placed: Awaited<ReturnType<typeof placedPages>>[] = [];
+    for (const piece of pieces.filter((p) => !isGone(p))) {
+      placed.push(await placedPages(piece));
+    }
+    return placed.flat();
+  }
+  async function placedPages(piece: PieceRow) {
+    const { bytes, rows, runs } = await readPieceRuns(piece, new Map());
+    const byPage = Map.groupBy(runs, (r) => r.page);
+    return rows.flatMap((row) => {
+      const own = byPage.get(row.pageIndex);
+      const page = bytes.get(row.pageIndex);
+      return own && page
+        ? [
+            {
+              at: {
+                end: Math.max(...own.map(runEnd)),
+                start: Math.min(...own.map((r) => r.start)),
+              },
+              bytes: page,
+              row,
+            },
+          ]
+        : [];
+    });
+  }
+
+  async function cutLabeled(sourceId: string) {
     const end = labeledUntil(db, sourceId)?.getTime();
     if (end !== undefined) {
       const heard = heardThrough(sourceId, end);
@@ -376,6 +453,53 @@ export function pageProcessor(
       worker.poke();
       regroupAfterCommit(db, [sourceId]);
       afterRegroup();
+    }
+  }
+
+  async function labelAndCut(sourceId: string) {
+    let more: boolean;
+    try {
+      more = await labelBatch(sourceId);
+    } catch (error) {
+      // Held pages have only so long: what is labeled is cut all the same.
+      if (everKeptOnlySomeVoices()) {
+        await cutLabeled(sourceId);
+      }
+      throw error;
+    }
+    await cutLabeled(sourceId);
+    return more;
+  }
+
+  // Since when no pass of a source went through, and the sources whose speech couldn't be stored in this one.
+  const failing = new Map<string, number>();
+  const unstored = new Set<string>();
+  async function letGoIfStuck(sourceId: string, isStuck: boolean) {
+    const time = clock().getTime();
+    const since = failing.get(sourceId) ?? time;
+    if (!isStuck) {
+      failing.delete(sourceId);
+      return;
+    }
+    failing.set(sourceId, since);
+    if (time - since >= FAILING_MS) {
+      await letGoOfStuckPages(db, audio, sourceId);
+    }
+  }
+
+  const pass = singleFlight<string>(async (sourceId) => {
+    let more = false;
+    let isStuck = true;
+    unstored.delete(sourceId);
+    try {
+      more = await labelAndCut(sourceId);
+      isStuck = unstored.has(sourceId);
+    } finally {
+      // Whatever stopped this round, what others finished goes.
+      if (everKeptOnlySomeVoices()) {
+        await letGo(sourceId);
+        await letGoIfStuck(sourceId, isStuck);
+      }
     }
     // Another round once this one ends (`singleFlight`), so a backlog goes on without a wait.
     if (more) {

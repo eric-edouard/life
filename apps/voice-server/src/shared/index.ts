@@ -9,6 +9,7 @@ export {
   MAX_HEARTBEAT_BYTES,
   Short,
 } from "./device-reports";
+export { inTurn } from "./in-turn";
 export { type Interval, subtracting, unioned } from "./intervals";
 export { captureRange, startsOf } from "./job-map";
 export { oggOpusSeconds, readOggOpus } from "./ogg-opus";

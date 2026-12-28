@@ -2,7 +2,14 @@
 // One made-up day goes through the server's real doors, once per way of transcribing, and all it leaves is compared with
 // fixtures/unchanged-mode.json: archive rows, feed, stored audio, the export, and every call to an outside service in order.
 // A change here is a change for an owner who chose nothing. Rewrite with WRITE_BASELINE=1 only for a change meant for him.
-import { afterAll, afterEach, expect, setSystemTime, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  expect,
+  setSystemTime,
+  test,
+  spyOn,
+} from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -567,9 +574,12 @@ async function dayUnder(mode: Mode): Promise<unknown> {
     .run();
   env.db.insert(alertPushToken).values({ pushToken: "test-phone" }).run();
   const dir = await mkdtemp(join(tmpdir(), "voice-baseline-"));
+  // How long a call took is this computer's affair.
+  const stopwatch = spyOn(performance, "now").mockReturnValue(0);
   try {
     return await liveTheDay(mode, dir);
   } finally {
+    stopwatch.mockRestore();
     await rm(dir, { force: true, recursive: true });
   }
 }
@@ -590,5 +600,7 @@ test.each(MODES)(
       return;
     }
     expect(day).toEqual(stored[name]);
-  }
+  },
+  // A whole day each: on a busy computer, slow is not different.
+  60_000
 );

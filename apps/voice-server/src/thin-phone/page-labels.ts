@@ -13,9 +13,12 @@ import type { Interval, SpanFacts } from "../shared/index";
 import { subtracting, unioned } from "../shared/index";
 import type { AudioStore } from "../store/index";
 import {
+  everKeptOnlySomeVoices,
+  forgetLostPages,
   highestLabeledPage,
   lastPagePiece,
   quietOf,
+  readRawFile,
   spansOf as readSpanGroups,
   readUnlabeledPages,
   record,
@@ -49,24 +52,37 @@ const CLOCK_AHEAD_MS = 86_400_000;
 
 type Row = typeof rawPages.$inferSelect;
 
-// The bytes of stored pages, read from their batch objects. Null when one is missing.
-export async function pageBytes(audio: AudioStore, rows: Row[]) {
+// The bytes of stored pages, read from their batch objects. Null when one is missing, or not as it came: once a choice kept
+// only some voices, it then counts as lost.
+export async function pageBytes(db: Db, audio: AudioStore, rows: Row[]) {
   const out = new Map<number, Uint8Array>();
+  // Every file is asked for, so each one's hour runs at once.
+  const settled: Row[] = [];
   for (const [key, group] of Map.groupBy(rows, (r) => r.objectKey)) {
-    const bytes = await audio.get(key);
-    if (!bytes) {
+    const bytes = await readRawFile(db, audio, key);
+    if (bytes === null && !everKeptOnlySomeVoices()) {
       return null;
+    }
+    if (bytes !== "later") {
+      settled.push(...group);
+    }
+    if (bytes === "later" || bytes === null) {
+      continue;
     }
     for (const r of group) {
       out.set(r.pageIndex, bytes.subarray(r.offset, r.offset + r.length));
     }
   }
-  return out;
+  const isLost = await forgetLostPages(db, audio, settled, out);
+  return isLost || out.size < rows.length ? null : out;
 }
 
 // One page by its codec. A Limitless page plays from where the phone placed it (it set the Pendant's clock, so it knows
 // how far that clock drifted), else from its own stamp.
-function readPage(r: Row, page: Uint8Array): DecodedPage {
+function readPage(
+  r: Pick<Row, "codec" | "receivedAt" | "startAt">,
+  page: Uint8Array
+): DecodedPage {
   const placedMs = r.startAt?.getTime() ?? null;
   if (r.codec === "limitless") {
     const read = limitlessPage(page);
@@ -81,6 +97,12 @@ function readPage(r: Row, page: Uint8Array): DecodedPage {
     ? { frames: read.frames, gap: null, stampMs: read.stampMs }
     : { frames: [], gap: "unreadable", stampMs: null };
 }
+
+/** The stamp a page will be placed by, or null when it has none to trust: it never plays much before it, but may play later. */
+export const stampOf = (...page: Parameters<typeof readPage>) => {
+  const { stampMs } = readPage(...page);
+  return isTimed(stampMs) ? stampMs : null;
+};
 
 // Stored pages as records, ready to place: an unreadable page has no audio (a break). `skipped`: why a page's audio
 // never plays.
@@ -345,7 +367,7 @@ export function pageLabeler(
 
   // A batch's pages read and placed. Null when their bytes can't be read.
   async function place(sourceId: string, batch: Batch) {
-    const bytes = await pageBytes(audio, batch.take);
+    const bytes = await pageBytes(db, audio, batch.take);
     if (!bytes) {
       const page = batch.take[0].pageIndex;
       record(db, "pages.unreadable", { page, source: sourceId });
@@ -485,6 +507,9 @@ export function pageLabeler(
     }
     const placed = await place(sourceId, batch);
     if (!placed) {
+      if (everKeptOnlySomeVoices()) {
+        throw new Error(`pages of ${sourceId} can't be read now`);
+      }
       return false;
     }
     await labelPlaced(sourceId, batch, placed);

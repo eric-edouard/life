@@ -27,7 +27,14 @@ import {
   sampleRange,
 } from "../speakers/index";
 import type { Switches } from "../store/index";
-import { modelKey, quietIn, record, switches } from "../store/index";
+import {
+  keepsOnlyAgreed,
+  keepsOnlySomeVoices,
+  modelKey,
+  quietIn,
+  record,
+  switches,
+} from "../store/index";
 import type {
   Embedding,
   Heard,
@@ -894,13 +901,15 @@ export async function prepareVerifiedHeyLife(
     });
   try {
     const { signal } = running;
-    const said = await transcribeBlock(config, bytes, signal, "early");
+    const said = await transcribeBlock(config, bytes, signal, "early", {
+      localOnly: keepsOnlySomeVoices({ end: to, start: from }),
+    });
     if ("error" in said) {
       told(said.error);
       return;
     }
     const sampled = heyLifeCandidatesOf(said.heard, {
-      check: switches().heyLifeCheck,
+      check: checkOf([from, to]),
       continuation,
     });
     for (const { range, turnIndex } of "why" in sampled
@@ -953,6 +962,9 @@ export async function hearVerifiedHeyLife(
   }
 }
 
+const checkOf = ([start, end]: [number, number]) =>
+  keepsOnlyAgreed({ end, start }) ? "everything" : switches().heyLifeCheck;
+
 // Only the phone's final wake check has both an acoustic trigger and an owner check.
 // English /laɪ/ with a nearby voiceless ending. Leave passive hearing and previews exact.
 const CLOSE_NAME = /^(?:like|light|lice)(?=[,.!?]*$)/i;
@@ -1000,7 +1012,7 @@ async function checkVerifiedHeyLife(
   signal?: AbortSignal,
   profilesOf: (db: Db) => ProfilesByModel = readProfiles,
   {
-    check = switches().heyLifeCheck,
+    check = checkOf([from, to]),
     continuation = false,
   }: { check?: Switches["heyLifeCheck"]; continuation?: boolean } = {}
 ): Promise<VerifiedHeyLifeText | { why: NotVerified } | Unanswered> {
@@ -1034,6 +1046,7 @@ async function checkVerifiedHeyLife(
   }
   const said = await transcribeBlock(config, bytes, signal, "interactive", {
     languages: mode === "hybrid",
+    localOnly: keepsOnlySomeVoices({ end: to, start: from }),
   });
   const hearingMs = Math.round(performance.now() - start);
   if ("error" in said) {

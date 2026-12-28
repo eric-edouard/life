@@ -15,7 +15,7 @@ import type { Db } from "@voice/db";
 import type { JobMap, speechFragments } from "@voice/db/schema";
 import { joinTouching } from "@voice/db/schema";
 
-import { captureRange } from "../shared/index";
+import { captureRange, inTurn } from "../shared/index";
 import type {
   AdmissionPrice,
   AudioStore,
@@ -33,9 +33,13 @@ import {
   fragmentRow,
   fragmentWithObject,
   hasJobAudio,
+  heldAlready,
+  hold,
   holderOf,
   insertFragment,
   inTransaction,
+  everKeptOnlySomeVoices,
+  keepsOnlySomeVoices,
   openFragments,
   overlapsWake,
   pendingPressesForSource,
@@ -45,6 +49,7 @@ import {
   storeAudio,
   takeOpenFragment,
   touchesQuiet,
+  wasHeld,
   withdrawRows,
 } from "../store/index";
 import { joinOggOpus, oggOpusSeconds } from "./audio";
@@ -71,7 +76,7 @@ export interface Span {
   start: number;
 }
 
-const spanOf = (map: JobMap): Span => ({
+export const spanOf = (map: JobMap): Span => ({
   ...(captureRange(map) ?? { end: 0, start: 0 }),
   kept: map.segments.reduce((sum, [from, to]) => sum + to - from, 0),
 });
@@ -511,15 +516,30 @@ const holding = (db: Db, upload: BlockIdentity): Fragment | "held" | null => {
   return holder === null ? null : ("held" as const);
 };
 
-// Stores a fragment, or says what holds its pages; idempotent. "unavailable": the audio store failed
-// and nothing was kept.
-export const storeFragment = async (
+// What the owner's choice, keeping only some voices of a recording, makes of it: it waits outside the archive until Life
+// knows whose it is, or already did. Pages that were lost from there go back there, whatever time is said of them now.
+// Null: it comes in.
+const holdBack = async (db: Db, upload: BlockIdentity, bytes: Uint8Array) =>
+  heldAlready(db, upload) ??
+  (!upload.sourceId.startsWith("import:") &&
+  (keepsOnlySomeVoices(captureRange(upload.map)) || wasHeld(db, upload))
+    ? await hold(db, upload, bytes)
+    : null);
+
+const takeIn = async (
   db: Db,
   audio: AudioStore,
   upload: BlockIdentity,
   bytes: Uint8Array
-): Promise<Fragment | "held" | "unavailable"> => {
-  const known = holding(db, upload);
+): Promise<
+  | Fragment
+  | Exclude<Awaited<ReturnType<typeof hold>>, string>
+  | "held"
+  | "unavailable"
+> => {
+  const known =
+    holding(db, upload) ??
+    (everKeptOnlySomeVoices() ? await holdBack(db, upload, bytes) : null);
   if (known !== null) {
     return known;
   }
@@ -534,7 +554,10 @@ export const storeFragment = async (
   const range = captureRange(upload.map) ?? { end: 0, start: 0 };
   try {
     return inTransaction(db, (tx) => {
-      const holder = holding(tx, upload);
+      // The first stricter choice may have come while these were written, and the same pages under it.
+      const holder =
+        holding(tx, upload) ??
+        (everKeptOnlySomeVoices() ? heldAlready(tx, upload) : null);
       if (holder !== null) {
         return holder;
       }
@@ -553,3 +576,13 @@ export const storeFragment = async (
     }
   }
 };
+
+// Stores a fragment, or says what holds its pages; idempotent. "unavailable": the audio store failed
+// and nothing was kept. Once a choice kept only some voices, a source's come in one by one: of two uploads of the same
+// pages, the later one knows where they went before it writes anything.
+export const storeFragment = (
+  ...upload: Parameters<typeof takeIn>
+): ReturnType<typeof takeIn> =>
+  everKeptOnlySomeVoices()
+    ? inTurn(`fragment ${upload[2].sourceId}`, () => takeIn(...upload))
+    : takeIn(...upload);
