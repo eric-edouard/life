@@ -127,7 +127,7 @@ final class OverviewSchemeHandler: NSObject, WKURLSchemeHandler {
                         "Content-Type": "text/plain; charset=utf-8",
                         "X-Content-Type-Options": "nosniff",
                     ],
-                    data: Data("Life isn't answering".utf8))
+                    data: Data("Life isn’t answering".utf8))
             }
         }
         inFlight[taskKey] = task

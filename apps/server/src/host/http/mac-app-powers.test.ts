@@ -27,7 +27,7 @@ import {
   RESOURCE,
   ISSUER,
 } from "../../test-data/connector/mcp-test-harness";
-import { Overview, OverviewNode, OverviewSatellite } from "../../wire/overview";
+import { Overview } from "../../wire/overview";
 import { MAIN_SESSION_PATH } from "../connector/connector-http";
 import { keyRefusal } from "../connector/local-key";
 import * as macLink from "../connector/mac-link";
