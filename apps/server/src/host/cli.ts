@@ -612,13 +612,9 @@ export function buildProgram(
                 !hostPlatform.speech && hostPlatform.isCapableHere(),
             }
           );
-          if (choice === "later") {
-            await changeSetting(initial, "setup: AI later", "setup", {
-              by: "tap",
-            });
-          } else {
-            await changeBySetup(initial, choice);
-          }
+          await (choice === "later"
+            ? changeSetting(initial, "setup: AI later", "setup", { by: "tap" })
+            : changeBySetup(initial, choice));
           console.log(
             `Life: data ready${leftover === undefined ? "" : `; ${leftover}`}`
           );

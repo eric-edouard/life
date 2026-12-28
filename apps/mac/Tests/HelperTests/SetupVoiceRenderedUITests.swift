@@ -121,7 +121,7 @@ internal struct SetupVoiceRenderedUITests {
         #expect(page.says("Transcription"))
         #expect(page.says("Choose where to process recordings."))
         #expect(page.says("You’ll come back here to teach Life your voice."))
-        #expect(page.count(buttonLabel) == 1)
+        #expect(page.buttonCount(buttonLabel) == 1)
 
         _ = page.button(buttonLabel)?.accessibilityPerformPress?()
         await page.settle { page.setup.step == .langs }

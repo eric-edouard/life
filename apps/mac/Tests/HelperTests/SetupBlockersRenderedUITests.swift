@@ -439,6 +439,12 @@ internal final class Page {
     }
 
     func button(_ title: String) -> AnyObject? { RenderedSetupHarness.findButton(named: title, in: hosting) }
+    func buttonCount(_ title: String) -> Int {
+        RenderedSetupHarness.accessibilityTree(of: hosting).filter { element in
+            element.accessibilityRole?() == .button
+                && (element.accessibilityLabel?() == title || element.accessibilityTitle?() == title)
+        }.count
+    }
     func count(_ words: String) -> Int {
         RenderedSetupHarness.accessibilityTree(of: hosting).filter { element in
             // Other elements' values can be numbers, which bridging to text crashes on.

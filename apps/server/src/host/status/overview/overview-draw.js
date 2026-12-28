@@ -391,7 +391,7 @@ export function endNoticeFor(kind, current) {
     };
   }
   return {
-    detail: "Life is running on this Mac. Go on with your iPhone.",
+    detail: "Life is running on this Mac. Go on with your phone.",
     showLife: true,
     title: "You’re connected",
   };

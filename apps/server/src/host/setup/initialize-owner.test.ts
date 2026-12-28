@@ -278,6 +278,17 @@ test("AI later survives a restart and only an explicit provider choice clears it
     expect(saved.agentService).toBeUndefined();
     expect(saved.engine).toBeUndefined();
     expect(saved.host?.neverSleep).toBe(false);
+    await expect(
+      changeSetting(
+        [{ key: "engine", value: "claude" }],
+        "typed choice",
+        "typed"
+      )
+    ).rejects.toThrow("Are you sure?");
+    await changeSetting([{ key: "engine", value: null }], "reset", "setup", {
+      by: "tap",
+    });
+    expect(readSettings(SETTINGS).aiDeferred).toBe(true);
     await changeSetting(
       engineChangesOf("codex", saved),
       "setup AI",

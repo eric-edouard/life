@@ -1502,6 +1502,8 @@ ul.going {
 
 .setup-choices {
   display: grid;
+  overflow: auto;
+  min-height: 100px;
   gap: 8px;
   width: min(100%, 400px);
   margin-top: 20px;
@@ -1520,7 +1522,7 @@ ul.going {
   background: var(--glass);
 }
 
-.setup-choices span {
+.setup-choices button > span:last-child {
   margin-left: auto;
   background: var(--tint);
   padding: 6px 12px;

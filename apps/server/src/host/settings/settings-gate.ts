@@ -795,7 +795,10 @@ async function changePartsOf(
     try {
       setSettings((now) => {
         const next = nextOf(now);
-        if (inFile.some(({ def }) => def.key === "engine"))
+        if (
+          typeof next.engine === "string" &&
+          inFile.some(({ def }) => def.key === "engine")
+        )
           delete next.aiDeferred;
         if (pluggedInOnly !== undefined && isObject(next.host)) {
           next.host = { ...next.host, pluggedInOnly };

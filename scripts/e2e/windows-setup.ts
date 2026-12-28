@@ -12,7 +12,7 @@ import type { PairedPhone } from "./pair-fixture";
 import { pairPhone, proveCode, readGateway } from "./pair-fixture";
 
 // Windows setup's page, driven in Chromium on a disposable Windows runner with synthetic data: the 5-step first-run
-// flow (Welcome -> You -> AI -> Pair -> You're connected / Almost ready) plus deferred progressive steps opened from
+// flow (Welcome -> You -> AI -> Pair -> You're connected / Life is running) plus deferred progressive steps opened from
 // the closing screen's chips (under "More settings" when not featured): Sources -> inline How far back,
 // Voice & languages, Backup, Web address, then Teach Life your voice.
 // Each step is screenshotted at 1280×800 and 2560×1440 once it settles, fails on layout/opacity/clipping defects, and
@@ -455,10 +455,9 @@ try {
   // Identity follows Welcome. Screen access and power are optional settings.
   await heading(tab, "Is this you?");
   await tab.fill("#name", "Avery Sample");
-  const moreOpts = tab.locator("details.more-opts summary");
-  if (await moreOpts.isVisible()) {
-    await moreOpts.click();
-  }
+  await tab.locator("#email:visible").waitFor({ timeout: STEP_MS });
+  if (await tab.locator("#phone").isVisible())
+    failures.push("Phone should start folded");
   await tab.fill("#email", "avery@example.com");
   if (await tab.locator("[data-never-sleep]").count()) {
     failures.push("Identity must not change the computer’s sleep settings");
@@ -470,27 +469,32 @@ try {
   // 3. How Life thinks: Claude starts, runs with spinner + clock, cancels cleanly -> "Set up Claude later".
   await heading(tab, "Which AI should Life use?");
   await settle(tab, "3-ai");
-  await tab.click('[data-ai="claude"]');
-  await expectProgressLine(tab, "3-ai");
-  await settle(tab, "3-ai-running");
-  await tab.waitForFunction(
-    () =>
-      document.querySelector('[data-cancel="ai"]') !== null ||
-      [...document.querySelectorAll("[data-skip]")].some((el) =>
-        el.textContent.includes("Set up Claude later")
-      ),
-    undefined,
-    { timeout: STEP_MS }
-  );
-  const cancel = tab.locator('[data-cancel="ai"]');
-  if (await cancel.isVisible()) {
-    await cancel.click();
-  }
-  const later = tab.locator("[data-skip]", {
-    hasText: "Set up Claude later",
-  });
+  let later = tab.locator("[data-defer-ai]");
   await later.waitFor({ state: "visible", timeout: STEP_MS });
-  await settle(tab, "3-ai-later");
+  // Exercise both an untouched picker and cancellation after a provider choice.
+  if (isPairing === true) {
+    await tab.click('[data-ai="claude"]');
+    await expectProgressLine(tab, "3-ai");
+    await settle(tab, "3-ai-running");
+    await tab.waitForFunction(
+      () =>
+        document.querySelector('[data-cancel="ai"]') !== null ||
+        [...document.querySelectorAll("[data-skip]")].some((el) =>
+          el.textContent.includes("Set up Claude later")
+        ),
+      undefined,
+      { timeout: STEP_MS }
+    );
+    const cancel = tab.locator('[data-cancel="ai"]');
+    if (await cancel.isVisible()) {
+      await cancel.click();
+    }
+    later = tab.locator("[data-skip]", {
+      hasText: "Set up Claude later",
+    });
+    await later.waitFor({ state: "visible", timeout: STEP_MS });
+    await settle(tab, "3-ai-later");
+  }
   // Watch before leaving AI so the auto-minted `pair --link` response on Pair entry can never race ahead of the listener.
   const autoMinted =
     isPairing === true
@@ -514,7 +518,7 @@ try {
     }
     await pairStep(tab, autoMinted, pairEnteredAt);
   } else {
-    // Without `--pair`, "Pair later" is available immediately and ends on "Almost ready".
+    // Without `--pair`, "Pair later" is available immediately and ends on "Life is running".
     const pairLater = tab.locator("[data-pair-later]:visible").first();
     await pairLater.waitFor({ state: "visible", timeout: STEP_MS });
     await settle(tab, "4-pair-later");
@@ -522,9 +526,9 @@ try {
   }
   metrics.userInterventions += 1;
 
-  // 5. Closing screen ("Connected — a few things still need you" when paired without AI set up, "Almost ready" when pair-later).
+  // 5. Closing screen ("Connected — a few things still need you" when paired without AI set up, "Life is running" when pair-later).
   const closingHeading =
-    isPairing === true ? PAIRED_CLOSING_HEADING : "Almost ready";
+    isPairing === true ? PAIRED_CLOSING_HEADING : "Life is running";
   await heading(tab, closingHeading);
   await settle(tab, "5-done");
 
@@ -607,9 +611,14 @@ try {
   await openClosingStep(tab, '[data-open-step="backup"]');
   await heading(tab, "Where should Life keep a copy?");
   await settle(tab, "9-backup");
-  await tab
-    .locator("#go:disabled", { hasText: "Back up here" })
-    .waitFor({ timeout: STEP_MS });
+  if (await tab.locator("[data-refresh-folders]").isVisible()) {
+    if (await tab.locator("#go").isVisible())
+      failures.push("No backup destination yet, but a save action is visible");
+  } else {
+    await tab
+      .locator("#go:disabled", { hasText: "Back up here" })
+      .waitFor({ timeout: STEP_MS });
+  }
   await tab.locator("#skip:enabled").click({ timeout: STEP_MS });
   await heading(tab, closingHeading);
 
