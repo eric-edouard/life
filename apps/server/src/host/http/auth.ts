@@ -343,5 +343,5 @@ const admitted = (
       return text("his app's token only", 403);
     }
     c.set("auth", { ...auth, token });
-    return next();
+    return next().then(() => undefined);
   });

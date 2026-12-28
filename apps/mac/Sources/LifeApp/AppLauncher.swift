@@ -43,8 +43,10 @@ struct AppLauncher {
 
     static func appLinks(_ urls: [URL]) -> [URL] { urls.filter { $0.scheme?.lowercased() == "life" } }
 
+    var canUseClient: Bool { supported && FileManager.default.fileExists(atPath: client.path) }
+
     func openOrFocusApp(links: [URL] = [], role: MacRole, updates: UpdateSession?) async -> Bool {
-        guard supported, role != .parked, FileManager.default.fileExists(atPath: client.path),
+        guard canUseClient, role != .parked,
             updates?.needsRecoveryWindow(role: role) != true
         else { return false }
         do {
