@@ -568,7 +568,7 @@ final class CaptureStore {
     @ObservationIgnored var onLiveWordsLost: ((HeyLifeEnd) -> Void)?
     @ObservationIgnored let pressAudio = PressAudio()
     @ObservationIgnored let wakePresses = WakePresses(
-        file: URL.applicationSupportDirectory.appending(path: "lifelog/wake-presses.json"))
+        file: URL.applicationSupportDirectory.appending(path: "lifelog/wake-presses.plist"))
     @ObservationIgnored var transcribesPresses = false {
         didSet { updatePressAudio() }
     }

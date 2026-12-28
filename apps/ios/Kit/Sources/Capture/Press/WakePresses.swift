@@ -1,4 +1,5 @@
 import Foundation
+import Timeline
 
 /// One atomic receipt owns the last button and all presses still owed to this pairing.
 /// No live side effect precedes its write. Only the uploader may acknowledge a released id.
