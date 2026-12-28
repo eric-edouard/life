@@ -471,6 +471,8 @@ const answer = () => {
 const quietStep = () =>
   ({ computer_screen: computerScreen, messaging, voice })[shownStep()];
 
+/** @type {Promise<void> | undefined} */
+let welcomeDiscovery;
 function enterDrawnStep(step) {
   if (step === "address") {
     actions.enterAddress();
@@ -482,7 +484,11 @@ function enterDrawnStep(step) {
     void actions.readBackupCheck().then(draw);
   } else if (step === "computer") {
     if (S.app?.started !== true && S.moveSourcesLoaded !== true) {
-      void move.discover(undefined, { silent: true });
+      welcomeDiscovery = move
+        .discover(undefined, { silent: true })
+        .finally(() => {
+          welcomeDiscovery = undefined;
+        });
     }
   } else if (step === "move") {
     if (S.app?.started !== true && S.moveSourcesLoaded !== true) {
@@ -967,6 +973,7 @@ const handlers = createSetupHandlers({
   abortStreamsOutside,
   actions,
   answer,
+  waitForDiscovery: () => welcomeDiscovery,
   bumpAgentTaps: () => {
     agentTaps += 1;
   },

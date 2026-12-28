@@ -38,7 +38,7 @@ import { esc, mark, whyLine } from "./setup-agents.js";
  *   command: (
  *     args: string[],
  *     input?: string,
- *     onLine?: (line: string) => void
+ *     onLine?: (line: string) => void, signal?: AbortSignal
  *   ) => Promise<{ code: number, error?: string, out: string }>,
  *   draw: () => void,
  *   finish: () => void,
@@ -613,7 +613,9 @@ export function createMoveActions({
         typeof extraFolder === "string" && extraFolder.trim().length > 0
           ? ["move", "discover", extraFolder.trim()]
           : ["move", "discover"];
-      const r = await command(args);
+      const r = silent
+        ? await command(args, undefined, undefined, AbortSignal.timeout(5000))
+        : await command(args);
       const parsed = r.code === 0 ? parseMoveJson(r.out) : null;
       const list = Array.isArray(parsed) ? parsed : null;
       const changed =
