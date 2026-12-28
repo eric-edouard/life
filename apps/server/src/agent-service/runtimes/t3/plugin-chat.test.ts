@@ -488,6 +488,15 @@ for (const access of [false, true])
                 second.text,
                 "madeupanswerword",
               ]);
+              // T3 has rewritten the first finished run as interrupted by now: it still reads as done.
+              const run = (await client.projection(threadId)).runs[0];
+              expect(run).toMatchObject({ status: "interrupted" });
+              expect((await state()).messages.map((m) => m.ended)).toEqual([
+                "done",
+                "done",
+                "done",
+                "done",
+              ]);
               expect(records.readChat()?.threadId).toBe(threadId);
               expect(records.readChat()?.switches.accessToLife).toBe(access);
             }
@@ -508,6 +517,7 @@ for (const access of [false, true])
                 while ((await state()).isReplying && clock().getTime() < limit)
                   await Bun.sleep(70);
                 expect((await state()).isReplying).toBe(false);
+                expect((await state()).messages.at(-1)?.ended).toBe("stopped");
               }
             }
             currentPlugin = undefined;

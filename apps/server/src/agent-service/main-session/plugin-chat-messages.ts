@@ -14,7 +14,7 @@ const ownerText = (text: string) => {
 };
 const Message = T3Message.extend({ createdAt: z.string() });
 export function messagesOf(
-  record: Pick<ChatRecord, "ids" | "failure">,
+  record: Pick<ChatRecord, "ids" | "failure" | "finished">,
   projection: T3Projection,
   running?: string
 ) {
@@ -39,10 +39,13 @@ export function messagesOf(
     const last = replies.at(-1);
     const failure =
       record.failure?.id === owner.id ? record.failure.why : undefined;
+    const isFinished =
+      run.status === "completed" ||
+      record.finished?.includes(owner.id) === true;
     const ended =
       failure !== undefined || run.status === "failed"
         ? "failed"
-        : run.status === "completed" && last
+        : isFinished && last
           ? "done"
           : "stopped";
     messages.push({

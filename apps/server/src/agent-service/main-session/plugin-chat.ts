@@ -360,6 +360,9 @@ async function send(
           ...current,
           pending: undefined,
           told: why !== undefined ? current.told : context.holds,
+          ...(why === undefined
+            ? { finished: [...(current.finished ?? []), body.id] }
+            : {}),
           ...(why !== undefined && !abort.signal.aborted
             ? { failure: { id: body.id, why } }
             : {}),
