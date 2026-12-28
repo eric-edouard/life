@@ -127,7 +127,7 @@ internal fun Turn(
         if (line.origin != null) LateReply(line.origin, entry, app, isNewest, timeline, timelineIndex)
         else if (response != null && line.showsLife(app.thread.live[response.id], app.thread.working?.id == response.id)) {
             Answer(
-                response, app, isLatest, isNewest, timeline, timelineIndex, suppressesWorking,
+                response, app, isLatest, isNewest, timeline, timelineIndex, suppressesWorking, line.hasPressStep,
                 voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished, drawn,
             )
         }
@@ -205,9 +205,8 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean, reaction: 
             BasicText(
                 entry.words,
                 Modifier.clip(RoundedCornerShape(Brand.block)).background(brand.tint)
-                    .then(if (entry.isPress && entry.entry == null) Modifier else Modifier
-                        .pointerInput(Unit) { detectTapGestures(onLongPress = { openMenu() }) }
-                        .semantics { onLongClick("Copy, or edit and ask again") { openMenu(); true } })
+                    .pointerInput(Unit) { detectTapGestures(onLongPress = { openMenu() }) }
+                    .semantics { onLongClick("Copy, or edit and ask again") { openMenu(); true } }
                     .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
                 style = questionStyle(),
             )
@@ -278,6 +277,7 @@ private fun Answer(
     timeline: ThreadTimeline?,
     timelineIndex: Int,
     suppressesWorking: Boolean,
+    hasPressStep: Boolean,
     voiceClip: VoiceClip?,
     voicePairingId: String?,
     isVoiceConfirmed: Boolean,
@@ -304,14 +304,14 @@ private fun Answer(
         } else if (!entry.answer.isNullOrBlank()) {
             SettledWords(entry, app, isNewest, timeline, timelineIndex)
         }
-        val isWorking = app.thread.working?.id == entry.id
+        val isWorking = app.thread.working?.id == entry.id || hasPressStep
         val hidesWorking = suppressesWorking && live?.hasStreamedContent != true
         if ((isWorking || live?.isCutOff == true) && !hidesWorking) {
             if (showsCompactingLine(isWorking = isWorking, isCompacting = app.thread.isCompacting, live = live)) {
                 CompactingLine()
             } else {
                 ShimmerText(
-                    text = live?.line ?: entry.progress?.let { step(it.verb, it.what) } ?: "Thinking…",
+                    text = entry.pressStep ?: live?.line ?: entry.progress?.let { step(it.verb, it.what) } ?: "Thinking…",
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }

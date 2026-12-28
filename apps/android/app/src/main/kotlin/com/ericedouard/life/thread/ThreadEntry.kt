@@ -86,9 +86,11 @@ data class ThreadEntry(
     /** Cut by a provider's limit: neither Continue nor the same words yet. */
     val isBlocked: Boolean get() = phase == Phase.Failed && code == AskCode.BLOCKED && entry != null
 
+    val pressStep: String? get() =
+        if (pressId != null && words.isEmpty() && phase == Phase.Sending && replyEntry == null) "On it" else null
+
     /** He asked it, with words, files or both. */
-    val isPress: Boolean get() = pressId != null
-    val isAsked: Boolean get() = isPress || words.isNotEmpty() || files.isNotEmpty()
+    val isAsked: Boolean get() = words.isNotEmpty() || files.isNotEmpty()
 
     /** Whether its words may be asked again as they are. What the pendant heard is his to read first, in the field. */
     val canAskAgain: Boolean get() = phase == Phase.Failed && follows == null && isAsked && !isInterrupted && !isBlocked && !isSpoken

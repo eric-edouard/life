@@ -267,7 +267,7 @@ more case of `pageOf` (`App.kt`).
   says so; refused or silent for 10 seconds is said as not confirmed, never as done. It also reports "not recording" in plain silence, so that
   alone is never called a pause. A switch moved with no link up is not kept for a later one.
 - A short press (one Omi tap) pauses nothing. `PressGate` filters Limitless status replays. `Presses` remembers each pendant's
-  last event and suppresses repeats less than 1 s apart before assigning an id. `PressCoordinator` saves it before showing “On it” and
+  last event and suppresses repeats less than 1 s apart before assigning an id. `PressCoordinator` saves it before showing “On it” on Life’s working line and
   asking from up to 30 s of live audio. `Uploader` sends the same id ahead of recordings. A listening wake holds the press until
   a wordless `markedWakeEnd: noRequest` releases it. Drop unresolved holds after a refused mark and fresh history, or after 24 h.
   Keep waiting and held presses across re-pairing only for the same server and verified computer key.

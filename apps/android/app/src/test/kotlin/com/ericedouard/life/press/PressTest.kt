@@ -17,6 +17,7 @@ import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.PressTurn
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadNotification
+import com.ericedouard.life.thread.ThreadTimeline
 import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.thread.WireEntry
 import java.time.Instant
@@ -316,14 +317,34 @@ class PressTest {
         assertEquals(SettingsMap.Home.Page(SettingsArea.Pendant), SettingsMap.home("voice.pressInstruction", "pendant"))
     }
 
-    @Test fun noHeardWordsInEitherNotificationAndEmptyPressStillHasCaption() {
+    @Test fun noHeardWordsInEitherNotification() {
         val entry = WireEntry(1, Instant.EPOCH, pressId = "button", words = "secret", progress = WireEntry.Progress("read", "secret"))
         val live = LiveNotificationSnapshot.fromEntry("p", entry, 100)
         val heard = ThreadNotification.of(null, ThreadPage(listOf(entry)))!!
         assertFalse(live.toString().contains("secret"))
         assertFalse(heard.toString().contains("secret"))
         assertEquals("On it", heard.body)
-        val empty = ThreadEntry.of(entry.copy(words = ""), "1")
-        assertTrue(empty.isAsked && empty.isSpoken && empty.words.isEmpty())
+    }
+
+    @Test fun pressStartsOnLifesWorkingLineThenShowsThePendantQuestionAndAnswer() {
+        val wire = WireEntry(1, Instant.EPOCH, pressId = "button", words = "")
+        fun turn(entry: ThreadEntry) = ThreadTimeline.Line.Turn(entry, null, entry, null)
+        val empty = ThreadEntry.of(wire, "1")
+        for (entry in listOf(empty.copy(entry = null), empty)) {
+            assertFalse(turn(entry).hasQuestion)
+            assertTrue(turn(entry).copy(isPendingPress = true).showsLife(null, false))
+            assertFalse(turn(entry).showsLife(null, false))
+            assertEquals("On it", entry.pressStep)
+        }
+        val asking = ThreadEntry.of(wire.copy(words = "Check tomorrow"), "1")
+        assertTrue(turn(asking).hasQuestion)
+        assertNull(asking.pressStep)
+        val known = ThreadEntry.of(wire.copy(words = "Check tomorrow", answer = "Free"), "1")
+        assertTrue(turn(known).hasQuestion && known.isSpoken)
+        assertEquals("Check tomorrow", known.words)
+        assertNull(known.pressStep)
+        assertEquals("Free", turn(known).response?.answer)
+        assertNull(empty.copy(replyEntry = 2).pressStep)
+        assertNull(ThreadEntry.of(wire.copy(answer = "Done"), "1").pressStep)
     }
 }
