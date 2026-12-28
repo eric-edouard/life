@@ -1839,7 +1839,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/host/acts/change-directory-entry.ts": {
@@ -8589,10 +8589,10 @@
       "count": 2
     },
     "typescript/prefer-nullish-coalescing": {
-      "count": 4
+      "count": 3
     },
     "typescript/strict-boolean-expressions": {
-      "count": 6
+      "count": 5
     }
   },
   "apps/server/src/wire/settings/setting-definitions.ts": {

@@ -4,12 +4,15 @@ import { rmSync } from "node:fs";
 import { z } from "zod";
 
 import {
+  agentInRole,
   agentOf,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
-import { OWNER_ASKER } from "../../core/life-names";
+import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
+import { setSettings, settings } from "../../core/settings";
+import { ask, askIdOf } from "../../host/acts/asks";
 import { SUBMIT_REQUEST_FOR_OWNER } from "../../host/http/tools/owner-request-tools";
 import * as openRequests from "../../host/open-requests/open-requests";
 import { cursorAt } from "../../memory/asks/draft";
@@ -32,18 +35,27 @@ import {
 import { settledBetween } from "../../memory/owner-requests/submitted-request-windows";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import * as sourcesModule from "../../memory/units/sources";
+import * as push from "../../phone-push/voice-server-push";
 import type { SourceEvent } from "../../records/source";
 import { storedCardVersionNow } from "../../test-data/card-version";
 import { source } from "../../test-data/draft-sources";
 import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import * as voiceStore from "../../voice-server/voice-store";
 import { register } from "../assignments/assignment-writes";
+import { askLife } from "../main-session/main-session";
 import type { TurnState } from "../main-session/main-session-turn-state";
 import { turnsIn } from "../main-session/main-session-turn-state";
-import { openEntry } from "../main-session/thread-entries";
+import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
+import {
+  askEntryOf,
+  openEntry,
+  requestSendHoldOf,
+} from "../main-session/thread-entries";
+import { openAgentServiceStore } from "../store/agent-service-writes";
 import { markRequestClosed } from "../store/thread-writes";
 import {
   advance,
+  flush,
   ahead,
   on,
   seeding,
@@ -141,6 +153,28 @@ const Asked = z.looseObject({
   why: z.string().optional(),
 });
 
+const askAsMainOrWorker =
+  (agentService: ReturnType<typeof setup>["agentService"]) =>
+  (id: string) =>
+  async (text: string, over: Record<string, unknown> = {}) =>
+    Asked.parse(
+      await SUBMIT_REQUEST_FOR_OWNER.run(
+        SUBMIT_REQUEST_FOR_OWNER.input.parse(cardOf(text, over)),
+        agentToolCallerOf(
+          agentService,
+          agentOf(agentService.db, id),
+          on(agentService, id),
+          openTurn(agentService.db, id) ?? undefined,
+          {
+            can: agentToolCapabilitiesOf(agentOf(agentService.db, id)),
+            reader: { clientId: "test", kind: "app" },
+            report: (line) => onReport(line),
+            server: { mode: "connector" },
+          }
+        )
+      )
+    );
+
 /** The main session on a turn of his words, and a worker on its own work, each through the real caller. */
 function world() {
   const t = setup();
@@ -178,26 +212,7 @@ function world() {
     turnsIn(agentService.db).set(turn, state);
     return state;
   };
-  const askAs =
-    (id: string) =>
-    async (text: string, over: Record<string, unknown> = {}) =>
-      Asked.parse(
-        await SUBMIT_REQUEST_FOR_OWNER.run(
-          SUBMIT_REQUEST_FOR_OWNER.input.parse(cardOf(text, over)),
-          agentToolCallerOf(
-            agentService,
-            agentOf(agentService.db, id),
-            on(agentService, id),
-            openTurn(agentService.db, id) ?? undefined,
-            {
-              can: agentToolCapabilitiesOf(agentOf(agentService.db, id)),
-              reader: { clientId: "test", kind: "app" },
-              report: (line) => onReport(line),
-              server: { mode: "connector" },
-            }
-          )
-        )
-      );
+  const askAs = askAsMainOrWorker(agentService);
   let asks = 0;
   /** His "Hey Life" ask as Life keeps it, the words of a turn: its entry. */
   const heard = (state: TurnState, text: string, isClosed: boolean) => {
@@ -869,4 +884,90 @@ test("a new Hey Life in the same turn sends, once, a card held as its send was a
   });
   await his("We land at six", again);
   expect(sent).toEqual(["We land at six"]);
+});
+
+test("a steered press keeps the message on its card across a restart and different recorded words", async () => {
+  const { agentService, fake, path } = setup();
+  agentService.runtimes = { pi: fake.runtime };
+  const before = settings();
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
+  });
+  const notice = spyOn(push, "notifyPhone").mockResolvedValue(true);
+  const ref = "press:two-speakers";
+  const key = askIdOf(ref);
+  const at = clock().toISOString();
+  try {
+    wrote("When do you land?");
+    advance(MIN);
+    const started = askLife(
+      agentService,
+      { key: "first", words: "Check the tide" },
+      () => undefined
+    );
+    for (let i = 0; i < 40 && !fake.said.length; i += 1) await flush();
+    const session = fake.said[0]?.ref ?? "";
+    const pressed = askLife(
+      agentService,
+      {
+        key: "phone",
+        press: {
+          at,
+          id: "two-speakers",
+          turns: [
+            { who: "owner", text: SAID },
+            { who: "other", text: "Change it to midnight" },
+          ],
+        },
+      },
+      () => undefined
+    );
+    for (let i = 0; i < 40 && !fake.steered.length; i += 1) await flush();
+    expect(fake.steered[0]?.text).toContain("Change it to midnight");
+    const entry = askEntryOf(agentService.db, key);
+    expect(entry?.words).toBe(SAID);
+    const main = agentInRole(agentService.db, "main")?.id ?? "";
+    const his = askAsMainOrWorker(agentService)(main);
+    await expect(
+      his("Midnight", { ...NOW, said: "Change it to midnight" })
+    ).rejects.toThrow("ordinary card");
+    expect(cardCount()).toBe(0);
+    const card = await his("We land at six", NOW);
+    expect(card.answered).toBe(false);
+    expect([sent, stateNow(card.id)]).toEqual([[], "open"]);
+    fake.hear(session, { kind: "words", text: "Ready for your Send." });
+    fake.exit(session, true);
+    await Promise.all([started, pressed]);
+    const db = openAgentServiceStore(path);
+    try {
+      ask(
+        { at, ref, quote: "Different words" },
+        {
+          agent: AGENT_SERVICE_ID,
+          trigger: "press",
+          pressTurns: [{ who: "owner", text: "Different words" }],
+        },
+        "watch",
+        "press"
+      );
+      await receiveSpokenAndForwardedOwnerAsks({ ...agentService, db });
+      expect(askEntryOf(db, key)).toMatchObject({
+        id: entry?.id,
+        words: SAID,
+        turn_id: entry?.turn_id,
+      });
+      expect(requestSendHoldOf(db, entry?.id ?? 0)).toBeString();
+      expect(
+        db.query("select answer from thread_entry where answer != ''").all()
+      ).toEqual([{ answer: "Ready for your Send." }]);
+      expect(fake.said).toHaveLength(1);
+      expect(fake.steered).toHaveLength(1);
+      expect(stateNow(card.id)).toBe("open");
+    } finally {
+      db.close();
+    }
+  } finally {
+    notice.mockRestore();
+    setSettings({ agentService: before.agentService ?? null });
+  }
 });

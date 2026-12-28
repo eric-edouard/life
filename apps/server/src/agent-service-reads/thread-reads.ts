@@ -145,23 +145,6 @@ export const threadEntriesShownOf = (db: Database, ids: readonly number[]) => {
   }));
 };
 
-/** Whether this spoken ask was still awaiting an answer at the press. Missing entries
- * have not yet made it from the ask ledger into the main session. */
-export const wasAwaitingAnswer = (
-  db: Database,
-  key: string,
-  at: string
-): boolean => {
-  const entry = db
-    .query<{ answered: string | null; deleted: string | null }, [string]>(
-      "select answered_at as answered, deleted_at as deleted from thread_entry where ask_key = ?"
-    )
-    .get(key);
-  return [entry?.answered, entry?.deleted].every(
-    (end) => typeof end !== "string" || Date.parse(end) > Date.parse(at)
-  );
-};
-
 /** Extracts valid, closed `life:visual` blocks in zero-based order from a completed answer text. */
 export function extractThreadVisuals(answer: string): VisualBody[] {
   const visuals: VisualBody[] = [];

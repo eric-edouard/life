@@ -46,7 +46,7 @@ export const markRequestClosed = (db: Database, id: number) =>
     "1",
   ]);
 
-/** Marks his request in `thread_entry` `id` as partly unconfirmed: some kept words after his greeting were not confirmed as his voice, so its message waits for his Send. */
+/** Marks his request in `thread_entry` `id` as partly unconfirmed: a wake or press lacked full confirmation of his voice, so its message waits for his Send. */
 export const markPartlyUnconfirmed = (db: Database, id: number) =>
   runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
     `thread_partly_unconfirmed:${id}`,
@@ -78,6 +78,26 @@ export const requestCloseOf = (db: Database, id: number) =>
     )
     .get(id);
 
+/** Only a press that no turn claimed can take the arriving transcript. A prior hold survives. */
+export function replaceUnclaimedPress(
+  db: Database,
+  id: number,
+  words: string,
+  held: boolean
+) {
+  db.transaction(() => {
+    const changed = runWrite(
+      db,
+      "update thread_entry set words = ? where id = ? and turn_id is null and answered_at is null and deleted_at is null",
+      [words, id]
+    );
+    if (changed.changes !== 1) {
+      throw new Error("Press already claimed");
+    }
+    if (held) markPartlyUnconfirmed(db, id);
+  })();
+}
+
 /** Inserts a new `thread_entry` and its `thread_entry_file` rows in order. Returns the new entry id. */
 export function insertThreadEntryWithFiles(
   db: Database,
@@ -85,12 +105,12 @@ export function insertThreadEntryWithFiles(
     askedAt: string;
     files?: readonly { id: string; name: string; type: string }[];
     isFromNotification?: boolean;
+    isPartlyUnconfirmed?: boolean;
     key: string | null;
     screen: string | null;
     /** His tap on a "Hey Life" bubble's Send: its wake's start, optional captured audio start, and when he tapped (his phone's clock). */
     wake?: {
       isClosed?: boolean;
-      isPartlyUnconfirmed?: boolean;
       sentAt: string;
       speechStart?: string;
       start: string;
@@ -118,7 +138,7 @@ export function insertThreadEntryWithFiles(
   if (e.wake?.isClosed === true) {
     markRequestClosed(db, id);
   }
-  if (e.wake?.isPartlyUnconfirmed === true) {
+  if (e.isPartlyUnconfirmed === true) {
     markPartlyUnconfirmed(db, id);
   }
   if (e.isFromNotification === true) {
@@ -700,6 +720,7 @@ export const liveActivityThreadEntryOf = (db: Database, id: number) =>
         answer: string | null;
         answered_at: string | null;
         asked_at: string;
+        ask_key: string | null;
         error: string | null;
         id: number;
         refs: string;
@@ -708,7 +729,7 @@ export const liveActivityThreadEntryOf = (db: Database, id: number) =>
       },
       [number]
     >(
-      "select id, asked_at, words, answer, answered_at, error, refs, turn_id from thread_entry where id = ? and deleted_at is null"
+      "select id, ask_key, asked_at, words, answer, answered_at, error, refs, turn_id from thread_entry where id = ? and deleted_at is null"
     )
     .get(id);
 

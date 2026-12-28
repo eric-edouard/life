@@ -110,7 +110,7 @@ const splitPress = (seconds: string): StoredPress => ({
 
 describe("repeat presses on a continuous stretch with two requests", (): void => {
   for (const isMidTurn of [true, false]) {
-    test(`only the latest request determines whether the press is a repeat, mid-turn split: ${isMidTurn}`, async (): Promise<void> => {
+    test(`each press gets an outcome even before a prior answer, mid-turn split: ${isMidTurn}`, async (): Promise<void> => {
       const { first, next, server, store } = splitRequestFixture(isMidTurn);
       const press = async (seconds: string): Promise<void> => {
         const event = splitPress(seconds);
@@ -139,14 +139,14 @@ describe("repeat presses on a continuous stretch with two requests", (): void =>
         ]);
         await press("30.000");
         await press("38.000");
-        expect(readTasks()).toHaveLength(2);
+        expect(readTasks()).toHaveLength(4);
         db.run("update thread_entry set answered_at = ? where ask_key = ?", [
           "2026-10-19T10:00:42Z",
           asks[1]?.id ?? "",
         ]);
         await press("48.000");
         expect(readTasks().map((t) => t.ask.after.noFreshSpeech)).toStrictEqual(
-          [undefined, undefined, true]
+          [undefined, undefined, true, true, true]
         );
       } finally {
         db.close();
@@ -167,10 +167,12 @@ describe("a delayed press inside an already registered wake", (): void => {
       );
       try {
         await hear(store, "c1", "", Date.parse("2026-10-19T10:00:08Z"));
+        const expected = [`${first} ${next}`];
         const check = async (seconds: string): Promise<void> => {
           await hearPress(store, splitPress(seconds), NOW);
+          expected.push("");
           expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual(
-            [`${first} ${next}`]
+            expected
           );
         };
         await check("01.350");
