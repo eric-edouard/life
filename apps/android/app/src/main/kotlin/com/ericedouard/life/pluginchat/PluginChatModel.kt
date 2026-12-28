@@ -72,6 +72,10 @@ class PluginChatModel(
     val isEmptyChat: Boolean
         get() = !hasMessages && !isDeleting
 
+    /** Three switches show only on an empty, available chat. */
+    val showsSwitches: Boolean
+        get() = isEmptyChat && state != null && state?.unavailable == null
+
     val canAskDeleteOnBack: Boolean
         get() = hasMessages && !isDeleting
 
@@ -159,7 +163,7 @@ class PluginChatModel(
         val pending = pendingSend
         if (
             pending != null &&
-            (next.isReplying || next.isDeleting || next.messages.any { it.id == pending.id || (it.isOwner && it.text == pending.text) })
+            (next.isReplying || next.isDeleting || next.messages.any { it.id == pending.id })
         ) {
             pendingSend = null
         }
@@ -257,10 +261,33 @@ class PluginChatModel(
         scope.launch {
             try {
                 currentApi.sendPluginChat(id, trimmed, modelId, switches)
+                val reread = runCatching { currentApi.readPluginChat() }
+                if (reread.isSuccess) {
+                    val confirmed = reread.getOrNull()
+                    withContext(mainDispatcher) {
+                        if (confirmed == null) {
+                            clearForGone(markGone = true)
+                        } else {
+                            applyState(confirmed)
+                            if (
+                                pendingSend?.id == id &&
+                                !confirmed.isReplying &&
+                                !confirmed.isDeleting &&
+                                confirmed.messages.none { it.id == id }
+                            ) {
+                                pendingSend = null
+                                error = "Couldn't confirm the message. Try again."
+                                if (draftText.isEmpty()) draftText = trimmed
+                            }
+                        }
+                    }
+                }
             } catch (e: LifeError) {
-                if (pendingSend?.id == id) pendingSend = null
-                error = e.reason
-                if (textOverride == null && draftText.isEmpty()) draftText = trimmed
+                withContext(mainDispatcher) {
+                    if (pendingSend?.id == id) pendingSend = null
+                    error = e.reason
+                    if (textOverride == null && draftText.isEmpty()) draftText = trimmed
+                }
             }
         }
         return true
@@ -298,9 +325,22 @@ class PluginChatModel(
         scope.launch {
             try {
                 currentApi.deletePluginChat()
+                val reread = runCatching { currentApi.readPluginChat() }
+                if (reread.isSuccess) {
+                    val refreshed = reread.getOrNull()
+                    withContext(mainDispatcher) {
+                        if (refreshed == null) {
+                            clearForGone(markGone = true)
+                        } else {
+                            applyState(refreshed)
+                        }
+                    }
+                }
             } catch (e: LifeError) {
-                isRequestingDelete = false
-                error = e.reason
+                withContext(mainDispatcher) {
+                    isRequestingDelete = false
+                    error = e.reason
+                }
             }
         }
     }

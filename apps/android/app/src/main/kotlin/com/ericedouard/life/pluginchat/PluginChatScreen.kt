@@ -191,10 +191,10 @@ internal fun PluginChatScreen(
                             )
                         }
                         val unavailable = state?.unavailable
-                        if (unavailable != null && !model.isDeleting) {
+                        if (unavailable != null && !model.isDeleting && model.hasMessages) {
                             UnavailableBanner(
                                 sentence = unavailable,
-                                showDelete = model.hasMessages,
+                                showDelete = true,
                                 onDelete = { model.delete() },
                             )
                         }
@@ -229,9 +229,13 @@ internal fun PluginChatScreen(
                     padding = padding,
                 )
                 state == null -> LoadingBody(padding = padding)
-                model.isEmptyChat -> EmptyChatBody(
+                model.isEmptyChat && state.unavailable != null -> UnavailableEmptyBody(
+                    sentence = state.unavailable,
+                    padding = padding,
+                )
+                model.showsSwitches -> EmptyChatBody(
                     switches = model.effectiveSwitches,
-                    enabled = state.unavailable == null,
+                    enabled = true,
                     padding = padding,
                     onContinueChange = model::toggleContinueConversation,
                     onSituationChange = model::toggleKnowsSituation,
@@ -410,6 +414,26 @@ private fun DeletingBody(isRetrying: Boolean, padding: PaddingValues) {
 }
 
 @Composable
+private fun UnavailableEmptyBody(sentence: String, padding: PaddingValues) {
+    val brand = Brand.current
+    Box(
+        Modifier
+            .fillMaxSize()
+            .padding(padding)
+            .padding(horizontal = LocalDesign.current[DesignBasic.Gutter].dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            sentence,
+            modifier = Modifier
+                .widthIn(max = READING_WIDTH)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            style = body(brand.muted).copy(textAlign = TextAlign.Center),
+        )
+    }
+}
+
+@Composable
 private fun EmptyChatBody(
     switches: PluginChatSwitches,
     enabled: Boolean,
@@ -546,7 +570,7 @@ private fun MessagesBody(
 ) {
     val design = LocalDesign.current
     val listState = rememberLazyListState()
-    val hasPendingBubble = pendingSend != null && messages.none { it.id == pendingSend.id || (it.isOwner && it.text == pendingSend.text) }
+    val hasPendingBubble = pendingSend != null && messages.none { it.id == pendingSend.id }
     val showLiveRow = isReplying || hasPendingBubble
     val totalItems = messages.size + (if (hasPendingBubble) 1 else 0) + (if (showLiveRow) 1 else 0)
 

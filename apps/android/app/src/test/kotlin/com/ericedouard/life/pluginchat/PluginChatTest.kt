@@ -218,10 +218,28 @@ class PluginChatTest {
 
             val done = CountDownLatch(1)
             life.pluginChat = { exchange ->
-                val body = exchange.requestBody.readBytes().decodeToString()
-                requests += exchange.requestURI.path to body
-                exchange.answer(202)
-                done.countDown()
+                if (exchange.requestMethod == "POST") {
+                    val body = exchange.requestBody.readBytes().decodeToString()
+                    requests += exchange.requestURI.path to body
+                    exchange.answer(202)
+                    done.countDown()
+                } else {
+                    exchange.answer(
+                        200,
+                        """
+                        {
+                          "name": "Side chat",
+                          "model": {"id": "example-large", "name": "Example Large"},
+                          "models": [{"id": "example-large", "name": "Example Large"}],
+                          "switches": {"continueConversation": false, "knowsSituation": true, "accessToLife": true},
+                          "messages": [{"id": "uuid-1", "by": "owner", "text": "Hello there", "at": "2026-12-28T10:00:00Z", "ended": "done"}],
+                          "isReplying": true,
+                          "deletion": null,
+                          "unavailable": null
+                        }
+                        """.trimIndent(),
+                    )
+                }
             }
 
             model.draftText = "Hello there"
@@ -288,10 +306,32 @@ class PluginChatTest {
             val retryLatch = CountDownLatch(1)
             var retryBody = ""
             life.pluginChat = { exchange ->
-                paths += exchange.requestURI.path
-                retryBody = exchange.requestBody.readBytes().decodeToString()
-                exchange.answer(202)
-                retryLatch.countDown()
+                if (exchange.requestMethod == "POST") {
+                    paths += exchange.requestURI.path
+                    retryBody = exchange.requestBody.readBytes().decodeToString()
+                    exchange.answer(202)
+                    retryLatch.countDown()
+                } else {
+                    exchange.answer(
+                        200,
+                        """
+                        {
+                          "name": "Side chat",
+                          "model": {"id": "example-large", "name": "Example Large"},
+                          "models": [{"id": "example-large", "name": "Example Large"}],
+                          "switches": {"continueConversation": false, "knowsSituation": false, "accessToLife": false},
+                          "messages": [
+                            {"id": "m1", "by": "owner", "text": "What do I cut?", "at": "2026-12-28T10:00:00Z", "ended": "done"},
+                            {"id": "m2", "by": "model", "text": "", "at": "2026-12-28T10:00:05Z", "ended": "failed", "why": "Provider rate limit reached."},
+                            {"id": "retry-1", "by": "owner", "text": "What do I cut?", "at": "2026-12-28T10:00:10Z", "ended": "done"}
+                          ],
+                          "isReplying": true,
+                          "deletion": null,
+                          "unavailable": null
+                        }
+                        """.trimIndent(),
+                    )
+                }
             }
             assertTrue(model.tryAgain())
             assertTrue(retryLatch.await(5, TimeUnit.SECONDS))
@@ -309,9 +349,13 @@ class PluginChatTest {
 
             val deleteLatch = CountDownLatch(1)
             life.pluginChat = { exchange ->
-                paths += exchange.requestURI.path
-                exchange.answer(202)
-                deleteLatch.countDown()
+                if (exchange.requestMethod == "POST") {
+                    paths += exchange.requestURI.path
+                    exchange.answer(202)
+                    deleteLatch.countDown()
+                } else {
+                    exchange.answer(200, emptyStateJson(deletion = "deleting"))
+                }
             }
             model.delete()
             assertTrue(model.isDeleting)
@@ -336,6 +380,190 @@ class PluginChatTest {
             assertFalse(model.isDeleting)
             assertTrue(model.isEmptyChat)
             assertFalse(model.canAskDeleteOnBack)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun pendingSendMatchesIdOnlyNotSameText() = runBlocking {
+        val api = api()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val model = PluginChatModel({ api }, scope, mainDispatcher = Dispatchers.Unconfined, newId = { "send-2" })
+            val priorState = PluginChatState(
+                name = "Side chat",
+                model = PluginChatModelChoice("example-large", "Example Large"),
+                messages = listOf(
+                    PluginChatMessage("send-1", "owner", "Same words", "2026-12-28T10:00:00Z", "done"),
+                    PluginChatMessage("reply-1", "model", "", "2026-12-28T10:00:05Z", "stopped"),
+                ),
+            )
+            model.applyState(priorState)
+
+            // Hold POST so we can test applyState with the old message having identical text.
+            val postStarted = CountDownLatch(1)
+            val releasePost = CountDownLatch(1)
+            life.pluginChat = { exchange ->
+                if (exchange.requestMethod == "POST") {
+                    postStarted.countDown()
+                    releasePost.await(5, TimeUnit.SECONDS)
+                    exchange.answer(202)
+                } else {
+                    exchange.answer(
+                        200,
+                        """
+                        {
+                          "name": "Side chat",
+                          "model": {"id": "example-large", "name": "Example Large"},
+                          "models": [{"id": "example-large", "name": "Example Large"}],
+                          "switches": {"continueConversation": false, "knowsSituation": false, "accessToLife": false},
+                          "messages": [
+                            {"id": "send-1", "by": "owner", "text": "Same words", "at": "2026-12-28T10:00:00Z", "ended": "done"},
+                            {"id": "reply-1", "by": "model", "text": "", "at": "2026-12-28T10:00:05Z", "ended": "stopped"},
+                            {"id": "send-2", "by": "owner", "text": "Same words", "at": "2026-12-28T10:00:10Z", "ended": "done"}
+                          ],
+                          "isReplying": false,
+                          "deletion": null,
+                          "unavailable": null
+                        }
+                        """.trimIndent(),
+                    )
+                }
+            }
+
+            assertTrue(model.tryAgain())
+            assertTrue(postStarted.await(5, TimeUnit.SECONDS))
+            // State containing only send-1 (same text, different id) must NOT clear pendingSend.
+            model.applyState(priorState)
+            assertEquals("send-2", model.pendingSend?.id)
+
+            // Once send-2 itself arrives, pendingSend clears.
+            releasePost.countDown()
+            withTimeout(2_000L) {
+                while (model.pendingSend != null) yield()
+            }
+            assertNull(model.error)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun unconfirmedSendAfter202ClearsPendingRestoresDraftAndShowsError() = runBlocking {
+        val api = api()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val model = PluginChatModel({ api }, scope, mainDispatcher = Dispatchers.Unconfined, newId = { "lost-1" })
+            model.applyState(
+                PluginChatState(
+                    name = "Side chat",
+                    model = PluginChatModelChoice("example-large", "Example Large"),
+                ),
+            )
+            val rereadDone = CountDownLatch(1)
+            life.pluginChat = { exchange ->
+                if (exchange.requestMethod == "POST") {
+                    exchange.answer(202)
+                } else {
+                    exchange.answer(200, emptyStateJson())
+                    rereadDone.countDown()
+                }
+            }
+
+            model.draftText = "Check this"
+            assertTrue(model.send())
+            assertTrue(rereadDone.await(5, TimeUnit.SECONDS))
+            withTimeout(2_000L) {
+                while (model.pendingSend != null || model.error == null) yield()
+            }
+            assertNull(model.pendingSend)
+            assertEquals("Check this", model.draftText)
+            assertEquals("Couldn't confirm the message. Try again.", model.error)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun deleteRereadsStateAndRecoversWhenAlreadyFinishedOrGone() = runBlocking {
+        val api = api()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val model = PluginChatModel({ api }, scope, mainDispatcher = Dispatchers.Unconfined)
+            val withMessages = PluginChatState(
+                name = "Side chat",
+                model = PluginChatModelChoice("example-large", "Example Large"),
+                messages = listOf(PluginChatMessage("m1", "owner", "Hi", "2026-12-28T10:00:00Z", "done")),
+            )
+            model.applyState(withMessages)
+
+            // Another device already finished the delete: GET /plugin-chat returns empty chat.
+            val emptyLatch = CountDownLatch(1)
+            life.pluginChat = { exchange ->
+                if (exchange.requestMethod == "POST") {
+                    exchange.answer(202)
+                } else {
+                    exchange.answer(200, emptyStateJson())
+                    emptyLatch.countDown()
+                }
+            }
+            model.delete()
+            assertTrue(emptyLatch.await(5, TimeUnit.SECONDS))
+            withTimeout(2_000L) {
+                while (model.isDeleting) yield()
+            }
+            assertFalse(model.isDeleting)
+            assertTrue(model.isEmptyChat)
+            assertFalse(model.isGone)
+
+            // Plugin also removed: GET /plugin-chat returns 204 -> isGone = true so the page leaves.
+            model.applyState(withMessages)
+            val goneLatch = CountDownLatch(1)
+            life.pluginChat = { exchange ->
+                if (exchange.requestMethod == "POST") {
+                    exchange.answer(202)
+                } else {
+                    exchange.answer(204)
+                    goneLatch.countDown()
+                }
+            }
+            model.delete()
+            assertTrue(goneLatch.await(5, TimeUnit.SECONDS))
+            withTimeout(2_000L) {
+                while (!model.isGone) yield()
+            }
+            assertFalse(model.isDeleting)
+            assertTrue(model.isGone)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun unavailableEmptyChatHidesSwitchesAndRecoversWhenFine() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val model = PluginChatModel({ null }, scope, mainDispatcher = Dispatchers.Unconfined)
+            model.applyState(
+                PluginChatState(
+                    name = "Side chat",
+                    model = PluginChatModelChoice("example-large", "Example Large"),
+                    unavailable = "Add the plugin key to start chatting.",
+                ),
+            )
+            assertTrue(model.isEmptyChat)
+            assertFalse(model.showsSwitches)
+
+            model.applyState(
+                PluginChatState(
+                    name = "Side chat",
+                    model = PluginChatModelChoice("example-large", "Example Large"),
+                    unavailable = null,
+                ),
+            )
+            assertTrue(model.isEmptyChat)
+            assertTrue(model.showsSwitches)
         } finally {
             scope.cancel()
         }
