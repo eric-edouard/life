@@ -30,18 +30,14 @@ data class QuietRangeEntry(
     val sessionId: String,
     val source: String = SOURCE_PLAYBACK,
 ) {
-    // Older builds could close or renew after a clock rollback. Cover both readings,
-    // including the padding already subtracted from the start and added to the end.
-    val span: QuietSpan get() {
-        val start = startMs.coerceIn(FIRST_MS, LAST_MS)
-        val end = endMs.coerceIn(FIRST_MS, LAST_MS)
-        if (start < end) return QuietSpan(start, end)
-        val margin = PlaybackQuiet.RESERVE_MS + PlaybackQuiet.PADDING_MS
-        return QuietSpan(maxOf(FIRST_MS, end - margin), minOf(LAST_MS, start + margin))
-    }
+    val span get() = QuietSpan(startMs, endMs)
 
-    fun isDue(nowMs: Long, activeSessionId: String): Boolean =
-        finalized || nowMs >= endMs || sessionId != activeSessionId
+    fun repaired(): QuietRangeEntry {
+        if (startMs !in FIRST_MS..LAST_MS || endMs !in FIRST_MS..LAST_MS) throw IOException("Invalid quiet time")
+        val end = if (endMs > startMs) endMs else startMs + PlaybackQuiet.PIECE_MS
+        if (end > LAST_MS || end - startMs > 86_400_000L) throw IOException("Invalid quiet duration")
+        return if (end == endMs) this else copy(endMs = end)
+    }
 
     companion object {
         // OffsetInstant accepts four-digit years.
@@ -52,15 +48,18 @@ data class QuietRangeEntry(
     }
 }
 
+// Replace both timestamps in one write, dropping the second row when the intervals overlap again.
+private fun List<QuietRangeEntry>.replacing(entry: QuietRangeEntry, extra: QuietSpan?): List<QuietRangeEntry> {
+    val secondId = "${entry.id}:phone"
+    val kept = filterNot { it.id == entry.id || it.id == secondId } + entry
+    return if (extra == null) kept else kept + entry.copy(id = secondId, startMs = extra.startMs, endMs = extra.endMs)
+}
+
 /** Local durable outbox for quiet ranges (mirroring iOS `LibraryStore` + `UploadDriver`). */
 interface QuietRangeOutbox {
-    suspend fun save(entry: QuietRangeEntry): Boolean
+    suspend fun save(entry: QuietRangeEntry, extra: QuietSpan? = null): Boolean
     suspend fun remove(id: String)
     suspend fun all(): List<QuietRangeEntry>
-
-    suspend fun due(pairingId: String, nowMs: Long, activeSessionId: String): List<QuietRangeEntry> =
-        // Quiet spans travel with the phone's pages. Only the current pairing may send them.
-        all().filter { it.isDue(nowMs, activeSessionId) }.map { it.copy(pairingId = pairingId) }
 
     suspend fun hasAnyReservation(): Boolean = all().isNotEmpty()
 
@@ -70,17 +69,19 @@ interface QuietRangeOutbox {
      */
     suspend fun flushDue(
         pairingId: String,
-        nowMs: Long,
         activeSessionId: String,
         writer: QuietRangeWriter,
     ): Boolean {
-        for (entry in due(pairingId, nowMs, activeSessionId)) {
-            if (!flushEntry(entry, writer)) return false
+        // A wall-clock jump cannot expire a live reservation. A new process has a new session ID.
+        return try {
+            all().map { it.repaired() }.filter { it.finalized || it.sessionId != activeSessionId }
+                .all { flushEntry(it.copy(pairingId = pairingId), writer) }
+        } catch (_: IOException) {
+            false
         }
-        return true
     }
 
-    suspend fun flushEntry(entry: QuietRangeEntry, writer: QuietRangeWriter): Boolean {
+    private suspend fun flushEntry(entry: QuietRangeEntry, writer: QuietRangeWriter): Boolean {
         val source = entry.source.takeIf { it.isNotBlank() && it.length <= 200 } ?: QuietRangeEntry.SOURCE_PLAYBACK
         for (piece in PlaybackQuiet.pieces(entry.span)) {
             val pieceId = PlaybackQuiet.pieceId(entry.id, piece)
@@ -98,19 +99,19 @@ interface QuietRangeOutbox {
 
 /** In-memory outbox for pure JVM tests that don't need cross-process persistence. */
 class MemoryQuietRangeOutbox : QuietRangeOutbox {
-    private val entries = LinkedHashMap<String, QuietRangeEntry>()
+    private var entries = emptyList<QuietRangeEntry>()
     private val lock = Any()
 
-    override suspend fun save(entry: QuietRangeEntry): Boolean {
-        synchronized(lock) { entries[entry.id] = entry }
+    override suspend fun save(entry: QuietRangeEntry, extra: QuietSpan?): Boolean {
+        synchronized(lock) { entries = entries.replacing(entry, extra) }
         return true
     }
 
     override suspend fun remove(id: String) {
-        synchronized(lock) { entries.remove(id) }
+        synchronized(lock) { entries = entries.filterNot { it.id == id } }
     }
 
-    override suspend fun all(): List<QuietRangeEntry> = synchronized(lock) { entries.values.toList() }
+    override suspend fun all(): List<QuietRangeEntry> = synchronized(lock) { entries }
 }
 
 /**
@@ -121,11 +122,10 @@ class FileQuietRangeOutbox(private val file: File) : QuietRangeOutbox {
     private val mutex = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
 
-    override suspend fun save(entry: QuietRangeEntry): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun save(entry: QuietRangeEntry, extra: QuietSpan?): Boolean = withContext(Dispatchers.IO) {
         mutex.withLock {
             try {
-                val next = readLocked().filterNot { it.id == entry.id } + entry
-                writeLocked(next)
+                writeLocked(readLocked().replacing(entry, extra))
             } catch (_: IOException) {
                 false
             }

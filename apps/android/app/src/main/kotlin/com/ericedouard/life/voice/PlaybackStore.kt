@@ -50,7 +50,7 @@ interface AudioRouteMonitor {
  *   starts, renewing every 15 s locally without posting the 30 s range to the append-only server yet.
  * - On stop/pause/close, replaces that same `id` with `(start-2s, now+2s, finalized = true)` and immediately posts to
  *   `POST /quiet-ranges` (removing on 200 or non-retryable 4xx).
- * - On startup/init and before pendant audio uploads (`Uploader.upload`), flushes finalized OR abandoned/expired entries
+ * - On startup/init and before pendant audio uploads (`Uploader.upload`), flushes finalized OR abandoned entries
  *   (including stale `sessionId` from a crashed previous process) so zero room audio is ever transcribed unmuted.
  * - Splits spans into <= 10-minute pieces with deterministic idempotent UUIDs.
  * - Voice-pairing change stops playback immediately and clears quiet state without writing to the new pairing.
@@ -63,6 +63,7 @@ class PlaybackStore(
     private val pairingId: () -> String?,
     private val scope: CoroutineScope,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val elapsedMs: () -> Long = nowMs,
     private val sleepMs: suspend (Long) -> Unit = { delay(it) },
     private val quietOutbox: QuietRangeOutbox = MemoryQuietRangeOutbox(),
     private val sessionId: String = FileQuietRangeOutbox.PROCESS_SESSION_ID,
@@ -114,7 +115,7 @@ class PlaybackStore(
     private var positionJob: Job? = null
     private var quietJob: Job? = null
     private var generation = 0L
-    private val deadline = SpeechDeadline(scope, nowMs, sleepMs)
+    private val deadline = SpeechDeadline(scope, elapsedMs, sleepMs)
     private val stopWatchingRoutes: () -> Unit = routes.watch(::onRouteChanged)
 
     private class PendingQuiet(val generation: Long, val pairing: String, val deferred: CompletableDeferred<Boolean>)
@@ -132,7 +133,7 @@ class PlaybackStore(
         // Flush any finalized or crashed/abandoned reservations left from an earlier process.
         val activePairing = pairingId()
         if (activePairing != null) {
-            scope.launch { quietOutbox.flushDue(activePairing, nowMs(), sessionId, quietWriter) }
+            scope.launch { quietOutbox.flushDue(activePairing, sessionId, quietWriter) }
         }
     }
 
@@ -318,8 +319,6 @@ class PlaybackStore(
         refreshJob = null
         deadline.cancel()
         clearPendingQuiet()
-        quietJob?.cancel()
-        quietJob = null
         backend.release()
         isPlaying = false
         playingID = null
@@ -328,10 +327,8 @@ class PlaybackStore(
         seekStart = 0.0
         spanEndSeconds = null
         rate = 1f
-        quiet.reset()
+        closeQuietIfOpen(send = false)
         localQuietReservation = null
-        quietPairing = null
-        quietScopeId = ""
     }
 
     /** Call when the route monitor is no longer needed (tests / teardown). */
@@ -381,7 +378,7 @@ class PlaybackStore(
 
     private fun isQuietConfirmedFor(expectedPairing: String): Boolean {
         val until = confirmedQuietUntilMs ?: return false
-        return quiet.openedAt != null && confirmedQuietPairing == expectedPairing && nowMs() < until
+        return quiet.openedAt != null && confirmedQuietPairing == expectedPairing && elapsedMs() < until
     }
 
     private fun clearPendingQuiet() {
@@ -415,8 +412,8 @@ class PlaybackStore(
         pendingQuiet = pending
         var ok = false
         try {
-            val now = nowMs()
-            val update = quiet.update(outLoud = true, isPlaying = true, isSpeaking = false, atMs = now)
+            val tick = elapsedMs()
+            val update = quiet.update(outLoud = true, isPlaying = true, isSpeaking = false, atMs = nowMs(), tick = tick)
                 ?: return false
             localQuietReservation = update.span
             val scopeId = UUID.randomUUID().toString().lowercase()
@@ -431,7 +428,7 @@ class PlaybackStore(
                 finalized = false,
                 sessionId = sessionId,
             )
-            val saved = quietOutbox.save(entry)
+            val saved = quietOutbox.save(entry, update.spans.getOrNull(1))
             if (quietScopeId != scopeId || pendingQuiet !== pending) return false
             if (!saved || mine != generation || pairingId() != expectedPairing) {
                 quiet.reset()
@@ -441,7 +438,7 @@ class PlaybackStore(
                 if (saved) scope.launch { quietOutbox.remove(scopeId) }
                 return false
             }
-            val stopAt = update.span.endMs - PlaybackQuiet.PADDING_MS
+            val stopAt = tick + PlaybackQuiet.RESERVE_MS - PlaybackQuiet.PADDING_MS
             confirmedQuietUntilMs = stopAt
             confirmedQuietPairing = expectedPairing
             deadline.saved(stopAt) { if (mine == generation) stop() }
@@ -459,8 +456,8 @@ class PlaybackStore(
             while (mine == generation && isPlaying && quiet.openedAt != null) {
                 sleepMs(PlaybackQuiet.REFRESH_MS)
                 if (mine != generation || !isPlaying || quiet.openedAt == null) break
-                val now = nowMs()
-                val update = quiet.update(outLoud = true, isPlaying = true, isSpeaking = false, atMs = now) ?: continue
+                val tick = elapsedMs()
+                val update = quiet.update(outLoud = true, isPlaying = true, isSpeaking = false, atMs = nowMs(), tick = tick) ?: continue
                 val targetPairing = quietPairing ?: continue
                 if (pairingId() != targetPairing) {
                     forget()
@@ -475,14 +472,14 @@ class PlaybackStore(
                     finalized = false,
                     sessionId = sessionId,
                 )
-                val saved = quietOutbox.save(entry)
+                val saved = quietOutbox.save(entry, update.spans.getOrNull(1))
                 if (mine != generation || !isPlaying || quiet.openedAt == null) break
                 if (pairingId() != targetPairing) {
                     forget()
                     break
                 }
                 if (saved) {
-                    val stopAt = update.span.endMs - PlaybackQuiet.PADDING_MS
+                    val stopAt = tick + PlaybackQuiet.RESERVE_MS - PlaybackQuiet.PADDING_MS
                     confirmedQuietUntilMs = stopAt
                     confirmedQuietPairing = targetPairing
                     deadline.saved(stopAt) { if (mine == generation) stop() }
@@ -491,9 +488,8 @@ class PlaybackStore(
         }
     }
 
-    private fun closeQuietIfOpen() {
-        val now = nowMs()
-        val update = quiet.update(outLoud = false, isPlaying = false, isSpeaking = false, atMs = now) ?: return
+    private fun closeQuietIfOpen(send: Boolean = true) {
+        val update = quiet.update(outLoud = false, isPlaying = false, isSpeaking = false, atMs = nowMs(), tick = elapsedMs()) ?: return
         val scopeId = quietScopeId
         val targetPairing = quietPairing
         localQuietReservation = update.span
@@ -513,10 +509,10 @@ class PlaybackStore(
         val previous = quietJob
         quietJob = scope.launch {
             previous?.join()
-            if (pairingId() != targetPairing) return@launch
-            // Replace the same `id` with the shortened finalized span, then immediately attempt POST /quiet-ranges.
-            quietOutbox.save(finalEntry)
-            quietOutbox.flushEntry(finalEntry, quietWriter)
+            val saved = quietOutbox.save(finalEntry, update.spans.getOrNull(1))
+            if (saved && send && pairingId() == targetPairing) {
+                quietOutbox.flushDue(targetPairing, sessionId, quietWriter)
+            }
         }
     }
 

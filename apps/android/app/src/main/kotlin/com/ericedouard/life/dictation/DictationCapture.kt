@@ -22,7 +22,7 @@ import androidx.core.content.ContextCompat
 import com.ericedouard.life.voice.FileQuietRangeOutbox
 import com.ericedouard.life.voice.QuietRangeEntry
 import com.ericedouard.life.voice.QuietRangeOutbox
-import com.ericedouard.life.voice.QuietWindow
+import com.ericedouard.life.voice.quietSpans
 import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
 import java.util.UUID
@@ -69,12 +69,14 @@ class DictationCapture(
         val startedMs = nowMs()
         val quietId = "dictation-${UUID.randomUUID()}"
         val pairing = voicePairingId()
-        val window = QuietWindow(startedMs)
+        val startedTick = android.os.SystemClock.elapsedRealtime()
+        fun elapsed() = android.os.SystemClock.elapsedRealtime() - startedTick
         suspend fun mark(at: Long, finalized: Boolean): Boolean {
             val target = pairing ?: return true
-            val span = window.span(at, finalized)
+            val spans = quietSpans(startedMs, elapsed(), at, finalized)
+            val span = spans.first()
             return quietOutbox.save(QuietRangeEntry(quietId, target, span.startMs, span.endMs,
-                finalized, sessionId, QuietRangeEntry.SOURCE_DICTATION))
+                finalized, sessionId, QuietRangeEntry.SOURCE_DICTATION), spans.getOrNull(1))
         }
         if (pairing != null) {
             val saved = mark(startedMs, finalized = false)
@@ -95,7 +97,7 @@ class DictationCapture(
             val chunk = ByteArray(READ_BYTES)
             try {
                 while (running.get()) {
-                    if (nowMs() - startedMs >= MAX_RECORDING_MS) {
+                    if (elapsed() >= MAX_RECORDING_MS) {
                         onEnded()
                         break
                     }

@@ -43,7 +43,6 @@ class Uploader(
     private val quietOutbox: QuietRangeOutbox? = null,
     private val quietWriter: QuietRangeWriter? = null,
     private val quietPairingId: String? = null,
-    private val nowMs: () -> Long = System::currentTimeMillis,
     private val sessionId: String = FileQuietRangeOutbox.PROCESS_SESSION_ID,
     /** Flushes persisted Hey Life wake cancellations BEFORE each pendant audio file uploads; false defers upload. */
     private val flushWakeCancels: suspend () -> Boolean = { true },
@@ -66,14 +65,11 @@ class Uploader(
         while (true) {
             // Before ANY audio page uploads: flush finalized or crashed/abandoned quiet ranges and defer while live playback holds a reservation.
             if (quietOutbox != null && quietPairingId != null) {
-                val now = nowMs()
-                var refused = false
                 val writer = quietWriter ?: QuietRangeWriter { id, span, _, source ->
-                    QuietRangesAPI(quietPairing, quietHttp).put(id, span, source) { refused = true }
+                    QuietRangesAPI(quietPairing, quietHttp).put(id, span, source)
                 }
-                if (!quietOutbox.flushDue(quietPairingId, now, sessionId, writer)) {
-                    if (refused) throw IOException("Recordings are waiting because your computer refused a playback or dictation mark.")
-                    throw IOException("Recordings are waiting. The phone couldn’t send a playback or dictation mark.")
+                if (!quietOutbox.flushDue(quietPairingId, sessionId, writer)) {
+                    throw IOException("Recordings are waiting because your computer couldn’t save which audio to skip.")
                 }
                 if (quietOutbox.hasAnyReservation()) {
                     throw IOException("Quiet range still pending; audio upload deferred")

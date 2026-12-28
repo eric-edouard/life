@@ -872,6 +872,7 @@ class Store(private val context: Context) {
             },
             pairingId = { pairing.pairing?.let(::voicePairingId) },
             scope = scope,
+            elapsedMs = SystemClock::elapsedRealtime,
             quietOutbox = quietOutbox,
         ).also {
             playbackOrNull = it

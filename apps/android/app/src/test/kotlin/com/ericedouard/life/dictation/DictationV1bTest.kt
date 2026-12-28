@@ -85,7 +85,7 @@ class DictationV1bTest {
         )
         val seen = mutableListOf<Pair<String, QuietSpan>>()
         assertTrue(
-            outbox.flushDue("p1", nowMs = 20_000L, activeSessionId = "s1") { _, span, _, source ->
+            outbox.flushDue("p1", activeSessionId = "s1") { _, span, _, source ->
                 seen += source to span
                 true
             },

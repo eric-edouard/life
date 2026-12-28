@@ -31,7 +31,7 @@ class QuietRangesAPI(private val pairing: Pairing, http: OkHttpClient) {
     private val http = http.newBuilder().callTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
 
     /** Sends one quiet range piece; returns true when accepted (2xx), throws `LifeError` on auth/network/server failure. */
-    suspend fun put(id: String, span: QuietSpan, source: String = "playback", onRefused: () -> Unit = {}): Boolean = withContext(Dispatchers.IO) {
+    suspend fun put(id: String, span: QuietSpan, source: String = "playback"): Boolean = withContext(Dispatchers.IO) {
         if (span.endMs <= span.startMs) return@withContext false
         val url = pairing.server.toHttpUrl().newBuilder().addPathSegment("quiet-ranges").build()
         val payload = Json.encodeToString(
@@ -49,7 +49,6 @@ class QuietRangesAPI(private val pairing: Pairing, http: OkHttpClient) {
         try {
             runInterruptible {
                 http.newCall(request).execute().use { response ->
-                    if (response.code in 400..499) onRefused()
                     if (response.code == 401) throw LifeError.UnknownPhone
                     if (!response.isSuccessful) throw LifeError.Failed("Your computer answered ${response.code}.")
                     true

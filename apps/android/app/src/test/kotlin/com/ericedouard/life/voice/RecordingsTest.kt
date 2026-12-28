@@ -123,9 +123,9 @@ class RecordingsTest {
         val backend = FakeBackend(events)
         val outbox = object : QuietRangeOutbox {
             private val delegate = MemoryQuietRangeOutbox()
-            override suspend fun save(entry: QuietRangeEntry): Boolean {
+            override suspend fun save(entry: QuietRangeEntry, extra: QuietSpan?): Boolean {
                 events += "quietSave:${entry.finalized}"
-                return delegate.save(entry)
+                return delegate.save(entry, extra)
             }
             override suspend fun remove(id: String) = delegate.remove(id)
             override suspend fun all() = delegate.all()
