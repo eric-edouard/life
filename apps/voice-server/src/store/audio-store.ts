@@ -206,25 +206,24 @@ async function readStagedImportId(
   }
 }
 
-/**
- * True when `audioDir` holds evidence of being the real populated audio root rather than an empty/stub directory
- * freshly created by startup `mkdirSync` while the original audio root was unavailable.
- */
-async function hasPopulatedAudioRoot(
-  audioDir: string,
-  audioReal: string,
-  referenced: ReadonlySet<string>
-): Promise<boolean> {
-  if (referenced.size > 0) {
-    for (const key of referenced) {
-      if ((await resolveUnlinkedSafeFile(audioDir, audioReal, key)) !== null) {
-        return true;
-      }
-    }
-    return false;
-  }
-  const entries = await readdir(audioDir);
-  return entries.some((name) => name !== "archive");
+async function writePendingAudioPurge(
+  path: string,
+  manifest: { backupDir: string | null; keys: string[] }
+): Promise<void> {
+  const partial = `${path}.${randomUUID()}.partial`;
+  await writeFile(
+    partial,
+    `${JSON.stringify(
+      {
+        backupDir: manifest.backupDir,
+        createdAt: clock().toISOString(),
+        keys: manifest.keys,
+      },
+      null,
+      2
+    )}\n`
+  );
+  await rename(partial, path);
 }
 
 interface PendingAudioPurgeManifest {
@@ -517,12 +516,16 @@ export async function removeComputerCallAudio(
     });
   }
 
-  if (
-    pending &&
-    (unfoundPendingKeys.length === 0 ||
-      (await hasPopulatedAudioRoot(audioDir, audioReal, referenced)))
-  ) {
-    await rm(pendingPath, { force: true });
+  if (pending) {
+    // Keep unresolved keys until their disposition is established (either referenced by a surviving
+    // DB row or found and removed once the original audio root returns); unrelated recordings arriving
+    // in a recreated audio directory never discard pending deletions.
+    await (unfoundPendingKeys.length === 0
+      ? rm(pendingPath, { force: true })
+      : writePendingAudioPurge(pendingPath, {
+          backupDir: preserveBackup ? backupDir : null,
+          keys: unfoundPendingKeys,
+        }));
   }
   return { backupDir, preserved, removed };
 }

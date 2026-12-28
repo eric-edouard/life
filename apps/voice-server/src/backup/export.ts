@@ -315,23 +315,21 @@ async function audioThere(
   for await (const key of filesUnder(audioDir)) {
     existing.push(key);
   }
-  if (existing.length === 0) {
-    return false;
-  }
-  if (
-    options.replaceBootstrap === true &&
-    existing.every((key) => key.startsWith("archive/"))
-  ) {
+  const relevant =
+    options.replaceBootstrap === true
+      ? existing.filter((key) => !key.startsWith("archive/"))
+      : existing;
+  if (relevant.length === 0) {
     return false;
   }
   const wanted = Object.keys(m.files).filter((p) => p.startsWith(AUDIO));
-  for (const key of existing) {
+  for (const key of relevant) {
     const want = m.files[AUDIO + key];
     if (!(want && (await matches(join(audioDir, key), want)))) {
       throw new OccupiedError(`${audioDir} holds audio already`);
     }
   }
-  if (existing.length !== wanted.length) {
+  if (relevant.length !== wanted.length) {
     throw new OccupiedError(`${audioDir} holds audio already`);
   }
   return true;

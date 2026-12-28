@@ -1465,6 +1465,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     const compFragKey = `fragments/computer:mac-1/1-bbb.ogg`;
     const compPageKey = `pages/computer:mac-1/1-ccc.bin`;
     const compLegacyKey = `jobs/computer-legacy-only.ogg`;
+    const compPackKey = `blocks/computer:mac-1/comp-only-pack.ogg`;
     const sharedJobKey = `blocks/computer:mac-1/shared-job.ogg`;
     const sharedFragKey = `fragments/computer:mac-1/shared-frag.ogg`;
     const sharedPageKey = `pages/computer:mac-1/shared-page.bin`;
@@ -1477,6 +1478,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       [compFragKey, "comp-frag"],
       [compPageKey, "comp-page"],
       [compLegacyKey, "comp-legacy"],
+      [compPackKey, "comp-pack"],
       [sharedJobKey, "keep-shared-job"],
       [sharedFragKey, "keep-shared-frag"],
       [sharedPageKey, "keep-shared-page"],
@@ -1747,8 +1749,9 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     );
 
     // 4a-ii. Simulate host startup (`voice.ts:607`/`698`) recreating an empty audio root via `mkdirSync` while the
-    //        real audio directory is unavailable: pending manifest must STILL stay intact so legacy `jobs/*.ogg`
-    //        keys are cleaned once the original audio root returns!
+    //        real audio directory is unavailable, AND a new unrelated Pendant pack arriving inside that recreated
+    //        directory: pending manifest must STILL retain unresolved legacy `jobs/*.ogg` keys until the original
+    //        audio root returns!
     const parkedAudio = join(dir.path, "audio-temporarily-unavailable");
     renameSync(audioDir, parkedAudio);
     mkdirSync(audioDir, { recursive: true });
@@ -1757,20 +1760,48 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     expect(existsSync(join(dir.path, COMPUTER_CALL_AUDIO_PURGE_PENDING))).toBe(
       true
     );
+    // Even after a referenced Pendant recording / pack appears in the recreated directory, unresolved legacy keys stay queued!
+    putAudio(penBlockKey, "new-pendant-in-recreated-root");
+    putAudio("raw/pendant-1/new-pack.pack", "new-pack");
+    const populatedRecreatedRes = await removeComputerCallAudio(
+      dbPath,
+      audioDir
+    );
+    expect(populatedRecreatedRes.removed).toBe(0);
+    expect(existsSync(join(dir.path, COMPUTER_CALL_AUDIO_PURGE_PENDING))).toBe(
+      true
+    );
+    const pendingAfterRecreated = z
+      .object({ keys: z.array(z.string()) })
+      .parse(
+        JSON.parse(
+          readFileSync(
+            join(dir.path, COMPUTER_CALL_AUDIO_PURGE_PENDING),
+            "utf8"
+          )
+        )
+      );
+    expect(pendingAfterRecreated.keys).toContain(compLegacyKey);
     rmSync(audioDir, { force: true, recursive: true });
     renameSync(parkedAudio, audioDir);
 
     // 4b. Simulate crash after DB commit, then run removeComputerCallAudio on next start with the real audioDir.
     const audioRes = await removeComputerCallAudio(dbPath, audioDir);
     expect(audioRes.backupDir).toBe(backupDir);
-    expect(audioRes.removed).toBe(4);
+    expect(audioRes.removed).toBe(5);
     expect(audioRes.preserved).toBe(4);
     expect(existsSync(join(dir.path, COMPUTER_CALL_AUDIO_PURGE_PENDING))).toBe(
       false
     );
 
     // Purged computer-only audio moved into backupDir/audio/* and gone from AUDIO_DIR.
-    for (const k of [compBlockKey, compFragKey, compPageKey, compLegacyKey]) {
+    for (const k of [
+      compBlockKey,
+      compFragKey,
+      compPageKey,
+      compLegacyKey,
+      compPackKey,
+    ]) {
       expect(existsSync(join(audioDir, k))).toBe(false);
       expect(existsSync(join(backupDir, "audio", k))).toBe(true);
     }

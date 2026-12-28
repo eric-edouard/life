@@ -958,6 +958,12 @@ describe("importArchive computer-call purge & crash recovery", () => {
       await mkdir(dirname(dst), { recursive: true });
       await writeFile(dst, await Bun.file(join(folder, "audio", rel)).bytes());
     }
+    // Simulate an intervening voice-server boot creating a daily snapshot under `archive/` alongside staged audio.
+    await mkdir(join(retry.audio, "archive"), { recursive: true });
+    await writeFile(
+      join(retry.audio, "archive", "2026-12-28.sqlite"),
+      "bootstrap-daily-snap"
+    );
     // Intervening boot against a populated bootstrap DB sees application_id !== importId and must NOT delete staged audio!
     const intervening = await removeComputerCallAudio(retry.db, retry.audio);
     expect(intervening.removed).toBe(0);
@@ -966,7 +972,17 @@ describe("importArchive computer-call purge & crash recovery", () => {
       true
     );
 
-    // Retried import with replaceBootstrap sees complete audio (`audioThere() === true`), commits DB, clears marker, and cleans audio.
+    // Unrelated non-`archive/` audio is still refused even with `replaceBootstrap: true`.
+    const stray = join(retry.audio, "blocks", "other", "stray.ogg");
+    await mkdir(dirname(stray), { recursive: true });
+    await writeFile(stray, "stray-audio");
+    await expect(
+      importArchive(folder, retry.db, retry.audio, { replaceBootstrap: true })
+    ).rejects.toThrow("holds audio already");
+    await rm(stray, { force: true });
+
+    // Retried import with replaceBootstrap ignores the bootstrap `archive/` snapshot, sees exact staged audio
+    // (`audioThere() === true`), commits DB, clears marker, and cleans computer audio.
     await importArchive(folder, retry.db, retry.audio, {
       replaceBootstrap: true,
     });

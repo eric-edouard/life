@@ -631,5 +631,11 @@ describe("apns-wire-fixtures-route", (): void => {
       );
       expect(res.status).toBe(400);
     }
+    for (const dotSegment of ["%2E", "%2E%2E"]) {
+      const res = await app.request(`/sources/${dotSegment}/blocks`, {
+        headers: auth,
+      });
+      expect([400, 403]).toContain(res.status);
+    }
   });
 });
