@@ -304,6 +304,10 @@ enum OverviewWindow {
     }
 
     static func show(supervisor: Supervisor, openPanel: String? = nil) {
+        if supervisor.currentRole == .helper {
+            SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .helper)
+            return
+        }
         if focus() {
             if let openPanel { bridge?.openPanel(openPanel) }
             return
@@ -314,6 +318,10 @@ enum OverviewWindow {
 
     /// Setup's last page: the shared overview opens out of it in the window setup was in, grown around where it stood.
     static func take(_ setupWindow: NSWindow, supervisor: Supervisor, end: OverviewNotice) {
+        if supervisor.currentRole == .helper {
+            SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .helper)
+            return
+        }
         setupWindow.styleMask.insert(.resizable)
         show(supervisor: supervisor, in: setupWindow, end: end)
         let old = setupWindow.frame

@@ -1044,4 +1044,37 @@ describe("a spoken ask's wake", (): void => {
       cleanup();
     }
   });
+
+  it("his phone alone reads how a marked wake ended and which press opened an entry", async (): Promise<void> => {
+    const { cleanup, db } = await setupThreadPushFixture();
+    try {
+      const at = new Date(clock().getTime() - ONE_MINUTE_MS).toISOString();
+      recordAsk(
+        { at, quote: "", ref: "wake:job-quiet" },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "low",
+          markedWakeEnd: "noRequest",
+        },
+        "watch",
+        "no request after its wake"
+      );
+      db.run(
+        "insert into thread_entry (ask_key, asked_at, words, refs) values (?, ?, '', '[]')",
+        [readAskForRef("wake:job-quiet")?.id ?? "", at]
+      );
+      db.run("insert into cursor (name, value) values (?, ?)", [
+        "thread_press:1",
+        "press-1",
+      ]);
+      expect(await readLifeConversation({ isHisPhone: true })).toMatchObject({
+        items: [{ markedWakeEnd: "noRequest", pressId: "press-1" }],
+      });
+      expect(JSON.stringify(await readLifeConversation())).not.toMatch(
+        /markedWakeEnd|pressId/u
+      );
+    } finally {
+      cleanup();
+    }
+  });
 });
