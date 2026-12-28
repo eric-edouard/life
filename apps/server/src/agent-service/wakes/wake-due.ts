@@ -300,6 +300,7 @@ async function wake(
   if (
     result.kind === "refused" &&
     result.reason === "cancelled" &&
+    result.isMoot !== true &&
     result.why !== "cancelled"
   ) {
     if (result.refusal !== undefined) {

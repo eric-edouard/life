@@ -17,7 +17,7 @@ import {
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import type { Runtime } from "../contracts/contract";
-import { PrePromptCancelled } from "../contracts/contract";
+import { NothingToRun, PrePromptCancelled } from "../contracts/contract";
 import { advanceReassignmentsAndRuntimeSwitches } from "../moves/agent-moves";
 import type { AgentService } from "../store/agent-service-writes";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
@@ -284,6 +284,20 @@ test("turns that fail until the retries are spent are told once; one that fails 
   expect(toldIn(s)).toEqual([
     "“Test brief: follow up with Ana” can’t run right now. Something went wrong on your computer before it could start.",
   ]);
+});
+
+test("a start cancelled because nothing was left to run is no trouble of its agent's", async () => {
+  const t = setup();
+  const s = t.agentService;
+  const id = await t.waiting(MIN);
+  const nothing = () =>
+    Promise.reject(new NothingToRun("the reminder is gone"));
+  t.fake.runtime.start = nothing;
+  t.fake.runtime.send = nothing;
+  advance(MIN);
+  await ticks(s, 15);
+  expect(readCannotRun(s.db, id)).toBeUndefined();
+  expect(toldIn(s)).toEqual([]);
 });
 
 test("an agent he stopped is never told of", async () => {

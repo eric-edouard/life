@@ -277,7 +277,7 @@ export function recordFailedTurn(
     spent: { isToldThere: boolean } | undefined;
   }
 ) {
-  if (a.status !== "active" || a.role !== null) {
+  if (a.status !== "active" || a.role !== null || end.why === "cancelled") {
     return;
   }
   const { since: _since, ...was } = readCannotRun(db, a.id) ?? {};

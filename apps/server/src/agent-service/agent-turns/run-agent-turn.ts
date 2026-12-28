@@ -24,7 +24,11 @@ import type { TurnOutcome } from "../../records/registered-agent";
 import type { PrePromptRefusal } from "../../wire/main-session-wire";
 import { clearEndedAssignmentWork } from "../assignments/assignment-writes";
 import type { Run, RunEnd } from "../contracts/contract";
-import { PrePromptCancelled, SessionLive } from "../contracts/contract";
+import {
+  NothingToRun,
+  PrePromptCancelled,
+  SessionLive,
+} from "../contracts/contract";
 import { runtimeFor } from "../runtimes/runtime-for";
 import {
   activeTurnCredentialOf,
@@ -227,6 +231,8 @@ export interface RunAgentTurnOptions {
 export type RunAgentTurnResult =
   | { kind: "busy" }
   | {
+      /** Nothing was left to run (`NothingToRun`): not a refusal of its agent. */
+      isMoot?: true;
       kind: "refused";
       reason: "cancelled" | "session_live";
       refusal?: PrePromptRefusal;
@@ -418,6 +424,7 @@ async function handleTurnError(
       ...(error instanceof PrePromptCancelled && error.refusal !== undefined
         ? { refusal: error.refusal }
         : {}),
+      ...(error instanceof NothingToRun && { isMoot: true as const }),
       why: error.message || "cancelled",
     };
   }
