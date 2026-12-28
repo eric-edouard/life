@@ -77,10 +77,24 @@ struct SelectableText: UIViewRepresentable {
         context.coordinator.assigned = text
     }
 
-    /// One text's height at each width: a layout pass asks for several, so keeping only the last one measured
-    /// every text again on each pass.
+    /// One text's height at its few most recent widths: keeps SwiftUI layout passes O(1) while preventing
+    /// unbounded growth during continuous Mac window resizing.
     private final class Heights {
-        var byWidth: [CGFloat: CGFloat] = [:]
+        private static let maxEntries = 8
+        private var entries: [(width: CGFloat, height: CGFloat)] = []
+
+        func height(for width: CGFloat) -> CGFloat? {
+            entries.first { $0.width == width }?.height
+        }
+
+        func store(_ height: CGFloat, for width: CGFloat) {
+            if let index = entries.firstIndex(where: { $0.width == width }) {
+                entries[index].height = height
+                return
+            }
+            if entries.count >= Self.maxEntries { entries.removeFirst() }
+            entries.append((width: width, height: height))
+        }
     }
 
     private static let heightCache: NSCache<NSAttributedString, Heights> = {
@@ -89,35 +103,35 @@ struct SelectableText: UIViewRepresentable {
         return cache
     }()
 
-    private static let measurer: UITextView = {
-        let view = UITextView(usingTextLayoutManager: true)
-        view.isEditable = false
-        view.isSelectable = false
-        view.isScrollEnabled = false
-        view.textContainerInset = .zero
-        view.textContainer.lineFragmentPadding = 0
-        view.textContainer.heightTracksTextView = false
-        view.textContainer.size.height = .greatestFiniteMagnitude
-        return view
-    }()
+    private final class TextKit2Measurer {
+        let storage = NSTextContentStorage()
+        let layoutManager = NSTextLayoutManager()
+        let container = NSTextContainer()
+
+        init() {
+            container.lineFragmentPadding = 0
+            layoutManager.textContainer = container
+            storage.addTextLayoutManager(layoutManager)
+        }
+
+        func height(of text: NSAttributedString, width: CGFloat) -> CGFloat {
+            container.size = CGSize(width: width, height: .greatestFiniteMagnitude)
+            storage.attributedString = text
+            layoutManager.ensureLayout(for: layoutManager.documentRange)
+            return ceil(layoutManager.usageBoundsForTextContainer.maxY)
+        }
+    }
+
+    private static let measurer = TextKit2Measurer()
 
     /// Shared-cache TextKit 2 height measurement matching the `UITextView(usingTextLayoutManager: true)` that draws it,
     /// so every wrapped line and paragraph fits its frame while scrolling stays O(1) from cache.
     internal static func measureHeight(of text: NSAttributedString, width: CGFloat) -> CGFloat {
         guard text.length > 0, width > 0 else { return 0 }
         let heights = heightCache.object(forKey: text) ?? Heights()
-        if let hit = heights.byWidth[width] { return hit }
-        measurer.attributedText = text
-        measurer.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
-        let rawHeight: CGFloat
-        if let manager = measurer.textLayoutManager {
-            manager.ensureLayout(for: manager.documentRange)
-            rawHeight = manager.usageBoundsForTextContainer.maxY
-        } else {
-            rawHeight = measurer.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        }
-        let height = ceil(rawHeight)
-        heights.byWidth[width] = height
+        if let hit = heights.height(for: width) { return hit }
+        let height = measurer.height(of: text, width: width)
+        heights.store(height, for: width)
         heightCache.setObject(heights, forKey: text)
         return height
     }

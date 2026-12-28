@@ -1,3 +1,4 @@
+import CoreText
 @testable import LifeUI
 import UIKit
 import XCTest
@@ -79,11 +80,11 @@ import XCTest
                             format: "[STH] %@ %@ %@(%.0f) measured=%.2f drawn=%.2f delta=%.2f",
                             caseName, sizeName, widthName, width, measured, drawn, delta)
                     )
-                    if measured < drawn {
+                    if measured < drawn || measured > drawn + 1 {
                         failures.append(
                             String(
-                                format: "%@/%@/%@: measured %.2f < drawn %.2f (short by %.2f pt)",
-                                caseName, sizeName, widthName, measured, drawn, drawn - measured)
+                                format: "%@/%@/%@: measured %.2f vs drawn %.2f (delta %.2f pt)",
+                                caseName, sizeName, widthName, measured, drawn, measured - drawn)
                         )
                     }
                 }
@@ -91,7 +92,7 @@ import XCTest
         }
         XCTAssertTrue(
             failures.isEmpty,
-            "SelectableText measured shorter than TextKit 2 draws:\n" + failures.joined(separator: "\n"))
+            "SelectableText height must satisfy drawn <= measured <= drawn + 1:\n" + failures.joined(separator: "\n"))
     }
 
     internal func testCodeBlockQuoteAndListHeightsFitDrawnText() {
@@ -120,8 +121,49 @@ import XCTest
                         format: "[STH] %@ w=%.0f measured=%.2f drawn=%.2f delta=%.2f", name, width, measured, drawn,
                         measured - drawn))
                 XCTAssertGreaterThanOrEqual(measured, drawn, "\(name) at width \(width) measured shorter than drawn")
+                XCTAssertLessThanOrEqual(
+                    measured, drawn + 1, "\(name) at width \(width) measured more than 1 pt taller than drawn")
             }
         }
+    }
+
+    internal func testUncachedResizeStepCoreTextVsTextKit2() {
+        let messages: [NSAttributedString] = (0..<10).map { i in
+            makeAttributed(
+                paragraphs: Self.longMultiParagraph.map { "[resize-\(i)] \($0)" },
+                fontSize: 17,
+                lineSpacing: 9,
+                paragraphGap: 16
+            )
+        }
+        let resizeWidth: CGFloat = 413
+        let clock = ContinuousClock()
+        let coreText = clock.measure {
+            for msg in messages {
+                let framesetter = CTFramesetterCreateWithAttributedString(msg)
+                _ = ceil(
+                    CTFramesetterSuggestFrameSizeWithConstraints(
+                        framesetter,
+                        CFRange(location: 0, length: 0),
+                        nil,
+                        CGSize(width: resizeWidth, height: .greatestFiniteMagnitude),
+                        nil
+                    ).height
+                )
+            }
+        }
+        let textKit2 = clock.measure {
+            for msg in messages {
+                _ = SelectableText.measureHeight(of: msg, width: resizeWidth)
+            }
+        }
+        let ctMs = Double(coreText.components.seconds) * 1000 + Double(coreText.components.attoseconds) / 1e15
+        let tk2Ms = Double(textKit2.components.seconds) * 1000 + Double(textKit2.components.attoseconds) / 1e15
+        print(
+            String(
+                format: "[STH] RESIZE10 coreText=%.2fms textKit2=%.2fms delta=%.2fms",
+                ctMs, tk2Ms, tk2Ms - ctMs)
+        )
     }
 
     internal func testLongThreadCachedScrollMeasurementCost() {
