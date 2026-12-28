@@ -1,5 +1,6 @@
 import type { Engine } from "../../core/engine";
 import { SOURCES } from "../../memory/units/sources";
+import { openRouterMemoryStatus } from "../../models/runtime-auth";
 import type { Descriptor, Holding } from "../../sources/shared/contract";
 import type { OverviewAction, OverviewNode } from "../../wire/overview";
 import {
@@ -598,7 +599,7 @@ function savedFactsOf(r: SourcesRead, s: MapSource): OverviewNode["facts"] {
 /** Where what Life reads goes to be understood, by the AI he chose. */
 export const aiWordsOf = ({ id, label }: SourcesRead["engine"]) =>
   id === "openrouter"
-    ? "your AI, through OpenRouter, only to hosts that keep no data"
+    ? `${openRouterMemoryStatus()} (OpenRouter)`
     : `your AI, ${label}`;
 
 const TRANSCRIBED = {

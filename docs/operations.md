@@ -347,12 +347,11 @@ late with harm), or spoken asks above about one a day for a month.
   their own settings. The agent picker uses T3's current models and options. Low, mid and high list prices compare
   3,000 fresh input and 1,000 output tokens against Haiku and Opus rates. Unpriced models have no price hint.
   These estimates say nothing about remaining subscription quota.
-- **OpenRouter.** The only model is DeepSeek V4.1 Flash 1214. Memory defaults to `deepinfra/fp8` and
-  `morph/fp8`. Speed preferences can choose other zero-retention hosts for the same model. A retry stays
-  on the same provider. A refusal, missing key or exhausted credit leaves a visible failure. The separate
-  allmodels engine uses its own key and explicit host list. At first read, Life backs up settings with old
-  OpenRouter model pins and converts those pins under the settings lock. Before starting embedded T3, the
-  launcher likewise backs up and converts a conflicting backup model under its launch lock.
+- **OpenRouter.** DeepSeek V4.1 Flash is the default. Life reads the public catalog hourly and checks the chosen
+  model before each request. When hosts promise no retention, Life uses only those. Otherwise only a tap on that
+  model allows a copy, for both memory and agents. A missing catalog pauses other models. The nightly and history
+  jobs spend no attempt on a pause. Voice waits and Ask Life offers Continue. The evaluation judge and development
+  replay stay on Flash. An error never sends a request to allmodels.
 - Every call logs its tokens, what it read (`reads`: units by source, `readsOf`) and, through a router, what each router
   it tried took (`spentByRouter`: dollars, tokens, and whether every try sent its cost; one that didn't is not reported, its
   dollars a floor) on its `model.run` line, with its run.

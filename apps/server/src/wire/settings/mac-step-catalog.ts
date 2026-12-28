@@ -98,7 +98,7 @@ export const SETUP_CATALOG = {
     {
       fig: "pay as you go",
       id: "openrouter",
-      line: "Runs everything, no plan needed. No company keeps your words. Uses zero data retention hosts outside Anthropic and OpenAI.",
+      line: "Runs everything, no plan needed. Models keep nothing you send, unless marked.",
       name: "OpenRouter",
     },
     {

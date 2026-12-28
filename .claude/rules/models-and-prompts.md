@@ -28,7 +28,7 @@ Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` c
 
 - **Agents' standing texts** (agent service briefs: `prompts/agent-service-brief.vN.md`, `main-session.vN.md`, the worker's brief, first turns, openings, the steer, spending-stop and move lines, the carried exchanges) are not a model call's prompt: they go through `briefText` (`models/prompt-parts.ts`), no owner rule, the parts the caller picks on, each `{{slot}}` filled. They name `{{owner}}`, never a pronoun; the two whole briefs open with who `{{owner}}` is. No instruction to a model or agent is written in code (`scripts/gates/prompt-source-contracts.test.ts`).
 
-- **Model calls go through the provider the owner chose**: his subscriptions, or with his keys allmodels.io (his decision) and OpenRouter, only on hosts it lists as keeping no data (his decision); never another provider. The bench uses the same providers, on a copy of the data.
+- **Model calls go through the provider the owner chose**: his subscriptions, or with his keys allmodels.io (his decision) and OpenRouter. Use only explicit no-retention hosts when listed. Otherwise OpenRouter requires his app tap accepting that exact model for memory and agents. Only Flash has fixed hosts when the catalog is unavailable. Never switch providers. The bench uses the same providers, on a copy of the data.
   (`docs/operations.md`, "Model engines"). One model runs on the Mac instead of a provider: photo descriptions, Qwen3.5-9B
   under llama.cpp (`models/describer.ts`, through `askOnce` and `models/providers/local-photo.ts`), his decision. The image never leaves the Mac; the description
   then reaches his provider inside the photo lines like the rest of the line. Real-time arrivals (mail, chat, voice)

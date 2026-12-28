@@ -67,7 +67,7 @@ agents that act for him. This page says what it protects and what it does not.
 
 Model calls that read his data run with no tools and no instruction files, and return JSON checked by schemas, with
 every quote checked against its source. The text goes to the provider the owner chose (his subscriptions, or
-OpenRouter and allmodels.io with his keys, through the hosts he chose; OpenRouter's only when it lists them as keeping no data). Photos of his Photos library are described on the Mac by
+OpenRouter and allmodels.io with his keys, through the hosts he chose; OpenRouter under the model permissions below). Photos of his Photos library are described on the Mac by
 a local model (llama.cpp, `describePhotos` setting): none of those images goes to a provider. Today's arriving mail and chat lines (with their sitting: the thread's earlier lines that day) and the turns of a closed voice conversation he spoke in go to his chosen provider through the tool-free Attention observer (`matter-observer.ts`), like the night's. A file inside a
 message (a photo, a PDF's pages) is described by the provider's fast model: that image goes to the provider, once,
 when its message arrives or at night (his word of 19 Nov 2026).
@@ -106,8 +106,8 @@ then nothing is read for this and nothing leaves.
 On Mac and Windows an explicit ChatGPT, Claude, or OpenRouter setup pick authorizes agent work and context on that
 provider when no agent default was set. Combined setup uses Claude for agents. OpenRouter agents run through Pi in
 Life's isolated `MACHINE_DIR/pi` home (seeded with Life's OpenRouter key mode 600, keeping personal `~/.pi/agent/`
-keys out), enforcing zero data retention (`zdr: true`, `data_collection: "deny"`, excluding Anthropic and OpenAI hosts)
-and enabling OpenRouter's ZDR `openrouter:web_search` server tool on full turns only (off on `life-reads-` threads).
+keys out), enforcing the per-model host policy below
+and enabling OpenRouter's `openrouter:web_search` server tool on full turns only (off on `life-reads-` threads).
 Life checks the primary T3 instance, subscription type (for Claude/ChatGPT), absence of custom endpoints and a single
 authenticated account of that driver before sending a setup-selected turn. Choose a specific account and model
 in Settings › AI usage › Agent AI, or turn off Run agents there. Changing memory settings alone grants nothing.
@@ -494,8 +494,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   a loopback listener in the app and goes back over the Mac link. The computer finishes the sign-in as it would there; the
   provider learns nothing it would not, but the phone's IP address. The code is never logged or kept, on either side, and
   Google's goes to gog on stdin. Off: finish at the computer.
-- To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
-  prompts (`docs/operations.md`, "Model engines"): his Claude (Anthropic, `api.anthropic.com`) or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
+- To the model provider he chose: the text Life reads, under the retention policy of the model he chose (`docs/operations.md`, "Model engines"): his Claude (Anthropic, `api.anthropic.com`) or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). His older history and the chats he imports go to the provider he picked for them
   (Settings → AI usage → More → History AI, `backfillEngine`); unset, to the same provider. Phone & FaceTime call lines reach the model exactly as WhatsApp
   call lines do (who, when, how long; no content), so nothing new leaves the Mac. His Ask Life words go to the main session's model provider with his own situation (what Life wrote of where he is, what is coming, his people, work, money, home, health and mood, from 30 days of his memory, read through his deletions; the page he sees as his own), whole on a fresh session or after compaction and otherwise updated when changed, with unchanged paragraphs referenced by id when shorter, with the running matters digest (the most pressing matters' names, statuses, next and last steps, and up to 100 characters of the newest words each rests on, his or someone else's, read through his hidden sources and deletions), and with the latest chat messages digest (up to 10 single chats, newest first, up to 3 messages each, deletions and hidden dropped, redacted before clipping to 120 characters; whole on a fresh session, after a compaction or restart, then only chats whose newest message id changed; archived, muted in Life or in the app, caught by a filter, deleted, hidden and hidden-source chats never leave, and while a filter is on an unknown sender without an active filter reading goes as name, time and ref without words), what is in front on his phone as he asked, a hands-free ask included (the open page's ref and title, or up to 20 cards and turns of his thread in view by ref with a card's title or the first 120 characters of his words and of the answer, read through his deletions and hidden sources; nothing while the app is not in front), and his phone changes since his last ask (each permission's state and the screen he last opened: Settings, Connection, Diagnostics, a profile or the pendant; names from a closed list, no content), and when he wrote words sent late (his yes of 30 Nov 2026). The photos and files he attaches to an ask (his ask of 5 Dec 2026) go with it, as he sent them, to the main session's model provider; they are kept on the Mac beside the agent service's store (`agent-service-reads/ask-files.ts`) only while an entry of his thread shows them, and his deletion of that entry removes them at the agent service's next poll. A picture an agent makes for him (`keep_picture`, main session and full worker turns) is kept there too: the bytes stay on this computer, go only to his own app (`GET /files/<id>`, never an agent's token) while a live answer shows them, are published nowhere, and are in his own exports like attached files. With the `apple-health` source on,
@@ -531,18 +530,20 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   with every built-in tool off, no computers, no analytics, error reports, live model catalog or updater (its `.env`,
   docs/operations.md); it keeps each wake's conversation in its own database and session volume there, until
   `docker compose down -v`. Nothing runs unless a developer starts `scripts/evals/replay.ts --run` with such an agent.
-- OpenRouter memory is optional. Life discovers eligible Zero Data Retention models dynamically via OpenRouter's
-  `/api/v1/models` and `/api/v1/endpoints/zdr` catalog (defaulting to DeepSeek Flash). Requests require zero data
-  retention and deny collection. When it picks hosts from that catalog, Life takes only those OpenRouter marks as not keeping prompts for abuse checks (`safety_retention: false`). Its fixed DeepSeek Flash hosts, used by default or when the catalog can't be read, are not rechecked on each call; all were marked so on 28 Dec 2026. Life may try another eligible host of the chosen model. A refusal or credit error
-  never forwards the request to allmodels. The separate allmodels engine requires its own selection and key.
+- OpenRouter memory and agents use the model he chooses. Life pins the hosts, disables fallback and denies data
+  collection on every request. It uses only hosts explicitly marked `safety_retention: false` when listed, with
+  `zdr: true`. If those hosts are down, the request waits. Otherwise a host may keep flagged messages for safety
+  checks or make no promise at all. Only his tap accepting that model permits this, across memory and agents.
+  Without it Life pauses before sending his words. A changed promise triggers the same check. A refusal or credit
+  error never forwards the request to allmodels. The separate allmodels engine needs its own selection and key.
   OpenRouter OAuth (PKCE) returns a code on a loopback port once. Life exchanges it at `openrouter.ai` for a
   spending-limited key ($20 by default). Choose another engine to stop using this route.
-  A memory key grants no agent access. An independently authorized Pi account on OpenRouter uses the same
-  model and zero-retention constraints in embedded T3 (patch 0014).
-  When `engine` or `backfillEngine` is `openrouter`, Life also reads OpenRouter's public model and zero-data-retention
-  endpoint catalog (`openrouter.ai`, `models/providers/openrouter-catalog.ts`, cached 1 hour) with no API key and no user
-  data, to select zero-retention hosts for memory and the replay's outside agents
-  (`piRouteOf`). Off when another engine is selected.
+  A memory key grants no agent access. Embedded Pi checks a private, expiring route for the payload model on
+  every request (patch 0014). If invalid, it substitutes an invalid model and empty messages, with no tools.
+  For configured OpenRouter accounts Life reads public model, host and retention lists from `openrouter.ai`
+  without a key or personal content, cached for one hour. If unavailable, only DeepSeek Flash can run on fixed
+  hosts checked on 28 Dec 2026. A loaded catalog overrides that list. Choose another provider and disconnect
+  OpenRouter to stop these reads. Cloud transcription still requires zero retention.
 - Claude in setup, with no Claude Code on the Mac: Life runs Anthropic's installer (`https://claude.ai/install.sh`, the
   download only, nothing of his; Windows, its PowerShell form, `claude.ai/install.ps1`, the same); Claude Code's sign-in
   is its own, in his browser. On Windows, Life uses the native executable in `%USERPROFILE%\.local\bin`,

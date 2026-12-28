@@ -20,6 +20,8 @@
     {
       "contextLength": 1048576,
       "hostCount": 2,
+      "retention": "unknown",
+      "isAccepted": false,
       "hosts": ["deepinfra/fp8", "morph/fp8"],
       "id": "deepseek/deepseek-v4.1-flash-1214",
       "inputPerM": 0.14,
@@ -2033,7 +2035,7 @@
       "info": {
         "default": "Economy, the lightest on your plan.",
         "effect": "Claude uses Haiku, Sonnet or Opus. ChatGPT uses your installed memory model with low, medium or high effort.",
-        "note": "OpenRouter uses DeepSeek Flash. This choice leaves your conversations and evaluation model alone.",
+        "note": "OpenRouter has its own model choice. This choice leaves your conversations and evaluation model alone.",
         "title": "Subscription memory",
         "what": "Pick the model or reasoning level for memory and history on your subscriptions."
       },
@@ -2044,7 +2046,7 @@
       "value": "fast"
     },
     {
-      "caption": "DeepSeek V4.1 Flash · 2 zero-retention hosts",
+      "caption": "DeepSeek V4.1 Flash · Couldn't check",
       "control": {
         "kind": "text"
       },
@@ -2052,9 +2054,9 @@
       "info": {
         "default": "DeepSeek V4.1 Flash (tested with Life, best value).",
         "effect": "Changes the model used for background memory steps and voice summaries. Evaluation baselines stay pinned to DeepSeek Flash.",
-        "note": "Only models with zero-retention hosts outside Anthropic and OpenAI are offered.",
+        "note": "Models keep nothing you send, unless marked. Choosing a marked model allows it to keep a copy for memory and agents.",
         "title": "OpenRouter memory model",
-        "what": "Which zero-retention model on OpenRouter builds your memory and runs voice intelligence."
+        "what": "Which OpenRouter model builds your memory and summarizes recordings."
       },
       "isChanged": false,
       "key": "openrouter.model",
@@ -2085,10 +2087,10 @@
       "default": "balanced",
       "info": {
         "default": "Balanced.",
-        "effect": "Balanced prefers fp8 hosts for accuracy and price; Cheapest picks the lowest-cost zero-retention hosts; Fastest prioritizes speed.",
-        "note": "Applies to your OpenRouter model on hosts that keep no data.",
+        "effect": "Balanced weighs accuracy and price. Cheapest puts price first. Fastest puts speed first.",
+        "note": "Life always prefers a host that keeps nothing.",
         "title": "Speed",
-        "what": "How Life picks zero-retention hosts on OpenRouter."
+        "what": "How Life picks who runs your OpenRouter model."
       },
       "isChanged": false,
       "key": "openrouter.speed",
