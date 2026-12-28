@@ -36,7 +36,7 @@ private struct DesktopPage: View {
     var body: some View {
         Group {
             if case .pendant = page.what {
-                DesktopPendant(compact: false).padding()
+                DesktopPendantPage()
             } else {
                 RoutePageContent.view(for: page.what, life: life)
             }
@@ -50,8 +50,52 @@ private struct DesktopPage: View {
     }
 }
 
+private struct DesktopPendantPage: View {
+    private var status = PendantButtonStatus()
+
+    var body: some View {
+        SettingsPageScaffold(title: "Pendant") {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                SettingsFactRow(title: "Status", detail: status.statusText, isFlagged: status.isBroken) {
+                    mark
+                }
+                if let why = status.integration?.why, !why.isEmpty {
+                    Text(why)
+                        .font(.line)
+                        .foregroundStyle(status.isBroken ? Palette.flag : Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let holds = status.integration?.holds, !holds.isEmpty {
+                    SettingsFactRow(title: "Recordings", detail: holds)
+                }
+                Text("Pairing, recording, and firmware updates live in Life on your iPhone.")
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Metrics.Spacing.s)
+            }
+        }
+    }
+
+    @ViewBuilder private var mark: some View {
+        if let color = status.dotColor {
+            StateDot(color: color, isLit: true)
+        } else {
+            Circle().strokeBorder(Palette.muted, lineWidth: 1.6).frame(width: Metrics.dot, height: Metrics.dot)
+        }
+    }
+}
+
+private enum MacSidebarLayout {
+    static let scope = "mac.sidebar"
+    static let compactWidthThreshold: CGFloat = 1120
+    static let railWidth: CGFloat = 72
+    static let expandedWidth: CGFloat = 186
+}
+
 private struct MacShell<Root: View, Detail: View>: View {
     typealias Page = OutsideThreadDoor.Shown
+
     let pairing: PairedLife?
     let refresh: () async -> Void
     let read: (PairingTarget) async -> LiveFlow?
@@ -60,60 +104,94 @@ private struct MacShell<Root: View, Detail: View>: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(MessagingStore.self) private var messaging
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("mac.sidebar.collapsed") private var isSidebarCollapsed = false
+    @Namespace private var tabPill
     @State private var hiddenContext: UUID?
+    private var pendantStatus = PendantButtonStatus()
 
     private var tab: AppTab { door.selectedTab }
     private var path: [Page] { door.path(of: tab) }
     private var settingsIndex: Int? { door.settingsHomeIndex }
+    private var selectedSidebarTab: AppTab? { settingsIndex == nil ? tab : nil }
 
     var body: some View {
         GeometryReader { proxy in
-            let compact = proxy.size.width < 1120
-            let width: CGFloat = compact ? 72 : 186
+            let forcesCompact = proxy.size.width < MacSidebarLayout.compactWidthThreshold
+            let compact = forcesCompact || isSidebarCollapsed
+            let width = compact ? MacSidebarLayout.railWidth : MacSidebarLayout.expandedWidth
             let available = max(0, proxy.size.width - width)
-            HStack(spacing: 0) {
-                sidebar(compact: compact, hasContext: available >= 1000).frame(width: width).background(Palette.paper)
-                ZStack {
+            let activeRootWidth = rootWidth(for: tab, available: available)
+            let detailWidth = max(0, available - activeRootWidth)
+
+            HStack(spacing: Metrics.Spacing.zero) {
+                sidebar(compact: compact, forcesCompact: forcesCompact, hasContext: available >= 1000)
+                    .frame(width: width)
+                    .background(Palette.bg)
+
+                ZStack(alignment: .leading) {
+                    // Each mounted tab keeps its own width so switching tabs or opening Settings never squeezes
+                    // ThreadView (preventing re-wrapping and scroll resets).
                     ForEach(AppTab.allCases, id: \.self) { item in
                         let visible = item == tab && settingsIndex == nil
                         root(item)
+                            .frame(width: rootWidth(for: item, available: available), alignment: .leading)
                             .opacity(visible ? 1 : 0)
                             .allowsHitTesting(visible)
                             .accessibilityHidden(!visible)
                     }
-                }
-                .frame(width: settingsIndex == nil ? rootWidth(available) : 0)
-                .clipped()
-                if let index = settingsIndex {
-                    PageRouter(path: .constant([Page]())) { DesktopSettings(pairing: pairing, read: read) }
-                        .frame(width: path.count == index + 1 ? available : available * 0.46)
-                    if path.count > index + 1 { stack(from: index + 1) }
-                } else {
-                    if !path.isEmpty {
-                        if let index = door.visibleChatIndex,
-                            case .chatPage(let chat) = path[index].what
-                        {
-                            stack(from: 0, through: index)
-                            if path.count > index + 1 {
-                                stack(from: index + 1).frame(width: contextWidth(available))
-                            } else if available >= 1000, hiddenContext != path[index].id {
-                                context(chat, id: path[index].id).frame(width: contextWidth(available))
-                            }
-                        } else {
-                            stack(from: 0)
+
+                    if settingsIndex == nil, detailWidth > 0 {
+                        detailArea(available: available)
+                            .frame(width: detailWidth)
+                            .frame(maxHeight: .infinity)
+                            .padding(.leading, activeRootWidth)
+                    }
+
+                    if let index = settingsIndex {
+                        HStack(spacing: Metrics.Spacing.zero) {
+                            PageRouter(path: .constant([Page]())) { DesktopSettings(pairing: pairing, read: read) }
+                                .frame(width: path.count == index + 1 ? available : available * 0.46)
+                            if path.count > index + 1 { stack(from: index + 1) }
                         }
-                    } else if tab != .life {
-                        Text(tab == .search ? "Select a result to preview it" : "Choose a conversation")
-                            .foregroundStyle(Palette.muted)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(width: available)
+                        .frame(maxHeight: .infinity)
+                        .background(Palette.bg)
                     }
                 }
+                .frame(width: available, alignment: .leading)
+                .frame(maxHeight: .infinity)
+                .clipped()
             }
+            .motion(Motion.rise, value: compact)
             .background(Palette.bg)
             .background(WindowLimits())
         }
         .environment(\.readingWidth, Metrics.desktopReadingWidth)
         .task(id: phase == .active ? pairing : nil) { await refreshPendantStatus() }
+    }
+
+    @ViewBuilder private func detailArea(available: CGFloat) -> some View {
+        if !path.isEmpty {
+            if let index = door.visibleChatIndex,
+                case .chatPage(let chat) = path[index].what
+            {
+                HStack(spacing: Metrics.Spacing.zero) {
+                    stack(from: 0, through: index)
+                    if path.count > index + 1 {
+                        stack(from: index + 1).frame(width: contextWidth(available))
+                    } else if available >= 1000, hiddenContext != path[index].id {
+                        context(chat, id: path[index].id).frame(width: contextWidth(available))
+                    }
+                }
+            } else {
+                stack(from: 0)
+            }
+        } else if tab != .life {
+            Text(tab == .search ? "Select a result to preview it" : "Choose a conversation")
+                .foregroundStyle(Palette.muted)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 
     private func refreshPendantStatus() async {
@@ -124,11 +202,16 @@ private struct MacShell<Root: View, Detail: View>: View {
         }
     }
 
-    private func rootWidth(_ width: CGFloat) -> CGFloat {
-        switch tab {
-        case .life: path.isEmpty ? width : width * 0.52
-        case .search: min(460, width * 0.44)
-        case .messaging: min(340, width * 0.30)
+    private func rootWidth(for item: AppTab, available: CGFloat) -> CGFloat {
+        switch item {
+        case .life:
+            let nonSettingsPages = door.path(of: .life).prefix {
+                if case .settings(nil) = $0.what { return false }
+                return true
+            }
+            return nonSettingsPages.isEmpty ? available : available * 0.52
+        case .search: return min(460, available * 0.44)
+        case .messaging: return min(340, available * 0.30)
         }
     }
 
@@ -177,26 +260,55 @@ private struct MacShell<Root: View, Detail: View>: View {
         }
     }
 
-    private func sidebar(compact: Bool, hasContext: Bool) -> some View {
+    private func sidebar(compact: Bool, forcesCompact: Bool, hasContext: Bool) -> some View {
         VStack(spacing: Metrics.Spacing.xs) {
-            row("Life", .life, compact, selected: tab == .life && settingsIndex == nil) { door.selectSidebar(.life) }
-                .keyboardShortcut("1")
-            row(
-                "Messaging", .bubble, compact, selected: tab == .messaging && settingsIndex == nil,
-                count: messaging.list.unreadChats ?? 0
-            ) { door.selectSidebar(.messaging) }
-            .keyboardShortcut("2")
-            row("Search", .search, compact, selected: tab == .search && settingsIndex == nil) {
-                door.selectSidebar(.search)
+            if !forcesCompact {
+                HStack(spacing: Metrics.Spacing.zero) {
+                    collapseToggle(compact: compact)
+                    if !compact { Spacer(minLength: 0) }
+                }
+                .padding(.horizontal, compact ? Metrics.Spacing.zero : Metrics.Spacing.xs)
+                .padding(.bottom, Metrics.Spacing.s)
             }
-            .keyboardShortcut("3")
-            Spacer()
-            DesktopPendant(compact: compact)
-            row("Settings", .settings, compact, selected: settingsIndex != nil, action: settings)
-                .keyboardShortcut("4")
+
+            GlassEffectContainer(spacing: Metrics.Spacing.xs) {
+                VStack(spacing: Metrics.Spacing.xs) {
+                    tabRow(
+                        .life, title: GlanceCopy.life, image: "tab.life", selectedImage: "tab.life",
+                        compact: compact, accessibilityID: AID.lifeTab
+                    )
+                    .keyboardShortcut("1")
+                    tabRow(
+                        .messaging, title: GlanceCopy.messaging,
+                        image: "tab.messaging.outline", selectedImage: "tab.messaging",
+                        compact: compact, count: messaging.list.unreadChats ?? 0,
+                        accessibilityID: AID.messagingTab
+                    )
+                    .keyboardShortcut("2")
+                    tabRow(
+                        .search, title: GlanceCopy.search,
+                        image: "tab.search.outline", selectedImage: "tab.search",
+                        compact: compact, accessibilityID: AID.searchTab
+                    )
+                    .keyboardShortcut("3")
+                }
+                .animation(reduceMotion ? Motion.standard : Motion.rise, value: selectedSidebarTab)
+            }
+
+            Spacer(minLength: 0)
+
+            GlassEffectContainer(spacing: Metrics.Spacing.s) {
+                VStack(spacing: Metrics.Spacing.s) {
+                    if pendantStatus.isAvailable {
+                        sidebarPendantButton(compact: compact)
+                    }
+                    sidebarSettingsButton(compact: compact)
+                }
+            }
         }
         .padding(.horizontal, Metrics.Spacing.s)
-        .padding(.vertical, Metrics.Spacing.l)
+        .padding(.top, Metrics.Spacing.xl)
+        .padding(.bottom, Metrics.Spacing.l)
         .background {
             Group {
                 Button("Search") {
@@ -216,58 +328,122 @@ private struct MacShell<Root: View, Detail: View>: View {
         }
     }
 
-    private func row(
-        _ title: String, _ mark: Glyph.Mark, _ compact: Bool, selected: Bool,
-        count: Int = 0, action: @escaping () -> Void
+    private func collapseToggle(compact: Bool) -> some View {
+        let label = compact ? "Expand sidebar" : "Collapse sidebar"
+        return Button {
+            Motion.animate(Motion.rise) { isSidebarCollapsed.toggle() }
+        } label: {
+            Glyph(.sidebar, size: 18)
+                .foregroundStyle(Palette.muted)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .keyboardShortcut("s", modifiers: [.command, .control])
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
+    private func tabRow(
+        _ item: AppTab, title: String, image: String, selectedImage: String,
+        compact: Bool, count: Int = 0, accessibilityID: String
     ) -> some View {
-        Button(action: action) {
-            HStack {
-                Glyph(mark, size: 20)
-                if !compact { Text(title); Spacer(minLength: 0) }
-                if count > 0 {
-                    Text(count.formatted()).font(.caption2).padding(4).background(Palette.tint, in: .capsule)
+        let isSelected = selectedSidebarTab == item
+        return Button {
+            door.selectSidebar(item)
+        } label: {
+            HStack(spacing: Metrics.Spacing.m) {
+                Image(isSelected ? selectedImage : image)
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: Metrics.CompactTab.icon, height: Metrics.CompactTab.icon)
+                    .foregroundStyle(isSelected ? Palette.fg : Palette.muted)
+                    .overlay(alignment: .topTrailing) {
+                        if compact, count > 0 {
+                            CountBadge(count: count, color: Palette.unread)
+                                .dynamicTypeSize(...DynamicTypeSize.large)
+                                .offset(x: Metrics.countBadge / 2, y: -Metrics.Spacing.xs)
+                                .appears(.scale.combined(with: .opacity))
+                        }
+                    }
+                if !compact {
+                    Text(title)
+                        .font(isSelected ? .lineStrong : .line)
+                        .foregroundStyle(isSelected ? Palette.fg : Palette.muted)
+                    Spacer(minLength: 0)
+                    if count > 0 {
+                        CountBadge(count: count, color: Palette.unread)
+                            .appears(.scale.combined(with: .opacity))
+                    }
                 }
             }
-            .padding(.horizontal, compact ? 0 : Metrics.Spacing.s)
+            .padding(.horizontal, compact ? Metrics.Spacing.zero : Metrics.Spacing.m)
             .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
-            .background(selected ? Palette.tint : .clear, in: .rect(cornerRadius: 12))
-            .contentShape(.rect)
+            .background {
+                if isSelected {
+                    if reduceMotion {
+                        Capsule()
+                            .fill(.clear)
+                            .glassEffect(.control, in: .capsule)
+                            .transition(Motion.fade)
+                    } else {
+                        Capsule()
+                            .fill(.clear)
+                            .glassEffect(.control, in: .capsule)
+                            .matchedGeometryEffect(id: "mac.sidebar.tabPill", in: tabPill)
+                    }
+                }
+            }
+            .contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
         .help(title)
         .accessibilityLabel(title)
         .accessibilityValue(count == 0 ? "" : "\(count) unread")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(accessibilityID)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
-}
 
-private struct DesktopPendant: View {
-    let compact: Bool
-    @Environment(ReadStore<IntegrationList>.self) private var integrations
-
-    var body: some View {
-        let state = integrations.value?.all.first { $0.id == "pendant" }?.state
-        let status: String =
-            switch state {
-            case .working: "Working"
-            case .broken: "Needs attention"
-            case .connecting: "Connecting"
-            case .waitingOnUser: "Waiting for setup"
-            case .off: "Off"
-            default: "Unknown"
-            }
-        HStack {
-            Glyph(.pendant, size: 18)
-            if !compact { Text("Pendant"); Spacer() }
-            Circle().fill(state == .working ? Palette.ok : state == .broken ? Palette.flag : Palette.muted)
-                .frame(width: Metrics.dot, height: Metrics.dot)
+    @ViewBuilder private func sidebarPendantButton(compact: Bool) -> some View {
+        let glass: Glass = door.isPendantInFront ? .control.interactive() : .bar.interactive()
+        let openPendant: () -> Void = {
+            if !door.isPendantInFront { door.open(.pendant, zoom: .system) }
         }
-        .foregroundStyle(Palette.muted)
-        .padding(Metrics.Spacing.s)
-        .help(status)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Pendant, \(status)")
+        if compact {
+            PendantButton(scope: MacSidebarLayout.scope, isRailButton: true, action: openPendant)
+                .buttonStyle(.plain)
+                .glassEffect(glass, in: .circle)
+                .help(pendantStatus.accessibilityLabel)
+                .accessibilityAddTraits(door.isPendantInFront ? .isSelected : [])
+        } else {
+            PendantButton(scope: MacSidebarLayout.scope, title: "Pendant", action: openPendant)
+                .buttonStyle(.plain)
+                .glassEffect(glass, in: .capsule)
+                .help(pendantStatus.accessibilityLabel)
+                .accessibilityAddTraits(door.isPendantInFront ? .isSelected : [])
+        }
+    }
+
+    @ViewBuilder private func sidebarSettingsButton(compact: Bool) -> some View {
+        let glass: Glass = settingsIndex != nil ? .control.interactive() : .bar.interactive()
+        if compact {
+            SettingsButton(scope: MacSidebarLayout.scope, isRailButton: true, action: settings)
+                .buttonStyle(.plain)
+                .glassEffect(glass, in: .circle)
+                .keyboardShortcut("4")
+                .help(GlanceCopy.settings)
+                .accessibilityAddTraits(settingsIndex != nil ? .isSelected : [])
+        } else {
+            SettingsButton(scope: MacSidebarLayout.scope, title: GlanceCopy.settings, action: settings)
+                .buttonStyle(.plain)
+                .glassEffect(glass, in: .capsule)
+                .keyboardShortcut("4")
+                .help(GlanceCopy.settings)
+                .accessibilityAddTraits(settingsIndex != nil ? .isSelected : [])
+        }
     }
 }
 
