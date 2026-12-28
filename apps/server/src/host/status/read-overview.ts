@@ -904,21 +904,20 @@ export function createOverview(
     const remote = origin && web && remoteOf(origin.at, web, now);
     const ai = integrations?.find((i) => i.id === "ai");
     const pendantIntegration = integrations?.find((i) => i.id === "pendant");
+    const hasPendant =
+      pendantIntegration !== undefined
+        ? isPendantPaired(pendantIntegration)
+        : undefined;
     const pendantChoice = pendantChoiceOf({
-      hasPendant:
-        pendantIntegration !== undefined
-          ? isPendantPaired(pendantIntegration)
-          : undefined,
+      hasPendant,
       noPendant: saved.phone?.noPendant,
     });
     const isPendantPairedNow =
       pendantChoice === "held"
         ? true
-        : pendantChoice === "none"
+        : pendantChoice === "none" || hasPendant === false
           ? false
-          : pendantIntegration !== undefined
-            ? false
-            : undefined;
+          : undefined;
     const agentAI =
       accounts?.agents.hasNoAccount === true
         ? undefined

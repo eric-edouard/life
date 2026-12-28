@@ -220,7 +220,7 @@ export async function pendantHolder(
         if (observedMs < since1d) {
           continue;
         }
-        key = `legacy:${model}`;
+        key = `no-id:${model}`;
         effectiveClientId = null;
       }
     }

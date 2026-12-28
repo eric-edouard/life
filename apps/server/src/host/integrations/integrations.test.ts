@@ -1312,3 +1312,48 @@ test("pendantChoiceOf: a held pendant beats an earlier phone.noPendant choice", 
     "undecided"
   );
 });
+
+test("integrationFactsOf: a pendant that is away does not read as recording even if its last sighting was recording", () => {
+  const voice = SOURCES.find((s) => s.kind === "voice");
+  if (!voice) {
+    throw new Error("missing voice source");
+  }
+  const baseReads = (connection: string) => ({
+    bridges: new Map(),
+    failingStores: new Map(),
+    fullDiskAccess: "done" as const,
+    life: {
+      ok: true as const,
+      value: {
+        pendant: {
+          batteryPercent: 80,
+          connection,
+          knownAt: "2026-12-28T11:00:00.000Z",
+          recording: "recording",
+          recordingKnownAt: "2026-12-28T10:00:00.000Z",
+        },
+        phoneHeartbeats: [],
+      },
+    },
+    missing: new Map(),
+    newest: new Map(),
+    now: new Date("2026-12-28T12:00:00.000Z"),
+    on: new Set([voice.name]),
+    t: Date.parse("2026-12-28T12:00:00.000Z"),
+    turn: { ok: true as const, value: "2026-12-28T11:00:00.000Z" },
+  });
+
+  const away = integrationFactsOf(voice, baseReads("disconnected"));
+  expect(away).toMatchObject({
+    kind: "pendant",
+    paired: true,
+    recording: false,
+  });
+
+  const live = integrationFactsOf(voice, baseReads("ready"));
+  expect(live).toMatchObject({
+    kind: "pendant",
+    paired: true,
+    recording: true,
+  });
+});

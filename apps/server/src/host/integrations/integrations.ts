@@ -327,7 +327,10 @@ const pendantFactsOf = (
     phoneSilent:
       paired && !!phoneAt && r.t - Date.parse(phoneAt) > PHONE_SILENT_MS,
     readable: !paired || r.turn?.ok === true,
-    recording: paired && pendant?.recording === "recording",
+    recording:
+      paired &&
+      pendant?.connection === "ready" &&
+      pendant.recording === "recording",
     silentAfter: paired && woke ? d.silentAfter : Number.POSITIVE_INFINITY,
   };
 };

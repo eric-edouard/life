@@ -131,6 +131,18 @@ private func keys(_ value: some Encodable) throws -> Set<String> {
     #expect(unlinkedPendant["isLinked"] as? Bool == false)
 }
 
+@Test func pairingTriggersImmediateHeartbeatReport() throws {
+    let ios = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+    let lifeStore = try String(contentsOf: ios.appending(path: "Life/Connector/LifeStore.swift"), encoding: .utf8)
+    let lifeApp = try String(contentsOf: ios.appending(path: "Life/Root/LifeApp.swift"), encoding: .utf8)
+    let captureStore = try String(contentsOf: ios.appending(path: "Life/Pendant/CaptureStore.swift"), encoding: .utf8)
+    #expect(lifeStore.contains("onPaired?()"), "LifeStore.pair must notify onPaired right after pairing")
+    #expect(lifeApp.contains("life.onPaired = { [weak self] in self?.capture.reportHealthNow() }"))
+    #expect(captureStore.contains("func reportHealthNow()"))
+    #expect(captureStore.contains("health.sendNow("))
+}
+
 private struct TestFrame: StackFrame {
     var binaryUUID: UUID?
     var address: UInt64?

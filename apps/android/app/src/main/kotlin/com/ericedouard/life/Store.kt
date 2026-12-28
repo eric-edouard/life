@@ -590,16 +590,20 @@ class Store(private val context: Context) {
         ) { path, bodyJson -> reportsApi.postRaw(path, bodyJson) }
     }
 
-    /** Sends a capture-health heartbeat when due (every 6 h, zone change, or notable link/storage/write transitions). */
-    suspend fun maybeSendHeartbeat() = withContext(Dispatchers.IO) {
+    /** Sends a capture-health heartbeat when due (every 6 h, zone change, or notable link/storage/write transitions), or immediately when `force` is true (e.g. right after pairing). */
+    suspend fun maybeSendHeartbeat(force: Boolean = false) = withContext(Dispatchers.IO) {
         val reportsApi = voiceReports() ?: return@withContext
         val nowMs = System.currentTimeMillis()
         val zoneId = ZoneId.systemDefault().id
         val status = pendant.status.value
         val freeBytes = runCatching { context.filesDir.usableSpace }.getOrNull()
-        val current = prefs.getString(HEARTBEAT_SCHEDULE_KEY, null)
-            ?.let { runCatching { reportJson.decodeFromString<HeartbeatSchedule>(it) }.getOrNull() }
-            ?: HeartbeatSchedule()
+        val current = if (force) {
+            HeartbeatSchedule()
+        } else {
+            prefs.getString(HEARTBEAT_SCHEDULE_KEY, null)
+                ?.let { runCatching { reportJson.decodeFromString<HeartbeatSchedule>(it) }.getOrNull() }
+                ?: HeartbeatSchedule()
+        }
         val recState = if (status.link.isUp) "recording" else "unknown"
         val decision = current.evaluate(
             connected = status.link.isUp || status.link == PendantLink.Resting,
@@ -622,41 +626,6 @@ class Store(private val context: Context) {
         val code = reportsApi.postHeartbeat(upload)
         if (code in 200..299) {
             prefs.edit { putString(HEARTBEAT_SCHEDULE_KEY, reportJson.encodeToString(decision.next)) }
-        }
-    }
-
-    /** Sends one immediate heartbeat right after pairing so the server records this phone's id and linked state. */
-    suspend fun sendHeartbeatNow() = withContext(Dispatchers.IO) {
-        val reportsApi = voiceReports() ?: return@withContext
-        val nowMs = System.currentTimeMillis()
-        val zoneId = ZoneId.systemDefault().id
-        val status = pendant.status.value
-        val freeBytes = runCatching { context.filesDir.usableSpace }.getOrNull()
-        val upload = AndroidDeviceSignals.buildHeartbeat(
-            reason = com.ericedouard.life.settings.phone.HeartbeatReason.Periodic,
-            status = status,
-            phone = AndroidDeviceSignals.phoneOf(context, freeBytes),
-            focus = AndroidDeviceSignals.focusOf(context),
-            onCall = AndroidDeviceSignals.onCallOf(context),
-            nowMillis = nowMs,
-            zoneId = zoneId,
-            isLinked = pendant.chosen.value != null,
-        )
-        val code = reportsApi.postHeartbeat(upload)
-        if (code in 200..299) {
-            prefs.edit {
-                putString(
-                    HEARTBEAT_SCHEDULE_KEY,
-                    reportJson.encodeToString(
-                        HeartbeatSchedule(
-                            lastSentMillis = nowMs,
-                            lastZone = zoneId,
-                            lastConnected = status.link.isUp || status.link == PendantLink.Resting,
-                            lastRecording = if (status.link.isUp) "recording" else "unknown",
-                        ),
-                    ),
-                )
-            }
         }
     }
 

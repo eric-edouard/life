@@ -203,6 +203,19 @@ class ChecksReportsAndCrashesTest {
         } finally {
             server.stop(0)
         }
+
+        // Pairing must trigger an immediate heartbeat bypassing the 6 h schedule.
+        val srcRoot = File("src/main/kotlin/com/ericedouard/life")
+        val appKt = File(srcRoot, "App.kt").readText()
+        val storeKt = File(srcRoot, "Store.kt").readText()
+        assertTrue(
+            "App.paired() must send an immediate heartbeat after pairing",
+            appKt.contains("store.maybeSendHeartbeat(force = true)"),
+        )
+        assertTrue(
+            "Store.maybeSendHeartbeat(force = true) must bypass the saved schedule",
+            storeKt.contains("suspend fun maybeSendHeartbeat(force: Boolean = false)"),
+        )
     }
 
     @Test fun crashOutboxRespectsOptInCapPairingClearAndSanitizesMessages() = runBlocking {
