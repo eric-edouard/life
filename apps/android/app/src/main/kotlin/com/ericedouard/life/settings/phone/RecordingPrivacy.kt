@@ -492,9 +492,17 @@ internal fun NewVoicesContent(app: App) {
     }
 
     WhileInFront {
-        if (model.view == null) model.refresh()
+        model.refresh()
         if (isMyConversationsChosen(model.view, model::shown)) {
             newVoices.refresh()
+        }
+    }
+    LaunchedEffect(voicePairingId) {
+        if (voicePairingId != null) {
+            model.refresh()
+            if (isMyConversationsChosen(model.view, model::shown)) {
+                newVoices.refresh()
+            }
         }
     }
 
@@ -585,6 +593,10 @@ internal fun NewVoicesContent(app: App) {
                         scope.launch { newVoices.refresh() }
                     }
                 }
+                list == null && model.view != null && !isMyConversationsChosen(model.view, model::shown) -> Said(
+                    "None waiting. Voices from conversations without you show here for 24 hours.",
+                    isLarge = true,
+                )
                 list == null -> Said("One moment")
                 list.isEmpty() -> Said(
                     "None waiting. Voices from conversations without you show here for 24 hours.",

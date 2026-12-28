@@ -8,6 +8,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.Store
 import com.ericedouard.life.evidence.EvidencePage
+import com.ericedouard.life.onboarding.SetupPage
 import com.ericedouard.life.onboarding.SetupRecord
 import com.ericedouard.life.onboarding.SetupWalkCursor
 import com.ericedouard.life.pictures.Look.Dark
@@ -52,7 +53,7 @@ class RecordingPrivacyPictures : Pictures() {
         Light, Dark,
         life = { lifeWithPrivacy(voices = "everyone", audio = "audio_and_words", needs = "nothing") },
     ) {
-        see("Lunch with Nadia")
+        seeSpoken("Lunch with Nadia")
         see("Everything the pendant hears.")
     }
 
@@ -66,7 +67,7 @@ class RecordingPrivacyPictures : Pictures() {
     ) {
         see("Whose voices are kept?")
         tap("My conversations")
-        see("Deleted")
+        seeSpoken("deleted")
         scrollTo("Use this setting")
     }
 
@@ -181,10 +182,18 @@ class RecordingPrivacyPictures : Pictures() {
             Light, Dark,
             life = {
                 store.setup.record = SetupRecord(isBegun = true, isOpen = true)
-                store.setup.cursor = SetupWalkCursor(page = "recording_privacy")
                 lifeForOnboarding()
             },
         ) {
+            see("Start with the night")
+            instrumentation.runOnMainSync {
+                val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single() as MainActivity
+                val setup = ViewModelProvider(activity)[App::class.java].setup
+                setup.leavePage(SetupPage.Health)
+                setup.leavePage(SetupPage.Notifications)
+                setup.leavePage(SetupPage.Place)
+            }
+            tap("Start with the night")
             see("Whose voices should Life keep?")
             see("Keep the audio")
             scrollTo("Continue")
