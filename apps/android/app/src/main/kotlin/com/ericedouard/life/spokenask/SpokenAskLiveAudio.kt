@@ -1,5 +1,8 @@
 package com.ericedouard.life.spokenask
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+
 /** Ogg Opus window handed to live preview and verified auto-send. */
 class HeyLifeAudioWindow(
     val ogg: ByteArray,
@@ -73,8 +76,33 @@ class SpokenAskLiveAudio(
     private val isDictating: () -> Boolean,
     private val readQuietIntervals: suspend () -> List<QuietInterval>,
     private val encodeOggOpus: (List<ByteArray>) -> ByteArray?,
+    private val pressIntervals: suspend () -> List<QuietInterval> = readQuietIntervals,
 ) {
     private val liveOpusPackets = ArrayDeque<LiveOpusPacket>()
+
+    @Volatile var transcriptionOn: Boolean? = null
+        private set
+    private var enabledAt = Long.MIN_VALUE
+
+    fun resetTranscription() {
+        transcriptionOn = null
+        enabledAt = Long.MIN_VALUE
+    }
+
+    /** Settings may arrive after wake detection starts. Only a known transition invalidates live audio. */
+    fun transcription(enabled: Boolean?, now: Long = System.currentTimeMillis()) {
+        val old = transcriptionOn
+        if (enabled == null || enabled == old) return
+        if (old != null) {
+            clear()
+            if (enabled) enabledAt = now
+        }
+        transcriptionOn = enabled
+    }
+
+    private val covered = MutableStateFlow(0L)
+    @Volatile var epoch = 0L
+        private set
 
     /** Appends live Opus packets and trims the ring buffer to the bounded volatile window. */
     fun append(packets: List<LiveOpusPacket>, receivedAtMillis: Long) {
@@ -83,12 +111,60 @@ class SpokenAskLiveAudio(
                 liveOpusPackets.addLast(packet)
             }
             trimLocked(receivedAtMillis)
+            covered.value = liveOpusPackets.lastOrNull()?.let { it.startMs + LIVE_PACKET_MS } ?: 0L
         }
     }
 
     /** Clears all retained live Opus packets from RAM. */
     fun clear() {
-        synchronized(liveOpusPackets) { liveOpusPackets.clear() }
+        synchronized(liveOpusPackets) {
+            liveOpusPackets.clear()
+            covered.value = 0
+            epoch++
+        }
+    }
+
+    internal suspend fun awaitCoverage(at: Long) {
+        covered.first { it >= at }
+    }
+
+    /** Only the contiguous, audible suffix belongs in one timed Ogg. Never join across a redaction. */
+    internal suspend fun contiguousWindow(cutoff: Long, at: Long, pairing: String): HeyLifeAudioWindow? {
+        if (isDictating() || isPlaybackHeard()) return null
+        val quiet = pressIntervals().filter { it.pairingId == pairing && it.startMs < at }
+        val from = maxOf(cutoff, enabledAt, quiet.maxOfOrNull { it.endMs } ?: cutoff)
+        val packets = synchronized(liveOpusPackets) {
+            liveOpusPackets.filter { it.startMs + LIVE_PACKET_MS <= at }
+        }
+        val last = packets.lastOrNull() ?: return null
+        if (last.startMs < from || at - last.startMs >= 2 * LIVE_PACKET_MS) return null
+        var first = packets.lastIndex
+        while (packets.size - first < (at - cutoff) / LIVE_PACKET_MS) {
+            val b = packets[first]
+            if (b.startMs - cutoff < LIVE_PACKET_MS) break
+            // Inspect the predecessor even outside the clip. Consecutive pages prove a silent gap.
+            val a = packets.getOrNull(first - 1) ?: return null
+            if (quiet.any { a.startMs < it.endMs && a.startMs + LIVE_PACKET_MS > it.startMs }) break
+            val pages = b.pageIndex - a.pageIndex
+            if (a.boot != b.boot || pages !in 0L..1L) return null
+            val delta = b.startMs - a.startMs
+            val uptime = if (a.uptimeMs != null && b.uptimeMs != null) b.uptimeMs - a.uptimeMs else delta
+            if (delta <= 0 || uptime <= 0) return null
+            if (delta >= 2 * LIVE_PACKET_MS || uptime >= 2 * LIVE_PACKET_MS) {
+                if (pages != 1L) return null
+                break
+            }
+            if (a.startMs < from) break
+            first--
+        }
+        val ogg = encodeOggOpus(packets.subList(first, packets.size).map { it.data }) ?: return null
+        if (ogg.isEmpty()) return null
+        return HeyLifeAudioWindow(ogg, packets[first].startMs, last.startMs + LIVE_PACKET_MS)
+    }
+
+    suspend fun maySend(clip: HeyLifeAudioWindow, pairing: String): Boolean {
+        val ranges = pressIntervals()
+        return !isHeyLifeRangeQuiet(clip.fromMs, clip.toMs, isPlaybackHeard(), isDictating(), ranges, pairing)
     }
 
     /** Snapshots packets in `[startCutoffMs, throughMs]`, checks loss/restart, and encodes them to Ogg Opus. */

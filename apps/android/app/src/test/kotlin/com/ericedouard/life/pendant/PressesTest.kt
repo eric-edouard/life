@@ -1,5 +1,8 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.press.Presses
+import com.ericedouard.life.press.Press
+
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeOAuth
@@ -26,6 +29,21 @@ class PressesTest {
     /** When it was made, as accepted; null when it is no press just made. */
     private fun heard(presses: Long, at: Long?, now: Long = NOW, event: Long = 1) =
         gate.accept(LimitlessMessage.Button(event, presses, at), "s", now)?.at
+
+    @Test fun firstStatusAfterRelaunchKeepsTheOriginalEventAndBoundaryPerPendant() {
+        val prefs = FakePreferences()
+        val button = LimitlessMessage.Button(1, 4, NOW + 5_000)
+        val first = gate.accept(button, "s", NOW)!!.copy(device = "one", elapsedMs = 1_000)
+        val queue = Presses(prefs)
+        queue.receive(first, "p", null)!!
+        assertNull(queue.receive(first.copy(device = "two"), "p", null)!!.previousAt)
+        val restarted = Presses(prefs)
+        val replay = PressGate().accept(button, "s", NOW + 8_000)!!.copy(device = "one", elapsedMs = 9_000)
+        assertNull(restarted.receive(replay, "p", null))
+        val next = replay.copy(at = NOW + 9_000, event = "5:next", elapsedMs = 10_000)
+        assertEquals(first.at, restarted.receive(next, "p", null)!!.previousAt)
+        assertEquals(3, restarted.waiting.size)
+    }
 
     @Test fun onlyAPressJustMadeIsTakenAndOnlyOnce() {
         assertNull("an old one, said again as it connects", heard(2, at = NOW - 3_600_000))

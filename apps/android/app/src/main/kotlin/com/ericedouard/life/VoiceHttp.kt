@@ -38,7 +38,7 @@ internal fun MCPClient.voiceHttp(target: Pairing, held: LifeCredentials?, transp
         fun send(token: String) = chain.proceed(request.newBuilder().header("Authorization", "Bearer $token").build())
         val token = access(null)
         val reply = send(token)
-        if (reply.code != 401) reply else {
+        if (reply.code != 401 || request.body?.isOneShot() == true) reply else {
             reply.close()
             send(access(token))
         }

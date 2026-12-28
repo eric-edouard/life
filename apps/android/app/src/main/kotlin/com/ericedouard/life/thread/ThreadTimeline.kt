@@ -30,14 +30,17 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
             override val day: LocalDate?,
             val isAnsweredAbove: Boolean = false,
             val isUnderItsQuestions: Boolean = false,
+            val isPendingPress: Boolean = false,
         ) : Line {
             override val key get() = entry.id
             /** A late reply, a notice of Life's own, or an answer sitting directly under its question block has no bubble of his. */
             val hasQuestion: Boolean get() = origin == null && entry.isAsked && !isAnsweredAbove
 
+            val hasPressStep get() = isPendingPress && response?.pressStep != null
+
             /** Whether anything of Life's stands under his words. With nothing there, his next words follow them closely. */
             fun showsLife(live: LiveAnswer?, isWorking: Boolean): Boolean = origin != null || response != null && (
-                isWorking || !response.answer.isNullOrBlank() || response.phase == ThreadEntry.Phase.Failed || response.phase == ThreadEntry.Phase.Stopped ||
+                isWorking || hasPressStep || !response.answer.isNullOrBlank() || response.phase == ThreadEntry.Phase.Failed || response.phase == ThreadEntry.Phase.Stopped ||
                     live?.runs?.isNotEmpty() == true || live?.isCutOff == true || response.handed.any { it.standing != null } ||
                     response.memoryReceipt?.isEmpty == false
                 )

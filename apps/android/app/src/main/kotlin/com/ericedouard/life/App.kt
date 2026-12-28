@@ -257,6 +257,7 @@ class App(application: Application) : AndroidViewModel(application) {
         }
         val inFront = pages.isThreadInFront && !setup.isShowing
         store.isThreadVisible = thread.isInFront && inFront
+        if (activeScope != null) store.presses.follow(page.entries)
         val wakeUpdates = page.entries.mapNotNull { entry ->
             val ws = entry.wakeStart ?: return@mapNotNull null
             val step = entry.progress?.let { listOf(it.verb, it.what).filter(String::isNotBlank).joinToString(" ").ifEmpty { null } }

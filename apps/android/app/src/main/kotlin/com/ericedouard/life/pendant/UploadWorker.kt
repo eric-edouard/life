@@ -38,6 +38,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
                     quietOutbox = store.quietOutbox,
                     quietPairingId = store.voicePairingId(pairing),
                     flushWakeCancels = store::flushPendingHeyLifeCancels,
+                    refreshWakeHistory = store.presses::refreshAfterRefusal,
                     rebandFrom = store.pendant::rebandFrom,
                 ).upload()
             }
@@ -52,7 +53,10 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
                 queued = store.outbox.count, awaitsNextPage = upload.isSuccess && store.outbox.files().any(clock::holdsBack),
             )
         }
-        val result = if (upload.isSuccess && store.pendant.presses.waiting.isEmpty()) Result.success() else Result.retry()
+        val presses = store.pendant.presses
+        val result = if (upload.isSuccess && presses.waiting.isEmpty() &&
+            presses.unmarked(store.voicePairingId(pairing)).isEmpty()
+        ) Result.success() else Result.retry()
         val elapsedMs = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
         store.reportProgress(
             PhoneReport.workerRun(

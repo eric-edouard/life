@@ -7,7 +7,7 @@ import com.ericedouard.life.location.LocationRecorder
 import com.ericedouard.life.pendant.LimitlessClock
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantStore
-import com.ericedouard.life.pendant.Presses
+import com.ericedouard.life.press.Presses
 import com.ericedouard.life.pendant.Uploader
 import com.ericedouard.life.pendant.record
 import com.ericedouard.life.FakePreferences
@@ -54,6 +54,53 @@ class PairingStoreTest {
     )
 
     private fun restarted(seal: Seal = this.seal) = PairingStore(prefs, seal, left = {})
+
+    @Test fun repairingOnlyTheSameComputerKeepsWaitingAndHeldPressesAndFencesOldCallbacks() {
+        val voice = home.copy(server = home.server + "/voice")
+        for (next in listOf(voice.copy(localId = "new"), voice.copy(server = "https://away.example/voice"),
+            voice.copy(macLink = MacLinkAddress("b".repeat(52), "https://relay.example")), voice.copy(macLink = null))) {
+            val disk = FakePreferences()
+            val presses = Presses(disk, now = { 50_000L })
+            val computer = PairingStore(disk, seal, left = presses::disconnect, moved = presses::disconnect)
+            computer.save(credentials())
+            computer.pairing = voice
+            val generation = presses.generation
+            val key = com.ericedouard.life.voicePairingKey(voice)
+            val report = com.ericedouard.life.press.ButtonReport("test", 40_000, elapsedMs = 10_000)
+            val first = presses.receive(report, key, null)!!
+            val held = presses.receive(report.copy(elapsedMs = 14_000, at = 44_000), key, 42_000, 43_000)!!
+            disk.edit().putLong("lastUpload", 42).commit()
+            computer.forget(Half.Life)
+            computer.forget(Half.Voice)
+            assertNull(presses.receive(report, key, null, expectedGeneration = generation))
+            val fresh = credentials("new")
+            computer.save(fresh.copy(endpoint = fresh.endpoint.copy(origin = next.server.removeSuffix("/voice"), macLink = next.macLink)))
+            if (!voice.isSameComputer(next)) assertTrue(presses.waiting.isEmpty())
+            computer.pairing = next
+            val restarted = Presses(disk, now = { 50_000L })
+            val id = com.ericedouard.life.voicePairingKey(next)
+            assertTrue(restarted.waitingFor(id).isEmpty())
+            restarted.reconnect(id, newGrant = true)
+            assertTrue(restarted.waitingFor(key).isEmpty())
+            if (voice.isSameComputer(next)) {
+                assertEquals(listOf(first.press), restarted.waitingFor(id))
+                assertEquals(listOf(held), restarted.unmarked(id))
+            } else {
+                assertTrue(restarted.waiting.isEmpty())
+                assertTrue(restarted.unmarked(id).isEmpty())
+                assertTrue(restarted.unmarked(key).isEmpty())
+            }
+            assertEquals(42L, disk.getLong("lastUpload", 0))
+        }
+    }
+
+    @Test fun unknownComputerCannotInheritPressesEvenAtTheSameAddress() {
+        val presses = Presses(prefs)
+        val key = com.ericedouard.life.voicePairingKey(home.copy(macLink = null))
+        presses.receive(com.ericedouard.life.press.ButtonReport("test", 40_000), key, null)!!
+        presses.reconnect(key, newGrant = true)
+        assertTrue(presses.waiting.isEmpty())
+    }
 
     @Test fun bothPairingsSurviveARestartAndNoTokenIsReadableOnDisk() {
         store.pairing = home

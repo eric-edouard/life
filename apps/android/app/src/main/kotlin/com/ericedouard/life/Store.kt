@@ -31,6 +31,7 @@ import com.ericedouard.life.answers.answerRequestForOwner
 import com.ericedouard.life.answers.submitTypedMessage
 import com.ericedouard.life.update.hostUpdate
 import com.ericedouard.life.thread.readLifeConversation
+import com.ericedouard.life.thread.withPressAnswer
 import com.ericedouard.life.thread.PhoneRinging
 import com.ericedouard.life.thread.PhoneRings
 import com.ericedouard.life.thread.ReminderAnswer
@@ -76,6 +77,9 @@ import com.ericedouard.life.pendant.PendantStore
 import com.ericedouard.life.pendant.PendantRecordingTile
 import com.ericedouard.life.pendant.PendantTileState
 import com.ericedouard.life.pendant.PendantWidget
+import com.ericedouard.life.press.ButtonReport
+import com.ericedouard.life.press.PressCoordinator
+import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.push.AndroidLiveNotificationSink
@@ -262,7 +266,7 @@ class Store(private val context: Context) {
     val voicePairingIdFlow: StateFlow<String?> = _voicePairingId.asStateFlow()
 
     val pairing: PairingStore = PairingStore(prefs, KeystoreSeal("pairing"), paired = {
-        syncVoicePairingId()
+        syncVoicePairingId(newGrant = true)
         scope.launch(Dispatchers.IO) { clipAudioOrNull?.clearOthers(currentVoicePairingId()) }
         UploadWorker.start(context, now = true, hasPaired = true)
         if (healthStore.isEnabled.value) HealthSyncWorker.schedule(context)
@@ -396,6 +400,7 @@ class Store(private val context: Context) {
                 writer.finish()
             }.getOrNull()
         },
+        onClosedWake = { pairing, wake -> pendant.presses.resolve(pairing, wake, false) },
         onAskHeard = { heyLifeAskTransport.heard(it) },
         sendVerified = { send, onProgress -> heyLifeAskTransport.sendVerified(send, onProgress) },
         cancelTurn = { wakeStartMs, wroteAtMs, cancelReason ->
@@ -428,7 +433,13 @@ class Store(private val context: Context) {
             }.distinctUntilChanged().collect { watchRelay.updateRecording(it) }
         }
         scope.launch(Dispatchers.Default) {
-            pendant.status.collect { status -> liveAudio.onPendantLinkChanged(status.link.isUp) }
+            var paused = false
+            pendant.status.collect { status ->
+                val nowPaused = status.recording is RecordingState.Paused
+                if (nowPaused && !paused) liveAudio.liveAudio.clear()
+                paused = nowPaused
+                liveAudio.onPendantLinkChanged(status.link.isUp)
+            }
         }
         scope.launch(Dispatchers.Default) {
             var changedAtMs = SystemClock.elapsedRealtime()
@@ -466,6 +477,7 @@ class Store(private val context: Context) {
                 if (diagnosticsOn || analyticsOn) scope.launch(Dispatchers.IO) { flushReports() }
                 syncHeyLifeSettings(view)
             },
+            onTranscriptionOff = { liveAudio.liveAudio.transcription(false) },
             beforeRead = { unlockStore.beginRead() },
             afterRead = { view, token -> unlockStore.read(view, token as? UnlockStore.ReadToken) },
         )
@@ -670,9 +682,40 @@ class Store(private val context: Context) {
         clearHeyLife()
     }
 
-    internal fun clearHeyLife(): Unit = liveAudio.clearHeyLife()
+    internal fun clearHeyLife() {
+        presses.forget()
+        liveAudio.liveAudio.resetTranscription()
+        liveAudio.clearHeyLife()
+    }
+
+    private fun recordsLive() = liveAudio.liveAudio.transcriptionOn == true && pendant.isSyncOn && pendant.recorder != null &&
+        pendant.status.value.recording !is RecordingState.Paused
+
+    internal val presses: PressCoordinator by lazy {
+        PressCoordinator(scope, pendant.presses, liveAudio.liveAudio, ::currentVoicePairingId,
+            { pairing.pairing }, ::voiceHttp, ::api, { readScreenInFront?.invoke() }, ::recordsLive,
+            receipt = { SystemPendantNotices(context).pressed() },
+            hurry = { UploadWorker.start(context, now = true) },
+            clearReceipt = { SystemPendantNotices(context).clearPress() })
+    }
+
+    internal fun onButton(report: ButtonReport, paused: Boolean, hurryCopy: () -> Unit) {
+        val pairingAtPress = currentVoicePairingId()
+        val generation = pendant.presses.generation
+        scope.launch {
+            if (currentVoicePairingId() != pairingAtPress) return@launch
+            val wake = heyLife.state.value?.takeIf {
+                it.phase == com.ericedouard.life.spokenask.SpokenAskState.Phase.Listening
+            }
+            presses.receive(report, paused, wake?.wakeStartMs, wake?.firstWakeEndMs, generation) {
+                if (wake != null) heyLife.finishAtButton(wake.id, report.at)
+                hurryCopy()
+            }
+        }
+    }
 
     private fun syncHeyLifeSettings(view: com.ericedouard.life.settings.SettingsView) {
+        liveAudio.liveAudio.transcription((view.setting("transcription")?.let(settingsModel::shown) as? JsonPrimitive)?.booleanOrNull)
         val enabled = (view.setting(SettingsMap.HEY_LIFE)?.let(settingsModel::shown) as? JsonPrimitive)?.booleanOrNull == true
         val threshold = (view.setting("voice.heyLifeThreshold")?.let(settingsModel::shown) as? JsonPrimitive)?.floatOrNull
         val checkRaw = (view.setting(SettingsMap.HEY_LIFE_CHECK)?.let(settingsModel::shown) as? JsonPrimitive)?.contentOrNull
@@ -738,8 +781,10 @@ class Store(private val context: Context) {
     /** Live identity of the **voice server** pairing (distinct from Life's connector pairing); null when unpaired. */
     internal fun currentVoicePairingId(): String? = pairing.pairing?.let(::voicePairingId)
 
-    private fun syncVoicePairingId() {
-        _voicePairingId.value = currentVoicePairingId()
+    private fun syncVoicePairingId(newGrant: Boolean = false) {
+        val id = currentVoicePairingId()
+        if (id != null) pendant.presses.reconnect(id, newGrant)
+        _voicePairingId.value = id
     }
 
     @Volatile private var playbackOrNull: PlaybackStore? = null
@@ -954,6 +999,7 @@ class Store(private val context: Context) {
         )
         return result.onSuccess { page ->
             if (pairing.load()?.pairingId != api.pairingId) return@onSuccess
+            presses.follow(page.entries)
             attempt { told.notify(api.pairingId, page) }
             attempt { cardsTold.notify(api.pairingId, page) }
             liveNotifications.syncEntries(api.pairingId, page.entries, asked)
@@ -968,7 +1014,8 @@ class Store(private val context: Context) {
         val page = attempt { api.readLifeConversation(pushId = pushId) }.getOrNull() ?: return false
         if (pairing.load()?.pairingId != api.pairingId || page.entries.isEmpty()) return false
         val matched = page.matchedEntryId?.let { id -> page.entries.firstOrNull { it.id == id } } ?: page.entries.last()
-        liveNotifications.publish(LiveNotificationSnapshot.fromEntry(api.pairingId, matched, System.currentTimeMillis()))
+        presses.follow(page.entries)
+        liveNotifications.publish(LiveNotificationSnapshot.fromEntry(api.pairingId, matched.withPressAnswer(page.entries), System.currentTimeMillis()))
         return attempt { told.notifyPush(api.pairingId, push.kind.wire, page, alerts = push.level != PushLevel.PASSIVE) }.getOrDefault(false)
     }
 
@@ -1134,6 +1181,23 @@ class Store(private val context: Context) {
 
     // After `pushToken`, `ownerPrompt`, `macPassword` and `unlockStore`: it runs at once.
     init {
+        scope.launch {
+            var previous = pendant.chosen.value to pendant.syncOn.value
+            combine(pendant.chosen, pendant.syncOn) { recorder, sync -> recorder to sync }
+                .distinctUntilChanged().collect { (recorder, sync) ->
+                    if (previous.first != recorder || (previous.second && !sync)) liveAudio.liveAudio.clear()
+                    previous = recorder to sync
+                    if (recorder != null && sync && settingsModel.view == null) settingsModel.refresh()
+                }
+        }
+        // The process could have died between committing a button and scheduling its upload.
+        scope.launch {
+            kotlinx.coroutines.yield()
+            val queue = pendant.presses
+            if (queue.waiting.isNotEmpty() || currentVoicePairingId()?.let { queue.unmarked(it).isNotEmpty() } == true) {
+                UploadWorker.start(context, now = false)
+            }
+        }
         registerReset { scope.launch { reminderRinger.forget() } }
         registerReset { unlockStore.paired(pairedMacLink()) }
         syncVoicePairingId()
