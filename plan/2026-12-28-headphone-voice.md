@@ -1,0 +1,73 @@
+# Life answers in his headphones [DRAFTING]
+
+Created: 2026-12-28
+Updated: 2026-12-28
+Branch: `plan/airpods-voice`
+
+## Goal
+
+With headphones connected, a "Hey Life" gets a spoken reply in them: a short "let me check on that", then a natural
+spoken version of the main thread's answer. The phone can stay locked in a pocket. Music dips, or stops, while it talks.
+Without headphones, nothing changes.
+
+**Success, on his iPhone with the phone locked:** ten real asks in a row where he hears the first words within 3 s of
+the end of his request, and the answer within 2 s of Life having it. What is said agrees with the written answer every time.
+
+## The shape: text in, speech out
+
+The first idea streamed the pendant's sound to a live voice model and the voice back. This plan sends **text only** and
+gets speech back:
+
+1. The phone already turns his request into live words while he speaks, and Life already sends the request, checks the
+   voice and writes the answer. None of that changes.
+2. Life gives the voice plugin the moment (`heard`, `update`, `answer`) and its words. The plugin returns speech.
+3. The phone plays it.
+
+Why: his sound reaches the phone about 0.9 s late and in bursts, which spoils the one thing live audio input is for
+(cutting in). Text needs no sound of his or of people near him to leave, no second voice check, and no second route to
+Life's tools. Live audio input can be added to the same capability later if text proves too stiff.
+
+## What is added
+
+- **Plugin capability `voice`**: `voice.speak` (ask id, moment, words, language) streams `voice.audio` chunks (PCM) and
+  an end; `voice.stop` ends it. Same install, approval, secret and off switch as any plugin. Exactly one voice plugin on,
+  as for payments. The plugin gets no tool and cannot ask Life for anything.
+- **A route from Life to the paired phone** carrying one ask's speech as it is made. Only his own app's token, only for
+  an ask that phone made.
+- **Playback on iPhone and Android**: a mixable session for spoken prompts, headphones only. Headphones gone: it stops
+  and never moves to the speaker. A new "Hey Life", a dictation or a call stops it.
+- **The first plugin: Gemini Live.** A GPT-Live one can replace it without touching the phones.
+
+## Rules
+
+- The voice says what Life's answer says. It may shorten; it adds no fact. Before the answer it may only say that Life is
+  on it or what step Life is at.
+- A failed, slow or absent plugin changes nothing else: the answer still lands in the thread with today's cue.
+- A message to someone still needs his Send on its card. The voice can say one is waiting, never send it.
+- What leaves: his request's words, Life's step lines and the answer, to the plugin's provider. `SECURITY.md`, the
+  approval card and the plugin's page say so in the same PR.
+
+## Milestones
+
+- [ ] Hands-free asks go through again · D01. Hands-free asks answered fell to 0 of 14 since 26 Dec, from 21 of 47 in the
+  five days before. Some of those are false wakes. Causes in the log: missing pendant sound, and a voice check that finds
+  no greeting. Find what changed and fix it, or show it was the pendant. A voice on top of an ask that never leaves is worthless.
+- [ ] Speech quality on made-up answers · D02. Script, no app: 20 answers in English and French through Gemini Live, text
+  in. Measure time to first sound; compare its transcript with the answer (names, numbers, dates, negations). Any added
+  or changed fact fails. If it can't pass, use plain text to speech for the answer and the live model for the first line only.
+- [ ] The `voice` capability, route and Gemini plugin · D03
+- [ ] iPhone and Android playback, with the setting · D04. The control's look is his pick.
+- [ ] His ten real asks · D05
+
+D01 and D02 are independent. D03 waits for D02, D04 for D03's contract.
+
+## Decided and open
+
+- Follow-ups: today's window after a request already takes them without a new "Hey Life". Opening it again after a spoken
+  answer comes after D05, if he misses it.
+- iOS: a locked phone may start sound that mixes with other sound. Apple's notes describe a navigation app's prompts this
+  way. Not proven on his phone; D05 proves it, and the try-out build on `t3/airpods-voice` can show it sooner.
+- **Needs his yes before D02's result is used on real asks:** request words and answers go to Google, on his existing
+  Gemini key. D02 itself uses made-up text only.
+- Speed: half of Life's written answers start after 9.8 s and finish after 24 s (14 days, all asks). The first
+  line hides the wait; it doesn't shorten it.
