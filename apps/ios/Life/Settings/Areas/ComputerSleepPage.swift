@@ -29,42 +29,34 @@ struct ComputerSleep: Equatable {
 
     /// Nil when Life couldn't read it.
     var choice: Choice?
-    /// Never is on and the computer hasn't let Life do it yet.
-    var needsSetup = false
-    /// That setup is open on the computer.
+    var power: SettingsView.HostPower?
+    var isMac = false
     var isWaiting = false
-    /// Keep awake while agents work, which holds while Never doesn't.
-    var keepsAwake = false
-    /// What the computer does now against his choice, in words.
     var exception: String?
 
-    init(
-        choice: Choice?, needsSetup: Bool = false, isWaiting: Bool = false, keepsAwake: Bool = false,
-        exception: String? = nil
-    ) {
-        (self.choice, self.needsSetup, self.isWaiting) = (choice, needsSetup, isWaiting)
-        (self.keepsAwake, self.exception) = (keepsAwake, exception)
-    }
+    var isPluggedInOnly: Bool { power?.isPluggedInOnly == true }
+    var line: String? { choice == .never && isPluggedInOnly ? "Awake while plugged in" : choice?.title }
+
+    init(choice: Choice?) { self.choice = choice }
 
     init(_ view: SettingsView?) {
         guard let view, let never = view.setting("host.neverSleep"), !never.isUnavailable else { return }
         let keep = view.setting("agentService.keepAwake")
-        keepsAwake = keep?.value.isOn == true
+        let keepsAwake = keep?.value.isOn == true
         choice = never.value.isOn ? .never : keepsAwake ? .whenIdle : .system
-        let power = view.hostPower
-        needsSetup = never.value.isOn && power?.state == "needsGrant"
-        isWaiting = needsSetup && view.macStep("power")?.status == .waiting
+        power = view.hostPower
+        isMac = view.hostUnlock != nil || power?.hasBattery != nil
+        isWaiting = view.macStep("power")?.status == .waiting
         exception =
             switch power?.state {
             case "battery": "The battery is low, so it can sleep for now."
             case "heat": "It’s too hot, so it can sleep for now."
-            case "on", nil: nil
+            case "unplugged": "Life lets your Mac sleep until it detects power."
+            case "on" where power?.isHeld != true: "Life hasn’t confirmed that the computer will stay awake."
+            case "on", "pluggedIn", nil: nil
             default: power?.isHeld == true ? "Another app keeps it awake now." : nil
             }
     }
-
-    /// What really holds: Never does nothing until its setup is done.
-    var inEffect: Choice? { needsSetup ? (keepsAwake ? .whenIdle : .system) : choice }
 }
 
 struct ComputerSleepPage: View {
@@ -87,7 +79,8 @@ struct ComputerSleepPage: View {
                         sleep: sleep, pending: pending, failure: failure, choose: choose
                     ) {
                         ComputerStepButton(
-                            step: FinishStep.neverSleep.rawValue, title: "Finish setup", isWaiting: sleep.isWaiting)
+                            step: FinishStep.neverSleep.rawValue, title: "Closed lid options",
+                            isWaiting: sleep.isWaiting, kind: .quiet)
                     }
                     .disabled(reachability.isOutOfReach)
                     ComputerSleepPicture(sleep: sleep, pending: pending)
@@ -95,14 +88,16 @@ struct ComputerSleepPage: View {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                     if let never = view?.setting("host.neverSleep") {
                         SettingsLiveSwitch(
-                            setting: never,
-                            detail: sleep.needsSetup ? "Setup not finished" : "Even with the lid closed",
-                            isFlagged: sleep.needsSetup)
+                            setting: never, title: sleep.isPluggedInOnly ? "Keep awake while plugged in" : nil,
+                            detail: sleep.isPluggedInOnly || sleep.power == nil
+                                || (sleep.isMac && sleep.power?.hasBattery != true)
+                                ? nil : "Even with the lid closed")
                     }
                     if let keep = view?.setting("agentService.keepAwake") {
                         SettingsLiveSwitch(
                             setting: keep,
-                            detail: sleep.inEffect == .never ? "Already covered by Never sleep" : nil)
+                            detail: sleep.choice == .never && !sleep.isPluggedInOnly && sleep.exception == nil
+                                ? "Already covered by Keep awake" : nil)
                     }
                 }
             }
@@ -156,7 +151,10 @@ struct ComputerSleepChoice<Setup: View>: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 ChoiceSelector(
-                    label: "When it can sleep", choices: ComputerSleep.Choice.allCases.map { ($0, $0.title) },
+                    label: "When it can sleep",
+                    choices: ComputerSleep.Choice.allCases.map {
+                        ($0, $0 == .never && sleep.isPluggedInOnly ? "When unplugged" : $0.title)
+                    },
                     selection: pending ?? sleep.choice, choose: choose)
                 if sleep.choice == nil {
                     Text("Unknown").font(.line).foregroundStyle(Palette.muted)
@@ -166,27 +164,32 @@ struct ComputerSleepChoice<Setup: View>: View {
                 }
                 SettingsFailure(text: failure)
             }
-            if sleep.needsSetup {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                    SettingsFailure(text: "Setup not finished. Until then it can still sleep.")
-                    setup
-                }
+            if sleep.choice == .never && sleep.power?.offersClosedLid == true {
+                setup
             }
         }
     }
 }
 
-/// The day the choice makes: what holds now, not what he picked, until its setup is done.
+/// A plugged-in Mac has no fixed hours of availability.
 struct ComputerSleepPicture: View {
     let sleep: ComputerSleep
     var pending: ComputerSleep.Choice?
 
     var body: some View {
-        if let shown = pending ?? sleep.inEffect {
+        if (pending ?? sleep.choice) == .never && sleep.isPluggedInOnly {
+            Text(
+                sleep.power?.hasBattery == true
+                    ? "The screen can turn off. Closing the lid still lets your Mac sleep."
+                    : "Life keeps your Mac awake while plugged in. The screen can turn off."
+            ).font(.line).foregroundStyle(Palette.muted)
+        } else if let shown = pending ?? sleep.choice,
+            shown != .never || (!sleep.isMac && sleep.power != nil && sleep.exception == nil)
+        {
             let hours = 24 - shown.asleep.count
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 ExampleFigure(
-                    caption: sleep.needsSetup && pending == nil ? "In effect now" : "Example",
+                    caption: "Example",
                     figure: "Available \(hours) of 24 hours",
                     spoken: "On \(shown.title), Life could be available \(hours) of 24 hours."
                 ) { DayBars(asleep: shown.asleep) }
@@ -273,7 +276,7 @@ struct ComputerSleepSheet: View {
 }
 
 #if DEBUG
-    #Preview("Computer sleep: each choice, unfinished, unknown") {
+    #Preview("Computer sleep: each choice, unknown") {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xxl) {
                 ForEach(ComputerSleep.Choice.allCases, id: \.self) { choice in
@@ -282,12 +285,6 @@ struct ComputerSleepSheet: View {
                     }
                     ComputerSleepPicture(sleep: ComputerSleep(choice: choice))
                 }
-                let unfinished = ComputerSleep(
-                    choice: .never, needsSetup: true, exception: "The battery is low, so it can sleep for now.")
-                ComputerSleepChoice(
-                    sleep: unfinished, failure: "Your computer didn’t answer.", choose: { _ in /* made up */ }
-                ) { Button("Finish setup") { /* made up */  }.buttonStyle(.pill(.filled)) }
-                ComputerSleepPicture(sleep: unfinished)
                 ComputerSleepChoice(sleep: ComputerSleep(choice: nil), choose: { _ in /* made up */ }) { EmptyView() }
             }
             .padding(.horizontal, Metrics.gutter)

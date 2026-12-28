@@ -204,7 +204,7 @@ test("overview-screen-alone: screen memory turns on by itself, whatever the phon
   expect(readSettings().host?.screenOnPhone).toBe(false);
 });
 
-test("overview-sleep: with agents off only never sleep is written; with agents on both are; Never without the password opens setup", async () => {
+test("overview-sleep: with agents off only never sleep is written; with agents on both are; plugged-in wake requires no setup", async () => {
   spies.push(spyOn(hostPlatform.power, "read").mockResolvedValue(awake));
   setSettings({ agentService: null, host: { neverSleep: true } });
   const sleep = () => computerControlsOf(read({ settings: readSettings() }))[0];
@@ -222,8 +222,9 @@ test("overview-sleep: with agents off only never sleep is written; with agents o
     computerControlsOf(read({ power: { ...awake, isGranted: false } })),
     "Mac"
   );
-  expect(stuck?.choices[0]?.does).toEqual({ kind: "page", page: "power" });
-  expect(stuck?.fix?.words).toBe("Finish");
+  expect(stuck?.choices[0]?.label).toBe("Awake while plugged in");
+  expect(stuck?.choices[0]?.does?.kind).not.toBe("page");
+  expect(stuck?.fix).toBeNull();
 });
 
 test("overview-agent-ai: no catalog, no choice; the account in use keeps its model; another is saved alone", async () => {

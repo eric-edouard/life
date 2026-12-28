@@ -992,8 +992,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - An agent running as him on a full turn can write any file of Life's, so it could publish a page without his request by
   editing `published.json`, as it could with any other hosting it can reach. The tools' check keeps out strangers' words
   and honest mistakes, not a hostile agent on his Mac.
-- Never sleep (`host.neverSleep`, on by default, his ruling of 21 Dec 2026) needs root on macOS: setup asks his password
-  once (macOS' own prompt) to install `/etc/sudoers.d/life`, which lets his user run exactly `/usr/bin/pmset -a
+- New Macs sleep normally. Plugged-in idle prevention uses a process-bound `caffeinate -i` without privileges.
+  Only the optional Mac laptop closed-lid choice requests administrator approval through macOS to install `/etc/sudoers.d/life`, which lets his user run exactly `/usr/bin/pmset -a
   disablesleep 1` and `... 0` without a password, nothing else (`sudoersRuleOf`, `host/platform/power-mac.ts`, checked
   by `visudo` before it is installed root-owned 0440). An agent running as him can therefore hold or lift sleep, no more;
   its `bun life settings never-sleep` and the setting's `typed` rule refuse it Life's own doors. A Mac kept awake with

@@ -1,42 +1,46 @@
 import LifeAppCore
 import SwiftUI
 
-/// Never sleep: Life works as an always-on host, so his Mac stays awake with its lid closed; picked on, his to turn off.
 struct PowerStep: View {
     let setup: Setup
 
-    private func submit() { Task { await setup.submitPower() } }
+    private var note: String? {
+        switch setup.powerMode {
+        case .closedLid:
+            let warning = "This also uses battery power. Your Mac can sleep at 10% battery or if it gets too hot."
+            return setup.needsPowerApproval ? warning + " macOS will ask for administrator approval." : warning
+        case .pluggedIn:
+            return setup.canChooseClosedLid ? "Closing the lid or unplugging lets your Mac sleep as usual." : nil
+        case .off, nil: return nil
+        }
+    }
 
     var body: some View {
         SetupPage(
-            setup: setup, answer: setup.powerAnswer, isAnswerOn: !setup.grantingNeverSleep,
-            act: { submit() }
+            setup: setup, answer: setup.isSavingPower ? "Saving…" : "Save",
+            isAnswerOn: setup.powerMode != nil && !setup.isSavingPower, footerNote: note,
+            act: { Task { await setup.submitPower() } }
         ) {
-            Part(at: 0) { Question("Keep your computer always on?") }
-            Part(at: 1) {
-                Lead(
-                    "Your phone and your agents reach Life only while your Mac is awake, so Life works best as a small server."
-                )
-            }
+            Part(at: 0) { Question("When should your Mac stay awake?") }
+            Part(at: 1) { Lead("Life can work while the screen is off. It pauses when your Mac sleeps.") }
             Part(at: 2) {
                 VStack(spacing: Brand.Spacing.s) {
-                    OptionCard(
-                        title: "Always on", small: "even with the lid closed", fig: "", pick: true,
-                        chosen: setup.keepsAwake
-                    ) { setup.keepsAwake = true }
-                    OptionCard(
-                        title: "Sleep as usual", small: "Life pauses while it sleeps", fig: "", pick: false,
-                        chosen: !setup.keepsAwake
-                    ) { setup.keepsAwake = false }
+                    OptionCard(title: "Awake while plugged in", pick: true, chosen: setup.powerMode == .pluggedIn) {
+                        setup.choosePower(.pluggedIn)
+                    }
+                    if setup.canChooseClosedLid {
+                        OptionCard(title: "Awake with the lid closed too", chosen: setup.powerMode == .closedLid) {
+                            setup.choosePower(.closedLid)
+                        }
+                    }
+                    OptionCard(title: "Sleep as usual", chosen: setup.powerMode == .off) {
+                        setup.choosePower(.off)
+                    }
                 }
-            }
-            Part(at: 3) {
-                PrivacyLine(
-                    "The screen still turns off. Your Mac sleeps on its own at 10% battery or when it gets too hot. macOS asks for your password once. Change it any time in Settings, from your phone too."
-                )
+                .disabled(setup.isSavingPower)
             }
             if let why = setup.saveWhy {
-                Part(at: 4) { Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag) }
+                Part(at: 3) { Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag) }
             }
         }
     }

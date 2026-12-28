@@ -59,7 +59,7 @@ test("never-sleep-decision: on by default, lifted on a low battery or heat, held
   expect(neverSleepOf(true, at())).toBe("on");
   expect(neverSleepOf(false, at({ isHeld: true }))).toBe("off");
   expect(neverSleepOf(true, at({ isHot: true, isHeld: true }))).toBe("heat");
-  expect(neverSleepOf(true, at({ isGranted: false }))).toBe("needsGrant");
+  expect(neverSleepOf(true, at({ isGranted: false }))).toBe("pluggedIn");
   // Held at 11% on battery stays held; at 10% it lifts.
   expect(
     neverSleepOf(true, at({ battery: 11, isHeld: true, isOnBattery: true }))
@@ -136,7 +136,7 @@ test("never-sleep-cleared-elsewhere: Life's hold cleared by another tool is no l
 
 test("never-sleep-no-grant: without macOS' admin rule Life holds and lifts nothing", async () => {
   const host = fakeHost(at({ isGranted: false }));
-  expect(await reconcileNeverSleep(host.power)).toBe("needsGrant");
+  expect(await reconcileNeverSleep(host.power)).toBe("pluggedIn");
   expect(host.acts).toEqual([]);
 });
 
@@ -163,16 +163,20 @@ test("never-sleep-no-grant-awake: without the admin rule an open Mac stays awake
 });
 
 test("sleep-now: never sleep is lifted first; a refused lift sleeps nothing and says so", async () => {
-  const host = fakeHost(at({ isHeld: true }));
+  const host = fakeHost(at());
+  await reconcileNeverSleep(host.power);
+  host.acts.length = 0;
   await sleepHostNow(host.power);
   expect(host.acts).toEqual(["lift", "sleep"]);
 
+  await reconcileNeverSleep(fakeHost(at({ idleSeconds: 0 })).power);
   const stuck = fakeHost(at({ isHeld: true }), true);
   await expect(sleepHostNow(stuck.power)).rejects.toThrow("Not done");
   expect(stuck.acts).toEqual(["lift"]);
 });
 
 test("sleep-now-stays-asleep: after Sleep now no tick holds again until his own input", async () => {
+  await reconcileNeverSleep(fakeHost(at()).power);
   // Idle 120 s when he taps Sleep now.
   const host = fakeHost(at({ idleSeconds: 120, isHeld: true }));
   await sleepHostNow(host.power);
@@ -212,4 +216,38 @@ test("never-sleep-absent-means-on-vs-explicit-false: existing installs keep alwa
   const declinedHost = fakeHost(at());
   expect(await reconcileNeverSleep(declinedHost.power)).toBe("off");
   expect(declinedHost.acts).toEqual([]);
+});
+
+test("plugged-in choice lifts Life's prior lid hold, never requests it again and leaves Windows alone", async () => {
+  const laptop = fakeHost(at({ hasBattery: true }));
+  await reconcileNeverSleep(laptop.power);
+  writeSettings(SETTINGS, {
+    ...readSettings(),
+    host: { neverSleep: true, pluggedInOnly: true },
+  });
+  expect(await reconcileNeverSleep(laptop.power)).toBe("pluggedIn");
+  expect(laptop.acts).toEqual(["hold", "lift"]);
+  expect(laptop.awake.at(-1)).toBe(true);
+  expect(
+    neverSleepOf(true, at({ hasBattery: true, isOnBattery: true }), true)
+  ).toBe("unplugged");
+  expect(
+    neverSleepOf(true, at({ hasBattery: null, isOnBattery: null }), true)
+  ).toBe("unplugged");
+  expect(neverSleepOf(true, at({ hasBattery: false, isHot: true }), true)).toBe(
+    "heat"
+  );
+  expect(neverSleepOf(true, at(), true)).toBe("on");
+});
+
+test("a failed lid hold never counts as success", async () => {
+  const refused = fakeHost(at({ hasBattery: true }), true);
+  expect(await reconcileNeverSleep(refused.power)).toBe("pluggedIn");
+  expect(refused.awake.at(-1)).toBe(true);
+});
+
+test("Sleep now does not remove another tool's hold", async () => {
+  const other = fakeHost(at({ isHeld: true }));
+  await sleepHostNow(other.power);
+  expect(other.acts).toEqual(["sleep"]);
 });

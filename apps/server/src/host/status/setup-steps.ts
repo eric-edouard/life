@@ -270,7 +270,6 @@ const readFacts = async (
     integrations,
     reads,
     access,
-    power,
     backup,
     ownerVoice,
     earliestMemoryDay,
@@ -279,7 +278,6 @@ const readFacts = async (
     tried(() => integrationsNow(now)),
     tried(() => readIntegrationReads(now)),
     asksFullDiskAccess ? tried(readAccess) : undefined,
-    tried(() => hostPlatform.power.read()),
     tried(() => readBackupStep(current, now)),
     cached("owner voice state", 30_000, readOwnerVoiceState),
     tried(readEarliestMemoryDay),
@@ -306,11 +304,7 @@ const readFacts = async (
     power:
       host?.neverSleep === false
         ? { state: "skipped", undo: { key: "host.neverSleep", value: true } }
-        : power === undefined
-          ? unknown
-          : power.isGranted
-            ? done(true)
-            : needed(),
+        : done(true),
     // No `unlock`: it is set up on the phone, which keeps the password, so nothing here is left undone or broken.
     reach: readReachStep(),
     backup: backup ?? unknown,

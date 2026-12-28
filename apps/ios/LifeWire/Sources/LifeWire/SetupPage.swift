@@ -42,7 +42,7 @@ public enum SetupPage: String, CaseIterable, Hashable, Sendable {
     /// What this moment of the day gives, once on.
     public var whenOn: String {
         switch self {
-        case .awake: "Your computer works while you sleep."
+        case .awake: "Life can work while your computer stays awake."
         case .backup: "A locked copy of your memory is kept."
         case .past: "Life reads your past, night by night."
         case .answers: "Life is ready to answer you."
@@ -60,7 +60,7 @@ public enum SetupPage: String, CaseIterable, Hashable, Sendable {
     /// What is missing while it is off.
     public var whenOff: String {
         switch self {
-        case .awake: "It sleeps when you do. Life stops too."
+        case .awake: "Life pauses when your computer sleeps."
         case .backup: "There is no spare copy of your memory."
         case .past: "Life only knows you from today on."
         case .answers: "Life remembers, but can’t answer you."

@@ -21,6 +21,8 @@ import { z } from "zod";
 const NOT_SETTINGS: Record<string, string> = {
   "openrouter.mayKeepCopy":
     "Per-model permission recorded only with a tap on a model.",
+  "host.pluggedInOnly":
+    "Scope of host.neverSleep chosen in the Mac power window, never an independent grant",
   "backup.off": "backup's existing service switch preserves its configuration",
   "backup.password":
     "a secret: set by backup's Mac step (`bun life backup start`)",

@@ -36,6 +36,7 @@ test("never-sleep-reads-pmset: battery, power source, the hold and heat from pms
     })
   ).toEqual({
     battery: 100,
+    hasBattery: true,
     idleSeconds: 90,
     isGranted: true,
     isHeld: true,

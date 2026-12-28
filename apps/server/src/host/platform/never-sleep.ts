@@ -1,4 +1,4 @@
-// Never sleep (`host.neverSleep`): the host stays awake with its lid closed so the phone always reaches Life. The watcher
+// Keep awake while plugged in, or with the lid closed after explicit Mac authorization. The watcher
 // owns it (Life's supervised child, restarted on a crash; it stops with Life, so his Quit lifts Life's own hold first):
 // each minute it matches the OS to the setting, and lifts it on a low battery or a hot machine. Each platform's `power` does the OS part (`power-mac.ts`, `platform/power-windows.ts`).
 
@@ -15,18 +15,32 @@ import type { HostPower, PowerNow } from "./host-platform-contract";
 export const LOW_BATTERY = 10;
 export const RESUME_BATTERY = 20;
 
-export type NeverSleepState = "on" | "off" | "battery" | "heat" | "needsGrant";
+export type NeverSleepState =
+  | "on"
+  | "off"
+  | "battery"
+  | "heat"
+  | "pluggedIn"
+  | "unplugged";
+
+/** Windows manages its own power plan. A Mac can use idle prevention without installing or removing a rule. */
+export const isPluggedInOnly = (now: PowerNow, preference?: boolean) =>
+  !now.isGranted || (now.hasBattery !== undefined && preference === true);
 
 /** Whether never sleep should be held now, and why (pure). */
 export function neverSleepOf(
   isWanted: boolean,
-  now: PowerNow
+  now: PowerNow,
+  pluggedInOnly?: boolean
 ): NeverSleepState {
   if (!isWanted) {
     return "off";
   }
   if (now.isHot) {
     return "heat";
+  }
+  if (isPluggedInOnly(now, pluggedInOnly)) {
+    return now.isOnBattery === false ? "pluggedIn" : "unplugged";
   }
   // On battery with no level read: lift, never hold a machine awake blind.
   if (
@@ -36,11 +50,8 @@ export function neverSleepOf(
   ) {
     return "battery";
   }
-  return now.isGranted ? "on" : "needsGrant";
+  return "on";
 }
-
-/** The setting: on unless `false` (an always-on server is the point of a host). */
-export const isNeverSleepWanted = () => settings().host?.neverSleep !== false;
 
 /**
  * Life's own record: whether the hold in place is Life's (Life lifts only its own; a hold he set by hand stays his), and
@@ -74,13 +85,15 @@ export async function reconcileNeverSleep(
   power: HostPower = hostPlatform.power
 ) {
   const now = await power.read();
-  const state = neverSleepOf(isNeverSleepWanted(), now);
+  const host = settings().host;
+  const state = neverSleepOf(
+    host?.neverSleep !== false,
+    now,
+    host?.pluggedInOnly
+  );
   const kept = readKept();
   const isLeftAsleep = isLeftAsleepOf(kept.idleAtSleep, now.idleSeconds);
-  // Wanted without the admin rule: on power, an open Mac at least never sleeps by itself.
-  power.stayAwake(
-    state === "needsGrant" && now.isOnBattery === false && !isLeftAsleep
-  );
+  power.stayAwake(state === "pluggedIn" && !isLeftAsleep);
   if (isLeftAsleep) {
     // Each untouched tick keeps its own reading: his input anywhere after it reads lower at the next tick.
     keep({ ...kept, idleAtSleep: now.idleSeconds ?? undefined });
@@ -94,7 +107,13 @@ export async function reconcileNeverSleep(
   }
   if (state === "on") {
     // A hold already in place (his own, another tool's) stays theirs: Life never lifts it, so either keeps the host awake.
-    if (!now.isHeld && (await power.hold(true))) {
+    if (!now.isHeld) {
+      if (!(await power.hold(true))) {
+        keep({ held: false });
+        if (now.hasBattery === undefined) return state;
+        power.stayAwake(now.isOnBattery === false);
+        return now.isOnBattery === false ? "pluggedIn" : "unplugged";
+      }
       keep({ held: true });
     }
   } else if (kept.held && (!now.isHeld || (await power.hold(false)))) {
@@ -120,18 +139,23 @@ export async function liftNeverSleep(power: HostPower = hostPlatform.power) {
 /** The Your host row's live line: what never sleep is doing now and why (Settings, `read_settings`' `hostPower`). */
 export async function readHostPower(power: HostPower = hostPlatform.power) {
   const now = await power.read();
+  const host = settings().host;
   return {
     battery: now.battery,
+    hasBattery: now.hasBattery,
+    isGranted: now.isGranted,
+    isWanted: host?.neverSleep !== false,
+    isPluggedInOnly: isPluggedInOnly(now, host?.pluggedInOnly),
     isHeld: now.isHeld,
     isOnBattery: now.isOnBattery,
-    state: neverSleepOf(isNeverSleepWanted(), now),
+    state: neverSleepOf(host?.neverSleep !== false, now, host?.pluggedInOnly),
   };
 }
 
 /** His Sleep now (`sleep_host`): lift never sleep, then sleep; the watcher holds it again only after his own input. */
 export async function sleepHostNow(power: HostPower = hostPlatform.power) {
   const now = await power.read();
-  if (now.isHeld && !(await power.hold(false))) {
+  if (now.isHeld && isHeldByLife() && !(await power.hold(false))) {
     throw notDone(
       "Life couldn't lift never sleep, so the computer can't sleep now."
     );

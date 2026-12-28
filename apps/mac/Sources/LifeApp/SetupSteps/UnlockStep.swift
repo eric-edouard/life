@@ -1,11 +1,7 @@
 import AppKit
 import LifeAppCore
-import LifeAppWire
 import SwiftUI
 
-/// Mac onboarding step for Unlock from iPhone: enables `host.unlockFromPhone`, registers the embedded root
-/// `SMAppService.daemon` (guiding Login Items approval), and grants Accessibility so Life can reveal the hidden
-/// Touch ID password field and type the password sent from the owner's iPhone.
 struct UnlockStep: View {
     let setup: Setup
 
@@ -14,45 +10,34 @@ struct UnlockStep: View {
             setup: setup,
             answer: setup.unlockAnswer,
             isAnswerOn: !setup.isSavingUnlock,
-            act: answer
+            act: { Task { await setup.answerUnlock() } }
         ) {
-            Part(at: 0) { Question("Unlock this Mac from your iPhone?") }
+            Part(at: 0) { Question("Unlock this Mac from your phone?") }
             Part(at: 1) {
-                Lead(
-                    "One tap with Touch ID or Face ID on your iPhone unlocks this Mac, even when macOS hides the password field."
-                )
+                Lead("Approve each unlock on your phone with your face or fingerprint.")
             }
             Part(at: 2) {
                 Tile {
-                    VStack(alignment: .leading, spacing: Brand.Spacing.m) {
-                        prerequisiteRow(
-                            title: "Background unlock helper",
-                            done: setup.isUnlockEnabled && !setup.unlockNeedsLoginItemsApproval,
-                            waiting: setup.unlockAskedLoginItems && setup.unlockNeedsLoginItemsApproval,
-                            detail: setup.unlockNeedsLoginItemsApproval
-                                ? "Allow Life in Login Items & Extensions so it can wake the hidden password field."
-                                : "Wakes and reveals the Touch ID lock screen password field under Life.app.",
-                            actionTitle: setup.unlockNeedsLoginItemsApproval ? "Open Login Items" : nil,
-                            action: { setup.openUnlockLoginItems() }
-                        )
-                        if setup.supervisor.info?.started == true, !setup.screenAccess.isEmpty,
-                            !setup.isUnlockAccessibilityAllowed
-                        {
-                            prerequisiteRow(
-                                title: PermissionID.accessibility.title(macOSMajor: setup.macOSMajorVersion),
-                                done: false,
-                                waiting: false,
-                                detail: "Needed so Life can type the password your iPhone sends on the lock screen.",
-                                actionTitle: "Open Permissions",
-                                action: { setup.openPermissions(row: .accessibility) }
-                            )
+                    HStack(alignment: .top, spacing: Brand.Spacing.m) {
+                        Circle()
+                            .fill(Brand.tint)
+                            .frame(width: Brand.Size.statusSymbol, height: Brand.Size.statusSymbol)
+                            .padding(.top, Brand.Spacing.xs)
+                        VStack(alignment: .leading, spacing: Brand.Spacing.optical) {
+                            Text(row.title)
+                                .font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
+                            Text(row.detail)
+                                .font(Brand.sans(Brand.TextSize.line))
+                                .foregroundStyle(Brand.muted)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        Spacer(minLength: Brand.Spacing.s)
                     }
                 }
             }
             Part(at: 3) {
                 PrivacyLine(
-                    "Your iPhone keeps the password behind Touch ID or Face ID. Nothing of it is stored on this Mac. Save your password in Life on your iPhone after setup."
+                    "Once set up, your phone sends the password for each unlock. Life never saves it on this Mac."
                 )
             }
             if let why = setup.saveWhy {
@@ -66,56 +51,29 @@ struct UnlockStep: View {
         }
         .task { await setup.enterUnlock() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            readAccess()
+            Task { await setup.refresh() }
         }
     }
 
-    private func answer() {
-        Task { await setup.answerUnlock() }
-    }
-
-    private func readAccess() {
-        Task { await setup.readUnlockAccess() }
-    }
-
-    @ViewBuilder
-    private func prerequisiteRow(
-        title: String,
-        done: Bool,
-        waiting: Bool,
-        detail: String,
-        actionTitle: String?,
-        action: @escaping () -> Void
-    ) -> some View {
-        HStack(alignment: .top, spacing: Brand.Spacing.m) {
-            if done {
-                Image(systemName: "checkmark")
-                    .font(Brand.system(size: Brand.FontSize.statusGlyph, weight: .bold))
-                    .foregroundStyle(Brand.on)
-                    .frame(width: Brand.Size.statusSymbol, height: Brand.Size.statusSymbol)
-                    .background(Brand.ok, in: Circle())
-                    .padding(.top, Brand.Spacing.xs)
-            } else if waiting {
-                Spinner()
-                    .padding(.top, Brand.Spacing.xs)
-            } else {
-                Circle()
-                    .fill(Brand.tint)
-                    .frame(width: Brand.Size.statusSymbol, height: Brand.Size.statusSymbol)
-                    .padding(.top, Brand.Spacing.xs)
-            }
-            VStack(alignment: .leading, spacing: Brand.Spacing.optical) {
-                Text(title)
-                    .font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
-                Text(detail)
-                    .font(Brand.sans(Brand.TextSize.line))
-                    .foregroundStyle(Brand.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: Brand.Spacing.s)
-            if let actionTitle {
-                Chip(words: actionTitle, small: true, act: action)
-            }
+    private var row: (title: String, detail: String) {
+        switch setup.unlockAction {
+        case .pair:
+            ("Pair your phone first", "After pairing, choose Unlock from phone in Life’s Mac menu.")
+        case .register:
+            ("Background unlock helper", "Allow Life to wake the password field while this Mac is locked.")
+        case .loginItems:
+            ("Allow Life in the background", "Turn on Life in Login Items & Extensions, then come back here.")
+        case .accessibility:
+            (
+                PermissionID.accessibility.title(macOSMajor: setup.macOSMajorVersion),
+                "Allow Life to type the password your phone sends on the lock screen."
+            )
+        case .enable:
+            ("Mac permissions granted", "Turn on unlock here, then finish on your phone.")
+        case .finish:
+            ("Finish on your phone", "In Life, open Settings and choose Computer to check or save your Mac password.")
+        case .retry:
+            ("Can’t confirm access", "Life needs to check this Mac and your paired phone before continuing.")
         }
     }
 }

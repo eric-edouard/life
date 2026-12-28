@@ -28,7 +28,6 @@ public struct SetupSettings: Decodable, Sendable {
     public let engine: String?
     /// Enabled source names.
     public let sources: [String]?
-    /// His host's controls; `neverSleep` set once he answered setup's never sleep step.
     public let host: Host?
     /// Where the encrypted copy goes, once a backup is set.
     public let backup: Backup?
@@ -66,7 +65,6 @@ public struct SetupSettings: Decodable, Sendable {
     }
 
     public struct Host: Decodable, Sendable {
-        public let neverSleep: Bool?
         /// Unlock from iPhone, as his phone set it.
         public let unlockFromPhone: Bool?
         /// His computer's screen on his phone: off unless true.
@@ -260,7 +258,15 @@ public struct AgentSignIn: Decodable, Sendable, Equatable {
     public let terminal: Bool?
 }
 
-/// `life settings never-sleep grant`'s answer: whether macOS' admin rule for never sleep is in place.
+/// The current mode and hardware reported by `settings never-sleep status`.
+public struct MacPowerStatus: Decodable, Sendable {
+    public let hasBattery: Bool?
+    public let isPluggedInOnly: Bool
+    public let isGranted: Bool
+    public let isWanted: Bool
+}
+
+/// Whether the helper applied the requested sleep mode.
 public struct NeverSleepGranted: Decodable, Sendable { public let granted: Bool }
 
 /// `life archive whatsapp-history status|start` (`whatsappHistory`, `sources/whatsapp/whatsapp-history.ts`).

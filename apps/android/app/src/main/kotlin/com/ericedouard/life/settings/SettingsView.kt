@@ -65,8 +65,15 @@ data class SettingsView(
     /** Canonical hardware shape (`laptop` or `mini`) and whether a display is attached (`false` = headless). */
     @Serializable data class HostComputer(val shape: String, val hasScreen: Boolean? = null)
 
-    /** What never sleep is doing on his computer now: `needsGrant` waits for the computer's own password step. */
-    @Serializable data class HostPower(val state: String, val battery: Int? = null, val isHeld: Boolean = false)
+    @Serializable data class HostPower(
+        val state: String,
+        val battery: Int? = null,
+        val isHeld: Boolean = false,
+        val isPluggedInOnly: Boolean? = null,
+        val hasBattery: Boolean? = null,
+    ) {
+        val offersClosedLid: Boolean get() = isPluggedInOnly == true && hasBattery == true
+    }
 
     @Serializable data class HostScreen(val isLocked: Boolean? = null, val givesStills: Boolean = false)
 

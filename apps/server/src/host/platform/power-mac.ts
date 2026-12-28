@@ -66,14 +66,18 @@ export function powerNowOf(o: {
   const idle = o.hid?.match(HID_IDLE)?.[1];
   return {
     battery: hasBattery && percent !== undefined ? Number(percent) : null,
+    hasBattery: o.batt === null ? null : hasBattery,
     // HIDIdleTime is in nanoseconds.
     idleSeconds: idle === undefined ? null : Number(idle) / 1e9,
     isGranted: o.isGranted,
     isHeld: o.g?.match(SLEEP_DISABLED)?.[1] === "1",
     // A thermal warning, or the CPU held under half speed by heat.
     isHot: warning > 0 || speed < 50,
-    isOnBattery:
-      o.batt === null ? null : hasBattery && o.batt.includes(ON_BATTERY),
+    isOnBattery: o.batt?.includes(ON_BATTERY)
+      ? true
+      : o.batt?.includes("'AC Power'")
+        ? false
+        : null,
   };
 }
 
@@ -104,7 +108,7 @@ export const MAC_POWER: HostPower = {
     const ok = await isOk([
       "osascript",
       "-e",
-      `do shell script ${appleScriptStringOf(script)} with administrator privileges with prompt ${appleScriptStringOf("Life needs your password once to keep this Mac awake with its lid closed.")}`,
+      `do shell script ${appleScriptStringOf(script)} with administrator privileges with prompt ${appleScriptStringOf("Allow Life to keep this Mac awake with the lid closed.")}`,
     ]);
     return ok && existsSync(RULE_FILE);
   },

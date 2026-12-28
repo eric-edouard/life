@@ -628,11 +628,15 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     /// `read_settings`' `hostPower` (`readHostPower`, `host/platform/never-sleep.ts`).
     public struct HostPower: Decodable, Sendable, Equatable {
-        /// `on`, `off`, `battery` (lifted on a low battery), `heat`, `needsGrant` (the Mac's password step not done).
+        /// `on`, `off`, `battery`, `heat`, `pluggedIn` or `unplugged`.
         public let state: String
         public let isHeld: Bool
         public let isOnBattery: Bool?
         public let battery: Int?
+        public let isPluggedInOnly: Bool?
+        public let hasBattery: Bool?
+
+        public var offersClosedLid: Bool { isPluggedInOnly == true && hasBattery == true }
     }
 
     /// Screen lock and still capability on his computer (macOS and Windows); nil outside Your Mac/computer.

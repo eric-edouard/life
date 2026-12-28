@@ -34,7 +34,7 @@ class FinishStageTest {
 
     @Test fun finishWindowMatchesMacAndWindowsRules() {
         assertEquals(
-            FinishWindow("Keep your computer always on?", "Keep it always on"),
+            FinishWindow("When should your Mac stay awake?", "Save"),
             FinishWindow.of(FinishStep.NeverSleep, isRepair = false, system = ComputerSystem.Mac),
         )
         assertEquals(
@@ -50,6 +50,17 @@ class FinishStageTest {
         assertEquals(ComputerSystem.Windows, ComputerSystem.of(HostUpdate.Platform.Windows))
         assertEquals(ComputerSystem.Mac, ComputerSystem.of(HostUpdate.Platform.Mac))
         assertEquals(ComputerSystem.Unknown, ComputerSystem.of(null))
+    }
+
+    @Test fun optionalLidChoiceCanOpenAfterStandardPowerIsSet() {
+        val standard = view("power", MacStep.Status.Done, "host.neverSleep", true).copy(
+            hostPower = SettingsView.HostPower("pluggedIn", isPluggedInOnly = true, hasBattery = true),
+        )
+        val step = FinishStage.of(FinishStep.NeverSleep, standard, isOutOfReach = false)
+        assertEquals(FinishStage.State.Ask, step.state)
+        assertFalse(step.lead.contains("password"))
+        val advanced = standard.copy(hostPower = SettingsView.HostPower("on", isPluggedInOnly = false, hasBattery = true))
+        assertEquals(FinishStage.State.Done, FinishStage.of(FinishStep.NeverSleep, advanced, isOutOfReach = false).state)
     }
 
     @Test fun theScreensWindowIsAboutTheFirstUseThatIsOn() {

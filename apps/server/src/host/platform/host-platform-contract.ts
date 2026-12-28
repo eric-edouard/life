@@ -7,6 +7,8 @@ import type { ComputerClipboardRead } from "./screen-clipboard";
 /** What the host's power reads now; null where the OS gave no answer. */
 export interface PowerNow {
   battery: number | null;
+  /** Mac hardware evidence. Unknown power readings never offer a lid action. */
+  hasBattery?: boolean | null;
   /** Seconds since his last keyboard or mouse input; null where the OS gave none. */
   idleSeconds: number | null;
   /** Never sleep can be held: macOS' one-time admin rule is in place (always true on Windows). */

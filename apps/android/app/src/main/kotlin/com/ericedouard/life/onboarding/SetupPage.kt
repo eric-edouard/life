@@ -9,7 +9,7 @@ enum class SetupPage(
     val whenOn: String,
     val whenOff: String,
 ) {
-    Awake("awake", "01:30", true, "Night work", "Your computer works while you sleep.", "It sleeps when you do. Life stops too."),
+    Awake("awake", "01:30", true, "Night work", "Life can work while your computer stays awake.", "Life pauses when your computer sleeps."),
     Backup("backup", "03:10", true, "Backup", "A locked copy of your memory is kept.", "There is no spare copy of your memory."),
     Past("past", "04:00", true, "Your past", "Life reads your past, night by night.", "Life only knows you from today on."),
     Answers("answers", "06:30", false, "Answers", "Life is ready to answer you.", "Life remembers, but can’t answer you."),

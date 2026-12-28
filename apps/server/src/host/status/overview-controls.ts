@@ -35,7 +35,7 @@ import type {
   HostPlatform,
   PowerNow,
 } from "../platform/host-platform-contract";
-import { neverSleepOf } from "../platform/never-sleep";
+import { isPluggedInOnly, neverSleepOf } from "../platform/never-sleep";
 import { changeSetting } from "../settings/settings-gate";
 import { countWordsOf, momentOf, onThisComputer } from "./overview-words";
 
@@ -361,7 +361,8 @@ function sleepOf({ power, settings: now }: ControlsRead): Control[] {
   const isNever = now.host?.neverSleep !== false;
   const hasAgents = isOn("agentService");
   const isKept = hasAgents && now.agentService?.keepAwake !== false;
-  const state = neverSleepOf(isNever, power);
+  const pluggedIn = isPluggedInOnly(power, now.host?.pluggedInOnly);
+  const state = neverSleepOf(isNever, power, now.host?.pluggedInOnly);
   const setTo = (never: boolean, keeps?: boolean): Act => ({
     saves: [
       ...(isNever === never ? [] : [{ key: "host.neverSleep", value: never }]),
@@ -381,23 +382,25 @@ function sleepOf({ power, settings: now }: ControlsRead): Control[] {
   const why = {
     battery: "The battery is low, so it can sleep for now.",
     heat: "It’s too hot, so it can sleep for now.",
-    needsGrant: "Never isn’t finished: this Mac still asks for your password.",
+    pluggedIn: "The screen can still turn off.",
+    unplugged: "Life keeps this Mac awake only when it detects external power.",
     // Life lifts its own hold a moment after the choice: until then it is no other app's.
     off:
       power.isHeld && power.isHeldByLife === false
         ? "Another app keeps it awake now."
         : null,
-    on: null,
+    on: power.isHeld
+      ? null
+      : "Life hasn’t confirmed that the computer will stay awake.",
   }[state];
   return [
     {
       choices: [
         {
-          // macOS lets Life hold it awake only after one password, on setup's page.
-          act: power.isGranted ? setTo(true) : { does: page("power") },
+          act: setTo(true),
           confirm: null,
           id: "never",
-          label: "Never",
+          label: pluggedIn ? "Awake while plugged in" : "Never",
         },
         ...(hasAgents
           ? [
@@ -418,8 +421,8 @@ function sleepOf({ power, settings: now }: ControlsRead): Control[] {
       ],
       detail: why,
       fix:
-        state === "needsGrant"
-          ? { does: page("power"), words: "Finish" }
+        power.hasBattery === true
+          ? { does: page("power"), words: "Lid settings" }
           : null,
       id: "sleep",
       label: "Can sleep",

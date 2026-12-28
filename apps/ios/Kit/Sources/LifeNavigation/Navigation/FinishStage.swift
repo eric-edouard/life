@@ -85,8 +85,9 @@ public struct FinishStage: Hashable, Sendable {
         let isOn = view?.setting(step.setting).flatMap { $0.isUnavailable ? nil : $0.value.isOn }
         let isStopped = view?.isStopped(step.rawValue) == true
         let isRepair = step == .backup && isOn == true
-        // Never sleep's step is granted for good and a paused backup is set: neither says it is on.
-        let isDone = status == .done && isOn == true && !isStopped
+        // Standard power is already set. The optional lid choice still opens on the Mac.
+        let offersLid = step == .neverSleep && view?.hostPower?.offersClosedLid == true
+        let isDone = status == .done && isOn == true && !isStopped && !offersLid
         let isOpen = status == .waiting
         let isLocked = view?.hostUnlock.map { $0.isLocked != false } == true
         let state: State =
@@ -118,14 +119,14 @@ public struct FinishStage: Hashable, Sendable {
         case .noAnswer: "No answer"
         case .done:
             switch step {
-            case .neverSleep: "Never sleep is on"
+            case .neverSleep: "Keep awake is on"
             case .backup: "Backup is on"
             case .screen: "Your screen is here"
             }
         case .leftOff: step == .screen ? "Nothing left to do there" : "It can sleep as usual"
         case .unknown, .ask:
             switch step {
-            case .neverSleep: "Finish Never sleep"
+            case .neverSleep: "Computer sleep"
             case .backup: isRepair ? "Fix backup" : "Set up backup"
             case .screen: use == .phone ? "See your computer here" : "Allow Screen Recording"
             }
@@ -145,7 +146,7 @@ public struct FinishStage: Hashable, Sendable {
         case .noAnswer: "Your computer may be asleep or offline. Wake it there, then open the window again."
         case .done:
             switch step {
-            case .neverSleep: "Life stays awake, even with the lid closed."
+            case .neverSleep: "Check Computer sleep for your current settings."
             // Life counts it as set before he says he saved the key it shows there.
             case .backup: "An encrypted copy is made every night. Save the recovery key your computer shows."
             case .screen: "Tap the picture to click and type from your phone."
@@ -160,7 +161,7 @@ public struct FinishStage: Hashable, Sendable {
     /// Why he is asked, before its window opens.
     private var asks: String {
         switch step {
-        case .neverSleep: "Your computer needs its password once. Until then it can still sleep."
+        case .neverSleep: "Choose when your Mac should stay awake."
         case .backup:
             isRepair
                 ? reason ?? "Nothing new is copied. A full or unplugged drive stops it."
@@ -213,7 +214,7 @@ public struct FinishStage: Hashable, Sendable {
 
     private var atTheEnd: String {
         switch step {
-        case .neverSleep: "Enter your computer’s password"
+        case .neverSleep: "Approve on your Mac if asked"
         case .backup: "Save the recovery key it shows"
         case .screen: "Allow Life when your computer asks"
         }

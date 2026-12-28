@@ -579,12 +579,8 @@ internal fun LaptopPicture(
 data class ComputerSleep(
     /** Null when Life couldn't read it. */
     val choice: Choice?,
-    /** Never is on and the computer hasn't let Life do it yet. */
-    val needsSetup: Boolean = false,
-    /** That setup is open on the computer. */
+    val power: SettingsView.HostPower? = null,
     val isWaiting: Boolean = false,
-    /** Keep awake while agents work, which holds while Never doesn't. */
-    val keepsAwake: Boolean = false,
     /** What the computer does now against his choice, in words. */
     val exception: String? = null,
 ) {
@@ -595,10 +591,8 @@ data class ComputerSleep(
         System("System default", (0..6).toSet() + setOf(13, 14, 23)),
     }
 
-    val line: String? get() = if (needsSetup) "Setup not finished" else choice?.title
-
-    /** What really holds: Never does nothing until its setup is done. */
-    val inEffect: Choice? get() = if (needsSetup) (if (keepsAwake) Choice.WhenIdle else Choice.System) else choice
+    val isPluggedInOnly: Boolean get() = power?.isPluggedInOnly == true
+    val line: String? get() = if (choice == Choice.Never && isPluggedInOnly) "Awake while plugged in" else choice?.title
 
     companion object {
         fun of(view: SettingsView, shown: (Setting) -> JsonElement?): ComputerSleep {
@@ -607,7 +601,6 @@ data class ComputerSleep(
             // A computer without this setting sleeps as its system says; one that couldn't read it is not guessed at.
             val keep = if (view.setting(SettingsMap.KEEP_AWAKE) == null) false else isOn(SettingsMap.KEEP_AWAKE)
             val power = view.hostPower
-            val needsSetup = never && power?.state == "needsGrant"
             return ComputerSleep(
                 choice = when {
                     never -> Choice.Never
@@ -615,13 +608,14 @@ data class ComputerSleep(
                     keep -> Choice.WhenIdle
                     else -> Choice.System
                 },
-                needsSetup = needsSetup,
-                isWaiting = needsSetup && view.macStep("power")?.status == MacStep.Status.Waiting,
-                keepsAwake = keep == true,
+                power = power,
+                isWaiting = view.macStep("power")?.status == MacStep.Status.Waiting,
                 exception = when (power?.state) {
                     "battery" -> "The battery is low, so it can sleep for now."
                     "heat" -> "It’s too hot, so it can sleep for now."
-                    "on", null -> null
+                    "unplugged" -> "Life lets your Mac sleep until it detects power."
+                    "on" -> if (power.isHeld) null else "Life hasn’t confirmed that the computer will stay awake."
+                    "pluggedIn", null -> null
                     else -> if (power.isHeld) "Another app keeps it awake now." else null
                 },
             )
@@ -669,29 +663,45 @@ internal fun SleepRows(app: App, view: SettingsView) {
         Said(Setting.CANT_TELL)
         TryAgain(app, "Check again")
     }
+    val shown = choices.pending ?: sleep.choice
+    val isMac = view.hostUnlock != null || sleep.power?.hasBattery != null
     Column(Modifier.selectableGroup()) {
-        ComputerSleep.Choice.entries.forEach { ChoiceRow(it.title, it == (choices.pending ?: sleep.choice)) { choices.choose(it) } }
+        ComputerSleep.Choice.entries.forEach {
+            val label = if (it == ComputerSleep.Choice.Never && sleep.isPluggedInOnly) "When unplugged" else it.title
+            ChoiceRow(label, it == shown) { choices.choose(it) }
+        }
     }
     sleep.exception?.let { Said(it) }
-    if (sleep.needsSetup) {
-        Said("Setup not finished. Until then it can still sleep.", isProblem = true)
-        if (sleep.isWaiting) Said("Waiting for your computer") else OnComputer(app, "power", "Finish setup", isPrimary = true)
+    if (sleep.choice == ComputerSleep.Choice.Never && sleep.power?.offersClosedLid == true) {
+        if (sleep.isWaiting) Said("Waiting for your computer") else OnComputer(app, "power", "Closed lid options", isPrimary = false)
     }
-    (choices.pending ?: sleep.inEffect)?.let { DayExample(it, isNow = choices.pending == null && sleep.needsSetup) }
+    if (shown == ComputerSleep.Choice.Never && sleep.isPluggedInOnly) {
+        Said(
+            if (sleep.power?.hasBattery == true) "The screen can turn off. Closing the lid still lets your Mac sleep."
+            else "Life keeps your Mac awake while plugged in. The screen can turn off.",
+        )
+    } else if (shown != null && (shown != ComputerSleep.Choice.Never || (!isMac && sleep.power != null && sleep.exception == null))) {
+        DayExample(shown)
+    }
     view.setting(SettingsMap.NEVER_SLEEP)?.let {
-        SettingLine(app, view, it, if (sleep.needsSetup) "Setup not finished" else "Even with the lid closed")
+        if (sleep.isPluggedInOnly) SettingLine(app, view, it, title = "Keep awake while plugged in")
+        else {
+            val lid = sleep.power != null && (!isMac || sleep.power.hasBattery == true)
+            SettingLine(app, view, it, if (lid) "Even with the lid closed" else null)
+        }
     }
     view.setting(SettingsMap.KEEP_AWAKE)?.let {
-        SettingLine(app, view, it, if (sleep.inEffect == ComputerSleep.Choice.Never) "Already covered by Never sleep" else null)
+        val covered = sleep.choice == ComputerSleep.Choice.Never && !sleep.isPluggedInOnly && sleep.exception == null
+        SettingLine(app, view, it, if (covered) "Already covered by Keep awake" else null)
     }
 }
 
 /** A made-up day in 24 bars, the hours asleep low and grey. */
 @Composable
-private fun DayExample(choice: ComputerSleep.Choice, isNow: Boolean) {
+private fun DayExample(choice: ComputerSleep.Choice) {
     val brand = Brand.current
     Column(Modifier.inset.padding(vertical = 16.dp), Arrangement.spacedBy(8.dp)) {
-        BasicText(if (isNow) "In effect now" else "Example", style = small(brand.muted))
+        BasicText("Example", style = small(brand.muted))
         BasicText("Available ${24 - choice.asleep.size} of 24 hours", style = heading(brand.ink))
         Row(Modifier.fillMaxWidth().height(56.dp), Arrangement.spacedBy(3.dp), Alignment.Bottom) {
             repeat(24) { hour ->
