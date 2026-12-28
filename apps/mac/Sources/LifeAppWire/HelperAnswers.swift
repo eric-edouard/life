@@ -113,7 +113,7 @@ public struct MoveLine: Decodable, Equatable, Identifiable, Sendable {
     public let id: String
     public let name: String
     public let state: State
-    /// Its button's words, and the setup page it opens. None: it is done on the phone.
+    /// Its button's words, and the setup page it opens. None: it is done on the phone, or in Terminal for plugins.
     public let act: String?
     public let step: String?
 

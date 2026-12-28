@@ -22,7 +22,7 @@ export type MoveLineState = "done" | "failed" | "todo" | "unknown";
 
 /** One thing the person used on the old computer. */
 export interface MoveLine {
-  /** What its button says, with the setup page (`step`) that does it. None: it is done on the phone. */
+  /** What its button says, with the setup page (`step`) that does it. None: it is done on the phone, or in Terminal for plugins. */
   act?: string;
   id: string;
   name: string;
@@ -125,7 +125,7 @@ function carriedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
   return lines;
 }
 
-/** What only the old computer could tell was used. Signed in again from the phone, but for the phone itself. */
+/** What only the old computer could tell was used. Signed in again from the phone, but for the phone itself and plugins, whose keys only a command sets. */
 function usedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
   const { used } = receipt;
   const isDone = (is: boolean): MoveLineState => (is ? "done" : "todo");

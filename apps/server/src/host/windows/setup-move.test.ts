@@ -140,6 +140,7 @@ describe("Windows Move UI controls & real progress (C2)", () => {
         },
         { act: "Pair", id: "apps", name: "Paired apps", state: "failed" },
         { id: "one_password", name: "1Password", state: "todo" },
+        { id: "plugins", name: "Plugins", state: "todo" },
       ],
     };
     (globalThis as Record<string, unknown>).sessionStorage = makeStorage();
@@ -226,11 +227,12 @@ describe("Windows Move UI controls & real progress (C2)", () => {
     const html = movePageHtml(S);
     expect(html).toContain("Your Life is here");
     expect(html).toContain(
-      "Memory, messages and recordings came with it. Four things to reconnect."
+      "Memory, messages and recordings came with it. Five things to reconnect."
     );
     expect(html).toContain('data-move-line="messaging"');
     expect(html).toContain("It didn’t come over");
     expect(html).toContain("In Settings on your phone");
+    expect(html).toContain("Add their keys again in Terminal");
     expect(html).toContain("Finish later");
 
     await actions.continueAfterRestore();

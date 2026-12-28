@@ -67,7 +67,7 @@
       "label": "One added record",
       "runs": "stored",
       "summary": "Adds one line that says what is deleted. For words that were cut, it stores their position and a fingerprint, not the words.",
-      "details": "If the line contained the deleted words, the deletion itself would keep them in memory. The fingerprint is enough to check later that the text at that position is still the same.\n\nAsking twice for the same deletion adds nothing. Right after the line is written, open owner requests about the content are withdrawn, and Life tries to remove linked to-do items. A to-do can remain. A notification on the computer then names it. If a saved line was removed on the phone, the phone says so too.",
+      "details": "If the line contained the deleted words, the deletion itself would keep them in memory. The fingerprint is enough to check later that the text at that position is still the same.\n\nAsking twice for the same deletion adds nothing. Right after the line is written, open owner requests about the content are withdrawn, and Life tries to remove linked to-do items. A to-do can remain. A notification on the computer then says how many are left, and a saved report names them. If a saved line was removed on the phone, the phone says so too.",
       "code": [
         "apps/server/src/memory/corrections/deletions.ts",
         "apps/server/src/records/correction.ts",

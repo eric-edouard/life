@@ -408,6 +408,8 @@ struct MoveStep: View {
         case .done: nil
         case .failed: "It didn’t come over"
         case .unknown: "Life can’t tell yet"
+        // A plugin's keys have no page: only its owner's own command sets them (`docs/use/plugins.md`).
+        case .todo where line.id == "plugins": "Add their keys again in Terminal"
         case .todo: line.act == nil ? "In Settings on your phone" : nil
         }
     }
