@@ -17,6 +17,10 @@ import {
 } from "./photos-descriptions";
 
 export type { SatellitePhotoItem } from "../shared/contract";
+export {
+  purgePrimarySentinelDescriptions,
+  readDescriptionDetails,
+} from "./photos-descriptions";
 
 // Satellite-pushed Photos store (`LIFE_STATE_DIR/memory/satellite-photos.sqlite`): holds normalized photo metadata
 // pushed from a paired secondary Mac when `photos.source === "satellite"`, plus a `dirty_days` queue for bounded
