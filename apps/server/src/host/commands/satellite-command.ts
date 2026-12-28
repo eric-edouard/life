@@ -452,9 +452,10 @@ export async function runSatelliteCli(
         .enum(["available", "needsClick", "updating"])
         .safeParse(rest[0]);
       const target = satelliteUpdateTo({ root });
-      if (!parsed.success || target === undefined) {
+      // Only about the version it tried: a late report never marks the next one.
+      if (!parsed.success || target === undefined || rest[1] !== target) {
         err(
-          "Usage: life satellite update-state <available|needsClick|updating>, while an update is due"
+          "Usage: life satellite update-state <available|needsClick|updating> <version>, while that update is due"
         );
         return 2;
       }

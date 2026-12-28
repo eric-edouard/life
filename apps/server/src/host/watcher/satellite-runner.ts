@@ -379,7 +379,20 @@ export async function flushScreenSpoolOnce(
       );
       return "transient";
     }
-    if (!(await isProvenBadCapture(res.response))) {
+    const isBad = await isProvenBadCapture(res.response);
+    // He may have turned screen words off or paired anew while the refusal was read: never bring purged words back.
+    const still = checkPairingIdentity(expected, root, "screenWords");
+    if (still === "disabled") {
+      purgeScreenSpool(root);
+      return "disabled";
+    }
+    if (still !== "ok") {
+      return still === "paused" ? "paused" : "reauth_required";
+    }
+    if (readPendingScreenBatch(root)?.seq !== pending.seq) {
+      return "transient";
+    }
+    if (!isBad) {
       // Last in the queue, before the pending copy goes: later captures pass, and this one is offered again.
       writeScreenSpool(
         [...readScreenSpool(root, cfg.origin), ...pending.items],

@@ -1243,16 +1243,19 @@ import Testing
 }
 
 /// Sparkle's own window, without the window: the test clicks its button.
-@MainActor private final class SparkleWindow: NSObject, SPUUserDriver {
+@MainActor final class SparkleWindow: NSObject, SPUUserDriver {
     var click: ((SPUUserUpdateChoice) -> Void)?
+    var showsOffers = false
 
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) { click = reply }
     func show(_: SPUUpdatePermissionRequest, reply _: @escaping (SUUpdatePermissionResponse) -> Void) {
         Issue.record("no permission is asked")
     }
     func showUpdateFound(
-        with _: SUAppcastItem, state _: SPUUserUpdateState, reply _: @escaping (SPUUserUpdateChoice) -> Void
-    ) { Issue.record("no offer is shown") }
+        with _: SUAppcastItem, state _: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void
+    ) {
+        if showsOffers { click = reply } else { Issue.record("no offer is shown") }
+    }
     func showUserInitiatedUpdateCheck(cancellation _: @escaping () -> Void) { click = nil }
     func showUpdateReleaseNotes(with _: SPUDownloadData) { click = nil }
     func showUpdateReleaseNotesFailedToDownloadWithError(_: any Error) { click = nil }

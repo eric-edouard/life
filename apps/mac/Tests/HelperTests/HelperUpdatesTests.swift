@@ -26,14 +26,6 @@ import Testing
         #expect(HelperUpdates.feed("https://example.test/appcast.xml", for: "1.6.0") == nil)
     }
 
-    @Test("helper-update-answers: a resumed install that is no longer wanted is cancelled, not left for quit")
-    func answers() {
-        for stage in [SPUUserUpdateStage.notDownloaded, .downloaded, .installing] {
-            #expect(HelperUpdates.answer(isWanted: true, stage: stage) == .install)
-            #expect(HelperUpdates.answer(isWanted: false, stage: stage) == (stage == .installing ? .skip : .dismiss))
-        }
-    }
-
     @Test("an app that would need a password, or a build with no updater, asks for a click instead of starting")
     func needsClick() async throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
@@ -45,30 +37,149 @@ import Testing
         #expect(!HelperUpdates.isReplaceable(folder.appending(path: "Gone.app")))
 
         var said: [String] = []
-        let noUpdater = HelperUpdates(releaseFeed: nil, readTarget: { "1.6.0" }, report: { said.append($0) })
+        let system = URL(filePath: "/System/Applications/Calculator.app")
+        let noUpdater = HelperUpdates(releaseFeed: nil, readTarget: { nil }, report: { said.append("\($0) \($1)") })
         await noUpdater.follow("1.6.0", app: app)
-        let locked = HelperUpdates(releaseFeed: latest, readTarget: { "1.6.0" }, report: { said.append($0) })
-        await locked.follow("1.6.0", app: URL(filePath: "/System/Applications/Calculator.app"))
-        #expect(said == ["needsClick", "needsClick"])
+        await noUpdater.reporting?.value
+        let locked = HelperUpdates(releaseFeed: latest, readTarget: { nil }, report: { said.append("\($0) \($1)") })
+        await locked.follow("1.7.0", app: system)
+        await locked.reporting?.value
+        #expect(said == ["needsClick 1.6.0", "needsClick 1.7.0"])
         await locked.follow(nil)
+        await locked.reporting?.value
         #expect(said.count == 2)
     }
 
-    @Test("three failures in a row, or a refused permission, ask for a click")
+    /// A background updater for `target`, told so without starting Sparkle: the app it is given can't be replaced.
+    private func following(
+        _ target: String, reads: @escaping () async -> String? = { nil },
+        report: @escaping (String, String) async -> Void = { _, _ in }, relaunch: @escaping () -> Void = {}
+    ) async -> HelperUpdates {
+        let updates = HelperUpdates(
+            releaseFeed: latest, readTarget: reads, report: report, prepareToRelaunch: relaunch)
+        await updates.follow(target, app: URL(filePath: "/System/Applications/Calculator.app"))
+        await updates.reporting?.value
+        return updates
+    }
+
+    @Test("helper-update-failures: Sparkle's failed checks ask for a click after three in a row on one version")
     func failures() async {
-        func states(_ errors: [NSError]) async -> [String] {
-            var said: [String] = []
-            let updates = HelperUpdates(releaseFeed: latest, readTarget: { nil }, report: { said.append($0) })
-            for (index, error) in errors.enumerated() {
-                updates.failed(error)
-                while said.count <= index { await Task.yield() }
-            }
-            return said
+        var said: [String] = []
+        let updates = await following("1.6.0", report: { said.append("\($0) \($1)") })
+        let updater = SPUUpdater(
+            hostBundle: .main, applicationBundle: .main, userDriver: updates, delegate: updates)
+        func end(_ error: NSError?) async -> String? {
+            said = []
+            updates.updater(updater, didFinishUpdateCycleFor: .updatesInBackground, error: error)
+            await updates.reporting?.value
+            return said.last
         }
         let offline = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
-        #expect(await states([offline, offline, offline]) == ["available", "available", "needsClick"])
         let refused = NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES))
-        #expect(await states([refused]) == ["needsClick"])
+        #expect(await end(offline) == "available 1.6.0")
+        #expect(await end(offline) == "available 1.6.0")
+        #expect(await end(nil) == nil)
+        #expect(await end(offline) == "needsClick 1.6.0")
+        // The driver's own callback counts nothing: Sparkle ends the cycle with the same error.
+        await updates.follow("1.7.0", app: URL(filePath: "/System/Applications/Calculator.app"))
+        updates.showUpdaterError(offline) {}
+        updates.showUpdateNotFoundWithError(offline) {}
+        #expect(await end(offline) == "available 1.7.0")
+        #expect(await end(offline) == "available 1.7.0")
+        #expect(await end(refused) == "needsClick 1.7.0")
+    }
+
+    /// Sparkle builds these itself and offers no initializer.
+    private func state(_ stage: SPUUserUpdateStage) throws -> SPUUserUpdateState {
+        let state = try #require(class_createInstance(SPUUserUpdateState.self, 0) as? SPUUserUpdateState)
+        state.setValue(stage.rawValue, forKey: "stage")
+        return state
+    }
+
+    /// By selector: Sparkle marks this initializer deprecated, and warnings are errors here.
+    private func release(_ version: String, type: String = "application") throws -> SUAppcastItem {
+        let fields: NSDictionary = [
+            "enclosure": [
+                "url": "https://example.test/Life.zip", "length": "1", "sparkle:version": version,
+                "sparkle:shortVersionString": version, "sparkle:installationType": type,
+            ]
+        ]
+        let blank = try #require(class_createInstance(SUAppcastItem.self, 0) as? SUAppcastItem)
+        let item = blank.perform(NSSelectorFromString("initWithDictionary:"), with: fields)
+        return try #require(item?.takeUnretainedValue() as? SUAppcastItem)
+    }
+
+    @Test("helper-update-found: only the version still wanted installs, and a resumed install is never left for quit")
+    func found() async throws {
+        for stage in [SPUUserUpdateStage.notDownloaded, .downloaded, .installing] {
+            let refusal: SPUUserUpdateChoice = stage == .installing ? .skip : .dismiss
+            for (item, wanted, expected) in [
+                (try release("1.6.0"), "1.6.0", SPUUserUpdateChoice.install),
+                (try release("1.6.0"), "1.7.0", refusal), (try release("1.6.0"), nil, refusal),
+                (try release("1.7.0"), "1.6.0", refusal),
+                (try release("1.6.0", type: "package"), "1.6.0", refusal),
+            ] {
+                var relaunches = 0
+                var replies: [SPUUserUpdateChoice] = []
+                let updates = await following("1.6.0", reads: { wanted }, relaunch: { relaunches += 1 })
+                let shown = try state(stage)
+                await withCheckedContinuation { done in
+                    updates.showUpdateFound(with: item, state: shown) {
+                        replies.append($0)
+                        done.resume()
+                    }
+                }
+                #expect(replies == [expected])
+                #expect(relaunches == (expected == .install && stage == .installing ? 1 : 0))
+            }
+        }
+    }
+
+    @Test("helper-update-ready: the host moving on or a disconnect during the download cancels the install")
+    func ready() async {
+        for (wanted, expected) in [("1.6.0", SPUUserUpdateChoice.install), ("1.7.0", .skip), (nil, .skip)] {
+            var relaunches = 0
+            var replies: [SPUUserUpdateChoice] = []
+            let updates = await following("1.6.0", reads: { wanted }, relaunch: { relaunches += 1 })
+            await withCheckedContinuation { done in
+                updates.showReady {
+                    replies.append($0)
+                    done.resume()
+                }
+            }
+            #expect(replies == [expected])
+            #expect(relaunches == (expected == .install ? 1 : 0))
+        }
+    }
+
+    @Test("helper-retires-host-prompt: an update question left open on the host is answered when it becomes a helper")
+    func retiresPrompt() throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for (stage, refusal) in [
+            (SPUUserUpdateStage.notDownloaded, SPUUserUpdateChoice.dismiss), (.installing, .skip),
+        ] {
+            let host = MacUpdates(session: UpdateSession(root: root))
+            let window = SparkleWindow()
+            window.showsOffers = true
+            host.standard = window
+            var replies: [SPUUserUpdateChoice] = []
+            host.showUpdateFound(with: try release("9.9.9"), state: try state(stage)) { replies.append($0) }
+            #expect(replies.isEmpty)
+            let offer = try #require(window.click)
+            #expect(host.retire())
+            offer(.install)
+            #expect(host.retire())
+            #expect(replies == [refusal])
+
+            replies = []
+            host.showReady { replies.append($0) }
+            let install = try #require(window.click)
+            #expect(host.retire())
+            install(.install)
+            #expect(replies == [.skip])
+        }
     }
 
     @Test("helper-duties: only a paired helper opens at login, restarts its collector and follows its host")

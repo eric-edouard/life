@@ -39,6 +39,8 @@ import SwiftUI
     var heartbeat: Task<Void, Never>?
     var cancelDownload: (id: UUID, run: () -> Void)?
     var cancelWaiting: (id: UUID, run: () -> Void)?
+    /// Ends the question open in Sparkle's own window, once: Sparkle's session stays open until it is answered.
+    var cancelPrompt: (() -> Void)?
     var pollDelay: @MainActor () async throws -> Void = { try await Task.sleep(for: .seconds(5)) }
     var readActiveTransaction: @MainActor () -> LifeAppWire.Transaction? = { LifeAppWire.Transaction.active }
     var armAction: ((LifeAppWire.Transaction, UInt64) async throws -> Void)?
@@ -88,6 +90,11 @@ import SwiftUI
 
     /// This Mac became a helper: nothing of the host's updater goes on. False while its Sparkle session still runs.
     func retire() -> Bool {
+        if let cancel = cancelPrompt {
+            cancelPrompt = nil
+            cancel()
+            standard.dismissUpdateInstallation()
+        }
         guard started else { return true }
         heartbeat?.cancel()
         heartbeat = nil
@@ -97,7 +104,10 @@ import SwiftUI
     }
 
     func check() {
-        if let helper { return helper.check() }
+        if let helper {
+            helper.check()
+            return
+        }
         // A broken helper must not strand an installation or opt it in to automatic checks.
         if !started { apply(automatic: false) }
         guard updater.canCheckForUpdates else { return }

@@ -15,6 +15,8 @@ import {
 } from "./satellite-runner";
 import {
   appendScreenSpool,
+  purgeSatelliteAuthAndSpool,
+  purgeScreenSpool,
   readHostVersion,
   readPendingScreenBatch,
   readScreenSpool,
@@ -122,6 +124,66 @@ test("satellite-rejected-capture-kept: a refusal that may be a version differenc
     expect(titles()).toEqual(["refused"]);
     expect(await flush(() => Response.json({ kept: 1 }))).toBe("flushed");
     expect(titles()).toEqual([]);
+  }
+});
+
+test("satellite-refusal-read-late: words purged while a refusal was read never come back", async () => {
+  const collect = (screenWords: boolean) =>
+    writeSatelliteConfig(
+      { collectors: { photos: false, screenWords }, origin: ORIGIN },
+      root
+    );
+  const changes: [() => void, string][] = [
+    [
+      () => {
+        collect(false);
+        purgeScreenSpool(root);
+      },
+      "disabled",
+    ],
+    [
+      () => {
+        collect(false);
+        purgeScreenSpool(root);
+        collect(true);
+      },
+      "transient",
+    ],
+    [() => purgeSatelliteAuthAndSpool(root), "reauth_required"],
+    [
+      () => {
+        purgeSatelliteAuthAndSpool(root);
+        collect(true);
+        pair("c2");
+      },
+      "reauth_required",
+    ],
+  ];
+  for (const [change, outcome] of changes) {
+    for (const version of ["1.5.0", "1.6.0"]) {
+      collect(true);
+      pair("c1");
+      capture("private");
+      const stalled = new ReadableStream(
+        {
+          pull(controller) {
+            change();
+            controller.enqueue(
+              new TextEncoder().encode(
+                JSON.stringify({ error: "invalid_payload", version })
+              )
+            );
+            controller.close();
+          },
+        },
+        { highWaterMark: 0 }
+      );
+      expect(await flush(() => new Response(stalled, { status: 400 }))).toBe(
+        outcome
+      );
+      expect(titles()).toEqual([]);
+      expect(readPendingScreenBatch(root)).toBeUndefined();
+    }
   }
 });
 
@@ -239,7 +301,7 @@ test("the host strips fields a newer helper adds, still refuses bad known ones, 
   const app = new Hono<Admitted>()
     .use("*", async (c, next) => {
       c.set("auth", { clientId: "c1", scopes: [], token: "tok" });
-      await next();
+      return await next();
     })
     .route(
       "/",

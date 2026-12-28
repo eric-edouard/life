@@ -329,6 +329,9 @@ extension MacUpdates: SPUUserDriver {
             target: target, notes: previewNotes,
             eligible: allowed,
             reply: reply)
+        // Dismissing a resumed install would still install it at quit.
+        let refusal: SPUUserUpdateChoice = state.stage == .installing ? .skip : .dismiss
+        cancelPrompt = { [weak self] in self?.session.take(id)?(refusal) }
         standard.showUpdateFound(with: item, state: state) { [weak self] choice in
             guard let self, let winner = self.session.take(id) else { return }
             self.session.status.phase = choice == .install ? "downloading" : "desktop"
@@ -345,12 +348,20 @@ extension MacUpdates: SPUUserDriver {
         }
         guard let tx = session.remote else {
             session.awaitRelaunch()
+            var isAnswered = false
+            let answer: (SPUUserUpdateChoice) -> Void = { choice in
+                guard !isAnswered else { return }
+                isAnswered = true
+                reply(choice)
+            }
+            cancelPrompt = { answer(.skip) }
             standard.showReady { [weak self] choice in
+                guard !isAnswered else { return }
                 if choice == .install {
                     self?.session.beginLocalInstall()
                     LaunchOrigin.markUpdate()
                 }
-                reply(choice)
+                answer(choice)
             }
             return
         }
@@ -602,6 +613,7 @@ extension MacUpdates: SPUUserDriver {
         standard.showUpdateInstalledAndRelaunched(relaunched, acknowledgement: acknowledgement)
     }
     func dismissUpdateInstallation() {
+        cancelPrompt = nil
         if session.isCancellingSparkleSession {
             session.isCancellingSparkleSession = false
             if session.remote == nil {

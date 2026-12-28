@@ -57,27 +57,38 @@ import Sparkle
 
     private let releaseFeed: String?
     private let readTarget: () async -> String?
-    private let report: (String) async -> Void
+    /// The state, and the version it is about.
+    private let report: (String, String) async -> Void
+    private let prepareToRelaunch: () -> Void
     private lazy var standard: any SPUUserDriver = SPUStandardUserDriver(hostBundle: .main, delegate: nil)
     private lazy var updater = SPUUpdater(
         hostBundle: .main, applicationBundle: .main, userDriver: self, delegate: self)
     private var isStarted = false
     /// He asked in the menu: Sparkle's own windows, and his click installs.
     private var isManual = false
-    private var target: String?
-    private(set) var failures = 0
+    private var target: String? {
+        didSet { if target != oldValue { failures = 0 } }
+    }
+    private var failures = 0
+    /// Reports reach the host in the order they were made.
+    private(set) var reporting: Task<Void, Never>?
 
     /// `releaseFeed` is nil in a build that has no updater.
     init(
         releaseFeed: String?,
         readTarget: @escaping () async -> String? = { await Helper.satelliteStatus()?.updateTo },
-        report: @escaping (String) async -> Void = {
-            _ = await Helper.runSatellite(["satellite", "update-state", $0])
+        report: @escaping (String, String) async -> Void = {
+            _ = await Helper.runSatellite(["satellite", "update-state", $0, $1])
+        },
+        prepareToRelaunch: @escaping () -> Void = {
+            LaunchOrigin.markUpdate()
+            MacUpdates.letDialogsQuit(NSApp.windows)
         }
     ) {
         self.releaseFeed = releaseFeed
         self.readTarget = readTarget
         self.report = report
+        self.prepareToRelaunch = prepareToRelaunch
     }
 
     static func feed(_ latest: String?, for version: String?) -> String? {
@@ -110,12 +121,9 @@ import Sparkle
     func follow(_ version: String?, app: URL = Bundle.main.bundleURL) async {
         guard !isStarted || !updater.sessionInProgress else { return }
         target = version
-        guard let version else {
-            failures = 0
-            return
-        }
+        guard let version else { return }
         guard Self.feed(releaseFeed, for: version) != nil, Self.isReplaceable(app), start() else {
-            await report("needsClick")
+            say("needsClick")
             return
         }
         // A skip that only cancelled a resumed install must not hide this version for good.
@@ -158,11 +166,22 @@ import Sparkle
         return await readTarget() == target
     }
 
-    func failed(_ error: any Error) {
+    private func say(_ state: String) {
+        guard let target else { return }
+        let earlier = reporting
+        reporting = Task {
+            await earlier?.value
+            await report(state, target)
+        }
+    }
+
+    /// Every background failure ends here once. Sparkle shows the driver none before it found an update.
+    func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
+        guard !isManual, let error else { return }
         failures += 1
         let needsClick =
             UpdateSession.failureReason(for: error) == "permission" || failures >= Self.failuresBeforeAsking
-        Task { await report(needsClick ? "needsClick" : "available") }
+        say(needsClick ? "needsClick" : "available")
     }
 }
 
@@ -174,7 +193,10 @@ extension HelperUpdates: SPUUserDriver {
     func showUpdateFound(
         with item: SUAppcastItem, state: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void
     ) {
-        if isManual { return standard.showUpdateFound(with: item, state: state, reply: reply) }
+        if isManual {
+            standard.showUpdateFound(with: item, state: state, reply: reply)
+            return
+        }
         let isRelease =
             item.versionString == target && item.displayVersionString == target && !item.isInformationOnlyUpdate
             && item.installationType == "application"
@@ -189,46 +211,50 @@ extension HelperUpdates: SPUUserDriver {
 
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
         if isManual {
-            return standard.showReady { choice in
+            standard.showReady { choice in
                 if choice == .install { LaunchOrigin.markUpdate() }
                 reply(choice)
             }
+            return
         }
         Task {
-            guard await isStillWanted() else { return reply(.skip) }
-            prepareToRelaunch()
-            reply(.install)
+            let isWanted = await isStillWanted()
+            if isWanted { prepareToRelaunch() }
+            reply(isWanted ? .install : .skip)
         }
-    }
-
-    private func prepareToRelaunch() {
-        LaunchOrigin.markUpdate()
-        MacUpdates.letDialogsQuit(NSApp.windows)
     }
 
     func showDownloadInitiated(cancellation: @escaping () -> Void) {
-        if isManual { return standard.showDownloadInitiated(cancellation: cancellation) }
-        if failures < Self.failuresBeforeAsking { Task { await report("updating") } }
+        if isManual {
+            standard.showDownloadInitiated(cancellation: cancellation)
+        } else if failures < Self.failuresBeforeAsking {
+            say("updating")
+        }
     }
 
     func showUpdateNotFoundWithError(_ error: any Error, acknowledgement: @escaping () -> Void) {
-        if isManual { return standard.showUpdateNotFoundWithError(error, acknowledgement: acknowledgement) }
-        failed(error)
-        acknowledgement()
+        if isManual {
+            standard.showUpdateNotFoundWithError(error, acknowledgement: acknowledgement)
+        } else {
+            acknowledgement()
+        }
     }
 
     func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         LaunchOrigin.forgetUpdate()
-        if isManual { return standard.showUpdaterError(error, acknowledgement: acknowledgement) }
-        failed(error)
-        acknowledgement()
+        if isManual {
+            standard.showUpdaterError(error, acknowledgement: acknowledgement)
+        } else {
+            acknowledgement()
+        }
     }
 
     func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) {
         if isManual {
-            return standard.showUpdateInstalledAndRelaunched(relaunched, acknowledgement: acknowledgement)
+            standard.showUpdateInstalledAndRelaunched(relaunched, acknowledgement: acknowledgement)
+        } else {
+            acknowledgement()
         }
-        acknowledgement()
     }
 
     // The rest only draws progress: nothing to show without him.
