@@ -143,14 +143,14 @@ class DictationV1bTest {
             assertEquals(ComposerOwner.Thread, host.owner)
             assertFalse(engine.shouldSend(landed, Dictation.Target.Composer))
 
-            // Pairing change stops everything, resets uploader, resets owner to Thread, and wipes recovery.
+            // Pairing change stops everything, resets uploader, resets owner to Thread, and keeps recovery.
             engine.start()
             assertEquals(Dictation.Phase.Listening, engine.state.value.phase)
             host.onPairingChanged()
             assertEquals(Dictation.Phase.Rest, engine.state.value.phase)
             assertEquals(ComposerOwner.Thread, host.owner)
             assertEquals(1, uploadResets)
-            assertTrue(recovery.pending().isEmpty())
+            assertEquals("m-rec", recovery.pending(nowMs = 1_000L).single().id)
             assertTrue(Json.encodeToString(QuietRangeEntry("x", "p", 0, 1, true, "s", "dictation")).contains("dictation"))
         } finally {
             scope.cancel()

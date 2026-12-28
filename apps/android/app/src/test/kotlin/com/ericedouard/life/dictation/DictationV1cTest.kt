@@ -121,10 +121,10 @@ class DictationV1cTest {
             assertEquals(ComposerOwner.Thread, host.owner)
             assertEquals(Dictation.Phase.Rest, engine.state.value.phase)
 
-            // Pairing change wipes recovery and resets uploader.
+            // Pairing change keeps recovery and resets uploader.
             host.onPairingChanged()
             assertEquals(1, resets)
-            assertTrue(recovery.pending().isEmpty())
+            assertEquals("rec-chat", recovery.pending().single().id)
         } finally {
             scope.cancel()
         }

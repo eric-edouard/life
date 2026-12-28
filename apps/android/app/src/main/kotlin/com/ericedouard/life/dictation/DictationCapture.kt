@@ -166,7 +166,7 @@ class DictationCapture(
             runCatching { fileOut.close() }
             runCatching { record.release() }
             if (focusRequested) runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
-            recoveryStore.delete(started.recording.id)
+            if (started.pcmFile.length() == 0L) recoveryStore.delete(started.recording.id)
             if (pairing != null) finalizeQuiet(quietId, pairing, startedMs)
             if (e is DictationStartException) throw e
             throw DictationStartException(DictationStartFailure.NotStarted)

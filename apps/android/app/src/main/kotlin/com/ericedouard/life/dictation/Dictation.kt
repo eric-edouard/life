@@ -48,7 +48,7 @@ class DictationStartException(val failure: DictationStartFailure) : Exception(fa
 /**
  * Pure dictation state machine (port of Swift `Dictation.swift` + `Dictation+Problem.swift` + `Dictation+Streaming.swift`).
  * - Words Life doubts land under `"Some words may be wrong.\nCheck them before you send."` and NEVER auto-send.
- * - Unlanded recovery audio stays on disk until `confirmLanded(id)`, explicit `cancel()`, expiry, or `onPairingChanged()`.
+ * - Unlanded recovery audio stays on disk until `confirmLanded(id)`, explicit `cancel()`, or expiry.
  * - `suspend()` pauses active capture on navigation without deleting unlanded recovery audio.
  * - Zero slide-to-send (`#5340`); `disarmSend()` prevents Matter-to-Thread auto-send (`#5342`).
  */
@@ -246,7 +246,7 @@ class Dictation(
                     withContext(NonCancellable) {
                         runCatching { active.finish() }
                     }
-                    active.recoveryId?.let { recoveryStore?.delete(it) }
+                    // A pairing reset may have interrupted startup. Preserve any captured PCM.
                     return@launch
                 }
                 opened = active
@@ -353,10 +353,9 @@ class Dictation(
         stopTasks()
     }
 
-    /** Pairing ended or switched: stops everything, clears state, and wipes recovery audio for isolation. */
+    /** Pairing ended or switched: stops everything, resets the UI and keeps unlanded audio. */
     fun onPairingChanged() {
         stopTasks()
-        recoveryStore?.clearAll()
         lastConsumedLandedId = null
         disarmedLandedId = null
         _state.value = Snapshot(isRefused = isPermissionRefused())

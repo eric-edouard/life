@@ -217,7 +217,7 @@ class Store(private val context: Context) {
     private val notices = SystemThreadNotices(context, standIns, wording) { pairing.load() }.resetWith { clear() }
     private val computerNotice = SystemComputerNotice(context).resetWith { clear() }
     val fixes = FixStore(File(context.filesDir, "location-fixes"))
-    val locationSwitch = LocationSwitch(prefs).resetWith { reset() }
+    val locationSwitch = LocationSwitch(prefs)
     val healthStore = HealthCursorStore(prefs).resetWith {
         lastHealthSyncAttemptMs = 0L
         reset()
@@ -268,13 +268,10 @@ class Store(private val context: Context) {
         settlePushToken()
     }, moved = {
         syncVoicePairingId()
-        fixes.clear()
-        locationSwitch.reset()
         lastHealthSyncAttemptMs = 0L
         healthStore.reset()
         HealthSyncWorker.cancel(context)
         playbackOrNull?.forget()
-        dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }
         clearClipCache()
         clearReports()
@@ -659,11 +656,10 @@ class Store(private val context: Context) {
         }
     }
 
-    /** A pairing with Life ended, the app open or not: its notifications, its sign-ins, its kept pages and what he put away go. */
+    /** A pairing with Life ended, the app open or not: reset computer state, never the phone’s undelivered captures. */
     private fun left() {
         onReset.forEach { it() }
         com.ericedouard.life.messaging.clearCopiedPhotos(context.cacheDir)
-        dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }
         clearClipCache()
         clearReports()
@@ -839,7 +835,7 @@ class Store(private val context: Context) {
         )
     }
 
-    /** Crash-safe dictation PCM recovery journal (`no_backup.xml` excluded), wiped on unpair. */
+    /** Crash-safe dictation PCM recovery journal (`no_backup.xml` excluded), kept across pairing changes. */
     val dictationRecovery by lazy { DictationRecoveryStore(File(context.filesDir, "dictation-recovery")) }
 
     /** Captures 16 kHz mono Int16 PCM once, reserves a dictation quiet range, and encodes to Ogg Opus. */
@@ -872,7 +868,7 @@ class Store(private val context: Context) {
             routes = AndroidAudioRouteMonitor(context),
             quietWriter = { id, span, expectedPairing, source ->
                 val active = pairing.pairing?.takeIf { voicePairingId(it) == expectedPairing } ?: return@PlaybackStore false
-                QuietRangesAPI(active, voiceHttp(active)).putForOutbox(id, span, source)
+                QuietRangesAPI(active, voiceHttp(active)).put(id, span, source)
             },
             pairingId = { pairing.pairing?.let(::voicePairingId) },
             scope = scope,

@@ -8,7 +8,7 @@ import kotlinx.serialization.json.Json
 /**
  * Crash-safe on-disk recovery store for dictation audio (port of Swift `DictationRecoveryStore.swift`, A072).
  * Raw 16 kHz mono Int16 PCM is written beside atomic JSON metadata in app-private no-backup storage and deleted ONLY
- * on confirmed draft insertion, explicit user cancel/discard, expiry (`KEPT_FOR_MILLIS`), or unpair (`clearAll`).
+ * on confirmed draft insertion, explicit user cancel/discard, or expiry (`KEPT_FOR_MILLIS`).
  */
 class DictationRecoveryStore(private val directory: File) {
     @Serializable
@@ -52,7 +52,7 @@ class DictationRecoveryStore(private val directory: File) {
 
     fun loadPcm(id: String): ByteArray = pcmFile(id).readBytes()
 
-    /** Deletes `.pcm` and `.json` for `id`. Call ONLY after confirmed draft insertion, expiry, discard, or unpair. */
+    /** Deletes `.pcm` and `.json` for `id`. Call ONLY after confirmed draft insertion, expiry or discard. */
     @Synchronized
     fun delete(id: String) {
         pcmFile(id).delete()
@@ -64,12 +64,6 @@ class DictationRecoveryStore(private val directory: File) {
     @Synchronized
     fun deleteAll(target: String) {
         for (entry in pending(target = target)) delete(entry.id)
-    }
-
-    /** Wipes every pending recording (unpair / re-pair isolation). */
-    @Synchronized
-    fun clearAll() {
-        directory.listFiles()?.forEach { it.delete() }
     }
 
     private fun pcmFile(id: String) = File(directory, "$id.pcm")

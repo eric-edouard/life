@@ -1,5 +1,15 @@
 package com.ericedouard.life.pairing
 
+import com.ericedouard.life.voiceHttp
+import com.ericedouard.life.dictation.DictationAPI
+import com.ericedouard.life.dictation.DictationRecoveryStore
+import com.ericedouard.life.location.LocationRecorder
+import com.ericedouard.life.pendant.LimitlessClock
+import com.ericedouard.life.pendant.Outbox
+import com.ericedouard.life.pendant.PendantStore
+import com.ericedouard.life.pendant.Presses
+import com.ericedouard.life.pendant.Uploader
+import com.ericedouard.life.pendant.record
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.LifePairing
 import com.ericedouard.life.MacLinkAddress
@@ -67,7 +77,7 @@ class PairingStoreTest {
         assertEquals(2, told)
     }
 
-    /** What was noted for one computer (where he was) never goes to another: told before the new one is saved, and after. */
+    /** Only a committed change resets computer caches. */
     @Test fun leavingAComputerIsTold() {
         val told = mutableListOf<String?>()
         lateinit var store: PairingStore
@@ -77,14 +87,97 @@ class PairingStoreTest {
         store.pairing = home.copy(localId = "another-token-1234567")
         assertEquals("the same computer, a new token", emptyList<String?>(), told)
         val elsewhere = home.copy(server = "https://elsewhere.example")
+        prefs.isFull = true
+        assertThrows(Kept.NotKept::class.java) { store.pairing = elsewhere }
+        assertTrue(told.isEmpty())
+        assertEquals(home.server, restarted().pairing?.server)
+        prefs.isFull = false
         store.pairing = elsewhere
-        assertEquals(listOf(home.server, elsewhere.server), told)
+        assertEquals(listOf(elsewhere.server), told)
         told.clear()
         store.pairing = elsewhere.copy(macLink = MacLinkAddress("b".repeat(52), "https://relay.example"))
-        assertEquals("another computer's key at one address", 2, told.size)
+        assertEquals("another computer's key at one address", 1, told.size)
         told.clear()
         store.pairing = null
-        assertEquals(listOf(elsewhere.server, null), told)
+        assertEquals(listOf<String?>(null), told)
+    }
+
+    @Test fun refusedGrantRepairAndComputerChangeKeepEveryCapture() = runBlocking {
+        val dir = java.nio.file.Files.createTempDirectory("waiting").toFile()
+        try {
+            val fixes = FixStore(dir.resolve("locations"))
+            val fix = PlaceFix(5.0, 0.0, 0.0, "2026-01-02T03:04:05Z")
+            fixes.add(fix)
+            val recovery = DictationRecoveryStore(dir.resolve("recovery"))
+            val recording = recovery.begin("thread", System.currentTimeMillis())
+            val audio = byteArrayOf(1, 2, 3)
+            recording.pcmFile.writeBytes(audio)
+            val quiet = FileQuietRangeOutbox(dir.resolve("quiet"))
+            assertTrue(quiet.save(QuietRangeEntry("q", "previous", 1000, 6000, true, "previous")))
+            Outbox(dir).apply { append(Uploader.SHARED_SOURCE, listOf(1L to record(1))); close() }
+            suspend fun waiting() {
+                assertEquals(listOf(fix), fixes.waiting())
+                assertEquals(1L, Outbox(dir).count)
+                assertEquals("q", quiet.all().single().id)
+                assertTrue(audio.contentEquals(recovery.loadPcm(recording.recording.id)))
+            }
+            FakeLife().use { old ->
+                val address = Pairing(old.origin + "/voice", "phone")
+                val held = old.pair()
+                store.save(held)
+                store.pairing = address
+                old.voice { it.answer(401) }
+                old.token = { exchange, _ -> exchange.answer(400, """{"error":"invalid_grant"}""") }
+                val http = MCPClient(store).voiceHttp(address, held, okhttp3.OkHttpClient())
+                assertTrue(runCatching { LocationRecorder.sendFixes(fixes, address, http) }.isFailure)
+                assertNull(restarted().load())
+                waiting()
+
+                Kept(prefs, seal).put("sealedVoicePairing", """{"server":"${address.server}","token":"old"}""")
+                val repair = PairingStore(prefs, seal, rekey = { _, _ -> throw java.io.IOException() }, left = {})
+                assertNull(repair.pairing)
+                repair.save(held)
+                repair.pairing = address
+                assertEquals(address, restarted().pairing)
+                waiting()
+            }
+            FakeLife().use { next ->
+                val repaired = restarted()
+                val address = Pairing(next.origin + "/voice", "phone")
+                val held = next.pair()
+                prefs.isFull = true
+                assertThrows(Kept.NotKept::class.java) { repaired.save(held) }
+                prefs.isFull = false
+                waiting()
+                repaired.save(held)
+                repaired.pairing = address
+                waiting()
+                val paths = java.util.Collections.synchronizedList(mutableListOf<String>())
+                next.voice { exchange ->
+                    val path = exchange.requestURI.path
+                    paths.add(path)
+                    exchange.requestBody.readBytes()
+                    exchange.answer(200, when {
+                        path.endsWith("/composer") -> """{"text":"draft"}"""
+                        path.contains("/pages/") -> """{"highestPage":99,"labeledUntil":null}"""
+                        else -> "{}"
+                    })
+                }
+                val http = MCPClient(repaired).voiceHttp(address, held, okhttp3.OkHttpClient())
+                LocationRecorder.sendFixes(fixes, address, http)
+                assertTrue(fixes.waiting().isEmpty())
+                val bytes = recovery.loadPcm(recording.recording.id)
+                assertEquals("draft", DictationAPI(address, http).sendComposer(bytes, false).text)
+                assertTrue(recording.pcmFile.exists()) // Draft insertion still needs confirmation.
+                val uploader = Uploader(address, Outbox(dir), dir, http, LimitlessClock(PendantStore(prefs)),
+                    Presses(prefs), quietOutbox = quiet, quietPairingId = "current") { error("Unexpected reband") }
+                assertTrue(uploader.upload())
+                assertTrue(quiet.all().isEmpty())
+                assertEquals(0L, Outbox(dir).count)
+                assertEquals(listOf("/voice/location-history", "/voice/dictation/composer", "/voice/quiet-ranges"), paths.take(3))
+                assertTrue(paths.last().contains("/pages/"))
+            }
+        } finally { dir.deleteRecursively() }
     }
 
     @Test fun interruptedUpgradeRetriesBeforePublishingTheNewAddress() {

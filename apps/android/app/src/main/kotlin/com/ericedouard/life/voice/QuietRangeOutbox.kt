@@ -45,19 +45,17 @@ data class QuietRangeEntry(
 interface QuietRangeOutbox {
     suspend fun save(entry: QuietRangeEntry): Boolean
     suspend fun remove(id: String)
-    suspend fun clear()
     suspend fun all(): List<QuietRangeEntry>
 
     suspend fun due(pairingId: String, nowMs: Long, activeSessionId: String): List<QuietRangeEntry> =
-        all().filter { it.pairingId == pairingId && it.isDue(nowMs, activeSessionId) }
+        // Quiet spans travel with the phone's pages. Only the current pairing may send them.
+        all().filter { it.isDue(nowMs, activeSessionId) }.map { it.copy(pairingId = pairingId) }
 
-    /** True while any reservation (active or unconfirmed finalized) remains in the outbox for `pairingId`. */
-    suspend fun hasAnyReservation(pairingId: String): Boolean =
-        all().any { it.pairingId == pairingId }
+    suspend fun hasAnyReservation(): Boolean = all().isNotEmpty()
 
     /**
-     * Flushes every due entry for `pairingId` in order. Removes an entry once accepted (200 or non-retryable 4xx).
-     * Stops and returns `false` on the first retryable failure so pendant audio pages never upload past an unposted quiet range.
+     * Flushes every due entry for `pairingId` in order. Removes an entry once accepted (2xx).
+     * Stops and returns `false` on the first failure so pendant audio pages never upload past an unposted quiet range.
      */
     suspend fun flushDue(
         pairingId: String,
@@ -100,10 +98,6 @@ class MemoryQuietRangeOutbox : QuietRangeOutbox {
         synchronized(lock) { entries.remove(id) }
     }
 
-    override suspend fun clear() {
-        synchronized(lock) { entries.clear() }
-    }
-
     override suspend fun all(): List<QuietRangeEntry> = synchronized(lock) { entries.values.toList() }
 }
 
@@ -131,12 +125,6 @@ class FileQuietRangeOutbox(private val file: File) : QuietRangeOutbox {
             val current = readLocked()
             val next = current.filterNot { it.id == id }
             if (next.size != current.size) writeLocked(next)
-        }
-    }
-
-    override suspend fun clear() = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            if (file.exists()) file.delete()
         }
     }
 

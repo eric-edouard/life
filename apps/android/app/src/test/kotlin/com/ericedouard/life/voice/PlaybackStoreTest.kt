@@ -179,7 +179,6 @@ class PlaybackStoreTest {
         override suspend fun save(entry: QuietRangeEntry): Boolean =
             if (onSave(entry)) delegate.save(entry) else false
         override suspend fun remove(id: String) = delegate.remove(id)
-        override suspend fun clear() = delegate.clear()
         override suspend fun all(): List<QuietRangeEntry> = delegate.all()
     }
 
@@ -411,7 +410,7 @@ class PlaybackStoreTest {
             val player = PlaybackStore(
                 backend = FakeBackend(mutableListOf()),
                 routes = FakeRoutes(speaker),
-                quietWriter = { id, span, _, source -> QuietRangesAPI(pairing, http).putForOutbox(id, span, source) },
+                quietWriter = { id, span, _, source -> QuietRangesAPI(pairing, http).put(id, span, source) },
                 pairingId = { pairingId },
                 scope = scope,
                 nowMs = clock.nowMs,
@@ -547,15 +546,16 @@ class PlaybackStoreTest {
                 quietPairingId = "pair-1",
             ) { error("Unexpected reband") }
 
-            // Retryable 503 throws IOException so UploadWorker retries instead of reporting success.
-            try {
-                uploader.upload()
-                fail("expected IOException on retryable quiet-range failure")
-            } catch (e: IOException) {
-                assertEquals("Quiet range upload deferred", e.message)
+            for (refusal in listOf(503, 401, 400)) {
+                quietStatus = refusal
+                requestOrder.clear()
+                val failure = runCatching { uploader.upload() }.exceptionOrNull()
+                assertTrue(failure is IOException)
+                assertEquals("Quiet range upload deferred", failure?.message)
+                assertEquals(listOf("POST /quiet-ranges:$refusal"), requestOrder)
+                assertEquals(1, quietOutbox.all().size)
+                assertEquals(1L, audioOutbox.count)
             }
-            assertEquals(listOf("POST /quiet-ranges:503"), requestOrder)
-            assertEquals(1, quietOutbox.all().size)
 
             // Once server recovers, quiet range flushes strictly before audio upload.
             quietStatus = 200
@@ -1225,7 +1225,7 @@ class PlaybackStoreTest {
         }
     }
 
-    @Test fun forgetOnPairingChangeDropsQuietWithoutSending() = runBlocking {
+    @Test fun forgetOnPairingChangeKeepsQuietForNextComputer() = runBlocking {
         val saves = mutableListOf<SavedQuiet>()
         val clock = FakeClock()
         val backend = FakeBackend(mutableListOf())
@@ -1254,7 +1254,14 @@ class PlaybackStoreTest {
             assertNull(store.playingID)
             assertNull(store.localQuietReservation)
             assertFalse(store.isHeardByPendant)
-            assertTrue("forget must clear outbox without sending", outbox.all().isEmpty())
+            assertTrue(outbox.hasAnyReservation())
+            val sent = mutableListOf<String>()
+            assertTrue(outbox.flushDue("new-computer", Long.MAX_VALUE, "next") { _, _, pairing, _ ->
+                sent += pairing
+                true
+            })
+            assertEquals(listOf("new-computer"), sent)
+            assertFalse(outbox.hasAnyReservation())
             assertTrue("forget must not send a closing span", saves.isEmpty())
         } finally {
             store.close()

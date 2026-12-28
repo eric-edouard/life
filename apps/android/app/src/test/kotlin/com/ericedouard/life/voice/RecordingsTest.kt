@@ -128,7 +128,6 @@ class RecordingsTest {
                 return delegate.save(entry)
             }
             override suspend fun remove(id: String) = delegate.remove(id)
-            override suspend fun clear() = delegate.clear()
             override suspend fun all() = delegate.all()
         }
         class TestClock(var nowMs: Long = 1_790_000_000_000L)

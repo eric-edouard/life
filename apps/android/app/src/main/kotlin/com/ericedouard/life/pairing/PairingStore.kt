@@ -92,10 +92,8 @@ class PairingStore(
         set(value) {
             val old = pairing
             val isElsewhere = value == null || old?.isSameComputer(value) != true
-            // Before it is saved: an app killed right after must not find the old computer's places beside the new one.
-            if (isElsewhere) moved()
             put(VOICE, value?.let { Json.encodeToString(it) })
-            // And after: what was noted for the old one between the two goes too.
+            // A failed commit leaves the current session and its caches alone.
             if (isElsewhere) moved()
             look()
             if (value != null) paired()

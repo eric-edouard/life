@@ -307,7 +307,7 @@ class PlaybackStore(
         if (playingID in ids || pendingID in ids) stop()
     }
 
-    /** Called on voice-pairing change or unpair: stops audio and drops quiet state without sending to the new pairing. */
+    /** Called on voice-pairing change or unpair: stops audio and leaves reservations on disk for the next upload. */
     fun forget() {
         generation++
         pendingID = null
@@ -332,7 +332,6 @@ class PlaybackStore(
         localQuietReservation = null
         quietPairing = null
         quietScopeId = ""
-        scope.launch { quietOutbox.clear() }
     }
 
     /** Call when the route monitor is no longer needed (tests / teardown). */

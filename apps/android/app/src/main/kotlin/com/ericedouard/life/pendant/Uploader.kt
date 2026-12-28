@@ -68,12 +68,12 @@ class Uploader(
             if (quietOutbox != null && quietPairingId != null) {
                 val now = nowMs()
                 val writer = quietWriter ?: QuietRangeWriter { id, span, _, source ->
-                    QuietRangesAPI(quietPairing, quietHttp).putForOutbox(id, span, source)
+                    QuietRangesAPI(quietPairing, quietHttp).put(id, span, source)
                 }
                 if (!quietOutbox.flushDue(quietPairingId, now, sessionId, writer)) {
                     throw IOException("Quiet range upload deferred")
                 }
-                if (quietOutbox.hasAnyReservation(quietPairingId)) {
+                if (quietOutbox.hasAnyReservation()) {
                     throw IOException("Quiet range still pending; audio upload deferred")
                 }
             }

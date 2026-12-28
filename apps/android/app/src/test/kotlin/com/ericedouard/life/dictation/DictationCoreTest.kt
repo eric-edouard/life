@@ -110,7 +110,7 @@ class DictationCoreTest {
         assertFalse(readyMatter.continuesComposer(ComposerOwner.Chat("whatsapp|123")))
     }
 
-    @Test fun recoveryStorePersistsExpiresIsolatesTargetsAndClearsOnUnpair() {
+    @Test fun recoveryStorePersistsExpiresIsolatesTargetsAndDiscardsByTarget() {
         val store = DictationRecoveryStore(temp.newFolder("recovery"))
         val t0 = 1_000_000L
         val old = store.begin(target = "thread", createdAtMs = t0, id = "old")
@@ -129,7 +129,7 @@ class DictationCoreTest {
         assertTrue(store.pending(target = "thread", nowMs = pastExpiry).isEmpty())
         assertEquals(listOf("m1"), store.pending(nowMs = t0 + 100).map { it.id })
 
-        store.clearAll()
+        store.deleteAll("matter:m1")
         assertTrue(store.pending(nowMs = t0 + 100).isEmpty())
     }
 
@@ -309,7 +309,7 @@ class DictationCoreTest {
             assertEquals("Book Friday", dictation.state.value.landed?.words)
             dictation.confirmLanded(dictation.state.value.landed?.recoveryId)
 
-            // Suspend preserves recovery on disk; onPairingChanged wipes everything.
+            // Suspend preserves recovery on disk; pairing reset does too.
             transcribeGate = CompletableDeferred()
             dictation.start()
             val activeRecId = dictation.state.value.activeRecoveryId!!
@@ -317,7 +317,7 @@ class DictationCoreTest {
             assertEquals(1, recovery.pending("matter:m1", now).size)
             assertTrue(recovery.loadPcm(activeRecId).isNotEmpty())
             dictation.onPairingChanged()
-            assertTrue(recovery.pending(nowMs = now).isEmpty())
+            assertEquals(activeRecId, recovery.pending(nowMs = now).single().id)
             assertNull(dictation.state.value.landed)
             assertNull(dictation.state.value.problem)
 
