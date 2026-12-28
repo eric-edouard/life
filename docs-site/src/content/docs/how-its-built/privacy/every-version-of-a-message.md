@@ -50,4 +50,6 @@ When the owner deletes something from Life, the archive also keeps its rows. See
 - `apps/server/src/sources/archive/archive-store.ts`: tables and writes
 - `apps/server/src/sources/archive/archived.ts`: which version is shown
 
+Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Deleted and edited messages](../../messaging/deleted-and-edited-messages.md#privacy-and-security).
+
 More detail: [How messages arrive](../../reference/how-it-works/messages-in.md).

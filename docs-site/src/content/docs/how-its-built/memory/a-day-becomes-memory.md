@@ -39,4 +39,6 @@ A found quote proves the words were said. It does not prove they are true, or th
 - `apps/server/src/memory/episodes/`: the day call
 - `apps/server/src/memory/units/quote-check.ts`: the quote check
 
+Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Search](../../memory/search.md#privacy-and-security).
+
 More detail: [From a day to cited facts](../../reference/how-it-works/facts.md) and [Pages and situations](../../reference/how-it-works/pages.md).

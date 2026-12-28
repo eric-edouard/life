@@ -44,4 +44,6 @@ One kind of wait does use a model: a condition written as a meaning. The same ju
 - `apps/server/src/agent-service/wakes/wake-due.ts`: the last checks before a turn
 - `apps/server/src/host/matters/matter-waits.ts`: waits
 
+Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Agents](../../agents-and-ai/agents.md#privacy-and-security).
+
 More detail: [How Life decides what to do](../../reference/how-it-works/attention.md), [How Life keeps a matter true](../../reference/how-it-works/matters.md) and [How an agent works and waits](../../reference/how-it-works/agent-work.md).

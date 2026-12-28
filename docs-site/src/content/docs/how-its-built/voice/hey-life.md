@@ -56,4 +56,6 @@ A message to someone else can go at once when the owner asked for it. The usual 
 - `apps/voice-server/src/naming/hey-life-verified.ts`: the voice check
 - `apps/server/src/agent-service/main-session/thread-entries.ts`: the match by time
 
+Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Hey Life and dictation](../../ask-life/hey-life-and-dictation.md#privacy-and-security).
+
 More detail: [Hey Life](../../reference/how-it-works/hey-life.md) and [Speaker recognition](../../reference/how-it-works/speakers.md).
