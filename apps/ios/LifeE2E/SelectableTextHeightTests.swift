@@ -1,4 +1,5 @@
 @testable import LifeUI
+import SwiftUI
 import UIKit
 import XCTest
 
@@ -214,5 +215,169 @@ import XCTest
         }
         print("[STH] PERF cold50=\(cold) warm10000=\(warm)")
         XCTAssertLessThan(warm, .milliseconds(50), "cached scroll lookups should stay O(1) and sub-50ms for 10k hits")
+    }
+
+    private func findTextViews(in root: UIView) -> [UITextView] {
+        var found: [UITextView] = []
+        if let tv = root as? UITextView { found.append(tv) }
+        for sub in root.subviews { found += findTextViews(in: sub) }
+        return found
+    }
+
+    private func mount(_ host: UIHostingController<AnyView>, size: CGSize) -> () -> Void {
+        if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(origin: .zero, size: size)
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            host.view.frame = window.bounds
+            return { window.isHidden = true }
+        }
+        let container = UIView(frame: CGRect(origin: .zero, size: size))
+        host.view.frame = container.bounds
+        container.addSubview(host.view)
+        return { host.view.removeFromSuperview() }
+    }
+
+    private func assertHostedTextViewFits(_ host: UIHostingController<AnyView>, size: CGSize, label: String) {
+        let unmount = mount(host, size: size)
+        defer { unmount() }
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        host.view.layoutIfNeeded()
+
+        let textViews = findTextViews(in: host.view)
+        XCTAssertFalse(textViews.isEmpty, "\(label): expected hosted UITextView")
+        for tv in textViews {
+            XCTAssertGreaterThan(tv.bounds.width, 0, "\(label): bounds width must be positive")
+            XCTAssertEqual(
+                tv.textContainer.size.width, tv.bounds.width, accuracy: 0.5,
+                "\(label): container width \(tv.textContainer.size.width) != bounds width \(tv.bounds.width)")
+            if let manager = tv.textLayoutManager {
+                manager.ensureLayout(for: manager.documentRange)
+                let drawn = manager.usageBoundsForTextContainer.maxY
+                print(
+                    String(
+                        format: "[STH] HOST %@ bounds=(%.1f,%.1f) containerW=%.1f drawn=%.2f",
+                        label, tv.bounds.width, tv.bounds.height, tv.textContainer.size.width, drawn))
+                XCTAssertLessThanOrEqual(
+                    drawn, tv.bounds.height + 0.5,
+                    "\(label): drawn height \(drawn) exceeds bounds height \(tv.bounds.height)")
+            }
+        }
+    }
+
+    /// Real `UIHostingController` checks: `ViewThatFits`, `HStack` beside a flexible neighbour, and resizing `A -> B -> A`.
+    internal func testSwiftUIHostedLayoutsKeepContainerWidthInSync() {
+        let attr = makeAttributed(paragraphs: Self.longMultiParagraph, fontSize: 17, lineSpacing: 9, paragraphGap: 16)
+
+        // 1. Inside ViewThatFits (probes multiple branches before choosing one)
+        let vtfHost = UIHostingController(
+            rootView: AnyView(
+                ViewThatFits(in: .horizontal) {
+                    SelectableText(text: attr).frame(width: 560)
+                    SelectableText(text: attr).frame(width: 340)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            )
+        )
+        assertHostedTextViewFits(vtfHost, size: CGSize(width: 380, height: 1400), label: "ViewThatFits")
+
+        // 2. Inside HStack beside a flexible neighbour
+        let hstackHost = UIHostingController(
+            rootView: AnyView(
+                HStack(alignment: .top, spacing: 12) {
+                    SelectableText(text: attr)
+                    Text("Flexible neighbour text that competes for horizontal space in the row")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            )
+        )
+        assertHostedTextViewFits(hstackHost, size: CGSize(width: 420, height: 1600), label: "HStack-flexible")
+
+        // 3. Same hosted view resized A -> B -> A (340 -> 560 -> 340)
+        let resizeHost = UIHostingController(
+            rootView: AnyView(
+                VStack(alignment: .leading) {
+                    SelectableText(text: attr)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            )
+        )
+        let unmount = mount(resizeHost, size: CGSize(width: 340, height: 1600))
+        defer { unmount() }
+        for (step, width) in [("resize-A1", CGFloat(340)), ("resize-B1", CGFloat(560)), ("resize-A2", CGFloat(340))] {
+            let bounds = CGRect(x: 0, y: 0, width: width, height: 1600)
+            resizeHost.view.window?.frame = bounds
+            resizeHost.view.superview?.frame = bounds
+            resizeHost.view.frame = bounds
+            resizeHost.view.setNeedsLayout()
+            resizeHost.view.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            resizeHost.view.layoutIfNeeded()
+            let textViews = findTextViews(in: resizeHost.view)
+            XCTAssertFalse(textViews.isEmpty, "\(step): expected hosted UITextView")
+            for tv in textViews {
+                XCTAssertEqual(
+                    tv.textContainer.size.width, tv.bounds.width, accuracy: 0.5,
+                    "\(step): container width \(tv.textContainer.size.width) != bounds width \(tv.bounds.width)")
+                if let manager = tv.textLayoutManager {
+                    manager.ensureLayout(for: manager.documentRange)
+                    let drawn = manager.usageBoundsForTextContainer.maxY
+                    print(
+                        String(
+                            format: "[STH] HOST %@ bounds=(%.1f,%.1f) containerW=%.1f drawn=%.2f",
+                            step, tv.bounds.width, tv.bounds.height, tv.textContainer.size.width, drawn))
+                    XCTAssertLessThanOrEqual(
+                        drawn, tv.bounds.height + 0.5,
+                        "\(step): drawn height \(drawn) exceeds bounds height \(tv.bounds.height)")
+                }
+            }
+        }
+    }
+
+    internal func testTotalResizeStepMeasurePlusLayoutAndDraw() {
+        let messages: [NSAttributedString] = (0..<10).map { i in
+            makeAttributed(
+                paragraphs: Self.longMultiParagraph.map { "[c-\(i)] \($0)" },
+                fontSize: 17,
+                lineSpacing: 9,
+                paragraphGap: 16
+            )
+        }
+        let startWidth: CGFloat = 370
+        let resizeWidth: CGFloat = 451
+        let views: [UITextView] = messages.map { msg in
+            let v = SelectableText.makeTextView()
+            v.textContainer.size = CGSize(width: startWidth, height: .greatestFiniteMagnitude)
+            v.attributedText = msg
+            v.bounds = CGRect(x: 0, y: 0, width: startWidth, height: 1100)
+            v.layoutIfNeeded()
+            if let m = v.textLayoutManager { m.ensureLayout(for: m.documentRange) }
+            return v
+        }
+        var assigned: [NSAttributedString?] = messages.map { $0 }
+        let clock = ContinuousClock()
+        let dur = clock.measure {
+            for i in 0..<10 {
+                let h = SelectableText.measureHeight(
+                    of: messages[i], width: resizeWidth, in: views[i], assigned: &assigned[i])
+                views[i].bounds = CGRect(x: 0, y: 0, width: resizeWidth, height: h)
+                views[i].layoutIfNeeded()
+                if let m = views[i].textLayoutManager { m.ensureLayout(for: m.documentRange) }
+                let renderer = UIGraphicsImageRenderer(
+                    size: CGSize(width: views[i].bounds.width, height: min(views[i].bounds.height, 256)))
+                _ = renderer.image { ctx in views[i].layer.render(in: ctx.cgContext) }
+            }
+        }
+        let ms = Double(dur.components.seconds) * 1000 + Double(dur.components.attoseconds) / 1e15
+        #if DEBUG
+            let buildType = "Debug"
+        #else
+            let buildType = "Release"
+        #endif
+        print(String(format: "[STH] TOTAL10_C(%@)=%.2fms", buildType, ms))
     }
 }

@@ -37,6 +37,16 @@ extension View {
     }
 }
 
+private final class WidthSyncedTextView: UITextView {
+    override func layoutSubviews() {
+        let width = bounds.width
+        if width > 0, abs(textContainer.size.width - width) > 0.5 {
+            textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
+        }
+        super.layoutSubviews()
+    }
+}
+
 /// Life's words as one native text view: a long press selects in place, with the system's handles and edit menu,
 /// as Messages, Notes and the chat apps do. Links open on a tap through `openURL`; a long press on one shows Open and
 /// Copy. The one way Life's prose is drawn (`MarkdownView`), so every screen's words select alike.
@@ -47,7 +57,7 @@ struct SelectableText: UIViewRepresentable {
 
     /// Creates the TextKit 2 `UITextView` shared by `makeUIView` and height tests.
     internal static func makeTextView() -> UITextView {
-        let view = UITextView(usingTextLayoutManager: true)
+        let view = WidthSyncedTextView(usingTextLayoutManager: true)
         view.isEditable = false
         view.isSelectable = true
         view.isScrollEnabled = false
