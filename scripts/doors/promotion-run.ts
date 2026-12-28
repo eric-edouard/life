@@ -305,9 +305,6 @@ const SKIPPED_BY_DESIGN = new Set([
   "Compare failed checks",
   "Prune Swift build caches",
   `${WINDOWS_JOBS}Download the public Windows installer`,
-  `${WINDOWS_JOBS}Windows T3 / Prepare Windows x64 runtime`,
-  // shortcut: windows-t3-stage.yml keeps this older name until a promotion has put the line above on production, whose
-  // promoter judges the next run. Then rename the job and drop this line.
   `${WINDOWS_JOBS}Windows T3 / Prepare Windows x64 runtime on macOS`,
   "failed",
 ]);
