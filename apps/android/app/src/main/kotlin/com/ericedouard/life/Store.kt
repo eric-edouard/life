@@ -51,10 +51,10 @@ import com.ericedouard.life.health.HealthCursorStore
 import com.ericedouard.life.health.HealthSync
 import com.ericedouard.life.health.HealthSyncWorker
 import com.ericedouard.life.heylife.HeyLifeLiveCoordinator
-import com.ericedouard.life.heylife.LiveOpusPacket
 import com.ericedouard.life.spokenask.HeyLifeAskTransport
 import com.ericedouard.life.spokenask.HeyLifeCheckMode
 import com.ericedouard.life.spokenask.HeyLifeThreadUpdate
+import com.ericedouard.life.spokenask.LiveOpusPacket
 import com.ericedouard.life.home.HomeGlanceStore
 import com.ericedouard.life.home.HomeWidget
 import com.ericedouard.life.location.FixStore

@@ -1,5 +1,6 @@
 package com.ericedouard.life.heylife
 
+import com.ericedouard.life.spokenask.HeyLifeAudioWindow
 import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import com.ericedouard.life.spokenask.HeyLifeEnd
 import com.ericedouard.life.spokenask.HeyLifeSendOutcome
@@ -23,70 +24,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-
-/** Ogg Opus window handed to live preview and verified auto-send. */
-class HeyLifeAudioWindow(
-    val ogg: ByteArray,
-    val fromMs: Long,
-    val toMs: Long,
-    val isContinuation: Boolean = false,
-)
-
-/** One timestamped live Opus packet carrying pendant boot, page index, and uptime metadata for loss/restart checks. */
-class LiveOpusPacket(
-    val startMs: Long,
-    val boot: Long,
-    val pageIndex: Long,
-    val uptimeMs: Long?,
-    val data: ByteArray,
-)
-
-/** Minimal quiet-range interval used to avoid adding a `heylife -> voice` or `heylife -> wake` dependency edge. */
-data class QuietInterval(val pairingId: String, val startMs: Long, val endMs: Long)
-
-/** Pure quiet overlap check across playback, active phone dictation, and queued quiet-range outbox spans. */
-fun isHeyLifeRangeQuiet(
-    startMs: Long,
-    endMs: Long,
-    isPlaybackHeard: Boolean,
-    isDictating: Boolean,
-    outboxIntervals: List<QuietInterval>,
-    pairingId: String?,
-): Boolean {
-    if (isPlaybackHeard || isDictating) return true
-    if (pairingId == null) return false
-    return outboxIntervals.any { it.pairingId == pairingId && it.startMs < endMs && startMs < it.endMs }
-}
-
-/**
- * Checks whether a live Opus window crossed a pendant restart (`boot` changed or `uptime` went backwards) or lost
- * more than `maxLostMs` of real audio above single-packet jitter (`packetMs`).
- */
-fun hasExcessiveLossOrRestart(
-    packets: List<LiveOpusPacket>,
-    packetMs: Long = 20L,
-    maxLostMs: Long = 200L,
-): Boolean {
-    if (packets.size < 2) return false
-    var lostMs = 0L
-    for (i in 1 until packets.size) {
-        val left = packets[i - 1]
-        val right = packets[i]
-        if (left.boot != right.boot) return true
-        val gap = if (right.pageIndex != left.pageIndex && left.uptimeMs != null && right.uptimeMs != null) {
-            val delta = right.uptimeMs - left.uptimeMs
-            if (delta < 0L) return true
-            delta - packetMs
-        } else {
-            right.startMs - (left.startMs + packetMs)
-        }
-        if (gap > packetMs) {
-            lostMs += gap
-            if (lostMs > maxLostMs) return true
-        }
-    }
-    return false
-}
 
 /** A wake cancel queued until the host acknowledges it (survives offline gaps and restarts). */
 @kotlinx.serialization.Serializable

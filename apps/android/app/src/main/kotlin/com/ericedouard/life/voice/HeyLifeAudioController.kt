@@ -4,20 +4,19 @@ import android.content.Context
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.heylife.HeyLifeAPI
-import com.ericedouard.life.heylife.HeyLifeAudioWindow
 import com.ericedouard.life.heylife.HeyLifeLiveCoordinator
 import com.ericedouard.life.heylife.HeyLifeServerError
-import com.ericedouard.life.heylife.LiveOpusPacket
 import com.ericedouard.life.heylife.PendingWakeCancel
-import com.ericedouard.life.heylife.QuietInterval
-import com.ericedouard.life.heylife.hasExcessiveLossOrRestart
-import com.ericedouard.life.heylife.isHeyLifeRangeQuiet
+import com.ericedouard.life.spokenask.HeyLifeAudioWindow
 import com.ericedouard.life.spokenask.HeyLifeCheckMode
 import com.ericedouard.life.spokenask.HeyLifeCues
 import com.ericedouard.life.spokenask.HeyLifeSendOutcome
 import com.ericedouard.life.spokenask.HeyLifeSession
 import com.ericedouard.life.spokenask.HeyLifeThreadUpdate
 import com.ericedouard.life.spokenask.HeyLifeVerifiedSend
+import com.ericedouard.life.spokenask.LiveOpusPacket
+import com.ericedouard.life.spokenask.QuietInterval
+import com.ericedouard.life.spokenask.SpokenAskLiveAudio
 import com.ericedouard.life.wake.HeyLifeDetector
 import com.ericedouard.life.wake.WakeAudioPage
 import com.ericedouard.life.wake.WakeModelAPI
@@ -33,8 +32,8 @@ import kotlinx.serialization.encodeToString
 import okhttp3.OkHttpClient
 
 /**
- * Owns the live pendant Opus ring buffer, Opus->PCM decoding, VAD speech framing, on-device Hey Life wake
- * detection, and the live [HeyLifeLiveCoordinator].
+ * Owns Opus->PCM decoding, VAD speech framing, on-device Hey Life wake detection, and the live
+ * [HeyLifeLiveCoordinator], delegating retained live packets and quiet guards to [SpokenAskLiveAudio].
  */
 internal class HeyLifeAudioController(
     private val context: Context,
@@ -60,7 +59,14 @@ internal class HeyLifeAudioController(
     /** Updated synchronously by `Shell` so eyes-free cues suppress tones only when the Thread is truly visible. */
     @Volatile var isThreadVisible: Boolean = false
 
-    private val liveOpusPackets = ArrayDeque<LiveOpusPacket>()
+    val liveAudio = SpokenAskLiveAudio(
+        isPlaybackHeard = isPlaybackHeard,
+        isDictating = isDictating,
+        readQuietIntervals = {
+            quietOutbox().all().map { QuietInterval(it.pairingId, it.startMs, it.endMs) }
+        },
+        encodeOggOpus = encodeOggOpus,
+    )
     private val opusDecoder = OpusPcmDecoder()
     private val heyLifeCues by lazy {
         HeyLifeCues(context, scope, hapticsEnabled = hapticsEnabled)
@@ -73,7 +79,7 @@ internal class HeyLifeAudioController(
             session = HeyLifeSession(checkMode = heyLifeCheckMode),
             pairingId = currentVoicePairingId,
             isQuiet = { startMs, endMs ->
-                isRangeQuiet(startMs, endMs, currentVoicePairingId())
+                liveAudio.isRangeQuiet(startMs, endMs, currentVoicePairingId())
             },
             isQuietNow = { isPlaybackHeard() || isDictating() },
             isDictating = isDictating,
@@ -134,7 +140,7 @@ internal class HeyLifeAudioController(
                 WakeModelAPI(active, httpClientFor(active)).download(etag)
             },
             isQuiet = { range, _ ->
-                isRangeQuiet(range.startMillis, range.endMillis, currentVoicePairingId())
+                liveAudio.isRangeQuiet(range.startMillis, range.endMillis, currentVoicePairingId())
             },
             onWakeCandidate = { startMs, endMs, _ ->
                 scope.launch(Dispatchers.Main.immediate) { heyLife.onWake(startMs, endMs) }
@@ -173,7 +179,7 @@ internal class HeyLifeAudioController(
         File(context.noBackupFilesDir, PENDING_CANCELS_FILE).exists()
 
     fun clearHeyLife() {
-        synchronized(liveOpusPackets) { liveOpusPackets.clear() }
+        liveAudio.clear()
         opusDecoder.release()
         scope.launch(Dispatchers.Main.immediate) {
             heyLifeOrNull?.onPairingChanged(currentVoicePairingId())
@@ -200,23 +206,8 @@ internal class HeyLifeAudioController(
     ) {
         if (rawPackets.isEmpty()) return
         if (currentVoicePairingId() == null) return
-        synchronized(liveOpusPackets) {
-            for (packet in packets) {
-                liveOpusPackets.addLast(packet)
-            }
-            trimLivePacketsLocked(receivedAtMillis)
-        }
+        liveAudio.append(packets, receivedAtMillis)
         dispatchLiveAudio(pageIndex = pageIndex, startMs = startMs, packets = rawPackets, now = receivedAtMillis)
-    }
-
-    private fun trimLivePacketsLocked(now: Long) {
-        val cutoff = now - LIVE_BUFFER_MAX_MS
-        while (liveOpusPackets.isNotEmpty() && liveOpusPackets.first().startMs < cutoff) {
-            liveOpusPackets.removeFirst()
-        }
-        while (liveOpusPackets.size > LIVE_MAX_PACKETS) {
-            liveOpusPackets.removeFirst()
-        }
     }
 
     private fun dispatchLiveAudio(pageIndex: Long, startMs: Long, packets: List<ByteArray>, now: Long) {
@@ -240,7 +231,7 @@ internal class HeyLifeAudioController(
             }
             if (pcm.isNotEmpty() && currentVoicePairingId() == activePairing) {
                 val durationMs = pcm.size * 1000L / OpusPcmDecoder.TARGET_SAMPLE_RATE.toLong()
-                val quiet = isRangeQuiet(startMs, startMs + durationMs, activePairing)
+                val quiet = liveAudio.isRangeQuiet(startMs, startMs + durationMs, activePairing)
                 if (!quiet) {
                     val isVoice = pcmRms(pcm) >= LIVE_VOICE_RMS
                     scope.launch(Dispatchers.Main.immediate) {
@@ -254,42 +245,18 @@ internal class HeyLifeAudioController(
     private fun encodeHeyLifeWindow(startAfterMs: Long?, throughMs: Long?): HeyLifeAudioWindow? {
         val ask = heyLifeOrNull?.state?.value ?: return null
         val startCutoff = startAfterMs ?: (ask.wakeStartMs - WAKE_PREROLL_MS).coerceAtLeast(0L)
-        val snapshot = synchronized(liveOpusPackets) {
-            liveOpusPackets.filter { pkt ->
-                pkt.startMs >= startCutoff && (throughMs == null || pkt.startMs <= throughMs)
-            }
-        }
-        if (snapshot.isEmpty() || hasExcessiveLossOrRestart(snapshot, packetMs = LIVE_PACKET_MS)) return null
-        val ogg = encodeOggOpus(snapshot.map { it.data }) ?: return null
-        return HeyLifeAudioWindow(
-            ogg = ogg,
-            fromMs = snapshot.first().startMs,
-            toMs = snapshot.last().startMs + LIVE_PACKET_MS,
+        return liveAudio.encodeWindow(
+            startCutoffMs = startCutoff,
+            throughMs = throughMs,
             isContinuation = ask.isContinuation,
         )
     }
 
-    private suspend fun isRangeQuiet(startMs: Long, endMs: Long, pairingId: String?): Boolean {
-        val outboxEntries = runCatching { quietOutbox().all() }.getOrDefault(emptyList()).map {
-            QuietInterval(it.pairingId, it.startMs, it.endMs)
-        }
-        return isHeyLifeRangeQuiet(
-            startMs = startMs,
-            endMs = endMs,
-            isPlaybackHeard = isPlaybackHeard(),
-            isDictating = isDictating(),
-            outboxIntervals = outboxEntries,
-            pairingId = pairingId,
-        )
-    }
-
     companion object {
-        const val LIVE_PACKET_MS = 20L
+        const val LIVE_PACKET_MS = SpokenAskLiveAudio.LIVE_PACKET_MS
         private const val WAKE_MODEL_DIR = "wake-model"
         private const val PENDING_CANCELS_FILE = "hey-life-pending-cancels.json"
         private const val WAKE_PREROLL_MS = 500L
-        private const val LIVE_BUFFER_MAX_MS = 120_000L
-        private const val LIVE_MAX_PACKETS = 6_000
         private const val LIVE_VOICE_RMS = 0.015
     }
 }
