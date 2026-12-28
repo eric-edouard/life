@@ -375,7 +375,10 @@ export async function runT3Turn(
           !sawUnexpectedPostTurnRun &&
           !ctx.dirtyThreads.has(threadId);
         const stopLeft = async () => {
-          await ctx.stopLeftTasks(r.client, threadId);
+          if (!(await ctx.stopLeftTasks(r.client, threadId))) {
+            // Not stopped: unloading ends it, with no wait for a suggestion.
+            suggestionAborts.get(threadId)?.();
+          }
           tasks.unlink();
           deps.holdRecipients(threadId, undefined);
         };

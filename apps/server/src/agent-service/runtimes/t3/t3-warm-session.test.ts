@@ -468,9 +468,11 @@ test("failed follow-up turn before a new projection preserves context without re
 
 test("what a turn left is stopped before the wait for its suggestion, and what appears during that wait too", async () => {
   const running = [item({ status: "running", type: "command_execution" })];
-  for (const [turnItemsOf, stopsDuringWait] of [
-    [() => running, 1],
-    [(reads: number) => (reads === 1 ? undefined : running), 0],
+  for (const [turnItemsOf, stopsDuringWait, isStopRefused] of [
+    [() => running, 1, false],
+    [(reads: number) => (reads === 1 ? undefined : running), 0, false],
+    // T3 refuses the stop: unloaded at once instead.
+    [() => running, 1, true],
   ] as const) {
     const f = fakeT3Runtime({ promptSuggestionWaitMs: 60_000 });
     const { clientOf } = f.deps;
@@ -479,6 +481,13 @@ test("what a turn left is stopped before the wait for its suggestion, and what a
       const client = clientOf(endpoint);
       return {
         ...client,
+        dispatch: async (command) => {
+          const sent = await client.dispatch(command);
+          if (isStopRefused && command.type === "thread.stop") {
+            throw new Error("refused");
+          }
+          return sent;
+        },
         projection: async (threadId) => {
           reads += 1;
           const projection = await client.projection(threadId);
@@ -502,11 +511,13 @@ test("what a turn left is stopped before the wait for its suggestion, and what a
     f.run(turn.ref, "id_2", "completed");
     await turn.ended;
     await Bun.sleep(20);
-    // Still waiting for the suggestion.
+    // Still waiting for the suggestion, unless the stop was refused.
     const watcher = f.promptWatchers.get(turn.ref);
-    expect(watcher).toBeDefined();
+    expect(watcher === undefined).toBe(isStopRefused);
     expect(t3Dispatched(f, "thread.stop")).toHaveLength(stopsDuringWait);
-    expect(t3Dispatched(f, "provider-session.detach")).toHaveLength(0);
+    expect(t3Dispatched(f, "provider-session.detach")).toHaveLength(
+      isStopRefused ? 1 : 0
+    );
     watcher?.({ kind: "ended", why: "test" });
     await Bun.sleep(20);
     expect(t3Dispatched(f, "thread.stop")).toHaveLength(1);
