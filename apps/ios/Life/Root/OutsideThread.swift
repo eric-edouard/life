@@ -201,6 +201,8 @@ extension OutsideThread: TabbedPage {
     private(set) var searchFocusAsks = 0
     /// His words carried from Search to Messaging's own field; it takes them and leaves nil.
     var chatSearchWords: String?
+    /// Queued settings place waiting for the first settings read on Mac cold-start deep links.
+    var pendingSettingsPlace: SettingsPlace?
     var settingsPath: [SettingsStep] {
         get { pages.settingsPath }
         set { pages.settingsPath = newValue }
@@ -366,6 +368,14 @@ extension OutsideThread: TabbedPage {
         _ what: OutsideThread, animated: Bool = true, zoom: ZoomOrigin,
         closed: (() -> Void)? = nil
     ) {
+        if openSettingsOnPlatform(what, animated: animated, zoom: zoom, closed: closed) { return }
+        openRaw(what, animated: animated, zoom: zoom, closed: closed)
+    }
+
+    func openRaw(
+        _ what: OutsideThread, animated: Bool = true, zoom: ZoomOrigin = .system,
+        closed: (() -> Void)? = nil
+    ) {
         if what.isPushed && !keepsSearchFocus {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
@@ -402,6 +412,11 @@ extension OutsideThread: TabbedPage {
 
     /// External deep links and pushes: opens `what` in place of what its tab shows, with zero animation.
     func replace(with what: OutsideThread) {
+        if replaceSettingsOnPlatform(with: what) { return }
+        replaceRaw(with: what)
+    }
+
+    func replaceRaw(with what: OutsideThread) {
         animate(false) { pages.replace(with: what) }
     }
 

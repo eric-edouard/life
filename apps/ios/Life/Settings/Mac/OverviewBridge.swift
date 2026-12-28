@@ -18,10 +18,22 @@ final class OverviewBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
 
     var openDestination: @MainActor (Destination) -> Void
     var isSeen: Bool
+    var hasLeadingButton: Bool
+    var onOverlayStateChanged: (@MainActor (Bool) -> Void)?
+    var onEscape: (@MainActor () -> Void)?
 
-    init(isSeen: Bool, openDestination: @escaping @MainActor (Destination) -> Void) {
+    init(
+        isSeen: Bool,
+        hasLeadingButton: Bool = false,
+        openDestination: @escaping @MainActor (Destination) -> Void,
+        onOverlayStateChanged: (@MainActor (Bool) -> Void)? = nil,
+        onEscape: (@MainActor () -> Void)? = nil
+    ) {
         self.isSeen = isSeen
+        self.hasLeadingButton = hasLeadingButton
         self.openDestination = openDestination
+        self.onOverlayStateChanged = onOverlayStateChanged
+        self.onEscape = onEscape
     }
 
     static func destination(forShowSetup step: String) -> Destination {
@@ -65,6 +77,10 @@ final class OverviewBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
             openDestination(Self.destination(forShowSetup: step))
         case "pair_again":
             openDestination(.settings(.phone(.connection)))
+        case "overlay_state":
+            onOverlayStateChanged?((body["open"] as? Bool) == true)
+        case "escape":
+            onEscape?()
         default:
             break
         }
@@ -79,9 +95,13 @@ final class OverviewBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
-        let flag = isSeen ? "true" : "false"
+        let seenFlag = isSeen ? "true" : "false"
+        let leadingFlag = hasLeadingButton ? "true" : "false"
         webView.evaluateJavaScript(
-            "window.dispatchEvent(new CustomEvent('life:seen', { detail: \(flag) }));",
+            """
+            window.dispatchEvent(new CustomEvent('life:seen', { detail: \(seenFlag) }));
+            window.dispatchEvent(new CustomEvent('life:leading-button', { detail: \(leadingFlag) }));
+            """,
             completionHandler: nil)
     }
 

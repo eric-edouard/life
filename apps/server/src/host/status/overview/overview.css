@@ -57,6 +57,11 @@ body {
   }
 }
 
+.in-app.has-leading-button .home > header,
+.in-app.has-leading-button .activity > header {
+  padding-left: 56px;
+}
+
 h1,
 h2,
 .count,

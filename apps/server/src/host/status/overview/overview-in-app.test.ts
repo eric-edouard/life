@@ -258,6 +258,75 @@ testWithBrowser(
       expect(Math.round(panelWidth)).toBe(316);
       await page.locator(".panel .close").click();
 
+      // 8. Escape under ?in=app: single Swift owner (overlay_state + escape + life:close-overlay)
+      // 8a. Nothing open: Escape posts { kind: "escape" }.
+      const escapesBeforeNone = hostMessages.filter(
+        (m) => m.kind === "escape"
+      ).length;
+      await page.keyboard.press("Escape");
+      expect(hostMessages.filter((m) => m.kind === "escape").length).toBe(
+        escapesBeforeNone + 1
+      );
+
+      // 8b. Panel open: posts overlay_state true, Escape forwards to host, life:close-overlay closes panel.
+      await page.locator(".node", { hasText: "WhatsApp" }).click();
+      await page.waitForSelector(".panel:not([hidden])");
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(true);
+      const escapesBeforePanel = hostMessages.filter(
+        (m) => m.kind === "escape"
+      ).length;
+      await page.keyboard.press("Escape");
+      expect(hostMessages.filter((m) => m.kind === "escape").length).toBe(
+        escapesBeforePanel + 1
+      );
+      expect(await page.locator(".panel").isVisible()).toBe(true);
+      await page.evaluate(() => {
+        window.dispatchEvent(new CustomEvent("life:close-overlay"));
+      });
+      await page.waitForSelector(".panel[hidden]");
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(false);
+
+      // 8c. Activity open: posts overlay_state true, Escape forwards to host, life:close-overlay closes Activity.
+      await page.locator("header button", { hasText: "Activity" }).click();
+      await page.waitForSelector(".activity:not([hidden])");
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(true);
+      const escapesBeforeActivity = hostMessages.filter(
+        (m) => m.kind === "escape"
+      ).length;
+      await page.keyboard.press("Escape");
+      expect(hostMessages.filter((m) => m.kind === "escape").length).toBe(
+        escapesBeforeActivity + 1
+      );
+      expect(await page.locator(".activity").isVisible()).toBe(true);
+      await page.evaluate(() => {
+        window.dispatchEvent(new CustomEvent("life:close-overlay"));
+      });
+      await page.waitForSelector(".home:not([hidden])");
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(false);
+
+      // 8d. Leading-button inset toggles class on root.
+      await page.evaluate(() => {
+        window.dispatchEvent(
+          new CustomEvent("life:leading-button", { detail: true })
+        );
+      });
+      const headerPaddingLeft = await page.evaluate(() =>
+        parseFloat(
+          getComputedStyle(
+            document.querySelector(".home > header") ?? document.body
+          ).paddingLeft
+        )
+      );
+      expect(headerPaddingLeft).toBe(56);
+
       // 8. 404 from an older computer shows the page's own notice immediately.
       overviewStatus = 404;
       await page.evaluate(() =>

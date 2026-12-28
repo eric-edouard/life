@@ -15,6 +15,15 @@ public enum MacColumnLayout {
     public static let listDefault: Double = 340
     public static let listMax: Double = 480
 
+    public static let settingsColumnMin: Double = 200
+    public static let settingsColumnDefault: Double = 216
+    public static let settingsColumnMax: Double = 280
+    public static let settingsMapTarget: Double = 864
+    /// Tabs fold to icons in Settings below 200 + 200 + 864 = 1264 (back at 1288).
+    public static let settingsTabsExpandedThreshold: Double = sidebarMin + settingsColumnMin + settingsMapTarget
+    /// Settings column floats over the pane below 1100 (back at 1124).
+    public static let settingsColumnDockedThreshold: Double = 1100
+
     public static let contentMin: Double = 480
     public static let lifeDetailMin: Double = 400
     public static let contextMin: Double = 300
@@ -35,27 +44,35 @@ public enum MacColumnLayout {
     public static let sidebarExpandedThreshold: Double = sidebarMin + standardRightNeed
 
     public enum ContentMode: Equatable, Sendable {
-        /// One main pane: Life alone, Search without an open result, Settings or Pendant.
+        /// One main pane: Life alone, Search without an open result, or Pendant.
         case single
         /// Life thread beside a detail page (covers the thread when both cannot keep their minimums).
         case lifeSplit
         /// Resizable list column (Messaging or Search with an open result) beside a detail/chat pane.
         case listAndDetail(chosenListWidth: Double, wantsContext: Bool)
+        /// One Settings: tabs | settings column (or floating below 1100) | pane.
+        case settings(chosenColumnWidth: Double)
     }
 
     public struct CollapseState: Equatable, Sendable {
         public var contextAutoCollapsed: Bool
         public var sidebarAutoCollapsed: Bool
         public var lifePageCoversThread: Bool
+        public var settingsSidebarAutoCollapsed: Bool
+        public var settingsColumnFloating: Bool
 
         public init(
             contextAutoCollapsed: Bool = false,
             sidebarAutoCollapsed: Bool = false,
-            lifePageCoversThread: Bool = false
+            lifePageCoversThread: Bool = false,
+            settingsSidebarAutoCollapsed: Bool = false,
+            settingsColumnFloating: Bool = false
         ) {
             self.contextAutoCollapsed = contextAutoCollapsed
             self.sidebarAutoCollapsed = sidebarAutoCollapsed
             self.lifePageCoversThread = lifePageCoversThread
+            self.settingsSidebarAutoCollapsed = settingsSidebarAutoCollapsed
+            self.settingsColumnFloating = settingsColumnFloating
         }
     }
 
@@ -71,7 +88,14 @@ public enum MacColumnLayout {
         public let contextWidth: Double
         public let showsContext: Bool
         public let lifePageCoversThread: Bool
+        public let settingsColumnWidth: Double
+        public let settingsColumnMaxFit: Double
+        public let isSettingsColumnFloating: Bool
         public let collapseState: CollapseState
+
+        public var settingsPaneWidth: Double {
+            max(0, availableWidth - settingsColumnWidth)
+        }
     }
 
     public static func clampSidebar(_ width: Double) -> Double {
@@ -82,6 +106,11 @@ public enum MacColumnLayout {
     public static func clampList(_ width: Double) -> Double {
         guard width.isFinite else { return listDefault }
         return min(listMax, max(listMin, width))
+    }
+
+    public static func clampSettingsColumn(_ width: Double) -> Double {
+        guard width.isFinite else { return settingsColumnDefault }
+        return min(settingsColumnMax, max(settingsColumnMin, width))
     }
 
     public static func contextThreshold(sidebarCompact: Bool) -> Double {
@@ -103,6 +132,48 @@ public enum MacColumnLayout {
         previous: CollapseState = CollapseState()
     ) -> Result {
         let width = windowWidth.isFinite ? max(0, windowWidth) : 0
+        if case .settings(let chosenColumnWidth) = mode {
+            let canExpandSidebar = !forcesCompactForTypeSize && width >= settingsTabsExpandedThreshold
+            let settingsSidebarAutoCollapsed =
+                forcesCompactForTypeSize
+                || (!userCollapsedSidebar
+                    && isClosed(
+                        width, below: settingsTabsExpandedThreshold,
+                        wasClosed: previous.settingsSidebarAutoCollapsed))
+            let isSidebarCompact = forcesCompactForTypeSize || userCollapsedSidebar || settingsSidebarAutoCollapsed
+            let settingsColumnFloating = isClosed(
+                width, below: settingsColumnDockedThreshold, wasClosed: previous.settingsColumnFloating)
+            let sidebarMaxFit = clampSidebar(width - settingsMapTarget - settingsColumnMin)
+            let sidebarWidth = isSidebarCompact ? railWidth : min(clampSidebar(chosenSidebarWidth), sidebarMaxFit)
+            let available = max(0, width - sidebarWidth)
+            let settingsColumnMaxFit =
+                settingsColumnFloating ? settingsColumnMin : clampSettingsColumn(available - settingsMapTarget)
+            let settingsColumnWidth =
+                settingsColumnFloating ? 0 : min(clampSettingsColumn(chosenColumnWidth), settingsColumnMaxFit)
+
+            return Result(
+                sidebarWidth: sidebarWidth,
+                sidebarMaxFit: sidebarMaxFit,
+                isSidebarCompact: isSidebarCompact,
+                canExpandSidebar: canExpandSidebar,
+                availableWidth: available,
+                rootWidth: available,
+                listMaxFit: listMin,
+                detailWidth: 0,
+                contextWidth: 0,
+                showsContext: false,
+                lifePageCoversThread: false,
+                settingsColumnWidth: settingsColumnWidth,
+                settingsColumnMaxFit: settingsColumnMaxFit,
+                isSettingsColumnFloating: settingsColumnFloating,
+                collapseState: CollapseState(
+                    contextAutoCollapsed: previous.contextAutoCollapsed,
+                    sidebarAutoCollapsed: previous.sidebarAutoCollapsed,
+                    lifePageCoversThread: previous.lifePageCoversThread,
+                    settingsSidebarAutoCollapsed: settingsSidebarAutoCollapsed,
+                    settingsColumnFloating: settingsColumnFloating))
+        }
+
         let canExpandSidebar = !forcesCompactForTypeSize && width >= sidebarExpandedThreshold
         let sidebarAutoCollapsed =
             forcesCompactForTypeSize
@@ -145,7 +216,7 @@ public enum MacColumnLayout {
         let contextWidth: Double
 
         switch mode {
-        case .single:
+        case .single, .settings:
             listMaxFit = listMin
             detailWidth = 0
             contextWidth = 0
@@ -176,10 +247,15 @@ public enum MacColumnLayout {
             contextWidth: contextWidth,
             showsContext: showsContext,
             lifePageCoversThread: lifePageCoversThread,
+            settingsColumnWidth: 0,
+            settingsColumnMaxFit: settingsColumnMin,
+            isSettingsColumnFloating: false,
             collapseState: CollapseState(
                 contextAutoCollapsed: contextAutoCollapsed,
                 sidebarAutoCollapsed: sidebarAutoCollapsed,
-                lifePageCoversThread: lifePageCoversThread))
+                lifePageCoversThread: lifePageCoversThread,
+                settingsSidebarAutoCollapsed: false,
+                settingsColumnFloating: false))
     }
 
     /// Root pane width for a given content mode inside `availableWidth` (shared by active and hidden mounted tabs).
@@ -191,7 +267,7 @@ public enum MacColumnLayout {
     ) -> Double {
         let available = max(0, availableWidth)
         switch mode {
-        case .single:
+        case .single, .settings:
             return available
         case .lifeSplit:
             let covers = lifeCoversThread ?? (available < contentMin + lifeDetailMin)

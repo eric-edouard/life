@@ -240,6 +240,21 @@ function noticeNow() {
 let panelSeen = "";
 let topSeen = "";
 let noticeSeen = "";
+let overlayOpenSeen = false;
+
+function reportOverlayState() {
+  if (!isInApp) {
+    return;
+  }
+  const open =
+    activity.el.hidden === false ||
+    screen !== undefined ||
+    selected !== undefined;
+  if (open !== overlayOpenSeen) {
+    overlayOpenSeen = open;
+    tellHost({ kind: "overlay_state", open });
+  }
+}
 
 /** Runs `update` inside a view transition when supported and motion is allowed. @param {() => void} update */
 function transition(update) {
@@ -368,6 +383,7 @@ function drawNow() {
   }
   map.draw(overview, selected);
   drawPanel();
+  reportOverlayState();
 }
 
 function drawPanel() {
@@ -1200,8 +1216,27 @@ window.addEventListener("life:sign-in-stage", (event) => {
   }
   draw();
 });
+window.addEventListener("life:close-overlay", () => {
+  if (activity.el.hidden === false) {
+    showActivity(undefined, () => openActivity.focus());
+  } else if (screen) {
+    screen = undefined;
+    draw();
+  } else if (selected !== undefined) {
+    close();
+  }
+});
+window.addEventListener("life:leading-button", (event) => {
+  const shown = /** @type {CustomEvent<boolean>} */ (event).detail === true;
+  document.documentElement.classList.toggle("has-leading-button", shown);
+});
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || document.querySelector("dialog[open]")) {
+    return;
+  }
+  if (isInApp) {
+    event.preventDefault();
+    tellHost({ kind: "escape" });
     return;
   }
   if (settingsView && settingsView.el.hidden === false) {

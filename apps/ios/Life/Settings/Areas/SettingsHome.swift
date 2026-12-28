@@ -46,7 +46,6 @@ struct SettingsHome: View {
             ask: .home
         ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                SettingsTopFlow()
                 // One at a time: the next shows once this one is settled or put away.
                 if let alert = needs.alerts.first {
                     VStack(spacing: Metrics.Spacing.xs) {

@@ -223,6 +223,8 @@ struct MacColumnLayoutTests {
                 case .listAndDetail:
                     let chatWidth = result.detailWidth - MacColumnLayout.listGap - result.contextWidth
                     #expect(chatWidth >= MacColumnLayout.contentMin)
+                case .settings:
+                    #expect(result.settingsPaneWidth >= MacColumnLayout.contentMin)
                 }
             }
         }
@@ -313,11 +315,84 @@ struct MacColumnLayoutTests {
     }
 
     @Test func hiddenLifeSplitKeepsSameRootWidthWhenCoverOpens() {
-        let split = MacColumnLayout.resolve(
-            windowWidth: 1300, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .lifeSplit)
-        let cover = MacColumnLayout.resolve(
-            windowWidth: 1300, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .single)
-        let hiddenLifeWidth = MacColumnLayout.rootWidth(for: .lifeSplit, availableWidth: cover.availableWidth)
-        #expect(hiddenLifeWidth == split.rootWidth)
+        for width in [1000.0, 1100.0, 1263.0, 1280.0, 1300.0] {
+            let split = MacColumnLayout.resolve(
+                windowWidth: width, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .lifeSplit)
+            let cover = MacColumnLayout.resolve(
+                windowWidth: width, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .single)
+            let settings = MacColumnLayout.resolve(
+                windowWidth: width, chosenSidebarWidth: 238, userCollapsedSidebar: false,
+                mode: .settings(chosenColumnWidth: MacColumnLayout.settingsColumnDefault))
+
+            // Hidden tabs resolve against their own mode and user sidebar state, never Settings' forced-compact rail.
+            let hiddenForSingle = MacColumnLayout.resolve(
+                windowWidth: width, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .lifeSplit,
+                previous: cover.collapseState)
+            let hiddenForSettings = MacColumnLayout.resolve(
+                windowWidth: width, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .lifeSplit,
+                previous: settings.collapseState)
+            #expect(hiddenForSingle.rootWidth == split.rootWidth)
+            #expect(hiddenForSettings.rootWidth == split.rootWidth)
+        }
+    }
+
+    @Test func settingsModeMatchesSpecWidthsAndRestoresTabsOnLeave() {
+        let mode = MacColumnLayout.ContentMode.settings(chosenColumnWidth: MacColumnLayout.settingsColumnDefault)
+
+        // 1280 with open tabs: 216 + 200 + 864.
+        let at1280Open = MacColumnLayout.resolve(
+            windowWidth: 1280, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode)
+        #expect(!at1280Open.isSidebarCompact)
+        #expect(at1280Open.canExpandSidebar)
+        #expect(at1280Open.sidebarWidth == 216)
+        #expect(at1280Open.settingsColumnWidth == 200)
+        #expect(at1280Open.settingsPaneWidth == 864)
+        #expect(!at1280Open.isSettingsColumnFloating)
+
+        // 1280 with user-collapsed icons: 72 + 216 + 992.
+        let at1280Icons = MacColumnLayout.resolve(
+            windowWidth: 1280, chosenSidebarWidth: 238, userCollapsedSidebar: true, mode: mode)
+        #expect(at1280Icons.isSidebarCompact)
+        #expect(at1280Icons.sidebarWidth == 72)
+        #expect(at1280Icons.settingsColumnWidth == 216)
+        #expect(at1280Icons.settingsPaneWidth == 992)
+
+        // 1263: tabs fold to icons, column stays docked.
+        let at1263 = MacColumnLayout.resolve(
+            windowWidth: 1263, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode)
+        #expect(at1263.isSidebarCompact)
+        #expect(!at1263.canExpandSidebar)
+        #expect(!at1263.isSettingsColumnFloating)
+
+        // 1100: 72 + 200 + 828, column docked.
+        let at1100 = MacColumnLayout.resolve(
+            windowWidth: 1100, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode)
+        #expect(at1100.sidebarWidth == 72)
+        #expect(at1100.settingsColumnWidth == 200)
+        #expect(at1100.settingsPaneWidth == 828)
+        #expect(!at1100.isSettingsColumnFloating)
+
+        // 1099 and 900: 72 + floating + pane.
+        let at1099 = MacColumnLayout.resolve(
+            windowWidth: 1099, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode)
+        #expect(at1099.isSettingsColumnFloating)
+        #expect(at1099.settingsColumnWidth == 0)
+
+        let at900 = MacColumnLayout.resolve(
+            windowWidth: 900, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode)
+        #expect(at900.sidebarWidth == 72)
+        #expect(at900.isSettingsColumnFloating)
+        #expect(at900.settingsColumnWidth == 0)
+        #expect(at900.settingsPaneWidth == 828)
+
+        // Leaving Settings at 960 (inside normal sidebar hysteresis 948..971) restores expanded tabs immediately.
+        let inSettings960 = MacColumnLayout.resolve(
+            windowWidth: 960, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode)
+        #expect(inSettings960.isSidebarCompact)
+        #expect(!inSettings960.collapseState.sidebarAutoCollapsed)
+        let afterLeaving960 = MacColumnLayout.resolve(
+            windowWidth: 960, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .single,
+            previous: inSettings960.collapseState)
+        #expect(!afterLeaving960.isSidebarCompact)
     }
 }
