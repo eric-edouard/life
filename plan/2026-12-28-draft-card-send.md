@@ -1,8 +1,9 @@
-# One calm sequence after a tap, and one place to type [DRAFTING]
+# One calm sequence after a tap, and one place to type [READY]
 
 Created: 2026-12-28
 Updated: 2026-12-28
 Branch: `t3/draft-card-send-plan` (plan only)
+Status: plan review cleared A1 + A2, A3, A4 and A5. The owner's approval of the new items is still open (see Approval).
 
 ## Goal
 
@@ -56,16 +57,20 @@ and is confirmed when Gmail takes it. It never means delivered or read.
 | Failed | The label and other answers return where they were. The reason is one line under them. It is the only thing allowed to move the page. |
 | May have happened | The button does not come back. "May have gone. Check WhatsApp." stands in the kept room. Never a second Send. |
 
-**What ends the wait of a send.** Silence only shows "Still working". Two things end it as "May have gone":
+**What ends the wait, for every answer.** Silence only shows "Still working". Three things end it:
 
-- The connection is lost: 15 s without a byte, the limit the phone already has. For that to mean lost and not slow, the
-  server's 2 s heartbeat also covers `answer_request_for_owner`. This is the one server line in this plan. Both apps already
-  ignore a heartbeat, since it carries no step.
-- The server's own limit passes: `limitSeconds` in its plan, counted from the plan's arrival. If no plan came within 20 s,
-  that ends it.
+- The connection is lost: the stream is cut, or 15 s pass without a byte, the limit the phone already has. For silence to
+  mean lost and not slow, the server's 2 s heartbeat also covers `answer_request_for_owner`. This is the one server line in
+  this plan. Both apps already ignore a heartbeat, since it carries no step.
+- The server's own limit passes: `limitSeconds` in its plan, counted from the plan's arrival.
+- No plan came within 20 s.
 
-After the limit, the attempt still holds the card until its call returns, so no other answer can start on it. A late
-`confirmed` or final result of that attempt is applied, and the bubbles and button turn. Other answers keep the 20 s rule.
+A send then follows `DraftDelivery`'s existing rule, the same for a cut and for 15 s of silence: "May have gone". Any answer
+that acts once outside Life (a send, a calendar add) is not offered again when it may have happened. Any other answer
+returns with its reason.
+
+While its call is open, the attempt still holds the card, so no other answer can start on it. A late `confirmed` or final
+result of that attempt is applied, and the bubbles and button turn.
 
 Rules:
 
@@ -108,7 +113,8 @@ Same sequence, and the Send button is the one that spins and turns green.
 - One message or a mail: one bubble, same sequence.
 - Leaving the page: the send continues, as today, and coming back shows where each bubble stands.
 - After a relaunch or on another device: nothing is claimed per message. The bubbles stay dashed and the button busy until
-  the final answer. No server change for this.
+  the final answer. If the computer goes out of reach, the busy button ends as "May have gone", with no Send. No server
+  change for this.
 - Computer out of reach before the tap: Send stays off, as today; sends are never queued.
 - Messaging's own chat page keeps its layout of 23 December. It shares the view, so only the truth rule applies there:
   dashed until confirmed.
@@ -123,7 +129,9 @@ everywhere, `progress` deleted). Android: `AnswerWords.kt`, `DraftBlock.kt`.
 - `DraftView` drawn with a send running and 2 of 4 confirmed: 3 and 4 are dashed. The main fault is in this view, so
   `ChatStripTests` alone would miss it. `DraftStripTest.kt` and a Compose test do the same on Android.
 - Over 20 s of silence, then `confirmed`: "Still working", then solid and green. Also: past the limit, then `confirmed`; a second
-  answer refused meanwhile; a connection lost. Server: the heartbeat test in `mcp-progress.test.ts` for this tool.
+  answer refused meanwhile; 15 s without a byte; a stream cut midway. Server: the heartbeat test in `mcp-progress.test.ts` for this tool.
+- A calendar add silent for 25 s with heartbeats, then success: "Still working", then the check, never offered again.
+- A relaunched page with a busy button, then the computer out of reach: the button ends, no Send.
 - 2 of 4 confirmed, then the connection is lost: two stay solid, no Send.
 - A send started outside the page shows the sequence.
 - An old success (Undo), then an answer that first asks for Face ID: no check until its own success.
@@ -131,7 +139,7 @@ everywhere, `progress` deleted). Android: `AnswerWords.kt`, `DraftBlock.kt`.
 - A read during the action and during the 1 s moves nothing.
 - One flow each for plain, checked, failed and left-open answers records the frames of the matter line and header, and fails if
   either moves before a failure. `DS1` and `MS11` check bubble 3 is dashed while 2 is confirmed. Android: one Compose bounds
-  test. Mac: one window run with the keyboard. The old tests that expect an end after 20 s change for sends only.
+  test. Mac: one window run with the keyboard. The old tests that expect an end after 20 s of silence change: only a missing plan ends there.
 
 ## A3. One place to type
 
@@ -155,8 +163,10 @@ kind: request, option id or none, label, and the `cardVersion` he saw. Not `Repl
   would ask Life. What he had typed there before comes back.
 - **Free words to an agent's question:** a target with no option, on both apps. Android has it as a field in the card
   (`CardRules.kt:183-198`). On iOS words typed on that page go to Life as a new message about the card, not as the answer.
-  Both get a last quiet answer, "Something else", the words questions in the chat already use. Never on sign-in or
-  administrator cards.
+  Both get a last quiet answer, "Something else", the words questions in the chat already use. Only on an agent's question
+  with no draft: never on Life's own (`isLifesOwn`, `RequestForOwner.swift:697`), sign-in, administrator or Face ID cards.
+  The button has a local id, like `donePicks`. A running answer with a note and no option maps to it, so it spins and
+  turns green.
 - Several open requests: one target at a time. A new tap replaces it. The bar always names the request.
 - Dictation works as in the composer. While the pendant holds the field, the bar waits, as today.
 
@@ -184,7 +194,8 @@ same kind in its composer, shown on card pages too.
 | Settings, profile and filter values | Keep in this work. They are not in a card or a chat. Any that sit in a scrolling page rather than a sheet are listed for the Settings work, not changed here |
 
 **Proof:** routing tests for the new kind: right option and version, no option, card changed, ✕ and back, offline, two requests,
-pendant. A guard test that Send, Queue, files and an open page never reach `ask_life` or a send while the bar shows, and that
+pendant. "Something else" is absent on each excluded kind; on an agent's question the request has `options: []`, the note and
+the version he saw, and that button runs A1. A guard test that Send, Queue, files and an open page never reach `ask_life` or a send while the bar shows, and that
 Queue is off under a question. One flow per app. `design-system.test.ts` fails on a text field in a card file: `TextField`,
 `Field(` and `DictationField(`, except sign-in and the voice sheets.
 
