@@ -193,7 +193,12 @@ class MessagingNetworksTest {
             NetworkReach("whatsapp", "WhatsApp", NetworkReach.State.Ready),
             NetworkReach("line", "LINE", NetworkReach.State.Ready),
         )
-        val setting = Setting(key = SettingsMap.MESSAGE_NOTIFICATIONS, given = "Message notifications", section = "messaging")
+        val setting = Setting(
+            key = SettingsMap.MESSAGE_NOTIFICATIONS,
+            given = "Message notifications",
+            section = "messaging",
+            isChanged = false,
+        )
         assertEquals("Unknown", messageNotificationsSummary(null, setting, buildJsonObject {}))
         assertEquals("Unknown", messageNotificationsSummary(reaches, setting, null))
         assertEquals("Off", messageNotificationsSummary(reaches, setting, buildJsonObject {}))
