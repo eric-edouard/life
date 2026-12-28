@@ -4,7 +4,6 @@
 
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
-import { isComputer } from "@voice/db/schema";
 import { z } from "zod";
 
 import { Hex64 } from "../shared/index";
@@ -69,9 +68,6 @@ export async function storePages(
   }
   if (batch.pages.some((p, i) => p.index !== firstPage + i)) {
     return { invalid: "pages must be contiguous from firstPage" };
-  }
-  if (isComputer(sourceId)) {
-    return { invalid: "computer call sources are retired" };
   }
   let offset = 0;
   const pages = batch.pages.map((p) => {

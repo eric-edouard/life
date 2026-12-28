@@ -5,8 +5,8 @@ import { WritableCorrection } from "../../records/correction";
 import { CORRECTIONS } from "../store/memory-paths";
 
 /** Appends corrections already stamped, in one write (a page run's edits of his); throws on one that cannot be written. */
-export const recordCorrections = (list: Correction[]) =>
-  appendJsonl(CORRECTIONS, WritableCorrection, list);
+export const recordCorrections = (list: Correction[], file = CORRECTIONS) =>
+  appendJsonl(file, WritableCorrection, list);
 
 /** Stamps and checks what the owner said (the CLI's `correct` and the connector's) and appends it; throws when invalid. */
 export async function recordCorrection(said: unknown) {

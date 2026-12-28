@@ -1,8 +1,9 @@
 import {
   existsSync,
+  lstatSync,
   readdirSync,
   readFileSync,
-  renameSync,
+  rmdirSync,
   rmSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -33,12 +34,16 @@ import {
   readRetiredDailyTodoLimit,
 } from "../../core/settings";
 import { openReadOnly } from "../../core/sqlite";
+import { preserveComputerCallTwinDeletions } from "../../memory/delete-from-memory";
 import {
   convertedFileOf,
   convertInstructionsAtStart,
 } from "../../memory/matters/convert-instructions-v2";
 import { INSTRUCTIONS_FILE } from "../../memory/matters/instructions";
 import { convertDailyTodoLimit } from "../../memory/matters/matter-direct";
+import type { VoiceArchiveSeqState } from "../../memory/units/computer-twin-deletions-read";
+import { needsComputerTwinDeletionPreservation } from "../../memory/units/computer-twin-deletions-read";
+import { readVoiceArchiveSeq } from "../../voice-server/voice-archive-seq";
 import { readSettingWords } from "../health/owner-changes";
 import {
   writeConnectorOriginPolicy,
@@ -81,6 +86,7 @@ export interface AdmissionOptions {
   heartbeatMs?: number;
   machineDir?: string;
   now?: () => number;
+  readArchiveSeq?: (archivePath: string) => Promise<VoiceArchiveSeqState>;
   runAgentServiceMigrate?: (args: {
     staged: boolean;
     stateDir: string;
@@ -89,76 +95,115 @@ export interface AdmissionOptions {
   staged?: boolean;
   stateDir?: string;
   version?: string;
+  voiceArchivePath?: string;
 }
 
 const CALL_SOUND_PAGE = /^\d{12}-\d+$/;
 
+const isKnownCallSoundFile = (name: string) =>
+  name === "sent.json" || name.endsWith(".part") || CALL_SOUND_PAGE.test(name);
+
 /**
- * Cleans up a retired `<machineDir>/call-sound` spool on upgrade:
+ * Cleans up leftover `<machineDir>/call-sound` and previously retired `<machineDir>/call-sound.retired-*`
+ * spool directories on upgrade (owner decided not to keep computer call recordings, 28 Dec 2026):
  * - Never touches `APP_MACHINE_DIR` from a git checkout (`isPathInAppMachineDir`).
- * - Removes the folder when it holds only empty/metadata/partial spool files (`sent.json`, `*.part`).
- * - Atomically retires the folder out of the active spool when any unsent pages or unrecognized files exist,
- *   logging their counts so nothing is silently stranded or silently destroyed.
+ * - Deletes known call-sound files (`sent.json`, `*.part`, `CALL_SOUND_PAGE`) while preserving any
+ *   unrecognized files and never following symlinks.
+ * - Removes each directory via `rmdirSync` only once empty, logging failures without blocking startup.
  */
-function retireCallSoundSpool(machineDir: string, at: number): void {
-  const spoolDir = join(machineDir, "call-sound");
-  if (!existsSync(spoolDir) || isPathInAppMachineDir(spoolDir)) {
+function removeCallSoundSpools(machineDir: string): void {
+  if (!existsSync(machineDir) || isPathInAppMachineDir(machineDir)) {
     return;
   }
-  let entries: string[];
+  let topEntries: string[];
   try {
-    entries = readdirSync(spoolDir);
+    topEntries = readdirSync(machineDir);
   } catch (error) {
     log("call-sound.spool.failed", {
       ...errorOf(error),
       action: "read",
-      path: spoolDir,
+      path: machineDir,
     });
     return;
   }
-  let pages = 0;
-  let otherFiles = 0;
-  for (const name of entries) {
-    if (name === "sent.json" || name.endsWith(".part")) {
+  const dirs = topEntries
+    .filter(
+      (name) => name === "call-sound" || name.startsWith("call-sound.retired-")
+    )
+    .map((name) => join(machineDir, name));
+
+  for (const spoolDir of dirs) {
+    if (isPathInAppMachineDir(spoolDir)) {
       continue;
     }
-    if (CALL_SOUND_PAGE.test(name)) {
-      pages += 1;
-    } else {
-      otherFiles += 1;
-    }
-  }
-  if (pages === 0 && otherFiles === 0) {
+    let dirInfo: ReturnType<typeof lstatSync>;
     try {
-      rmSync(spoolDir, { force: true, recursive: true });
+      dirInfo = lstatSync(spoolDir);
+    } catch {
+      continue;
+    }
+    if (dirInfo.isSymbolicLink() || !dirInfo.isDirectory()) {
+      continue;
+    }
+    let entries: string[];
+    try {
+      entries = readdirSync(spoolDir);
     } catch (error) {
       log("call-sound.spool.failed", {
         ...errorOf(error),
-        action: "remove",
+        action: "read",
         path: spoolDir,
       });
+      continue;
     }
-    return;
+    let pages = 0;
+    let otherFiles = 0;
+    let removeFailed = false;
+    for (const name of entries) {
+      const target = join(spoolDir, name);
+      let entryInfo: ReturnType<typeof lstatSync>;
+      try {
+        entryInfo = lstatSync(target);
+      } catch {
+        continue;
+      }
+      if (
+        entryInfo.isSymbolicLink() ||
+        !entryInfo.isFile() ||
+        !isKnownCallSoundFile(name)
+      ) {
+        otherFiles += 1;
+        continue;
+      }
+      try {
+        rmSync(target, { force: true });
+        if (CALL_SOUND_PAGE.test(name)) {
+          pages += 1;
+        }
+      } catch (error) {
+        removeFailed = true;
+        log("call-sound.spool.failed", {
+          ...errorOf(error),
+          action: "remove",
+          path: target,
+        });
+      }
+    }
+    if (otherFiles === 0 && !removeFailed) {
+      try {
+        rmdirSync(spoolDir);
+      } catch (error) {
+        log("call-sound.spool.failed", {
+          ...errorOf(error),
+          action: "remove",
+          path: spoolDir,
+        });
+      }
+    }
+    if (pages > 0 || otherFiles > 0) {
+      log("call-sound.spool.retired", { otherFiles, pages, path: spoolDir });
+    }
   }
-  const stamp = new Date(at).toISOString().replaceAll(/[T:]/g, "-");
-  const retired = join(
-    machineDir,
-    `call-sound.retired-${stamp}-${crypto.randomUUID()}`
-  );
-  try {
-    renameSync(spoolDir, retired);
-  } catch (error) {
-    log("call-sound.spool.failed", {
-      ...errorOf(error),
-      action: "retire",
-      otherFiles,
-      pages,
-      path: spoolDir,
-      target: retired,
-    });
-    return;
-  }
-  log("call-sound.spool.retired", { otherFiles, pages, path: retired });
 }
 
 /** Held while a start converts what it stores: no update may replace the app then. */
@@ -274,9 +319,24 @@ async function runAdmissionSteps(
   const storeState = agentServiceStoreStateOf(storePath);
   const needAgentService = storeState === "needs_migration";
   const dailyTodoLimit = readRetiredDailyTodoLimit(settingsPath);
+  const spoolHostDir =
+    options.machineDir ??
+    (options.stateDir === undefined ? MACHINE_DIR : undefined);
+  const voiceArchivePath =
+    options.voiceArchivePath ??
+    (spoolHostDir === undefined
+      ? undefined
+      : join(spoolHostDir, "voice", "archive.sqlite"));
+  const needTwinDeletions = needsComputerTwinDeletionPreservation({
+    archivePath: voiceArchivePath,
+    dataDir,
+    machineDir: spoolHostDir,
+    stateDir,
+  });
   const pendingCount =
     Number(needSettings) +
     Number(dailyTodoLimit !== undefined) +
+    Number(needTwinDeletions) +
     Number(needInstructions) +
     Number(needChatMarks) +
     Number(needAgentService);
@@ -387,6 +447,28 @@ async function runAdmissionSteps(
       heartbeat?.update({ step });
     }
 
+    // 0b. Memory owner: preserve Pendant twins of previously deleted computer speech before voice store refolds to v5.
+    if (needTwinDeletions) {
+      const hasArchive =
+        voiceArchivePath !== undefined && existsSync(voiceArchivePath);
+      const archiveState = hasArchive
+        ? await (options.readArchiveSeq ?? readVoiceArchiveSeq)(
+            voiceArchivePath
+          )
+        : undefined;
+      await preserveComputerCallTwinDeletions({
+        ...(archiveState === undefined ? {} : { archiveState }),
+        archivePath: voiceArchivePath,
+        commit: !staged,
+        dataDir,
+        machineDir: spoolHostDir,
+        now,
+        stateDir,
+      });
+      step += 1;
+      heartbeat?.update({ step });
+    }
+
     // 1. Settings owner (acquires settings.lock, validates, backs up, writes).
     const settingsRes = migrateSettingsFile(settingsPath, stateDir, { staged });
     if (settingsRes.changed) {
@@ -440,14 +522,9 @@ async function runAdmissionSteps(
       heartbeat?.update({ step });
     }
 
-    // 5. Retire leftover computer call-recording spool outside checkouts (never touches live APP_MACHINE_DIR from git).
-    if (!staged) {
-      const spoolHostDir =
-        options.machineDir ??
-        (options.stateDir === undefined ? MACHINE_DIR : undefined);
-      if (spoolHostDir !== undefined) {
-        retireCallSoundSpool(spoolHostDir, now());
-      }
+    // 5. Remove leftover computer call-recording spools outside checkouts (never touches live APP_MACHINE_DIR from git).
+    if (!staged && spoolHostDir !== undefined) {
+      removeCallSoundSpools(spoolHostDir);
     }
 
     if (heartbeat) {
@@ -513,13 +590,17 @@ export async function runStartupAdmission(
  */
 export async function migrateStagedRestore(options: {
   dataDir: string;
+  readArchiveSeq?: AdmissionOptions["readArchiveSeq"];
   runAgentServiceMigrate?: AdmissionOptions["runAgentServiceMigrate"];
   stateDir: string;
+  voiceArchivePath?: string;
 }): Promise<AdmissionResult> {
   return await runAdmissionSteps({
     dataDir: options.dataDir,
+    readArchiveSeq: options.readArchiveSeq,
     runAgentServiceMigrate: options.runAgentServiceMigrate,
     staged: true,
     stateDir: options.stateDir,
+    voiceArchivePath: options.voiceArchivePath,
   });
 }

@@ -19,7 +19,7 @@ import {
   refsOfCorrection,
 } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
-import { isCut, isGone, refKeyOf } from "../../memory/corrections/deletions";
+import { isCut, isGone } from "../../memory/corrections/deletions";
 import { readAnsweredCorrectionsPage } from "../../memory/index/memory-reads";
 import {
   INSTRUCTIONS,
@@ -32,14 +32,12 @@ import {
   CORRECTIONS,
   LEDGER,
 } from "../../memory/store/memory-paths";
-import { turnsWithDeletedTwin } from "../../memory/units/unit-words";
 import { clip } from "../../memory/units/units";
 import { AppointmentEvent } from "../../records/appointment-event";
 import { Correction } from "../../records/correction";
 import { isListed, LedgerEntry, stands } from "../../records/ledger-entry";
 import { OwnerChange } from "../../records/owner-change";
 import { AgentChange } from "../../records/registered-agent";
-import { parseTurnRef } from "../../voice-server/voice-turns";
 import { OWNER_CHANGES } from "../health/owner-changes";
 
 // The action log (after Nod's `usage_get`): what Life did on the owner's word, each act with the words of his that
@@ -152,15 +150,6 @@ function* readReverseGroups<Row extends { at: string }>(
   }
 }
 
-/** Whether he deleted the words of this turn in the other recording of that moment. */
-const isTwinDeleted = (ref: string, deleted: Deletions) => {
-  const jobId = parseTurnRef(ref)?.jobId;
-  return (
-    jobId !== undefined &&
-    turnsWithDeletedTwin([jobId], deleted).has(refKeyOf(ref))
-  );
-};
-
 /** The acts of the ledger: reverse cursor over `LEDGER`; `agent_change` agent service outcomes are joined once for the final page. */
 function* ledgerActsGen(
   before: string | undefined,
@@ -176,7 +165,6 @@ function* ledgerActsGen(
           e.instruction &&
           !isGone(e.instruction.ref, deleted) &&
           !isCut(e.instruction.ref, deleted) &&
-          !isTwinDeleted(e.instruction.ref, deleted) &&
           !isGone(e.id, deleted)
         )
       ) {

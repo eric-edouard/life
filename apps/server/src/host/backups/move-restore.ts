@@ -326,7 +326,13 @@ export async function restoreFromMove(
     emitMoveProgress(deps, 1, "restoring_life", "Restoring memory and archive");
     await quiesceHostWriters(deps);
     swap = await beginMoveSwap(install, Boolean(parked));
-    const restoredLife = await (deps.restore ?? restore)(lifeRoot, install);
+    const restoreFn = deps.restore ?? restore;
+    const restoredLife =
+      voiceRoot === undefined
+        ? await restoreFn(lifeRoot, install)
+        : await restoreFn(lifeRoot, install, {
+            voiceArchivePath: join(voiceRoot, "archive.sqlite"),
+          });
     restoredLifeFiles = restoredLife.files;
     if (voiceRoot !== undefined) {
       emitMoveProgress(

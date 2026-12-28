@@ -742,3 +742,160 @@ test("voice-store-refold: an old projection restarts at zero and refills upgrade
     rmSync(dir, { force: true, recursive: true });
   }
 });
+
+test("incremental feed drops ordinary removed jobs while preserving withdrawals across same-page and split-page replay", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-voice-feed-job-drop-"));
+  const store = openStore(dir);
+  try {
+    // Seed live store with 3 jobs + conversation + turn.
+    apply(
+      store,
+      pageFixture({
+        conversations: [
+          {
+            closed: true,
+            endAt: "2026-10-14T10:05:00.000Z",
+            id: "c-keep",
+            kind: "conversation",
+            startAt: "2026-10-14T10:00:00.000Z",
+            state: "summarized",
+            successorId: null,
+          },
+          {
+            closed: true,
+            endAt: "2026-10-14T10:05:00.000Z",
+            id: "c-drop",
+            kind: "conversation",
+            startAt: "2026-10-14T10:00:00.000Z",
+            state: "summarized",
+            successorId: null,
+          },
+        ],
+        jobs: [
+          {
+            captureEnd: "2026-10-14T10:01:00.000Z",
+            captureStart: "2026-10-14T10:00:00.000Z",
+            endedOnSilence: false,
+            id: "job-drop",
+            pages: [[1, 2]],
+            sourceId: "pendant-1",
+            state: "completed",
+          },
+          {
+            captureEnd: "2026-10-14T10:02:00.000Z",
+            captureStart: "2026-10-14T10:01:00.000Z",
+            endedOnSilence: false,
+            id: "job-same-page-withdrawn",
+            pages: [[3, 4]],
+            sourceId: "pendant-1",
+            state: "completed",
+          },
+          {
+            captureEnd: "2026-10-14T10:03:00.000Z",
+            captureStart: "2026-10-14T10:02:00.000Z",
+            endedOnSilence: false,
+            id: "job-split-withdrawn",
+            pages: [[5, 6]],
+            sourceId: "pendant-1",
+            state: "completed",
+          },
+          {
+            captureEnd: "2026-10-14T10:04:00.000Z",
+            captureStart: "2026-10-14T10:03:00.000Z",
+            endedOnSilence: false,
+            id: "job-split-reverse",
+            pages: [[7, 8]],
+            sourceId: "pendant-1",
+            state: "completed",
+          },
+        ],
+        more: false,
+        turns: [
+          {
+            conversationId: "c-drop",
+            endAt: "2026-10-14T10:01:00.000Z",
+            jobId: "job-drop",
+            speaker: {
+              basis: "owner",
+              isNoOne: false,
+              isOwner: true,
+              label: "A",
+              personId: null,
+              personName: null,
+            },
+            startAt: "2026-10-14T10:00:10.000Z",
+            turnIndex: 0,
+          },
+        ],
+      })
+    );
+
+    // Page 1: ordinary job tombstone + same-page collision (ordinary tombstone + withdrawal) + split withdrawal + reverse split tombstone.
+    const touched = apply(
+      store,
+      pageFixture({
+        cursor: "2",
+        more: true,
+        removed: [
+          { kind: "conversation", ref: "c-drop" },
+          { kind: "turn", ref: "job-drop:0" },
+          { kind: "job", ref: "job-drop" },
+          { kind: "job", ref: "job-same-page-withdrawn" },
+          {
+            firstPage: 3,
+            kind: "job",
+            ref: "job-same-page-withdrawn",
+            sourceId: "pendant-1",
+          },
+          {
+            firstPage: 5,
+            kind: "job",
+            ref: "job-split-withdrawn",
+            sourceId: "pendant-1",
+          },
+          { kind: "job", ref: "job-split-reverse" },
+        ],
+      })
+    );
+    expect(touched?.toISOString()).toBe("2026-10-14T10:00:00.000Z");
+
+    // Page 2: trailing ordinary tombstone for already-withdrawn job + trailing withdrawal for dropped job.
+    apply(
+      store,
+      pageFixture({
+        cursor: "3",
+        more: false,
+        removed: [
+          { kind: "job", ref: "job-split-withdrawn" },
+          {
+            firstPage: 7,
+            kind: "job",
+            ref: "job-split-reverse",
+            sourceId: "pendant-1",
+          },
+        ],
+      })
+    );
+
+    const jobs = voiceDbOf(store)
+      .query<
+        { first_page: number | null; id: string; state: string | null },
+        []
+      >("select id, state, first_page from transcription_jobs order by id")
+      .all();
+    expect(jobs).toEqual([
+      { first_page: 3, id: "job-same-page-withdrawn", state: "withdrawn" },
+      { first_page: 7, id: "job-split-reverse", state: "withdrawn" },
+      { first_page: 5, id: "job-split-withdrawn", state: "withdrawn" },
+    ]);
+    expect(
+      voiceDbOf(store)
+        .query<{ id: string }, []>("select id from conversations")
+        .all()
+    ).toEqual([{ id: "c-keep" }]);
+    expect(voiceDbOf(store).query("select * from turns").all()).toEqual([]);
+  } finally {
+    store.close();
+    rmSync(dir, { force: true, recursive: true });
+  }
+});

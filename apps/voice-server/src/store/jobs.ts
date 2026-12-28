@@ -224,8 +224,7 @@ export function alreadyBought(
   if (!range) {
     return false;
   }
-  // Two recorders' audio never cover each other: either may hold what the other missed. Life hides the words a
-  // computer heard too (`heard_turns`).
+  // Two recorders' audio never cover each other: either may hold what the other missed.
   if (isOwnRecorder(sourceId)) {
     return false;
   }

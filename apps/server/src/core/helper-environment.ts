@@ -1,6 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, win32 } from "node:path";
+import { dirname, isAbsolute, join, relative, sep, win32 } from "node:path";
 import { isMainThread } from "node:worker_threads";
 
 // A temp folder that exists, before anything here makes one: a TMPDIR inherited from the process that started the app
@@ -46,6 +46,63 @@ export const appMachineDir = (
   platform === "win32"
     ? join(env.LOCALAPPDATA ?? join(home, "AppData", "Local"), "Life")
     : join(home, "Library", "Application Support", "Life");
+
+const realOrSelf = (p: string): string => {
+  try {
+    return realpathSync(p);
+  } catch {
+    const parent = dirname(p);
+    if (parent === p) {
+      return p;
+    }
+    const base = p.slice(parent.length).replace(/^[\\/]+/, "");
+    return join(realOrSelf(parent), base);
+  }
+};
+
+const isRunningFromGitCheckout = (): boolean => {
+  if (IS_COMPILED_HELPER) {
+    return false;
+  }
+  let dir = import.meta.dir;
+  for (let i = 0; i < 8; i += 1) {
+    if (existsSync(join(dir, ".git"))) {
+      return true;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      break;
+    }
+    dir = parent;
+  }
+  return false;
+};
+
+/**
+ * Pure checkout-isolation guard usable by voice-server and worker bundles without importing `paths.ts`/`OWNER_DATA_DIR`:
+ * returns true iff this process runs from a git checkout and `target` resolves inside Life.app's machine directory.
+ */
+export function isCheckoutInAppMachineDir(target: string): boolean {
+  if (!isRunningFromGitCheckout()) {
+    return false;
+  }
+  const roots = [realOrSelf(appMachineDir(PLATFORM, process.env, homedir()))];
+  const testStateDir = TEST ? process.env.LIFE_STATE_DIR : undefined;
+  if (testStateDir !== undefined && testStateDir.length > 0) {
+    roots.push(
+      realOrSelf(appMachineDir(PLATFORM, {}, join(testStateDir, "home")))
+    );
+  }
+  const resolvedTarget = realOrSelf(target);
+  const resolvedParent = realOrSelf(dirname(target));
+  const isInside = (root: string, candidate: string): boolean => {
+    const r = relative(root, candidate);
+    return !(r === ".." || r.startsWith(`..${sep}`) || isAbsolute(r));
+  };
+  return roots.some(
+    (root) => isInside(root, resolvedTarget) || isInside(root, resolvedParent)
+  );
+}
 
 /** The restarted Windows child already has its bundled tools first. */
 export const isToolsFirstOnPath = (

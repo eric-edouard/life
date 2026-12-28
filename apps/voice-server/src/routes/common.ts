@@ -1,6 +1,5 @@
 // What every route file shares: the error shape, the 400 for invalid input, small helpers.
 import { OpenAPIHono, z } from "@hono/zod-openapi";
-import { isComputer } from "@voice/db/schema";
 import { bodyLimit } from "hono/body-limit";
 
 import { oggOpusSeconds } from "../cut/index";
@@ -58,19 +57,12 @@ export const FirstPage = z.coerce
   .int()
   .min(0)
   .openapi({ minimum: 0, param: { required: true }, type: "integer" });
-// A source, in routes and in audio keys (audio-store.ts): never `.` or `..`.
+// A supported source, in routes and in audio keys (audio-store.ts): a Pendant's deviceID (no colon) or
+// `import:<oldId>` (matching `ImportedRecordingId`), never `.` or `..`.
 export const SourceId = z
   .string()
-  .regex(/^(?!\.{1,2}$)[A-Za-z0-9:._-]{1,128}$/)
-  .describe(
-    "A Pendant's deviceID, import:<oldId>, or historical computer:<id>"
-  );
-
-// Write routes refuse retired `computer:` sources while read routes keep historical ones readable.
-export const WritableSourceId = SourceId.refine(
-  (id) => !isComputer(id),
-  "computer call sources are retired"
-);
+  .regex(/^(?!\.{1,2}$)(?:import:[A-Za-z0-9._-]{1,121}|[A-Za-z0-9._-]{1,128})$/)
+  .describe("A Pendant's deviceID or import:<oldId>");
 export const json = <T extends z.ZodType>(schema: T, description: string) => ({
   content: { "application/json": { schema } },
   description,

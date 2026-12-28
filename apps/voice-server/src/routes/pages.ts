@@ -13,7 +13,6 @@ import {
   router,
   SourceId,
   sizeLimit,
-  WritableSourceId,
 } from "./common";
 
 const IngestState = z
@@ -31,7 +30,6 @@ const IngestState = z
   .openapi("IngestState");
 
 const SourceParam = z.object({ sourceId: SourceId });
-const WritableSourceParam = z.object({ sourceId: WritableSourceId });
 
 export function pageRoutes({
   audio,
@@ -79,7 +77,7 @@ export function pageRoutes({
             },
             required: true,
           },
-          params: WritableSourceParam.extend({
+          params: SourceParam.extend({
             firstPage: FirstPage,
           }),
         },
