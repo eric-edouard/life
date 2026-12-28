@@ -2,7 +2,6 @@ package com.ericedouard.life.spokenask
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Ogg Opus window handed to live preview and verified auto-send. */
 class HeyLifeAudioWindow(
@@ -105,11 +104,13 @@ class SpokenAskLiveAudio(
         }
     }
 
+    internal suspend fun awaitCoverage(at: Long) {
+        covered.first { it >= at }
+    }
+
     /** Only the contiguous, audible suffix belongs in one timed Ogg. Never join across a redaction. */
-    suspend fun pressWindow(at: Long, previousAt: Long?, pairing: String): HeyLifeAudioWindow? {
-        withTimeoutOrNull(2_000) { covered.first { it >= at } } ?: return null
+    internal suspend fun contiguousWindow(cutoff: Long, at: Long, pairing: String): HeyLifeAudioWindow? {
         if (isDictating() || isPlaybackHeard()) return null
-        val cutoff = maxOf(at - 30_000, previousAt ?: Long.MIN_VALUE)
         val quiet = pressIntervals().filter { it.pairingId == pairing && it.startMs < at }
         val from = maxOf(cutoff, quiet.maxOfOrNull { it.endMs } ?: cutoff)
         val packets = synchronized(liveOpusPackets) {
@@ -118,7 +119,7 @@ class SpokenAskLiveAudio(
         val last = packets.lastOrNull() ?: return null
         if (at - last.startMs >= 2 * LIVE_PACKET_MS) return null
         var first = packets.lastIndex
-        while (first > 0 && packets.size - first < 1_500) {
+        while (first > 0 && packets.size - first < (at - cutoff) / LIVE_PACKET_MS) {
             val a = packets[first - 1]
             val b = packets[first]
             // Omi timestamps each batch on receipt. Sub-packet jitter is normal, skipped batch numbers aren't.

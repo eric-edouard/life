@@ -25,6 +25,11 @@ import kotlinx.coroutines.runBlocking
 
 @Serializable private data class Heard(val turns: List<PressTurn>)
 
+internal suspend fun SpokenAskLiveAudio.pressWindow(at: Long, previousAt: Long?, pairing: String): HeyLifeAudioWindow? {
+    withTimeoutOrNull(2_000) { awaitCoverage(at) } ?: return null
+    return contiguousWindow(maxOf(at - 30_000, previousAt ?: Long.MIN_VALUE), at, pairing)
+}
+
 /** One attempt. The ordinary recording queue already owns the same press on every failure. */
 internal suspend fun AcceptedPress.ask(
     audio: SpokenAskLiveAudio,
