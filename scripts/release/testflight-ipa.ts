@@ -16,6 +16,7 @@ import {
   signAdHoc,
   verifyExportedEntitlements,
 } from "./phone-ci-archive";
+import { exitForLaunchError } from "./phone-launch-check";
 import { readIosProjectConfig, RELEASE_TIMEOUT } from "./testflight-state";
 
 const KEY_ID = "key_id";
@@ -136,5 +137,10 @@ if (import.meta.main) {
   if ([build, marketing, out, source].includes("")) {
     throw new Error("--source, --out, --build and --marketing are required");
   }
-  await run(action, { build, marketing, out, source });
+  try {
+    await run(action, { build, marketing, out, source });
+  } catch (error) {
+    exitForLaunchError(error);
+    throw error;
+  }
 }

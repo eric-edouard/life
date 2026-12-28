@@ -49,6 +49,7 @@ import {
   signAdHoc,
   verifyExportedEntitlements,
 } from "./phone-ci-archive";
+import { LaunchCheckUnavailable } from "./phone-launch-check";
 
 //   bun run install:phone --delivery ota [--notes "what changed"] [--port 8445] [--debug] [--refresh-profile] [--no-serve]
 //     [--compile-on github]
@@ -579,7 +580,23 @@ const earlierNotesOf = (served: OtaBuild | undefined): PastNotes[] =>
         ...(served.earlier ?? []),
       ].slice(0, KEPT_NOTES);
 
-/** Archives locally unsigned and applies the declared ad hoc signature so `exportArchive` needs only Ad Hoc profiles. */
+/** Maps LaunchCheckUnavailable to the release-main wait contract (PHONE_NO_MAC + exit 75); rethrows everything else. */
+export const resolveOtaArchive = async (
+  acquire: () => Promise<string>,
+  wait: (message: string) => never = (message) => {
+    process.stdout.write(`PHONE_NO_MAC ${message}\n`);
+    process.exit(WAIT_EXIT);
+  }
+): Promise<string> => {
+  try {
+    return await acquire();
+  } catch (error) {
+    if (error instanceof LaunchCheckUnavailable) {
+      return wait(error.message);
+    }
+    throw error;
+  }
+};
 const archiveLocalPhone = async (
   archive: PhoneArchive,
   declared: Map<string, string>,
@@ -727,10 +744,9 @@ async function main() {
     opts.compileOnGitHub
       ? archiveWithFallback(archiveOnGitHub, archivePinnedLocally)
       : archiveLocally();
-  const build =
-    command === undefined
-      ? await archiveElsewhereOrHere()
-      : await archiveAway(command);
+  const build = await resolveOtaArchive(() =>
+    command === undefined ? archiveElsewhereOrHere() : archiveAway(command)
+  );
   if (opts.configuration === "Release") {
     await timedStep("dsyms", () =>
       archiveDsyms(join(archivePath, "dSYMs"), "*.dSYM", commit)

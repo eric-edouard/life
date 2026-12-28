@@ -82,6 +82,7 @@ export type RunDeliveryResult =
     }
   | { error: string; outcome: "failed"; version: string }
   | { outcome: "idle" }
+  | { detail: string; outcome: "queued"; version: string }
   | { detail: string; outcome: "uncertain"; version: string };
 
 export const stateDirOf = (common: string): string =>

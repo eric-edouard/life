@@ -1,12 +1,13 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { HOUR } from "@life/server/src/core/clock";
 import { sha256Hasher } from "@life/server/src/core/hash";
 import { exec, execOk } from "@life/server/src/core/proc";
 import { z } from "zod";
 
 import project from "../../apps/ios/project.yml";
-import { startScriptProcess } from "../shared/script-cli";
+import { execSyncResult, startScriptProcess } from "../shared/script-cli";
 
 // The one iOS simulator helper for scripts (`e2e-demo.ts`, `e2e-phone.ts`): build the Debug app, find/create a
 // simulator, boot, grant privacy, set appearance, install, launch, open URLs, photograph or record, shut down.
@@ -243,19 +244,27 @@ export const bootStatus = (udid: string) =>
     timeout: process.env.CI === "true" ? 900_000 : 300_000,
   });
 
-export const install = (udid: string, app: string) =>
-  execOk(["xcrun", "simctl", "install", udid, app]);
+export const install = (udid: string, app: string, timeoutMs?: number) =>
+  execOk(["xcrun", "simctl", "install", udid, app], { timeout: timeoutMs });
 
 /** Uninstalls `bundleId` (ignoring if absent) so a second commit starts from a clean app container on the same simulator. */
 export const uninstall = (udid: string, bundleId = APP_ID) =>
   exec(["xcrun", "simctl", "uninstall", udid, bundleId]);
 
 /** Starts `bundleId` (default: Life) afresh with `args`. */
-export const launch = (udid: string, args: string[], bundleId = APP_ID) =>
-  execOk([
-    ...["xcrun", "simctl", "launch", "--terminate-running-process"],
-    ...[udid, bundleId, ...args],
-  ]);
+export const launch = (
+  udid: string,
+  args: string[],
+  bundleId = APP_ID,
+  timeoutMs?: number
+) =>
+  execOk(
+    [
+      ...["xcrun", "simctl", "launch", "--terminate-running-process"],
+      ...[udid, bundleId, ...args],
+    ],
+    { timeout: timeoutMs }
+  );
 
 /** Launches `bundleId` in front without terminating a running instance (e.g. `com.apple.Preferences`). */
 export const launchForeground = (udid: string, bundleId: string) =>
@@ -336,6 +345,7 @@ const runtimesSchema = z.object({
   runtimes: z.array(
     z.object({
       identifier: z.string(),
+      isAvailable: z.boolean().optional(),
       platform: z.string(),
       supportedDeviceTypes: z.array(
         z.object({
@@ -347,18 +357,114 @@ const runtimesSchema = z.object({
   ),
 });
 
+/** Returns the newest available iOS runtime and its device type matching `pattern` (or, if `fallbackToAnyIphone`, its newest iPhone). */
+export async function findIosRuntimeAndDeviceType(
+  pattern: string,
+  run: (cmd: string[], opts?: { timeout?: number }) => Promise<string> = execOk,
+  fallbackToAnyIphone = false
+): Promise<{ deviceType: string; runtime: string } | undefined> {
+  const { runtimes } = runtimesSchema.parse(
+    JSON.parse(
+      await run(["xcrun", "simctl", "list", "runtimes", "-j"], {
+        timeout: 30_000,
+      })
+    )
+  );
+  const newest = runtimes.findLast(
+    (r) => r.platform === "iOS" && r.isAvailable !== false
+  );
+  const deviceType =
+    newest?.supportedDeviceTypes.find((d) => d.identifier.includes(pattern))
+      ?.identifier ??
+    (fallbackToAnyIphone
+      ? newest?.supportedDeviceTypes.findLast(
+          (d) => d.productFamily === "iPhone"
+        )?.identifier
+      : undefined);
+  if (newest === undefined || deviceType === undefined) {
+    return undefined;
+  }
+  return { deviceType, runtime: newest.identifier };
+}
+
+/** Creates an ephemeral simulator on a known runtime and device type, bounded by `timeoutMs`. */
+export async function createSimulatorOn(
+  name: string,
+  deviceType: string,
+  runtime: string,
+  timeoutMs = 30_000
+): Promise<string> {
+  return (
+    await execOk(["xcrun", "simctl", "create", name, deviceType, runtime], {
+      timeout: timeoutMs,
+    })
+  ).trim();
+}
+
+/** Boots an ephemeral simulator and waits for boot completion using `bootStatus` (900 s CI, 300 s local). */
+export async function bootDevice(udid: string): Promise<void> {
+  await execOk(["xcrun", "simctl", "boot", udid], { timeout: 60_000 });
+  await bootStatus(udid);
+}
+
+/** Shuts down and deletes an ephemeral simulator, ignoring errors so cleanup never masks the real cause. */
+export async function destroySimulator(udid: string): Promise<void> {
+  await exec(["xcrun", "simctl", "shutdown", udid], { timeout: 15_000 }).catch(
+    (): undefined => undefined
+  );
+  await exec(["xcrun", "simctl", "delete", udid], { timeout: 15_000 }).catch(
+    (): undefined => undefined
+  );
+}
+
+/** Synchronous shutdown and delete for signal handlers so an interrupted run leaves nothing booted. */
+export function destroySimulatorSync(udid: string): void {
+  execSyncResult(["xcrun", "simctl", "shutdown", udid], { timeout: 15_000 });
+  execSyncResult(["xcrun", "simctl", "delete", udid], { timeout: 15_000 });
+}
+
+const STALE_SIM_MAX_AGE_MS: number = 2 * HOUR;
+
+/** Returns UDIDs of simulators named `<prefix>-<pid>-<ts>` whose owning process is gone or older than `maxAgeMs`. */
+export function staleSimulatorUdidsOf(
+  devices: Pick<SimulatorDevice, "name" | "udid">[],
+  prefix: string,
+  isAlive: (pid: number) => boolean,
+  nowMs: number = Date.now(),
+  maxAgeMs: number = STALE_SIM_MAX_AGE_MS
+): string[] {
+  const escaped = prefix.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const pattern = new RegExp(`^${escaped}-(?<pid>\\d+)-(?<ts>\\d+)$`, "u");
+  return devices.flatMap((device) => {
+    const groups = pattern.exec(device.name)?.groups;
+    const pid = Number(groups?.pid ?? "");
+    const createdAt = Number(groups?.ts ?? "");
+    if (!(Number.isInteger(pid) && pid > 0 && Number.isFinite(createdAt))) {
+      return [];
+    }
+    return !isAlive(pid) || nowMs - createdAt >= maxAgeMs ? [device.udid] : [];
+  });
+}
+
+/** Deletes leftover `<prefix>-<pid>-*` simulators whose owning process is gone, leaving every other simulator alone. */
+export async function cleanupStaleSimulators(
+  prefix: string,
+  isAlive: (pid: number) => boolean
+): Promise<void> {
+  const devices = await readSimulators(execOk).catch(
+    (): SimulatorDevice[] => []
+  );
+  for (const udid of staleSimulatorUdidsOf(devices, prefix, isAlive)) {
+    await destroySimulator(udid);
+  }
+}
+
 /** Returns the newest iOS runtime's device type identifier matching `pattern` (e.g. `iPhone-18-Pro`, `iPhone-Duo`). */
 export async function findDeviceType(
   pattern: string,
   run = execOk
 ): Promise<string | undefined> {
-  const { runtimes } = runtimesSchema.parse(
-    JSON.parse(await run(["xcrun", "simctl", "list", "runtimes", "-j"]))
-  );
-  const newest = runtimes.findLast((r) => r.platform === "iOS");
-  return newest?.supportedDeviceTypes.find((d) =>
-    d.identifier.includes(pattern)
-  )?.identifier;
+  return (await findIosRuntimeAndDeviceType(pattern, run))?.deviceType;
 }
 
 /** Pins the status bar clock, signal bars and battery so repeated screenshots match pixel for pixel. */
