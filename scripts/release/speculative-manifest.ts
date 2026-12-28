@@ -10,6 +10,8 @@ import {
 import { writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 
+import { realTime } from "../../apps/server/src/core/clock";
+import { sha256Hex } from "../../apps/server/src/core/hash";
 import {
   execSyncResult,
   parseScriptArgs,
@@ -124,7 +126,7 @@ const sha256File = (path: string): { bytes: number; sha256: string } => {
   const buf = readFileSync(path);
   return {
     bytes: buf.byteLength,
-    sha256: new Bun.CryptoHasher("sha256").update(buf).digest("hex"),
+    sha256: sha256Hex(buf),
   };
 };
 
@@ -979,7 +981,7 @@ const realResolveIo = (repo: string): ResolveIo => ({
   log: (line) => {
     process.stdout.write(`${line}\n`);
   },
-  now: () => Date.now(),
+  now: realTime,
   readRun: (runId, timeoutMs) => {
     const timeout =
       timeoutMs === undefined
