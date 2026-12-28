@@ -8,7 +8,7 @@ struct ColumnResizeEdge: View {
     static let hitWidth: CGFloat = 8
     private static let gripWidth: CGFloat = 3
     private static let gripHeight: CGFloat = 36
-    private static let hoverDelay: Duration = .milliseconds(150)
+    private static let hoverDelay: TimeInterval = 0.15
     private static let hoverOpacity = 0.18
     private static let dragOpacity = 0.30
 
@@ -26,15 +26,19 @@ struct ColumnResizeEdge: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var isDragging = false
     @State private var isHovering = false
-    @State private var showHoverGrip = false
     @State private var dragStartWidth: Double?
-    @State private var hoverTask: Task<Void, Never>?
     @State private var cursor = ResizeCursor()
 
     private var gripOpacity: Double {
         if isDragging { return Self.dragOpacity }
-        if showHoverGrip { return Self.hoverOpacity }
+        if isHovering { return Self.hoverOpacity }
         return 0
+    }
+
+    private var gripAnimation: Animation? {
+        if reduceMotion { return nil }
+        if isDragging { return Motion.standard }
+        return isHovering ? Motion.standard.delay(Self.hoverDelay) : Motion.standard
     }
 
     var body: some View {
@@ -43,7 +47,7 @@ struct ColumnResizeEdge: View {
             Capsule()
                 .fill(Palette.fg.opacity(gripOpacity))
                 .frame(width: Self.gripWidth, height: Self.gripHeight)
-                .animation(reduceMotion ? nil : Motion.standard, value: gripOpacity)
+                .animation(gripAnimation, value: gripOpacity)
         }
         .frame(width: Self.hitWidth)
         .frame(maxHeight: .infinity)
@@ -51,17 +55,6 @@ struct ColumnResizeEdge: View {
         .onHover { hovering in
             isHovering = hovering
             cursor.setActive(hovering || isDragging)
-            hoverTask?.cancel()
-            hoverTask = nil
-            if hovering {
-                hoverTask = Task {
-                    try? await Task.sleep(for: Self.hoverDelay)
-                    guard !Task.isCancelled, isHovering else { return }
-                    showHoverGrip = true
-                }
-            } else {
-                showHoverGrip = false
-            }
         }
         .onChange(of: isDragging) { _, active in
             cursor.setActive(active || isHovering)
@@ -71,8 +64,6 @@ struct ColumnResizeEdge: View {
             }
         }
         .onDisappear {
-            hoverTask?.cancel()
-            hoverTask = nil
             if dragStartWidth != nil {
                 dragStartWidth = nil
                 onDragCancelled()

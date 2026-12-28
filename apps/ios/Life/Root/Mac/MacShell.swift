@@ -237,7 +237,7 @@ private struct MacShell<Root: View, Detail: View>: View {
     }
 
     private func sidebarResizeEdge(layout: MacColumnLayout.Result) -> some View {
-        let value = layout.isSidebarCompact ? "Collapsed" : "\(Int(layout.sidebarWidth.rounded())) points"
+        let value = layout.isSidebarCompact ? UICopy.collapsed : "\(Int(layout.sidebarWidth.rounded())) points"
         return ColumnResizeEdge(
             label: "Resize sidebar",
             accessibilityValue: value,
