@@ -85,12 +85,15 @@ struct PendantButton: View {
             }
         } label: {
             if let title {
-                HStack(spacing: Metrics.Spacing.m) {
-                    mark.frame(width: Metrics.CompactTab.icon, height: Metrics.CompactTab.icon)
+                HStack(spacing: 6) {
+                    mark
+                        .frame(width: 36, height: 36)
+                        .glassEffect(.bar.interactive(), in: .circle)
                     Text(title).foregroundStyle(Palette.fg)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, Metrics.Spacing.m)
+                .padding(.leading, 6)
+                .padding(.trailing, Metrics.Spacing.m)
                 .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
                 .contentShape(.capsule)
             } else if isRailButton {
@@ -129,12 +132,15 @@ struct SettingsButton: View {
             }
         } label: {
             if let title {
-                HStack(spacing: Metrics.Spacing.m) {
+                HStack(spacing: 6) {
                     Glyph(.settings, size: Metrics.CompactTab.icon).foregroundStyle(Palette.fg)
+                        .frame(width: 36, height: 36)
+                        .glassEffect(.bar.interactive(), in: .circle)
                     Text(title).foregroundStyle(Palette.fg)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, Metrics.Spacing.m)
+                .padding(.leading, 6)
+                .padding(.trailing, Metrics.Spacing.m)
                 .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
                 .contentShape(.capsule)
             } else if isRailButton {

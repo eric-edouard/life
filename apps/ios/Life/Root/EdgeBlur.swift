@@ -117,12 +117,13 @@ struct BottomTabBlurOverlay: View {
 /// The chat list's drawn top edge, over the rows and under the title and the network filters.
 struct TopScrollBlurOverlay: View {
     let screen: EdgeBlur.Screen
+    var minBarFoot: CGFloat = 0
 
     @State private var barFoot: CGFloat = 0
 
     var body: some View {
         ZStack {
-            EdgeBlur.top(screen, barFoot: barFoot).drawn(at: .top)
+            EdgeBlur.top(screen, barFoot: max(barFoot, minBarFoot)).drawn(at: .top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea(.all, edges: .top)
