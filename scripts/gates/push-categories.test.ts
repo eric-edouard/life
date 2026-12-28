@@ -103,7 +103,7 @@ test("every push notification category is registered in IncidentNotifier and ric
 });
 
 const PRESS_RECEIPT =
-  /func pressTriggered\(_ press: ShortPress\) \{\s*capture\.notifier\.receivedPress\(at: press\.at\.date\)/u;
+  /func pressTriggered\(_ press: ShortPress, queued: .*\) \{\s*capture\.notifier\.receivedPress\(\)/u;
 
 describe("local press notification", (): void => {
   test("the live Pendant press schedules a local receipt before sync, even without an uploader", (): void => {
@@ -111,7 +111,10 @@ describe("local press notification", (): void => {
     const sync = read("apps/ios/Life/Sync/SyncStore.swift");
     const notifier = read("apps/ios/Life/Pendant/IncidentNotifier.swift");
     expect(app).toContain(
-      "capture.onShortPress = { [sync] press in sync.pressTriggered(press) }"
+      "capture.onShortPress = { [weak self] in self?.receivedButton($0) }"
+    );
+    expect(read("apps/ios/Life/Root/AppDelegate+Press.swift")).toContain(
+      "sync.pressTriggered(press)"
     );
     expect(sync).toMatch(PRESS_RECEIPT);
     const receipt = notifier.slice(
@@ -119,9 +122,10 @@ describe("local press notification", (): void => {
       notifier.indexOf("private func add(")
     );
     expect(receipt).toContain("PhoneCopy.IncidentNotification.pressTitle");
-    expect(receipt).toContain(
-      "PhoneCopy.IncidentNotification.pressReceived(date.formatted"
-    );
+    expect(receipt).toContain("PhoneCopy.IncidentNotification.pressReceived");
+    expect(
+      read("apps/ios/LifeUI/PhoneCopy+IncidentNotifications.swift")
+    ).toContain('let pressReceived = "On it"');
     expect(receipt).toContain(
       'await add(UNNotificationRequest(identifier: "pendantPress", content: content, trigger: nil))'
     );

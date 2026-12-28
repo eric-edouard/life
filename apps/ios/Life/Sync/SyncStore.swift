@@ -149,16 +149,28 @@ final class SyncStore {
 
     /// Live short button press: persists the press for accelerated upload/server notification, opens a short
     /// arrival window so trailing pages bypass `audioGap`, and triggers an immediate run.
-    func pressTriggered(_ press: ShortPress) {
-        capture.notifier.receivedPress(at: press.at.date)
+    func pressTriggered(_ press: ShortPress, queued: @escaping (Bool) -> Void) {
+        capture.notifier.receivedPress()
         pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(4.5))
+        queuePress(press, queued: queued)
+    }
+
+    @ObservationIgnored private var changingPairing = false
+
+    func queuePress(_ press: ShortPress, queued: @escaping (Bool) -> Void) {
         if let uploader = setUp()?.uploader {
             Task {
-                try? await uploader.notePress(id: press.id, at: press.at)
-                run(audio: false)
+                do {
+                    try await uploader.notePress(id: press.id, at: press.at)
+                    queued(true)
+                    run(preempting: true)
+                } catch {
+                    queued(false)
+                    _ = report(error)
+                }
             }
         } else {
-            run(audio: false)
+            queued(false)
         }
     }
 
@@ -455,13 +467,14 @@ final class SyncStore {
         await stopPairingWork()
         if beforeServerID != afterServerID {
             capture.notifier.pairedAnotherMac()
+            do { try capture.wakePresses.clear() } catch { _ = report(error) }
             try? await library?.resetServerState()
             if let uploader = driver?.uploader {
                 try? await uploader.resetServerState()
             } else {
                 let uploadDir = URL.applicationSupportDirectory.appending(
                     path: "lifelog/upload", directoryHint: .isDirectory)
-                try? Uploader.resetServerState(in: uploadDir)
+                do { try await Uploader.resetServerState(in: uploadDir) } catch { _ = report(error) }
             }
         }
         resetPairingRead()
@@ -476,6 +489,7 @@ final class SyncStore {
     }
 
     private func stopPairingWork() async {
+        changingPairing = true
         fence.advance()
         polling?.cancel()
         preempted = false
@@ -486,6 +500,7 @@ final class SyncStore {
     }
 
     private func resetPairingRead() {
+        changingPairing = false
         voiceChecks.reset()
         lastWakeHeardAt = nil
         driver = nil
@@ -676,6 +691,7 @@ final class SyncStore {
     /// yet) or in the simulator with a simulated Pendant it runs without a capture half: edits, push token, and the
     /// feed still sync, and it rebuilds with capture once a source store opens.
     private func setUp() -> Driver? {
+        guard !changingPairing else { return nil }
         // Pairing another kind of pendant (an Omi), another Voice server, or opening the source store rebuilds the driver.
         let deviceID = CaptureStore.deviceID
         let pinned = DeviceToken.app.pinned

@@ -293,16 +293,27 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             "sinceHeartbeatS": HealthReporter.saved?.lastSent.map { "\(Int(Date.now.timeIntervalSince($0)))" } ?? "",
         ]
         capture.onAudioSaved = { [sync] in sync.run(audio: true) }
-        capture.onShortPress = { [sync] press in sync.pressTriggered(press) }
+        capture.onShortPress = { [weak self] in self?.receivedButton($0) }
+        life.thread.onPressReset = { [capture] in
+            capture.transcribesPresses = false
+            capture.wakePresses.disconnect()
+        }
+        life.thread.onPressHistory = { [weak self] entries in
+            self?.resolveButtons { entries.releasesPress(heldUnder: $0, now: .now) }
+        }
         life.thread.onCancelHeyLife = { [weak self] in
             self?.heyLifeRun.cancelCheck()
         }
         sync.onHeyLifeSwitch = { [capture, life, weak sync] enabled, threshold, modelSha, client in
             if !enabled { life.thread.stopSayingStillListening() }
             capture.heyLifeDetector.setEnabled(enabled, threshold: threshold, modelSha: modelSha, client: client)
-            capture.heyLifeLiveWords.setEnabled(enabled && (sync?.feed.switches?.transcription ?? false))
+            capture.transcribesPresses = sync?.feed.switches?.transcription == true
+            life.thread.reconcilePresses()
+            capture.heyLifeLiveWords.setEnabled(enabled && capture.transcribesPresses)
         }
         sync.onHeyLifePairingReset = { [capture] in
+            capture.transcribesPresses = false
+            capture.wakePresses.disconnect()
             capture.heyLifeDetector.resetForPairingChange()
             capture.heyLifeLiveWords.setEnabled(false)
         }
@@ -317,10 +328,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         return true
                     }
                 })
-            capture.heyLifeLiveWords.setQuietGuard(
-                HeyLifeLiveWords.QuietGuard(
-                    isActiveDictation: { library.hasActiveDictation(at: $0) },
-                    quietRanges: { library.recentQuietRanges(overlapping: $0) }))
+            let quiet = SpokenAskLiveAudio.QuietGuard(
+                isActiveDictation: { library.hasActiveDictation(at: $0) },
+                quietRanges: { library.recentQuietRanges(overlapping: $0) })
+            capture.heyLifeLiveWords.setQuietGuard(quiet)
+            capture.pressAudio.setQuietGuard(quiet)
             HeyLifeCue.isQuietRange = {
                 let now = Date.now
                 let span = CaptureInstant(now)..<CaptureInstant(now.addingTimeInterval(1))
@@ -438,10 +450,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         heyLifeOutside.follow(ask)
         HeyLifeCue.follow(ask, isOnMainThread: capture.notifier.isOnMainThread)
         heyLifeRun.follow(ask)
+        if let ask, ask.sent != nil {
+            resolveButtons(liveOnly: true) { start in
+                ask.wakes.contains { SpokenAskState.Wake.isSame($0.start, start) } ? false : nil
+            }
+        }
     }
 
     /// One "Hey Life" ask from its wake to his words going out: the rules are Kit's `HeyLifeRun`, the wiring is here.
-    private lazy var heyLifeRun = makeHeyLifeRun()
+    lazy var heyLifeRun = makeHeyLifeRun()
 
     private func makeHeyLifeRun() -> HeyLifeRun {
         let (capture, sync, library, thread, api) = (capture, sync, library, life.thread, life.api)
@@ -503,7 +520,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         source: CaptureStore.deviceID, wakeStart: wakeStart, at: end, isClosed: request != nil)
                 },
                 spokenCancelled: { thread.spokenCancelHeyLife(ask: $0) },
-                dismissHeld: { thread.dismissHeldHeyLife(ask: $0) },
+                dismissHeld: { [weak self] id in
+                    if let ask = thread.heyLife.shown, ask.id == id {
+                        self?.resolveButtons(liveOnly: true) { start in
+                            ask.wakes.contains { SpokenAskState.Wake.isSame($0.start, start) } ? false : nil
+                        }
+                    }
+                    thread.dismissHeldHeyLife(ask: id)
+                },
                 checking: { thread.checkingHeyLife(ask: $0, $1, $2) },
                 send: { words, ask, speechEnd in
                     thread.sendHeyLifeWords(

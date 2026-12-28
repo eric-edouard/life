@@ -676,12 +676,7 @@ extension DrainCoordinator {
         let at = now()
         status.lastContact = at
         status.lastButton = Observed(.short, at: at)
-        let press = ShortPress(
-            id: UUID().uuidString.lowercased(),
-            at: CaptureInstant(millis: Int64(at.timeIntervalSince1970 * 1000)),
-            isPausedAtPress: false)
-        shortPressContinuation.yield(press)
-        event("capture.short_press", ["id": press.id, "paused": "0"])
+        shortPressContinuation.yield(PressEvent(at: CaptureInstant(at), paused: false))
         switch mode {
         case .custody:
             await startCycle(current.generation)

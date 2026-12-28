@@ -250,7 +250,7 @@ import CaptureTypes
         }
 
         /// A quick press.
-        public func pressButton() { emitButton(.short) }
+        public func pressButton(at date: Date = .now) { emitButton(.short, at: date) }
 
         /// A ~2 s hold: the firmware toggles recording by itself.
         public func longPress() {
@@ -496,8 +496,8 @@ import CaptureTypes
             return buffer.data
         }
 
-        private func emitButton(_ event: ButtonEvent) {
-            let time = UInt64(Date().timeIntervalSince1970 * 1000)
+        private func emitButton(_ event: ButtonEvent, at date: Date = .now) {
+            let time = UInt64(date.timeIntervalSince1970 * 1000)
             if event == .short { shortPresses += 1 }
             let presses = shortPresses
             emit { message in

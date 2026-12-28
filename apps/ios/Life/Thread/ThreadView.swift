@@ -250,9 +250,9 @@ struct ThreadView: View, Equatable {
         let actions = blockActions(of: turn, at: index, in: timeline, isLatest: isLatest)
         return VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
             if turn.hasQuestion {
-                let isAcceptedVoice = entry.spoken != nil || entry.wakeStart != nil
+                let isAcceptedVoice = entry.spoken != nil || entry.wakeStart != nil || entry.pressId != nil
                 ThreadTurnQuestion(
-                    words: entry.words, spoken: entry.spoken, isFromPendant: entry.wakeStart != nil,
+                    words: entry.words, spoken: entry.spoken, isFromPendant: isAcceptedVoice,
                     files: entry.files ?? [],
                     answers: thread.questionAnswered(by: entry).map { AnswerPart.plainText(of: [.markdown($0)]) },
                     state: entry.phase == .waiting
@@ -263,6 +263,10 @@ struct ThreadView: View, Equatable {
                         ? { Task { await thread.stop(entry.id) } } : nil
                 ) { thread.askAgain(entry.id, screen: cards.threadScreen()) }
                 .modifier(SentBubbleArrival(isNew: isNew))
+            }
+            if entry.pressId != nil, entry.phase == .sending, entry.replyEntry == nil, !hasResponse {
+                // A press Life has not taken yet: its first word is Life's own.
+                StepsLine(verb: ThreadEntry.pressLabel).appears(Motion.fade)
             }
             if !turn.rings.isEmpty {
                 RingsTogether(rings: turn.rings, thread: thread)
@@ -1273,7 +1277,9 @@ private struct EntryView: View {
                     WorkingLine(
                         entry: entry, thread: thread,
                         line: StepsLine(
-                            verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage,
+                            verb: live.step?.verb ?? (entry.pressId == nil ? nil : ThreadEntry.pressLabel),
+                            what: live.step?.what ?? "",
+                            stage: entry.pressId != nil && live.stage == .sending ? .thinking : live.stage,
                             isCompacting: thread.isCompacting)
                     )
                     .appears(Motion.fade)

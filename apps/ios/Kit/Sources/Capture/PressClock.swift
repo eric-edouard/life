@@ -4,12 +4,15 @@ import Timeline
 
 /// One accepted live short press from a wearable: marks the end of the preceding spoken request.
 /// Never toggles recording state.
-public struct ShortPress: Sendable, Equatable {
+public struct ShortPress: Sendable, Equatable, Codable {
     public let id: String
     public let at: CaptureInstant
     public let isPausedAtPress: Bool
 
-    public init(id: String, at: CaptureInstant, isPausedAtPress: Bool) {
+    public let previous: CaptureInstant?
+
+    public init(id: String, at: CaptureInstant, isPausedAtPress: Bool, previous: CaptureInstant? = nil) {
+        self.previous = previous
         self.id = id
         self.at = at
         self.isPausedAtPress = isPausedAtPress

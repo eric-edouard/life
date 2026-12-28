@@ -1508,7 +1508,7 @@ extension OmiFirmwareGate {
         let harness = OmiHarness(custody: true)
         await harness.run {
             #expect(await harness.isLive())
-            let presses = Mutex<[ShortPress]>([])
+            let presses = Mutex<[PressEvent]>([])
             let listener = Task {
                 for await press in harness.coordinator.shortPresses {
                     presses.withLock { $0.append(press) }
@@ -1754,7 +1754,7 @@ extension OmiFirmwareGate {
         let harness = OmiHarness(freesOnDelivery: true, custody: false, legacyLive: true)
         await harness.run {
             #expect(await harness.isLive())
-            let presses = Mutex<[ShortPress]>([])
+            let presses = Mutex<[PressEvent]>([])
             let listener = Task {
                 for await press in harness.coordinator.shortPresses {
                     presses.withLock { $0.append(press) }

@@ -221,6 +221,8 @@ final class RebuildServer: URLProtocol {
             answer = feed
         } else if method == "GET", path.hasPrefix("/backup/") {
             answer = backup
+        } else if method == "POST", path == "/dictation/press" {
+            answer = #"{"turns":[{"who":"other","text":"Lunch?"},{"who":"unsure","text":"Noon."}]}"#
         } else if method == "POST", path == "/dictation/hey-life" {
             answer = heyLifeWords
         } else if method == "POST", path == "/dictation/hey-life/verified" {
@@ -951,4 +953,15 @@ func legacyLivePackedOmiRecordsUploadThroughTimelineAndClearNotOnTheMac(evidence
     #expect(try db.userVersion() == 5, "a file already at 5 runs nothing")
     let tables = try db.query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name") { $0.text(0) }
     #expect(tables == ["backup", "pending_presses", "sources"])
+}
+
+@Test(arguments: [false, true]) func pressUploadResumesOnlyOnSameComputer(changed: Bool) async throws {
+    let fixture = try ScannerFixture()
+    let host = "press-pair-\(UUID().uuidString).test"
+    let old = try makeUploader(fixture, host: host)
+    try await old.notePress(id: "waiting", at: at(1))
+    if changed { try await Uploader.resetServerState(in: fixture.directory.appending(path: "upload")) }
+    let paired = try makeUploader(fixture, host: host)
+    try await paired.run(savedThrough: nil)
+    #expect(RebuildServer.requests(host, "POST", "/sources/limitless-pendant/presses").count == (changed ? 0 : 1))
 }

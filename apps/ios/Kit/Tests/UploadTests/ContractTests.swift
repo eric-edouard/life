@@ -63,7 +63,8 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     }
     let read = { (file: String) in try String(contentsOf: apps.appending(path: "ios/\(file)"), encoding: .utf8) }
     let folder = apps.appending(path: "ios/Kit/Sources/ServerAPI")
-    let client = try FileManager.default.contentsOfDirectory(atPath: folder.path()).sorted()
+    let client = try FileManager.default.subpathsOfDirectory(atPath: folder.path())
+        .filter { $0.hasSuffix(".swift") }.sorted()
         .map { try read("Kit/Sources/ServerAPI/\($0)") }.joined()
     let outbox = try [
         "Kit/Sources/Health/ErrorReporter.swift", "Kit/Sources/Health/EventReporter.swift",
@@ -74,6 +75,7 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     let queued = /path: "([a-z][a-z\/-]*)", urgent/
     let literals = client.matches(of: call).map(\.output.1) + outbox.matches(of: queued).map(\.output.1)
     let called = Set(literals.map { String($0).replacing(/\\\([a-z][A-Za-z]*(?:\([a-z]+\))?\)/, with: "{}") })
+    #expect(called.contains("dictation/press"))
     #expect(called.count > 12, "the parser still finds the client's calls")
     #expect(called.subtracting(paths).isEmpty, "\(called.subtracting(paths).sorted())")
 }
