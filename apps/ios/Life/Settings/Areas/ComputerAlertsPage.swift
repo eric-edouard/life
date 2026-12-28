@@ -200,7 +200,7 @@ private struct ChoiceTile: View {
 
 #if DEBUG
     extension ComputerAlertsPage {
-        fileprivate static func sample(_ value: String = "null", _ report: String) -> some View {
+        fileprivate static func sample(_ report: String, account value: String = "null") -> some View {
             ComputerAlertsPage().areaPreview([SettingsMap.nightlyReport: value], nightlyReport: report)
         }
     }
@@ -210,14 +210,14 @@ private struct ChoiceTile: View {
     }
     #Preview("Computer alerts, by email, dark") {
         ComputerAlertsPage.sample(
-            #""ines@example.com""#,
-            #"{"accounts":[{"address":"ines@example.com","canSend":true}],"alertsOn":"phone","last":{"state":"sent","at":"2026-12-28T04:32:00.000Z"}}"#
+            #"{"accounts":[{"address":"ines@example.com","canSend":true}],"alertsOn":"phone","last":{"state":"sent","at":"2026-12-28T04:32:00.000Z"}}"#,
+            account: #""ines@example.com""#
         ).preferredColorScheme(.dark)
     }
     #Preview("Computer alerts, signed out") {
         ComputerAlertsPage.sample(
-            #""ines@example.com""#,
-            #"{"accounts":[],"alertsOn":"computer","last":{"state":"failed","at":"2026-12-28T04:32:00.000Z","needsSignIn":true}}"#
+            #"{"accounts":[],"alertsOn":"computer","last":{"state":"failed","at":"2026-12-28T04:32:00.000Z","needsSignIn":true}}"#,
+            account: #""ines@example.com""#
         )
     }
     #Preview("Computer alerts, no Google, largest text") {

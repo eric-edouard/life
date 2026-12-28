@@ -1,5 +1,3 @@
-import type { SourceEvent } from "../../records/source";
-
 // The nightly report goes from the owner's own Google account to that same address, so its sender says nothing and its
 // body can come back cut or empty. Its whole subject has one exact form instead (`successReport`), read here to keep
 // Life's own words out of memory.
@@ -13,6 +11,6 @@ export const isNightlySubject = (subject: string) =>
 
 /** Whether a mail is Life's own report: that exact subject, from him to himself alone (`marked`, `isToSelf`). */
 export const isNightlyReportMail = (
-  e: Pick<SourceEvent, "marked">,
+  e: { marked?: boolean },
   wholeSubject: string
 ) => e.marked === true && isNightlySubject(wholeSubject);

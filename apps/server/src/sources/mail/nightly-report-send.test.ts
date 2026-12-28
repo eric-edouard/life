@@ -57,14 +57,15 @@ test("nightly-report-by-email: one mail, from his account to itself, the page at
 });
 
 test("nightly-report-by-email: any other subject, an account gone, without sending or unread never reaches gog", async () => {
-  for (const [report, held] of [
+  const cases: [typeof REPORT, GoogleAccount[]][] = [
     [{ ...REPORT, subject: "Hello" }, HELD],
     [{ ...REPORT, subject: `Re: ${REPORT.subject}` }, HELD],
     [REPORT, []],
     [REPORT, [{ address: ADA, scopes: [GMAIL_SCOPE], valid: true }]],
     [REPORT, [{ address: ADA, isUnchecked: true, scopes: [], valid: false }]],
-  ] as const) {
-    const { calls, sent } = sendWith({}, report, [...held]);
+  ];
+  for (const [report, held] of cases) {
+    const { calls, sent } = sendWith({}, report, held);
     await expect(sent).rejects.toThrow("not sent");
     expect(calls).toEqual([]);
   }
