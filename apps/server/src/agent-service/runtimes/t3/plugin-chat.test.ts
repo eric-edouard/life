@@ -40,6 +40,7 @@ import {
 } from "../../test-support/t3-tool-hooks-harness";
 import { setup } from "../../test-support/test-agent-service";
 import * as connector from "../connector-reads";
+import { chatHome } from "../plugin-chat-home";
 import { guardToolHooksOf } from "../send-guard-env";
 import { delegationRefusalOf } from "../tool-guard";
 import {
@@ -47,7 +48,6 @@ import {
   readT3Catalog,
   requireT3Selection,
 } from "./t3-catalog";
-import { chatHome } from "./t3-plugin-chat";
 import {
   T3_RUNTIMES,
   t3RuntimesOf,
@@ -488,6 +488,15 @@ for (const access of [false, true])
                 second.text,
                 "madeupanswerword",
               ]);
+              // T3 has rewritten the first finished run as interrupted by now: it still reads as done.
+              const run = (await client.projection(threadId)).runs[0];
+              expect(run).toMatchObject({ status: "interrupted" });
+              expect((await state()).messages.map((m) => m.ended)).toEqual([
+                "done",
+                "done",
+                "done",
+                "done",
+              ]);
               expect(records.readChat()?.threadId).toBe(threadId);
               expect(records.readChat()?.switches.accessToLife).toBe(access);
             }
@@ -508,6 +517,7 @@ for (const access of [false, true])
                 while ((await state()).isReplying && clock().getTime() < limit)
                   await Bun.sleep(70);
                 expect((await state()).isReplying).toBe(false);
+                expect((await state()).messages.at(-1)?.ended).toBe("stopped");
               }
             }
             currentPlugin = undefined;

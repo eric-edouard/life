@@ -90,7 +90,7 @@ export const readsRefusalOf = (threadId: string, toolName: string) =>
   threadId.startsWith(NO_TOOLS_THREAD) ||
   (threadId.startsWith(PLUGIN_READS_THREAD) &&
     (!toolName.startsWith(CONNECTOR_TOOL) ||
-      !CHAT_LOOKUPS.has(toolName.slice(CONNECTOR_TOOL.length))))
+      !CHAT_LOOKUPS.includes(toolName.slice(CONNECTOR_TOOL.length))))
     ? "This chat cannot use that tool."
     : threadId.startsWith(READS_THREAD) &&
         !SCHEMA_LOOKUPS.has(toolName) &&

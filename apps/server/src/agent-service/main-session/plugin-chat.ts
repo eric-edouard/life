@@ -8,10 +8,14 @@ import { clock } from "../../core/clock";
 import { HEADERS, text } from "../../host/connector/connector-http";
 import type { ChatPlugin, ChatPluginReader } from "../contracts/contract";
 import { admissionOf } from "../runtimes/agent-tool-port-requests";
-import { T3CallFailed } from "../runtimes/t3/t3-client";
-import { chatHome, prepareChatProvider } from "../runtimes/t3/t3-plugin-chat";
-import type { ChatModel } from "../runtimes/t3/t3-plugin-chat";
-import { T3_RUNTIMES } from "../runtimes/t3/t3-runtime";
+import { chatHome } from "../runtimes/plugin-chat-home";
+import type { ChatModel } from "../runtimes/plugin-chat-home";
+import {
+  deleteChatThread,
+  prepareChat,
+  readChatThread,
+  startChatRuntime,
+} from "../runtimes/plugin-chat-runtime";
 import type { AgentService } from "../store/agent-service-writes";
 import { isT3ThreadPurged } from "../store/t3-purge";
 import { chatText, messagesOf } from "./plugin-chat-messages";
@@ -40,10 +44,6 @@ const unavailable =
   "This chat plugin is no longer available. You can still read or delete the chat.";
 const busy = "Wait for the current reply or deletion to finish.";
 const stopped = "The message was stopped before it was sent.";
-const isT3ThreadNotFound = (error: unknown) =>
-  error instanceof T3CallFailed &&
-  error.kind === "refused" &&
-  /ThreadNotFound|\bthread\b[^\n]*\bnot found\b/iu.test(error.message);
 const missing =
   "The chat model is unavailable. Check the plugin and Pi, then try again.";
 const noKey = "Add the plugin’s chat key before sending a message.";
@@ -73,23 +73,17 @@ async function prepare(
   access: boolean,
   signal?: AbortSignal
 ) {
-  const client = await T3_RUNTIMES.chatClient();
-  const key = plugins.readKey(p);
-  if (
-    signal?.aborted === true ||
-    !key ||
-    !plugins.readPlugin(p.installId) ||
-    readChat()?.deletion ||
-    deleting
-  )
-    throw new Error(missing);
-  await prepareChatProvider(client, {
-    ...p.chat,
-    key,
-    models,
-    model,
-    access,
-    signal,
+  await prepareChat(() => {
+    const key = plugins.readKey(p);
+    if (
+      signal?.aborted === true ||
+      !key ||
+      !plugins.readPlugin(p.installId) ||
+      readChat()?.deletion ||
+      deleting
+    )
+      throw new Error(missing);
+    return { ...p.chat, key, models, model, access, signal };
   });
 }
 
@@ -135,12 +129,9 @@ async function state(plugins: ChatPluginReader) {
   let messages: ReturnType<typeof messagesOf> = [];
   if (record) {
     try {
-      const client = await T3_RUNTIMES.chatClient();
-      messages = messagesOf(
-        record,
-        await client.projection(record.threadId),
-        active?.id
-      );
+      const thread = await readChatThread(record.threadId);
+      // The reply may have finished during that read: the record says so, T3's rewritten run does not.
+      messages = messagesOf(readChat() ?? record, thread, active?.id);
     } catch {
       if (!active) why = "Life couldn’t open this chat. Try again.";
     }
@@ -222,20 +213,9 @@ async function erase() {
   if (!record?.deletion) return;
   const { threadId } = record;
   if (!isT3ThreadPurged(threadId, record.accepted === true)) {
-    const client = await T3_RUNTIMES.chatClient();
+    await startChatRuntime();
     if (record.accepted !== true && !isT3ThreadPurged(threadId, false)) {
-      try {
-        await client.dispatch({
-          type: "thread.stop",
-          reason: "Delete chat",
-          threadId,
-          stopDelegatedTasks: true,
-        });
-        await client.unloadThread?.(threadId);
-        await client.dispatch({ type: "thread.delete", threadId });
-      } catch (error) {
-        if (!isT3ThreadNotFound(error)) throw error;
-      }
+      await deleteChatThread(threadId);
       record.accepted = true;
       saveChat(record);
     }
@@ -360,6 +340,9 @@ async function send(
           ...current,
           pending: undefined,
           told: why !== undefined ? current.told : context.holds,
+          ...(why === undefined
+            ? { finished: [...(current.finished ?? []), body.id] }
+            : {}),
           ...(why !== undefined && !abort.signal.aborted
             ? { failure: { id: body.id, why } }
             : {}),
