@@ -81,11 +81,15 @@ struct ReportedPendantView: View {
         .task { await life.refreshSettings() }
         .onChange(of: life.pairedLife) { latest = nil }
         .task(id: isTopLayer && phase != .background && pendant.client != nil ? life.pairedLife : nil) {
-            guard isTopLayer, phase != .background, let client = pendant.client else { return }
-            while !Task.isCancelled {
-                if let words = try? await client.latestTurns(), !Task.isCancelled { latest = words }
-                try? await Task.sleep(for: .seconds(2))
-            }
+            await followLatestTurns()
+        }
+    }
+
+    private func followLatestTurns() async {
+        guard isTopLayer, phase != .background, let client = pendant.client else { return }
+        while !Task.isCancelled {
+            if let words = try? await client.latestTurns(), !Task.isCancelled { latest = words }
+            try? await Task.sleep(for: .seconds(2))
         }
     }
 
