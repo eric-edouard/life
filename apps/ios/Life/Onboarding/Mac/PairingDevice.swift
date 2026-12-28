@@ -22,7 +22,13 @@ struct PairingStart: View {
 
     var body: some View {
         if checking {
-            ProgressView("Connecting to Life…").task { await connectIfLocal() }
+            VStack(spacing: Metrics.Spacing.s) {
+                Spinner()
+                Text("Connecting to Life…").font(.line).foregroundStyle(Palette.muted)
+            }
+            .foregroundStyle(Palette.fg)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task { await connectIfLocal() }
         } else {
             PairPage(onConnected: onConnected, life: life)
         }
