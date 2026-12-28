@@ -41,6 +41,8 @@ import {
 } from "./testflight-state";
 
 const ROOT = join(import.meta.dir, "../..");
+/** A cold compile has its own 30-minute limit (phone-archive.ts); this one also covers signing. */
+const IPA_LIMIT: number = 2 * RELEASE_TIMEOUT;
 
 interface BuildAndPublishOptions {
   beforeUpload: () => Promise<void>;
@@ -143,15 +145,14 @@ const uploadToPilots = async (
 };
 
 /**
- * Unlocks distribution signing, generates the Xcode project, archives from `sourceDir`, retains & verifies dSYMs
- * against `commit`, exports an IPA, invokes `beforeUpload` for the durable attempted receipt, then publishes to Pilots.
+ * Unlocks distribution signing, archives `sourceDir` unsigned (`testflight-ipa.ts`), retains & verifies dSYMs
+ * against `commit`, exports a signed IPA, invokes `beforeUpload` for the durable attempted receipt, then publishes to Pilots.
  */
 const archiveExportAndPublish = async (
   options: BuildAndPublishOptions
 ): Promise<void> => {
   const runAsc = options.runAsc ?? defaultAscRunner;
   const scriptRoot = options.scriptRoot ?? ROOT;
-  const iosDir = join(options.sourceDir, "apps", "ios");
 
   // Unlocked here, before the export signs: a locked signing keychain makes codesign ask the owner for its password.
   await execOk(
@@ -162,33 +163,30 @@ const archiveExportAndPublish = async (
     ],
     { cwd: scriptRoot, timeout: RELEASE_TIMEOUT }
   );
-  await execOk(["bun", "run", "ios:project"], {
-    cwd: options.sourceDir,
-    timeout: RELEASE_TIMEOUT,
-  });
-
   await withScratchDir("life-testflight-", async (tmp) => {
     const archivePath = join(tmp, "Life.xcarchive");
     const ipaPath = join(tmp, "Life.ipa");
     const marketingVersion = releaseVersionOf(options.marketingVersion).full;
 
-    await runAsc(
-      [
-        "xcode",
-        "archive",
-        "--project",
-        join(iosDir, "Life.xcodeproj"),
-        "--scheme",
-        "Life",
-        "--archive-path",
-        archivePath,
-        "--xcodebuild-flag=-allowProvisioningUpdates",
-        "--xcodebuild-flag=-skipPackagePluginValidation",
-        `--xcodebuild-flag=CURRENT_PROJECT_VERSION=${options.buildNumber}`,
-        `--xcodebuild-flag=MARKETING_VERSION=${marketingVersion}`,
-      ],
-      RELEASE_TIMEOUT
-    );
+    // Two commands of this checkout: they compile the pinned source tree and sign with its own entitlements.
+    const ipaCommand = (action: "archive" | "export"): Promise<string> =>
+      execOk(
+        [
+          "bun",
+          join(scriptRoot, "scripts/release/testflight-ipa.ts"),
+          action,
+          "--source",
+          options.sourceDir,
+          "--out",
+          tmp,
+          "--build",
+          options.buildNumber,
+          "--marketing",
+          marketingVersion,
+        ],
+        { cwd: scriptRoot, timeout: IPA_LIMIT }
+      );
+    await ipaCommand("archive");
     await verifyArchiveMarketingVersion(archivePath, marketingVersion);
     // Retain symbols before anything can leave this machine, even if publication later times out.
     const kept = await archive(
@@ -200,18 +198,7 @@ const archiveExportAndPublish = async (
       join(archivePath, "Products/Applications/Life.app/Life"),
       kept.binaries
     );
-    await runAsc(
-      [
-        "xcode",
-        "export",
-        "--archive-path",
-        archivePath,
-        "--ipa-path",
-        ipaPath,
-        "--xcodebuild-flag=-allowProvisioningUpdates",
-      ],
-      RELEASE_TIMEOUT
-    );
+    await ipaCommand("export");
 
     // Durable attempted receipt with pinned build number is written strictly before any bytes upload to ASC.
     await options.beforeUpload();

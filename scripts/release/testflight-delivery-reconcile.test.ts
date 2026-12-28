@@ -13,6 +13,7 @@ import {
   runExternalDelivery,
   runTestFlightDelivery,
 } from "./testflight-delivery";
+import { startRepairAgent } from "./testflight-repair";
 import {
   claimTestFlight,
   readTestFlightState,
@@ -146,9 +147,10 @@ describe("TestFlight durable receipt and ASC reconciliation", () => {
       expect(absentFx.mails).toHaveLength(1);
       expect(await needsTestFlightWorker(repo.common)).toBe(true);
 
-      // Mail succeeds on retry -> alertedAt set, worker now idle
+      // Mail succeeds on retry -> alertedAt set, and once its repair agent started the worker is idle
       absentFx.setMailOk(true);
       await runTestFlightDelivery(absentFx.io);
+      await startRepairAgent(absentFx.io);
       expect(absentFx.mails).toHaveLength(2);
       expect(absentFx.publishCalls).toHaveLength(0);
       expect(await needsTestFlightWorker(repo.common)).toBe(false);

@@ -13,6 +13,11 @@ import {
   parseScriptArgs,
   withScratchDir,
 } from "../shared/script-cli";
+import {
+  launcherCommandOf,
+  launchPrivateAgent,
+  UnsureLaunch,
+} from "./private-agent";
 import type {
   PauseStatus,
   PendingRelease,
@@ -53,6 +58,7 @@ import {
 } from "./release-notes";
 import { readIsPrepareSucceeded } from "./release-run";
 import { enqueuePilotsDelivery, realDeliveryIo } from "./testflight-delivery";
+import { MAX_LAUNCHES, REPAIR_TITLE, repairBriefOf } from "./testflight-repair";
 import { claimTestFlight } from "./testflight-state";
 
 const INLINE_CHANGES_LIMIT = 40_000;
@@ -64,7 +70,11 @@ interface ReleaseIo {
   cwd: string;
   deleteLocalTag: (version: string) => void;
   hasLauncher: () => boolean;
-  launchAgent: (brief: string, title: string, role: "changelog") => string;
+  launchAgent: (
+    brief: string,
+    title: string,
+    role: "changelog" | "coordinate"
+  ) => string;
   mail: (subject: string, text: string) => boolean;
   /** Enqueues internal Pilots delivery; "pending" keeps watching (not ready, or another delivery unsettled). */
   enqueuePilots?: (release: {
@@ -118,9 +128,57 @@ interface ResumeResult {
   version: string;
 }
 
+/**
+ * An enqueue that throws recorded nothing to repair (an unreadable record throws every time): one agent and one mail
+ * for the release. Each is saved on its own, so a launcher or a mail that fails is tried again at the next step that
+ * throws. Once an enqueue works the release is on its way: a late "it failed" mail would be a false alarm, and what
+ * fails after that has the delivery's own mail and agent.
+ */
+const reportEnqueueFailure = async (
+  io: Pick<ReleaseIo, "common" | "launchAgent" | "mail">,
+  pending: PendingRelease,
+  detail: string
+): Promise<void> => {
+  let repair = pending.testFlightRepair ?? {
+    isAgentStarted: false,
+    isMailed: false,
+    launches: 0,
+  };
+  const save = async (change: Partial<typeof repair>): Promise<void> => {
+    repair = { ...repair, ...change };
+    await writePending(io.common, { ...pending, testFlightRepair: repair });
+  };
+  if (!repair.isAgentStarted && repair.launches < MAX_LAUNCHES) {
+    // Saved before the launch, so a crash never starts a second agent.
+    await save({ isAgentStarted: true, launches: repair.launches + 1 });
+    try {
+      io.launchAgent(
+        repairBriefOf({ ...pending, error: `enqueue threw: ${detail}` }),
+        REPAIR_TITLE,
+        "coordinate"
+      );
+    } catch (error: unknown) {
+      await save({ isAgentStarted: error instanceof UnsureLaunch });
+    }
+  }
+  if (
+    !repair.isMailed &&
+    io.mail(
+      `Life ${pending.version} TestFlight enqueue failed`,
+      `Release ${pending.version} is approved or published, but enqueueing TestFlight delivery failed: ${detail}\n${
+        repair.isAgentStarted
+          ? `Life asked an agent named ${REPAIR_TITLE} to fix it.`
+          : "Its repair agent did not start."
+      }`
+    )
+  ) {
+    await save({ isMailed: true });
+  }
+};
+
 /** Hands an approved or published release to internal Pilots delivery once; "pending" asks again next step. */
 const triggerPilotsDelivery = async (
-  io: Pick<ReleaseIo, "common" | "enqueuePilots" | "mail">,
+  io: Pick<ReleaseIo, "common" | "enqueuePilots" | "launchAgent" | "mail">,
   pending: PendingRelease,
   release: { isPrepareSucceeded: boolean; published: string[] }
 ): Promise<void> => {
@@ -136,13 +194,12 @@ const triggerPilotsDelivery = async (
       if (outcome === "pending") return;
     }
   } catch (error: unknown) {
-    const detail = maskCredentials(
-      error instanceof Error ? error.message : String(error)
+    await reportEnqueueFailure(
+      io,
+      pending,
+      maskCredentials(error instanceof Error ? error.message : String(error))
     );
-    io.mail(
-      `Life ${pending.version} TestFlight enqueue failed`,
-      `Release ${pending.version} is approved or published, but enqueueing TestFlight delivery failed: ${detail}`
-    );
+    return;
   }
   await clearAwaitingTestFlight(io.common, pending);
 };
@@ -241,7 +298,11 @@ const readPublicationWatch = async (
 const triggerPilotsIfApproved = async (
   io: Pick<
     ReleaseIo,
-    "common" | "enqueuePilots" | "mail" | "readIsPrepareSucceeded"
+    | "common"
+    | "enqueuePilots"
+    | "launchAgent"
+    | "mail"
+    | "readIsPrepareSucceeded"
   >,
   awaitingTf: PendingRelease,
   published: string[]
@@ -272,6 +333,7 @@ const resumePromotionIfPublished = async (
     ReleaseIo,
     | "common"
     | "enqueuePilots"
+    | "launchAgent"
     | "mail"
     | "now"
     | "readIsPrepareSucceeded"
@@ -398,7 +460,10 @@ const launchForPending = async (
     await writePending(io.common, { ...pending, thread });
     return thread;
   } catch (error: unknown) {
-    await rm(pendingPathOf(io.common), { force: true });
+    // An agent that may have started keeps its token; running the release command again replaces it.
+    if (!(error instanceof UnsureLaunch)) {
+      await rm(pendingPathOf(io.common), { force: true });
+    }
     throw error;
   }
 };
@@ -664,35 +729,6 @@ const completeRelease = async (
   return await finishRelease(io, pending, message, pauseStatus);
 };
 
-const launcherCommandOf = (): string =>
-  (Bun.env.LIFE_PROMOTION_AGENT ?? "").trim();
-
-const invokeLauncher = (args: {
-  brief: string;
-  command: string;
-  cwd: string;
-  role: "changelog";
-  title: string;
-}): string => {
-  const outcome = execSyncResult(
-    [
-      "sh",
-      "-c",
-      `${args.command} "$@"`,
-      "release-agent",
-      args.title,
-      args.role,
-    ],
-    { cwd: args.cwd, stdin: args.brief }
-  );
-  if (outcome.code !== 0) {
-    const reason = outcome.stderr.trim() || `exit ${outcome.code}`;
-    throw new Error(`Changelog launcher failed: ${reason}`);
-  }
-  const thread = outcome.stdout.trim();
-  return thread === "" ? "started" : thread;
-};
-
 const realReleaseIo = (cwd = "."): ReleaseIo => {
   const root = join(import.meta.dir, "../..");
   const common = gitOut(cwd, [
@@ -718,13 +754,8 @@ const realReleaseIo = (cwd = "."): ReleaseIo => {
       execSyncResult(["git", "tag", "-d", version], { cwd });
     },
     hasLauncher: (): boolean => launcherCommandOf() !== "",
-    launchAgent: (brief: string, title: string, role: "changelog"): string => {
-      const command = launcherCommandOf();
-      if (command === "") {
-        throw new Error("No agent launcher configured");
-      }
-      return invokeLauncher({ brief, command, cwd, role, title });
-    },
+    launchAgent: (brief, title, role): string =>
+      launchPrivateAgent({ brief, cwd, role, title }),
     mail: (subject: string, text: string): boolean =>
       execSyncResult(
         ["zsh", join(root, "tools/promote.sh"), "mail", subject, text],

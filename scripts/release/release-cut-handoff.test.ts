@@ -276,6 +276,20 @@ describe("release publication TestFlight handoff", () => {
       expect(
         mails.some((subject) => subject.includes("v0.13.0 TestFlight enqueue"))
       ).toBe(true);
+
+      // It started the repair agent once; later steps enqueue again in silence, until one ends in a recorded outcome.
+      const repairs = (): typeof launches =>
+        launches.filter(({ title }) => title === "TestFlight repair");
+      const mailed = mails.length;
+      expect(repairs().map(({ role }) => role)).toStrictEqual(["coordinate"]);
+      expect(repairs()[0]?.brief).toContain("corrupt state");
+      await resumePromotionIfPublished(io);
+      expect(repairs()).toHaveLength(1);
+      expect(mails).toHaveLength(mailed);
+      io.enqueuePilots = enqueuePilots;
+      await resumePromotionIfPublished(io);
+      await resumePromotionIfPublished(io);
+      expect(triggered).toHaveLength(4);
     },
     TEST_TIMEOUT_MS
   );

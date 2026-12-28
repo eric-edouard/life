@@ -8,12 +8,24 @@ import type {
 import {
   appendConfirmedDelivery,
   finishPilotsDelivery,
+  MAX_DELIVERY_RETRIES,
   PILOTS_GROUP_NAME,
   upsertManualAttempt,
   writeTestFlightState,
 } from "./testflight-state";
 import type { DeliveryIo, RunDeliveryResult } from "./testflight-verify";
 import { SHORT_SHA, stateDirOf } from "./testflight-verify";
+
+/** Why a receipt that lost its identifiers failed: its upload may be at Apple, so it is never retried. */
+export const LOST_RECEIPT_ERROR =
+  "Uncertain TestFlight receipt is missing pinned app, group or build number";
+
+/** The repair agent reads a failed retry itself: the owner hears again only once an upload began or the retries are spent. */
+const isAgentRetrying = (attempt: DeliveryAttempt): boolean =>
+  attempt.buildNumber === undefined &&
+  attempt.repair !== undefined &&
+  attempt.repair.retries > 0 &&
+  attempt.repair.retries < MAX_DELIVERY_RETRIES;
 
 export const alertFailureOnce = (
   io: Pick<DeliveryIo, "mail" | "now">,
@@ -39,7 +51,10 @@ export const recordFailedAttempt = async (
     io,
     {
       ...attempt,
-      alertedAt: attempt.status === "failed" ? attempt.alertedAt : undefined,
+      alertedAt:
+        attempt.status === "failed" || isAgentRetrying(attempt)
+          ? attempt.alertedAt
+          : undefined,
       error: maskedError,
       status: "failed",
       updatedAt: io.now().toISOString(),
@@ -114,7 +129,7 @@ export const reconcileActiveAttempt = async (
       io,
       state,
       attempt,
-      "Uncertain TestFlight receipt is missing pinned app, group or build number"
+      LOST_RECEIPT_ERROR
     );
     return { error: failed.error, outcome: "failed", version: attempt.version };
   }

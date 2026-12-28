@@ -1,6 +1,6 @@
 import { describe, expect, test as it } from "bun:test";
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { chmod, copyFile, mkdir, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 
 import { gitOut } from "@life/server/src/core/git";
 
@@ -9,6 +9,7 @@ import { testWorkspace } from "../shared/test-workspace";
 import { uploadToPilots } from "./testflight";
 import {
   pickPinnedBuildNumber,
+  readIosProjectConfig,
   readTestFlightState,
   pinnedBuildNumberOf,
   reconcileBuildOnAsc,
@@ -62,29 +63,6 @@ case "$1 $2" in
   'builds uploads')
     echo '{"data":[]}'
     ;;
-  'xcode archive')
-    echo archive >> "$HOME/events"
-    archive_path=""
-    marketing=""
-    while [ "$#" -gt 0 ]; do
-      case "$1" in
-        --archive-path) archive_path="$2"; shift 2 ;;
-        --xcodebuild-flag=MARKETING_VERSION=*) marketing="\${1#--xcodebuild-flag=MARKETING_VERSION=}"; shift ;;
-        *) shift ;;
-      esac
-    done
-    mkdir -p "$archive_path/dSYMs/Life.dSYM" "$archive_path/Products/Applications/Life.app/PlugIns/LifeWidgets.appex" "$archive_path/Products/Applications/Life.app/Watch/LifeWatch.app"
-    ver="\${ASC_ARCHIVE_VERSION:-$marketing}"
-    widget_ver="\${ASC_WIDGET_VERSION:-$marketing}"
-    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$ver" > "$archive_path/Products/Applications/Life.app/Info.plist"
-    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$widget_ver" > "$archive_path/Products/Applications/Life.app/PlugIns/LifeWidgets.appex/Info.plist"
-    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$marketing" > "$archive_path/Products/Applications/Life.app/Watch/LifeWatch.app/Info.plist"
-    ;;
-  'xcode export')
-    echo export >> "$HOME/events"
-    while [ "$1" != --ipa-path ]; do shift; done
-    touch "$2"
-    ;;
   'builds upload')
     printf '%s\n' "$*" > "$HOME/publish-args"
     case "$*" in
@@ -108,8 +86,130 @@ case "$1 $2" in
   *) exit 1 ;;
 esac`;
 
+/** `bun` as the delivery runs it: signing is a no-op, and testflight-ipa.ts makes the archive, then the IPA. */
+const fakeBunScript = `
+case "$1" in *testflight-ipa.ts) ;; *) exit 0 ;; esac
+action="$2"; shift 2
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --out) out="$2" ;;
+    --marketing) marketing="$2" ;;
+  esac
+  shift 2
+done
+echo "$action" >> "$HOME/events"
+case "$action" in
+  archive)
+    mkdir -p "$out/Life.xcarchive/dSYMs/Life.dSYM" "$out/Life.xcarchive/Products/Applications/Life.app/PlugIns/LifeWidgets.appex" "$out/Life.xcarchive/Products/Applications/Life.app/Watch/LifeWatch.app"
+    ver="\${ASC_ARCHIVE_VERSION:-$marketing}"
+    widget_ver="\${ASC_WIDGET_VERSION:-$marketing}"
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$ver" > "$out/Life.xcarchive/Products/Applications/Life.app/Info.plist"
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$widget_ver" > "$out/Life.xcarchive/Products/Applications/Life.app/PlugIns/LifeWidgets.appex/Info.plist"
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$marketing" > "$out/Life.xcarchive/Products/Applications/Life.app/Watch/LifeWatch.app/Info.plist"
+    ;;
+  export) touch "$out/Life.ipa" ;;
+esac`;
+
+const SIGNING_KEY = {
+  id: "FAKEKEY123",
+  issuer: "00000000-0000-4000-8000-000000000000",
+};
+
+/** `bun` as above, except that the real testflight-ipa.ts makes the archive and the IPA. */
+const realIpaBunScript = `
+case "$1" in *testflight-ipa.ts) ;; *) exit 0 ;; esac
+echo "$2" >> "$HOME/events"
+exec "${process.execPath}" "$@"`;
+
+/** Xcode alone is faked: it archives an unsigned app and exports it signed as \`EXPORT_MODE\` says. */
+const fakeXcodebuildScript = `
+case "$*" in
+  *-exportArchive*)
+    printf '%s\n' "$*" > "$HOME/export-args"
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        -archivePath) archive="$2" ;;
+        -exportPath) out="$2" ;;
+        -exportOptionsPlist) cp "$2" "$HOME/export-options" ;;
+      esac
+      shift
+    done
+    if [ "$EXPORT_MODE" = fails ]; then
+      echo "error: key ${SIGNING_KEY.id} of ${SIGNING_KEY.issuer} at $HOME/AuthKey_${SIGNING_KEY.id}.p8 was refused" >&2
+      exit 70
+    fi
+    mkdir "$out/Payload"
+    cp -R "$archive/Products/Applications/Life.app" "$out/Payload/"
+    if [ "$EXPORT_MODE" = loses-entitlements ]; then
+      /usr/bin/codesign --force --sign - "$out/Payload/Life.app"
+    fi
+    /usr/bin/ditto -c -k --keepParent "$out/Payload" "$out/Life.ipa"
+    ;;
+  *)
+    for arg in "$@"; do
+      case "$arg" in
+        MARKETING_VERSION=*) marketing="\${arg#*=}" ;;
+        *.xcarchive) archive="$arg" ;;
+      esac
+    done
+    cp -R "$HOME/template.xcarchive" "$archive"
+    find "$archive" -name Info.plist -exec sed -i '' "s/@VERSION@/$marketing/" {} +
+    ;;
+esac`;
+
+const BUNDLES: Record<string, string> = {
+  "": "Life.app",
+  ".notification-content": "Life.app/PlugIns/NotificationContent.appex",
+  ".notification-service": "Life.app/PlugIns/NotificationService.appex",
+  ".share": "Life.app/PlugIns/Share.appex",
+  ".watchkitapp": "Life.app/Watch/LifeWatch.app",
+  ".watchkitapp.widgets": "Life.app/Watch/LifeWatch.app/PlugIns/Watch.appex",
+  ".widgets": "Life.app/PlugIns/LifeWidgets.appex",
+};
+
+const prepareRealIpa = async (home: string): Promise<void> => {
+  const { bundleId } = await readIosProjectConfig(REPO_ROOT);
+  const template = join(home, "template.xcarchive");
+  await mkdir(join(template, "dSYMs/Life.dSYM"), { recursive: true });
+  await Promise.all(
+    Object.entries(BUNDLES).map(async ([suffix, path]) => {
+      const bundle = join(template, "Products/Applications", path);
+      const name = basename(path).replace(/\..*$/u, "");
+      await mkdir(bundle, { recursive: true });
+      await copyFile("/usr/bin/true", join(bundle, name));
+      const plist = Object.entries({
+        CFBundleExecutable: name,
+        CFBundleIdentifier: `${bundleId}${suffix}`,
+        CFBundleShortVersionString: "@VERSION@",
+      })
+        .map(([key, value]) => `<key>${key}</key><string>${value}</string>`)
+        .join("\n");
+      await writeFile(
+        join(bundle, "Info.plist"),
+        `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>\n${plist}\n</dict></plist>\n`
+      );
+    })
+  );
+  await mkdir(join(home, ".asc"));
+  await writeFile(
+    join(home, ".asc/config.json"),
+    JSON.stringify(
+      Object.fromEntries([
+        ["issuer_id", SIGNING_KEY.issuer],
+        ["key_id", SIGNING_KEY.id],
+        ["private_key_path", join(home, `AuthKey_${SIGNING_KEY.id}.p8`)],
+      ])
+    )
+  );
+  await stub(home, "bun", realIpaBunScript);
+  await stub(home, "xcodegen", "exit 0");
+  await stub(home, "xcodebuild", fakeXcodebuildScript);
+};
+
 const simulate = async (options: {
   args?: string[];
+  /** Runs the real testflight-ipa.ts, with an Xcode whose export does this. */
+  exportMode?: "fails" | "loses-entitlements" | "works";
   extraEnv?: Record<string, string>;
   groupMode?: "external" | "other" | "pilots";
   mode?: "complete" | "empty" | "error" | "partial";
@@ -117,6 +217,8 @@ const simulate = async (options: {
 }): Promise<{
   code: number;
   events: string[];
+  exportArgs: string;
+  exportOptions: string;
   publishArgs: string;
   stateDir: string;
   stderr: string;
@@ -129,7 +231,10 @@ const simulate = async (options: {
   if (options.seedState !== undefined) {
     await writeTestFlightState(stateDir, options.seedState);
   }
-  await stub(home, "bun", "exit 0");
+  await stub(home, "bun", fakeBunScript);
+  if (options.exportMode !== undefined) {
+    await prepareRealIpa(home);
+  }
   await stub(home, "asc", fakeAscScript);
   await stub(
     home,
@@ -156,6 +261,7 @@ esac
 if [ "$MODE" = error ]; then exit 1; fi`
   );
   const env = Object.fromEntries([
+    ["EXPORT_MODE", options.exportMode ?? ""],
     ["GROUP_MODE", options.groupMode ?? "pilots"],
     ["HEAVY_HELD", "1"],
     ["HOME", home],
@@ -172,18 +278,17 @@ if [ "$MODE" = error ]; then exit 1; fi`
     ],
     { env }
   );
-  const eventsFile = Bun.file(join(home, "events"));
-  const events = (await eventsFile.exists())
-    ? (await readFile(join(home, "events"), "utf8")).trim().split("\n")
-    : [];
-  const publishArgsFile = Bun.file(join(home, "publish-args"));
-  const publishArgs = (await publishArgsFile.exists())
-    ? await publishArgsFile.text()
-    : "";
+  const written = async (name: string): Promise<string> => {
+    const file = Bun.file(join(home, name));
+    return (await file.exists()) ? await file.text() : "";
+  };
+  const events = (await written("events")).split("\n").filter(Boolean);
   return {
     code: result.code,
     events,
-    publishArgs,
+    exportArgs: await written("export-args"),
+    exportOptions: await written("export-options"),
+    publishArgs: await written("publish-args"),
     stateDir,
     stderr: result.stderr,
     stdout: result.stdout,
@@ -214,6 +319,43 @@ describe("private TestFlight symbols and receipt safety", () => {
       const result = await simulate({ mode });
       expect(result.code).not.toBe(0);
       expect(result.events).toStrictEqual(["archive"]);
+    }
+  );
+
+  it.skipIf(process.platform !== "darwin")(
+    "signs for the App Store with the App Store Connect key, keeps every entitlement, then uploads",
+    async () => {
+      const result = await simulate({ exportMode: "works" });
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.events).toStrictEqual(["archive", "export", "publish"]);
+      expect(result.exportArgs).toContain("-allowProvisioningUpdates");
+      expect(result.exportArgs).toMatch(
+        /-authenticationKeyPath \S+\/AuthKey_FAKEKEY123\.p8 /u
+      );
+      expect(result.exportArgs).toContain(
+        `-authenticationKeyID ${SIGNING_KEY.id} -authenticationKeyIssuerID ${SIGNING_KEY.issuer}`
+      );
+      expect(result.exportOptions).toContain(
+        "<string>app-store-connect</string>"
+      );
+    }
+  );
+
+  it.skipIf(process.platform !== "darwin").each([
+    { exportMode: "fails", reason: "App Store export failed" },
+    { exportMode: "loses-entitlements", reason: "Life.app lost " },
+  ] as const)(
+    "uploads nothing when the export $exportMode, and never names the key",
+    async ({ exportMode, reason }) => {
+      const result = await simulate({ exportMode });
+      expect(result.code).not.toBe(0);
+      expect(result.stderr).toContain(reason);
+      expect(result.stderr).not.toContain(SIGNING_KEY.id);
+      expect(result.stderr).not.toContain(SIGNING_KEY.issuer);
+      expect(result.events).toStrictEqual(["archive", "export"]);
+      expect(
+        (await readTestFlightState(result.stateDir)).manualAttempts
+      ).toStrictEqual([]);
     }
   );
 

@@ -20,6 +20,14 @@ const PendingReleaseSchema = z.strictObject({
   launchedAt: z.string().min(1),
   previous: z.string().min(1).optional(),
   pushUncertain: z.boolean().optional(),
+  /** Its TestFlight enqueue threw: what was done about it. Each half is retried alone until it worked. */
+  testFlightRepair: z
+    .strictObject({
+      isAgentStarted: z.boolean(),
+      isMailed: z.boolean(),
+      launches: z.number().int().nonnegative(),
+    })
+    .optional(),
   thread: z.string().min(1).optional(),
   tokenHash: z.string().min(1).optional(),
   version: z.string().min(1),
@@ -108,7 +116,11 @@ export const clearAwaitingTestFlight = async (
   common: string,
   pending: PendingRelease
 ): Promise<void> => {
-  const { awaitingTestFlight: _cleared, ...rest } = pending;
+  const {
+    awaitingTestFlight: _cleared,
+    testFlightRepair: _settled,
+    ...rest
+  } = pending;
   await writePending(common, rest);
 };
 
