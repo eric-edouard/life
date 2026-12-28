@@ -5,7 +5,6 @@ import { z } from "zod";
 
 import { clock } from "./clock";
 import type { Engine } from "./engine";
-import { keptReader } from "./file-read-cache";
 import { writeWhole } from "./files";
 import { withSyncLock } from "./lock";
 import {
@@ -354,9 +353,27 @@ export function writeSettings(path: string, value: unknown) {
   writeWhole(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-const readKeptSettings = keptReader(readSettings);
-/** This process's settings, read again whenever the file changes. */
-export const settings = () => readKeptSettings(SETTINGS);
+let keptSettings: { raw: string; value: Settings } | undefined;
+
+/** This process's settings, read again whenever the file changes (keyed by content, not mtime, for coarse NTFS ticks). */
+export function settings(): Settings {
+  let raw: string;
+  try {
+    raw = readFileSync(SETTINGS, "utf-8");
+  } catch (error) {
+    if (isObject(error) && error.code === "ENOENT") {
+      keptSettings = undefined;
+      return Settings.parse({});
+    }
+    throw error;
+  }
+  if (keptSettings?.raw === raw) {
+    return keptSettings.value;
+  }
+  const value = Settings.parse(JSON.parse(raw));
+  keptSettings = { raw, value };
+  return value;
+}
 
 export const isAgentServiceOn = (s: Pick<Settings, "agentService">) =>
   isServiceOn(s.agentService, SERVICE_DEFAULTS.agentService);
