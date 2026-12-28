@@ -5,8 +5,10 @@ import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.LifePairing
 import com.ericedouard.life.PairLink
 import com.ericedouard.life.Pairing
+import com.ericedouard.life.voiceHttp
 import com.ericedouard.life.connection.ConnectionCheck
 import com.ericedouard.life.connector.FakeLife
+import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.maclink.MacLink
 import com.ericedouard.life.onboarding.PermissionRefusals
