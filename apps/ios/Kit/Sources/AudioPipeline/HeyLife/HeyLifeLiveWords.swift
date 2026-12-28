@@ -86,58 +86,20 @@ public final class HeyLifeLiveWords: Sendable {
         }
     }
 
-    /// Non-blocking phone quiet guard preventing active dictation and stored quiet ranges from entering pre-roll,
-    /// live previews, retained chunks, or verified fast-path audio.
-    public struct QuietGuard: Sendable {
-        public let isActiveDictation: @Sendable (Date) -> Bool
-        public let quietRanges: @Sendable (Range<CaptureInstant>) -> [Range<CaptureInstant>]
-
-        @preconcurrency
-        public init(
-            isActiveDictation: @escaping @Sendable (Date) -> Bool,
-            quietRanges: @escaping @Sendable (Range<CaptureInstant>) -> [Range<CaptureInstant>]
-        ) {
-            self.isActiveDictation = isActiveDictation
-            self.quietRanges = quietRanges
-        }
-    }
-
-    /// Retained trigger and ask audio with actual packet-bounded `from`..`to` for later verification.
-    public struct RetainedAudio: Equatable, Sendable {
-        public let packets: [Data]
-        public let from: Date
-        public let to: Date
-        public let audioStart: Date
-        public let audioEnd: Date
-    }
-
-    /// One contiguous timestamped run of deduplicated live packets for later speech-end seeding.
-    public struct RetainedChunk: Equatable, Sendable {
-        public let start: Date
-        public let packets: [Data]
-    }
+    public typealias QuietGuard = SpokenAskLiveAudio.QuietGuard
+    public typealias RetainedAudio = SpokenAskLiveAudio.RetainedAudio
+    public typealias RetainedChunk = SpokenAskLiveAudio.RetainedChunk
 
     /// Maximum volatile live audio kept in RAM before detection.
-    public static let maxPreRollSeconds: TimeInterval = 4.0
+    public static let maxPreRollSeconds: TimeInterval = SpokenAskLiveAudio.maxPreRollSeconds
     /// How far before `wake.start` retained packets are trimmed, keeping the greeting for verification.
     public static let wakePreRollSeconds: TimeInterval = 0.5
     /// Reject device timestamps running implausibly ahead of `receivedAt`.
-    public static let maxFutureSkewSeconds: TimeInterval = 2.0
+    public static let maxFutureSkewSeconds: TimeInterval = SpokenAskLiveAudio.maxFutureSkewSeconds
     /// Reject historical catch-up pages already older than the volatile tail when received.
-    public static let maxPreRollLagSeconds: TimeInterval = 4.0
-
-    private static let maxPreRollMillis = Int64(maxPreRollSeconds * 1000)
-    private static let maxPreRollPackets = Int(maxPreRollMillis / DeviceKind.packetMillis)
-    private static let packetSeconds = Double(DeviceKind.packetMillis) / 1000.0
+    public static let maxPreRollLagSeconds: TimeInterval = SpokenAskLiveAudio.maxPreRollLagSeconds
     /// Total lost audio (above normal single-packet jitter) tolerated across one verified request, and before the wake.
-    public static let maxLostMillis: Int64 = 200
-
-    private struct Bounds: Sendable {
-        let from: Date
-        let to: Date
-        let audioStart: Date
-        let audioEnd: Date
-    }
+    public static let maxLostMillis: Int64 = SpokenAskLiveAudio.maxLostMillis
 
     private struct HearingSnapshot: Sendable {
         let packets: [Data]
@@ -174,32 +136,14 @@ public final class HeyLifeLiveWords: Sendable {
         let cancel: @Sendable () -> Void
     }
 
-    private struct PageStamp: Hashable, Sendable {
-        let pageIndex: UInt64
-        let deviceTimeMillis: Int64
-    }
-
-    private struct TimedPacket: Sendable {
-        let startMs: Int64
-        let endMs: Int64
-        /// Receipt-derived earliest start for this packet (`receivedAt - remainingDuration`).
-        let receiptFrom: Date
-        let receivedAt: Date
-        let pageStamp: PageStamp?
-        /// Which boot of the pendant wrote it, and that boot's uptime when it starts.
-        let boot: UInt64?
-        let uptimeMs: Int64?
-        let data: Data
-    }
-
     private struct Listened: Sendable {
         let ask: UUID
         var since: Date
         var cutoffSeconds: TimeInterval
         var isContinuation: Bool
         var isRehearOnce: Bool
-        var packets: [TimedPacket] = []
-        var seenPages: Set<PageStamp> = []
+        var packets: [SpokenAskLiveAudio.TimedPacket] = []
+        var seenPages: Set<SpokenAskLiveAudio.PageStamp> = []
         var version = 0
         var lastHeardVersion = 0
         var isHearing = false
@@ -215,8 +159,7 @@ public final class HeyLifeLiveWords: Sendable {
     private struct State: Sendable {
         var isEnabled: Bool
         var nextGeneration = 0
-        var preRoll: [TimedPacket] = []
-        var preRollSeenPages: Set<PageStamp> = []
+        var audio = SpokenAskLiveAudio()
         var listened: Listened?
     }
 
@@ -245,8 +188,7 @@ public final class HeyLifeLiveWords: Sendable {
             state.isEnabled = enabled
             guard !enabled else { return false }
             state.nextGeneration += 1
-            state.preRoll.removeAll()
-            state.preRollSeenPages.removeAll()
+            state.audio.clearPreRoll()
             state.listened = nil
             return true
         }
@@ -260,8 +202,7 @@ public final class HeyLifeLiveWords: Sendable {
     public func reset() {
         state.withLock { state in
             state.nextGeneration += 1
-            state.preRoll.removeAll()
-            state.preRollSeenPages.removeAll()
+            state.audio.clearPreRoll()
             state.listened = nil
         }
         cancelHearing()
@@ -276,19 +217,15 @@ public final class HeyLifeLiveWords: Sendable {
         packets: [Data], deviceTimeMillis: Int64, receivedAt: Date, pageIndex: UInt64? = nil, boot: UInt64? = nil,
         uptimeMillis: Int64? = nil
     ) {
-        guard !packets.isEmpty, receivedAt.timeIntervalSince1970.isFinite else { return }
-        let (durationMs, mulOverflow) = Int64(packets.count).multipliedReportingOverflow(
-            by: DeviceKind.packetMillis)
-        let (pageEndMs, addOverflow) = deviceTimeMillis.addingReportingOverflow(durationMs)
-        guard deviceTimeMillis > ClockModel.earliestPlausibleMillis, !mulOverflow, !addOverflow else { return }
-        let pageEnd = Date(timeIntervalSince1970: Double(pageEndMs) / 1000.0)
-        // Reject unbounded future device clocks so timestamps always bound the audio.
-        guard pageEnd.timeIntervalSince(receivedAt) <= Self.maxFutureSkewSeconds else { return }
-
-        let isFreshForPreRoll = receivedAt.timeIntervalSince(pageEnd) <= Self.maxPreRollLagSeconds
-        let pageStamp = pageIndex.map { PageStamp(pageIndex: $0, deviceTimeMillis: deviceTimeMillis) }
         let quiet = quietGuard.withLock { $0 }
-        if quiet?.isActiveDictation(receivedAt) == true {
+        guard
+            let observed = SpokenAskLiveAudio.prepareObserved(
+                packets: packets, deviceTimeMillis: deviceTimeMillis, receivedAt: receivedAt, pageIndex: pageIndex,
+                boot: boot, uptimeMillis: uptimeMillis, guard: quiet)
+        else { return }
+
+        switch observed {
+        case .activeDictation(let deviceTimeMillis, let pageEndMs):
             state.withLock { state in
                 guard state.isEnabled, var now = state.listened, now.isListening, !now.isStopped,
                     !now.packets.isEmpty, Double(pageEndMs) / 1000.0 > now.cutoffSeconds
@@ -296,31 +233,23 @@ public final class HeyLifeLiveWords: Sendable {
                 now.quietDrops.append(deviceTimeMillis)
                 state.listened = now
             }
-            return
-        }
-        let allTimed = Self.timedPackets(
-            packets: packets, deviceTimeMillis: deviceTimeMillis, receivedAt: receivedAt, pageStamp: pageStamp,
-            boot: boot, uptimeMillis: uptimeMillis)
-        let timed = Self.nonQuiet(allTimed, guard: quiet)
-        let kept = Set(timed.map(\.startMs))
-        let quietDrop = allTimed.first { !kept.contains($0.startMs) }?.startMs
-
-        state.withLock { state in
-            guard state.isEnabled else { return }
-            if !timed.isEmpty, isFreshForPreRoll {
-                _ = Self.merge(timed, pageStamp: pageStamp, into: &state.preRoll, seenPages: &state.preRollSeenPages)
-                Self.trimPreRoll(&state.preRoll, seenPages: &state.preRollSeenPages)
-            }
-            guard var now = state.listened, now.isListening, !now.isStopped else { return }
-            if let quietDrop, !now.packets.isEmpty, Double(pageEndMs) / 1000.0 > now.cutoffSeconds {
-                now.quietDrops.append(quietDrop)
-                state.listened = now
-            }
-            let kept = timed.filter { Double($0.endMs) / 1000.0 > now.cutoffSeconds }
-            guard !kept.isEmpty else { return }
-            if Self.merge(kept, pageStamp: pageStamp, into: &now.packets, seenPages: &now.seenPages) > 0 {
-                now.version += 1
-                state.listened = now
+        case .packets(let timed, let pageStamp, let pageEndMs, let isFreshForPreRoll, let quietDrop):
+            state.withLock { state in
+                guard state.isEnabled else { return }
+                state.audio.appendToPreRoll(timed, pageStamp: pageStamp, isFreshForPreRoll: isFreshForPreRoll)
+                guard var now = state.listened, now.isListening, !now.isStopped else { return }
+                if let quietDrop, !now.packets.isEmpty, Double(pageEndMs) / 1000.0 > now.cutoffSeconds {
+                    now.quietDrops.append(quietDrop)
+                    state.listened = now
+                }
+                let kept = timed.filter { Double($0.endMs) / 1000.0 > now.cutoffSeconds }
+                guard !kept.isEmpty else { return }
+                if SpokenAskLiveAudio.merge(kept, pageStamp: pageStamp, into: &now.packets, seenPages: &now.seenPages)
+                    > 0
+                {
+                    now.version += 1
+                    state.listened = now
+                }
             }
         }
     }
@@ -370,11 +299,10 @@ public final class HeyLifeLiveWords: Sendable {
                     // A hole in what he already said since then is still one; before it, it is over.
                     let first = same.packets.first?.startMs ?? .max
                     same.quietDrops.removeAll { $0 <= first }
-                    same.packets = Self.nonQuiet(same.packets, guard: quiet)
+                    same.packets = SpokenAskLiveAudio.nonQuiet(same.packets, guard: quiet)
                     same.seenPages = Set(same.packets.compactMap(\.pageStamp))
-                    let catchUp = Self.nonQuiet(
-                        state.preRoll.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }, guard: quiet)
-                    _ = Self.mergeSeed(catchUp, into: &same.packets, seenPages: &same.seenPages)
+                    let catchUp = state.audio.preRollPackets(afterCutoffSeconds: cutoffSeconds, guard: quiet)
+                    _ = SpokenAskLiveAudio.mergeSeed(catchUp, into: &same.packets, seenPages: &same.seenPages)
                     same.isListening = !rehearOnce
                     same.isHearing = false
                     same.lastHeardVersion = 0
@@ -390,11 +318,10 @@ public final class HeyLifeLiveWords: Sendable {
                 }
                 if rehearOnce {
                     guard !same.isStopped, !(same.isRehearOnce && same.isHearing) else { return .ignore }
-                    same.packets = Self.nonQuiet(same.packets, guard: quiet)
+                    same.packets = SpokenAskLiveAudio.nonQuiet(same.packets, guard: quiet)
                     same.seenPages = Set(same.packets.compactMap(\.pageStamp))
-                    let catchUp = Self.nonQuiet(
-                        state.preRoll.filter { Double($0.endMs) / 1000.0 > same.cutoffSeconds }, guard: quiet)
-                    _ = Self.mergeSeed(catchUp, into: &same.packets, seenPages: &same.seenPages)
+                    let catchUp = state.audio.preRollPackets(afterCutoffSeconds: same.cutoffSeconds, guard: quiet)
+                    _ = SpokenAskLiveAudio.mergeSeed(catchUp, into: &same.packets, seenPages: &same.seenPages)
                     same.isListening = false
                     same.isRehearOnce = true
                     state.nextGeneration += 1
@@ -419,13 +346,12 @@ public final class HeyLifeLiveWords: Sendable {
                     state.listened = same
                     return .ignore
                 }
-                let filtered = Self.nonQuiet(same.packets, guard: quiet)
-                same.quietDrops += Self.holes(in: same.packets, keeping: filtered)
+                let filtered = SpokenAskLiveAudio.nonQuiet(same.packets, guard: quiet)
+                same.quietDrops += SpokenAskLiveAudio.holes(in: same.packets, keeping: filtered)
                 same.packets = filtered
                 same.seenPages = Set(same.packets.compactMap(\.pageStamp))
-                let catchUp = Self.nonQuiet(
-                    state.preRoll.filter { Double($0.endMs) / 1000.0 > same.cutoffSeconds }, guard: quiet)
-                if Self.mergeSeed(catchUp, into: &same.packets, seenPages: &same.seenPages) > 0 {
+                let catchUp = state.audio.preRollPackets(afterCutoffSeconds: same.cutoffSeconds, guard: quiet)
+                if SpokenAskLiveAudio.mergeSeed(catchUp, into: &same.packets, seenPages: &same.seenPages) > 0 {
                     same.version += 1
                 }
                 state.nextGeneration += 1
@@ -439,9 +365,8 @@ public final class HeyLifeLiveWords: Sendable {
             var next = Listened(
                 ask: ask, since: since, cutoffSeconds: cutoffSeconds, isContinuation: isContinuation,
                 isRehearOnce: rehearOnce, isListening: !rehearOnce, generation: generation)
-            let seed = Self.nonQuiet(
-                state.preRoll.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }, guard: quiet)
-            if Self.mergeSeed(seed, into: &next.packets, seenPages: &next.seenPages) > 0 {
+            let seed = state.audio.preRollPackets(afterCutoffSeconds: cutoffSeconds, guard: quiet)
+            if SpokenAskLiveAudio.mergeSeed(seed, into: &next.packets, seenPages: &next.seenPages) > 0 {
                 next.version = 1
             }
             state.listened = next
@@ -494,14 +419,14 @@ public final class HeyLifeLiveWords: Sendable {
             guard !now.quietDrops.contains(where: { $0 < throughMs }) else { return .failure(.init("quiet_drop")) }
             let asked = Array(now.packets.prefix { $0.endMs <= throughMs })
             let later = now.packets.dropFirst(asked.count)
-            var packets = Self.nonQuiet(asked, guard: quiet)
+            var packets = SpokenAskLiveAudio.nonQuiet(asked, guard: quiet)
             guard !packets.isEmpty else { return .failure(.init("empty_packets")) }
             // Never auto-verify if quiet stripping cut off the middle or end of already-captured speech.
             guard asked[asked.count - packets.count].startMs == packets[0].startMs else {
                 return .failure(.init("quiet_cut"))
             }
             if !now.isContinuation { packets = Self.contiguousIntoWake(packets, at: now.since) }
-            guard let bounds = Self.bounds(of: packets) else { return .failure(.init("empty_packets")) }
+            guard let bounds = SpokenAskLiveAudio.bounds(of: packets) else { return .failure(.init("empty_packets")) }
             let lastReceivedAt = packets.last?.receivedAt ?? .now
             if quiet?.isActiveDictation(lastReceivedAt) == true { return .failure(.init("active_dictation")) }
             // Never join separate pieces across any stripped quiet range (even a single 20 ms packet).
@@ -510,17 +435,8 @@ public final class HeyLifeLiveWords: Sendable {
             if let quiet, !quiet.quietRanges(audioSpan).isEmpty { return .failure(.init("quiet_range")) }
             // Muxing joins packets without silence. A missing word can reverse an instruction.
             // Ignore single-packet clock jitter, and refuse once real losses add up past 200 ms.
-            var lostMs: Int64 = 0
-            for (left, right) in zip(packets, packets.dropFirst()) {
-                guard let gap = Self.lostMillis(between: left, and: right) else {
-                    return .failure(.init("pendant_restarted"))
-                }
-                if gap > DeviceKind.packetMillis {
-                    lostMs += gap
-                    if lostMs > Self.maxLostMillis {
-                        return .failure(.init("packet_gap_\(lostMs)ms"))
-                    }
-                }
+            if let gapReason = SpokenAskLiveAudio.gapFailureReason(in: packets) {
+                return .failure(.init(gapReason))
             }
             let generation: Int
             if stopListening {
@@ -561,7 +477,7 @@ public final class HeyLifeLiveWords: Sendable {
         let waiting = Waiting()
         let task = Task<VerifyOutcome, Never> { [weak self] in
             guard let self else { return .skipped("deallocated") }
-            guard let ogg = Self.oggOf(snapshot.packets) else { return .skipped("ogg_failed") }
+            guard let ogg = SpokenAskLiveAudio.oggOf(snapshot.packets) else { return .skipped("ogg_failed") }
             guard !Task.isCancelled else { return .skipped("cancelled") }
             let raw = await verify(ogg, snapshot.from, snapshot.to)
             guard !Task.isCancelled else { return .skipped("cancelled") }
@@ -634,7 +550,7 @@ public final class HeyLifeLiveWords: Sendable {
         let waiting = Waiting()
         let task = Task<VerifyOutcome, Never> { [weak self] in
             guard let self else { return .skipped("deallocated") }
-            guard let ogg = Self.oggOf(snapshot.packets) else { return .skipped("ogg_failed") }
+            guard let ogg = SpokenAskLiveAudio.oggOf(snapshot.packets) else { return .skipped("ogg_failed") }
             guard !Task.isCancelled else { return .skipped("cancelled") }
             let raw = await verify(ogg, snapshot.from, snapshot.to)
             guard !Task.isCancelled else { return .skipped("cancelled") }
@@ -700,14 +616,7 @@ public final class HeyLifeLiveWords: Sendable {
         let quiet = quietGuard.withLock { $0 }
         return state.withLock { state in
             guard let now = state.listened, now.ask == ask, !now.isStopped else { return nil }
-            let packets = Self.nonQuiet(now.packets, guard: quiet)
-            guard !packets.isEmpty, let bounds = Self.bounds(of: packets) else { return nil }
-            return RetainedAudio(
-                packets: packets.map(\.data),
-                from: bounds.from,
-                to: bounds.to,
-                audioStart: bounds.audioStart,
-                audioEnd: bounds.audioEnd)
+            return SpokenAskLiveAudio.retainedAudio(from: now.packets, guard: quiet)
         }
     }
 
@@ -716,33 +625,19 @@ public final class HeyLifeLiveWords: Sendable {
         let quiet = quietGuard.withLock { $0 }
         let cutoffSeconds = cutoff.timeIntervalSince1970
         return state.withLock { state in
-            var merged: [TimedPacket] = []
-            var seen: Set<PageStamp> = []
-            if let active = state.listened, !active.isStopped {
-                let kept = Self.nonQuiet(
-                    active.packets.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }, guard: quiet)
-                _ = Self.mergeSeed(kept, into: &merged, seenPages: &seen)
-            }
-            let tail = Self.nonQuiet(
-                state.preRoll.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }, guard: quiet)
-            _ = Self.mergeSeed(tail, into: &merged, seenPages: &seen)
-            return Self.contiguousChunks(from: merged)
+            let activePackets = state.listened.flatMap { $0.isStopped ? nil : $0.packets }
+            return state.audio.retainedChunks(since: cutoffSeconds, activePackets: activePackets, guard: quiet)
         }
     }
 
     /// Decodes each contiguous retained chunk to 16 kHz mono PCM, using a fresh decoder per chunk so a gap never
     /// carries decoder state across missing packets.
     public static func decode(_ chunks: [RetainedChunk]) -> [(start: Date, pcm: [Int16])] {
-        chunks.compactMap { chunk in
-            guard !chunk.packets.isEmpty, let decoder = try? LiveOpusDecoder() else { return nil }
-            let pcm = decoder.decodeInt16(chunk.packets)
-            guard !pcm.isEmpty else { return nil }
-            return (chunk.start, pcm)
-        }
+        SpokenAskLiveAudio.decode(chunks)
     }
 
     /// Current pre-roll packet count (tests).
-    func preRollPacketCount() -> Int { state.withLock { $0.preRoll.count } }
+    func preRollPacketCount() -> Int { state.withLock { $0.audio.preRollCount } }
 
     /// Waits for the run going now, if any (tests).
     func settled() async { await run.withLock { $0 }?.value }
@@ -832,9 +727,9 @@ public final class HeyLifeLiveWords: Sendable {
         let quiet = quietGuard.withLock { $0 }
         return state.withLock { state in
             guard var now = state.listened, now.ask == ask, now.generation == generation else { return .stop }
-            let packets = Self.nonQuiet(now.packets, guard: quiet)
+            let packets = SpokenAskLiveAudio.nonQuiet(now.packets, guard: quiet)
             if packets.count != now.packets.count {
-                now.quietDrops += Self.holes(in: now.packets, keeping: packets)
+                now.quietDrops += SpokenAskLiveAudio.holes(in: now.packets, keeping: packets)
                 now.packets = packets
                 now.seenPages = Set(packets.compactMap(\.pageStamp))
             }
@@ -852,7 +747,7 @@ public final class HeyLifeLiveWords: Sendable {
                 state.listened = now
                 return now.isListening ? .wait : .stop
             }
-            guard now.version > now.lastHeardVersion, let bounds = Self.bounds(of: packets) else {
+            guard now.version > now.lastHeardVersion, let bounds = SpokenAskLiveAudio.bounds(of: packets) else {
                 state.listened = now
                 return now.isListening ? .wait : .stop
             }
@@ -873,7 +768,7 @@ public final class HeyLifeLiveWords: Sendable {
         words: @escaping @Sendable (Preview) async -> Void,
         onEmptyRehear: (@Sendable (UUID, Date) async -> Void)?
     ) async -> Bool {
-        guard !snapshot.packets.isEmpty, let ogg = Self.oggOf(snapshot.packets) else {
+        guard !snapshot.packets.isEmpty, let ogg = SpokenAskLiveAudio.oggOf(snapshot.packets) else {
             let wasEmptyRehear = state.withLock { state -> Bool in
                 guard state.listened?.ask == ask, state.listened?.generation == generation else { return false }
                 state.listened?.isHearing = false
@@ -928,31 +823,9 @@ public final class HeyLifeLiveWords: Sendable {
         }
     }
 
-    private static func oggOf(_ packets: [Data]) -> Data? {
-        do { return try DictationRecording.oggOpus(pendantPackets: packets) } catch { return nil }
-    }
-
-    private static func nonQuiet(_ packets: [TimedPacket], guard quiet: QuietGuard?) -> [TimedPacket] {
-        guard let quiet, let first = packets.first, let last = packets.last else { return packets }
-        let span = CaptureInstant(millis: first.startMs)..<CaptureInstant(millis: last.endMs)
-        let overlapping = quiet.quietRanges(span)
-        guard !overlapping.isEmpty else { return packets }
-        return packets.filter { packet in
-            !overlapping.contains { quietRange in
-                quietRange.lowerBound.millis < packet.endMs && quietRange.upperBound.millis > packet.startMs
-            }
-        }
-    }
-
-    /// Where filtering `packets` down to `kept` left a hole in what was captured: never what it took off the front.
-    private static func holes(in packets: [TimedPacket], keeping kept: [TimedPacket]) -> [Int64] {
-        guard let first = kept.first else { return packets.prefix(1).map(\.startMs) }
-        let starts = Set(kept.map(\.startMs))
-        return packets.map(\.startMs).filter { $0 > first.startMs && !starts.contains($0) }
-    }
-
     /// A word placed on the pendant's clock, by the packets (starting at `starts`) its seconds fall in.
     private static func placed(_ word: HeardWord, starts: [Int64]) -> Preview.Word {
+        let packetSeconds = SpokenAskLiveAudio.packetSeconds
         func instant(_ seconds: TimeInterval, in packet: Int) -> Date {
             let packet = min(max(packet, 0), starts.count - 1)
             return Date(timeIntervalSince1970: Double(starts[packet]) / 1000 + seconds - Double(packet) * packetSeconds)
@@ -964,176 +837,15 @@ public final class HeyLifeLiveWords: Sendable {
 
     /// The packets from the last gap over `maxLostMillis` before the wake `at` on: audio lost before it holds none of
     /// his request, so a small gap no longer clips "Hey" while a real break or pendant restart still cuts the pre-roll.
-    private static func contiguousIntoWake(_ packets: [TimedPacket], at: Date) -> [TimedPacket] {
+    private static func contiguousIntoWake(
+        _ packets: [SpokenAskLiveAudio.TimedPacket], at: Date
+    ) -> [SpokenAskLiveAudio.TimedPacket] {
         let latest = Int64((at.timeIntervalSince1970 * 1000).rounded()) + DeviceKind.packetMillis
         let start = packets.indices.dropFirst().last {
             packets[$0].startMs <= latest
-                && lostMillis(between: packets[$0 - 1], and: packets[$0]) ?? .max > maxLostMillis
+                && SpokenAskLiveAudio.lostMillis(between: packets[$0 - 1], and: packets[$0]) ?? .max > maxLostMillis
         }
         return Array(packets[(start ?? 0)...])
-    }
-
-    /// How much sound is missing between two packets; `nil` when the pendant restarted between them, so nothing tells.
-    /// Pages whose indexes follow each other are timed by the pendant's uptime: a clock set between them moves their
-    /// stamps, not their sound. With an index missing, stamps and uptime must both show none.
-    private static func lostMillis(between left: TimedPacket, and right: TimedPacket) -> Int64? {
-        if let before = left.boot, let after = right.boot, before != after { return nil }
-        let stamped = right.startMs - left.endMs
-        guard let before = left.uptimeMs, let after = right.uptimeMs, let leftPage = left.pageStamp?.pageIndex,
-            let rightPage = right.pageStamp?.pageIndex
-        else { return stamped }
-        let elapsed = Int64(clamping: (after &- before &- DeviceKind.packetMillis).magnitude)
-        return rightPage == leftPage || rightPage == leftPage + 1 ? elapsed : max(stamped, elapsed)
-    }
-
-    private static func timedPackets(
-        packets: [Data], deviceTimeMillis: Int64, receivedAt: Date, pageStamp: PageStamp?, boot: UInt64?,
-        uptimeMillis: Int64?
-    ) -> [TimedPacket] {
-        var result: [TimedPacket] = []
-        result.reserveCapacity(packets.count)
-        for (index, data) in packets.enumerated() {
-            let startMs = deviceTimeMillis + Int64(index) * DeviceKind.packetMillis
-            let endMs = startMs + DeviceKind.packetMillis
-            let remaining = Double(packets.count - index) * packetSeconds
-            result.append(
-                TimedPacket(
-                    startMs: startMs,
-                    endMs: endMs,
-                    receiptFrom: receivedAt.addingTimeInterval(-remaining),
-                    receivedAt: receivedAt,
-                    pageStamp: pageStamp,
-                    boot: boot,
-                    uptimeMs: uptimeMillis.map { $0 &+ Int64(index) * DeviceKind.packetMillis },
-                    data: data))
-        }
-        return result
-    }
-
-    private static func merge(
-        _ incoming: [TimedPacket],
-        pageStamp: PageStamp?,
-        into buffer: inout [TimedPacket],
-        seenPages: inout Set<PageStamp>
-    ) -> Int {
-        guard !incoming.isEmpty else { return 0 }
-        if let pageStamp, seenPages.contains(pageStamp) { return 0 }
-        let added = insertNonOverlapping(incoming, into: &buffer)
-        if let pageStamp { seenPages.insert(pageStamp) }
-        return added
-    }
-
-    private static func mergeSeed(
-        _ incoming: [TimedPacket],
-        into buffer: inout [TimedPacket],
-        seenPages: inout Set<PageStamp>
-    ) -> Int {
-        guard !incoming.isEmpty else { return 0 }
-        let added = insertNonOverlapping(incoming, into: &buffer)
-        for packet in incoming {
-            if let pageStamp = packet.pageStamp { seenPages.insert(pageStamp) }
-        }
-        return added
-    }
-
-    private static func insertNonOverlapping(
-        _ incoming: [TimedPacket], into buffer: inout [TimedPacket]
-    ) -> Int {
-        guard !incoming.isEmpty else { return 0 }
-        if buffer.isEmpty || incoming[0].startMs >= buffer[buffer.count - 1].endMs {
-            buffer.append(contentsOf: incoming)
-            return incoming.count
-        }
-        var added = 0
-        for packet in incoming {
-            let idx = insertionIndex(for: packet.startMs, in: buffer)
-            if idx > 0, buffer[idx - 1].endMs > packet.startMs { continue }
-            if idx < buffer.count, buffer[idx].startMs < packet.endMs { continue }
-            buffer.insert(packet, at: idx)
-            added += 1
-        }
-        return added
-    }
-
-    private static func insertionIndex(for startMs: Int64, in buffer: [TimedPacket]) -> Int {
-        var low = 0
-        var high = buffer.count
-        while low < high {
-            let mid = low + (high - low) / 2
-            if buffer[mid].startMs < startMs {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-        return low
-    }
-
-    private static func trimPreRoll(_ preRoll: inout [TimedPacket], seenPages: inout Set<PageStamp>) {
-        guard let newestEndMs = preRoll.last?.endMs else {
-            seenPages.removeAll()
-            return
-        }
-        let floorMs = newestEndMs - maxPreRollMillis
-        if let firstKept = preRoll.firstIndex(where: { $0.startMs >= floorMs }) {
-            if firstKept > 0 { preRoll.removeFirst(firstKept) }
-        } else {
-            preRoll.removeAll()
-        }
-        if preRoll.count > maxPreRollPackets {
-            preRoll.removeFirst(preRoll.count - maxPreRollPackets)
-        }
-        if preRoll.isEmpty {
-            seenPages.removeAll()
-        } else {
-            var active: Set<PageStamp> = []
-            for packet in preRoll {
-                if let pageStamp = packet.pageStamp { active.insert(pageStamp) }
-            }
-            seenPages = active
-        }
-    }
-
-    private static func bounds(of packets: [TimedPacket]) -> Bounds? {
-        guard let first = packets.first, let last = packets.last else { return nil }
-        let audioStart = Date(timeIntervalSince1970: Double(first.startMs) / 1000.0)
-        let audioEnd = Date(timeIntervalSince1970: Double(last.endMs) / 1000.0)
-        var from = min(audioStart, first.receiptFrom)
-        var latest = max(audioEnd, last.receivedAt)
-        for packet in packets {
-            let start = Date(timeIntervalSince1970: Double(packet.startMs) / 1000.0)
-            let end = Date(timeIntervalSince1970: Double(packet.endMs) / 1000.0)
-            from = min(from, min(start, packet.receiptFrom))
-            latest = max(latest, max(end, packet.receivedAt))
-        }
-        return Bounds(from: from, to: latest, audioStart: audioStart, audioEnd: audioEnd)
-    }
-
-    private static func contiguousChunks(from packets: [TimedPacket]) -> [RetainedChunk] {
-        guard !packets.isEmpty else { return [] }
-        var chunks: [RetainedChunk] = []
-        var runStartMs = packets[0].startMs
-        var runEndMs = packets[0].endMs
-        var runData: [Data] = [packets[0].data]
-        for packet in packets.dropFirst() {
-            if packet.startMs == runEndMs {
-                runData.append(packet.data)
-                runEndMs = packet.endMs
-            } else {
-                chunks.append(
-                    RetainedChunk(
-                        start: Date(timeIntervalSince1970: Double(runStartMs) / 1000.0),
-                        packets: runData))
-                runStartMs = packet.startMs
-                runEndMs = packet.endMs
-                runData = [packet.data]
-            }
-        }
-        chunks.append(
-            RetainedChunk(
-                start: Date(timeIntervalSince1970: Double(runStartMs) / 1000.0),
-                packets: runData))
-        return chunks
     }
 }
 
