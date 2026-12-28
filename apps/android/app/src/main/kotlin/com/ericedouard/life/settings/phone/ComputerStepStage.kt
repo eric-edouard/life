@@ -19,7 +19,7 @@ internal object ComputerStepWords {
         "unlock" to Words("Unlock your computer from here.", "Allow Life in Login Items and Accessibility"),
         "power" to Words("Life keeps working with the lid closed.", "Enter your computer’s password"),
         "backup" to Words("Your memory survives a broken computer.", "Choose where the copy goes"),
-        "permission:full_disk_access" to Words("Life can read protected Mac data for the sources you choose.", "Turn on Life under Full Disk Access"),
+        "permission:full_disk_access" to Words("Life can read protected data on your computer for the sources you choose.", "Turn on Life under Full Disk Access"),
         "permission:accessibility" to Words("You can use your computer from here.", "Turn on Life under Accessibility"),
         "permission:calendars" to Words("Life knows your day.", "Allow Life to read your calendars"),
         "permission:contacts" to Words("You see names, not numbers.", "Allow Life to read your contacts"),
