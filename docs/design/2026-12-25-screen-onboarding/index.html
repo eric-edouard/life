@@ -148,7 +148,7 @@ h3.sec { margin: 22px 0 6px; font-size: 13px; font-weight: 600; color: var(--mut
 .enter > * { animation: rise .3s cubic-bezier(.2,.8,.2,1) backwards; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 
-/* the three pictures */
+/* the two pictures */
 .scene { position: relative; flex: none; height: 216px; overflow: hidden; background: var(--tile); border-radius: 18px; font-family: var(--ui); }
 .vb .setup .scene { height: 356px; } .vb .setup .scene .in { zoom: 1.2; }
 .scene .in { position: absolute; inset: 0; display: flex; gap: 24px; align-items: center; justify-content: center; padding: 20px 28px; }
@@ -159,7 +159,6 @@ h3.sec { margin: 22px 0 6px; font-size: 13px; font-weight: 600; color: var(--mut
 @keyframes read { to { background-size: 100% 100%; } } @keyframes gone { to { opacity: .14; } }
 .talk { display: flex; flex-direction: column; gap: 12px; width: 236px; font-size: 13.5px; line-height: 1.4; } .talk .me { align-self: flex-end; padding: 9px 13px; background: var(--tint); border-radius: 16px; animation: rise .4s 1.9s backwards; } .talk .life { animation: rise .4s 2.7s backwards; } .talk .life span { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); }
 .vb .setup .talk { font-size: 14px; width: 196px; } .vb .setup .page { width: 216px; } .vb .setup .reach .page { width: 270px; }
-.voices { display: grid; gap: 18px; width: 380px; font-size: 14.5px; line-height: 1.4; } .voices div { display: flex; gap: 12px; align-items: center; animation: rise .4s .4s backwards; } .voices div + div { animation-delay: 1.2s; } .face { display: grid; flex: none; place-items: center; width: 44px; height: 44px; font: 600 17px var(--sans); color: var(--bg); background: var(--face-amber); border-radius: 50%; } .face.y { background: var(--face-sky); } .voices small { display: block; font-size: 12px; color: var(--muted); } .mute { width: 190px; height: 10px; margin-top: 5px; background: var(--tint); border-radius: 5px; } .off .face { background: var(--tint); color: var(--muted); }
 .reach .page { width: 290px; } .cap { display: flex; gap: 10px; align-items: center; width: max-content; padding: 11px 13px; font-size: 13.5px; font-weight: 500; background: var(--tile); border-radius: 10px; } .cap .bx { display: grid; place-items: center; width: 20px; height: 20px; font-weight: 700; color: var(--ok); background: var(--tint); border-radius: 6px; } .cap .bx i { font-style: normal; animation: tick .3s 2.2s backwards; } @keyframes tick { from { opacity: 0; transform: scale(.6); } }
 .reach .res { margin-top: 12px; font-size: 13px; color: var(--ok); animation: rise .4s 2.6s backwards; }
 .hand { position: relative; flex: none; width: 100px; height: 178px; padding: 18px 9px; background: var(--bg); border-radius: 21px; font-size: 10px; line-height: 1.25; } .hand .cap { width: auto; gap: 6px; padding: 9px 7px; margin-top: 9px; font-size: 9px; background: var(--paper2); } .hand .bx { width: 14px; height: 14px; font-size: 9px; border-radius: 4px; } .hand::after { position: absolute; top: 60px; left: 12px; width: 24px; height: 24px; content: ""; background: var(--fg); border-radius: 50%; opacity: 0; animation: tap 1s 1.4s; } @keyframes tap { 50% { opacity: .4; transform: scale(.85); } }
@@ -217,7 +216,7 @@ const line = (d) => `<svg viewBox="0 0 24 24" style="fill:none;stroke:currentCol
 const G = {
   key: line('<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3"/>'), eye: line('<path d="m3 3 18 18M10.500 5.200A10 10 0 0 1 22 12a14 14 0 0 1-3 3.600M6.500 6.600A14 14 0 0 0 2 12s3.500 7 10 7a10 10 0 0 0 5-1.400"/>'),
   plus: line('<path d="M12 5v14M5 12h14"/>'), screen: line('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M7 8h7M7 12h4"/>'), web: line('<circle cx="12" cy="12" r="9"/><path d="m15.500 8.500-2 5-5 2 2-5z"/>'),
-  book: line('<path d="M6 3h12v18H6zM10 3v18"/>'), phone: line('<rect x="7" y="3" width="10" height="18" rx="2"/>'), call: line('<path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A15 15 0 0 1 4 5a1 1 0 0 1 1-1"/>'), wave: line('<path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/>'), mem: line('<path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/>'), spark: line('<path d="M12 3c1 5 3 7 8 8-5 1-7 3-8 8-1-5-3-7-8-8 5-1 7-3 8-8"/>'), disk: line('<path d="M5 5h14l2 9v5H3v-5zM3 14h18"/>'),
+  book: line('<path d="M6 3h12v18H6zM10 3v18"/>'), phone: line('<rect x="7" y="3" width="10" height="18" rx="2"/>'), wave: line('<path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/>'), mem: line('<path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/>'), spark: line('<path d="M12 3c1 5 3 7 8 8-5 1-7 3-8 8-1-5-3-7-8-8 5-1 7-3 8-8"/>'), disk: line('<path d="M5 5h14l2 9v5H3v-5zM3 14h18"/>'),
 };
 const APPS = { // [name, mark, background, ink]
   mail: ['Mail', M.mail, '#2f8df5', '#fff'], notes: ['Notes', M.notes, '#fff8ea', '#8f5510'], web: ['Safari', G.web, '#fbfbfa', '#1f5f8b'], pc: ['Edge', G.web, '#1f5f8b', '#fff'], photos: ['Photos', M.photos, '#fff', '#a3345e'], code: ['VS Code', M.vscode, '#1f5f8b', '#fff'], diary: ['Diary', G.book, '#6a3ba6', '#fff'],
@@ -239,7 +238,6 @@ const n = (x) => x === 1 ? '1 window' : `${x} windows`;
 const CABIN = '<svg class="pic" viewBox="0 0 212 118" preserveAspectRatio="xMidYMid slice"><path fill="#86c5f0" d="M0 0h212v118H0z"/><path fill="#a7cf96" d="m0 74 48-40 44 34 40-46 80 52v44H0z"/><path fill="#1f5f8b" d="M0 88h212v30H0z"/><path fill="#7a5a24" d="M84 58h46v32H84z"/><path fill="#a3345e" d="m78 60 29-24 29 24z"/><path fill="#fff8ea" d="M101 68h12v22h-12z"/></svg>';
 const lights = '<div class="l"><i></i><i></i><i></i></div>';
 const find = (unread) => `<div class="in" role="img" aria-label="A page is on the computer's screen. Life keeps its words and lets the picture go. Days later a question about it gets its answer."><div class="page">${lights}${CABIN}${unread ? '<div class="blank" style="width:58%"></div><div class="blank" style="width:80%"></div>' : '<span class="w h">Alder cabin</span><span class="w">By the lake, 140 a night</span>'}</div>${unread ? '' : `<div class="talk"><div class="me">Which cabin did I like on Tuesday?</div><div class="life">Alder cabin, by the lake. 140 a night.<span>Seen on this ${pcOf()}, Tuesday at 10:40</span></div></div>`}</div>`;
-const call = (mine, any = true) => `<div class="in" role="img" aria-label="What two people say in a call, written down."><div class="voices"><div class="${any ? '' : 'off'}"><span class="face">M</span><span><small>Mia</small>${any ? 'The plumber comes Thursday at nine.' : '<p class="mute"></p>'}</span></div><div class="${mine ? '' : 'off'}"><span class="face y">Y</span><span><small>You</small>${mine ? 'I’ll leave the key next door.' : '<p class="mute"></p>'}</span></div></div></div>`;
 const reach = () => '<div class="in reach" role="img" aria-label="The computer is stuck on a check. The phone shows it, one tap solves it, and Life carries on."><div class="page">' + lights + '<div class="cap"><span class="bx"><i>✓</i></span>I’m not a robot</div><p class="res">Table booked for 8:00</p></div><div class="hand">Your computer needs you<div class="cap"><span class="bx"><i>✓</i></span>Not a robot</div></div></div>';
 const scene = (x) => `<div class="scene">${x}</div>`;
 const priv = (t) => `<div class="priv">${I.lock}<span>${t}</span></div>`;
@@ -250,33 +248,28 @@ const busy = (t, cls = '') => `<button class="pill busy ${cls}" disabled><span c
 const setupFrame = (v, body, foot) => `<div class="frame win ${S.dev} v${v} ${S.st === 'large' ? 'big' : ''}">${S.dev === 'mac' ? '<div class="bar"><i></i><i></i><i></i></div>' : '<div class="bar pc">Set up Life<span><svg viewBox="0 0 44 10" stroke="currentColor"><path d="M17 5h10"/></svg><svg viewBox="0 0 44 10" fill="none" stroke="currentColor"><path d="M17.500.500h9v9h-9z"/></svg><svg viewBox="0 0 44 10" stroke="currentColor"><path d="m17 0 10 10M27 0 17 10"/></svg></span></div>'}<div class="setup"><div class="body enter">${body}</div><div class="foot"><button class="back" aria-label="Back" data-go="start">${I.back}</button><div class="dots" aria-hidden="true"><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div>${foot}</div></div></div>`;
 const PRIVACY = { screen: () => `Life keeps the words, never pictures. They stay on this ${pcOf()}, and only your AI reads them, to answer you. Password managers are never read.` };
 const notNow = (go) => btn('Not now', go);
-const afterStart = () => S.dev === 'mac' ? 'wait' : 'mic';
+const afterStart = () => S.dev === 'mac' ? 'wait' : 'control';
 
 function setupA() {
-  const st = S.st, win = S.dev === 'win';
-  const at = { start: 0, large: 0, saving: 0, failed: 0, wait: 0, lang: 1, adding: 1, langfail: 1, mic: 1, micoff: 2, control: 2, done: 3 }[st];
-  const micOn = ['control', 'done'].includes(st), lang = ['lang', 'adding', 'langfail'].includes(st);
+  const st = S.st;
+  const at = { start: 0, large: 0, saving: 0, failed: 0, wait: 0, lang: 1, adding: 1, langfail: 1, control: 1, done: 2 }[st];
+  const lang = ['lang', 'adding', 'langfail'].includes(st);
   const rows = [
     ['Find anything you saw', 'Life remembers the words on your screen', at > 0, st === 'wait' ? 'Waiting for you to allow Life…' : ''],
-    ['Remember your calls', 'What they say, and what you say', micOn, st === 'micoff' ? (win ? 'Off: no calls remembered' : 'Off: only the other side is remembered') : ''],
     [`Use this ${pcOf()} from your phone`, 'See your screen there, click and type', st === 'done', ''],
   ];
   const li = ([t, d, on, said], i) => `<li><span class="dot">${i === 0 && st === 'wait' ? '<span class="spin"></span>' : on && !(i === 0 && lang) ? '<span aria-label="On">✓</span>' : ''}</span><button class="show t" data-scene="${i}"><b>${t}</b><small>${said || d}</small></button>${said && (st !== 'saving') ? btn('Open again', '', 'sm') : ''}</li>`;
   const langRow = lang ? `<li><span class="dot">${st === 'adding' ? '<span class="spin"></span>' : ''}</span><div class="t"><b>Text reading for French</b><small>${{ lang: 'Your PC needs it to read the words on your screen', adding: 'Waiting for Windows. You can go on meanwhile', langfail: 'Still missing. Until it’s there, only this part stays off' }[st]}</small></div>${st === 'lang' ? '' : btn('Open again', 'adding', 'sm')}</li>` : '';
-  const pic = lang ? find(true) : at === 1 ? call(false) : st === 'micoff' || st === 'control' || st === 'done' ? reach() : find();
-  const go = { start: ['Turn it on', afterStart()], large: ['Turn it on', afterStart()], failed: ['Try again', afterStart()], wait: ['Next: Microphone', 'mic'], lang: ['Open Windows Settings', 'adding'], adding: ['Next: Microphone', 'mic'], langfail: ['Next: Microphone', 'mic'], mic: ['Next: Microphone', 'control'], micoff: ['Next: Control', 'done'], control: ['Next: Control', 'done'], done: ['Continue', 'start'] }[st];
-  return setupFrame('a', `${scene(pic)}<h2>Let Life see your screen</h2><p class="lead">Ask about anything you saw, get back what was said in a call, and use this ${pcOf()} from your phone.</p><ul class="parts">${li(rows[0], 0)}${langRow}${li(rows[1], 1)}${li(rows[2], 2)}</ul>${lang || st === 'failed' ? '' : priv(PRIVACY.screen() + ' Other people on a call aren’t told.')}${st === 'failed' ? '<p class="flag">Life couldn’t save your choice. Nothing is on yet.</p>' : ''}`,
+  const pic = lang ? find(true) : st === 'control' || st === 'done' ? reach() : find();
+  const go = { start: ['Turn it on', afterStart()], large: ['Turn it on', afterStart()], failed: ['Try again', afterStart()], wait: ['Next: Control', 'control'], lang: ['Open Windows Settings', 'adding'], adding: ['Next: Control', 'control'], langfail: ['Next: Control', 'control'], control: ['Next: Control', 'done'], done: ['Continue', 'start'] }[st];
+  return setupFrame('a', `${scene(pic)}<h2>Let Life see your screen</h2><p class="lead">Ask about anything you saw, and use this ${pcOf()} from your phone.</p><ul class="parts">${li(rows[0], 0)}${langRow}${li(rows[1], 1)}</ul>${lang || st === 'failed' ? '' : priv(PRIVACY.screen())}${st === 'failed' ? '<p class="flag">Life couldn’t save your choice. Nothing is on yet.</p>' : ''}`,
     st === 'saving' ? busy('Saving…') : `${st === 'done' ? '' : notNow('done')}${btn(go[0], go[1], 'go')}`);
 }
 
 function setupB() {
-  const st = S.st, win = S.dev === 'win', mac = !win;
+  const st = S.st, win = S.dev === 'win';
   let pic, title, lead, more = '', foot;
-  if (['mic', 'micoff'].includes(st)) {
-    [pic, title, lead] = [call(st === 'mic', st === 'mic' || mac), 'Remember your calls', `What you and they say, written down on this ${pcOf()}.`];
-    more = st === 'mic' ? priv('Other people on a call aren’t told. Telling them is up to you.') : `<div class="syspane"><span class="ic">${M.lifeL}</span><span class="t">The microphone is off for Life<small>${mac ? 'Only the other side of a call is remembered' : 'No calls are remembered'}</small></span>${btn('Open again', '', 'sm')}</div>`;
-    foot = st === 'mic' ? notNow('control') + btn('Allow microphone', 'control', 'go') : btn('Continue', 'control', 'go');
-  } else if (['control', 'done'].includes(st)) {
+  if (['control', 'done'].includes(st)) {
     [pic, title, lead] = [reach(), `Use this ${pcOf()} from your phone`, 'When something needs you, see your screen on your phone and take care of it there.'];
     more = priv('Only your phone can see your screen.');
     foot = st === 'done' ? btn('✓ On', 'start', 'done') : notNow('start') + btn(win ? 'Turn it on' : 'Allow control', 'done', 'go');
@@ -288,7 +281,7 @@ function setupB() {
       : st === 'langfail' ? '<p class="flag">Windows couldn’t add it. Nothing else is affected.</p>'
       : st === 'lang' ? '<p class="muted">Windows asks you to confirm.</p>'
       : st === 'failed' ? '<p class="flag">Life couldn’t save your choice. Nothing is on yet.</p>' : priv(PRIVACY.screen());
-    foot = { saving: busy('Saving…'), wait: notNow('mic') + btn('Open again', 'mic', ''), lang: notNow('mic') + btn('Add French', 'adding', 'go'), adding: btn('Continue', 'mic', 'go'), langfail: notNow('mic') + btn('Open Windows Settings', 'mic', 'go'), failed: notNow('mic') + btn('Try again', afterStart(), 'go') }[st] ?? notNow('mic') + btn('Turn it on', afterStart(), 'go');
+    foot = { saving: busy('Saving…'), wait: notNow('control') + btn('Open again', 'control', ''), lang: notNow('control') + btn('Add French', 'adding', 'go'), adding: btn('Continue', 'control', 'go'), langfail: notNow('control') + btn('Open Windows Settings', 'control', 'go'), failed: notNow('control') + btn('Try again', afterStart(), 'go') }[st] ?? notNow('control') + btn('Turn it on', afterStart(), 'go');
   }
   return setupFrame('b', `${scene(pic)}<h2>${title}</h2><p class="lead">${lead}</p>${more}`, foot);
 }
@@ -298,7 +291,7 @@ const isPhone = () => S.dev === 'ios' || S.dev === 'android';
 const phone = (inner, over = '') => `<div class="frame phone ${S.dev}"><div class="clock"><span>16:40</span><i></i></div>${inner}${over}</div>`;
 const sw = (on, go, label = 'Remember the screen') => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="${label}" data-go="${go}"></button>`;
 function mapOf({ screen, dim, lit, thisLit }) {
-  const src = [['wa', '64 messages', 1], ['gmail', '38 emails', 1], ['mail', '2 emails', 1], 0, ['wave', 'Pendant', '2 h 14 min', 1], ['call', 'Calls', '3 calls', 1], ...(screen ? [['screen', 'Screen', screen, screen === 'Add' ? 0 : screen[0] === 'N' ? 2 : 1]] : []), ['time', '5 h 40 min', 1], ['photos', '5 photos', 1], ['notes', '1 note', 1]];
+  const src = [['wa', '64 messages', 1], ['gmail', '38 emails', 1], ['mail', '2 emails', 1], 0, ['wave', 'Pendant', '2 h 14 min', 1], ...(screen ? [['screen', 'Screen', screen, screen === 'Add' ? 0 : screen[0] === 'N' ? 2 : 1]] : []), ['time', '5 h 40 min', 1], ['photos', '5 photos', 1], ['notes', '1 note', 1]];
   const out = [['mem', 'Memory', 'Up to date'], ['spark', 'Agents', 'Worked 14 times today'], ['phone', 'Phone', 'Connected'], ['disk', 'Backup', 'Today at 10:15']];
   let y = 196, h = '', w = '';
   for (const r of src) { if (r === 0) { y += 18; continue; }
@@ -317,7 +310,7 @@ const nowOf = () => ({ off: ['Find anything you saw on it', 0, 0], empty: ['Noth
 const screenRow = (go = 'on') => { const [said, on, bad] = nowOf(); return `<div class="row"><button class="t" data-go="${go}"><b>Remember the screen</b><small class="${bad ? 'flag' : ''}">${said}</small></button>${bad ? btn(S.dev === 'win' ? 'Fix' : 'Allow', 'on', 'sm') : ''}${sw(!!on, on ? 'off' : 'on')}${go ? I.chev : ''}</div>`; };
 const plainRow = (t, s, right = I.chev) => `<div class="row"><span class="t"><b>${t}</b><small>${s}</small></span>${right}</div>`;
 const computerPage = () => phone(`<div class="scroll"><button class="back" aria-label="Back">${I.back}</button><h2>Computer</h2><p class="sub">Awake and unlocked, 82% battery</p><div class="lap"><div class="s"><div><span></span><span></span><span></span></div></div><div class="k"></div></div>${screenRow()}${plainRow('Computer sleep', 'Never')}${plainRow('Backup', 'Last night at 03:10')}${plainRow('Updates', 'Up to date')}${plainRow('Connection and setup', 'At home, direct')}</div>`);
-const thisPanel = () => `${xbtn('top')}<h2>This ${pcOf()}</h2><p class="sub">Awake, 82% battery</p><div style="margin-top:14px">${plainRow('Can sleep', 'Never')}${plainRow('See it from your phone', 'And click there', '<span class="sw on"></span>')}${plainRow('Remember calls', 'What you and they say', '<span class="sw on"></span>')}${screenRow()}${plainRow('Open at login', 'Life starts by itself', '<span class="sw on"></span>')}${plainRow('Check for updates', 'Up to date', '<span class="sw on"></span>')}</div>`;
+const thisPanel = () => `${xbtn('top')}<h2>This ${pcOf()}</h2><p class="sub">Awake, 82% battery</p><div style="margin-top:14px">${plainRow('Can sleep', 'Never')}${plainRow('See it from your phone', 'And click there', '<span class="sw on"></span>')}${screenRow()}${plainRow('Open at login', 'Life starts by itself', '<span class="sw on"></span>')}${plainRow('Check for updates', 'Up to date', '<span class="sw on"></span>')}</div>`;
 
 /* ---------- settings, one level down ---------- */
 const SKIPPED = () => [['key', 'Passwords', 'Password managers and password fields'], ['eye', 'Private windows', S.dev === 'win' ? 'In Edge, Chrome, Firefox and others' : 'In Chrome, Firefox and others. Safari’s can slip through']];
@@ -401,15 +394,15 @@ function discoverB() {
 
 /* ---------- this page ---------- */
 const STATES = {
-  setup: () => [['start', 'Start'], ...(S.dev === 'mac' ? [['wait', 'macOS asks']] : [['lang', 'Text reading missing'], ['adding', 'Being added'], ['langfail', 'Couldn’t be added']]), ['mic', 'Microphone'], ['micoff', 'Microphone refused'], ['control', 'Control'], ['done', 'All on'], ['saving', 'Saving'], ['failed', 'Couldn’t save'], ['large', 'Large text']],
+  setup: () => [['start', 'Start'], ...(S.dev === 'mac' ? [['wait', 'macOS asks']] : [['lang', 'Text reading missing'], ['adding', 'Being added'], ['langfail', 'Couldn’t be added']]), ['control', 'Control'], ['done', 'All on'], ['saving', 'Saving'], ['failed', 'Couldn’t save'], ['large', 'Large text']],
   later: () => isPhone() ? [['quiet', 'First seen'], ['looking', 'Looking'], ['busy', 'Turning on'], ['on', 'On'], ['again', 'Asked again, still off'], ['failed', 'No answer']] : [['quiet', 'First seen'], ['open', 'Opened'], ['busy', 'Turning on'], ['on', 'On'], ['failed', 'Couldn’t save']],
   settings: () => [['top', 'The switch'], ['topblocked', 'The switch, needs you'], ['on', 'One level down'], ['forget', 'Forget'], ['forgetting', 'Forgetting'], ['forgot', 'Forgotten'], ['forgetfail', 'No answer'], ['nothing', 'Nothing to forget'], ['add', 'Exclude an app'], ['empty', 'Nothing yet'], ['blocked', 'Needs you'], ['off', 'Off'], ['loading', 'Loading'], ...(isPhone() ? [['away', 'Mac out of reach']] : []), ['long', 'Long names']],
 };
 const DEVS = { setup: [['mac', 'Mac'], ['win', 'Windows']], later: [['ios', 'iPhone'], ['android', 'Android'], ['mac', 'Mac'], ['win', 'Windows']], settings: [['ios', 'iPhone'], ['android', 'Android'], ['mac', 'Mac'], ['win', 'Windows']] };
 const PARTS = [['setup', 'Setup'], ['later', 'Finding it later'], ['settings', 'Settings']];
-const SAYS = { setup: { a: 'One page, three uses', b: 'One use at a time' }, later: { a: 'In its place on the map', b: 'When it would have helped' }, settings: { a: 'A list', b: 'Today, drawn' } };
+const SAYS = { setup: { a: 'One page, two uses', b: 'One use at a time' }, later: { a: 'In its place on the map', b: 'When it would have helped' }, settings: { a: 'A list', b: 'Today, drawn' } };
 const NOTES = {
-  setup: ['Setup', ['<b>A</b> keeps the approved page: one picture, three rows, one button. The rows now say what you get, with finding first. Tap a row to see its picture.', '<b>B</b> gives each use its own moment: one picture, one sentence, one permission. Not now leaves only that use off. Same number of permissions, one press fewer.', '<b>Recommended: B.</b> Nobody can miss what the screen is for, and each yes covers exactly one thing.']],
+  setup: ['Setup', ['<b>A</b> keeps the approved page: one picture, two rows, one button. The rows say what you get, with finding first. Tap a row to see its picture.', '<b>B</b> gives each use its own moment: one picture, one sentence, one permission. Not now leaves only that use off. Same number of permissions, one press fewer.', '<b>Recommended: B.</b> Nobody can miss what the screen is for, and each yes covers exactly one thing.']],
   later: ['Finding it later', ['<b>A</b> adds Screen to the map, waiting with Add like LinkedIn. On the phone it is the off switch under Computer.', '<b>B</b> offers it in the chat, only when a search came back empty and the screen might have had the answer. Asked again later, Life says it plainly without the offer.', '<b>Recommended: B.</b> It costs nothing until the minute it matters. No badge, no notification, no launch message in either.']],
   settings: ['Settings', ['The switch sits under Computer in both, with what it read today beneath it.', '<b>A</b> lists excluded apps, then three Forget buttons. A second step shows what goes.', '<b>B</b> draws today: each mark is a window Life read. Pick a time and the marks that go shrink, with their titles below. Tap an app to exclude it.', '<b>Recommended: B.</b> It answers the real question, what does it have on me, before asking for a choice.']],
 };
@@ -428,7 +421,7 @@ function draw() {
   if (S.last === S.part + S.dev + S.v) [...stage.querySelectorAll('.scroll, .panel')].forEach((e, i) => { e.scrollTop = keep[i] ?? 0; });
   S.last = S.part + S.dev + S.v; fit();
   document.getElementById('notes').innerHTML = `<div><h2>${NOTES[S.part][0]}</h2><ul>${NOTES[S.part][1].map((x) => `<li>${x}</li>`).join('')}</ul></div>
-  <div><h2>Needs your yes</h2><ul><li><b>Adding text reading on Windows.</b> Today Life promises to install nothing. A opens Windows’ own page. B lets Life ask Windows for it, which you confirm.</li><li><b>Forget on the computer.</b> Life’s window there may not delete anything today. The phone already may.</li><li><b>One yes per use.</b> In B, each use of the screen is its own choice. Today one press turns on all three. On a Mac, calls need Screen Recording too, so they ask for it if you skipped the first.</li></ul></div>
+  <div><h2>Needs your yes</h2><ul><li><b>Adding text reading on Windows.</b> Today Life promises to install nothing. A opens Windows’ own page. B lets Life ask Windows for it, which you confirm.</li><li><b>Forget on the computer.</b> Life’s window there may not delete anything today. The phone already may.</li><li><b>One yes per use.</b> In B, each use of the screen is its own choice. Today one press turns on both.</li></ul></div>
   <div><h2>Not true yet</h2><ul><li><b>Private windows in Safari</b> are only spotted on their first page, so no words here promise it. Chrome on a Mac still needs a check on a real one.</li><li><b>Text reading during setup:</b> Life notices it missing only after setup. Setup’s own check has to say it.</li><li><b>Windows read today</b> and the marks need one new read.</li></ul></div>`;
   try { history.replaceState(null, '', `#${[S.v, S.part, S.dev, S.st, S.theme, S.sel].join('/')}`); } catch {}
 }
@@ -440,7 +433,7 @@ function read() { const [v, part, dev, st, theme, sel] = location.hash.slice(1).
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.set) { const [k, x] = d.set.split(':'); S[k] = x; if (k === 'part') S.st = ''; }
-  else if (d.scene) { const s = b.closest('.setup').querySelector('.scene'); s.innerHTML = [find, () => call(true), reach][d.scene](); return; }
+  else if (d.scene) { const s = b.closest('.setup').querySelector('.scene'); s.innerHTML = [find, reach][d.scene](); return; }
   else if (d.forget) { S.sel = +d.forget; S.st = 'forget'; }
   else if (d.cut) { S.cut = [...S.cut, d.cut]; if (S.st === 'add') S.st = 'on'; }
   else if (d.uncut) S.cut = S.cut.filter((a) => a !== d.uncut);

@@ -227,17 +227,6 @@ test("move-preparing / move-restoring gates suppress supervised only while PID i
   }
 });
 
-test("showTeachVoice is false when undecided without calls, and true when computer calls are enabled", () => {
-  const prev = readSettings();
-  try {
-    setSettings({ phone: {}, voice: { listensToCalls: false } });
-    expect(appAnswer().showTeachVoice).toBe(false);
-    setSettings({
-      phone: { noPendant: true },
-      voice: { listensToCalls: true },
-    });
-    expect(appAnswer().showTeachVoice).toBe(true);
-  } finally {
-    setSettings({ phone: prev.phone ?? {}, voice: prev.voice ?? {} });
-  }
+test("showTeachVoice is false", () => {
+  expect(appAnswer().showTeachVoice).toBe(false);
 });

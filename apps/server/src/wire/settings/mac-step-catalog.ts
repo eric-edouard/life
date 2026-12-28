@@ -138,7 +138,6 @@ export const PERMISSION_STEPS = [
   "photos",
   "reminders",
   "screen_recording",
-  "microphone",
 ] as const;
 export type PermissionStep = (typeof PERMISSION_STEPS)[number];
 

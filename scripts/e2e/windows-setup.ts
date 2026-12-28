@@ -452,10 +452,9 @@ try {
   await answer(tab, "Start");
   metrics.userInterventions += 1;
 
-  // 1b. The computer's screen, one use at a time: left off, so nothing of this runner's screen or microphone is asked for.
+  // 1b. The computer's screen, one use at a time: left off, so nothing of this runner's screen is asked for.
   for (const [use, name] of [
     ["Find anything you saw", "find"],
-    ["Remember your calls", "calls"],
     ["Use this computer from your phone", "phone"],
   ] as const) {
     await heading(tab, use);

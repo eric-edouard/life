@@ -24,7 +24,6 @@ import { setupLanguageNamesOf } from "../platform/computer";
 import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccessBootstrap } from "../platform/mac-access";
-import { wantsCallSound } from "../processes/call-sound";
 import {
   isEmbedderModelDisabled,
   readEmbedderModelStatus,
@@ -142,7 +141,6 @@ export function appAnswer() {
   const moveParked = isMoveParked();
   const moveSuppressed = moveParked || isMoveInProgress();
   const phonePaired = hasPairedPhone();
-  const listensToCalls = current.voice?.listensToCalls === true;
   return {
     aiOverview: readAIAccountsOverview({
       words: hostPlatform.words,
@@ -169,14 +167,13 @@ export function appAnswer() {
     settingsFingerprint: digest("sha256", JSON.stringify(current), 64),
     setup: setupCatalogOf(),
     showExportRecordings: hasExportableRecordings(),
-    showTeachVoice: listensToCalls,
+    showTeachVoice: false,
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
     supervised: moveSuppressed
       ? []
       : supervisedOf({
           agentService,
-          callSound: wantsCallSound(),
           canRunEmbedder: readSupervisedEmbedder(),
           hasHomeserver: existsSync(HOMESERVER_YAML),
           ...readSupervisedVoice(),

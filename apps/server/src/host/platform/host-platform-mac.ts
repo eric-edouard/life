@@ -121,9 +121,6 @@ export const MAC_HOST: HostPlatform = {
     // Life.app puts its own first on the PATH (`Helper.swift`).
     uv: "uv",
   },
-  callListener: () => helperInApp("life-listen"),
-  callsNotAllowed:
-    "Life can't hear calls: Screen & System Audio Recording is off for Life in System Settings",
   canRecognizeHere,
   cloudFolders: macCloudFolders,
   computerWord: "Mac",
@@ -194,13 +191,9 @@ export const MAC_HOST: HostPlatform = {
     },
     read: async () => {
       const {
-        statuses: {
-          accessibility = "missing",
-          microphone = "missing",
-          screen_recording = "missing",
-        },
+        statuses: { accessibility = "missing", screen_recording = "missing" },
       } = await readAccessNow();
-      return { accessibility, microphone, screen_recording };
+      return { accessibility, screen_recording };
     },
   },
   screenHelper: () => helperInApp("life-screen"),
@@ -283,9 +276,6 @@ export const MAC_HOST: HostPlatform = {
     ["gateway"],
     ["watch"],
     ["chat-sync"],
-    ...(host.callSound === true
-      ? ([["call-sound"]] satisfies LifeCommand[])
-      : []),
     ...(host.agentService ? ([["agent-service"]] satisfies LifeCommand[]) : []),
   ],
   bunExecutable: "bun",

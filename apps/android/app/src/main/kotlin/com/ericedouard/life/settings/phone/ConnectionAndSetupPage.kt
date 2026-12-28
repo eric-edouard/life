@@ -55,8 +55,7 @@ import com.ericedouard.life.settings.privacy.listed
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.signin.PhoneBiometry
 
-private val TILE_DRAWN_KEYS = listOf(SettingsMap.UNLOCK_FROM_PHONE, SettingsMap.SCREEN_ON_PHONE, "voice.listensToCalls", "openAtLogin")
-private val STEP_WAVES = listOf(5f, 11f, 18f, 9f, 22f, 14f, 7f, 16f, 24f, 10f, 18f, 8f, 13f, 5f)
+private val TILE_DRAWN_KEYS = listOf(SettingsMap.UNLOCK_FROM_PHONE, SettingsMap.SCREEN_ON_PHONE, "openAtLogin")
 private const val MAX_STEP_DOTS = 18
 
 /** Summary of Computer setup steps for its tile (the iPhone's `ComputerSetup`). */
@@ -92,7 +91,7 @@ data class ComputerSetupSummary(val summary: String, val hasStopped: Boolean, va
     }
 }
 
-private enum class TilePicture { LinkUp, LinkDown, Steps, Unlock, Screen, Calls, Login, Developer }
+private enum class TilePicture { LinkUp, LinkDown, Steps, Unlock, Screen, Login, Developer }
 
 /** Connection and setup as one page of live tiles (the iPhone's `ConnectionAndSetupPage`). */
 @Composable
@@ -143,17 +142,6 @@ internal fun ConnectionAndSetupPage(app: App) {
                         words = setting.notYet ?: setting.now(model.shown(setting)) ?: "Unknown",
                         isFlagged = false,
                         picture = TilePicture.Screen,
-                        marks = emptyList(),
-                    ) { app.openSettings(SettingsMap.openingOf(setting)) }
-                }
-            }
-            view.setting("voice.listensToCalls")?.let { setting ->
-                add {
-                    PlaceTile(
-                        title = setting.label,
-                        words = setting.now(model.shown(setting)) ?: "Unknown",
-                        isFlagged = false,
-                        picture = TilePicture.Calls,
                         marks = emptyList(),
                     ) { app.openSettings(SettingsMap.openingOf(setting)) }
                 }
@@ -301,15 +289,6 @@ private fun ComputerPlaceCanvas(picture: TilePicture, marks: List<ComputerSetupS
                     block(32f, 19f, 42f, 28f, 4f, brand.tint)
                     block(56f, 28f, 50f, 30f, 4f, brand.ink.copy(alpha = 0.14f))
                     drawPointer(unit, brand.ink)
-                }
-                TilePicture.Calls -> {
-                    STEP_WAVES.forEachIndexed { index, wave ->
-                        val left = 8f + index * 9f
-                        val mine = wave * 0.7f
-                        val theirs = STEP_WAVES[(index * 5) % STEP_WAVES.size] * 0.7f
-                        block(left, 22f - mine, 5f, mine * 2f, 2.5f, brand.ink)
-                        block(left, 58f - theirs, 5f, theirs * 2f, 2.5f, brand.ai)
-                    }
                 }
                 TilePicture.Login -> laptop(20f, 6f, 100f, 66f)
                 TilePicture.Developer -> {

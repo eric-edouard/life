@@ -64,6 +64,8 @@ const LAYER_OF_KIND: Record<LogKind, Layer | "run"> = {
   "agent-service.trust_boundary": "agents",
   "agent-service.turn": "agents",
   "calendar.write": "agents",
+  "call-sound.spool.failed": "host",
+  "call-sound.spool.retired": "host",
   "chat.act": "agents",
   "draft.send": "agents",
   "email.sent": "agents",

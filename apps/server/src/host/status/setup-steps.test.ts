@@ -229,21 +229,6 @@ test("setup-steps-pendant: the voice steps are there with or without a pendant; 
     },
     transcription: { isTested: false, state: "done" },
   });
-  expect(
-    pendantStepsOf({
-      ...base,
-      isNoPendant: true,
-      listensToCalls: true,
-      ownerVoice: "ready",
-    })
-  ).toEqual({
-    owner_voice: { isTested: true, state: "done" },
-    pendant: {
-      state: "skipped",
-      undo: { key: "phone.noPendant", value: false },
-    },
-    transcription: { isTested: false, state: "done" },
-  });
   for (const ownerVoice of ["unread", "busy", "retry", "down"] as const) {
     expect(pendantStepsOf({ ...base, ownerVoice }).owner_voice?.state).toBe(
       "unknown"
@@ -309,7 +294,7 @@ test("setup-steps-google-mixed: a missing permission beside an account that coul
   ).toBe("needed");
 });
 
-test("setup-steps-computer-screen: counts any of the three screen uses, Mac Screen Recording, and Windows OCR", () => {
+test("setup-steps-computer-screen: counts either screen use, Mac Screen Recording, and Windows OCR", () => {
   // None enabled -> needed.
   expect(
     computerScreenStepOf({
@@ -337,7 +322,7 @@ test("setup-steps-computer-screen: counts any of the three screen uses, Mac Scre
   expect(
     computerScreenStepOf({
       asksFullDiskAccess: true,
-      voice: { listensToCalls: true },
+      host: { screenOnPhone: true },
       screenRecording: undefined,
     }).state
   ).toBe("unknown");

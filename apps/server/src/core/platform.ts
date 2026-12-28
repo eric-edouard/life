@@ -115,6 +115,19 @@ export const isPathInAppState = (target: string): boolean => {
   return isInside(real(target)) || isInside(real(dirname(target)));
 };
 
+/** Whether `target` (file or directory) resolves inside `APP_MACHINE_DIR` while running from a git checkout. */
+export const isPathInAppMachineDir = (target: string): boolean => {
+  if (!existsSync(join(LIFE_CODE_DIR, ".git"))) {
+    return false;
+  }
+  const appMachine = real(APP_MACHINE_DIR);
+  const isInside = (candidate: string): boolean => {
+    const r = relative(appMachine, candidate);
+    return !(r === ".." || r.startsWith(`..${sep}`) || isAbsolute(r));
+  };
+  return isInside(real(target)) || isInside(real(dirname(target)));
+};
+
 /** Is `archive` the app's own archive, which a checkout never migrates (the app runs its archive step itself). */
 export const isAppArchive = (archive: string) =>
   existsSync(join(LIFE_CODE_DIR, ".git")) &&

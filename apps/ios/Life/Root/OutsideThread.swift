@@ -477,6 +477,7 @@ private struct ModalLevel: ViewModifier {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.pageZoom) private var zoom
     @Environment(LifeStore.self) private var life
+    private let sheetEnvironment = ModalSheetEnvironment()
 
     private var top: OutsideThreadDoor.Shown? {
         let list = door.modals
@@ -519,10 +520,12 @@ private struct ModalLevel: ViewModifier {
                 item: Binding(get: { fullScreen }, set: { if $0 == nil { door.closeModal(from: level) } })
             ) { shown in
                 let page = AnyView(
-                    sheetPage(shown.what)
-                        .presentedPage(shown.what) { door.closeModal(from: level) }
-                        .scrollEdgeEffectStyle(.soft, for: .vertical)
-                        .modifier(Self(level: level + 1)))
+                    sheetEnvironment.apply(
+                        to: sheetPage(shown.what)
+                            .presentedPage(shown.what) { door.closeModal(from: level) }
+                            .scrollEdgeEffectStyle(.soft, for: .vertical)
+                            .modifier(Self(level: level + 1)),
+                        life: life, door: door, pageZoom: zoom))
                 if let id = shown.zoomFrom, let zoom {
                     page.navigationTransition(.zoom(sourceID: id, in: zoom))
                 } else {
@@ -531,19 +534,23 @@ private struct ModalLevel: ViewModifier {
             }
             .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.closeModal(from: level) } })) { shown in
                 if case .photos(let picked) = shown.what {
-                    AttachmentPhotos { attachments in
-                        guard top?.id == shown.id else { return }
-                        door.closeModal(from: level)
-                        if !attachments.isEmpty { picked(attachments) }
-                    }
-                    .id(shown.id)
-                    .modifier(Self(level: level + 1))
+                    sheetEnvironment.apply(
+                        to: AttachmentPhotos { attachments in
+                            guard top?.id == shown.id else { return }
+                            door.closeModal(from: level)
+                            if !attachments.isEmpty { picked(attachments) }
+                        }
+                        .id(shown.id)
+                        .modifier(Self(level: level + 1)),
+                        life: life, door: door, pageZoom: zoom)
                 } else {
                     let page = AnyView(
-                        sheetPage(shown.what)
-                            .presentedPage(shown.what) { door.closeModal(from: level) }
-                            .scrollEdgeEffectStyle(.soft, for: .vertical)
-                            .modifier(Self(level: level + 1)))
+                        sheetEnvironment.apply(
+                            to: sheetPage(shown.what)
+                                .presentedPage(shown.what) { door.closeModal(from: level) }
+                                .scrollEdgeEffectStyle(.soft, for: .vertical)
+                                .modifier(Self(level: level + 1)),
+                            life: life, door: door, pageZoom: zoom))
                     if let id = shown.zoomFrom, let zoom {
                         page.navigationTransition(.zoom(sourceID: id, in: zoom))
                     } else {

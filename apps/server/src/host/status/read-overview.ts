@@ -60,18 +60,18 @@ import {
   readSatelliteStatus,
   satelliteHostComputerOf,
   satelliteLiveStateOf,
-  type StoredSatelliteStatus,
 } from "../connector/satellite-status";
+import type { StoredSatelliteStatus } from "../connector/satellite-status";
 import { readBackup } from "../health/backup-status";
 import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import {
   holdingCacheOf,
-  type Integration,
   integrationsNow,
   isPendantPaired,
   readEngineCheckFor,
 } from "../integrations/integrations";
+import type { Integration } from "../integrations/integrations";
 import {
   ASSISTANTS,
   assistantImportNow,
@@ -83,10 +83,8 @@ import {
   installedBrowserConnection,
   installedToolHealth,
 } from "../platform/project-tools";
-import {
-  type AIAccountsOverview,
-  readAIAccountsOverview,
-} from "../settings/ai-accounts-overview";
+import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
+import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import { makeDisplayProbeCache } from "../settings/display-probes";
 import { factWithin, WAIT_MS } from "./fact-within";
 import { readItemsIn } from "./host-activity";
@@ -505,7 +503,6 @@ export const OVERVIEW_READS = {
   /** Asked only while something enabled locally on this host needs it. */
   screenAccess: async () =>
     settings().host?.screenOnPhone === true ||
-    settings().voice?.listensToCalls === true ||
     (settings().screen?.remembersWords === true &&
       settings().screen?.source !== "satellite")
       ? (await hostPlatform.screenAccess.read()).screen_recording === "done"
@@ -943,7 +940,6 @@ export function createOverview(
           isPendantPaired: isPendantPairedNow,
         }),
         isVoiceRead: jobs?.isVoiceRead === true,
-        listensToCalls: saved.voice?.listensToCalls === true,
         host,
         now,
         ...(today?.screen && {

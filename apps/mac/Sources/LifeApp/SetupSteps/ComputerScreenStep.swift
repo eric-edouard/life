@@ -33,7 +33,6 @@ struct ComputerScreenStep: View {
         Part(at: 0) {
             switch setup.screenUse {
             case .find: FindScene()
-            case .calls: CallScene(isMineHeard: setup.refusedPart != .microphone)
             case .phone: ReachScene()
             }
         }
@@ -66,11 +65,6 @@ struct ComputerScreenStep: View {
             (
                 "Find anything you saw", "Life remembers the words on your screen. Days later, just ask.",
                 "Life keeps the words, never pictures. They stay on this Mac, and only your AI reads them, to answer you. Password managers are never read."
-            )
-        case .calls:
-            (
-                "Remember your calls", "What you and they say, written down on this Mac.",
-                "Other people on a call aren’t told. Telling them is up to you."
             )
         case .phone:
             (

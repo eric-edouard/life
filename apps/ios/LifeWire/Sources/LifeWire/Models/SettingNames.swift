@@ -79,6 +79,5 @@ enum SettingNames {
         "openAtLogin": ("Open at login", ["Life starts with the computer"]),
         "backup": ("Backup", ["Backed up", "Backed up last night"]),
         "voice.transcriber": ("Speech to text", ["Your voice becomes text", "Who writes down your voice?"]),
-        "voice.listensToCalls": ("Call recording", ["Listens to calls"]),
     ]
 }

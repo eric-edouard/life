@@ -258,7 +258,7 @@ jobs:
           $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '--silent' -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Setup failed ($($install.ExitCode))" }
           $current = Join-Path $env:LOCALAPPDATA 'LifeApp/current'
-          foreach ($file in @('life-listen.exe', 'life-screen.exe', 'life-window.exe', 'tray.ico', 'resources/synapse/synapse-source.tar.gz', 'resources/synapse/RUST-LICENSES', 'resources/synapse/matrix_synapse-*.whl')) {
+          foreach ($file in @('life-screen.exe', 'life-window.exe', 'tray.ico', 'resources/synapse/synapse-source.tar.gz', 'resources/synapse/RUST-LICENSES', 'resources/synapse/matrix_synapse-*.whl')) {
             if (!(Test-Path (Join-Path $current $file))) { throw "Missing $file" }
           }
           Add-Type -AssemblyName System.IO.Compression.FileSystem

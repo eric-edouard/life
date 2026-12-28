@@ -27,8 +27,7 @@ struct ConnectionAndSetupPage: View {
 
 private struct ConnectionAndSetupTiles: View {
     /// The settings a tile draws; any other is a row under them.
-    static let drawn = [SettingsMap.unlockFromPhone, SettingsMap.screenOnPhone, listensToCalls, openAtLogin]
-    private static let listensToCalls = "voice.listensToCalls"
+    static let drawn = [SettingsMap.unlockFromPhone, SettingsMap.screenOnPhone, openAtLogin]
     private static let openAtLogin = "openAtLogin"
 
     @Environment(LifeStore.self) private var life
@@ -62,9 +61,6 @@ private struct ConnectionAndSetupTiles: View {
             PlaceSettingTile(key: SettingsMap.screenOnPhone, words: "Tap and type") { _ in
                 ComputerPlacePicture(what: .screen)
             }
-            PlaceSettingTile(key: Self.listensToCalls, words: "People are not told") { _ in
-                ComputerPlacePicture(what: .calls)
-            }
             PlaceSettingTile(key: Self.openAtLogin, words: "By itself") { _ in ComputerPlacePicture(what: .login) }
             if isDeveloperShown {
                 PlaceTile(
@@ -80,26 +76,10 @@ private struct ConnectionAndSetupTiles: View {
 /// Under the tiles: what a switch still waits for, then whatever has no picture.
 private struct ConnectionAndSetupRows: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
-    @Environment(SyncStore.self) private var sync: SyncStore?
     @Environment(OutsideThreadDoor.self) private var door
-    @AppStorage("callsVoicePromptDismissed") private var voicePromptDismissed = false
 
     var body: some View {
         if let view = settings.value {
-            let listensToCalls = view.setting("voice.listensToCalls")?.value.isOn == true
-            if onboarding?.pendantState == .absent, listensToCalls, !voicePromptDismissed,
-                sync?.voiceChecks.hasProfile == false
-            {
-                TeachVoiceInlineRow(
-                    teach: {
-                        voicePromptDismissed = true
-                        door.open(.pendantSheet(.recordVoice(known: nil, saved: { _ in })), zoom: .system)
-                    },
-                    dismiss: { voicePromptDismissed = true }
-                )
-                .padding(.bottom, Metrics.Spacing.m)
-            }
             let waiting = ConnectionAndSetupTiles.drawn.compactMap(view.setting)
                 .filter { isVisibleSetting($0, view: view) && $0.value.isOn && view.missingStep(of: $0) != nil }
             if let step = waiting.first.flatMap(view.missingStep) {
@@ -130,13 +110,12 @@ private struct ComputerPlacePicture: View {
         case link(isUp: Bool)
         /// A dot for each step, those left first and large.
         case steps([ComputerSetup.Mark])
-        case unlock, screen, calls, login, developer
+        case unlock, screen, login, developer
     }
 
     let what: What
     @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
     private static let laptop = CGRect(x: 20, y: 6, width: 100, height: 66)
-    private static let waves: [CGFloat] = [5, 11, 18, 9, 22, 14, 7, 16, 24, 10, 18, 8, 13, 5]
     private static let dots = 18
 
     private var shape: ComputerShape { settings?.value?.hostComputer?.computerShape ?? .laptop }
@@ -149,7 +128,6 @@ private struct ComputerPlacePicture: View {
             case .steps(let steps): Self.steps(steps, in: context)
             case .unlock: Self.unlock(shape: shape, in: context)
             case .screen: Self.screen(in: context)
-            case .calls: Self.calls(in: context)
             case .login: context.laptop(in: Self.laptop, shape: shape)
             case .developer: Self.developer(in: context)
             }
@@ -215,17 +193,6 @@ private struct ComputerPlacePicture: View {
         context.fill(pointer, with: .color(Palette.fg))
     }
 
-    /// Both sides of a call.
-    private static func calls(in context: GraphicsContext) {
-        for index in waves.indices {
-            let left: CGFloat = 8 + CGFloat(index) * 9
-            let mine: CGFloat = waves[index] * 0.7
-            let theirs: CGFloat = waves[index * 5 % waves.count] * 0.7
-            context.block(CGRect(x: left, y: 22 - mine, width: 5, height: mine * 2), radius: 2.5, Palette.fg)
-            context.block(CGRect(x: left, y: 58 - theirs, width: 5, height: theirs * 2), radius: 2.5, Palette.ai)
-        }
-    }
-
     private static func developer(in context: GraphicsContext) {
         context.line([CGPoint(x: 46, y: 20), CGPoint(x: 24, y: 40), CGPoint(x: 46, y: 60)], width: 5, Palette.fg)
         context.line([CGPoint(x: 94, y: 20), CGPoint(x: 116, y: 40), CGPoint(x: 94, y: 60)], width: 5, Palette.fg)
@@ -250,9 +217,6 @@ private struct ComputerPlacePicture: View {
             }
             PlaceTile(title: "Screen on your phone", words: "Tap and type", isOn: true) {
                 ComputerPlacePicture(what: .screen)
-            }
-            PlaceTile(title: "Call recording", words: "People are not told", isOn: false) {
-                ComputerPlacePicture(what: .calls)
             }
             PlaceTile(title: "Open at login", words: "Unknown") { ComputerPlacePicture(what: .login) }
             PlaceTile(title: "Developer", words: "Building and testing") { ComputerPlacePicture(what: .developer) }

@@ -3,6 +3,7 @@
 // regroups after it commits (grouping.ts).
 import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
+import { isComputer } from "@voice/db/schema";
 
 import { regroupAfterCommit } from "../cut/index";
 import { warmVerifiedHeyLife } from "../naming/index";
@@ -16,7 +17,13 @@ import {
   saveTimeline,
   settlePendingPresses,
 } from "../store/index";
-import { ActivityAskId, json, router, SourceId, sizeLimit } from "./common";
+import {
+  ActivityAskId,
+  json,
+  router,
+  sizeLimit,
+  WritableSourceId,
+} from "./common";
 
 // The longest "Hey Life" a wake mark may span, from the phrase's start to the detector firing.
 const WAKE_PHRASE_MAX_MS = 5000;
@@ -109,7 +116,7 @@ export function timelineRoutes({
             },
             required: true,
           },
-          params: z.object({ sourceId: SourceId }),
+          params: z.object({ sourceId: WritableSourceId }),
         },
         responses: {
           200: json(
@@ -160,7 +167,7 @@ export function timelineRoutes({
             },
             required: true,
           },
-          params: z.object({ sourceId: SourceId }),
+          params: z.object({ sourceId: WritableSourceId }),
         },
         responses: {
           200: json(
@@ -235,7 +242,16 @@ export function timelineRoutes({
             content: { "application/json": { schema: Timeline } },
             required: true,
           },
-          params: z.object({ sourceId: z.string().min(1).max(200) }),
+          params: z.object({
+            sourceId: z
+              .string()
+              .min(1)
+              .max(200)
+              .refine(
+                (id) => !isComputer(id),
+                "computer call sources are retired"
+              ),
+          }),
         },
         responses: {
           200: json(
@@ -291,7 +307,7 @@ export function timelineRoutes({
             content: { "application/json": { schema: PressInput } },
             required: true,
           },
-          params: z.object({ sourceId: SourceId }),
+          params: z.object({ sourceId: WritableSourceId }),
         },
         responses: {
           200: json(PressResponse, "Press recorded"),

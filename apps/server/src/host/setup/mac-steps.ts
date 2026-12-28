@@ -187,7 +187,7 @@ export async function readMacStepStatuses(
   const isPermissionRequired = (
     permission: NonNullable<MacStep["permission"]>
   ): boolean => {
-    const { host, screen, sources, todoList, voice } = currentSettings;
+    const { host, screen, sources, todoList } = currentSettings;
     switch (permission) {
       case "photos":
       case "contacts":
@@ -196,7 +196,6 @@ export async function readMacStepStatuses(
       case "screen_recording":
         return (
           host?.screenOnPhone === true ||
-          voice?.listensToCalls === true ||
           (screen?.remembersWords === true && screen.source !== "satellite")
         );
       case "accessibility":
@@ -207,8 +206,6 @@ export async function readMacStepStatuses(
             (d) => d.proveAutomation !== undefined
           )
         );
-      case "microphone":
-        return voice?.listensToCalls === true;
       case "calendars":
         return (
           sources.includes("calendar") ||
@@ -256,13 +253,12 @@ export async function readMacStepStatuses(
           : "needed";
       }
       case "computer_screen": {
-        // Off is his choice, and a hand or voice he refused leaves only its own part off: neither is asked for again. Any
-        // of the three he turned on, without the screen's permission (never given, or lapsed), does nothing at all.
-        const { host, screen, voice } = currentSettings;
+        // Off is his choice, and a hand he refused leaves only its own part off: never asked for again. Either
+        // of the two he turned on, without the screen's permission (never given, or lapsed), does nothing at all.
+        const { host, screen } = currentSettings;
         return [
           host?.screenOnPhone,
           screen?.remembersWords === true && screen.source !== "satellite",
-          voice?.listensToCalls,
         ].includes(true) &&
           access !== undefined &&
           access.statuses.screen_recording !== "done"

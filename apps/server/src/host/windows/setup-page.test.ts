@@ -1165,8 +1165,6 @@ test.skipIf(!browser)(
         .locator("h2.q", { hasText: "Find anything you saw" })
         .waitFor();
       await page.locator("#skip", { hasText: "Not now" }).click();
-      await page.locator("h2.q", { hasText: "Remember your calls" }).waitFor();
-      await page.locator("#skip", { hasText: "Not now" }).click();
       await page
         .locator("h2.q", { hasText: "Use this computer from your phone" })
         .waitFor();
@@ -1192,8 +1190,6 @@ test.skipIf(!browser)(
       await page
         .locator("h2.q", { hasText: "Find anything you saw" })
         .waitFor();
-      await page.locator("#skip", { hasText: "Not now" }).click();
-      await page.locator("h2.q", { hasText: "Remember your calls" }).waitFor();
       await page.locator("#skip", { hasText: "Not now" }).click();
       await page
         .locator("h2.q", { hasText: "Use this computer from your phone" })
@@ -1895,8 +1891,6 @@ test.skipIf(!browser)(
       await page
         .locator("h2.q", { hasText: "Find anything you saw" })
         .waitFor();
-      await page.locator("#skip", { hasText: "Not now" }).click();
-      await page.locator("h2.q", { hasText: "Remember your calls" }).waitFor();
       await page.locator("#skip", { hasText: "Not now" }).click();
       await page
         .locator("h2.q", { hasText: "Use this computer from your phone" })
@@ -3823,7 +3817,6 @@ test.skipIf(!browser)(
           json: {
             host: { screenOnPhone: false },
             screen: { remembersWords: false },
-            voice: { listensToCalls: false },
           },
         })
       );
@@ -3908,8 +3901,6 @@ test.skipIf(!browser)(
       expect(
         await page.evaluate(() => document.activeElement?.textContent)
       ).toBe("Find anything you saw");
-      await page.locator("#skip", { hasText: "Not now" }).click();
-      await page.locator("h2.q", { hasText: "Remember your calls" }).waitFor();
       await page.locator("#skip", { hasText: "Not now" }).click();
       await page
         .locator("h2.q", { hasText: "Use this computer from your phone" })
@@ -4034,7 +4025,6 @@ test.skipIf(!browser)(
           json: {
             host: { screenOnPhone: false },
             screen: { remembersWords: false },
-            voice: { listensToCalls: false },
           },
         })
       );

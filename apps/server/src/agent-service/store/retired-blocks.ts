@@ -3,8 +3,9 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 
 // The one-time change of stored answers holding retired blocks (`table`, `document`, `timeline` on 23 Dec 2026;
-// `phrase`, `which_person`, and `settings.offer` on 25 Dec 2026): each becomes the Markdown (or plain `settings`) that
-// says the same, every word, number and link kept. The steps in `store-step.ts` run them.
+// `phrase`, `which_person`, and `settings.offer` on 25 Dec 2026; `settings.keys` holding retired `voice.listensToCalls`
+// on 28 Dec 2026): each becomes the Markdown (or plain `settings`) that says the same, every word, number and link kept.
+// The steps in `store-step.ts` run them.
 
 /** A retired block as a checked answer stores it: its fences on their own lines around its JSON. */
 const RETIRED_FENCE =
@@ -121,9 +122,13 @@ const Phrase = z.object({
 const WhichPerson = z.object({
   people: z.array(z.object({ line: z.string(), name: z.string() })).min(1),
 });
-const SettingsWithOffer = z.object({
+const RETIRED_SETTINGS_KEYS = new Map<string, string>([
+  ["voice.listensToCalls", "Call recording (removed)"],
+]);
+
+const SettingsBlock = z.object({
   keys: z.array(z.string()).optional(),
-  offer: z.object({ key: z.string(), label: z.string() }),
+  offer: z.object({ key: z.string(), label: z.string() }).optional(),
 });
 
 const phraseWords = (json: unknown): string => {
@@ -162,16 +167,32 @@ export const withoutRetiredBlocks = (answer: string): string => {
     RETIRED_FENCE,
     (full, kind: string, json: string) => {
       if (kind === "settings") {
-        const parsed = SettingsWithOffer.safeParse(parseJson(json));
+        const parsed = SettingsBlock.safeParse(parseJson(json));
         if (!parsed.success) {
           return full;
         }
         const { keys, offer } = parsed.data;
-        const kept =
-          keys === undefined
-            ? ""
-            : `\`\`\`life:settings\n${JSON.stringify({ keys })}\n\`\`\`\n\n`;
-        return `\n${kept}${plain(offer.label)}\n`;
+        const removedLabels = (keys ?? [])
+          .map((k) => RETIRED_SETTINGS_KEYS.get(k))
+          .filter((label): label is string => label !== undefined);
+        const keptKeys = keys?.filter((k) => !RETIRED_SETTINGS_KEYS.has(k));
+        if (offer === undefined && removedLabels.length === 0) {
+          return full;
+        }
+        const parts: string[] = [];
+        if (keptKeys !== undefined && keptKeys.length > 0) {
+          parts.push(
+            `\`\`\`life:settings\n${JSON.stringify({ keys: keptKeys })}\n\`\`\``
+          );
+        } else if (keys === undefined && offer === undefined) {
+          return full;
+        }
+        if (offer !== undefined) {
+          parts.push(plain(offer.label));
+        } else if (keptKeys?.length === 0 && removedLabels.length > 0) {
+          parts.push(removedLabels.map(plain).join("\n\n"));
+        }
+        return `\n${parts.join("\n\n")}\n`;
       }
       try {
         return `\n${WORDS[kind]?.(JSON.parse(json))}\n`;

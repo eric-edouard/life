@@ -95,40 +95,6 @@
         "detail": "Needs Screen Recording"
       },
       {
-        "id": "calls",
-        "label": "Remember calls",
-        "fix": null,
-        "look": "switch",
-        "now": "off",
-        "choices": [
-          {
-            "id": "on",
-            "label": "On",
-            "confirm": {
-              "button": "Turn on",
-              "title": "Remember calls on this Mac?",
-              "words": "Life records both sides while an app is in a call. The people you talk to are not told: telling them is up to you."
-            },
-            "does": {
-              "choice": "on",
-              "control": "calls",
-              "kind": "choose"
-            }
-          },
-          {
-            "id": "off",
-            "label": "Off",
-            "confirm": null,
-            "does": {
-              "choice": "off",
-              "control": "calls",
-              "kind": "choose"
-            }
-          }
-        ],
-        "detail": "What you and they say, on this Mac."
-      },
-      {
         "id": "screen-words",
         "label": "Remember the screen",
         "fix": {

@@ -2,7 +2,7 @@
   "files": {
     "apps/mac/Sources/LifeAppCore/SetupComputerScreen.swift": {
       "name": "Computer reach setup state",
-      "description": "Decides which screen, microphone and control permissions setup still has to ask for, one at a time."
+      "description": "Decides which screen and control permissions setup still has to ask for, one at a time."
     },
     "apps/mac/Sources/LifeAppCore/SetupPermissions.swift": {
       "name": "Mac permission rules",

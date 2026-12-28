@@ -15,6 +15,7 @@ import {
   router,
   SourceId,
   sizeLimit,
+  WritableSourceId,
 } from "./common";
 import { MAX_PREPARED_SECONDS } from "./transcription";
 
@@ -50,6 +51,7 @@ const FragmentMetadata = z
   .openapi("FragmentMetadata");
 
 const SourceParam = z.object({ sourceId: SourceId });
+const WritableSourceParam = z.object({ sourceId: WritableSourceId });
 
 const PageList = z.array(z.tuple([z.int(), z.int()]));
 
@@ -140,7 +142,7 @@ export function speechRoutes({
             },
             required: true,
           },
-          params: SourceParam.extend({
+          params: WritableSourceParam.extend({
             firstPage: FirstPage,
           }),
         },

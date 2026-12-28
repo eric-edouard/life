@@ -262,11 +262,7 @@ test("voice-reader-route-contract: every allowed Life read and write has a non-d
     expect(
       method === "DELETE"
         ? deleteOperation?.responses["200"].content["application/json"].schema
-        : operation?.requestBody?.content?.[
-            route.endsWith("/pages/{firstPage}")
-              ? "multipart/form-data"
-              : "application/json"
-          ]?.schema,
+        : operation?.requestBody?.content?.["application/json"]?.schema,
       route
     ).toBeDefined();
     const scope = operation?.["x-scope"];
@@ -312,4 +308,17 @@ test("voice-reader-route-contract: the saved-cursor reader and OpenAPI accept th
     (p: { name: string }) => p.name === "since"
   );
   expect(parameter.schema.pattern).toBe(pattern);
+});
+
+test("voice-server-call refuses PUT /sources/.../pages/... before fetching", async () => {
+  const { writeVoiceServer } = await import("./voice-server-call");
+  await expect(
+    writeVoiceServer({
+      body: new FormData(),
+      method: "PUT",
+      path: "/sources/computer:mac-1/pages/0",
+    })
+  ).rejects.toThrow(
+    "voice server PUT /sources/computer:mac-1/pages/0: not in VOICE_SERVER_WRITES"
+  );
 });

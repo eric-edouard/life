@@ -84,7 +84,7 @@ const NOTICES: Record<OwnerVoiceNoticeId, Notice> = {
   },
   nothing: {
     isListening: true,
-    lead: "Check that your pendant or microphone is on and connected, then read the sentence again.",
+    lead: "Check that your pendant is on and connected, then read the sentence again.",
     title: "Nothing has arrived yet",
   },
   off: {
