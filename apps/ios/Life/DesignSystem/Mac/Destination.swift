@@ -8,7 +8,14 @@ nonisolated enum DestinationCopy {
 
 extension View {
     func pointerRow(selected: Bool = false) -> some View {
-        background(selected ? Palette.tint : .clear, in: .rect(cornerRadius: 12))
-            .hoverEffect(.highlight)
+        background {
+            if selected {
+                RoundedRectangle(cornerRadius: Metrics.Radius.block, style: .continuous)
+                    .fill(Palette.tint)
+                    .padding(.horizontal, -Metrics.Spacing.s)
+            }
+        }
+        .hoverEffect(.highlight)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

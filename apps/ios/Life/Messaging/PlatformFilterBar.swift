@@ -59,6 +59,7 @@ struct PlatformFilterBar: View {
             .scrollIndicators(.hidden)
             // The glass swells past the row under his finger.
             .scrollClipDisabled()
+            .chipScrollFade()
             .onChange(of: focused) { _, network in
                 guard let network else { return }
                 Motion.animate(Motion.standard) { reader.scrollTo(network, anchor: .center) }
