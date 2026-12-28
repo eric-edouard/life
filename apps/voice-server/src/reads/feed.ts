@@ -174,6 +174,7 @@ export function feed(
     })),
     quietRanges: quiet.map(quietView),
     removed: [
+      ...gone("conversation", conversationRows),
       ...gone("chapter", chapterRows),
       ...gone("job", jobRows),
       ...withdrawn,

@@ -21,7 +21,6 @@ import { OWNER } from "../identity/read-truth";
 import { localDate } from "../time/zone-store";
 import type { SourceLine } from "./quote-check";
 import { kindOf, listening } from "./sources";
-import { turnsWithDeletedTwin } from "./twin-deletions";
 import type { Built, Resolve } from "./units";
 import {
   conversationKeyOf,
@@ -61,16 +60,9 @@ export const readRequiredTranscript = async (
 ): Promise<TranscriptTurn[]> => {
   const list = await readTranscript(job, hasTiming);
   const deletions = deletionsNow();
-  const twinDeleted = turnsWithDeletedTwin([job], deletions);
   for (const [i, turn] of list.entries()) {
     const ref = `${job}:${i}`;
-    if (twinDeleted.has(ref)) {
-      turn.text = "";
-      // A cut to a span projects the timed words, not `text`.
-      turn.captureTiming &&= { ...turn.captureTiming, text: "", words: [] };
-    } else {
-      turn.text = deletedWordsOf(ref, turn.text, deletions);
-    }
+    turn.text = deletedWordsOf(ref, turn.text, deletions);
   }
   return list;
 };
@@ -327,5 +319,3 @@ export function voiceLines(
     ];
   });
 }
-
-export { turnsWithDeletedTwin } from "./twin-deletions";

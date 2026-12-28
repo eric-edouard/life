@@ -75,17 +75,6 @@
       ]
     },
     {
-      "id": "twin",
-      "label": "Second copy of a call",
-      "runs": "computer",
-      "summary": "Finds the same moment in the other recording, when the computer and the pendant both recorded a call, and hides it too.",
-      "details": "The two copies are matched by time only, before anyone is recognized. The rule therefore also works for a copy that arrives later.\n\nThe two transcripts rarely have the same words. If the owner cuts a few words in one copy, the whole speaking turn is hidden in the other. This hides a little too much rather than too little.",
-      "code": [
-        "apps/server/src/memory/units/twin-deletions.ts"
-      ],
-      "see": "calls"
-    },
-    {
       "id": "hidden",
       "label": "Hidden source",
       "runs": "owner",

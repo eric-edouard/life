@@ -2,11 +2,28 @@
 // inject it like the other outside systems (services.ts): the server needs one to boot
 // (index.ts); tests keep it in memory.
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readdir, rename, rm, stat } from "node:fs/promises";
-import { dirname, isAbsolute, join } from "node:path";
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  rmdir,
+  stat,
+} from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
+import { clock } from "@life/server/src/core/clock";
 import { sha256Hex, sha256Of } from "@life/server/src/core/hash";
+import { isPathInAppMachineDir } from "@life/server/src/core/platform";
+import { COMPUTER_CALL_AUDIO_PURGE_PENDING } from "@voice/db";
 import type { BunFile } from "bun";
+
+import { readReferencedAudioKeys } from "./archive";
 
 export interface AudioStore {
   // Removes the object; none is no error. The backup's retention of old snapshots, a withdrawn
@@ -80,6 +97,283 @@ async function flushParents(folder: string) {
       return;
     }
   }
+}
+
+const COMPUTER_AUDIO_SUBDIRS = ["blocks", "fragments", "pages"] as const;
+
+interface PendingAudioPurgeManifest {
+  backupDir?: string | null;
+  createdAt?: string;
+  keys?: string[];
+}
+
+const isMissingErr = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  error.code === "ENOENT";
+
+const isExdevErr = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  error.code === "EXDEV";
+
+const isNotEmptyErr = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  (error.code === "ENOTEMPTY" || error.code === "EEXIST");
+
+async function readPendingAudioPurge(
+  path: string
+): Promise<PendingAudioPurgeManifest | null> {
+  try {
+    const raw: unknown = JSON.parse(await readFile(path, "utf-8"));
+    if (typeof raw !== "object" || raw === null) {
+      return null;
+    }
+    const backupDir: unknown = Reflect.get(raw, "backupDir");
+    const keys: unknown = Reflect.get(raw, "keys");
+    return {
+      backupDir:
+        typeof backupDir === "string" || backupDir === null
+          ? backupDir
+          : undefined,
+      keys: Array.isArray(keys)
+        ? keys.filter((k): k is string => typeof k === "string")
+        : [],
+    };
+  } catch (error) {
+    if (isMissingErr(error)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/** Verifies `key` resolves strictly inside `audioDir` without traversing or targeting any symlink. */
+async function resolveUnlinkedSafeFile(
+  audioDir: string,
+  audioReal: string,
+  key: string
+): Promise<string | null> {
+  const target = keyPath(audioDir, key);
+  const rel = relative(audioDir, target);
+  if (!rel || rel === "." || rel.startsWith("..") || isAbsolute(rel)) {
+    return null;
+  }
+  const parts = rel.split(sep);
+  let cur = audioDir;
+  for (const part of parts) {
+    cur = join(cur, part);
+    let info: Awaited<ReturnType<typeof lstat>>;
+    try {
+      info = await lstat(cur);
+    } catch (error) {
+      if (isMissingErr(error)) {
+        return null;
+      }
+      throw error;
+    }
+    if (info.isSymbolicLink()) {
+      return null;
+    }
+  }
+  const finalInfo = await lstat(target).catch((error: unknown) => {
+    if (isMissingErr(error)) {
+      return null;
+    }
+    throw error;
+  });
+  if (!finalInfo || finalInfo.isSymbolicLink() || !finalInfo.isFile()) {
+    return null;
+  }
+  const parentReal = await realpath(dirname(target));
+  const inside = relative(audioReal, parentReal);
+  if (inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
+    return null;
+  }
+  return target;
+}
+
+/** Scans non-symlinked `AUDIO_DIR/{blocks,fragments,pages}/computer:*` dirs without following symlinks. */
+async function scanComputerCallAudioDirs(
+  audioDir: string
+): Promise<{ dirs: string[]; keys: string[] }> {
+  const dirs: string[] = [];
+  const keys: string[] = [];
+  for (const sub of COMPUTER_AUDIO_SUBDIRS) {
+    const subPath = join(audioDir, sub);
+    const subInfo = await lstat(subPath).catch((error: unknown) => {
+      if (isMissingErr(error)) {
+        return null;
+      }
+      throw error;
+    });
+    if (!subInfo || subInfo.isSymbolicLink() || !subInfo.isDirectory()) {
+      continue;
+    }
+    const entries = await readdir(subPath);
+    for (const name of entries) {
+      if (!name.startsWith("computer:")) {
+        continue;
+      }
+      const dirPath = join(subPath, name);
+      const dirInfo = await lstat(dirPath).catch((error: unknown) => {
+        if (isMissingErr(error)) {
+          return null;
+        }
+        throw error;
+      });
+      if (!dirInfo || dirInfo.isSymbolicLink() || !dirInfo.isDirectory()) {
+        continue;
+      }
+      dirs.push(dirPath);
+      const stack: { abs: string; rel: string }[] = [
+        { abs: dirPath, rel: `${sub}/${name}` },
+      ];
+      while (stack.length > 0) {
+        const current = stack.pop();
+        if (!current) {
+          break;
+        }
+        for (const child of await readdir(current.abs)) {
+          const childAbs = join(current.abs, child);
+          const childRel = `${current.rel}/${child}`;
+          const info = await lstat(childAbs).catch((error: unknown) => {
+            if (isMissingErr(error)) {
+              return null;
+            }
+            throw error;
+          });
+          if (!info || info.isSymbolicLink()) {
+            continue;
+          }
+          if (info.isDirectory()) {
+            dirs.push(childAbs);
+            stack.push({ abs: childAbs, rel: childRel });
+          } else if (info.isFile()) {
+            keys.push(childRel);
+          }
+        }
+      }
+    }
+  }
+  return { dirs, keys };
+}
+
+async function moveFileRecoverably(from: string, to: string) {
+  await mkdir(dirname(to), { recursive: true });
+  try {
+    await rename(from, to);
+  } catch (error) {
+    if (!isExdevErr(error)) {
+      throw error;
+    }
+    const partial = `${to}.${randomUUID()}.partial`;
+    await copyFile(from, partial);
+    await rename(partial, to);
+    await rm(from, { force: true });
+  }
+}
+
+/**
+ * State-driven, shared-key-safe, symlink-safe, resumable cleanup of purged `computer:*` audio files.
+ * - Refuses to mutate paths inside `APP_MACHINE_DIR` from a git checkout.
+ * - Checks EVERY candidate (from `computer-call-audio-purge.pending.json` and safe directory scans) against
+ *   `readReferencedAudioKeys(databasePath)` across all 4 audio-referencing tables before removing anything.
+ * - Never follows symlinks; removes empty non-symlink `computer:*` directories via `rmdir` only.
+ * - Moves files into `<backupDir>/audio/<key>` when `preserveBackup` is true (default), or unlinks them on restore.
+ */
+export async function removeComputerCallAudio(
+  databasePath: string,
+  audioDir: string,
+  options: { preserveBackup?: boolean } = {}
+): Promise<{ backupDir: string | null; preserved: number; removed: number }> {
+  if (isPathInAppMachineDir(audioDir) || isPathInAppMachineDir(databasePath)) {
+    throw new Error(
+      `Refusing to clean computer call audio inside Life.app's machine dir from a git checkout`
+    );
+  }
+  const dbDir = dirname(databasePath);
+  const pendingPath = join(dbDir, COMPUTER_CALL_AUDIO_PURGE_PENDING);
+  const pending = await readPendingAudioPurge(pendingPath);
+  const audioInfo = await lstat(audioDir).catch((error: unknown) => {
+    if (isMissingErr(error)) {
+      return null;
+    }
+    throw error;
+  });
+  if (!audioInfo || audioInfo.isSymbolicLink() || !audioInfo.isDirectory()) {
+    if (pending) {
+      await rm(pendingPath, { force: true });
+    }
+    return { backupDir: pending?.backupDir ?? null, preserved: 0, removed: 0 };
+  }
+  const scanned = await scanComputerCallAudioDirs(audioDir);
+  const candidates = [
+    ...new Set([...(pending?.keys ?? []), ...scanned.keys]),
+  ].toSorted();
+  if (candidates.length === 0 && !pending && scanned.dirs.length === 0) {
+    return { backupDir: null, preserved: 0, removed: 0 };
+  }
+  const referenced = readReferencedAudioKeys(databasePath);
+  const audioReal = await realpath(audioDir);
+  const preserveBackup = options.preserveBackup ?? pending?.backupDir !== null;
+  let backupDir: string | null = preserveBackup
+    ? (pending?.backupDir ?? null)
+    : null;
+  let removed = 0;
+  let preserved = 0;
+
+  for (const key of candidates) {
+    if (referenced.has(key)) {
+      preserved += 1;
+      continue;
+    }
+    const target = await resolveUnlinkedSafeFile(audioDir, audioReal, key);
+    if (target === null) {
+      continue;
+    }
+    if (preserveBackup) {
+      if (backupDir === null) {
+        const stamp = clock().toISOString().replaceAll(":", "-");
+        backupDir = join(
+          dbDir,
+          `archive.before-delete-computer-calls-audio.${stamp}.${randomUUID()}`
+        );
+      }
+      const dest = keyPath(join(backupDir, "audio"), key);
+      await moveFileRecoverably(target, dest);
+    } else {
+      await rm(target, { force: true });
+    }
+    removed += 1;
+  }
+
+  // Deepest directories first; `rmdir` fails harmlessly if any shared/referenced or symlinked entry remains.
+  for (const dirPath of scanned.dirs.toSorted((a, b) => b.length - a.length)) {
+    const info = await lstat(dirPath).catch((error: unknown) => {
+      if (isMissingErr(error)) {
+        return null;
+      }
+      throw error;
+    });
+    if (!info || info.isSymbolicLink() || !info.isDirectory()) {
+      continue;
+    }
+    await rmdir(dirPath).catch((error: unknown) => {
+      if (!(isMissingErr(error) || isNotEmptyErr(error))) {
+        throw error;
+      }
+    });
+  }
+
+  if (pending) {
+    await rm(pendingPath, { force: true });
+  }
+  return { backupDir, preserved, removed };
 }
 
 // One archive owner, before ingest starts: interrupted writes never enter backup/export.

@@ -9,6 +9,7 @@ import { oneAtATimeAcross } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
+import { isPathInAppMachineDir, isPathInAppState } from "../core/platform";
 import { withReadOnlyDb } from "../core/sqlite";
 import type { Correction, Cut } from "../records/correction";
 import type { MatterEvent } from "../records/matter-event";
@@ -18,6 +19,11 @@ import { backendPrefix } from "../todo-list/backend";
 import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
 import { readStylesHolding } from "./communication-styles/communication-style-read";
 import { styleTargetOfChat } from "./communication-styles/style-targets";
+import {
+  correctionsFileOf,
+  findMissingPendantTwinRefs,
+  readVoiceDeletionsIn,
+} from "./corrections/computer-twin-deletions-read";
 import { readCorrections } from "./corrections/corrections";
 import type { DeletionLayers, HoldsDeleted } from "./corrections/deletions";
 import {
@@ -31,7 +37,10 @@ import {
   shownKeyOf,
   sourceRefOf,
 } from "./corrections/deletions";
-import { recordCorrection } from "./corrections/record-corrections";
+import {
+  recordCorrection,
+  recordCorrections,
+} from "./corrections/record-corrections";
 import type { ResolvedTarget } from "./deletion-targets";
 import { extraUnitRefsOf, readResolvedTarget } from "./deletion-targets";
 import { loadTruth, OWNER } from "./identity/read-truth";
@@ -52,7 +61,8 @@ import { pagedNow } from "./people/closeness";
 import { readPeople } from "./people/read-people";
 import { chatRefOf, lifeRefsOf } from "./refs/refs";
 import { reindex } from "./search/index-writer";
-import { locked } from "./store/memory-lock";
+import { commitMemory } from "./store/commit-memory";
+import { locked, memoryLockPath } from "./store/memory-lock";
 import { SITUATIONS } from "./store/memory-paths";
 import { localDate } from "./time/zone-store";
 import { contiguousDayWindows } from "./time/zone-time";
@@ -62,7 +72,6 @@ import { holdsWholeWords, locate } from "./units/quote-check";
 import { readUnitDays } from "./units/read-units";
 import { isDirect, isWithPeople, kindOf } from "./units/sources";
 import { isSavedLineRef } from "./units/told-life";
-import { readTwinsOfDeleted } from "./units/twin-deletions";
 import { unitNow } from "./units/unit-now";
 import { publishUnits } from "./units/unit-writer";
 import { conversationKeyOf, isFrozen } from "./units/units";
@@ -440,24 +449,6 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     ...new Set(quoted.map((u) => u.date).filter((d) => !days.includes(d)))
   );
   days.sort();
-  // The same words in the other recording of a call go too: what cites them is recorded by its own id, never the copy's
-  // turns, whose times would spread to a third.
-  const twins = readTwinsOfDeleted(
-    [...asked].filter(
-      (r) =>
-        !r.startsWith("unit_") ||
-        units.some((u) => u.id === r && kindOf(u.source) === "voice")
-    )
-  );
-  const twinRefs = twins.map((t) => t.ref);
-  const twinKeys = new Set(twinRefs.map(refKeyOf));
-  const twinDays = [...new Set(twins.map((t) => t.day))].filter(
-    (day) => !days.includes(day)
-  );
-  units.push(...readUnitDays(twinDays));
-  days.push(...twinDays);
-  days.sort();
-  const twinUnits = new Set(twins.map((t) => t.unit));
   const askedKeys = new Set([...asked].map(refKeyOf));
   const extraUnitRefs = extraUnitRefsOf(resolved, units);
   const unitRefs = new Map(
@@ -471,35 +462,25 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   );
   const isNamedIn = (u: Unit) =>
     (unitRefs.get(u.id) ?? []).some((r) => askedKeys.has(refKeyOf(r)));
-  // The voice units holding a turn he named or its copy, not those he named whole.
+  // The voice units holding a turn he named, not those he named whole.
   const holding = units.filter(
-    (u) =>
-      kindOf(u.source) === "voice" &&
-      !asked.has(u.id) &&
-      (twinUnits.has(u.id) || isNamedIn(u))
+    (u) => kindOf(u.source) === "voice" && !asked.has(u.id) && isNamedIn(u)
   );
   const hashesAfter = await readHashesAfter(holding, wholeRefs, cuts);
   // One whose hash stays is not read again, the words hidden or gone from it already: its other facts would never come
   // back, so only what cites the turn goes. One that is no longer built is retired if he named a turn of it.
   const staying = new Set(
     holding
-      .filter(
-        (u) =>
-          (hashesAfter.get(u.id) ?? (isNamedIn(u) ? null : u.hash)) === u.hash
-      )
+      .filter((u) => (hashesAfter.get(u.id) ?? null) === u.hash)
       .map((u) => u.id)
   );
   if (saved?.unit !== undefined) {
     staying.add(saved.unit);
   }
-  const reached = [
-    ...asked,
-    ...twinRefs,
-    ...[...twinUnits].filter((id) => !staying.has(id)),
-  ];
+  const reached = [...asked];
   const observations = readObservationsForRefs({
     ids: [...asked],
-    sourceRefs: [...asked, ...twinRefs],
+    sourceRefs: [...asked],
     unitIds: units.map((u) => u.id),
   });
   const unmerged = readUnmergedMatters();
@@ -545,9 +526,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       id: u.id,
       quotes: u.quotes?.map((r) => sourceRefOf(u.source, r)),
       refs: (unitRefs.get(u.id) ?? []).filter(
-        (r) =>
-          !staying.has(u.id) ||
-          !(askedKeys.has(refKeyOf(r)) || twinKeys.has(refKeyOf(r)))
+        (r) => !staying.has(u.id) || !askedKeys.has(refKeyOf(r))
       ),
     })),
   };
@@ -688,16 +667,12 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   if (selectors.some((id) => !candidates.some((c) => c.id === id))) {
     throw new Error("Not done: select only matching copies from the preview.");
   }
-  const twinFacts = layers.observations.flatMap((o) =>
-    twinKeys.has(refKeyOf(o.source)) ? [o.id] : []
-  );
   const refs = [
     ...new Set([
       ...ask.refs,
       ...questionRefs,
       ...copies.map((c) => c.id),
       ...matterEvents,
-      ...twinFacts,
     ]),
   ];
   const retained = candidates.filter((c) => !refs.includes(c.id));
@@ -893,4 +868,70 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
     todoItems: plan.reaches.todoItems,
     withdrawn,
   };
+}
+
+/**
+ * Forward migration run by `startup-admission.ts` before `watch/voice.sqlite` refolds to v5 and before the
+ * voice server purges `computer:*` recordings: appends any overlapping Pendant twin turn refs of previously
+ * deleted computer turns, cuts, or conversation-days into `memory/corrections.jsonl` so deleted speech never
+ * reappears. Lives in the deletion door so every `deleted` correction is built here alone.
+ */
+export async function preserveComputerCallTwinDeletions(o: {
+  commit: boolean;
+  dataDir: string;
+  machineDir?: string;
+  now: () => number;
+  stateDir: string;
+}): Promise<number> {
+  if (!readVoiceDeletionsIn(o.dataDir)) {
+    return 0;
+  }
+  if (isPathInAppState(o.stateDir) || isPathInAppMachineDir(o.dataDir)) {
+    throw new Error(
+      "Refusing to mutate Life.app's live memory or voice state from a git checkout"
+    );
+  }
+  const initial = findMissingPendantTwinRefs(o);
+  if (initial.length === 0) {
+    return 0;
+  }
+  const lockPath = memoryLockPath(o.dataDir);
+  const appended = await oneAtATimeAcross(lockPath)(() => {
+    const refs = findMissingPendantTwinRefs(o);
+    if (refs.length === 0) {
+      return Promise.resolve(0);
+    }
+    recordCorrections(
+      [
+        {
+          at: new Date(o.now()).toISOString(),
+          cuts: [],
+          kind: "deleted",
+          oldHashes: [],
+          refs,
+          said: "preserved-computer-twin-deletions",
+          schemaVersion: 1,
+          shown: [],
+          withSources: false,
+        },
+      ],
+      correctionsFileOf(o.dataDir)
+    );
+    return Promise.resolve(refs.length);
+  });
+  if (appended > 0 && o.commit) {
+    try {
+      await commitMemory(
+        [join("memory", "corrections.jsonl")],
+        "Preserve deleted speech copies before removing computer call recordings",
+        o.dataDir
+      );
+    } catch (error) {
+      log("run.error", {
+        ...errorOf(error),
+        step: "computer-twin-deletions.commit",
+      });
+    }
+  }
+  return appended;
 }

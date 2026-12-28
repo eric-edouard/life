@@ -22,7 +22,11 @@ import { clock } from "@life/server/src/core/clock";
 import { stageBeside } from "@life/server/src/core/files";
 import { sha256Of } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
-import { connect, holdArchive } from "@voice/db";
+import {
+  COMPUTER_CALL_AUDIO_PURGE_PENDING,
+  connect,
+  holdArchive,
+} from "@voice/db";
 
 import {
   archivedAudioDigests,
@@ -30,6 +34,7 @@ import {
   keyPath,
   OccupiedError,
   readReferencedAudioKeys,
+  removeComputerCallAudio,
   rowsIn,
   settleArchive,
 } from "../store/index";
@@ -339,10 +344,15 @@ export async function importArchive(
   folder: string,
   databasePath: string,
   audioDir: string,
-  options: { replaceBootstrap?: boolean } = {}
+  options: {
+    cleanupAudio?: typeof removeComputerCallAudio;
+    replaceBootstrap?: boolean;
+  } = {}
 ) {
   await mkdir(dirname(databasePath), { recursive: true });
   const lock = holdArchive(databasePath);
+  let committed = false;
+  let result: { bytes: number; files: number };
   try {
     const m = JSON.parse(
       await readFile(join(folder, "manifest.json"), "utf-8")
@@ -380,9 +390,46 @@ export async function importArchive(
     settleArchive(side.db, m);
     await verifyAudio(side.db, side.audio, m.files);
     if (!kept) {
-      // Empty but for folders (checked above).
+      // Empty but for folders (checked above). Kept matching `m.files` until `databasePath` commits so a crash
+      // before `rename(side.db, databasePath)` retries cleanly via `audioThere() === true`.
       await rm(audioDir, { force: true, recursive: true });
       await rename(side.audio, audioDir);
+    }
+    // Persist any staged computer-call audio cleanup manifest beside `databasePath` before committing `side.db`
+    // so both `kept` branches (and post-commit crash recovery) clean every purged key, including non-prefix keys.
+    const stagedPending = join(db.path, COMPUTER_CALL_AUDIO_PURGE_PENDING);
+    const pendingRaw = await readFile(stagedPending, "utf-8").catch(
+      (error: unknown) => {
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "ENOENT"
+        ) {
+          return null;
+        }
+        throw error;
+      }
+    );
+    if (pendingRaw !== null) {
+      const parsed: unknown = JSON.parse(pendingRaw);
+      const rawKeys: unknown =
+        typeof parsed === "object" && parsed !== null
+          ? Reflect.get(parsed, "keys")
+          : undefined;
+      const keys = Array.isArray(rawKeys)
+        ? rawKeys.filter((k): k is string => typeof k === "string")
+        : [];
+      const destPending = join(
+        dirname(databasePath),
+        COMPUTER_CALL_AUDIO_PURGE_PENDING
+      );
+      const partialPending = `${destPending}.partial`;
+      await writeFile(
+        partialPending,
+        `${JSON.stringify({ backupDir: null, createdAt: clock().toISOString(), keys }, null, 2)}\n`
+      );
+      await rename(partialPending, destPending);
     }
     // The empty archive's journal goes with it.
     await Promise.all(
@@ -390,15 +437,31 @@ export async function importArchive(
         rm(`${databasePath}${end}`, { force: true })
       )
     );
+    // Commit point: once `databasePath` is renamed into place, the import has succeeded.
     await rename(side.db, databasePath);
-    return totals(m);
+    committed = true;
+    result = totals(m);
   } catch (error) {
-    throw new Error(`${(error as Error).message}: nothing was changed`, {
-      cause: error,
-    });
+    if (!committed) {
+      throw new Error(`${(error as Error).message}: nothing was changed`, {
+        cause: error,
+      });
+    }
+    throw error;
   } finally {
     lock.close();
   }
+  // Best-effort post-commit audio cleanup: failures never roll back or fail the committed import; the persisted
+  // manifest beside `databasePath` stays intact so the next voice-server boot completes cleanup.
+  const cleanup = options.cleanupAudio ?? removeComputerCallAudio;
+  try {
+    await cleanup(databasePath, audioDir, { preserveBackup: false });
+  } catch (error) {
+    process.stderr.write(
+      `post-import computer call audio cleanup deferred to next boot: ${String(error)}\n`
+    );
+  }
+  return result;
 }
 
 // `voice-server export|import <folder> [--replace-bootstrap]` with DATABASE_PATH and AUDIO_DIR: one JSON line,

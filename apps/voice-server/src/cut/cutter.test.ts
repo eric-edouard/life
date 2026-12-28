@@ -472,8 +472,6 @@ test("the phone's copy of its own dictation leaves another source's audio at the
     })
     .run();
   expect(touchesQuiet(env.db, a.map, null)).toBe(true);
-  // The phone's ranges say nothing of a computer's call.
-  expect(touchesQuiet(env.db, a.map, "computer:mac-1")).toBe(false);
 });
 
 test("a quiet range that lands while a block's audio is stored: no job is admitted, its block's audio goes, and the rest closes without it", async () => {

@@ -6,7 +6,6 @@ import { clock } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { call } from "./voice-server-call";
 import type { Store } from "./voice-store";
-import { IS_COMPUTER } from "./voice-store";
 import { dbOf } from "./voice-store-db";
 import { parseTurnRef, turnRef } from "./voice-turns";
 
@@ -162,12 +161,31 @@ const dropTurn = (
   return at;
 };
 
-/** Deletes what the feed says went: a conversation or a turn (`<job>:<turn>`). Returns its stored start. */
-const drop = (db: Database, r: Page["removed"][number]): string | undefined => {
+/** Deletes what the feed says went: a conversation, a turn (`<job>:<turn>`), or an ordinary (non-withdrawn) job. Returns its stored start. */
+const drop = (
+  db: Database,
+  r: Page["removed"][number],
+  keepJobs: ReadonlySet<string>
+): string | undefined => {
   if (r.kind === "conversation") {
     const at = storedStartOf(db).conversation(r.ref);
     db.run("delete from conversations where id = ?", [r.ref]);
     return at;
+  }
+  if (r.kind === "job" && r.firstPage === undefined) {
+    if (keepJobs.has(r.ref)) {
+      return undefined;
+    }
+    const existing = db
+      .query<{ capture_start: string | null; state: string | null }, [string]>(
+        "select capture_start, state from transcription_jobs where id = ?"
+      )
+      .get(r.ref);
+    if (!existing || existing.state === "withdrawn") {
+      return undefined;
+    }
+    db.run("delete from transcription_jobs where id = ?", [r.ref]);
+    return existing.capture_start ?? undefined;
   }
   return r.kind === "turn" ? dropTurn(db, r.ref) : undefined;
 };
@@ -302,8 +320,16 @@ const applyPageRows = (
     );
   }
   insertFeedTurns(db, page, seen, starts);
+  // Withdrawals (`kind: "job"` with `firstPage`) and live rows on this page take precedence over an ordinary
+  // missing-job tombstone for the same ID.
+  const keepJobs = new Set<string>([
+    ...page.jobs.map((j) => j.id),
+    ...page.removed.flatMap((r) =>
+      r.kind === "job" && r.firstPage !== undefined ? [r.ref] : []
+    ),
+  ]);
   for (const r of page.removed) {
-    starts.push(drop(db, r));
+    starts.push(drop(db, r, keepJobs));
   }
   recordFeedPresses(db, page.presses);
   if (!page.more) {
@@ -373,21 +399,8 @@ export const poll = async (
   const markedTurn = dbOf(store).query(
     "select 1 from marks where job_id = ? and turn_index = ?"
   );
-  // Computer calls never trigger "Hey Life" wakes (a call is a memory, not a command).
-  const computerJobs = new Set(
-    page.jobs
-      .filter((j) => j.sourceId?.startsWith("computer:") === true)
-      .map((j) => j.id)
-  );
-  const storedComputerJob = dbOf(store).query<unknown, [string]>(
-    `select 1 from transcription_jobs where id = ? and ${IS_COMPUTER("source_id")}`
-  );
   const owner = page.turns.filter((t) => {
-    if (
-      computerJobs.has(t.jobId) ||
-      storedComputerJob.get(t.jobId) !== null ||
-      retained.get(t.jobId, t.turnIndex) !== null
-    ) {
+    if (retained.get(t.jobId, t.turnIndex) !== null) {
       return false;
     }
     const row = stored.get(t.jobId, t.turnIndex);

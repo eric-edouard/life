@@ -5394,11 +5394,11 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>"
+              "pattern": "^(?!\\.{1,2}$)(?:import:[A-Za-z0-9._-]{1,121}|[A-Za-z0-9._-]{1,128})$",
+              "description": "A Pendant's deviceID or import:<oldId>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>",
+            "description": "A Pendant's deviceID or import:<oldId>",
             "name": "sourceId",
             "in": "path"
           },
@@ -5435,11 +5435,11 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>"
+              "pattern": "^(?!\\.{1,2}$)(?:import:[A-Za-z0-9._-]{1,121}|[A-Za-z0-9._-]{1,128})$",
+              "description": "A Pendant's deviceID or import:<oldId>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>",
+            "description": "A Pendant's deviceID or import:<oldId>",
             "name": "sourceId",
             "in": "path"
           },
@@ -5879,11 +5879,11 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>"
+              "pattern": "^(?!\\.{1,2}$)(?:import:[A-Za-z0-9._-]{1,121}|[A-Za-z0-9._-]{1,128})$",
+              "description": "A Pendant's deviceID or import:<oldId>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>",
+            "description": "A Pendant's deviceID or import:<oldId>",
             "name": "sourceId",
             "in": "path"
           }
@@ -5910,11 +5910,11 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>"
+              "pattern": "^(?!\\.{1,2}$)(?:import:[A-Za-z0-9._-]{1,121}|[A-Za-z0-9._-]{1,128})$",
+              "description": "A Pendant's deviceID or import:<oldId>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>",
+            "description": "A Pendant's deviceID or import:<oldId>",
             "name": "sourceId",
             "in": "path"
           },
@@ -6010,11 +6010,11 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>"
+              "pattern": "^(?!\\.{1,2}$)(?:import:[A-Za-z0-9._-]{1,121}|[A-Za-z0-9._-]{1,128})$",
+              "description": "A Pendant's deviceID or import:<oldId>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>",
+            "description": "A Pendant's deviceID or import:<oldId>",
             "name": "sourceId",
             "in": "path"
           },
@@ -6097,11 +6097,11 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>"
+              "pattern": "^(?!\\.{1,2}$)(?:import:[A-Za-z0-9._-]{1,121}|[A-Za-z0-9._-]{1,128})$",
+              "description": "A Pendant's deviceID or import:<oldId>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>",
+            "description": "A Pendant's deviceID or import:<oldId>",
             "name": "sourceId",
             "in": "path"
           },
@@ -6184,11 +6184,11 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>"
+              "pattern": "^(?!\\.{1,2}$)(?:import:[A-Za-z0-9._-]{1,121}|[A-Za-z0-9._-]{1,128})$",
+              "description": "A Pendant's deviceID or import:<oldId>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>",
+            "description": "A Pendant's deviceID or import:<oldId>",
             "name": "sourceId",
             "in": "path"
           }
@@ -7416,11 +7416,11 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>"
+              "pattern": "^(?!\\.{1,2}$)(?:import:[A-Za-z0-9._-]{1,121}|[A-Za-z0-9._-]{1,128})$",
+              "description": "A Pendant's deviceID or import:<oldId>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>",
+            "description": "A Pendant's deviceID or import:<oldId>",
             "name": "sourceId",
             "in": "path"
           }
@@ -7481,11 +7481,11 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>"
+              "pattern": "^(?!\\.{1,2}$)(?:import:[A-Za-z0-9._-]{1,121}|[A-Za-z0-9._-]{1,128})$",
+              "description": "A Pendant's deviceID or import:<oldId>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>",
+            "description": "A Pendant's deviceID or import:<oldId>",
             "name": "sourceId",
             "in": "path"
           }
@@ -7580,10 +7580,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "pattern": "^(?!\\.{1,2}$)(?:import:[A-Za-z0-9._-]{1,121}|[A-Za-z0-9._-]{1,128})$",
+              "description": "A Pendant's deviceID or import:<oldId>"
             },
             "required": true,
+            "description": "A Pendant's deviceID or import:<oldId>",
             "name": "sourceId",
             "in": "path"
           }
@@ -7630,11 +7631,11 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>"
+              "pattern": "^(?!\\.{1,2}$)(?:import:[A-Za-z0-9._-]{1,121}|[A-Za-z0-9._-]{1,128})$",
+              "description": "A Pendant's deviceID or import:<oldId>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, import:<oldId>, or historical computer:<id>",
+            "description": "A Pendant's deviceID or import:<oldId>",
             "name": "sourceId",
             "in": "path"
           }

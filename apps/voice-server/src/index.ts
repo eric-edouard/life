@@ -21,6 +21,7 @@ import {
   logged,
   record,
   refreshOwnerTimeZone,
+  removeComputerCallAudio,
   reportError,
   resumeInterruptedRuns,
   setServerBuild,
@@ -84,6 +85,9 @@ resumeInterruptedRuns(db);
 settleInterruptedSends(db);
 // Before anything is received: a part file found later could be an upload being written.
 if (config.AUDIO_DIR) {
+  await removeComputerCallAudio(config.DATABASE_PATH, config.AUDIO_DIR).catch(
+    (error: unknown) => reportError(db, "remove computer call audio", error)
+  );
   await clearAudioParts(config.AUDIO_DIR);
 }
 await clearVoiceModelCalls().catch((error: unknown) =>

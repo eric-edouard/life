@@ -28,7 +28,6 @@ import { packetsIn } from "./page-audio";
 import { PageLabelState } from "./page-label-state";
 import type { CaptureSpan, Piece, PlacedRun } from "./page-rules";
 import {
-  computerPackets,
   energyAudible,
   isTimed,
   OMI_STEP_MS,
@@ -77,10 +76,7 @@ function readPage(r: Row, page: Uint8Array): DecodedPage {
       stampMs !== null && stampMs <= r.receivedAt.getTime() + CLOCK_AHEAD_MS;
     return { ...read, stampMs: isPast ? stampMs : null };
   }
-  const read =
-    r.codec === "computer"
-      ? { frames: computerPackets(page), stampMs: placedMs }
-      : omiRecord(page);
+  const read = omiRecord(page);
   return read?.frames
     ? { frames: read.frames, gap: null, stampMs: read.stampMs }
     : { frames: [], gap: "unreadable", stampMs: null };

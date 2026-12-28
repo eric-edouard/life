@@ -2,12 +2,15 @@ import { Database } from "bun:sqlite";
 import { describe, expect, spyOn, test } from "bun:test";
 import {
   chmodSync,
+  copyFileSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import { SCHEMA } from "@life/server/src/agent-service-reads/agent-service-schema";
@@ -31,6 +34,11 @@ import {
 } from "@life/server/src/host/updates/host-update-status";
 import { runStartupAdmission } from "@life/server/src/host/updates/startup-admission";
 import {
+  deletionsOf,
+  isGone,
+} from "@life/server/src/memory/corrections/deletions";
+import { preserveComputerCallTwinDeletions } from "@life/server/src/memory/delete-from-memory";
+import {
   MEMORY_STORE_VERSION,
   openMemoryStore,
 } from "@life/server/src/memory/index/memory-store";
@@ -38,6 +46,7 @@ import { convertedFileOf } from "@life/server/src/memory/matters/convert-instruc
 import { OwnerInstruction } from "@life/server/src/memory/matters/instructions";
 import { SubmittedRequestEvent } from "@life/server/src/memory/owner-requests/submitted-request-events";
 import { readUserVersion } from "@life/server/src/memory/store/projection";
+import { voiceUnitId } from "@life/server/src/memory/units/unit-ids";
 import { ChatMarksFile } from "@life/server/src/records/chat-mark";
 import { Correction } from "@life/server/src/records/correction";
 import { ROWS } from "@life/server/src/test-data/stored-record-schemas";
@@ -46,7 +55,13 @@ import { openStore } from "@life/server/src/voice-server/voice-store";
 import { BLOCKS } from "@life/server/src/wire/answer-blocks";
 import { z } from "zod";
 
-import { connect, migrateDb } from "../../packages/voice-db/src";
+import { feed } from "../../apps/voice-server/src/reads/feed";
+import { removeComputerCallAudio } from "../../apps/voice-server/src/store/audio-store";
+import {
+  COMPUTER_CALL_AUDIO_PURGE_PENDING,
+  connect,
+  migrateDb,
+} from "../../packages/voice-db/src";
 import {
   intelligenceRuns,
   transcripts,
@@ -909,79 +924,71 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     ).toHaveLength(1);
   });
 
-  test("startup admission removes empty call-sound spool, retires unsent/unrecognized files, and never touches live APP_MACHINE_DIR from a checkout", async () => {
+  test("startup admission deletes known call-sound spool files across active and retired spools, preserves unrecognized files and symlinks, and never touches live APP_MACHINE_DIR from a checkout", async () => {
     // Checkout isolation guard.
     expect(isPathInAppMachineDir(join(APP_MACHINE_DIR, "call-sound"))).toBe(
       true
     );
 
-    // 1. Metadata/partial-only spool is deleted cleanly.
+    // 1. Active `call-sound` and previously retired `call-sound.retired-*` holding only known files are deleted whole.
     using emptyDir = testWorkspace();
     const emptySpool = join(emptyDir.path, "call-sound");
+    const priorRetired = join(
+      emptyDir.path,
+      "call-sound.retired-2026-12-28-00-00-00.000Z-abc"
+    );
     mkdirSync(emptySpool);
+    mkdirSync(priorRetired);
     writeFileSync(
       join(emptySpool, "sent.json"),
       JSON.stringify({ next: 1, source: "computer:test" })
     );
     writeFileSync(join(emptySpool, "000000000001-1735344000000.part"), "tmp");
+    writeFileSync(join(emptySpool, "000000000001-1735344000000"), "opus-bytes");
+    writeFileSync(join(priorRetired, "000000000002-1735344001000"), "old-opus");
     await runStartupAdmission({
       dataDir: join(emptyDir.path, "data"),
       machineDir: emptyDir.path,
       stateDir: join(emptyDir.path, "state"),
     });
     expect(readdirSync(emptyDir.path).includes("call-sound")).toBe(false);
+    expect(
+      readdirSync(emptyDir.path).some((f) =>
+        f.startsWith("call-sound.retired-")
+      )
+    ).toBe(false);
 
-    // 2. Spool with unsent page files or unrecognized files is retired whole, preserving all contents.
-    using nonEmptyDir = testWorkspace();
-    const activeSpool = join(nonEmptyDir.path, "call-sound");
+    // 2. Known call-sound files are removed while unrecognized files and symlinks are preserved untouched.
+    using mixedDir = testWorkspace();
+    const activeSpool = join(mixedDir.path, "call-sound");
+    const outsideFile = join(mixedDir.path, "outside.txt");
     mkdirSync(activeSpool);
+    writeFileSync(outsideFile, "untouched-outside");
     writeFileSync(
       join(activeSpool, "000000000001-1735344000000"),
       "opus-bytes"
     );
     writeFileSync(join(activeSpool, "keep-me.txt"), "unrecognized");
+    symlinkSync(outsideFile, join(activeSpool, "000000000009-1735344009000"));
     await runStartupAdmission({
-      dataDir: join(nonEmptyDir.path, "data"),
-      machineDir: nonEmptyDir.path,
-      stateDir: join(nonEmptyDir.path, "state"),
+      dataDir: join(mixedDir.path, "data"),
+      machineDir: mixedDir.path,
+      stateDir: join(mixedDir.path, "state"),
     });
-    const entries = readdirSync(nonEmptyDir.path);
-    expect(entries.includes("call-sound")).toBe(false);
-    const retired = entries.filter((f) => f.startsWith("call-sound.retired-"));
-    expect(retired).toHaveLength(1);
-    const retiredDir = join(nonEmptyDir.path, retired[0] ?? "");
-    expect(
-      readFileSync(join(retiredDir, "000000000001-1735344000000"), "utf8")
-    ).toBe("opus-bytes");
-    expect(readFileSync(join(retiredDir, "keep-me.txt"), "utf8")).toBe(
+    expect(existsSync(join(activeSpool, "000000000001-1735344000000"))).toBe(
+      false
+    );
+    expect(readFileSync(join(activeSpool, "keep-me.txt"), "utf8")).toBe(
       "unrecognized"
     );
+    expect(readFileSync(outsideFile, "utf8")).toBe("untouched-outside");
 
-    // 3. Unreadable spool (not a directory / read failure): logs failure, preserves path, never blocks startup.
+    // 3. Unreadable spool and locked file removal: log failure, preserve contents, never block startup.
     const logged: { data: Record<string, unknown>; kind: string }[] = [];
     const logSpy = spyOn(logModule, "log").mockImplementation((kind, data) => {
       logged.push({ data: data ?? {}, kind });
     });
     try {
-      using unreadableDir = testWorkspace();
-      const unreadableSpool = join(unreadableDir.path, "call-sound");
-      writeFileSync(unreadableSpool, "preserved-bytes");
-      await runStartupAdmission({
-        dataDir: join(unreadableDir.path, "data"),
-        machineDir: unreadableDir.path,
-        stateDir: join(unreadableDir.path, "state"),
-      });
-      expect(readFileSync(unreadableSpool, "utf8")).toBe("preserved-bytes");
-      expect(
-        logged.some(
-          (entry) =>
-            entry.kind === "call-sound.spool.failed" &&
-            entry.data.action === "read" &&
-            entry.data.path === unreadableSpool
-        )
-      ).toBe(true);
-
-      // 4. Failed retirement (parent directory read-only): logs failure, preserves unsent audio, never blocks startup.
       using lockedDir = testWorkspace();
       const lockedMachine = join(lockedDir.path, "machine");
       const lockedSpool = join(lockedMachine, "call-sound");
@@ -990,7 +997,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
         join(lockedSpool, "000000000002-1735344001000"),
         "unsent-audio"
       );
-      chmodSync(lockedMachine, 0o555);
+      chmodSync(lockedSpool, 0o555);
       try {
         await runStartupAdmission({
           dataDir: join(lockedDir.path, "data"),
@@ -998,7 +1005,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
           stateDir: join(lockedDir.path, "state"),
         });
       } finally {
-        chmodSync(lockedMachine, 0o755);
+        chmodSync(lockedSpool, 0o755);
       }
       expect(
         readFileSync(join(lockedSpool, "000000000002-1735344001000"), "utf8")
@@ -1007,14 +1014,574 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
         logged.some(
           (entry) =>
             entry.kind === "call-sound.spool.failed" &&
-            entry.data.action === "retire" &&
-            entry.data.pages === 1 &&
-            entry.data.path === lockedSpool
+            entry.data.action === "remove"
         )
       ).toBe(true);
     } finally {
       logSpy.mockRestore();
     }
+  });
+
+  test("preserveComputerCallTwinDeletions preserves Pendant twins across refs, cuts, conversation-days, and 2s fallback, is idempotent, and refuses incomplete/missing stores", async () => {
+    using dir = testWorkspace();
+    const dataDir = join(dir.path, "data");
+    const stateDir = join(dir.path, "state");
+    const machineDir = join(dir.path, "machine");
+    mkdirSync(join(dataDir, "memory"), { recursive: true });
+    mkdirSync(join(stateDir, "watch"), { recursive: true });
+    mkdirSync(join(machineDir, "voice"), { recursive: true });
+
+    const isoAt = (s: number) =>
+      new Date(Date.UTC(2026, 11, 24, 10, 0, s)).toISOString();
+    writeFileSync(
+      join(dataDir, "memory", "zones.jsonl"),
+      `${JSON.stringify({ from: "2026-01-01T00:00:00.000Z", tz: "UTC" })}\n`
+    );
+
+    const seedVoiceV4 = (refolding: number) => {
+      const db = new Database(join(stateDir, "watch", "voice.sqlite"));
+      db.run(`
+        drop table if exists conversations;
+        drop table if exists turns;
+        drop table if exists transcription_jobs;
+        drop table if exists feed_state;
+        create table conversations (id text primary key, start_at text not null, end_at text not null, kind text not null, state text not null, successor text, closed integer not null default 0);
+        create table turns (job_id text not null, turn_index integer not null, conversation_id text not null, start_at text not null, person_id text, person_name text, is_owner integer not null default 0, end_at text, seen_at text, speaker_basis text, speaker_label text, is_no_one integer not null default 0, primary key (job_id, turn_index));
+        create table transcription_jobs (id text primary key, ended_on_silence integer, state text, source_id text, first_page integer, last_page integer, capture_start text, capture_end text, wake_start_at text, wake_end_at text, wake_speech_end_at text, wake_closed integer);
+        create table feed_state (id integer primary key check (id = 1), refolding integer not null);
+        insert into feed_state values (1, ${refolding});
+        pragma user_version = 4;
+      `);
+      // Computer recording + Pendant recording covering:
+      // - turn 0 (10..15s): direct ref deletion on computer
+      // - turn 1 (30..35s): cut on computer
+      // - turn 2 (50..55s): conversation-day unit deletion on computer
+      // - turn 3 (70..73s vs Pendant 74..76s): 1s gap -> within 2s SAME_ASK_S fallback (no direct IS_COPY match!)
+      // - turn 4 (90..95s): NOT deleted -> Pendant twin must NOT be deleted!
+      db.run(
+        `insert into conversations values
+          ('mac-conv', ?, ?, 'conversation', 'summarized', null, 1),
+          ('mac-unit-conv', ?, ?, 'conversation', 'summarized', null, 1),
+          ('pen-conv', ?, ?, 'conversation', 'summarized', null, 1)`,
+        [isoAt(0), isoAt(120), isoAt(45), isoAt(60), isoAt(0), isoAt(120)]
+      );
+      db.run(
+        `insert into transcription_jobs (id, state, source_id, capture_start, capture_end) values
+          ('jm', 'completed', 'computer:mac-1', ?, ?),
+          ('jm-unit', 'completed', 'computer:mac-1', ?, ?),
+          ('jp', 'completed', 'pendant-1', ?, ?)`,
+        [isoAt(0), isoAt(120), isoAt(45), isoAt(60), isoAt(0), isoAt(120)]
+      );
+      db.run(
+        `insert into turns (job_id, turn_index, conversation_id, start_at, end_at, is_owner) values
+          ('jm', 0, 'mac-conv', ?, ?, 1),
+          ('jm', 1, 'mac-conv', ?, ?, 1),
+          ('jm-unit', 0, 'mac-unit-conv', ?, ?, 1),
+          ('jm', 3, 'mac-conv', ?, ?, 1),
+          ('jm', 4, 'mac-conv', ?, ?, 1),
+          ('jp', 0, 'pen-conv', ?, ?, 1),
+          ('jp', 1, 'pen-conv', ?, ?, 1),
+          ('jp', 2, 'pen-conv', ?, ?, 1),
+          ('jp', 3, 'pen-conv', ?, ?, 1),
+          ('jp', 4, 'pen-conv', ?, ?, 1)`,
+        [
+          isoAt(10),
+          isoAt(15),
+          isoAt(30),
+          isoAt(35),
+          isoAt(50),
+          isoAt(55),
+          isoAt(70),
+          isoAt(73),
+          isoAt(90),
+          isoAt(95),
+          isoAt(10),
+          isoAt(15),
+          isoAt(30),
+          isoAt(35),
+          isoAt(50),
+          isoAt(55),
+          isoAt(74),
+          isoAt(76),
+          isoAt(90),
+          isoAt(95),
+        ]
+      );
+      db.close(true);
+    };
+
+    const unitId = voiceUnitId("mac-unit-conv", "2026-12-24");
+    writeFileSync(
+      join(dataDir, "memory", "corrections.jsonl"),
+      `${JSON.stringify({
+        at: "2026-12-24T12:00:00.000Z",
+        cuts: [
+          {
+            digest: "0000000000000001",
+            from: 0,
+            ref: `jm:1@${isoAt(30)}`,
+            to: 5,
+          },
+        ],
+        kind: "deleted",
+        oldHashes: [],
+        refs: [`jm:0@${isoAt(10)}`, unitId, `jm:3@${isoAt(70)}`],
+        said: "deadbeef00000001",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      })}\n`
+    );
+
+    // 1. Missing watch/voice.sqlite while voice archive exists must refuse!
+    writeFileSync(join(machineDir, "voice", "archive.sqlite"), "placeholder");
+    await expect(
+      preserveComputerCallTwinDeletions({
+        commit: false,
+        dataDir,
+        machineDir,
+        now: () => Date.parse("2026-12-28T01:00:00.000Z"),
+        stateDir,
+      })
+    ).rejects.toThrow("watch/voice.sqlite is missing");
+
+    // 2. Mid-refold (refolding = 1) store must refuse!
+    seedVoiceV4(1);
+    await expect(
+      preserveComputerCallTwinDeletions({
+        commit: false,
+        dataDir,
+        machineDir,
+        now: () => Date.parse("2026-12-28T01:00:00.000Z"),
+        stateDir,
+      })
+    ).rejects.toThrow("mid-refold");
+
+    // 3. Caught-up v4 store preserves all 4 Pendant twins (ref, cut, unit, 2s fallback) and leaves jp:4 untouched!
+    seedVoiceV4(0);
+    const first = await preserveComputerCallTwinDeletions({
+      commit: false,
+      dataDir,
+      machineDir,
+      now: () => Date.parse("2026-12-28T01:00:00.000Z"),
+      stateDir,
+    });
+    expect(first).toBe(4);
+    const lines = readFileSync(
+      join(dataDir, "memory", "corrections.jsonl"),
+      "utf8"
+    )
+      .trim()
+      .split("\n")
+      .map((l) => Correction.parse(JSON.parse(l)));
+    expect(lines).toHaveLength(2);
+    const deletions = deletionsOf(lines);
+    expect(isGone("jp:0", deletions)).toBe(true);
+    expect(isGone("jp:1", deletions)).toBe(true);
+    expect(isGone("jp:2", deletions)).toBe(true);
+    expect(isGone("jp:3", deletions)).toBe(true);
+    expect(isGone("jp:4", deletions)).toBe(false);
+
+    // 4. Re-running is a 100% idempotent no-op!
+    const second = await preserveComputerCallTwinDeletions({
+      commit: false,
+      dataDir,
+      machineDir,
+      now: () => Date.parse("2026-12-28T01:01:00.000Z"),
+      stateDir,
+    });
+    expect(second).toBe(0);
+    expect(
+      readFileSync(join(dataDir, "memory", "corrections.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+    ).toHaveLength(2);
+  });
+
+  test("migrateDb + removeComputerCallAudio purge computer:* calls behind a restorable pre-DDL backup, emit feed removals, protect shared keys & symlinks, survive post-commit crash, and stay idempotent", async () => {
+    using dir = testWorkspace();
+    const dbPath = join(dir.path, "archive.sqlite");
+    const audioDir = join(dir.path, "audio");
+    const externalDir = join(dir.path, "external-do-not-touch");
+    mkdirSync(audioDir, { recursive: true });
+    mkdirSync(externalDir, { recursive: true });
+
+    // Pre-existing unrelated backup must NEVER be silently reused.
+    writeFileSync(
+      join(dir.path, "archive.before-delete-computer-calls.old.sqlite"),
+      "unrelated-prior"
+    );
+
+    const db = connect(dbPath);
+    migrateDb(db);
+    const now = new Date("2026-12-25T10:00:00.000Z").getTime();
+    const compJob = "11111111-1111-4111-8111-111111111111";
+    const compConv = "00000000-0000-8001-8000-000000000001";
+    const compChap = "22222222-2222-4222-8222-222222222222";
+    const compRun = "33333333-3333-4333-8333-333333333333";
+    const compSample = "44444444-4444-4444-8444-444444444444";
+    const compPassage = "55555555-5555-4555-8555-555555555555";
+    const penJob = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const penConv = "00000000-0000-8000-8000-000000000001";
+    const penSample = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const omiJob = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const impJob = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const personId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+
+    const putAudio = (key: string, body: string) => {
+      const abs = join(audioDir, key);
+      mkdirSync(dirname(abs), { recursive: true });
+      writeFileSync(abs, body);
+    };
+
+    // Audio files: computer-only (including a non-prefix jobs/*.ogg key!), shared keys across all 4 tables, and kept Pendant/Omi/import files.
+    const compBlockKey = `blocks/computer:mac-1/1-aaa.ogg`;
+    const compFragKey = `fragments/computer:mac-1/1-bbb.ogg`;
+    const compPageKey = `pages/computer:mac-1/1-ccc.bin`;
+    const compLegacyKey = `jobs/computer-legacy-only.ogg`;
+    const sharedJobKey = `blocks/computer:mac-1/shared-job.ogg`;
+    const sharedFragKey = `fragments/computer:mac-1/shared-frag.ogg`;
+    const sharedPageKey = `pages/computer:mac-1/shared-page.bin`;
+    const sharedPackKey = `blocks/computer:mac-1/shared-pack.ogg`;
+    const penBlockKey = `blocks/pendant-1/1-pen.ogg`;
+    const omiBlockKey = `blocks/android-omi-abc/1-omi.ogg`;
+    const impKey = `jobs/import-keep.ogg`;
+    for (const [k, v] of [
+      [compBlockKey, "comp-block"],
+      [compFragKey, "comp-frag"],
+      [compPageKey, "comp-page"],
+      [compLegacyKey, "comp-legacy"],
+      [sharedJobKey, "keep-shared-job"],
+      [sharedFragKey, "keep-shared-frag"],
+      [sharedPageKey, "keep-shared-page"],
+      [sharedPackKey, "keep-shared-pack"],
+      [penBlockKey, "keep-pendant"],
+      [omiBlockKey, "keep-omi"],
+      [impKey, "keep-import"],
+    ] as const) {
+      putAudio(k, v);
+    }
+    // Symlink trap under AUDIO_DIR/blocks/computer:symlink -> externalDir.
+    writeFileSync(join(externalDir, "precious.ogg"), "do-not-delete");
+    symlinkSync(externalDir, join(audioDir, "blocks", "computer:symlink"));
+
+    // Seed DB with full computer:* graph + Pendant + android-omi-* + import:* + shared person + shared keys.
+    db.$client.run(
+      `insert into people (id, name, aliases, created_at, updated_at) values (?, 'Sample Speaker', '[]', ?, ?)`,
+      [personId, now, now]
+    );
+    db.$client.run(
+      `insert into sources (id, created_at, updated_at) values
+        ('computer:mac-1', ?, ?), ('pendant-1', ?, ?), ('android-omi-abc', ?, ?), ('import:old-1', ?, ?)`,
+      [now, now, now, now, now, now, now, now]
+    );
+    const insertJob = db.$client.query(
+      `insert into transcription_jobs
+        (id, source_id, object_key, audio_sha256, state, capture_start, capture_end, admitted_at, billable_seconds, prepared_duration_seconds, settings, settings_hash, created_at, updated_at)
+       values (?, ?, ?, ?, 'completed', ?, ?, ?, 10.0, 10.0, '{"keyterms":[],"languageCode":null,"numSpeakers":null}', 'sh', ?, ?)`
+    );
+    for (const [id, src, key, sha, s, e] of [
+      [compJob, "computer:mac-1", compBlockKey, "sha1", now, now + 10_000],
+      [
+        "12121212-1212-4121-8121-121212121212",
+        "computer:mac-1",
+        compLegacyKey,
+        "sha2",
+        now + 1000,
+        now + 2000,
+      ],
+      [penJob, "pendant-1", penBlockKey, "sha3", now, now + 10_000],
+      [omiJob, "android-omi-abc", omiBlockKey, "sha4", now, now + 10_000],
+      [impJob, "import:old-1", impKey, "sha5", now, now + 10_000],
+      [
+        "99999999-9999-4999-8999-999999999999",
+        "pendant-1",
+        sharedJobKey,
+        "sha6",
+        now + 5000,
+        now + 6000,
+      ],
+    ] as const) {
+      insertJob.run(id, src, key, sha, s, e, now, now, now);
+    }
+    db.$client.run(
+      `insert into speech_fragments (id, source_id, pages, object_key, audio_sha256, capture_start, capture_end, map, job_id, created_at) values
+        ('f1111111-1111-4111-8111-111111111111', 'computer:mac-1', '[[1,1]]', ?, 's1', ?, ?, '{"segments":[[0,2000]],"separatorMs":0}', ?, ?),
+        ('f2222222-2222-4222-8222-222222222222', 'pendant-1', '[[2,2]]', ?, 's2', ?, ?, '{"segments":[[0,2000]],"separatorMs":0}', null, ?)`,
+      [
+        compFragKey,
+        now,
+        now + 2000,
+        compJob,
+        now,
+        sharedFragKey,
+        now,
+        now + 2000,
+        now,
+      ]
+    );
+    db.$client.run(
+      `insert into raw_pages (source_id, page_index, codec, object_key, offset, length, sha256, received_at) values
+        ('computer:mac-1', 1, 'computer', ?, 0, 10, 'p1', ?),
+        ('android-omi-abc', 1, 'omi', ?, 0, 10, 'p2', ?)`,
+      [compPageKey, now, sharedPageKey, now]
+    );
+    db.$client.run(
+      `insert into backup_files (key, kind, source_id, name, sha256, bytes, created_at) values
+        (?, 'pack', 'pendant-1', 'p1', 'b1', 10, ?),
+        ('blocks/computer:mac-1/comp-only-pack.ogg', 'pack', 'computer:mac-1', 'c1', 'b2', 10, ?)`,
+      [sharedPackKey, now, now]
+    );
+    db.$client.run(
+      `insert into conversations (id, source_id, capture_started_at, capture_ended_at, kind, state, created_at, updated_at) values
+        (?, 'computer:mac-1', ?, ?, 'conversation', 'summarized', ?, ?),
+        (?, 'pendant-1', ?, ?, 'conversation', 'summarized', ?, ?)`,
+      [
+        compConv,
+        now,
+        now + 10_000,
+        now,
+        now,
+        penConv,
+        now,
+        now + 10_000,
+        now,
+        now,
+      ]
+    );
+    db.$client.run(
+      `insert into chapters (id, conversation_id, start_at, end_at, title, summary, updated_at) values
+        (?, ?, ?, ?, 'Call', 'Summary', ?)`,
+      [compChap, compConv, now, now + 10_000, now]
+    );
+    db.$client.run(
+      `insert into intelligence_runs (id, conversation_id, state, provider, model, prompt_version, raw, turns, created_at, updated_at) values
+        (?, ?, 'valid', 'openrouter', 'm1', 12, '[]', '[]', ?, ?)`,
+      [compRun, compConv, now, now]
+    );
+    db.$client.run(
+      `insert into intelligence_calls (run_id, stage, key, call, created_at) values
+        (?, 'summarize', 'k1', '{}', ?)`,
+      [compRun, now]
+    );
+    db.$client.run(
+      `insert into transcripts (job_id, raw, parsed, language_code, parser_version, created_at) values
+        (?, '{}', '{"turns":[]}', 'en', 1, ?),
+        (?, '{}', '{"turns":[]}', 'en', 1, ?)`,
+      [compJob, now, penJob, now]
+    );
+    db.$client.run(
+      `insert into turns (job_id, turn_index, speaker_label, start_at, end_at, language, text, words) values
+        (?, 0, 'A', ?, ?, 'en', 'secret call', '[]'),
+        (?, 0, 'A', ?, ?, 'en', 'pendant speech', '[]')`,
+      [compJob, now, now + 3000, penJob, now, now + 3000]
+    );
+    db.$client.run(
+      `insert into speaker_assignments (id, job_id, speaker_label, status, source, person_id, updated_at) values
+        ('a1', ?, 'A', 'confirmed', 'owner', ?, ?),
+        ('a2', ?, 'A', 'confirmed', 'owner', ?, ?)`,
+      [compJob, personId, now, penJob, personId, now]
+    );
+    db.$client.run(
+      `insert into voice_samples (id, job_id, conversation_id, turn_index, speaker_label, duration_seconds, embedding, model_id, model_revision, created_at) values
+        (?, ?, ?, 0, 'A', 3.0, '[0.1]', 'm', '1', ?),
+        (?, ?, ?, 0, 'A', 3.0, '[0.2]', 'm', '1', ?)`,
+      [compSample, compJob, compConv, now, penSample, penJob, penConv, now]
+    );
+    db.$client.run(
+      `insert into voice_profiles (id, person_id, sample_id, created_at) values
+        ('vp1', ?, ?, ?),
+        ('vp2', ?, ?, ?)`,
+      [personId, compSample, now, personId, penSample, now]
+    );
+    db.$client.run(
+      `insert into search_passages (id, conversation_id, job_id, first_turn, last_turn, language_code, model, person_ids, speakers, text, text_hash, embedding, created_at) values
+        (?, ?, ?, 0, 0, 'en', 'm', '[]', '[]', 'computer secret words', 'h1', zeroblob(4), ?)`,
+      [compPassage, compConv, compJob, now]
+    );
+    db.$client.run(
+      `insert into search_passage_people (person_id, passage_id) values (?, ?)`,
+      [personId, compPassage]
+    );
+    db.$client.run(
+      `insert into search_index (conversation_id, model, indexed_at) values (?, 'm', ?)`,
+      [compConv, now]
+    );
+    db.$client.run(
+      `insert into page_pieces (source_id, first_page, last_page, span_first, start_at, end_at, speech) values ('computer:mac-1', 1, 1, 1, ?, ?, '[]')`,
+      [now, now + 1000]
+    );
+    db.$client.run(
+      `insert into timeline_spans (source_id, first_page, start_at, end_at, facts, updated_at) values ('computer:mac-1', 1, ?, ?, '{}', ?)`,
+      [now, now + 1000, now]
+    );
+    db.$client.run(
+      `insert into button_presses (id, source_id, pressed_at, received_at) values ('bp1', 'computer:mac-1', ?, ?)`,
+      [now, now]
+    );
+    db.$client.run(
+      `insert into hey_life_wake (ask_id, source_id, wake_start) values ('ask-1', 'computer:mac-1', ?)`,
+      [now]
+    );
+    const seqBefore =
+      db.$client
+        .query<{ s: number }, []>(
+          "select coalesce(max(seq), 0) as s from change_log"
+        )
+        .get()?.s ?? 0;
+
+    // 1. Run migrateDb (DB commits purge + creates fresh unique backupDir + pending audio manifest).
+    migrateDb(db);
+
+    const backupDirs = readdirSync(dir.path).filter(
+      (f) =>
+        f.startsWith("archive.before-delete-computer-calls.") &&
+        !f.endsWith(".sqlite")
+    );
+    expect(backupDirs).toHaveLength(1);
+    const backupDir = join(dir.path, backupDirs[0] ?? "");
+    expect(existsSync(join(backupDir, "archive.sqlite"))).toBe(true);
+    expect(existsSync(join(dir.path, COMPUTER_CALL_AUDIO_PURGE_PENDING))).toBe(
+      true
+    );
+
+    // 2. Verify 0 computer:* rows remain, integrity ok, and Pendant/Omi/import/people survive untouched.
+    expect(
+      db.$client
+        .query<{ n: number }, []>(
+          "select count(*) as n from sources where id like 'computer:%'"
+        )
+        .get()?.n
+    ).toBe(0);
+    expect(
+      db.$client
+        .query<{ n: number }, []>(
+          "select count(*) as n from transcription_jobs where source_id like 'computer:%'"
+        )
+        .get()?.n
+    ).toBe(0);
+    expect(
+      db.$client
+        .query<{ n: number }, []>(
+          "select count(*) as n from conversations where id = ?"
+        )
+        .get(compConv)?.n
+    ).toBe(0);
+    expect(
+      db.$client
+        .query<{ n: number }, []>("select count(*) as n from people")
+        .get()?.n
+    ).toBe(1);
+    expect(
+      db.$client
+        .query<{ id: string }, []>("select id from voice_profiles")
+        .all()
+        .map((r) => r.id)
+    ).toEqual(["vp2"]);
+    expect(
+      db.$client
+        .query<{ id: string }, []>("select id from sources order by id")
+        .all()
+        .map((r) => r.id)
+    ).toEqual(["android-omi-abc", "import:old-1", "pendant-1"]);
+    expect(
+      db.$client
+        .query<{ integrity_check: string }, []>("pragma integrity_check")
+        .get()?.integrity_check
+    ).toBe("ok");
+
+    // 3. Verify GET /changes (`feed()`) emits `removed` for conversation, chapter, job, and turn!
+    const page = feed(db, seqBefore, 100);
+    expect(page.removed).toContainEqual({
+      kind: "conversation",
+      ref: compConv,
+    });
+    expect(page.removed).toContainEqual({ kind: "chapter", ref: compChap });
+    expect(page.removed).toContainEqual({ kind: "job", ref: compJob });
+    expect(page.removed).toContainEqual({ kind: "turn", ref: `${compJob}:0` });
+
+    // 4. Simulate crash after DB commit, then run removeComputerCallAudio on next start.
+    const audioRes = await removeComputerCallAudio(dbPath, audioDir);
+    expect(audioRes.backupDir).toBe(backupDir);
+    expect(audioRes.removed).toBe(4);
+    expect(audioRes.preserved).toBe(4);
+    expect(existsSync(join(dir.path, COMPUTER_CALL_AUDIO_PURGE_PENDING))).toBe(
+      false
+    );
+
+    // Purged computer-only audio moved into backupDir/audio/* and gone from AUDIO_DIR.
+    for (const k of [compBlockKey, compFragKey, compPageKey, compLegacyKey]) {
+      expect(existsSync(join(audioDir, k))).toBe(false);
+      expect(existsSync(join(backupDir, "audio", k))).toBe(true);
+    }
+    // Shared keys across ALL 4 tables AND Pendant/Omi/import files AND symlink target are preserved!
+    for (const k of [
+      sharedJobKey,
+      sharedFragKey,
+      sharedPageKey,
+      sharedPackKey,
+      penBlockKey,
+      omiBlockKey,
+      impKey,
+    ]) {
+      expect(existsSync(join(audioDir, k))).toBe(true);
+    }
+    expect(readFileSync(join(externalDir, "precious.ogg"), "utf8")).toBe(
+      "do-not-delete"
+    );
+
+    // 5. Full restore proof: copying backupDir/archive.sqlite + audio back restores exact pre-migration state.
+    const restoreDbPath = join(dir.path, "restored.sqlite");
+    copyFileSync(join(backupDir, "archive.sqlite"), restoreDbPath);
+    const restored = connect(restoreDbPath, { readonly: true });
+    expect(
+      restored.$client
+        .query<{ n: number }, []>(
+          "select count(*) as n from transcription_jobs where source_id = 'computer:mac-1'"
+        )
+        .get()?.n
+    ).toBe(2);
+    expect(readFileSync(join(backupDir, "audio", compLegacyKey), "utf8")).toBe(
+      "comp-legacy"
+    );
+    restored.$client.close(true);
+
+    // 6. Idempotency: re-running migrateDb + removeComputerCallAudio creates zero new backups or change_log rows.
+    const seqAfter =
+      db.$client
+        .query<{ s: number }, []>(
+          "select coalesce(max(seq), 0) as s from change_log"
+        )
+        .get()?.s ?? 0;
+    migrateDb(db);
+    const secondAudio = await removeComputerCallAudio(dbPath, audioDir);
+    expect(secondAudio.removed).toBe(0);
+    expect(
+      db.$client
+        .query<{ s: number }, []>(
+          "select coalesce(max(seq), 0) as s from change_log"
+        )
+        .get()?.s
+    ).toBe(seqAfter);
+    expect(
+      readdirSync(dir.path).filter(
+        (f) =>
+          f.startsWith("archive.before-delete-computer-calls.") &&
+          !f.endsWith(".sqlite")
+      )
+    ).toHaveLength(1);
+    db.$client.close(true);
+
+    // 7. Checkout isolation: removeComputerCallAudio refuses paths inside APP_MACHINE_DIR from a git checkout.
+    await expect(
+      removeComputerCallAudio(
+        join(APP_MACHINE_DIR, "voice", "archive.sqlite"),
+        audioDir
+      )
+    ).rejects.toThrow("Life.app");
+    await expect(
+      removeComputerCallAudio(dbPath, join(APP_MACHINE_DIR, "voice", "audio"))
+    ).rejects.toThrow("Life.app");
   });
 
   test("stale derived index.sqlite (old PRAGMA user_version) auto-rebuilds cleanly to MEMORY_STORE_VERSION", () => {

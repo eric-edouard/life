@@ -14,7 +14,7 @@ import {
 } from "../memory/reads/memory-holdings";
 import { localDate } from "../memory/time/zone-store";
 import { enabledSources } from "../memory/units/sources";
-import { transcripts, turnsWithDeletedTwin } from "../memory/units/unit-words";
+import { transcripts } from "../memory/units/unit-words";
 import { payments } from "../payments/backend";
 import type { Payment, PaymentsBackend } from "../payments/contract";
 import type { EventFilter } from "../records/registered-agent";
@@ -337,15 +337,9 @@ async function readChannelWords(
   }
   const kept = new Set(c.turns.map((t) => `${t.jobId}:${t.turnIndex}`));
   const hidden = hiddenOf();
-  const twinDeleted = turnsWithDeletedTwin(
-    c.turns.map((t) => t.jobId),
-    hidden
-  );
   return said
     .filter((t) => kept.has(t.turn))
-    .map((t) =>
-      twinDeleted.has(t.turn) ? "" : deletedWordsOf(t.turn, t.text, hidden)
-    )
+    .map((t) => deletedWordsOf(t.turn, t.text, hidden))
     .filter(Boolean)
     .join("\n");
 }

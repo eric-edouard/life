@@ -520,8 +520,7 @@ travel; the history answers a reader's `GET /where` and `GET /visits`.
 
 An Android phone sends each Omi's pages as a source of its own, `android-omi-<its address>`. Several may record at once, so each
 is heard whole (`isOwnRecorder`): none's audio covers another's, a turn joins a conversation of the same
-Omi only, and the ids of two conversations that start on the same millisecond differ. Historical `computer:<uuid>` sources
-(capture retired; write routes refuse them) share the same isolation and read-only deduplication so existing archived calls stay readable. An iPhone's pendants and what came
+Omi only, and the ids of two conversations that start on the same millisecond differ. An iPhone's pendants and what came
 before Android's Omis had their own source share one timeline. Two Omis that hear the same words give them twice: nothing
 hides that yet.
 

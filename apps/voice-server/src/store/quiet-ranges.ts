@@ -5,14 +5,13 @@
 import { z } from "@hono/zod-openapi";
 import type { Db } from "@voice/db";
 import type { JobMap } from "@voice/db/schema";
-import { isComputer, quietRanges } from "@voice/db/schema";
+import { quietRanges } from "@voice/db/schema";
 import type { SQL } from "drizzle-orm";
 import { and, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 
 import { captureRange, OffsetInstant } from "../shared/index";
 import { logChange, logPlacedIn } from "./change-log";
 import { markDirty, pendantSources } from "./sources";
-import { ownRecorderJobs } from "./transcript-rows";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -117,16 +116,15 @@ export const quietIn = (
     .all()
     .map((q): [number, number] => [q.startedAt.getTime(), q.endedAt.getTime()]);
 
-// The quiet ranges as one source reads them. They are the phone's: a playback or a dictation beside the Pendant. A
-// computer never heard it, so they hide and hold back nothing of a call.
+// The quiet ranges as a source reads them: a playback or a dictation beside the Pendant.
 export const quietOf = (
   db: Pick<Db, "select">,
-  sourceId: string | null,
+  _sourceId: string | null,
   range: [number, number],
   opts?: { playback?: boolean }
-) => (isComputer(sourceId) ? [] : quietIn(db, range, opts));
+) => quietIn(db, range, opts);
 
-// The quiet ranges over these turns, as each turn's job reads them.
+// The quiet ranges over these turns.
 // Include the last instant: a zero-duration word can start exactly at its turn's end.
 export function quietForTurns(
   db: Db,
@@ -139,12 +137,6 @@ export function quietForTurns(
     last = Math.max(last, turn.endAt.getTime());
   }
   const quiet = turns.length ? quietIn(db, [first, last + 1]) : [];
-  const recorders = quiet.length
-    ? ownRecorderJobs(
-        db,
-        turns.map((t) => t.jobId)
-      )
-    : undefined;
   // Joined and in order, so each turn finds its own by halving: a page of the feed can hold 50,000 turns beside
   // 10,000 ranges, and every word against every range took over a minute, past its reader's patience.
   const joined: [number, number][] = [];
@@ -157,9 +149,6 @@ export function quietForTurns(
     }
   }
   return (turn: { endAt: Date; jobId: string; startAt: Date }) => {
-    if (isComputer(recorders?.get(turn.jobId))) {
-      return [];
-    }
     const [start, end] = [turn.startAt.getTime(), turn.endAt.getTime()];
     let low = 0;
     let high = joined.length;
@@ -214,7 +203,5 @@ export const dictationRanges = (
 ) =>
   quietOf(db, sourceId, [after, Number.POSITIVE_INFINITY], { playback: false });
 /** Same exclusions as dictationRanges, composed into the conversation classification query. */
-export const dictationContains = (sourceId: string, from: SQL, to: SQL) =>
-  isComputer(sourceId)
-    ? sql`false`
-    : sql`exists (select 1 from quiet_ranges q where q.source not in ('playback', ${PHONE_DICTATION}) and q.started_at <= ${from} and q.ended_at >= ${to})`;
+export const dictationContains = (_sourceId: string, from: SQL, to: SQL) =>
+  sql`exists (select 1 from quiet_ranges q where q.source not in ('playback', ${PHONE_DICTATION}) and q.started_at <= ${from} and q.ended_at >= ${to})`;
