@@ -106,6 +106,12 @@ struct LifeApp: App {
                 }
                 await appDelegate.capture.resyncWhileActive()
             }
+            .task(id: scenePhase == .active ? appDelegate.life.pairedLife : nil) {
+                guard scenePhase == .active else { return }
+                await appDelegate.reportedPendant.refreshOnce(
+                    pairing: appDelegate.life.pairedLife,
+                    isConnectedHere: appDelegate.capture.isConnectedHere)
+            }
             .stores(of: appDelegate)
     }
     private func becameActive() {
@@ -174,8 +180,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private lazy var sendOutside = SendLiveActivity(host: activity)
     /// Plays recorded audio and marks it quiet for the Pendant.
     lazy var playback = PlaybackStore(library: library, sync: sync)
+    /// Pendant state reported by the paired computer, shared between iPhone and Mac.
+    let reportedPendant = ReportedPendantStore(viewer: PhoneServices.pendantViewer)
     /// The first pairing's questions, in the thread.
-    lazy var onboarding = OnboardingStore(capture: capture, life: life)
+    lazy var onboarding = OnboardingStore(capture: capture, life: life, reportedPendant: reportedPendant)
 
     override init() {
         #if DEBUG
@@ -251,6 +259,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         capture.notifier.canHandlePairing = { [weak self] origin, client in
             guard let self else { return false }
             return !PairingStamp(life: origin, client: client).isMismatched(self.life.pairedLife)
+        }
+        capture.notifier.isPendantElsewhere = { [weak self] in
+            guard let self else { return false }
+            return self.reportedPendant.place(
+                isConnectedHere: self.capture.isConnectedHere,
+                hasKnownPendant: self.capture.hasKnownPendant
+            ).isElsewhere
         }
         let sync = sync
         AppDependencyManager.shared.add(dependency: sync)
@@ -717,6 +732,7 @@ extension View {
     fileprivate func stores(of app: AppDelegate) -> some View {
         environment(app.capture).environment(\.library, app.library).environment(app.sync).environment(app.life)
             .environment(app.playback).environment(app.appleHealth).environment(app.onboarding)
+            .environment(app.reportedPendant)
             .environment(\.facePictures, (app.life.parties.pictures).images)
             .stores(in: app.life)
     }

@@ -147,3 +147,158 @@ func pendantReportNeverTreatsMissingEvidenceAsStopped(status: Int) async throws 
     let cleared = await incomplete.refreshed(from: try client(200, #"{"pendant":null}"#))
     #expect(cleared.facts(at: now) == nil)
 }
+
+@Test func pendantPlaceFollowsTheThreeRulesAndRejectsUnknownAskingPhone() {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    func report(isAskingPhone: Bool?, platform: ReportedPendant.Platform = .ios) -> ReportedPendant {
+        ReportedPendant(
+            batteryPercent: 80, charging: "unverified", connection: "ready",
+            isAskingPhone: isAskingPhone, knownAt: now, linkedPlatform: platform,
+            recording: "recording", recordingKnownAt: now)
+    }
+
+    let otherPhone = report(isAskingPhone: false, platform: .ios)
+    let thisPhone = report(isAskingPhone: true, platform: .ios)
+    let unknownPhone = report(isAskingPhone: nil, platform: .ios)
+
+    // Rule 1: connected here always wins, even if another phone also reported.
+    #expect(
+        ReportedPendant.place(viewer: .iphone, isConnectedHere: true, hasKnownPendant: true, reported: otherPhone)
+            == .here)
+    #expect(
+        ReportedPendant.place(viewer: .android, isConnectedHere: true, hasKnownPendant: true, reported: otherPhone)
+            == .here)
+
+    // Rule 2: not connected here, another paired phone holds it -> elsewhere (even when this phone remembers a pendant).
+    #expect(
+        ReportedPendant.place(viewer: .iphone, isConnectedHere: false, hasKnownPendant: false, reported: otherPhone)
+            == .elsewhere(otherPhone))
+    #expect(
+        ReportedPendant.place(viewer: .iphone, isConnectedHere: false, hasKnownPendant: true, reported: otherPhone)
+            == .elsewhere(otherPhone))
+    #expect(
+        ReportedPendant.place(viewer: .android, isConnectedHere: false, hasKnownPendant: false, reported: otherPhone)
+            == .elsewhere(otherPhone))
+
+    // Unknown asking phone never gives elsewhere on a phone.
+    #expect(
+        ReportedPendant.place(viewer: .iphone, isConnectedHere: false, hasKnownPendant: false, reported: unknownPhone)
+            == .none)
+    #expect(
+        ReportedPendant.place(viewer: .iphone, isConnectedHere: false, hasKnownPendant: true, reported: unknownPhone)
+            == .here)
+    #expect(
+        ReportedPendant.place(viewer: .android, isConnectedHere: false, hasKnownPendant: false, reported: unknownPhone)
+            == .none)
+
+    // This phone is the holder (just currently disconnected): today's behaviour.
+    #expect(
+        ReportedPendant.place(viewer: .iphone, isConnectedHere: false, hasKnownPendant: true, reported: thisPhone)
+            == .here)
+    #expect(
+        ReportedPendant.place(viewer: .iphone, isConnectedHere: false, hasKnownPendant: false, reported: thisPhone)
+            == .none)
+
+    // Rule 3: no report -> today's behaviour.
+    #expect(
+        ReportedPendant.place(viewer: .iphone, isConnectedHere: false, hasKnownPendant: true, reported: nil) == .here)
+    #expect(
+        ReportedPendant.place(viewer: .iphone, isConnectedHere: false, hasKnownPendant: false, reported: nil) == .none)
+
+    // Mac viewer: any report is elsewhere (isAskingPhone is absent on Mac), nil is none.
+    #expect(
+        ReportedPendant.place(viewer: .mac, isConnectedHere: false, hasKnownPendant: false, reported: unknownPhone)
+            == .elsewhere(unknownPhone))
+    #expect(ReportedPendant.place(viewer: .mac, isConnectedHere: false, hasKnownPendant: false, reported: nil) == .none)
+}
+
+@Test func reportedPendantWordsAndNamesCoverEveryViewerAndPlatform() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    func report(_ platform: ReportedPendant.Platform, recording: String = "recording", age: Double = 0)
+        -> ReportedPendant
+    {
+        ReportedPendant(
+            batteryPercent: 50, charging: "unverified", connection: "ready",
+            isAskingPhone: false, knownAt: now.addingTimeInterval(-age), linkedPlatform: platform,
+            recording: recording, recordingKnownAt: now.addingTimeInterval(-age))
+    }
+
+    // Names & linked lines.
+    #expect(report(.ios).linkedLine(for: .iphone) == "Linked to your other iPhone")
+    #expect(report(.android).linkedLine(for: .iphone) == "Linked to your Android phone")
+    #expect(report(.unknown).linkedLine(for: .iphone) == "Linked to your other phone")
+    #expect(report(.ios).linkedLine(for: .android) == "Linked to your iPhone")
+    #expect(report(.android).linkedLine(for: .android) == "Linked to your other phone")
+    #expect(report(.unknown).linkedLine(for: .android) == "Linked to your other phone")
+    #expect(report(.ios).linkedLine(for: .mac) == "Linked to your iPhone")
+    #expect(report(.android).linkedLine(for: .mac) == "Linked to your Android phone")
+    #expect(report(.unknown).linkedLine(for: .mac) == "Linked to your phone")
+
+    // "I don't use one" line while another phone still holds it.
+    #expect(
+        report(.ios).stillLinkedLine(for: .iphone)
+            == "Still linked to your other iPhone. If you no longer have that phone, remove it in Connected apps.")
+    #expect(
+        report(.ios).stillLinkedLine(for: .android)
+            == "Still linked to your iPhone. If you no longer have that phone, remove it in Connected apps.")
+
+    // Pair-here row title.
+    #expect(ReportedPendant.pairHereTitle(for: .iphone) == "Pair a pendant here")
+    #expect(ReportedPendant.pairHereTitle(for: .android) == "Pair a pendant here")
+    #expect(ReportedPendant.pairHereTitle(for: .mac) == nil)
+
+    // State lines: never a start time.
+    let recordingFacts = report(.ios, recording: "recording").facts(at: now)
+    #expect(ReportedPendant.stateLine(facts: recordingFacts, moment: { _ in "2:24 PM" }) == "Recording")
+    let pausedFacts = report(.ios, recording: "paused").facts(at: now)
+    #expect(ReportedPendant.stateLine(facts: pausedFacts, moment: { _ in "2:24 PM" }) == "Paused")
+    let oldRecordingFacts = report(.ios, recording: "recording", age: ReportedPendant.overdueAfter + 60).facts(at: now)
+    #expect(
+        ReportedPendant.stateLine(facts: oldRecordingFacts, moment: { _ in "2:24 PM" }) == "Was recording at 2:24 PM")
+    let oldPausedFacts = report(.ios, recording: "paused", age: ReportedPendant.overdueAfter + 60).facts(at: now)
+    #expect(
+        ReportedPendant.stateLine(facts: oldPausedFacts, moment: { _ in "2:24 PM" }) == "Wasn’t recording at 2:24 PM")
+    #expect(ReportedPendant.stateLine(facts: nil, moment: { _ in "2:24 PM" }) == "Recording status unknown")
+
+    // Wire decoding of linkedPlatform & isAskingPhone.
+    let wire = """
+        {"connection":"ready","recording":"recording","recordingKnownAt":"2026-10-14T10:00:00.000Z",
+         "batteryPercent":40,"charging":"unverified","knownAt":"2026-10-14T10:00:00.000Z",
+         "linkedPlatform":"android","isAskingPhone":false}
+        """
+    let decoded = try JSONDecoder.wire.decode(ReportedPendant.self, from: Data(wire.utf8))
+    #expect(decoded.linkedPlatform == .android)
+    #expect(decoded.isAskingPhone == false)
+}
+
+@Test func pendantReportsClassifyOutOfReachReason() async throws {
+    func client(_ status: Int) throws -> ServerClient {
+        let host = newHost()
+        let session = Stub.session(host: host) { _ in .json("{}", status: status) }
+        let url = try #require(URL(string: "https://\(host)/voice"))
+        return ServerClient(server: { url }, session: session, token: { "test" })
+    }
+    let unknown = try client(401)
+    let once = await PendantReports().refreshed(from: unknown)
+    let twice = await once.refreshed(from: unknown)
+    #expect(twice.isHostAway)
+    #expect(twice.outOfReachReason == "Your computer doesn’t know this phone right now.")
+}
+
+@Test func noReadsWhileConnectedHereAndBothPhonesRememberPendant() {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    #expect(!ReportedPendant.shouldRead(isConnectedHere: true))
+    #expect(ReportedPendant.shouldRead(isConnectedHere: false))
+
+    // Both phones remember a pendant; Phone A is connected, Phone B is not.
+    let fromPhoneA = ReportedPendant(
+        batteryPercent: 90, charging: "unverified", connection: "ready",
+        isAskingPhone: false, knownAt: now, linkedPlatform: .ios,
+        recording: "recording", recordingKnownAt: now)
+    let phoneA = ReportedPendant.place(
+        viewer: .iphone, isConnectedHere: true, hasKnownPendant: true, reported: fromPhoneA)
+    let phoneB = ReportedPendant.place(
+        viewer: .iphone, isConnectedHere: false, hasKnownPendant: true, reported: fromPhoneA)
+    #expect(phoneA == .here)
+    #expect(phoneB == .elsewhere(fromPhoneA))
+}

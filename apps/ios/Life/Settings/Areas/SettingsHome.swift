@@ -6,6 +6,7 @@ import LifeReadState
 import LifeThreadState
 import LifeUI
 import LifeWire
+import ServerAPI
 import SwiftUI
 
 /// Settings' first screen: how Life is, its three things, and the four areas in pictures. What needs him leads, one card
@@ -18,6 +19,7 @@ struct SettingsHome: View {
     @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
     @Environment(ThreadRequests.self) private var cards
     @Environment(CaptureStore.self) private var capture
+    @Environment(ReportedPendantStore.self) private var reported: ReportedPendantStore?
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(Toasts.self) private var toasts
@@ -34,6 +36,14 @@ struct SettingsHome: View {
             ?? PendantState(
                 hasKnownPendant: capture.hasKnownPendant, hasNoPendant: settingsRead.value?.phone.hasNoPendant == true)
     }
+
+    private var isPendantElsewhere: Bool {
+        reported?.place(
+            isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
+        ).isElsewhere == true
+    }
+
+    private var showsPendantThing: Bool { pendantState != .absent || isPendantElsewhere }
 
     var body: some View {
         let view = settingsRead.value
@@ -84,9 +94,8 @@ struct SettingsHome: View {
                     ) {
                         SharingPicture(recipients: shared(view)?.recipients ?? []).frame(maxWidth: .infinity)
                     }
-                    tile(.security, pendantState == .absent ? "Face, logins" : "Voice, face, logins", isReading: false)
-                    {
-                        SecurityPicture(showsVoice: pendantState != .absent)
+                    tile(.security, !showsPendantThing ? "Face, logins" : "Voice, face, logins", isReading: false) {
+                        SecurityPicture(showsVoice: showsPendantThing)
                     }
                 }
             }
@@ -144,7 +153,7 @@ struct SettingsHome: View {
     private func things(_ view: SettingsView?, marked: SettingsArea?) -> some View {
         VStack(spacing: Metrics.Spacing.m) {
             HStack(alignment: .bottom, spacing: Metrics.Spacing.row) {
-                if pendantState != .absent {
+                if showsPendantThing {
                     thing(.pendant, needsHim: marked == .pendant) {
                         PendantPicture(light: light(view)).frame(height: Metrics.Settings.pendant)
                     }
@@ -158,7 +167,7 @@ struct SettingsHome: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            if pendantState == .absent {
+            if !showsPendantThing {
                 SettingsRowButton(
                     title: "Add a pendant", id: "settings.addPendant",
                     zooming: { door.open(.pendantPair, zoom: .from($0)) }

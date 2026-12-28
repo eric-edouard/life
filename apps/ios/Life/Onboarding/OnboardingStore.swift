@@ -21,10 +21,12 @@ final class OnboardingStore {
 
     let capture: CaptureStore
     let life: LifeStore
+    let reportedPendant: ReportedPendantStore?
 
-    init(capture: CaptureStore, life: LifeStore) {
+    init(capture: CaptureStore, life: LifeStore, reportedPendant: ReportedPendantStore? = nil) {
         self.capture = capture
         self.life = life
+        self.reportedPendant = reportedPendant
         reporter = OnboardingReporter(life: life)
         permissions.onPermissionState = { [weak life] permission, state in
             life?.reportPermission(permission, state: state)

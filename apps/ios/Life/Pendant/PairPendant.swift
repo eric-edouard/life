@@ -4,6 +4,7 @@ import LifeNavigation
 import LifeUI
 import LifeWire
 import PendantProtocol
+import ServerAPI
 import SwiftUI
 
 /// Pairing a pendant, in place on a page or as a sheet: it looks nearby and says each step as the pendant reports it.
@@ -16,6 +17,7 @@ struct PairPendant: View {
     var canSkip = false
     let done: () -> Void
     @Environment(CaptureStore.self) private var capture
+    @Environment(ReportedPendantStore.self) private var reported: ReportedPendantStore?
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(LifeSettingsActions.self) private var settingsActions: LifeSettingsActions?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -65,7 +67,16 @@ struct PairPendant: View {
                 }
             }
             if canSkip, ![.pairing, .paired].contains(phase) {
-                if onboarding?.pendantState == .undecided {
+                let elsewhere = reported?.place(
+                    isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
+                ).reported
+                if onboarding?.record.hasNoPendant == true, let elsewhere {
+                    Text(elsewhere.stillLinkedLine(for: reported?.viewer ?? PhoneServices.pendantViewer))
+                        .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                        .accessibilityIdentifier("pendant.pair.stillLinked")
+                } else if onboarding?.pendantState == .undecided
+                    || (elsewhere != nil && onboarding?.record.hasNoPendant != true)
+                {
                     Button("I don’t use one") {
                         onboarding?.setNoPendant(true)
                         done()

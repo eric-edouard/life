@@ -11,6 +11,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.pendant.PendantState
+import com.ericedouard.life.pendant.ReportedPendant
+import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.people.PartyFace
 import com.ericedouard.life.settings.lives.ConnectLifeSteps
@@ -292,14 +294,15 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         // Its rows stand under the picture of `AiUsageArea`.
         SettingsArea.AiUsage -> {}
     }
-    if (area != SettingsArea.Pendant || pendantState(app) == PendantState.Paired) {
+    val showsPendantSettings = pendantState(app) == PendantState.Paired || pendantPlace(app) is ReportedPendant.Place.Elsewhere
+    if (area != SettingsArea.Pendant || showsPendantSettings) {
         SettingsRow(app, SettingsPath.More(area), area.placeTitle)
     }
 }
 
 @Composable
 private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
-    val isPaired = pendantState(app) == PendantState.Paired
+    val isPaired = pendantState(app) == PendantState.Paired || pendantPlace(app) is ReportedPendant.Place.Elsewhere
     if (area == SettingsArea.Pendant && isPaired) PendantMoreRows(app, view)
     if (area == SettingsArea.Phone) {
         SettingsRow(app, SettingsPath.TextAndSpacing, TEXT_AND_SPACING, TextPart.summary(app.look.shown(app.design)))

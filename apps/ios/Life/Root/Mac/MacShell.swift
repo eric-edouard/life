@@ -38,24 +38,18 @@ private struct DesktopPage<BottomBar: View>: View {
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        Group {
-            if case .pendant = page.what {
-                ReportedPendantView()
-            } else {
-                RoutePageContent.view(for: page.what, life: life)
+        RoutePageContent.view(for: page.what, life: life)
+            .id(page.id)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Palette.bg)
+            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+                if page.tab == .life, door.isLifeRootCovered, page.what.isFieldPage {
+                    bottomBar(page)
+                }
             }
-        }
-        .id(page.id)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.bg)
-        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-            if page.tab == .life, door.isLifeRootCovered, page.what.isFieldPage {
-                bottomBar(page)
-            }
-        }
-        .environment(\.pageID, page.id)
-        .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
-        .toastsUnderHeader()
+            .environment(\.pageID, page.id)
+            .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
+            .toastsUnderHeader()
     }
 }
 
@@ -83,7 +77,7 @@ private struct MacShell<Root: View, Detail: View>: View {
     @State private var sidebarDragStartedCollapsed = false
     @State private var collapseState = MacColumnLayout.CollapseState()
     @State private var hiddenContext: UUID?
-    @State private var pendant = DesktopPendant()
+    @Environment(ReportedPendantStore.self) private var pendant
     @State private var isFullScreen = false
     @State private var settingsEscapeAction: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -288,9 +282,8 @@ private struct MacShell<Root: View, Detail: View>: View {
             .preference(key: ToastLeadingInsetKey.self, value: layout.sidebarWidth)
         }
         .ignoresSafeArea(.container, edges: .top)
-        .environment(pendant)
-        .task(id: showsPendant ? pairing : nil) {
-            await pendant.follow(pairing, visible: showsPendant)
+        .task(id: showsPendant && !door.isPendantInFront ? pairing : nil) {
+            await pendant.follow(pairing, isConnectedHere: false, visible: showsPendant && !door.isPendantInFront)
         }
         .environment(\.readingWidth, Metrics.desktopReadingWidth)
         .task(id: phase != .background ? pairing : nil) { await refreshPendantStatus() }

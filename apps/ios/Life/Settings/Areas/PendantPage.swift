@@ -17,16 +17,21 @@ struct PendantPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
+    @Environment(ReportedPendantStore.self) private var reported: ReportedPendantStore?
     @State private var readiness: HeyLifeReadiness?
     @State private var isReading = true
 
     var body: some View {
         let facts = CaptureFacts(capture)
+        let elsewhere = reported?.place(
+            isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
+        ).reported
         PendantPageContent(
             heyLife: HeyLifeSetup(
                 sync: sync, capture: capture, life: life, readiness: readiness,
                 isPendantAway: facts.isAway(facts.reading(at: .now))),
-            isReading: isReading, isPaired: capture.hasKnownPendant, isFull: capture.isPendantFull
+            isReading: isReading, isPaired: capture.hasKnownPendant, isFull: capture.isPendantFull,
+            elsewhere: elsewhere, viewer: reported?.viewer ?? PhoneServices.pendantViewer
         )
         .task {
             async let settings: Void = life.refreshSettings()
@@ -45,6 +50,9 @@ private struct PendantPageContent: View {
     var isPaired = true
     /// Its storage is full, heard from it now.
     var isFull = false
+    /// Non-nil when another paired phone holds the pendant.
+    var elsewhere: ReportedPendant? = nil
+    var viewer: ReportedPendant.Viewer = .iphone
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
@@ -54,7 +62,7 @@ private struct PendantPageContent: View {
     @State private var isPairing = false
 
     var body: some View {
-        if isPaired, !isPairing { paired } else { pairing }
+        if (isPaired || elsewhere != nil), !isPairing { paired } else { pairing }
     }
 
     private var pairing: some View {
@@ -94,10 +102,22 @@ private struct PendantPageContent: View {
             isDeveloper || isOff ? view.setting(SettingsMap.lightOff) : nil
         }
         return PicturePage(title: SettingsArea.pendant.title) {
-            if let light {
-                AreaChoice(setting: light, off: off, pending: $pending)
-            } else if view == nil {
-                ReadWait(state: settings[""])
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                if let elsewhere {
+                    Text(elsewhere.linkedLine(for: viewer))
+                        .font(.line).foregroundStyle(Palette.muted)
+                        .accessibilityIdentifier("pendant.settings.linkedLine")
+                    if onboarding?.record.hasNoPendant == true {
+                        Text(elsewhere.stillLinkedLine(for: viewer))
+                            .font(.line).foregroundStyle(Palette.muted)
+                            .accessibilityIdentifier("pendant.settings.stillLinked")
+                    }
+                }
+                if let light {
+                    AreaChoice(setting: light, off: off, pending: $pending)
+                } else if view == nil {
+                    ReadWait(state: settings[""])
+                }
             }
         } picture: {
             if let light { picture(light, isOff: pending.map { $0 == AreaChoice.off } ?? isOff) }

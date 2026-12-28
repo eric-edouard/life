@@ -36,8 +36,10 @@ import com.ericedouard.life.pairing.PairingRoute
 import com.ericedouard.life.pendant.PairPendantPage
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantState
+import com.ericedouard.life.pendant.ReportedPendant
 import com.ericedouard.life.pendant.hasBluetoothLe
 import com.ericedouard.life.pendant.pendantInShort
+import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -114,6 +116,8 @@ private fun Home(app: App) {
         }
     }
     val state = pendantState(app)
+    val place = pendantPlace(app)
+    val isElsewhere = place is ReportedPendant.Place.Elsewhere
     val context = LocalContext.current
     val hasBle = remember(context) { context.hasBluetoothLe() }
     val pendant = pendantInShort(app)
@@ -152,9 +156,13 @@ private fun Home(app: App) {
             }
             val marked = needs.alerts.firstOrNull()?.thing
             for (area in SettingsArea.entries) {
-                if (area == SettingsArea.Pendant && state == PendantState.None) continue
+                if (area == SettingsArea.Pendant && state == PendantState.None && !isElsewhere) continue
                 val line = when (area) {
-                    SettingsArea.Pendant -> if (state == PendantState.Paired) pendant.words else "Pair a pendant"
+                    SettingsArea.Pendant -> when {
+                        place is ReportedPendant.Place.Elsewhere -> place.reported.linkedLine(ReportedPendant.Viewer.Android)
+                        state == PendantState.Paired -> pendant.words
+                        else -> "Pair a pendant"
+                    }
                     SettingsArea.Computer -> app.computerState.line(app.isLifeReached)
                     SettingsArea.Automation -> automationHomeLine(view?.automation?.title, app.store.agents.work)
                     SettingsArea.AiUsage -> view?.let { AccountShare.line(app.shares(it)) ?: it.homeLine(area, model::shown) }

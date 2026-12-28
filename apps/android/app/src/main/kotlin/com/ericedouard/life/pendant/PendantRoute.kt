@@ -32,9 +32,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.settings.AreYouSure
+import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.phone.LatestTurns
 import com.ericedouard.life.settings.phone.isMyConversationsChosen
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -73,6 +76,29 @@ data object PendantPage : Page {
         }
         val reading = pendantReading(app, now)
         val state = pendantState(app)
+        val place = pendantPlace(app)
+        val reportedState by app.store.reportedPendant.state.collectAsStateWithLifecycle()
+        val lifecycleOwner = LocalLifecycleOwner.current
+        var reportedLatest by remember { mutableStateOf<LatestTurns?>(null) }
+        val isElsewhere = place is ReportedPendant.Place.Elsewhere
+        LaunchedEffect(isElsewhere, lifecycleOwner) {
+            if (!isElsewhere) return@LaunchedEffect
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    app.store.reportedPendant.refreshOnce(isConnectedHere = false)
+                    delay(REPORTED_POLL_MILLIS)
+                }
+            }
+        }
+        LaunchedEffect(isElsewhere, lifecycleOwner) {
+            if (!isElsewhere) return@LaunchedEffect
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    runCatching { app.store.latestTurns()?.latest() }.getOrNull()?.let { reportedLatest = it }
+                    delay(LATEST_TURNS_POLL_MILLIS)
+                }
+            }
+        }
         val openedAtMs = remember { android.os.SystemClock.elapsedRealtime() }
         val reportedSync = remember { mutableSetOf<String>() }
         LaunchedEffect(reading.line, status.link, isSyncOn) {
@@ -122,26 +148,49 @@ data object PendantPage : Page {
                 },
             ) {
                 ScrollingColumn(padding) {
-                    PendantSheet(
-                        reading, status, isSyncOn, pairing, store, now,
-                        pendantState = state,
-                        setSync = sync::set, syncNow = syncNow, fix = { fix(app, context, it, syncNow) },
-                        pair = {
-                            sync.askToLook()
-                            app.pages.open(PairPendantPage)
-                        },
-                        noPendant = {
-                            app.sayNoPendant(true)
-                            app.pages.back()
-                        },
-                        replace = { app.pages.open(ReplacePendantPage) },
-                        forget = { isConfirmingForget = true },
-                        update = update,
-                        updateNow = {
-                            SyncService.start(context)
-                            app.store.omiUpdater.ask(it)
-                        },
-                    )
+                    if (place is ReportedPendant.Place.Elsewhere) {
+                        val awayReason = app.thread.outOfReachReason ?: reportedState.outOfReachReason.takeIf { reportedState.isHostAway }
+                        val heyLifeSetting = settingsModel.view?.setting(SettingsMap.HEY_LIFE)?.let(settingsModel::shown)?.isOn
+                        val heyLifeDetail = when {
+                            awayReason != null || heyLifeSetting == null -> "Unknown"
+                            heyLifeSetting -> "On"
+                            else -> "Off"
+                        }
+                        ReportedPendantSheet(
+                            reported = place.reported,
+                            now = now,
+                            heyLife = heyLifeDetail,
+                            outOfReachReason = awayReason,
+                            hasNoPendant = app.setup.record.hasNoPendant,
+                            latest = reportedLatest,
+                            pairHere = {
+                                sync.askToLook()
+                                app.pages.open(PairPendantPage)
+                            },
+                            noPendant = { app.sayNoPendant(true) },
+                        )
+                    } else {
+                        PendantSheet(
+                            reading, status, isSyncOn, pairing, store, now,
+                            pendantState = state,
+                            setSync = sync::set, syncNow = syncNow, fix = { fix(app, context, it, syncNow) },
+                            pair = {
+                                sync.askToLook()
+                                app.pages.open(PairPendantPage)
+                            },
+                            noPendant = {
+                                app.sayNoPendant(true)
+                                app.pages.back()
+                            },
+                            replace = { app.pages.open(ReplacePendantPage) },
+                            forget = { isConfirmingForget = true },
+                            update = update,
+                            updateNow = {
+                                SyncService.start(context)
+                                app.store.omiUpdater.ask(it)
+                            },
+                        )
+                    }
                     if (isConfirmingForget) {
                         val held = NotOnComputer.of(status, now)
                         val message = if (held.isNothing) {
@@ -171,6 +220,18 @@ internal fun pendantState(app: App): PendantState {
     val hasBle = remember(context) { context.hasBluetoothLe() }
     val hasNoPendant = app.setup.record.hasNoPendant || phoneSettings.hasNoPendant == true
     return PendantState.of(hasKnownPendant = chosen != null, hasNoPendant = hasNoPendant, hasBle = hasBle)
+}
+
+/** Where the pendant is (here, elsewhere, or none), read by every surface. */
+@Composable
+internal fun pendantPlace(app: App): ReportedPendant.Place {
+    val status by app.store.pendant.status.collectAsStateWithLifecycle()
+    val chosen by app.store.pendant.chosen.collectAsStateWithLifecycle()
+    val reportedState by app.store.reportedPendant.state.collectAsStateWithLifecycle()
+    return reportedState.place(
+        isConnectedHere = status.link.isConnectedHere,
+        hasKnownPendant = chosen != null,
+    )
 }
 
 /** How the pendant is at `now`, for every screen that says it. */
@@ -210,6 +271,8 @@ internal fun pendantInShort(app: App): PendantReading.InShort {
 
 private const val BEGINS_MILLIS = 1_500L
 private const val REFRESH_MILLIS = 15_000L
+private const val REPORTED_POLL_MILLIS = 5_000L
+private const val LATEST_TURNS_POLL_MILLIS = 2_000L
 
 /** The time, while he looks: what depends on it alone (out of range, time left) follows. */
 @Composable

@@ -251,7 +251,7 @@ internal fun HeyLifeContent(app: App) {
 }
 
 @Composable
-private fun JustHeardSection(latest: LatestTurns?, formatTime: (Long) -> String) {
+internal fun JustHeardSection(latest: LatestTurns?, formatTime: (Long) -> String) {
     val brand = Brand.current
     val wordless = latest?.wordless
     if (wordless != null && wordless.seconds > 0.0 && wordless.blockedBy == null) {

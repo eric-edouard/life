@@ -350,7 +350,28 @@ class Store(private val context: Context) {
     fun proveWebAddress() {
         scope.launch(Dispatchers.IO) { webAddressProver.prove() }
     }
-    val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), { pendant.isSyncOn && pendant.recorder != null }, pendant::kind) { settings.phone.value }
+    val reportedPendant = com.ericedouard.life.pendant.ReportedPendantStore(
+        api = { pairing.pairing?.let { com.ericedouard.life.pendant.ReportedPendantAPI(it, voiceHttp(it)) } },
+        pairingId = ::currentVoicePairingId,
+    )
+
+    fun isPendantElsewhere(): Boolean =
+        reportedPendant.state.value.place(
+            isConnectedHere = pendant.status.value.link.isConnectedHere,
+            hasKnownPendant = pendant.chosen.value != null,
+        ) is com.ericedouard.life.pendant.ReportedPendant.Place.Elsewhere
+
+    fun refreshReportedPendantIfNotConnected() {
+        val connected = pendant.status.value.link.isConnectedHere
+        if (connected) return
+        scope.launch { reportedPendant.refreshOnce(isConnectedHere = false) }
+    }
+
+    val pendantAlerts = PendantAlerts(
+        prefs, SystemPendantNotices(context),
+        { pendant.isSyncOn && pendant.recorder != null && !isPendantElsewhere() },
+        pendant::kind,
+    ) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
     val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance")) { pairing.load()?.pairingId }.resetWith {
         clear()
@@ -791,6 +812,7 @@ class Store(private val context: Context) {
     private fun syncVoicePairingId(newGrant: Boolean = false) {
         val id = currentVoicePairingId()
         if (id != null) pendant.presses.reconnect(id, newGrant)
+        reportedPendant.syncPairing(id)
         _voicePairingId.value = id
     }
 

@@ -53,6 +53,7 @@ import com.ericedouard.life.health.HealthStep
 import com.ericedouard.life.location.LocationStep
 import com.ericedouard.life.pendant.DayPendantPage
 import com.ericedouard.life.pendant.PendantStep
+import com.ericedouard.life.pendant.ReportedPendant
 import com.ericedouard.life.pendant.hasBluetoothLe
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.SettingsView
@@ -83,10 +84,11 @@ fun SetupScreen(app: App) {
     val reduceMotion = isReducedMotion
     val pairingStatus by app.store.pairing.status.collectAsStateWithLifecycle()
     val omiUpdateStep by app.store.omiUpdater.step.collectAsStateWithLifecycle()
+    val reportedPendantState by app.store.reportedPendant.state.collectAsStateWithLifecycle()
     val isUpdatingPendant = omiUpdateStep.isRunning
 
     val flow = remember(setup) { OnboardingFlowMachine(setup.dayStage, scope) }
-    val walk = buildWalk(app, settingsModel.view, settingsModel.integrations)
+    val walk = buildWalk(app, settingsModel.view, settingsModel.integrations, reportedPendantState)
     var previousWalk by remember { mutableStateOf(walk) }
     var isResuming by remember { mutableStateOf(false) }
 
@@ -153,7 +155,7 @@ fun SetupScreen(app: App) {
             delay(100L)
             tries++
         }
-        val currentWalk = buildWalk(app, settingsModel.view, settingsModel.integrations)
+        val currentWalk = buildWalk(app, settingsModel.view, settingsModel.integrations, app.store.reportedPendant.state.value)
         val landed: DayStage = if (currentWalk.standing(saved) == SetupWalk.Standing.Open && saved !in setup.laterSetupPages) {
             visited.clear()
             visited += saved
@@ -502,6 +504,7 @@ private fun buildWalk(
     app: App,
     view: SettingsView?,
     integrations: List<Integration>?,
+    reportedState: com.ericedouard.life.pendant.ReportedPendantState = app.store.reportedPendant.state.value,
 ): SetupWalk {
     val steps = view?.setupSteps
     val list = when {
@@ -512,6 +515,10 @@ private fun buildWalk(
     // Unconditionally observe all phone steps so permission grants and pendant pairing trigger recomposition.
     val hasNotifications = app.setup.has(NotificationsStep)
     val hasPendant = app.setup.has(PendantStep)
+    val hasPendantElsewhere = reportedState.place(
+        isConnectedHere = app.store.pendant.status.value.link.isConnectedHere,
+        hasKnownPendant = app.store.pendant.chosen.value != null,
+    ) is ReportedPendant.Place.Elsewhere
     val hasLocationStep = app.setup.has(LocationStep)
     val hasHealthStep = app.setup.has(HealthStep)
     val application = app.getApplication<Application>()
@@ -530,6 +537,7 @@ private fun buildWalk(
         integrations = integrations,
         phone = phone,
         hasPendantHere = hasPendant,
+        hasPendantElsewhere = hasPendantElsewhere,
         hasNoPendant = app.setup.record.hasNoPendant || !application.hasBluetoothLe(),
         myConversationsNeeds = view?.myConversationsNeeds,
         hasCustomRecordingPrivacy = hasCustomRecordingPrivacy(view),

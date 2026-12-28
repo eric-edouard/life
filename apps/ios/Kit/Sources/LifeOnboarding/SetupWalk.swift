@@ -28,15 +28,18 @@ public struct SetupWalk: Equatable, Sendable {
     /// What only this phone can tell of, by step id: done or not, absent when it can't tell.
     public var phone: [String: Bool]
     public var hasPendantHere: Bool
+    public var hasPendantElsewhere: Bool
     public var hasNoPendant: Bool
     public var pendantState: PendantState { PendantState(hasKnownPendant: hasPendantHere, hasNoPendant: hasNoPendant) }
 
     public init(
         list: List, integrations: [Integration]? = nil, phone: [String: Bool] = [:], hasPendantHere: Bool = false,
-        hasNoPendant: Bool = false
+        hasPendantElsewhere: Bool = false, hasNoPendant: Bool = false
     ) {
         (self.list, self.integrations, self.phone) = (list, integrations, phone)
-        (self.hasPendantHere, self.hasNoPendant) = (hasPendantHere, hasNoPendant)
+        (self.hasPendantHere, self.hasPendantElsewhere, self.hasNoPendant) = (
+            hasPendantHere, hasPendantElsewhere, hasNoPendant
+        )
     }
 
     /// The walk ends only once the computer has answered with all it was asked: the list may be the one this phone kept,
@@ -63,6 +66,7 @@ public struct SetupWalk: Equatable, Sendable {
         case .place: onPhone("location")
         case .plate: onPhone("interview")
         case .pendant:
+            if hasPendantElsewhere { return .lit }
             switch pendantState {
             case .paired: .lit
             case .absent: .absent
@@ -134,7 +138,7 @@ public struct SetupWalk: Equatable, Sendable {
 
     /// Speech that becomes words is not yet a voice Life knows. Without a paired pendant, voice setup is absent.
     private var voice: Standing {
-        guard pendantState == .paired else { return .absent }
+        guard pendantState == .paired || hasPendantElsewhere else { return .absent }
         let both = of("transcription", "owner_voice")
         return both == .lit ? of("owner_voice") : both
     }

@@ -2,6 +2,10 @@
     import Capture
     import CaptureTypes
     import Incidents
+    import LifeNavigation
+    import LifeReadState
+    import LifeUI
+    import LifeWire
     import ServerAPI
     import SourceStore
     import SwiftUI
@@ -13,10 +17,15 @@
     /// arriving: its sound crossing, its words landing, its voices named. With `-pendantDemoFile <path>`, over one answer of
     /// the voice server kept on the Mac, so a design can be judged on real speech that never enters the repo.
     struct PendantDemo: View {
-        enum State: String { case live, settled, away, low }
+        enum State: String {
+            case live, settled, away, low
+            case elsewhereRecording, elsewherePaused, elsewhereOld, elsewhereAway, elsewhereNoPendant
+            case macElsewhere, elsewhereButton, elsewhereSettings, elsewhereSetup
+        }
 
         let state: State
         @SwiftUI.State private var step = 0
+        @Environment(OnboardingStore.self) private var onboarding
 
         static var selected: State? {
             argument("-pendantDemo").flatMap(State.init)
@@ -27,8 +36,75 @@
         }
 
         var body: some View {
-            CapturePendantScreen(capture: facts, latest: latest, journey: journey, actions: .demo)
-                .task { if state == .live { await play() } }
+            switch state {
+            case .live, .settled, .away, .low:
+                CapturePendantScreen(capture: facts, latest: latest, journey: journey, actions: .demo)
+                    .task { if state == .live { await play() } }
+            case .elsewhereRecording:
+                reportedPage(viewer: .iphone, recording: "recording", age: 60, isAway: false, noPendant: false)
+            case .elsewherePaused:
+                reportedPage(viewer: .iphone, recording: "paused", age: 60, isAway: false, noPendant: false)
+            case .elsewhereOld:
+                reportedPage(
+                    viewer: .iphone, recording: "recording", age: ReportedPendant.overdueAfter + 600,
+                    isAway: false, noPendant: false)
+            case .elsewhereAway:
+                reportedPage(viewer: .iphone, recording: "recording", age: 120, isAway: true, noPendant: false)
+            case .elsewhereNoPendant:
+                reportedPage(viewer: .iphone, recording: "recording", age: 60, isAway: false, noPendant: true)
+            case .macElsewhere:
+                reportedPage(viewer: .mac, recording: "recording", age: 60, isAway: false, noPendant: false)
+            case .elsewhereButton:
+                NavigationStack {
+                    Color(Palette.bg).ignoresSafeArea()
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) { SettingsButton(scope: "demo") }
+                            ToolbarItem(placement: .topBarTrailing) { PendantButton(scope: "demo") }
+                        }
+                }
+                .environment(reportedStore(viewer: .iphone, recording: "recording", age: 60, isAway: false))
+                .environment(OutsideThreadDoor())
+            case .elsewhereSettings:
+                NavigationStack {
+                    SettingsHome()
+                }
+                .environment(reportedStore(viewer: .iphone, recording: "recording", age: 60, isAway: false))
+                .environment(OutsideThreadDoor())
+            case .elsewhereSetup:
+                DayPendantPage(isLit: true) { _ in }
+                    .environment(reportedStore(viewer: .iphone, recording: "recording", age: 60, isAway: false))
+                    .background(Palette.bg.ignoresSafeArea())
+            }
+        }
+
+        private func reportedStore(
+            viewer: ReportedPendant.Viewer, recording: String, age: Double, isAway: Bool
+        ) -> ReportedPendantStore {
+            let now = Date.now
+            let report = ReportedPendant(
+                batteryPercent: 82, charging: "unverified", connection: "ready",
+                isAskingPhone: viewer == .mac ? nil : false,
+                knownAt: now.addingTimeInterval(-age), linkedPlatform: .ios,
+                recording: recording, recordingKnownAt: now.addingTimeInterval(-age))
+            let reports = PendantReports(
+                report: report, isHostAway: isAway, error: isAway ? .unreachable : nil)
+            return ReportedPendantStore(viewer: viewer, reports: reports, now: now)
+        }
+
+        private func reportedPage(
+            viewer: ReportedPendant.Viewer, recording: String, age: Double, isAway: Bool, noPendant: Bool
+        ) -> some View {
+            NavigationStack {
+                ReportedPendantView(latest: latest, isPreview: true)
+            }
+            .environment(reportedStore(viewer: viewer, recording: recording, age: age, isAway: isAway))
+            .environment(OutsideThreadDoor())
+            .onAppear {
+                if onboarding.record.hasNoPendant != noPendant {
+                    onboarding.setNoPendant(noPendant, writesToLife: false)
+                }
+            }
         }
 
         private func play() async {

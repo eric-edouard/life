@@ -44,6 +44,8 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.pendant.PairPendantPage
 import com.ericedouard.life.pendant.PendantState
+import com.ericedouard.life.pendant.ReportedPendant
+import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -98,11 +100,13 @@ import com.ericedouard.life.settings.text
 /** Whether the pendant's `"Off"` light option is shown: developer mode on, or already off so it can be turned back on (`#5486`). */
 internal fun shouldShowPendantLightOff(isDeveloper: Boolean, isOff: Boolean): Boolean = isDeveloper || isOff
 
-/** The pendant: how bright its light is, then how Life hears him. Only shown when Paired; otherwise offers pairing. */
+/** The pendant: how bright its light is, then how Life hears him. Shown when Paired or held elsewhere; otherwise offers pairing. */
 @Composable
 internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
     val state = pendantState(app)
-    if (state != PendantState.Paired) {
+    val place = pendantPlace(app)
+    val elsewhere = (place as? ReportedPendant.Place.Elsewhere)?.reported
+    if (state != PendantState.Paired && elsewhere == null) {
         Said("Life copies what your pendant recorded to this phone, then to your computer.")
         Pill("Pair a pendant", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
             app.pages.open(PairPendantPage)
@@ -114,6 +118,12 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
             }
         }
         return
+    }
+    if (elsewhere != null) {
+        Said(elsewhere.linkedLine(ReportedPendant.Viewer.Android))
+        if (app.setup.record.hasNoPendant) {
+            Said(elsewhere.stillLinkedLine(ReportedPendant.Viewer.Android))
+        }
     }
     val model = app.store.settingsModel
     WhileInFront { app.voice.readStatus() }

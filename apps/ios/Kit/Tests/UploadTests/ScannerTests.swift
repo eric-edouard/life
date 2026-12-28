@@ -146,9 +146,7 @@ func spansAreSearchedFromTheRangeNotTheFirstRecording(continuing: Bool) async th
 @Test func spansOverlappingARangeIncludeEveryOneStillGoingOn() throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: "spans-\(UUID().uuidString)")
     let store = try TimelineStore(
-        file: directory.appending(path: "timeline.sqlite"),
-        derived: DerivedAudioDirectory(url: directory.appending(path: "derived")), deviceID: "omi-pendant",
-        flushes: false)
+        file: directory.appending(path: "timeline.sqlite"), deviceID: "omi-pendant", flushes: false)
     let spans = [(0, 1), (2, 20), (4, 6), (12, 14), (30, 31)].enumerated().map { index, seconds in
         CaptureSpan(
             interval: at(Double(seconds.0))..<at(Double(seconds.1)), pages: UInt64(index)...UInt64(index), breaks: [])
@@ -316,9 +314,7 @@ private final class AnsweringServer: URLProtocol {
     try await fixture.store(0..<5)
     try await fixture.scanner().scan()
     let store = try TimelineStore(
-        file: fixture.directory.appending(path: "timeline.sqlite"), derived: fixture.derived,
-        deviceID: "limitless-pendant",
-        flushes: false)
+        file: fixture.directory.appending(path: "timeline.sqlite"), deviceID: "limitless-pendant", flushes: false)
     #expect(try store.clock(deviceID: "limitless-pendant").count == 11)
     // The last sync at or below the first page, those inside, the first past the last.
     #expect(

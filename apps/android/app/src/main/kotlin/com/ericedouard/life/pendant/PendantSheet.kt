@@ -25,9 +25,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.pendant.BatteryLife.millisLeft
+import com.ericedouard.life.settings.phone.JustHeardSection
+import com.ericedouard.life.settings.phone.LatestTurns
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Line
 import com.ericedouard.life.ui.Panel
@@ -130,6 +133,61 @@ fun PendantSheet(
         "Say “Hey Life” and make a request with your pendant. Life can reply after the recording syncs and is transcribed. Android doesn’t give instant feedback yet.",
         style = small(brand.muted),
     )
+}
+
+/** Shared reported-pendant view when another paired phone holds the pendant. */
+@Composable
+fun ReportedPendantSheet(
+    reported: ReportedPendant,
+    now: Long,
+    heyLife: String,
+    outOfReachReason: OutOfReachReason?,
+    hasNoPendant: Boolean,
+    latest: LatestTurns?,
+    pairHere: () -> Unit,
+    noPendant: () -> Unit,
+) {
+    val brand = Brand.current
+    val context = LocalContext.current
+    val facts = reported.facts(now, isHostAway = outOfReachReason != null)
+    val stateText = ReportedPendant.stateLine(facts) { moment(context, it) }
+    BasicText(
+        stateText,
+        Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
+        style = title(brand.ink),
+    )
+    BasicText(reported.linkedLine(ReportedPendant.Viewer.Android), style = body(brand.muted))
+    if (outOfReachReason != null) {
+        BasicText(outOfReachReason.shortLine, style = small(brand.muted))
+    }
+    Panel {
+        val batteryText = facts.battery?.let { pct ->
+            when {
+                !facts.isBatteryCurrent -> "$pct% at ${moment(context, facts.batteryAtMillis)}"
+                facts.isCharging -> "$pct%, charging"
+                else -> "$pct%"
+            }
+        } ?: "Unknown"
+        val batteryColor = when {
+            facts.isCharging -> brand.ok
+            facts.isLow -> brand.flag
+            else -> brand.muted
+        }
+        Line("Battery", batteryColor, batteryText)
+        if (facts.isLow) BasicText("Charge it soon.", style = heading(brand.flag))
+        Line("Hey Life", brand.muted, heyLife)
+    }
+    ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android)?.let { title ->
+        Wide(title, primary = false, pairHere)
+    }
+    if (hasNoPendant) {
+        BasicText(reported.stillLinkedLine(ReportedPendant.Viewer.Android), style = small(brand.muted))
+    } else {
+        Wide("I don’t use one", primary = false, noPendant)
+    }
+    if (latest != null) {
+        JustHeardSection(latest, formatTime = { ms -> moment(context, ms) })
+    }
 }
 
 @Composable

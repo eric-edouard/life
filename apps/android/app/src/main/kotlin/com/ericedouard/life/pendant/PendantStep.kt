@@ -122,6 +122,7 @@ fun DayPendantPage(
     val brand = Brand.current
 
     var selectedKind by rememberSaveable { mutableStateOf<PendantKind?>(null) }
+    var wantsPairHere by rememberSaveable { mutableStateOf(false) }
     var heard by remember { mutableStateOf(emptyList<HeardPendant>()) }
     var passedOver by remember { mutableStateOf(emptySet<String>()) }
     var isScanning by remember { mutableStateOf(true) }
@@ -141,8 +142,11 @@ fun DayPendantPage(
 
     KeepScreenOn(update.isRunning)
 
-    val isPicking = !isConnected && selectedKind == null && !holdsPairing
-    val mayScan = !isPicking && !isConnected && !holdsPairing && access == NearbyAccess.Allowed && isBluetoothOn && !isPicked
+    val place = pendantPlace(app)
+    val elsewhereReport = if (chosen == null && !wantsPairHere) (place as? ReportedPendant.Place.Elsewhere)?.reported else null
+
+    val isPicking = elsewhereReport == null && !isConnected && selectedKind == null && !holdsPairing
+    val mayScan = elsewhereReport == null && !isPicking && !isConnected && !holdsPairing && access == NearbyAccess.Allowed && isBluetoothOn && !isPicked
 
     LaunchedEffect(scans, mayScan, selectedKind) {
         if (!mayScan) return@LaunchedEffect
@@ -295,8 +299,40 @@ fun DayPendantPage(
         }
     }
 
-    DaySwap(id = isPicking, value = isPicking) { picking ->
-        if (picking) {
+    val swapMode = when {
+        elsewhereReport != null -> 2
+        isPicking -> 1
+        else -> 0
+    }
+    DaySwap(id = swapMode, value = swapMode) { mode ->
+        if (mode == 2 && elsewhereReport != null) {
+            DayPage(
+                heading = "Your pendant is ready",
+                lead = elsewhereReport.linkedLine(ReportedPendant.Viewer.Android),
+                picture = { WornPendantPicture(light = 1f, isSquare = false, isConnected = true) },
+                middle = {
+                    if (app.setup.record.hasNoPendant) {
+                        BasicText(
+                            elsewhereReport.stillLinkedLine(ReportedPendant.Viewer.Android),
+                            style = small(brand.muted),
+                        )
+                    }
+                },
+                foot = {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pill("Next", primary = true, Modifier.fillMaxWidth()) { leave(DayLeave.Next) }
+                        Pill(ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android) ?: "Pair a pendant here", primary = false, Modifier.fillMaxWidth()) {
+                            wantsPairHere = true
+                        }
+                        if (!app.setup.record.hasNoPendant) {
+                            Pill("I don’t use one", primary = false, Modifier.fillMaxWidth()) {
+                                app.sayNoPendant(true)
+                            }
+                        }
+                    }
+                },
+            )
+        } else if (mode == 1) {
             DayPage(
                 heading = "Do you wear a pendant?",
                 lead = "It hears your day, so you never take notes. You can add one later.",

@@ -1,14 +1,144 @@
 import Foundation
 import Incidents
+import LifeWire
 
 /// knownAt dates the heartbeat. recordingKnownAt dates the observation, never a recording start.
 public struct ReportedPendant: Decodable, Equatable, Sendable {
-    let batteryPercent: Int?
-    let charging: String?
-    let connection: String
-    let knownAt: Date
-    let recording: String
-    let recordingKnownAt: Date
+    public enum Platform: String, Decodable, Equatable, Sendable {
+        case ios
+        case android
+        case unknown
+
+        public init(from decoder: any Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Self(rawValue: raw) ?? .unknown
+        }
+    }
+
+    public enum Viewer: Equatable, Sendable {
+        case iphone
+        case android
+        case mac
+    }
+
+    public enum Place: Equatable, Sendable {
+        case here
+        case elsewhere(ReportedPendant)
+        case none
+
+        public var reported: ReportedPendant? {
+            if case .elsewhere(let report) = self { report } else { nil }
+        }
+
+        public var isElsewhere: Bool { reported != nil }
+    }
+
+    public let batteryPercent: Int?
+    public let charging: String?
+    public let connection: String
+    public let isAskingPhone: Bool?
+    public let knownAt: Date
+    public let linkedPlatform: Platform
+    public let recording: String
+    public let recordingKnownAt: Date
+
+    private enum CodingKeys: String, CodingKey {
+        case batteryPercent, charging, connection, isAskingPhone, knownAt, linkedPlatform, recording, recordingKnownAt
+    }
+
+    public init(
+        batteryPercent: Int? = nil,
+        charging: String? = nil,
+        connection: String,
+        isAskingPhone: Bool? = nil,
+        knownAt: Date,
+        linkedPlatform: Platform = .unknown,
+        recording: String,
+        recordingKnownAt: Date
+    ) {
+        self.batteryPercent = batteryPercent
+        self.charging = charging
+        self.connection = connection
+        self.isAskingPhone = isAskingPhone
+        self.knownAt = knownAt
+        self.linkedPlatform = linkedPlatform
+        self.recording = recording
+        self.recordingKnownAt = recordingKnownAt
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        batteryPercent = try container.decodeIfPresent(Int.self, forKey: .batteryPercent)
+        charging = try container.decodeIfPresent(String.self, forKey: .charging)
+        connection = try container.decode(String.self, forKey: .connection)
+        isAskingPhone = try container.decodeIfPresent(Bool.self, forKey: .isAskingPhone)
+        knownAt = try container.decode(Date.self, forKey: .knownAt)
+        linkedPlatform = try container.decodeIfPresent(Platform.self, forKey: .linkedPlatform) ?? .unknown
+        recording = try container.decode(String.self, forKey: .recording)
+        recordingKnownAt = try container.decode(Date.self, forKey: .recordingKnownAt)
+    }
+
+    /// One pure choice for every surface (button, page, Settings tile, setup, local alerts):
+    /// 1. Connected here (including an Omi resting between syncs): `.here`.
+    /// 2. Otherwise, another paired phone holds it (`isAskingPhone == false`, or Mac viewer with any report):
+    ///    `.elsewhere`. An unknown asking phone (`isAskingPhone == nil`) on a phone never gives `.elsewhere`.
+    /// 3. Otherwise, today's behaviour: `.here` if this phone knows a pendant, else `.none`.
+    public static func place(
+        viewer: Viewer,
+        isConnectedHere: Bool,
+        hasKnownPendant: Bool,
+        reported: ReportedPendant?
+    ) -> Place {
+        if isConnectedHere { return .here }
+        if let reported {
+            switch viewer {
+            case .mac:
+                return .elsewhere(reported)
+            case .iphone, .android:
+                if reported.isAskingPhone == false { return .elsewhere(reported) }
+            }
+        }
+        return hasKnownPendant ? .here : .none
+    }
+
+    /// How the phone holding the pendant is named for `viewer`.
+    public static func holderName(for viewer: Viewer, platform: Platform) -> String {
+        switch (viewer, platform) {
+        case (.iphone, .ios): "your other iPhone"
+        case (.iphone, .android): "your Android phone"
+        case (.iphone, .unknown): "your other phone"
+        case (.android, .ios): "your iPhone"
+        case (.android, .android), (.android, .unknown): "your other phone"
+        case (.mac, .ios): "your iPhone"
+        case (.mac, .android): "your Android phone"
+        case (.mac, .unknown): "your phone"
+        }
+    }
+
+    public func linkedLine(for viewer: Viewer) -> String {
+        "Linked to \(Self.holderName(for: viewer, platform: linkedPlatform))"
+    }
+
+    public func stillLinkedLine(for viewer: Viewer) -> String {
+        "Still linked to \(Self.holderName(for: viewer, platform: linkedPlatform)). If you no longer have that phone, remove it in Connected apps."
+    }
+
+    public static func pairHereTitle(for viewer: Viewer) -> String? {
+        switch viewer {
+        case .iphone, .android: "Pair a pendant here"
+        case .mac: nil
+        }
+    }
+
+    /// Connected here: make no reads. Otherwise read on foreground and every 5 s while elsewhere and visible.
+    public static func shouldRead(isConnectedHere: Bool) -> Bool { !isConnectedHere }
+
+    /// State line for a reported pendant. Never shows a start time.
+    public static func stateLine(facts: Facts?, moment: (Date) -> String) -> String {
+        guard let facts, let recorded = facts.lastRecording else { return "Recording status unknown" }
+        if facts.isRecording != nil { return recorded ? "Recording" : "Paused" }
+        return recorded ? "Was recording at \(moment(facts.at))" : "Wasn’t recording at \(moment(facts.at))"
+    }
 
     public struct Facts: Equatable, Sendable {
         public let isRecording: Bool?
@@ -44,14 +174,23 @@ public struct ReportedPendant: Decodable, Equatable, Sendable {
 
 /// A successful null clears the observation. Failed reads keep it, but stop claiming live status after a retry.
 public struct PendantReports: Sendable {
-    private var report: ReportedPendant?
+    public private(set) var report: ReportedPendant?
     private var health = PullHealth()
-    public var isHostAway: Bool { health.isEstablished }
+    private var lastError: MCPError?
+    public var isHostAway: Bool { isPreviewAway || health.isEstablished }
+    public var outOfReachReason: String? { isHostAway ? (lastError ?? .unreachable).reason : nil }
+    private var isPreviewAway = false
 
     public init() {}
 
-    public func facts(at now: Date) -> ReportedPendant.Facts? {
-        report?.facts(at: now, isHostAway: isHostAway)
+    public init(report: ReportedPendant?, isHostAway: Bool = false, error: MCPError? = nil) {
+        self.report = report
+        self.isPreviewAway = isHostAway
+        self.lastError = error
+    }
+
+    public func facts(at now: Date, isHostAway extraAway: Bool = false) -> ReportedPendant.Facts? {
+        report?.facts(at: now, isHostAway: isHostAway || extraAway)
     }
 
     public func refreshed(from client: ServerClient) async -> Self {
@@ -59,10 +198,22 @@ public struct PendantReports: Sendable {
         do {
             next.report = try await client.reportedPendant()
             next.health.succeeded()
+            next.lastError = nil
         } catch {
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { return self }
             next.health.failed(error)
+            next.lastError = Self.classify(error)
         }
         return next
+    }
+
+    private static func classify(_ error: any Error) -> MCPError {
+        if case ServerClient.ClientError.server(status: 401, _, _) = error { return .unknownPhone }
+        switch MCPError.of(error) {
+        case .offline: return .offline
+        case .unknownPhone: return .unknownPhone
+        default: return .unreachable
+        }
     }
 }
 
