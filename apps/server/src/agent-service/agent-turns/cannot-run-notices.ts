@@ -18,6 +18,7 @@ import {
 import type { CannotRun } from "../../agent-service-reads/cannot-run";
 import {
   cannotRunName,
+  readAllCannotRun,
   readCannotRun,
 } from "../../agent-service-reads/cannot-run";
 import type { MoveRow } from "../../agent-service-reads/move-read";
@@ -328,14 +329,16 @@ export const refusedSinceOf = (db: Database, agent: string) => {
     : undefined;
 };
 
-/** Whether a start of `agent` waits: he was told it can't run, and it was tried under `RETRY_EVERY` ago. */
-export const isRetryHeld = (db: Database, agent: string) => {
-  const state = readCannotRun(db, agent);
-  return (
-    state?.toldAt !== undefined &&
-    clock().getTime() - Date.parse(state.last) < RETRY_EVERY
+/** The agents whose starts wait: he was told they can't run, and they were tried under `RETRY_EVERY` ago. */
+export const retryHeldAgents = (db: Database): Set<string> =>
+  new Set(
+    [...readAllCannotRun(db)].flatMap(([agent, state]) =>
+      state.toldAt !== undefined &&
+      clock().getTime() - Date.parse(state.last) < RETRY_EVERY
+        ? [agent]
+        : []
+    )
   );
-};
 
 /** Tells him the move he asked for (`m`) did not go, where what it moves stays, and why. In the transaction that fails it. */
 export function tellMoveNotDone(

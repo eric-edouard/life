@@ -60,8 +60,8 @@ import {
 import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import {
-  isRetryHeld,
   recordRefusedStart,
+  retryHeldAgents,
   TELL_AFTER,
 } from "../agent-turns/cannot-run-notices";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
@@ -544,9 +544,7 @@ export async function wakeDue(agentService: AgentService) {
     return r;
   };
   // Read once a tick: each assignment of an agent tried again is tried, so none stays untold behind another.
-  const held = new Set(
-    due.map((d) => d.a.id).filter((id) => isRetryHeld(agentService.db, id))
-  );
+  const held = retryHeldAgents(agentService.db);
   let started = 0;
   for (const d of due) {
     if (started === STARTS_PER_TICK) {

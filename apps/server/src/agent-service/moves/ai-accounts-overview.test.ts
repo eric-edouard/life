@@ -126,7 +126,7 @@ test("case-3-effective-account-and-pending-or-failed-move: real DB transitions f
   expect(failed.askLife.effective).toBe("Codex");
   expect(failed.askLife.switch?.status).toBe("failed");
   expect(failed.askLife.switch?.target).toBe("Claude");
-  expect(failed.askLife.switch?.reason).toContain("can't run on your computer");
+  expect(failed.askLife.switch?.reason).toContain("can’t run on your computer");
 
   // 3. When a move starts (starting phase, not yet committed to Claude), overview shows pending starting switch.
   claude.blocked = undefined;

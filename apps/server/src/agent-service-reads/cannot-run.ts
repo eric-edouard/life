@@ -29,14 +29,28 @@ const CannotRun = z.object({
 });
 export type CannotRun = z.infer<typeof CannotRun>;
 
-export const cannotRunName = (agent: string): string => `cannot_run:${agent}`;
+const PREFIX = "cannot_run:";
+export const cannotRunName = (agent: string): string => `${PREFIX}${agent}`;
+
+const parse = (raw: string): CannotRun =>
+  parseJsonWith(raw, CannotRun, "cannot-run record");
 
 export const readCannotRun = (
   db: Database,
   agent: string
 ): CannotRun | undefined => {
   const raw = readCursor(db, cannotRunName(agent));
-  return raw === null
-    ? undefined
-    : parseJsonWith(raw, CannotRun, "cannot-run record");
+  return raw === null ? undefined : parse(raw);
 };
+
+/** Every agent that can't run, by its id: one read a tick, however many agents are due. */
+export const readAllCannotRun = (db: Database): Map<string, CannotRun> =>
+  new Map(
+    db
+      .query<{ name: string; value: string }, []>(
+        // `;` follows `:`: a range of the primary key, never a scan.
+        "select name, value from cursor where name >= 'cannot_run:' and name < 'cannot_run;'"
+      )
+      .all()
+      .map(({ name, value }) => [name.slice(PREFIX.length), parse(value)])
+  );
