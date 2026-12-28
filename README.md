@@ -44,8 +44,6 @@
   &nbsp;·&nbsp;
   <a href="#how-it-works">How it works</a>
   &nbsp;·&nbsp;
-  <a href="#maps">Maps</a>
-  &nbsp;·&nbsp;
   <a href="docs/README.md">Docs</a>
 </p>
 
