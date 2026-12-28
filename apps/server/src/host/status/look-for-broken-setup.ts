@@ -7,7 +7,11 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { pushIdOf } from "../../core/push-id";
-import { isOnlyWhatHeAsks } from "../../core/settings";
+import {
+  isAgentServiceOn,
+  isOnlyWhatHeAsks,
+  settings,
+} from "../../core/settings";
 import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
 import type { JobState } from "../../memory/runs/schedule";
 import {
@@ -23,6 +27,7 @@ import {
   providerOf,
   readEngine,
 } from "../../models/llm";
+import { payments } from "../../payments/backend";
 import { notifyPhone } from "../../phone-push/voice-server-push";
 import { NETWORKS } from "../../sources/shared/networks";
 import { newestTurn } from "../../voice-server/voice-store";
@@ -189,20 +194,52 @@ export async function nightCheckOf(
   return { check: state ? "works" : "off" };
 }
 
-/** The red cards, each source with the problem that explains it while it lasts: its Google account, its access, its network. */
+/** Life hears him through both: either one explains a red card about his recordings. */
+const HEARS = ["fix:broken/voice", "fix:broken/watcher"];
+const HEARING_CARDS = new Set([
+  "pendant",
+  "spoken-recording",
+  "voice-server",
+  "watcher",
+]);
+
+/** The red cards, each with what explains it while that lasts (its Google account, its access, its network, voice), and whether he turned it off since. */
 const readRedCards = (
   on: ReturnType<typeof enabledSources>
 ): readonly RedCard[] =>
   readConfirmedRed().map((card) => {
+    if (HEARING_CARDS.has(card.id)) {
+      const isOff =
+        !on.some((d) => d.kind === "voice") ||
+        (card.id === "pendant" && settings().phone?.noPendant === true);
+      return { ...card, coveredBy: HEARS, isOff };
+    }
+    if (card.id === "contacts") {
+      return { ...card, coveredBy: ["fix:broken/access"] };
+    }
+    if (card.group !== "sources") {
+      return {
+        ...card,
+        isOff:
+          (card.id === "todo-list" && !isOn("todoList")) ||
+          (card.id === "agents" && !isAgentServiceOn(settings())),
+      };
+    }
+    if (card.id === "payments") {
+      return { ...card, isOff: !payments() };
+    }
     const source = on.find((d) => d.name === card.id);
-    const coveredBy = source?.googleAccount
-      ? "fix:broken/google"
-      : source?.bridge
-        ? `fix:signed-out/${source.name}`
-        : card.id === "contacts" || (source && needsAccess(source))
-          ? "fix:broken/access"
-          : undefined;
-    return coveredBy ? { ...card, coveredBy } : card;
+    return {
+      ...card,
+      coveredBy: [
+        ...(source?.googleAccount === undefined ? [] : ["fix:broken/google"]),
+        ...(source?.bridge === undefined
+          ? []
+          : [`fix:signed-out/${source.name}`]),
+        ...(source && needsAccess(source) ? ["fix:broken/access"] : []),
+      ],
+      isOff: source === undefined,
+    };
   });
 
 // Only small reads, each cached or a file's: the phone's live words pass through this process.

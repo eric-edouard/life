@@ -5,7 +5,7 @@ import { firstOf } from "./card";
 
 // The status card "Crashes": Life's helpers crashing (`main`'s catch, host/cli.ts, logs each as a `run.error` of step
 // `crash`), and an agent service tick's step failing (logged once per failure, of step `agent-service.tick.<name>`). Red on a crash loop now ("looping"), amber after one earlier in the day ("looped") or any crash. The tick's
-// alert takes either: one going on is broken setup (`redCards`), one that ended is told once, keyed to its own day (`pastCards`, `alertKeyOf`).
+// alert takes either: one going on is broken setup (`redCards`), one that ended unseen is told once, keyed to its own day (`pastCards`, `alertKeyOf`).
 
 type ErrorLine = Pick<LogEvent, "at" | "kind" | "step"> & {
   command?: unknown;

@@ -334,9 +334,9 @@ reads the rest of its settings. How the report and the alerts go out:
   means delivered.
 - What lasts is broken setup, told on his phone, or on the computer when no phone can be told (`lookForBrokenSetup`): the
   parts it checks itself, a night out of tries, a run holding the lock over 3 h (never while offline), and every card red on
-  the status snapshot past `RED_CARD_DEBOUNCE_MS` (`redCards`, `recordRedCards`), each once and under its cause. Amber and idle cards say nothing.
+  the status snapshot past `RED_CARD_DEBOUNCE_MS` (`redCards`, `recordRedCards`), each once, under its cause, and only as fresh as the tick that saw it. Amber and idle cards say nothing.
 - What happened and is over is an alert on the computer, once: a failed action on his own matter tap (an agent or session
-  that asked one owns its failure), a crash loop that ended, a spoken request that got no answer (`pastCards`).
+  that asked one owns its failure), a crash loop that ended before a tick saw it, a spoken request that got no answer (`pastCards`).
 - A crash of any `bun life` command (thrown, or a promise nobody awaited) is a `run.error` line of step `crash`; the
   daily triage reads them.
 - Every send goes out once per key (`sendReport` skips one whose keys are all in the last 8 days of `email.sent`).

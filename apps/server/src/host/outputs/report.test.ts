@@ -15,6 +15,7 @@ import type { Night } from "./report";
 import {
   actFailedReport,
   failureReport,
+  markTold,
   pastCards,
   pastReport,
   redCards,
@@ -488,7 +489,12 @@ test("a send goes out once per id: a second one with the same id never reaches R
     expect(await sendReport(once, mail)).toBeNull();
     expect(post).toHaveBeenCalledTimes(1);
     // An alert never waits on mail (28 Dec 2026).
-    expect(await sendReport("test/alert", mail)).toEndWith("test-alert.html");
+    // An instant in its key makes no colon in the page's name: Windows refuses one.
+    expect(await sendReport("test/2026-12-28T10:00:00.000Z", mail)).toEndWith(
+      "test-2026-12-28T10-00-00.000Z.html"
+    );
+    markTold(["test/loop"]);
+    expect(await sendReport("test/loop", mail)).toBeNull();
     expect(post).toHaveBeenCalledTimes(1);
   } finally {
     post.mockRestore();
@@ -527,12 +533,17 @@ test("what happened and is over is told once here; what is broken now is broken 
   const looped = { at: "2026-10-19T10:00:00.000Z" };
   const cards = [
     card("gmail", "bad"),
-    card("spoken-asks", "bad"),
+    card("spoken-answer", "bad"),
+    card("spoken-recording", "bad"),
     card("crashes", "bad", { ...looped, word: "looping" }),
     card("email", "warn"),
   ];
-  expect(redCards(cards).map((c) => c.id)).toEqual(["gmail", "crashes"]);
-  expect(pastCards(cards).map((c) => c.id)).toEqual(["spoken-asks"]);
+  expect(redCards(cards).map((c) => c.id)).toEqual([
+    "gmail",
+    "spoken-recording",
+    "crashes",
+  ]);
+  expect(pastCards(cards).map((c) => c.id)).toEqual(["spoken-answer"]);
   const ended = [card("crashes", "warn", { ...looped, word: "looped" })];
   expect(redCards(ended)).toEqual([]);
   expect(pastCards(ended)).toHaveLength(1);

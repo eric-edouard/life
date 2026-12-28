@@ -79,6 +79,7 @@ import { backup, backupLine } from "../backups/backup";
 import { isMoveInProgress, isMoveParked } from "../backups/move-lease";
 import { healBridges } from "../bridges/bridges";
 import { recordRedCards } from "../health/broken-setup";
+import { isCrashLoopCard } from "../health/crash-card";
 import { supervisedJob } from "../health/job-status";
 import { writeSpendingDays } from "../health/spending";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
@@ -88,12 +89,14 @@ import {
   alertKeyOf,
   failureReport,
   keepReport,
+  markTold,
   pastCards,
   pastReport,
   redCards,
   reportKey,
   sendReport,
   successReport,
+  unsent,
 } from "../outputs/report";
 import { ARCHIVE_LOOKBACK, openIncidents } from "../processes/archive";
 import { snapshot } from "../status/snapshot";
@@ -197,7 +200,12 @@ const alertCards = async (): Promise<void> => {
   try {
     const now = clock();
     const cards = await snapshot();
-    recordRedCards(redCards(cards), now.getTime());
+    const red = redCards(cards);
+    recordRedCards(red, now.getTime());
+    // A loop told while it lasts is not told again once it is over.
+    markTold(
+      await unsent(red.filter(isCrashLoopCard).map((c) => alertKeyOf(c, now)))
+    );
     const past = pastCards(cards);
     if (past.length > 0) {
       await sendReport(

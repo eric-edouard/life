@@ -354,10 +354,12 @@ export const todosLeftReport = (
   });
 };
 
-/** What happened, and isn't broken now: a crash loop that ended, a spoken request that got no answer. Told once, on the computer. */
+/** What happened, and isn't broken now: a crash loop that ended, a spoken request that got no answer. Told once, on the computer. A recording still missing is broken. */
 const isPast = (c: Card) =>
   (isCrashLoopCard(c) && c.tone !== "bad") ||
-  (c.tone === "bad" && c.id.startsWith("spoken-"));
+  (c.tone === "bad" &&
+    c.id.startsWith("spoken-") &&
+    c.id !== "spoken-recording");
 export const pastCards = (cards: readonly Card[]) => cards.filter(isPast);
 
 /** The cards in red, something of Life's broken now: broken setup tells them (`recordRedCards`); amber and idle don't. */
@@ -426,7 +428,8 @@ export async function sendReport(
   }
   try {
     refuseOutwardInCopy("a report");
-    const to = keys[0]?.startsWith(reportKey("")) ? mailedTo() : undefined;
+    const to =
+      keys[0]?.startsWith(reportKey("")) === true ? mailedTo() : undefined;
     const sentAs = await (to ? byMail(keys, mail, to) : onMac(keys, mail));
     for (const k of keys) {
       log("email.sent", { id: sentAs, key: k });
@@ -449,16 +452,29 @@ export const REPORTS = join(LIFE_STATE_DIR, "reports");
 
 /** Keeps a report as a page in the state's reports/ (the app shows it), saying nothing: what it tells has its own way to him. Its id is its file. */
 export async function keepReport(id: string, mail: Mail) {
-  const file = join(REPORTS, `${id.replaceAll("/", "-")}.html`);
+  // Windows takes no colon in a file's name, and a key can hold an instant.
+  const file = join(REPORTS, `${id.replaceAll(/[/:]/gu, "-")}.html`);
   await Bun.write(file, mail.html);
   return file;
 }
 
-/** A report kept as a page and announced by a notification: no account, no address. */
+/** A report kept as a page and announced by a notification: no account, no address. A page that can't be kept never silences it. */
 async function onMac(keys: string[], mail: Mail) {
-  const file = await keepReport(keys[0] ?? "report", mail);
+  const id = keys[0] ?? "report";
+  const file = await keepReport(id, mail).catch((error: unknown) => {
+    log("run.error", { ...errorOf(error), step: "report.page" });
+    return id;
+  });
   await notifyHere(mail.subject, mail.text.split("\n")[0] ?? "");
   return file;
+}
+
+/** Marks `keys` as told another way (`sendReport` then skips them). */
+export function markTold(keys: string[]) {
+  for (const key of keys) {
+    log("email.sent", { id: "broken-setup", key });
+    sent?.add(key);
+  }
 }
 
 /** A report mailed with Resend's API to his address; its idempotency key covers a retry of the same keys. */
