@@ -52,8 +52,10 @@ extension Uploader {
         }.map(\.index)
         if !due.isEmpty {
             try await scanner.dropPlayback(deviceID: device, of: IndexSet(due.map(Int.init)))
-            try await source.release(
-                deviceID: device, pages: due, anchors: try await scanner.anchorPages(deviceID: device))
+            // A pendant replaced since anchors no page after its last one.
+            let anchors =
+                try await scanner.anchorPages(deviceID: device) + (device == deviceID ? [] : [UInt64(Int64.max)])
+            try await source.release(deviceID: device, pages: due, anchors: anchors)
             // The pages not to send are read again: these are among them now.
             held = nil
             event("audio.let_go", ["pages": "\(due.count)"])

@@ -219,7 +219,8 @@ After landing, read the live install once: no choice stored, no holding store, t
     Known limits:
     - Speech that can't be sent (the computer refuses it, or the phone can't render it, three times) is passed over by the upload and never tried again, whatever is chosen. Its pages go after
       the day too: waiting longer would save nothing.
-    - "Save a copy" on the phone copies what is there at that moment, the last day's audio included. The owner makes that file himself; the setting says so (D07). A restored copy lets go of it again.
+    - "Save a copy" on the phone copies what is there at that moment, the last day's audio included. The owner makes that file himself; the setting says so (D07). A restored copy lets go of it again, once the pendant has sent something new when the copy is older than what the computer has.
+    - Switching to a restored library sets the one it replaces aside and never deletes it, on purpose: a bad restore must lose nothing. It keeps the last day's audio it had.
     - When the phone's storage fails in the middle of saving a page and the page is saved again, the first try's bytes stay in the pack.
   - **Raw backup:** a pack waits while such a page is still in it, then goes without it. The daily snapshot carries no evidence bytes from those times.
     No check at the upload is needed: only packs sealed before the round looked go, and what is in one was captured before the answer the round began with.
