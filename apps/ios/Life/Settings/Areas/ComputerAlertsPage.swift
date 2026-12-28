@@ -63,11 +63,7 @@ struct ComputerAlertsPage: View {
         }
         .task { await settingsActions.refreshSettings() }
         .onChange(of: isSigningIn) { _, isSigningIn in
-            guard !isSigningIn, awaiting != nil else { return }
-            Task {
-                await settingsActions.refreshSettings()
-                finishTurningOn()
-            }
+            if !isSigningIn, awaiting != nil { finishTurningOn() }
         }
     }
 
@@ -81,12 +77,16 @@ struct ComputerAlertsPage: View {
         }
     }
 
+    /// The sign-in closed: done, his tap is carried out for the account it made ready.
     private func finishTurningOn() {
         guard let (choice, before) = awaiting else { return }
         awaiting = nil
-        guard let setting, let address = settings.value?.nightlyReport?.newlyReady(for: choice, since: before)
-        else { return }
-        save(.string(address), as: address, setting)
+        Task {
+            await settingsActions.refreshSettings()
+            guard let setting, let address = settings.value?.nightlyReport?.newlyReady(for: choice, since: before)
+            else { return }
+            save(.string(address), as: address, setting)
+        }
     }
 
     private func save(_ value: SettingValue, as id: String, _ setting: Setting) {
