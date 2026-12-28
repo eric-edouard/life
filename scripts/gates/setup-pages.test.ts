@@ -85,7 +85,7 @@ test("desktop first run shares the same decisions and leaves power out of identi
     SETUP_CATALOG.firstRunPages.filter((id) => id !== "permissions")
   );
   const source = (path: string) =>
-    readFileSync(new URL("../../apps/" + path, import.meta.url), "utf8");
+    readFileSync(new URL(`../../apps/${path}`, import.meta.url), "utf8");
   const windows = source("server/src/host/windows/setup/setup-steps.js");
   for (const [view, words] of [
     ["Computer", ["Welcome to Life", "Share setup progress", "PostHog EU"]],
@@ -98,10 +98,10 @@ test("desktop first run shares the same decisions and leaves power out of identi
       expect(mac).toContain(word);
       expect(windows).toContain(word);
     }
-    if (view === "You") {
-      expect(mac).not.toMatch(/neverSleep|keepsAwake|always on/i);
-    }
   }
+  expect(source("mac/Sources/LifeApp/SetupSteps/YouStep.swift")).not.toMatch(
+    /neverSleep|keepsAwake|always on/i
+  );
   for (const init of [
     source("mac/Sources/LifeAppCore/SetupAI.swift"),
     source("server/src/host/windows/setup/setup-state.js"),
