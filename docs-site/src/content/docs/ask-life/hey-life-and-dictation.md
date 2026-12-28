@@ -37,7 +37,7 @@ On iPhone, **“Hey Life” questions** in **Settings**, **Pendant**, **Speech t
 
 - Reads: Microphone audio for dictation and pendant audio for Hey Life.
 - Stored: Unfinished dictation audio stays on your phone up to 7 days, excluded from cloud backup. Pendant recordings stay on your computer.
-- Leaves your computer: No audio leaves for transcription when both **Speech to text** and **“Hey Life” questions** are set to **On your computer**. Cloud transcription sends audio and custom words to Microsoft through OpenRouter. Your AI provider receives the question.
+- Leaves your computer: No audio leaves for transcription when both **Speech to text** and **“Hey Life” questions** are set to **On your computer**. Cloud transcription sends audio and up to 100 spelling hints, including names of people Life knows, to Microsoft through OpenRouter. Your AI provider receives the question.
 - Who approves: Code checks your voiceprint before acting on a question. Outgoing messages wait for **Send** if any word is unconfirmed.
 - Turn it off: Turn off **Hey Life** in **Settings**, **Pendant**, **Hey Life**.
 - Limits: Under **Me saying “Hey Life”**, a few words from someone next to you can become part of your question. They cannot send a message without your **Send**. Your dictation can end up in a pendant recording.
