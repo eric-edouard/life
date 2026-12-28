@@ -31,9 +31,14 @@ import XCTest
         appears(row, "Ben's row")
         row.tap()
         appears(page, "its page")
-        let photo: XCUIElement = app.buttons["Photo"].firstMatch
-        appears(photo, "Ben's photo bubble")
-        photo.swipeRight()
+        let bubble: XCUIElement = app.staticTexts["See you at dinner at 8"].firstMatch
+        appears(bubble, "a message bubble")
+        let bubbleCenter: CGFloat = 0.5
+        let bubbleMidY: Double = bubble.frame.midY / app.frame.height
+        let bubbleFinish: XCUICoordinate = app.coordinate(
+            withNormalizedOffset: CGVector(dx: Self.end, dy: bubbleMidY))
+        bubble.coordinate(withNormalizedOffset: CGVector(dx: bubbleCenter, dy: bubbleCenter))
+            .press(forDuration: Self.hold, thenDragTo: bubbleFinish)
         vanishes(page, "the chat, swiped back directly from a bubble")
         appears(row, "Ben's row")
         row.tap()
