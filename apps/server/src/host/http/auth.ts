@@ -265,6 +265,8 @@ export const PUBLIC_PORT_ROUTES: Readonly<
   ],
   satellite: [
     "/satellite/collect",
+    "/satellite/commands",
+    "/satellite/commands/:id",
     "/satellite/config",
     "/satellite/heartbeat",
     "/satellite/photos",

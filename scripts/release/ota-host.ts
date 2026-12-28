@@ -1,6 +1,7 @@
 // Host compatibility check for the iOS OTA install page (`ota-server.ts`, `install-phone-ota.ts`).
 // Standalone: imports only `node:` and `./` so `ota-server-folder.ts` copies it beside `serve.ts`.
 
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 
 import type { HostCompatibility, OtaHostConfig } from "./ota-types";
@@ -46,17 +47,17 @@ const runGitDefault: GitRunner = (
   args: string[]
 ): GitResult => {
   try {
-    const res = Bun.spawnSync(["git", "-C", repoDir, ...args], {
-      stderr: "ignore",
-      stdout: "pipe",
+    const res = spawnSync("git", ["-C", repoDir, ...args], {
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "ignore"],
       timeout: GIT_TIMEOUT_MS,
     });
-    if (res.exitCode === null || Boolean(res.signalCode)) {
+    if (res.error !== undefined || res.status === null || res.signal !== null) {
       return { exitCode: GIT_ERROR_EXIT, stdout: "" };
     }
     return {
-      exitCode: res.exitCode,
-      stdout: new TextDecoder().decode(res.stdout),
+      exitCode: res.status,
+      stdout: res.stdout,
     };
   } catch {
     return { exitCode: GIT_ERROR_EXIT, stdout: "" };
@@ -134,14 +135,19 @@ export const readInstalledHostInfo = (
     }
     const bytes = readFileSync(infoPlistPath);
     if (bytes.subarray(0, 6).toString("ascii") === "bplist") {
-      const res = Bun.spawnSync(
-        ["/usr/bin/plutil", "-convert", "xml1", "-o", "-", infoPlistPath],
-        { stderr: "ignore", stdout: "pipe", timeout: GIT_TIMEOUT_MS }
+      const res = spawnSync(
+        "/usr/bin/plutil",
+        ["-convert", "xml1", "-o", "-", infoPlistPath],
+        {
+          encoding: "utf-8",
+          stdio: ["ignore", "pipe", "ignore"],
+          timeout: GIT_TIMEOUT_MS,
+        }
       );
-      if (res.exitCode !== 0) {
+      if (res.error !== undefined || res.status !== 0 || res.signal !== null) {
         return undefined;
       }
-      return parseInfoPlistXml(new TextDecoder().decode(res.stdout));
+      return parseInfoPlistXml(res.stdout);
     }
     return parseInfoPlistXml(bytes.toString("utf-8"));
   } catch {
