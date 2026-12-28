@@ -76,7 +76,13 @@ describe("phone launch gate", () => {
           {
             execArchive: async () => {
               await mkdir(archivePath, { recursive: true });
-              return { code: 0, stderr: "", stdout: "", timedOut: false };
+              return {
+                code: 0,
+                killed: null,
+                stderr: "",
+                stdout: "",
+                timedOut: false,
+              };
             },
             generateProject: () => Promise.resolve(),
             resolveLaunchRuntime: () =>

@@ -366,10 +366,27 @@ const verifyPhoneLaunch = async ({
       );
     }
     await timedStep("build Release simulator (launch gate)", async () => {
+      // The build leads its own group, so a stopped release must end it: nothing else would.
+      const stopped = new AbortController();
+      const onStop = (signal: NodeJS.Signals): void => {
+        stopped.abort();
+        for (const s of STOP_SIGNALS) {
+          process.off(s, onStop);
+        }
+        process.kill(process.pid, signal);
+      };
+      for (const s of STOP_SIGNALS) {
+        process.on(s, onStop);
+      }
       const r = await exec(simBuildCommand(simDerived, packages), {
         cwd: ios,
         group: true,
+        signal: stopped.signal,
         timeout: SIM_BUILD_LIMIT,
+      }).finally(() => {
+        for (const s of STOP_SIGNALS) {
+          process.off(s, onStop);
+        }
       });
       if (r.code !== 0) {
         throw new (r.timedOut ? TimedOut : Error)(

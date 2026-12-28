@@ -186,7 +186,14 @@ case "$1" in
     fi
     ;;
   create) echo "FAKE-SIM-UDID" ;;
-  boot|bootstatus|install|delete) exit 0 ;;
+  # The app that would be launched must carry the phone's 1 MB main stack.
+  install)
+    /usr/bin/otool -l "$3/Life" | grep -q "stacksize 1048576" || {
+      echo "installed app has no 1 MB main stack" >&2
+      exit 1
+    }
+    ;;
+  boot|bootstatus|delete) exit 0 ;;
   shutdown)
     if [ -f "$HOME/sim-pid" ]; then
       kill "$(cat "$HOME/sim-pid")" 2>/dev/null || true
