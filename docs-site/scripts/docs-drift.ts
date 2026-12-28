@@ -29,7 +29,7 @@ function git(...args: string[]): string[] {
 
 function codeOf(page: string): string[] {
   const list = /^---\n[\s\S]*?^code:\n((?: {2}- .+\n)+)/m.exec(
-    page.split("\n---\n")[0] + "\n"
+    `${page.split("\n---\n")[0]}\n`
   )?.[1];
   return (list ?? "")
     .split("\n")
