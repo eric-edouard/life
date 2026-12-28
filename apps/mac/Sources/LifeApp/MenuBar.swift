@@ -69,7 +69,7 @@ struct MenuBar: View {
             Button("Open Life", action: openLife)
                 .buttonStyle(.plain)
                 .menuRow()
-            Button("Life is ready to move…") {
+            Button("Move Life…") {
                 SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .resting)
             }
             .buttonStyle(.plain)

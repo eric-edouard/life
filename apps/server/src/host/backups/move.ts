@@ -52,6 +52,7 @@ import {
   clearMoveGate,
   clearParkedState,
   currentLeasePlatform,
+  hasParkedMarker,
   isLeaseOwnedElsewhere,
   isOtherHostActive,
   readActiveHostLease,
@@ -793,6 +794,10 @@ export async function resumeMove(
   const platform = deps.platform ?? currentLeasePlatform();
   const parked = readParkedState(machineDir);
   if (!parked) {
+    if (hasParkedMarker(machineDir)) {
+      clearParkedState(machineDir);
+      return { hostId, repository: "", resumedAt: clock().toISOString() };
+    }
     throw new MoveError(
       "not_parked",
       "This computer is not parked for a move."

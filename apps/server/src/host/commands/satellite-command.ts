@@ -416,6 +416,7 @@ export async function runSatelliteCli(
     case "status": {
       const cfg = readSatelliteConfig(root);
       const tok = readSatelliteToken(root);
+      const hasConfig = existsSync(satellitePaths(root).config);
       const name = await detectFriendlyComputerName();
       const missingPermissions = cfg
         ? await detectSatelliteMissingPermissions(cfg.collectors)
@@ -428,7 +429,7 @@ export async function runSatelliteCli(
             missingPermissions,
             name,
             origin: cfg?.origin ?? null,
-            paired: tok !== undefined,
+            paired: tok !== undefined || hasConfig,
             paused: cfg?.paused === true,
             photosTotal: cfg?.photosTotal ?? null,
             root,
@@ -437,7 +438,8 @@ export async function runSatelliteCli(
               root,
               cfg?.photosSinceIso
             ),
-            tokenStatus: tok?.status ?? null,
+            tokenStatus:
+              tok?.status ?? (hasConfig && !cfg ? "reauth_required" : null),
             updateTo: satelliteUpdateTo({ root }) ?? null,
           },
           null,

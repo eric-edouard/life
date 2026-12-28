@@ -31,6 +31,14 @@ import Testing
         #expect(MacRole.at(root) == .helper)
         try FileManager.default.removeItem(at: root.appending(path: "satellite/config.json"))
         #expect(MacRole.at(root) == .host)
+
+        // Damaged markers still block hosting, matching the server's nonHostRole.
+        try Data("{damaged".utf8).write(to: root.appending(path: "move-parked.json"))
+        #expect(MacRole.at(root) == .parked)
+        try FileManager.default.createDirectory(
+            at: root.appending(path: "satellite"), withIntermediateDirectories: true)
+        try Data("{damaged".utf8).write(to: root.appending(path: "satellite/config.json"))
+        #expect(MacRole.at(root) == .helper)
     }
 
     @Test("role-guard-start-paths: host starts processes; helper and parked never launch any across all entry points")
@@ -353,5 +361,172 @@ import Testing
         #expect(MacRole.at(root) == .host)
         #expect(admits > admitsAfterRepark)
         #expect(launched.count > launchedAfterRepark)
+    }
+
+    @Test(
+        "park-resume-helper-login-unlock: parking and becoming a helper turn login & unlock OFF; resume turns them back ON"
+    )
+    func parkResumeAndHelperSyncLoginAndUnlock() async throws {
+        let root = try makeSupportDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let setupJson = String(decoding: try JSONEncoder().encode(try setupCatalog()), as: UTF8.self)
+        let hostInfo = try JSONDecoder().decode(
+            Info.self,
+            from: Data(
+                """
+                {"started":true,"phonePaired":true,"fullDiskAccess":true,"nightlyEveryMinutes":30,"restartAfterSeconds":5,
+                 "gatewayCommand":["gateway"],"nightlyCommand":["memory","nightly"],
+                 "supervised":[["gateway"]],"status":{"url":"http://invalid.test/","key":"made-up"},
+                 "backupKeyUnsaved":false,"owner":null,
+                 "openAtLogin":true,"unlockFromPhone":true,"importRunning":false,"updateChecks":false,
+                 "settingsFingerprint":"initial","gatewayFingerprint":"initial","setup":\(setupJson)}
+                """.utf8))
+
+        var loginCalls: [Bool] = []
+        var unlockCalls: [Bool] = []
+        let supervisor = Supervisor(
+            role: { MacRole.at(root) },
+            admitStartup: { 0 },
+            startGatewayBeforeAdmission: true,
+            readInfo: { .success(hostInfo) },
+            process: { _ in Process() },
+            refreshVoice: { 0 },
+            delay: { _ in try await Task.sleep(for: .seconds(3600)) },
+            readIntegrations: { _ in .success([]) },
+            readHandoffs: { _, _, waitMs in
+                if waitMs > 0 { try? await Task.sleep(for: .milliseconds(waitMs)) }
+                return .success(ComputerHandoffsReply(handoffs: [], version: "0"))
+            },
+            handoffDelay: { _ in try await Task.sleep(for: .seconds(3600)) },
+            runProcess: { _ in })
+        defer { supervisor.stop() }
+        supervisor.onOpenAtLogin = { loginCalls.append($0) }
+        supervisor.onUnlockFromPhone = { unlockCalls.append($0) }
+
+        // 1. Host starts -> both turn ON.
+        await supervisor.start()
+        #expect(loginCalls == [true])
+        #expect(unlockCalls == [true])
+
+        // 2. Mac parks -> both turn OFF and stale info is cleared.
+        try writeMarker("move-parked.json", under: root)
+        await supervisor.refresh()
+        #expect(loginCalls == [true, false])
+        #expect(unlockCalls == [true, false])
+        #expect(supervisor.info == nil)
+
+        // 3. Mac resumes -> both turn back ON (not skipped by stale info).
+        try FileManager.default.removeItem(at: root.appending(path: "move-parked.json"))
+        await supervisor.start()
+        #expect(loginCalls == [true, false, true])
+        #expect(unlockCalls == [true, false, true])
+
+        // 4. Mac becomes a helper -> both turn OFF.
+        try writeMarker("satellite/config.json", under: root)
+        await supervisor.refresh()
+        #expect(loginCalls == [true, false, true, false])
+        #expect(unlockCalls == [true, false, true, false])
+    }
+
+    @Test(
+        "helper-disconnect-back-recover: disconnected helper returns to resting/host and starts after resume, restore, and relaunch"
+    )
+    func helperDisconnectBackResumeRestoreAndRelaunch() async throws {
+        let hostInfo = try answer(started: true, paired: true, wanted: [["gateway"]])
+
+        func makeSupervisor(at root: URL, admits: @escaping @MainActor () -> Void) -> Supervisor {
+            Supervisor(
+                role: { MacRole.at(root) },
+                admitStartup: {
+                    admits()
+                    return 0
+                },
+                startGatewayBeforeAdmission: true,
+                readInfo: { .success(hostInfo) },
+                process: { _ in Process() },
+                refreshVoice: { 0 },
+                delay: { _ in try await Task.sleep(for: .seconds(3600)) },
+                readIntegrations: { _ in .success([]) },
+                readHandoffs: { _, _, waitMs in
+                    if waitMs > 0 { try? await Task.sleep(for: .milliseconds(waitMs)) }
+                    return .success(ComputerHandoffsReply(handoffs: [], version: "0"))
+                },
+                handoffDelay: { _ in try await Task.sleep(for: .seconds(3600)) },
+                runProcess: { _ in })
+        }
+
+        // Case A: parked + helper -> unpair removes config.json -> Back goes to resting -> resume starts host -> relaunch stays host.
+        let parkedRoot = try makeSupportDir()
+        defer { try? FileManager.default.removeItem(at: parkedRoot) }
+        try writeMarker("move-parked.json", under: parkedRoot)
+        try writeMarker("satellite/config.json", under: parkedRoot)
+        var admits = 0
+        let supA = makeSupervisor(at: parkedRoot, admits: { admits += 1 })
+        defer { supA.stop() }
+        let defaultsA = try #require(UserDefaults(suiteName: "life.unpair.a.\(UUID().uuidString)"))
+        let hostA = SetupHost(
+            progress: SetupProgress { _ in (0, "", "") },
+            run: { args, _ in
+                if args == ["move", "resume"] {
+                    try? FileManager.default.removeItem(at: parkedRoot.appending(path: "move-parked.json"))
+                    return (0, #"{"ok":true}"#, "")
+                }
+                return (0, "{}", "")
+            },
+            stream: { _, _ in 0 },
+            streamInput: { args, _, line in
+                if args.prefix(2) == ["move", "restore"] {
+                    try? FileManager.default.removeItem(at: parkedRoot.appending(path: "move-parked.json"))
+                    line(#"{"ok":true}"#)
+                    return 0
+                }
+                return 0
+            },
+            computer: { .failure(.unreachable) },
+            languageMode: { _, _ in .failure(.unreachable) },
+            icloudAccounts: { "" },
+            open: { _ in },
+            activate: {},
+            closeWindow: {},
+            signIn: { _, _, _, _ in },
+            qrImage: { _ in nil },
+            defaults: defaultsA,
+            sleep: { _ in try await Task.sleep(for: .seconds(3600)) })
+        let setupA = Setup(supervisor: supA, step: .move, host: hostA)
+        defer { setupA.pause() }
+        #expect(setupA.effectiveMoveMode == .helper)
+
+        // Disconnect (`satellite unpair` deletes satellite/config.json), then click Back -> lands in .resting.
+        try FileManager.default.removeItem(at: parkedRoot.appending(path: "satellite/config.json"))
+        #expect(MacRole.at(parkedRoot) == .parked)
+        setupA.openMove(mode: .resting)
+        #expect(setupA.effectiveMoveMode == .resting)
+        await setupA.resumeMove()
+        #expect(MacRole.at(parkedRoot) == .host)
+        #expect(admits == 1)
+
+        // Simulated relaunch after resume: fresh Supervisor sees .host and starts.
+        let relaunchedA = makeSupervisor(at: parkedRoot, admits: { admits += 1 })
+        defer { relaunchedA.stop() }
+        await relaunchedA.start()
+        #expect(admits == 2)
+
+        // Case B: helper without move-parked.json -> unpair -> immediately .host, and relaunch starts host.
+        let hostRoot = try makeSupportDir()
+        defer { try? FileManager.default.removeItem(at: hostRoot) }
+        try writeMarker("satellite/config.json", under: hostRoot)
+        var hostAdmits = 0
+        let supB = makeSupervisor(at: hostRoot, admits: { hostAdmits += 1 })
+        defer { supB.stop() }
+        await supB.start()
+        #expect(hostAdmits == 0)
+
+        try FileManager.default.removeItem(at: hostRoot.appending(path: "satellite/config.json"))
+        #expect(MacRole.at(hostRoot) == .host)
+        let relaunchedB = makeSupervisor(at: hostRoot, admits: { hostAdmits += 1 })
+        defer { relaunchedB.stop() }
+        await relaunchedB.start()
+        #expect(hostAdmits == 1)
     }
 }

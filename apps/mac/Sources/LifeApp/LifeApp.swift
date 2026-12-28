@@ -108,8 +108,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         role.start(
             host: { runHost(origin) },
             manualUpdates: {
-                if role == .parked { updates?.apply(automatic: false, hostHeartbeat: false) }
-                if role == .helper { updates?.helper = helperUpdates }
+                if role == .parked {
+                    updates?.apply(automatic: false, hostHeartbeat: false)
+                    applyLoginSetting(false)
+                    applyUnlockDaemonSetting(false)
+                }
+                if role == .helper {
+                    updates?.helper = helperUpdates
+                    applyUnlockDaemonSetting(false)
+                }
                 if origin == .person && links.isEmpty { showLife() }
                 observeHelperSleep()
             })
@@ -145,6 +152,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Paired from setup's window while Life ran as the host, or a helper from the start.
     private func becomeHelper() -> Bool {
         supervisor.stop()
+        applyLoginSetting(false)
+        applyUnlockDaemonSetting(false)
         guard updates?.retire() != false else { return false }
         observeHelperSleep()
         updates?.helper = helperUpdates
@@ -312,11 +321,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    internal static func shouldApplyHostSetting(_ on: Bool, role: MacRole, desired: Bool?) -> Bool {
+        if on { return role == .host && desired == true }
+        return role != .host || desired != true
+    }
+
     private func applyLoginSetting(_ on: Bool) {
         let previous = loginChange
         loginChange = Task {
             await previous?.value
-            guard role == .host, supervisor.info?.openAtLogin == on else { return }
+            guard Self.shouldApplyHostSetting(on, role: role, desired: supervisor.info?.openAtLogin) else { return }
             let needsApproval = await Self.syncLoginItem(
                 enabled: on,
                 status: { SMAppService.mainApp.status },
@@ -330,7 +344,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let previous = unlockDaemonChange
         unlockDaemonChange = Task {
             await previous?.value
-            guard role == .host, (supervisor.info?.unlockFromPhone ?? false) == on else { return }
+            guard Self.shouldApplyHostSetting(on, role: role, desired: supervisor.info?.unlockFromPhone) else {
+                return
+            }
             let previousDaemon = SMAppService.daemon(plistName: Self.supersededUnlockDaemonPlist)
             if previousDaemon.status != .notRegistered && previousDaemon.status != .notFound {
                 do {

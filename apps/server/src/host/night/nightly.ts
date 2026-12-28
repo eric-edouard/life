@@ -81,6 +81,7 @@ import { recordRedCards } from "../health/broken-setup";
 import { supervisedJob } from "../health/job-status";
 import { writeSpendingDays } from "../health/spending";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
+import { nonHostRole } from "../host-role";
 import { syncPast } from "../outputs/past-calendar";
 import type { Mail } from "../outputs/report";
 import {
@@ -642,7 +643,7 @@ const nightJob = supervisedJob({
   run: runNightly,
 });
 export async function nightly(...args: Parameters<typeof runNightly>) {
-  if (isMoveParked() || isMoveInProgress()) {
+  if (isMoveParked() || isMoveInProgress() || nonHostRole() !== undefined) {
     return { failed: 0 };
   }
   return (await nightJob.perform(...args)) ?? { failed: 0 };

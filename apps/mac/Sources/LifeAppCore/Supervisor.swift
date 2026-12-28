@@ -240,14 +240,17 @@ public final class Supervisor {
             isStopped = true
         } else {
             let hadWork =
-                !commands.isEmpty || nightly != nil || recovery != nil || handoffsWatcher != nil
+                info != nil || !commands.isEmpty || nightly != nil || recovery != nil || handoffsWatcher != nil
                 || voiceRefresh != nil || timer != nil || watchdogTimer != nil || isReading || isFrozen
                 || helperFailure != nil || integrationsFailure != nil || nightlyFailure != nil
                 || !operationFailures.isEmpty || admitted
             guard hadWork else { return }
-            admitted = false
+            info = nil; admitted = false
+            integrations = []; integrationsLoaded = false; embedderModel = nil
             helperFailure = nil; integrationsFailure = nil; nightlyFailure = nil
             operationFailures.removeAll(); occupied.removeAll()
+            onOpenAtLogin?(false)
+            onUnlockFromPhone?(false)
         }
         generation += 1; integrationRead += 1
         cancelInFlightRefresh()
@@ -572,12 +575,12 @@ public final class Supervisor {
     /// Re-enables refresh after `move prepare` or `move restore` finishes and reconciles current host state.
     public func resumeFromMove() async {
         isMovePaused = false
-        guard allowHost() else { return }
-        await refresh()
+        await start()
     }
 
     public func start() async {
         guard allowHost() else { return }
+        isMovePaused = false
         isStopped = false
         recordHeartbeat()
         startWatchdog()

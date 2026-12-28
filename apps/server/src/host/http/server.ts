@@ -28,7 +28,6 @@ import {
   writeConnectorOriginPolicy,
   writeUpdateChecksPolicy,
 } from "../health/update-checks-policy";
-import { nonHostRole } from "../host-role";
 import { hostPlatform } from "../platform/host-platform";
 import { watchBrokenSetup } from "../status/look-for-broken-setup";
 import { createOverview } from "../status/read-overview";
@@ -87,18 +86,14 @@ export interface ServeOptions {
   beforePromote?: () => Promise<void>;
   buildFullRoutes?: () => Hono;
   localPort?: number;
-  machineDir?: string;
   pairingDirectory?: string;
   minimalOptions?: Parameters<typeof minimalGatewayRoutes>[0];
   /** Invoked once when full connector routes become live (either immediately or after diagnostic retry). */
   onPromoted?: () => void;
-  enforceMacHostRole?: boolean;
   publicPort?: number;
   /** Periodic promotion retry interval while parked in diagnostic mode (0 disables automatic timer; default 5000ms when background is true). */
   retryPromotionMs?: number;
   startBackground?: boolean;
-  startMacLink?: () => void;
-  startWebAddress?: typeof startWebAddress;
   stateDir?: string;
 }
 
@@ -119,11 +114,6 @@ export interface ServedGateway {
  * strict settings loading fails, stays alive in diagnostic minimal mode so the paired phone remains connected.
  */
 export function serve(options: ServeOptions = {}): ServedGateway | undefined {
-  const blocked = nonHostRole(options.machineDir, options.enforceMacHostRole);
-  if (blocked !== undefined) {
-    log("gateway.refused", { role: blocked });
-    return undefined;
-  }
   const stateDir = options.stateDir ?? LIFE_STATE_DIR;
   const localPort = options.localPort ?? LOCAL_PORT;
   const publicPort = options.publicPort ?? PUBLIC_PORT;
@@ -224,9 +214,9 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
   if (background) {
     stopHolds = watchHolds();
     watcher = watchServingConnector(gw.port ?? publicPort);
-    (options.startMacLink ?? startMacLinkOnceKeyed)();
+    startMacLinkOnceKeyed();
     // The web address's TLS end forwards to the same promotable dispatcher, so promotion needs no TLS restart.
-    (options.startWebAddress ?? startWebAddress)((tls) => {
+    startWebAddress((tls) => {
       void web?.stop();
       web = listenFetch(WEB_PORT, gw.fetch, ANY_BODY, PUBLIC_IDLE_S, tls);
     });

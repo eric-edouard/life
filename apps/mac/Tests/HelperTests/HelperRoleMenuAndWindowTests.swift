@@ -86,13 +86,13 @@ internal struct HelperRoleMenuAndWindowTests {
 
         let parkedTexts = Set(RenderedSetupHarness.allVisibleText(in: parkedHost))
         #expect(parkedTexts.contains("Open Life"))
-        #expect(parkedTexts.contains("Life is ready to move…"))
+        #expect(parkedTexts.contains("Move Life…"))
         #expect(parkedTexts.contains("Save diagnostics"))
         #expect(parkedTexts.contains("Quit Life"))
         for forbidden in [
-            "Starting Life…", "Checking connections…", "This Mac…", "Computer overview…", "AI accounts…",
-            "Set up Life…", "Add a computer…", "Pair an app…", "Screen and remote control…", "Keep Mac awake…",
-            "Unlock from phone…", "Teach Life your voice…",
+            "Starting Life…", "Checking connections…", "This Mac…", "Life is ready to move…",
+            "Computer overview…", "AI accounts…", "Set up Life…", "Add a computer…", "Pair an app…",
+            "Screen and remote control…", "Keep Mac awake…", "Unlock from phone…", "Teach Life your voice…",
         ] {
             #expect(!parkedTexts.contains(forbidden), "parked menu must not show \(forbidden)")
         }
@@ -185,5 +185,20 @@ internal struct HelperRoleMenuAndWindowTests {
         #expect(admits == 0)
         #expect(infoReads == 0)
         #expect(launched.isEmpty)
+    }
+
+    @Test("host-setting-policy: turning login/unlock ON is host-only; turning OFF is always allowed on parked/helper")
+    func hostSettingPolicy() {
+        #expect(AppDelegate.shouldApplyHostSetting(true, role: .host, desired: true))
+        #expect(!AppDelegate.shouldApplyHostSetting(true, role: .host, desired: false))
+        #expect(!AppDelegate.shouldApplyHostSetting(true, role: .parked, desired: true))
+        #expect(!AppDelegate.shouldApplyHostSetting(true, role: .helper, desired: true))
+
+        #expect(AppDelegate.shouldApplyHostSetting(false, role: .parked, desired: true))
+        #expect(AppDelegate.shouldApplyHostSetting(false, role: .parked, desired: nil))
+        #expect(AppDelegate.shouldApplyHostSetting(false, role: .helper, desired: true))
+        #expect(AppDelegate.shouldApplyHostSetting(false, role: .helper, desired: nil))
+        #expect(AppDelegate.shouldApplyHostSetting(false, role: .host, desired: false))
+        #expect(!AppDelegate.shouldApplyHostSetting(false, role: .host, desired: true))
     }
 }

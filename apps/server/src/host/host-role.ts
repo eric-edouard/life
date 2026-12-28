@@ -1,15 +1,17 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { MACHINE_DIR } from "../core/platform";
-import { readParkedState } from "./backups/move-lease";
+import { parkedStatePath } from "./backups/move-lease";
 import { hostPlatform } from "./platform/host-platform";
-import { readSatelliteConfig } from "./watcher/satellite-store";
+import { satellitePaths } from "./watcher/satellite-store";
 
 export type NonHostRole = "helper" | "parked";
 
 /**
  * Returns why this Mac must not run host services (`"helper"` or `"parked"`), or `undefined` when it may host.
- * Reuses the existing marker readers (`readSatelliteConfig`, `readParkedState`). Windows hosts are unaffected.
+ * Checks marker file presence using the existing path helpers so Swift (`MacRole.at`) and the server agree even
+ * when a marker file is damaged (never starting a host on a damaged marker). Windows hosts are unaffected.
  */
 export function nonHostRole(
   machineDir: string = MACHINE_DIR,
@@ -18,10 +20,10 @@ export function nonHostRole(
   if (!enabled) {
     return undefined;
   }
-  if (readSatelliteConfig(join(machineDir, "satellite")) !== undefined) {
+  if (existsSync(satellitePaths(join(machineDir, "satellite")).config)) {
     return "helper";
   }
-  if (readParkedState(machineDir) !== undefined) {
+  if (existsSync(parkedStatePath(machineDir))) {
     return "parked";
   }
   return undefined;

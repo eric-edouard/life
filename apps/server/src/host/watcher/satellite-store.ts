@@ -220,10 +220,14 @@ export function purgeScreenSpool(root = SATELLITE_ROOT): void {
 
 export function purgeSatelliteAuthAndSpool(root = SATELLITE_ROOT): void {
   const p = satellitePaths(root);
+  rmSync(p.config, { force: true });
   rmSync(p.token, { force: true });
   rmSync(p.screenSpool, { force: true });
   rmSync(p.pendingScreenBatch, { force: true });
   rmSync(p.seq, { force: true });
+  rmSync(p.photoSyncDb, { force: true });
+  rmSync(`${p.photoSyncDb}-wal`, { force: true });
+  rmSync(`${p.photoSyncDb}-shm`, { force: true });
   purgePrimarySentinelDescriptions(p.photoDescriptions);
 }
 
