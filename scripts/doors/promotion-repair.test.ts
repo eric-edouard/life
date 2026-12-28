@@ -20,6 +20,7 @@ import {
   finishRun,
   git,
   ioOf,
+  landHotfix,
   landReviewed,
   promoteNextBatch,
   RUN_LOOKUP_WAIT_MINUTES,
@@ -969,5 +970,56 @@ describe("promotion rehearsal: full proof on repair and flake retry", () => {
         outcome: "retry",
       })
     ).rejects.toThrow("Cannot retry exhausted cause");
+  });
+
+  it("preserves the exact failed candidate SHA on flake retry after a mixed-cause unrepaired round and still honors hotfix repinning", async () => {
+    await using r = await rehearsalOf();
+    const candidate = await landReviewed(r, "mixed.md", "broken");
+    const repairing1 = await failNextBatch(r);
+    const batch = repairing1.repair?.batch ?? "";
+    expect(batch).toBe(candidate);
+
+    // Round 1 lands a partial fix for cause-a but leaves cause-b unrepaired.
+    const fixOne = await landReviewed(r, "partial.md", "partial fix");
+    await coordinate(r, "coord-1", "unrepaired", [
+      { id: "cause-a", landed: [fixOne], status: "fixed" },
+      { id: "cause-b", status: "unfixed" },
+    ]);
+    const repairing2 = await step(r);
+    expect(repairing2.phase).toBe("repairing");
+    expect(repairing2.candidate).toBe(candidate);
+
+    // Round 2 classifies the remaining failure as a flake: retry MUST re-dispatch exact `candidate`,
+    // NOT rebuild a new SHA from accumulated round-1 fixes.
+    await coordinate(r, "coord-2", "retry", [
+      { id: "cause-b", status: "unfixed" },
+    ]);
+    const dispatched = await step(r);
+    expect(dispatched.phase).toBe("hosted");
+    expect(dispatched.candidate).toBe(candidate);
+    expect(dispatched.flakeRetriedFor).toBe(candidate);
+    expect(r.runs.at(-1)?.headSha).toBe(candidate);
+    expect(r.runs.at(-1)?.group).toBe("all");
+
+    // Hotfix safeguard: if production moves before a flake retry dispatches, it repins instead of dispatching stale candidate.
+    await using rHotfix = await rehearsalOf();
+    const hotfixCandidate = await landReviewed(rHotfix, "hot.md", "hot");
+    await failNextBatch(rHotfix);
+    const partialFix = await landReviewed(rHotfix, "part2.md", "part2");
+    await coordinate(rHotfix, "coord-h1", "unrepaired", [
+      { id: "cause-a", landed: [partialFix], status: "fixed" },
+      { id: "cause-b", status: "unfixed" },
+    ]);
+    await step(rHotfix);
+    await coordinate(rHotfix, "coord-h2", "retry", [
+      { id: "cause-b", status: "unfixed" },
+    ]);
+    const runsBefore = rHotfix.runs.length;
+    await landHotfix(rHotfix);
+    const afterHotfix = await step(rHotfix);
+    expect(afterHotfix.phase).toBe("idle");
+    expect(afterHotfix.note).toContain("production moved");
+    expect(rHotfix.runs).toHaveLength(runsBefore);
+    expect(afterHotfix.flakeRetriedFor).toBe(hotfixCandidate);
   });
 });

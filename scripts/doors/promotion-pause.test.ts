@@ -1,7 +1,9 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
+import { execSyncResult } from "../shared/script-cli";
 import {
   DEFAULT_INTERVAL_MINUTES,
   pausedPath,
@@ -133,5 +135,132 @@ describe("promotion cadence and pause semantics", () => {
     expect(repinned.evidence).toBeUndefined();
     expect(tip(r, "production")).toBe(emergency);
     expect((await readState(r.common)).evidence).toBeUndefined();
+  });
+
+  it("fast-exits idle promote.sh step with settled testflight.json, falls through on pending TestFlight work or now", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-promote-fastpath-"));
+    const repo = join(dir, "repo");
+    const stateDir = join(dir, "state");
+    const scriptPath = join(import.meta.dir, "../../tools/promote.sh");
+    try {
+      await mkdir(repo, { recursive: true });
+      await mkdir(stateDir, { recursive: true });
+      expect(execSyncResult(["git", "init", "-q"], { cwd: repo }).code).toBe(0);
+      expect(
+        execSyncResult(
+          ["git", "remote", "add", "origin", join(dir, "missing-origin.git")],
+          { cwd: repo }
+        ).code
+      ).toBe(0);
+      const common = join(repo, ".git");
+      const releaseDir = join(common, "life-release");
+      await mkdir(releaseDir, { recursive: true });
+      await writeFile(join(stateDir, "pilot-check"), "");
+      const nowMs = Date.now();
+      await writeFile(
+        join(common, "life-promotion.json"),
+        JSON.stringify({ lastStart: nowMs - 10_000, phase: "idle" })
+      );
+
+      const runPromote = (cmd: "now" | "step") =>
+        execSyncResult(["/bin/zsh", scriptPath, cmd], {
+          cwd: repo,
+          env: {
+            ...process.env,
+            LIFE_PROMOTION_INTERVAL_MIN: "10",
+            LIFE_PROMOTION_STATE: stateDir,
+            LIFE_RELEASE_REPO: repo,
+          },
+        });
+
+      // Settled TestFlight receipt (external already submitted) takes the idle fast path without touching origin.
+      await writeFile(
+        join(releaseDir, "testflight.json"),
+        JSON.stringify({
+          confirmed: [],
+          lastConfirmed: {
+            buildId: "b-1",
+            buildNumber: "42",
+            commit: "a".repeat(40),
+            confirmedAt: new Date(nowMs - 3_600_000).toISOString(),
+            external: {
+              groupId: "g-1",
+              state: "IN_BETA_TESTING",
+              submittedAt: new Date(nowMs - 1_800_000).toISOString(),
+              updatedAt: new Date(nowMs - 1_800_000).toISOString(),
+            },
+            version: "v1.5.0",
+          },
+        })
+      );
+      const settled = runPromote("step");
+      expect(settled.code).toBe(0);
+      expect(settled.stderr).toBe("");
+
+      // `now` always bypasses the idle fast path (hits trusted() -> fails on missing origin).
+      const forced = runPromote("now");
+      expect(forced.code).toBe(1);
+      expect(forced.stderr).toContain(
+        "could not refresh the production checkout"
+      );
+
+      // Pending external delivery within the 24h window bypasses the idle fast path.
+      await writeFile(
+        join(releaseDir, "testflight.json"),
+        JSON.stringify({
+          confirmed: [],
+          lastConfirmed: {
+            buildId: "b-2",
+            buildNumber: "43",
+            commit: "b".repeat(40),
+            confirmedAt: new Date(nowMs - 3_600_000).toISOString(),
+            version: "v1.5.0",
+          },
+        })
+      );
+      const pendingExternal = runPromote("step");
+      expect(pendingExternal.code).toBe(1);
+      expect(pendingExternal.stderr).toContain(
+        "could not refresh the production checkout"
+      );
+
+      // Active TestFlight attempt bypasses the idle fast path.
+      await writeFile(
+        join(releaseDir, "testflight.json"),
+        JSON.stringify({
+          attempt: {
+            commit: "c".repeat(40),
+            status: "queued",
+            version: "v1.6.0",
+          },
+          confirmed: [],
+        })
+      );
+      const activeAttempt = runPromote("step");
+      expect(activeAttempt.code).toBe(1);
+      expect(activeAttempt.stderr).toContain(
+        "could not refresh the production checkout"
+      );
+
+      // Expired external window (> 24h) with no active attempt takes the idle fast path again.
+      await writeFile(
+        join(releaseDir, "testflight.json"),
+        JSON.stringify({
+          confirmed: [],
+          lastConfirmed: {
+            buildId: "b-3",
+            buildNumber: "44",
+            commit: "d".repeat(40),
+            confirmedAt: new Date(nowMs - 90_000_000).toISOString(),
+            version: "v1.4.0",
+          },
+        })
+      );
+      const expiredExternal = runPromote("step");
+      expect(expiredExternal.code).toBe(0);
+      expect(expiredExternal.stderr).toBe("");
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
   });
 });

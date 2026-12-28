@@ -101,13 +101,26 @@ case ${1:-step} in
 step|now)
   take_lock || exit 0
   # Fast-path idle exit on scheduled ticks before refreshing the trusted checkout (never for `now`).
-  if [[ ${1:-step} == step && -f $COMMON/life-promotion.json && ! -f $COMMON/life-release/paused-promotion ]] &&
-    ! grep -q '"awaitingTestFlight"[[:space:]]*:[[:space:]]*true' "$COMMON/life-release/pending.json" 2>/dev/null &&
-    [[ ! -f $COMMON/life-release/testflight.json ]]; then
+  due=("$ST"/pilot-check(Nmh+0))
+  if [[ ${1:-step} == step && -f $COMMON/life-promotion.json && -e $ST/pilot-check && $#due -eq 0 && ! -f $COMMON/life-release/paused-promotion ]] &&
+    ! grep -q '"awaitingTestFlight"[[:space:]]*:[[:space:]]*true' "$COMMON/life-release/pending.json" 2>/dev/null; then
+    now_s=$(date +%s)
+    tf_idle=1
+    if [[ -f $COMMON/life-release/testflight.json ]]; then
+      jq -e --argjson now "$now_s" '
+        (.attempt // null) == null and (
+          (.lastConfirmed.version // null) == null or
+          (.lastConfirmed.external.submittedAt // null) != null or
+          ((.lastConfirmed.adoptedAt // .lastConfirmed.confirmedAt // "") |
+            test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$") and
+            (($now - (sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)) >= 86400))
+        )
+      ' "$COMMON/life-release/testflight.json" >/dev/null 2>&1 || tf_idle=0
+    fi
     interval_ms=$(( ${LIFE_PROMOTION_INTERVAL_MIN:-10} * 60000 ))
-    now_ms=$(( $(date +%s) * 1000 ))
-    if jq -e --argjson now "$now_ms" --argjson interval "$interval_ms" \
-      '.phase == "idle" and (.recheck // null) == null and ((.lastStart // 0) | type == "number" and . > 0) and (($now - .lastStart) < $interval)' \
+    now_ms=$(( now_s * 1000 ))
+    if (( tf_idle )) && jq -e --argjson now "$now_ms" --argjson interval "$interval_ms" \
+      '.phase == "idle" and (.recheck // null) == null and (.swift // null) == null and ((.lastStart // 0) | type == "number" and . > 0) and (($now - .lastStart) < $interval)' \
       "$COMMON/life-promotion.json" >/dev/null 2>&1; then
       exit 0
     fi

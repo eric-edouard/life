@@ -514,14 +514,12 @@ const endRound = async (
     if (ended.rounds >= MAX_ROUNDS) {
       return nextRound(io, state, ended, "flake retry hit round limit");
     }
-    const pinned = state.pinned ?? state.candidate;
     const nextState = await save(io, {
       ...state,
       flakeRetriedFor: state.candidate,
       note: "flake retry; full proof due",
-      phase: "idle",
-      pinned,
-      recheck: state.candidate,
+      phase: "approval",
+      recheck: undefined,
       repair: ended,
       run: undefined,
     });

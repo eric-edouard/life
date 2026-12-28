@@ -825,11 +825,17 @@ const stepPromotion = async (
   const tips = fetchBoth(io);
   const next = await stepOf(io, settled, tips, options.isNow === true);
   // A formatter may have landed during this step. Refresh both refs before using its squash.
-  return settled.phase !== "idle" &&
+  if (
+    settled.phase !== "idle" &&
     next.phase === "idle" &&
     next.recheck !== undefined
-    ? startBatch(io, next, fetchBoth(io), true)
-    : next;
+  ) {
+    return await startBatch(io, next, fetchBoth(io), true);
+  }
+  if (settled.phase === "repairing" && next.phase === "approval") {
+    return await stepOf(io, next, fetchBoth(io), true);
+  }
+  return next;
 };
 
 const readCommon = (): string =>
