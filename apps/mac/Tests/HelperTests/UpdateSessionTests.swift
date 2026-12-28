@@ -1246,6 +1246,7 @@ import Testing
 @MainActor final class SparkleWindow: NSObject, SPUUserDriver {
     var click: ((SPUUserUpdateChoice) -> Void)?
     var showsOffers = false
+    var alert: (() -> Void)?
 
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) { click = reply }
     func show(_: SPUUpdatePermissionRequest, reply _: @escaping (SUUpdatePermissionResponse) -> Void) {
@@ -1259,8 +1260,14 @@ import Testing
     func showUserInitiatedUpdateCheck(cancellation _: @escaping () -> Void) { click = nil }
     func showUpdateReleaseNotes(with _: SPUDownloadData) { click = nil }
     func showUpdateReleaseNotesFailedToDownloadWithError(_: any Error) { click = nil }
-    func showUpdateNotFoundWithError(_: any Error, acknowledgement: @escaping () -> Void) { acknowledgement() }
-    func showUpdaterError(_: any Error, acknowledgement: @escaping () -> Void) { acknowledgement() }
+    func showUpdateNotFoundWithError(_: any Error, acknowledgement: @escaping () -> Void) {
+        alert?()
+        acknowledgement()
+    }
+    func showUpdaterError(_: any Error, acknowledgement: @escaping () -> Void) {
+        alert?()
+        acknowledgement()
+    }
     func showDownloadInitiated(cancellation _: @escaping () -> Void) { click = nil }
     func showDownloadDidReceiveExpectedContentLength(_: UInt64) { click = nil }
     func showDownloadDidReceiveData(ofLength _: UInt64) { click = nil }
@@ -1269,7 +1276,10 @@ import Testing
     func showInstallingUpdate(
         withApplicationTerminated _: Bool, retryTerminatingApplication _: @escaping () -> Void
     ) { click = nil }
-    func showUpdateInstalledAndRelaunched(_: Bool, acknowledgement: @escaping () -> Void) { acknowledgement() }
+    func showUpdateInstalledAndRelaunched(_: Bool, acknowledgement: @escaping () -> Void) {
+        alert?()
+        acknowledgement()
+    }
     func dismissUpdateInstallation() { click = nil }
     func showUpdateInFocus() { click = nil }
 }

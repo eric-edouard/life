@@ -133,7 +133,10 @@ test("satellite-refusal-read-late: words purged while a refusal was read never c
       { collectors: { photos: false, screenWords }, origin: ORIGIN },
       root
     );
-  const changes: [() => void, string][] = [
+  const changes: [
+    () => void,
+    Awaited<ReturnType<typeof flushScreenSpoolOnce>>,
+  ][] = [
     [
       () => {
         collect(false);

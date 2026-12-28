@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import LifeAppWire
 import Sparkle
@@ -179,6 +180,43 @@ import Testing
             #expect(host.retire())
             install(.install)
             #expect(replies == [.skip])
+        }
+    }
+
+    @Test("helper-alert-left-open: an alert nobody closes ends Sparkle's session first and holds nothing else in Life")
+    func alertLeftOpen() async throws {
+        // Lets the main queue run under a modal alert, as in the app itself.
+        _ = NSApplication.shared
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let host = MacUpdates(session: UpdateSession(root: root))
+        let window = SparkleWindow()
+        host.standard = window
+        let error = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
+        let shows: [(@escaping () -> Void) -> Void] = [
+            { host.showUpdateNotFoundWithError(error, acknowledgement: $0) },
+            { host.showUpdaterError(error, acknowledgement: $0) },
+            { host.showUpdateInstalledAndRelaunched(false, acknowledgement: $0) },
+        ]
+        for show in shows {
+            var isAcknowledged = false
+            var isLifeRunning = false
+            await withCheckedContinuation { done in
+                // Stays open as Sparkle's does, until something else of Life has run under it.
+                window.alert = {
+                    #expect(isAcknowledged)
+                    DispatchQueue.main.async { isLifeRunning = true }
+                    let end = Date(timeIntervalSinceNow: 5)
+                    while !isLifeRunning, Date() < end {
+                        RunLoop.main.run(mode: .modalPanel, before: Date(timeIntervalSinceNow: 0.05))
+                    }
+                    #expect(isLifeRunning)
+                    done.resume()
+                }
+                show { isAcknowledged = true }
+                #expect(isAcknowledged)
+            }
         }
     }
 

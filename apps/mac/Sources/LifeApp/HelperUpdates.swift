@@ -234,7 +234,7 @@ extension HelperUpdates: SPUUserDriver {
 
     func showUpdateNotFoundWithError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         if isManual {
-            standard.showUpdateNotFoundWithError(error, acknowledgement: acknowledgement)
+            MacUpdates.tell(acknowledgement) { [standard] in standard.showUpdateNotFoundWithError(error) {} }
         } else {
             acknowledgement()
         }
@@ -243,7 +243,7 @@ extension HelperUpdates: SPUUserDriver {
     func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         LaunchOrigin.forgetUpdate()
         if isManual {
-            standard.showUpdaterError(error, acknowledgement: acknowledgement)
+            MacUpdates.tell(acknowledgement) { [standard] in standard.showUpdaterError(error) {} }
         } else {
             acknowledgement()
         }
@@ -251,7 +251,7 @@ extension HelperUpdates: SPUUserDriver {
 
     func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) {
         if isManual {
-            standard.showUpdateInstalledAndRelaunched(relaunched, acknowledgement: acknowledgement)
+            MacUpdates.tell(acknowledgement) { [standard] in standard.showUpdateInstalledAndRelaunched(relaunched) {} }
         } else {
             acknowledgement()
         }
