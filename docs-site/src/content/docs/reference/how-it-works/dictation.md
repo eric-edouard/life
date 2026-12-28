@@ -5,13 +5,13 @@ description: "Speech becomes text in a field of the iPhone app: the iPhone hears
 
 Speech becomes text in a field of the iPhone app: the iPhone hears it, and the paired computer helps when the iPhone is unsure.
 
-The owner taps the microphone in a field of the iPhone app, speaks, and finds the words at the cursor. A tap starts and stops. Holding the button records while it is held, and sliding up sends the text when the words arrive.
+The owner taps the microphone in a field of the iPhone app, speaks, and finds the words at the cursor. A tap starts and stops. Holding the button records while it is held.
 
 There is nothing to choose. The iPhone is fast, private and works without the computer, but it knows only the languages in its own settings. So it judges its own result, and only a doubtful recording goes to the paired computer, which knows more. No words show while the owner speaks.
 
 The words are inserted as the speech model wrote them. No AI model rewrites, shortens or formats them. Life only adds the needed spaces.
 
-This exists in the iPhone app only. The Android app has no microphone in its fields; the phone's own keyboard may offer one, outside Life. Life has no keyboard for other apps and no dictation into apps on the Mac or PC. “Ask Life” through Siri is separate: Apple turns that speech into text and Life receives the question.
+These steps describe the iPhone app. The Android app has dictation too, with its own rules: its words are used only if every part has a confidence of 0.8 or more, else the paired computer hears the recording. Life has no keyboard for other apps and no dictation into apps on the Mac or PC. “Ask Life” through Siri is separate: Apple turns that speech into text and Life receives the question.
 
 [Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Adictation).
 
@@ -21,7 +21,7 @@ This exists in the iPhone app only. The Android app has no microphone in its fie
 
    Two kinds of field exist. The large message fields, for Ask Life, chats and drafts, also keep a saved copy of the sound after a failure. Other fields, such as goals, instructions and searches, do not.
 
-   A press shorter than 0.3 seconds starts a recording that goes on until the next tap. A longer press records while the button is held. Sliding up 56 points while holding sends the text once the words arrive. Password fields have no microphone; take care with secrets spoken into other fields.
+   A press shorter than 0.3 seconds starts a recording that goes on until the next tap. A longer press records while the button is held. Password fields have no microphone; take care with secrets spoken into other fields.
 
 2. **Recording** (Phone): The iPhone records up to 10 minutes, and leaves marked dictation out of its pendant speech upload.
 

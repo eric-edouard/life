@@ -162,7 +162,7 @@
       "label": "Restore on a new computer",
       "runs": "computer",
       "summary": "Opens a complete snapshot with the key, checks every file, and fills an empty installation.",
-      "details": "Setup finds the backup folder and asks for the key. On a Mac, it can take the key from iCloud Keychain. It shows the progress, then a list of what came over and what the owner must connect again. If another computer is still active, it must be stopped first, unless the owner says it is gone.\n\nLife compares every digest and count with the manifest, and converts old formats on a copy. Only then does it move everything into place. If one check fails, the computer returns to its earlier state. The voice recordings are restored in the same run.\n\nAn installation that is in use is refused. A computer that was stopped for a move can take Life back.",
+      "details": "Setup finds the backup folder and asks for the key. On a Mac, it can take the key from iCloud Keychain. It shows the progress, then a list of what came over and what the owner must connect again. If the backup names another computer as active, it must be stopped first, unless the owner says it is gone. The backup knows this only after a first move or restore.\n\nLife compares every digest and count with the manifest, and converts old formats on a copy. Only then does it move everything into place. If one check fails, the computer returns to its earlier state. The voice recordings are restored in the same run.\n\nAn installation that is in use is refused. A computer that was stopped for a move can take Life back.",
       "code": [
         "apps/server/src/host/backups/move-restore.ts",
         "apps/server/src/host/backups/restore.ts",
@@ -177,7 +177,7 @@
       "label": "Connect accounts again",
       "runs": "owner",
       "summary": "Connects the AI provider, the messaging networks, the iPhone and other apps to the restored computer.",
-      "details": "The sign-ins of the AI provider and the messaging networks were not in the backup. The phone scans a code on the new computer and keeps its old pairing until the new one works.\n\nAfter a move, the web address and the access of paired assistants come over. After a restore from a daily backup, they do not.\n\nOnly one computer should run Life at a time. The old one must be stopped before the new one starts.",
+      "details": "The sign-ins of the AI provider and the messaging networks were not in the backup. The phone scans a code on the new computer and keeps its old pairing until the new one works.\n\nAfter a move, the web address and the access of paired assistants come over. After a restore from a daily backup, they do not.\n\nOnly one computer should run Life at a time. The owner must stop the old one before the new one starts: Life does not stop it from afar.",
       "code": [
         "docs/use/move.md",
         "apps/server/src/host/backups/move-handoff.ts",

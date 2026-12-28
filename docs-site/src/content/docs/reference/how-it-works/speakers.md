@@ -53,7 +53,7 @@ Recognition is on by default and runs on the computer. Voice measurements are ne
 
 6. **Groups of unnamed voices** (Voice server): Every night, and after an answer, puts similar unnamed voices of all conversations into one group.
 
-   The owner should be asked once about a person, not once per recording. Voices join a group when they are on average 0.6 alike.
+   The owner should be asked once about a person, not once per recording. Voices join a group when they are on average 0.68 alike.
 
    Groups are made again from the start each time, so a wrong group can come apart. No person is created by this step.
 

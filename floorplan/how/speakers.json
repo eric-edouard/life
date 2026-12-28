@@ -102,7 +102,7 @@
       "label": "Groups of unnamed voices",
       "runs": "voice",
       "summary": "Every night, and after an answer, puts similar unnamed voices of all conversations into one group.",
-      "details": "The owner should be asked once about a person, not once per recording. Voices join a group when they are on average 0.6 alike.\n\nGroups are made again from the start each time, so a wrong group can come apart. No person is created by this step.",
+      "details": "The owner should be asked once about a person, not once per recording. Voices join a group when they are on average 0.68 alike.\n\nGroups are made again from the start each time, so a wrong group can come apart. No person is created by this step.",
       "code": [
         "apps/voice-server/src/speakers/upkeep.ts",
         "apps/voice-server/src/speakers/voice-linkage.ts"

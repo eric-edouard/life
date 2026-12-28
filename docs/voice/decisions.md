@@ -206,7 +206,7 @@ reverse it, change its entry here in the same commit.
   it would have to infer which remote clock stamped that audio, and three review rounds found that inference wrong (a
   clock measured late, audio buffered under an older clock, a clock with no measurement). The phone posts the stretch
   as a quiet range (source `dictation`) only so a reinstalled phone gets it back from the feed; the server's processing
-  never reads it, so another source's audio at that instant stays eligible. Android gets no phone dictation for now.
+  never reads it, so another source's audio at that instant stays eligible. Android had no phone dictation then; it does now.
 - **Dictation without a choice (23 Dec 2026, the owner's ruling).** The iPhone hears it, in several languages at once,
   and asks the paired computer only when its words are doubtful; the computer uses MAI only as `voice.transcriber`
   allows. It replaced three engines he had to choose between, and their live words. No language detector: word
