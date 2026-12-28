@@ -158,17 +158,31 @@ import XCTest
         landsOnTheChatPage()
     }
 
-    /// Regression case `swipe-to-reply-never-taps`: a swipe right on a photo replies to it, and never also opens the
-    /// photo (the tap under the swipe is cancelled once the swipe starts); a quote's jump is guarded the same way.
+    /// Regression case `swipe-to-reply-never-taps`: a right-to-left swipe on a photo replies to it and never also opens
+    /// the photo (the tap under the swipe is cancelled once the swipe starts); my own bubble replies on right-to-left
+    /// too, and a quote's jump is guarded the same way.
     func testASwipeOnAPhotoRepliesAndNeverOpensIt() {
         let ref = Self.ben.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-        launch("MS3", open: "life://open?ref=\(ref)")
+        launch("MS3Reply", open: "life://open?ref=\(ref)")
         appears(element(AID.chatPage), "the chat page")
         let photo = app.buttons["Photo"].firstMatch
         appears(photo, "Ben's photo")
-        photo.swipeRight()
+        photo.swipeLeft()
         appears(app.staticTexts["Replying to Ben"], "the field replying to the photo")
         XCTAssertTrue(element(AID.chatComposer).exists, "still on the chat page: the photo did not open")
+        let mine: XCUIElement = app.staticTexts["Dinner on friday?"].firstMatch
+        appears(mine, "my own bubble")
+        app.buttons["Cancel reply"].firstMatch.tap()
+        vanishes(app.staticTexts["Replying to Ben"], "cleared first reply")
+        let dragStartX: CGFloat = 0.8
+        let dragEndX: CGFloat = -0.5
+        let dragMidY: CGFloat = 0.5
+        let dragHold: TimeInterval = 0.05
+        mine.coordinate(withNormalizedOffset: CGVector(dx: dragStartX, dy: dragMidY))
+            .press(
+                forDuration: dragHold,
+                thenDragTo: mine.coordinate(withNormalizedOffset: CGVector(dx: dragEndX, dy: dragMidY)))
+        appears(app.staticTexts["Replying to You"], "the field replying to my own bubble")
     }
 }
 

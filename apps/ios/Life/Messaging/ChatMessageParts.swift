@@ -41,19 +41,22 @@ extension View {
 }
 
 extension View {
-    /// A bubble that swipes right to reply (§10.5): it follows the thumb, the reply mark fills in behind it, and at 60 pt
-    /// a light tap says letting go replies. Where the chat takes no replies (`reply` nil) it only gives, 12 pt at most,
-    /// and springs home. Only a rightward pan starts it, so the page still scrolls; once it starts, the touch is the
-    /// swipe's alone: a tap under it (a photo, a quote) never fires too.
-    func swipeToReply(_ reply: (() -> Void)?) -> some View { modifier(SwipeToReply(reply: reply)) }
+    /// A bubble that swipes left (right-to-left) to reply (§10.5): it follows the thumb, the reply mark enters and
+    /// exits smoothly right beside the bubble's trailing edge, and at 60 pt a light tap says letting go replies. Where
+    /// the chat takes no replies (`reply` nil) it only gives, 12 pt at most, and springs home. Only a leftward pan
+    /// starts it, so vertical scroll and left-to-right swipe-back both pass through untouched; once it starts, the
+    /// touch is the swipe's alone: a tap under it (a photo, a quote) never fires too.
+    func swipeToReply(isMine: Bool, _ reply: (() -> Void)?) -> some View {
+        modifier(SwipeToReply(isMine: isMine, reply: reply))
+    }
 }
 
-/// A pan that begins only when the finger moves right more than up or down: a vertical one fails at once, so the page's
-/// scroll takes it, and the scroll waits for this one to fail first. Once it begins, it cancels the touch for every tap
-/// under it (UIKit's `cancelsTouchesInView`).
-struct RightwardPan: UIGestureRecognizerRepresentable {
+/// A pan that begins only when the finger moves left (right-to-left) more than up or down: vertical scrolls and
+/// left-to-right swipe-back fail it at once, so they pass through untouched, while the scroll waits for this one to
+/// fail first. Once it begins, it cancels the touch for every tap under it (UIKit's `cancelsTouchesInView`).
+struct LeftwardPan: UIGestureRecognizerRepresentable {
     let changed: (CGFloat) -> Void
-    let ended: () -> Void
+    let ended: (Bool) -> Void
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let pan = UIPanGestureRecognizer()
@@ -65,8 +68,9 @@ struct RightwardPan: UIGestureRecognizerRepresentable {
 
     func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context _: Context) {
         switch pan.state {
-        case .changed: changed(max(pan.translation(in: nil).x, 0))
-        case .ended, .cancelled, .failed: ended()
+        case .changed: changed(max(-pan.translation(in: nil).x, 0))
+        case .ended: ended(true)
+        case .cancelled, .failed: ended(false)
         default: break
         }
     }
@@ -75,7 +79,7 @@ struct RightwardPan: UIGestureRecognizerRepresentable {
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
             let velocity = pan.velocity(in: nil)
-            return velocity.x > abs(velocity.y)
+            return velocity.x < -abs(velocity.y)
         }
 
         /// The page's scroll waits for this pan to fail, so a sideways swipe never also scrolls.

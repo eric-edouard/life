@@ -147,19 +147,39 @@ fun swipeReplyRubberBand(dragPx: Float, limitPx: Float): Float {
     return limitPx * (1f - 1f / (dragPx * 0.55f / limitPx + 1f))
 }
 
-/** Visual horizontal offset for a rightward swipe on a message bubble. */
+/** Accumulates right-to-left drag distance (negative deltas increase pull; rightward drags clamp at 0). */
+fun swipeReplyDrag(currentDragPx: Float, deltaPx: Float): Float =
+    (currentDragPx - deltaPx).coerceAtLeast(0f)
+
+/** Pull magnitude (`>= 0`) for a right-to-left swipe on a message bubble. */
 fun swipeReplyPull(dragPx: Float, armsAtPx: Float, givesAtPx: Float, canReply: Boolean): Float {
     if (dragPx <= 0f) return 0f
     return if (canReply) dragPx.coerceAtMost(armsAtPx * SWIPE_REPLY_MAX_MULTIPLIER)
     else swipeReplyRubberBand(dragPx, givesAtPx)
 }
 
+/** Visual horizontal translation for a right-to-left swipe pull (bubble slides left). */
+fun swipeReplyTranslationX(pullPx: Float): Float = -pullPx
+
 /** Reply icon opacity progress in `0f..1f` as the bubble approaches the arm threshold. */
 fun swipeReplyProgress(pullPx: Float, armsAtPx: Float): Float =
     if (armsAtPx <= 0f) 0f else (pullPx / armsAtPx).coerceIn(0f, 1f)
 
-/** Reply icon scale: `1f` once armed, `0.7f` while pulling toward the threshold. */
-fun swipeReplyBadgeScale(isArmed: Boolean): Float = if (isArmed) 1f else 0.7f
+/** Smooth reply icon scale: grows `0.5f..0.85f` with pull progress, popping to `1f` once armed. */
+fun swipeReplyBadgeScale(progress: Float, isArmed: Boolean): Float =
+    if (isArmed) 1f else 0.5f + 0.35f * progress.coerceIn(0f, 1f)
+
+/** Reply icon horizontal offset from the bubble's trailing edge so it tracks smoothly right next to the bubble. */
+fun swipeReplyBadgeOffsetX(
+    pullPx: Float,
+    armsAtPx: Float,
+    gapPx: Float,
+    iconPx: Float,
+    enterTravelPx: Float,
+): Float {
+    val progress = swipeReplyProgress(pullPx, armsAtPx)
+    return (-pullPx + gapPx + iconPx).coerceAtMost(0f) + (1f - progress) * enterTravelPx
+}
 
 /** True only on the rising edge when a drag crosses from unarmed to armed (drives one light haptic). */
 fun swipeReplyHapticFires(wasArmed: Boolean, isArmed: Boolean): Boolean = !wasArmed && isArmed

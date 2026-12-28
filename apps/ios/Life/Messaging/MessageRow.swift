@@ -176,8 +176,8 @@ struct MessageRow: View {
         drawn
             .background { UIViewRefAnchor { drawnAt.view = $0 } }
             .opacity(isFocused ? 0 : 1)
-            .swipeToReply(canReply ? { reply() } : nil)
             .contentShape(.rect)
+            .swipeToReply(isMine: isMine, canReply ? { reply() } : nil)
             // Over every tap inside it (a reply's quote, a voice note's play, a file, "Edited"): a long press anywhere
             // on the message lifts it; a short tap still reaches what it lands on.
             .highPriorityGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in focus(focused) })
@@ -242,6 +242,7 @@ struct MessageRow: View {
                         form in try await page.readFile(token: sticker.token, form: form)
                     }
                     .overlay { messageHighlight(Metrics.Radius.control, isHighlighted) }
+                    .reportBubbleWidth()
                     .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
                 } else if let captioned {
                     // Its words caption it: one bubble, as the network draws it.
@@ -376,6 +377,7 @@ struct MessageRow: View {
                     .overlay { messageHighlight(shape, isHighlighted && !isCaptioned) }
                 }
             }
+            .reportBubbleWidth()
             .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
             .accessibilityLabel("GIF")
             .task(id: file.token) {
