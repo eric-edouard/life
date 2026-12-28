@@ -298,8 +298,14 @@ function wireThreadEntryOf(
     ...(presented?.isBlocked === true ? { isBlocked: true } : {}),
     ...(e.isSoundless ? { isSoundless: true } : {}),
     kind: "entry" as const,
+    ...(isHisPhone === true && e.markedWakeEnd !== undefined
+      ? { markedWakeEnd: e.markedWakeEnd }
+      : {}),
     memoryReceipt: receiptOfStored(e.acts),
     ...(peerDirect !== undefined ? { peerDirect } : {}),
+    ...(isHisPhone === true && e.pressId !== null
+      ? { pressId: e.pressId }
+      : {}),
     progress: e.progress ?? undefined,
     replyEntry: isOwnersApp(caller) ? (e.replyEntry ?? undefined) : undefined,
     reactions: JSON.parse(e.reactions) as unknown[],
@@ -344,6 +350,8 @@ export function spokenAsksOf(
       isPress: boolean;
       /** The recording its first turn is in. */
       jobId?: string;
+      /** Why a wake his phone marked ended with no ask of his words. */
+      markedWakeEnd?: string;
       refusedTurn?: { jobId: string; turnIndex: number };
       rootWakeStart?: string;
       saidAt: string;
@@ -395,6 +403,9 @@ export function spokenAsksOf(
       asks.set(a.id, {
         isPress: a.after.trigger === "press",
         ...(jobId !== undefined ? { jobId } : {}),
+        ...(typeof a.after.markedWakeEnd === "string"
+          ? { markedWakeEnd: a.after.markedWakeEnd }
+          : {}),
         ...(refused
           ? {
               refusedTurn: {
@@ -499,6 +510,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
       ...e,
       error,
       isSoundless: soundless.has(e.id),
+      markedWakeEnd: isSpokenKey ? source?.markedWakeEnd : undefined,
       reminder: rings.get(e.id),
       reminders:
         rings.has(e.id) || e.answered_at === null
