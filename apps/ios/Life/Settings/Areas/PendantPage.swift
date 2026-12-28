@@ -174,6 +174,7 @@ private struct RecordingPrivacyRows: View {
     @Environment(SyncStore.self) private var sync
     @Environment(\.isTopLayer) private var isTopLayer
     @State private var waiting: [NewVoice]?
+    @State private var failed = false
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.zero) {
@@ -183,7 +184,8 @@ private struct RecordingPrivacyRows: View {
             if choice?.myConversations == true {
                 SettingsRowButton(
                     title: "New voices",
-                    detail: waiting.map { $0.isEmpty ? "None waiting" : "\($0.count) waiting" } ?? "Unknown",
+                    detail: waiting.map { $0.isEmpty ? "None waiting" : "\($0.count) waiting" }
+                        ?? (failed ? "Unknown" : nil),
                     zooming: { door.openSettings(.newVoices, zoom: .from($0)) })
                 if waiting?.contains(where: { $0.needsAttention(at: .now) }) == true {
                     Button {
@@ -199,9 +201,12 @@ private struct RecordingPrivacyRows: View {
             }
         }
         .task(id: isTopLayer && choice?.myConversations == true) {
-            guard isTopLayer, choice?.myConversations == true else { waiting = nil; return }
+            guard choice?.myConversations == true else { waiting = nil; return }
+            guard isTopLayer else { return }
             let rows = try? await sync.client?.newVoices(for: choice)
-            if !Task.isCancelled { waiting = rows }
+            guard !Task.isCancelled else { return }
+            waiting = rows
+            failed = rows == nil
         }
     }
 }
