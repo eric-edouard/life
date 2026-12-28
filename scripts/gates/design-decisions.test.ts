@@ -659,8 +659,11 @@ const checks: Record<string, () => void> = {
   "thread-request-cards": () => {
     expect(app("Items/ThreadRequestView")).toContain("threadRequestCard");
     for (const row of ["GroupedThreadActionRow", "GroupedThreadDraftRow"]) {
-      expect(app(`Items/${row}`)).toContain("threadRequestCard");
+      expect(app(`Items/${row}`)).toContain("GroupedThreadRowShell(");
     }
+    expect(app("Items/GroupedThreadRowShell")).toContain(
+      ".threadRequestCard(isOnCard)"
+    );
   },
   "thread-catch-up-pill": () => {
     expect(app("Root/RootView")).toContain(".unreadAbove($0.count)");

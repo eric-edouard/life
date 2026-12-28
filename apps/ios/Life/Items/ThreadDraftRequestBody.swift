@@ -21,9 +21,7 @@ struct ThreadDraftRequestBody: View {
     var requestButtonID: String?
     var onDismiss: (() -> Void)?
 
-    @Environment(LifeStore.self) private var life
     @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
-    @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
     private var showsFullDraft: Bool { !requiresExpandGate }
