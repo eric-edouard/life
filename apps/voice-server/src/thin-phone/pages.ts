@@ -12,12 +12,12 @@ import type { AudioStore } from "../store/index";
 import {
   commitPages,
   deleteHeldRaw,
-  everKeptOnlySomeVoices,
+  everKeptLess,
   RAW_PAGE_GONE,
   HELD,
   heldRawPagesKey,
   ingestState,
-  keepsOnlySomeVoices,
+  keepsLess,
   pageObjectHeld,
   pagesKey,
   partOf,
@@ -25,7 +25,7 @@ import {
   storeAudio,
   sweepLater,
   unstored,
-  withHeldPages,
+  withHeldAudio,
 } from "../store/index";
 import { stampOf } from "./page-labels";
 
@@ -82,7 +82,7 @@ function filesOf<P extends { index: number; offset: number; length: number }>(
     files: [{ bytes, key: whole, sha256: batch.sha256 }],
     pages: pages.map((p) => ({ ...p, key: whole })),
   };
-  if (!everKeptOnlySomeVoices()) {
+  if (!everKeptLess()) {
     return asSent;
   }
   const receivedAt = clock();
@@ -96,7 +96,7 @@ function filesOf<P extends { index: number; offset: number; length: number }>(
       },
       bytes.subarray(offset, offset + length)
     );
-    return keepsOnlySomeVoices(
+    return keepsLess(
       stamp === null
         ? null
         : { end: Number.POSITIVE_INFINITY, start: stamp - PLACED_BEFORE_MS }
@@ -191,7 +191,7 @@ async function admitPages(
   if (offset !== bytes.length) {
     return { invalid: "page lengths do not add up to the bytes sent" };
   }
-  const audio = withHeldPages(db, audioStore);
+  const audio = withHeldAudio(db, audioStore);
   const state = unstored(db, sourceId, sent);
   if (state.conflict !== undefined) {
     return state;
@@ -254,6 +254,6 @@ async function admitPages(
 export const storePages = (
   ...upload: Parameters<typeof admitPages>
 ): ReturnType<typeof admitPages> =>
-  everKeptOnlySomeVoices()
+  everKeptLess()
     ? inTurn(`pages ${upload[2]}`, () => admitPages(...upload))
     : admitPages(...upload);

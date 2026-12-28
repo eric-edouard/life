@@ -1,7 +1,9 @@
-// What the files of the holding store are called: `holding/<id>.ogg` a recording, `holding/pages/…` a thin phone's raw pages.
+// What the files of the holding store are called: `holding/<id>.ogg` a recording, `holding/pages/…` a thin phone's raw pages,
+// `holding/fragments/…` and `holding/blocks/…` the audio of what only the words are kept of.
 import type { Db } from "@voice/db";
-import { rawPages } from "@voice/db/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { rawPages, speechFragments, transcriptionJobs } from "@voice/db/schema";
+import { and, eq, gte, lt, sql } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
 export const HELD = "holding";
 /** Where the keys of raw pages kept in AUDIO_DIR start (`pagesKey`). */
@@ -18,6 +20,24 @@ export const heldRawKeys = (db: Db) =>
     .where(isHeldKey)
     .all()
     .map(({ key }) => key);
+
+/** Whether a key's file is in the holding store, which no export or backup reads. */
+export const isInHolding = (key: string | null) =>
+  key?.startsWith(`${HELD}/`) === true;
+export const inHolding = (key: string) => `${HELD}/${key}`;
+export const isInHoldingSql = (key: SQLiteColumn) =>
+  and(gte(key, "holding/"), lt(key, "holding0"));
+
+/** The audio of open fragments and of jobs that only words are kept of. */
+export const heldSpeechKeys = (db: Db) =>
+  [speechFragments, transcriptionJobs].flatMap((table) =>
+    db
+      .select({ key: table.objectKey })
+      .from(table)
+      .where(isInHoldingSql(table.objectKey))
+      .all()
+      .flatMap(({ key }) => key ?? [])
+  );
 
 /** Whether some page's row names a file under `holding/`. */
 export const isNamed = (db: Db, key: string) =>

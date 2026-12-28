@@ -24,12 +24,9 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { heldPages, speechFragments } from "@voice/db/schema";
 
 import { memoryAudioStore } from "../store/audio-store";
-import {
-  heldAudio,
-  heldRecordings,
-  withHeldPages,
-} from "../store/held-recordings";
+import { heldAudio, heldRecordings } from "../store/held-recordings";
 import { recoverHolding, settleHeld } from "../store/holding";
+import { withHeldAudio } from "../store/holding-sweep";
 import { sourcePages } from "../store/jobs";
 import { loadRecordingChoices } from "../store/recording-choices";
 import { testDb } from "../test-support/testing";
@@ -164,7 +161,7 @@ test("a start stopped while it empties another archive's store goes on at the ne
 
 test("audio left by another archive's store goes at a start, chosen or not", async () => {
   choose(1, 0, "my_conversations");
-  await withHeldPages(env.db, audio).put(
+  await withHeldAudio(env.db, audio).put(
     "holding/pages/x/0-a.bin",
     new Uint8Array(4)
   );
@@ -320,6 +317,20 @@ test("a start ends what a crash cut off, and keeps what waits", async () => {
   expect(left && (await heldAudio(env.db, left))).toEqual(
     new TextEncoder().encode(`${WORDS} 1`)
   );
+});
+
+test("after a move only the archive is there: what waited is taken again and waits, what was deleted stays gone", async () => {
+  choose(1, 0, "my_conversations");
+  await send(1, 1);
+  await settleHeld(env.db, [idOf(await send(20, 2))], "deleted");
+  rmSync(join(folder(), "holding"), { recursive: true });
+  rmSync(join(folder(), "holding.sqlite"));
+  await recoverHolding(env.db);
+  await send(1, 1);
+  await send(20, 2);
+  expect(heldRecordings(env.db).map((r) => r.pages)).toEqual([[[1, 10]]]);
+  expect(ledger().map((r) => r.outcome)).toEqual(["lost", "deleted", null]);
+  expect(fragments()).toEqual([]);
 });
 
 test("a holding store left beside another archive is deleted, and what this one still waits for is asked again", async () => {

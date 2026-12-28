@@ -27,6 +27,7 @@ import { COMPUTER_CALL_AUDIO_PURGE_PENDING } from "@voice/db";
 import type { BunFile } from "bun";
 
 import { readReferencedAudioKeys } from "./archive";
+import { inHolding } from "./held-keys";
 
 export interface AudioStore {
   // Removes the object; none is no error. The backup's retention of old snapshots, a withdrawn
@@ -56,7 +57,8 @@ export const blockKey = (sourceId: string, firstPage: number, sha: string) =>
   `${BLOCKS}${sourceId}/${firstPage}-${sha}.ogg`;
 // A block's audio, checked against the quiet ranges; an old job's may hold dictation from
 // before the Mac kept them. The cutter stores each job it joins from fragments as a block.
-export const isBlockKey = (key: string): boolean => key.startsWith(BLOCKS);
+export const isBlockKey = (key: string): boolean =>
+  key.startsWith(BLOCKS) || key.startsWith(inHolding(BLOCKS));
 // A speech fragment, by its source, first page and audio, until its block closes (cutter.ts).
 export const fragmentKey = (sourceId: string, firstPage: number, sha: string) =>
   `fragments/${sourceId}/${firstPage}-${sha}.ogg`;

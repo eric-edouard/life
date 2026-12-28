@@ -2790,7 +2790,7 @@ if (out !== "ok") throw new Error("expected ok");
     const badCollect = await satApp.request(
       "http://localhost/satellite/collect",
       {
-        body: JSON.stringify({ unknown: true }),
+        body: JSON.stringify({ paused: "yes" }),
         headers: { "content-type": "application/json" },
         method: "POST",
       }

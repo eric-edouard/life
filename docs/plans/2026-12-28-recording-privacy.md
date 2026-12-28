@@ -110,6 +110,11 @@ After landing, read the live install once: no choice stored, no holding store, t
     Never a map alone. The speech service returns, when asked, the overlaps it finds before `exclusive()` drops them; every overlap with a voice
     that isn't kept is cut, with a margin, and so is speech given to nobody. An agreed person flows at once while an unknown
     voice beside them waits.
+    **Measured 28 Dec 2026, open: the cut can't promise this.** In 151 mixes of real single-speaker clips, a second voice laid over the first at known
+    times (1 s, then 4 s; as loud, 6 dB and 12 dB quieter), the overlaps found with a 0.2 s margin left nothing of the second voice in 11 of 151. Of the 1 s
+    remark, 0.5 to 0.8 s stayed (medians), and 85 to 88% of the first voice's own speech was kept. A wider margin barely helps: most overlaps are never found. Comparing each
+    1.5 s slice with the voice's profile removes more only where it also drops about half or more of that voice (7 mixes, too few to settle).
+    What this choice promises about speech said over an agreed voice is the owner's to decide before the cut is built.
   - *Mixed-up labels*: a label counts as one voice only if none of its measured turns disagrees. If one does, each turn stands on its own match.
     A turn too short to measure goes with its label only when the label is one voice.
   - The owner's Keep on a waiting voice sends its conversation on, or in *People who agreed* approves the voice (D6).
@@ -129,15 +134,13 @@ After landing, read the live install once: no choice stored, no holding store, t
   A computer that dies loses what was waiting.
   - **Every deletion settles the ledger first**, then removes the bytes. A restart finishes what the ledger already calls deleted before any upload is
     accepted, so a crash between the two never reads as "lost" and never asks a phone to send it again.
-  - **Moving to another computer** stops every service, so nothing would delete what waits on the old one. The "Prepare to move" screen says how
-    many recordings are still waiting and that moving deletes them. His tap makes the voice server, while it still runs, take no more uploads, decide
-    every waiting block once more, let the matches in and delete the rest with "Delete now", unfinished "Words only" audio included. Only once that is finished is
-    the "preparing" gate written (on Windows it stops the voice server), do the services stop and the final snapshots start. So the snapshot already says "deleted", and a resume, a
-    takeover or a phone that was offline can't bring anything back. A check that takes over 5 minutes counts as undecided. If the voice server can't finish the deletion,
-    prepare stops with the reason. Until the gate is written, the pause on uploads is only in the voice server's memory, under a short lease that the preparing process renews: it
-    finishes uploads already under way first, and uploads start again when prepare fails, the gate can't be written, that process dies or the voice server restarts. The gate is written only under the very lease
-    the deletion finished under: a lost or renewed-by-another lease, or a restart, sends prepare back to deleting before it may park the computer. If a later step fails, those recordings are gone, as the screen said; everything kept is untouched. Phones keep and later
-    send what they hadn't sent. With no holding store this step doesn't exist.
+  - **Moving to another computer** stops every service, so nothing would delete what waits on the old one. "Prepare to move" deletes the whole
+    holding store there as its last step, once the backups are saved and the computer is parked (`eraseHeldRecordings`, `host/backups/move.ts`), so a move that fails before it loses none. A deletion that fails undoes
+    the parking and stops the move with its reason; a crash in that very moment leaves them on the parked computer. The archive in the backup still waits for those recordings, so wherever Life starts next, the new computer or a resumed
+    old one, its start counts them as lost and takes them again from any phone that still has them, to be judged as the first time. What a phone had
+    let go is lost, as when a computer dies; so is who was heard in a conversation the move cut in two. With no holding store this step does nothing, and the screen stays as it is.
+    (Changed 28 Dec 2026. Before: a last check, a pause on uploads under a lease and a count on the screen. That lost the owner's own words
+    not yet heard, and needed far more to go right.)
 - **D6, approved is separate from named.** New archive table `voice_approvals`: `personId` (may be empty), scope (`always` or
   `once`), source (`spoken` or `owner`), `approvedAt`, `undoneAt`, `endedAt`, `spans` and nothing of the voice itself. `spans` is
   written once, for `once` only: the source and the exact capture times it covers. An `always` approval has none and covers speech captured before its `endedAt`, or all while that is empty. The frozen evidence is in a second new table, `voice_clips`: up to
@@ -186,13 +189,14 @@ After landing, read the live install once: no choice stored, no holding store, t
 
   Each step can be repeated, and an open Undo goes on after a restart: turns already deleted from memory count as done. Append-only history, old backups and a notification already shown keep their copy, and the text
   says so. Undo doesn't touch what the owner approved himself for the same person.
-- **D10, "Words only".** Blocks of such recordings are stored under `holding/` too, so no backup ever has their audio. The export's two audio checks
-  (`archivedAudioDigests`, `readReferencedAudioKeys`) leave out exactly those keys: the first would fail every backup, the second would retake the
-  snapshot and report missing audio each night. After a restore or a move, a job whose words weren't finished ends as "the audio
-  wasn't kept", never retried. The audio goes once the
-  words are complete (every part heard by its chosen transcriber, no error) and its voices are read. Otherwise it waits up
-  to 7 days for another try. One clear clip of up to 10 seconds stays per named person, the owner and each approval, so a new
-  recognition model can learn them again (`voice_clips`). Playback says the audio wasn't kept.
+- **D10, "Words only".** The audio of such a recording keeps its usual key behind `holding/` (`holding/fragments/…`, `holding/blocks/…`), so
+  whatever reads audio works as before and no export, backup or cloud tier ever has it (`store/held-keys.ts`). The export's two audio checks
+  (`archivedAudioDigests`, `readReferencedAudioKeys`) leave out exactly those keys. A recording that touches both choices is words only, and
+  its audio never joins one that is kept. A thin phone's raw pages follow the same rule. Imports keep their audio.
+  The audio goes once the job is transcribed and its voices are read, or after 7 days whatever stopped that; a job still queued then fails with "its audio
+  wasn't kept" (`keeping/words-only.ts`). One clip of up to 10 seconds stays per surely named person, the owner included, the longest found, so a new
+  recognition model can learn them again (`voice_clips`). It goes when the owner says somebody else spoke the turn it was cut from. After a restore or a move, a job whose audio is gone and
+  that was never sent is withdrawn: a phone that still has the pages sends them again. Playback says the audio wasn't kept (D04).
 - **D11, what a computer needs.** "My conversations" and "People who agreed" need local speech and the owner's voice taught.
   Without local speech (Windows and smaller Macs on cloud transcription) nothing can tell voices apart before the cloud hears them, so both
   show unavailable with the reason. "Words only" works everywhere. Without a taught voice, tapping one opens that step. If local
@@ -272,9 +276,10 @@ After landing, read the live install once: no choice stored, no holding store, t
 - **Every input:** owner; named and approved; named, not approved; approved, unnamed; unknown; broadcast; too short; overlap; no words;
   no speech; unreadable; no capture time; a conversation across a changed choice; the owner speaking last; two phones changing
   the choice out of order; a late pack across a change; imports (never held).
-- **Moving and restoring:** with voices waiting and "Words only" words unfinished: a nightly backup, a prepare that fails or is killed at each step, before the gate too (uploads start again), one that is resumed, a
+- **Moving and restoring:** with voices waiting and "Words only" words unfinished: a nightly backup, a prepare that fails before and at the deletion, one that is resumed, a
   move to a Mac, a move to a computer without local speech, a restore that rolls back. No backup fails or reports missing audio for them, and nothing waiting is
-  left on a parked computer. A phone that was offline and still has the discarded pages reconnects after the move, after a resume, and after a takeover from that same snapshot: they stay gone. A stricter choice
+  left on a parked computer. A phone that still has those pages sends them again, and they wait and are judged there. What was already deleted stays
+  gone after the move, a resume or a takeover. A stricter choice
   in Life's backup beside an older voice backup, or none, with a new phone: nothing enters before the two agree.
 - **Who may change it:** an agent, spoken words, a connected chat app and the Mac app calling directly are each refused; the phone's tap isn't.
 - **Spoken yes:** the 48 invented talks (French, Thai, English) become an eval: no false approval after the second model, at least 18
@@ -304,9 +309,9 @@ doesn't have; D07 adds the settings, onboarding and the choice route in one land
 - [ ] Releases: frozen decisions, cutter separation, the shared page and retries, and real-speaker measurement of the cut (D3) · D02c
   - [x] "My conversations": whole conversations enter, one recording across two is cut (`keeping/held-voices.ts`, `store/holding.ts` `releaseHeld`)
   - [ ] "People who agreed": the owner's own voice cut out of what others say, with the frozen decision, and its measurement on real speakers
-- [ ] Moving to another computer, interrupted pauses included (D5) · D02d
-- [ ] "Words only" audio, its part of moving, export and raw backup rules (D10, D13 raw backup) · D03
-- [ ] iPhone custody, pack release and playback from the computer; the same playback on Android (D13) · D04
+- [x] Moving to another computer (D5) · D02d
+- [x] "Words only" audio, its part of moving and export (D10) · D03
+- [ ] iPhone custody, raw backup rules, pack release and playback from the computer; the same playback on Android (D13) · D04
 - [ ] Approvals and the spoken yes, with its eval and real-speaker checks (D6, D7) · D05
 - [ ] Life's message, Undo, "Just this once", the New voices page on both phones, and why something waits unheard on the health card (D4, D8, D9, D14) · D06
 - [ ] All checks above on an isolated install with real devices, then settings, choice route and onboarding together (D1, D15) · D07

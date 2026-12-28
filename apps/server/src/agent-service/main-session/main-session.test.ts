@@ -209,27 +209,19 @@ test("his next words go to the same session without its brief, with his screen's
 });
 
 test("a chat page's draft ask says what that page can show; no other ask does", async () => {
-  const first = await asked("Hello", (r) =>
-    t.fake.hear(r, { kind: "words", text: "Hi." })
-  );
+  await asked("Hello", (r) => t.fake.hear(r, { kind: "words", text: "Hi." }));
   const screens = [
     { open: "chat:whatsapp|1@s.whatsapp.net", tab: DRAFT_ASK },
     { open: "chat:whatsapp|1@s.whatsapp.net", tab: "thread" },
     { tab: DRAFT_ASK },
   ];
+  const sayDone = (r: string) =>
+    t.fake.hear(r, { kind: "words", text: "Done." });
   for (const [i, screen] of screens.entries()) {
-    const next = askLife(
-      t.agentService,
-      { screen, words: "Draft a reply" },
-      () => undefined
-    );
-    await flush();
+    await askedOf(t, { screen, words: "Draft a reply" }, sayDone);
     expect(
       t.fake.said[i + 1]?.message.includes("Asked from the chat open on Test's")
     ).toBe(i === 0);
-    t.fake.hear(first.ref, { kind: "words", text: "Done." });
-    t.fake.exit(first.ref);
-    await next;
   }
 });
 
@@ -499,18 +491,18 @@ test("presence registers nothing; a turn launching is never ended by the lost tu
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
   // The sweep runs while the next ask reads its session's state, after its turn is written.
-  const { state } = t.fake.runtime;
-  t.fake.runtime.state = (async (ref: string) => {
+  const { session } = t.fake.runtime;
+  t.fake.runtime.session = async (ref) => {
     await endLostTurns(t.agentService);
-    return await state(ref);
-  }) as typeof state;
+    return await session(ref);
+  };
   const next = askLife(
     t.agentService,
     { key: "k2", words: "Again" },
     () => undefined
   );
   await flush();
-  t.fake.runtime.state = state;
+  t.fake.runtime.session = session;
   expect(openTurn(t.agentService.db, main()?.id ?? "")?.ended_at).toBeNull();
   expect(
     await askLife(

@@ -351,8 +351,10 @@ export async function runT3Turn(
       waitForSuggestion,
       waitMs: deps.promptSuggestionWaitMs ?? 5000,
     });
-    // Disarm host MCP doors immediately (aborting any open relay and reporting quiescence), then stop left tasks
-    // and keep healthy full-power main-session turns warm when quiescent.
+    // Disarm host MCP doors immediately (aborting any open relay and reporting quiescence), then keep a healthy
+    // full-power main-session turn warm when nothing of it is left. Only a turn that left something, or may have, is
+    // stopped, then unloaded: a stop right after a run rewrites it as interrupted, and T3 then drops the compacted copy
+    // it is making beside the session (28 Dec 2026).
     const done = (
       r.client.disarmMcpDoors
         ? r.client.disarmMcpDoors(threadId).catch((error: unknown) => {
@@ -363,23 +365,24 @@ export async function runT3Turn(
         : Promise.resolve({ hadStrayWhileDisarmed: false, inFlightAtDisarm: 0 })
     )
       .then(async (quiescence) => {
-        const stopOk = await ctx.stopLeftTasks(r.client, threadId);
-        tasks.unlink();
-        deps.holdRecipients(threadId, undefined);
-        await awaitSuggestion();
         const isClean = () =>
           agent.isMainSession === true &&
           agent.power === "full" &&
           end.ok &&
           !isStopping &&
-          stopOk &&
           quiescence.inFlightAtDisarm === 0 &&
           !quiescence.hadStrayWhileDisarmed &&
           !sawUnexpectedPostTurnRun &&
           !ctx.dirtyThreads.has(threadId);
-        // Read last, once the stop and the suggestion's wait are over: T3 only accepted the stop, its projection says
-        // what is still under way. A read that fails keeps nothing.
-        const quietProjection =
+        const stopLeft = async () => {
+          if (!(await ctx.stopLeftTasks(r.client, threadId))) {
+            // Not stopped: unloading ends it, with no wait for a suggestion.
+            suggestionAborts.get(threadId)?.();
+          }
+          tasks.unlink();
+          deps.holdRecipients(threadId, undefined);
+        };
+        const readQuiet = async () =>
           completedRunId !== undefined && isClean()
             ? await readQuietProjection({
                 client: r.client,
@@ -389,6 +392,15 @@ export async function runT3Turn(
                 turnRunIds,
               })
             : undefined;
+        // What it left is stopped now, before the suggestion's wait: a command still running could act meanwhile.
+        const hasLeft = tasks.hasAny() || (await readQuiet()) === undefined;
+        if (hasLeft) {
+          await stopLeft();
+        }
+        await awaitSuggestion();
+        // Read again last, once the suggestion's wait is over: T3's projection says what is still under way. A read
+        // that fails keeps nothing.
+        const quietProjection = hasLeft ? undefined : await readQuiet();
         if (
           completedRunId !== undefined &&
           quietProjection !== undefined &&
@@ -400,7 +412,11 @@ export async function runT3Turn(
             completedRunId
           );
           ctx.lastKnownRuns.set(threadId, completedRunId);
+          deps.holdRecipients(threadId, undefined);
           return;
+        }
+        if (!hasLeft) {
+          await stopLeft();
         }
         await unload(r.client, threadId);
       })

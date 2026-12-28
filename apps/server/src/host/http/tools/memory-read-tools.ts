@@ -342,7 +342,10 @@ const isPersonNow = (id: string) => {
  */
 const openFetched = async (
   { at, fromTurn, id, limit, until, waitSeconds }: z.infer<typeof FetchArgs>,
-  caller: Pick<Caller<LifeServer>, "can" | "isHisPhone" | "left" | "server">
+  caller: Pick<
+    Caller<LifeServer>,
+    "can" | "isHisPhone" | "left" | "server" | "wordsBudget"
+  >
 ) => {
   const { server } = caller;
   if (id === "guide:personal") {
@@ -378,6 +381,7 @@ const openFetched = async (
     ),
     {
       at,
+      maxChars: caller.wordsBudget,
       signal: caller.left,
       spokenEvidence: server.spokenEvidence,
       until,

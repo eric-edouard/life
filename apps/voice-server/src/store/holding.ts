@@ -19,7 +19,7 @@ import { fragmentKey, storeAudio } from "./audio-store";
 import { logChange } from "./change-log";
 import { reportError } from "./error-reporting";
 import { conversationsOver } from "./grouping";
-import { heldRawKeys } from "./held-keys";
+import { heldRawKeys, inHolding } from "./held-keys";
 import { heldAlready } from "./held-pages";
 import { deleteHeldRaw, forgetLostRawPages } from "./held-raw-pages";
 import type { HeldRecording } from "./held-recordings";
@@ -43,9 +43,19 @@ import {
   insertFragment,
   withdrawRows,
 } from "./jobs";
-import { everKeptOnlySomeVoices } from "./recording-choices";
+import { everKeptLess, keepsWordsOnly } from "./recording-choices";
 
 type Outcome = "deleted" | "released";
+
+/** Where a recording's speech goes: to the holding store when only its words are kept. An import is always kept whole. */
+export const speechKey = (
+  sourceId: string,
+  range: Parameters<typeof keepsWordsOnly>[0],
+  key: string
+) =>
+  !sourceId.startsWith("import:") && keepsWordsOnly(range)
+    ? inHolding(key)
+    : key;
 
 // The store of another archive (one was put back or moved in) becomes this one's, empty, at once: a start that stops here
 // goes on next time, and its files go as any no row names.
@@ -196,8 +206,12 @@ export async function releaseHeld(
 ) {
   const { id, pages, sourceId } = recording;
   const audioSha256 = sha256Hex(kept.audio);
-  const key = fragmentKey(sourceId, pages[0]?.[0] ?? 0, audioSha256);
   const range = captureRange(kept.map);
+  const key = speechKey(
+    sourceId,
+    range,
+    fragmentKey(sourceId, pages[0]?.[0] ?? 0, audioSha256)
+  );
   if (!(range && (await storeAudio(audio, key, kept.audio)))) {
     return false;
   }
@@ -260,7 +274,7 @@ export async function withdrawHeld(db: Db, recording: HeldRecording) {
 // waits for with nothing behind it is lost, and its phone is asked for the pages again.
 export async function recoverHolding(db: Db) {
   // A folder of that name without the store's file is not Life's.
-  if (!(existsSync(fileOf(db)) || everKeptOnlySomeVoices())) {
+  if (!(existsSync(fileOf(db)) || everKeptLess())) {
     return;
   }
   if (existsSync(fileOf(db)) && withHolding(db, heldFor) !== archiveIdOf(db)) {

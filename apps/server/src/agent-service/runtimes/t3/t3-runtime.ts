@@ -47,6 +47,7 @@ import {
 } from "./t3-catalog";
 import type { T3Client, T3Endpoint } from "./t3-client";
 import { REAL_T3_CLIENT_DEPS, T3CallFailed, t3ClientOf } from "./t3-client";
+import { isPreparedSwap, newestCompactionOf } from "./t3-compaction";
 import type { AccountActDone } from "./t3-provider-account-acts";
 import { runAccountAct } from "./t3-provider-account-acts";
 import { runProviderSetup } from "./t3-provider-setup";
@@ -586,6 +587,25 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     }
   };
 
+  const sessionOf: Runtime["session"] = async (ref) => {
+    if (active.has(ref)) {
+      return { state: "running" };
+    }
+    const r = await up();
+    try {
+      const projection = await r.client.projection(ref);
+      // A deleted thread keeps a tombstone T3 still answers for: never resumed.
+      return typeof projection.thread?.deletedAt === "string"
+        ? { state: "gone" }
+        : { compaction: newestCompactionOf(projection), state: "idle" };
+    } catch (error) {
+      if (error instanceof T3CallFailed && error.kind === "refused") {
+        return { state: "gone" };
+      }
+      throw error;
+    }
+  };
+
   const talk: Runtime["talk"] = async (
     agent,
     ref,
@@ -611,11 +631,12 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       // Detect unexpected post-turn runs outside the suggestion window before reusing a warm thread.
       if (isNew !== true && lastKnownRuns.has(ref) && !dirtyThreads.has(ref)) {
         try {
-          const runs = t3RowsOf(
+          const latestRunId = t3RowsOf(
             T3Run,
             (await r.client.projection(ref)).runs
-          ).toSorted((a, b) => a.ordinal - b.ordinal);
-          const latestRunId = runs.at(-1)?.id;
+          )
+            .toSorted((a, b) => a.ordinal - b.ordinal)
+            .findLast((run) => !isPreparedSwap(run))?.id;
           if (latestRunId !== lastKnownRuns.get(ref)) {
             dirtyThreads.add(ref);
           }
@@ -841,24 +862,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         talk(agent, ref, message, planKeeperOf(agent.id)),
       start: (agent, brief) =>
         talk(agent, null, brief, planKeeperOf(agent.id), undefined, true),
-      state: async (ref) => {
-        if (active.has(ref)) {
-          return "running";
-        }
-        const r = await up();
-        try {
-          // A deleted thread keeps a tombstone T3 still answers for: never resumed.
-          return typeof (await r.client.projection(ref)).thread?.deletedAt ===
-            "string"
-            ? "gone"
-            : "idle";
-        } catch (error) {
-          if (error instanceof T3CallFailed && error.kind === "refused") {
-            return "gone";
-          }
-          throw error;
-        }
-      },
+      session: sessionOf,
+      state: async (ref) => (await sessionOf(ref)).state,
       steer: (ref, text) => steerInto(ref, text),
       stop: async (ref) => {
         suggestionAborts.get(ref)?.();

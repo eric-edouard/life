@@ -184,6 +184,8 @@ const Prints = z.array(z.tuple([z.string(), z.string()]));
 /** What the main session was last told, by its ref. On disk, for a restart resumes the same session, which still holds it. */
 const Told = z.object({
   chats: z.record(z.string(), z.string()).optional(),
+  /** The session's newest compaction when it was told (`Runtime.session`): after another one, it holds a summary of this. */
+  compaction: z.string().optional(),
   lines: Prints.optional(),
   open: z
     .object({ questions: Prints, reminders: Prints, skills: Prints })
@@ -206,20 +208,21 @@ const readTold = (session: string | null) => {
   }
 };
 
-/** What session `session` was last told; without a record the next digest is whole. */
-const toldTo = (session: string | null) => {
+/** What session `session` was last told and still holds; without a record, after another compaction or one unknown (null), the next digest is whole. */
+const toldTo = (session: string | null, compaction?: string | null) => {
   const told = readTold(session);
-  return (
-    told && {
-      ...told,
-      lines: told.lines && new Map(told.lines),
-      open: told.open && {
-        questions: new Map(told.open.questions),
-        reminders: new Map(told.open.reminders),
-        skills: new Map(told.open.skills),
-      },
-    }
-  );
+  if (!told || compaction === null || told.compaction !== compaction) {
+    return undefined;
+  }
+  return {
+    ...told,
+    lines: told.lines && new Map(told.lines),
+    open: told.open && {
+      questions: new Map(told.open.questions),
+      reminders: new Map(told.open.reminders),
+      skills: new Map(told.open.skills),
+    },
+  };
 };
 
 const logUnkept = (error: unknown) =>
@@ -254,16 +257,18 @@ export const warmRunningMatters = (agentService: AgentService): void => {
 };
 
 /**
- * The digest for the next message of main session `session` (null: a fresh one). It counts as told only once the run it
- * went with has begun (`follow`); a compaction (`forget`) or a run on a backup instance makes the next one whole. A read
+ * The digest for the next message of main session `session` (null: a fresh one), whose newest compaction is `compaction`
+ * (null: unknown). It counts as told only once the run it went with has begun (`follow`); another compaction since, inside
+ * an ask or between two, or a run on a backup instance (`forget`) makes the next one whole. A read
  * that fails or comes late is left out, for the next message to carry: it never fails or holds his ask.
  */
 export async function mainSessionDigest(
   agentService: Pick<AgentService, "db"> & Reads,
-  session: string | null
+  session: string | null,
+  compaction?: string | null
 ) {
   const { db } = agentService;
-  const before = toldTo(session);
+  const before = toldTo(session, compaction);
   let isForgotten = false;
   let isSteered = false;
   const forget = () => {
@@ -317,6 +322,7 @@ export async function mainSessionDigest(
         const lines = digest?.holds ?? before?.lines;
         keepTold({
           chats: latest?.seen ?? before?.chats,
+          compaction: compaction ?? undefined,
           lines: lines && [...lines],
           open: isSteered ? undefined : open.holds,
           ref: run.ref,

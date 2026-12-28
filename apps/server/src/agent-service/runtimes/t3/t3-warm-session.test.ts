@@ -9,8 +9,8 @@ import {
 } from "../../test-support/t3-runtime-harness";
 import type { T3Projection } from "./t3-wire";
 
-// warm-session-left-quiet: a main session's Claude process is kept after a turn only when T3's projection, read after
-// the stop, shows nothing that could act on its own. Through the runtime, on a scripted T3.
+// warm-session-left-quiet: a main session's Claude process is kept after a turn only when T3's projection, read once the
+// turn is over, shows nothing that could act on its own; only another is stopped. Through the runtime, on a scripted T3.
 
 const THREAD = {
   appThreadId: "x",
@@ -46,7 +46,7 @@ async function unloadsAfter(
   });
   const { clientOf } = f.deps;
   let unloads = 0;
-  // The end-of-turn read is the first; the next turn's own starts clean.
+  // What the turn left shows on the first read; the next turn's own starts clean.
   let reads = 0;
   f.deps.clientOf = (endpoint) => {
     const client = clientOf(endpoint);
@@ -97,6 +97,9 @@ async function unloadsAfter(
   expect(
     over.isMainSession === false ? null : readMainSessionStatus()
   ).toBeNull();
+  // Stopped once before it is unloaded, never when kept: T3 rewrites a run stopped right after its end as interrupted
+  // and drops the compacted copy it is making (28 Dec 2026).
+  expect(t3Dispatched(f, "thread.stop")).toHaveLength(unloads);
   return unloads;
 }
 
@@ -461,4 +464,63 @@ test("failed follow-up turn before a new projection preserves context without re
   f.play(fourth.ref, { kind: "ended", why: "aborted" });
   await fourth.ended;
   expect(readMainSessionStatus()).toBeNull();
+});
+
+test("what a turn left is stopped before the wait for its suggestion, and what appears during that wait too", async () => {
+  const running = [item({ status: "running", type: "command_execution" })];
+  for (const [turnItemsOf, stopsDuringWait, isStopRefused] of [
+    [() => running, 1, false],
+    [(reads: number) => (reads === 1 ? undefined : running), 0, false],
+    // T3 refuses the stop: unloaded at once instead.
+    [() => running, 1, true],
+  ] as const) {
+    const f = fakeT3Runtime({ promptSuggestionWaitMs: 60_000 });
+    const { clientOf } = f.deps;
+    let reads = 0;
+    f.deps.clientOf = (endpoint) => {
+      const client = clientOf(endpoint);
+      return {
+        ...client,
+        dispatch: async (command) => {
+          const sent = await client.dispatch(command);
+          if (isStopRefused && command.type === "thread.stop") {
+            throw new Error("refused");
+          }
+          return sent;
+        },
+        projection: async (threadId) => {
+          reads += 1;
+          const projection = await client.projection(threadId);
+          return {
+            ...projection,
+            turnItems: turnItemsOf(reads) ?? projection.turnItems,
+          };
+        },
+      };
+    };
+    const turn = await t3RuntimeOf(f.deps).talk(
+      t3TestAgent(),
+      null,
+      "Hi",
+      () => undefined,
+      undefined,
+      undefined,
+      () => undefined
+    );
+    f.run(turn.ref, "id_2", "running");
+    f.run(turn.ref, "id_2", "completed");
+    await turn.ended;
+    await Bun.sleep(20);
+    // Still waiting for the suggestion, unless the stop was refused.
+    const watcher = f.promptWatchers.get(turn.ref);
+    expect(watcher === undefined).toBe(isStopRefused);
+    expect(t3Dispatched(f, "thread.stop")).toHaveLength(stopsDuringWait);
+    expect(t3Dispatched(f, "provider-session.detach")).toHaveLength(
+      isStopRefused ? 1 : 0
+    );
+    watcher?.({ kind: "ended", why: "test" });
+    await Bun.sleep(20);
+    expect(t3Dispatched(f, "thread.stop")).toHaveLength(1);
+    expect(t3Dispatched(f, "provider-session.detach")).toHaveLength(1);
+  }
 });

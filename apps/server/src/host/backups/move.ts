@@ -5,8 +5,8 @@ import { basename, join, resolve } from "node:path";
 import type { MacRequest, RelayAnswer } from "@life/web-relay/wire";
 import { z } from "zod";
 
-import { clock, HOUR, SECOND } from "../../core/clock";
-import { readJson } from "../../core/files";
+import { clock, HOUR, MIN, SECOND } from "../../core/clock";
+import { onceReleased, readJson } from "../../core/files";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { held } from "../../core/lock";
 import { log } from "../../core/log";
@@ -26,7 +26,12 @@ import {
 import { readBackupTarget } from "../platform/backup-target";
 import { hostPlatform } from "../platform/host-platform";
 import type { VoicePaths } from "../processes/voice";
-import { VOICE_CHILDREN, voicePathsHere, voiceStart } from "../processes/voice";
+import {
+  isVoiceAnswering,
+  VOICE_CHILDREN,
+  voicePathsHere,
+  voiceStart,
+} from "../processes/voice";
 import { runVoiceRecordings } from "../processes/voice-recordings-export";
 import { isSetUp } from "../setup/init";
 import {
@@ -418,6 +423,31 @@ async function snapshotVoiceIntoRepo(
   }
 }
 
+// What the voice server's holding store keeps (voice-server/src/store/holding.ts) is in no backup, and nothing would delete
+// it on a parked computer. The archive still waits for it, so wherever Life starts next takes it as lost, and the phones send
+// again what they still have. The folder goes first: the store's file is what says the folder is Life's.
+async function eraseHeldRecordings(support: string): Promise<void> {
+  const store = join(support, "holding.sqlite");
+  if (!existsSync(store)) {
+    return;
+  }
+  try {
+    for (const path of [
+      join(support, "holding"),
+      `${store}-wal`,
+      `${store}-shm`,
+      store,
+    ]) {
+      await onceReleased(() => rmSync(path, { force: true, recursive: true }));
+    }
+  } catch (error) {
+    throw new MoveError(
+      "voice_backup_failed",
+      `Life couldn't delete the recordings still waiting on this computer: ${errorOf(error).error}`
+    );
+  }
+}
+
 async function verifyPreparePreconditions(
   hostId: string,
   deps: MoveDeps
@@ -487,7 +517,7 @@ export async function stopMacLaunchdWriters(
   }
 }
 
-/** Quiesces every Life/Voice/bridge writer before snapshot or swap (Windows stops supervised children via the move gate). */
+/** Quiesces every Life/Voice/bridge writer before snapshot or swap (on Windows the supervisor stops its children for the move gate). */
 export async function quiesceHostWriters(deps: MoveDeps = {}): Promise<void> {
   if (deps.stopHelpers) {
     await deps.stopHelpers();
@@ -500,10 +530,34 @@ export async function quiesceHostWriters(deps: MoveDeps = {}): Promise<void> {
     await deps.stopVoice();
     return;
   }
-  if (TEST || hostPlatform.keepsVoice !== "launchd") {
+  if (TEST) {
     return;
   }
-  await stopMacLaunchdWriters();
+  await (hostPlatform.keepsVoice === "launchd"
+    ? stopMacLaunchdWriters()
+    : waitForSupervisedStop());
+}
+
+// The Windows supervisor looks at the move gate once a minute.
+const SUPERVISED_STOP_WAIT_MS = 3 * MIN;
+
+/**
+ * Waits until the Windows supervisor has stopped its children for the move gate, all in one look: until then the voice
+ * server takes uploads no backup would have. From the setup page they are stopped already.
+ */
+export async function waitForSupervisedStop(
+  isAnswering: () => Promise<boolean> = isVoiceAnswering,
+  sleep: (ms: number) => Promise<void> = (ms) => Bun.sleep(ms)
+): Promise<void> {
+  for (let waited = 0; await isAnswering(); waited += SECOND) {
+    if (waited >= SUPERVISED_STOP_WAIT_MS) {
+      throw new MoveError(
+        "backup_failed",
+        "Life is still taking in recordings, so nothing was moved. Quit Life from its tray icon and try again."
+      );
+    }
+    await sleep(SECOND);
+  }
 }
 
 export async function restartHostWritersBestEffort(
@@ -697,6 +751,13 @@ export async function prepareMove(
       });
     } catch (error) {
       clearParkedState(machineDir);
+      throw error;
+    }
+    // Last, once nothing else can fail the move: what waits is only given up by a computer that is parked.
+    try {
+      await eraseHeldRecordings(voicePaths.support);
+    } catch (error) {
+      await resumeMove(deps);
       throw error;
     }
     committed = true;

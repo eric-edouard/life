@@ -1,19 +1,29 @@
 // Files of the holding store no row names: a write that failed halfway, a deletion another program stopped (Windows), what
 // another archive's store left. A start deletes them, and what stays is tried again until none is left, whatever is chosen
 // now. Nothing is scheduled while there is none.
-import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  utimesSync,
+} from "node:fs";
 import { join, relative, sep } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 
+import type { AudioStore } from "./audio-store";
 import { reportError } from "./error-reporting";
-import { heldRawKeys } from "./held-keys";
+import { HELD, heldRawKeys, heldSpeechKeys } from "./held-keys";
 import {
+  audioOf,
   besideArchive,
   folderOf,
   heldRecordings,
   keyOf,
+  makeHolding,
 } from "./held-recordings";
 
 const AGAIN_MS = 600_000;
@@ -36,6 +46,7 @@ export function sweepHolding(db: Db, { isStart = false } = {}) {
   const named = new Set([
     ...heldRecordings(db).map(({ id }) => keyOf(id)),
     ...heldRawKeys(db),
+    ...heldSpeechKeys(db),
   ]);
   for (const key of heldFiles(db).filter((file) => !named.has(file))) {
     const path = besideArchive(db, key);
@@ -67,4 +78,36 @@ export function sweepLater(db: Db) {
       sweepLater(db);
     }
   }, AGAIN_MS).unref();
+}
+
+// The audio store as whatever reads or keeps audio sees it: a key under `holding/` is a file of the holding store, any other `audio`'s.
+export function withHeldAudio(db: Db, audio: AudioStore): AudioStore {
+  const storeOf = (key: string) =>
+    key.startsWith(`${HELD}/`) ? audioOf(db) : audio;
+  return {
+    delete: async (key) => {
+      try {
+        await storeOf(key).delete(key);
+      } catch (error) {
+        // Its row may be gone already: the sweep tries again, whoever asked.
+        if (key.startsWith(`${HELD}/`)) {
+          sweepLater(db);
+        }
+        throw error;
+      }
+    },
+    get: (key) => storeOf(key).get(key),
+    matches: (key, ...rest) => storeOf(key).matches(key, ...rest),
+    put: (key, ...rest) => {
+      if (key.startsWith(`${HELD}/`)) {
+        makeHolding(db);
+        // One already there was written long ago, and counts as just written for the sweep.
+        const path = besideArchive(db, key);
+        if (existsSync(path)) {
+          utimesSync(path, clock(), clock());
+        }
+      }
+      return storeOf(key).put(key, ...rest);
+    },
+  };
 }

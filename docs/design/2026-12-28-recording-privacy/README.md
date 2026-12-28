@@ -24,7 +24,7 @@ He uses full passthrough ("Everyone", audio and words). None of this may change 
 - The pendant only: computer call recording is gone from Life (28 Dec 2026).
 - On the phone only. The Mac app shows "Open Life on your phone" for these pages, as for every pendant setting; the message with Undo shows
   in its thread too.
-- "Prepare to move" says how many recordings still wait and that moving deletes them. Under "Everyone" the screen is as today.
+- "Prepare to move" looks as today. Recordings still waiting are deleted from the old computer, and a phone that still has them sends them to the new one.
 - "Remember the screen" stays as it is: words only, never pictures.
 - The few lines around a possible yes may go to the AI provider before the person agreed, in the approval mode only (the
   owner, 28 Dec 2026). Nothing else of a held recording leaves the computer.

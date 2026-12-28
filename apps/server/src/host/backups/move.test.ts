@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -35,11 +37,13 @@ import {
   repositoryPathOf,
   resumeMove,
   stopMacLaunchdWriters,
+  waitForSupervisedStop,
 } from "./move";
 import {
   isMoveParked,
   isMovePreparing,
   isMoveRestoring,
+  leasePathOf,
   readActiveHostLease,
   readOrCreateHostId,
   writeActiveHostLease,
@@ -417,6 +421,133 @@ describe("prepareMove & resumeMove", () => {
     expect(
       moveStatus({ isSetUp: () => true, machineDir, platform: "darwin" }).parked
     ).toBeNull();
+  });
+});
+
+describe("recordings that wait in the holding store", () => {
+  const prepareOver = (support: string, isBackedUp: boolean) => {
+    const machineDir = makeTemp("life-machine-");
+    const repository = join(makeTemp("life-repo-"), "Life backup", "restic");
+    const prepared = prepareMove({
+      backup: () =>
+        Promise.resolve(
+          isBackedUp
+            ? {
+                at: "2026-12-28T17:00:00.000Z",
+                snapshotId: "life-snap",
+                state: "ok",
+              }
+            : {
+                at: "2026-12-28T17:00:00.000Z",
+                error: "disk full",
+                state: "failed",
+              }
+        ),
+      exec: makeFakeResticExec({ validKey: "pw" }).fakeExec,
+      isBackupReady: () => Promise.resolve(true),
+      machineDir,
+      notifyPhoneHostMoving: () => Promise.resolve(true),
+      platform: "darwin",
+      readBackupTarget: () => Promise.resolve({ password: "pw", repository }),
+      resticBin: "restic",
+      stopVoice: () => Promise.resolve(),
+      voiceExport: (staging) => {
+        // Still there: until the backups are saved the move may fail.
+        expect(existsSync(join(support, "holding.sqlite"))).toBe(true);
+        makeFakeVoiceExport(staging);
+        return Promise.resolve();
+      },
+      voicePaths: {
+        helpers: support,
+        resources: support,
+        serverEnv: join(support, "server.env"),
+        support,
+      },
+    });
+    return { machineDir, prepared, repository };
+  };
+  const voiceFolder = () => {
+    const support = makeTemp("life-voice-");
+    mkdirSync(join(support, "holding", "pages", "pendant"), {
+      recursive: true,
+    });
+    for (const name of [
+      "archive.sqlite",
+      "holding.sqlite",
+      "holding.sqlite-wal",
+      join("holding", "a.ogg"),
+      join("holding", "pages", "pendant", "0-a.bin"),
+    ]) {
+      writeFileSync(join(support, name), "x");
+    }
+    return support;
+  };
+
+  test("a parked computer keeps none of them, and all else", async () => {
+    const support = voiceFolder();
+    const { machineDir, prepared } = prepareOver(support, true);
+    await prepared;
+    expect(isMoveParked(machineDir)).toBe(true);
+    expect(readdirSync(support)).toEqual(["archive.sqlite"]);
+  });
+
+  test("a move that fails at the backup leaves them where they wait", async () => {
+    const support = voiceFolder();
+    const { machineDir, prepared } = prepareOver(support, false);
+    await expect(prepared).rejects.toMatchObject({ code: "backup_failed" });
+    expect(isMoveParked(machineDir)).toBe(false);
+    expect(readdirSync(support)).toHaveLength(4);
+    expect(existsSync(join(support, "holding", "a.ogg"))).toBe(true);
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "a computer that can't delete them isn't parked",
+    async () => {
+      const support = voiceFolder();
+      chmodSync(join(support, "holding"), 0o500);
+      const { machineDir, prepared, repository } = prepareOver(support, true);
+      await expect(prepared).rejects.toMatchObject({
+        code: "voice_backup_failed",
+      });
+      chmodSync(join(support, "holding"), 0o700);
+      expect(isMoveParked(machineDir)).toBe(false);
+      expect(readActiveHostLease(repository)?.state).toBe("active");
+    }
+  );
+
+  test("a move that can't say in the cloud folder that this computer is parked leaves them too", async () => {
+    const support = voiceFolder();
+    const { machineDir, prepared, repository } = prepareOver(support, true);
+    // A folder where the lease goes: it can't be written.
+    mkdirSync(join(leasePathOf(repository), "x"), { recursive: true });
+    await expect(prepared).rejects.toThrow();
+    expect(isMoveParked(machineDir)).toBe(false);
+    expect(existsSync(join(support, "holding", "a.ogg"))).toBe(true);
+  });
+
+  test("on Windows a move from the command line waits until the voice server is stopped, or gives up", async () => {
+    const answers = [true, true, false];
+    let slept = 0;
+    const sleep = () => {
+      slept += 1;
+      return Promise.resolve();
+    };
+    await waitForSupervisedStop(
+      () => Promise.resolve(answers.shift() ?? false),
+      sleep
+    );
+    expect(slept).toBe(2);
+    await expect(
+      waitForSupervisedStop(() => Promise.resolve(true), sleep)
+    ).rejects.toMatchObject({ code: "backup_failed" });
+  });
+
+  test("a folder of that name without the store's file isn't Life's to delete", async () => {
+    const support = makeTemp("life-voice-");
+    mkdirSync(join(support, "holding"));
+    writeFileSync(join(support, "holding", "notes.txt"), "x");
+    await prepareOver(support, true).prepared;
+    expect(readdirSync(join(support, "holding"))).toEqual(["notes.txt"]);
   });
 });
 

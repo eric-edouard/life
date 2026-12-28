@@ -465,6 +465,20 @@ test("send-guard-owner-writes-all-forms: every OWNER_WRITES entry is refused in 
   }
 });
 
+test("send-guard-mention: text that only names an owner write is still refused, quotes can run, and the refusal says how to go on", () => {
+  for (const command of [
+    'git commit -m "explain bun life memory correct"',
+    "sh -c 'bun life ask hi'",
+  ]) {
+    expect(sendRefusalOf(bash(command), facts), command).toContain(
+      "`git commit -F`"
+    );
+  }
+  expect(
+    sendRefusalOf(bash("git commit -F /tmp/message.txt"), facts)
+  ).toBeUndefined();
+});
+
 describe("tool-rename-authority", () => {
   it("only registered agents may use the internal handoff", () => {
     for (const name of ["forward_owner_ask_to_agent"]) {

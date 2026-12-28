@@ -31,6 +31,7 @@ import {
   touchSatelliteSynced,
   writeSatelliteHeartbeat,
 } from "../connector/satellite-status";
+import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { hostPlatform } from "../platform/host-platform";
 import { ingestRemoteScreenLook } from "../processes/remember-screen";
 import { makeDisplayProbeCache } from "../settings/display-probes";
@@ -51,47 +52,38 @@ const MAX_SCREEN_FUTURE_MS = 5 * MIN;
 const MAX_HEARTBEAT_BYTES = 4096;
 const SATELLITE_SEQ_FILE = join(LIFE_STATE_DIR, "satellite-screen-seq.json");
 
-const ScreenWordItem = z
-  .object({
-    app: z.string().min(1).max(200),
-    appName: z.string().min(1).max(200),
-    at: z.iso.datetime({ offset: true }),
-    lines: z.array(z.string().max(4000)).max(500),
-    title: z.string().max(1000),
-  })
-  .strict();
+// Unknown fields are stripped, never refused: a helper on a newer version keeps syncing. Known fields stay validated.
+const ScreenWordItem = z.object({
+  app: z.string().min(1).max(200),
+  appName: z.string().min(1).max(200),
+  at: z.iso.datetime({ offset: true }),
+  lines: z.array(z.string().max(4000)).max(500),
+  title: z.string().max(1000),
+});
 
-const SatelliteScreenBatch = z
-  .object({
-    items: z.array(ScreenWordItem).max(MAX_SCREEN_ITEMS),
-    seq: z.number().int().positive(),
-  })
-  .strict();
+const SatelliteScreenBatch = z.object({
+  items: z.array(ScreenWordItem).max(MAX_SCREEN_ITEMS),
+  seq: z.number().int().positive(),
+});
 
-const SatelliteCollectBody = z
-  .object({
-    paused: z.boolean().optional(),
-    photos: z.boolean().optional(),
-    screenWords: z.boolean().optional(),
-  })
-  .strict();
+const SatelliteCollectBody = z.object({
+  paused: z.boolean().optional(),
+  photos: z.boolean().optional(),
+  screenWords: z.boolean().optional(),
+});
 
 const MAX_DESCRIBED_CHECK = 500;
-const SatelliteDescribedCheckBody = z
-  .object({
-    items: z
-      .array(
-        z
-          .object({
-            cloudGuid: z.string().min(1).max(200).optional(),
-            fingerprint: z.string().min(1).max(400).optional(),
-            uuid: z.string().min(1).max(128),
-          })
-          .strict()
-      )
-      .max(MAX_DESCRIBED_CHECK),
-  })
-  .strict();
+const SatelliteDescribedCheckBody = z.object({
+  items: z
+    .array(
+      z.object({
+        cloudGuid: z.string().min(1).max(200).optional(),
+        fingerprint: z.string().min(1).max(400).optional(),
+        uuid: z.string().min(1).max(128),
+      })
+    )
+    .max(MAX_DESCRIBED_CHECK),
+});
 
 function readLastSeq(clientId: string, seqFile: string): number {
   if (!existsSync(seqFile)) {
@@ -141,6 +133,7 @@ export interface SatelliteRouteDeps {
   photosDbPath?: string;
   seqFile?: string;
   statusFile?: string;
+  updatesAllowed?: () => boolean;
 }
 
 export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
@@ -227,7 +220,12 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
     const body: unknown = await c.req.json().catch(() => null);
     const parsed = SatelliteScreenBatch.safeParse(body);
     if (!parsed.success) {
-      return c.json({ error: "invalid_payload" }, 400, HEADERS);
+      // The version lets the helper tell a bad capture from a version difference: it deletes only the first.
+      return c.json(
+        { error: "invalid_payload", version: process.env.LIFE_VERSION },
+        400,
+        HEADERS
+      );
     }
     const nowMs = nowOf().getTime();
     for (const item of parsed.data.items) {
@@ -296,7 +294,16 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
     }
     const clientId = c.get("auth").clientId;
     writeSatelliteHeartbeat(clientId, parsed.data, nowOf(), statusFile);
-    return c.json({ ok: true }, 200, HEADERS);
+    // The helper updates itself to this version, and only while this host's own update checks are on.
+    return c.json(
+      {
+        ok: true,
+        updates: (deps.updatesAllowed ?? isUpdateChecksAllowed)(),
+        version: process.env.LIFE_VERSION,
+      },
+      200,
+      HEADERS
+    );
   });
 
   app.post("/satellite/unpair", async (c) => {
