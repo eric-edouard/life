@@ -33,6 +33,8 @@ export interface CassetteRequest {
 
 /** Optional deterministic cassette store configuration for `fakeModels`. */
 export interface FakeModelsOptions {
+  /** What an Anthropic request with this body costs: the input tokens it reports (10) and a wait before its answer. */
+  costOf?: (body: string) => { delayMs?: number; inputTokens?: number };
   /** Inline cassette map: exact `<tag>:<sha256>` key or fallback `<promptName>` -> response text. */
   cassettes?: Record<string, string>;
   /** JSON file storing `{ key, response }[]` entries (loaded on startup, written on record). */
@@ -544,7 +546,8 @@ function respondAnthropicMessages(
   guardOutputs: string[],
   sse: SseStream,
   inputs: Record<string, unknown>,
-  defaultText = "ok"
+  defaultText = "ok",
+  inputTokens = 10
 ): Response {
   const parsed: unknown = JSON.parse(body || "{}");
   const isObject = typeof parsed === "object" && parsed !== null;
@@ -560,7 +563,7 @@ function respondAnthropicMessages(
     stop_reason: null,
     stop_sequence: null,
     type: "message",
-    usage: { input_tokens: 10, output_tokens: 0 },
+    usage: { input_tokens: inputTokens, output_tokens: 0 },
   };
   // The `GUARD-CASE` turn on Claude Code: a send through its Bash tool, once; then what the guard answered, said back.
   const results = toolResultsOf(parsed);
@@ -707,13 +710,16 @@ export function fakeModels(
           }
           defaultText = resolved.text;
         }
+        const cost = options.costOf?.(body);
+        await Bun.sleep(cost?.delayMs ?? 0);
         return respondAnthropicMessages(
           body,
           heard.length,
           guardOutputs,
           sse,
           inputs,
-          defaultText
+          defaultText,
+          cost?.inputTokens
         );
       }
       return Response.json({ data: [], models: [] });

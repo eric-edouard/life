@@ -27,9 +27,11 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   // No `git fetch` in the background: the battery-saver profile sets its interval to 0
   // (`packages/shared/src/backgroundActivitySettings.ts:46-49`).
   backgroundActivity: { profile: "battery-saver" },
-  // Compact Codex context asynchronously beside turns (scoped to Codex only by patch 0011).
+  // Compact a long session on a copy beside its turns: Codex by itself (patch 0011) and the main session's Claude, whose
+  // copy T3 swaps in while he is not asking (patch 0018; the owner's yes of 28 Dec 2026), so no ask waits for a compaction.
   backgroundCompactionDrivers: ["codex"],
   backgroundCompactionEnabled: true,
+  claudePreparedCompactionOnThreads: [MAIN_THREAD],
   // A run cut by a restart is never continued by T3 (line 1503, on by default upstream).
   continueThreadsAfterServerUpdate: false,
   // No authenticated client reaches other loopback ports through T3 (line 1515, on by default upstream).

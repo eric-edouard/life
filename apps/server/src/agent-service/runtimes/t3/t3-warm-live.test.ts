@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 
 import { fakeModels } from "../../../../../../scripts/e2e/fake-models";
+import type { FakeModelsOptions } from "../../../../../../scripts/e2e/fake-models";
 import { watchedDoors } from "../../../../../../scripts/e2e/watched-doors";
 import { AGENT_ACTS_ENV, ROOT_SESSIONS_ENV } from "../../../core/agent-acts";
 import { embeddedT3Dir } from "../../../core/platform";
@@ -62,8 +63,8 @@ const freePort = () =>
   });
 
 /** A T3 server of its own on one agent; `isControl`: the tool lists say they change and Claude keeps its scheduled jobs. */
-async function startLife(isControl: boolean) {
-  const base = join(dir, isControl ? "control" : "fixed");
+async function startLife(isControl: boolean, options: FakeModelsOptions = {}) {
+  const base = mkdtempSync(join(dir, "life-"));
   const work = join(base, "work");
   const login = join(base, "claude-login");
   for (const d of [work, login, join(base, "t3", "userdata")]) {
@@ -93,13 +94,18 @@ async function startLife(isControl: boolean) {
       authInfo: { clientId: "test", extra: {}, scopes: [], token: "" },
     });
   });
-  const models = fakeModels(100, 0, {
-    Bash: {
-      command: "sleep 120",
-      description: "Wait",
-      run_in_background: true,
+  const models = fakeModels(
+    100,
+    0,
+    {
+      Bash: {
+        command: "sleep 120",
+        description: "Wait",
+        run_in_background: true,
+      },
     },
-  });
+    options
+  );
   writeFileSync(
     join(login, ".claude.json"),
     JSON.stringify({ hasCompletedOnboarding: true })
@@ -225,6 +231,7 @@ async function startLife(isControl: boolean) {
   return {
     doors,
     models,
+    session: (ref: string) => runtime.session(ref),
     stop: async () => {
       await server?.stop();
       await models.server.stop(true);
@@ -343,4 +350,72 @@ test.skipIf(!isLive)(
     }
   },
   400_000
+);
+
+/** Claude Code's own request to summarize a session, by its opening. */
+const isSummary = (body: string) =>
+  body.includes("create a detailed summary of the conversation");
+
+test.skipIf(!isLive)(
+  "ask-life-waits-for-compaction: a full main session is compacted on a copy and swapped in between asks, never inside one",
+  async () => {
+    // LONG-ASK fills the session past 65% of where Claude compacts; the summary itself takes 20 seconds.
+    const life = await startLife(false, {
+      costOf: (body) =>
+        isSummary(body)
+          ? { delayMs: 20_000, inputTokens: 300_000 }
+          : { inputTokens: body.includes("LONG-ASK") ? 300_000 : 20_000 },
+    });
+    const summaries = () =>
+      life.models.heard.filter((h) => isSummary(h.body)).length;
+    try {
+      const first = await life.turn("trn_first", `LONG-ASK ${CONTEXT}`, null);
+      expect(first.unloads).toBe(0);
+      const beforeCopy = life.doors.heard.length;
+      while (summaries() === 0) {
+        await Bun.sleep(100);
+      }
+      expect(await life.session(first.ref)).toEqual({ state: "idle" });
+
+      // Asked while the copy is being made: answered at once, on the original session's warm process.
+      const askedAt = performance.now();
+      const during = await life.turn("trn_during", CONTEXT, first.ref);
+      expect(performance.now() - askedAt).toBeLessThan(15_000);
+      expect(during.calls).toEqual(["mcp trn_during"]);
+      expect(during.unloads).toBe(0);
+      expect(during.heard.map((h) => h.method)).toEqual(["tools/call"]);
+
+      let swapped = await life.session(first.ref);
+      while (swapped.compaction === undefined) {
+        await Bun.sleep(250);
+        swapped = await life.session(first.ref);
+      }
+      expect(summaries()).toBe(1);
+      // The copy greeted neither of Life's doors, which are shut between turns.
+      expect(life.doors.heard.length - beforeCopy).toBe(during.heard.length);
+
+      // The next ask starts on the short session: its rules said again, the ask made meanwhile still in it.
+      const from = life.models.heard.length;
+      const after = await life.turn("trn_after", CONTEXT, first.ref);
+      expect(after.calls).toEqual(["mcp trn_after"]);
+      expect(after.unloads).toBe(0);
+      const asked = life.models.heard
+        .slice(from)
+        .filter((h) => h.body.includes("trn_after"));
+      expect(asked.length).toBeGreaterThan(0);
+      for (const { body } of asked) {
+        expect(body).toContain("Test rules.");
+        expect(body).toContain("trn_during");
+        expect(body).not.toContain("LONG-ASK");
+      }
+      expect(summaries()).toBe(1);
+      expect((await life.session(first.ref)).compaction).toBe(
+        swapped.compaction
+      );
+      expect((await life.turn("trn_last", CONTEXT, first.ref)).unloads).toBe(0);
+    } finally {
+      await life.stop();
+    }
+  },
+  180_000
 );

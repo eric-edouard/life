@@ -93,6 +93,8 @@ export function fakeRuntime() {
     holdBegun() {
       isBegunHeld = true;
     },
+    /** Each session's newest compaction (`Runtime.session`). */
+    compactions: new Map<string, string>(),
     /** While set, `start` and `send` throw, as a CLI that fails. */
     isFailing: false as boolean,
     /** It refuses every steer, as a runtime that can't. */
@@ -139,6 +141,10 @@ export function fakeRuntime() {
           title: agent.title,
         });
         return Promise.resolve({ ...run(ref), link: `fake://${ref}`, ref });
+      },
+      async session(ref): ReturnType<Runtime["session"]> {
+        const state = await fake.runtime.state(ref);
+        return { compaction: fake.compactions.get(ref), state };
       },
       state(ref) {
         const s = sessions.get(ref);

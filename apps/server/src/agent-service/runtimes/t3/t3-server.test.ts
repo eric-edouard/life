@@ -700,6 +700,7 @@ describe("the settings Life holds", () => {
       autoResumeLimitedThreads: false,
       backgroundCompactionDrivers: ["codex"],
       backgroundCompactionEnabled: true,
+      claudePreparedCompactionOnThreads: ["life-main-"],
       continueThreadsAfterServerUpdate: false,
       enablePreviewTunnel: false,
       idleCompaction: "off",

@@ -82,7 +82,7 @@ import {
 } from "../store/thread-writes";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { mainSessionDigest, warmRunningMatters } from "./main-session-digest";
-import { carriedOf, freshenSession } from "./main-session-fresh";
+import { carriedOf, sessionForAsk } from "./main-session-fresh";
 import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
 import type { Ask, SteeredTurnEntry } from "./main-session-prompt";
 import { messageOf, steeredOf } from "./main-session-prompt";
@@ -122,7 +122,7 @@ export { storedAnswerOf } from "./stored-ask-answers";
 
 // Ask Life wakes only on the owner's words. Each ask gets a thread entry. New asks steer an opening or running turn.
 // One native session carries the conversation across asks, its runtime compacting it when it must. A missing session, or one
-// whose brief or history no longer stands (`freshenSession`), starts fresh with the current brief and the conversation as data.
+// whose brief or history no longer stands (`sessionForAsk`), starts fresh with the current brief and the conversation as data.
 
 /** How many asks are kept by his app's key: a retry of one replays its lines and ends as it does, never asks twice. */
 const ASKS_KEPT = 20;
@@ -767,13 +767,14 @@ async function runMainAsk(
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
         }
-        const isFresh = await freshenSession(db, runtime, a);
-        const session = isFresh ? null : a.session;
+        const opened = await sessionForAsk(db, runtime, a);
+        const session = opened.ref;
+        const isFresh = session === null;
         const moved = movedLinesOf(agentService, move)
           .map((l) => `${l}\n\n`)
           .join("");
         const [digest, openName] = await Promise.all([
-          mainSessionDigest(agentService, session),
+          mainSessionDigest(agentService, session, opened.compaction),
           readOpenName(ask.screen),
         ]);
         if (signal.aborted) {
@@ -818,9 +819,6 @@ async function runMainAsk(
           `${moved}${isFresh ? carriedOf(db, entry, message.interruptedEntries) : ""}${digest.text}${message.text}`,
           (u) => {
             heard.hear(u);
-            if (u.kind === "compacted") {
-              digest.forget();
-            }
             // A step ended: what the runtime refused before may go in now (`steerIntoTurn`).
             if (
               u.kind === "working" &&

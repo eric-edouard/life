@@ -109,6 +109,11 @@
       "file": "0017-longer-idle-by-thread.patch",
       "purpose": "A host can keep the idle provider session of some threads loaded longer than T3's 2 minutes, by thread id prefix (settings idleTimeoutMsOnThreads): Life's main session answers his next words without starting the provider again, and no other thread changes. Remove when upstream T3 has a setting for its idle time that can name threads.",
       "sha256": "dcf7bf26e2cd1b91a59133ad1c4c0a3bb4a483f35422c6b7bad3e2148e7008a1"
+    },
+    {
+      "file": "0018-prepared-compaction.patch",
+      "purpose": "The host-held setting claudePreparedCompactionOnThreads (thread id prefixes, none by default) runs T3's background compaction on those Claude threads beside backgroundCompactionDrivers, and moves the thread onto the ready copy 15 seconds after a completed run while nothing runs or waits, by a /compact marked `prepared` that never compacts the session itself, so no message waits for a compaction. The copy opens without the host-armed doors (0015) and, where the host set tool hooks (0004), refuses every tool; after the swap the host's instructions (0003, 0016) are said again. Remove when upstream T3 takes a prepared copy while a thread is idle and runs tool hooks in it.",
+      "sha256": "14259f15d820e21370a37fd6235f0d565c65fa7d6aa0b9d2d555c5f44d25e6a1"
     }
   ],
   "production": {

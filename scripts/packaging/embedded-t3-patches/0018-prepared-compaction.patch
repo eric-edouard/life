@@ -1,0 +1,486 @@
+diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
+index 53a55531..afbbd1c7 100644
+--- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
++++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
+@@ -3738,6 +3738,25 @@ describe("ClaudeAdapter attachments, native fork & background compaction", () =>
+       }).pipe(Effect.provide(layerAdapterTest)),
+   );
+ 
++  it("opens a compaction copy without host-armed doors and refuses its tools", async () => {
++    const door = { type: "http" as const, url: "http://127.0.0.1:1/mcp" };
++    const mcpServers = { "t3-code": door, "host-door": door };
++    assert.deepEqual(
++      ClaudeAdapter.claudeCopyGuards({ mcpServers, hostArmed: [], hasToolHooks: false }),
++      { mcpServers },
++    );
++    const guarded = ClaudeAdapter.claudeCopyGuards({
++      mcpServers,
++      hostArmed: ["host-door"],
++      hasToolHooks: true,
++    });
++    assert.deepEqual(Object.keys(guarded.mcpServers ?? {}), ["t3-code"]);
++    const [matcher] = guarded.hooks?.PreToolUse ?? [];
++    assert.isUndefined(matcher?.matcher);
++    const answer = await matcher!.hooks[0]!({} as never, undefined, {} as never);
++    assert.nestedPropertyVal(answer, "hookSpecificOutput.permissionDecision", "deny");
++  });
++
+   it.effect("compacts a copy whose cut still records a background task", () =>
+     Effect.gen(function* () {
+       const fileSystem = yield* FileSystem.FileSystem;
+diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
+index 2c26766a..bb643ff9 100644
+--- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
++++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
+@@ -2835,6 +2835,45 @@ export const toolHookCallback =
+       child.stdin?.end(JSON.stringify(hookInput));
+     });
+ 
++/**
++ * What keeps a host's rules on a compaction copy. Its armed doors are shut between turns, so a
++ * copy's handshake there would count as stray traffic. The session's tool hooks do not run in the
++ * copy, which only summarizes, so where the host set any it refuses every tool.
++ */
++export const claudeCopyGuards = (input: {
++  readonly mcpServers: ClaudeQueryOptions["mcpServers"];
++  readonly hostArmed: ReadonlyArray<string>;
++  readonly hasToolHooks: boolean;
++}): Pick<ClaudeQueryOptions, "mcpServers" | "hooks"> => ({
++  ...(input.mcpServers === undefined
++    ? {}
++    : {
++        mcpServers: Object.fromEntries(
++          Object.entries(input.mcpServers).filter(([name]) => !input.hostArmed.includes(name)),
++        ),
++      }),
++  ...(input.hasToolHooks
++    ? {
++        hooks: {
++          PreToolUse: [
++            {
++              hooks: [
++                () =>
++                  Promise.resolve({
++                    hookSpecificOutput: {
++                      hookEventName: "PreToolUse" as const,
++                      permissionDecision: "deny" as const,
++                      permissionDecisionReason: "This copy of the session only summarizes it.",
++                    },
++                  }),
++              ],
++            },
++          ],
++        },
++      }
++    : {}),
++});
++
+ /** The query option that keeps the host's `claudeDisallowedToolsOnThreads` off thread `threadId`. */
+ export function claudeThreadToolsOff(
+   byPrefix: Readonly<Record<string, ReadonlyArray<string>>>,
+@@ -17109,6 +17148,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+               untracked: true,
+               options: {
+                 ...shared,
++                ...claudeCopyGuards({
++                  mcpServers: shared.mcpServers,
++                  hostArmed: input.hostArmedMcpServers ?? [],
++                  hasToolHooks: (sessionToolHooks?.length ?? 0) > 0,
++                }),
+                 settings: {
+                   ...(typeof shared.settings === "object" ? shared.settings : {}),
+                   precomputeCompactionEnabled: false,
+@@ -17387,6 +17431,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+             );
+             deliveredAppContext.set(prepared.nativeThreadId, new Map());
+             adoptedCompactions.set(prepared.nativeThreadId, {});
++            // The summary dropped the host's instructions; the next prompt says them again.
++            if (providerThread.appThreadId !== null)
++              noteDeliveredHostInstructions(providerThread.appThreadId);
+             // The next turn must rename the fork to the thread title.
+             const {
+               claudeDeliveredAppContext: _delivered,
+diff --git a/apps/server/src/orchestration-v2/IdleCompaction.test.ts b/apps/server/src/orchestration-v2/IdleCompaction.test.ts
+index 2e929ee5..a1b57ddf 100644
+--- a/apps/server/src/orchestration-v2/IdleCompaction.test.ts
++++ b/apps/server/src/orchestration-v2/IdleCompaction.test.ts
+@@ -571,6 +571,133 @@ describe("IdleCompactionService", () => {
+     }),
+   );
+ 
++  it.effect.each([
++    { label: "once, 15 seconds after the run", prefixes: ["idle-"], fails: false, dispatches: 1 },
++    { label: "never on another thread", prefixes: ["other-"], fails: false, dispatches: 0 },
++    { label: "never when the copy failed", prefixes: ["idle-"], fails: true, dispatches: 0 },
++  ])("takes a prepared copy on an idle thread $label", (test) =>
++    Effect.gen(function* () {
++      yield* TestClock.setTime(NOW_MS);
++      const data = records();
++      const dispatched: Array<string> = [];
++      const runtimeLayer = makeIdleCompactionRuntime({
++        settings: {
++          idleCompaction: "off",
++          backgroundCompactionEnabled: true,
++          claudePreparedCompactionOnThreads: test.prefixes,
++        },
++        onDispatch: (commandId) => {
++          dispatched.push(commandId);
++        },
++      });
++      const settle = Effect.forEach(Array.from({ length: 50 }), () => Effect.yieldNow);
++      yield* Effect.gen(function* () {
++        const sink = yield* EventSink.EventSinkV2;
++        const compactions = yield* BackgroundCompactionService.BackgroundCompactions;
++        yield* sink.write({ events: seedEventsFromRecords(data, "prepared") });
++        const start = { appThreadId: threadId, providerThreadId };
++        const source = {
++          ...start,
++          providerSessionId: ProviderSessionId.make("provider-session"),
++          providerInstanceId: instanceId,
++          sourceNativeThreadId: "native-thread",
++          modelSelection,
++          requiresUnpinnedHead: true,
++          usedTokensAtCut: 250_000,
++        };
++        yield* compactions.reserve(start);
++        yield* compactions.begin(start, source);
++        const service = yield* IdleCompactionService.make;
++        yield* service.start();
++        yield* Effect.yieldNow;
++        // A late second report of the same run starts the wait over instead of adding one.
++        for (const index of [1, 2])
++          yield* sink.write({
++            events: [
++              {
++                id: EventId.make(`prepared-completed-${index}`),
++                type: "run.updated",
++                threadId,
++                runId,
++                occurredAt: at(),
++                payload: data.runs[0]!,
++              },
++            ],
++          });
++        yield* settle;
++        yield* TestClock.adjust("14 seconds");
++        yield* settle;
++        expect(dispatched).toEqual([]);
++        yield* TestClock.adjust("1 second");
++        yield* settle;
++        // The copy is still being made: a /compact now would compact the session itself.
++        expect(dispatched).toEqual([]);
++        if (test.fails) yield* compactions.dropWhere(() => true);
++        else
++          yield* compactions.finish(
++            source,
++            {
++              nativeThreadId: "copy",
++              sourceNativeThreadId: "native-thread",
++              cutPoint: "cut",
++              afterTokenCount: 10_000,
++              tokensAtCut: 250_000,
++            },
++            {},
++          );
++        yield* settle;
++      }).pipe(Effect.provide(runtimeLayer));
++      expect(dispatched).toEqual(
++        test.dispatches === 0 ? [] : [`server:prepared-compact:${threadId}:${runId}`],
++      );
++    }),
++  );
++
++  it.effect("drops a prepared compaction that reaches a thread already working again", () =>
++    Effect.gen(function* () {
++      yield* TestClock.setTime(NOW_MS);
++      const settings = { idleCompaction: "off" } as const;
++      const base = records();
++      const working = {
++        ...base.runs[0]!,
++        id: RunId.make("run-2"),
++        ordinal: 2,
++        status: "running" as const,
++        completedAt: null,
++      };
++      const runtimeLayer = Layer.mergeAll(
++        ProviderReplayHarness.layerWithRegistry(
++          { name: "prepared-compaction-busy" },
++          ProviderAdapterRegistry.layerFromAdapters([]),
++          { databaseLayer: SqlitePersistence.layerMemory, runEffectWorker: false, settings },
++        ),
++        ServerSettings.layerTest(settings),
++      );
++      yield* Effect.gen(function* () {
++        const sink = yield* EventSink.EventSinkV2;
++        const orchestrator = yield* Orchestrator.OrchestratorV2;
++        const projections = yield* ProjectionStore.ProjectionStoreV2;
++        yield* sink.write({
++          events: seedEventsFromRecords({ ...base, runs: [...base.runs, working] }, "busy"),
++        });
++        yield* orchestrator.dispatch({
++          type: "message.dispatch",
++          commandId: CommandId.make(`server:prepared-compact:${threadId}:${runId}`),
++          messageId: MessageId.make(`prepared-compact:${threadId}:${runId}`),
++          threadId,
++          text: IDLE_COMPACTION_TEXT,
++          attachments: [],
++          createdBy: "agent",
++          creationSource: "server",
++          idleCompaction: "prepared",
++          dispatchMode: { type: "start_immediately" },
++        });
++        const after = yield* projections.getThreadProjection(threadId);
++        expect(after.runs.map((run) => run.id)).toEqual([runId, working.id]);
++      }).pipe(Effect.provide(runtimeLayer));
++    }),
++  );
++
+   it.effect.each([
+     { label: "after the cache expires", nextRunInMs: 2 * 60 * MINUTE_MS, dispatches: 1 },
+     { label: "while the cache is warm", nextRunInMs: 30 * MINUTE_MS, dispatches: 0 },
+diff --git a/apps/server/src/orchestration-v2/IdleCompactionService.ts b/apps/server/src/orchestration-v2/IdleCompactionService.ts
+index 83b785b3..cb1609e2 100644
+--- a/apps/server/src/orchestration-v2/IdleCompactionService.ts
++++ b/apps/server/src/orchestration-v2/IdleCompactionService.ts
+@@ -23,6 +23,9 @@ import { idleCompactionWindow } from "./IdleCompaction.ts";
+ import * as Orchestrator from "./Orchestrator.ts";
+ import * as ProjectionStore from "./ProjectionStore.ts";
+ 
++/** Leaves a host the end of its turn: its stop, a prompt suggestion and its last read. */
++export const PREPARED_COMPACTION_DELAY = Duration.seconds(15);
++
+ /**
+  * Sends `/compact` to an idle Claude thread shortly before its prompt cache expires, or right
+  * away when its scheduled task fires again after expiry (Codex's cache never expires). Timers
+@@ -181,13 +184,59 @@ export const make = Effect.gen(function* () {
+       ),
+   );
+ 
++  /** Moves an idle thread onto the compacted copy made beside its last turn, once it is ready. */
++  const takePreparedCompaction = Effect.fn("IdleCompactionService.takePreparedCompaction")(
++    function* (threadId: ThreadId, runId: RunId) {
++      const { claudePreparedCompactionOnThreads: prefixes } = yield* settings.getSettings;
++      if (!prefixes.some((prefix) => threadId.startsWith(prefix))) return;
++      yield* Effect.sleep(PREPARED_COMPACTION_DELAY);
++      const { activeProviderThreadId } = yield* projections.getThread(threadId);
++      if (activeProviderThreadId === null) return;
++      yield* backgroundCompactions.settled(activeProviderThreadId);
++      if ((yield* backgroundCompactions.ready(activeProviderThreadId)) === undefined) return;
++      // The capture's own commit reports the run again and starts this over.
++      if (yield* orchestrator.hasUnsettledCheckpointCapture(threadId)) return;
++      yield* orchestrator.dispatch({
++        type: "message.dispatch",
++        commandId: CommandId.make(`server:prepared-compact:${threadId}:${runId}`),
++        messageId: MessageId.make(`prepared-compact:${threadId}:${runId}`),
++        threadId,
++        text: IDLE_COMPACTION_TEXT,
++        attachments: [],
++        createdBy: "agent",
++        creationSource: "server",
++        idleCompaction: "prepared",
++        dispatchMode: { type: "start_immediately" },
++      });
++    },
++    (effect, threadId) =>
++      effect.pipe(
++        Effect.catch((cause) =>
++          Effect.logWarning("prepared compaction not taken", { threadId, cause }),
++        ),
++      ),
++  );
++
+   const start = Effect.fn("IdleCompactionService.start")(function* () {
+     // Keyed by thread: a newer completed run replaces the waiting timer.
+     const timers = yield* FiberMap.make<ThreadId>();
++    const swaps = yield* FiberMap.make<ThreadId>();
+     yield* forkParked(
+       Stream.runForEach(orchestrator.streamDomainEvents, (event) =>
+         event.type === "run.updated" && event.payload.status === "completed"
+-          ? FiberMap.run(timers, event.threadId, compactWhenDue(event.threadId, event.payload))
++          ? FiberMap.run(
++              timers,
++              event.threadId,
++              compactWhenDue(event.threadId, event.payload),
++            ).pipe(
++              Effect.andThen(
++                FiberMap.run(
++                  swaps,
++                  event.threadId,
++                  takePreparedCompaction(event.threadId, event.payload.id),
++                ),
++              ),
++            )
+           : Effect.void,
+       ),
+     );
+diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
+index a9088774..42bfa035 100644
+--- a/apps/server/src/orchestration-v2/Orchestrator.ts
++++ b/apps/server/src/orchestration-v2/Orchestrator.ts
+@@ -8482,8 +8482,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+     // selection change or cache expiry that committed since drops the /compact instead of being
+     // undone; a run or a delegated result that landed since makes the thread busy.
+     if (
+-      command.idleCompaction === "beforeCacheExpires" &&
+-      (idleCompactionWindow(projection, DateTime.toEpochMillis(yield* DateTime.now)) === null ||
++      (command.idleCompaction === "beforeCacheExpires" || command.idleCompaction === "prepared") &&
++      ((command.idleCompaction === "beforeCacheExpires" &&
++        idleCompactionWindow(projection, DateTime.toEpochMillis(yield* DateTime.now)) === null) ||
+         projection.runs.some(
+           (run) =>
+             run.status === "queued" ||
+diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
+index 442adbd3..a2c1d8e7 100644
+--- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
++++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
+@@ -599,7 +599,7 @@ export const layerWithOptions = (
+             Effect.orElseSucceed(() => false),
+           );
+       // Labs flag, read live: Codex picks it up when a thread loads, the others at once.
+-      const backgroundCompactionFor = (driver: string) =>
++      const backgroundCompactionFor = (driver: string, threadId: ThreadId) =>
+         Option.isNone(serverSettings)
+           ? Effect.succeed(false)
+           : serverSettings.value.getSettings.pipe(
+@@ -607,7 +607,11 @@ export const layerWithOptions = (
+                 (settings) =>
+                   settings.backgroundCompactionEnabled &&
+                   (settings.backgroundCompactionDrivers === null ||
+-                    settings.backgroundCompactionDrivers.includes(driver)),
++                    settings.backgroundCompactionDrivers.includes(driver) ||
++                    (driver === "claudeAgent" &&
++                      settings.claudePreparedCompactionOnThreads.some((prefix) =>
++                        threadId.startsWith(prefix),
++                      ))),
+               ),
+               Effect.orElseSucceed(() => false),
+             );
+@@ -620,6 +624,7 @@ export const layerWithOptions = (
+         ? Effect.succeed({
+             personalConfig: true,
+             claudeDisallowedToolsOnThreads: {} as Readonly<Record<string, ReadonlyArray<string>>>,
++            hostArmedMcpServers: [] as ReadonlyArray<string>,
+             hostedWebSearchOffThreads: [] as ReadonlyArray<string>,
+             promptSuggestionsOnThreads: null as ReadonlyArray<string> | null,
+           })
+@@ -627,6 +632,7 @@ export const layerWithOptions = (
+             Effect.map((settings) => ({
+               personalConfig: settings.personalConfig,
+               claudeDisallowedToolsOnThreads: settings.claudeDisallowedToolsOnThreads,
++              hostArmedMcpServers: settings.hostArmedMcpServers,
+               hostedWebSearchOffThreads: settings.hostedWebSearchOffThreads,
+               promptSuggestionsOnThreads: settings.promptSuggestionsOnThreads,
+             })),
+@@ -3884,7 +3890,7 @@ export const layerWithOptions = (
+                       .supportsMultipleProviderThreadsPerSession
+                       ? promptSuggestionsEnabled
+                       : promptSuggestionsFor(input.threadId),
+-                    backgroundCompaction: backgroundCompactionFor(adapter.driver),
++                    backgroundCompaction: backgroundCompactionFor(adapter.driver, input.threadId),
+                     toolHooks: sessionToolHooks,
+                     ...(yield* hostSettings.pipe(
+                       Effect.mapError(
+diff --git a/apps/server/src/orchestration-v2/ProviderTurnStartService.ts b/apps/server/src/orchestration-v2/ProviderTurnStartService.ts
+index 719c1817..35443288 100644
+--- a/apps/server/src/orchestration-v2/ProviderTurnStartService.ts
++++ b/apps/server/src/orchestration-v2/ProviderTurnStartService.ts
+@@ -1791,6 +1791,30 @@ export const layer: Layer.Layer<
+           return CUT_TURN_SETTLED;
+         }
+       }
++      // Sent only to take a copy: with none left, compacting the session now would block a message.
++      if (idleCompactionOf(providerMessage) === "prepared") {
++        const now = yield* DateTime.now;
++        yield* writeBeforeStart({
++          run,
++          rootNode,
++          attempt,
++          turnItems: projection.turnItems,
++          signal: "prepared-compaction-gone",
++          status: "completed",
++          now,
++          startedAt: now,
++          providerInstanceId: run.providerInstanceId,
++          itemProviderThreadId: providerThread.id,
++          item: {
++            type: "command_execution",
++            title: "Compaction skipped",
++            input: providerMessage.text.trim(),
++            output: "The prepared compaction was no longer usable.",
++            exitCode: 0,
++          },
++        });
++        return;
++      }
+       const loadFromProvider = Effect.fn("ProviderTurnStartService.loadFromProvider")(function* (
+         load: Effect.Effect<OrchestrationV2ProviderThread, ProviderAdapter.ProviderAdapterError>,
+       ) {
+diff --git a/packages/client-runtime/src/userMessage.ts b/packages/client-runtime/src/userMessage.ts
+index 04841a7d..b6f421f0 100644
+--- a/packages/client-runtime/src/userMessage.ts
++++ b/packages/client-runtime/src/userMessage.ts
+@@ -27,12 +27,14 @@ import { msg } from "gt-i18n";
+ export const IDLE_COMPACTING_LABELS = {
+   beforeCacheExpires: msg("Compacting before the cache expires…"),
+   onReturn: msg("Compacting…"),
++  prepared: msg("Compacting…"),
+ } satisfies Record<OrchestrationV2IdleCompaction, string>;
+ 
+ /** Leads the finished compaction's token counts, in place of "Context compacted". */
+ export const IDLE_COMPACTION_TITLES = {
+   beforeCacheExpires: msg("Auto-compacted before cache expiry"),
+   onReturn: msg("Context compacted before sending"),
++  prepared: msg("Context compacted"),
+ } satisfies Record<OrchestrationV2IdleCompaction, string>;
+ 
+ const LEGACY_AUTOMATION_PREFIX = /^\[Triggered by schedule task: [^\r\n]+\]\r?\n\r?\n/;
+diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
+index d189672a..5e188ac2 100644
+--- a/packages/contracts/src/orchestrationV2.ts
++++ b/packages/contracts/src/orchestrationV2.ts
+@@ -1691,7 +1691,12 @@ export const OrchestrationV2Notification = Schema.Struct({
+ export type OrchestrationV2Notification = typeof OrchestrationV2Notification.Type;
+ 
+ /** Why T3 Code compacted a thread on its own, on the `/compact` it sent. */
+-export const OrchestrationV2IdleCompaction = Schema.Literals(["beforeCacheExpires", "onReturn"]);
++export const OrchestrationV2IdleCompaction = Schema.Literals([
++  "beforeCacheExpires",
++  "onReturn",
++  // Takes the copy a background compaction prepared; never compacts the session itself.
++  "prepared",
++]);
+ export type OrchestrationV2IdleCompaction = typeof OrchestrationV2IdleCompaction.Type;
+ 
+ /**
+diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
+index e9450bfe..c346e104 100644
+--- a/packages/contracts/src/settings.ts
++++ b/packages/contracts/src/settings.ts
+@@ -1812,6 +1812,14 @@ export const ServerSettings = Schema.Struct({
+   backgroundCompactionDrivers: Schema.NullOr(Schema.Array(Schema.String)).pipe(
+     Schema.withDecodingDefault(Effect.succeed(null)),
+   ),
++  /**
++   * Thread id prefixes whose Claude sessions prepare a background compaction whatever
++   * `backgroundCompactionDrivers` says, and take the ready copy while the thread is idle instead of
++   * at the start of a later message. Edit in settings.json.
++   */
++  claudePreparedCompactionOnThreads: Schema.Array(Schema.String).pipe(
++    Schema.withDecodingDefault(Effect.succeed([])),
++  ),
+   codexMcpToolApprovals: Schema.Array(CodexMcpToolApproval).pipe(
+     Schema.withDecodingDefault(Effect.succeed([])),
+   ),
+diff --git a/packages/provider-core/src/server/ProviderAdapter.ts b/packages/provider-core/src/server/ProviderAdapter.ts
+index aadb8348..f2245943 100644
+--- a/packages/provider-core/src/server/ProviderAdapter.ts
++++ b/packages/provider-core/src/server/ProviderAdapter.ts
+@@ -604,6 +604,8 @@ export interface ProviderAdapterOpenSessionInput {
+   readonly personalConfig?: boolean;
+   /** The settings' `claudeDisallowedToolsOnThreads`: Claude tools kept off threads by id prefix. */
+   readonly claudeDisallowedToolsOnThreads?: Readonly<Record<string, ReadonlyArray<string>>>;
++  /** The settings' `hostArmedMcpServers`: doors open only during a turn, so no copy may use them. */
++  readonly hostArmedMcpServers?: ReadonlyArray<string>;
+   /** The settings' `hostedWebSearchOffThreads`: threads by id prefix with hosted web search off. */
+   readonly hostedWebSearchOffThreads?: ReadonlyArray<string>;
+   /** The settings' `promptSuggestionsOnThreads`: thread id prefixes allowed to sample prompt suggestions (null: all). */
