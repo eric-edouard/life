@@ -1,0 +1,81 @@
+<figure class="scene" id="private-notifications" aria-label="Four parties in a row: the computer, the push relay, Apple or Google, and the phone. A notification passes all four without words. The phone fetches the words from the computer over an encrypted link. The example is a draft for Mia, “8 works, see you there”.">
+<style>
+#private-notifications .parties { display: grid; grid-template-columns: 1.15fr 1fr 1fr 1.15fr; gap: 0 1.5rem; }
+#private-notifications .party { display: flex; flex-direction: column; }
+#private-notifications .party > b { padding-bottom: 0.5rem; font-size: 0.9375rem; }
+#private-notifications .node { position: relative; flex: 1; min-height: 8rem; padding: 0.625rem 0.75rem; }
+#private-notifications .node small { display: block; padding-bottom: 0.25rem; color: var(--blume-muted-foreground); font-size: 0.75rem; }
+#private-notifications .node p + p { padding-top: 0.375rem; }
+/* The push: from one party to the next. */
+#private-notifications .party + .party .node::before { content: ""; position: absolute; top: 50%; right: calc(100% + 0.25rem); width: 1rem; height: 2.5px; border-radius: 2px; background: var(--wire); }
+#private-notifications .general { color: var(--blume-foreground); }
+#private-notifications .real { position: absolute; inset: 0; padding: inherit; border-radius: inherit; background: color-mix(in srgb, var(--blume-accent) 16%, var(--blume-background)); }
+#private-notifications .real b, #private-notifications .words b { color: inherit; }
+/* The link: under the two services, never through them. */
+#private-notifications .link { position: relative; grid-column: 1 / -1; height: 6.75rem; }
+#private-notifications .link svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#private-notifications .link .wire { vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+#private-notifications .link .tall { display: none; }
+#private-notifications .link .name { position: absolute; top: 0.75rem; left: 0; right: 0; text-align: center; }
+#private-notifications .run { position: absolute; left: 0; right: 0; display: flex; justify-content: center; transition: transform 1.1s cubic-bezier(0.3, 0, 0.1, 1), opacity 0.4s; }
+#private-notifications .run span { padding: 0 0.5rem; background: var(--blume-background); }
+#private-notifications .run.words { top: 2.8125rem; }
+#private-notifications .run.ask { top: 5.75rem; }
+#private-notifications.plays .run.words:not(.on) { transform: translateX(-28%); }
+#private-notifications.plays .run.ask:not(.on) { transform: translateX(28%); }
+#private-notifications .live { grid-column: 1 / -1; margin-top: 1.75rem; }
+#private-notifications .live > b { display: block; padding-bottom: 0.5rem; font-size: 0.9375rem; }
+#private-notifications .bar { display: grid; grid-template-columns: 1.15fr 1fr 1fr 1.15fr; gap: 0 1.5rem; padding: 0.625rem 0.75rem; border-radius: var(--control); background: color-mix(in srgb, var(--blume-accent) 16%, transparent); font-size: 0.8125rem; }
+@media (max-width: 640px) {
+  #private-notifications .parties { grid-template-columns: 1fr 8rem; gap: 0.75rem 0; }
+  #private-notifications .party { grid-column: 1; }
+  #private-notifications .party > b { padding-bottom: 0.25rem; }
+  #private-notifications .node { min-height: 0; padding: 0.5rem 0.75rem; }
+  #private-notifications .phone .node { min-height: 4.5rem; }
+  #private-notifications .party + .party .node::before { display: none; }
+  #private-notifications .link { grid-column: 2; grid-row: 1 / span 4; height: auto; }
+  #private-notifications .link .wide { display: none; }
+  #private-notifications .link .tall { display: block; }
+  #private-notifications .link .name { top: 26%; left: 28%; right: 20%; font-size: 0.75rem; }
+  #private-notifications .run, #private-notifications .run.words, #private-notifications .run.ask { left: auto; right: 0; justify-content: flex-end; }
+  #private-notifications .run.words { top: 48%; left: 0; right: auto; width: 56%; justify-content: center; }
+  #private-notifications .run.ask { top: 66%; right: 0; width: 40%; justify-content: center; }
+  #private-notifications .run span { padding: 0.25rem 0; white-space: nowrap; }
+  #private-notifications.plays .run.words:not(.on) { transform: translateY(-4rem); }
+  #private-notifications.plays .run.ask:not(.on) { transform: translateY(4rem); }
+  #private-notifications .live { margin-top: 0.25rem; }
+  #private-notifications .bar { grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0; }
+  #private-notifications .bar span:last-child { display: none; }
+}
+</style>
+<div class="parties">
+  <div class="party" data-at="1"><b>Computer</b><div class="node trace"><small>Draft for Mia</small>8 works, see you there</div></div>
+  <div class="party" data-at="2"><b>Push relay</b><div class="node"><small>Can read</small><p>Type: request<br>Loudness: active<br>Number: <code>9c41…</code></p></div></div>
+  <div class="party" data-at="3"><b>Apple or Google</b><div class="node"><small>Can read</small><p>The same three</p><p>Apple only: <span class="general">“Life needs your answer”</span></p></div></div>
+  <div class="party phone" data-at="4"><b>Phone</b><div class="node"><small>Not shown yet</small><span class="general">Life needs your answer</span><div class="real trace" data-at="7"><small>Shown</small><b>Draft for Mia</b><br>8 works, see you there</div></div></div>
+  <div class="link">
+    <svg class="wide" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <path class="wire" data-at="5" d="M92 8V88Q92 95 90.5 95H9.5Q8 95 8 88V8"/>
+      <path class="wire trace" data-at="6" d="M15 8V44Q15 51 16.5 51H83.5Q85 51 85 44V8"/>
+    </svg>
+    <svg class="tall" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <path class="wire" data-at="5" d="M8 95H74Q80 95 80 93V11Q80 9 74 9H8"/>
+      <path class="wire trace" data-at="6" d="M8 15H22Q28 15 28 17V86Q28 88 22 88H8"/>
+    </svg>
+    <p class="name" data-at="5">Encrypted link</p>
+    <p class="run words trace" data-at="6"><span>The words</span></p>
+    <p class="run ask" data-at="5"><span><code>9c41…</code></span></p>
+  </div>
+  <div class="live" data-at="8"><b>Exception: Live Activity on iPhone</b><div class="bar trace"><span>“When is dinner?”</span><span>Relay reads it</span><span>Apple reads it</span><span>“When is dinner?”</span></div></div>
+</div>
+<ol class="beats">
+<li>Life has a draft to approve. Its words are on the computer.</li>
+<li>The push relay gets a type, a loudness and a number. No words.</li>
+<li>For Apple, the relay adds a fixed text. Google gets no text at all.</li>
+<li>The phone receives the push and wakes a part of Life before showing it.</li>
+<li>Over the encrypted link, the phone asks the computer about that number.</li>
+<li>The words come back over that link, past the relay, Apple and Google.</li>
+<li>The phone shows the words. If that read fails, the fixed text stays.</li>
+<li>A Live Activity is different: its words do pass through the relay and Apple.</li>
+</ol>
+</figure>
