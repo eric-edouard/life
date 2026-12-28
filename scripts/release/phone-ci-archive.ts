@@ -26,7 +26,7 @@ const ARTIFACT = "phone-archive";
 // One phone build runs at a time (mac-slot-phone), then waits for a free runner. With no Mac by then, this
 // Mac compiles; a job that started is never cut short by the time it queued. release-main.sh's bound holds both limits.
 const QUEUE_LIMIT: number = 15 * MIN;
-const RUN_MINUTES = 35;
+const RUN_MINUTES = 60;
 const RUN_LIMIT: number = RUN_MINUTES * MIN;
 const RUN_ID = /\/actions\/runs\/(?<id>\d+)\s*$/u;
 const IOS = join(import.meta.dir, "../../apps/ios");
