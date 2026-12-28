@@ -1,4 +1,4 @@
-<figure class="scene outline" id="message-to-work" aria-label="One new message goes back and forth between a model, which judges, and code, which decides. At each step it can stop. The example is Mia asking which flight the owner is on.">
+<figure class="scene" id="message-to-work" aria-label="One new message goes back and forth between a model, which judges, and code, which decides. At each step it can stop. The example is Mia asking which flight the owner is on.">
 <style>
 #message-to-work .row { display: grid; grid-template-columns: 28rem 1fr; gap: 0 1.25rem; align-items: center; }
 #message-to-work .lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2.5rem; }
@@ -11,9 +11,9 @@
 #message-to-work .stop.other b { color: var(--blume-foreground); }
 #message-to-work svg { grid-column: 1; display: block; width: 100%; height: 1.5rem; padding-block: 0.1875rem; overflow: visible; }
 #message-to-work .inbox { display: flex; gap: 0.25rem; padding-bottom: 0.375rem; }
-#message-to-work .inbox i { width: 0.75rem; height: 0.5rem; border-radius: 3px; background: var(--wire); transition: opacity var(--move); }
+#message-to-work .inbox i { width: 0.75rem; height: 0.5rem; border-radius: 3px; background: var(--wire); }
 #message-to-work .inbox i.trace { background: var(--blume-accent); }
-#message-to-work:not(.plays) .inbox i:not(.trace), #message-to-work.plays:not([data-beat="0"], [data-beat="1"]) .inbox i:not(.trace) { opacity: 0.45; }
+#message-to-work .inbox i:not(.trace) { opacity: 0.45; }
 /* Which way it goes. */
 #message-to-work .to::before { content: ""; position: absolute; bottom: calc(100% - 1px); left: calc(50% - 6px); width: 12px; height: 8px; background: var(--blume-accent); clip-path: polygon(0 0, 100% 0, 50% 100%); }
 #message-to-work .stop { padding-left: 0.875rem; }
@@ -36,45 +36,44 @@
   #message-to-work .row { position: relative; }
   /* The other half of the row is free: the stop goes there. */
   #message-to-work .stop { position: absolute; top: 50%; width: calc(50% - 0.75rem); transform: translateY(-50%); font-size: 0.75rem; line-height: 1.3; padding: 0; }
-  #message-to-work.plays .stop[data-at]:not(.on) { transform: translateY(-50%); }
   #message-to-work .stop.right { left: calc(50% + 0.75rem); }
   #message-to-work .stop.left { left: 0; }
 }
 </style>
 <div class="row heads"><div class="lanes"><b>A model judges</b><b>Code decides</b></div><b class="wide"></b></div>
 <div class="row">
-  <div class="lanes"><div class="node code" data-at="1"><span class="inbox"><i></i><i></i><i class="trace"></i><i></i><i></i><i></i><i></i><i></i></span><b>New message</b><span class="trace">Mia: “Which flight?”</span></div></div>
+  <div class="lanes"><div class="node code" data-lit="1"><span class="inbox"><i></i><i></i><i class="trace"></i><i></i><i></i><i></i><i></i><i></i></span><b>New message</b><span class="trace">Mia: “Which flight?”</span></div></div>
 </div>
-<div class="row"><svg data-at="2" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" d="M77 0C77 70 23 30 23 100"/></svg></div>
+<div class="row"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="2" d="M77 0C77 70 23 30 23 100"/></svg></div>
 <div class="row">
-  <div class="lanes"><div class="node model to" data-at="2"><b>What does it mean?</b><span class="trace">Mia expects a reply</span></div></div>
-  <p class="stop right" data-at="2"><b>Stops</b> if there is nothing to follow. No agent starts.</p>
+  <div class="lanes"><div class="node model to" data-lit="2"><b>What does it mean?</b><span class="trace">Mia expects a reply</span></div></div>
+  <p class="stop right"><b>Stops</b> if there is nothing to follow. No agent starts.</p>
 </div>
-<div class="row"><svg data-at="3" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" d="M23 0C23 70 77 30 77 100"/></svg></div>
+<div class="row"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="3" d="M23 0C23 70 77 30 77 100"/></svg></div>
 <div class="row">
-  <div class="lanes"><div class="node code to" data-at="3"><b>Is the proof there?</b><span class="ok">Quote found</span></div></div>
-  <p class="stop left" data-at="3"><b>Refused</b> without a source. The model answers once more.</p>
+  <div class="lanes"><div class="node code to" data-lit="3"><b>Is the proof there?</b><span class="ok">Quote found</span></div></div>
+  <p class="stop left"><b>Refused</b> without a source. The model answers once more.</p>
 </div>
-<div class="row"><svg data-at="4" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" d="M77 0V100"/></svg></div>
+<div class="row"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="4" d="M77 0V100"/></svg></div>
 <div class="row">
-  <div class="lanes"><div class="node code to" data-at="4"><b>Matter stored</b><span class="trace">Tell Mia the flight</span><br>Project: Trip with Mia</div></div>
+  <div class="lanes"><div class="node code to" data-lit="4"><b>Matter stored</b><span class="trace">Tell Mia the flight</span><br>Project: Trip with Mia</div></div>
 </div>
-<div class="row"><svg data-at="5" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" d="M77 0V100"/></svg></div>
+<div class="row"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="5" d="M77 0V100"/></svg></div>
 <div class="row">
-  <div class="lanes"><div class="node gates to" data-at="5"><b>May an agent start?</b><span class="ok">Level: Asks first</span><span class="ok">Owner: not on it</span><span class="ok">Writer: known</span><span class="ok">Spending: under limit</span></div></div>
-  <p class="stop left" data-at="5"><b>Stops</b> at “Only when asked” without a standing instruction. Unknown writer: read-only at most. Over a limit: asks or waits.</p>
+  <div class="lanes"><div class="node gates to" data-lit="5"><b>May an agent start?</b><span class="ok">Level: Asks first</span><span class="ok">Owner: not on it</span><span class="ok">Writer: known</span><span class="ok">Spending: under limit</span></div></div>
+  <p class="stop left"><b>Stops</b> at “Only when asked” without a standing instruction. Unknown writer: read-only at most. Over a limit: asks or waits.</p>
 </div>
-<div class="row"><svg data-at="6" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" d="M77 0C77 70 23 30 23 100"/></svg></div>
+<div class="row"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="6" d="M77 0C77 70 23 30 23 100"/></svg></div>
 <div class="row">
   <div class="lanes">
-    <div class="node model to" data-at="6"><b>Agent’s turn</b><span class="trace">Finds the booking</span><svg class="loop" data-at="8" viewBox="0 0 40 44" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" d="M0 10H37M31 4L37 10L31 16M40 34H3M9 28L3 34L9 40"/></svg></div>
-    <div class="node code" data-at="8"><b>Wait</b>Until Mia writes, or a date. Code compares events</div>
+    <div class="node model to" data-lit="6 8.5"><b>Agent’s turn</b><span class="trace">Finds the booking</span><svg class="loop" viewBox="0 0 40 44" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="8" d="M0 10H37"/><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="8.5" d="M40 34H3"/><path class="wire trace" vector-effect="non-scaling-stroke" d="M31 4L37 10L31 16M9 28L3 34L9 40"/></svg></div>
+    <div class="node code" data-lit="8"><b>Wait</b>Until Mia writes, or a date. Code compares events</div>
   </div>
 </div>
-<div class="row"><svg data-at="7" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" d="M23 0V100"/></svg></div>
+<div class="row"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="7" d="M23 0V100"/></svg></div>
 <div class="row">
-  <div class="lanes"><div class="node draft trace to" data-at="7"><b>Draft for the owner</b>“KL 2043, lands 18:40”</div></div>
-  <p class="stop other right" data-at="7"><b>Or</b> one question. Or nothing, when nothing is needed.</p>
+  <div class="lanes"><div class="node draft trace to" data-lit="7"><b>Draft for the owner</b>“KL 2043, lands 18:40”</div></div>
+  <p class="stop other right"><b>Or</b> one question. Or nothing, when nothing is needed.</p>
 </div>
 <ol class="beats">
 <li>Life reads a chat after 2 quiet minutes, or 10 at most.</li>

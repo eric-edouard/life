@@ -11,7 +11,7 @@
 #what-leaves .kind { min-height: 3.5rem; align-items: end; padding-bottom: 0.375rem; }
 #what-leaves .part > .kind > * { grid-column: 3; padding: 0 0 0 0.875rem; }
 #what-leaves .top .reads-too { grid-column: 3; color: var(--blume-accent); }
-#what-leaves .note { padding-top: 0.75rem; font-size: 0.8125rem; }
+#what-leaves .note { padding: 0.75rem 3rem 0 0; font-size: 0.8125rem; }
 #what-leaves .goes { color: var(--blume-foreground); }
 #what-leaves small { display: block; font-size: 0.8125rem; color: var(--blume-muted-foreground); }
 #what-leaves b { display: block; }
@@ -43,33 +43,33 @@
 <div class="top"><p><b>Your computer</b></p></div>
 <div><p class="goes">Your memory<small>stays here</small></p></div>
 <div class="kind reads"><b>Can read what it gets</b></div>
-<div class="reads"><p class="goes">Text from your sources<small>questions, files, what agents read</small></p><i></i><p><b>Your AI provider</b>Off until you choose one</p></div>
-<div class="reads"><p class="goes">Memory, chats, files<small>what it asks for</small></p><i></i><p><b>An assistant you connect</b>Off until you connect it</p></div>
-<div class="reads"><p class="goes">Recordings<small>up to 100 names and words as hints</small></p><i></i><p><b>Microsoft, through OpenRouter</b>Off</p></div>
-<div class="reads"><p class="goes">Messages you approve<small>your sign-in, reactions, edits</small></p><i></i><p><b>Messaging networks</b>Off until you link one</p></div>
-<div class="reads"><p class="goes">Mail and events you approve<small>requests for what you connect</small></p><i></i><p><b>Google</b>Off until you connect it</p></div>
-<div class="reads"><p class="goes">Requests for logins<small>in one vault</small></p><i></i><p><b>1Password</b>Off until you connect it</p></div>
-<div class="reads"><p class="goes">Your nightly report<small>from your own account to itself</small></p><i></i><p><b>Google, by email</b>Off</p></div>
-<div class="reads"><p class="goes">Live Activity<small>question, step, first line, agent tasks</small></p><i></i><p><b>Life’s push relay, Apple</b>On iPhone only</p></div>
+<div class="reads"><p class="goes">Text from your sources<small>questions, files, what agents read</small></p><i data-flow="1"></i><p><b>Your AI provider</b>Off until you choose one</p></div>
+<div class="reads"><p class="goes">Memory, chats, files<small>what it asks for</small></p><i data-flow="1"></i><p><b>An assistant you connect</b>Off until you connect it</p></div>
+<div class="reads"><p class="goes">Recordings<small>up to 100 names and words as hints</small></p><i data-flow="1"></i><p><b>Microsoft, through OpenRouter</b>Off</p></div>
+<div class="reads"><p class="goes">Messages you approve<small>your sign-in, reactions, edits</small></p><i data-flow="1"></i><p><b>Messaging networks</b>Off until you link one</p></div>
+<div class="reads"><p class="goes">Mail and events you approve<small>requests for what you connect</small></p><i data-flow="1"></i><p><b>Google</b>Off until you connect it</p></div>
+<div class="reads"><p class="goes">Requests for logins<small>in one vault</small></p><i data-flow="1"></i><p><b>1Password</b>Off until you connect it</p></div>
+<div class="reads"><p class="goes">Your nightly report<small>from your own account to itself</small></p><i data-flow="1"></i><p><b>Google, by email</b>Off</p></div>
+<div class="reads"><p class="goes">Live Activity<small>question, step, first line, agent tasks</small></p><i data-flow="1"></i><p><b>Life’s push relay, Apple</b>On iPhone only</p></div>
 <div class="kind sealed"><b>Cannot read your content</b></div>
-<div class="sealed"><p class="goes">Traffic with your phone</p><i></i><p><b>iroh, Life’s web relay</b>See addresses and volume</p></div>
-<div class="sealed"><p class="goes">Notifications</p><i></i><p><b>Life’s push relay, Apple, Google</b>Get the push token, type and ids</p></div>
-<div class="sealed"><p class="goes">Backup files</p><i></i><p><b>Your cloud storage</b>Off. Never gets the key</p></div>
+<div class="sealed"><p class="goes">Traffic with your phone</p><i data-flow="2" data-as="sealed"></i><p><b>iroh, Life’s web relay</b>See addresses and volume</p></div>
+<div class="sealed"><p class="goes">Notifications</p><i data-flow="2" data-as="sealed"></i><p><b>Life’s push relay, Apple, Google</b>Get the push token, type and ids</p></div>
+<div class="sealed"><p class="goes">Backup files</p><i data-flow="2" data-as="sealed"></i><p><b>Your cloud storage</b>Off. Never gets the key</p></div>
 <div class="kind none"><b>Gets no personal text</b><span>Most see your IP address</span></div>
-<div class="none"><p class="goes">Update checks</p><i></i><p><b>GitHub</b><span class="on">On</span></p></div>
-<div class="none"><p class="goes">Search and photo models<small>downloads</small></p><i></i><p><b>Hugging Face</b><span class="on">On</span>. Photo model only if Photos is a source</p></div>
-<div class="none"><p class="goes">Speech models<small>downloads</small></p><i></i><p><b>Hugging Face, GitHub</b><span class="on">On</span> if your Mac can run them, else when you set up speech</p></div>
-<div class="none"><p class="goes">Errors, feature counts<small>platform, setup steps</small></p><i></i><p><b>PostHog, in the EU</b><span class="on">On</span>, under random ids</p></div>
-<div class="none"><p class="goes">A font request</p><i></i><p><b>Google Fonts</b><span class="on">On</span>, when you open the page that connects an assistant</p></div>
-<div class="none"><p class="goes">Program installs</p><i></i><p><b>Astral, PyPI, npm, Anthropic, GitHub</b>Off until you use them</p></div>
-<div class="none"><p class="goes">Your web address name</p><i></i><p><b>Let’s Encrypt, certificate logs, Life’s DNS provider</b>The name becomes public</p></div>
-<div class="none"><p class="goes">Relay address lookup</p><i></i><p><b>Cloudflare, Google, Quad9</b>Only if your network’s own servers don’t answer</p></div>
+<div class="none"><p class="goes">Update checks</p><i data-flow="3" data-as="plain"></i><p><b>GitHub</b><span class="on">On</span></p></div>
+<div class="none"><p class="goes">Search and photo models<small>downloads</small></p><i data-flow="3" data-as="plain"></i><p><b>Hugging Face</b><span class="on">On</span>. Photo model only if Photos is a source</p></div>
+<div class="none"><p class="goes">Speech models<small>downloads</small></p><i data-flow="3" data-as="plain"></i><p><b>Hugging Face, GitHub</b><span class="on">On</span> if your Mac can run them, else when you set up speech</p></div>
+<div class="none"><p class="goes">Errors, feature counts<small>platform, setup steps</small></p><i data-flow="3" data-as="plain"></i><p><b>PostHog, in the EU</b><span class="on">On</span>, under random ids</p></div>
+<div class="none"><p class="goes">A font request</p><i data-flow="3" data-as="plain"></i><p><b>Google Fonts</b><span class="on">On</span>, when you open the page that connects an assistant</p></div>
+<div class="none"><p class="goes">Program installs</p><i data-flow="3" data-as="plain"></i><p><b>Astral, PyPI, npm, Anthropic, GitHub</b>Off until you use them</p></div>
+<div class="none"><p class="goes">Your web address name</p><i data-flow="3" data-as="plain"></i><p><b>Let’s Encrypt, certificate logs, Life’s DNS provider</b>The name becomes public</p></div>
+<div class="none"><p class="goes">Relay address lookup</p><i data-flow="3" data-as="plain"></i><p><b>Cloudflare, Google, Quad9</b>Only if your network’s own servers don’t answer</p></div>
 <div class="foot"></div>
 </div>
 <div class="part">
 <div class="top"><p><b>Your iPhone</b></p><b class="reads-too">Can read what it gets</b></div>
-<div class="reads"><p class="goes">Your question<small>answer, close contacts’ names</small></p><i></i><p><b>Siri</b><span class="on">On</span></p></div>
-<div class="reads"><p class="goes">Coordinates<small>to find a place’s name</small></p><i></i><p><b>Apple Maps</b><span class="on">On</span> with location recording</p></div>
+<div class="reads"><p class="goes">Your question<small>answer, close contacts’ names</small></p><i data-flow="4"></i><p><b>Siri</b><span class="on">On</span></p></div>
+<div class="reads"><p class="goes">Coordinates<small>to find a place’s name</small></p><i data-flow="4"></i><p><b>Apple Maps</b><span class="on">On</span> with location recording</p></div>
 <div class="foot"></div>
 </div>
 <p class="note">These are Life’s own requests. Agents with full access, plugins and websites you let agents use can contact others.</p>
