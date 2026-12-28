@@ -301,13 +301,19 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "one-time marker that the first Hidden in Life toast explanation has been shown on this phone",
   "life.hostPlatform":
     "whether the paired computer is a Mac or Windows, as it last said; pictures its own window while out of reach",
+  "life.hostUpdateAcknowledgedFailure":
+    "last host update failure attempt acknowledged on this device so the same failure banner does not repeat",
   "life.hostUpdateAttempt":
     "expected host version after an approved update tap so confirmation survives launch",
+  "life.hostUpdateLostSince":
+    "timestamp when contact with the updating host was lost so timeout recovery survives launch",
   "life.hostUpdatePhoneHandoff":
     "expected phone build after opening the store for an update so return checks completion across launch",
   lifeEndpoint: "paired connector endpoint; device-local pairing state",
   lightBrightnessLevel:
     "last brightness applied to this pendant; phone.pendantLight owns the setting",
+  macPairingWasRevoked:
+    "device-local flag showing that the Mac app pairing was revoked until paired again",
   macReach: "last connector reachability state",
   haptics: "local cache of phone.haptics, followed by PhoneSettings",
   "settings.reminders":
