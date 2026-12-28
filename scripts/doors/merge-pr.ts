@@ -85,6 +85,34 @@ const checkClosingRefs = (refs: Set<string>, input: PrMergeInput): string[] =>
       : [];
   });
 
+/** Code a person can see or feel in the iPhone, Mac or Android app. */
+const APP_CODE =
+  /^apps\/(?:ios\/(?:Life|LifeUI|LifeSettingsUI|Shared|Widgets|Watch|Share|NotificationContent|NotificationService|(?:Kit|LifeWire)\/Sources)|android\/(?:app|wear|watch)\/src\/main)\//u;
+
+/** An app change says what happens on all three apps, one line each, so none is forgotten (the owner, 28 Dec 2026). */
+const appPlatformProblemsOf = (
+  lines: TextLine[],
+  files: string[]
+): string[] => {
+  if (!files.some((file: string): boolean => APP_CODE.test(file))) {
+    return [];
+  }
+  const missing = ["iPhone", "Mac app", "Android"].filter(
+    (app: string): boolean =>
+      !lines.some((l: TextLine): boolean =>
+        new RegExp(
+          `^\\s*(?:[-*]\\s+)?(?:\\*\\*)?${app}(?::\\*\\*|\\*\\*:|:)\\s*[^\\s*]`,
+          "iu"
+        ).test(l.text)
+      )
+  );
+  return missing.length === 0
+    ? []
+    : [
+        `This changes the app: the PR body needs one line each for \`iPhone:\`, \`Mac app:\` and \`Android:\` saying what changes there and how it was checked, or why nothing does (missing: ${missing.join(", ")}). apps/ios/Life also builds the Mac app: build it too.`,
+      ];
+};
+
 export const checkPrForMerge = (input: PrMergeInput): string[] => {
   const { lines, hasOpenFence } = parseMarkdown(input.body);
   if (hasOpenFence) {
@@ -99,7 +127,13 @@ export const checkPrForMerge = (input: PrMergeInput): string[] => {
     ),
     ...(input.closingIssues ?? []),
   ]);
-  return [...blockersOf(lines), ...checkClosingRefs(closingRefs, input)];
+  return [
+    ...blockersOf(lines),
+    ...checkClosingRefs(closingRefs, input),
+    ...(input.baseRefName === "main"
+      ? appPlatformProblemsOf(lines, input.files)
+      : []),
+  ];
 };
 
 const parseJson = (raw: string): Record<string, unknown> | undefined => {

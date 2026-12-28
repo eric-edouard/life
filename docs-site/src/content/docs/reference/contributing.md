@@ -40,7 +40,7 @@ Iterate locally with single-file tests and changed-file lint:
 ## Platform expectations
 
 - macOS and Windows are both first-class hosts. Check both paths for shared host changes and note any untested platform.
-- iOS and Android are both first-class phone apps. Ship user-facing phone changes on both platforms together unless an explicit difference is approved.
+- The iPhone, Mac and Android apps are all first-class. Ship what a person sees on all three together, unless a difference is approved. A pull request that changes app code says what happens on each.
 - `apps/ios/Life/` builds for both iPhone and Mac Catalyst; keep shared views together and put platform-specific code in `Phone/` and `Mac/` folders.
 
 ## Development code
