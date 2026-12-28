@@ -183,16 +183,16 @@ test("macOverviewRoutes: enforces macApp-only auth, exact path+method allowlist,
     const conflict = await bearer("desktop", { macApp: true, phone: true });
     const revoked = await bearer("revoked", { macApp: true });
 
-    // Every allowed path+method: Mac app passes auth (not 401/403), everyone else is refused.
+    // Every allowed path+method: Mac app gets 200 (or 404 for missing words id), everyone else is refused.
     for (const route of ALLOWED_ROUTES) {
       const fullPath = `${route.path}${route.query ?? ""}`;
       const macRes = await call(mac, route.method, fullPath, route.body);
-      const allowedStatuses =
-        route.path === "/status/overview/words" ? [404] : [200, 400, 503];
+      const expectedStatus =
+        route.path === "/status/overview/words" ? 404 : 200;
       expect(
-        allowedStatuses.includes(macRes.status),
+        macRes.status,
         `mac ${route.method} ${route.path} -> ${macRes.status}`
-      ).toBe(true);
+      ).toBe(expectedStatus);
       expect(macRes.headers.get("cache-control")).toBe("no-store");
 
       for (const [label, tok, expected] of [
@@ -210,6 +210,15 @@ test("macOverviewRoutes: enforces macApp-only auth, exact path+method allowlist,
         );
       }
     }
+
+    // Verify exact helper commands invoked for screen read, forget, choose, and turn_on.
+    expect(ran.slice(0, 3)).toEqual([
+      ["computer-screen", "today"],
+      ["computer-screen", "forget", "15"],
+      ["settings", "choose", "login", "on"],
+    ]);
+    expect(ran[3]?.slice(0, 3)).toEqual(["settings", "set", "sources"]);
+    expect(ran[3]?.at(-1)).toBe("--setup");
 
     // Disallowed paths return 404 even for the Mac app.
     for (const route of DISALLOWED_PATHS) {

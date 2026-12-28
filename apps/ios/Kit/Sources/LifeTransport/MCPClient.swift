@@ -821,7 +821,7 @@ extension MCPClient {
                 do {
                     bearer = try await session.refreshed(rejecting: bearer, of: pairing)
                     continue
-                } catch {
+                } catch MCPError.notPaired {
                     return OverviewHTTPResponse(
                         statusCode: 401,
                         contentType: answer.value(forHTTPHeaderField: "Content-Type") ?? "text/plain; charset=utf-8",

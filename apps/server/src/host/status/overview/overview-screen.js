@@ -167,7 +167,7 @@ function chosenPart(state, { computerName, forget, showAll }) {
       h(
         "p",
         { class: "status bad", role: "alert" },
-        `${computerName === "your PC" ? "Your PC" : computerName} didn’t answer, so Life can’t tell if they’re gone. Trying again is safe.`
+        `${computerName === "your PC" ? "Your PC" : computerName === "your computer" ? "Your computer" : computerName} didn’t answer, so Life can’t tell if they’re gone. Trying again is safe.`
       ),
     h(
       "button",
@@ -315,7 +315,7 @@ export function screenOf({
             "p",
             { class: "status", role: "status" },
             state.isAway
-              ? `${computerName === "your PC" ? "Your PC" : computerName} isn’t answering. This page fills in by itself when it’s back.`
+              ? `${computerName === "your PC" ? "Your PC" : computerName === "your computer" ? "Your computer" : computerName} isn’t answering. This page fills in by itself when it’s back.`
               : spinner()
           ),
         ]),

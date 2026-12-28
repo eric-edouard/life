@@ -19,3 +19,12 @@ import Testing
     #expect(OverviewNodeSettings.path(for: "ai") == nil)
     #expect(OverviewNodeSettings.path(for: "backup") == nil)
 }
+
+@Test func overviewZoomKeepsMapAboveNarrowBreakpoint() {
+    let at748 = OverviewNodeSettings.zoom(forWidth: 748)
+    #expect(abs(at748 - (748.0 / 864.0)) < 0.0001)
+    #expect(at748 >= OverviewNodeSettings.minZoom)
+    #expect(OverviewNodeSettings.zoom(forWidth: 700) == 0.86)
+    #expect(OverviewNodeSettings.zoom(forWidth: 864) == 1)
+    #expect(OverviewNodeSettings.zoom(forWidth: 1200) == 1)
+}

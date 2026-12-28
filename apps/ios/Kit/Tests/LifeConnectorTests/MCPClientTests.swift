@@ -1010,3 +1010,19 @@ func nonAllowlistedAndInferenceToolsNeverRetryOnDrop(tool: String) async throws 
             for: PairingTarget(origin: target.origin, clientID: "different"))
     }
 }
+
+@Test func overviewRequestRethrowsNetworkFailureDuring401Refresh() async throws {
+    let host = newHost()
+    let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+    let api = MCPLifeAPI(
+        client: client(host: host) { request in
+            if request.url.path.hasSuffix("/token") {
+                return Reply(failure: .notConnectedToInternet)
+            }
+            return Reply(status: 401)
+        })
+    await #expect(throws: (any Error).self) {
+        _ = try await api.overviewRequest(
+            method: "GET", path: "/status/overview", query: [], body: nil, contentType: nil, timeout: 20, for: target)
+    }
+}

@@ -18,7 +18,7 @@ struct OverviewWebView: UIViewRepresentable {
         string: "\(OverviewSchemeHandler.scheme)://\(OverviewSchemeHandler.host)/overview?in=app")
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(send: send, openDestination: openDestination)
+        Coordinator(isSeen: isSeen, send: send, openDestination: openDestination)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -49,6 +49,7 @@ struct OverviewWebView: UIViewRepresentable {
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.bridge.openDestination = openDestination
+        context.coordinator.bridge.isSeen = isSeen
 
         let style: UIUserInterfaceStyle = colorScheme == .dark ? .dark : .light
         if webView.overrideUserInterfaceStyle != style {
@@ -90,11 +91,12 @@ struct OverviewWebView: UIViewRepresentable {
         var lastSeen: Bool?
 
         init(
+            isSeen: Bool,
             send: @escaping OverviewSchemeHandler.RequestSender,
             openDestination: @escaping @MainActor (OverviewBridge.Destination) -> Void
         ) {
             self.schemeHandler = OverviewSchemeHandler(send: send)
-            self.bridge = OverviewBridge(openDestination: openDestination)
+            self.bridge = OverviewBridge(isSeen: isSeen, openDestination: openDestination)
         }
     }
 }

@@ -17,8 +17,10 @@ final class OverviewBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     }
 
     var openDestination: @MainActor (Destination) -> Void
+    var isSeen: Bool
 
-    init(openDestination: @escaping @MainActor (Destination) -> Void) {
+    init(isSeen: Bool, openDestination: @escaping @MainActor (Destination) -> Void) {
+        self.isSeen = isSeen
         self.openDestination = openDestination
     }
 
@@ -61,6 +63,8 @@ final class OverviewBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
         case "show_setup":
             guard let step = body["step"] as? String, !step.isEmpty else { return }
             openDestination(Self.destination(forShowSetup: step))
+        case "pair_again":
+            openDestination(.settings(.phone(.connection)))
         default:
             break
         }
@@ -72,6 +76,18 @@ final class OverviewBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
             let body = message.body as? [String: Any]
         else { return }
         handleMessage(body)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
+        let flag = isSeen ? "true" : "false"
+        webView.evaluateJavaScript(
+            "window.dispatchEvent(new CustomEvent('life:seen', { detail: \(flag) }));",
+            completionHandler: nil)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard let url = OverviewWebView.entryURL else { return }
+        webView.load(URLRequest(url: url))
     }
 
     func webView(

@@ -39,6 +39,7 @@ const READ_EVERY_MS = 5000;
  * still be updating his memory. */
 const FAILURES_SHOWN = 4;
 const FAILURES_SHOWN_AT_START = 12;
+const FAILURES_SHOWN_AT_START_IN_APP = 2;
 
 /** Optional first-run closing notice handed off from Mac setup (`?end=connected` or `?end=pairLater`),
  * and `?in=app` when hosted inside the paired Mac app's Settings screen. Read before `replaceState`. */
@@ -171,6 +172,10 @@ let isNotFound = false;
 let isFollowing = false;
 
 const computerName = () => overview?.computer.name ?? "your computer";
+const computerSentenceStart = () => {
+  const name = computerName();
+  return name === "your computer" ? "Your computer" : name;
+};
 
 const nodeOf = (/** @type {string | undefined} */ id) =>
   overview &&
@@ -192,14 +197,16 @@ function noticeNow() {
     }
     if (isRefused) {
       return {
-        detail: "Pair this Mac again in Settings.",
+        detail: "Pair again to see your computer here.",
+        pairAgain: true,
         title: "This Mac is no longer paired",
       };
     }
-    if (failures >= (overview ? FAILURES_SHOWN : FAILURES_SHOWN_AT_START)) {
+    if (
+      failures >= (overview ? FAILURES_SHOWN : FAILURES_SHOWN_AT_START_IN_APP)
+    ) {
       return {
-        detail:
-          "Your computer may be asleep or offline. Try again once it’s back.",
+        detail: `${computerSentenceStart()} may be asleep or offline. Try again once it’s back.`,
         retry: true,
         title: "Life isn’t answering",
       };
@@ -290,6 +297,21 @@ function drawNow() {
                       type: "button",
                     },
                     "Show Life"
+                  ),
+                ]
+              : []),
+            ...(said.pairAgain === true
+              ? [
+                  h(
+                    "button",
+                    {
+                      class: "cream",
+                      click: () => {
+                        tellHost({ kind: "pair_again" });
+                      },
+                      type: "button",
+                    },
+                    "Pair again"
                   ),
                 ]
               : []),
@@ -539,7 +561,7 @@ async function copySatellitePairLink() {
   if (isInApp) {
     works.set(SATELLITE_ID, {
       canPressAgain: true,
-      note: `Open Life on ${computerName()} to copy a pairing key.`,
+      note: `On ${computerName()}, click the L in the menu bar, then Add a computer.`,
     });
     draw();
     return;
@@ -744,7 +766,7 @@ async function press(id, does = nodeOf(id)?.action?.does, isConfirmed = false) {
     if (does.kind === "import") {
       works.set(id, {
         canPressAgain: true,
-        note: `Open Life on ${computerName()} to import an export.`,
+        note: `On ${computerName()}, click the L in the menu bar, then Computer overview to import an export.`,
       });
       draw();
       return;
@@ -752,7 +774,7 @@ async function press(id, does = nodeOf(id)?.action?.does, isConfirmed = false) {
     if (does.kind === "continue_import") {
       works.set(id, {
         canPressAgain: true,
-        note: `Open Life on ${computerName()} to continue this import.`,
+        note: `On ${computerName()}, click the L in the menu bar, then Computer overview to continue this import.`,
       });
       draw();
       return;
@@ -760,7 +782,7 @@ async function press(id, does = nodeOf(id)?.action?.does, isConfirmed = false) {
     if (does.kind === "import_recordings") {
       works.set(id, {
         canPressAgain: true,
-        note: `Open Life on ${computerName()} to import recordings.`,
+        note: `On ${computerName()}, click the L in the menu bar, then Computer overview to import recordings.`,
       });
       draw();
       return;
@@ -768,7 +790,7 @@ async function press(id, does = nodeOf(id)?.action?.does, isConfirmed = false) {
     if (does.kind === "retry") {
       works.set(id, {
         canPressAgain: true,
-        note: `Open Life on ${computerName()} to start this again.`,
+        note: `On ${computerName()}, click the L in the menu bar, then Computer overview.`,
       });
       draw();
       return;

@@ -19,13 +19,8 @@ struct SettingsTopFlow: View {
 
     @State private var paneWidth: CGFloat = 1100
 
-    /// The page switches to narrow lists at `max-width: 860px` (inclusive), so zoom targets 864.
-    private static let mapTargetWidth: CGFloat = 864
-    private static let minZoom: CGFloat = 0.95
-
     private var pageZoom: CGFloat {
-        guard paneWidth > 0, paneWidth < Self.mapTargetWidth else { return 1 }
-        return max(Self.minZoom, paneWidth / Self.mapTargetWidth)
+        CGFloat(OverviewNodeSettings.zoom(forWidth: Double(paneWidth)))
     }
 
     private var isSeen: Bool {
