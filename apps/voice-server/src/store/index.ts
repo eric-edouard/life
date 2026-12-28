@@ -173,7 +173,7 @@ export {
   HELD,
   deleteHeldRaw,
   doneRawFiles,
-  forgetDamagedPages,
+  forgetLostPages,
   heldRawPagesKey,
   isRawGone,
   keepHeldRaw,

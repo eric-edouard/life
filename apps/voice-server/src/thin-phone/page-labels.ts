@@ -13,7 +13,7 @@ import type { Interval, SpanFacts } from "../shared/index";
 import { subtracting, unioned } from "../shared/index";
 import type { AudioStore } from "../store/index";
 import {
-  forgetDamagedPages,
+  forgetLostPages,
   highestLabeledPage,
   lastPagePiece,
   quietOf,
@@ -50,19 +50,21 @@ const CLOCK_AHEAD_MS = 86_400_000;
 
 type Row = typeof rawPages.$inferSelect;
 
-// The bytes of stored pages, read from their batch objects. Null when one is missing.
-export async function pageBytes(audio: AudioStore, rows: Row[]) {
+// The bytes of stored pages, read from their batch objects. Null when one is missing, or not as it came: once a choice kept
+// only some voices, it then counts as lost.
+export async function pageBytes(db: Db, audio: AudioStore, rows: Row[]) {
   const out = new Map<number, Uint8Array>();
   for (const [key, group] of Map.groupBy(rows, (r) => r.objectKey)) {
     const bytes = await audio.get(key);
     if (!bytes) {
-      return null;
+      continue;
     }
     for (const r of group) {
       out.set(r.pageIndex, bytes.subarray(r.offset, r.offset + r.length));
     }
   }
-  return out;
+  const isLost = await forgetLostPages(db, audio, rows, out);
+  return isLost || out.size < rows.length ? null : out;
 }
 
 // One page by its codec. A Limitless page plays from where the phone placed it (it set the Pendant's clock, so it knows
@@ -353,10 +355,10 @@ export function pageLabeler(
     save(sourceId, row ? [row] : [], [piece.first, piece.last], false);
   }
 
-  // A batch's pages read and placed. Null when their bytes can't be read as they came.
+  // A batch's pages read and placed. Null when their bytes can't be read.
   async function place(sourceId: string, batch: Batch) {
-    const bytes = await pageBytes(audio, batch.take);
-    if (!bytes || (await forgetDamagedPages(db, audio, batch.take, bytes))) {
+    const bytes = await pageBytes(db, audio, batch.take);
+    if (!bytes) {
       const page = batch.take[0].pageIndex;
       record(db, "pages.unreadable", { page, source: sourceId });
       return null;

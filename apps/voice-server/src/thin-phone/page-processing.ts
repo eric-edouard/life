@@ -25,7 +25,6 @@ import {
   allLabeled,
   doneRawFiles,
   everKeptOnlySomeVoices,
-  forgetDamagedPages,
   firstPieceFrom,
   heldWindowPages,
   isRawGone,
@@ -133,9 +132,9 @@ export function pageProcessor(
       return known;
     }
     const rows = pagesForPiece(db, piece);
-    const bytes = await pageBytes(audio, rows);
-    if (!bytes || (await forgetDamagedPages(db, audio, rows, bytes))) {
-      throw new Error(`pages of piece ${key} can't be read as they came`);
+    const bytes = await pageBytes(db, audio, rows);
+    if (!bytes) {
+      throw new Error(`pages of piece ${key} can't be read`);
     }
     const read = records(rows, bytes);
     const runs = placePages(read, {

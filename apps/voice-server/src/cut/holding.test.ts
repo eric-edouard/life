@@ -104,10 +104,11 @@ test("a recording follows the strictest choice in force while it was captured; a
   await send(20, 9.9); // goes on past the first change
   await send(40, 15);
   await send(60, 19.9); // starts before the second
-  await send(80, 20);
+  await send(70, 20); // too near the second to be sure
+  await send(80, 20.1);
   await send(100, 15, { sourceId: "import:recorder" });
   expect(fragments().map((f) => f.pages[0]?.[0])).toEqual([1, 80, 100]);
-  expect(ledger().map((r) => r.pages[0]?.[0])).toEqual([20, 40, 60]);
+  expect(ledger().map((r) => r.pages[0]?.[0])).toEqual([20, 40, 60, 70]);
   // None of it is in the archive's audio.
   expect(audio.objects.size).toBe(3);
 });

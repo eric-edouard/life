@@ -87,10 +87,11 @@ export function forgetLostRawPages(db: Db, keys: string[]) {
 }
 
 /**
- * Pages whose bytes are not as they came: one would be placed wrong, and those after it with it. They count as lost, and
- * the file goes once no other page is in it. True when there are some. Nothing is checked while everyone's voice is kept.
+ * Pages whose bytes are not as they came (one would be placed wrong, and those after it with it), and held ones whose file
+ * is gone, count as lost, so nothing waits for them. A damaged file goes once no other page is in it. True when there are
+ * some. Nothing is checked while everyone's voice is kept.
  */
-export async function forgetDamagedPages(
+export async function forgetLostPages(
   db: Db,
   audio: AudioStore,
   rows: (typeof rawPages.$inferSelect)[],
@@ -99,10 +100,13 @@ export async function forgetDamagedPages(
   if (!everKeptOnlySomeVoices()) {
     return false;
   }
-  const damaged = rows.filter(
-    (r) => sha256Hex(bytes.get(r.pageIndex) ?? "") !== r.sha256
-  );
-  for (const { objectKey, pageIndex, sourceId } of damaged) {
+  const lost = rows.filter((r) => {
+    const own = bytes.get(r.pageIndex);
+    return own
+      ? sha256Hex(own) !== r.sha256
+      : r.objectKey.startsWith(`${HELD}/`);
+  });
+  for (const { objectKey, pageIndex, sourceId } of lost) {
     db.update(rawPages)
       .set({ objectKey: RAW_PAGE_LOST })
       .where(
@@ -114,12 +118,12 @@ export async function forgetDamagedPages(
       )
       .run();
   }
-  for (const key of new Set(damaged.map((r) => r.objectKey))) {
+  for (const key of new Set(lost.map((r) => r.objectKey))) {
     if (key.startsWith(`${HELD}/`)) {
       await deleteHeldRaw(db, audio, key);
     }
   }
-  return damaged.length > 0;
+  return lost.length > 0;
 }
 
 /** Some pages' bytes, back to back, and where each is in them. */

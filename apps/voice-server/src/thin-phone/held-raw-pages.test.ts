@@ -39,6 +39,8 @@ const KIT = z
 const FIRST = KIT[0]?.start ?? 0;
 const LAST = KIT.at(-1)?.end ?? 0;
 const DAY = 86_400_000;
+// A choice counts this close to it (recording-choices.ts).
+const NEAR = 2000;
 const PAGES = new URL("../../../../fixtures/pages/omi.bin", import.meta.url);
 const [{ file: archive } = { file: "" }] = db.all<{ file: string }>(
   "select file from pragma_database_list where name = 'main'"
@@ -172,15 +174,15 @@ test("one upload across a return to everyone's voice is split: only the pages fr
   const { audio, pages } = setup();
   expect(await store(audio)).toMatchObject({ highestPage: 335 });
   expect(new Set(keys())).toEqual(new Set(["holding", "pages"]));
-  // Pages up to a minute after the stricter choice ended follow it too.
+  // Pages up to a minute after the stricter choice ended follow it too, and those near it.
   const plain = rows().filter((r) => r.objectKey.startsWith("pages/"));
-  const bytes = await pageBytes(audio, plain);
+  const bytes = await pageBytes(db, audio, plain);
   const stamps = plain.map(
     (r) => omiRecord(bytes?.get(r.pageIndex) ?? new Uint8Array())?.stampMs ?? 0
   );
   expect(plain.length).toBeGreaterThan(40);
   expect(plain.at(-1)?.pageIndex).toBe(335);
-  expect(Math.min(...stamps)).toBe(at + 60_000);
+  expect(Math.min(...stamps)).toBe(at + 62_000);
   // Sent again, it is the same upload.
   expect(await store(audio)).toMatchObject({ highestPage: 335 });
   await pages.run();
@@ -251,7 +253,7 @@ test("pages sent after a stricter choice wait whatever they say, and those place
   const { at, audio, pages } = setup();
   await store(audio);
   expect(keys()).toEqual(["holding"]);
-  const sent = await pageBytes(withHeldPages(db, audio), rows());
+  const sent = await pageBytes(db, withHeldPages(db, audio), rows());
   at.clock += 11 * 60_000;
   await pages.run();
   for (const { id } of ledger()) {
@@ -267,7 +269,7 @@ test("pages sent after a stricter choice wait whatever they say, and those place
     Array.from({ length: first }, (_, i) => i)
   );
   expect(kept.every((r) => r.objectKey.startsWith("pages/"))).toBe(true);
-  expect(await pageBytes(audio, kept)).toEqual(
+  expect(await pageBytes(db, audio, kept)).toEqual(
     new Map([...(sent ?? [])].slice(0, first))
   );
 });
@@ -288,9 +290,11 @@ test("a choice made in the middle of a piece parts its pages where it was made",
   const kept = rows().filter((r) => r.objectKey.startsWith("pages/"));
   expect(kept.map((r) => r.pageIndex)).toEqual(kept.map((_, i) => i));
   // A page is a tenth of a second.
-  expect(Math.abs(kept.length - (middle - FIRST) / 100)).toBeLessThan(15);
+  expect(Math.abs(kept.length - (middle - NEAR - FIRST) / 100)).toBeLessThan(
+    15
+  );
   expect(rows()[kept.length]?.objectKey).toBe("");
-  expect((await pageBytes(audio, kept))?.size).toBe(kept.length);
+  expect((await pageBytes(db, audio, kept))?.size).toBe(kept.length);
   expect(rawFiles()).toEqual([]);
 });
 
@@ -319,7 +323,7 @@ test("a page is parted by where it was placed for good, not by where an interrup
   await pages.run();
   const kept = rows().filter((r) => r.objectKey.startsWith("pages/"));
   expect(kept.map((r) => r.pageIndex)).toEqual(kept.map((_, i) => i));
-  expect(Math.abs(kept.length - 150)).toBeLessThan(5);
+  expect(Math.abs(kept.length - (15_000 - NEAR) / 100)).toBeLessThan(5);
   expect(rawFiles()).toEqual([]);
 });
 
@@ -346,7 +350,9 @@ test("a piece in two files is placed before either goes", async () => {
   expect(rawFiles()).toEqual([]);
   const kept = rows().filter((r) => r.objectKey.startsWith("pages/"));
   expect(kept.map((r) => r.pageIndex)).toEqual(kept.map((_, i) => i));
-  expect(Math.abs(kept.length - (middle - FIRST) / 100)).toBeLessThan(15);
+  expect(Math.abs(kept.length - (middle - NEAR - FIRST) / 100)).toBeLessThan(
+    15
+  );
 });
 
 test("a page damaged on disk places no other, and holds back no other file, for 7 days", async () => {
@@ -419,6 +425,42 @@ test("a page damaged before labeling or before the cut never moves the pages aft
     await pages.run();
     expect(ledger().length).toBeGreaterThan(0);
   }
+});
+
+test("a file that goes missing while Life runs holds back nothing after it", async () => {
+  choose(1, FIRST - DAY, "my_conversations");
+  const { at, audio, pages } = setup();
+  await store(audio, 0, 100);
+  rmSync(holding, { recursive: true });
+  await store(audio, 100, 336);
+  at.clock += 11 * 60_000;
+  await pages.run();
+  await pages.run();
+  const key = (r: { objectKey: string }) => r.objectKey.split("/")[0];
+  expect(new Set(rows().slice(0, 100).map(key))).toEqual(new Set(["lost"]));
+  expect(new Set(rows().slice(100).map(key))).toEqual(new Set(["holding"]));
+  expect(ledger().length).toBeGreaterThan(0);
+});
+
+test("a page moved by the loss of the one before it stays held near a choice", async () => {
+  // The choice falls inside page 120, which plays 100 ms early without page 100.
+  choose(1, FIRST + 12_050, "my_conversations");
+  const { at, audio, pages } = setup();
+  await store(audio);
+  const file = join(dirname(archive), rows()[0]?.objectKey ?? "");
+  const bytes = readFileSync(file);
+  bytes[100 * 444 + 440] = (bytes[100 * 444 + 440] ?? 0) + 1;
+  writeFileSync(file, bytes);
+  at.clock += 11 * 60_000;
+  await pages.run();
+  await pages.run();
+  await settleAll();
+  db.run(`update raw_pages set received_at = ${Date.now() - 8 * DAY}`);
+  await pages.run();
+  expect(rawFiles()).toEqual([]);
+  const kept = rows().filter((r) => r.objectKey.startsWith("pages/"));
+  expect(kept.length).toBeGreaterThan(50);
+  expect(kept.at(-1)?.pageIndex).toBeLessThan(120);
 });
 
 test("kept pages that can't be written keep their file, however old", async () => {
@@ -587,10 +629,10 @@ test("a clock that stopped before the choice doesn't let what came after it into
   expect(pieces().at(-1)?.end).toBeGreaterThan(FIRST + 61_000);
   await settleAll();
   await pages.run();
-  // Placed a tenth of a second each, back to back, only those of the first 61 seconds are of the time before.
+  // Placed a tenth of a second each, back to back, only those of the first 61 seconds, less the last two, are surely of the time before.
   const kept = rows().filter((r) => r.objectKey.startsWith("pages/"));
   expect(kept.at(-1)?.pageIndex).toBe(kept.length - 1);
-  expect(Math.abs(kept.length - 610)).toBeLessThan(5);
+  expect(Math.abs(kept.length - (61_000 - NEAR) / 100)).toBeLessThan(5);
   expect(rows()[kept.length]?.objectKey).toBe("");
 });
 
@@ -633,9 +675,9 @@ test("a retry grouped with new pages never brings back bytes that were deleted",
   await store(audio, 0);
   const plain = [...audio.objects].filter(([k]) => k.startsWith("pages/"));
   expect(plain.map(([, bytes]) => bytes.length)).toEqual([136 * 444]);
-  expect(await pageBytes(withHeldPages(db, audio), rows().slice(100))).not.toBe(
-    null
-  );
+  expect(
+    await pageBytes(db, withHeldPages(db, audio), rows().slice(100))
+  ).not.toBe(null);
   await pages.idle();
 });
 

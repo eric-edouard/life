@@ -7,6 +7,9 @@ import { asc } from "drizzle-orm";
 
 // A plain string: the stricter choices, not in the schema yet, are compared with it.
 const EVERYONE: string = "everyone";
+// How well a capture time is known: an Omi stamps whole seconds, and pages follow on from the ones before, or from the ones
+// before a missing one, until they are a second off. A choice made this close to a recording counts for it.
+const NEAR_MS = 2000;
 type Choice = typeof recordingChoices.$inferSelect;
 
 // ponytail: a cache in this process, right for one replica (as switches.ts).
@@ -22,15 +25,15 @@ export function loadRecordingChoices(db: Db) {
   keptOnlySomeEver = keepsOnlySomeVoices(null);
 }
 
-// The choices in force in [start, end]: the last made by its start, and each made during it. Everyone's voice was kept
+// The choices in force in or near [start, end]: the last made by its start, and each made during it. Everyone's voice was kept
 // before the first. A capture time nobody knows follows them all.
 const choicesDuring = (range: { end: number; start: number } | null) =>
   current.filter(
     ({ at }, i) =>
       range === null ||
-      (at.getTime() <= range.end &&
+      (at.getTime() <= range.end + NEAR_MS &&
         (current[i + 1]?.at.getTime() ?? Number.POSITIVE_INFINITY) >
-          range.start)
+          range.start - NEAR_MS)
   );
 
 // Whether any choice ever kept only some voices. Until one does, a raw page needs no reading at the door.
