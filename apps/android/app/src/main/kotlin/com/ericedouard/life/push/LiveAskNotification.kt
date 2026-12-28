@@ -23,6 +23,7 @@ import com.ericedouard.life.thread.ThreadActionReceiver
 import com.ericedouard.life.thread.ThreadActionTap
 import com.ericedouard.life.thread.ThreadNotification
 import com.ericedouard.life.thread.WireEntry
+import com.ericedouard.life.thread.withPressAnswer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -361,8 +362,9 @@ class LiveNotificationController(
             currentValue?.takeIf { it.id.startsWith("entry:") }
         }
         val shownEntryId = shownId?.id?.removePrefix("entry:")?.toIntOrNull()
-        val liveEntry = entries.lastOrNull { !it.isSettled }
-            ?: shownEntryId?.let { id -> entries.firstOrNull { it.id == id && it.isSettled } }
+        val resolved = entries.map { it.withPressAnswer(entries) }
+        val liveEntry = resolved.lastOrNull { !it.isSettled }
+            ?: shownEntryId?.let { id -> resolved.firstOrNull { it.id == id && it.isSettled } }
         if (liveEntry != null) {
             publish(LiveNotificationSnapshot.fromEntry(pairingId, liveEntry, atMs))
         } else if (shownId != null && shownId.isOngoing) {

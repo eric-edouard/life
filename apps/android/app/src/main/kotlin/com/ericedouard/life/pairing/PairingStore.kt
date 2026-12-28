@@ -173,6 +173,7 @@ class PairingStore(
 
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
         val OF_PAIRING = listOf(
+            "pendantPresses", "pendantWakePresses", "pendantLastPress.", "pendantPressPairing",
             AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, HostMoveState.NAME, SettingsStore.REMINDERS, HostUpdates.NAME,
             NotificationWordingStore.KEY, ReplyStore.KEY, SetupWalkCursor.KEY,
             ReminderRingerStore.PLAN_KEY, ReminderRingerStore.PAST_KEY, ReminderRingerStore.ALARMS_KEY,

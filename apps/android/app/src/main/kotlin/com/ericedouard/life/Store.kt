@@ -31,6 +31,7 @@ import com.ericedouard.life.answers.answerRequestForOwner
 import com.ericedouard.life.answers.submitTypedMessage
 import com.ericedouard.life.update.hostUpdate
 import com.ericedouard.life.thread.readLifeConversation
+import com.ericedouard.life.thread.withPressAnswer
 import com.ericedouard.life.thread.PhoneRinging
 import com.ericedouard.life.thread.PhoneRings
 import com.ericedouard.life.thread.ReminderAnswer
@@ -701,12 +702,13 @@ class Store(private val context: Context) {
 
     internal fun onButton(report: ButtonReport, paused: Boolean, hurryCopy: () -> Unit) {
         val pairingAtPress = currentVoicePairingId()
+        val generation = pendant.presses.generation
         scope.launch {
             if (currentVoicePairingId() != pairingAtPress) return@launch
             val wake = heyLife.state.value?.takeIf {
                 it.phase == com.ericedouard.life.spokenask.SpokenAskState.Phase.Listening
             }
-            presses.receive(report, paused, wake?.wakeStartMs, wake?.firstWakeEndMs) {
+            presses.receive(report, paused, wake?.wakeStartMs, wake?.firstWakeEndMs, generation) {
                 if (wake != null) heyLife.finishAtButton(wake.id, report.at)
                 hurryCopy()
             }
@@ -1012,7 +1014,7 @@ class Store(private val context: Context) {
         if (pairing.load()?.pairingId != api.pairingId || page.entries.isEmpty()) return false
         val matched = page.matchedEntryId?.let { id -> page.entries.firstOrNull { it.id == id } } ?: page.entries.last()
         presses.follow(page.entries)
-        liveNotifications.publish(LiveNotificationSnapshot.fromEntry(api.pairingId, matched, System.currentTimeMillis()))
+        liveNotifications.publish(LiveNotificationSnapshot.fromEntry(api.pairingId, matched.withPressAnswer(page.entries), System.currentTimeMillis()))
         return attempt { told.notifyPush(api.pairingId, push.kind.wire, page, alerts = push.level != PushLevel.PASSIVE) }.getOrDefault(false)
     }
 

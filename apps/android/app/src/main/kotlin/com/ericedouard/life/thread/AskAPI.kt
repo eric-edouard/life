@@ -294,6 +294,7 @@ sealed interface AskResult {
         val text: String,
         val reaction: String? = null,
         val acts: List<MainSessionAct> = emptyList(),
+        val replyEntry: Int? = null,
     ) : AskResult
     data object Working : AskResult
     /** `code` and `action` are the server's words (`AskCode`, `FailureAction`); `entry` null: no turn of Life's holds it. */
@@ -310,7 +311,7 @@ sealed interface AskResult {
                     val acts = (o["acts"] as? kotlinx.serialization.json.JsonArray)
                         ?.mapNotNull { (it as? kotlinx.serialization.json.JsonObject)?.let(MainSessionAct::parse) }
                         .orEmpty()
-                    Reply(entry, field("text").orEmpty(), field("reaction")?.takeIf { it.isNotEmpty() }, acts)
+                    Reply(entry, field("text").orEmpty(), field("reaction")?.takeIf { it.isNotEmpty() }, acts, field("replyEntry")?.toIntOrNull())
                 }
                 else -> Error(field("what") ?: "Life did not say why.", entry, field("code"), field("action"))
             }

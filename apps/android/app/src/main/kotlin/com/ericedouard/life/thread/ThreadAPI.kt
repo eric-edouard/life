@@ -340,3 +340,10 @@ data class Handed(
         }
     }
 }
+
+/** A steered press has no answer text of its own. Its ongoing notification ends with the shared reply. */
+internal fun WireEntry.withPressAnswer(entries: List<WireEntry>): WireEntry {
+    if (pressId == null || replyEntry == null || !answer.isNullOrEmpty() || error != null) return this
+    val shared = entries.firstOrNull { it.id == replyEntry && it.isSettled } ?: return this
+    return copy(answer = shared.answer, answeredAt = shared.answeredAt, error = shared.error)
+}

@@ -63,6 +63,19 @@ class LiveNotificationTest {
         askKey = askKey,
     )
 
+    @Test fun ongoingPressEndsAtTheSharedReply() {
+        val sink = RecordingSink()
+        val press = entry(4).copy(pressId = "button", replyEntry = 3)
+        val now = press.at.toEpochMilli()
+        val controller = LiveNotificationController(sink, nowMs = { now })
+        controller.onPairingChanged("p")
+        controller.syncEntries("p", listOf(entry(3), press), now)
+        assertTrue(sink.shown.last().isOngoing)
+        controller.syncEntries("p", listOf(entry(3, answer = "done"), press), now)
+        assertFalse(sink.shown.last().isOngoing)
+        assertEquals("Life answered", sink.shown.last().title)
+    }
+
     @Test fun pressWithAnEntryStopsShowingOnItWithoutAnotherRead() {
         val sink = RecordingSink()
         val press = entry(4).copy(pressId = "button")

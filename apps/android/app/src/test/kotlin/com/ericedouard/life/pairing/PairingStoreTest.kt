@@ -55,6 +55,23 @@ class PairingStoreTest {
 
     private fun restarted(seal: Seal = this.seal) = PairingStore(prefs, seal, left = {})
 
+    @Test fun repairingTheSameComputerFencesQueuedButtonCallbacksAndKeepsCursors() {
+        val presses = Presses(prefs)
+        val computer = PairingStore(prefs, seal, left = presses::forgetPairing)
+        computer.save(credentials())
+        val generation = presses.generation
+        val report = com.ericedouard.life.press.ButtonReport("test", 40_000, elapsedMs = 10_000)
+        presses.receive(report, "p", null)!!
+        presses.receive(report.copy(elapsedMs = 14_000, at = 44_000), "p", 42_000, 43_000)!!
+        prefs.edit().putLong("lastUpload", 42).commit()
+        computer.forget(Half.Life)
+        computer.save(credentials())
+        assertNull(presses.receive(report, "p", null, expectedGeneration = generation))
+        assertTrue(presses.waiting.isEmpty())
+        assertTrue(presses.unmarked("p").isEmpty())
+        assertEquals(42L, prefs.getLong("lastUpload", 0))
+    }
+
     @Test fun bothPairingsSurviveARestartAndNoTokenIsReadableOnDisk() {
         store.pairing = home
         store.save(credentials())

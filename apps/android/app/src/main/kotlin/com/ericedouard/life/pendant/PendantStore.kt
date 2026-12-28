@@ -228,7 +228,7 @@ class PendantStore(private val prefs: SharedPreferences) {
 
     val nextCopy = NextCopy()
 
-    val presses = Presses(prefs)
+    val presses = Presses(prefs) { android.util.Log.w("Pendant", "Could not save button state on disk") }
 
     /** Over its links: a Limitless Pendant says its last press again on each. */
     val pressGate = PressGate()

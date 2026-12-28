@@ -4,8 +4,10 @@ import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.spokenask.SpokenAskLiveAudio
 import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.thread.AskResult
 import com.ericedouard.life.thread.WireEntry
 import com.ericedouard.life.thread.askLife
+import com.ericedouard.life.thread.readLifeConversation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -32,21 +34,33 @@ internal class PressCoordinator(
 ) {
     val pending = MutableStateFlow<List<Press>>(emptyList())
 
-    fun receive(report: ButtonReport, paused: Boolean, wakeStart: Long?, wakeEnd: Long?, accepted: () -> Unit) {
+    private val shared = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    internal fun trackReply(id: String, result: AskResult) {
+        if (result is AskResult.Reply && result.text.isEmpty() && result.replyEntry != null &&
+            pending.value.any { it.id == id }
+        ) shared[id] = result.replyEntry
+    }
+
+    fun receive(report: ButtonReport, paused: Boolean, wakeStart: Long?, wakeEnd: Long?, generation: Long = queue.generation, accepted: () -> Unit) {
         val pairing = pairingId()
-        val item = queue.receive(report, pairing, wakeStart, wakeEnd)
-        if (item == null) {
-            if (queue.needsSave) hurry()
-            return
-        }
+        val item = queue.receive(report, pairing, wakeStart, wakeEnd, generation) ?: return
         accepted()
         if (wakeStart == null) start(item, pairing, paused, screen()) else hurry()
+    }
+
+    suspend fun refreshAfterRefusal(item: AcceptedPress) {
+        val pairing = pairingId() ?: return
+        val life = api() ?: return
+        val history = life.readLifeConversation(includeHidden = true)
+        if (life.pairingId == api()?.pairingId && pairing == pairingId()) {
+            queue.refused(pairing, item, history.entries)
+        }
     }
 
     fun resolve(pairing: String, wakeStart: Long, falseWake: Boolean) {
         if (pairing != pairingId()) return
         for (item in queue.resolve(pairing, wakeStart, falseWake)) start(item, pairing, false, null)
-        if (queue.needsSave) hurry()
     }
 
     fun follow(entries: List<WireEntry>) {
@@ -57,13 +71,17 @@ internal class PressCoordinator(
                 resolve(pairing, wake.toEpochMilli(), entry.markedWakeEnd == "noRequest" && entry.words.isNullOrBlank())
             }
         }
-        val seen = entries.mapNotNull { it.pressId }.toSet()
+        val seen = entries.mapNotNull { it.pressId }.toMutableSet()
+        val answered = entries.filter { it.isSettled }.map { it.id }.toSet()
+        for ((id, reply) in shared) if (reply in answered) seen.add(id)
+        seen.forEach { shared.remove(it) }
         if (pending.value.lastOrNull()?.let { it.id in seen } == true) clearReceipt()
         pending.update { list -> list.filterNot { it.id in seen } }
     }
 
     fun forget() {
         queue.forgetPairing()
+        shared.clear()
         pending.value = emptyList()
         clearReceipt()
     }
@@ -73,6 +91,7 @@ internal class PressCoordinator(
         pending.update { it + press }
         scope.launch {
             delay(pendingMs)
+            shared.remove(press.id)
             pending.update { it - press }
         }
         hurry()
@@ -86,7 +105,10 @@ internal class PressCoordinator(
             item.ask(audio, pairing, from,
                 stillRecording = ::current,
                 hear = { clip -> hearPress(target, http(target), clip) { audio.maySend(clip, pairing) && current() } },
-                send = { request, key -> life.askLife(request, key) },
+                send = { request, key ->
+                    val result = AskResult.parse(life.askLife(request, key))
+                    if (current()) trackReply(key, result)
+                },
             )
         }
     }

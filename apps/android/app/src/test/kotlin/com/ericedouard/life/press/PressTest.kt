@@ -123,24 +123,63 @@ class PressTest {
         assertEquals(2, queue.waiting.size)
     }
 
-    @Test fun failedCommitKeepsTheSameOrdinaryOrHeldIdForTheWorker() = runBlocking {
+    @Test fun aSuppressedFirmwareRepeatCannotReturnAfterRestart() {
+        val prefs = FakePreferences()
+        val queue = Presses(prefs)
+        queue.receive(report.copy(event = "1:40000"), "p", null)!!
+        val repeat = report.copy(at = 41_000, event = "2:41000", elapsedMs = 11_000)
+        assertNull(queue.receive(repeat, "p", null))
+        val restarted = Presses(prefs)
+        assertNull(restarted.receive(repeat.copy(elapsedMs = 18_000), "p", null))
+        assertEquals(40_000L, restarted.receive(report.copy(event = "3:49000", at = 49_000, elapsedMs = 19_000), "p", null)!!.previousAt)
+    }
+
+    @Test fun failedCommitReportsAndActsFromMemoryWithoutASecondInsert() = runBlocking {
         for (wake in listOf(null, 35_000L)) {
             val prefs = FakePreferences().apply { isFull = true }
-            val queue = Presses(prefs)
+            var failures = 0
+            val queue = Presses(prefs) { failures++ }
             var work = 0
+            var accepted = 0
             val coordinator = PressCoordinator(this, queue, audio, { "p" }, { null }, { error("offline") },
-                { null }, { null }, { false }, { fail() }, { work++ })
-            coordinator.receive(report, false, wake, 36_500) { fail("not durable") }
+                { null }, { null }, { false }, {}, { work++ }, pendingMs = 1)
+            coordinator.receive(report, false, wake, 36_500) { accepted++ }
             assertEquals(1, work)
-            assertTrue(queue.ready().isEmpty())
-            assertTrue(queue.readyMarkers("p").isEmpty())
+            assertEquals(1, failures)
+            assertEquals(1, accepted)
             val before = if (wake == null) queue.waiting.single() else queue.unmarked("p").single().press
             prefs.isFull = false
-            assertTrue(queue.flush())
-            val restarted = Presses(prefs)
-            if (wake != null) restarted.resolve("p", wake, true)
-            assertEquals(listOf(before), restarted.waiting)
+            if (wake != null) queue.resolve("p", wake, true)
+            assertEquals(listOf(before), queue.waiting)
         }
+    }
+
+    @Test fun refusedWakeAfterRestartNeedsAHistoryReadAndOnlyTheRecordingGetsThePress() {
+        for (asked in listOf(true, false)) {
+            val prefs = FakePreferences()
+            val item = Presses(prefs).receive(report, "p", 35_000, 36_500)!!
+            val queue = Presses(prefs)
+            assertTrue(queue.waiting.isEmpty())
+            val history = if (asked) listOf(WireEntry(2, Instant.EPOCH, words = "tea",
+                wakeStart = Instant.ofEpochMilli(35_000))) else emptyList()
+            queue.refused("p", item, history)
+            queue.refused("p", item, emptyList())
+            assertTrue(queue.unmarked("p").isEmpty())
+            assertEquals(if (asked) emptyList() else listOf(item.press), queue.waiting)
+        }
+    }
+
+    @Test fun steeredPressEndsWhenItsSharedAnswerLands() = runBlocking {
+        val queue = Presses(FakePreferences())
+        val coordinator = PressCoordinator(this, queue, audio, { "p" }, { null }, { error("offline") },
+            { null }, { null }, { false }, {}, {}, pendingMs = 20)
+        coordinator.receive(report, false, null, null) {}
+        val id = coordinator.pending.value.single().id
+        coordinator.trackReply(id, AskResult.parse("""{"kind":"reply","entry":3,"replyEntry":2,"text":""}"""))
+        coordinator.follow(listOf(WireEntry(2, Instant.EPOCH)))
+        assertEquals(1, coordinator.pending.value.size)
+        coordinator.follow(listOf(WireEntry(2, Instant.EPOCH, answer = "done")))
+        assertTrue(coordinator.pending.value.isEmpty())
     }
 
     @Test fun pendingBubbleExpiresWithoutAnyHistoryEvenWhenAnEntryWasAssigned() = runBlocking {
@@ -166,7 +205,7 @@ class PressTest {
             val coordinator = PressCoordinator(this, queue, audio, { "p" }, { null }, { error("offline") },
                 { null }, { null }, { false }, {}, {})
             val entry = WireEntry(1, Instant.EPOCH, wakeStart = Instant.ofEpochMilli(35_000))
-            assertEquals(listOf(saved), queue.readyMarkers("p"))
+            assertEquals(listOf(saved), queue.unmarked("p"))
             queue.marked("p", saved)
             coordinator.follow(listOf(entry))
             assertTrue(queue.waiting.isEmpty())

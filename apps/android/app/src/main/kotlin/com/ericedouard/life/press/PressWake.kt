@@ -28,7 +28,7 @@ internal suspend fun AcceptedPress.markWake(pairing: Pairing, http: OkHttpClient
         val request = Request.Builder().url(target).post(body.toRequestBody("application/json".toMediaType())).build()
         return client.newCall(request).execute().use {
             check(it.isSuccessful)
-            Json.parseToJsonElement(it.body.string()).jsonObject["accepted"]?.jsonPrimitive?.booleanOrNull == true
+            requireNotNull(Json.parseToJsonElement(it.body.string()).jsonObject["accepted"]?.jsonPrimitive?.booleanOrNull)
         }
     }
     val marked = post(null, buildJsonObject {
@@ -37,9 +37,11 @@ internal suspend fun AcceptedPress.markWake(pairing: Pairing, http: OkHttpClient
         put("end", Instant.ofEpochMilli(requireNotNull(wakeEnd)).toString())
         put("hasActivity", true)
     }.toString())
-    marked && post("speech-end", buildJsonObject {
+    if (!marked) return@runInterruptible false
+    post("speech-end", buildJsonObject {
         put("start", Instant.ofEpochMilli(start).toString())
         put("speechEnd", Instant.ofEpochMilli(press.at).toString())
         put("closed", true)
     }.toString())
+    true
 }

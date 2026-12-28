@@ -50,6 +50,7 @@ class Uploader(
     private val sessionId: String = FileQuietRangeOutbox.PROCESS_SESSION_ID,
     /** Flushes persisted Hey Life wake cancellations BEFORE each pendant audio file uploads; false defers upload. */
     private val flushWakeCancels: suspend () -> Boolean = { true },
+    private val refreshWakeHistory: suspend (com.ericedouard.life.press.AcceptedPress) -> Unit = {},
     /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). Kept last for trailing lambdas. */
     private val rebandFrom: (Long) -> Long,
 ) {
@@ -67,9 +68,10 @@ class Uploader(
         var uploaded = false
         var rebands = 0
         if (quietPairingId != null) {
-            for (item in presses.readyMarkers(quietPairingId)) {
-                if (attempt { item.markWake(quietPairing, quietHttp) }.getOrNull() == true) {
-                    presses.marked(quietPairingId, item)
+            for (item in presses.unmarked(quietPairingId)) {
+                attempt {
+                    if (item.markWake(quietPairing, quietHttp)) presses.marked(quietPairingId, item)
+                    else refreshWakeHistory(item)
                 }
             }
         }
@@ -79,7 +81,7 @@ class Uploader(
                 throw IOException("Pending wake cancellations still waiting; audio upload deferred")
             }
             // Before each file: one he made while a backlog goes doesn't wait for its end.
-            for (press in presses.ready()) {
+            for (press in presses.waiting) {
                 if (attempt { runInterruptible { if (send(press)) presses.remove(press) } }.isFailure) break
             }
             val file = outbox.files().firstOrNull { !clock.holdsBack(it) } ?: return uploaded

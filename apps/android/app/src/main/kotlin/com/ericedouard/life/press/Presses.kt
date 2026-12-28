@@ -12,7 +12,10 @@ import kotlinx.serialization.json.Json
 data class Press(val id: String, val source: String, val at: Long)
 
 /** The presses the server doesn't have yet, kept over a restart as his recordings are. */
-class Presses(private val prefs: SharedPreferences) {
+class Presses(private val prefs: SharedPreferences, private val saveFailed: () -> Unit = {}) {
+    @Volatile var generation = 0L
+        private set
+
     val waiting: List<Press>
         @Synchronized get() = prefs.getString(KEY, null)?.let { Json.decodeFromString<List<Press>>(it) }.orEmpty()
 
@@ -20,11 +23,20 @@ class Presses(private val prefs: SharedPreferences) {
         get() = prefs.getString(HELD, null)?.let { Json.decodeFromString<List<AcceptedPress>>(it) }.orEmpty()
 
     /** One disk transaction before a wake can close or an upload can see a press. */
-    @Synchronized fun receive(report: ButtonReport, pairing: String?, wakeStart: Long?, wakeEnd: Long? = null): AcceptedPress? {
+    @Synchronized fun receive(report: ButtonReport, pairing: String?, wakeStart: Long?, wakeEnd: Long? = null,
+        expectedGeneration: Long = generation): AcceptedPress? {
+        if (generation != expectedGeneration) return null
         val same = prefs.getString(PAIRING, null) == pairing
         val key = LAST + report.device
         val previous = if (same) prefs.getString(key, null)?.let { Json.decodeFromString<PressClock>(it) } else null
-        val accepted = report.accept(previous, wakeStart)?.copy(wakeEnd = wakeEnd) ?: return null
+        val accepted = report.accept(previous, wakeStart)?.copy(wakeEnd = wakeEnd)
+        if (accepted == null) {
+            // A suppressed repeat becomes the first firmware status on the next link.
+            if (previous != null && report.event != null && report.event != previous.event) {
+                save(prefs.edit().putString(key, Json.encodeToString(previous.copy(event = report.event))))
+            }
+            return null
+        }
         val edit = prefs.edit().putString(PAIRING, pairing)
         if (!same) {
             edit.remove(HELD)
@@ -36,31 +48,26 @@ class Presses(private val prefs: SharedPreferences) {
         } else {
             edit.putString(KEY, Json.encodeToString(waiting + accepted.press))
         }
-        if (!save(edit)) return null
+        save(edit)
         lastAt = report.at
         return accepted
     }
 
-    // A failed Android commit still changes memory. Force the same queue to disk before a worker can send it.
-    @Volatile var needsSave = false
-        private set
-
-    private fun save(edit: SharedPreferences.Editor): Boolean {
-        needsSave = !edit.commit()
-        return !needsSave
+    // Android updates this process's preferences even on a failed commit. Continue with that same id immediately.
+    private fun save(edit: SharedPreferences.Editor) {
+        if (!edit.commit()) saveFailed()
     }
-
-    @Synchronized fun flush(): Boolean = !needsSave || save(
-        prefs.edit().putBoolean(RETRY, !prefs.getBoolean(RETRY, false))
-    )
-
-    @Synchronized fun ready(): List<Press> = if (flush()) waiting else emptyList()
-
-    @Synchronized fun readyMarkers(pairing: String): List<AcceptedPress> =
-        if (flush()) unmarked(pairing) else emptyList()
 
     @Synchronized fun unmarked(pairing: String): List<AcceptedPress> =
         if (prefs.getString(PAIRING, null) != pairing) emptyList() else held.filter { !it.marked && it.wakeEnd != null }
+
+    /** A definite refusal of the wake mark (Hey Life off) still needs a successful history read. */
+    @Synchronized fun refused(pairing: String, item: AcceptedPress, history: List<com.ericedouard.life.thread.WireEntry>) {
+        if (item !in unmarked(pairing)) return
+        val entries = history.filter { it.wakeStart?.toEpochMilli() == item.wakeStart }
+        val taken = entries.any { !it.words.isNullOrBlank() || (it.markedWakeEnd != null && it.markedWakeEnd != "noRequest") }
+        resolve(pairing, requireNotNull(item.wakeStart), !taken)
+    }
 
     @Synchronized fun marked(pairing: String, item: AcceptedPress) {
         if (prefs.getString(PAIRING, null) != pairing) return
@@ -75,10 +82,12 @@ class Presses(private val prefs: SharedPreferences) {
         if (matched.isEmpty()) return emptyList()
         val edit = prefs.edit().putString(HELD, Json.encodeToString(rest))
         if (isFalseWake) edit.putString(KEY, Json.encodeToString(waiting + matched.map { it.press }))
-        return if (save(edit) && isFalseWake) matched else emptyList()
+        save(edit)
+        return if (isFalseWake) matched else emptyList()
     }
 
     @Synchronized fun forgetPairing() {
+        generation++
         prefs.edit(commit = true) {
             remove(PAIRING); remove(HELD); remove(KEY)
             prefs.all.keys.filter { it.startsWith(LAST) }.forEach { remove(it) }
@@ -104,7 +113,6 @@ class Presses(private val prefs: SharedPreferences) {
         const val HELD = "pendantWakePresses"
         const val PAIRING = "pendantPressPairing"
         const val LAST = "pendantLastPress."
-        const val RETRY = "pendantPressRetry"
         const val KEY = "pendantPresses"
         const val HURRY_MILLIS = 15_000L
     }
