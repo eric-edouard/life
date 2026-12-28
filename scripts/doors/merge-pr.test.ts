@@ -59,6 +59,44 @@ test("ordinary PRs need no review text, agent identity or tracker", () => {
   );
 });
 
+describe("an app change says what happens on all three apps", () => {
+  const all =
+    "- iPhone: new row, seen on the simulator\nMac app: same row, built\nAndroid: same row, tests";
+  const shared = ["apps/ios/Life/Root/RootView.swift"];
+  it("names the missing apps, whichever app the change starts from", () => {
+    for (const files of [
+      shared,
+      ["apps/ios/Life/Settings/Mac/OverviewPane.swift"],
+      ["apps/ios/Kit/Sources/ServerAPI/A.swift"],
+      ["apps/android/app/src/main/kotlin/App.kt"],
+    ]) {
+      expect(check("", { files })[0]).toContain(
+        "(missing: iPhone, Mac app, Android)"
+      );
+      expect(check(all, { files })).toEqual([]);
+    }
+    expect(
+      check("iPhone: a\nMac app:\nAndroid: b", { files: shared })[0]
+    ).toContain("(missing: Mac app)");
+  });
+  it("does not count lines inside a code block", () => {
+    expect(check(`\`\`\`\n${all}\n\`\`\``, { files: shared })[0]).toContain(
+      "missing: iPhone"
+    );
+  });
+  it("leaves tests, docs, the server and other branches alone", () => {
+    for (const file of [
+      "apps/ios/Kit/Tests/A.swift",
+      "apps/ios/AGENTS.md",
+      "apps/android/app/src/test/kotlin/A.kt",
+      "apps/server/src/a.ts",
+    ]) {
+      expect(check("", { files: [file] })).toEqual([]);
+    }
+    expect(check("", { baseRefName: "stack", files: shared })).toEqual([]);
+  });
+});
+
 describe("issue JSON", () => {
   it("parses open issue JSON", () => {
     expect(
