@@ -42,8 +42,8 @@ Life's tools. Live audio input can be added to the same capability later if text
 
 - The voice says what Life's answer says. It may shorten; it adds no fact. Before the answer it may only say that Life is
   on it or what step Life is at.
-- Nothing is said on the wake alone. The first words wait until the voice check confirms the ask is his: false wakes are
-  common in company (11 of 14 in three days), and each would have spoken in his ear mid-conversation.
+- The wake word stays as it is (his ruling, 28 Dec 2026: better to wake too often than to miss him). The voice answers an
+  ask without waiting for the voice check. A false wake may therefore speak; a new wake, a tap or silence ends it.
 - A failed, slow or absent plugin changes nothing else: the answer still lands in the thread with today's cue.
 - A message to someone still needs his Send on its card. The voice can say one is waiting, never send it.
 - What leaves: his request's words, Life's step lines and the answer, to the plugin's provider. `SECURITY.md`, the
