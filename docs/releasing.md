@@ -2,7 +2,7 @@
 
 A public minor release selects the changed platforms. Desktop downloads go to GitHub and iOS builds go to the internal Pilots group.
 
-The owner's own Mac, iPhone and relays follow main by themselves: `tools/release-main.sh` (two
+The owner's own Mac, iPhone and relays follow main by themselves: `tools/release-main.sh` (three
 LaunchAgents, `install <mail-to>` once) swaps the Mac app, sends a phone build over the air (the install page on his tailnet) and
 deploys the push relay and the web relay for what each landing touches, 10 minutes after main was last seen to move
 (or once work has waited 15 minutes, so a steady stream of landings never starves delivery); routine build or single-rollback failures launch a repair builder quietly, mailing him only on failed recovery, stopped recovery, or repeated rollbacks;
@@ -38,6 +38,10 @@ The same job watches the phone for crashes, held or not, every 5 minutes (`scrip
 hang on the build the install page delivers that is new (never seen on an earlier build in 14 days, the app's own frame
 offsets aside) or spiking (3 in the last hour) starts a repair builder and mails him a three-line note, once per
 signature per 6 hours. Only signatures, counts, diagnostic ids and builds go out.
+
+A third lane, `tick tests`, releases nothing: it runs main's Linux tests all day and starts their repair, held or not
+([Main's tests run all day](workflow.md#mains-tests-run-all-day)). It does nothing on a parked Mac. To stop it alone:
+`launchctl bootout gui/$UID/com.ericedouard.life-release-tests`; `install <mail-to>` brings it back.
 
 The install page (`scripts/release/ota-server.ts`, served on his tailnet, `ota-page.ts` its screen) shows where his
 iPhones stand against the newest build, from each phone's own heartbeats (the voice server's `phones`, one per model

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# release-main.sh [tick [phone]|status|now mac|hold [target] <reason>|resume [target [recovery]]|install <mail-to>]:
+# release-main.sh [tick [phone|tests]|status|now mac|hold [target] <reason>|resume [target [recovery]]|install <mail-to>]:
 # the owner's own Mac, iPhone and relays follow main, with no one at the keys. Its checkout ($REPO) stays on the main
 # branch. Production (tools/promote.sh) is only for public releases.
 # Two lanes, each its own LaunchAgent (every 2 min) and lock, so an iPhone build never holds the Mac: `tick` is the
@@ -14,6 +14,7 @@
 # hold is the kill switch: nothing releases until resume; with a target, that one alone. A failed rollback stops its own
 # lane until `resume <target> recovery`. A failure starts one repair builder per target per 6 h (repair, below). Each
 # computer tick also runs the iPhone crash watch (crash_watch).
+# A third lane, `tick tests`, releases nothing: it keeps main's Linux tests running and repaired (watch_tests).
 source ~/.zshrc >/dev/null 2>&1; set -o pipefail; unset GITHUB_TOKEN GH_TOKEN
 source ${0:A:h}/release-targets.zsh
 source ${0:A:h}/memory-guard.sh
@@ -21,7 +22,7 @@ REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p $ST
 PARKED="$HOME/Library/Application Support/Life/move-parked.json"
 LOG=$ST/release.log; LABEL=${LIFE_RELEASE_LABEL:-com.ericedouard.life-release}
-LANE=computer; [[ ${1:-tick} == tick && $2 == phone ]] && LANE=phone
+LANE=computer; [[ ${1:-tick} == tick && $2 == (phone|tests) ]] && LANE=$2
 is_target() { (( ${RELEASE_TARGETS[(Ie)$1]} )) }
 is_live() { [[ -s $1 ]] && kill -0 $(<$1) 2>/dev/null }
 # Why a lane is stopped: the kill switch, or one of its targets left with no working version.
@@ -103,6 +104,7 @@ status)
   [[ -f $ST/phone.waiting ]] && print -r -- "phone waiting: $(<$ST/phone.waiting)"
   [[ -s $ST/mac.now ]] && print -r -- "mac update asked: $(cut -c1-9 $ST/mac.now)"
   launchctl print gui/$UID/$LABEL-phone >/dev/null 2>&1 || print "The iPhone's LaunchAgent is not running: no iPhone release starts (tools/release-main.sh install <mail-to>)"
+  print -r -- "main tests: $(cat $ST/tests.status 2>/dev/null || print "no result yet")"
   print -r -- "mac swapped: $(cat $ST/mac.swapped 2>/dev/null || print unknown)"
   (cd $REPO && LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state" timeout 30 bun scripts/release/devices-now.ts)
   print "last releases:"; grep -E "released|FAILED|waits" $LOG 2>/dev/null | tail -5
@@ -112,7 +114,7 @@ install)
   print -r -- $2 >$ST/mail-to
   git -C $REPO fetch -q origin
   for t in $RELEASE_TARGETS; do [[ -s $ST/$t.released ]] || git -C $REPO rev-parse origin/main >$ST/$t.released; done
-  install_lane $LABEL $ST/lock && install_lane $LABEL-phone $ST/phone.lock phone
+  install_lane $LABEL $ST/lock && install_lane $LABEL-phone $ST/phone.lock phone && install_lane $LABEL-tests $ST/tests.lock tests
   exit ;;
 now)
   [[ $2 == mac ]] || { print "usage: release-main.sh now mac"; exit 1 }
@@ -164,7 +166,7 @@ resume)
   for t in $RELEASE_TARGETS; do [[ -s $ST/$t.hold ]] && print -r -- "$t stays held: $(<$ST/$t.hold) (tools/release-main.sh resume $t)"; done
   exit 0 ;;
 tick) ;;
-*) print "usage: release-main.sh [tick [phone]|status|now mac|hold [target] <reason>|resume [target [recovery]]|install <mail-to>]"; exit 1 ;;
+*) print "usage: release-main.sh [tick [phone|tests]|status|now mac|hold [target] <reason>|resume [target [recovery]]|install <mail-to>]"; exit 1 ;;
 esac
 
 # The crash watch (the owner, 19 Dec 2026: "there should never be a crash"), every 5 min, held or busy: each new or
@@ -225,7 +227,69 @@ take_lock() {
 }
 WAITING=$ST/waiting OWN_LOCK=$ST/lock
 [[ $LANE == phone ]] && WAITING=$ST/phone.waiting OWN_LOCK=$ST/phone.lock
+[[ $LANE == tests ]] && OWN_LOCK=$ST/tests.lock
 take_lock $OWN_LOCK || exit 0
+
+# The tests lane (the owner, 28 Dec 2026: main's tests run all day in the background, no merge waits, red is repaired):
+# one Linux run at a time, always on main's newest commit, under a title no other run has. A red one starts ONE repair
+# coordinator; still red 2 h later, another whose brief names the first. Never cancels a run: at a merge every 5 min it
+# would never finish one. It reads main's tip from the remote and touches no checkout, so it runs held or busy.
+TESTS_TITLE="Main Linux watch"
+watch_tests() {
+  local tip runs last sha url result red_since thread="" tried now=$(date +%s)
+  [[ -s "$PARKED" ]] && return 0
+  cd $REPO || return 0
+  tip=$(child check timeout -k 5 30 git ls-remote origin refs/heads/main | cut -f1); [[ -n $tip ]] || return 0
+  runs=$(child check timeout -k 5 60 gh run list --workflow portable.yml --branch main --event workflow_dispatch --limit 30 \
+    --json headSha,status,conclusion,displayTitle,url) &&
+    runs=$(jq -ce --arg title "$TESTS_TITLE" 'map(select(.displayTitle == $title))' <<<$runs) || return 0
+  # A cancelled run says nothing: it neither clears a red one nor counts its commit as tested.
+  last=$(jq -c 'map(select(.status == "completed" and (.conclusion | IN("success", "failure", "timed_out")))) | first // empty' <<<$runs)
+  if [[ -n $last ]]; then
+    sha=$(jq -r .headSha <<<$last) url=$(jq -r .url <<<$last) result=$(jq -r .conclusion <<<$last)
+    if [[ $result == success ]]; then
+      [[ -s $ST/tests.repair ]] && say "main tests green again at ${sha:0:9}"
+      print $sha >$ST/tests.green; rm -f ${ST:?}/tests.repair ${ST:?}/tests.repair-tried
+      print -r -- "green at ${sha:0:9}" >$ST/tests.status
+    else
+      [[ -s $ST/tests.repair ]] && read red_since thread <$ST/tests.repair
+      tried=$(cat $ST/tests.repair-tried 2>/dev/null || print 0)
+      # A launcher that timed out may still have started one: 10 min before trying again.
+      if [[ -n $LIFE_RELEASE_AGENT ]] && (( now - ${red_since:-0} >= 7200 && now - tried >= 600 )); then
+        print $now >$ST/tests.repair-tried
+        repair_tests && print -r -- "$now $thread" >$ST/tests.repair
+      fi
+      print -r -- "RED at ${sha:0:9}: $url${thread:+, repaired by $thread}" >$ST/tests.status
+    fi
+  fi
+  jq -e --arg tip $tip --arg tested "$sha" '$tip == $tested or any(.[]; .status != "completed")' <<<$runs >/dev/null && return 0
+  child check timeout -k 5 60 gh workflow run portable.yml --ref main -f group=linux -f title="$TESTS_TITLE" >/dev/null 2>&1 ||
+    say "main tests: the run for ${tip:0:9} did not start"
+}
+repair_tests() { # reads watch_tests' sha, url and thread; sets thread to the new one
+  local started
+  started=$(print -r -- "Main's own Linux tests (static, voice, server) are red at $sha: $url
+Last green commit: $(cat $ST/tests.green 2>/dev/null || print unknown).${thread:+
+Thread $thread was started on this over 2 hours ago. Read it first (t3_thread_read): if it is still working, stop and settle this one.}
+
+You are the one repair coordinator for main. Group the failures by root cause and fix each on main through a normal
+reviewed PR (CONTRIBUTING.md, docs/workflow.md \"When something goes red\"). First look for an open PR or a newer commit
+that already fixes a cause, and reuse it. Never weaken a check, drop a regression case or change intended behavior. A
+promotion batch being repaired belongs to the promoter's coordinator: leave its candidate and its claims alone.
+A failure that is only infrastructure (a download, a runner) needs no code: say so.
+
+Main is tested again by itself, one run at a time, titled \"$TESTS_TITLE\" (portable.yml). Your job ends when one is green
+on a commit holding your fixes, not when a PR merges: a fixed failure can uncover others the same run had skipped, and
+those are yours too. If main's tip stays red with nothing new landing, start one more yourself:
+  gh workflow run portable.yml --ref main -f group=linux -f title='$TESTS_TITLE'
+Ask the owner only for a decision that is his, by mail, with the options." |
+    child repair timeout -k 10 120 ${=LIFE_RELEASE_AGENT} "Repair main's Linux tests at ${sha:0:9}" coordinate) && [[ -n $started ]] || {
+    say "main tests red at ${sha:0:9}: no repair coordinator could start"; return 1 }
+  thread=${started##*$'\n'}
+  say "main tests red at ${sha:0:9}: repair coordinator started: $thread"
+}
+[[ $LANE == tests ]] && { watch_tests; exit 0 }
+
 target_name() { case $1 in check) print "release checks" ;; ff) print "release checkout" ;; mac) print "Mac app" ;; phone) print "iPhone download" ;; relay) print "push relay" ;; web) print "web relay" ;; esac; }
 # One repair builder per target per 6 h: it finds why the release failed and fixes main through a reviewed PR, so the
 # next head releases by itself; a decision that is the owner's goes to him instead.
