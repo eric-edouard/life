@@ -121,7 +121,7 @@ struct OnboardingFlowView: View {
     @ViewBuilder private func stage(_ walk: SetupWalk) -> some View {
         switch flow.stage {
         case .pair:
-            if showsIntro { DayIntro(start: begin) } else { PairPage(onConnected: connected) }
+            if showsIntro { DayIntro(start: begin) } else { PairingStart(onConnected: connected, life: life) }
         case .page(let page):
             pageView(page, walk).id(page)
         case .day:

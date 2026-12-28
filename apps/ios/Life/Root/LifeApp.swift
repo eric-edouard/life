@@ -378,6 +378,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         heyLifeOutside.onComputerTranscribing = { [weak self] in self?.life.thread.computerTranscribingHeyLife(ask: $0)
         }
         followThreadCached()
+        capture.connectNotifications()
         if PhoneServices.permissions.contains(.bluetooth) { capture.start(client: { [sync] in sync.client }) }
         appEvent("app.launch", launch)
         // Titles in Life's faces: a large title (over 24 pt) in DM Sans, every title in cream, never the system's white.

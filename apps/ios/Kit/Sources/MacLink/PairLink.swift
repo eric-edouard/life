@@ -15,12 +15,9 @@ public struct PairLink: Equatable, Sendable {
     /// These links can confer phone authority. Reject the entire link before parsing either credential.
     public enum Destination: Sendable {
         case phone, mac
-
-        public var acceptsPhoneLinks: Bool { self == .phone }
     }
 
     public init?(link: URL, destination: Destination) {
-        guard destination.acceptsPhoneLinks else { return nil }
         guard link.scheme == "life", link.host() == "pair",
             let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems
         else { return nil }
@@ -33,6 +30,20 @@ public struct PairLink: Equatable, Sendable {
                     || (url.scheme == "http" && (isLinked || (loopback && Self.loopback.contains(url.host()))))
             else { return nil }
             return url
+        }
+        let names = Set(items.map(\.name))
+        switch destination {
+        case .mac:
+            guard names == ["life", "code", "mac", "relay", "macAppProof"], names.count == items.count,
+                let macLink, let origin = origin("life", loopback: true),
+                let code = value("code"), code.wholeMatch(of: /[A-Za-z0-9]{6}/) != nil,
+                let proof = value("macAppProof"), proof.wholeMatch(of: /[A-Za-z0-9_-]{43}/) != nil
+            else { return nil }
+            life = LifePairing(origin: origin, code: code, macLink: macLink, macAppProof: proof)
+            server = nil
+            return
+        case .phone:
+            guard !names.contains("macAppProof") else { return nil }
         }
         let phoneProof = value("phoneProof")
         if (phoneProof == nil || phoneProof?.wholeMatch(of: /[A-Za-z0-9_-]{43}/) != nil),
@@ -62,8 +73,16 @@ public struct LifePairing: Equatable, Sendable {
     public let code: String
     public let phoneProof: String?
     public let macLink: MacLinkAddress?
+    public let macAppProof: String?
+    public var transportProof: String? { macAppProof.map { "macApp:" + $0 } ?? phoneProof }
+
+    fileprivate init(origin: URL, code: String, macLink: MacLinkAddress, macAppProof: String) {
+        (self.origin, self.code, self.macLink, self.macAppProof) = (origin, code, macLink, macAppProof)
+        phoneProof = nil
+    }
 
     public init(origin: URL, code: String, macLink: MacLinkAddress? = nil, phoneProof: String? = nil) {
+        macAppProof = nil
         (self.origin, self.code, self.macLink, self.phoneProof) = (origin, code, macLink, phoneProof)
     }
 }

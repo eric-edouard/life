@@ -280,6 +280,7 @@ export const MAC_HOST: HostPlatform = {
   ],
   bunExecutable: "bun",
   lifeExecutable: "life",
+  supportsLocalMacPairing: true,
   windows: false,
   words: (text) => text,
 };

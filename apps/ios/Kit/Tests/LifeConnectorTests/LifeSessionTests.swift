@@ -137,7 +137,7 @@ import Wire
             stored.withLock { $0 = value }
             return true
         },
-        deleteKeychain: { _ in stored.withLock { $0 = nil } }
+        deleteKeychain: { _ in stored.withLock { $0 = nil } }, destination: .phone
     )
     let first: LifeCredentials = credentials(host: newHost(), access: "access-first")
     let second: LifeCredentials = credentials(host: newHost(), access: "access-second")

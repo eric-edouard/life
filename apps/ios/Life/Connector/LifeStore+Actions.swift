@@ -148,7 +148,7 @@ extension LifeStore {
                 return false
             }
         } else if let requestForOwner, requestForOwner.verifiesOwner(for: request) {
-            guard await Self.authenticateDeviceOwner(reason: "Confirm it’s you") else { return false }
+            guard await Self.authenticateDeviceOwner(reason: PhoneServices.ownerReason) else { return false }
             request.ownerVerified = true
         }
         // A message he approved: followed outside Life when it is slow.
@@ -182,7 +182,7 @@ extension LifeStore {
     /// A Face ID check his live Ask Life answer confirms in place (`InlineFaceID`, the `face_id` line): the device-owner
     /// check on tap, then its confirming option with `ownerVerified`, sent now, never queued. True only once Life took it.
     func confirmInline(_ check: InlineFaceID) async -> Bool {
-        guard await Self.authenticateDeviceOwner(reason: "Confirm it’s you") else { return false }
+        guard await Self.authenticateDeviceOwner(reason: PhoneServices.ownerReason) else { return false }
         let request = AnswerRequest(
             ref: check.ref, options: [InlineFaceID.option], cardVersion: check.cardVersion, ownerVerified: true)
         if case .succeeded = await answer(request, delivery: .sendNow) { return true }

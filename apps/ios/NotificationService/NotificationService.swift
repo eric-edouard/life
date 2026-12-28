@@ -14,7 +14,7 @@ import UserNotifications
 nonisolated final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
     /// One session for the process: several pushes at once make one refresh.
     private static let api = MCPLifeAPI(
-        client: MCPClient(session: LifeSession(store: LifeToken(defaults: AppGroup.defaults))))
+        client: MCPClient(session: LifeSession(store: LifeToken(defaults: AppGroup.defaults, destination: .phone))))
 
     override init() {
         // This process's own role and secret, before the first request: the app's role runs beside it.
@@ -44,7 +44,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         // Read from the Life paired now and no other, and kept with that Life's origin and clientID: if unpaired when
         // the push arrives, stamp it as unpaired and deliver immediately so a subsequent pairing cannot enrich or
         // authorize actions on an old push.
-        guard let endpoint = LifeToken(defaults: AppGroup.defaults).load()?.endpoint else {
+        guard let endpoint = LifeToken(defaults: AppGroup.defaults, destination: .phone).load()?.endpoint else {
             // No pairing readable here (none, or its token unreadable): shown as it came, with no read at all.
             AppEvents.record("notification.fallback", ["push": kind ?? "card", "ms": "0", "reason": "unpaired"])
             contentHandler(content.stamped(life: nil, client: OwnerRequestNotification.unpairedStamp))

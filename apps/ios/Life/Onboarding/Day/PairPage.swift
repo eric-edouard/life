@@ -8,7 +8,7 @@ import SwiftUI
 struct PairPage: View {
     /// Connected: the day ahead can be shown.
     let onConnected: () -> Void
-    @Environment(LifeStore.self) private var life
+    let life: LifeStore
     @Environment(SyncStore.self) private var sync
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door
@@ -29,10 +29,15 @@ struct PairPage: View {
                 if InlineQRPreview.isAvailable {
                     scan
                 } else {
-                    DayPage(title: "Pairing isn’t available here yet", lead: "Open the pairing link on your iPhone.") {
-                        EmptyView()
+                    DayPage(
+                        title: "Connect Life",
+                        lead: "On another computer? Paste a pairing link from your main computer."
+                    ) {
+                        LinkPicture(state: .apart)
                     } foot: {
-                        EmptyView()
+                        LocalPairButton(life: life, refusal: $scanError)
+                        PairLinkPaste(refusal: $scanError, isLarge: true)
+                        if let scanError { Text(scanError).font(.line).foregroundStyle(Palette.muted) }
                     }
                 }
             }
@@ -137,7 +142,7 @@ struct PairPage: View {
             lead: !isDone
                 ? "To \(addresses(of: offer))"
                 : offer.isAllKept
-                    ? "Your computer and this \(DestinationCopy.device) now talk\nto each other, wherever you are."
+                    ? PairingDevice.connected
                     : offer.runs.values.compactMap(\.reason).first ?? "Wake your computer, then try again."
         ) {
             LinkPicture(state: !isDone ? .going : offer.isAllKept ? .together : .apart)
@@ -151,7 +156,7 @@ struct PairPage: View {
             } else {
                 Button(PhoneCopy.tryAgain) { start(offer) }.buttonStyle(.pill(.filled))
                     .accessibilityIdentifier(AID.pairRetry)
-                QuietChip(title: "Scan again") { life.pairOffer = nil }.accessibilityIdentifier(AID.pairCancel)
+                QuietChip(title: PairingDevice.retry) { life.pairOffer = nil }.accessibilityIdentifier(AID.pairCancel)
             }
         }
     }
@@ -160,7 +165,7 @@ struct PairPage: View {
         offer.start(life: life, sync: sync, onboarding: onboarding)
         Task {
             await offer.task?.value
-            guard offer.isAllKept else { return }
+            guard PhoneServices.needsPhoneSetup, offer.isAllKept else { return }
             async let phone: Void = onboarding.refresh()
             async let computer: Void = onboarding.rereadComputer()
             _ = await (phone, computer)

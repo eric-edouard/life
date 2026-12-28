@@ -40,12 +40,12 @@ public struct LifeOAuth: Sendable {
         let macLink = link.macLink
         let found = try await discover(link.origin, over: macLink)
         await onStep(.registering)
-        let clientID = try await register(found.registration, over: macLink)
+        let clientID = try await register(found.registration, isMacApp: link.macAppProof != nil, over: macLink)
         await onStep(.approving)
         let verifier = Self.newVerifier()
         let state = Self.newVerifier()
         let approval = try await approve(
-            found, clientID: clientID, code: link.code, phoneProof: link.phoneProof,
+            found, clientID: clientID, link: link,
             challenge: Self.challenge(for: verifier), state: state,
             over: macLink)
         await onStep(.exchanging)
@@ -130,13 +130,15 @@ public struct LifeOAuth: Sendable {
         throw last
     }
 
-    private func register(_ url: URL, over macLink: MacLinkAddress?) async throws -> String {
+    private func register(_ url: URL, isMacApp: Bool, over macLink: MacLinkAddress?) async throws -> String {
         var request = URLRequest(url: url)
         request.macLink = macLink
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = try JSONSerialization.data(
-            withJSONObject: ["client_name": "Life for iPhone", "redirect_uris": [Self.redirect]])
+            withJSONObject: [
+                "client_name": isMacApp ? "Life Desktop" : "Life for iPhone", "redirect_uris": [Self.redirect],
+            ])
         let (data, response) = try await http.data(for: request)
         struct Registered: Decodable { let clientId: String }
         guard response.statusCode == 201, let registered = try? Self.decoder.decode(Registered.self, from: data) else {
@@ -148,7 +150,7 @@ public struct LifeOAuth: Sendable {
     /// The pairing code approves the registration: Life answers a redirect with the authorization code, or the form
     /// again (a 200) when the code is wrong or has expired.
     private func approve(
-        _ found: Found, clientID: String, code: String, phoneProof: String?, challenge: String, state: String,
+        _ found: Found, clientID: String, link: LifePairing, challenge: String, state: String,
         over macLink: MacLinkAddress?
     ) async throws -> String {
         let request = LifeHTTP.post(
@@ -156,8 +158,9 @@ public struct LifeOAuth: Sendable {
             form: [
                 ("client_id", clientID), ("code_challenge", challenge), ("code_challenge_method", "S256"),
                 ("redirect_uri", Self.redirect), ("resource", found.resource), ("response_type", "code"),
-                ("state", state), ("pairing", code),
-            ] + (phoneProof.map { [("phoneProof", $0)] } ?? []), over: macLink)
+                ("state", state), ("pairing", link.code),
+            ] + (link.phoneProof.map { [("phoneProof", $0)] } ?? [])
+                + (link.macAppProof.map { [("macAppProof", $0)] } ?? []), over: macLink)
         let (_, response) = try await http.data(for: request, followingRedirects: false)
         if response.statusCode == 200 { throw MCPError.wrongCode }
         let items = response.value(forHTTPHeaderField: "location").flatMap(URLComponents.init(string:))?.queryItems

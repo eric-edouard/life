@@ -176,13 +176,16 @@ final class CaptureStore {
         transport = CoreBluetoothTransport(restoreIdentifier: "pendant")
     }
 
+    func connectNotifications() {
+        notifier.open = { [weak self] in self?.routeToOpen = $0 }
+        notifier.cardArrived = { [weak self] in self?.cardPushes += 1 }
+    }
+
     /// Starts capture. Call once at launch, in the foreground or a background relaunch. Health reports go to the server
     /// `client` gives when each is sent (`SyncStore.client`).
     func start(client: @escaping @Sendable () -> ServerClient?) {
         guard isLive else { return }
         serverClient = client
-        notifier.open = { [weak self] in self?.routeToOpen = $0 }
-        notifier.cardArrived = { [weak self] in self?.cardPushes += 1 }
         notifier.hasPendant = { [weak self] in self?.hasKnownPendant == true }
         // Pause or Resume on the Watch, through the same request as Shortcuts: pending until the Pendant confirms.
         snapshots.watch.setRecording = { [weak self] recording in

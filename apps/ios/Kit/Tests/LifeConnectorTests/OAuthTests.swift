@@ -1,7 +1,7 @@
 @testable import LifeTransport
 @testable import LifeWire
 import Foundation
-import MacLink
+@testable import MacLink
 import Synchronization
 import Testing
 
@@ -131,4 +131,88 @@ private func life(host: String, code: String = "ABC234") -> @Sendable (Seen) -> 
         session, task: task, willPerformHTTPRedirection: response,
         newRequest: URLRequest(url: URL(string: "http://127.0.0.1/x")!))
     #expect(followed == nil)
+}
+
+@MainActor @Test func macApprovalAndRevocationNeverRequestAnotherLink() async throws {
+    let host = newHost()
+    let proof = String(repeating: "m", count: 43)
+    let raw =
+        "life://pair?life=https://\(host)&code=ABC234&mac=\(proof)&relay=https://relay.example&macAppProof=\(proof)"
+    let url = try #require(URL(string: raw))
+    let pairing = try #require(PairLink(link: url, destination: .mac)?.life)
+    let calls = Mutex<[Seen]>([])
+    let handler = life(host: host)
+    let session = Stub.session(host: host) { request in
+        calls.withLock { $0.append(request) }
+        if request.url.path == "/mcp" { return Reply(status: 401) }
+        if request.form["grant_type"] == "refresh_token" {
+            return .json(#"{"error":"invalid_grant"}"#, status: 400)
+        }
+        return handler(request)
+    }
+    let oauth = LifeOAuth(session: session, now: { epoch })
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let saved = Mutex<[String: String]>([:])
+    let read: @Sendable (String) -> String? = { account in saved.withLock { $0[account] } }
+    let save: @Sendable (String, String) -> Bool = { value, account in
+        saved.withLock { $0[account] = value }
+        return true
+    }
+    func dialIDs() throws -> [String] {
+        let secret = try #require(
+            MacLinkSecret.read(readRaw: read, add: save, save: save, acquireRecoveryLock: { nil }))
+        return MacLinkDialer.ids(of: secret)
+    }
+    let original = try dialIDs()
+    #expect(!original.isEmpty)
+    #expect(try dialIDs() == original)
+    let store = LifeToken(
+        defaults: defaults, readKeychain: read, saveKeychain: save,
+        deleteKeychain: { account in saved.withLock { $0[account] = nil } }, destination: .mac)
+    var requests = 0
+    func launch(_ tokens: LifeToken, link: URL?) async {
+        await tokens.pairLocalMacIfFresh(readLink: {
+            requests += 1
+            return link
+        }) { local in
+            guard let localPairing = PairLink(link: local, destination: .mac)?.life,
+                localPairing == pairing, let credentials = try? await oauth.pair(localPairing)
+            else { Issue.record("Local pairing failed"); return }
+            #expect(tokens.save(credentials))
+        }
+    }
+    store.clear()  // A read before first pairing is not a revocation.
+    #expect(!store.wasRevoked)
+    await launch(store, link: nil)
+    #expect(store.load() == nil)
+    await launch(store, link: url)
+    let paired = try #require(store.load())
+    await launch(store, link: url)
+    #expect(requests == 2)
+    let posts = calls.withLock { $0 }
+    #expect(posts.first { $0.url.path.hasSuffix("/register") }?.json["client_name"] as? String == "Life Desktop")
+    let approval = try #require(posts.first { $0.url.path.hasSuffix("/authorize") })
+    #expect(approval.form["macAppProof"] == proof)
+    #expect(approval.form["phoneProof"] == nil)
+    let client = MCPClient(session: LifeSession(store: store, oauth: oauth, now: { epoch }), urlSession: session)
+    for _ in 0..<2 {
+        await #expect(throws: MCPError.notPaired) { try await client.call("read_thread") }
+    }
+    #expect(store.reload() == nil)
+    #expect(saved.withLock { $0.isEmpty })
+    let restarted = LifeToken(
+        defaults: defaults, readKeychain: read, saveKeychain: save,
+        deleteKeychain: { account in saved.withLock { $0[account] = nil } }, destination: .mac)
+    await launch(restarted, link: url)
+    #expect(requests == 2)
+    #expect(restarted.load() == nil)
+    #expect(restarted.wasRevoked)
+    #expect(restarted.save(paired))
+    #expect(!restarted.wasRevoked)
+    let replacement = try dialIDs()
+    #expect(!replacement.isEmpty)
+    #expect(Set(original).isDisjoint(with: replacement))
+    #expect(calls.withLock { $0.dropFirst(posts.count).map { $0.url.path } } == ["/mcp", "/auth/oauth2/token"])
 }

@@ -222,6 +222,20 @@ func aDroppedConnectionIsALostConnection(reads: [Result<Data, any Error>]) async
 /// The one dialer's keys come from the secret this process reads: the two tests that set it run one after the other.
 @Suite(.serialized)
 struct MacLinkDialerKeys {
+    @Test func desktopRevocationDropsDerivedDialerIDs() {
+        let secret = Mutex(Data(repeating: 7, count: 32))
+        MacLinkDialer.configure(role: .app, secret: { secret.withLock { $0 } })
+        let original = MacLinkDialer.ids
+        #expect(original.count == 2)
+        MacLinkSecret.forgetDesktopIdentity { account in
+            #expect(account == MacLinkSecret.account)
+            secret.withLock { $0 = Data(repeating: 8, count: 32) }
+        }
+        let replacement = MacLinkDialer.ids
+        #expect(replacement.count == 2)
+        #expect(Set(original).isDisjoint(with: replacement))
+    }
+
     /// One secret, one key per role: the ids a proof names are the same on every launch, and differ with the secret.
     @Test func aPhoneKeyIsOnePerRoleFromTheOneSecret() {
         let secret = Data(repeating: 7, count: 32)
@@ -258,7 +272,7 @@ struct MacLinkDialerKeys {
         }
         do {
             _ = try await MacLinkDialer.shared.prove(
-                code: "ABCDEF", phoneProof: String(repeating: "p", count: 43), to: address)
+                code: "ABCDEF", proof: String(repeating: "p", count: 43), to: address)
             Issue.record("a proof with no secret reached a Mac")
         } catch {
             #expect((error as? URLError)?.code == .cannotConnectToHost)
@@ -285,7 +299,7 @@ struct MacLinkDialerKeys {
         let paired = try await dialer.bound(relay: "https://relay-a.example./").value
         let address = try #require(
             MacLinkAddress(mac: String(repeating: "ab12", count: 16), relay: "https://relay-b.example./"))
-        _ = try? await dialer.prove(code: "ABCDEF", phoneProof: String(repeating: "p", count: 43), to: address)
+        _ = try? await dialer.prove(code: "ABCDEF", proof: String(repeating: "p", count: 43), to: address)
         try await Task.sleep(for: .milliseconds(500))
         #expect(!paired.isClosed())
         #expect(try await dialer.bound(relay: "https://relay-a.example./").value === paired)
@@ -518,7 +532,7 @@ private actor FirstDialsFail {
 }
 
 @Test func phoneProofIsPartOfTheTransportProof() {
-    let proof = MacLinkDialer.pairingProof(code: "ABC234", phoneProof: "qr-secret", ids: ["app", "notifications"])
+    let proof = MacLinkDialer.pairingProof(code: "ABC234", proof: "qr-secret", ids: ["app", "notifications"])
     #expect(String(decoding: proof, as: UTF8.self) == "ABC234\nqr-secret\napp\nnotifications")
 }
 
@@ -778,4 +792,24 @@ func aRefusalMidUploadComesBackAsItself(status: Int, words: String) async throws
     going.cancel()
     await #expect(throws: (any Error).self) { try await going.value }
     while await !stream.isReset { await Task.yield() }
+}
+
+@Test func desktopOnlyAcceptsAnUnambiguousMacLink() throws {
+    let proof = String(repeating: "a", count: 43)
+    let base = "life://pair?life=http://127.0.0.1:46200&code=ABC123&mac=\(proof)&relay=https://relay.example"
+    let raw = "\(base)&macAppProof=\(proof)"
+    let url = try #require(URL(string: raw))
+    let link = try #require(PairLink(link: url, destination: .mac))
+    #expect(link.life?.transportProof == "macApp:" + proof)
+    #expect(link.life?.phoneProof == nil)
+    #expect(link.server == nil)
+    #expect(PairLink(link: url, destination: .phone) == nil)
+    for invalid in [
+        "\(base)&macAppProof=x", "\(raw)&phoneProof=\(proof)", "\(raw)&macAppProof=\(proof)",
+        "\(raw)&url=https://voice.example&token=abcdefghijklmnop",
+    ] {
+        let mixed = try #require(URL(string: invalid))
+        #expect(PairLink(link: mixed, destination: .mac) == nil)
+        #expect(PairLink(link: mixed, destination: .phone) == nil)
+    }
 }

@@ -94,6 +94,8 @@ test("the phone's words never name the Mac", () => {
     ],
     [".swift", ".yml"]
   ).flatMap((file) => {
+    // XcodeGen excludes these sources from every iPhone build (ios-destinations.test.ts).
+    if (file.startsWith(`${app}/`) && file.includes("/Mac/")) return [];
     const text = source(file).replace(blockComments, "").replace(comments, "");
     const words = file.endsWith(".yml")
       ? [text.replace(yamlComments, "")]

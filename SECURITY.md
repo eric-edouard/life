@@ -299,6 +299,10 @@ An already stored refresh still needs its exact live hash. One retry within a mi
 The link proves possession, not the hardware. Anyone with the phone link during its five minutes can pair as a phone.
 The server also recognizes a separate Mac app proof (`macAppProof`, prefixed with `macApp:` on the proof stream).
 Only the native loopback port issues a five-minute link (`POST /mac-app/pair-link`, local owner key, checked Host, no browser Origin).
+On first launch the unpaired Mac app automatically asks over a Unix socket in the owner's private (0700) pairing directory.
+Revocation blocks automatic pairing across launches. A successful manual pairing clears that block.
+The host invokes that same authenticated route in process. The socket accepts only a pairing request and never returns the local key.
+Like any process running as the owner, a local program with access to that directory can request a link.
 The no-store reply carries the code, proof and connection details. Life never logs or broadcasts it and includes no shared voice device token.
 Possession of this link lets someone pair as a Mac app. A move excludes Mac clients and their refreshes in both directions.
 

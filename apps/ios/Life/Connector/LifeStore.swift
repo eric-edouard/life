@@ -203,8 +203,13 @@ final class LifeStore {
     /// One read of each kind at a time, plus one more pass.
     @ObservationIgnored private var hasReadSinceLaunch = false
 
+    static func appTokens() -> LifeToken {
+        LifeToken(defaults: AppGroup.defaults, destination: PhoneServices.pairingDestination)
+    }
+
     init(
-        tokens: any TokenStore = LifeToken(defaults: AppGroup.defaults), api: (any LifeAPI)? = nil,
+        tokens: any TokenStore = LifeStore.appTokens(),
+        api: (any LifeAPI)? = nil,
         approve: @escaping Approve = { try await LifeOAuth().pair($0) },
         cache: ReadCache = ReadCache(directory: URL.applicationSupportDirectory.appending(path: "lifelog/life-reads")),
         pictures: URL = AppGroup.pictures,
@@ -1065,6 +1070,7 @@ final class LifeStore {
         // The last pairing's reminders left this phone: these are set now, not at the next contact.
         thread.remindersMoved?()
         await bounded(seconds: Self.pairCatalogTimeout) { await self.refreshDesignCatalog() }
+        guard PhoneServices.needsPhoneSetup else { return }
         Task { await proveWebAddress() }
         if let startToken = lastLiveActivityStartToken {
             Task { await setLiveActivityToken(startToken, askId: nil) }

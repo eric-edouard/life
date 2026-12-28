@@ -78,7 +78,7 @@ import SwiftUI
             MacLinkURLProtocol.protocolsOfTests = [FakeLife.self]
             URLProtocol.registerClass(FakeLife.self)
             DeviceToken.app.clear()
-            let tokens = LifeToken(defaults: AppGroup.defaults)
+            let tokens = LifeStore.appTokens()
             let hasLivePairing: Bool =
                 tokens.load().map { $0.endpoint.origin.host()?.hasSuffix(".e2e.test") != true } ?? false
             if defaults.bool(forKey: "e2eReset") || hasLivePairing {

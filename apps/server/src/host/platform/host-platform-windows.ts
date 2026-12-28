@@ -189,6 +189,7 @@ export const WINDOWS_HOST: HostPlatform = {
   ],
   bunExecutable: "bun.exe",
   lifeExecutable: "life.exe",
+  supportsLocalMacPairing: false,
   windows: true,
   words: (text) =>
     text.replaceAll("your Mac", "your computer").replaceAll("Mac", "Computer"),
