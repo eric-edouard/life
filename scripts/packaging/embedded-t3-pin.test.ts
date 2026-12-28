@@ -219,7 +219,7 @@ describe("the archive and upstream manifests", () => {
   });
 });
 
-test("the build runs on a Mac only", () => {
+test("the build runs on a Mac or Linux x64 only", () => {
   expect(buildHostOf("darwin", "arm64")).toBe("darwin-arm64");
   expect(buildHostOf("darwin", "x64")).toBe("darwin-x64");
   expect(buildHostOf("linux", "x64")).toBe("linux-x64");
