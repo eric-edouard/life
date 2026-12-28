@@ -96,7 +96,7 @@ interface ReleaseOptions extends ReleaseFaultOptions, ReleaseTimingOptions {
   /** launchd answers that both lanes' agents are loaded. */
   agentsLoaded?: boolean;
   /** The lane that ticks, else the computer's. */
-  lane?: "phone";
+  lane?: "phone" | "tests";
   /** A command line `pgrep` finds running, matched against the script's own pattern. */
   running?: string;
   /** The landing also adds enough unrelated files that git's diff outlives a pipe reader stopping at its first match. */

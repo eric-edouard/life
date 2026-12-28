@@ -332,12 +332,12 @@ describe("release-install", () => {
     expect(result.callsNow()).not.toContain("bootout");
     await rm(join(result.state, "lock"), { recursive: true });
     expect((await result.run("install", "owner@example.invalid")).code).toBe(0);
-    expect(result.callsNow().match(/^launchctl bootout /gmu)).toHaveLength(2);
+    expect(result.callsNow().match(/^launchctl bootout /gmu)).toHaveLength(3);
     await result.run("install", "owner@example.invalid");
-    expect(result.callsNow().match(/^launchctl bootout /gmu)).toHaveLength(2);
+    expect(result.callsNow().match(/^launchctl bootout /gmu)).toHaveLength(3);
   });
 
-  it.concurrent("release-install-lanes: both lanes get their agent", async () => {
+  it.concurrent("release-install-lanes: every lane gets its agent", async () => {
     const result = await release({ diverged: false });
     const installed = await result.run("install", "owner@example.invalid");
     expect(installed.code).toBe(0);
@@ -348,6 +348,9 @@ describe("release-install", () => {
     expect(result.read(`${agent}.plist`)).toContain("<string>tick</string></");
     expect(result.read(`${agent}-phone.plist`)).toContain(
       "<string>tick</string><string>phone</string></"
+    );
+    expect(result.read(`${agent}-tests.plist`)).toContain(
+      "<string>tick</string><string>tests</string></"
     );
   });
 });
