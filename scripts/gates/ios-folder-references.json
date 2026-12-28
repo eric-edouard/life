@@ -90,7 +90,8 @@
     "Playback",
     "Root",
     "Settings",
-    "Sync"
+    "Sync",
+    "Toasts"
   ],
   "People": ["Root"],
   "Playback": ["Sync"],
