@@ -426,8 +426,8 @@ const isPairedIn = (s: Stored, client: string, now = clock().getTime()) =>
   Object.values(s.refresh).some((r) => r.client === client && r.expires >= now);
 
 // One row per revocable client, even when several installations share a metadata URL.
-function readPairings(now: number) {
-  const s = readOAuthState();
+function readPairings(now: number, oauthPath = SECRETS.oauth) {
+  const s = readOAuthStateAt(oauthPath);
   const ids = [
     ...new Set([
       ...Object.keys(s.clients),
@@ -470,8 +470,11 @@ export function readPairedApps(now = clock().getTime()) {
 }
 
 /** Connected apps excludes agents, phones, satellites and clients without a live refresh. */
-export function readConnectedApps(now = clock().getTime()) {
-  return readPairings(now).flatMap(({ hasAccess, app }) => {
+export function readConnectedApps(
+  now = clock().getTime(),
+  oauthPath = SECRETS.oauth
+) {
+  return readPairings(now, oauthPath).flatMap(({ hasAccess, app }) => {
     const { agent, client, isPhone, isMacApp, isSatellite, name, lastUsedAt } =
       app;
     return !hasAccess || isPhone || isSatellite || agent !== undefined

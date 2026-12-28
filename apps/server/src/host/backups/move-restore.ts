@@ -43,6 +43,8 @@ import type { ReadHandoff } from "./move-handoff";
 import {
   applyMoveHandoff,
   handoffPartsOf,
+  readHeldAddress,
+  readPairedAppIds,
   relayAddressOf,
   unpackMoveHandoffFromRepo,
 } from "./move-handoff";
@@ -261,6 +263,17 @@ async function startVoiceBestEffort(
   }
 }
 
+/** What this computer had before the move. A broken file held nothing that worked. */
+function readHadBefore(stateDir: string): MoveReceipt["had"] {
+  const { address } = readHeldAddress(stateDir);
+  try {
+    return { address, apps: readPairedAppIds(stateDir) };
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "move.restore.receipt" });
+    return { address, apps: [] };
+  }
+}
+
 /**
  * Applies what the backup carried and keeps the receipt of it. Written before as if every part had failed, so a restore
  * cut in between never says it worked. The restore stands whatever happens here.
@@ -280,6 +293,7 @@ function applyHandoffAndKeepReceipt(
       address: relayAddressOf(payload.relayTransfer),
     }),
     failed: payload ? handoffPartsOf(payload) : [],
+    had: readHadBefore(o.stateDir),
     handoff: handoff.state,
     restoredAt: o.restoredAt,
     ...(payload?.used && { used: payload.used }),
@@ -338,10 +352,14 @@ export async function restoreFromMove(
   let restoredLifeFiles = 0;
   let voiceRoot: string | undefined;
   let restoredAt = "";
+  // Nothing about the handoff may stop the restore.
   const handoff = await unpackMoveHandoffFromRepo({
     env: resticEnv,
     resticBin,
     runExec,
+  }).catch((error: unknown): ReadHandoff => {
+    log("run.error", { ...errorOf(error), step: "move.restore.handoff" });
+    return { state: "unreadable" };
   });
 
   writeMoveGate("restoring", machineDir);

@@ -2176,6 +2176,16 @@ func moveListOpensEachPageAndComesBack() async throws {
     #expect(lines.contains { $0.id == "full_disk_access" && $0.step == "permissions" })
     #expect(!setup.isMoveDone)
 
+    // Life kept nothing of the move, or a permission wasn't read: neither is done.
+    replay.replies["move summary"] = (0, "null", "")
+    await setup.refresh()
+    #expect(setup.moveLines?.first?.state == .unknown)
+    #expect(!setup.isMoveDone)
+    replay.replies["move summary"] = (0, #"{"brought":"Memory came with it.","lines":[]}"#, "")
+    await setup.refresh()
+    setup.movePermissions = [:]
+    #expect(setup.moveLines?.isEmpty == false && !setup.isMoveDone)
+
     // Each line opens its page, and that page's end or Back returns to the list.
     setup.openMoveLine(lines[0])
     #expect(setup.step == .sources && setup.canGoBack)

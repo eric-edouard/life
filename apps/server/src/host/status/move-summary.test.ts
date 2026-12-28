@@ -6,6 +6,7 @@ import { moveSummaryOf } from "./move-summary";
 
 const RECEIPT: MoveReceipt = {
   failed: [],
+  had: { apps: [] },
   handoff: "read",
   restoredAt: "2026-12-28T10:00:00.000Z",
   used: { connectedLives: false, onePassword: false, phone: true, plugins: [] },
@@ -14,7 +15,7 @@ const RECEIPT: MoveReceipt = {
 };
 const NOTHING: MoveChecks = {
   address: undefined,
-  hasApps: false,
+  apps: [],
   hasOpenRouterKey: false,
   isAddressWaiting: false,
   used: {
@@ -101,7 +102,7 @@ describe("what is left after a move", () => {
     expect(
       statesOf(failed, [], {
         address: "other.hostedbyme.app",
-        hasApps: true,
+        apps: ["app"],
         hasOpenRouterKey: true,
       })
     ).toEqual({
@@ -125,10 +126,27 @@ describe("what is left after a move", () => {
     expect(
       statesOf(carried, [], { address: "ines.hostedbyme.app" }).address
     ).toBe("done");
+    // Refused, on a computer that kept its own address and app: those were never what was lost.
+    const back: MoveReceipt = {
+      ...carried,
+      failed: ["apps"],
+      had: { address: "own.hostedbyme.app", apps: ["own"] },
+    };
+    const own = { address: "own.hostedbyme.app", apps: ["own"] };
+    expect(statesOf(back, [], own)).toMatchObject({
+      address: "failed",
+      apps: "failed",
+    });
+    expect(
+      statesOf(back, [], {
+        address: "new.hostedbyme.app",
+        apps: ["own", "new"],
+      })
+    ).toMatchObject({ address: "done", apps: "done" });
     // Until it arrives, the one this computer already had doesn't stand for it.
     expect(
-      statesOf(carried, [], {
-        address: "other.hostedbyme.app",
+      statesOf(back, [], {
+        address: "own.hostedbyme.app",
         isAddressWaiting: true,
       }).address
     ).toBe("unknown");

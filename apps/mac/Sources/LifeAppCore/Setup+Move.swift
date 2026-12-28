@@ -236,7 +236,9 @@ extension Setup {
         guard let moveSummary else { return nil }
         return moveSummary.lines
             + applicablePermissions.compactMap { id in
-                guard let state = movePermissions[id], !optedOutPermissions.contains(id) else { return nil }
+                guard !optedOutPermissions.contains(id) else { return nil }
+                // Not read yet is not done.
+                let state = movePermissions[id] ?? .fail
                 return MoveLine(
                     id: id.rawValue, name: id.title(macOSMajor: macOSMajorVersion),
                     state: state.isOn ? .done : state == .fail ? .unknown : .todo, act: "Allow",
@@ -244,8 +246,11 @@ extension Setup {
             }
     }
 
-    /// Whether everything the old computer used works here.
-    public var isMoveDone: Bool { moveLines?.allSatisfy { $0.state == .done } == true }
+    /// Whether everything the old computer used works here. Which permissions count is known only once his settings were
+    /// read.
+    public var isMoveDone: Bool {
+        configuredEngine != nil && moveLines?.allSatisfy { $0.state == .done } == true
+    }
 
     /// Reads the list again while it shows: what he reconnected ticks by itself.
     func readMoveList() async {
@@ -253,15 +258,18 @@ extension Setup {
         let ran = await host.run(["move", "summary"])
         guard ran.code == 0 else { return }
         do {
-            // No move is left on the helper's side: this Mac's permissions may still be.
             let read = try HelperRead.decode(MoveSummary?.self, from: Data(ran.out.utf8))
-            moveSummary = read ?? MoveSummary(brought: "Your memory came with it.", lines: [])
+            // Before the list, so a permission's line never shows unread.
+            movePermissions = await host.readPermissions(!applicableQuickPermissions.isEmpty).states
+            // Life kept nothing of the move: that is said, never taken for done.
+            moveSummary =
+                read
+                ?? MoveSummary(
+                    brought: "Your memory came with it.",
+                    lines: [MoveLine(id: "rest", name: "What else you used", state: .unknown)])
         } catch {
             HelperRead.log(error)
         }
-        // Which permissions his settings need is known only once they were read.
-        guard configuredEngine != nil else { return }
-        movePermissions = await host.readPermissions(!applicableQuickPermissions.isEmpty).states
     }
 
     /// Opens what reconnects a line; its page comes back to the list.

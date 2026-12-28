@@ -1,12 +1,15 @@
 import { readOpenRouterKey } from "../../core/secret";
-import { readHeldAddress, readMoveUsed } from "../backups/move-handoff";
+import {
+  readHeldAddress,
+  readMoveUsed,
+  readPairedAppIds,
+} from "../backups/move-handoff";
 import type {
   HandoffPart,
   MoveReceipt,
   MoveUsed,
 } from "../backups/move-receipt";
 import { readMoveReceipt } from "../backups/move-receipt";
-import { readConnectedApps } from "../connector/oauth-store";
 import type { Integration } from "../integrations/integrations";
 import { integrationsNow } from "../integrations/integrations";
 
@@ -35,7 +38,8 @@ export interface MoveSummary {
 /** What works here now, beside the integrations. */
 export interface MoveChecks {
   address: string | undefined;
-  hasApps: boolean;
+  /** The apps paired here, by client. */
+  apps: readonly string[];
   hasOpenRouterKey: boolean;
   isAddressWaiting: boolean;
   /** What this computer is signed in to, read as the old one's was. */
@@ -79,17 +83,21 @@ const integrationLinesOf = (rows: readonly Row[]): MoveLine[] =>
 function carriedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
   const failed: readonly HandoffPart[] =
     receipt.handoff === "unreadable" ? ["address", "apps"] : receipt.failed;
+  // What this computer already had says nothing of what was lost, until something new takes its place.
+  const hasAddress =
+    now.address !== undefined &&
+    (now.address === receipt.address || now.address !== receipt.had.address);
   const stateOf = (isHere: boolean): MoveLineState =>
     isHere ? "done" : "failed";
   const lines: MoveLine[] = [];
   if (failed.includes("address") || receipt.address !== undefined) {
     // The relay hands it over within minutes; refused, nothing waits any more, and one chosen instead does as well.
-    const isOnItsWay = now.isAddressWaiting && now.address !== receipt.address;
+    const isOnItsWay = !hasAddress && now.isAddressWaiting;
     lines.push({
       act: "Choose",
       id: "address",
       name: "Web address",
-      state: isOnItsWay ? "unknown" : stateOf(now.address !== undefined),
+      state: isOnItsWay ? "unknown" : stateOf(hasAddress),
       step: "address",
     });
   }
@@ -98,7 +106,7 @@ function carriedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
       act: "Pair",
       id: "apps",
       name: "Paired apps",
-      state: stateOf(now.hasApps),
+      state: stateOf(now.apps.some((id) => !receipt.had.apps.includes(id))),
       step: "pair",
     });
   }
@@ -194,7 +202,7 @@ export async function readMoveSummary(): Promise<MoveSummary | null> {
   const held = readHeldAddress();
   return moveSummaryOf(receipt, await integrationsNow(), {
     address: held.address,
-    hasApps: readConnectedApps().length > 0,
+    apps: readPairedAppIds(),
     hasOpenRouterKey: readOpenRouterKey() !== undefined,
     isAddressWaiting: held.isWaiting,
     used: readMoveUsed(),

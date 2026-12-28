@@ -29,6 +29,8 @@ export const MoveReceipt = z.object({
   /** What was carried and didn't make it. */
   failed: z.array(HandoffPart),
   /** `none`: the old computer never prepared, so nothing beside the backup was carried. */
+  /** What this computer had before the move: it never stands for a part that didn't make it. */
+  had: z.object({ address: z.string().optional(), apps: z.array(z.string()) }),
   handoff: z.enum(["none", "read", "unreadable"]),
   restoredAt: z.string(),
   /** None when the old computer couldn't say. */

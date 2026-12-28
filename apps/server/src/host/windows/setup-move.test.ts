@@ -153,12 +153,17 @@ describe("Windows Move UI controls & real progress (C2)", () => {
       moveMode: "arrive",
       moveSources: [],
     };
+    /** What Life answers instead of the list. */
+    let reply: string | undefined;
     const actions = createMoveActions({
       S,
       command: (args, _input, onLine) => {
         asked.push(args.slice(0, 2).join(" "));
         if (args[1] === "summary") {
-          return Promise.resolve({ code: 0, out: JSON.stringify(summary) });
+          return Promise.resolve({
+            code: reply === "" ? 1 : 0,
+            out: reply ?? JSON.stringify(summary),
+          });
         }
         if (args[1] === "finish") {
           return Promise.resolve({ code: 0, out: '{"ok":true}' });
@@ -231,6 +236,23 @@ describe("Windows Move UI controls & real progress (C2)", () => {
     await actions.continueAfterRestore();
     expect(finished).toBe(1);
     expect(asked).not.toContain("move finish");
+
+    // A read that fails or makes no sense never ends the move, and there is always a way out.
+    S.moveSummary = null;
+    for (const out of ["", "not json"]) {
+      reply = out;
+      actions.showList();
+      await Bun.sleep(0);
+      expect(movePageHtml(S)).toContain("Checking what is left");
+      expect(movePageHtml(S)).toContain("Finish later");
+    }
+    // Life kept nothing of it: it can't tell, so it isn't done.
+    reply = "null";
+    actions.showList();
+    await Bun.sleep(0);
+    expect(movePageHtml(S)).toContain("Life can’t tell yet");
+    expect(movePageHtml(S)).toContain("Finish later");
+    reply = undefined;
 
     // Everything works: the same button ends the move.
     summary.lines = summary.lines.map((line) => ({ ...line, state: "done" }));

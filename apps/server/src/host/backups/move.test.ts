@@ -526,6 +526,7 @@ describe("restoreFromMove", () => {
     // Kept for the list of what is left, still there after a restart.
     expect(readMoveReceipt(machineDir)).toEqual({
       failed: [],
+      had: { address: undefined, apps: [] },
       handoff: "none",
       restoredAt: result.restoredAt,
       version: 1,
@@ -944,6 +945,53 @@ describe("restoreFromMove", () => {
         "utf8"
       )
     ).toBe("real-t3-secret");
+  });
+
+  test("a carried part that can't be read never stops the restore", async () => {
+    const cloud = makeTemp("life-cloud-throws-");
+    mkdirSync(repositoryPathOf(cloud), { recursive: true });
+    writeFileSync(join(repositoryPathOf(cloud), "config"), "{}", "utf8");
+    const exported = makeTemp("life-throws-export-");
+    makeFakeLifeExport(exported);
+    const machineDir = makeTemp("life-machine-throws-");
+    const root = makeTemp("life-throws-target-");
+    const { fakeExec } = makeFakeResticExec({
+      lifeExportDir: exported,
+      validKey: "throws-key",
+    });
+    await restoreFromMove(
+      { folder: cloud, key: "throws-key" },
+      {
+        exec: (cmd, options) =>
+          cmd.includes("move-handoff")
+            ? Promise.reject(new Error("spawn failed"))
+            : fakeExec(cmd, options),
+        install: {
+          archive: join(root, "archive"),
+          data: join(root, "data"),
+          state: join(root, "state"),
+        },
+        isSetUp: () => false,
+        machineDir,
+        platform: "darwin",
+        resticBin: "restic",
+        restore: (staged, to) => {
+          if (to) {
+            cpSync(join(staged, "data"), to.data, { recursive: true });
+            cpSync(join(staged, "state"), to.state, { recursive: true });
+          }
+          return Promise.resolve({
+            files: 2,
+            kept: null,
+            leftOut: EMPTY_LEFT_OUT,
+            notRestored: null,
+          });
+        },
+        startVoiceAfterRestore: false,
+      }
+    );
+    expect(existsSync(join(root, "data", "marker.txt"))).toBe(true);
+    expect(readMoveReceipt(machineDir)?.handoff).toBe("unreadable");
   });
 
   test("a carried part that can't be applied is still named after the restore", async () => {

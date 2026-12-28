@@ -35,6 +35,7 @@ import {
   applyMoveHandoff,
   cancelRelayTransferBestEffort,
   collectMoveHandoff,
+  readMoveUsed,
   snapshotMoveHandoff,
   unpackMoveHandoffFromRepo,
 } from "./move-handoff";
@@ -309,6 +310,29 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
+  });
+
+  test("an emptied or broken sign-in counts as none", () => {
+    const dir = makeTemp("life-used-");
+    writePrivate(join(dir, "1password.json"), "{}");
+    writePrivate(join(dir, "plugin-secrets", "empty.json"), "{}");
+    writePrivate(join(dir, "plugin-secrets", "broken.json"), "not json");
+    expect(readMoveUsed(dir)).toMatchObject({
+      onePassword: false,
+      plugins: [],
+    });
+    writePrivate(
+      join(dir, "1password.json"),
+      JSON.stringify({ token: "made-up", vaultId: "v", vaultName: "Agents" })
+    );
+    writePrivate(
+      join(dir, "plugin-secrets", "github.json"),
+      JSON.stringify({ TOKEN: "made-up" })
+    );
+    expect(readMoveUsed(dir)).toMatchObject({
+      onePassword: true,
+      plugins: ["github"],
+    });
   });
 
   test("a handoff that was never made and one that can't be read are told apart", async () => {

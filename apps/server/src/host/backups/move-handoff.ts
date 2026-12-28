@@ -39,6 +39,7 @@ import { askWebRelay, signWithMacLinkKey } from "../connector/mac-link";
 import {
   exportMoveOAuthHandoff,
   hasPairedPhone,
+  readConnectedApps,
   mergeMoveOAuthHandoff,
   MoveOAuthHandoff,
 } from "../connector/oauth-store";
@@ -112,6 +113,23 @@ export function readHeldAddress(stateDir = LIFE_STATE_DIR) {
   };
 }
 
+/** Whether a sign-in's file holds what it needs: one emptied or broken signs in to nothing. */
+const isSignedIn = (path: string, keys?: readonly string[]): boolean => {
+  const held = readJsonObject(path);
+  const isHeld = (value: unknown) =>
+    typeof value === "string" && value.trim() !== "";
+  return keys
+    ? keys.every((key) => isHeld(held[key]))
+    : Object.values(held).some(isHeld);
+};
+
+/** The apps paired with this computer, by client, but for his phone. */
+export const readPairedAppIds = (stateDir = LIFE_STATE_DIR): string[] =>
+  readConnectedApps(
+    clock().getTime(),
+    statePathOf(stateDir, SECRETS.oauth, "oauth/state.json")
+  ).map(({ client }) => client);
+
 /** What a computer is signed in to that no backup or handoff brings, as plain facts. */
 export function readMoveUsed(
   stateDir = LIFE_STATE_DIR,
@@ -127,8 +145,9 @@ export function readMoveUsed(
       activeConnectedLifeNames(
         statePathOf(stateDir, SECRET_DIRS.peers, "peers")
       ).length > 0,
-    onePassword: existsSync(
-      statePathOf(stateDir, SECRETS.onePassword, "1password.json")
+    onePassword: isSignedIn(
+      statePathOf(stateDir, SECRETS.onePassword, "1password.json"),
+      ["token", "vaultId"]
     ),
     phone: hasPairedPhone(
       now,
@@ -136,7 +155,10 @@ export function readMoveUsed(
     ),
     plugins: existsSync(pluginsDir)
       ? readdirSync(pluginsDir)
-          .filter((file) => file.endsWith(".json"))
+          .filter(
+            (file) =>
+              file.endsWith(".json") && isSignedIn(join(pluginsDir, file))
+          )
           .map((file) => file.slice(0, -".json".length))
           .toSorted()
       : [],

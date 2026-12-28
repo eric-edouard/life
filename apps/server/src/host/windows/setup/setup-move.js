@@ -262,14 +262,14 @@ function moveRowHtml(line) {
 /** What came with the move and what is left to reconnect. @param {MoveSummary | null | undefined} summary */
 function moveListHtml(summary) {
   const title = `${mark()}<h2 class="q">Your Life is here</h2>`;
-  if (!summary) {
-    return `${title}<p class="lead">Checking what is left to reconnect…</p>`;
-  }
+  const lead = summary
+    ? moveLeadOf(summary)
+    : "Checking what is left to reconnect…";
   const rows =
-    summary.lines.length > 0
+    summary && summary.lines.length > 0
       ? `<ul class="move-stages">${summary.lines.map(moveRowHtml).join("")}</ul>`
       : "";
-  return `${title}<p class="lead">${esc(moveLeadOf(summary))}</p>${rows}
+  return `${title}<p class="lead">${esc(lead)}</p>${rows}
     <div class="chips chips-start">
       <button type="button" class="chip" data-move-continue>${isMoveDone(summary) ? "Done" : "Finish later"}</button>
     </div>`;
@@ -506,11 +506,21 @@ export function createMoveActions({
       return;
     }
     const read = parseMoveJson(r.out);
-    // No move is left on Life's side: nothing to reconnect.
+    const isList =
+      read !== null && !Array.isArray(read) && Array.isArray(read.lines);
+    if (!isList && r.out.trim() !== "null") {
+      return;
+    }
+    // Life kept nothing of the move: that is said, never taken for done.
     const summary = /** @type {MoveSummary} */ (
-      read !== null && !Array.isArray(read) && Array.isArray(read.lines)
+      isList
         ? read
-        : { brought: "Your memory came with it.", lines: [] }
+        : {
+            brought: "Your memory came with it.",
+            lines: [
+              { id: "rest", name: "What else you used", state: "unknown" },
+            ],
+          }
     );
     if (JSON.stringify(summary) !== JSON.stringify(S.moveSummary)) {
       S.moveSummary = summary;
