@@ -287,7 +287,7 @@ extension OutsideThread: TabbedPage {
             session.asksBeforeLeaving
         else { return false }
         guard modals.isEmpty else { return true }
-        open(
+        self.open(
             .leavePluginChat(session) { [weak self] in
                 guard let self, lifePath.last?.id == top.id else { return }
                 pages.keepPages(lifePath.count - 1, in: .life)
