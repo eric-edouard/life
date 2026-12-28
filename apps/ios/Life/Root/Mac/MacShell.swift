@@ -235,6 +235,14 @@ private struct MacShell<Root: View, Detail: View>: View {
             .motion(Motion.rise, value: layout.showsContext)
             .motion(Motion.rise, value: layout.lifePageCoversThread)
             .background(Palette.bg)
+            .gesture(
+                SpatialTapGesture(count: 2).onEnded { value in
+                    guard !isFullScreen, value.location.y >= 0, value.location.y <= MacTitlebarZoom.stripHeight else {
+                        return
+                    }
+                    MacTitlebarZoom.performDoubleClickAction()
+                }
+            )
             .background(WindowLimits { isFullScreen = $0 })
             .preference(key: ToastLeadingInsetKey.self, value: layout.sidebarWidth)
         }
@@ -682,6 +690,35 @@ private struct MacShell<Root: View, Detail: View>: View {
                     .contentShape(.capsule)
             }
         }
+    }
+}
+
+/// Dispatches the native macOS titlebar double-click action on the key window using public AppKit selectors.
+private enum MacTitlebarZoom {
+    static let stripHeight: CGFloat = 52
+
+    static func performDoubleClickAction() {
+        let preference = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let selectorName: String
+        switch preference {
+        case "minimize": selectorName = "performMiniaturize:"
+        case "none": return
+        default: selectorName = "performZoom:"
+        }
+        guard let appClass = NSClassFromString("NSApplication") as? NSObject.Type else { return }
+        let sharedSelector = NSSelectorFromString("sharedApplication")
+        guard appClass.responds(to: sharedSelector),
+            let app = appClass.perform(sharedSelector)?.takeUnretainedValue() as? NSObject
+        else { return }
+        let keyWindowSelector = NSSelectorFromString("keyWindow")
+        guard app.responds(to: keyWindowSelector),
+            let nsWindow = app.perform(keyWindowSelector)?.takeUnretainedValue() as? NSObject
+        else { return }
+        let actionSelector = NSSelectorFromString(selectorName)
+        guard nsWindow.responds(to: actionSelector) else { return }
+        nsWindow.perform(actionSelector, with: nil)
     }
 }
 
