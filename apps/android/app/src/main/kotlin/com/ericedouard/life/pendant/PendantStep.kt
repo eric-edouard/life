@@ -309,7 +309,7 @@ fun DayPendantPage(
             DayPage(
                 heading = "Your pendant is ready",
                 lead = elsewhereReport.linkedLine(ReportedPendant.Viewer.Android),
-                picture = { WornPendantPicture(light = 1f, isSquare = false, isConnected = true) },
+                picture = { WornPendantPicture(isLit = true, isSquare = false, isConnected = true) },
                 middle = {
                     if (app.setup.record.hasNoPendant) {
                         BasicText(

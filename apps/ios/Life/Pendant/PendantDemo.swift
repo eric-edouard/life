@@ -55,7 +55,7 @@
             case .macElsewhere:
                 reportedPage(viewer: .mac, recording: "recording", age: 60, isAway: false, noPendant: false)
             case .elsewhereButton:
-                NavigationStack {
+                PageRouter(path: .constant([OutsideThreadDoor.Shown]())) {
                     Color(Palette.bg).ignoresSafeArea()
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
@@ -66,7 +66,7 @@
                 .environment(reportedStore(viewer: .iphone, recording: "recording", age: 60, isAway: false))
                 .environment(OutsideThreadDoor())
             case .elsewhereSettings:
-                NavigationStack {
+                PageRouter(path: .constant([OutsideThreadDoor.Shown]())) {
                     SettingsHome()
                 }
                 .environment(reportedStore(viewer: .iphone, recording: "recording", age: 60, isAway: false))
@@ -95,7 +95,7 @@
         private func reportedPage(
             viewer: ReportedPendant.Viewer, recording: String, age: Double, isAway: Bool, noPendant: Bool
         ) -> some View {
-            NavigationStack {
+            PageRouter(path: .constant([OutsideThreadDoor.Shown]())) {
                 ReportedPendantView(latest: latest, isPreview: true)
             }
             .environment(reportedStore(viewer: viewer, recording: recording, age: age, isAway: isAway))

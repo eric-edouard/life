@@ -284,7 +284,6 @@ class ReportedPendantStore(
             if (pairingId() != currentId) return
             val prev = _state.value
             val reason = when (e) {
-                is LifeError.Offline -> OutOfReachReason.Offline
                 is LifeError.UnknownPhone -> OutOfReachReason.UnknownPhone
                 else -> OutOfReachReason.NotAnswering
             }

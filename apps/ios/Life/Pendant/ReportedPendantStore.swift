@@ -62,6 +62,8 @@ import SwiftUI
         }
     }
 
+    private static let pollEvery: Duration = .seconds(5)
+
     /// Polls every 5 seconds while visible and not connected here.
     func follow(_ next: PairedLife?, isConnectedHere: Bool, visible: Bool) async {
         syncPairing(next)
@@ -69,7 +71,7 @@ import SwiftUI
         while !Task.isCancelled {
             await refreshOnce(pairing: next, isConnectedHere: isConnectedHere)
             guard !Task.isCancelled else { return }
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: Self.pollEvery)
         }
     }
 

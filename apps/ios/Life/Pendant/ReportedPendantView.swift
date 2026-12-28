@@ -129,6 +129,8 @@ struct ReportedPendantView: View {
         }
     }
 
+    private static let turnsPollEvery: Duration = .seconds(2)
+
     private func followLatestTurns() async {
         guard !isPreview, isTopLayer, phase != .background, let client = pendant.client else { return }
         while !Task.isCancelled {
@@ -141,7 +143,7 @@ struct ReportedPendantView: View {
                 guard !Task.isCancelled else { return }
                 health.failed(error)
             }
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: Self.turnsPollEvery)
         }
     }
 }
