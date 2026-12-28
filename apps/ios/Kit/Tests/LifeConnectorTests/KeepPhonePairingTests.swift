@@ -5,14 +5,14 @@ import LifeReadState
 import LifeThreadState
 import LifeTransport
 import LifeWire
+import Synchronization
 import Testing
-import os
 
 @Test func second401AfterGoodRefreshIsUnknownPhoneAndKeepsPairing() async throws {
     let host = newHost()
     let calls = Mutex(0)
     let session = Stub.session(host: host) { request in
-        if request.url.path == "/token" {
+        if request.url.path.hasSuffix("/token") {
             return tokenReply(access: "access-2", refresh: "refresh-2")
         }
         calls.withLock { $0 += 1 }
@@ -35,7 +35,7 @@ import os
     let host = newHost()
     let phase = Mutex(0)
     let session = Stub.session(host: host) { request in
-        if request.url.path == "/token" {
+        if request.url.path.hasSuffix("/token") {
             let current = phase.withLock { $0 }
             if current == 0 {
                 return .json(#"{"error":"invalid_grant"}"#, status: 400)
@@ -48,14 +48,15 @@ import os
     }
     let initial = credentials(host: host)
     let store = MemoryStore(initial)
-    let client = MCPClient(
-        session: LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch }),
-        urlSession: session)
+    let api = MCPLifeAPI(
+        client: MCPClient(
+            session: LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch }),
+            urlSession: session))
     let target = PairingTarget(origin: initial.endpoint.origin, clientID: initial.endpoint.clientID)
 
     // Phase 0: 401 + refused refresh -> throws unknownPhone (OverviewSchemeHandler answers 503).
     await #expect(throws: MCPError.unknownPhone) {
-        _ = try await client.overviewRequest(
+        _ = try await api.overviewRequest(
             method: "GET", path: "/overview", query: [], body: nil, contentType: nil, timeout: 10, for: target)
     }
     #expect(store.load()?.endpoint == initial.endpoint)
@@ -63,14 +64,14 @@ import os
     // Phase 1: 401 + good refresh + second 401 -> throws unknownPhone (OverviewSchemeHandler answers 503).
     phase.withLock { $0 = 1 }
     await #expect(throws: MCPError.unknownPhone) {
-        _ = try await client.overviewRequest(
+        _ = try await api.overviewRequest(
             method: "GET", path: "/overview", query: [], body: nil, contentType: nil, timeout: 10, for: target)
     }
     #expect(store.load()?.endpoint == initial.endpoint)
 
     // Phase 2: server answers 200 -> recovers with no tap.
     phase.withLock { $0 = 2 }
-    let reply = try await client.overviewRequest(
+    let reply = try await api.overviewRequest(
         method: "GET", path: "/overview", query: [], body: nil, contentType: nil, timeout: 10, for: target)
     #expect(reply.statusCode == 200)
 }
@@ -110,7 +111,8 @@ import os
     #expect(alerts == [.unknownPhone])
     #expect(SettingsAlert.unknownPhone.id != SettingsAlert.outOfReach.id)
     #expect(!reminders.isAway(SettingsAlert.unknownPhone.id, now: now))
-    #expect(SettingsAlert.unknownPhone.fix == SettingsFix("Open Connection", .page(.phone(.connection))))
+    #expect(SettingsAlert.unknownPhone.fix.button == "Open Connection")
+    #expect(SettingsAlert.unknownPhone.fix.landing == .page(.phone(.connection)))
 }
 
 @Test func siriAndAIAccountChangeRefusedWithUnknownPhoneNeverSayMayHaveGone() async throws {
@@ -122,11 +124,10 @@ import os
             session: LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch }),
             urlSession: session))
     await #expect(throws: MCPError.unknownPhone) {
-        _ = try await api.changeAIAccount(
-            AIAccountChangeRequest(provider: "claude", login: "a", action: .allowUsage))
+        _ = try await api.changeAIAccount(.turnOnOpenRouter)
     }
 
-    let siri = SiriLife(api: api, whyOff: { nil })
+    let siri = SiriLife(api: api)
     let line = try await siri.remember("Remember milk", confirm: { _ in })
     #expect(line == MCPError.unknownPhone.reason)
     #expect(!line.contains("may have"))

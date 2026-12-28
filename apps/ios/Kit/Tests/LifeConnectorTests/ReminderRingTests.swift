@@ -909,6 +909,8 @@ private func wallRing(_ wall: String, at now: String, in zone: String = "Europe/
     #expect(await center.set.isEmpty)
     api.ringingRefusal.withLock { $0 = .notPaired }
     await ringer.sync(paired: paired)
+    #expect(await alarms.set.count == 1)
+    await ringer.forget()
     #expect(await alarms.set.isEmpty)
 }
 
@@ -977,5 +979,7 @@ private func dailyPlan() throws -> PhoneRings {
     await alarms.breakReading()
     api.ringingRefusal.withLock { $0 = .notPaired }
     await ringer.sync(paired: paired)
+    #expect(await alarms.set.count == 1)
+    await ringer.forget()
     #expect(await alarms.set.isEmpty)
 }

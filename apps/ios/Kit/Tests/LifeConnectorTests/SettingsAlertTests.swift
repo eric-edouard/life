@@ -347,6 +347,7 @@ private func everyStep() throws -> [String] {
             case .ai, .reconnectNetwork, .messagingNetworks: break
             // His computer's page draws this very card, with its Try again, in the keys' place.
             case .area(.computer) where alert == .leftTyped: break
+            case .phone(.connection) where alert == .unknownPhone: break
             default: Issue.record("\(alert.id) lands on a general page, \(path)")
             }
         }

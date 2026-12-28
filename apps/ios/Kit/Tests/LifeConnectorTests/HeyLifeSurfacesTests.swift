@@ -49,6 +49,7 @@ private func opens(_ url: URL) -> ScreenLink? {
         .liveLost: "Live listening stopped. Life will hear it once your pendant syncs.",
         .offline: "You’re offline. Life will hear this when you’re back.",
         .macNotAnswering: "Your computer isn’t answering. Life will hear this when it’s back.",
+        .unknownPhone: "Your computer doesn’t know this phone. Open Life.",
         .uploadFailed: "This phone couldn’t send your words. It will try again.",
         .transcriptionOff: "Transcription is off, so Life can’t hear requests.",
         .wakeRefused: "Hey Life is off on your computer.",

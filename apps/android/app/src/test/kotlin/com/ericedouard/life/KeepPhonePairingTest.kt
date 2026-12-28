@@ -1,18 +1,19 @@
 package com.ericedouard.life
 
 import com.ericedouard.life.answers.ActionFailure
+import com.ericedouard.life.answers.ActionProof
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerQueue
+import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.AnswerRequest
-import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.DraftDelivery
-import com.ericedouard.life.answers.LifeActions
 import com.ericedouard.life.connection.ConnectionCheck
-import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.connector.OutOfReachReason
+import com.ericedouard.life.connector.answer
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.settings.SettingsAlert
 import com.ericedouard.life.settings.SettingsFacts
@@ -50,12 +51,16 @@ class KeepPhonePairingTest {
     }
 
     @Test fun refusalDuringFlushKeepsBothQueuedAnswersUnderSameKeysThenSendsEachOnce() = runBlocking {
-        val prefs = FakePreferences()
-        val queue = AnswerQueue(prefs, now = { Instant.parse("2026-12-28T10:00:00Z") })
+        val records = object : AnswerRecords {
+            private val values = mutableMapOf<String, String>()
+            override fun read(name: String): String? = values[name]
+            override fun write(name: String, value: String) { values[name] = value }
+        }
+        val queue = AnswerQueue(records, now = { Instant.parse("2026-12-28T10:00:00Z") })
         val req1 = AnswerRequest("dec_1", listOf("allow"), cardVersion = "v1")
         val req2 = AnswerRequest("dec_2", listOf("allow"), cardVersion = "v1")
-        queue.enqueue(req1, "key-1", "p1")
-        queue.enqueue(req2, "key-2", "p1")
+        queue.add(req1, "key-1", "p1")
+        queue.add(req2, "key-2", "p1")
 
         // First flush hits UnknownPhone -> CallError.Unsent -> canTryAgain == true -> both stay, nothing dropped.
         val failure = ActionFailure.of(CallError.of(LifeError.UnknownPhone))
@@ -70,7 +75,7 @@ class KeepPhonePairingTest {
         val sentKeys = mutableListOf<String>()
         queue.flush("p1") { entry ->
             sentKeys += entry.key
-            ActionState.Succeeded(null)
+            ActionState.Succeeded(ActionProof.Recorded)
         }
         assertEquals(listOf("key-1", "key-2"), sentKeys)
         assertTrue(queue.entries.value.isEmpty())
@@ -117,7 +122,7 @@ class KeepPhonePairingTest {
             val toasts = Toasts()
             var openedConnection = false
             toasts.tellConnection("09:12", reason = reason, waiting = 1, openConnection = { openedConnection = true })
-            val toast = toasts.current!!
+            val toast = toasts.stack.shown.single().content
             if (reason == OutOfReachReason.UnknownPhone) {
                 assertEquals("Your computer doesn’t know this phone", toast.title)
                 assertEquals(

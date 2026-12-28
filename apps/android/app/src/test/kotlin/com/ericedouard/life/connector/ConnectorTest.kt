@@ -178,14 +178,20 @@ class ConnectorTest {
         assertEquals("refresh-2", store.held!!.tokens.refresh)
     }
 
-    @Test fun aRefusedRefreshKeepsThePairingAndRecovers() {
+    @Test fun aRefusedRefreshKeepsThePairingAndRecovers() = runBlocking {
         val held = life.pair()
-        val expired = held.copy(tokens = held.tokens.copy(refresh = "spent", expiresAt = 0))
+        val expired = held.copy(tokens = held.tokens.copy(expiresAt = 0))
         val store = FakeLife.Memory(expired)
+        var refuse = true
+        life.token = { exchange, _ ->
+            if (refuse) exchange.answer(400, """{"error":"invalid_grant"}""")
+            else exchange.answer(200, """{"access_token":"access-2","refresh_token":"refresh-2","expires_in":3600}""")
+        }
         assertEquals(LifeError.UnknownPhone, failure { MCPClient(store).call(held.pairingId, "read_life_conversation") })
         assertEquals(expired, store.held)
         // Once the real host answers again, the same pairing succeeds and saves one new token.
-        life.refreshToken = "spent"
+        refuse = false
+        life.accessToken = "access-2"
         assertEquals("""{"ok":true}""", MCPClient(store).call(held.pairingId, "read_life_conversation"))
         assertEquals(held.pairingId, store.held?.pairingId)
         assertEquals("refresh-2", store.held?.tokens?.refresh)
