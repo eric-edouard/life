@@ -7,11 +7,13 @@ import { z } from "zod";
 const JSON_INDENT = 2;
 const RELEASE_DIR_NAME = "life-release";
 const PENDING_FILE = "pending.json";
+const SPECULATIVE_FILE = "speculative.json";
 const PROMOTION_PAUSED_FILE = "life-promotion-paused";
 const RELEASE_PAUSE_MARKER = "paused-promotion";
 const PROMOTION_STATE_FILE = "life-promotion.json";
 
 const PendingReleaseSchema = z.strictObject({
+  awaitingApproval: z.boolean().optional(),
   awaitingTestFlight: z.boolean().optional(),
   changesFile: z.string().min(1),
   commit: z.string().min(1),
@@ -20,6 +22,7 @@ const PendingReleaseSchema = z.strictObject({
   launchedAt: z.string().min(1),
   previous: z.string().min(1).optional(),
   pushUncertain: z.boolean().optional(),
+  reusedSpeculative: z.boolean().optional(),
   /** Its TestFlight enqueue threw: what was done about it. Each half is retried alone until it worked. */
   testFlightRepair: z
     .strictObject({
@@ -49,7 +52,29 @@ const PromotionPhaseSchema = z.object({
   ]),
 });
 
+const SpeculativeReleaseSchema = z.strictObject({
+  auditReceiptHash: z.string(),
+  authorizedAt: z.string().min(1),
+  candidate: z.string().regex(/^[0-9a-f]{40}$/u),
+  changesFile: z.string().min(1).optional(),
+  completedAt: z.string().min(1).optional(),
+  header: z.string().min(1),
+  intendedVersion: z.string().regex(/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.0$/u),
+  notesPath: z.string().min(1),
+  notesSha256: z.string(),
+  previous: z.string().min(1).optional(),
+  rcTag: z
+    .string()
+    .regex(
+      /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.0-rc\.[0-9a-f]{8}(?:-[1-9]\d*)?$/u
+    ),
+  thread: z.string().min(1).optional(),
+  tokenHash: z.string().min(1).optional(),
+  verifierReceiptHash: z.string(),
+});
+
 export type PendingRelease = z.infer<typeof PendingReleaseSchema>;
+export type SpeculativeRelease = z.infer<typeof SpeculativeReleaseSchema>;
 export type ReleasePauseMarker = z.infer<typeof ReleasePauseMarkerSchema>;
 export type PauseStatus = "already-paused" | "paused";
 
@@ -57,6 +82,8 @@ export const releaseDirOf = (common: string): string =>
   join(common, RELEASE_DIR_NAME);
 export const pendingPathOf = (common: string): string =>
   join(releaseDirOf(common), PENDING_FILE);
+export const speculativePathOf = (common: string): string =>
+  join(releaseDirOf(common), SPECULATIVE_FILE);
 export const promotionPausedPathOf = (common: string): string =>
   join(common, PROMOTION_PAUSED_FILE);
 export const releasePauseMarkerPathOf = (common: string): string =>
@@ -112,11 +139,44 @@ export const writePending = async (
   await rename(`${path}.tmp`, path);
 };
 
+export const readSpeculative = async (
+  common: string
+): Promise<SpeculativeRelease | undefined> => {
+  const file = Bun.file(speculativePathOf(common));
+  if (!(await file.exists())) {
+    return undefined;
+  }
+  try {
+    const parsed = SpeculativeReleaseSchema.safeParse(await file.json());
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+export const writeSpeculative = async (
+  common: string,
+  state: SpeculativeRelease
+): Promise<void> => {
+  await mkdir(releaseDirOf(common), { recursive: true });
+  const path = speculativePathOf(common);
+  await writeFile(
+    `${path}.tmp`,
+    `${JSON.stringify(state, undefined, JSON_INDENT)}\n`
+  );
+  await rename(`${path}.tmp`, path);
+};
+
+export const clearSpeculative = async (common: string): Promise<void> => {
+  await rm(speculativePathOf(common), { force: true });
+};
+
 export const clearAwaitingTestFlight = async (
   common: string,
   pending: PendingRelease
 ): Promise<void> => {
   const {
+    awaitingApproval: _approved,
     awaitingTestFlight: _cleared,
     testFlightRepair: _settled,
     ...rest

@@ -8,6 +8,10 @@ import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 const numericTag = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u;
 const minorTag = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.0$/u;
 const patchTag = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.[1-9]\d*$/u;
+const speculativeRcTag =
+  /^v(?<major>0|[1-9]\d*)\.(?<minor>0|[1-9]\d*)\.0-rc\.(?<short>[0-9a-f]{8})(?:-(?<seq>[1-9]\d*))?$/u;
+const COMMIT_SHA = /^[0-9a-f]{40}$/u;
+const SHORT_RC_SHA = 8;
 const BASELINE_TAG = "v0.9.0";
 const contract = "apps/voice-server/openapi.json";
 const SHORT_SHA = 7;
@@ -134,7 +138,10 @@ const versions = (
     );
   }
   const version = tag ?? nextMinorOf(latest);
-  if (!minorTag.test(version) || (latest && compare(version, latest) <= 0)) {
+  if (
+    !minorTag.test(version) ||
+    (latest !== undefined && compare(version, latest) <= 0)
+  ) {
     throw new Error("Expected a newer minor release tag (vX.Y.0)");
   }
   return { previous, version };
@@ -165,14 +172,43 @@ const productionCommit = (cwd: string, isVerifying: boolean): string => {
   return commit;
 };
 
-const releaseRange = (
+const speculativeTagParts = (
+  tag: string
+): { intendedVersion: string; seq: number; shortSha: string } | undefined => {
+  const match = speculativeRcTag.exec(tag);
+  if (match?.groups === undefined) {
+    return undefined;
+  }
+  const major = match.groups.major ?? "";
+  const minor = match.groups.minor ?? "";
+  const shortSha = match.groups.short ?? "";
+  const seq = match.groups.seq === undefined ? 1 : Number(match.groups.seq);
+  return { intendedVersion: `v${major}.${minor}.0`, seq, shortSha };
+};
+
+const rcTagOf = (
+  intendedVersion: string,
+  candidate: string,
+  seq = 1
+): string => {
+  if (!minorTag.test(intendedVersion)) {
+    throw new Error(
+      `Expected a public minor release tag vX.Y.0, got ${intendedVersion}`
+    );
+  }
+  if (!COMMIT_SHA.test(candidate)) {
+    throw new Error(`Expected a 40-char commit SHA, got ${candidate}`);
+  }
+  const base = `${intendedVersion}-rc.${candidate.slice(0, SHORT_RC_SHA)}`;
+  return seq <= 1 ? base : `${base}-${seq}`;
+};
+
+const buildRangeInfo = (
   cwd: string,
-  tag?: string,
-  isVerifying = false,
-  published: string[] = []
+  commit: string,
+  version: string,
+  previous: string | undefined
 ): ReleaseRangeInfo => {
-  const commit = productionCommit(cwd, isVerifying);
-  const { previous, version } = versions(cwd, tag, isVerifying, published);
   const base = previous === undefined ? "" : `refs/tags/${previous}`;
   if (base) {
     gitOut(cwd, ["merge-base", "--is-ancestor", base, commit]);
@@ -190,7 +226,39 @@ const releaseRange = (
   return { commit, header, previous, range, version };
 };
 
-const formatTagMessage = (header: string, notes: string): string => {
+const releaseRange = (
+  cwd: string,
+  tag?: string,
+  isVerifying = false,
+  published: string[] = []
+): ReleaseRangeInfo => {
+  const commit = productionCommit(cwd, isVerifying);
+  const { previous, version } = versions(cwd, tag, isVerifying, published);
+  return buildRangeInfo(cwd, commit, version, previous);
+};
+
+/** Computes release range for a verifier-approved candidate not yet on production. */
+const speculativeRange = (
+  cwd: string,
+  candidate: string,
+  tag?: string,
+  published: string[] = []
+): ReleaseRangeInfo => {
+  if (gitOut(cwd, ["rev-parse", "--is-shallow-repository"]) !== "false") {
+    throw new Error("Speculative release requires full git history");
+  }
+  if (
+    !COMMIT_SHA.test(candidate) ||
+    gitOut(cwd, ["rev-parse", "--verify", `${candidate}^{commit}`]) !==
+      candidate
+  ) {
+    throw new Error(`Invalid candidate commit: ${candidate}`);
+  }
+  const { previous, version } = versions(cwd, tag, false, published);
+  return buildRangeInfo(cwd, candidate, version, previous);
+};
+
+const validateNotesBody = (notes: string): string => {
   const body = notes.trim();
   if (body === "") {
     throw new Error("Release notes cannot be empty");
@@ -200,8 +268,32 @@ const formatTagMessage = (header: string, notes: string): string => {
       "Write only the release notes body without the generated header or audit line"
     );
   }
-  return `${header}\nIndependent privacy audit: safe\n\n${body}\n`;
+  return body;
 };
+
+const formatTagMessage = (header: string, notes: string): string =>
+  `${header}\nIndependent privacy audit: safe\n\n${validateNotesBody(notes)}\n`;
+
+const speculativeHeaderOf = (info: ReleaseRangeInfo): string => {
+  const voiceLine =
+    info.header
+      .split("\n")
+      .find((line) => line.startsWith("Voice server contract: ")) ??
+    "Voice server contract: unchanged";
+  return [
+    `Speculative release candidate for ${info.version}`,
+    `Commit: ${info.commit}`,
+    `Intended-Version: ${info.version}`,
+    `Since: ${info.previous ?? "initial commit"}`,
+    voiceLine,
+  ].join("\n");
+};
+
+const formatSpeculativeTagMessage = (
+  info: ReleaseRangeInfo,
+  notes: string
+): string =>
+  `${speculativeHeaderOf(info)}\nIndependent privacy audit: safe\n\n${validateNotesBody(notes)}\n`;
 
 const verifiedNotes = (
   cwd: string,
@@ -232,6 +324,53 @@ const verifiedNotes = (
     );
   }
   return message;
+};
+
+/**
+ * Verifies an annotated speculative RC tag (`vX.Y.0-rc.<short8>` or `-<n>`) for a candidate not yet on production,
+ * and returns the canonical approved notes text (identical to what `verify` will emit for `vX.Y.0`).
+ */
+const verifiedSpeculativeNotes = (
+  cwd: string,
+  rcTag: string,
+  sha: string,
+  published: string[] = []
+): string => {
+  const parts = speculativeTagParts(rcTag);
+  if (parts === undefined || !COMMIT_SHA.test(sha)) {
+    throw new Error(
+      `Expected a speculative RC tag vX.Y.0-rc.<short8>, got ${rcTag}`
+    );
+  }
+  if (parts.shortSha !== sha.slice(0, SHORT_RC_SHA)) {
+    throw new Error(
+      `Speculative tag ${rcTag} does not match commit ${sha.slice(0, SHORT_RC_SHA)}`
+    );
+  }
+  const info = speculativeRange(cwd, sha, parts.intendedVersion, published);
+  const ref = `refs/tags/${rcTag}`;
+  if (
+    gitOut(cwd, ["cat-file", "-t", ref]) !== "tag" ||
+    gitOut(cwd, ["rev-parse", `${ref}^{commit}`]) !== sha
+  ) {
+    throw new Error(
+      "Expected an annotated speculative tag for this exact commit"
+    );
+  }
+  const message = gitOut(cwd, [
+    "tag",
+    "--list",
+    "--format",
+    "%(contents)",
+    rcTag,
+  ]);
+  const prefix = `${speculativeHeaderOf(info)}\nIndependent privacy audit: safe\n\n`;
+  if (!(message.startsWith(prefix) && message.slice(prefix.length).trim())) {
+    throw new Error(
+      "Missing speculative release header, intended version, contract disclosure or safe audit"
+    );
+  }
+  return `${info.header}\nIndependent privacy audit: safe\n\n${message.slice(prefix.length)}`;
 };
 
 const prNumbersOf = (subjects: string[]): number[] => {
@@ -621,7 +760,11 @@ if (import.meta.main) {
   } = parseScriptArgs({ allowPositionals: true });
   if (action === "verify") {
     const version = Bun.env.LIFE_VERSION;
-    if (Bun.env.GITHUB_REF !== `refs/tags/v${version}` || !version) {
+    if (
+      version === undefined ||
+      version === "" ||
+      Bun.env.GITHUB_REF !== `refs/tags/v${version}`
+    ) {
       throw new Error("Unexpected release ref");
     }
     printLine(
@@ -632,12 +775,34 @@ if (import.meta.main) {
         readPublished()
       )
     );
+  } else if (action === "verify-speculative") {
+    const version = Bun.env.LIFE_VERSION;
+    const ref = Bun.env.GITHUB_REF ?? "";
+    const rcTag = ref.startsWith("refs/tags/")
+      ? ref.slice("refs/tags/".length)
+      : "";
+    const parts = speculativeTagParts(rcTag);
+    if (
+      version === undefined ||
+      version === "" ||
+      parts?.intendedVersion !== `v${version}`
+    ) {
+      throw new Error("Unexpected speculative release ref");
+    }
+    printLine(
+      verifiedSpeculativeNotes(
+        ".",
+        rcTag,
+        Bun.env.GITHUB_SHA ?? "",
+        readPublished()
+      )
+    );
   } else if (action === "prepare") {
     const info = releaseRange(".", tag, false, readPublished());
     const changes = gatherChanges(".", info.range);
     printLine(formatChangesDocument(info, changes));
   } else {
-    throw new Error("Expected prepare [vX.Y.0] or verify");
+    throw new Error("Expected prepare [vX.Y.0], verify or verify-speculative");
   }
 }
 
@@ -650,14 +815,19 @@ export type {
 };
 export {
   formatChangesDocument,
+  formatSpeculativeTagMessage,
   formatTagMessage,
   gatherChanges,
   nextMinorOf,
+  rcTagOf,
   readPrTitlesFromGitHub,
   readPublished,
   readReleaseRunFromGitHub,
   readRemoteTagDetailsIn,
   readRemoteTagIn,
   releaseRange,
+  speculativeRange,
+  speculativeTagParts,
   verifiedNotes,
+  verifiedSpeculativeNotes,
 };

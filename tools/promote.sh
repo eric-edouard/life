@@ -97,6 +97,25 @@ trusted() {
 # The trusted checkout as it is: never re-checked-out here, since a running step may be using it.
 ready() { [[ -f $ST/promote.sh && -d $TRUSTED ]] || trusted; }
 
+# Emergency PRs take the publisher's production flock independently of the promoter lock.
+# Refresh origin/production under that same lock and keep it through any numeric tag push or recovery.
+run_with_production_lock() {
+  local busy_msg=$1
+  shift
+  python3 - "$COMMON/life-publication-production.lock" "$busy_msg" "$@" <<'PYTHON'
+import fcntl, os, subprocess, sys
+with open(sys.argv[1], "a") as lock:
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit(sys.argv[2])
+    subprocess.run(["git", "fetch", "-q", "origin", "+refs/heads/production:refs/remotes/origin/production"], check=True)
+    os.environ["LIFE_PRODUCTION_LOCK_HELD"] = "1"
+    os.set_inheritable(lock.fileno(), True)
+    os.execvp("bun", ["bun", *sys.argv[3:]])
+PYTHON
+}
+
 case ${1:-step} in
 step|now)
   take_lock || exit 0
@@ -197,7 +216,7 @@ release)
   trusted || { print "could not refresh the production checkout" >&2; exit 1 }
   git -C $TRUSTED fetch -q origin --tags || { print "could not fetch release tags" >&2; exit 1 }
   R=${LIFE_PROMOTION_ROOT:-$TRUSTED}
-  (cd $TRUSTED && bun "$R/scripts/release/release-cut.ts" start "${@:2}") || exit $?
+  (cd $TRUSTED && run_with_production_lock "Production write in progress, retry release" "$R/scripts/release/release-cut.ts" start "${@:2}") || exit $?
   release_lock
   # Only the agent the owner said "release" to runs this: his word is the approval of this tag's release-tags jobs
   # (his ruling, 21 Dec 2026). Bounded waits; a stop leaves the run pending on GitHub.
@@ -222,6 +241,13 @@ release-notes)
   NOTES_COPY=$(mktemp) || exit 1
   trap 'rm -f "$NOTES_COPY"' EXIT
   cp "$NOTES_FILE" "$NOTES_COPY" || exit 1
+  if [[ $2 == v<->.<->.0-rc.* ]]; then
+    ready || { print "could not prepare the production checkout" >&2; exit 1 }
+    git -C $REPO fetch -q origin --tags || { print "could not fetch release tags" >&2; exit 1 }
+    R=${LIFE_PROMOTION_ROOT:-$TRUSTED}
+    cd $REPO && bun "$R/scripts/release/release-cut.ts" complete-speculative "$2" "$NOTES_COPY" "${@:4}"
+    exit $?
+  fi
   take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
   trap 'release_lock; rm -f "$NOTES_COPY"' EXIT
   trusted || { print "could not refresh the production checkout" >&2; exit 1 }
@@ -229,17 +255,7 @@ release-notes)
   R=${LIFE_PROMOTION_ROOT:-$TRUSTED}
   # Emergency PRs take the publisher's production flock independently of the promoter lock.
   # Refresh under that same lock and keep it through the tag push, including lost-response recovery.
-  cd $TRUSTED && python3 - "$COMMON/life-publication-production.lock" "$R/scripts/release/release-cut.ts" complete "$2" "$NOTES_COPY" "${@:4}" <<'PYTHON'
-import fcntl, os, subprocess, sys
-with open(sys.argv[1], "a") as lock:
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        sys.exit("Production write in progress, retry release-notes")
-    subprocess.run(["git", "fetch", "-q", "origin", "+refs/heads/production:refs/remotes/origin/production"], check=True)
-    os.set_inheritable(lock.fileno(), True)
-    os.execvp("bun", ["bun", *sys.argv[2:]])
-PYTHON
+  cd $TRUSTED && run_with_production_lock "Production write in progress, retry release-notes" "$R/scripts/release/release-cut.ts" complete "$2" "$NOTES_COPY" "${@:4}"
   ;;
 mail)
   [[ -s $HOME/.local/state/life-release/mail-to ]] || exit 1

@@ -98,6 +98,23 @@ const readdirOrEmpty = async (d: string) =>
 const setupOf = (v: string) => `${PKG}-${v}-win-Setup.exe`;
 const portableOf = (v: string) => `${PKG}-${v}-win-Portable.zip`;
 const fullOf = (v: string) => `${PKG}-${v}-full.nupkg`;
+
+export const expectedPlatformArtifactFiles = (
+  platform: "android" | "mac" | "windows",
+  version: string
+): readonly string[] => {
+  if (platform === "mac") {
+    return [
+      `Life-${version}.zip`,
+      `Life-${version}.dmg`,
+      "updates/appcast.xml",
+    ];
+  }
+  if (platform === "windows") {
+    return [RAW_SETUP, RAW_PORTABLE, fullOf(version), ...WIN_META];
+  }
+  return ["Life.apk"];
+};
 const isSafeName = (n: string) => NAME_RE.test(n) && !n.includes("..");
 const withLabel = (f: string, l?: string) =>
   l === undefined ? f : `${f}#${l}`;
@@ -352,7 +369,9 @@ export const nameWindowsReleaseAssets = async (options: {
   const { dir, version } = options;
   check(VER_RE.test(version), `Invalid version "${version}"`);
   const fullName = fullOf(version);
-  await checkExactFiles(dir, [RAW_SETUP, RAW_PORTABLE, fullName, ...WIN_META]);
+  await checkExactFiles(dir, [
+    ...expectedPlatformArtifactFiles("windows", version),
+  ]);
   const [{ fullMeta: m, index }, h] = await Promise.all([
     readWindowsMeta(dir, "unversioned-only", version),
     hashFile(join(dir, fullName)),

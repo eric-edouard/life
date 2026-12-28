@@ -10,6 +10,11 @@ on:
         required: false
         type: boolean
         default: true
+      version:
+        description: Intended numeric release version X.Y.0 when publish is false (e.g., speculative RC builds).
+        required: false
+        type: string
+        default: ""
   workflow_dispatch: {}
 
 permissions:
@@ -29,9 +34,16 @@ jobs:
           persist-credentials: false
       - name: Read Life's version
         id: version
+        env:
+          INPUT_PUBLISH: ${{ inputs.publish }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          tags=$(git tag --merged HEAD --list 'v*' --sort=-v:refname)
-          tag=${tags%%$'\n'*}
+          if [ "$INPUT_PUBLISH" = "false" ] && [ -n "$INPUT_VERSION" ]; then
+            [[ "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.0$ ]]
+            echo "version=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tag=$(git tag --merged HEAD --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
           [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$GITHUB_REF_TYPE" != tag || "$GITHUB_REF_NAME" = "$tag" ]]
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
@@ -82,7 +94,7 @@ jobs:
 
   publish:
     name: Attest, and add to the release
-    if: github.ref_type == 'tag' && format('{0}', inputs.publish) != 'false'
+    if: github.ref_type == 'tag' && !contains(github.ref_name, '-rc.') && format('{0}', inputs.publish) != 'false'
     needs: [build, sign]
     permissions:
       contents: write

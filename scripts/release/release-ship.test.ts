@@ -1,19 +1,23 @@
 import { describe, expect, test as it } from "bun:test";
 
+import type { SpeculativeRelease } from "./release-cut-state";
 import type { ShipIo } from "./release-ship";
 import { parseShipVersion, waitForPromotionToInclude } from "./release-ship";
 
 const TARGET = "a".repeat(40);
+const REPAIRED = "b".repeat(40);
 const LIMITS = { pollMs: 1, waitMs: 10 };
 
 const fakeShipIo = (
   steps: {
+    candidate?: string;
     fetched?: boolean;
     note?: string;
     paused?: boolean;
     phase?: string;
     promoted?: boolean;
-  }[]
+  }[],
+  overrides: Partial<ShipIo> = {}
 ): { io: ShipIo; kicks: number[] } => {
   const kicks: number[] = [];
   let poll = 0;
@@ -28,6 +32,7 @@ const fakeShipIo = (
     log: () => undefined,
     now: () => now,
     readState: () => ({
+      candidate: current().candidate,
       note: current().note,
       paused: current().paused ?? false,
       phase: current().phase ?? "idle",
@@ -37,6 +42,7 @@ const fakeShipIo = (
       now += 1;
       return Promise.resolve();
     },
+    ...overrides,
   };
   return { io, kicks };
 };
@@ -95,5 +101,61 @@ describe("waitForPromotionToInclude", () => {
     await expect(
       waitForPromotionToInclude(io, TARGET, { pollMs: 1, waitMs: 3 })
     ).rejects.toThrow("Timed out waiting for origin/production");
+  });
+
+  it("triggers speculative signing once when candidate enters hosted, avoids duplicates, and cleans up on supersession", async () => {
+    const started: string[] = [];
+    const approved: string[] = [];
+    let cleared = 0;
+    let storedSpec: SpeculativeRelease | undefined;
+
+    const { io } = fakeShipIo(
+      [
+        { candidate: TARGET, phase: "approval", promoted: false },
+        { candidate: TARGET, phase: "hosted", promoted: false },
+        { candidate: TARGET, phase: "hosted", promoted: false },
+        { candidate: REPAIRED, phase: "hosted", promoted: false },
+        { promoted: true },
+      ],
+      {
+        clearSpeculative: () => {
+          cleared += 1;
+          storedSpec = undefined;
+          return Promise.resolve();
+        },
+        readSpeculative: () => Promise.resolve(storedSpec),
+        startSpeculative: ({ candidate }) => {
+          started.push(candidate);
+          const rcTag = `v0.25.0-rc.${candidate.slice(0, 8)}`;
+          storedSpec = {
+            auditReceiptHash: "",
+            authorizedAt: "2026-12-28T00:00:00Z",
+            candidate,
+            header: "Life v0.25.0",
+            intendedVersion: "v0.25.0",
+            notesPath: "/tmp/notes.md",
+            notesSha256: "",
+            rcTag,
+            verifierReceiptHash: "none",
+          };
+          return Promise.resolve({
+            intendedVersion: "v0.25.0",
+            rcTag,
+            reusedExisting: false,
+          });
+        },
+        startSpeculativeApproval: ({ rcTag }) => {
+          approved.push(rcTag);
+        },
+      }
+    );
+
+    await waitForPromotionToInclude(io, TARGET, LIMITS, "v0.25.0");
+    expect(started).toEqual([TARGET, REPAIRED]);
+    expect(approved).toEqual([
+      `v0.25.0-rc.${TARGET.slice(0, 8)}`,
+      `v0.25.0-rc.${REPAIRED.slice(0, 8)}`,
+    ]);
+    expect(cleared).toBe(1);
   });
 });
