@@ -15,7 +15,7 @@ An ordinary push carries no words. The phone uses the number in it to fetch the 
 | Apple | The same push, plus a fixed text for its type | The words too |
 | Google | Push token, type, loudness, number | Never sent |
 
-The number is 16 hexadecimal characters of an HMAC-SHA-256 of the request's id. Its key stays on the computer. The schema has no field for a name, title or text, and the relay refuses any other shape.
+The number is 16 hexadecimal characters of an HMAC-SHA-256 of the id of a request or an appointment. A push that removes notifications can carry up to 100 of them, and a fixed notice carries none. Its key stays on the computer. The schema has no field for a name, title or text, and the relay refuses any other shape.
 
 The relay exists because it holds the app's sending keys. It keeps no push. An installation with its own Apple key sends to Apple directly. Android pushes always use the relay.
 
@@ -32,7 +32,7 @@ Some types always keep a fixed text, such as an exact alert or an available upda
 
 ## The Live Activity exception
 
-iOS draws a Live Activity directly from the push, so its words must be inside. They pass through the relay and Apple as readable text: the question, Life's current step, the first line of the answer or why it ended, and up to three agents' task titles, steps and providers. Text fields are cut at 300 characters, or 80 for an agent's.
+iOS draws a Live Activity directly from the push, so its words must be inside. They pass through the relay and Apple as readable text: the question, Life's current step, the first line of the answer or why it ended, and up to three agents' task titles, steps and providers. Each text is cut at 300 characters. An agent's title and step are cut at 80, a provider's name at 40.
 
 This applies to questions asked with "Hey Life" or typed in the app. Turning off Live Activities for Life in iOS settings hides them. It is not tested whether Life then also stops sending their text. Android builds its live notification on the phone, so Google never receives those words.
 

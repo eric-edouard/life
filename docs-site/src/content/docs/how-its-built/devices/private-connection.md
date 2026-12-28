@@ -9,14 +9,14 @@ The phone calls the host by its public key, not by an address. The host checks t
 
 ## Pairing
 
-The QR code carries the host's public key, the relay's address, a 6-character code and a secret of 32 random bytes. The code lasts 5 minutes and stops after 5 wrong tries.
+The QR code carries the connector's address, a 6-character code and a secret of 32 random bytes. For a connection through iroh, it also carries the host's public key and the relay's address. The code lasts 5 minutes and stops after 5 wrong tries.
 
-1. The phone opens `life/pair/1` and sends the code, the secret and its ids. The host answers `ok` or `refused`.
-2. The phone signs in with the same code and secret. This spends the code and stores the ids.
+1. The phone opens `life/pair/1` and sends the code, the secret and its ids. The host answers `ok` or `refused`, and lets those ids in for the sign-in.
+2. The phone signs in with the same code and secret. This spends the code and pairs the ids.
 
 An id is the public half of a device's key. iroh proves that the caller holds the other half. An iPhone has two ids, one for the app and one for its notifications. Android has one.
 
-The code alone can approve an ordinary app. Only the secret gives the rights of the owner's phone. Anyone who sees the QR code in those 5 minutes can use it.
+The code alone can approve an ordinary app. Only the secret gives the rights of the owner's phone. Keep the QR code private while the code is valid.
 
 ## What the relay sees
 
@@ -40,7 +40,7 @@ The phone opens `life/1` and sends each request on its own stream. The host pass
 
 ## Revoking a phone
 
-One write removes the phone's sign-in, tokens and ids. An open link closes at once, or within about a second if another process made the change.
+One write removes the phone's sign-in, renewal token and ids. Its access token is refused at the next request. An open link closes at once, or within about a second if another process made the change. A voice request that the host already accepted can still finish.
 
 ## In the code
 

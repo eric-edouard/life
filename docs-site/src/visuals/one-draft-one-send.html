@@ -38,17 +38,17 @@
 }
 </style>
 <div class="screens">
-  <div data-at="2"><p>Chat</p><div class="bubble flip"><span class="was" data-at="1" data-until="3">See you at 7</span><span data-at="3">See you at 8</span></div><p class="said flip"><span class="was" data-at="1" data-until="3">Version <code>3fa9</code></span><span data-at="3">Version <code>b21c</code></span></p></div>
-  <div data-at="2"><p>Matter</p><div class="bubble flip"><span class="was" data-at="1" data-until="3">See you at 7</span><span data-at="3">See you at 8</span></div><p class="said flip"><span class="was" data-at="1" data-until="3">Version <code>3fa9</code></span><span data-at="3">Version <code>b21c</code></span></p></div>
-  <div data-at="2"><p>Notification</p><div class="bubble old">See you at 7</div><p class="said">Version <code>3fa9</code><br><span class="no" data-at="4">Send refused</span></p></div>
+  <div data-at="2"><p>Chat</p><div class="bubble flip"><span class="was" data-at="1" data-until="3">See you at 7</span><span data-at="3">See you at 8</span></div><p class="said flip"><span class="was" data-at="1" data-until="3">Version <code>3fa9…</code></span><span data-at="3">Version <code>b21c…</code></span></p></div>
+  <div data-at="2"><p>Matter</p><div class="bubble flip"><span class="was" data-at="1" data-until="3">See you at 7</span><span data-at="3">See you at 8</span></div><p class="said flip"><span class="was" data-at="1" data-until="3">Version <code>3fa9…</code></span><span data-at="3">Version <code>b21c…</code></span></p></div>
+  <div data-at="2"><p>Another phone</p><div class="bubble old">See you at 7</div><p class="said">Version <code>3fa9…</code><br><span class="no" data-at="4">Send refused</span></p></div>
 </div>
 <div class="node record">
   <b>The draft’s record</b>
-  <code data-at="1">asked</code><span data-at="1">The agent’s draft, <code>3fa9</code></span>
-  <code data-at="3">draft-edited</code><span data-at="3">The owner’s change, <code>b21c</code></span>
-  <code data-at="5">answered</code><span data-at="5">Send <code>b21c</code>, <span class="yes">the stored version</span></span>
+  <code data-at="1">asked</code><span data-at="1">The agent’s draft, <code>3fa9…</code></span>
+  <code data-at="3">draft-edited</code><span data-at="3">The owner’s change, <code>b21c…</code></span>
+  <code data-at="5">answered</code><span data-at="5">Send <code>b21c…</code>, <span class="yes">the stored version</span></span>
   <code data-at="6">send-started</code><span data-at="6">Written before anything leaves</span>
-  <p class="checks" data-at="7"><span class="yes">Network ready</span><span class="yes">Files unchanged</span><span>No new message, if Life wrote the draft</span></p>
+  <p class="checks" data-at="7"><span class="yes">Network ready</span><span class="yes">Files unchanged</span><span>No newer message, when that check applies</span></p>
 </div>
 <div class="track">
   <div class="place"><p>Computer</p><p class="end" data-at="7"><b>Not sent</b>Nothing left. The draft opens again, with Send.</p></div>
@@ -59,12 +59,12 @@
 <ol class="beats">
 <li>An agent’s draft is stored once, for one chat.</li>
 <li>Every screen shows the stored draft and names its version.</li>
-<li>The owner changes 7 to 8. An open notification still shows 7.</li>
-<li>Send on the old notification names the old version. Life refuses it.</li>
+<li>The owner changes 7 to 8. Another phone can still show 7.</li>
+<li>Send on the other phone names the old version. Life refuses it.</li>
 <li>Send in the chat names the stored version. Life records the approval.</li>
 <li>Life records that the send has started, before it hands anything over.</li>
 <li>Then come the last checks. A failure here is certain: nothing has left.</li>
 <li>It is handed over once. Without confirmation, it may have gone.</li>
-<li>The network confirms it. Only a certain “not sent” can be sent again.</li>
+<li>The network or app confirms it. Only a certain “not sent” can be sent again.</li>
 </ol>
 </figure>

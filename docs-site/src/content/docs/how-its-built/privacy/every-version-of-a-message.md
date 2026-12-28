@@ -23,9 +23,9 @@ This covers WhatsApp, LINE, Instagram, Messenger, Telegram and LinkedIn. Each ha
 | Edit | The new text, under the original message's id |
 | Deletion | An empty text, marked deleted |
 
-Readers take the last row that has text and add the deletion mark. The Messaging page can also list the texts of an edited message.
+Readers take the last version that is not a deletion, with or without text, and add the deletion mark. The Messaging page can also list the texts of an edited message.
 
-## Why nothing is skipped or repeated
+## How copying resumes after a stop
 
 For most networks, one database transaction saves the rows and the new position. After a crash, either both exist or neither does. One pass reads up to 5,000 events, and stops at the last position Synapse has published.
 

@@ -79,7 +79,7 @@ There is one exception on iPhone: the Live Activity. For a question the owner as
 
    iOS updates a Live Activity directly from the push. No part of the app runs in between that could fetch the words, so they have to be in the push. The owner of Life accepted this for their own questions.
 
-   It contains the question, the latest step, the first line of the answer or the reason it ended, and up to three working agents with task title, step and provider. Each text is cut at 300 characters, or 80 for an agent. Questions from Siri or from other apps are not included.
+   It contains the question, the latest step, the first line of the answer or the reason it ended, and up to three working agents with task title, step and provider. Each text is cut at 300 characters, an agent's title and step at 80, a provider's name at 40. Questions from Siri or from other apps are not included.
 
    Updates are sent on changes and every 5 minutes as a sign of life. After about 11 minutes without news, the phone says “No news from your computer”. Before each push, the voice server checks that the phone is still paired; if it cannot check, it sends nothing. Turning off Live Activities in iOS hides them on the iPhone, though updates may still leave the computer for a while.
 

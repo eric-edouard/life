@@ -32,7 +32,7 @@ A cut applies only while the text at that position still matches its digest.
 ## What each read does
 
 - **Message:** left out, or its cut words blanked.
-- **Fact:** hidden when it cites a deleted line, or was read from a unit listed in `oldHashes`. Other facts from the same unit are hidden too, until a model reads it again.
+- **Fact:** hidden when it cites a deleted line, or was read from a unit listed in `oldHashes`. Other facts from the same unit are hidden too, until a model reads it again. Finished chapters of voice recordings are an exception: their other facts stay visible.
 - **Summary:** hidden until a version newer than the deletion exists.
 
 Life then reads the affected days again and updates the index. If another process holds the memory lock, that work waits for the nightly run. The deletion already applies.

@@ -3,7 +3,7 @@ title: From a message to work
 description: How does a new message lead to a draft that nobody asked for?
 ---
 
-A model judges what a message means. Code decides what may happen next. Most messages stop at the first step.
+A model judges what a message means. Code decides what may happen next. A message with nothing to follow stops at the first step.
 
 <!-- visual: message-to-work -->
 
@@ -16,7 +16,7 @@ A model judges what a message means. Code decides what may happen next. Most mes
 | Agent's turn | An agent in the T3 server | Use its tools, with full or read-only access |
 | Wait | Code | Compare events with stored conditions |
 
-The proposal names the project or area. Code checks the sources: each must have been read in this run. A quoted message must contain the quote, and a number of 3 digits or more must be in a source or already in the matter. This shows that the words exist, not that the model understood them.
+The proposal can name projects and areas. Code checks the form of those names, not that they exist. It also checks the sources: each must have been read in this run. A quoted message must contain the quote, and a number of 3 digits or more must be in a source or already in the matter. This shows that the words exist, not that the model understood them.
 
 ## What stops the work
 
@@ -24,7 +24,7 @@ The proposal names the project or area. Code checks the sources: each must have 
 - **Proof refused:** the model gets the refused parts back once.
 - **Automation level:** at “Only when asked”, news starts no agent, unless the owner gave a standing instruction for it.
 - **Unknown writer:** no agent starts. For a reply, an agent can start with read-only access.
-- **Spending:** the limit exists only with a monthly amount or a budget. At the limit, the next turn asks the owner whether to continue.
+- **Spending:** each piece of work has a limit only when the owner set a monthly amount or a budget. At that limit, Life asks whether to continue. When the month's amount is used up, automatic work is delayed.
 - **The owner has it:** when the owner handles the matter, news starts no turn.
 
 The agent is told who wrote, when and where. It opens the words itself, as data.

@@ -31,7 +31,7 @@ A failure here ends as “not sent”. Two sends to one chat never start togethe
 
 | Outcome | What is known | What the owner can do |
 | --- | --- | --- |
-| Sent | The network confirmed it | Undo, where the network allows it |
+| Sent | The network, or the Messages app for iMessage, confirmed it | Undo, where the network allows it |
 | Not sent | Nothing left the computer | Send again, with a new approval |
 | Uncertain | No confirmation, or Life stopped during the send | Check in the messaging app |
 

@@ -563,6 +563,12 @@ nav[aria-label="Pagination"] a:hover {
   color: var(--blume-foreground);
   font-size: 1rem;
 }
+@media (max-width: 640px) {
+  .scene.plays .beats {
+    min-height: 6.25rem;
+    align-items: start;
+  }
+}
 .scene.plays .beats > li {
   grid-area: 1 / 1;
   padding: 0;

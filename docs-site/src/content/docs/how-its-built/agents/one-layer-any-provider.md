@@ -23,7 +23,7 @@ Life calls every provider through one interface, `Runtime`. If the chosen accoun
 The owner's request becomes one row in the `move` table. It moves a whole agent to another provider, or one matter to another agent. The same two limits apply to both:
 
 - **10 minutes to finish**, counted from the request. A turn still running then is stopped.
-- **30 minutes to begin**, counted from the commit, or from the first assignment opened after it. If the first turn ends before it begins, or does not begin in time, one transaction restores the old provider, model and session.
+- **30 minutes to begin**, counted from the commit, or from the first assignment opened after it. If the first turn fails before it begins, or does not begin in time, one transaction restores the old provider and session, or the matter's old agent. A reopened session that fails is first replaced by a fresh one.
 
 For a whole agent, Life waits until T3 reports the old session as stopped. One agent never has two sessions using its tools.
 
@@ -31,7 +31,7 @@ The new session receives the matter, the working notes, the current waits, unrea
 
 ## What does not move
 
-The old conversation is not copied. The new session gets a link to it and nothing more. A finding that the agent never saved in its notes, the matter or a file can be lost.
+The old conversation is not copied. The new session gets a link to it, when there is one. A finding that the agent never saved in its notes, the matter or a file can be lost.
 
 If the owner switches back within 24 hours, Life tries to reopen the old session. An agent with no work to run has no 30 minute limit until it has some.
 

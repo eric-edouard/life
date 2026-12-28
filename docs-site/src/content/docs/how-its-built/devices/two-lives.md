@@ -9,7 +9,7 @@ Two people can connect their Lives. One Life can then send the other a question 
 
 ## What crosses
 
-| Message | Content | Largest |
+| Message | Content | Largest, encoded |
 | --- | --- | --- |
 | Pairing | The invite's code and each side's display name | 4 KiB |
 | `ask` | An exchange id and the question | 64 KiB |
@@ -21,7 +21,7 @@ An answer is text written by an AI model. It can mention something it read, whic
 
 ## Who decides
 
-- **Ask me first:** the exact answer waits on a card until the owner answers. **Send answer** sends that text once. If it cannot be delivered, Life tells the owner and does not retry.
+- **Ask me first:** the exact answer waits on a card until the owner answers. **Send answer** sends that text once. If a delivery fails, Life tells the owner and does not retry.
 - **Answer directly:** the agent sends the answer itself, within the owner's written instructions. It can still choose to ask first. The exchange appears in the owner's conversation.
 
 If the owner picks **Don't share**, nothing is sent. The asking Life is not told.
@@ -29,10 +29,10 @@ If the owner picks **Don't share**, nothing is sent. The asking Life is not told
 ## Limits
 
 - An invite lasts 5 minutes and allows 5 wrong tries.
-- One Life accepts 10 questions in 10 minutes from each connected Life, and holds 50 messages at most.
+- One Life accepts 10 questions in 10 minutes from each connected Life. At most 50 messages can wait, for all connected Lives together.
 - The agent that answers can only read. It has no shell, files or web, and cannot question another Life.
 - A reply must match an open question sent to that same Life.
-- Card numbers, IBANs, keys and lines that look like passwords are removed before sending. Other private text is not.
+- Life removes card numbers, IBANs, keys and passwords that it recognizes. It can miss some, and does not remove other private text.
 
 An unknown Life is closed with code 401 and a paused one with 403, before a message is read.
 

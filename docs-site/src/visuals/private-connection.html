@@ -82,7 +82,7 @@
     <div class="node" data-at="3"><b>Paired ids</b><br><code>7c1e…</code> <span class="yes" data-at="7">matches</span></div>
     <div class="node" data-at="3"><b>Access token</b><br><span class="yes" data-at="8">valid, 1 hour</span></div>
     <div class="node trace" data-at="8">“When is dinner with Mia?”</div>
-    <p class="revoke" data-at="9"><b>Revoke</b><br>removes the id and the tokens</p>
+    <p class="revoke" data-at="9"><b>Revoke</b><br>removes the id and the sign-in</p>
   </div>
   <div class="in c1 r4" data-at="7"><b>Unknown</b><br><code>e02b…</code></div>
   <div class="c2 r4"><div class="go no" data-at="7">Closed, nothing read</div></div>
@@ -95,7 +95,7 @@
 <li>The relay sees who, when and how much. The request itself is encrypted.</li>
 <li>When the two devices can reach each other, traffic moves to a direct path.</li>
 <li>The host compares the caller’s id with its list. An unknown id is closed unread.</li>
-<li>A known id is not enough. Each request needs a valid token.</li>
-<li>Revoking the phone removes its id and tokens, and closes a link that is open.</li>
+<li>A known id is not enough. It also needs a valid token to read or change anything.</li>
+<li>Revoking the phone blocks new requests and closes an open link.</li>
 </ol>
 </figure>

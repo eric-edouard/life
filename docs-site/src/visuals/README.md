@@ -7,3 +7,4 @@ A figure is one HTML file here, put in a page with `<!-- visual: name -->`. `day
 - `data-at="3"` shows an element from beat 3. `src/scene.ts` adds `on` from that beat, `now` during it, and `off` from `data-until`. The figure carries `data-beat`.
 - Its own `<style>` starts every selector with `#name`. Shared parts (`node`, `trace`, `wire`, `code`) are in `theme.css`.
 - The finished figure is the default state: it must make sense as a still image, with no script.
+- A figure's class names also match the site's own CSS: `map`, `reach`, `send` and `fixed` are taken, so pick others.

@@ -3,7 +3,7 @@ title: Backup and move
 description: How does an encrypted copy of Life reach another computer when the cloud folder never holds the key?
 ---
 
-Life encrypts its backup on the computer and writes only encrypted parts to a cloud folder. The key takes another path, through the owner, and the two meet again on the computer that restores.
+Life encrypts its backup on the computer before it writes it to a cloud folder. A move also writes a small readable record of which computer is active, without names or secrets. The key takes another path, through the owner, and the two meet again on the computer that restores.
 
 <!-- visual: backup-and-move -->
 
@@ -26,7 +26,7 @@ The key is 32 random bytes in `backup.key`, readable only by the owner's compute
 ## Checks and limits
 
 - The backup runs after the nightly work, or from 09:00, with 3 tries a day.
-- If a file could not be read, the snapshot is not marked `complete`. A restore uses the newest complete snapshot.
+- A project file that cannot be read is skipped and listed. If the backup itself is partial, the snapshot is not marked `complete`. A restore uses the newest complete snapshot.
 - Each complete `life` snapshot is followed by a check of 5% of the repository. The `voice` run does this on Sundays. A failed check is recorded, but the snapshot stays `complete`.
 - Life keeps 14 daily, 8 weekly and 24 monthly `life` snapshots, and the same for `voice`.
 - A restore needs an empty installation, or one that was stopped for a move. One wrong digest or count stops it, and nothing is changed.

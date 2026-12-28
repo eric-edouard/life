@@ -19,7 +19,7 @@ Each style is one JSON file in `memory/communication-styles/`. It describes how 
 
 ## What the model reads
 
-The sample is the newest 120 chat messages and 30 emails, from both sides, cut at 500 and 800 characters. Calls, reactions, newsletters and deleted messages are left out.
+The sample is the newest 120 chat messages and 30 emails, from both sides, cut at 500 and 800 characters. Calls, reactions, newsletters and messages deleted from Life are left out. A message that its sender deleted can still be in the sample.
 
 A chat message is removed when its text and chat match a draft that Life sent. Parts the owner rewrote by hand stay. Typed text counts too, unless it was translated before sending.
 
@@ -30,7 +30,7 @@ A sent email draft has no chat to match, so Life does not remove it, and its wor
 - With fewer than 5 messages from the owner, no style is made and no model is called.
 - An example must have at least 8 characters and be found in a chat message by the same writer. Emails give no examples, because they can contain quoted older messages.
 - A description stays even when its examples are dropped.
-- Nothing checks that a draft follows the style. The owner reads it before it is sent.
+- Nothing checks that a draft follows the style. The owner can read a draft before it is sent.
 
 ## When it is made
 

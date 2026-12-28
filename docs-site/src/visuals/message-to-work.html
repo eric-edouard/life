@@ -46,7 +46,7 @@
 <div class="row"><svg data-at="2" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" d="M75 0C75 70 25 30 25 100"/></svg></div>
 <div class="row">
   <div class="lanes"><div class="node model" data-at="2"><b>What does it mean?</b><span class="trace">Mia expects a reply</span></div></div>
-  <p class="stop right" data-at="2">Most stop here: nothing to follow, no agent.</p>
+  <p class="stop right" data-at="2">Nothing to follow: it stops here, no agent.</p>
 </div>
 <div class="row"><svg data-at="3" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" d="M25 0C25 70 75 30 75 100"/></svg></div>
 <div class="row">
@@ -75,8 +75,8 @@
   <p class="stop right" data-at="7">Or one question. Or nothing, when nothing is needed.</p>
 </div>
 <ol class="beats">
-<li>A new message is read once its chat has been quiet for 2 minutes.</li>
-<li>A model without tools says what it means. Most messages stop here.</li>
+<li>Life reads a chat after 2 quiet minutes, or 10 at most.</li>
+<li>A model without tools says what it means. With nothing to follow, it stops here.</li>
 <li>Code looks for the quoted words in the message itself.</li>
 <li>Code opens a matter or updates one, under the project the model named.</li>
 <li>Three checks in code decide whether an agent may start.</li>

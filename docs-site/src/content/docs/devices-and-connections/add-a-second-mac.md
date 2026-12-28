@@ -3,7 +3,7 @@ title: Add a second Mac
 description: How does a second Mac send its photos and screen words?
 ---
 
-A second Mac runs Life as a helper that sends photo descriptions and on-screen words to your main computer without keeping a second copy of your memory. Your main computer can be Mac or Windows; the second computer must be a Mac.
+A second Mac runs Life as a helper that sends photo details, photo descriptions and on-screen words to your main computer without keeping a second copy of your memory. Your main computer can be Mac or Windows; the second computer must be a Mac.
 
 ## Connect a second Mac
 
@@ -34,7 +34,7 @@ Open Life on the second Mac to pause sending, toggle **Photos** or **Remember th
 - Leaves your computer: Sent over an encrypted connection to your main computer's web address. Raw photos and screenshots do not leave the second Mac.
 - Who approves: You, by copying the single-use key on your main computer and pasting it on the second Mac.
 - Turn it off: Toggle the switches off, pause the helper or click **Disconnect** on the second Mac.
-- Limits: The helper can upload screen words, photo descriptions and status, and cannot read your memory or control your main computer.
+- Limits: The helper can upload screen words, photo descriptions, photo details such as date, place and people's names, and status, and cannot read your memory or control your main computer.
 
 How it works: [One Life, many devices](../how-its-built/devices/one-life-many-devices.md).
 
