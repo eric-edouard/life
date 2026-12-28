@@ -18,7 +18,9 @@ enum AISheet {
     case openRouterModel(
         currentId: String?,
         job: OpenRouterModelPickerSheet.Job,
-        onPick: (OpenRouterCatalogModel) -> Void
+        models: [OpenRouterPickerModel]? = nil,
+        pausedModelId: String? = nil,
+        onPick: (OpenRouterPickerModel, String?) -> Void
     )
     /// AI by project: every area and project with a choice of its own, or one of them by its id.
     case scopes
@@ -58,8 +60,10 @@ struct AISheetView: View {
             }
         case .limit(let key): AILimitSheet(key: key, close: close)
         case .model(let id, let name): AIModelSheet(id: id, name: name, close: close)
-        case .openRouterModel(let currentId, let job, let onPick):
-            OpenRouterModelPickerSheet(currentId: currentId, job: job, onPick: onPick, close: close)
+        case .openRouterModel(let currentId, let job, let models, let pausedModelId, let onPick):
+            OpenRouterModelPickerSheet(
+                currentId: currentId, job: job, models: models, pausedModelId: pausedModelId,
+                onPick: onPick, close: close)
         case .scopes: AIScopesSheet(close: close)
         case .scope(let id): AIScopeSheet(id: id, close: close)
         case .agent(let id): AgentSheet(id: id, close: close)
@@ -106,7 +110,10 @@ struct AIAccountSheet: View {
         }
         let account = overview?.accounts?.first { $0.instanceId == id }
         let isMemory = id == AccountShare.memoryID
-        let terms = AccountTerms(isMemory ? view?.setting(SettingsMap.memoryAI)?.value.text : account?.driver)
+        let retention = view?.openRouterRetention(for: isMemory ? .memory : .agents)
+        let terms = AccountTerms(
+            isMemory ? view?.setting(SettingsMap.memoryAI)?.value.text : account?.driver,
+            openRouterRetention: retention)
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             Text(
                 [share?.jobWords, terms.price == "Unknown" ? nil : terms.price].compactMap(\.self).map { "\($0)." }
@@ -453,6 +460,7 @@ struct AIModelSheet: View {
     let name: String
     let close: () -> Void
     @State private var edited: AgentMenu?
+    @State private var acceptsRetention: String?
     @State private var isSaving = false
     @State private var failure: String?
     @Environment(LifeStore.self) private var life
@@ -464,8 +472,10 @@ struct AIModelSheet: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let setting, !setting.isUnavailable {
                 let menu = edited ?? stored(setting)
-                AIChoiceLines(menu: menu, showsAccounts: false) { next in (edited, failure) = (next, nil) }
-                    .disabled(isSaving)
+                AIChoiceLines(menu: menu, showsAccounts: false) { next, accepted in
+                    (edited, acceptsRetention, failure) = (next, accepted, nil)
+                }
+                .disabled(isSaving)
                 if let edited {
                     Button("Save") { save(edited, setting) }
                         .buttonStyle(.pill(.filled, isBusy: isSaving))
@@ -480,7 +490,7 @@ struct AIModelSheet: View {
         }
         .sheetScroll { SheetHeader(title: name, close: close) }
         .fittedSheet()
-        .onChange(of: setting?.value) { edited = nil }
+        .onChange(of: setting?.value) { (edited, acceptsRetention) = (nil, nil) }
         .task { await life.refreshSettings() }
     }
 
@@ -490,13 +500,28 @@ struct AIModelSheet: View {
 
     private func save(_ menu: AgentMenu, _ setting: Setting) {
         guard let draft = menu.draft else { return }
+        let accepted = acceptsRetention
         let change = { (held: SettingValue) in AccountDefaults(held).setting(id, to: draft) }
-        write(change(setting.value), setting) { await life.changeSetting(setting, confirmed: $0, by: change) }
+        write(change(setting.value), setting, acceptsRetention: accepted) {
+            await life.changeSetting(setting, confirmed: $0, acceptsRetention: accepted, by: change)
+        }
     }
 
     /// `value` is what it comes to as he sees it, which "Are you sure?" is asked about.
-    private func write(_ value: SettingValue, _ setting: Setting, save: @escaping (Bool) async -> SettingSave) {
+    private func write(
+        _ value: SettingValue, _ setting: Setting, acceptsRetention: String? = nil,
+        save: @escaping (Bool) async -> SettingSave
+    ) {
         guard !isSaving else { return }
+        if acceptsRetention != nil {
+            (isSaving, failure) = (true, nil)
+            Task {
+                let ended = await save(true)
+                (failure, isSaving) = (ended.refusal, false)
+                if ended == .saved { close() }
+            }
+            return
+        }
         Optional(door).change(setting, to: value) { confirmed in
             guard !isSaving else { return }
             (isSaving, failure) = (true, nil)

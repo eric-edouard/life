@@ -74,6 +74,8 @@ struct LifeApp: App {
                 OwnerVoiceRecoveryDemo(state: recoveryDemo).stores(of: appDelegate)
             } else if let demo = PendantDemo.selected {
                 PendantDemo(state: demo).stores(of: appDelegate)
+            } else if let openRouterDemo = OpenRouterPickerDemo.selected {
+                OpenRouterPickerDemo(scene: openRouterDemo).stores(of: appDelegate)
             } else if let at = CommandLine.arguments.firstIndex(of: "-catalog") {
                 let rest = CommandLine.arguments.dropFirst(at + 1)
                 if let page = rest.first, !page.hasPrefix("-") {
