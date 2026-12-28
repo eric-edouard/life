@@ -3707,10 +3707,10 @@
     "ruling": "Owner, 24 Dec 2026, asked \"cut GitHub\" or \"keep it\" about the send guard's GitHub block: \"cut\"."
   },
   {
-    "after": ["32", "5"],
+    "after": ["32"],
     "before": ["3"],
     "key": "const:STORE_VERSION",
-    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4; owner approved nuking phrase, which_person and settings.offer on 25 Dec 2026 (\"yes to all full send\"), stepping the agent service store to 31; owner nuked computer call recording on 28 Dec 2026, stepping the agent service store to 32 to drop retired `voice.listensToCalls` from stored `life:settings` blocks, and on 28 Dec 2026 decided not to keep archived computer call recordings (\"I don’t want to keep them\"), stepping the voice store 4 to 5 to refold without computer recordings or `heard_turns`."
+    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4; owner approved nuking phrase, which_person and settings.offer on 25 Dec 2026 (\"yes to all full send\"), stepping the agent service store to 31; owner nuked computer call recording on 28 Dec 2026, stepping the agent service store to 32 to drop retired `voice.listensToCalls` from stored `life:settings` blocks, and on 28 Dec 2026 decided not to keep archived computer call recordings (\"I don’t want to keep them\"), stepping the voice store 4 to 5 to refold without computer recordings or `heard_turns` (#6232 exported it as `VOICE_STORE_VERSION`, leaving `const:STORE_VERSION` at `[\"32\"]`)."
   },
   {
     "after": ["\"memory-extract.v12\""],
