@@ -5,7 +5,11 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import type { ProfilesByModel } from "../../speakers/index";
-import { addQuietRange, loadRecordingChoices } from "../../store/index";
+import {
+  addQuietRange,
+  loadRecordingChoices,
+  setSwitches,
+} from "../../store/index";
 import {
   fakeSpeechService,
   pendantOgg,
@@ -402,6 +406,43 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
         turns: [{ text: "my words", who: "owner" }],
       });
     } finally {
+      env.db.$client.run("delete from recording_choices");
+      loadRecordingChoices(env.db);
+      await speech.server.stop(true);
+    }
+  });
+
+  it("leaves a language local speech doesn't hear to the recording, whoever speaks it", async () => {
+    const env = testDb();
+    loadRecordingChoices(env.db);
+    const speech = fakeSpeechService();
+    speech.cut = () => ({ durationSeconds: 3, embedding: HIS });
+    try {
+      const config = testConfig("http://127.0.0.1:1", {
+        IDENTITY_SECRET: "speech-test-secret",
+        IDENTITY_URL: `http://127.0.0.1:${speech.server.port}`,
+        LIFE_CLOUD_SPEECH_SCOPE: "hybrid",
+        OPENROUTER_API_KEY: "test-key",
+      });
+      setSwitches(env.db, { transcriber: "hybrid" });
+      const heardIn = async (language: string) => {
+        speech.heard = heardOf(
+          [turn("0", 0, 3), { ...turn("1", 3.5, 6.5), language }],
+          [...said(0.2, "book it"), ...said(3.7, "garbled words")]
+        );
+        return await hearPress(
+          { config, db: env.db },
+          pendantOgg(7),
+          [FROM, TO],
+          undefined,
+          () => voices("him")
+        );
+      };
+      expect(await heardIn("th")).toEqual({ error: "language" });
+      expect(speech.ranges).toHaveLength(0);
+      expect(await heardIn("fr")).toHaveProperty("turns");
+    } finally {
+      setSwitches(env.db, { transcriber: "local" });
       env.db.$client.run("delete from recording_choices");
       loadRecordingChoices(env.db);
       await speech.server.stop(true);

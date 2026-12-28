@@ -333,8 +333,8 @@ export function dictationRoutes({
         ...shortOggRefusals,
         503: json(
           ApiError,
-          "Not now, nothing kept: `held` (a stretch to leave out touches it, or its audio runs past from..to), " +
-            "`transcription_off`, or `identity_busy`"
+          "Not now, nothing kept: `held` (a stretch to leave out touches it, its audio runs past from..to, or it holds a " +
+            "language local speech doesn't hear), `transcription_off`, or `identity_busy`"
         ),
       },
     }),
@@ -445,11 +445,14 @@ export function dictationRoutes({
       if ("turns" in said) {
         return c.json({ turns: said.turns }, HTTP_OK, NOT_KEPT);
       }
-      if (said.error === "held") {
+      if (said.error === "held" || said.error === "language") {
         return c.json(
           {
             error: "held" as const,
-            message: "a stretch to leave out touches it",
+            message:
+              said.error === "held"
+                ? "a stretch to leave out touches it"
+                : "it holds a language this computer's own speech doesn't hear",
           },
           STATUS.held,
           NOT_KEPT

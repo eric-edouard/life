@@ -5818,7 +5818,7 @@
             }
           },
           "503": {
-            "description": "Not now, nothing kept: `held` (a stretch to leave out touches it, or its audio runs past from..to), `transcription_off`, or `identity_busy`",
+            "description": "Not now, nothing kept: `held` (a stretch to leave out touches it, its audio runs past from..to, or it holds a language local speech doesn't hear), `transcription_off`, or `identity_busy`",
             "content": {
               "application/json": {
                 "schema": {

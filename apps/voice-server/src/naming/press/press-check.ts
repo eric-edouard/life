@@ -23,7 +23,11 @@ import {
   embedRanges,
   transcribeBlock,
 } from "../../transcribe/index";
-import { cleanRangesOf, placedWordsOf } from "../spoken-ask/clip-words";
+import {
+  cleanRangesOf,
+  isLanguageUnheard,
+  placedWordsOf,
+} from "../spoken-ask/clip-words";
 import type { CandidateSample } from "../spoken-ask/turn-voices";
 import {
   isVoiceCheckLocal,
@@ -52,7 +56,7 @@ export interface PressPrivacy {
 
 export type PressHeard =
   | { turns: PressTurn[] }
-  | { error: "held" }
+  | { error: "held" | "language" }
   | Unanswered;
 
 /**
@@ -223,6 +227,10 @@ export async function hearPress(
   const hearingMs = Math.round(performance.now() - start);
   if ("error" in said) {
     return told(said, { hearingMs });
+  }
+  // Whoever speaks it: the local model writes other words for a language it doesn't hear, so the recording answers.
+  if (mode === "hybrid" && isLanguageUnheard(said.heard.turns)) {
+    return told({ error: "language" }, { hearingMs });
   }
   const sampled = pressCandidatesOf(said.heard);
   if (sampled.words.length === 0) {
