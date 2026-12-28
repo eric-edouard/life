@@ -35,6 +35,7 @@ import type {
   PromotionState,
   Repair,
   RepairCause,
+  RepairOutcome,
   RepairReport,
 } from "./promotion-state";
 import {
@@ -84,7 +85,7 @@ interface RepairCauseLogEntry {
   candidate: string;
   id: string;
   landed: LoggedLandedCommit[];
-  outcome: "repaired" | "retry" | "unrepaired";
+  outcome: RepairOutcome;
   round: number;
   status: "fixed" | "unfixed";
   workers: string[];
@@ -223,8 +224,8 @@ const coordinatorBriefOf = (
     "tools/merge-pr.sh enforces and waits on the fast ~90s Static checks (Linux) merge gate for non-direct PRs; never wait on slow suites (Voice, Server, Swift, Windows) before landing—list any slow hosted runs as pending.",
     "Before landing, each fix adds no type or lint error in the files it touches: bun check --no-script --no-pretty (the whole repo in about a second) and bun lint on those files. Errors elsewhere on main are not yours to fix. Tell every worker so.",
     "Strict paths (.work-on-code.json) and prompts also get a strict review by a separate reviewer, never you or the worker (route via model-router --task review-strict with live availability). Its PR names that reviewer on one Reviewer: line; the door refuses a strict PR whose reviewer is the builder or the coordinator. One reviewer may cover several fixes in one pass, reviewing each PR's own diff; name it on each PR.",
-    "Confirm each original failure is fixed. Report every main squash SHA that fixes a cause of this batch, including one another builder landed. If investigation proves the failure is a transient flake/infra blip with no code defect, report outcome `retry` (allowed at most once per exact candidate SHA, and never for an exhausted cause) to run a fresh full 4-group proof on the exact candidate without counting a cause failure. Do not dispatch full CI yourself: the promoter runs ONE combined recheck after your report.",
-    `Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired|retry '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
+    "Confirm each original failure is fixed. Report every main squash SHA that fixes a cause of this batch, including one another builder landed. If investigation proves the failure is a transient flake/infra blip with no code defect, report outcome `retry` (allowed at most once per exact candidate SHA, and never for an exhausted cause) to run a fresh full 4-group proof on the exact candidate without counting a cause failure. If a cause cannot be repaired cleanly on the frozen pinned snapshot (for example, already fixed on main inside a multi-hunk feature commit that cannot be picked without conflicts or post-batch dependencies, or requiring an owner decision), report outcome `escalate` with that cause marked `unfixed` to notify the owner immediately without burning another round. Do not dispatch full CI yourself: the promoter runs ONE combined recheck after your report.",
+    `Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired|retry|escalate '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
     "   A fix counts only when its landed commits are on main; the report is refused when one is not (take each sha from git rev-parse, then report again). A production-only hotfix does not fix a main cause.",
   ].join("\n");
 
@@ -545,6 +546,19 @@ const endRound = async (
     reported: undefined,
     rounds: repair.rounds + 1,
   };
+  if (repair.reported.outcome === "escalate") {
+    if (state.note?.includes(RUN_STILL_RUNNING) === true) {
+      cancelRun(io, state.run);
+    }
+    const unfixed = causes
+      .filter((c: RepairCause): boolean => c.status === "unfixed")
+      .map((c: RepairCause): string => c.id);
+    return escalate(
+      io,
+      { ...state, repair: ended },
+      `coordinator escalated unrepairable failure on pinned snapshot (${unfixed.join(", ") || "no unfixed cause"})`
+    );
+  }
   const hasMissingFix = causes.some(
     (cause: RepairCause, index: number): boolean =>
       cause.status === "unfixed" && repair.causes[index]?.status === "fixed"
@@ -858,7 +872,7 @@ const appendRepairHistory = async (
   state: PromotionState & { repair: Repair },
   report: {
     causes: z.infer<typeof REPORTED_CAUSES>;
-    outcome: "repaired" | "retry" | "unrepaired";
+    outcome: RepairOutcome;
   }
 ): Promise<void> => {
   await mkdir(join(evidenceDirOf(common), `${state.repair.batch}-repair`), {
@@ -883,7 +897,7 @@ const logReportedCauses = (
   report: {
     by: string;
     causes: z.infer<typeof REPORTED_CAUSES>;
-    outcome: "repaired" | "retry" | "unrepaired";
+    outcome: RepairOutcome;
   }
 ): Promise<void> => {
   const candidate = state.candidate ?? state.repair.batch;
@@ -925,16 +939,25 @@ const reportRepair = async (
   if (
     report.outcome !== "repaired" &&
     report.outcome !== "unrepaired" &&
-    report.outcome !== "retry"
+    report.outcome !== "retry" &&
+    report.outcome !== "escalate"
   ) {
     throw new Error(
-      "Usage: report <batch sha> <thread id> repaired|unrepaired|retry '<causes json>'"
+      "Usage: report <batch sha> <thread id> repaired|unrepaired|retry|escalate '<causes json>'"
     );
   }
   const parsed = REPORTED_CAUSES.safeParse(JSON.parse(report.causes));
   if (!parsed.success) {
     throw new Error(
       'Causes must be [{"id","status":"fixed|unfixed","landed"?,"workers"?}]'
+    );
+  }
+  if (
+    report.outcome === "escalate" &&
+    !parsed.data.some((cause): boolean => cause.status === "unfixed")
+  ) {
+    throw new Error(
+      "Escalation requires at least one unfixed cause explaining what cannot be repaired on the pinned snapshot"
     );
   }
   const digest = sha256Hex(`${report.outcome}\n${JSON.stringify(parsed.data)}`);

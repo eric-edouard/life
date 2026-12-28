@@ -502,7 +502,7 @@ const repairs = (r: Rehearsal): string[] =>
 const coordinate = async (
   r: Rehearsal,
   thread: string,
-  outcome: "repaired" | "retry" | "unrepaired",
+  outcome: "escalate" | "repaired" | "retry" | "unrepaired",
   causes: {
     id: string;
     landed?: string[];

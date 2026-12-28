@@ -872,7 +872,7 @@ const main = async (): Promise<void> => {
     allowPositionals: true,
     options: { now: { type: "boolean" } },
     usage:
-      "Usage: bun scripts/doors/promotion.ts step [--now] | status | approve <sha> <reviewer> <token> [note] | claim <batch> <thread> | report <batch> <thread> repaired|unrepaired|retry <causes json>",
+      "Usage: bun scripts/doors/promotion.ts step [--now] | status | approve <sha> <reviewer> <token> [note] | claim <batch> <thread> | report <batch> <thread> repaired|unrepaired|retry|escalate <causes json>",
   });
   const [command = "step", ...rest] = positionals;
   if (command === "approve") {

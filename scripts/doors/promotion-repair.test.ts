@@ -63,7 +63,7 @@ describe("promotion rehearsal: repair", () => {
     expect(repairs(r)[0]).toContain("[coordinate]");
     expect(repairs(r)[0]).toContain("Static checks (Linux)");
     expect(repairs(r)[0]).toContain("repair-history.md");
-    expect(repairs(r)[0]).toContain("repaired|unrepaired|retry");
+    expect(repairs(r)[0]).toContain("repaired|unrepaired|retry|escalate");
     expect(repairs(r)[0]).not.toContain("never wait on them before landing");
     // repair-adds-no-type-errors: round-1 repairs that skipped the one-second type check cost a whole round.
     expect(repairs(r)[0]).toContain(
@@ -1021,5 +1021,79 @@ describe("promotion rehearsal: full proof on repair and flake retry", () => {
     expect(afterHotfix.note).toContain("production moved");
     expect(rHotfix.runs).toHaveLength(runsBefore);
     expect(afterHotfix.flakeRetriedFor).toBe(hotfixCandidate);
+  });
+
+  it("escalates immediately on outcome escalate without burning a retry round, cancels any running job, and rejects missing unfixed causes", async () => {
+    await using r = await rehearsalOf();
+    const candidate = await landReviewed(r, "entangled.md", "broken");
+    const repairing = await failNextBatch(r);
+    const batch = repairing.repair?.batch ?? "";
+    expect(batch).toBe(candidate);
+    const repairLaunchesBefore = repairs(r).length;
+
+    await claimRepair(r.common, batch, "coord-esc-1", r.clock);
+    // Rejects escalate when no cause is marked unfixed.
+    const partialFix = await landReviewed(r, "partial-esc.md", "partial");
+    await expect(
+      reportRepair(r.common, {
+        batch,
+        by: "coord-esc-1",
+        causes: JSON.stringify([
+          { id: "fixed-only", landed: [partialFix], status: "fixed" },
+        ]),
+        outcome: "escalate",
+      })
+    ).rejects.toThrow("at least one unfixed cause");
+
+    // Still enforces refuseFixesNotOnMain for any partial fixed cause alongside an unfixed cause.
+    await expect(
+      reportRepair(r.common, {
+        batch,
+        by: "coord-esc-1",
+        causes: JSON.stringify([
+          { id: "bad-sha", landed: [fakeSha("d")], status: "fixed" },
+          { id: "entangled-cause", status: "unfixed" },
+        ]),
+        outcome: "escalate",
+      })
+    ).rejects.toThrow("Not on main");
+
+    // Simulate a still-running hosted job when the coordinator reports escalate.
+    const runningState = await readState(r.common);
+    await writeState(
+      r.common,
+      {
+        ...runningState,
+        note: "run still running; group apple failed",
+        run: 4242,
+      },
+      r.clock
+    );
+
+    await reportRepair(r.common, {
+      batch,
+      by: "coord-esc-1",
+      causes: JSON.stringify([
+        { id: "partial-ok", landed: [partialFix], status: "fixed" },
+        { id: "entangled-cause", status: "unfixed" },
+      ]),
+      outcome: "escalate",
+    });
+
+    const escalated = await step(r);
+    expect(escalated.phase).toBe("escalated");
+    expect(escalated.candidate).toBe(candidate);
+    expect(escalated.pinned).toBe(repairing.pinned);
+    expect(escalated.note).toContain("entangled-cause");
+    expect(repairs(r)).toHaveLength(repairLaunchesBefore);
+    expect(r.mails).toHaveLength(1);
+    expect(r.mails[0]).toBe("Life promotion needs attention");
+    expect(r.cancelledRuns).toContain(4242);
+
+    const history = await Bun.file(
+      join(r.common, "life-promotion", `${batch}-repair`, "repair-history.md")
+    ).text();
+    expect(history).toContain("escalate");
+    expect(history).toContain("entangled-cause(unfixed)");
   });
 });

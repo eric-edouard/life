@@ -1,6 +1,6 @@
 #!/bin/zsh
 # promote.sh [step|now|status|pause <promotion|admissions>|resume <promotion|admissions>|approve <sha> <reviewer> <token> [note]|
-#             claim <batch> <thread>|report <batch> <thread> repaired|unrepaired|retry <causes json>|
+#             claim <batch> <thread>|report <batch> <thread> repaired|unrepaired|retry|escalate <causes json>|
 #             release [vX.Y.0]|ship [vX.Y.0]|release-approve vX.Y.0|release-notes <version> <file> --audit safe --token <token>|testflight|testflight-retry vX.Y.0|install|mail <subject> <text>]
 # Verifies main snapshots and moves production, which releases ship (scripts/doors/promotion.ts). Its LaunchAgent runs
 # every 60s (fast-exiting when idle within the interval); a new batch starts at most every 10 min (LIFE_PROMOTION_INTERVAL_MIN) when main has unverified work.
