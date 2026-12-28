@@ -122,20 +122,20 @@
       "status": "needed"
     },
     {
-      "label": "Unlock from iPhone",
-      "caption": "Approves Life in Login Items and Accessibility so Touch ID or Face ID can unlock your Mac",
+      "label": "Unlock from phone",
+      "caption": "Check Login Items and Accessibility for remote unlock",
       "id": "unlock",
       "section": "host",
       "canOpen": true,
-      "status": "needed"
+      "status": "done"
     },
     {
-      "label": "Never sleep setup",
-      "caption": "Lets Life keep your computer awake with its lid closed",
+      "label": "Computer sleep",
+      "caption": "Choose when your Mac should stay awake",
       "id": "power",
       "section": "host",
       "canOpen": true,
-      "status": "needed"
+      "status": "done"
     },
     {
       "label": "Backup setup",
@@ -2820,10 +2820,10 @@
       "default": false,
       "info": {
         "default": "Off, so Life builds only your core memory and matters until you turn this on.",
-        "effect": "Turn on to keep your views and health notes updated on your pages. Turn off to stop updating those sections without deleting your memory.",
+        "effect": "Turn on to keep your views and health notes updated on your own page. Turn off to hide and stop updating those sections without deleting your memory.",
         "note": "Sends memory context to your AI provider and uses extra AI quota.",
         "title": "About me",
-        "what": "Adds Views and Health sections about you to people pages built from your memory."
+        "what": "Adds Views and Health sections about you to your own page built from your memory."
       },
       "isChanged": false,
       "key": "personal.aboutMe",
@@ -2942,48 +2942,48 @@
       "value": "https://life.example.test"
     },
     {
-      "caption": "Keeps Life reachable from your phone, lid closed included",
+      "caption": "Helps your phone reach Life while the screen is off",
       "control": {
         "kind": "switch"
       },
       "default": true,
       "info": {
-        "default": "On, chosen during setup, because Life works best as an always-on host.",
-        "effect": "When on, your computer acts like a small server: the screen still turns off, but the computer never sleeps. It sleeps again on its own when the battery drops to 10%, and on a Mac if it gets too hot, then comes back once charging or cool. A laptop running with its lid closed in a bag can get hot. When off, your computer sleeps as usual and Life pauses until it wakes.",
-        "note": "On a Mac, this needs your password once, on the Mac.",
-        "title": "Never sleep",
-        "what": "Keeps your computer awake all the time, even with its lid closed, so your phone and your agents always reach Life."
+        "default": "Off on a new Mac. On by default on Windows.",
+        "effect": "On a Mac, Life can prevent idle sleep while plugged in. Keeping a laptop awake with the lid closed uses battery power too. Life lets it sleep at 10% battery or if it gets too hot. Avoid putting an awake laptop in a bag.",
+        "note": "Only the closed-lid option on a Mac needs administrator approval.",
+        "title": "Keep awake",
+        "what": "Keeps your computer awake so Life can work while the screen is off."
       },
       "isChanged": false,
       "key": "host.neverSleep",
-      "label": "Never sleep",
+      "label": "Keep awake",
       "macStep": {
         "id": "power",
-        "status": "needed"
+        "status": "done"
       },
       "rules": ["typed", "disable"],
       "section": "host",
       "value": true
     },
     {
-      "caption": "Unlock your computer from your phone with Touch ID or Face ID",
+      "caption": "Approve each unlock with your face or fingerprint on your phone",
       "control": {
         "kind": "switch"
       },
       "default": false,
       "info": {
-        "default": "Off until you turn it on during Mac setup or in Settings.",
-        "effect": "Your phone keeps your computer's password behind Touch ID or Face ID, and Life types it at the lock screen. One catch: a harmful program already on your computer could see it too.",
+        "default": "Off until you turn it on.",
+        "effect": "Your phone protects your Mac password with biometrics. After you approve each unlock, Life types it at the lock screen. A harmful program already on your Mac could see it.",
         "note": "On a Mac, approve Life in Login Items (Background Items) and allow Accessibility in System Settings.",
-        "title": "Unlock from iPhone",
-        "what": "Lets you unlock your computer's lock screen from your phone with Touch ID or Face ID, and lets your agents ask you to when a locked computer stops their work."
+        "title": "Unlock from phone",
+        "what": "Lets you unlock your Mac from your phone. Your agents can ask you to unlock it when work is blocked."
       },
       "isChanged": false,
       "key": "host.unlockFromPhone",
-      "label": "Unlock from iPhone",
+      "label": "Unlock from phone",
       "macStep": {
         "id": "unlock",
-        "status": "needed"
+        "status": "done"
       },
       "rules": ["typed"],
       "section": "host",

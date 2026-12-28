@@ -41,6 +41,24 @@ func aStepStandsWhereTheComputerSays(step: FinishStep) throws {
     #expect(stage(step, nil).state == .unknown)
 }
 
+@Test func optionalLidChoiceCanOpenAfterStandardPowerIsSet() throws {
+    func power(_ mode: String, pluggedOnly: Bool, battery: Bool) throws -> FinishStage {
+        let view = try SettingsView.parsed(
+            #"""
+            {"sections":[],"settings":[{"key":"host.neverSleep","label":"A","section":"host","value":true,"isChanged":true}],
+            "macSteps":[{"id":"power","label":"A","section":"host","status":"done","canOpen":true}],
+            "hostPower":{"state":"\#(mode)","isHeld":false,"isPluggedInOnly":\#(pluggedOnly),"hasBattery":\#(battery)}}
+            """#)
+        return stage(.neverSleep, view)
+    }
+    for mode in ["pluggedIn", "unplugged", "heat"] {
+        let standard = try power(mode, pluggedOnly: true, battery: true)
+        #expect(standard.state == .ask && !standard.lead.contains("password"))
+        #expect(try power(mode, pluggedOnly: true, battery: false).state == .done)
+    }
+    #expect(try power("on", pluggedOnly: false, battery: true).state == .done)
+}
+
 @Test func aStepDoneBehindASwitchThatIsOffNeverSaysItIsOn() throws {
     #expect(stage(.backup, try read(.backup, "done", isOn: false)).state == .ask)
     // Allowed for his calls alone: nothing is left to do there, and nothing says his screen is on the phone.

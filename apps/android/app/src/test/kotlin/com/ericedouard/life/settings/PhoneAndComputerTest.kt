@@ -53,10 +53,22 @@ class PhoneAndComputerTest {
         assertNull(sleep(never = false, keep = null).choice)
     }
 
-    @Test fun neverDoesNothingUntilItsSetupIsDone() {
-        val sleep = sleep(never = true, keep = true, power = "needsGrant")
-        assertEquals(Triple(true, "Setup not finished", Choice.WhenIdle), Triple(sleep.needsSetup, sleep.line, sleep.inEffect))
-        assertFalse(sleep(never = false, keep = true, power = "needsGrant").needsSetup)
+    @Test fun pluggedInPowerIsReadyAndOnlyALaptopOffersLidOptions() {
+        fun standard(state: String, hasBattery: Boolean? = true, never: Boolean = true): ComputerSleep {
+            val power = SettingsView.HostPower(state, isHeld = true, isPluggedInOnly = true, hasBattery = hasBattery)
+            return ComputerSleep.of(view.copy(hostPower = power)) { JsonPrimitive(it.key == SettingsMap.NEVER_SLEEP && never) }
+        }
+        assertEquals("Sleep is still disabled", standard("stillHeld").line)
+        val plugged = standard("pluggedIn")
+        assertEquals("Awake while plugged in", plugged.line)
+        assertNull(plugged.exception)
+        assertTrue(plugged.power?.offersClosedLid == true)
+        assertFalse(standard("pluggedIn", false).power!!.offersClosedLid)
+        assertFalse(standard("pluggedIn", null).power!!.offersClosedLid)
+        assertEquals(Choice.System, standard("off", never = false).choice)
+        assertEquals("Life lets your computer sleep until it detects power.", standard("unplugged").exception)
+        assertEquals("It’s too hot, so it can sleep for now.", standard("heat").exception)
+        assertEquals("Never", sleep(never = true, keep = false, power = "on").line)
         assertEquals("The battery is low, so it can sleep for now.", sleep(never = true, keep = true, power = "battery").exception)
         assertEquals("Another app keeps it awake now.", sleep(never = false, keep = false, isHeld = true).exception)
         assertNull(sleep(never = true, keep = true, power = "on", isHeld = true).exception)

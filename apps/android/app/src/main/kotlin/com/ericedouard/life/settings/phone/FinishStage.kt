@@ -50,7 +50,7 @@ data class FinishWindow(val title: String, val button: String, val tab: String? 
             if (system == ComputerSystem.Windows) onWindows(step, isRepair) else onMac(step, isRepair, use)
 
         private fun onMac(step: FinishStep, isRepair: Boolean, use: ScreenUse): FinishWindow = when (step) {
-            FinishStep.NeverSleep -> FinishWindow("Keep your computer always on?", "Keep it always on")
+            FinishStep.NeverSleep -> FinishWindow("When should your computer stay awake?", "Save")
             FinishStep.Backup ->
                 if (isRepair) FinishWindow("Life already keeps a copy", "Continue")
                 else FinishWindow("Where should Life keep a copy?", "Back up here")
@@ -102,13 +102,13 @@ data class FinishStage(
             State.Locked -> "Unlock your computer there"
             State.NoAnswer -> "No answer"
             State.Done -> when (step) {
-                FinishStep.NeverSleep -> "Never sleep is on"
+                FinishStep.NeverSleep -> "Keep awake is on"
                 FinishStep.Backup -> "Backup is on"
                 FinishStep.Screen -> "Your screen is here"
             }
             State.LeftOff -> if (step == FinishStep.Screen) "Nothing left to do there" else "It can sleep as usual"
             State.Unknown, State.Ask -> when (step) {
-                FinishStep.NeverSleep -> "Finish Never sleep"
+                FinishStep.NeverSleep -> "Computer sleep"
                 FinishStep.Backup -> if (isRepair) "Fix backup" else "Set up backup"
                 FinishStep.Screen -> if (use == ScreenUse.Phone) "See your computer here" else "Allow Screen Recording"
             }
@@ -125,7 +125,7 @@ data class FinishStage(
             State.Locked -> "Life’s window is waiting behind the lock."
             State.NoAnswer -> "Your computer may be asleep or offline. Wake it there, then open the window again."
             State.Done -> when (step) {
-                FinishStep.NeverSleep -> "Life stays awake, even with the lid closed."
+                FinishStep.NeverSleep -> "Check Computer sleep for your current settings."
                 FinishStep.Backup -> "An encrypted copy is made every night. Save the recovery key your computer shows."
                 FinishStep.Screen -> "Tap the picture to click and type from your phone."
             }
@@ -136,7 +136,7 @@ data class FinishStage(
 
     private val asks: String
         get() = when (step) {
-            FinishStep.NeverSleep -> "Your computer needs its password once. Until then it can still sleep."
+            FinishStep.NeverSleep -> "Choose when your computer should stay awake."
             FinishStep.Backup ->
                 if (isRepair) reason ?: "Nothing new is copied. A full or unplugged drive stops it."
                 else "If your computer breaks, your memory is still safe."
@@ -193,7 +193,7 @@ data class FinishStage(
 
     private val atTheEnd: String
         get() = when (step) {
-            FinishStep.NeverSleep -> "Enter your computer’s password"
+            FinishStep.NeverSleep -> "Approve on your computer if asked"
             FinishStep.Backup -> "Save the recovery key it shows"
             FinishStep.Screen -> "Allow Life when your computer asks"
         }
@@ -208,7 +208,8 @@ data class FinishStage(
             val isOn = view?.setting(step.setting)?.takeIf { !it.isUnavailable }?.value?.isOn
             val isStopped = view?.isStopped(step.id) == true
             val isRepair = step == FinishStep.Backup && isOn == true
-            val isDone = status == MacStep.Status.Done && isOn == true && !isStopped
+            val offersLid = step == FinishStep.NeverSleep && view?.hostPower?.offersClosedLid == true
+            val isDone = status == MacStep.Status.Done && isOn == true && !isStopped && !offersLid
             val isOpen = status == MacStep.Status.Waiting
             val isLocked = view?.hostUnlock?.let { it.isLocked != false } == true
             val state = when {

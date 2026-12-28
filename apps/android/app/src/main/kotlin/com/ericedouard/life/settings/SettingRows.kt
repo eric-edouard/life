@@ -249,14 +249,14 @@ internal fun isEditableInRow(setting: Setting, shown: JsonElement?): Boolean =
 
 /** One setting among others: a switch in place, with `detail` under its name; anything else says what it is now and opens. */
 @Composable
-fun SettingLine(app: App, view: SettingsView, setting: Setting, detail: String? = null) {
+fun SettingLine(app: App, view: SettingsView, setting: Setting, detail: String? = null, title: String = setting.label) {
     val model = app.store.settingsModel
     val shown = model.shown(setting)
     Column {
         if (isEditableInRow(setting, shown)) {
-            SwitchRow(setting.label, detail, isOn = shown!!.isOn) { model.change(setting, JsonPrimitive(it)) }
+            SwitchRow(title, detail, isOn = shown!!.isOn) { model.change(setting, JsonPrimitive(it)) }
         } else {
-            SettingsRow(setting.label, listOfNotNull(setting.now(shown), setting.notYet).joinToString("\n").ifEmpty { null }) { app.openSettings(SettingsMap.openingOf(setting)) }
+            SettingsRow(title, listOfNotNull(setting.now(shown), setting.notYet).joinToString("\n").ifEmpty { null }) { app.openSettings(SettingsMap.openingOf(setting)) }
         }
         Standing(app, view, setting)
     }

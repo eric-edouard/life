@@ -757,7 +757,7 @@ internal struct SetupRenderedUITests {
         #expect(clearPhone.accessibilityPerformPress?() == true)
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.phone.isEmpty)
-        setup.keepsAwake = true
+        #expect(!initialText.contains("Awake while plugged in"))
         #expect(openedLoginItems == 0)
         if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D3_DIR"] {
             try? await Task.sleep(for: .milliseconds(700))
@@ -765,6 +765,37 @@ internal struct SetupRenderedUITests {
             try RenderedSetupHarness.savePNG(
                 of: hosting, to: URL(filePath: captureDir).appending(path: "mac-you-login-item.png"))
         }
+    }
+
+    @Test("rendered-power-only-closed-lid-needs-approval")
+    internal func renderedOptionalPower() async throws {
+        var attempts = 0
+        let page = try Page(
+            info: ["started": true], step: .power,
+            run: { args in
+                if args == ["settings", "never-sleep", "status"] {
+                    return (0, #"{"isWanted":false,"hasBattery":true,"isPluggedInOnly":true,"isGranted":false}"#, "")
+                }
+                if args == ["settings", "never-sleep", "closed-lid"] {
+                    attempts += 1
+                    return (0, #"{"granted":false}"#, "")
+                }
+                return (0, "{}", "")
+            })
+        defer { page.close() }
+        page.setup.jump(to: .power)
+        await page.setup.start()
+        let lid = "Awake with the lid closed too"
+        await page.show { page.card(lid) != nil }
+        #expect(page.card("Awake while plugged in") != nil && !page.says("administrator approval"))
+        try await page.capture("mac-power")
+        #expect(page.cardElement(lid)?.accessibilityPerformPress?() == true)
+        await page.settle { page.says("administrator approval") }
+        #expect(page.says("administrator approval") && page.says("10% battery") && attempts == 0)
+        try await page.capture("mac-power-closed-lid")
+        #expect(page.button("Save")?.accessibilityPerformPress?() == true)
+        await page.settle { page.says("No change made") }
+        #expect(attempts == 1 && page.setup.powerMode == .off && page.says("No change made"))
     }
 
     @Test("rendered-d4-ai-deepseek-disclosure-and-independent-readiness")

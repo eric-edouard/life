@@ -1,125 +1,132 @@
 import Foundation
 import LifeAppWire
 
-/// "Unlock this Mac from your iPhone": Mac onboarding step guiding the user through enabling `host.unlockFromPhone`,
-/// approving the embedded root `SMAppService.daemon` in Login Items, and granting Accessibility so Life can wake the
-/// hidden Touch ID password field and type the password sent from their iPhone.
+/// Remote unlock is an optional Mac visit. The phone alone can confirm its password and biometrics.
 extension Setup {
-    public var isUnlockEnabled: Bool { unlockFromPhone == true }
+    public enum UnlockAction: Equatable {
+        case pair, register, loginItems, accessibility, enable, finish, retry
+    }
 
-    public var isUnlockAccessibilityAllowed: Bool { isAllowed(.control) }
-
-    public var unlockNeedsLoginItemsApproval: Bool { unlockDaemonStatus == .requiresApproval }
-
-    /// Opened directly from Settings or the menu bar on a Mac already set up: ends back where it began.
     var isUnlockAlone: Bool { explicit == .unlock && supervisor.info?.started == true }
 
-    /// Whether an enabled Unlock setup still lacks Login Items approval or Accessibility on this Mac.
-    var hasMissingUnlockPermission: Bool {
-        guard isUnlockEnabled else { return false }
-        if unlockNeedsLoginItemsApproval { return true }
-        return !screenAccess.isEmpty && !isUnlockAccessibilityAllowed
+    public var unlockAction: UnlockAction {
+        guard let info = supervisor.info, supervisor.helperFailure == nil, info.moveParked != true else {
+            return .retry
+        }
+        guard info.phonePaired else { return .pair }
+        guard let enabled = info.unlockFromPhone else { return .retry }
+        switch unlockDaemonStatus {
+        case .notFound: return .retry
+        case .notRegistered: return .register
+        case .requiresApproval: return .loginItems
+        case .enabled:
+            if unlockAccessibility.isOn { return enabled ? .finish : .enable }
+            return unlockAccessibility == .off || unlockAccessibility == .denied ? .accessibility : .retry
+        }
     }
 
-    /// Primary button label for the Unlock onboarding step: one press turns it on, then only the helper's background
-    /// switch if macOS requires approval.
     public var unlockAnswer: String {
-        if isSavingUnlock { return "Saving…" }
-        if unlockSaveFailed { return "Try again" }
-        if !isUnlockEnabled { return "Turn it on" }
-        if unlockNeedsLoginItemsApproval { return "Open Login Items" }
-        return isUnlockAlone ? "Done" : "Continue"
+        if isSavingUnlock { return "Checking…" }
+        switch unlockAction {
+        case .pair: return "Pair phone"
+        case .register: return saveWhy == nil ? "Set up unlock" : "Try again"
+        case .loginItems: return "Open Login Items"
+        case .accessibility: return "Open Settings"
+        case .enable: return "Turn it on"
+        case .finish: return isUnlockAlone ? "Done" : "Continue"
+        case .retry: return "Try again"
+        }
     }
 
-    /// Secondary "Not now" skip button: available while off or waiting on Login Items approval.
-    public var canLeaveUnlockOff: Bool {
-        !isUnlockEnabled || unlockNeedsLoginItemsApproval || unlockSaveFailed
-    }
+    public var canLeaveUnlockOff: Bool { unlockAction != .finish }
 
     public func enterUnlock() async {
-        unlockAskedLoginItems = false
-        unlockAskedAccessibility = false
-        unlockSaveFailed = false
         saveWhy = nil
-        await readSettings(refreshVoice: false)
         await readUnlockAccess()
-        if isUnlockEnabled && unlockDaemonStatus == .notRegistered {
-            unlockDaemonStatus = host.registerUnlockDaemon()
-            supervisor.unlockDaemonNeedsApproval = unlockDaemonStatus == .requiresApproval
-        }
     }
 
-    /// Reads live Accessibility status and `SMAppService.daemon` registration state without prompting macOS.
+    /// Check the app's own Accessibility grant. Screen Recording is unrelated to unlock.
     public func readUnlockAccess() async {
-        await readScreenAccess()
-        unlockDaemonStatus = host.unlockDaemonStatus()
-        supervisor.unlockDaemonNeedsApproval = unlockDaemonStatus == .requiresApproval
+        guard step == .unlock else { return }
+        guard supervisor.info?.phonePaired == true else {
+            cancelUnlockSetup()
+            return
+        }
+        let attempt = permissionAttempt
+        let status = host.unlockDaemonStatus()
+        let access = status == .enabled ? await host.readPermissions(false).states[.accessibility] : nil
+        guard attempt == permissionAttempt, step == .unlock, !Task.isCancelled else { return }
+        unlockDaemonStatus = status
+        unlockAccessibility = access ?? .fail
+        supervisor.unlockDaemonNeedsApproval = supervisor.info?.unlockFromPhone == true && status == .requiresApproval
     }
 
-    /// Primary action: turns on `host.unlockFromPhone` and registers the root daemon, then guides Login Items approval
-    /// only if macOS requires it, or finishes once ready.
+    /// A tap authorizes only the step it named. Never run a different action if a grant changed in the meantime.
     public func answerUnlock() async {
-        guard !isSavingUnlock else { return }
-        if !isUnlockEnabled {
-            isSavingUnlock = true
-            defer { isSavingUnlock = false }
-            unlockSaveFailed = !(await writeSetting("host.unlockFromPhone", true))
-            if unlockSaveFailed {
-                saveWhy = "Life couldn’t save your choice. Nothing changed."
-                return
-            }
-            saveWhy = nil
+        guard !isSavingUnlock, step == .unlock else { return }
+        let action = unlockAction
+        let attempt = permissionAttempt
+        isSavingUnlock = true
+        defer { isSavingUnlock = false }
+        saveWhy = nil
+        await supervisor.refresh()
+        guard attempt == permissionAttempt, step == .unlock else { return }
+        await readUnlockAccess()
+        guard attempt == permissionAttempt, step == .unlock, action == unlockAction, !Task.isCancelled else { return }
+        switch action {
+        case .pair:
+            jump(to: .pair)
+        case .register:
             unlockDaemonStatus = host.registerUnlockDaemon()
-            supervisor.unlockDaemonNeedsApproval = unlockDaemonStatus == .requiresApproval
-            if unlockNeedsLoginItemsApproval {
-                openUnlockLoginItems()
-                return
+            switch unlockDaemonStatus {
+            case .enabled, .requiresApproval:
+                registeredUnlockThisVisit = supervisor.info?.unlockFromPhone == false
+                await readUnlockAccess()
+            case .notRegistered, .notFound:
+                saveWhy = "Life couldn’t register the background helper. Try again."
             }
+        case .loginItems:
+            host.openLoginItems()
+        case .accessibility:
+            await host.askPermission(.accessibility, unlockAccessibility)
+        case .enable:
+            // No switch to roll back on decline, close or restart. The supervisor adopts the registered helper.
+            let saved = await writeSetting("host.unlockFromPhone", true)
+            if saved { registeredUnlockThisVisit = false }
+            guard attempt == permissionAttempt, step == .unlock, saved else { return }
+            await supervisor.refresh()
+            await readUnlockAccess()
+            if attempt == permissionAttempt, unlockAction == .enable {
+                saveWhy = "Life couldn’t confirm the change. Try again."
+            }
+        case .finish:
             leaveUnlock()
-            return
+        case .retry:
+            break
         }
-        if unlockDaemonStatus == .notRegistered {
-            unlockDaemonStatus = host.registerUnlockDaemon()
-            supervisor.unlockDaemonNeedsApproval = unlockDaemonStatus == .requiresApproval
-        }
-        if unlockNeedsLoginItemsApproval {
-            openUnlockLoginItems()
-            return
-        }
-        leaveUnlock()
     }
 
-    public func openUnlockLoginItems() {
-        unlockAskedLoginItems = true
-        keep(.unlock)
-        host.defaults.set(true, forKey: Self.returningFromSettings)
-        host.openLoginItems()
+    /// Reuse the supervisor's serialized unregister path only for a helper started by this visit.
+    func cancelUnlockSetup() {
+        if registeredUnlockThisVisit, supervisor.info?.unlockFromPhone == false {
+            supervisor.onUnlockFromPhone?(false)
+        }
+        registeredUnlockThisVisit = false
+        unlockDaemonStatus = .notRegistered
+        unlockAccessibility = .checking
+        if host.defaults.string(forKey: Self.keptStep) == SetupStep.unlock.rawValue {
+            host.defaults.removeObject(forKey: Self.keptStep)
+            host.defaults.removeObject(forKey: Self.returningFromSettings)
+        }
     }
 
-    public func askUnlockAccessibility() async {
-        unlockAskedAccessibility = true
-        keep(.unlock)
-        host.defaults.set(true, forKey: Self.returningFromSettings)
-        let asked = await host.run(["computer-screen", "ask", ScreenPart.control.rawValue])
-        saveWhy = asked.code == 0 ? nil : "Life couldn’t open System Settings. Try again."
-    }
-
-    /// "Not now": during first-run leaves Unlock off and moves on; when opened alone leaves settings unchanged.
     public func leaveUnlockOff() async {
-        guard !isSavingUnlock else { return }
-        if !isUnlockAlone && !isUnlockEnabled {
-            isSavingUnlock = true
-            defer { isSavingUnlock = false }
-            unlockSaveFailed = !(await writeSetting("host.unlockFromPhone", false))
-            if unlockSaveFailed {
-                saveWhy = "Life couldn’t save your choice. Nothing changed."
-                return
-            }
-        }
+        guard !isSavingUnlock, step == .unlock else { return }
         leaveUnlock()
     }
 
     private func leaveUnlock() {
+        cancelUnlockSetup()
         guard isUnlockAlone else {
             advance()
             return

@@ -25,7 +25,7 @@ const APP = "apps/mac/Sources/LifeApp/SetupSteps";
 const CORE = "apps/mac/Sources/LifeAppCore";
 const MAC_WINDOWS: Record<string, string[]> = {
   backup: [`${APP}/BackupStep.swift`],
-  neverSleep: [`${APP}/PowerStep.swift`, `${CORE}/SetupPower.swift`],
+  neverSleep: [`${APP}/PowerStep.swift`],
   screen: [
     `${APP}/ComputerScreenStep.swift`,
     `${CORE}/SetupComputerScreen.swift`,

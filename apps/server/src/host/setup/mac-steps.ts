@@ -161,7 +161,7 @@ export async function readMacStepStatuses(
 ) {
   // Each read only when a step asks for it: the integrations are the slow one.
   const needs = (is: (s: MacStep) => boolean) => steps.some(is);
-  const [integrations, access, backup, power] = await Promise.all([
+  const [integrations, access, backup] = await Promise.all([
     needs(
       (s): boolean => ["ai", "google"].includes(s.id) || s.page === "messaging"
     )
@@ -178,9 +178,6 @@ export async function readMacStepStatuses(
     needs((s): boolean => s.id === "backup")
       ? readBackupStep(currentSettings, new Date(now)).then(statusOf)
       : ("needed" as const),
-    needs((s): boolean => s.id === "power")
-      ? hostPlatform.power.read()
-      : undefined,
   ]);
   const stateOf = (id: string) =>
     macStepStatusOf(integrations.find((i) => i.id === id)?.state);
@@ -247,11 +244,8 @@ export async function readMacStepStatuses(
         return hasPairedPhone() ? "done" : "needed";
       }
       case "power": {
-        // Off is his choice, not setup left undone: a computer that may sleep needs no grant.
-        return currentSettings.host?.neverSleep === false ||
-          power?.isGranted === true
-          ? "done"
-          : "needed";
+        // The extra laptop grant is optional. Every sleep choice works without it.
+        return "done";
       }
       case "computer_screen": {
         // Off is his choice, and a hand he refused leaves only its own part off: never asked for again. Either

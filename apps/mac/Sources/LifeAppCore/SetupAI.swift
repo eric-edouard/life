@@ -468,9 +468,6 @@ extension Setup {
         if started.code == 0 {
             needsAICommand = false
             configuredEngine = ai?.rawValue
-            if command.first == "init" {
-                host.defaults.removeObject(forKey: Self.keptNeverSleep)
-            }
         }
         if Task.isCancelled {
             flow.why = "Cancelled."
