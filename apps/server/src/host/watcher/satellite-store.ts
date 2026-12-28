@@ -87,6 +87,28 @@ const RefreshTokenReply = z.object({
   refresh_token: z.string().optional(),
 });
 
+export const SATELLITE_VERSION = z
+  .string()
+  .max(32)
+  .regex(/^\d+\.\d+\.\d+$/u);
+
+/** What the host said at the last heartbeat: its version, and whether its own update checks are on. */
+const HostVersion = z.object({
+  at: z.iso.datetime(),
+  clientId: z.string().min(1),
+  updates: z.boolean(),
+  version: SATELLITE_VERSION,
+});
+export type HostVersion = z.infer<typeof HostVersion>;
+
+/** What Life.app on this helper last said about updating to `target`. */
+const HelperUpdateState = z.object({
+  at: z.iso.datetime(),
+  state: z.enum(["available", "needsClick", "updating"]),
+  target: SATELLITE_VERSION,
+});
+export type HelperUpdateState = z.infer<typeof HelperUpdateState>;
+
 export const PendingScreenBatchSchema = z.object({
   items: z.array(SpooledScreenItemSchema),
   origin: z.string().optional(),
@@ -96,6 +118,7 @@ export type PendingScreenBatch = z.infer<typeof PendingScreenBatchSchema>;
 
 export const satellitePaths = (root = SATELLITE_ROOT) => ({
   config: join(root, "config.json"),
+  hostVersion: join(root, "host-version.json"),
   logDir: join(root, "log"),
   pendingScreenBatch: join(root, "pending-screen-batch.json"),
   photoDescriptions: join(root, "photo-descriptions.sqlite"),
@@ -104,7 +127,23 @@ export const satellitePaths = (root = SATELLITE_ROOT) => ({
   screenSpool: join(root, "screen-spool.jsonl"),
   seq: join(root, "screen-seq.json"),
   token: join(root, "token.json"),
+  updateState: join(root, "update-state.json"),
 });
+
+// Files of their own, never `config.json`: a heartbeat's answer must not overwrite a switch or a new pairing.
+export const readHostVersion = (root = SATELLITE_ROOT) =>
+  HostVersion.safeParse(readJson<unknown>(satellitePaths(root).hostVersion))
+    .data;
+export const writeHostVersion = (value: HostVersion, root = SATELLITE_ROOT) =>
+  writeJson(satellitePaths(root).hostVersion, value);
+export const readHelperUpdateState = (root = SATELLITE_ROOT) =>
+  HelperUpdateState.safeParse(
+    readJson<unknown>(satellitePaths(root).updateState)
+  ).data;
+export const writeHelperUpdateState = (
+  value: HelperUpdateState,
+  root = SATELLITE_ROOT
+) => writeJson(satellitePaths(root).updateState, value);
 
 export function readSatelliteConfig(
   root = SATELLITE_ROOT

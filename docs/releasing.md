@@ -366,6 +366,16 @@ The phone can approve an update on both platforms, and it then runs under recove
   job on copies using test notes for that version. Verify the signed ZIP, Full package
   and both feed entries match. Publication repeats these checks with approved notes.
 
+### Updates of a helper Mac
+
+A helper Mac (a second Mac that only collects for the host) runs the same `Life.app` and follows its host by itself.
+
+- The host names its version, and whether its update checks are on, in its answer to each heartbeat. The helper installs exactly that version, never a newer one, from that release's own `appcast.xml`: keep that file on every published release.
+- It acts only on an answer under 15 minutes old from its own pairing, asked again right before it installs. Sparkle still verifies the signature and refuses older versions.
+- The collector keeps running through the swap. Life restarts it when it opens again.
+- The phone shows "Needs a click there" when macOS would ask for a password, the build has no updater, or three tries failed.
+- While the two versions differ, a capture the host refuses waits in the helper's queue (2,000 items or 5 MB). It is deleted only when a host on the same version refuses it, or for its time.
+
 ### Windows builds
 
 A separate macOS runner stages the pinned Windows T3 runtime (`scripts/packaging/windows-t3.ts`) in parallel with

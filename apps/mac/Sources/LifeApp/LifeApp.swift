@@ -25,6 +25,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// This is the one Life that runs (`OneLife`). Until then nothing opens, and links wait.
     private var isRunning = false
     private var links: [URL] = []
+    private lazy var helperUpdates = HelperUpdates(
+        releaseFeed: updates == nil ? nil : Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String)
+    private lazy var helperMac = HelperMac(
+        .init(
+            role: { [weak self] in self?.role ?? .host },
+            retireHost: { [weak self] in self?.becomeHelper() ?? false },
+            readStatus: { await Helper.satelliteStatus() },
+            openAtLogin: { on in
+                _ = await Self.syncLoginItem(
+                    enabled: on,
+                    status: { SMAppService.mainApp.status },
+                    register: { try SMAppService.mainApp.register() },
+                    unregister: { try await SMAppService.mainApp.unregister() })
+            },
+            restartCollector: { await Helper.runSatellite(["satellite", "install-agent"]).code == 0 },
+            follow: { [weak self] in await self?.helperUpdates.follow($0) }))
+    private var helperLoop: Task<Void, Never>?
     private(set) lazy var quitting = Quitting(
         stop: { [supervisor] in
             UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
@@ -87,21 +104,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         role.start(
             host: { runHost(origin) },
             manualUpdates: {
-                updates?.apply(automatic: false, hostHeartbeat: false)
+                if role == .parked { updates?.apply(automatic: false, hostHeartbeat: false) }
                 if origin == .person && links.isEmpty { showLife() }
-                let center = NSWorkspace.shared.notificationCenter
-                workspaceObservers = [
-                    SetupHost.countSystemSettingsVisits(),
-                    center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
-                        Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "sleeping"]) }
-                    },
-                    center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
-                        Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "awake"]) }
-                    },
-                ]
+                observeHelperSleep()
             })
+        if Bundle.main.bundleURL.path == Files.app.path {
+            helperLoop = Task { [weak self] in
+                while !Task.isCancelled {
+                    await self?.helperMac.tick()
+                    do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                }
+            }
+        }
         open(links)
         links = []
+    }
+
+    private func observeHelperSleep() {
+        let center = NSWorkspace.shared.notificationCenter
+        workspaceObservers.forEach(center.removeObserver)
+        workspaceObservers = [
+            SetupHost.countSystemSettingsVisits(),
+            center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+                Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "sleeping"]) }
+            },
+            center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    _ = await Helper.runSatellite(["satellite", "heartbeat", "awake"])
+                    self?.helperMac.hurry()
+                }
+            },
+        ]
+    }
+
+    /// Paired from setup's window while Life ran as the host, or a helper from the start.
+    private func becomeHelper() -> Bool {
+        supervisor.stop()
+        guard updates?.retire() != false else { return false }
+        observeHelperSleep()
+        updates?.helper = helperUpdates
+        return true
     }
 
     private func runHost(_ origin: LaunchOrigin) {
@@ -345,6 +387,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UsageReporter.shared.endSession()
         for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         workspaceObservers = []
+        helperLoop?.cancel()
         if isRunning {
             launcher.quit(NSWorkspace.shared.runningApplications, location: \.bundleURL) { _ = $0.terminate() }
         }

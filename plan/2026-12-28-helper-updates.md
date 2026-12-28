@@ -1,4 +1,4 @@
-# Helper Macs update themselves to the host's version [REVIEWING]
+# Helper Macs update themselves to the host's version [IMPLEMENTING]
 
 Created: 2026-12-28
 Updated: 2026-12-28
@@ -19,10 +19,10 @@ Objective: a paired helper Mac (same `Life.app`, `satellite` role) always ends u
 2. **One place decides the target.** `life satellite status` returns `updateTo` only when all hold: usable token, the announcement is from this pairing and under 15 minutes old, checks are on, the version is strict x.y.z and newer than the helper's. Anything missing, malformed, equal, older or stale gives none. The app reads it before a check, when the update is found, and again right before installing. A compromised host can therefore only choose a newer release Life signed.
 3. **A rejected capture is deleted only when the answering host proves it is bad:** `invalid_timestamp`, or `invalid_payload` carrying the host's `version` equal to the helper's own. Every other 400 or 413 (another version, none, malformed, an intermediary) puts a lone rejected item at the end of the queue for a fresh sequence later, with the usual backoff, so captures behind it go through. The existing bound holds: 2,000 items or 5 MB, oldest first. The host's screen, collect, described and photo schemas strip unknown fields like the heartbeat's does; known fields stay validated.
 4. **No protocol range.** Versions converge by themselves and rule 3 covers the gap. Add one with the first break that is not a rejection.
-5. **Its own updater, `HelperUpdates`**, a Sparkle driver and delegate used only in the `.helper` role. `MacUpdates`, its session, `status.json` and `LifeRecovery` are never started there. `feedURLString(for:)` gives the target's own release feed (from `SUFeedURL`, version checked again). Sparkle still refuses downgrades and verifies EdDSA and team. A background check answers install only for the exact `updateTo`, an application, not informational; at every stage, a resumed one included, it reads `updateTo` again first and otherwise answers skip at ready, dismiss before. The menu's own check uses Sparkle's standard windows through the same updater; one session at a time (`sessionInProgress`).
+5. **Its own updater, `HelperUpdates`**, a Sparkle driver and delegate used only in the `.helper` role. `MacUpdates`, its session, `status.json` and `LifeRecovery` are never started there. `feedURLString(for:)` gives the target's own release feed (from `SUFeedURL`, version checked again). Sparkle still refuses downgrades and verifies EdDSA and team. A background check answers install only for the exact `updateTo`, an application, not informational; at every stage, a resumed one included, it reads `updateTo` again first and otherwise dismisses a download not started, and skips at ready or when a resumed install is found (dismissing that one would still install it on quit). Skipping a found update also blocklists the version, so each background check first clears `SUSkippedVersion`. The menu's own check uses Sparkle's standard windows through the same updater; one session at a time (`sessionInProgress`).
 6. **No password prompt.** Before a background check the app and its folder must be writable by this user. If not, or in a build with no updater, nothing starts and the state is `needsClick`.
 7. **The collector is not stopped for the swap.** A helper converts no data, so the old collector keeps capturing on its open binary, and a failed install, even after Life quit, loses nothing. The relaunched app restarts it (`satellite install-agent`), retried each tick until it succeeds. A future conversion of helper files runs inside `install-agent`, between unload and load.
-8. **One loop in the app, at launch and every 15 minutes, from `/Applications`.** It reads the role each time: a Mac paired while running as host stops its supervisor and becomes a helper; paired with a usable token means open at login on, collector restarted once, then an update check. Disconnected or parked only: open at login off, nothing else.
+8. **One loop in the app, at launch and every 15 minutes, from `/Applications`.** It reads the role each time: a Mac paired while running as host first retires the host side (supervisor stopped, `MacUpdates` heartbeat, offers and scheduled checks off) and starts `HelperUpdates` only once no host Sparkle session is in progress; paired with a usable token means open at login on, collector restarted once, then an update check. Disconnected or parked only: open at login off, nothing else.
 9. **Real state only.** The app reports `updating` when a download starts, `needsClick` for decision 6, a permission error or three failures in a row (`satellite update-state`, kept with its target, then a heartbeat). The heartbeat sends it only while it names the current `updateTo` and, for `updating`, for 30 minutes; otherwise `available` with the version when there is an `updateTo`, `current` when the versions match, nothing when unknown, checks are off or the helper is ahead. Phones and Overview already show these. No phone change.
 10. **Helper files.** Shapes do not change. A frozen fixture of the 1.5.0 helper files in `data-migration-gate.test.ts` makes a later break fail CI. `memory.md` names them: pairing and unsent captures get a Category C step; photo sync hashes re-send by themselves.
 11. **Parked host data on a helper stays untouched**; admission converts it only if that Mac becomes the host again.
@@ -37,7 +37,7 @@ Out of scope: Windows helpers (none exist), phone-triggered helper installs.
 
 ## Milestones
 
-- [ ] Captures survive a version difference · H01
-- [ ] Collector restart and open at login · H02
-- [ ] Silent updates to the host's version, state on the phone · H03
-- [ ] Helper file gate and docs · H04
+- [x] Captures survive a version difference · H01
+- [x] Collector restart and open at login · H02
+- [x] Silent updates to the host's version, state on the phone · H03
+- [x] Helper file gate and docs · H04

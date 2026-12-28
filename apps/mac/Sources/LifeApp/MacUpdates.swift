@@ -29,6 +29,8 @@ import SwiftUI
         }
     }
     let session: UpdateSession
+    /// Set once this Mac is a helper: its own updater answers the menu.
+    var helper: HelperUpdates?
     init(session: UpdateSession = UpdateSession()) {
         self.session = session
         super.init()
@@ -84,7 +86,18 @@ import SwiftUI
         }
     }
 
+    /// This Mac became a helper: nothing of the host's updater goes on. False while its Sparkle session still runs.
+    func retire() -> Bool {
+        guard started else { return true }
+        heartbeat?.cancel()
+        heartbeat = nil
+        disableAutomaticUpdates()
+        updater.automaticallyChecksForUpdates = false
+        return !updater.sessionInProgress
+    }
+
     func check() {
+        if let helper { return helper.check() }
         // A broken helper must not strand an installation or opt it in to automatic checks.
         if !started { apply(automatic: false) }
         guard updater.canCheckForUpdates else { return }

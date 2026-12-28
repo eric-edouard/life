@@ -1,0 +1,271 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { Hono } from "hono";
+import { z } from "zod";
+
+import type { Admitted } from "../http/auth";
+import { satelliteRoutes } from "../http/satellite-routes";
+import {
+  flushScreenSpoolOnce,
+  satelliteUpdateTo,
+  sendSatelliteHeartbeat,
+} from "./satellite-runner";
+import {
+  appendScreenSpool,
+  readHostVersion,
+  readPendingScreenBatch,
+  readScreenSpool,
+  writeHelperUpdateState,
+  writeHostVersion,
+  writeSatelliteConfig,
+  writeSatelliteToken,
+} from "./satellite-store";
+
+const ORIGIN = "https://host.example.com";
+const NOW = new Date("2026-12-28T12:00:00.000Z");
+const now = () => NOW;
+const minutesAgo = (n: number) =>
+  new Date(NOW.getTime() - n * 60_000).toISOString();
+
+let root = "";
+const versionBefore = process.env.LIFE_VERSION;
+
+const pair = (clientId: string) =>
+  writeSatelliteToken(
+    {
+      accessToken: "tok",
+      clientId,
+      expiresAt: NOW.getTime() + 3_600_000,
+      refreshToken: "ref",
+      status: "ok",
+    },
+    root
+  );
+const capture = (title: string) =>
+  appendScreenSpool(
+    {
+      app: "com.example.notes",
+      appName: "Notes",
+      at: minutesAgo(1),
+      lines: [title],
+      title,
+    },
+    root
+  );
+const titles = () => readScreenSpool(root).map((i) => i.title);
+const bodyOf = (init?: RequestInit): unknown =>
+  JSON.parse(typeof init?.body === "string" ? init.body : "{}");
+const Batch = z.object({ items: z.array(z.object({ title: z.string() })) });
+const flush = (answer: (titles: string[]) => Response) =>
+  flushScreenSpoolOnce({
+    fetchFn: (_url, init) =>
+      Promise.resolve(
+        answer(Batch.parse(bodyOf(init)).items.map((i) => i.title))
+      ),
+    now,
+    root,
+  });
+
+beforeEach(() => {
+  process.env.LIFE_VERSION = "1.6.0";
+  root = mkdtempSync(join(tmpdir(), "sat-updates-"));
+  writeSatelliteConfig(
+    { collectors: { photos: false, screenWords: true }, origin: ORIGIN },
+    root
+  );
+  pair("c1");
+});
+afterEach(() => {
+  rmSync(root, { force: true, recursive: true });
+  if (versionBefore === undefined) {
+    delete process.env.LIFE_VERSION;
+  } else {
+    process.env.LIFE_VERSION = versionBefore;
+  }
+});
+
+test("satellite-rejected-capture-kept: a refusal that may be a version difference never deletes a capture", async () => {
+  const refusals = [
+    () =>
+      Response.json(
+        { error: "invalid_payload", version: "1.5.0" },
+        { status: 400 }
+      ),
+    () => Response.json({ error: "invalid_payload" }, { status: 400 }),
+    () => new Response("<html>bad gateway</html>", { status: 400 }),
+    () => new Response("too big", { status: 413 }),
+  ];
+  for (const refusal of refusals) {
+    capture("refused");
+    expect(await flush(refusal)).toBe("transient");
+    expect(readPendingScreenBatch(root)).toBeUndefined();
+    expect(titles()).toEqual(["refused"]);
+    // What comes later passes, then the refused one is accepted once the host can read it.
+    capture("later");
+    const seen: string[] = [];
+    const picky = (sent: string[]) => {
+      if (sent.includes("refused")) {
+        return refusal();
+      }
+      seen.push(...sent);
+      return Response.json({ kept: sent.length });
+    };
+    // Split, refused one last, split again, then the later one alone.
+    await flush(picky);
+    await flush(picky);
+    await flush(picky);
+    await flush(picky);
+    expect(seen).toEqual(["later"]);
+    expect(titles()).toEqual(["refused"]);
+    expect(await flush(() => Response.json({ kept: 1 }))).toBe("flushed");
+    expect(titles()).toEqual([]);
+  }
+});
+
+test("a capture the host proves bad is dropped", async () => {
+  for (const body of [
+    { error: "invalid_timestamp" },
+    { error: "invalid_payload", version: "1.6.0" },
+  ]) {
+    capture("bad");
+    expect(await flush(() => Response.json(body, { status: 400 }))).toBe(
+      "flushed"
+    );
+    expect(titles()).toEqual([]);
+  }
+});
+
+test("satellite-follows-host: only a fresh, newer version from this pairing's host is a target", () => {
+  const said = {
+    at: minutesAgo(5),
+    clientId: "c1",
+    updates: true,
+    version: "1.10.0",
+  };
+  writeHostVersion(said, root);
+  expect(satelliteUpdateTo({ now, root })).toBe("1.10.0");
+  for (const refused of [
+    { ...said, version: "1.6.0" },
+    { ...said, version: "1.5.9" },
+    { ...said, version: "1.7.0/../x" },
+    { ...said, at: minutesAgo(15) },
+    { ...said, at: minutesAgo(-1) },
+    { ...said, updates: false },
+    { ...said, clientId: "c0" },
+  ]) {
+    writeHostVersion(refused, root);
+    expect(satelliteUpdateTo({ now, root })).toBeUndefined();
+  }
+  writeHostVersion(said, root);
+  delete process.env.LIFE_VERSION;
+  expect(satelliteUpdateTo({ now, root })).toBeUndefined();
+});
+
+const Beat = z.object({
+  availableVersion: z.string().optional(),
+  updateState: z.string().optional(),
+});
+
+test("the heartbeat learns the host's version and says how the update really goes", async () => {
+  let last: (string | undefined)[] = [];
+  const beat = async (
+    version: string,
+    updates = true,
+    onAnswer?: () => void
+  ) => {
+    await sendSatelliteHeartbeat("awake", {
+      fetchFn: (_url, init) => {
+        const { availableVersion, updateState } = Beat.parse(bodyOf(init));
+        last = [updateState, availableVersion];
+        const body = new ReadableStream(
+          {
+            pull(controller) {
+              onAnswer?.();
+              controller.enqueue(
+                new TextEncoder().encode(
+                  JSON.stringify({ ok: true, updates, version })
+                )
+              );
+              controller.close();
+            },
+          },
+          { highWaterMark: 0 }
+        );
+        return Promise.resolve(new Response(body));
+      },
+      hostComputer: { shape: "laptop" },
+      missingPermissions: [],
+      name: "Laptop",
+      now,
+      root,
+    });
+  };
+  const say = (state: "needsClick" | "updating", at: string) =>
+    writeHelperUpdateState({ at, state, target: "1.7.0" }, root);
+
+  await beat("1.7.0");
+  expect(last).toEqual([undefined, undefined]);
+  await beat("1.7.0");
+  expect(last).toEqual(["available", "1.7.0"]);
+  say("updating", minutesAgo(5));
+  await beat("1.7.0");
+  expect(last).toEqual(["updating", "1.7.0"]);
+  say("updating", minutesAgo(31));
+  await beat("1.7.0");
+  expect(last).toEqual(["available", "1.7.0"]);
+  say("needsClick", minutesAgo(600));
+  await beat("1.8.0");
+  expect(last).toEqual(["needsClick", "1.7.0"]);
+  await beat("1.6.0");
+  // A newer target starts afresh: what was said was about 1.7.0.
+  expect(last).toEqual(["available", "1.8.0"]);
+  await beat("1.5.0");
+  expect(last).toEqual(["current", undefined]);
+  await beat("1.7.0", false);
+  expect(last).toEqual([undefined, undefined]);
+  await beat("1.7.0");
+  expect(last).toEqual([undefined, undefined]);
+
+  // Paired again while the answer was being read: it says nothing about the new host.
+  await beat("1.9.0", true, () => pair("c2"));
+  expect(readHostVersion(root)?.version).toBe("1.7.0");
+  expect(satelliteUpdateTo({ now, root })).toBeUndefined();
+});
+
+test("the host strips fields a newer helper adds, still refuses bad known ones, and announces its version", async () => {
+  const app = new Hono<Admitted>()
+    .use("*", async (c, next) => {
+      c.set("auth", { clientId: "c1", scopes: [], token: "tok" });
+      await next();
+    })
+    .route(
+      "/",
+      satelliteRoutes({
+        now,
+        statusFile: join(root, "status.json"),
+        updatesAllowed: () => false,
+      })
+    );
+  const post = (path: string, body: unknown) =>
+    app.request(`http://localhost/satellite/${path}`, {
+      body: JSON.stringify(body),
+      method: "POST",
+    });
+  const beat = await post("heartbeat", {
+    collectors: { photos: true, screenWords: true },
+    missingPermissions: [],
+    name: "Laptop",
+    paused: false,
+    state: "awake",
+  });
+  expect(await beat.json()).toEqual({
+    ok: true,
+    updates: false,
+    version: "1.6.0",
+  });
+  expect((await post("collect", { later: 1 })).status).toBe(200);
+  expect((await post("collect", { paused: "yes" })).status).toBe(400);
+});

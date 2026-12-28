@@ -34,6 +34,8 @@ import {
   ensureValidAccessToken,
   markPendingPhotoBatch,
   purgeScreenSpool,
+  readHelperUpdateState,
+  readHostVersion,
   readNextScreenSeq,
   readPendingScreenBatch,
   readSatelliteConfig,
@@ -41,7 +43,9 @@ import {
   readScreenSpool,
   readSyncedPhotoHashes,
   SATELLITE_ROOT,
+  SATELLITE_VERSION,
   satellitePaths,
+  writeHostVersion,
   writePendingScreenBatch,
   writeSatelliteConfig,
   writeScreenSpool,
@@ -260,11 +264,29 @@ function takeByteBoundedScreenItems(spooled: readonly SpooledScreenItem[]): {
 }
 
 /**
+ * Whether the host proved a lone capture can never be kept: too old or ahead of its clock, or refused by a host on this
+ * very version. Any other refusal can be a version difference, and deleting on it would lose the capture.
+ */
+async function isProvenBadCapture(response: Response): Promise<boolean> {
+  const parsed = z
+    .object({ error: z.string(), version: z.string().optional() })
+    .safeParse(await response.json().catch(() => null));
+  return (
+    response.status === 400 &&
+    parsed.success &&
+    (parsed.data.error === "invalid_timestamp" ||
+      (parsed.data.error === "invalid_payload" &&
+        parsed.data.version !== undefined &&
+        parsed.data.version === readSatelliteAppVersion()))
+  );
+}
+
+/**
  * Flushes one immutable pending batch of spooled screen-words items:
  * - Rechecks local enablement before uploading.
  * - Persists `pending-screen-batch.json` (`{ seq, items }`) before sending so crashes or lost responses retry the
  *   identical payload without discarding unsent captures or reusing a seq for different rows.
- * - Splits on 413/400 (and drops a single poison/expired item) so later captures are never starved.
+ * - Splits on 413/400. A lone rejected item is dropped only when `isProvenBadCapture`; otherwise it goes last.
  */
 export async function flushScreenSpoolOnce(
   opts: {
@@ -355,6 +377,16 @@ export async function flushScreenSpoolOnce(
         { items: firstHalf, origin: cfg.origin, seq: pending.seq },
         root
       );
+      return "transient";
+    }
+    if (!(await isProvenBadCapture(res.response))) {
+      // Last in the queue, before the pending copy goes: later captures pass, and this one is offered again.
+      writeScreenSpool(
+        [...readScreenSpool(root, cfg.origin), ...pending.items],
+        root,
+        { expectedOrigin: cfg.origin }
+      );
+      clearPendingScreenBatch(root);
       return "transient";
     }
     advanceScreenSeq(pending.seq, root);
@@ -958,8 +990,6 @@ export async function detectSatelliteMissingPermissions(collectors: {
   return missing;
 }
 
-const SEMVER_RE = /^\d+\.\d+\.\d+$/u;
-
 let lastKnownSatelliteComputer:
   | Awaited<ReturnType<typeof hostPlatform.readHostComputer>>
   | undefined;
@@ -975,9 +1005,73 @@ async function detectSatelliteHostComputer() {
 }
 
 function readSatelliteAppVersion(): string | undefined {
-  const envVer = process.env.LIFE_VERSION?.trim();
-  return envVer !== undefined && SEMVER_RE.test(envVer) ? envVer : undefined;
+  return SATELLITE_VERSION.safeParse(process.env.LIFE_VERSION?.trim()).data;
 }
+
+const HOST_VERSION_FRESH_MS = 15 * MIN;
+const UPDATING_LASTS_MS = 30 * MIN;
+
+interface HelperVersionOpts {
+  now?: () => Date;
+  root?: string;
+}
+
+/** What the host of this very pairing said in the last 15 minutes, while its update checks are on. */
+function freshHostVersion({
+  now = clock,
+  root = SATELLITE_ROOT,
+}: HelperVersionOpts): string | undefined {
+  const token = readSatelliteToken(root);
+  const host = readHostVersion(root);
+  if (
+    token?.status !== "ok" ||
+    host?.clientId !== token.clientId ||
+    !host.updates
+  ) {
+    return undefined;
+  }
+  const age = now().getTime() - Date.parse(host.at);
+  return age >= 0 && age < HOST_VERSION_FRESH_MS ? host.version : undefined;
+}
+
+/** The one version this helper may install now: its host's, only when newer than its own. */
+export function satelliteUpdateTo(
+  opts: HelperVersionOpts = {}
+): string | undefined {
+  const own = readSatelliteAppVersion();
+  const host = freshHostVersion(opts);
+  return own !== undefined &&
+    host !== undefined &&
+    Bun.semver.order(host, own) === 1
+    ? host
+    : undefined;
+}
+
+/** The heartbeat's update fields: what Life.app reported for the current target, else what the versions say. */
+function updateFieldsOf(opts: HelperVersionOpts) {
+  const target = satelliteUpdateTo(opts);
+  if (target === undefined) {
+    const own = readSatelliteAppVersion();
+    return own !== undefined && freshHostVersion(opts) === own
+      ? { updateState: "current" as const }
+      : {};
+  }
+  const said = readHelperUpdateState(opts.root);
+  const isCurrent =
+    said?.target === target &&
+    (said.state !== "updating" ||
+      (opts.now ?? clock)().getTime() - Date.parse(said.at) <
+        UPDATING_LASTS_MS);
+  return {
+    availableVersion: target,
+    updateState: isCurrent ? said.state : ("available" as const),
+  };
+}
+
+const HeartbeatReply = z.object({
+  updates: z.boolean(),
+  version: SATELLITE_VERSION,
+});
 
 /** Counts only acknowledged photos (excluding `__pending__`) within the current scan cutoff when known. */
 export function countAcknowledgedPhotos(
@@ -1039,7 +1133,13 @@ export async function sendSatelliteHeartbeat(
       photosTotal: cfg.photosTotal,
     }),
     state,
+    ...updateFieldsOf({ now: opts.now, root }),
   };
+  const clientId = readSatelliteToken(root)?.clientId;
+  if (clientId === undefined) {
+    return "missing";
+  }
+  const expected = { clientId, origin: cfg.origin };
   const res = await authedSatelliteFetch(
     "/satellite/heartbeat",
     {
@@ -1047,14 +1147,27 @@ export async function sendSatelliteHeartbeat(
       headers: { "content-type": "application/json" },
       method: "POST",
     },
-    { fetchFn: opts.fetchFn, now: opts.now, root }
+    { expected, fetchFn: opts.fetchFn, now: opts.now, root }
   );
   if (res.state !== "ok") {
     return res.state === "disabled" || res.state === "paused"
       ? "transient"
       : res.state;
   }
-  return res.response.ok ? "ok" : "transient";
+  if (!res.response.ok) {
+    return "transient";
+  }
+  const reply = HeartbeatReply.safeParse(
+    await res.response.json().catch(() => null)
+  );
+  // Paired again while the answer was read: it belongs to the pairing before.
+  if (reply.success && checkPairingIdentity(expected, root) === "ok") {
+    writeHostVersion(
+      { ...reply.data, at: (opts.now ?? clock)().toISOString(), clientId },
+      root
+    );
+  }
+  return "ok";
 }
 
 /** Best-effort two-way switch sync (`POST /satellite/collect`) from the second Mac to the primary. */
