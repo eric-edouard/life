@@ -762,7 +762,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 33
+      "count": 32
     }
   },
   "apps/server/src/agent-service/moves/chosen-matter.test.ts": {

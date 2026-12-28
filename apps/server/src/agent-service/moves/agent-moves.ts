@@ -55,6 +55,7 @@ import {
   endWhenIdle,
   markAssignmentDueNow,
   moveAssignment,
+  writing,
 } from "../store/agent-service-writes";
 import { insertAgent, upsertRuntimeBlock } from "../store/agent-session-writes";
 import {
@@ -215,10 +216,10 @@ export function recordReassignmentOrRuntimeSwitch(
 
 /** Move `m` failed before its commit, or rolled back: why (`MoveFailure`), marked and told in one write. */
 function fail(db: AgentService["db"], m: MoveRow, failure: MoveFailure) {
-  db.transaction(() => {
+  writing(db, () => {
     markMoveFailed(db, m.ask, failure, now());
     tellMoveFailed(db, { ...m, failed: failure });
-  })();
+  });
   log("agent-service.move", { ask: m.ask, failure, ok: false });
 }
 
@@ -427,7 +428,7 @@ function triedSinceOf(db: AgentService["db"], holder: string, m: MoveRow) {
   const refused = refusedSinceOf(db, holder);
   const tries = [
     startableSinceOf(db, holder, m),
-    cut && Date.parse(cut),
+    cut === null ? null : Date.parse(cut),
     refused === undefined
       ? null
       : Math.max(refused, Date.parse(m.moved_at ?? "")),

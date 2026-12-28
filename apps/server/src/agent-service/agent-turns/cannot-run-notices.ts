@@ -146,7 +146,7 @@ function failedOf(a: AgentRow, end: RunEnd, hasBegun: boolean): Trouble {
 const titleOfMatterId = (id: string | null | undefined) => {
   const matter =
     typeof id === "string" ? readMatterById(readMergedInto()(id)) : undefined;
-  return matter && titleOfMatter(matter);
+  return matter ? titleOfMatter(matter) : undefined;
 };
 
 /** Agent `a` as a notice names it: `agentNameOf`, on one short line. */
