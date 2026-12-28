@@ -69,6 +69,43 @@ it("a compiled Life started in a folder with its own .env never reads it", async
   }
 }, 180_000);
 
+it.each([
+  ["cross-built", COMPILE_FLAGS],
+  ["native", NATIVE_COMPILE_FLAGS],
+])(
+  "a %s Life loads an owner's plugin from disk",
+  async (_name, flags) => {
+    const dir = await mkdtemp(join(tmpdir(), "life-compile-"));
+    try {
+      const probe = join(dir, "probe.ts");
+      await writeFile(
+        probe,
+        "console.log((await import(process.argv[2])).default.id)"
+      );
+      const plugin = join(dir, "index.mjs");
+      await writeFile(
+        plugin,
+        'import { execFile } from "node:child_process";\nexport default { id: "weather", run: execFile };\n'
+      );
+      const binary = join(dir, "probe");
+      const built = await Bun.spawn([
+        process.execPath,
+        "build",
+        ...flags,
+        probe,
+        "--outfile",
+        binary,
+      ]).exited;
+      expect(built).toBe(0);
+      const ran = Bun.spawn([binary, plugin]);
+      expect((await new Response(ran.stdout).text()).trim()).toBe("weather");
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  },
+  180_000
+);
+
 // A bundle's source is a string path: a wrong one fails only when the app is built, and then no agent starts guarded.
 it("every bundle the helper builds has its source", () => {
   const missing = BUNDLES.filter(

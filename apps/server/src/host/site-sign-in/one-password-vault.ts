@@ -129,6 +129,38 @@ const readOnePasswordStatus = async (
 };
 
 /**
+ * Whether the saved sign-in still opens its vault: one `op vault list`. `unknown` when 1Password couldn't be asked.
+ * Each call counts against the 1,000 a day: keep its answer.
+ */
+const checkOnePasswordSignIn = async (
+  runner: OpRunner = defaultOpRunner,
+  conn = readOnePasswordConnection()
+): Promise<"refused" | "unknown" | "works"> => {
+  if (conn === undefined) {
+    return "refused";
+  }
+  try {
+    const result = await runOp(["vault", "list", "--format", "json"], {
+      requireToken: true,
+      runner,
+      token: conn.token,
+    });
+    if (result.code !== 0) {
+      return classifyOpFailure(result, [conn.token]).kind === "revoked"
+        ? "refused"
+        : "unknown";
+    }
+    return OpVaultListSchema.parse(JSON.parse(result.stdout)).some(
+      ({ id }) => id === conn.vaultId
+    )
+      ? "works"
+      : "refused";
+  } catch {
+    return "unknown";
+  }
+};
+
+/**
  * Connects a 1Password service account token: verifies `op` >= 2.18 and runs `op vault list --format json`. Refuses
  * an empty/wrong token, zero vaults, or more than one vault without keeping anything. On success writes
  * `SECRETS.onePassword` (0600), bumps the connection generation, clears the match cache, and runs `onConnected` to
@@ -410,6 +442,7 @@ const fetchOnePasswordLogin = async ({
 
 export type { OnePasswordConnection, OnePasswordStatus };
 export {
+  checkOnePasswordSignIn,
   clearOnePasswordCache,
   connectOnePassword,
   disconnectOnePassword,

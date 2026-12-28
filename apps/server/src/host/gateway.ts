@@ -1,4 +1,5 @@
 import { clock } from "../core/clock";
+import { codeAt } from "../core/git";
 import { hold } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -9,7 +10,7 @@ import { forgetLeftSignIns } from "./bridges/sign-in-browser";
 import { supervisedJob } from "./health/job-status";
 import { serve } from "./http/server";
 import type { ServeOptions, ServedGateway } from "./http/server";
-import { readRunning, untilNewCode } from "./processes/running-code";
+import { untilNewCodeOrSources } from "./processes/running-code";
 import { forgetSignInFiles } from "./site-sign-in/sign-in-by-his-word";
 import { runStartupAdmission } from "./updates/startup-admission";
 
@@ -76,14 +77,15 @@ export async function gateway(
   onEvent: (event: GatewayEvent) => void = () => undefined
 ) {
   // The code it runs, read before it may wait for another install: new code meanwhile restarts it on taking over.
-  const running = readRunning(LIFE_CODE_DIR);
+  // Never the settings here: an update's old ones are converted below (28 Dec 2026: the gateway crashed on them).
+  const code = codeAt(LIFE_CODE_DIR);
   await hold("gateway");
   // A worker's files saved from a signed-in site live no longer than its browser, which died with the last gateway.
   await forgetSignInFiles();
   // The browser profile, cookies included, of a messaging sign-in that a stopped Life left.
   void forgetLeftSignIns();
   await startGateway.perform(onEvent);
-  await untilNewCode(running, LIFE_CODE_DIR);
+  await untilNewCodeOrSources(code, LIFE_CODE_DIR);
   onEvent({ at: clock().toISOString(), kind: "restarting" });
   return { state: "restarting" as const };
 }

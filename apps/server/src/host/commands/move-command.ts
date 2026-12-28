@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 
 import { Command } from "commander";
 
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import { readLoadedPluginIds } from "../../plugins/loader";
+import { listInstalledPlugins } from "../../plugins/plugin-state";
 import type { MoveProgressEvent } from "../backups/move";
 import {
   discoverMoveSources,
@@ -12,9 +16,33 @@ import {
 } from "../backups/move";
 import { removeMoveReceipt } from "../backups/move-receipt";
 import { restoreFromMove } from "../backups/move-restore";
+import type { MovedPlugin } from "../status/move-summary";
 import { readMoveSummary } from "../status/move-summary";
 import type { ExitSlot } from "./cli-output";
 import { addSub, printJson } from "./cli-output";
+
+/** The plugins here; none when their list can't be read, so the rest of a move's list still shows. */
+export function readMovedPlugins(dir?: string): MovedPlugin[] {
+  const started = readLoadedPluginIds();
+  try {
+    // One whose manifest can't be read says nothing of its keys: as good as missing.
+    return listInstalledPlugins(dir).flatMap(({ enabled, id, permissions }) =>
+      id === undefined
+        ? []
+        : [
+            {
+              id,
+              isOn: enabled,
+              isStarted: started.includes(id),
+              keys: permissions?.secrets ?? [],
+            },
+          ]
+    );
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "move.plugins" });
+    return [];
+  }
+}
 
 async function readKeyFromStdin(): Promise<string> {
   const chunks: Buffer[] = [];
@@ -89,7 +117,9 @@ export const buildMoveCommand = (
     return 0;
   });
 
-  addSub(cmd, "summary", slot, async () => printJson(await readMoveSummary()));
+  addSub(cmd, "summary", slot, async () =>
+    printJson(await readMoveSummary(readMovedPlugins()))
+  );
 
   addSub(cmd, "finish", slot, () => {
     removeMoveReceipt();

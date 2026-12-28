@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { MoveReceipt } from "../backups/move-receipt";
 import type { MoveChecks } from "./move-summary";
-import { moveSummaryOf } from "./move-summary";
+import { isAnswerFresh, moveSummaryOf } from "./move-summary";
 
 const RECEIPT: MoveReceipt = {
   failed: [],
@@ -16,9 +16,10 @@ const RECEIPT: MoveReceipt = {
 const NOTHING: MoveChecks = {
   address: undefined,
   apps: [],
-  hasOnePasswordTool: false,
-  hasOpenRouterKey: false,
   isAddressWaiting: false,
+  onePassword: "refused",
+  openRouter: "refused",
+  plugins: [],
   used: {
     connectedLives: false,
     onePassword: false,
@@ -104,7 +105,7 @@ describe("what is left after a move", () => {
       statesOf(failed, [], {
         address: "other.hostedbyme.app",
         apps: ["app"],
-        hasOpenRouterKey: true,
+        openRouter: "works",
       })
     ).toEqual({
       address: "done",
@@ -183,19 +184,88 @@ describe("what is left after a move", () => {
     ]);
   });
 
-  test("1Password ticks only with its sign-in and its tool", () => {
+  test("a saved sign-in ticks only once its service takes it", () => {
     const receipt: MoveReceipt = {
       ...RECEIPT,
+      failed: ["openrouter"],
       used: { ...NOTHING.used, onePassword: true },
     };
-    const used = { ...NOTHING.used, onePassword: true };
-    expect(statesOf(receipt, [], { used })).toEqual({ one_password: "todo" });
-    expect(statesOf(receipt, [], { hasOnePasswordTool: true, used })).toEqual({
-      one_password: "done",
-    });
-    expect(statesOf(receipt, [], { hasOnePasswordTool: true })).toEqual({
-      one_password: "todo",
-    });
+    expect(
+      statesOf(receipt, [], { onePassword: "refused", openRouter: "refused" })
+    ).toEqual({ one_password: "todo", openrouter: "failed" });
+    expect(
+      statesOf(receipt, [], { onePassword: "unknown", openRouter: "unknown" })
+    ).toEqual({ one_password: "unknown", openrouter: "unknown" });
+    expect(
+      statesOf(receipt, [], { onePassword: "works", openRouter: "works" })
+    ).toEqual({ one_password: "done", openrouter: "done" });
+  });
+
+  test("plugins tick only with the keys they had, once they start; one that is off is not asked for", () => {
+    const names = ["bank/BANK_TOKEN", "weather/WEATHER_KEY"];
+    const receipt: MoveReceipt = {
+      ...RECEIPT,
+      used: { ...NOTHING.used, plugins: names },
+    };
+    const bank = {
+      id: "bank",
+      isOn: true,
+      isStarted: true,
+      keys: ["BANK_TOKEN"],
+    };
+    const weather = { ...bank, id: "weather", keys: ["WEATHER_KEY"] };
+    const stateWith = (
+      plugins: MoveChecks["plugins"],
+      held: string[] = names
+    ) =>
+      statesOf(receipt, [], {
+        plugins,
+        used: { ...NOTHING.used, plugins: held },
+      }).plugins;
+    expect(stateWith([bank, weather])).toBe("done");
+    expect(stateWith([bank, weather], [])).toBe("todo");
+    // Another name than the plugin reads is no key.
+    expect(
+      stateWith([bank, weather], ["bank/BANK_TOKN", "weather/WEATHER_KEY"])
+    ).toBe("todo");
+    expect(stateWith([bank, { ...weather, isStarted: false }])).toBe("todo");
+    // Its files didn't come.
+    expect(stateWith([bank])).toBe("todo");
+    const off = { isOn: false, isStarted: false };
+    expect(stateWith([bank, { ...weather, ...off }], ["bank/BANK_TOKEN"])).toBe(
+      "done"
+    );
+    expect(
+      stateWith(
+        [
+          { ...bank, ...off },
+          { ...weather, ...off },
+        ],
+        []
+      )
+    ).toBeUndefined();
+    // A key it never reads was never used.
+    expect(
+      stateWith([{ ...bank, keys: [] }, weather], ["weather/WEATHER_KEY"])
+    ).toBe("done");
+  });
+
+  test("1Password is asked again after an hour, or at once for a new sign-in", () => {
+    const now = Date.parse("2026-12-28T12:00:00.000Z");
+    const at = (minutes: number, state: "refused" | "works") =>
+      isAnswerFresh(
+        { askedAt: now - minutes * 60_000, savedAt: 1, state },
+        1,
+        now
+      );
+    expect(at(59, "works")).toBe(true);
+    expect(at(60, "works")).toBe(false);
+    expect(at(4, "refused")).toBe(true);
+    expect(at(5, "refused")).toBe(false);
+    expect(
+      isAnswerFresh({ askedAt: now, savedAt: 1, state: "works" }, 2, now)
+    ).toBe(false);
+    expect(isAnswerFresh(undefined, 1, now)).toBe(false);
   });
 
   test("what is signed in from the phone has no button here", () => {
@@ -206,12 +276,15 @@ describe("what is left after a move", () => {
           connectedLives: true,
           onePassword: true,
           phone: false,
-          plugins: ["weather", "bank"],
+          plugins: ["weather/WEATHER_KEY", "bank/BANK_TOKEN"],
         },
         voice: false,
       },
       [],
-      { ...NOTHING, used: { ...NOTHING.used, plugins: ["weather"] } }
+      {
+        ...NOTHING,
+        used: { ...NOTHING.used, plugins: ["weather/WEATHER_KEY"] },
+      }
     );
     expect(lines).toEqual([
       { id: "one_password", name: "1Password", state: "todo" },

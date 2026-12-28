@@ -339,7 +339,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
     );
     expect(readMoveUsed(dir)).toMatchObject({
       onePassword: true,
-      plugins: ["github"],
+      plugins: ["github/TOKEN"],
     });
   });
 
