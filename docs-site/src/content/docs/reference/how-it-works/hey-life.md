@@ -67,7 +67,7 @@ Instant detection is off by default and needs an iPhone or Android phone with a 
 
    By default, Life checks that the owner said “Hey Life” and cuts out words clearly spoken by somebody else, while uncertain words can remain and mark the request partly unconfirmed (an outgoing message then waits for Send). Choosing “Only my voice, every word” refuses the whole request on any uncertain part. A “Hey Life” by a guest starts nothing. So do missing sound, a language the local model does not know, or no taught voice.
 
-   The phone waits at most 4 seconds for the answer. A refusal is not an error: the recording still follows. When all transcription is set to the cloud, this check is not available and the recording always decides. See [Speaker recognition](speakers.md).
+   The phone waits at most 12 seconds for the answer. A refusal is not an error: the recording still follows. When all transcription is set to the cloud, this check is not available and the recording always decides. See [Speaker recognition](speakers.md).
 
 7. **Automatic send** (Phone): The phone sends the checked words with the time of “Hey Life”, marking whether any part stayed unconfirmed.
 
