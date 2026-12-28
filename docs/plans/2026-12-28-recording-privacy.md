@@ -3,7 +3,7 @@
 Created: 2026-12-28
 Updated: 2026-12-28
 Branch: `t3/recording-privacy-holding`
-PRs: #6273 (D01, D02a, merged)
+PRs: #6273 (D01, D02a, merged), #6290 (D02b)
 Design: [picked mockup](../design/2026-12-28-recording-privacy/README.md)
 
 ## Goal
@@ -289,7 +289,7 @@ doesn't have; D07 adds the settings, onboarding and the choice route in one land
 
 - [x] Unchanged-mode baseline: the synthetic day and its result on main as it is then, computer calls gone (`apps/voice-server/src/unchanged-mode.test.ts`; the server only: speed on a large archive comes with D02a, the phones with D04) · D01
 - [x] The four empty tables and `approvalId`, their migration, export and restore, and the unchanged mode's speed on a large archive (`scripts/bench-unchanged-mode.ts`: 60,000 jobs, old and new turn about, 25 ms from a closed block to its words on both) · D02a
-- [ ] Holding store and page ledger: blocks, decision, deletion and crash recovery, for iPhone fragments and thin-phone pages (D2 to D5, D11, D12), driven by choices only tests can make · D02b
+- [x] Holding store and page ledger: blocks, decision, deletion and crash recovery, for iPhone fragments and thin-phone pages (D2 to D5, D11, D12), driven by choices only tests can make · D02b
   - [x] Store and ledger: the fragment door, repeated uploads, deletion, recovery at start (`store/holding.ts`, `store/held-pages.ts`)
   - [x] A thin phone's raw pages in `holding/`, let go once processed (`store/held-raw-pages.ts`)
   - [x] Blocks, voice check and decision, deletion at 24 hours and 7 days, late quiet ranges (`keeping/held-voices.ts`)

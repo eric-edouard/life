@@ -342,7 +342,7 @@ export const isLocalSpeechService = (config: IdentityConfig): boolean =>
     new URL(config.IDENTITY_URL).hostname
   );
 
-// Composer recordings may only reach the speech helper on this computer, even on a redirect.
+// Composer recordings may only reach the speech helper on this computer, never through a proxy or a redirect.
 // Uses POST /dictate with full pipeline priority (Parakeet-only on previews; languages on finals).
 // `isResumable`: the composer's own recording, so the service hears only what its earlier previews had not settled.
 export const transcribeComposer = async (
@@ -369,6 +369,7 @@ export const transcribeComposer = async (
         ...(isPreview ? { [previewHeader]: "1" } : {}),
         ...(isResumable ? { [resumableHeader]: "1" } : {}),
       },
+      proxy: false,
       redirect: "error",
       signal,
     })
