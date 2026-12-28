@@ -793,7 +793,11 @@ export function createStepsUI(ctx) {
       const moveState = /** @type {import("./setup-move.js").MoveUiState} */ (
         /** @type {unknown} */ (S)
       );
-      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div>${welcomeMoveHtml(moveState)}<label class="priv"><input type="checkbox" data-setup-report${reportChecked ? " checked" : ""}> Send setup progress (steps, errors, how long they take; never your data) to Life’s developer until setup is done</label>${reportErr}`;
+      const report =
+        S.app?.phonePaired === true
+          ? ""
+          : `<div><label class="toggle-row">Share setup progress<input class="switch" type="checkbox" role="switch" data-setup-report${reportChecked ? " checked" : ""}></label><div class="toggle-note">${reportChecked ? "Until your phone is paired, Life sends steps, outcomes and wait times to its developer via PostHog EU." : "When on, Life sends steps, outcomes and wait times to its developer via PostHog EU until your phone is paired."} Your answers and accounts stay private.</div>${reportErr}</div>`;
+      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p>${report}<div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div>${welcomeMoveHtml(moveState)}`;
     },
     computer_screen: () => /** @type {() => string} */ (computerScreenPage)(),
     move: () =>
@@ -1230,8 +1234,8 @@ export function createStepsUI(ctx) {
       return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${whyLine(S.saveWhy)}${skip}`;
     },
     identity() {
-      const { computer, email, keepsAwake, name, phone, youReviewNotice } =
-        /** @type {{ computer?: { suggestedName?: string } | false | null, email?: string, keepsAwake?: boolean, name?: string, phone?: string, youReviewNotice?: string }} */ (
+      const { computer, email, name, phone, youReviewNotice } =
+        /** @type {{ computer?: { suggestedName?: string } | false | null, email?: string, name?: string, phone?: string, youReviewNotice?: string }} */ (
           /** @type {unknown} */ (S)
         );
       const suggestedName =
@@ -1248,16 +1252,11 @@ export function createStepsUI(ctx) {
       const detailsOpen =
         (email ?? "") !== "" || (phone ?? "") !== "" || badPhone;
       const details = `<details class="more-opts"${detailsOpen ? " open" : ""}><summary>Add email or phone (optional)</summary><div class="more-fields"><div class="field"><label for="email">Email (optional)</label><input id="email" type="email" value="${esc(email)}" autocomplete="off"></div><div class="field"><label for="phone">Phone (optional)</label><input id="phone" type="tel" placeholder="+33612345678" value="${esc(phone)}" autocomplete="off" aria-invalid="${badPhone ? "true" : "false"}" aria-describedby="phone-why"></div>${phoneHint}<div class="priv">Life uses your name, email and phone to know which messages and mail are yours. You can change the Google address when you connect.</div></div></details>`;
-      const powerOn = keepsAwake !== false;
-      const powerText = powerOn
-        ? "Windows keeps this PC awake with the lid closed. The screen can turn off. At 10% battery the PC sleeps. Turning this off or quitting Life restores your power plan."
-        : "Windows uses your usual sleep settings. Life pauses when this PC sleeps.";
-      const power = `<div class="tile"><label class="toggle-row"><span><b>Keep this PC always on</b></span><button type="button" class="switch" role="switch" aria-checked="${powerOn}" data-never-sleep></button></label><div class="toggle-note">${powerText}</div></div>`;
       const reviewNote =
         typeof youReviewNotice === "string" && youReviewNotice !== ""
           ? `<div class="why" role="status">${esc(youReviewNotice)}</div>`
           : "";
-      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">${lead}</p>${reviewNote}<div class="field"><label for="name">Name</label><input id="name" value="${esc(name)}" autocomplete="off"></div>${details}${power}`;
+      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">${lead}</p>${reviewNote}<div class="field"><label for="name">Name</label><input id="name" value="${esc(name)}" autocomplete="off"></div>${details}`;
     },
   };
 }

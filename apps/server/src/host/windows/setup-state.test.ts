@@ -1179,28 +1179,15 @@ describe("windows-ai-accounts-limits-and-backup", () => {
   });
 });
 
-describe("D3 simplified YouStep and always-on power choice", () => {
-  test("aiCommand passes explicit --never-sleep true/false to init and YouStep omits thermal claims on Windows", () => {
+describe("D3 identity confirmation", () => {
+  test("aiCommand leaves sleep unchanged on first run", () => {
     S.app = { started: false };
     S.name = "Sam Rivera";
     S.ai = "claude";
-    S.keepsAwake = true;
     S.youConfirmed = false;
     expect(aiCommand()).toBeNull();
     S.youConfirmed = true;
     expect(aiCommand()).toContain("--never-sleep");
-    expect(aiCommand()).toEqual([
-      "init",
-      "--name",
-      "Sam Rivera",
-      "--engine",
-      "claude",
-      "--language",
-      "English",
-      "--never-sleep",
-      "true",
-    ]);
-    S.keepsAwake = false;
     expect(aiCommand()).toEqual([
       "init",
       "--name",
@@ -1223,21 +1210,14 @@ describe("D3 simplified YouStep and always-on power choice", () => {
     if (!hasYouStep(ui)) {
       throw new TypeError("missing you step renderer");
     }
-    S.keepsAwake = true;
     S.computer = { suggestedName: "Sam Rivera" };
     const withSuggestion = ui.identity();
     expect(withSuggestion).toContain("We found this name on your PC.");
     expect(withSuggestion).toContain("Add email or phone (optional)");
-    expect(withSuggestion).toContain("Keep this PC always on");
-    expect(withSuggestion).toContain("10% battery");
+    expect(withSuggestion).not.toContain("Keep this PC always on");
+    expect(withSuggestion).not.toContain("10% battery");
     expect(withSuggestion).not.toContain("too hot");
     expect(withSuggestion).not.toContain("—");
-
-    S.keepsAwake = false;
-    const withOff = ui.identity();
-    expect(withOff).toContain("usual sleep settings");
-    expect(withOff).not.toContain("10% battery");
-    S.keepsAwake = true;
 
     S.computer = {};
     expect(ui.identity()).not.toContain("We found this name on your PC.");

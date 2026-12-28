@@ -452,18 +452,7 @@ try {
   await answer(tab, "Start");
   metrics.userInterventions += 1;
 
-  // 1b. The computer's screen, one use at a time: left off, so nothing of this runner's screen is asked for.
-  for (const [use, name] of [
-    ["Find anything you saw", "find"],
-    ["Use this computer from your phone", "phone"],
-  ] as const) {
-    await heading(tab, use);
-    await settle(tab, `1-computer-screen-${name}`);
-    await tab.locator("#skip:enabled").click({ timeout: STEP_MS });
-    metrics.userInterventions += 1;
-  }
-
-  // 2. You (name + optional email behind disclosure + disclosed default-ON always-on switch)
+  // Identity follows Welcome. Screen access and power are optional settings.
   await heading(tab, "Is this you?");
   await tab.fill("#name", "Avery Sample");
   const moreOpts = tab.locator("details.more-opts summary");
@@ -471,8 +460,9 @@ try {
     await moreOpts.click();
   }
   await tab.fill("#email", "avery@example.com");
-  const alwaysOn = tab.locator("[data-never-sleep]");
-  await alwaysOn.waitFor({ state: "visible", timeout: STEP_MS });
+  if (await tab.locator("[data-never-sleep]").count()) {
+    failures.push("Identity must not change the computer’s sleep settings");
+  }
   await settle(tab, "2-you");
   await answer(tab, "That’s me");
   metrics.userInterventions += 1;
