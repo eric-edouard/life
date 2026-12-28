@@ -311,4 +311,13 @@ struct MacColumnLayoutTests {
         #expect(MacColumnLayout.clampList(.nan) == MacColumnLayout.listDefault)
         #expect(MacColumnLayout.clampList(-.infinity) == MacColumnLayout.listDefault)
     }
+
+    @Test func hiddenLifeSplitKeepsSameRootWidthWhenCoverOpens() {
+        let split = MacColumnLayout.resolve(
+            windowWidth: 1300, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .lifeSplit)
+        let cover = MacColumnLayout.resolve(
+            windowWidth: 1300, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .single)
+        let hiddenLifeWidth = MacColumnLayout.rootWidth(for: .lifeSplit, availableWidth: cover.availableWidth)
+        #expect(hiddenLifeWidth == split.rootWidth)
+    }
 }

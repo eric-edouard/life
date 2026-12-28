@@ -16,7 +16,7 @@ extension RootView {
             pairing: life.pairedLife, refresh: life.refreshIntegrations,
             root: { tab(for: $0) },
             detail: { page in
-                lifeEnvironment(DesktopPage(page: page, life: life))
+                lifeEnvironment(DesktopPage(page: page, life: life, bottomBar: { bottomBar(under: $0) }))
             })
     }
 }
@@ -25,9 +25,10 @@ extension Binding where Value == [OutsideThreadDoor.Shown] {
     var rootStack: Self { .constant([]) }
 }
 
-private struct DesktopPage: View {
+private struct DesktopPage<BottomBar: View>: View {
     let page: OutsideThreadDoor.Shown
     let life: LifeStore
+    let bottomBar: (OutsideThreadDoor.Shown) -> BottomBar
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
@@ -44,6 +45,11 @@ private struct DesktopPage: View {
         .id(page.id)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.bg)
+        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+            if page.tab == .life, door.isLifeRootCovered, page.what.isFieldPage {
+                bottomBar(page)
+            }
+        }
         .environment(\.pageID, page.id)
         .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
         .toastsUnderHeader()
@@ -149,7 +155,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                                 item == tab && door.coverIndex == nil
                                 && !(item == .life && layout.lifePageCoversThread)
                             let itemRootWidth =
-                                item == tab
+                                item == tab && door.coverIndex == nil
                                 ? layout.rootWidth
                                 : MacColumnLayout.rootWidth(
                                     for: contentMode(for: item, isCover: false),

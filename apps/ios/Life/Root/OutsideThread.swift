@@ -247,7 +247,9 @@ extension OutsideThread: TabbedPage {
     var topField: OutsideThread? { pages.topField }
     /// Whether the visible destination currently shows Life's shared composer.
     var hasLifeComposer: Bool {
-        if RootView.showsDetailBesideRoot { return isRootVisible(.life) }
+        if RootView.showsDetailBesideRoot {
+            return isRootVisible(.life) || (isLifeRootCovered && pages.hasLifeComposer)
+        }
         return pages.hasLifeComposer
     }
 

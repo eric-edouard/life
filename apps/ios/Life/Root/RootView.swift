@@ -769,7 +769,7 @@ struct RootView: View {
     /// content softens in the scroll's own edge, as on a chat page (owner, 17 and 23 Dec 2026). The floating scroll-to-bottom button lives in
     /// `lifeStack`'s `ZStack(alignment: .bottom)` so it stays inside hit-testable bounds without ever changing
     /// `safeAreaBar`'s measured height (`docs/design/thread-scroll-acceptance.md` #4).
-    private func bottomBar(under page: OutsideThreadDoor.Shown? = nil) -> some View {
+    func bottomBar(under page: OutsideThreadDoor.Shown? = nil) -> some View {
         let hasComposer = !isTypingSecret && (page?.what.isFieldPage ?? true)
         return VStack(spacing: Metrics.Spacing.zero) {
             if !isTypingSecret, page != nil || EdgeBlur.isBehindWorkPill(phoneLayout) {
