@@ -380,8 +380,35 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.0.0
         with:
           dotnet-version: 9.0.x
+      # Unsigned intermediates from the warm-up of production's tip (release-cache.yml): vpk, patched Synapse wheel,
+      # Go bridges and Rust screen target. Pinned downloads are never cached here and are re-hashed on every download.
+      - id: windows-pkg-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.dotnet/tools
+            dist/synapse-windows
+            dist/windows-cache/bridges-bin
+            apps/windows-screen/target
+          key: release-windows-pkg-${{ hashFiles('scripts/packaging/synapse-windows.patch', 'scripts/packaging/windows-synapse.ts', 'apps/server/src/core/pinned.ts', 'apps/server/src/sources/shared/networks.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/windows-bridges.ts', 'apps/windows-screen/Cargo.lock', 'apps/windows-screen/Cargo.toml', 'apps/windows-screen/src/**', 'scripts/packaging/windows.ts') }}
+          restore-keys: |
+            release-windows-pkg-
+      - name: Report the Windows package cache
+        shell: bash
+        env:
+          EXACT: ${{ steps.windows-pkg-cache.outputs.cache-hit }}
+          MATCHED: ${{ steps.windows-pkg-cache.outputs.cache-matched-key }}
+        run: |
+          case "$EXACT:$MATCHED" in
+            true:*) line="Windows package cache: hit for these inputs ($MATCHED)" ;;
+            *:release-windows-pkg-*) line="Windows package cache: earlier production tip ($MATCHED)" ;;
+            *) line="Windows package cache: miss, cold build" ;;
+          esac
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
       # Pinned like every action here: the newest stable vpk (1.2.161, nuget.org), which ships net8/net9/net10 tools.
-      - run: dotnet tool install -g vpk --version 1.2.161
+      - shell: bash
+        run: (command -v vpk >/dev/null && test -d "$HOME/.dotnet/tools/.store/vpk/1.2.161") || dotnet tool update -g vpk --version 1.2.161
       - run: bun install --frozen-lockfile
       - if: needs.t3-lookup.outputs.hit == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

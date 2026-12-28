@@ -350,7 +350,8 @@ loses its Windows feed. When Windows builds are disabled, the last published Win
 The Windows package builds the six messaging bridges on its Windows runner with the Mac's recipe and refs, a Go and a C
 compiler pinned by hash (`scripts/packaging/windows-bridges.ts`). A bridge that fails to build, or needs a library Windows
 does not bring, stops the package. The proof scans the installed bridges with Defender, then starts and restarts each one
-(`scripts/packaging/check-windows-bridges.ts`). A release builds them without a cache.
+(`scripts/packaging/check-windows-bridges.ts`). A release restores them only from `release-cache.yml`'s production-built
+`release-windows-pkg-*` cache (see [The release build cache](#the-release-build-cache)), else builds cold.
 
 After a Windows release, check the file people download: `gh workflow run windows-codex.yml --ref v<version> -f release=v<version>`
 downloads the public installer, verifies its attestation, then installs it on clean Windows runners and drives setup, pairing
@@ -419,22 +420,35 @@ voice server only through that contract, and an older installed server refuses t
 
 ### The release build cache
 
-A cold Mac build takes about 30 minutes; a warm one about 3. `.github/workflows/release-cache.yml` runs on `main`
-(nightly, by hand, and after each production push) but checks out and builds only `production`'s tip, unsigned and
-with no secret, on the release job's toolchain, from a cold start so the folder never grows. It saves `~/Library/Caches/app.life.build` as
-`release-mac-build-<commit>` and the staged Windows T3 as `release-windows-t3-<commit>`, then keeps only the newest
-of each (the repository's caches sit near GitHub's 10 GB cap). The release restores the build cache of its own commit,
-else the newest earlier one, before its keychain exists; `app.ts` rebuilds any entry whose pin or inputs changed and
-hashes every pinned download again before use (`apps/server/src/core/pinned.ts`). On an exact Windows hit `stage` is
-skipped. Each run's summary says hit, earlier tip or miss (the owner's "bounded cache" choice, 21 Dec 2026).
+A cold Mac build takes about 30 minutes and a cold Windows package build about 15; warm builds take about 3 minutes
+each. `.github/workflows/release-cache.yml` runs on `main` (nightly, by hand, and after each production push) in three
+parallel warm jobs (`warm-mac`, `warm-windows-t3`, `warm-windows-pkg`), each checking out and building only
+`production`'s tip, unsigned and with no secret, on the release jobs' own toolchains, from a cold start so no folder
+grows:
+
+- `warm-mac` (`macos-26`, `mac-slot-main`) saves `~/Library/Caches/app.life.build` as `release-mac-build-<commit>`.
+- `warm-windows-t3` (`macos-26`, `mac-slot-release-stage`, running in parallel with `warm-mac`) saves the staged Windows
+  T3 as `release-windows-t3-<hash>`.
+- `warm-windows-pkg` (`windows-latest`) saves `~/.dotnet/tools` (`vpk`), `dist/synapse-windows`,
+  `dist/windows-cache/bridges-bin` and `apps/windows-screen/target` as `release-windows-pkg-<hash>` (never caching
+  `dist/windows-cache/downloads`, so pinned downloads are always freshly fetched and hashed).
+
+`prune` runs after all three (`if: always()`) and keeps only the newest entry of each prefix on `refs/heads/main` (the
+repository's caches sit near GitHub's 10 GB cap). The release restores the Mac build cache and Windows package cache of
+its own commit/inputs, else the newest earlier `release-*` entry, before any signing keychain exists; `app.ts`,
+`windows-synapse.ts` and `windows-bridges.ts` rebuild any entry whose pin or inputs changed, and every pinned download
+is hashed again before use (`apps/server/src/core/pinned.ts`). On an exact Windows T3 hit `stage` is skipped. Each run's
+summary says hit, earlier tip or miss (the owner's "bounded cache" choice, 21 Dec 2026; parallel warming and Windows
+package cache approved 28 Dec 2026).
 
 Residual risk: GitHub scopes caches by branch, not by workflow, and a key, once written, is never replaced. Any job
 running on `main` (where main may be red) could write a `release-*` key first, for example for a commit production is
-about to reach, or any newer `release-mac-build-` key at all, which the release's prefix fallback takes whenever its
-own commit has none (and which pushes the real key out of the prune). Downloaded pins are re-hashed, but built intermediates (the T3 build, git, the bridges, Synapse) and the Windows
-T3, whose record only checks itself, are trusted as restored, then signed. Whoever can push to main can already change
-what a later promotion builds; this widens that to code that was never promoted. To rule a cache out, delete the
-`release-*` keys (`gh cache delete`) before the release: it then builds cold.
+about to reach, or any newer `release-mac-build-` or `release-windows-pkg-` key at all, which the release's prefix
+fallback takes whenever its own commit has none (and which pushes the real key out of the prune). Downloaded pins are
+re-hashed, but built intermediates (the T3 build, git, the bridges, Synapse, `vpk` and the Windows screen target) and
+the Windows T3, whose record only checks itself, are trusted as restored, then packaged or signed. Whoever can push to
+main can already change what a later promotion builds; this widens that to code that was never promoted. To rule a
+cache out, delete the `release-*` keys (`gh cache delete`) before the release: it then builds cold.
 
 ## Phone builds
 

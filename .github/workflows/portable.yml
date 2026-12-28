@@ -590,6 +590,8 @@ jobs:
       group: ${{ needs.plan.outputs.mac_packaged_concurrency || format('unbounded-{0}-mac-packaged', github.run_id) }}
       queue: max
     runs-on: macos-26
+    outputs:
+      saved_mac_app_cache_key: ${{ steps.save-mac-app-cache-key.outputs.key }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       GOTOOLCHAIN: local
@@ -620,16 +622,30 @@ jobs:
             HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install librsvg
           fi
           rsvg-convert --version
-      - name: Cache Mac app build tools
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore Mac app build tools
+        id: mac-app-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Caches/app.life.build
           key: mac-app-build-cache-${{ hashFiles('scripts/packaging/app.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/helper.ts', 'apps/server/src/core/pinned.ts', 'bun.lock') }}
           restore-keys: |
             mac-app-build-cache-
+            release-mac-build-
       - name: Build unsigned Life.app
         # macos-26 carries Xcode 26.3 (no 26.5 Catalyst SDK or xcodegen); Catalyst builds are checked in the xcode-27 apple job.
         run: bun scripts/packaging/app.ts "$RUNNER_TEMP/dist" --skip-catalyst
+      # Only main saves the 1.58 GB build cache so promotion and feature branches never pile up unreadable copies.
+      - name: Save Mac app build tools
+        id: save-mac-app-cache
+        if: github.ref == 'refs/heads/main' && steps.mac-app-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/app.life.build
+          key: mac-app-build-cache-${{ hashFiles('scripts/packaging/app.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/helper.ts', 'apps/server/src/core/pinned.ts', 'bun.lock') }}
+      - name: Record saved Mac app build cache key
+        id: save-mac-app-cache-key
+        if: github.ref == 'refs/heads/main' && steps.save-mac-app-cache.outcome == 'success'
+        run: echo "key=mac-app-build-cache-${{ hashFiles('scripts/packaging/app.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/helper.ts', 'apps/server/src/core/pinned.ts', 'bun.lock') }}" >> "$GITHUB_OUTPUT"
       - name: Install the messaging homeserver with the developer tools hidden
         timeout-minutes: 10
         run: bun scripts/e2e/packaged-homeserver.ts "$RUNNER_TEMP/dist/Life.app"
@@ -637,6 +653,47 @@ jobs:
         run: bun scripts/e2e/packaged-onboarding.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life"
       - name: Verify macOS Codex trust, isolation and signed-out checks
         run: bun test --isolate apps/server/src/models/providers/codex/codex-binary.test.ts apps/server/src/models/providers/codex/codex-compat-verified-isolation.test.ts apps/server/src/models/providers/codex/codex-readiness.test.ts
+
+  # No checkout or branch code. Keeps at most one main mac-app-build-cache-* entry once the new key is stored.
+  prune-mac-app-cache:
+    name: Prune Mac app build caches
+    needs: mac-packaged
+    if: "!cancelled() && github.ref == 'refs/heads/main' && needs.mac-packaged.outputs.saved_mac_app_cache_key != ''"
+    permissions:
+      actions: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Delete old main Mac app build caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAVED_KEY: ${{ needs.mac-packaged.outputs.saved_mac_app_cache_key }}
+        run: |
+          set -o pipefail
+          caches=$(gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --key mac-app-build-cache- \
+            --sort created_at --order desc --limit 100 --json id,key,ref,createdAt)
+          if ! jq -e --arg saved_key "$SAVED_KEY" \
+            '[.[] | select(.ref == "refs/heads/main" and ((.key // "") | startswith("mac-app-build-cache-")))] | any(.[]; .key == $saved_key)' \
+            <<< "$caches" >/dev/null; then
+            echo "::notice::Saved Mac app build cache $SAVED_KEY not present on refs/heads/main; skipping prune"
+            exit 0
+          fi
+          ids=$(jq -r --arg saved_key "$SAVED_KEY" \
+            '[.[] | select(.ref == "refs/heads/main" and ((.key // "") | startswith("mac-app-build-cache-")))] | sort_by([.key == $saved_key, .createdAt, .id]) | reverse | .[1:] | .[].id' \
+            <<< "$caches")
+          failed=0
+          while IFS= read -r id; do
+            [[ -n "$id" ]] || continue
+            if err=$(gh cache delete "$id" --repo "$GITHUB_REPOSITORY" 2>&1); then
+              echo "Deleted old Mac app build cache $id"
+            elif [[ "$err" == *"404"* || "$err" == *"Could not find"* || "$err" == *"Not Found"* ]]; then
+              echo "::warning::Mac app build cache $id already gone: $err"
+            else
+              echo "::error::Failed to delete Mac app build cache $id: $err"
+              failed=1
+            fi
+          done <<< "$ids"
+          exit "$failed"
 
   # Android Kotlin release compile: promotion runs only (never slows down main PRs), catches Kotlin breaks before release.yml.
   android-compile:
