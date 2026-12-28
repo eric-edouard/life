@@ -399,8 +399,11 @@ export function isSatelliteClient(s: Stored, clientId: string): boolean {
 }
 
 /** Setup completes only for a live, non-agent refresh belonging to a phone client. */
-export function hasPairedPhone(now = clock().getTime()) {
-  const s = readOAuthState();
+export function hasPairedPhone(
+  now = clock().getTime(),
+  oauthPath = SECRETS.oauth
+) {
+  const s = readOAuthStateAt(oauthPath);
   return Object.values(s.refresh).some(
     (r) =>
       !r.agent &&

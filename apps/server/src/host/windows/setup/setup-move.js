@@ -1,11 +1,14 @@
 // Move Life (Windows setup UI): onboarding fork (two equal cards only when a backup is found, quiet link otherwise),
 // filling L-and-computers visual + ticking stage list driven by real helper progress, resting screen, leave flow,
-// restore flow with active-elsewhere guidance/auto-refresh, and post-restore summary.
+// restore flow with active-elsewhere guidance/auto-refresh, and the list of what is left to reconnect after it.
 // Follows the owner's locked picks of 25 Dec 2026 (`docs/design/2026-12-25-move-life/README.md`).
 
 import { esc, mark, whyLine } from "./setup-agents.js";
 
 /**
+ * What a move left to reconnect, as `life move summary` reads it (`host/status/move-summary.ts`).
+ * @typedef {{ act?: string, id: string, name: string, state: "done" | "failed" | "todo" | "unknown", step?: string }} MoveLine
+ * @typedef {{ brought: string, lines: MoveLine[] }} MoveSummary
  * @typedef {{
  *   activeHost: { hostId: string, platform: string, state: string, updatedAt: string, parkedAt?: string } | null,
  *   folder: string,
@@ -20,14 +23,14 @@ import { esc, mark, whyLine } from "./setup-agents.js";
  *   moveFolder?: string,
  *   moveKey?: string,
  *   moveMode?: "arrive" | "leave" | "resting" | "restored",
- *   moveRestoreSummary?: { lifeFiles: number, voiceRestored: boolean } | null,
+ *   moveSummary?: MoveSummary | null,
  *   moveSources?: MoveSource[],
  *   moveSourcesLoaded?: boolean,
  *   moveStage?: number,
  *   moveStageDetail?: string,
  *   explicitStep?: string,
  *   current?: string,
- *   app?: { moveParked?: boolean, started?: boolean } | null,
+ *   app?: { moveParked?: boolean, moveUnfinished?: boolean, started?: boolean } | null,
  *   settings?: { backup?: { repository?: string } | null }
  * }} MoveUiState
  * @typedef {{
@@ -38,7 +41,7 @@ import { esc, mark, whyLine } from "./setup-agents.js";
  *     onLine?: (line: string) => void
  *   ) => Promise<{ code: number, error?: string, out: string }>,
  *   draw: () => void,
- *   nextStepAfterRestore: () => string,
+ *   finish: () => void,
  *   readApp: () => Promise<void>,
  *   readScreen?: () => Promise<void>,
  *   readState: (quick?: boolean) => Promise<void>,
@@ -208,6 +211,70 @@ export function welcomeMoveHtml(S) {
   </div>`;
 }
 
+const COUNT_WORDS = [
+  "No",
+  "One",
+  "Two",
+  "Three",
+  "Four",
+  "Five",
+  "Six",
+  "Seven",
+  "Eight",
+  "Nine",
+];
+
+/** @param {MoveSummary} summary */
+function moveLeadOf({ brought, lines }) {
+  if (lines.length === 0) {
+    return brought;
+  }
+  if (isMoveDone({ brought, lines })) {
+    return `${brought} Everything is reconnected.`;
+  }
+  const count = COUNT_WORDS[lines.length] ?? String(lines.length);
+  return `${brought} ${count} ${lines.length === 1 ? "thing" : "things"} to reconnect.`;
+}
+
+/** Whether everything the old computer used works here. @param {MoveSummary | null | undefined} summary */
+export const isMoveDone = (summary) =>
+  summary?.lines.every((line) => line.state === "done") === true;
+
+/** @param {MoveLine} line */
+function moveRowHtml(line) {
+  const detail =
+    line.state === "failed"
+      ? '<small class="flag">It didn’t come over</small>'
+      : line.state === "unknown"
+        ? "<small>Life can’t tell yet</small>"
+        : line.state === "todo" && line.act === undefined
+          ? "<small>In Settings on your phone</small>"
+          : "";
+  const end =
+    line.state === "done"
+      ? '<span class="stage-ok" role="img" aria-label="Reconnected">✓</span>'
+      : line.act === undefined
+        ? ""
+        : `<button type="button" class="chip sm" data-move-line="${esc(line.step ?? "")}" aria-label="${esc(`${line.act}, ${line.name}`)}">${esc(line.act)}</button>`;
+  return `<li class="move-row"><span><b>${esc(line.name)}</b>${detail}</span>${end}</li>`;
+}
+
+/** What came with the move and what is left to reconnect. @param {MoveSummary | null | undefined} summary */
+function moveListHtml(summary) {
+  const title = `${mark()}<h2 class="q">Your Life is here</h2>`;
+  if (!summary) {
+    return `${title}<p class="lead">Checking what is left to reconnect…</p>`;
+  }
+  const rows =
+    summary.lines.length > 0
+      ? `<ul class="move-stages">${summary.lines.map(moveRowHtml).join("")}</ul>`
+      : "";
+  return `${title}<p class="lead">${esc(moveLeadOf(summary))}</p>${rows}
+    <div class="chips chips-start">
+      <button type="button" class="chip" data-move-continue>${isMoveDone(summary) ? "Done" : "Finish later"}</button>
+    </div>`;
+}
+
 /**
  * Renders the full Move Life step (leave / resting / arrive / restored).
  * @param {MoveUiState} S
@@ -216,26 +283,7 @@ export function movePageHtml(S) {
   const mode = effectiveMoveMode(S);
 
   if (mode === "restored") {
-    const voiceRestored = S.moveRestoreSummary?.voiceRestored === true;
-    return `${mark()}<h2 class="q">Your Life is on this PC</h2>
-      <p class="lead">Here is what moved over and what still needs to be reconnected on this computer.</p>
-      <div class="tile">
-        <div class="say"><b>Carried over</b></div>
-        <ul class="move-stages">
-          <li class="move-stage done"><span class="stage-ok">✓</span><span>${voiceRestored ? "Memory, message archive, voice recordings and settings" : "Memory, message archive and settings"}</span></li>
-          <li class="move-stage done"><span class="stage-ok">✓</span><span>Your Life web address and authorized apps</span></li>
-        </ul>
-      </div>
-      <div class="tile">
-        <div class="say"><b>Still to reconnect on this PC</b></div>
-        <ul class="move-stages">
-          <li class="move-stage wait"><span class="stage-dot"></span><span>Messaging bridges and Google accounts</span></li>
-          <li class="move-stage wait"><span class="stage-dot"></span><span>AI provider sign-ins</span></li>
-        </ul>
-      </div>
-      <div class="chips chips-start">
-        <button type="button" class="chip" data-move-continue>Continue</button>
-      </div>`;
+    return moveListHtml(S.moveSummary);
   }
 
   if (mode === "resting") {
@@ -419,7 +467,7 @@ export function parseMoveJson(out) {
 export function createMoveActions({
   command,
   draw,
-  nextStepAfterRestore,
+  finish,
   readApp,
   readScreen,
   readState,
@@ -446,7 +494,50 @@ export function createMoveActions({
     );
   }
 
+  const isListShown = () =>
+    (shownStep?.() ?? S.current) === "move" &&
+    effectiveMoveMode(S) === "restored" &&
+    (S.moveBusy ?? "") === "";
+
+  /** The list as it stands: what they reconnected ticks by itself. A failed read keeps the last one. */
+  async function readList() {
+    const r = await command(["move", "summary"]);
+    if (r.code !== 0) {
+      return;
+    }
+    const read = parseMoveJson(r.out);
+    // No move is left on Life's side: nothing to reconnect.
+    const summary = /** @type {MoveSummary} */ (
+      read !== null && !Array.isArray(read) && Array.isArray(read.lines)
+        ? read
+        : { brought: "Your memory came with it.", lines: [] }
+    );
+    if (JSON.stringify(summary) !== JSON.stringify(S.moveSummary)) {
+      S.moveSummary = summary;
+      draw();
+    }
+  }
+
+  function showList() {
+    S.moveMode = "restored";
+    S.current = "move";
+    S.explicitStep = "move";
+    sessionStorage.setItem("step", "move");
+    sessionStorage.setItem("explicitStep", "move");
+    draw();
+    void readList().finally(syncPoll);
+  }
+
   function syncPoll() {
+    if (isListShown()) {
+      pollTimer ??= setTimeout(() => {
+        pollTimer = null;
+        if (isListShown()) {
+          void readList().finally(syncPoll);
+        }
+      }, ACTIVE_POLL_MS);
+      return;
+    }
     if (!shouldPollNow()) {
       stopPoll();
       return;
@@ -656,10 +747,7 @@ export function createMoveActions({
       S.moveStage = 4;
       S.moveStageDetail = "";
       S.moveKey = "";
-      S.moveRestoreSummary = {
-        lifeFiles: typeof data.lifeFiles === "number" ? data.lifeFiles : 0,
-        voiceRestored: data.voiceRestored === true,
-      };
+      S.moveSummary = null;
       S.moveMode = "restored";
       await readApp();
       await readState();
@@ -667,20 +755,23 @@ export function createMoveActions({
     } finally {
       S.moveBusy = "";
       draw();
-      syncPoll();
+      if (isListShown()) {
+        void readList().finally(syncPoll);
+      } else {
+        syncPoll();
+      }
     }
   }
 
-  function continueAfterRestore() {
-    // Hand off to existing onboarding pages after welcome — restored steps are skipped automatically (Pick #3 B).
-    const nextStep = nextStepAfterRestore();
+  /** "Done" ends the move; "Finish later" keeps its list on the closing page. */
+  async function continueAfterRestore() {
+    stopPoll();
+    if (isMoveDone(S.moveSummary)) {
+      await command(["move", "finish"]);
+      await readApp();
+    }
     S.moveMode = undefined;
-    S.moveRestoreSummary = null;
-    S.explicitStep = "";
-    S.current = nextStep;
-    sessionStorage.removeItem("explicitStep");
-    sessionStorage.setItem("step", nextStep);
-    draw();
+    finish();
   }
 
   return {
@@ -690,6 +781,7 @@ export function createMoveActions({
     prepare,
     restore,
     resume,
+    showList,
     stop: stopPoll,
     syncPoll,
   };

@@ -2080,6 +2080,25 @@ h3.grp small {
   color: var(--fg);
 }
 
+.move-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  font-size: 15px;
+}
+
+.move-row small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.move-row small.flag {
+  color: var(--flag);
+}
+
 .stage-ok {
   color: var(--ok);
   font-weight: 600;

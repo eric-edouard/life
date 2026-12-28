@@ -39,7 +39,13 @@ import {
   resolveResticBinary,
   restartHostWritersBestEffort,
 } from "./move";
-import { applyMoveHandoff, unpackMoveHandoffFromRepo } from "./move-handoff";
+import type { ReadHandoff } from "./move-handoff";
+import {
+  applyMoveHandoff,
+  handoffPartsOf,
+  relayAddressOf,
+  unpackMoveHandoffFromRepo,
+} from "./move-handoff";
 import type { LeasePlatform } from "./move-lease";
 import {
   clearMoveGate,
@@ -52,6 +58,8 @@ import {
   writeActiveHostLease,
   writeMoveGate,
 } from "./move-lease";
+import type { MoveReceipt } from "./move-receipt";
+import { writeMoveReceipt } from "./move-receipt";
 import type { MoveSwapHandle } from "./move-swap";
 import { beginMoveSwap } from "./move-swap";
 import type { Install } from "./restore";
@@ -254,6 +262,47 @@ async function startVoiceBestEffort(
 }
 
 /**
+ * Applies what the backup carried and keeps the receipt of it. Written before as if every part had failed, so a restore
+ * cut in between never says it worked. The restore stands whatever happens here.
+ */
+function applyHandoffAndKeepReceipt(
+  handoff: ReadHandoff,
+  o: {
+    machineDir: string;
+    restoredAt: string;
+    stateDir: string;
+    voice: boolean;
+  }
+): void {
+  const payload = handoff.state === "read" ? handoff.payload : undefined;
+  const receipt: MoveReceipt = {
+    ...(payload?.relayTransfer && {
+      address: relayAddressOf(payload.relayTransfer),
+    }),
+    failed: payload ? handoffPartsOf(payload) : [],
+    handoff: handoff.state,
+    restoredAt: o.restoredAt,
+    ...(payload?.used && { used: payload.used }),
+    version: 1,
+    voice: o.voice,
+  };
+  try {
+    writeMoveReceipt(receipt, o.machineDir);
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "move.restore.receipt" });
+  }
+  if (!payload) {
+    return;
+  }
+  const { failed } = applyMoveHandoff(payload, { stateDir: o.stateDir });
+  try {
+    writeMoveReceipt({ ...receipt, failed }, o.machineDir);
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "move.restore.receipt" });
+  }
+}
+
+/**
  * Restores Life (and Voice when present) from a backup repository onto either a fresh computer or a previously
  * parked computer (preserving local secrets & embedded T3 with full sibling rollback on any error).
  */
@@ -379,13 +428,12 @@ export async function restoreFromMove(
   }
 
   // Post-commit: apply encrypted move-only handoff (non-phone OAuth grants, OpenRouter key, relay transfer voucher).
-  if (handoff !== null) {
-    try {
-      applyMoveHandoff(handoff, { stateDir: install.state });
-    } catch (error) {
-      log("run.error", { ...errorOf(error), step: "move.restore.handoff" });
-    }
-  }
+  applyHandoffAndKeepReceipt(handoff, {
+    machineDir,
+    restoredAt,
+    stateDir: install.state,
+    voice: voiceRoot !== undefined,
+  });
 
   // Post-commit: start Voice outside the rollback try/catch so a launch hiccup never reverts committed data.
   if (voiceRoot !== undefined) {

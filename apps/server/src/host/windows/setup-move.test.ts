@@ -124,7 +124,24 @@ describe("Windows Move UI controls & real progress (C2)", () => {
     expect(htmlParked).not.toContain("data-move-active-elsewhere");
   });
 
-  test("restore streams real progress stages, renders post-restore summary, and continueAfterRestore advances", async () => {
+  test("restore streams real progress, then lists what is left as Life reads it, and Finish later keeps the move open", async () => {
+    const asked: string[] = [];
+    let finished = 0;
+    const summary = {
+      brought: "Memory, messages and recordings came with it.",
+      lines: [
+        { id: "google", name: "Google", state: "done", step: "sources" },
+        {
+          act: "Link",
+          id: "network:whatsapp",
+          name: "WhatsApp",
+          state: "todo",
+          step: "messaging",
+        },
+        { act: "Pair", id: "apps", name: "Paired apps", state: "failed" },
+        { id: "one_password", name: "1Password", state: "todo" },
+      ],
+    };
     (globalThis as Record<string, unknown>).sessionStorage = makeStorage();
     const stagesSeen: number[] = [];
     const S: Record<string, unknown> = {
@@ -139,6 +156,13 @@ describe("Windows Move UI controls & real progress (C2)", () => {
     const actions = createMoveActions({
       S,
       command: (args, _input, onLine) => {
+        asked.push(args.slice(0, 2).join(" "));
+        if (args[1] === "summary") {
+          return Promise.resolve({ code: 0, out: JSON.stringify(summary) });
+        }
+        if (args[1] === "finish") {
+          return Promise.resolve({ code: 0, out: '{"ok":true}' });
+        }
         expect(args).toEqual([
           "move",
           "restore",
@@ -182,7 +206,9 @@ describe("Windows Move UI controls & real progress (C2)", () => {
         });
       },
       draw: () => undefined,
-      nextStepAfterRestore: () => "ai",
+      finish: () => {
+        finished += 1;
+      },
       readApp: () => Promise.resolve(),
       readState: () => Promise.resolve(),
       shownStep: () => String(S.current),
@@ -191,14 +217,31 @@ describe("Windows Move UI controls & real progress (C2)", () => {
     await actions.restore(false);
     expect(stagesSeen).toEqual([0, 1, 2]);
     expect(S.moveMode).toBe("restored");
-    const summaryHtml = movePageHtml(S);
-    expect(summaryHtml).toContain("Carried over");
-    expect(summaryHtml).toContain("Still to reconnect on this PC");
-    expect(summaryHtml).toContain("data-move-continue");
+    await Bun.sleep(0);
+    const html = movePageHtml(S);
+    expect(html).toContain("Your Life is here");
+    expect(html).toContain(
+      "Memory, messages and recordings came with it. Four things to reconnect."
+    );
+    expect(html).toContain('data-move-line="messaging"');
+    expect(html).toContain("It didn’t come over");
+    expect(html).toContain("In Settings on your phone");
+    expect(html).toContain("Finish later");
 
-    actions.continueAfterRestore();
-    expect(S.moveMode).toBeUndefined();
-    expect(S.current).toBe("ai");
+    await actions.continueAfterRestore();
+    expect(finished).toBe(1);
+    expect(asked).not.toContain("move finish");
+
+    // Everything works: the same button ends the move.
+    summary.lines = summary.lines.map((line) => ({ ...line, state: "done" }));
+    actions.showList();
+    await Bun.sleep(0);
+    expect(movePageHtml(S)).toContain("Everything is reconnected.");
+    expect(movePageHtml(S)).toContain(">Done</button>");
+    await actions.continueAfterRestore();
+    expect(asked).toContain("move finish");
+    expect(finished).toBe(2);
+    actions.stop();
   });
 
   test("leaveArrive returns to Welcome on fresh PC and Resting on parked PC", () => {
@@ -214,7 +257,7 @@ describe("Windows Move UI controls & real progress (C2)", () => {
       S,
       command: () => Promise.resolve({ code: 0, out: "[]" }),
       draw: () => undefined,
-      nextStepAfterRestore: () => "ai",
+      finish: () => undefined,
       readApp: () => Promise.resolve(),
       readState: () => Promise.resolve(),
     });
@@ -267,7 +310,7 @@ describe("Windows Move UI controls & real progress (C2)", () => {
         });
       },
       draw: () => undefined,
-      nextStepAfterRestore: () => "ai",
+      finish: () => undefined,
       readApp: () => Promise.resolve(),
       readState: () => Promise.resolve(),
       shownStep: () => "move",

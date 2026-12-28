@@ -46,6 +46,7 @@ import {
   writeMoveGate,
   writeParkedState,
 } from "./move-lease";
+import { readMoveReceipt } from "./move-receipt";
 import { restoreFromMove } from "./move-restore";
 import { beginMoveSwap } from "./move-swap";
 import type { Install } from "./restore";
@@ -522,6 +523,14 @@ describe("restoreFromMove", () => {
 
     expect(result.lifeFiles).toBe(3);
     expect(result.voiceRestored).toBe(true);
+    // Kept for the list of what is left, still there after a restart.
+    expect(readMoveReceipt(machineDir)).toEqual({
+      failed: [],
+      handoff: "none",
+      restoredAt: result.restoredAt,
+      version: 1,
+      voice: true,
+    });
     expect(result.preservedLocalSecrets).toBe(false);
     expect(voiceImportedFrom).not.toBe("");
     const savedSettings: unknown = JSON.parse(
@@ -935,6 +944,91 @@ describe("restoreFromMove", () => {
         "utf8"
       )
     ).toBe("real-t3-secret");
+  });
+
+  test("a carried part that can't be applied is still named after the restore", async () => {
+    const cloud = makeTemp("life-cloud-part-");
+    const repo = repositoryPathOf(cloud);
+    mkdirSync(repo, { recursive: true });
+    writeFileSync(join(repo, "config"), "{}", "utf8");
+    const exported = makeTemp("life-part-export-");
+    makeFakeLifeExport(exported);
+    const machineDir = makeTemp("life-machine-part-");
+    const targetRoot = makeTemp("life-part-target-");
+    const install: Install = {
+      archive: join(targetRoot, "archive"),
+      data: join(targetRoot, "data"),
+      state: join(targetRoot, "state"),
+    };
+    const { fakeExec } = makeFakeResticExec({
+      lifeExportDir: exported,
+      validKey: "part-key",
+    });
+    const used = {
+      connectedLives: false,
+      onePassword: true,
+      phone: true,
+      plugins: ["github"],
+    };
+    const withHandoff: typeof fakeExec = async (cmd, options) => {
+      const done = await fakeExec(cmd, options);
+      if (cmd[1] === "snapshots" && cmd.includes("move-handoff")) {
+        return {
+          ...done,
+          stdout: JSON.stringify([
+            { id: "handoff-1", time: "2026-12-25T17:00:00Z" },
+          ]),
+        };
+      }
+      if (cmd[1] === "restore" && cmd[2] === "handoff-1") {
+        writeFileSync(
+          join(cmd[cmd.indexOf("--target") + 1] ?? "", "handoff.json"),
+          JSON.stringify({
+            oauth: { clients: {}, refresh: {} },
+            openRouterKey: "sk-or-made-up",
+            used,
+            version: 1,
+          })
+        );
+        return { ...done, code: 0 };
+      }
+      return done;
+    };
+
+    await restoreFromMove(
+      { folder: cloud, key: "part-key" },
+      {
+        exec: withHandoff,
+        install,
+        isSetUp: () => false,
+        machineDir,
+        platform: "darwin",
+        resticBin: "restic",
+        restore: (staged, to) => {
+          if (to) {
+            cpSync(join(staged, "data"), to.data, { recursive: true });
+            cpSync(join(staged, "state"), to.state, { recursive: true });
+            // A folder where the key's file goes: that part alone can't be written.
+            mkdirSync(join(to.state, "sign-in-keys.json", "in-the-way"), {
+              recursive: true,
+            });
+          }
+          return Promise.resolve({
+            files: 2,
+            kept: null,
+            leftOut: EMPTY_LEFT_OUT,
+            notRestored: null,
+          });
+        },
+        startVoiceAfterRestore: false,
+      }
+    );
+
+    expect(readMoveReceipt(machineDir)).toMatchObject({
+      failed: ["openrouter"],
+      handoff: "read",
+      used,
+    });
   });
 
   test("parked host stops appAnswer() supervised daemons, nightly(), and voiceStart()/voiceRun()", async () => {
@@ -1509,6 +1603,7 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
       "waiting_lock",
       "backup_life",
       "backup_voice",
+      "saving_handoff",
       "parking",
       "done",
     ]);
@@ -1716,6 +1811,7 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
           snapshotId: "snap-life-1",
           state: "ok",
         }),
+      exec: makeFakeResticExec({ validKey: "pw" }).fakeExec,
       isBackupReady: () => Promise.resolve(true),
       machineDir,
       memoryLockPath,
@@ -1754,6 +1850,7 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
           snapshotId: "snap-life-2",
           state: "ok",
         }),
+      exec: makeFakeResticExec({ validKey: "pw" }).fakeExec,
       isBackupReady: () => Promise.resolve(true),
       machineDir: machineDir2,
       memoryLockPath,

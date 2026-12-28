@@ -13,6 +13,8 @@ Picked baseline, 25 Dec 2026 (PR 1 cross-platform engine + CLI landed in #5767; 
 | What's left to connect (`rest`) | **B** | Reuse existing onboarding pages (one page each), skipping everything already restored from backup |
 | Moving back (`back`) | **B** | Exact same flow in reverse (park on active computer, pick up on target computer); zero separate remote-park protocol in v1 |
 
+**28 Dec 2026, replaces `rest` B:** after the move, one list ("Your Life is here", then what is left to reconnect, each line with its button or its tick, and "Finish later"), approved by the owner from a today and new drawing. A line opens its existing page and comes back.
+
 ## The idea
 
 **One picture answers "where is my Life?"** Two computers, the backup between them, and one L. The L is solid where Life is, fills where it is arriving, and always travels left to right. It lets go of the old place only when the new copy is whole.

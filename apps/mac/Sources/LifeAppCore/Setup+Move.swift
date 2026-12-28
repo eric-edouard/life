@@ -19,17 +19,6 @@ public enum MoveBusyState: Equatable, Sendable {
     case restoring
 }
 
-/// Summary of what carried over after `restoreMove` succeeds.
-public struct MoveRestoreSummary: Equatable, Sendable {
-    public let lifeFiles: Int
-    public let voiceRestored: Bool
-
-    public init(lifeFiles: Int, voiceRestored: Bool) {
-        self.lifeFiles = lifeFiles
-        self.voiceRestored = voiceRestored
-    }
-}
-
 extension Setup {
     /// Resolved Move Life mode, matching what `MoveStep` renders even when opened via deep link with `moveMode == nil`.
     public var effectiveMoveMode: MoveMode {
@@ -38,6 +27,8 @@ extension Setup {
         if moveMode == .choose { return .choose }
         if moveMode == .helper { return .helper }
         if supervisor.info?.moveParked == true { return .resting }
+        // Back after a restart, with nothing asked for: the list he was on.
+        if moveMode == nil, explicit == nil, supervisor.info?.moveUnfinished == true { return .restored }
         if let explicit = moveMode, explicit != .resting { return explicit }
         return supervisor.info?.started == true ? .leave : .arrive
     }
@@ -107,6 +98,7 @@ extension Setup {
 
     /// Opens the Move Life step in the chosen mode (and optional pre-selected folder).
     public func openMove(mode: MoveMode, folder: String? = nil) {
+        returnsToMoveList = false
         moveMode = mode
         if let folder, !folder.trimmed.isEmpty {
             moveFolder = folder.trimmed
@@ -194,7 +186,7 @@ extension Setup {
     }
 
     /// Restores Life (and Voice) from `moveFolder` using `key` (sent via stdin, never argv), streaming real progress
-    /// and showing a concise post-restore summary before handing off to unanswered onboarding steps (Pick #3 B).
+    /// then showing what is left to reconnect (`moveLines`).
     @discardableResult
     public func restoreMove(key: String? = nil, takeover: Bool = false) async -> Bool {
         let folder = moveFolder.trimmed
@@ -229,13 +221,7 @@ extension Setup {
         moveStage = 4
         moveStageDetail = nil
         moveKey = ""
-        // Persist pending move-permissions handoff immediately on commit so quitting/reopening on `.restored` never loses it.
-        host.defaults.set(true, forKey: Self.movePermissionsPending)
-        host.defaults.removeObject(forKey: Self.permissionsCompleted)
-        moveRestoreSummary = MoveRestoreSummary(
-            lifeFiles: reply?.lifeFiles ?? 0,
-            voiceRestored: reply?.voiceRestored == true
-        )
+        moveSummary = nil
         moveMode = .restored
         await supervisor.resumeFromMove()
         await readSettings(refreshVoice: false)
@@ -243,17 +229,65 @@ extension Setup {
         return true
     }
 
-    /// Leaves the post-restore summary and hands off into C0's unified Permissions screen in `.move` mode.
-    public func continueAfterRestore() {
+    // MARK: - What is left after a move
+
+    /// The move's list as it stands, this Mac's own permissions last; nil until it was read once.
+    public var moveLines: [MoveLine]? {
+        guard let moveSummary else { return nil }
+        return moveSummary.lines
+            + applicablePermissions.compactMap { id in
+                guard let state = movePermissions[id], !optedOutPermissions.contains(id) else { return nil }
+                return MoveLine(
+                    id: id.rawValue, name: id.title(macOSMajor: macOSMajorVersion),
+                    state: state.isOn ? .done : state == .fail ? .unknown : .todo, act: "Allow",
+                    step: SetupStep.permissions.rawValue)
+            }
+    }
+
+    /// Whether everything the old computer used works here.
+    public var isMoveDone: Bool { moveLines?.allSatisfy { $0.state == .done } == true }
+
+    /// Reads the list again while it shows: what he reconnected ticks by itself.
+    func readMoveList() async {
+        guard step == .move, effectiveMoveMode == .restored, moveBusy == nil else { return }
+        let ran = await host.run(["move", "summary"])
+        guard ran.code == 0 else { return }
+        do {
+            // No move is left on the helper's side: this Mac's permissions may still be.
+            let read = try HelperRead.decode(MoveSummary?.self, from: Data(ran.out.utf8))
+            moveSummary = read ?? MoveSummary(brought: "Your memory came with it.", lines: [])
+        } catch {
+            HelperRead.log(error)
+        }
+        // Which permissions his settings need is known only once they were read.
+        guard configuredEngine != nil else { return }
+        movePermissions = await host.readPermissions(!applicableQuickPermissions.isEmpty).states
+    }
+
+    /// Opens what reconnects a line; its page comes back to the list.
+    public func openMoveLine(_ line: MoveLine) {
+        guard let step = line.step.flatMap(SetupStep.init(rawValue:)) else { return }
+        if step == .permissions {
+            permissionsMode = .move
+            // A Quit & Reopen on that page comes back to the list too.
+            host.defaults.set(true, forKey: Self.movePermissionsPending)
+            openPermissions(row: PermissionID(wireName: line.id), mode: .move)
+        } else {
+            jump(to: step)
+        }
+        returnsToMoveList = true
+    }
+
+    func showMoveList() {
+        openMove(mode: .restored)
+        Task { await refresh() }
+    }
+
+    /// "Done" ends the move; "Finish later" keeps its list in the Life menu.
+    public func leaveMoveList() async {
+        if isMoveDone { _ = await host.run(["move", "finish"]) }
         moveMode = nil
-        moveRestoreSummary = nil
-        // Always open Permissions after a move restore commits, even when Full Disk Access is already on:
-        // grants stay per-Mac, denied rows open automatically, and opt-outs from backup are preserved.
-        permissionsMode = .move
-        host.defaults.set(true, forKey: Self.movePermissionsPending)
-        host.defaults.removeObject(forKey: Self.permissionsCompleted)
-        explicit = .permissions
-        keep(.permissions)
+        end()
     }
 
     internal static func decodeMoveProgress(_ line: String) -> MoveProgressEvent? {

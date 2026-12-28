@@ -181,8 +181,8 @@ keeps its own mail outside the app. This also replaces the owner's failing setti
 - [x] PR A: docs correction, dead permission repair · M2 (#6260)
 - [x] PR B: lasting alerts join broken setup, computer fallback · M3 (#6266)
 - [x] Settings page drawn and picked (Gmail experiment done) · M4
-- [ ] PR C: email from the owner's Google, Resend removed · M5
-- [ ] Move summary (drawn and picked), PR D on Mac and Windows · M6
+- [x] PR C: email from the owner's Google, Resend removed · M5 (#6288)
+- [x] Move summary (drawn and picked), PR D on Mac and Windows · M6
 - [x] PR E: both phones say when a deletion left to-dos behind · M7 (#6268)
 
 A and B are independent and come first: they fix what is hurting now. C needs B, so nobody loses alerts when Resend goes.

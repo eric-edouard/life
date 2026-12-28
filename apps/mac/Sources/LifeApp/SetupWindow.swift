@@ -89,12 +89,11 @@ enum SetupWindow {
                 Keychain.backfillSyncedBackupKey()
             }
             self.setup = setup
-            if let moveMode {
-                setup.openMove(mode: moveMode)
-            } else if step == nil, !UserDefaults.standard.bool(forKey: Setup.returningFromSettings) {
+            if step == nil, !UserDefaults.standard.bool(forKey: Setup.returningFromSettings) {
                 setup.openPage(nil)
             }
         }
+        if let moveMode { setup.openMove(mode: moveMode) }
         let window = self.window ?? makeWindow(for: setup)
         self.window = window
         front(window)

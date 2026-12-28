@@ -51,7 +51,7 @@ import {
  *   moveErrorCode?: string,
  *   moveFolder?: string,
  *   moveKey?: string,
- *   moveMode?: "arrive" | "leave" | "resting",
+ *   moveMode?: "arrive" | "leave" | "resting" | "restored",
  *   name: string,
  *   openRouterKey?: string,
  *   origin: string,
@@ -112,12 +112,13 @@ import {
  *   finish: () => void,
  *   go: (by: number) => void,
  *   move?: {
- *     continueAfterRestore: () => void,
+ *     continueAfterRestore: () => Promise<void>,
  *     discover: (extraFolder?: string, opts?: { silent?: boolean }) => Promise<void>,
  *     leaveArrive: () => void,
  *     prepare: () => Promise<void>,
  *     restore: (takeover?: boolean) => Promise<void>,
  *     resume: () => Promise<void>,
+ *     showList: () => void,
  *     stop: () => void,
  *     syncPoll: () => void
  *   },
@@ -131,7 +132,7 @@ import {
  */
 
 const TAP_SELECTOR =
-  "[data-accounts],[data-ai-change],[data-check-far],[data-check-pair],[data-clear-phone],[data-close-page],[data-copy-text],[data-move-continue],[data-move-discover],[data-move-open],[data-move-pick],[data-move-prepare],[data-move-restore],[data-move-resume],[data-move-start-fresh],[data-move-takeover],[data-open-step],[data-openrouter-key-save],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-stop-backup],[data-src],[data-voice-openrouter]";
+  "[data-accounts],[data-ai-change],[data-check-far],[data-check-pair],[data-clear-phone],[data-close-page],[data-copy-text],[data-move-continue],[data-move-discover],[data-move-line],[data-move-list],[data-move-open],[data-move-pick],[data-move-prepare],[data-move-restore],[data-move-resume],[data-move-start-fresh],[data-move-takeover],[data-open-step],[data-openrouter-key-save],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-stop-backup],[data-src],[data-voice-openrouter]";
 
 /** Each plain control's T3 ask, by the data attribute its chip carries. */
 const PLAIN_AGENT_TAPS = [
@@ -476,6 +477,9 @@ export function createSetupHandlers(rawCtx) {
   /** @param {string} step */
   function openExplicitStep(step) {
     S.done = false;
+    if (S.returnStep === "move") {
+      S.returnStep = "";
+    }
     keepAfterSources(false);
     S.saveWhy = "";
     reportStep(step);
@@ -770,7 +774,20 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (data.moveContinue !== undefined) {
-      ctx.move?.continueAfterRestore();
+      void ctx.move?.continueAfterRestore();
+      return;
+    }
+    if (data.moveList !== undefined) {
+      S.done = false;
+      sessionStorage.removeItem("done");
+      ctx.move?.showList();
+      return;
+    }
+    if (data.moveLine !== undefined && data.moveLine !== "") {
+      openExplicitStep(data.moveLine);
+      // Its end, or Back, comes back to the list.
+      S.returnStep = "move";
+      draw();
       return;
     }
     if (data.openStep !== undefined && data.openStep !== "") {
@@ -1098,6 +1115,10 @@ export function createSetupHandlers(rawCtx) {
       if (S.returnStep !== "") {
         const backTo = S.returnStep;
         S.returnStep = "";
+        if (backTo === "move") {
+          ctx.move?.showList();
+          return;
+        }
         S.explicitStep = backTo;
         S.current = backTo;
         sessionStorage.setItem("explicitStep", backTo);

@@ -355,6 +355,8 @@ const isMoveCommand = (rest: readonly string[]): boolean => {
     rest.length === 1 &&
     (verb === "discover" ||
       verb === "status" ||
+      verb === "summary" ||
+      verb === "finish" ||
       verb === "prepare" ||
       verb === "resume")
   ) {
@@ -499,7 +501,9 @@ const LIMITS_MS = new Map([
 const isReadOnlyCommand = (args: readonly string[]): boolean =>
   READ_ONLY_COMMANDS.has(args.join(" ")) ||
   (isVoiceStepCommand(args) && args[1] !== "owner-confirm") ||
-  (args[0] === "move" && (args[1] === "discover" || args[1] === "status")) ||
+  // `finish` ends the move's list alone: nothing for the supervisor to reconcile.
+  (args[0] === "move" &&
+    ["discover", "finish", "status", "summary"].includes(args[1] ?? "")) ||
   (args[0] === "web-address" && (args[1] === "status" || args[1] === "check"));
 
 /** The last run of each command that finishes without the page, by its first word: a second one waits for it, so a
