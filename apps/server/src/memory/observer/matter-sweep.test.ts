@@ -308,6 +308,12 @@ describe("sweep passes", () => {
         readers: stubReaders(),
         refOf: (r) => r,
       });
+    const paused = Object.assign(new Error("waiting"), {
+      name: "model_paused",
+    });
+    const before = await lastOf(file);
+    await expect(sweep(() => Promise.reject(paused))).rejects.toBe(paused);
+    expect(await lastOf(file)).toEqual(before);
     await sweep(() => Promise.reject(new Error("model down")));
     const failed = await lastOf(file);
     expect(failed.kind).toBe("revised");

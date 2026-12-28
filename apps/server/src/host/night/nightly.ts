@@ -252,9 +252,10 @@ export async function dayPass(
     return await ended(rec, () =>
       runDayProcessing(trackProcessingSteps(rec), { now, window })
     );
-  }).catch((e: unknown) =>
-    log("run.error", { ...errorOf(e), step: "memory.day" })
-  );
+  }).catch((e: unknown) => {
+    if (!isModelPaused(e))
+      log("run.error", { ...errorOf(e), step: "memory.day" });
+  });
 }
 
 /**

@@ -1364,3 +1364,11 @@ test("owner-step-same-line: a step is shown the matters already resting on its l
   ]);
   expect(shown.get("Send the parcel")).toBeUndefined();
 });
+
+test("a model pause leaves the original work due without spending a try", async () => {
+  const paused = Object.assign(new Error("waiting"), { name: "model_paused" });
+  say(1, "Errand");
+  await expect(look(() => Promise.reject(paused))).rejects.toBe(paused);
+  const { ask } = model({ Errand: noticed });
+  expect((await look(ask)).calls).toBe(1);
+});

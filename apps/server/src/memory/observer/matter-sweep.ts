@@ -3,6 +3,7 @@ import type { Engine } from "../../core/engine";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { readPreferences } from "../../core/settings";
+import { rethrowModelPause } from "../../models/runtime-auth";
 import type { MatterFollowedFor, MatterNow } from "../../records/matter-event";
 import {
   isOneOfTheFour,
@@ -328,6 +329,7 @@ async function lookAtOneMatter(
       new Map([[m.id, after.revision]])
     );
   } catch (error) {
+    rethrowModelPause(error);
     ctx.failed.push(m.id);
     log("run.error", { ...errorOf(error), matter: m.id, step: "matter.sweep" });
     // An episode's is shown again (`missed`).

@@ -479,3 +479,11 @@ test("person-now accepts harmless JSON omissions/blanks and today's year, while 
     text: "No news.",
   });
 });
+
+test("a model pause leaves the original work due without spending a try", async () => {
+  const paused = Object.assign(new Error("waiting"), { name: "model_paused" });
+  ask.mockRejectedValue(paused);
+  for (let i = 0; i < 5; i += 1) expect((await pass()).failed).toBe(0);
+  ask.mockResolvedValue(said({ text: "All is well." }));
+  expect((await pass()).written).toBe(1);
+});

@@ -674,15 +674,15 @@ describe("meaning waits (observer and hit store)", () => {
     });
     badMail.unit.hash = "aaaa111111111111";
     const ruled = applyRules([badMail], new Set());
-    for (let i = 0; i < MAX_FAILED_TRIES; i += 1) {
-      await runMatterArrival(
+    const runWith = (meaningAsk: () => Promise<unknown>) =>
+      runMatterArrival(
         { at: NOW, built: ruled, fileEvents: [], fileLines: new Map() },
         people,
         {
           appointments: false,
           file: join(dir, "matter-log.jsonl"),
           mayStart: anytime,
-          meaningAsk: () => Promise.resolve("not json object"),
+          meaningAsk,
           meaningHitsPath: join(dir, "hits.jsonl"),
           meaningWaits: [wait],
           now: NOW,
@@ -691,7 +691,13 @@ describe("meaning waits (observer and hit store)", () => {
           seenPath,
         }
       );
-    }
+    const paused = Object.assign(new Error("waiting"), {
+      name: "model_paused",
+    });
+    for (let i = 0; i <= MAX_FAILED_TRIES; i += 1)
+      await expect(runWith(() => Promise.reject(paused))).rejects.toBe(paused);
+    for (let i = 0; i < MAX_FAILED_TRIES; i += 1)
+      await runWith(() => Promise.resolve("not json object"));
     const seenParsed: unknown = JSON.parse(readFileSync(seenPath, "utf8"));
     const seen =
       typeof seenParsed === "object" && seenParsed !== null

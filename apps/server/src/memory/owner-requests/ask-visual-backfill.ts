@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { isModelPaused } from "../../models/runtime-auth";
 import type { Ref } from "../refs/refs";
 import { lifeRefsOf, parseRef } from "../refs/refs";
 import { begin, readsOf } from "../runs/run";
@@ -154,6 +155,10 @@ export async function backfillOpenAskVisuals(
           generated += 1;
         }
       } catch (error) {
+        if (isModelPaused(error)) {
+          cursor = todo.length;
+          return;
+        }
         failed += 1;
         consecutiveFailures += 1;
         failures.set(inputHash, {

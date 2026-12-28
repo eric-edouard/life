@@ -352,6 +352,11 @@ late with harm), or spoken asks above about one a day for a month.
   model allows a copy, for both memory and agents. A missing catalog pauses other models. The nightly and history
   jobs spend no attempt on a pause. Voice waits and Ask Life offers Continue. The evaluation judge and development
   replay stay on Flash. An error never sends a request to allmodels.
+  Other models use the smallest applicable context and reply limits for batching, starting at 200,000 and
+  16,384 tokens until host details arrive. Each request also checks its host’s reply limit.
+  If a saved instruction cannot be checked against open matters, `paused-rule-matches.json` in the state folder
+  keeps the instruction ID and its original matter IDs. The nightly sweep rechecks those still eligible.
+  See the [pause audit](../plan/2026-12-28-openrouter-pause-audit.md).
 - Every call logs its tokens, what it read (`reads`: units by source, `readsOf`) and, through a router, what each router
   it tried took (`spentByRouter`: dollars, tokens, and whether every try sent its cost; one that didn't is not reported, its
   dollars a floor) on its `model.run` line, with its run.

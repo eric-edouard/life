@@ -10,6 +10,7 @@ import { errorOf } from "../../core/log-line";
 import { isObject } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import { MEANING_WAITS } from "../../models/prompt-parts";
+import { rethrowModelPause } from "../../models/runtime-auth";
 import type { MatterNow } from "../../records/matter-event";
 import {
   isAskedForMatter,
@@ -902,6 +903,7 @@ export async function observeMatter(
           rejected.push(UNREADABLE);
         }
       } catch (error) {
+        rethrowModelPause(error);
         // What the first answer settled stands; the refused parts were never answered.
         rejected.push({ kind: "parse", reason: "second_ask_failed" });
         log("run.error", { ...errorOf(error), step: "matter-observer.retry" });
