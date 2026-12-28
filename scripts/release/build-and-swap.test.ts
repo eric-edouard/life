@@ -122,7 +122,12 @@ async function runBuildAndSwap(
   const sleepText = (await Bun.file(sleeps).exists())
     ? await readFile(sleeps, "utf-8")
     : "";
+  const buildLogFile = join(state, "build.log");
+  const buildLog = (await Bun.file(buildLogFile).exists())
+    ? await readFile(buildLogFile, "utf-8")
+    : "";
   return {
+    buildLog,
     exitCode: proc.exitCode ?? 1,
     sleeps: sleepText.trim().split("\n").filter(Boolean),
     stderr: proc.stderr.toString(),
@@ -324,7 +329,31 @@ describe("build-and-swap", () => {
         'if [ "$1" = "scripts/packaging/app.ts" ]; then case " $* " in *" --allow-unprovisioned-catalyst "*) ;; *) exit 1 ;; esac; [ -z "$LIFE_CATALYST_PROVISIONING_PROFILE" ] || exit 1; fi; exit 0',
     });
     expect(unprovisioned.exitCode).toBe(0);
+    expect(unprovisioned.stdout).toContain("CATALYST_UNPROVISIONED:");
     expect(unprovisioned.stdout).toContain("--allow-unprovisioned-catalyst");
+    expect(unprovisioned.buildLog).toContain("CATALYST_UNPROVISIONED:");
+
+    // release-main.sh preserves CATALYST_UNPROVISIONED in its release log on SWAP_OK.
+    const releaseMain = await readFile(
+      join(REPO, "tools", "release-main.sh"),
+      "utf-8"
+    );
+    expect(releaseMain).toContain("CATALYST_UNPROVISIONED");
+    const parentLog = Bun.spawnSync(
+      [
+        "/bin/zsh",
+        "-c",
+        `say() { print -r -- "$*"; }; HEAD=abcdef123456; out=$'CATALYST_UNPROVISIONED: test warning\\nSWAP_OK'; [[ $out == *CATALYST_UNPROVISIONED* ]] && say "mac warning \${HEAD:0:9}: $(print -r -- $out | grep -m1 CATALYST_UNPROVISIONED)"; say "mac released \${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"`,
+      ],
+      { stdout: "pipe" }
+    );
+    expect(parentLog.exitCode).toBe(0);
+    expect(parentLog.stdout.toString()).toContain(
+      "mac warning abcdef123: CATALYST_UNPROVISIONED: test warning"
+    );
+    expect(parentLog.stdout.toString()).toContain(
+      "mac released abcdef123: SWAP_OK"
+    );
 
     // With LIFE_CATALYST_PROVISIONING_PROFILE set, forwards it without --allow-unprovisioned-catalyst.
     const provisioned = await runBuildAndSwap(swap, {
