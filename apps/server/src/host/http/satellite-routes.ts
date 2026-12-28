@@ -14,9 +14,9 @@ import { parseScreenWordsRef } from "../../memory/refs/refs";
 import { localDate } from "../../memory/time/zone-store";
 import { enabledSources, SOURCES } from "../../memory/units/sources";
 import { promptText } from "../../models/prompt-parts";
-import { readDescriptionDetails } from "../../sources/photos/photos-descriptions";
 import {
   descriptionsFromBatch,
+  readDescriptionDetails,
   SATELLITE_PHOTOS_DB,
   SatellitePhotosBatch,
   upsertSatellitePhotos,

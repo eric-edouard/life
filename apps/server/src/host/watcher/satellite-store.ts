@@ -16,7 +16,7 @@ import { readJson, writeJson } from "../../core/files";
 import { APP_MACHINE_DIR } from "../../core/platform";
 import { writePrivate } from "../../core/secret";
 import { openReadOnly, openWritable } from "../../core/sqlite";
-import { purgePrimarySentinelDescriptions } from "../../sources/photos/photos-descriptions";
+import { purgePrimarySentinelDescriptions } from "../../sources/photos/photos-satellite";
 
 // Isolated satellite storage under `APP_MACHINE_DIR/satellite/` (mode 0700): config, OAuth tokens (0600),
 // bounded screen-words spool, monotonic batch sequence, and photo sync state. Never touches parked host state.
