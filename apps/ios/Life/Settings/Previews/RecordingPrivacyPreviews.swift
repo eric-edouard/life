@@ -38,7 +38,7 @@
             return (0..<(self == .unheard ? 1 : 3)).map { index in
                 let start = Date.now.timeIntervalSince1970 - Double(index * 3600 + (self == .unheard ? 90000 : 600))
                 let json = """
-                    {"id":"\(UUID())","startedAt":\(start),"endedAt":\(start + 60),"deletedAt":\(start + (self == .unheard ? 604800 : 86400)),"isUnheard":\(self == .unheard)}
+                    {"id":"00000000-0000-4000-8000-00000000000\(index)","startedAt":\(start),"endedAt":\(start + 60),"deletedAt":\(start + (self == .unheard ? 604800 : 86400)),"isUnheard":\(self == .unheard)}
                     """
                 let decoder = JSONDecoder()
                 decoder.dateDecodingStrategy = .secondsSince1970
