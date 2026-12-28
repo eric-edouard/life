@@ -715,6 +715,7 @@ def main():
         "mint_pairing_code",
         "publish_web_page",
         "read_agent_work",
+        "read_chat_notification",
         "read_connected_lives",
         "read_current_situation",
         "read_hey_life_readiness",
