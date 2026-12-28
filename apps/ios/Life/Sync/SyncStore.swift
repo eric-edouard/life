@@ -6,6 +6,7 @@ import Foundation
 import Glance
 import Health
 import Library
+import LifeConnector
 import LifeNavigation
 import MacLink
 import Network
