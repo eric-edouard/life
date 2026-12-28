@@ -10,8 +10,10 @@ import { UnsureLaunch } from "./private-agent";
 import type { ReleaseIo } from "./release-cut";
 import {
   completeRelease,
+  completeSpeculativeRelease,
   resumePromotionIfPublished,
   startRelease,
+  startSpeculativeRelease,
 } from "./release-cut";
 import {
   fakeReleaseIo as fakeIo,
@@ -19,7 +21,7 @@ import {
   TEST_TIMEOUT_MS,
   tokenFrom,
 } from "./release-cut-fixture";
-import { readPending } from "./release-cut-state";
+import { readPending, readSpeculative } from "./release-cut-state";
 import { cancelRelease, releaseRun, writeFakeGh } from "./release-gh-fixture";
 import {
   readPublished,
@@ -656,6 +658,94 @@ describe("uncertain push reconciliation", () => {
       });
       const done = await completeRelease(fx.io, input);
       expect(done.isPromotionPaused).toBe(true);
+    },
+    TEST_TIMEOUT_MS
+  );
+});
+
+describe("speculative release notes reuse and invalidation", () => {
+  it(
+    "reuses verified speculative notes byte-for-byte on numeric vX.Y.0 without launching a second changelog agent",
+    async () => {
+      using dir = testWorkspace();
+      const run = initRepo(dir.path);
+      run("tag", "v0.9.0", "HEAD^");
+      run("commit", "--allow-empty", "-m", "Candidate feature");
+      const candidate = run("rev-parse", "HEAD");
+      const { io, launches, pushes } = fakeIo(dir.path);
+
+      const specStart = await startSpeculativeRelease(io, {
+        candidate,
+        verifierReceiptHash: "verifier-hash-1",
+      });
+      expect(specStart.intendedVersion).toBe("v0.10.0");
+      expect(specStart.rcTag).toBe(`v0.10.0-rc.${candidate.slice(0, 8)}`);
+      expect(specStart.reusedExisting).toBe(false);
+      expect(launches).toHaveLength(1);
+
+      const token = tokenFrom(launches[0]?.brief);
+      const rawNotes = "## Highlights\n\n- Speculative signing works.\n";
+      await writeFile(specStart.notesPath, rawNotes);
+      const specDone = await completeSpeculativeRelease(io, {
+        audit: "safe",
+        notesFile: specStart.notesPath,
+        token,
+        version: specStart.rcTag,
+      });
+      expect(pushes).toStrictEqual([specStart.rcTag]);
+      expect(
+        await Bun.file(join(io.common, "life-promotion-paused")).exists()
+      ).toBe(false);
+      const savedSpec = await readSpeculative(io.common);
+      expect(savedSpec?.notesSha256).toBe(specDone.notesSha256);
+
+      // Now candidate lands on production with its patch tag.
+      run("tag", "v0.9.1", candidate);
+      run("update-ref", "refs/remotes/origin/production", candidate);
+      const finalStart = await startRelease(io);
+      expect(finalStart.reusedSpeculative).toBe(true);
+      expect(finalStart.version).toBe("v0.10.0");
+      expect(launches).toHaveLength(1);
+      expect(pushes).toStrictEqual([specStart.rcTag, "v0.10.0"]);
+      const verified = verifiedNotes(dir.path, "v0.10.0", candidate, [
+        "v0.9.0",
+      ]);
+      expect(verified).toContain("Speculative signing works.");
+      expect(await readSpeculative(io.common)).toBeUndefined();
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    "invalidates speculative.json and falls back to normal post-promotion changelog when candidate changes after repair",
+    async () => {
+      using dir = testWorkspace();
+      const run = initRepo(dir.path);
+      run("tag", "v0.9.0", "HEAD^");
+      run("commit", "--allow-empty", "-m", "Original candidate");
+      const candidate = run("rev-parse", "HEAD");
+      const { io, launches } = fakeIo(dir.path);
+
+      const specStart = await startSpeculativeRelease(io, { candidate });
+      await writeFile(specStart.notesPath, "Original notes.");
+      await completeSpeculativeRelease(io, {
+        audit: "safe",
+        notesFile: specStart.notesPath,
+        token: tokenFrom(launches[0]?.brief),
+        version: specStart.rcTag,
+      });
+
+      // Repair produces a new commit C' !== C that lands on production.
+      run("commit", "--allow-empty", "-m", "Repaired candidate");
+      const repaired = run("rev-parse", "HEAD");
+      run("tag", "v0.9.1", repaired);
+      run("update-ref", "refs/remotes/origin/production", repaired);
+
+      const fallback = await startRelease(io);
+      expect(fallback.reusedSpeculative).toBeUndefined();
+      expect(fallback.commit).toBe(repaired);
+      expect(launches).toHaveLength(2);
+      expect(await readSpeculative(io.common)).toBeUndefined();
     },
     TEST_TIMEOUT_MS
   );

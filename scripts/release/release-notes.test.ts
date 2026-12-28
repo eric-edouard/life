@@ -14,14 +14,19 @@ import {
 } from "./release-gh-fixture";
 import {
   formatChangesDocument,
+  formatSpeculativeTagMessage,
   formatTagMessage,
   gatherChanges,
   nextMinorOf,
+  rcTagOf,
   readPrTitlesFromGitHub,
   readReleaseRunFromGitHub,
   releaseRange,
+  speculativeRange,
   verifiedNotes,
+  verifiedSpeculativeNotes,
 } from "./release-notes";
+import { latestMergedVersionTagOf } from "./release-version";
 
 const OWNER_EXECUTABLE = 0o700;
 const TEST_TIMEOUT_MS = 30_000;
@@ -375,5 +380,53 @@ describe("release workflow failure evidence", () => {
     expect(readReleaseRunFromGitHub(bin.path, "v0.10.0", env)?.isFailed).toBe(
       false
     );
+  });
+});
+
+describe("speculative RC tags and version isolation", () => {
+  it("ignores -rc.* tags for minor allocation, previous-tag discovery, and latestMergedVersionTagOf", () => {
+    using dir = testWorkspace();
+    const run = repository(dir.path);
+    run("tag", "v0.9.0", "HEAD^");
+    run("tag", "v0.9.1");
+    const head = run("rev-parse", "HEAD");
+    run("tag", rcTagOf("v0.10.0", head));
+    run("tag", rcTagOf("v0.10.0", head, 2));
+    expect(latestMergedVersionTagOf(dir.path)).toBe("0.9.1");
+    const info = releaseRange(dir.path, undefined, false, ["v0.9.0"]);
+    expect(info.version).toBe("v0.10.0");
+    expect(info.previous).toBe("v0.9.0");
+  });
+
+  it("verifies annotated speculative RC tags for candidates not yet on production and emits canonical notes", () => {
+    using dir = testWorkspace();
+    const run = repository(dir.path);
+    run("tag", "v0.9.0");
+    run("commit", "--allow-empty", "-m", "Unpromoted candidate");
+    const candidate = run("rev-parse", "HEAD");
+    const rcTag = rcTagOf("v0.10.0", candidate);
+    const info = speculativeRange(dir.path, candidate, undefined, ["v0.9.0"]);
+    const specMsg = formatSpeculativeTagMessage(
+      info,
+      "## Highlights\n\n- Fast."
+    );
+    run("tag", "-a", "--cleanup=verbatim", rcTag, candidate, "-m", specMsg);
+
+    const canonical = verifiedSpeculativeNotes(dir.path, rcTag, candidate, [
+      "v0.9.0",
+    ]);
+    expect(`${canonical}\n`).toBe(
+      formatTagMessage(info.header, "## Highlights\n\n- Fast.")
+    );
+    expect(() =>
+      verifiedSpeculativeNotes(dir.path, rcTag, "f".repeat(40), ["v0.9.0"])
+    ).toThrow("does not match commit");
+
+    // Monotonic recovery suffix (-2) is also accepted.
+    const rcTag2 = rcTagOf("v0.10.0", candidate, 2);
+    run("tag", "-a", "--cleanup=verbatim", rcTag2, candidate, "-m", specMsg);
+    expect(
+      verifiedSpeculativeNotes(dir.path, rcTag2, candidate, ["v0.9.0"])
+    ).toBe(canonical);
   });
 });

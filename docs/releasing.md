@@ -268,6 +268,34 @@ Before signing, the protected preparation job verifies the exact annotated tag, 
 against the promoted commit. A rerun can build that commit after production advances if it remains in production
 history. A newer minor release blocks it.
 
+### Speculative signing during proof (`tools/promote.sh ship`)
+
+When the owner asks to ship unpromoted work (`tools/promote.sh ship [vX.Y.0]`), `scripts/release/release-ship.ts`
+monitors the active promotion batch instead of waiting idly until `production` advances. Once the verifier-approved
+candidate `C` enters `phase: "hosted"`, `release-ship.ts` triggers `release-cut.ts start-speculative --candidate <C>`
+to run the independent privacy audit and changelog agent early, persist canonical notes at
+`$COMMON/life-release/<version>-speculative-<short8>-notes.md`, record `$COMMON/life-release/speculative.json`,
+push an annotated RC tag `vX.Y.0-rc.<short8>` on `C`, and run `release-run.ts approve-speculative` in parallel while
+full proof runs. RC tags never reserve minor versions and are ignored by previous-tag discovery.
+
+On `vX.Y.0-rc.*`, `release.yml` validates the speculative tag via `release-notes.ts verify-speculative` (without
+requiring `production` ancestry yet), builds, signs and notarizes macOS, Windows and Android, and runs
+`speculative-seal` to write `speculative-manifest.json` and attest the manifest and every built asset via
+`actions/attest-build-provenance`. Neither `publish` nor `android-publish` ever runs on `-rc.*`.
+
+Once `C` lands on `production`, `release-cut.ts start` re-verifies `commit`, `previous`, `audit === safe`, and
+`scrub-check.ts` and reuses the exact canonical notes byte-for-byte to cut `vX.Y.0` (falling back to a fresh audit and
+notes if `C` was repaired, `production` moved, or `speculative.json` is stale). On `vX.Y.0`, `prepare` (25m timeout)
+looks up the newest matching `vX.Y.0-rc.<short8>` run on `GITHUB_SHA` (joining up to 15m if still running), downloads
+`speculative-manifest` and every required platform artifact, and verifies producer provenance (`gh attestation verify`
+pinned to `.github/workflows/release.yml`, `refs/tags/<rcTag>`, and `GITHUB_SHA`), every manifest field (including
+`runAttempt`, `previousTag`, and `notesSha256`), and every asset's SHA-256 before selecting `reused`. Any desktop
+mismatch forces a clean `fresh` desktop build; an Android-only mismatch falls back to `fresh` Android without blocking
+desktop reuse. `publish` and `android-publish` re-verify producer attestations and SHA-256 digests after downloading
+reused artifacts. **Residual risk:** speculative signing uses `release-tags` signing credentials on a verifier-approved
+candidate before full hosted/local proof completes; if proof fails, those RC artifacts are never published and expire
+with the 1-day artifact retention.
+
 ### Which platforms ship
 
 `scripts/release/release-platforms.ts` compares the tag to the previous public release. Windows compares to the

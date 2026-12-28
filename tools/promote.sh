@@ -222,6 +222,13 @@ release-notes)
   NOTES_COPY=$(mktemp) || exit 1
   trap 'rm -f "$NOTES_COPY"' EXIT
   cp "$NOTES_FILE" "$NOTES_COPY" || exit 1
+  if [[ $2 == v<->.<->.0-rc.* ]]; then
+    ready || { print "could not prepare the production checkout" >&2; exit 1 }
+    git -C $REPO fetch -q origin --tags || { print "could not fetch release tags" >&2; exit 1 }
+    R=${LIFE_PROMOTION_ROOT:-$TRUSTED}
+    cd $REPO && bun "$R/scripts/release/release-cut.ts" complete-speculative "$2" "$NOTES_COPY" "${@:4}"
+    exit $?
+  fi
   take_lock 30 || { print "the promoter is busy; retry" >&2; exit 1 }
   trap 'release_lock; rm -f "$NOTES_COPY"' EXIT
   trusted || { print "could not refresh the production checkout" >&2; exit 1 }

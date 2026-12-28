@@ -6,6 +6,7 @@ import { testWorkspace } from "../shared/test-workspace";
 import type { RemoteTagDetails } from "./release-notes";
 import type { ApprovalIo, PendingDeployment, TagRun } from "./release-run";
 import {
+  approveSpeculativeTagRun,
   approveTagRun,
   isPrepareSucceeded,
   PREPARE_JOB_NAME,
@@ -324,5 +325,124 @@ describe('approving the release the owner asked for ("release")', () => {
       "success"
     );
     expect(kicks).toEqual(["prepare", "completed"]);
+  });
+});
+
+describe("explicit speculative approval", () => {
+  const RC_TAG = `${VERSION}-rc.${COMMIT.slice(0, 8)}`;
+  const specTagMessage = (audit = "Independent privacy audit: safe"): string =>
+    [
+      `Speculative release candidate for ${VERSION}`,
+      `Commit: ${COMMIT}`,
+      `Intended-Version: ${VERSION}`,
+      "Since: v0.14.0",
+      "Voice server contract: unchanged",
+      audit,
+      "",
+      "Notes.",
+      "",
+    ].join("\n");
+  const validSpecRecord = {
+    auditReceiptHash: "1".repeat(64),
+    authorizedAt: "2026-12-28T00:00:00Z",
+    candidate: COMMIT,
+    header: `Life ${VERSION}\nCommit: ${COMMIT}\nSince: v0.14.0\nVoice server contract: unchanged`,
+    intendedVersion: VERSION,
+    notesPath: "/tmp/notes.md",
+    notesSha256: "2".repeat(64),
+    rcTag: RC_TAG,
+    verifierReceiptHash: "none",
+  };
+
+  it("refuses -rc.* tags in generic numeric approve", async () => {
+    const { io } = fakeApproval([{ runs: [run({ headBranch: RC_TAG })] }]);
+    await expect(approveTagRun(io, RC_TAG, LIMITS)).rejects.toThrow(
+      "Expected a public release tag vX.Y.0"
+    );
+  });
+
+  it("approves speculative RC run only when speculative.json, remote RC tag, and single push run head SHA all match", async () => {
+    const recorded: number[] = [];
+    const { approvals, io } = fakeApproval(
+      [
+        { pending: [releaseTags(1)], runs: [run({ headBranch: RC_TAG })] },
+        {
+          runs: [
+            run({
+              conclusion: "success",
+              headBranch: RC_TAG,
+              status: "completed",
+            }),
+          ],
+        },
+      ],
+      { isAnnotated: true, message: specTagMessage(), peeledCommit: COMMIT }
+    );
+    io.readSpeculative = () => Promise.resolve(validSpecRecord);
+    io.recordSpeculativeRunId = (id) => {
+      recorded.push(id);
+      return Promise.resolve();
+    };
+    const res = await approveSpeculativeTagRun(
+      io,
+      { candidate: COMMIT, rcTag: RC_TAG, version: VERSION },
+      LIMITS
+    );
+    expect(res).toEqual({ approved: 1, conclusion: "success", runId: 7 });
+    expect(approvals).toEqual([[1]]);
+    expect(recorded).toEqual([7]);
+  });
+
+  it("refuses speculative approval when speculative.json is missing/mismatched, RC tag lacks audit, or run headSha differs", async () => {
+    const { approvals: a1, io: io1 } = fakeApproval(
+      [{ pending: [releaseTags(1)], runs: [run({ headBranch: RC_TAG })] }],
+      { isAnnotated: true, message: specTagMessage(), peeledCommit: COMMIT }
+    );
+    io1.readSpeculative = () => Promise.resolve(undefined);
+    await expect(
+      approveSpeculativeTagRun(
+        io1,
+        { candidate: COMMIT, rcTag: RC_TAG, version: VERSION },
+        LIMITS
+      )
+    ).rejects.toThrow("speculative.json does not authorize");
+    expect(a1).toEqual([]);
+
+    const { approvals: a2, io: io2 } = fakeApproval(
+      [{ pending: [releaseTags(1)], runs: [run({ headBranch: RC_TAG })] }],
+      {
+        isAnnotated: true,
+        message: specTagMessage("Independent privacy audit: unsafe"),
+        peeledCommit: COMMIT,
+      }
+    );
+    io2.readSpeculative = () => Promise.resolve(validSpecRecord);
+    await expect(
+      approveSpeculativeTagRun(
+        io2,
+        { candidate: COMMIT, rcTag: RC_TAG, version: VERSION },
+        LIMITS
+      )
+    ).rejects.toThrow("nothing approved");
+    expect(a2).toEqual([]);
+
+    const { approvals: a3, io: io3 } = fakeApproval(
+      [
+        {
+          pending: [releaseTags(1)],
+          runs: [run({ headBranch: RC_TAG, headSha: OTHER })],
+        },
+      ],
+      { isAnnotated: true, message: specTagMessage(), peeledCommit: COMMIT }
+    );
+    io3.readSpeculative = () => Promise.resolve(validSpecRecord);
+    await expect(
+      approveSpeculativeTagRun(
+        io3,
+        { candidate: COMMIT, rcTag: RC_TAG, version: VERSION },
+        LIMITS
+      )
+    ).rejects.toThrow("not the tag's commit");
+    expect(a3).toEqual([]);
   });
 });

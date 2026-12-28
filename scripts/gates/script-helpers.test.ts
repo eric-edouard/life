@@ -226,6 +226,7 @@ const workflow = z
         if: z.string(),
         environment: z.string(),
         outputs: z.object({ version: z.string() }),
+        "timeout-minutes": z.number(),
       }),
       stage: jobSchema.extend({ if: z.string(), needs: z.array(z.string()) }),
       "t3-lookup": jobSchema.extend({ if: z.string(), needs: z.string() }),
@@ -242,7 +243,15 @@ const workflow = z
         environment: z.string(),
         env: z.record(z.string(), z.string()),
       }),
+      "speculative-seal": jobSchema.extend({
+        if: z.string(),
+        needs: z.array(z.string()),
+      }),
       publish: jobSchema.extend({
+        if: z.string(),
+        needs: z.array(z.string()),
+      }),
+      "android-publish": jobSchema.extend({
         if: z.string(),
         needs: z.array(z.string()),
       }),
@@ -255,7 +264,9 @@ const {
   stage,
   "t3-lookup": t3Lookup,
   windows,
+  "speculative-seal": speculativeSeal,
   publish,
+  "android-publish": androidPublish,
 }: typeof workflow.jobs = workflow.jobs;
 const version = z
   .object({ id: z.literal("version"), run: z.string() })
@@ -581,8 +592,12 @@ describe("release-ref-boundary", () => {
     expect(check).toBeLessThan(
       prepare.steps.findIndex((s) => s.id === "platforms")
     );
+    expect(prepare["timeout-minutes"]).toBeGreaterThanOrEqual(25);
     expect(prepare.steps[check]?.run).toContain(
       'git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/production'
+    );
+    expect(prepare.steps[check]?.run).toContain(
+      "release-notes.ts verify-speculative"
     );
     expect(prepare.steps[check]?.if).toBe("github.event_name == 'push'");
     expect(
@@ -595,12 +610,23 @@ describe("release-ref-boundary", () => {
     );
     expect(create?.run).toContain("--verify-tag");
     expect(create?.run).toContain("--notes-file dist/approved-notes.md");
-    expect(t3Lookup.if).toBe("needs.prepare.outputs.windows == 'true'");
+    expect(t3Lookup.if).toBe("needs.prepare.outputs.windows_source == 'fresh'");
     expect(windows.if).toContain(t3Lookup.if);
     expect(stage.if).toBe(
       `${t3Lookup.if} && needs.t3-lookup.outputs.hit != 'true'`
     );
-    expect(release.if).toBe("needs.prepare.outputs.mac == 'true'");
+    expect(release.if).toBe("needs.prepare.outputs.mac_source == 'fresh'");
+    expect(speculativeSeal.if).toContain(
+      "needs.prepare.outputs.is_speculative == 'true'"
+    );
+    expect(publish.if).toContain("!contains(github.ref_name, '-rc.')");
+    expect(publish.if).toContain(
+      "needs.prepare.outputs.is_speculative == 'false'"
+    );
+    expect(androidPublish.if).toContain("!contains(github.ref_name, '-rc.')");
+    expect(androidPublish.if).toContain(
+      "needs.prepare.outputs.is_speculative == 'false'"
+    );
   });
   // Regression case: release-one-publish (a Windows failure after the Mac published left `latest` without a feed).
   it("publishes once, on a tag, after every platform built", () => {
@@ -628,13 +654,19 @@ describe("release-ref-boundary", () => {
     expect(publish.if).toContain("needs.release.result == 'success'");
     expect(publish.if).toContain("needs.prepare.result == 'success'");
     expect(publish.if).toContain(
-      "needs.prepare.outputs.windows == 'true' && needs.windows.result == 'success' && (needs.stage.result == 'success' || (needs.stage.result == 'skipped' && needs.t3-lookup.outputs.hit == 'true'))"
+      "needs.prepare.outputs.windows_source == 'fresh' && needs.windows.result == 'success' && (needs.stage.result == 'success' || (needs.stage.result == 'skipped' && needs.t3-lookup.outputs.hit == 'true'))"
     );
     expect(publish.if).toContain(
-      "needs.prepare.outputs.windows == 'false' && needs.stage.result == 'skipped' && needs.windows.result == 'skipped'"
+      "needs.prepare.outputs.windows_source == 'reused' && needs.prepare.outputs.reuse_run_id != '' && needs.stage.result == 'skipped' && needs.windows.result == 'skipped'"
     );
     expect(publish.if).toContain(
-      "needs.prepare.outputs.mac == 'false' && needs.release.result == 'skipped'"
+      "needs.prepare.outputs.windows_source == 'skipped' && needs.stage.result == 'skipped' && needs.windows.result == 'skipped'"
+    );
+    expect(publish.if).toContain(
+      "needs.prepare.outputs.mac_source == 'reused' && needs.prepare.outputs.reuse_run_id != '' && needs.release.result == 'skipped'"
+    );
+    expect(publish.if).toContain(
+      "needs.prepare.outputs.mac_source == 'skipped' && needs.release.result == 'skipped'"
     );
     const attest = publish.steps.findIndex((s) =>
       stepUses(s.uses).startsWith("actions/attest-")
@@ -676,42 +708,57 @@ describe("release-ref-boundary", () => {
 });
 describe("release version inputs", () => {
   it.each([
-    ["workflow_dispatch", mainRef, "1.2.3", true],
-    ["push", "refs/tags/v1.2.3", "ignored", true],
-    ["workflow_dispatch", "refs/tags/v1.2.3", "1.2.3", false],
-    ["workflow_dispatch", "refs/heads/other", "1.2.3", false],
-    ["workflow_dispatch", mainRef, '1.2.3"', false],
-    ["workflow_dispatch", mainRef, "1.2.3\nOTHER=1", false],
-    ["push", "refs/tags/v1.2.3-beta", "", false],
-    ["push", mainRef, "1.2.3", false],
-  ] as const)("checks %s %s %j", async (event, ref, input, valid) => {
-    using dir = testWorkspace();
-    const child = Bun.spawn(
-      [
-        "env",
-        "GITHUB_ENV=env",
-        "GITHUB_OUTPUT=output",
-        `GITHUB_EVENT_NAME=${event}`,
-        `GITHUB_REF=${ref}`,
-        `INPUT_VERSION=${input}`,
-        "bash",
-        "-ec",
-        version.run,
-      ],
-      { cwd: dir.path }
-    );
-    expect(await child.exited).toBe(valid ? 0 : 1);
-    const output = Bun.file(join(dir.path, "output"));
-    const env = Bun.file(join(dir.path, "env"));
-    expect(await output.exists()).toBe(valid);
-    expect(await env.exists()).toBe(valid);
-    expect(valid ? await output.text() : "").toBe(
-      valid ? "version=1.2.3\n" : ""
-    );
-    expect(valid ? await env.text() : "").toBe(
-      valid ? "LIFE_VERSION=1.2.3\n" : ""
-    );
-  });
+    ["workflow_dispatch", mainRef, "1.2.3", true, "1.2.3", "false"],
+    ["push", "refs/tags/v1.2.3", "ignored", true, "1.2.3", "false"],
+    ["push", "refs/tags/v1.2.0-rc.deadbeef", "ignored", true, "1.2.0", "true"],
+    [
+      "push",
+      "refs/tags/v1.2.0-rc.deadbeef-2",
+      "ignored",
+      true,
+      "1.2.0",
+      "true",
+    ],
+    ["workflow_dispatch", "refs/tags/v1.2.3", "1.2.3", false, "", ""],
+    ["workflow_dispatch", "refs/heads/other", "1.2.3", false, "", ""],
+    ["workflow_dispatch", mainRef, '1.2.3"', false, "", ""],
+    ["workflow_dispatch", mainRef, "1.2.3\nOTHER=1", false, "", ""],
+    ["push", "refs/tags/v1.2.3-beta", "", false, "", ""],
+    ["push", "refs/tags/v1.2.3-rc.deadbeef", "", false, "", ""],
+    ["push", mainRef, "1.2.3", false, "", ""],
+  ] as const)(
+    "checks %s %s %j",
+    async (event, ref, input, valid, expectedVersion, expectedSpeculative) => {
+      using dir = testWorkspace();
+      const child = Bun.spawn(
+        [
+          "env",
+          "GITHUB_ENV=env",
+          "GITHUB_OUTPUT=output",
+          `GITHUB_EVENT_NAME=${event}`,
+          `GITHUB_REF=${ref}`,
+          `INPUT_VERSION=${input}`,
+          "bash",
+          "-ec",
+          version.run,
+        ],
+        { cwd: dir.path }
+      );
+      expect(await child.exited).toBe(valid ? 0 : 1);
+      const output = Bun.file(join(dir.path, "output"));
+      const env = Bun.file(join(dir.path, "env"));
+      expect(await output.exists()).toBe(valid);
+      expect(await env.exists()).toBe(valid);
+      expect(valid ? await output.text() : "").toBe(
+        valid
+          ? `version=${expectedVersion}\nis_speculative=${expectedSpeculative}\n`
+          : ""
+      );
+      expect(valid ? await env.text() : "").toBe(
+        valid ? `LIFE_VERSION=${expectedVersion}\n` : ""
+      );
+    }
+  );
 });
 describe("script-helpers 3", () => {
   it("release jobs inherit the pinned Bun version from package.json", () => {

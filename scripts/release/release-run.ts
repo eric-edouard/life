@@ -6,11 +6,14 @@
 // refused, and every wait is bounded: a refusal or timeout leaves the run pending for approval on GitHub.
 // `isPrepareSucceeded` is the signing Mac's trigger for internal Pilots delivery at the approved tag (`release-cut.ts`).
 import { clock, HOUR, MIN } from "@life/server/src/core/clock";
+import { gitOut } from "@life/server/src/core/git";
 import { z } from "zod";
 
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
+import type { SpeculativeRelease } from "./release-cut-state";
+import { readSpeculative, writeSpeculative } from "./release-cut-state";
 import type { RemoteTagDetails } from "./release-notes";
-import { readRemoteTagDetailsIn } from "./release-notes";
+import { readRemoteTagDetailsIn, speculativeTagParts } from "./release-notes";
 
 const RELEASE_WORKFLOW_PATH = ".github/workflows/release.yml";
 const PREPARE_JOB_NAME = "Verify the release and select changed platforms";
@@ -117,6 +120,27 @@ const auditedTagCommitOf = (
   return details.peeledCommit;
 };
 
+/** Throws unless origin's tag is the annotated speculative RC tag for `version` on `candidate` with safe audit. */
+const auditedSpeculativeTagOf = (
+  args: { candidate: string; rcTag: string; version: string },
+  details: RemoteTagDetails
+): string => {
+  const lines = details.message.split("\n");
+  if (
+    !details.isAnnotated ||
+    details.peeledCommit !== args.candidate ||
+    lines[0] !== `Speculative release candidate for ${args.version}` ||
+    lines[1] !== `Commit: ${args.candidate}` ||
+    lines[2] !== `Intended-Version: ${args.version}` ||
+    lines[5] !== AUDIT_LINE
+  ) {
+    throw new ApprovalRefused(
+      `Tag ${args.rcTag} is not an annotated speculative tag for ${args.version} on ${args.candidate} with "${AUDIT_LINE}"; nothing approved`
+    );
+  }
+  return details.peeledCommit;
+};
+
 type Env = Record<string, string | undefined>;
 
 const ghJson = (
@@ -189,7 +213,9 @@ interface ApprovalIo {
   readPendingDeployments: (runId: number) => PendingDeployment[];
   readRemoteTagDetails: (version: string) => RemoteTagDetails | undefined;
   readRunJobs?: (runId: number) => RunJob[];
+  readSpeculative?: () => Promise<SpeculativeRelease | undefined>;
   readTagRuns: (version: string) => TagRun[];
+  recordSpeculativeRunId?: (runId: number) => Promise<void>;
   sleep: (ms: number) => Promise<void>;
 }
 
@@ -321,6 +347,116 @@ const approveTagRun = async (
   }
 };
 
+const waitForSpeculativeTag = async (
+  io: ApprovalIo,
+  args: { candidate: string; rcTag: string; version: string },
+  limits: ApprovalLimits
+): Promise<string> => {
+  const deadline = io.now() + limits.tagWaitMs;
+  for (;;) {
+    const details = io.readRemoteTagDetails(args.rcTag);
+    if (details !== undefined) {
+      return auditedSpeculativeTagOf(args, details);
+    }
+    if (io.now() >= deadline) {
+      throw new Error(
+        `Speculative tag ${args.rcTag} did not reach origin in time`
+      );
+    }
+    await io.sleep(limits.pollMs);
+  }
+};
+
+/**
+ * Explicitly approves a speculative RC tag's `release-tags` jobs after verifying:
+ * 1. `speculative.json` matches exact `{ rcTag, candidate, intendedVersion }`,
+ * 2. Remote annotated `<rcTag>` carries the speculative header, commit, intended version, and safe audit,
+ * 3. The single `push` run of `release.yml` for `<rcTag>` has exact `headSha === candidate`.
+ */
+const approveSpeculativeTagRun = async (
+  io: ApprovalIo,
+  args: { candidate: string; rcTag: string; version: string },
+  limits: ApprovalLimits = {
+    pollMs: POLL_MS,
+    runWaitMs: RUN_WAIT_MS,
+    tagWaitMs: TAG_WAIT_MS,
+  }
+): Promise<{ approved: number; conclusion: string; runId: number }> => {
+  const parts = speculativeTagParts(args.rcTag);
+  if (
+    parts === undefined ||
+    !MINOR_TAG_RE.test(args.version) ||
+    !COMMIT_RE.test(args.candidate) ||
+    parts.intendedVersion !== args.version ||
+    parts.shortSha !== args.candidate.slice(0, 8)
+  ) {
+    throw new ApprovalRefused(
+      `Invalid speculative approval arguments (${args.rcTag}, ${args.version}, ${args.candidate}); nothing approved`
+    );
+  }
+  const spec = await io.readSpeculative?.();
+  if (
+    spec === undefined ||
+    spec.rcTag !== args.rcTag ||
+    spec.candidate !== args.candidate ||
+    spec.intendedVersion !== args.version
+  ) {
+    throw new ApprovalRefused(
+      `speculative.json does not authorize ${args.rcTag} for ${args.version} on ${args.candidate}; nothing approved`
+    );
+  }
+  const commit = await waitForSpeculativeTag(io, args, limits);
+  io.log(
+    `Speculative tag ${args.rcTag} on ${commit} for ${args.version} carries the safe audit.`
+  );
+  const deadline = io.now() + limits.runWaitMs;
+  let approved = 0;
+  let recordedRunId = false;
+  for (;;) {
+    try {
+      const lookup = tagRunOf(io.readTagRuns(args.rcTag), {
+        commit,
+        version: args.rcTag,
+      });
+      if (lookup.status === "refused") {
+        throw new ApprovalRefused(`${lookup.reason}; nothing approved`);
+      }
+      if (lookup.status === "found") {
+        const { run } = lookup;
+        if (!recordedRunId && io.recordSpeculativeRunId !== undefined) {
+          recordedRunId = true;
+          await io.recordSpeculativeRunId(run.id);
+        }
+        const count = approvePending(io, run);
+        if (count > 0) {
+          approved += count;
+          io.log(
+            `Approved ${count} speculative ${RELEASE_ENVIRONMENT} job(s) of ${run.url ?? run.id}.`
+          );
+        }
+        if (run.status === "completed") {
+          return {
+            approved,
+            conclusion: run.conclusion ?? "unknown",
+            runId: run.id,
+          };
+        }
+      }
+    } catch (error: unknown) {
+      if (error instanceof ApprovalRefused) {
+        throw error;
+      }
+      io.log(`GitHub unreadable, retrying: ${String(error)}`);
+    }
+    if (io.now() >= deadline) {
+      throw new Error(
+        `Speculative release run for ${args.rcTag} did not finish in time; ${approved} job(s) approved`
+      );
+    }
+    await io.sleep(limits.pollMs);
+  }
+};
+
 const kickStepDetached = (scriptPath: string): void => {
   const child = Bun.spawn(
     ["/bin/zsh", "-c", 'trap "" HUP; exec /bin/zsh "$1" step', "_", scriptPath],
@@ -333,7 +469,11 @@ const kickStepDetached = (scriptPath: string): void => {
   child.unref();
 };
 
-const realApprovalIo = (cwd: string, onReadyStep?: string): ApprovalIo => ({
+const realApprovalIo = (
+  cwd: string,
+  onReadyStep?: string,
+  common?: string
+): ApprovalIo => ({
   approve: (runId: number, environmentIds: number[]): void => {
     const res = execSyncResult(
       [
@@ -387,6 +527,18 @@ const realApprovalIo = (cwd: string, onReadyStep?: string): ApprovalIo => ({
   readRemoteTagDetails: (version: string): RemoteTagDetails | undefined =>
     readRemoteTagDetailsIn(cwd, version),
   readRunJobs: (runId: number): RunJob[] => readRunJobsIn(cwd, runId),
+  ...(common !== undefined
+    ? {
+        readSpeculative: (): Promise<SpeculativeRelease | undefined> =>
+          readSpeculative(common),
+        recordSpeculativeRunId: async (runId: number): Promise<void> => {
+          const current = await readSpeculative(common);
+          if (current !== undefined && current.runId !== runId) {
+            await writeSpeculative(common, { ...current, runId });
+          }
+        },
+      }
+    : {}),
   readTagRuns: (version: string): TagRun[] => readTagRunsIn(cwd, version),
   sleep: (ms: number): Promise<void> => Bun.sleep(ms),
 });
@@ -394,30 +546,61 @@ const realApprovalIo = (cwd: string, onReadyStep?: string): ApprovalIo => ({
 if (import.meta.main) {
   const { positionals, values } = parseScriptArgs({
     allowPositionals: true,
-    options: { "on-ready-step": { type: "string" } },
+    options: {
+      candidate: { type: "string" },
+      "on-ready-step": { type: "string" },
+      version: { type: "string" },
+    },
     usage:
-      "usage: bun scripts/release/release-run.ts approve vX.Y.0 [--on-ready-step <promote.sh>]",
+      "usage: bun scripts/release/release-run.ts approve vX.Y.0 [--on-ready-step <promote.sh>] | approve-speculative <rcTag> --candidate <sha> --version <vX.Y.0>",
   });
-  const [action, version] = positionals;
-  if (action !== "approve" || version === undefined) {
-    throw new Error(
-      "usage: bun scripts/release/release-run.ts approve vX.Y.0 [--on-ready-step <promote.sh>]"
+  const [action, ref] = positionals;
+  if (action === "approve" && ref !== undefined) {
+    const result = await approveTagRun(
+      realApprovalIo(".", values["on-ready-step"]),
+      ref
     );
-  }
-  const result = await approveTagRun(
-    realApprovalIo(".", values["on-ready-step"]),
-    version
-  );
-  process.stdout.write(
-    `Release run ${result.runId} for ${version} ended: ${result.conclusion}; ${result.approved} release-tags job(s) approved.\n`
-  );
-  if (result.conclusion !== "success") {
-    process.exitCode = 1;
+    process.stdout.write(
+      `Release run ${result.runId} for ${ref} ended: ${result.conclusion}; ${result.approved} release-tags job(s) approved.\n`
+    );
+    if (result.conclusion !== "success") {
+      process.exitCode = 1;
+    }
+  } else if (
+    action === "approve-speculative" &&
+    ref !== undefined &&
+    values.candidate !== undefined &&
+    values.version !== undefined
+  ) {
+    const common = gitOut(".", [
+      "rev-parse",
+      "--path-format=absolute",
+      "--git-common-dir",
+    ]);
+    const result = await approveSpeculativeTagRun(
+      realApprovalIo(".", undefined, common),
+      {
+        candidate: values.candidate,
+        rcTag: ref,
+        version: values.version,
+      }
+    );
+    process.stdout.write(
+      `Speculative run ${result.runId} for ${ref} ended: ${result.conclusion}; ${result.approved} release-tags job(s) approved.\n`
+    );
+    if (result.conclusion !== "success") {
+      process.exitCode = 1;
+    }
+  } else {
+    throw new Error(
+      "usage: bun scripts/release/release-run.ts approve vX.Y.0 [--on-ready-step <promote.sh>] | approve-speculative <rcTag> --candidate <sha> --version <vX.Y.0>"
+    );
   }
 }
 
 export type { ApprovalIo, PendingDeployment, RunJob, TagRun };
 export {
+  approveSpeculativeTagRun,
   approveTagRun,
   isPrepareSucceeded,
   PREPARE_JOB_NAME,
