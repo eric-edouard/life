@@ -264,15 +264,11 @@ export const AGENT_TOOLS = [
       }
       if (
         call.isMacApp === true &&
-        (ask.phoneChanges !== undefined ||
-          ask.wroteAt !== undefined ||
-          ask.fromNotification === true ||
+        (ask.fromNotification === true ||
           ask.cancelReason !== undefined ||
           ask.reminder?.due !== undefined)
       ) {
-        throw notDone(
-          "only his phone reports phone changes, notifications or timing."
-        );
+        throw notDone("only his phone reports notifications or their timing.");
       }
       if (
         ask.reminder !== undefined &&
@@ -303,7 +299,12 @@ export const AGENT_TOOLS = [
       // Each line is a step of the call's log, named by its kind, never its words.
       const started = clock().getTime();
       const result = await askLifeMainSession(
-        { ...ask, key: call.answerKey },
+        {
+          ...ask,
+          key: call.answerKey,
+          // His Mac's permissions aren't his phone's: left out of the prompt, never a reason to refuse his words.
+          ...(call.isMacApp === true ? { phoneChanges: undefined } : {}),
+        },
         (line) => call.report({ ...line, step: line.kind }),
         MAIN_SESSION_URL,
         call.left,
