@@ -504,6 +504,7 @@ const coordinate = async (
   thread: string,
   outcome: "escalate" | "repaired" | "retry" | "unrepaired",
   causes: {
+    hunks?: Record<string, number[]>;
     id: string;
     landed?: string[];
     paths?: string[];

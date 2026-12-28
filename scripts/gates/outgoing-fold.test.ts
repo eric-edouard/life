@@ -22,7 +22,7 @@ const ENV: Record<string, string | undefined> = {
 };
 
 interface FoldRepo extends AsyncDisposable {
-  admits: (production: string, fold: string) => void;
+  admits: (production: string, fold: string, base?: string) => void;
   commitOf: (
     parent: string,
     file: string,
@@ -30,13 +30,14 @@ interface FoldRepo extends AsyncDisposable {
     message: string
   ) => string;
   fix: string;
-  foldOf: (production: string, tree: string) => string;
+  foldOf: (production: string, tree: string, base?: string) => string;
   mainTree: string;
   mergedTreeOf: (production: string) => string;
   oneParentFold: string;
   pick: string;
   pickOf: (source: string) => string;
   pin: string;
+  treeOf: (commit: string) => string;
 }
 
 /** A repo whose main fixed the batch's file after broken work, then changed it again; `pick` is that fix on the pin. */
@@ -73,12 +74,12 @@ const repoOf = async (): Promise<FoldRepo> => {
   const pickOf = (source: string): string =>
     commitOf(pin, "bad.md", "fixed", `Fix\n\nPicked-from-main: ${source}`);
   return {
-    admits: (production: string, fold: string): void =>
-      assertProductionFold({ production }, main, fold, dir),
+    admits: (production: string, fold: string, base: string = main): void =>
+      assertProductionFold({ production }, base, fold, dir),
     commitOf,
     fix,
-    foldOf: (production: string, tree: string): string =>
-      git("commit-tree", tree, "-p", main, "-p", production, "-m", "Fold"),
+    foldOf: (production: string, tree: string, base: string = main): string =>
+      git("commit-tree", tree, "-p", base, "-p", production, "-m", "Fold"),
     mainTree: git("rev-parse", `${main}^{tree}`),
     mergedTreeOf: (production: string): string =>
       git("merge-tree", "--write-tree", main, production).split("\n")[0] ?? "",
@@ -93,6 +94,7 @@ const repoOf = async (): Promise<FoldRepo> => {
     pick: pickOf(fix),
     pickOf,
     pin,
+    treeOf: (commit: string): string => git("rev-parse", `${commit}^{tree}`),
     [Symbol.asyncDispose]: (): Promise<void> =>
       rm(dir, { force: true, recursive: true }),
   };
@@ -178,6 +180,84 @@ describe("outgoing fold admission: picks", () => {
     );
     expect(() =>
       repo.admits(emptyTrailer, repo.foldOf(emptyTrailer, repo.mainTree))
+    ).toThrow();
+  });
+
+  it("admits verified hunk-scoped picks and independently rejects tampered/malformed hunk picks even when ordinary merge cannot admit them", async () => {
+    await using repo = await repoOf();
+    // Seed a multi-line file on main after pin; then bundle two hunks in one commit.
+    const baseText = "l1\nl2\nl3\nl4\nl5\nold-fix\nl7\n";
+    const bundledText = "l1\npost-feature\nl2\nl3\nl4\nl5\nnew-fix\nl7\n";
+    const seeded = repo.commitOf(repo.pin, "multi.txt", baseText, "Seed");
+    const bundled = repo.commitOf(seeded, "multi.txt", bundledText, "Bundled");
+    // Advance main past bundled on the same line (line 6) so Git's ordinary merge of (laterMain, any pick)
+    // conflicts and `isMerge()` can NEVER mask broken pick verification.
+    const laterMain = repo.commitOf(
+      bundled,
+      "multi.txt",
+      "l1\npost-feature\nl2\nl3\nl4\nl5\nnewer-fix\nl7\n",
+      "Later main edit on line 6"
+    );
+    const laterTree = repo.treeOf(laterMain);
+
+    // Valid hunk-2-only pick onto seeded is admitted ONLY via verified pick-fold.
+    const hunk2Only = repo.commitOf(
+      seeded,
+      "multi.txt",
+      "l1\nl2\nl3\nl4\nl5\nnew-fix\nl7\n",
+      `Fix\n\nPicked-from-main: ${bundled}\nPicked-hunks: multi.txt#2`
+    );
+    expect(() =>
+      repo.admits(
+        hunk2Only,
+        repo.foldOf(hunk2Only, laterTree, laterMain),
+        laterMain
+      )
+    ).not.toThrow();
+
+    // Tampered pick edits line 4 in addition to line 6: rejected.
+    const tamperedHunk = repo.commitOf(
+      seeded,
+      "multi.txt",
+      "l1\nl2\nl3\ntampered\nl5\nnew-fix\nl7\n",
+      `Fix\n\nPicked-from-main: ${bundled}\nPicked-hunks: multi.txt#2`
+    );
+    expect(() =>
+      repo.admits(
+        tamperedHunk,
+        repo.foldOf(tamperedHunk, laterTree, laterMain),
+        laterMain
+      )
+    ).toThrow();
+
+    // Trailing \x1f control char on Picked-hunks trailer is rejected even when tree matches hunk 2.
+    const ctrlTrailer = repo.commitOf(
+      seeded,
+      "multi.txt",
+      "l1\nl2\nl3\nl4\nl5\nnew-fix\nl7\n",
+      `Fix\n\nPicked-from-main: ${bundled}\nPicked-hunks: multi.txt#2\u001F`
+    );
+    expect(() =>
+      repo.admits(
+        ctrlTrailer,
+        repo.foldOf(ctrlTrailer, laterTree, laterMain),
+        laterMain
+      )
+    ).toThrow();
+
+    // Overlapping Picked-paths and Picked-hunks on the same file is rejected.
+    const overlap = repo.commitOf(
+      seeded,
+      "multi.txt",
+      "l1\nl2\nl3\nl4\nl5\nnew-fix\nl7\n",
+      `Fix\n\nPicked-from-main: ${bundled}\nPicked-paths: multi.txt\nPicked-hunks: multi.txt#2`
+    );
+    expect(() =>
+      repo.admits(
+        overlap,
+        repo.foldOf(overlap, laterTree, laterMain),
+        laterMain
+      )
     ).toThrow();
   });
 });

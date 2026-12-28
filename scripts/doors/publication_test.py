@@ -882,6 +882,96 @@ class Admission(Fixture):
             ],
         )
 
+    def test_hunk_scoped_pick_verification_and_tamper_rejection(self):
+        # Set up pinned base with a multi-line CRLF file (no final LF) and conflicting git diff config / -diff attr.
+        turn.git("checkout", "-q", "-b", "hunk-base", self.base)
+        (Path(".gitattributes")).write_text("*.txt -diff\n")
+        (Path("data.txt")).write_bytes(b"dup\r\ndup\r\nkeep\r\nold-a\r\nmid\r\nold-b")
+        (Path("other.txt")).write_text("before\n")
+        turn.git("add", ".gitattributes", "data.txt", "other.txt")
+        turn.git("commit", "-qm", "seed hunk base")
+        pin = turn.git("rev-parse", "HEAD")
+
+        # Conflicting local config must not change hunk numbering or textual detection.
+        turn.git("config", "diff.interHunkContext", "10")
+        turn.git("config", "core.bigFileThreshold", "1")
+
+        # Bundled commit modifies data.txt in 2 hunks (hunk 1 adds 2 lines, hunk 2 replaces old-b) and other.txt.
+        (Path("data.txt")).write_bytes(b"ins1\r\nins2\r\ndup\r\ndup\r\nkeep\r\nold-a\r\nmid\r\nfixed-b")
+        (Path("other.txt")).write_text("after\n")
+        turn.git("add", "data.txt", "other.txt")
+        turn.git("commit", "-qm", "bundled main commit")
+        bundled = turn.git("rev-parse", "HEAD")
+        turn.git("push", "-q", "origin", "HEAD:main")
+
+        # 1. Valid hunk-only pick (hunk 2 of data.txt) passes verification even under GIT_DIFF_OPTS=-u3 and preserves CRLF / no final LF.
+        with patch.dict(os.environ, {"GIT_DIFF_OPTS": "-u3"}):
+            scoped = turn.scoped_tree_of(pin, bundled, (), (("data.txt", [2]),))
+            self.assertIsNotNone(scoped)
+            expected_blob = b"dup\r\ndup\r\nkeep\r\nold-a\r\nmid\r\nfixed-b"
+            actual_blob = subprocess.run(["git", "cat-file", "blob", f"{scoped}:data.txt"], capture_output=True).stdout
+            self.assertEqual(actual_blob, expected_blob)
+            valid_pick = turn.git(
+                "commit-tree", scoped, "-p", pin, "-m",
+                f"Fix\n\n{turn.PICK_TRAILER}: {bundled}\n{turn.PICK_HUNKS_TRAILER}: data.txt#2",
+            )
+            self.assertTrue(turn.is_verified_pick(valid_pick, bundled))
+
+        # 2. Valid disjoint Picked-paths + Picked-hunks passes verification.
+        combined = turn.scoped_tree_of(pin, bundled, ("other.txt",), (("data.txt", [2]),))
+        self.assertIsNotNone(combined)
+        combined_pick = turn.git(
+            "commit-tree", combined, "-p", pin, "-m",
+            f"Fix\n\n{turn.PICK_TRAILER}: {bundled}\n{turn.PICK_PATHS_TRAILER}: other.txt\n{turn.PICK_HUNKS_TRAILER}: data.txt#2",
+        )
+        self.assertTrue(turn.is_verified_pick(combined_pick, bundled))
+
+        # 3. Tampered tree (both hunks applied, but trailer claims only hunk 2) is rejected.
+        tampered_pick = turn.git(
+            "commit-tree", turn.git("rev-parse", f"{bundled}^{{tree}}"), "-p", pin, "-m",
+            f"Fix\n\n{turn.PICK_TRAILER}: {bundled}\n{turn.PICK_HUNKS_TRAILER}: data.txt#2",
+        )
+        self.assertFalse(turn.is_verified_pick(tampered_pick, bundled))
+
+        # 4. Overlapping Picked-paths and Picked-hunks on the same file is rejected.
+        overlap_pick = turn.git(
+            "commit-tree", scoped, "-p", pin, "-m",
+            f"Fix\n\n{turn.PICK_TRAILER}: {bundled}\n{turn.PICK_PATHS_TRAILER}: data.txt\n{turn.PICK_HUNKS_TRAILER}: data.txt#2",
+        )
+        self.assertFalse(turn.is_verified_pick(overlap_pick, bundled))
+
+        # 5. Trailing \x1f, \x1e, \ufeff, non-ASCII digits, and malformed trailers are rejected identically to TS.
+        self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: data.txt#2\x1f"), False)
+        self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: data.txt#2\x1e"), False)
+        self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: data.txt#2\ufeff"), False)
+        self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: data.txt#1\u0662"), False)
+        self.assertIs(turn.parse_pick_paths(f"{turn.PICK_PATHS_TRAILER}: data.txt\x1f"), False)
+        self.assertIs(turn.parse_pick_paths(f"{turn.PICK_PATHS_TRAILER}: data.txt\x1e"), False)
+        self.assertIs(turn.parse_pick_paths(f"{turn.PICK_PATHS_TRAILER}: data.txt\ufeff"), False)
+        self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: data.txt#02"), False)
+        self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: data.txt#9007199254740992"), False)
+        self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: data.txt#2+1"), False)
+        self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: b.txt#1, a.txt#1"), False)
+        self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: "), False)
+        # UTF-8 byte order check: U+E000 (ef 80 80) sorts BEFORE U+10000 (f0 90 80 80) in UTF-8, unlike UTF-16.
+        self.assertEqual(
+            turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: \ue000.txt#1, \U00010000.txt#1"),
+            [("\ue000.txt", [1]), ("\U00010000.txt", [1])],
+        )
+        self.assertIs(
+            turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: \U00010000.txt#1, \ue000.txt#1"),
+            False,
+        )
+        # Trailing \x1f inside an actual commit trailer is rejected by is_verified_pick.
+        ctrl_pick = turn.git(
+            "commit-tree", scoped, "-p", pin, "-m",
+            f"Fix\n\n{turn.PICK_TRAILER}: {bundled}\n{turn.PICK_HUNKS_TRAILER}: data.txt#2\x1f",
+        )
+        self.assertFalse(turn.is_verified_pick(ctrl_pick, bundled))
+
+        # 6. Binary NUL blob is rejected.
+        self.assertIsNone(turn.splice_selected_hunks(b"a\x00\n", b"b\x00\n", b"--- a/f\n+++ b/f\n@@ -1 +1 @@\n-a\n+b\n", [1]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -403,12 +403,49 @@ def evidence_of(path, candidate):
 
 PICK_TRAILER = "Picked-from-main"
 PICK_PATHS_TRAILER = "Picked-paths"
+PICK_HUNKS_TRAILER = "Picked-hunks"
 SHA = re.compile(r"[0-9a-f]{40}")
 INVALID_PICK_PATH = re.compile(r"^(?:\/)|(?:\/$)|(?:\/\/)|[,\r\n\t\0\\]")
+INVALID_TRAILER_CHAR = re.compile(r"[\x00-\x1f\x7f\ufeff]")
+POSITIVE_INT_TOKEN = re.compile(r"^[1-9][0-9]*$", re.ASCII)
+HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+REGULAR_FILE_MODES = frozenset(("100644", "100755"))
+MAX_SAFE_INT = (1 << 53) - 1
+HUNK_DIFF_ARGS = (
+    "-c", "diff.algorithm=myers",
+    "-c", "diff.interHunkContext=0",
+    "-c", "diff.indentHeuristic=true",
+    "-c", "diff.noprefix=false",
+    "-c", "core.quotePath=false",
+    "--literal-pathspecs",
+    "diff",
+    "--text",
+    "--diff-algorithm=myers",
+    "--inter-hunk-context=0",
+    "--indent-heuristic",
+    "--unified=0",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-renames",
+    "--no-color",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+)
 
 
 def parents_of(commit):
     return git("rev-list", "--parents", "-n", "1", commit).split()[1:]
+
+
+def raw_trailer_of(trailer_key, commit):
+    """Read raw trailer output without str.strip() (which in Python strips ASCII \\x1f Unit Separator)."""
+    r = subprocess.run(
+        ["git", "log", "-1", f"--format=%(trailers:key={trailer_key},separator=%x1f)", commit],
+        capture_output=True, text=True,
+    )
+    if r.returncode != 0:
+        return "\x1f"
+    return r.stdout[:-1] if r.stdout.endswith("\n") else r.stdout
 
 
 def is_valid_pick_path(path):
@@ -417,23 +454,132 @@ def is_valid_pick_path(path):
     )
 
 
+def is_valid_hunk_pick_path(path):
+    return is_valid_pick_path(path) and "#" not in path
+
+
 def parse_pick_paths(raw_trailer):
     if not raw_trailer:
         return None
-    if "\x1f" in raw_trailer or "\n" in raw_trailer or "\r" in raw_trailer:
+    if INVALID_TRAILER_CHAR.search(raw_trailer) is not None:
         return False
     prefix = f"{PICK_PATHS_TRAILER.lower()}:"
     if not raw_trailer.lower().startswith(prefix):
         return False
-    value = raw_trailer[len(prefix):].strip()
+    value = raw_trailer[len(prefix):].strip(" ")
     if not value:
         return False
-    paths = [p.strip() for p in value.split(",")]
+    paths = [p.strip(" ") for p in value.split(",")]
     if not paths or any(not is_valid_pick_path(p) for p in paths):
         return False
-    if paths != sorted(set(paths)):
+    if paths != sorted(set(paths), key=lambda p: p.encode("utf-8")):
         return False
     return paths
+
+
+def parse_pick_hunks(raw_trailer):
+    if not raw_trailer:
+        return None
+    if INVALID_TRAILER_CHAR.search(raw_trailer) is not None:
+        return False
+    prefix = f"{PICK_HUNKS_TRAILER.lower()}:"
+    if not raw_trailer.lower().startswith(prefix):
+        return False
+    value = raw_trailer[len(prefix):].strip(" ")
+    if not value:
+        return False
+    entries = []
+    for part in value.split(","):
+        trimmed = part.strip(" ")
+        hash_idx = trimmed.rfind("#")
+        if hash_idx <= 0 or hash_idx == len(trimmed) - 1:
+            return False
+        path = trimmed[:hash_idx]
+        if not is_valid_hunk_pick_path(path):
+            return False
+        nums = []
+        for token in trimmed[hash_idx + 1:].split("+"):
+            if POSITIVE_INT_TOKEN.fullmatch(token) is None:
+                return False
+            n = int(token)
+            if n > MAX_SAFE_INT or (nums and n <= nums[-1]):
+                return False
+            nums.append(n)
+        entries.append((path, nums))
+    if not entries:
+        return False
+    paths = [p for p, _ in entries]
+    if paths != sorted(set(paths), key=lambda p: p.encode("utf-8")):
+        return False
+    return entries
+
+
+def split_lines_keep_ends(data):
+    """Split raw bytes on LF (0x0a) only, matching Git's line definition (preserving CRLF, bare CR, missing final LF)."""
+    lines = []
+    pos = 0
+    length = len(data)
+    while pos < length:
+        nl = data.find(b"\n", pos)
+        if nl == -1:
+            lines.append(data[pos:])
+            break
+        lines.append(data[pos:nl + 1])
+        pos = nl + 1
+    return lines
+
+
+def parse_diff_hunks(diff_bytes):
+    saw_minus = False
+    saw_plus = False
+    hunks = []
+    for raw_line in split_lines_keep_ends(diff_bytes):
+        line = raw_line.decode("latin1")
+        if not saw_plus:
+            if line.startswith("--- a/"):
+                saw_minus = True
+            elif saw_minus and line.startswith("+++ b/"):
+                saw_plus = True
+            continue
+        m = HUNK_HEADER.match(line)
+        if m is None:
+            continue
+        hunks.append((
+            int(m.group(1)),
+            1 if m.group(2) is None else int(m.group(2)),
+            int(m.group(3)),
+            1 if m.group(4) is None else int(m.group(4)),
+        ))
+    return hunks if saw_plus and hunks else None
+
+
+def splice_selected_hunks(parent_bytes, fix_bytes, diff_bytes, selected):
+    if b"\x00" in parent_bytes or b"\x00" in fix_bytes or not selected:
+        return None
+    hunks = parse_diff_hunks(diff_bytes)
+    if hunks is None:
+        return None
+    parent_lines = split_lines_keep_ends(parent_bytes)
+    fix_lines = split_lines_keep_ends(fix_bytes)
+    out = []
+    cursor = 0
+    prev_idx = 0
+    for idx in selected:
+        if idx <= prev_idx or idx > len(hunks):
+            return None
+        prev_idx = idx
+        old_start, old_count, new_start, new_count = hunks[idx - 1]
+        old_from = old_start if old_count == 0 else old_start - 1
+        old_to = old_from + old_count
+        new_from = new_start if new_count == 0 else new_start - 1
+        new_to = new_from + new_count
+        if old_from < cursor or old_to > len(parent_lines) or new_from < 0 or new_to > len(fix_lines):
+            return None
+        out.extend(parent_lines[cursor:old_from])
+        out.extend(fix_lines[new_from:new_to])
+        cursor = old_to
+    out.extend(parent_lines[cursor:])
+    return b"".join(out)
 
 
 def tree_entry_of(commit, path):
@@ -455,7 +601,7 @@ def tree_entry_of(commit, path):
     return meta[0], meta[1], meta[2]
 
 
-def scoped_tree_of(source_parent, source, paths):
+def scoped_tree_of(source_parent, source, paths, hunks=()):
     fd, index_file = tempfile.mkstemp(prefix="life-pick-", suffix=".idx")
     os.close(fd)
     os.unlink(index_file)
@@ -477,6 +623,28 @@ def scoped_tree_of(source_parent, source, paths):
                 cmd = ["git", "update-index", "--force-remove", "--", path]
             if subprocess.run(cmd, capture_output=True, text=True, env=env).returncode != 0:
                 return None
+        for path, selected in hunks:
+            in_fix = tree_entry_of(source, path)
+            in_parent = tree_entry_of(source_parent, path)
+            if (in_fix is None or in_parent is None or in_fix[1] != "blob" or in_parent[1] != "blob"
+                    or in_fix[0] != in_parent[0] or in_parent[0] not in REGULAR_FILE_MODES):
+                return None
+            diff_env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIFF_OPTS", "GIT_EXTERNAL_DIFF")}
+            parent_blob = subprocess.run(["git", "cat-file", "blob", in_parent[2]], capture_output=True)
+            fix_blob = subprocess.run(["git", "cat-file", "blob", in_fix[2]], capture_output=True)
+            diff = subprocess.run(["git", *HUNK_DIFF_ARGS, source_parent, source, "--", path], capture_output=True, env=diff_env)
+            if parent_blob.returncode != 0 or fix_blob.returncode != 0 or diff.returncode != 0:
+                return None
+            spliced = splice_selected_hunks(parent_blob.stdout, fix_blob.stdout, diff.stdout, selected)
+            if spliced is None:
+                return None
+            hashed = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=spliced, capture_output=True)
+            if hashed.returncode != 0:
+                return None
+            blob_oid = hashed.stdout.decode("utf-8").strip()
+            cmd = ["git", "update-index", "--add", "--cacheinfo", f"{in_parent[0]},{blob_oid},{path}"]
+            if subprocess.run(cmd, capture_output=True, text=True, env=env).returncode != 0:
+                return None
         written = subprocess.run(["git", "write-tree"], capture_output=True, text=True, env=env)
         return written.stdout.strip() if written.returncode == 0 else None
     finally:
@@ -485,7 +653,7 @@ def scoped_tree_of(source_parent, source, paths):
 
 def is_verified_pick(commit, main_tip):
     """A one-parent commit whose Picked-from-main source is a one-parent main commit, and whose tree is exactly that
-    source's change (or its declared Picked-paths subset) picked onto its parent. A trailer alone, or edited content, is no pick."""
+    source's change (or its declared Picked-paths / Picked-hunks subset) picked onto its parent. A trailer alone, or edited content, is no pick."""
     source = git("log", "-1", f"--format=%(trailers:key={PICK_TRAILER},valueonly)", commit)
     parents = parents_of(commit)
     if len(parents) != 1 or SHA.fullmatch(source) is None or not contains(source, main_tip):
@@ -493,11 +661,19 @@ def is_verified_pick(commit, main_tip):
     source_parents = parents_of(source)
     if len(source_parents) != 1:
         return False
-    raw_paths = git("log", "-1", f"--format=%(trailers:key={PICK_PATHS_TRAILER},separator=%x1f)", commit)
-    paths = parse_pick_paths(raw_paths)
+    paths = parse_pick_paths(raw_trailer_of(PICK_PATHS_TRAILER, commit))
     if paths is False:
         return False
-    pick_source = source if paths is None else scoped_tree_of(source_parents[0], source, paths)
+    hunks = parse_pick_hunks(raw_trailer_of(PICK_HUNKS_TRAILER, commit))
+    if hunks is False:
+        return False
+    if paths is not None and hunks is not None:
+        path_set = set(paths)
+        if any(p in path_set for p, _ in hunks):
+            return False
+    pick_source = source if paths is None and hunks is None else scoped_tree_of(
+        source_parents[0], source, paths or (), hunks or ()
+    )
     if pick_source is None:
         return False
     rebuilt = subprocess.run(["git", "merge-tree", "--write-tree", "--merge-base", source_parents[0], parents[0], pick_source],
