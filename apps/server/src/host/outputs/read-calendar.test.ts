@@ -9,7 +9,7 @@ import {
 
 import { setSettings, settings } from "../../core/settings";
 import * as sourceCalendar from "../../sources/calendar/google-calendar-events";
-import { buildServer } from "../http/mcp";
+import { CONNECTOR_TOOLS } from "../http/mcp";
 import { readCalendar } from "./read-calendar";
 
 const was = settings().appointmentsCalendar;
@@ -93,7 +93,9 @@ test("read-calendar-days: both days whole, a week by default, and a range backwa
     to: "2031-03-17",
   });
   await readCalendar({ from: "2031-02-01", to: "2031-02-01" });
-  const [, , from = "", to = ""] = listing.mock.calls.at(-1) ?? [];
+  const asked = listing.mock.calls.at(-1) ?? [];
+  const from = asked[2] ?? "";
+  const to = asked[3] ?? "";
   expect(Date.parse(to) - Date.parse(from)).toBe(24 * 3_600_000);
   listing.mockClear();
   await expect(
@@ -112,9 +114,11 @@ test("read-calendar-failure-is-no-empty-day: a failed read throws", async () => 
 
 test("read-calendar-where: agents' reads alone, and only while Life is given a calendar", () => {
   const has = (mode: "connector" | "reads") =>
-    Object.hasOwn(
-      Reflect.get(buildServer(mode).mcp, "_registeredTools"),
-      "read_calendar"
+    CONNECTOR_TOOLS.some(
+      (t) =>
+        t.name === "read_calendar" &&
+        t.surfaces.includes(mode) &&
+        t.isOffered?.() !== false
     );
   expect([has("reads"), has("connector")]).toEqual([true, false]);
   setSettings({ appointmentsCalendar: null });

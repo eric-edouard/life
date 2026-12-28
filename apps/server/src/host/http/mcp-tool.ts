@@ -476,12 +476,16 @@ const standardSchemaOf = (s: z.ZodObject): StandardSchemaWithJSON => {
 };
 
 /** `value` with every `{{owner}}` in its texts the owner's name. Pure. */
-export const namingOwnerIn = <T>(value: T, owner: string): T =>
-  JSON.parse(
-    JSON.stringify(value).replaceAll("{{owner}}", () =>
-      JSON.stringify(owner).slice(1, -1)
-    )
-  ) as T;
+export const namingOwnerIn = (value: object, owner: string) =>
+  z
+    .record(z.string(), z.unknown())
+    .parse(
+      JSON.parse(
+        JSON.stringify(value).replaceAll("{{owner}}", () =>
+          JSON.stringify(owner).slice(1, -1)
+        )
+      )
+    );
 
 const namesOf = (names: readonly string[]) =>
   names.map((n) => `\`${n}\``).join(", ");

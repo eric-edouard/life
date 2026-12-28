@@ -67,9 +67,23 @@ export function agentPageOf<
   };
 }
 
+/** Every text inside `value` longer than `max` cut there, in place. */
+function clipTexts(value: object, max: number) {
+  for (const key of Object.keys(value)) {
+    const v: unknown = Reflect.get(value, key);
+    if (typeof v === "string" && v.length > max) {
+      Reflect.set(value, key, `${v.slice(0, max)} [cut]`);
+    } else if (typeof v === "object" && v !== null) {
+      clipTexts(v, max);
+    }
+  }
+}
+
 /**
  * `agentPageOf` whole within `budget` characters, so no later cut drops its newest items while `earlier` skips them.
  * One item alone over it keeps the head of its long texts. Pure.
+ * shortcut: about 100 entries sharing one millisecond would still be cut, and the answer's `cut` says so; split an
+ * instant in the cursor if that ever happens.
  */
 export function agentPageWithin<P extends Parameters<typeof agentPageOf>[0]>(
   page: P,
@@ -83,12 +97,8 @@ export function agentPageWithin<P extends Parameters<typeof agentPageOf>[0]>(
     shown = agentPageOf(page, chars);
   }
   for (let most = 8000; isOver(shown) && most >= 125; most /= 2) {
-    const max = most;
-    shown = JSON.parse(
-      JSON.stringify(shown, (_, v: unknown) =>
-        typeof v === "string" && v.length > max ? `${v.slice(0, max)} [cut]` : v
-      )
-    ) as typeof shown;
+    shown = structuredClone(shown);
+    clipTexts(shown, most);
   }
   return shown;
 }

@@ -42,6 +42,8 @@ test("q4-import-without-truth / q4-metadata-keeps-owner-slot / q4-owner-name-ref
     const rowanToolPage = SUBMIT_REQUEST_FOR_OWNER.says[1]();
     assert(rowanToolPage.includes("Rowan"));
     assert(!rowanToolPage.includes("Avery"));
+    owner("'A$&B'");
+    assert(request.readAskPage("ask/draft").includes("A$&B last wrote to"));
     assert.equal(JSON.stringify(SUBMIT_REQUEST_FOR_OWNER), metadata);
     writeFileSync(file, "schemaVersion: 1\\npeople: []\\n");
     assert.throws(() => request.readRequestRules(), /has no "me"/);

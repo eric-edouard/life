@@ -19,6 +19,7 @@ const startOf = (e: CalendarEvent) =>
     : Date.parse(e.start.dateTime);
 
 const shownOf = (e: CalendarEvent) => {
+  const notes = e.description ?? "";
   const people = (e.attendees ?? [])
     .filter((a) => a.self !== true && a.resource !== true)
     .map((a) => ({
@@ -30,8 +31,8 @@ const shownOf = (e: CalendarEvent) => {
     startsAt: e.start?.dateTime ?? e.start?.date,
     endsAt: e.end?.dateTime ?? e.end?.date,
     ...(e.start?.dateTime === undefined ? { allDay: true } : {}),
-    ...(e.location ? { where: e.location } : {}),
-    ...(e.description ? { notes: clip(e.description, NOTES_MAX) } : {}),
+    ...((e.location ?? "") !== "" ? { where: e.location } : {}),
+    ...(notes === "" ? {} : { notes: clip(notes, NOTES_MAX) }),
     ...(people.length > 0 ? { people } : {}),
     ...(isDeclined(e) ? { declined: true } : {}),
   };

@@ -34,7 +34,7 @@ export const OWNER_REQUEST_RULES = briefText("owner-request-rules.v7", [], {
 
 /** The current owner rendered for a page read, never a static tool description. */
 export const readRequestRules = () =>
-  OWNER_REQUEST_RULES.replaceAll("{{owner}}", readOwnerName());
+  OWNER_REQUEST_RULES.replaceAll("{{owner}}", () => readOwnerName());
 
 /** Who a message goes to when a name fits several people (his direction of 27 Nov 2026): context first, his ask only when unsure. */
 export const RECIPIENT_RULE =
@@ -75,11 +75,11 @@ export function readAskPage(id: string) {
     return `${readRequestRules()}\n\nPages: ${ASK_DETAIL_PAGES.join(", ")}`;
   }
   if (name === "push") {
-    return `${(PAGES.push ?? "").replaceAll("{{owner}}", readOwnerName())}\n\n${interruptionLevelLine()}`;
+    return `${(PAGES.push ?? "").replaceAll("{{owner}}", () => readOwnerName())}\n\n${interruptionLevelLine()}`;
   }
   const page = Object.hasOwn(PAGES, name) ? PAGES[name] : needPageOf(name);
   return page?.includes("{{owner}}")
-    ? page.replaceAll("{{owner}}", readOwnerName())
+    ? page.replaceAll("{{owner}}", () => readOwnerName())
     : page;
 }
 

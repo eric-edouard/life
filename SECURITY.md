@@ -788,8 +788,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   carries ids only, and iOS deletes the copy with the notification.
 - What his Home Screen widget shows, to his phone over the same link: the first four cards waiting (title, who,
   the first 200 characters of a draft), what his agents are on, and the next event of the calendar Life is given (title,
-  start, place; `read_next_calendar_event`, any app he paired, never a paired agent, read from Google when asked). His registered agents
-  read that calendar's events between two days (`read_calendar`: title, times, place, the notes' first 500 characters, who is invited and their answer; up to 92 days, never changing one), which go to their model's provider (his yes of 28 Dec 2026; off: no calendar in `appointmentsCalendar`, or his `agentService` switch). The phone keeps two files in the app group's
+  start, place; `read_next_calendar_event`, any app he paired, never a paired agent, read from Google when asked). His registered agents, a read-only turn
+  on a stranger's words included, read that calendar's events between two days (`read_calendar`: title, times, place, the notes' first 500 characters, who is invited and their answer; up to 92 days, never changing one), which go to their model's provider (his yes of 28 Dec 2026; off: no calendar in `appointmentsCalendar`, or his `agentService` switch). The phone keeps two files in the app group's
   caches, the latest copy (`home-glance.json`) and the one the widget last drew (`home-glance-drawn.json`): out of
   backups, readable only after the phone's first unlock, gone when it pairs with another Life. Anyone who sees the Home
   Screen sees it. Off: remove the widget from the Home Screen, and unpair the phone to delete both.

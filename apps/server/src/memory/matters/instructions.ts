@@ -719,7 +719,7 @@ export function standingInstructionsFor(
     PRECEDENCE,
   ]
     .join("\n")
-    .replaceAll("{{owner}}", readOwnerName());
+    .replaceAll("{{owner}}", () => readOwnerName());
   const block = [
     heading,
     ...lines.map((i) => standingLineOf(i, ctx.step)),

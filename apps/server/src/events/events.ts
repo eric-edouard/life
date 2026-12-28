@@ -564,7 +564,7 @@ export function eventTypes() {
       ...Object.entries(OWNER_REQUEST_EVENT_OF).map(([name, { about }]) => ({
         delivery: DELIVERY,
         description: about.includes("{{owner}}")
-          ? about.replaceAll("{{owner}}", readOwnerName())
+          ? about.replaceAll("{{owner}}", () => readOwnerName())
           : about,
         inputSchema: z.toJSONSchema(z.object({}).strict(), { io: "input" }),
         name,

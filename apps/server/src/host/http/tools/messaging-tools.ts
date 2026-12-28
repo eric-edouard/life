@@ -14,6 +14,7 @@ import {
 } from "../../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../../memory/corrections/deletions";
 import { chatRefOf, parseRef } from "../../../memory/refs/refs";
+import type { ChatSearchHit } from "../../../memory/search/search";
 import {
   ChatSearchCursor,
   chatsNamedOf,
@@ -68,6 +69,8 @@ import { sharedWrite } from "./shared-write";
 // the pages and search (`chatFoldReader`).
 
 const SEARCH_MAX = 30;
+/** Indexed matches read at a time while filling a page of shown ones. */
+const SEARCH_BATCH = 100;
 const ChatRef = z.string().startsWith("chat:");
 const MessageRef = z.string().startsWith("msg:");
 
@@ -381,16 +384,52 @@ export function messagingToolsOf(
             source,
           };
         };
-        const found = searchChatIndex(
-          q,
-          fold.sources.filter((s) => isAsked(sources, s.name)),
-          fold.deletions,
-          {
-            ...(before ? { before: decode(before, ChatSearchCursor) } : {}),
-            ...(chat ? { chat: chatOf(chat) } : {}),
-          },
-          limit ?? SEARCH_MAX
-        );
+        // His hidden messages, hidden chats/people and hidden group senders are never hits.
+        const isShown = ({ message: m, source }: ChatSearchHit) => {
+          const ref = chatRefOf(source, m.chat);
+          if (fold.marks[ref]?.hidden?.includes(m.id)) {
+            return false;
+          }
+          if (!hasAnyHidden(hidden)) {
+            return true;
+          }
+          const entry = fold.entries.get(ref);
+          if (
+            hidden.chats.has(ref) ||
+            (entry !== undefined && isEntryHiddenInLife(fold, entry, hidden))
+          ) {
+            return false;
+          }
+          return !(
+            entry?.summary.isGroup === true &&
+            !m.fromMe &&
+            isGroupSenderHidden(
+              hidden,
+              canon,
+              fold.people.resolve(m.sender, entry.source)
+            )
+          );
+        };
+        // One shown hit past the page says whether there is more, so a cursor never points at a hidden or deleted one.
+        const max = limit ?? SEARCH_MAX;
+        const shown: ChatSearchHit[] = [];
+        let from = before ? decode(before, ChatSearchCursor) : null;
+        do {
+          const found = searchChatIndex(
+            q,
+            fold.sources.filter((s) => isAsked(sources, s.name)),
+            fold.deletions,
+            {
+              ...(from ? { before: from } : {}),
+              ...(chat ? { chat: chatOf(chat) } : {}),
+            },
+            SEARCH_BATCH
+          );
+          shown.push(...found.hits.filter(isShown));
+          from = found.earlier;
+        } while (from && shown.length <= max);
+        const hits = shown.slice(0, max);
+        const last = shown.length > max ? hits.at(-1)?.message : undefined;
         if (caller.isHisPhone && !before) {
           reportToDeveloper(LIFE_STATE_DIR, "messages_searched", started);
         }
@@ -398,42 +437,17 @@ export function messagingToolsOf(
           chats: chatsNamedOf(q, [...rows.values()]).map((r) =>
             headOf(r.ref, r.source, r.name)
           ),
-          earlier: found.earlier && encode(found.earlier),
-          hits: found.hits.flatMap(({ message: m, snippet, source }) => {
-            const ref = chatRefOf(source, m.chat);
-            // His hidden messages, hidden chats/people and hidden group senders are never hits.
-            if (fold.marks[ref]?.hidden?.includes(m.id)) {
-              return [];
-            }
-            if (hasAnyHidden(hidden)) {
-              const entry = fold.entries.get(ref);
-              if (
-                hidden.chats.has(ref) ||
-                (entry !== undefined &&
-                  isEntryHiddenInLife(fold, entry, hidden))
-              ) {
-                return [];
-              }
-              if (entry?.summary.isGroup === true && !m.fromMe) {
-                const senderRef = fold.people.resolve(m.sender, entry.source);
-                if (isGroupSenderHidden(hidden, canon, senderRef)) {
-                  return [];
-                }
-              }
-            }
-            return [
-              {
-                chat: headOf(ref, source, m.chat),
-                message: {
-                  at: m.at,
-                  fromMe: m.fromMe,
-                  id: messageRefOf(source, m.id),
-                  senderName: m.fromMe ? "You" : m.senderName,
-                  snippet,
-                },
-              },
-            ];
-          }),
+          earlier: last ? encode({ at: last.at, id: last.id }) : null,
+          hits: hits.map(({ message: m, snippet, source }) => ({
+            chat: headOf(chatRefOf(source, m.chat), source, m.chat),
+            message: {
+              at: m.at,
+              fromMe: m.fromMe,
+              id: messageRefOf(source, m.id),
+              senderName: m.fromMe ? "You" : m.senderName,
+              snippet,
+            },
+          })),
         };
       },
       says: "Find chat messages by their exact words, across every chat: those holding every word of `q`, newest first, each with its chat and a snippet (matches between \\u0002 and \\u0003), and up to 5 chats named like `q`. Narrow by `sources` or one `chat` (`{source, chat}`); `earlier` as `before` pages back. By meaning: `search`; what was said around one: `read_chat_history`.",
