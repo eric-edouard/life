@@ -1,5 +1,14 @@
 package com.ericedouard.life.heylife
 
+import com.ericedouard.life.spokenask.HeyLifeCueRouter
+import com.ericedouard.life.spokenask.HeyLifeEnd
+import com.ericedouard.life.spokenask.HeyLifeSendOutcome
+import com.ericedouard.life.spokenask.HeyLifeSession
+import com.ericedouard.life.spokenask.HeyLifeStopState
+import com.ericedouard.life.spokenask.HeyLifeThreadUpdate
+import com.ericedouard.life.spokenask.HeyLifeVerified
+import com.ericedouard.life.spokenask.HeyLifeVerifiedSend
+import com.ericedouard.life.spokenask.SpokenAskState
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -30,37 +39,6 @@ class LiveOpusPacket(
     val pageIndex: Long,
     val uptimeMs: Long?,
     val data: ByteArray,
-)
-
-/** Verified spoken ask payload forwarded to `ask_life` with exact `closed` and `isPartlyUnconfirmed` flags. */
-data class HeyLifeVerifiedSend(
-    val askId: String,
-    val text: String,
-    val wakeStartMs: Long,
-    val speechStartMs: Long,
-    val wroteAtMs: Long,
-    val isClosed: Boolean,
-    val isPartlyUnconfirmed: Boolean,
-)
-
-/** Result/progress updates from sending a verified Hey Life ask via `ask_life`. */
-sealed interface HeyLifeSendOutcome {
-    data class Answering(val entry: Int, val step: String? = null) : HeyLifeSendOutcome
-    data class Answered(val entry: Int, val firstLine: String? = null) : HeyLifeSendOutcome
-    data class EntryEnded(val entry: Int, val line: String, val canContinue: Boolean = false) : HeyLifeSendOutcome
-    data class Held(val reason: String) : HeyLifeSendOutcome
-    data object Accepted : HeyLifeSendOutcome
-    data object Rejected : HeyLifeSendOutcome
-}
-
-/** Minimal thread entry projection used to reconcile pendant batch-fallback asks back into [HeyLifeSession]. */
-data class HeyLifeThreadUpdate(
-    val wakeStartMs: Long,
-    val entry: Int,
-    val answer: String?,
-    val error: String?,
-    val canContinue: Boolean,
-    val step: String?,
 )
 
 /** Minimal quiet-range interval used to avoid adding a `heylife -> voice` or `heylife -> wake` dependency edge. */
@@ -152,14 +130,14 @@ class HeyLifeLiveCoordinator(
     private val emitCue: (HeyLifeCueRouter.Output) -> Unit = {},
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val livePollMs: Long = 1_000L,
-    private val quietEndMs: Long = HeyLifeState.QUIET_END_MS,
+    private val quietEndMs: Long = SpokenAskState.QUIET_END_MS,
     private val speculativeQuietMs: Long = 500L,
-    private val maxListeningMs: Long = HeyLifeState.LONGEST_LISTENING_MS,
+    private val maxListeningMs: Long = SpokenAskState.LONGEST_LISTENING_MS,
     private val verifyTimeoutMs: Long = HeyLifeAPI.VERIFY_TIMEOUT_MS,
 ) {
     private val requestEnd = HeyLifeRequestEnd()
-    private val _state = MutableStateFlow<HeyLifeState?>(null)
-    val state: StateFlow<HeyLifeState?> = _state.asStateFlow()
+    private val _state = MutableStateFlow<SpokenAskState?>(null)
+    val state: StateFlow<SpokenAskState?> = _state.asStateFlow()
 
     private val _stopState = MutableStateFlow<HeyLifeStopState?>(null)
     val stopState: StateFlow<HeyLifeStopState?> = _stopState.asStateFlow()
@@ -201,7 +179,7 @@ class HeyLifeLiveCoordinator(
     private var continuationStartMs: Long? = null
 
     /** Handles a detected "Hey Life" wake candidate. */
-    fun onWake(wakeStartMs: Long, wakeEndMs: Long): HeyLifeState? {
+    fun onWake(wakeStartMs: Long, wakeEndMs: Long): SpokenAskState? {
         val activePairing = pairingId() ?: return null
         val ask = session.onWake(activePairing, wakeStartMs, wakeEndMs) ?: return null
         val isNewAsk = activeAskId != ask.id
@@ -215,7 +193,7 @@ class HeyLifeLiveCoordinator(
             _stopState.value = null
             startCapClock(ask.id, activePairing, ask.wakeStartMs)
             startLiveWordsLoop(ask.id, activePairing)
-        } else if (ask.phase == HeyLifeState.Phase.Listening) {
+        } else if (ask.phase == SpokenAskState.Phase.Listening) {
             cancelSpeculative()
             verifyJob?.cancel()
             verifyJob = null
@@ -234,7 +212,7 @@ class HeyLifeLiveCoordinator(
     fun onSpeechFrame(frameStartMs: Long, isVoice: Boolean, frameMs: Long) {
         val activePairing = pairingId() ?: return
         val current = session.state ?: return
-        if (current.phase is HeyLifeState.Phase.Transcribing && isVoice && current.sent == null && !current.isClosed) {
+        if (current.phase is SpokenAskState.Phase.Transcribing && isVoice && current.sent == null && !current.isClosed) {
             verifyJob?.cancel()
             verifyJob = null
             if (session.resumeListening(current.id, frameStartMs, frameMs, activePairing)) {
@@ -246,7 +224,7 @@ class HeyLifeLiveCoordinator(
             }
             return
         }
-        if (current.phase != HeyLifeState.Phase.Listening) return
+        if (current.phase != SpokenAskState.Phase.Listening) return
         if (isVoice) {
             cancelSpeculative()
         } else {
@@ -287,10 +265,10 @@ class HeyLifeLiveCoordinator(
         if (activePairingId == null || activePairingId != pairingId()) return
         flushPendingCancels()
         val current = session.state ?: return
-        val isSpokenCancelled = (current.phase as? HeyLifeState.Phase.Ended)?.reason == HeyLifeEnd.SpokenCancelled
+        val isSpokenCancelled = (current.phase as? SpokenAskState.Phase.Ended)?.reason == HeyLifeEnd.SpokenCancelled
         if (current.isFinal && !isSpokenCancelled) return
         val match = entries
-            .filter { abs(it.wakeStartMs - current.wakeStartMs) <= HeyLifeState.SAME_WAKE_WITHIN_MS }
+            .filter { abs(it.wakeStartMs - current.wakeStartMs) <= SpokenAskState.SAME_WAKE_WITHIN_MS }
             .maxByOrNull { it.entry } ?: return
         when {
             match.error != null -> {
@@ -386,7 +364,7 @@ class HeyLifeLiveCoordinator(
             val reasonForWake = if (index == 0) cancelReason else null
             if (pendingCancels.none {
                     it.pairingId == activePairing &&
-                        abs(it.wakeStartMs - wakeStartMs) <= HeyLifeState.SAME_WAKE_WITHIN_MS &&
+                        abs(it.wakeStartMs - wakeStartMs) <= SpokenAskState.SAME_WAKE_WITHIN_MS &&
                         it.cancelReason == reasonForWake
                 }
             ) {
@@ -457,7 +435,7 @@ class HeyLifeLiveCoordinator(
         coveredFullPadding: Boolean,
     ) {
         val current = session.state ?: return
-        if (current.id != askId || current.phase != HeyLifeState.Phase.Listening || current.isClosed) return
+        if (current.id != askId || current.phase != SpokenAskState.Phase.Listening || current.isClosed) return
         if (pairingId() != activePairing || isDictating()) return
         val startAfter = if (current.isContinuation) continuationStartMs else null
         val isContinuation = current.isContinuation
@@ -499,7 +477,7 @@ class HeyLifeLiveCoordinator(
             speculativeTimerJob = scope.launch {
                 delay(specDelay)
                 val current = session.state ?: return@launch
-                if (current.id != askId || current.phase != HeyLifeState.Phase.Listening || current.isClosed) return@launch
+                if (current.id != askId || current.phase != SpokenAskState.Phase.Listening || current.isClosed) return@launch
                 if (pairingId() != activePairing || !session.canEndOnSilence || session.lastVoiceMs != armedVoiceMs) return@launch
                 if (speculativeVerify != null) return@launch
                 startSpeculativeVerify(
@@ -514,7 +492,7 @@ class HeyLifeLiveCoordinator(
         silenceJob = scope.launch {
             delay(quietEndMs)
             val current = session.state ?: return@launch
-            if (current.id != askId || current.phase != HeyLifeState.Phase.Listening || current.isClosed) return@launch
+            if (current.id != askId || current.phase != SpokenAskState.Phase.Listening || current.isClosed) return@launch
             if (pairingId() != activePairing || !session.canEndOnSilence) return@launch
             if (session.finishListening(askId, activePairing, closed = false, requireMinSpoken = true)) {
                 cutAndVerify(askId, activePairing, closed = false, throughMs = nowMs())
@@ -528,7 +506,7 @@ class HeyLifeLiveCoordinator(
             val remaining = (wakeStartMs + maxListeningMs - nowMs()).coerceAtLeast(0L)
             delay(remaining)
             val current = session.state ?: return@launch
-            if (current.id != askId || current.phase != HeyLifeState.Phase.Listening) return@launch
+            if (current.id != askId || current.phase != SpokenAskState.Phase.Listening) return@launch
             if (pairingId() != activePairing) return@launch
             if (session.finishListening(askId, activePairing, closed = false)) {
                 cutAndVerify(askId, activePairing, closed = false, throughMs = wakeStartMs + maxListeningMs)
@@ -542,7 +520,7 @@ class HeyLifeLiveCoordinator(
             while (true) {
                 delay(livePollMs)
                 val current = session.state ?: return@launch
-                if (current.id != askId || current.phase != HeyLifeState.Phase.Listening || current.isClosed) return@launch
+                if (current.id != askId || current.phase != SpokenAskState.Phase.Listening || current.isClosed) return@launch
                 if (pairingId() != activePairing) return@launch
                 if (isDictating()) continue
                 val startAfter = if (current.isContinuation) continuationStartMs else null
@@ -597,7 +575,7 @@ class HeyLifeLiveCoordinator(
             }
             requestEndJob = null
             val current = session.state ?: return@launch
-            if (current.id != askId || current.phase != HeyLifeState.Phase.Listening || current.isClosed) {
+            if (current.id != askId || current.phase != SpokenAskState.Phase.Listening || current.isClosed) {
                 requestEnd.forget()
                 return@launch
             }
@@ -660,7 +638,7 @@ class HeyLifeLiveCoordinator(
             delay((deadline - nowMs()).coerceAtLeast(0L))
             val current = session.state ?: return@launch
             if (pairingId() != activePairing || current.id != askId ||
-                current.phase != HeyLifeState.Phase.Transcribing || current.sent != null
+                current.phase != SpokenAskState.Phase.Transcribing || current.sent != null
             ) return@launch
             session.onEnded(askId, HeyLifeEnd.NoNews, activePairing)
             publish(session.state)
@@ -754,7 +732,7 @@ class HeyLifeLiveCoordinator(
             if (!isActive || pairingId() != activePairing) return@launch
             val verdict = result ?: HeyLifeVerified()
             val current = session.state ?: return@launch
-            if (current.id != askId || current.phase != HeyLifeState.Phase.Transcribing || current.sent != null) return@launch
+            if (current.id != askId || current.phase != SpokenAskState.Phase.Transcribing || current.sent != null) return@launch
             if (isQuiet(snap.fromMs, snap.toMs)) return@launch
             val sentWords = session.onVerdict(askId, verdict, activePairing)
             publish(session.state)
@@ -804,7 +782,7 @@ class HeyLifeLiveCoordinator(
         }
     }
 
-    private fun publish(next: HeyLifeState?) {
+    private fun publish(next: SpokenAskState?) {
         _state.value = next
         val out = cueRouter.follow(
             next,

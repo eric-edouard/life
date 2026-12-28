@@ -1,4 +1,4 @@
-package com.ericedouard.life.heylife
+package com.ericedouard.life.spokenask
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -49,7 +49,7 @@ import kotlin.math.sin
  */
 @Composable
 fun HeyLifeAskRow(
-    state: HeyLifeState,
+    state: SpokenAskState,
     stopState: HeyLifeStopState?,
     onCancel: () -> Unit,
     onStop: (askId: String) -> Unit,
@@ -59,25 +59,25 @@ fun HeyLifeAskRow(
     if (!state.showsBanner) return
     val brand = Brand.current
     val label = when (phase) {
-        HeyLifeState.Phase.Listening -> "Listening…"
-        HeyLifeState.Phase.Transcribing -> if (state.sent != null) "Sending…" else state.waitingOn?.title ?: "Writing it down…"
-        is HeyLifeState.Phase.Answering -> phase.step?.takeIf { it.isNotBlank() } ?: "Answering…"
-        is HeyLifeState.Phase.EntryEnded -> phase.line
-        is HeyLifeState.Phase.Ended -> when (phase.reason) {
+        SpokenAskState.Phase.Listening -> "Listening…"
+        SpokenAskState.Phase.Transcribing -> if (state.sent != null) "Sending…" else state.waitingOn?.title ?: "Writing it down…"
+        is SpokenAskState.Phase.Answering -> phase.step?.takeIf { it.isNotBlank() } ?: "Answering…"
+        is SpokenAskState.Phase.EntryEnded -> phase.line
+        is SpokenAskState.Phase.Ended -> when (phase.reason) {
             HeyLifeEnd.TranscriptionOff -> "Transcription is off."
             HeyLifeEnd.NoNews -> "No answer came back."
             HeyLifeEnd.SpokenCancelled -> HeyLifeCueRouter.SPOKEN_CANCELLED_LINE
             else -> return
         }
-        is HeyLifeState.Phase.Answered -> return
+        is SpokenAskState.Phase.Answered -> return
     }
     val shownWords = state.sent ?: state.words
-    val isStoppable = phase is HeyLifeState.Phase.Answering || (state.sent != null && !state.isFinal)
+    val isStoppable = phase is SpokenAskState.Phase.Answering || (state.sent != null && !state.isFinal)
     val isStopping = stopState is HeyLifeStopState.Stopping
     val stopError = (stopState as? HeyLifeStopState.Failed)?.why
     val isError = when (phase) {
-        is HeyLifeState.Phase.Ended -> phase.reason != HeyLifeEnd.SpokenCancelled
-        is HeyLifeState.Phase.EntryEnded ->
+        is SpokenAskState.Phase.Ended -> phase.reason != HeyLifeEnd.SpokenCancelled
+        is SpokenAskState.Phase.EntryEnded ->
             phase.line.isNotBlank() && !HeyLifeCueRouter.isCalmWakeDismissal(phase.line)
         else -> false
     }
@@ -96,10 +96,10 @@ fun HeyLifeAskRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (phase == HeyLifeState.Phase.Listening || phase == HeyLifeState.Phase.Transcribing || phase is HeyLifeState.Phase.Answering) {
+            if (phase == SpokenAskState.Phase.Listening || phase == SpokenAskState.Phase.Transcribing || phase is SpokenAskState.Phase.Answering) {
                 HeyLifeWaveformMark(
-                    isListening = phase == HeyLifeState.Phase.Listening,
-                    color = if (phase == HeyLifeState.Phase.Listening) brand.ink else brand.ai,
+                    isListening = phase == SpokenAskState.Phase.Listening,
+                    color = if (phase == SpokenAskState.Phase.Listening) brand.ink else brand.ai,
                 )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -109,7 +109,7 @@ fun HeyLifeAskRow(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!shownWords.isNullOrBlank() && phase !is HeyLifeState.Phase.EntryEnded && phase !is HeyLifeState.Phase.Ended) {
+                if (!shownWords.isNullOrBlank() && phase !is SpokenAskState.Phase.EntryEnded && phase !is SpokenAskState.Phase.Ended) {
                     BasicText(
                         shownWords,
                         style = body(brand.ink),

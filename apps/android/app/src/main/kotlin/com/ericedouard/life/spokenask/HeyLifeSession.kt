@@ -1,7 +1,64 @@
-package com.ericedouard.life.heylife
+package com.ericedouard.life.spokenask
 
 import java.security.MessageDigest
 import kotlin.math.abs
+import kotlinx.serialization.Serializable
+
+/** Voice verification policy (`voice.heyLifeCheck`): defaults to `WAKE` per `#5496`. */
+enum class HeyLifeCheckMode(val wire: String) {
+    WAKE("wake"),
+    EVERYTHING("everything");
+
+    companion object {
+        fun of(raw: String?): HeyLifeCheckMode =
+            if (raw?.trim()?.lowercase() == EVERYTHING.wire) EVERYTHING else WAKE
+    }
+}
+
+/** Verified spoken-ask response from `POST /dictation/hey-life/verified`. */
+@Serializable
+data class HeyLifeVerified(
+    val text: String? = null,
+    val why: String? = null,
+    val isPartlyUnconfirmed: Boolean? = null,
+)
+
+/** Per-ask stop state for accepted Hey Life turns (`#5380`). */
+sealed interface HeyLifeStopState {
+    data object Stopping : HeyLifeStopState
+    data class Failed(val why: String) : HeyLifeStopState
+}
+
+/** Verified spoken ask payload forwarded to `ask_life` with exact `closed` and `isPartlyUnconfirmed` flags. */
+data class HeyLifeVerifiedSend(
+    val askId: String,
+    val text: String,
+    val wakeStartMs: Long,
+    val speechStartMs: Long,
+    val wroteAtMs: Long,
+    val isClosed: Boolean,
+    val isPartlyUnconfirmed: Boolean,
+)
+
+/** Result/progress updates from sending a verified Hey Life ask via `ask_life`. */
+sealed interface HeyLifeSendOutcome {
+    data class Answering(val entry: Int, val step: String? = null) : HeyLifeSendOutcome
+    data class Answered(val entry: Int, val firstLine: String? = null) : HeyLifeSendOutcome
+    data class EntryEnded(val entry: Int, val line: String, val canContinue: Boolean = false) : HeyLifeSendOutcome
+    data class Held(val reason: String) : HeyLifeSendOutcome
+    data object Accepted : HeyLifeSendOutcome
+    data object Rejected : HeyLifeSendOutcome
+}
+
+/** Minimal thread entry projection used to reconcile pendant batch-fallback asks back into [HeyLifeSession]. */
+data class HeyLifeThreadUpdate(
+    val wakeStartMs: Long,
+    val entry: Int,
+    val answer: String?,
+    val error: String?,
+    val canContinue: Boolean,
+    val step: String?,
+)
 
 /** Phone-local reasons a Hey Life wake ended without an answer (mirrors `HeyLifeEnd` in `HeyLife.swift`). */
 enum class HeyLifeEnd(val isFinal: Boolean) {
@@ -22,7 +79,7 @@ enum class HeyLifeWait(val title: String, val compact: String) {
 }
 
 /** Snapshot of one Hey Life ask across wake, listening, transcribing, answering, answered, ended, or stopped. */
-data class HeyLifeState(
+data class SpokenAskState(
     val id: String,
     val wakeStartMs: Long,
     val wakeEndMs: Long,
@@ -97,12 +154,12 @@ class HeyLifeSession(
 ) {
     var originPairingId: String? = null
         private set
-    var state: HeyLifeState? = null
+    var state: SpokenAskState? = null
         private set
 
     private val stopStates = mutableMapOf<String, HeyLifeStopState>()
     private val joinedWakeStartsMs = mutableListOf<Long>()
-    private var activeJoinGapMs = HeyLifeState.DEFAULT_JOIN_GAP_MS
+    private var activeJoinGapMs = SpokenAskState.DEFAULT_JOIN_GAP_MS
     private var spokenMs = 0L
     internal var lastVoiceMs: Long? = null
         private set
@@ -116,33 +173,33 @@ class HeyLifeSession(
     fun stopState(askId: String): HeyLifeStopState? = stopStates[askId]
 
     /** True once at least `MIN_SPOKEN_MS` of speech has been heard on the active wake. */
-    val canEndOnSilence: Boolean get() = spokenMs >= HeyLifeState.MIN_SPOKEN_MS
+    val canEndOnSilence: Boolean get() = spokenMs >= SpokenAskState.MIN_SPOKEN_MS
 
     /** Starts or deduplicates a wake for `pairingId`. Returns the active ask state, or null when unpaired. */
     fun onWake(
         pairingId: String?,
         wakeStartMs: Long,
         wakeEndMs: Long,
-        joinGapMs: Long = HeyLifeState.DEFAULT_JOIN_GAP_MS,
-    ): HeyLifeState? {
+        joinGapMs: Long = SpokenAskState.DEFAULT_JOIN_GAP_MS,
+    ): SpokenAskState? {
         if (pairingId == null) {
             onPairingChanged(null)
             return null
         }
         if (originPairingId != pairingId) onPairingChanged(pairingId)
         val current = state
-        if (current != null && abs(current.wakeStartMs - wakeStartMs) <= HeyLifeState.SAME_WAKE_WITHIN_MS) {
+        if (current != null && abs(current.wakeStartMs - wakeStartMs) <= SpokenAskState.SAME_WAKE_WITHIN_MS) {
             return current
         }
         if (current != null && current.sent == null && current.isBeforeEntry && !current.isClosed && wakeStartMs <= current.joinsUntilMs) {
-            if (joinedWakeStartsMs.none { abs(it - wakeStartMs) <= HeyLifeState.SAME_WAKE_WITHIN_MS }) {
+            if (joinedWakeStartsMs.none { abs(it - wakeStartMs) <= SpokenAskState.SAME_WAKE_WITHIN_MS }) {
                 joinedWakeStartsMs += wakeStartMs
             }
-            val cap = current.wakeStartMs + HeyLifeState.LONGEST_LISTENING_MS
+            val cap = current.wakeStartMs + SpokenAskState.LONGEST_LISTENING_MS
             val next = current.copy(
                 wakeEndMs = maxOf(current.wakeEndMs, wakeEndMs),
                 joinsUntilMs = maxOf(current.joinsUntilMs, (wakeEndMs + activeJoinGapMs).coerceAtMost(cap)),
-                phase = HeyLifeState.Phase.Listening,
+                phase = SpokenAskState.Phase.Listening,
                 waitingOn = null,
             )
             state = next
@@ -154,9 +211,9 @@ class HeyLifeSession(
         lastVoiceMs = null
         joinedWakeStartsMs.clear()
         joinedWakeStartsMs += wakeStartMs
-        val cap = wakeStartMs + HeyLifeState.LONGEST_LISTENING_MS
-        val next = HeyLifeState(
-            id = HeyLifeState.idOf(wakeStartMs),
+        val cap = wakeStartMs + SpokenAskState.LONGEST_LISTENING_MS
+        val next = SpokenAskState(
+            id = SpokenAskState.idOf(wakeStartMs),
             wakeStartMs = wakeStartMs,
             wakeEndMs = wakeEndMs,
             joinsUntilMs = (wakeEndMs + activeJoinGapMs).coerceAtMost(cap),
@@ -168,10 +225,10 @@ class HeyLifeSession(
     /** Feeds one voice-detected frame while listening. Returns true when quiet or the 120 s cap moves to `Transcribing`. */
     fun onSpeechFrame(nowMs: Long, isVoice: Boolean, frameMs: Long): Boolean {
         val current = state ?: return false
-        if (current.phase != HeyLifeState.Phase.Listening) return false
-        val cap = current.wakeStartMs + HeyLifeState.LONGEST_LISTENING_MS
+        if (current.phase != SpokenAskState.Phase.Listening) return false
+        val cap = current.wakeStartMs + SpokenAskState.LONGEST_LISTENING_MS
         if (nowMs >= cap) {
-            state = current.copy(phase = HeyLifeState.Phase.Transcribing, acceptsContinuation = false)
+            state = current.copy(phase = SpokenAskState.Phase.Transcribing, acceptsContinuation = false)
             return true
         }
         if (nowMs < current.wakeStartMs) return false
@@ -187,8 +244,8 @@ class HeyLifeSession(
             return false
         }
         val last = lastVoiceMs ?: return false
-        if (spokenMs >= HeyLifeState.MIN_SPOKEN_MS && frameEndMs - last >= HeyLifeState.QUIET_END_MS) {
-            state = current.copy(phase = HeyLifeState.Phase.Transcribing)
+        if (spokenMs >= SpokenAskState.MIN_SPOKEN_MS && frameEndMs - last >= SpokenAskState.QUIET_END_MS) {
+            state = current.copy(phase = SpokenAskState.Phase.Transcribing)
             return true
         }
         return false
@@ -203,10 +260,10 @@ class HeyLifeSession(
     ): Boolean {
         if (!matchesPairing(pairingId)) return false
         val current = activeAsk(askId) ?: return false
-        if (current.phase != HeyLifeState.Phase.Listening) return false
+        if (current.phase != SpokenAskState.Phase.Listening) return false
         if (!closed && requireMinSpoken && !canEndOnSilence) return false
         state = current.copy(
-            phase = HeyLifeState.Phase.Transcribing,
+            phase = SpokenAskState.Phase.Transcribing,
             acceptsContinuation = if (closed) false else current.acceptsContinuation,
             isClosed = current.isClosed || closed,
         )
@@ -217,14 +274,14 @@ class HeyLifeSession(
     fun resumeListening(askId: String, nowMs: Long, frameMs: Long, pairingId: String?): Boolean {
         if (!matchesPairing(pairingId)) return false
         val current = activeAsk(askId) ?: return false
-        if (current.phase != HeyLifeState.Phase.Transcribing || current.sent != null || current.isClosed) return false
-        val cap = current.wakeStartMs + HeyLifeState.LONGEST_LISTENING_MS
+        if (current.phase != SpokenAskState.Phase.Transcribing || current.sent != null || current.isClosed) return false
+        val cap = current.wakeStartMs + SpokenAskState.LONGEST_LISTENING_MS
         if (nowMs >= cap) return false
         val frameEnd = nowMs + frameMs.coerceAtLeast(0L)
         spokenMs += frameMs.coerceAtLeast(0L)
         lastVoiceMs = maxOf(lastVoiceMs ?: Long.MIN_VALUE, frameEnd)
         state = current.copy(
-            phase = HeyLifeState.Phase.Listening,
+            phase = SpokenAskState.Phase.Listening,
             waitingOn = null,
             joinsUntilMs = maxOf(current.joinsUntilMs, (frameEnd + activeJoinGapMs).coerceAtMost(cap)),
         )
@@ -262,7 +319,7 @@ class HeyLifeSession(
         if (clean == null) {
             if (!current.isBeforeEntry) return null
             state = current.copy(
-                phase = HeyLifeState.Phase.Transcribing,
+                phase = SpokenAskState.Phase.Transcribing,
                 waitingOn = if (verified.why == "no_wake") HeyLifeWait.MissedWake else HeyLifeWait.Recording,
             )
             return null
@@ -285,24 +342,24 @@ class HeyLifeSession(
     fun onAnswering(askId: String, entry: Int, step: String? = null, pairingId: String?) {
         if (!matchesPairing(pairingId)) return
         val current = activeAsk(askId) ?: return
-        state = current.copy(phase = HeyLifeState.Phase.Answering(entry, step))
+        state = current.copy(phase = SpokenAskState.Phase.Answering(entry, step))
     }
 
     fun onAnswered(askId: String, entry: Int, firstLine: String? = null, pairingId: String?) {
         if (!matchesPairing(pairingId)) return
         val current = activeAsk(askId) ?: return
         stopStates.remove(current.id)
-        state = current.copy(phase = HeyLifeState.Phase.Answered(entry, firstLine))
+        state = current.copy(phase = SpokenAskState.Phase.Answered(entry, firstLine))
     }
 
     fun onEntryEnded(askId: String, entry: Int, line: String, canContinue: Boolean = false, pairingId: String?) {
         if (!matchesPairing(pairingId)) return
         val current = state?.takeIf {
-            it.id == askId && (!it.isFinal || (it.phase as? HeyLifeState.Phase.Ended)?.reason == HeyLifeEnd.SpokenCancelled)
+            it.id == askId && (!it.isFinal || (it.phase as? SpokenAskState.Phase.Ended)?.reason == HeyLifeEnd.SpokenCancelled)
         } ?: return
         stopStates.remove(current.id)
         state = current.copy(
-            phase = HeyLifeState.Phase.EntryEnded(entry, line, canContinue),
+            phase = SpokenAskState.Phase.EntryEnded(entry, line, canContinue),
             acceptsContinuation = false,
         )
     }
@@ -315,7 +372,7 @@ class HeyLifeSession(
         val wakes = activeWakeStartsMs()
         stopStates.remove(current.id)
         state = current.copy(
-            phase = HeyLifeState.Phase.Ended(HeyLifeEnd.SpokenCancelled),
+            phase = SpokenAskState.Phase.Ended(HeyLifeEnd.SpokenCancelled),
             waitingOn = null,
             acceptsContinuation = false,
             isClosed = true,
@@ -327,14 +384,14 @@ class HeyLifeSession(
         if (!matchesPairing(pairingId)) return
         val current = activeAsk(askId) ?: return
         stopStates.remove(current.id)
-        state = current.copy(phase = HeyLifeState.Phase.Ended(reason), acceptsContinuation = false)
+        state = current.copy(phase = SpokenAskState.Phase.Ended(reason), acceptsContinuation = false)
     }
 
     /** Begins stopping an accepted/sent Hey Life ask (`#5380`). Rejects unsent `Listening`/`Transcribing` asks. */
     fun beginStop(askId: String, pairingId: String?): Boolean {
         if (!matchesPairing(pairingId)) return false
         val current = activeAsk(askId) ?: return false
-        val isAccepted = current.phase is HeyLifeState.Phase.Answering || current.sent != null
+        val isAccepted = current.phase is SpokenAskState.Phase.Answering || current.sent != null
         if (!isAccepted || stopStates[askId] == HeyLifeStopState.Stopping) return false
         stopStates[askId] = HeyLifeStopState.Stopping
         return true
@@ -373,13 +430,13 @@ class HeyLifeSession(
             state = null
             stopStates.clear()
             joinedWakeStartsMs.clear()
-            activeJoinGapMs = HeyLifeState.DEFAULT_JOIN_GAP_MS
+            activeJoinGapMs = SpokenAskState.DEFAULT_JOIN_GAP_MS
             spokenMs = 0L
             lastVoiceMs = null
         }
     }
 
-    private fun activeAsk(askId: String): HeyLifeState? =
+    private fun activeAsk(askId: String): SpokenAskState? =
         state?.takeIf { it.id == askId && !it.isFinal }
 
     private fun matchesPairing(pairingId: String?): Boolean =

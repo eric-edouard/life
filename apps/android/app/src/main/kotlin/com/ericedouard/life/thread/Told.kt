@@ -1,7 +1,7 @@
 package com.ericedouard.life.thread
 
 import com.ericedouard.life.blocks.AnswerPart
-import com.ericedouard.life.heylife.HeyLifeCueRouter
+import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import java.time.Instant
 import kotlinx.serialization.Serializable
 

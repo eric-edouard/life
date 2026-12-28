@@ -289,13 +289,13 @@ class ToldStoreTest {
             id = 101,
             at = java.time.Instant.parse("2026-12-25T10:00:00Z"),
             words = "",
-            error = com.ericedouard.life.heylife.HeyLifeCueRouter.SPOKEN_CANCELLED_LINE,
+            error = com.ericedouard.life.spokenask.HeyLifeCueRouter.SPOKEN_CANCELLED_LINE,
         )
         val noRequest = WireEntry(
             id = 102,
             at = java.time.Instant.parse("2026-12-25T10:01:00Z"),
             words = "",
-            error = com.ericedouard.life.heylife.HeyLifeCueRouter.SPOKEN_NO_REQUEST_LINE,
+            error = com.ericedouard.life.spokenask.HeyLifeCueRouter.SPOKEN_NO_REQUEST_LINE,
         )
         val realFailure = WireEntry(
             id = 103,
@@ -309,7 +309,7 @@ class ToldStoreTest {
 
         val preview = ThreadNotification.of("thread.failed", ThreadPage(entries = listOf(cancelled), matchedEntryId = 101))!!
         assertEquals("Hey Life", preview.title)
-        assertEquals(com.ericedouard.life.heylife.HeyLifeCueRouter.SPOKEN_CANCELLED_LINE, preview.body)
+        assertEquals(com.ericedouard.life.spokenask.HeyLifeCueRouter.SPOKEN_CANCELLED_LINE, preview.body)
     }
 
     @Test fun `hidden redacted entry resolves by server ID without leaking text`() {

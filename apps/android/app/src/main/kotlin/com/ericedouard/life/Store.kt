@@ -50,10 +50,11 @@ import com.ericedouard.life.health.HealthConnectReader
 import com.ericedouard.life.health.HealthCursorStore
 import com.ericedouard.life.health.HealthSync
 import com.ericedouard.life.health.HealthSyncWorker
-import com.ericedouard.life.heylife.HeyLifeCheckMode
 import com.ericedouard.life.heylife.HeyLifeLiveCoordinator
-import com.ericedouard.life.heylife.HeyLifeThreadUpdate
 import com.ericedouard.life.heylife.LiveOpusPacket
+import com.ericedouard.life.spokenask.HeyLifeAskTransport
+import com.ericedouard.life.spokenask.HeyLifeCheckMode
+import com.ericedouard.life.spokenask.HeyLifeThreadUpdate
 import com.ericedouard.life.home.HomeGlanceStore
 import com.ericedouard.life.home.HomeWidget
 import com.ericedouard.life.location.FixStore
@@ -136,7 +137,6 @@ import com.ericedouard.life.signin.SavedLogins
 import com.ericedouard.life.signin.SignInWorker
 import com.ericedouard.life.signin.SiteSignIns
 import com.ericedouard.life.thread.AskedFrom
-import com.ericedouard.life.thread.HeyLifeAskTransport
 import com.ericedouard.life.thread.LocalRing
 import com.ericedouard.life.thread.ReminderRinger
 import com.ericedouard.life.thread.ReminderRingerStore

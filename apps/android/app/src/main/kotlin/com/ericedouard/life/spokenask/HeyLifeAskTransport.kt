@@ -1,10 +1,14 @@
-package com.ericedouard.life.thread
+package com.ericedouard.life.spokenask
 
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.heylife.HeyLifeSendOutcome
-import com.ericedouard.life.heylife.HeyLifeVerifiedSend
 import com.ericedouard.life.pendant.attempt
+import com.ericedouard.life.thread.AskCode
+import com.ericedouard.life.thread.AskRequest
+import com.ericedouard.life.thread.AskResult
+import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.thread.MainSessionLine
+import com.ericedouard.life.thread.askLife
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope

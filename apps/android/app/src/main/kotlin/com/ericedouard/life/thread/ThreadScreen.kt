@@ -91,7 +91,7 @@ import com.ericedouard.life.cards.PeopleWalkPage
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.cards.openPeopleRefs
 import com.ericedouard.life.cards.rowLongPressLaterEffect
-import com.ericedouard.life.heylife.HeyLifeAskRow
+import com.ericedouard.life.spokenask.HeyLifeAskRow
 import java.time.Instant
 import java.time.LocalDate
 import com.ericedouard.life.shell.OnMore

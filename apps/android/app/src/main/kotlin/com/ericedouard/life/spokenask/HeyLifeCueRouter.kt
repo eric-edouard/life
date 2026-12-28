@@ -1,4 +1,4 @@
-package com.ericedouard.life.heylife
+package com.ericedouard.life.spokenask
 
 /**
  * Pure decision and deduplication router for eyes-free Hey Life cues (`#5390` + `#5494`).
@@ -38,7 +38,7 @@ class HeyLifeCueRouter {
 
     /** Claims `(ask.id, WAKE)` when a fallback background notification should play the wake cue once. */
     fun shouldAttachWakeSound(
-        ask: HeyLifeState,
+        ask: SpokenAskState,
         isFirst: Boolean,
         isInForeground: Boolean,
         context: Context,
@@ -51,8 +51,8 @@ class HeyLifeCueRouter {
         return added
     }
 
-    /** Evaluates one `HeyLifeState` transition and returns the cue to emit (at most once per `(askId, kind)`). */
-    fun follow(ask: HeyLifeState?, context: Context): Output {
+    /** Evaluates one `SpokenAskState` transition and returns the cue to emit (at most once per `(askId, kind)`). */
+    fun follow(ask: SpokenAskState?, context: Context): Output {
         val kind = ask?.let(::kindFor) ?: return Output.Silent
         if (!played.add(Key(ask.id, kind))) return Output.Silent
         pruneIfNeeded(ask.id)
@@ -108,8 +108,8 @@ class HeyLifeCueRouter {
             "hey life was heard, with no request for life.",
         )
 
-        fun kindFor(ask: HeyLifeState): Kind? = when (val phase = ask.phase) {
-            HeyLifeState.Phase.Listening -> when {
+        fun kindFor(ask: SpokenAskState): Kind? = when (val phase = ask.phase) {
+            SpokenAskState.Phase.Listening -> when {
                 ask.sent == null && !ask.isContinuation -> Kind.WAKE
                 ask.sent != null -> when (val held = ask.sendHeld) {
                     null -> Kind.SENT
@@ -117,14 +117,14 @@ class HeyLifeCueRouter {
                 }
                 else -> null
             }
-            HeyLifeState.Phase.Transcribing -> when {
+            SpokenAskState.Phase.Transcribing -> when {
                 ask.sent == null -> null
                 ask.sendHeld == null -> Kind.SENT
                 else -> normalize(ask.sendHeld).let { if (it.isEmpty() || it in NON_FAILURE_SEND_HELD_LINES) null else Kind.FAILURE }
             }
-            is HeyLifeState.Phase.Answering -> Kind.SENT
-            is HeyLifeState.Phase.Answered -> Kind.ANSWERED
-            is HeyLifeState.Phase.Ended -> when (phase.reason) {
+            is SpokenAskState.Phase.Answering -> Kind.SENT
+            is SpokenAskState.Phase.Answered -> Kind.ANSWERED
+            is SpokenAskState.Phase.Ended -> when (phase.reason) {
                 HeyLifeEnd.TranscriptionOff, HeyLifeEnd.NoNews -> Kind.FAILURE
                 HeyLifeEnd.PendantDropped,
                 HeyLifeEnd.LiveLost,
@@ -135,7 +135,7 @@ class HeyLifeCueRouter {
                 HeyLifeEnd.SpokenCancelled,
                 -> null
             }
-            is HeyLifeState.Phase.EntryEnded -> {
+            is SpokenAskState.Phase.EntryEnded -> {
                 val normalized = normalize(phase.line)
                 if (normalized.isEmpty() || normalized in nonFailureEntryLines) null else Kind.FAILURE
             }
