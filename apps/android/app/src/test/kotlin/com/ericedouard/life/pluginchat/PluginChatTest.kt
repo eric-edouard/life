@@ -486,6 +486,37 @@ class PluginChatTest {
     }
 
     @Test
+    fun sameWordsAfterALostAnswerKeepTheirId() = runBlocking {
+        val api = api()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var made = 0
+            val model = PluginChatModel({ api }, scope, mainDispatcher = Dispatchers.Unconfined, newId = { "send-${++made}" })
+            val empty = PluginChatState(name = "Side chat", model = PluginChatModelChoice("example-large", "Example Large"))
+            model.applyState(empty)
+            life.pluginChat = { exchange -> exchange.answer(502, "gateway") }
+
+            suspend fun sendAndLose(words: String) {
+                model.draftText = words
+                assertTrue(model.send())
+                withTimeout(5_000L) { while (model.pendingSend != null) yield() }
+            }
+            sendAndLose("Check this")
+            sendAndLose("Check this")
+            assertEquals(1, made)
+            sendAndLose("Something else")
+            assertEquals(2, made)
+
+            // It had arrived after all: the words leave the field instead of going twice.
+            model.applyState(empty.copy(messages = listOf(PluginChatMessage("send-2", "owner", "Something else", "2026-12-28T10:00:00Z", "done"))))
+            assertEquals("", model.draftText)
+            assertNull(model.error)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun deleteRereadsStateAndRecoversWhenAlreadyFinishedOrGone() = runBlocking {
         val api = api()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

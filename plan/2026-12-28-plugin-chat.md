@@ -90,8 +90,8 @@ Acting in Life, photos, web search, a second chat, history, spending totals in L
 ## Milestones
 
 - [x] Plan reviewed (two rounds; the second's three fixes are in decisions 2 and 3) · D01
-- [ ] Server, plugin type and delete · D02
-- [ ] iPhone and Mac app · D03
-- [ ] Android · D04
+- [x] Server, plugin type and delete · D02
+- [x] iPhone and Mac app · D03
+- [x] Android · D04
 - [ ] Reviewed and landed · D05
 - [ ] His plugin installed and proven live · D06

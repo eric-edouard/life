@@ -118,6 +118,24 @@ struct PluginChatTests {
         }
     }
 
+    @Test(arguments: [(502, "text/html"), (503, "text/html"), (504, "text/html"), (530, "text/html")])
+    func gatewayPageIsNoRefusal(status: Int, type: String) async throws {
+        let host = newHost()
+        let credentials = credentials(host: host)
+        let session = Stub.session(host: host) { _ in
+            Reply(status: status, headers: ["content-type": type], chunks: [Data("<html>".utf8)])
+        }
+        let life = LifeSession(
+            store: MemoryStore(credentials), oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+        let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
+        let switches = try state().switches
+        await #expect(throws: MCPError.unreachable) {
+            try await api.changePluginChat(
+                .send(id: UUID(), text: "Hello", model: "example-large", switches: switches),
+                for: PairingTarget(credentials.endpoint))
+        }
+    }
+
     @Test @MainActor func liveSessionAgainstLocalServer() async throws {
         let server = try await Decision7Server.start()
         defer { server.stop() }

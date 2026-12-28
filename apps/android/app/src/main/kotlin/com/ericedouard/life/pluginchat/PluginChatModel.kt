@@ -53,6 +53,8 @@ class PluginChatModel(
     var isGone by mutableStateOf(false)
         private set
 
+    /** A send Life may have taken though no answer came: the same words again go under the same id, so Life takes them once. */
+    private var unconfirmed: PendingSend? = null
     private var switchesDirty = false
     private var modelDirty = false
 
@@ -167,8 +169,16 @@ class PluginChatModel(
         ) {
             pendingSend = null
         }
+        unconfirmed?.takeIf { sent -> next.messages.any { it.id == sent.id } }?.let { sent ->
+            unconfirmed = null
+            if (draftText.trim() == sent.text) {
+                draftText = ""
+                error = null
+            }
+        }
 
         if (next.isDeleting) {
+            unconfirmed = null
             isRequestingDelete = false
             draftText = ""
             pendingSend = null
@@ -196,6 +206,7 @@ class PluginChatModel(
         state = null
         streamingReply = ""
         pendingSend = null
+        unconfirmed = null
         isRequestingDelete = false
         isStopping = false
         draftText = ""
@@ -250,10 +261,11 @@ class PluginChatModel(
         if (trimmed.isEmpty()) return false
         val currentApi = api() ?: return false
 
-        val id = newId()
+        val id = unconfirmed?.takeIf { it.text == trimmed }?.id ?: newId()
         val modelId = effectiveModel.id
         val switches = effectiveSwitches
         pendingSend = PendingSend(id, trimmed)
+        unconfirmed = pendingSend
         error = null
         streamingReply = ""
         if (textOverride == null) draftText = ""

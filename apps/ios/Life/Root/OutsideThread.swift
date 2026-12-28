@@ -458,6 +458,8 @@ extension OutsideThread: TabbedPage {
     @discardableResult
     func selectOrReselect(_ tab: AppTab, animated: Bool = true) -> TabReselectAction {
         var action: TabReselectAction = .noChange
+        let again: () -> Void = { [weak self] in self?.selectOrReselect(tab, animated: animated) }
+        if askToLeavePluginChat(then: again) { return action }
         animate(animated) { action = pages.selectOrReselect(tab) }
         if action == .focusField { searchFocusAsks += 1 }
         return action
