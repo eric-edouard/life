@@ -242,8 +242,13 @@ extension OutsideThread: TabbedPage {
     var hasLifeComposer: Bool { pages.hasLifeComposer }
 
     func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool { pages.isTopLayer(page, in: tab) }
+    var settingsHomeIndex: Int? {
+        path(of: selectedTab).lastIndex { if case .settings(nil) = $0.what { true } else { false } }
+    }
+
     func isRootVisible(_ tab: AppTab) -> Bool {
-        pages.isTopLayer(nil, in: tab, besideRoot: RootView.showsDetailBesideRoot)
+        // Settings replaces the root, so a hidden thread must still receive notifications.
+        pages.isTopLayer(nil, in: tab, besideRoot: RootView.showsDetailBesideRoot && settingsHomeIndex == nil)
     }
 
     func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }

@@ -64,9 +64,7 @@ private struct MacShell<Root: View, Detail: View>: View {
 
     private var tab: AppTab { door.selectedTab }
     private var path: [Page] { door.path(of: tab) }
-    private var settingsIndex: Int? {
-        path.lastIndex { if case .settings(nil) = $0.what { true } else { false } }
-    }
+    private var settingsIndex: Int? { door.settingsHomeIndex }
 
     var body: some View {
         GeometryReader { proxy in
