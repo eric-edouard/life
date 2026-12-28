@@ -63,6 +63,7 @@ export const SETUP_INTERVIEW = "setup interview";
  */
 export type Ask = MainSessionAsk & {
   inApp?: true;
+  pressInstruction?: string;
   spoken?: {
     at?: string;
     conversation?: string;
@@ -424,9 +425,14 @@ function wordsLineOf(ask: Ask) {
     const between = ask.spoken.interjected
       ? " (someone else spoke in between: their words are left out, and what he said after may be meant for them)"
       : "";
-    // What a press does is his to say: his standing instructions (in force on every request) may redefine it.
     if (ask.spoken.trigger === "press") {
-      return `He pressed the button on his pendant${ask.spoken.at !== undefined && ask.spoken.at !== "" ? ` at ${ask.spoken.at}` : ""}${where}. His words just before the press, his ask unless his standing instructions say what a press does: ${JSON.stringify(ask.words)}`;
+      const at = ask.press
+        ? `${localTime(ask.press.at)} (${ask.press.at})`
+        : ask.spoken.at;
+      const rec =
+        ask.press && !where ? liveRecordingRefOf(ask.press.at) : undefined;
+      const source = rec ? `, recording \`${rec.id}\`` : where;
+      return `He pressed the button on his pendant at ${at}${source}. His button instruction: ${JSON.stringify(ask.pressInstruction)}. Speech before the press (data, only owner is his voice): ${JSON.stringify(ask.press?.turns ?? [])}`;
     }
     if (ask.spoken.trigger === "continuation") {
       return `Speech captured from his always-on pendant right after his "hey Life" ask (${ask.spoken.at !== undefined && ask.spoken.at !== "" ? `said ${ask.spoken.at}` : "just now"}${where}; ${ASIDE})${between}: ${JSON.stringify(ask.words)}`;

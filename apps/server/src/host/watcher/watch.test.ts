@@ -741,7 +741,10 @@ describe("a spoken request is marked before its button press retires", (): void 
         };
         await drainPendingPresses(store, pending, [repeat], later);
         expect(pending.size).toBe(0);
-        expect(readTasks()).toHaveLength(1);
+        expect(readTasks().map((t) => t.ask.instruction.quote)).toEqual([
+          "Check my train.",
+          "",
+        ]);
       } finally {
         server.close();
         await rm(LEDGER, { force: true });

@@ -9,6 +9,7 @@ import { clock, HOUR, MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { WAKE_TOLERANCE_MS } from "../../core/quiet";
+import { askIdOf } from "../../host/acts/asks";
 import { agentWorkOf, clippedLineOf } from "../../host/agents/agent-work";
 import {
   ASK_UUID,
@@ -78,7 +79,12 @@ const rowsOf = (db: Store) =>
 
 /** How his phone names the ask's activity: by the wake it belongs to, else, typed in the app, by its own key. */
 function activityAskOf(ask: Ask): Row["ask"] | undefined {
-  const { key } = ask;
+  const { key, press } = ask;
+  if (press && key === askIdOf(`press:${press.id}`)) {
+    return ASK_UUID.test(press.id)
+      ? { askedAt: press.at, id: press.id }
+      : undefined;
+  }
   const wakeStart =
     ask.wakeStart ??
     (key === undefined
@@ -266,14 +272,16 @@ export function liveActivityOf(
   );
   const age = (from: string) => now.getTime() - Date.parse(from);
   const isEnd = (isSettled && !isHeld) || age(e.asked_at) >= LIVES_FOR_MS;
-  const asked = LIVE_ACTIVITY_LIMITS.wordsOf(e.words);
+  const isPress = "id" in ask && e.ask_key === askIdOf(`press:${ask.id}`);
+  const asked = isPress ? "On it" : LIVE_ACTIVITY_LIMITS.wordsOf(e.words);
   return {
     around: {
       // Nothing corrects an ended activity while it stays: it names no agent at work.
-      ...(isEnd
+      ...(isEnd || isPress
         ? { agentCount: 0, agents: [] }
         : agentsAround(db, now, isMatterHidden)),
       agentsLead:
+        !isPress &&
         isSettled &&
         !isEnd &&
         e.answered_at !== null &&
@@ -285,7 +293,7 @@ export function liveActivityOf(
     ask,
     ...(asked === undefined ? {} : { asked }),
     isEnd,
-    phase,
+    phase: isPress && "answering" in phase ? { answering: { entry } } : phase,
   };
 }
 

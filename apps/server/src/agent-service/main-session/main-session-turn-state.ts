@@ -65,8 +65,9 @@ export interface TurnState {
    */
   words: {
     ask: string;
+    isPress?: boolean;
     isSpoken: boolean;
-    /** He tapped them (`MainSessionAsk.tap`): Life wrote the words. */
+    /** A tapped suggestion or a press instruction in place of speech carries no consent. */
     isTap?: boolean;
     screen: string;
     text: string;
@@ -156,8 +157,15 @@ export function hisWordsIn(
     return consentIn(agentService.db, state, said);
   }
   if (said.trim()) {
+    const now = hisWordMatchOf(state, said);
+    // The button's setting stands in for speech: it can direct an act, never be kept as something he said.
+    const isPressInstruction =
+      mode === "quote" &&
+      now !== undefined &&
+      isTapped(now.holding) &&
+      now.holding.some((w) => w.isPress === true && w.isTap === true);
     const source =
-      hisWordMatchOf(state, said) ??
+      (isPressInstruction ? undefined : now) ??
       previousQuoteOf(agentService.db, state.entry, said);
     if (source) {
       return source.verbatim;
@@ -196,6 +204,14 @@ export function hisWordsOfThisTurn(
     said !== undefined && said.trim() !== ""
       ? hisWordMatchOf(state, said)
       : undefined;
+  if (
+    (!matched || isTapped(matched.holding)) &&
+    state.words.some((w) => w.isPress === true)
+  ) {
+    throw notDone(
+      "Only confirmed words of his can approve `sendNow` on a press. Ask the ordinary card instead, without `sendNow`, for his Send."
+    );
+  }
   if (!matched) {
     throw notDone(
       "`sendNow` rests on his words of this ask alone: quote in `said` where he asks you to send it. An earlier ask, a paraphrase or nothing sends nothing."

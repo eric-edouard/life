@@ -31,7 +31,7 @@ import { spokenProblemsOf } from "../../host/status/spoken-health";
 import { hear } from "../../host/watcher/spoken-ask/wake/hear-wake-words";
 import { readFetch } from "../../memory/lookups/words";
 import { LEDGER } from "../../memory/store/memory-paths";
-import { localTime, time } from "../../memory/time/zone-store";
+import { localTime } from "../../memory/time/zone-store";
 import * as push from "../../phone-push/voice-server-push";
 import {
   pageFixture,
@@ -73,11 +73,9 @@ import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { askLife, cancelMainSessionWake, isAsking } from "./main-session";
 import { COULD_NOT_START } from "./main-turn-end";
 import {
-  AMBIGUOUS_TIMING,
   MARKED_WAKE_ENDS,
   NOT_SURE,
   receiveSpokenAndForwardedOwnerAsks,
-  TRANSCRIPT_UNAVAILABLE,
   VOICE_NOT_SET_UP,
   VOICE_UNVERIFIED,
 } from "./spoken-and-told-ask-intake";
@@ -847,14 +845,13 @@ const pressAsk = (ref: string, after: Record<string, unknown>, now: number) =>
   ).id;
 
 describe("press-only failure asks reach spoken intake without conversation or to", (): void => {
-  test("delayed-empty-press: silence gets a timed answer, ambiguous and unavailable speech still fail without a model turn", async (): Promise<void> => {
+  test("delayed-empty-press: silence, ambiguous timing and unavailable speech all reach the session", async (): Promise<void> => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
     const now = clock().getTime();
     try {
       const delay = 180_000;
       const pressedAt = now - delay;
-      const when = time(new Date(pressedAt).toISOString());
       const silentId = pressAsk(
         "press:p-silent",
         { confidence: "none", noFreshSpeech: true },
@@ -871,20 +868,21 @@ describe("press-only failure asks reach spoken intake without conversation or to
         now
       );
       await d.receive();
-      expect(d.s.fake.said).toHaveLength(0);
+      const ref = await d.toldMain(1);
+      await settle();
+      expect(d.s.fake.said[0]?.message).toContain(
+        new Date(pressedAt).toISOString()
+      );
+      expect(d.s.fake.steered).toHaveLength(2);
+      d.s.fake.hear(ref, { kind: "words", text: "Your meeting is at noon." });
+      d.s.fake.exit(ref, true);
+      await settle();
       await d.receive();
-      expect(d.entryOf(silentId)?.error).toBeNull();
-      expect(d.entryOf(silentId)).toMatchObject({
-        answer: `I couldn’t find a new request just before your Pendant press at ${when}.`,
-        words: "",
-      });
-      expect(d.entryOf(ambigId)?.error).toBe(AMBIGUOUS_TIMING);
-      expect(d.entryOf(unavailId)?.error).toBe(TRANSCRIPT_UNAVAILABLE);
-      expect(pushes.mock.calls.map(([p]) => p.kind)).toStrictEqual([
-        "thread.answered",
-        "thread.failed",
-        "thread.failed",
-      ]);
+      for (const id of [silentId, ambigId, unavailId]) {
+        expect(d.entryOf(id)).toMatchObject({ words: "", error: null });
+        expect(d.entryOf(id)?.answered_at).toBeString();
+      }
+      expect(d.s.fake.said).toHaveLength(1);
     } finally {
       pushes.mockRestore();
     }
