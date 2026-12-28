@@ -140,7 +140,8 @@ struct SettingsFind: Identifiable {
     ) -> [SettingsFind] {
         let tokens = GlobalSearch.tokens(of: words)
         return all(in: view, includesDeveloper: true, pendantState: pendantState).filter { item in
-            item.names(in: view).contains { GlobalSearch.matches($0, tokens: tokens) }
+            Self.isAvailableOnPlatform(item.target)
+                && item.names(in: view).contains { GlobalSearch.matches($0, tokens: tokens) }
         }
     }
 

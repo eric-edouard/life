@@ -69,6 +69,18 @@ extension OutsideThreadDoor {
         openSettingsFromColumn(path)
     }
 
+    /// Opens a `SettingsFind` search result in the Settings pane, clearing any prior area/deeper pages first.
+    func openSettingsSearchResult(_ found: SettingsFind, in view: SettingsView?) {
+        pendingSettingsPlace = nil
+        resignFirstResponderForSettings()
+        if let index = settingsHomeIndex {
+            keepPages(index + 1, in: selectedTab)
+        } else {
+            ensureSettingsOpen(animated: false, zoom: .system)
+        }
+        openSettings(found, in: view, zoom: .system)
+    }
+
     /// Opens a destination from an Overview panel chip, clearing any prior Settings suffix first.
     func openSettingsFromOverview(_ destination: OverviewBridge.Destination) {
         resignFirstResponderForSettings()

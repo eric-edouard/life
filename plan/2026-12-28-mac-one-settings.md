@@ -11,8 +11,8 @@ Give the Mac app one unified Settings layout (`tabs | 216 pt settings column | p
 
 ## Phased landing order
 
-- **PR 1 (building now — first useful version):** state and routing (1–3, 8), the settings column (rows, `Palette.flag` dots, foot notice + `FixRows`), the full-height overview pane, width mode (4), Escape (5), native Back, and the existing area pages in one column (each keeping its composer and `"Changed by you"` row). Delete both `SettingsTopFlow` seams and its call in `SettingsHome`.
-- **PR 2:** one `"Search or ask"` field in the column (reusing `SettingsFind.matches` + a small send helper, no `SettingsSearchController`) and removing the page composer via the `settingsPageFoot` seam.
+- **PR 1 (merged in #6329):** state and routing (1–3, 8), the settings column (rows, `Palette.flag` dots, foot notice + `FixRows`), the full-height overview pane, width mode (4), Escape (5), native Back, and the existing area pages in one column (each keeping its composer and `"Changed by you"` row). Deleted both `SettingsTopFlow` seams and its call in `SettingsHome`.
+- **PR 2 (building now on `t3/mac-settings-search`):** one `"Search or ask"` field in the Mac Settings column (docked and floating below 1100), reusing `SettingsFind.matches` (filtering out phone-only pages on Mac via `SettingsFind.isAvailableOnPlatform`) and `SettingsAskSend.send` with the open area's `SettingsAsk.screen`, keyboard Up/Down/Return/Escape (clearing search first, skipping hidden overview panel while out-of-reach card covers overview), and removing the page composer/microphone on Mac via the `settingsPageFoot` seam (`Settings/Phone/SettingsPageFoot.swift` vs `Settings/Mac/SettingsPageFoot.swift`).
 - **PR 3:** desktop page widths (`settingsPageColumn`) and two columns (`settingsColumns` in `PicturePage`, `AIUsagePage`, `PrivacyPage`, `SecurityPage`).
 - **PR 4:** inline tiles (moving tiles, `NamedPlaceRest` rows, and `.task` reads together under each page's columns), single `"Changed by you"` in the column (`.defaults(SettingsArea?)`), and removing the Developer tile.
 

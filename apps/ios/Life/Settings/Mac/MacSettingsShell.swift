@@ -26,6 +26,7 @@ struct MacSettingsShell<StackView: View>: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(LifeThread.self) private var thread: LifeThread?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -36,6 +37,7 @@ struct MacSettingsShell<StackView: View>: View {
     @State private var overviewHasOpenOverlay = false
     @State private var closeOverlayTrigger = 0
     @State private var escapeDedup = SettingsEscapeDeduplicator()
+    @State private var search = SettingsSearchSelection()
 
     private static var floatingColumnWidth: CGFloat { 240 }
     private static var floatingInset: CGFloat { Metrics.Spacing.s }
@@ -56,6 +58,20 @@ struct MacSettingsShell<StackView: View>: View {
 
     private var selectedRow: SettingsColumnRow {
         SettingsColumnRow.selectedRow(for: suffixPaths)
+    }
+
+    private var activeAsk: SettingsAsk {
+        suffixPaths.last?.ask ?? .home
+    }
+
+    private var searchMatches: [SettingsFind] {
+        guard search.isActive else { return [] }
+        return SettingsFind.matches(
+            search.trimmedQuery, in: settingsRead.value, pendantState: onboarding?.pendantState)
+    }
+
+    private var showsOutOfReachCard: Bool {
+        life.isOutOfReach && !life.hostUpdates.isUpdatingComputer
     }
 
     private var updateNoticeTitle: String? {
@@ -88,8 +104,13 @@ struct MacSettingsShell<StackView: View>: View {
                         updateNoticeTitle: updateNoticeTitle,
                         isUpdateFlagged: isUpdateFlagged,
                         topInset: columnTopInset,
+                        search: $search,
+                        searchMatches: searchMatches,
                         onSelect: selectRow,
-                        onOpenPath: openColumnPath
+                        onOpenPath: openColumnPath,
+                        onSelectSearchResult: openSearchResult,
+                        onAskLife: askLifeFromSearch,
+                        onEscape: { handleEscape(source: .shortcut) }
                     )
                     .frame(width: layout.settingsColumnWidth)
                     .background(Palette.bg)
@@ -129,6 +150,8 @@ struct MacSettingsShell<StackView: View>: View {
                     updateNoticeTitle: updateNoticeTitle,
                     isUpdateFlagged: isUpdateFlagged,
                     topInset: Metrics.Spacing.m,
+                    search: $search,
+                    searchMatches: searchMatches,
                     onSelect: { row in
                         closeFloatingColumn()
                         selectRow(row)
@@ -136,7 +159,16 @@ struct MacSettingsShell<StackView: View>: View {
                     onOpenPath: { target in
                         closeFloatingColumn()
                         openColumnPath(target)
-                    }
+                    },
+                    onSelectSearchResult: { item in
+                        closeFloatingColumn()
+                        openSearchResult(item)
+                    },
+                    onAskLife: { words in
+                        closeFloatingColumn()
+                        askLifeFromSearch(words)
+                    },
+                    onEscape: { handleEscape(source: .shortcut) }
                 )
                 .frame(width: Self.floatingColumnWidth)
                 .glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.sheet))
@@ -228,26 +260,46 @@ struct MacSettingsShell<StackView: View>: View {
         isFloatingColumnOpen = false
     }
 
+    private func openSearchResult(_ item: SettingsFind) {
+        search.clearIfActive()
+        Motion.animate(Motion.rise) {
+            door.openSettingsSearchResult(item, in: settingsRead.value)
+        }
+    }
+
+    private func askLifeFromSearch(_ words: String) {
+        guard SettingsAskSend.send(words, input: .text, ask: activeAsk, thread: thread, door: door) else { return }
+        search.clearIfActive()
+    }
+
     /// Single owner of Escape order inside Settings:
-    /// 1. Floating column -> 2. Overview panel/Activity -> 3. One page back (or back to Overview) -> 4. Leave Settings.
+    /// 1. Clear search -> 2. Floating column -> 3. Overview panel/Activity (skipped when covered by out-of-reach card)
+    /// -> 4. One page back (or back to Overview) -> 5. Leave Settings.
     /// Reads `door.settingsHomeIndex` live (never stale after `replace`) and deduplicates cross-source double delivery.
     private func handleEscape(source: SettingsEscapeDeduplicator.Source) {
         guard escapeDedup.shouldHandle(source: source, at: ProcessInfo.processInfo.systemUptime) else { return }
-        if isFloatingColumnOpen {
-            closeFloatingColumn()
-            return
-        }
         guard let currentIndex = door.settingsHomeIndex else { return }
         let currentPath = door.path(of: tab)
         let hasPushed = currentPath.count > currentIndex + 1
-        if !hasPushed && overviewHasOpenOverlay {
+        switch SettingsEscapeAction.next(
+            hasSearchText: !search.query.isEmpty,
+            isFloatingColumnOpen: isFloatingColumnOpen,
+            hasPushedPages: hasPushed,
+            showsOutOfReachCard: showsOutOfReachCard,
+            overviewHasOpenOverlay: overviewHasOpenOverlay
+        ) {
+        case .clearSearch:
+            search.clearIfActive()
+            door.resignFirstResponderForSettings()
+        case .closeFloatingColumn:
+            closeFloatingColumn()
+        case .closeOverviewOverlay:
             closeOverlayTrigger += 1
-            return
-        }
-        door.resignFirstResponderForSettings()
-        if hasPushed {
+        case .popPage:
+            door.resignFirstResponderForSettings()
             door.keepPages(currentPath.count - 1, in: tab)
-        } else {
+        case .leaveSettings:
+            door.resignFirstResponderForSettings()
             door.keepPages(currentIndex, in: tab)
         }
     }
