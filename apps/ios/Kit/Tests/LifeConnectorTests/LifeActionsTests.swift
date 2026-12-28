@@ -590,7 +590,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     #expect(life.keys.withLock { $0 } == ["tap-9", "tap-9", "tap-9"])
 }
 
-@MainActor @Test func aDroppedStreamThenUnknownPhoneReadsMayHaveGoneAndFlushKeepsQueued() async throws {
+@Test func aDroppedStreamThenUnknownPhoneReadsMayHaveGoneAndFlushKeepsQueued() async throws {
     let life = FakeLife()
     life.answers = [{ _ in throw MCPError.streamDropped }, { _ in throw MCPError.unknownPhone }]
     let state = await run {
@@ -606,14 +606,20 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     #expect(DraftDelivery(state) == .mayHaveGone)
 
     let kept = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "k01-flush-\(UUID())"))
-    let cards = ThreadRequests(cache: kept)
-    cards.queue(request, origin: lifeA, clientID: "client-a", at: at)
-    let queuedKey = try #require(cards.queued.entries.first?.key)
+    let (cards, queuedKey) = try await MainActor.run {
+        let cards = ThreadRequests(cache: kept)
+        cards.queue(request, origin: lifeA, clientID: "client-a", at: at)
+        let key = try #require(cards.queued.entries.first?.key)
+        return (cards, key)
+    }
     await cards.flush(origin: lifeA, clientID: "client-a") { _ in
         .failed(ActionFailure(.unknownPhone), steps: [])
     }
-    #expect(cards.isQueued(request.ref))
-    #expect(cards.queued.entries.map(\.key) == [queuedKey])
+    let (isQueued, keys) = await MainActor.run {
+        (cards.isQueued(request.ref), cards.queued.entries.map(\.key))
+    }
+    #expect(isQueued)
+    #expect(keys == [queuedKey])
 }
 
 // 19 Nov 2026: a send went out, the phone showed it failed, and the second tap was refused.
