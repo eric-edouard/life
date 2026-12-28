@@ -4,7 +4,13 @@ import SwiftUI
 
 /// Renders chat and draft messages using the room's verified `formatting` contract (`ChatFormatting`), preserving
 /// auto-detected URLs, `@mentions`, and visible link destinations on approval drafts.
-public struct ChatFormattedText: View {
+///
+/// Performance-critical for 60/120fps chat scrolling:
+/// - Conforms to `Equatable` so SwiftUI skips diffing unchanged bubbles.
+/// - Synchronous on first frame (zero async pop-in or layout recalculation).
+/// - Single bounded `NSCache` lookup per `body` returns pre-parsed, pre-styled `RenderPlan` (both single-block and
+///   multi-block, with and without mentions) and fast-paths plain messages with a zero-allocation UTF-8 scan.
+public struct ChatFormattedText: View, Equatable {
     public let text: String
     public let formatting: [String]?
     public let channel: String?
@@ -35,117 +41,92 @@ public struct ChatFormattedText: View {
     }
 
     public var body: some View {
-        let supported = Set(formatting ?? [])
-        let syntax = ChatFormatting.syntax(forChannel: channel)
-        let blocks = supported.isEmpty ? [] : ChatFormatting.parseBlocks(text, syntax: syntax)
-        let hasVisualBlocks = blocks.contains { block in
-            switch block {
-            case .blockquote: return supported.contains("blockquote")
-            case .codeBlock: return supported.contains("code_block")
-            case .list(let ordered, _, _):
-                return ordered ? supported.contains("ordered_list") : supported.contains("unordered_list")
-            case .heading: return supported.contains("headers") || supported.contains("bold")
-            case .table: return true
-            case .paragraph: return false
-            }
-        }
-        if !hasVisualBlocks {
-            Text(
-                Self.attributed(
-                    text, formatting: formatting, channel: channel, linkColour: linkColour,
-                    mentions: mentions, mentionColour: mentionColour,
-                    showLinkDestinations: showLinkDestinations
-                )
-            )
-            .tint(linkColour)
-        } else {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                    blockView(block, supported: supported)
+        let plan = Self.renderPlan(
+            for: text,
+            formatting: formatting,
+            channel: channel,
+            linkColour: linkColour,
+            mentions: mentions,
+            mentionColour: mentionColour,
+            showLinkDestinations: showLinkDestinations
+        )
+        Group {
+            switch plan {
+            case .single(let attributed):
+                Text(attributed)
+            case .blocks(let blocks):
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                        blockView(block)
+                    }
                 }
             }
-            .tint(linkColour)
         }
+        .tint(linkColour)
     }
 
     @ViewBuilder
-    private func blockView(_ block: ChatFormatting.BlockNode, supported: Set<String>) -> some View {
+    private func blockView(_ block: RenderedBlock) -> some View {
         switch block {
-        case .paragraph(let lines):
-            Text(
-                Self.renderLines(
-                    lines, supported: supported, linkColour: linkColour,
-                    mentions: mentions, mentionColour: mentionColour,
-                    showLinkDestinations: showLinkDestinations
-                ))
-        case .heading(_, let children):
-            let bolded: [ChatFormatting.InlineNode] =
-                supported.contains("headers") || supported.contains("bold") ? [.bold(children)] : children
-            Text(
-                Self.renderLines(
-                    [bolded], supported: supported, linkColour: linkColour,
-                    mentions: mentions, mentionColour: mentionColour,
-                    showLinkDestinations: showLinkDestinations
-                ))
-        case .codeBlock(_, let code):
-            if supported.contains("code_block") {
+        case .text(let attributed):
+            Text(attributed)
+        case .codeBlock(let code, let isRich):
+            if isRich {
                 Text(verbatim: code)
                     .font(.system(.footnote, design: .monospaced))
                     .padding(.horizontal, Metrics.Spacing.s)
                     .padding(.vertical, Metrics.Spacing.xs)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(ink.opacity(Metrics.Opacity.wash), in: .rect(cornerRadius: Metrics.Radius.control))
             } else {
                 Text(verbatim: code)
             }
-        case .blockquote(let lines):
-            let content = Text(
-                Self.renderLines(
-                    lines, supported: supported, linkColour: linkColour,
-                    mentions: mentions, mentionColour: mentionColour,
-                    showLinkDestinations: showLinkDestinations
-                ))
-            if supported.contains("blockquote") {
-                content
+        case .blockquote(let content, let isRich):
+            if isRich {
+                Text(content)
                     .padding(.leading, Metrics.Spacing.s)
                     .overlay(alignment: .leading) {
                         ink.opacity(Metrics.Opacity.dim).frame(width: Metrics.Stroke.quoteBar)
                     }
             } else {
-                content
+                Text(content)
             }
-        case .list(let ordered, let start, let items):
-            let isRich = ordered ? supported.contains("ordered_list") : supported.contains("unordered_list")
+        case .list(let items):
             VStack(alignment: .leading, spacing: Metrics.Spacing.hairlineGap) {
-                ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
-                    let prefix = ordered ? "\(item.marker > 0 ? item.marker : start + idx)." : (isRich ? "•" : "-")
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
-                        Text(prefix).foregroundStyle(ink.opacity(Metrics.Opacity.dim + Metrics.Opacity.faded))
-                        Text(
-                            Self.renderLines(
-                                [item.children], supported: supported, linkColour: linkColour,
-                                mentions: mentions, mentionColour: mentionColour,
-                                showLinkDestinations: showLinkDestinations
-                            ))
+                        Text(item.prefix).foregroundStyle(ink.opacity(Metrics.Opacity.dim + Metrics.Opacity.faded))
+                        Text(item.content)
                     }
                 }
             }
-        case .table(let headers, let rows):
-            let head = headers.map(ChatFormatting.plainOfInlines)
+        case .table(let lines):
             VStack(alignment: .leading, spacing: Metrics.Spacing.hairlineGap) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    let line = row.enumerated().compactMap { idx, cell -> String? in
-                        let val = ChatFormatting.plainOfInlines(cell)
-                        guard !val.isEmpty else { return nil }
-                        return idx < head.count && !head[idx].isEmpty ? "\(head[idx]): \(val)" : val
-                    }.joined(separator: " · ")
-                    if !line.isEmpty { Text(line) }
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    Text(line)
                 }
             }
         }
     }
 
-    // MARK: - Cached AttributedString builder
+    // MARK: - Cached RenderPlan & AttributedString builders
+
+    private enum RenderedBlock {
+        case text(AttributedString)
+        case codeBlock(String, isRich: Bool)
+        case blockquote(AttributedString, isRich: Bool)
+        case list([(prefix: String, content: AttributedString)])
+        case table([String])
+    }
+
+    private enum RenderPlan {
+        case single(AttributedString)
+        case blocks([RenderedBlock])
+    }
+
+    private final class CachedPlan: NSObject {
+        let value: RenderPlan
+        init(_ value: RenderPlan) { self.value = value }
+    }
 
     private final class CachedAttributed: NSObject {
         let value: AttributedString
@@ -154,13 +135,150 @@ public struct ChatFormattedText: View {
 
     private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
 
-    private static let cache: NSCache<NSString, CachedAttributed> = {
+    private static let planCache: NSCache<NSString, CachedPlan> = {
+        let cache = NSCache<NSString, CachedPlan>()
+        cache.countLimit = 600
+        return cache
+    }()
+
+    private static let attributedCache: NSCache<NSString, CachedAttributed> = {
         let cache = NSCache<NSString, CachedAttributed>()
         cache.countLimit = 600
         return cache
     }()
 
-    /// Builds a single `AttributedString` for inline or compact contexts (`TextBubble`, `DraftWords`).
+    private static func cacheKey(
+        text: String,
+        formatting: [String]?,
+        channel: String?,
+        mentions: [RequestForOwner.Draft.Mention],
+        mentionColour: Color,
+        showLinkDestinations: Bool
+    ) -> NSString {
+        let syntax = ChatFormatting.syntax(forChannel: channel)
+        let fmtKey = formatting?.joined(separator: ",") ?? ""
+        let mentionKey =
+            mentions.isEmpty
+            ? ""
+            : "\(mentions.map(\.name).joined(separator: "\u{1F}"))|\(mentionColour)"
+        return "\(syntax.rawValue)|\(fmtKey)|\(showLinkDestinations ? "1" : "0")|\(mentionKey)|\(text)" as NSString
+    }
+
+    private static func renderPlan(
+        for text: String,
+        formatting: [String]?,
+        channel: String?,
+        linkColour: Color,
+        mentions: [RequestForOwner.Draft.Mention],
+        mentionColour: Color,
+        showLinkDestinations: Bool
+    ) -> RenderPlan {
+        let key = cacheKey(
+            text: text, formatting: formatting, channel: channel,
+            mentions: mentions, mentionColour: mentionColour,
+            showLinkDestinations: showLinkDestinations
+        )
+        if let cached = planCache.object(forKey: key) {
+            return cached.value
+        }
+
+        let plan: RenderPlan
+        if formatting?.isEmpty ?? true || !ChatFormatting.mayContainFormatting(text) {
+            plan = .single(
+                plainAttributed(text, linkColour: linkColour, mentions: mentions, mentionColour: mentionColour)
+            )
+        } else {
+            let supported = Set(formatting ?? [])
+            let syntax = ChatFormatting.syntax(forChannel: channel)
+            let blocks = ChatFormatting.parseBlocks(text, syntax: syntax)
+            let hasVisualBlocks = blocks.contains { block in
+                switch block {
+                case .blockquote: return supported.contains("blockquote")
+                case .codeBlock: return supported.contains("code_block")
+                case .list(let ordered, _, _):
+                    return ordered ? supported.contains("ordered_list") : supported.contains("unordered_list")
+                case .heading: return supported.contains("headers") || supported.contains("bold")
+                case .table: return true
+                case .paragraph: return false
+                }
+            }
+            if !hasVisualBlocks {
+                let single = buildFlatAttributed(
+                    text: text, blocks: blocks, supported: supported, linkColour: linkColour,
+                    mentions: mentions, mentionColour: mentionColour,
+                    showLinkDestinations: showLinkDestinations
+                )
+                plan = .single(single)
+            } else {
+                let rendered: [RenderedBlock] = blocks.compactMap { block in
+                    switch block {
+                    case .paragraph(let lines):
+                        return .text(
+                            renderLines(
+                                lines, supported: supported, linkColour: linkColour,
+                                mentions: mentions, mentionColour: mentionColour,
+                                showLinkDestinations: showLinkDestinations
+                            ))
+                    case .heading(_, let children):
+                        let wrapped: [ChatFormatting.InlineNode] =
+                            supported.contains("headers") || supported.contains("bold") ? [.bold(children)] : children
+                        return .text(
+                            renderLines(
+                                [wrapped], supported: supported, linkColour: linkColour,
+                                mentions: mentions, mentionColour: mentionColour,
+                                showLinkDestinations: showLinkDestinations
+                            ))
+                    case .codeBlock(_, let code):
+                        return .codeBlock(code, isRich: supported.contains("code_block"))
+                    case .blockquote(let lines):
+                        return .blockquote(
+                            renderLines(
+                                lines, supported: supported, linkColour: linkColour,
+                                mentions: mentions, mentionColour: mentionColour,
+                                showLinkDestinations: showLinkDestinations
+                            ),
+                            isRich: supported.contains("blockquote")
+                        )
+                    case .list(let ordered, let start, let items):
+                        let isRich = ordered ? supported.contains("ordered_list") : supported.contains("unordered_list")
+                        let renderedItems = items.enumerated().map { idx, item in
+                            let prefix =
+                                ordered
+                                ? "\(item.marker > 0 ? item.marker : start + idx)." : (isRich ? "•" : "-")
+                            let content = renderLines(
+                                [item.children], supported: supported, linkColour: linkColour,
+                                mentions: mentions, mentionColour: mentionColour,
+                                showLinkDestinations: showLinkDestinations
+                            )
+                            return (prefix: prefix, content: content)
+                        }
+                        return .list(renderedItems)
+                    case .table(let headers, let rows):
+                        let head = headers.map(ChatFormatting.plainOfInlines)
+                        let lines = rows.compactMap { row -> String? in
+                            let line = row.enumerated().compactMap { idx, cell -> String? in
+                                let val = ChatFormatting.plainOfInlines(cell)
+                                guard !val.isEmpty else { return nil }
+                                return idx < head.count && !head[idx].isEmpty ? "\(head[idx]): \(val)" : val
+                            }.joined(separator: " · ")
+                            return line.isEmpty ? nil : line
+                        }
+                        return lines.isEmpty ? nil : .table(lines)
+                    }
+                }
+                plan =
+                    rendered.isEmpty
+                    ? .single(
+                        plainAttributed(text, linkColour: linkColour, mentions: mentions, mentionColour: mentionColour))
+                    : .blocks(rendered)
+            }
+        }
+
+        planCache.setObject(CachedPlan(plan), forKey: key)
+        return plan
+    }
+
+    /// Builds a single `AttributedString` for inline or compact contexts (`DraftWords`, recent chat strips).
     public static func attributed(
         _ text: String,
         formatting: [String]?,
@@ -170,43 +288,58 @@ public struct ChatFormattedText: View {
         mentionColour: Color = Palette.ai,
         showLinkDestinations: Bool = false
     ) -> AttributedString {
-        let supported = Set(formatting ?? [])
-        let syntax = ChatFormatting.syntax(forChannel: channel)
-        let profileKey =
-            "\(syntax.rawValue)|\(supported.sorted().joined(separator: ","))|\(showLinkDestinations ? "1" : "0")|\(text)"
-        let canCache = mentions.isEmpty
-        if canCache, let cached = cache.object(forKey: profileKey as NSString) {
+        let key = cacheKey(
+            text: text, formatting: formatting, channel: channel,
+            mentions: mentions, mentionColour: mentionColour,
+            showLinkDestinations: showLinkDestinations
+        )
+        if let cached = attributedCache.object(forKey: key) {
             return cached.value
         }
 
         let result: AttributedString
-        if supported.isEmpty {
+        if formatting?.isEmpty ?? true || !ChatFormatting.mayContainFormatting(text) {
             result = plainAttributed(
                 text, linkColour: linkColour, mentions: mentions, mentionColour: mentionColour
             )
         } else {
+            let supported = Set(formatting ?? [])
+            let syntax = ChatFormatting.syntax(forChannel: channel)
             let blocks = ChatFormatting.parseBlocks(text, syntax: syntax)
-            var out = AttributedString()
-            for (idx, block) in blocks.enumerated() {
-                if idx > 0 { out.append(AttributedString("\n\n")) }
-                out.append(
-                    flatBlockAttributed(
-                        block, supported: supported, linkColour: linkColour,
-                        mentions: mentions, mentionColour: mentionColour,
-                        showLinkDestinations: showLinkDestinations
-                    ))
-            }
-            result =
-                text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    || !String(out.characters).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? out
-                : plainAttributed(text, linkColour: linkColour, mentions: mentions, mentionColour: mentionColour)
+            result = buildFlatAttributed(
+                text: text, blocks: blocks, supported: supported, linkColour: linkColour,
+                mentions: mentions, mentionColour: mentionColour,
+                showLinkDestinations: showLinkDestinations
+            )
         }
 
-        if canCache {
-            cache.setObject(CachedAttributed(result), forKey: profileKey as NSString)
-        }
+        attributedCache.setObject(CachedAttributed(result), forKey: key)
         return result
+    }
+
+    private static func buildFlatAttributed(
+        text: String,
+        blocks: [ChatFormatting.BlockNode],
+        supported: Set<String>,
+        linkColour: Color,
+        mentions: [RequestForOwner.Draft.Mention],
+        mentionColour: Color,
+        showLinkDestinations: Bool
+    ) -> AttributedString {
+        var out = AttributedString()
+        for (idx, block) in blocks.enumerated() {
+            if idx > 0 { out.append(AttributedString("\n\n")) }
+            out.append(
+                flatBlockAttributed(
+                    block, supported: supported, linkColour: linkColour,
+                    mentions: mentions, mentionColour: mentionColour,
+                    showLinkDestinations: showLinkDestinations
+                ))
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !String(out.characters).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? out
+            : plainAttributed(text, linkColour: linkColour, mentions: mentions, mentionColour: mentionColour)
     }
 
     private static func flatBlockAttributed(
@@ -385,14 +518,14 @@ public struct ChatFormattedText: View {
                 part.link = url
                 part.foregroundColor = linkColour
                 part.underlineStyle = .single
-                if showLinkDestinations {
-                    let label = ChatFormatting.plainOfInlines(children).trimmingCharacters(in: .whitespaces)
-                    let host = url.host ?? href
-                    if label != href && label != host && !label.contains(host) {
-                        var suffix = AttributedString(" (\(host))")
-                        suffix.foregroundColor = Palette.muted
-                        part.append(suffix)
-                    }
+                if showLinkDestinations,
+                    let suffixText = ChatFormatting.approvalDestinationSuffix(
+                        label: ChatFormatting.plainOfInlines(children), href: href
+                    )
+                {
+                    var suffix = AttributedString(suffixText)
+                    suffix.foregroundColor = Palette.muted
+                    part.append(suffix)
                 }
                 return part
             }

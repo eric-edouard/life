@@ -43,13 +43,38 @@ public enum ChatFormatting {
     private static let matrixToHosts: Set<String> = ["matrix.to", "www.matrix.to"]
     private static let domainLikeRegex = try? NSRegularExpression(
         pattern:
-            "(?:https?://|www\\.)[^\\s)]+|\\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\\.(?:com|org|net|io|co|app|dev|ai|edu|gov|me|uk|fr|de|th|jp|sg|au|ca|info|biz)\\b",
+            "(?:https?://|www\\.)[^\\s)]+|\\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.(?:com|org|net|io|co|app|dev|ai|edu|gov|me|uk|fr|de|th|jp|sg|au|ca|info|biz|xyz|gg|sh|ly|to|tv|cc|ch|nl|es|it|eu|us|in|br|ru|cn|kr|hk|tw|nz|se|no|dk|fi|pl|be|at)\\b",
         options: [.caseInsensitive]
     )
 
     public static func syntax(forChannel channel: String?) -> Syntax {
         guard let channel else { return .markdown }
         return whatsappSyntaxChannels.contains(channel) ? .whatsapp : .markdown
+    }
+
+    /// Zero-allocation O(n) UTF-8 byte scan: returns false when `text` cannot possibly contain any formatting syntax,
+    /// allowing 120fps scroll paths to skip block/inline AST parsing entirely.
+    public static func mayContainFormatting(_ text: String) -> Bool {
+        for byte in text.utf8 {
+            switch byte {
+            case 0x2A,  // *
+                0x5F,  // _
+                0x7E,  // ~
+                0x60,  // `
+                0x5B,  // [
+                0x3C,  // <
+                0x3E,  // >
+                0x23,  // #
+                0x2D,  // -
+                0x7C,  // |
+                0x5C,  // \
+                0x2E:  // . (ordered list `1. `)
+                return true
+            default:
+                continue
+            }
+        }
+        return false
     }
 
     public static func isSafeOutboundURL(_ href: String) -> Bool {
@@ -113,16 +138,26 @@ public enum ChatFormatting {
 
     public static func linkAsPlain(label: String, href: String, safe: Bool) -> String {
         guard safe else { return label }
+        if let suffix = approvalDestinationSuffix(label: label, href: href) {
+            return "\(label)\(suffix)"
+        }
+        return label
+    }
+
+    /// Returns `" (<href>)"` when an approval draft's link label differs from its actual destination URL, or `nil`
+    /// when the exact destination is already visible in `label`.
+    public static func approvalDestinationSuffix(label: String, href: String) -> String? {
         let clean = href.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         let strippedMail = clean.hasPrefix("mailto:") ? String(clean.dropFirst(7)) : clean
         let strippedHttp: String =
             if clean.hasPrefix("https://") { String(clean.dropFirst(8)) } else if clean.hasPrefix("http://") {
                 String(clean.dropFirst(7))
             } else { clean }
-        if label == clean || label == strippedMail || label == strippedHttp {
-            return label
+        if trimmedLabel == clean || trimmedLabel == strippedMail || trimmedLabel == strippedHttp {
+            return nil
         }
-        return "\(label) (\(clean))"
+        return " (\(clean))"
     }
 
     public static func imageAsPlain(alt: String, href: String, safe: Bool) -> String {

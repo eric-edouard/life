@@ -20,26 +20,27 @@ export const syntaxOfChannel = (channel?: string): FormattingSyntax =>
 
 export type InlineNode =
   | { kind: "text"; text: string }
-  | { kind: "bold"; children: InlineNode[] }
-  | { kind: "italic"; children: InlineNode[] }
-  | { kind: "strikethrough"; children: InlineNode[] }
+  | { kind: "bold"; children: InlineNode[]; delim: string }
+  | { kind: "italic"; children: InlineNode[]; delim: string }
+  | { kind: "strikethrough"; children: InlineNode[]; delim: string }
   | { kind: "underline"; children: InlineNode[] }
   | { kind: "spoiler"; children: InlineNode[] }
-  | { kind: "inline_code"; text: string }
+  | { kind: "inline_code"; raw: string; text: string }
   | {
       kind: "link";
       children: InlineNode[];
       href: string;
       misleading: boolean;
+      raw: string;
       safe: boolean;
     }
-  | { kind: "image"; alt: string; href: string; safe: boolean }
+  | { kind: "image"; alt: string; href: string; raw: string; safe: boolean }
   | { kind: "mention"; index: number; text: string };
 
 export type BlockNode =
   | { kind: "paragraph"; lines: InlineNode[][] }
   | { kind: "heading"; level: number; children: InlineNode[] }
-  | { kind: "code_block"; language: string; code: string }
+  | { kind: "code_block"; language: string; code: string; raw: string }
   | { kind: "blockquote"; lines: InlineNode[][] }
   | {
       kind: "list";
@@ -47,7 +48,12 @@ export type BlockNode =
       start: number;
       items: { marker: number; children: InlineNode[] }[];
     }
-  | { kind: "table"; headers: InlineNode[][]; rows: InlineNode[][][] };
+  | {
+      kind: "table";
+      headers: InlineNode[][];
+      raw: string;
+      rows: InlineNode[][][];
+    };
 
 const ESCAPABLE = new Set([
   "*",
@@ -75,7 +81,8 @@ const TABLE_SEP = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 const SAFE_SCHEMES = new Set(["http:", "https:", "mailto:"]);
 const MATRIX_TO_HOSTS = new Set(["matrix.to", "www.matrix.to"]);
 const DOMAIN_LIKE =
-  /(?:https?:\/\/|www\.)[^\s)]+|\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\.(?:com|org|net|io|co|app|dev|ai|edu|gov|me|uk|fr|de|th|jp|sg|au|ca|info|biz)\b/iu;
+  /(?:https?:\/\/|www\.)[^\s)]+|\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.(?:com|org|net|io|co|app|dev|ai|edu|gov|me|uk|fr|de|th|jp|sg|au|ca|info|biz|xyz|gg|sh|ly|to|tv|cc|ch|nl|es|it|eu|us|in|br|ru|cn|kr|hk|tw|nz|se|no|dk|fi|pl|be|at)\b/iu;
+const RAW_URL = /(?:https?:\/\/|www\.)[^\s<>()]+/giu;
 
 const normalizeHost = (host: string) =>
   host.toLowerCase().replace(/^www\./, "");
@@ -275,7 +282,11 @@ export function parseInlines(
           code = code.slice(1, -1);
         }
         if (code.length > 0) {
-          out.push({ kind: "inline_code", text: code });
+          out.push({
+            kind: "inline_code",
+            raw: s.slice(i, close + ticks),
+            text: code,
+          });
           i = close + ticks;
           continue;
         }
@@ -310,6 +321,7 @@ export function parseInlines(
             kind: "image",
             alt,
             href,
+            raw: s.slice(i, closeParen + 1),
             safe: isSafeOutboundUrl(href),
           });
           i = closeParen + 1;
@@ -339,6 +351,7 @@ export function parseInlines(
                 children,
                 href,
                 misleading: safe && isMisleadingLinkLabel(labelPlain, href),
+                raw: s.slice(i, closeParen + 1),
                 safe,
               });
             }
@@ -374,6 +387,7 @@ export function parseInlines(
           out.push({
             kind: "bold",
             children: parseInlines(inner, syntax, insideLink),
+            delim: "**",
           });
           i = close + 2;
           continue;
@@ -393,6 +407,7 @@ export function parseInlines(
           out.push({
             kind: "bold",
             children: parseInlines(inner, syntax, insideLink),
+            delim: "__",
           });
           i = close + 2;
           continue;
@@ -409,6 +424,7 @@ export function parseInlines(
           out.push({
             kind: "strikethrough",
             children: parseInlines(inner, syntax, insideLink),
+            delim: "~~",
           });
           i = close + 2;
           continue;
@@ -429,6 +445,7 @@ export function parseInlines(
           out.push({
             kind: "strikethrough",
             children: parseInlines(inner, syntax, insideLink),
+            delim: "~",
           });
           i = close + 1;
           continue;
@@ -450,6 +467,7 @@ export function parseInlines(
           out.push({
             kind: syntax === "whatsapp" ? "bold" : "italic",
             children: parseInlines(inner, syntax, insideLink),
+            delim: "*",
           });
           i = close + 1;
           continue;
@@ -471,6 +489,7 @@ export function parseInlines(
           out.push({
             kind: "italic",
             children: parseInlines(inner, syntax, insideLink),
+            delim: "_",
           });
           i = close + 1;
           continue;
@@ -556,7 +575,12 @@ export function parseMessageBlocks(
       if (closeIdx > i) {
         const code = lines.slice(i + 1, closeIdx).join("\n");
         if (code.length > 0) {
-          blocks.push({ kind: "code_block", language, code });
+          blocks.push({
+            kind: "code_block",
+            language,
+            code,
+            raw: lines.slice(i, closeIdx + 1).join("\n"),
+          });
           i = closeIdx + 1;
           continue;
         }
@@ -598,6 +622,7 @@ export function parseMessageBlocks(
         blocks.push({
           kind: "table",
           headers: headerCells.map((c) => parseInlines(c, syntax)),
+          raw: lines.slice(i, j).join("\n"),
           rows: bodyRows.map((row) => row.map((c) => parseInlines(c, syntax))),
         });
         i = j;
@@ -679,7 +704,7 @@ const MENTION_WORD_CHAR = /[\p{L}\p{N}_]/u;
 
 /**
  * Splits visible AST `text` nodes in `blocks` to tag each sequential `@name` in `mentions` (never inside code spans,
- * code blocks, images, or link destinations). Returns the tagged blocks and the indices of `mentions` that matched.
+ * code blocks, images, links, or raw URLs). Returns the tagged blocks and the indices of `mentions` that matched.
  */
 function tagMentionsInBlocks(
   blocks: BlockNode[],
@@ -695,6 +720,13 @@ function tagMentionsInBlocks(
     if (nextIdx >= mentions.length) {
       return [{ kind: "text", text }];
     }
+    const urlSpans: [number, number][] = [];
+    for (const match of text.matchAll(RAW_URL)) {
+      urlSpans.push([match.index, match.index + match[0].length]);
+    }
+    const insideUrl = (at: number, end: number) =>
+      urlSpans.some(([s, e]) => at >= s && end <= e);
+
     const out: InlineNode[] = [];
     let pos = 0;
     while (nextIdx < mentions.length) {
@@ -702,10 +734,14 @@ function tagMentionsInBlocks(
       if (!m) break;
       const tag = `@${m.name}`;
       let at = text.indexOf(tag, pos);
-      while (at >= 0 && MENTION_WORD_CHAR.test(text[at + tag.length] ?? "")) {
+      while (
+        at !== -1 &&
+        (MENTION_WORD_CHAR.test(text[at + tag.length] ?? "") ||
+          insideUrl(at, at + tag.length))
+      ) {
         at = text.indexOf(tag, at + 1);
       }
-      if (at < 0) {
+      if (at === -1) {
         break;
       }
       if (at > pos) {
@@ -730,8 +766,10 @@ function tagMentionsInBlocks(
       } else if (
         node.kind === "inline_code" ||
         node.kind === "image" ||
+        node.kind === "link" ||
         node.kind === "mention"
       ) {
+        // Never match mentions inside code, images, or link labels/destinations (prevents nested <a> anchors).
         out.push(node);
       } else {
         out.push({ ...node, children: walkInlines(node.children) });
@@ -889,11 +927,15 @@ function renderBlocksPlain(blocks: readonly BlockNode[]): string {
     .join("\n\n");
 }
 
-function renderInlinesNative(
+function renderInlinesBody(
   nodes: readonly InlineNode[],
   supported: ReadonlySet<FormattingFeature>,
-  syntax: FormattingSyntax
+  syntax: FormattingSyntax,
+  preserveLiteral: boolean,
+  emitNative: boolean
 ): string {
+  const recurse = (children: readonly InlineNode[]) =>
+    renderInlinesBody(children, supported, syntax, preserveLiteral, emitNative);
   return nodes
     .map((n) => {
       switch (n.kind) {
@@ -901,37 +943,60 @@ function renderInlinesNative(
         case "mention":
           return n.text;
         case "inline_code":
-          return supported.has("inline_code") ? `\`${n.text}\`` : n.text;
+          if (supported.has("inline_code")) {
+            return emitNative ? `\`${n.text}\`` : n.text;
+          }
+          return preserveLiteral ? n.raw : n.text;
         case "bold": {
-          const inner = renderInlinesNative(n.children, supported, syntax);
-          if (!supported.has("bold")) return inner;
-          return syntax === "whatsapp" ? `*${inner}*` : `**${inner}**`;
+          const inner = recurse(n.children);
+          if (supported.has("bold")) {
+            if (!emitNative) return inner;
+            return syntax === "whatsapp" ? `*${inner}*` : `**${inner}**`;
+          }
+          return preserveLiteral ? `${n.delim}${inner}${n.delim}` : inner;
         }
         case "italic": {
-          const inner = renderInlinesNative(n.children, supported, syntax);
-          return supported.has("italic") ? `_${inner}_` : inner;
+          const inner = recurse(n.children);
+          if (supported.has("italic")) {
+            return emitNative ? `_${inner}_` : inner;
+          }
+          return preserveLiteral ? `${n.delim}${inner}${n.delim}` : inner;
         }
         case "strikethrough": {
-          const inner = renderInlinesNative(n.children, supported, syntax);
-          if (!supported.has("strikethrough")) return inner;
-          return syntax === "whatsapp" ? `~${inner}~` : `~~${inner}~~`;
+          const inner = recurse(n.children);
+          if (supported.has("strikethrough")) {
+            if (!emitNative) return inner;
+            return syntax === "whatsapp" ? `~${inner}~` : `~~${inner}~~`;
+          }
+          return preserveLiteral ? `${n.delim}${inner}${n.delim}` : inner;
         }
         case "underline": {
-          const inner = renderInlinesNative(n.children, supported, syntax);
-          return supported.has("underline") ? `<u>${inner}</u>` : inner;
+          const inner = recurse(n.children);
+          if (supported.has("underline")) {
+            return emitNative ? `<u>${inner}</u>` : inner;
+          }
+          return preserveLiteral ? `<u>${inner}</u>` : inner;
         }
         case "spoiler": {
-          const inner = renderInlinesNative(n.children, supported, syntax);
-          return supported.has("spoiler") ? `||${inner}||` : inner;
+          const inner = recurse(n.children);
+          if (supported.has("spoiler")) {
+            return emitNative ? `||${inner}||` : inner;
+          }
+          return preserveLiteral ? `||${inner}||` : inner;
         }
         case "image":
-          return imageAsPlain(n.alt, n.href, n.safe);
+          return preserveLiteral ? n.raw : imageAsPlain(n.alt, n.href, n.safe);
         case "link": {
-          const label = renderInlinesNative(n.children, supported, syntax);
           if (supported.has("inline_link") && n.safe && !n.misleading) {
-            return `[${label}](${n.href})`;
+            const label = recurse(n.children);
+            return emitNative
+              ? `[${label}](${n.href})`
+              : linkAsPlain(label, n.href, n.safe);
           }
-          return linkAsPlain(label, n.href, n.safe);
+          if (preserveLiteral) {
+            return n.raw;
+          }
+          return linkAsPlain(recurse(n.children), n.href, n.safe);
         }
         default:
           return "";
@@ -940,13 +1005,15 @@ function renderInlinesNative(
     .join("");
 }
 
-function renderBlocksNative(
+function renderBlocksBody(
   blocks: readonly BlockNode[],
   supported: ReadonlySet<FormattingFeature>,
-  syntax: FormattingSyntax
+  syntax: FormattingSyntax,
+  preserveLiteral: boolean,
+  emitNative: boolean
 ): string {
   const inline = (nodes: readonly InlineNode[]) =>
-    renderInlinesNative(nodes, supported, syntax);
+    renderInlinesBody(nodes, supported, syntax, preserveLiteral, emitNative);
   return blocks
     .map((b) => {
       switch (b.kind) {
@@ -955,16 +1022,23 @@ function renderBlocksNative(
         case "heading": {
           const inner = inline(b.children);
           if (supported.has("headers")) {
+            return emitNative ? `${"#".repeat(b.level)} ${inner}` : inner;
+          }
+          if (preserveLiteral) {
             return `${"#".repeat(b.level)} ${inner}`;
           }
-          if (supported.has("bold")) {
+          if (emitNative && supported.has("bold")) {
             return syntax === "whatsapp" ? `*${inner}*` : `**${inner}**`;
           }
           return inner;
         }
         case "code_block":
-          if (!supported.has("code_block")) return b.code;
-          return `\`\`\`${b.language}\n${b.code}\n\`\`\``;
+          if (supported.has("code_block")) {
+            return emitNative
+              ? `\`\`\`${b.language}\n${b.code}\n\`\`\``
+              : b.code;
+          }
+          return preserveLiteral ? b.raw : b.code;
         case "blockquote":
           return b.lines.map((l) => `> ${inline(l)}`).join("\n");
         case "list":
@@ -976,8 +1050,7 @@ function renderBlocksNative(
             )
             .join("\n");
         case "table":
-          if (supported.has("headers") && syntax === "markdown") {
-            // Mail keeps Markdown tables intact for HTML rendering.
+          if (emitNative && supported.has("headers") && syntax === "markdown") {
             const head = b.headers.map(inline);
             const sep = head.map(() => "---");
             const rows = b.rows.map((r) => `| ${r.map(inline).join(" | ")} |`);
@@ -987,7 +1060,9 @@ function renderBlocksNative(
               ...rows,
             ].join("\n");
           }
-          return renderTablePlain(b.headers, b.rows, inline);
+          return preserveLiteral
+            ? b.raw
+            : renderTablePlain(b.headers, b.rows, inline);
         default:
           return "";
       }
@@ -995,9 +1070,19 @@ function renderBlocksNative(
     .join("\n\n");
 }
 
+function renderBlocksNative(
+  blocks: readonly BlockNode[],
+  supported: ReadonlySet<FormattingFeature>,
+  syntax: FormattingSyntax,
+  preserveLiteral = false
+): string {
+  return renderBlocksBody(blocks, supported, syntax, preserveLiteral, true);
+}
+
 interface HtmlState {
   hasRichHtml: boolean;
   isEmail: boolean;
+  preserveLiteral: boolean;
   supported: ReadonlySet<FormattingFeature>;
   users: readonly string[];
 }
@@ -1021,14 +1106,16 @@ function renderInlinesHtml(
             state.hasRichHtml = true;
             return `<code>${escapeHtml(n.text)}</code>`;
           }
-          return escapeHtml(n.text);
+          return escapeHtml(state.preserveLiteral ? n.raw : n.text);
         case "bold": {
           const inner = renderInlinesHtml(n.children, state);
           if (state.supported.has("bold")) {
             state.hasRichHtml = true;
             return `<strong>${inner}</strong>`;
           }
-          return inner;
+          return state.preserveLiteral
+            ? `${escapeHtml(n.delim)}${inner}${escapeHtml(n.delim)}`
+            : inner;
         }
         case "italic": {
           const inner = renderInlinesHtml(n.children, state);
@@ -1036,7 +1123,9 @@ function renderInlinesHtml(
             state.hasRichHtml = true;
             return `<em>${inner}</em>`;
           }
-          return inner;
+          return state.preserveLiteral
+            ? `${escapeHtml(n.delim)}${inner}${escapeHtml(n.delim)}`
+            : inner;
         }
         case "strikethrough": {
           const inner = renderInlinesHtml(n.children, state);
@@ -1044,7 +1133,9 @@ function renderInlinesHtml(
             state.hasRichHtml = true;
             return `<del>${inner}</del>`;
           }
-          return inner;
+          return state.preserveLiteral
+            ? `${escapeHtml(n.delim)}${inner}${escapeHtml(n.delim)}`
+            : inner;
         }
         case "underline": {
           const inner = renderInlinesHtml(n.children, state);
@@ -1052,7 +1143,7 @@ function renderInlinesHtml(
             state.hasRichHtml = true;
             return `<u>${inner}</u>`;
           }
-          return inner;
+          return state.preserveLiteral ? `&lt;u&gt;${inner}&lt;/u&gt;` : inner;
         }
         case "spoiler": {
           const inner = renderInlinesHtml(n.children, state);
@@ -1060,15 +1151,20 @@ function renderInlinesHtml(
             state.hasRichHtml = true;
             return `<span data-mx-spoiler>${inner}</span>`;
           }
-          return inner;
+          return state.preserveLiteral ? `||${inner}||` : inner;
         }
         case "image":
-          return escapeHtml(imageAsPlain(n.alt, n.href, n.safe));
+          return escapeHtml(
+            state.preserveLiteral ? n.raw : imageAsPlain(n.alt, n.href, n.safe)
+          );
         case "link": {
           if (state.supported.has("inline_link") && n.safe && !n.misleading) {
             state.hasRichHtml = true;
             const inner = renderInlinesHtml(n.children, state);
             return `<a href="${escapeHtml(n.href)}">${inner}</a>`;
+          }
+          if (state.preserveLiteral) {
+            return escapeHtml(n.raw);
           }
           const plain = renderInlinesPlain(n.children);
           return escapeHtml(linkAsPlain(plain, n.href, n.safe));
@@ -1098,6 +1194,10 @@ function renderBlocksHtml(
           state.hasRichHtml = true;
           return `<h${b.level}>${inner}</h${b.level}>`;
         }
+        if (state.preserveLiteral) {
+          const lit = `${"#".repeat(b.level)} ${inner}`;
+          return state.isEmail ? `<p>${lit}</p>` : lit;
+        }
         if (state.supported.has("bold")) {
           state.hasRichHtml = true;
           return state.isEmail
@@ -1114,7 +1214,10 @@ function renderBlocksHtml(
             : "";
           return `<pre><code${cls}>${escapeHtml(b.code)}</code></pre>`;
         }
-        return escapeHtml(b.code).replaceAll("\n", "<br>");
+        return escapeHtml(state.preserveLiteral ? b.raw : b.code).replaceAll(
+          "\n",
+          "<br>"
+        );
       }
       case "blockquote": {
         const inner = b.lines
@@ -1169,6 +1272,9 @@ function renderBlocksHtml(
             )
             .join("");
           return `<table><thead><tr>${th}</tr></thead><tbody>${trs}</tbody></table>`;
+        }
+        if (state.preserveLiteral) {
+          return escapeHtml(b.raw).replaceAll("\n", "<br>");
         }
         const lines = renderTablePlain(b.headers, b.rows, (c) =>
           renderInlinesHtml(c, state)
@@ -1289,7 +1395,7 @@ export function formatMatrixMessage(
     .map((idx) => users[idx])
     .filter((u): u is string => Boolean(u));
 
-  // Plain-text room with no mentions: preserve literal for owner/forwarded/hand-edited, else clean plain degradation.
+  // Plain-text room with no mentions: preserve literal for owner/forwarded/hand-edited/already-plain, else degrade.
   if (supported.size === 0 && matchedUsers.length === 0) {
     return {
       body: preserveLiteral
@@ -1299,7 +1405,8 @@ export function formatMatrixMessage(
     };
   }
 
-  // Mentions-only on a room with no text formatting (e.g. LinkedIn): escape literal text around visible mention pills.
+  // Mentions-only on a room with no text formatting (e.g. LinkedIn): render via the AST so mentions only attach at
+  // eligible positions and preserveLiteral keeps every unsupported construct verbatim.
   if (supported.size === 0 && matchedUsers.length > 0) {
     const body = preserveLiteral
       ? text
@@ -1307,26 +1414,32 @@ export function formatMatrixMessage(
     const state: HtmlState = {
       hasRichHtml: false,
       isEmail: false,
+      preserveLiteral,
       supported,
       users,
     };
-    const formattedBody = preserveLiteral
-      ? renderLiteralWithMentionsHtml(text, mentions, users, matchedIndices)
-      : renderBlocksHtml(blocks, state);
+    const formattedBody = renderBlocksHtml(blocks, state);
     return { body, formattedBody, matchedUsers };
   }
 
   const state: HtmlState = {
     hasRichHtml: false,
     isEmail: false,
+    preserveLiteral,
     supported,
     users,
   };
   const formattedBody = renderBlocksHtml(blocks, state);
-  const body =
-    syntax === "whatsapp"
-      ? enforceNonEmpty(text, renderBlocksNative(blocks, supported, "whatsapp"))
-      : enforceNonEmpty(text, renderBlocksPlain(blocks));
+  const body = enforceNonEmpty(
+    text,
+    renderBlocksBody(
+      blocks,
+      supported,
+      syntax,
+      preserveLiteral,
+      syntax === "whatsapp"
+    )
+  );
 
   if (!state.hasRichHtml) {
     return {
@@ -1342,30 +1455,6 @@ export function formatMatrixMessage(
         : formattedBody,
     matchedUsers,
   };
-}
-
-/** Escapes literal text while linking only matched visible mentions (used for preserveLiteral on plain-text rooms). */
-function renderLiteralWithMentionsHtml(
-  text: string,
-  mentions: readonly { name: string }[],
-  users: readonly string[],
-  matchedIndices: readonly number[]
-): string {
-  const wanted = new Set(matchedIndices);
-  let html = "";
-  let pos = 0;
-  for (let i = 0; i < mentions.length; i += 1) {
-    if (!wanted.has(i)) continue;
-    const tag = `@${mentions[i]?.name ?? ""}`;
-    let at = text.indexOf(tag, pos);
-    while (at >= 0 && MENTION_WORD_CHAR.test(text[at + tag.length] ?? "")) {
-      at = text.indexOf(tag, at + 1);
-    }
-    if (at < 0) break;
-    html += `${escapeHtml(text.slice(pos, at)).replaceAll("\n", "<br>")}<a href="https://matrix.to/#/${escapeHtml(users[i] ?? "")}">${escapeHtml(tag)}</a>`;
-    pos = at + tag.length;
-  }
-  return html + escapeHtml(text.slice(pos)).replaceAll("\n", "<br>");
 }
 
 export const GMAIL_FORMATTING: readonly FormattingFeature[] = [
@@ -1392,6 +1481,7 @@ export function formatMailContent(
   const state: HtmlState = {
     hasRichHtml: false,
     isEmail: true,
+    preserveLiteral,
     supported,
     users: [],
   };
@@ -1405,7 +1495,10 @@ export function formatMailContent(
   }
   return {
     html,
-    text: enforceNonEmpty(text, renderBlocksPlain(blocks)),
+    text: enforceNonEmpty(
+      text,
+      renderBlocksBody(blocks, supported, "markdown", preserveLiteral, false)
+    ),
   };
 }
 

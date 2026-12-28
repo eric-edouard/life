@@ -162,6 +162,7 @@ describe("Matrix contentOf and editContentOf across bridges", () => {
     const out = textContentOf(
       {
         chat: "!wa",
+        formatting: chatTakesOf(WHATSAPP_ROOM).formatting,
         preserveLiteral: false,
         text: "## Lunch\n- **Pizza** or *Pasta*\n- _Salad_\n\n| Item | Price |\n|---|---|\n| Pizza | 12 |",
       },
@@ -180,6 +181,7 @@ describe("Matrix contentOf and editContentOf across bridges", () => {
     const out = textContentOf(
       {
         chat: "!tg",
+        formatting: chatTakesOf(TELEGRAM_ROOM).formatting,
         preserveLiteral: false,
         text: "**Note**: <u>important</u> ||spoiler|| [link](https://example.com)\n\n```ts\nconst x = 1;\n  return x;\n```",
       },
@@ -198,13 +200,19 @@ describe("Matrix contentOf and editContentOf across bridges", () => {
     expect(out.body).toContain("const x = 1;\n  return x;");
   });
 
-  test("LinkedIn: never emits <strong>/<em> tags (prevents mautrix-linkedin ** re-emission); keeps mentions only", () => {
+  test("LinkedIn: never emits <strong>/<em> tags (prevents mautrix-linkedin ** re-emission); keeps mentions only and preserves already-plain text", () => {
+    // Plain proposal was normalized at ask time (`**Hi**` -> `Hi`, `[site](...)` -> `site (...)`), formatting omitted.
+    const normalized = normalizeDraftText(
+      "**Hi** @Ana check [site](https://example.com)",
+      undefined,
+      "markdown"
+    );
     const out = textContentOf(
       {
         chat: "!li",
         mentions: [{ name: "Ana", sender: "ana" }],
         preserveLiteral: false,
-        text: "**Hi** @Ana check [site](https://example.com)",
+        text: normalized,
       },
       {
         features: LINKEDIN_ROOM,
@@ -223,7 +231,7 @@ describe("Matrix contentOf and editContentOf across bridges", () => {
     });
   });
 
-  test("capability narrowing after approval: intersects live features with approved formatting on send and edit", () => {
+  test("capability changes after approval: absent formatting stays plain on send & edit; narrowing intersects live features", () => {
     // Approved with Telegram inline_link, but live room lost inline_link before send
     const narrowedTelegram: RoomFeatures = {
       formatting: { ...TELEGRAM_ROOM.formatting, inline_link: -1 },
@@ -242,18 +250,27 @@ describe("Matrix contentOf and editContentOf across bridges", () => {
     );
     expect(sent.formatted_body).not.toContain("<a ");
 
-    // Plain-approved draft (empty approved formatting) never upgrades to rich HTML even if live room has bold
-    const plainApproved = textContentOf(
+    // Plain/unknown-room stored draft has formatting omitted (undefined): MUST stay plain even if live room later gains bold
+    const absentFormattingSend = textContentOf(
       {
         chat: "!wa",
-        formatting: [],
-        preserveLiteral: true,
+        preserveLiteral: false,
         text: "*literal*",
       },
       { features: WHATSAPP_ROOM, syntax: "whatsapp", users: [] }
     );
-    expect(plainApproved.body).toBe("*literal*");
-    expect(plainApproved.formatted_body).toBeUndefined();
+    expect(absentFormattingSend.body).toBe("*literal*");
+    expect(absentFormattingSend.formatted_body).toBeUndefined();
+
+    const absentFormattingEdit = editContentOf("*literal*", "$e1", {
+      features: WHATSAPP_ROOM,
+      preserveLiteral: false,
+      syntax: "whatsapp",
+    });
+    expect(absentFormattingEdit.event["m.new_content"].body).toBe("*literal*");
+    expect(
+      "formatted_body" in absentFormattingEdit.event["m.new_content"]
+    ).toBe(false);
 
     // Edit also intersects live features with approved formatting
     const edited = editContentOf(
@@ -275,7 +292,51 @@ describe("Matrix contentOf and editContentOf across bridges", () => {
     );
   });
 
-  test("preserveLiteral keeps owner-typed text untouched on plain platforms and non-empty on edge inputs", () => {
+  test("plain proposals are never double-parsed at delivery (e.g. `**keep**` -> **keep** approved and delivered verbatim)", () => {
+    const approved = normalizeDraftText(
+      "Literal `**keep**` for @Sam",
+      undefined,
+      "markdown"
+    );
+    expect(approved).toBe("Literal **keep** for @Sam");
+    const delivered = textContentOf(
+      {
+        chat: "!li",
+        mentions: [{ name: "Sam", sender: "sam" }],
+        preserveLiteral: false,
+        text: approved,
+      },
+      {
+        features: LINKEDIN_ROOM,
+        syntax: "markdown",
+        users: ["@li_sam:life.local"],
+      }
+    );
+    expect(delivered.body).toBe("Literal **keep** for @Sam");
+    expect(delivered.formatted_body).toBe(
+      'Literal **keep** for <a href="https://matrix.to/#/@li_sam:life.local">@Sam</a>'
+    );
+  });
+
+  test("preserveLiteral keeps unsupported owner punctuation intact even when mixed with supported formatting", () => {
+    const mixed = textContentOf(
+      {
+        chat: "!wa",
+        formatting: ["bold"],
+        preserveLiteral: true,
+        text: "**yes** <u>literal</u> ||stay||",
+      },
+      { features: WHATSAPP_ROOM, syntax: "whatsapp", users: [] }
+    );
+    expect(mixed.formatted_body).toBe(
+      "<strong>yes</strong> &lt;u&gt;literal&lt;/u&gt; ||stay||"
+    );
+    expect(mixed.body).toBe("*yes* <u>literal</u> ||stay||");
+
+    const mailMixed = formatMailContent("**yes** ||stay||", true);
+    expect(mailMixed.html).toBe("<p><strong>yes</strong> ||stay||</p>");
+    expect(mailMixed.text).toBe("yes ||stay||");
+
     for (const input of [
       "---",
       "[ref]: https://example.com",
@@ -307,14 +368,15 @@ describe("AST mention and link safety", () => {
     return out;
   };
 
-  test("mentions inside code spans, fenced code blocks, or link URLs are ignored; repeated visible mention still matches", () => {
+  test("mentions inside code, links, or raw URLs are ignored; repeated visible mention attaches to the exact eligible occurrence", () => {
     const codeOnly =
-      "Check `@Ana` and\n```\n@Ana\n```\nand [profile](https://example.com/@Ana)";
+      "Check `@Ana` and\n```\n@Ana\n```\nand [profile](https://example.com/@Ana) and [ask @Ana](https://example.com)";
     expect(visibleMentionsAt(codeOnly, [{ name: "Ana" }])).toEqual([]);
 
     const outCodeOnly = textContentOf(
       {
         chat: "!wa",
+        formatting: chatTakesOf(WHATSAPP_ROOM).formatting,
         mentions: [{ name: "Ana", sender: "ana" }],
         preserveLiteral: false,
         text: codeOnly,
@@ -336,6 +398,7 @@ describe("AST mention and link safety", () => {
     const outRepeated = textContentOf(
       {
         chat: "!wa",
+        formatting: chatTakesOf(WHATSAPP_ROOM).formatting,
         mentions: [{ name: "Ana", sender: "ana" }],
         preserveLiteral: false,
         text: repeated,
@@ -352,13 +415,61 @@ describe("AST mention and link safety", () => {
     expect(outRepeated["m.mentions"]).toEqual({
       user_ids: ["@wa_ana:life.local"],
     });
+
+    // Mention after URL containing @Sam: both literal owner-typed AND after plain normalization attach to `hello @Sam`, never inside URL
+    const literalUrlMention = textContentOf(
+      {
+        chat: "!li",
+        mentions: [{ name: "Sam", sender: "sam" }],
+        preserveLiteral: true,
+        text: "[docs](https://example.org/@Sam) hello @Sam",
+      },
+      {
+        features: LINKEDIN_ROOM,
+        syntax: "markdown",
+        users: ["@li_sam:life.local"],
+      }
+    );
+    expect(literalUrlMention.formatted_body).toBe(
+      '[docs](https://example.org/@Sam) hello <a href="https://matrix.to/#/@li_sam:life.local">@Sam</a>'
+    );
+
+    const normalizedUrlMention = normalizeDraftText(
+      "[docs](https://example.org/@Sam) hello @Sam",
+      undefined,
+      "markdown"
+    );
+    expect(normalizedUrlMention).toBe(
+      "docs (https://example.org/@Sam) hello @Sam"
+    );
+    const afterNormMention = textContentOf(
+      {
+        chat: "!li",
+        mentions: [{ name: "Sam", sender: "sam" }],
+        preserveLiteral: false,
+        text: normalizedUrlMention,
+      },
+      {
+        features: LINKEDIN_ROOM,
+        syntax: "markdown",
+        users: ["@li_sam:life.local"],
+      }
+    );
+    expect(afterNormMention.formatted_body).toBe(
+      'docs (https://example.org/@Sam) hello <a href="https://matrix.to/#/@li_sam:life.local">@Sam</a>'
+    );
   });
 
-  test("blocks matrix.to links, unsafe schemes, nested links, remote images, and escapes HTML/attributes", () => {
+  test("blocks matrix.to links, unsafe schemes, nested links, remote images, misleading 2-label domains, and escapes HTML/attributes", () => {
     const jsScheme = ["java", "script:"].join("");
-    const evil = `[Ana](https://matrix.to/#/@wa_ana:life.local) [x](${jsScheme}alert(1)) [d](data:text/html,hi) [l](life:person:1) [[inner](https://a.com)](https://b.com) ![logo](https://evil.com/px.png) <b>raw</b> <script>x</script> [q](https://example.com/?a=1&b="2")`;
+    const evil = `[Ana](https://matrix.to/#/@wa_ana:life.local) [x](${jsScheme}alert(1)) [d](data:text/html,hi) [l](life:person:1) [[inner](https://a.com)](https://b.com) ![logo](https://evil.com/px.png) [example.com](https://other.org/a) <b>raw</b> <script>x</script> [q](https://example.com/?a=1&b="2")`;
     const out = textContentOf(
-      { chat: "!tg", preserveLiteral: false, text: evil },
+      {
+        chat: "!tg",
+        formatting: chatTakesOf(TELEGRAM_ROOM).formatting,
+        preserveLiteral: false,
+        text: evil,
+      },
       { features: TELEGRAM_ROOM, syntax: "markdown", users: [] }
     );
     expect(out.formatted_body).not.toContain("matrix.to");
@@ -368,6 +479,8 @@ describe("AST mention and link safety", () => {
     expect(out.formatted_body).not.toContain("<img");
     expect(out.formatted_body).not.toContain("<b>");
     expect(out.formatted_body).not.toContain("<script>");
+    expect(out.formatted_body).not.toContain('<a href="https://other.org/a">');
+    expect(out.formatted_body).toContain("example.com (https://other.org/a)");
     expect(out.formatted_body).toContain("&lt;b&gt;raw&lt;/b&gt;");
     expect(out.formatted_body).toContain(
       '<a href="https://example.com/?a=1&amp;b=&quot;2&quot;">q</a>'

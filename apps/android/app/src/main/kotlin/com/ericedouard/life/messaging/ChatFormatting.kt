@@ -5,12 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -73,14 +74,44 @@ object ChatFormatting {
     private val MATRIX_TO_HOSTS = setOf("matrix.to", "www.matrix.to")
     private val FENCE_OPEN = Regex("^(`{3,})([A-Za-z0-9_+-]*)\\s*$")
     private val HEADING = Regex("^(#{1,6})\\s+(.+)$")
+    private val TRAILING_HASHES = Regex("\\s+#+\\s*$")
     private val UNORDERED = Regex("^[-*]\\s+(.+)$")
     private val ORDERED = Regex("^(\\d{1,2})\\.\\s+(.+)$")
     private val QUOTE = Regex("^>(?:\\s?(.*))?$")
     private val TABLE_SEP = Regex("^\\s*\\|?\\s*:?-{3,}:?\\s*(?:\\|\\s*:?-{3,}:?\\s*)*\\|?\\s*$")
     private val DOMAIN_LIKE = Regex(
-        "(?:https?://|www\\.)[^\\s)]+|\\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\\.(?:com|org|net|io|co|app|dev|ai|edu|gov|me|uk|fr|de|th|jp|sg|au|ca|info|biz)\\b",
+        "(?:https?://|www\\.)[^\\s)]+|\\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.(?:com|org|net|io|co|app|dev|ai|edu|gov|me|uk|fr|de|th|jp|sg|au|ca|info|biz|xyz|gg|sh|ly|to|tv|cc|ch|nl|es|it|eu|us|in|br|ru|cn|kr|hk|tw|nz|se|no|dk|fi|pl|be|at)\\b",
         RegexOption.IGNORE_CASE,
     )
+
+    private const val PARSE_CACHE_LIMIT = 512
+    private val blockCache = object : LinkedHashMap<String, List<BlockNode>>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<BlockNode>>?): Boolean =
+            size > PARSE_CACHE_LIMIT
+    }
+
+    /** Zero-allocation O(n) scan: returns false when `text` has no formatting markers, skipping AST parsing on scroll. */
+    fun mayContainFormatting(text: String): Boolean {
+        for (i in text.indices) {
+            when (text[i]) {
+                '*', '_', '~', '`', '[', '<', '>', '#', '-', '|', '\\', '.' -> return true
+            }
+        }
+        return false
+    }
+
+    /** Bounded LRU-cached `parseBlocks` so LazyColumn scroll flings at 120fps never re-parse off-screen messages. */
+    fun parseBlocksCached(text: String, syntax: Syntax): List<BlockNode> {
+        val key = "${syntax.ordinal}|$text"
+        synchronized(blockCache) {
+            blockCache[key]?.let { return it }
+        }
+        val parsed = parseBlocks(text, syntax)
+        synchronized(blockCache) {
+            blockCache[key] = parsed
+        }
+        return parsed
+    }
 
     fun syntaxForChannel(channel: String?): Syntax =
         if (channel != null && channel in WHATSAPP_SYNTAX_CHANNELS) Syntax.WHATSAPP else Syntax.MARKDOWN
@@ -108,13 +139,23 @@ object ChatFormatting {
 
     private fun normalizeHost(host: String): String = host.lowercase().removePrefix("www.")
 
+    fun approvalDestinationSuffix(label: String, href: String): String? {
+        val clean = href.trim()
+        val trimmedLabel = label.trim()
+        if (
+            trimmedLabel == clean ||
+            trimmedLabel == clean.removePrefix("mailto:") ||
+            trimmedLabel == clean.removePrefix("https://") ||
+            trimmedLabel == clean.removePrefix("http://")
+        ) {
+            return null
+        }
+        return " ($clean)"
+    }
+
     fun linkAsPlain(label: String, href: String, safe: Boolean): String {
         if (!safe) return label
-        val clean = href.trim()
-        if (label == clean || label == clean.removePrefix("mailto:") || label == clean.removePrefix("https://") || label == clean.removePrefix("http://")) {
-            return label
-        }
-        return "$label ($clean)"
+        return approvalDestinationSuffix(label, href)?.let { "$label$it" } ?: label
     }
 
     fun imageAsPlain(alt: String, href: String, safe: Boolean): String =
@@ -219,7 +260,7 @@ object ChatFormatting {
                 }
             }
             HEADING.matchEntire(line)?.let { m ->
-                val content = m.groupValues[2].replace(Regex("\\s+#+\\s*$"), "").trim()
+                val content = m.groupValues[2].replace(TRAILING_HASHES, "").trim()
                 if (content.isNotEmpty()) {
                     blocks.add(BlockNode.Heading(m.groupValues[1].length, parseInlines(content, syntax)))
                     i += 1
@@ -566,12 +607,14 @@ internal fun ChatFormattedText(
     showLinkDestinations: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val open = LocalOpenLink.current
+    val open by rememberUpdatedState(LocalOpenLink.current)
+    val openLink: (String) -> Unit = remember { { url -> open(url) } }
     val brand = Brand.current
     val supported = remember(formatting) { formatting.toSet() }
     val syntax = remember(channel) { ChatFormatting.syntaxForChannel(channel) }
     val blocks = remember(text, syntax, supported) {
-        if (supported.isEmpty()) emptyList() else ChatFormatting.parseBlocks(text, syntax)
+        if (supported.isEmpty() || !ChatFormatting.mayContainFormatting(text)) emptyList()
+        else ChatFormatting.parseBlocksCached(text, syntax)
     }
     val hasVisualBlocks = remember(blocks, supported) {
         blocks.any { b ->
@@ -586,7 +629,7 @@ internal fun ChatFormattedText(
         }
     }
     if (!hasVisualBlocks) {
-        val annotated = remember(text, supported, syntax, linkColour, mentionColour, mentions, showLinkDestinations, open, brand.muted) {
+        val annotated = remember(text, supported, syntax, linkColour, mentionColour, mentions, showLinkDestinations, brand.muted, ink) {
             buildFormattedAnnotatedString(
                 text = text,
                 supported = supported,
@@ -597,7 +640,8 @@ internal fun ChatFormattedText(
                 ink = ink,
                 mentions = mentions,
                 showLinkDestinations = showLinkDestinations,
-                openLink = open,
+                openLink = openLink,
+                preParsedBlocks = blocks.takeIf { it.isNotEmpty() },
             )
         }
         BasicText(annotated, modifier = modifier, style = style)
@@ -607,15 +651,15 @@ internal fun ChatFormattedText(
         blocks.forEach { block ->
             when (block) {
                 is ChatFormatting.BlockNode.Paragraph -> {
-                    val annotated = remember(block, supported, linkColour, mentionColour, mentions, showLinkDestinations, open) {
-                        renderLinesAnnotated(block.lines, supported, linkColour, mentionColour, brand.muted, ink, mentions, showLinkDestinations, open)
+                    val annotated = remember(block, supported, linkColour, mentionColour, mentions, showLinkDestinations, brand.muted, ink) {
+                        renderLinesAnnotated(block.lines, supported, linkColour, mentionColour, brand.muted, ink, mentions, showLinkDestinations, openLink)
                     }
                     BasicText(annotated, style = style)
                 }
                 is ChatFormatting.BlockNode.Heading -> {
                     val lines = listOf(if ("headers" in supported || "bold" in supported) listOf(ChatFormatting.InlineNode.Bold(block.children)) else block.children)
-                    val annotated = remember(lines, supported, linkColour, mentionColour, mentions, showLinkDestinations, open) {
-                        renderLinesAnnotated(lines, supported, linkColour, mentionColour, brand.muted, ink, mentions, showLinkDestinations, open)
+                    val annotated = remember(lines, supported, linkColour, mentionColour, mentions, showLinkDestinations, brand.muted, ink) {
+                        renderLinesAnnotated(lines, supported, linkColour, mentionColour, brand.muted, ink, mentions, showLinkDestinations, openLink)
                     }
                     BasicText(annotated, style = style)
                 }
@@ -623,7 +667,6 @@ internal fun ChatFormattedText(
                     if ("code_block" in supported) {
                         Box(
                             Modifier
-                                .fillMaxWidth()
                                 .clip(RoundedCornerShape(Brand.control))
                                 .background(ink.copy(alpha = 0.08f))
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -635,8 +678,8 @@ internal fun ChatFormattedText(
                     }
                 }
                 is ChatFormatting.BlockNode.Blockquote -> {
-                    val annotated = remember(block, supported, linkColour, mentionColour, mentions, showLinkDestinations, open) {
-                        renderLinesAnnotated(block.lines, supported, linkColour, mentionColour, brand.muted, ink, mentions, showLinkDestinations, open)
+                    val annotated = remember(block, supported, linkColour, mentionColour, mentions, showLinkDestinations, brand.muted, ink) {
+                        renderLinesAnnotated(block.lines, supported, linkColour, mentionColour, brand.muted, ink, mentions, showLinkDestinations, openLink)
                     }
                     val barColor = ink.copy(alpha = 0.35f)
                     Box(
@@ -656,8 +699,8 @@ internal fun ChatFormattedText(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         block.items.forEachIndexed { idx, item ->
                             val prefix = if (block.ordered) "${if (item.marker > 0) item.marker else block.start + idx}." else if (isRich) "•" else "-"
-                            val annotated = remember(item, supported, linkColour, mentionColour, mentions, showLinkDestinations, open) {
-                                renderLinesAnnotated(listOf(item.children), supported, linkColour, mentionColour, brand.muted, ink, mentions, showLinkDestinations, open)
+                            val annotated = remember(item, supported, linkColour, mentionColour, mentions, showLinkDestinations, brand.muted, ink) {
+                                renderLinesAnnotated(listOf(item.children), supported, linkColour, mentionColour, brand.muted, ink, mentions, showLinkDestinations, openLink)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 BasicText(prefix, style = style.copy(color = ink.copy(alpha = 0.7f)))
@@ -694,11 +737,12 @@ internal fun buildFormattedAnnotatedString(
     mentions: List<ChatMessage.Mention>,
     showLinkDestinations: Boolean,
     openLink: (String) -> Unit,
+    preParsedBlocks: List<ChatFormatting.BlockNode>? = null,
 ): AnnotatedString {
-    if (supported.isEmpty()) {
+    if (supported.isEmpty() || !ChatFormatting.mayContainFormatting(text)) {
         return plainLinkedAnnotated(text, linkColour, mentionColour, mentions, openLink)
     }
-    val blocks = ChatFormatting.parseBlocks(text, syntax)
+    val blocks = preParsedBlocks ?: ChatFormatting.parseBlocksCached(text, syntax)
     val built = buildAnnotatedString {
         blocks.forEachIndexed { idx, b ->
             if (idx > 0) append("\n\n")
@@ -827,11 +871,13 @@ private fun AnnotatedString.Builder.appendInline(
                 val look = TextLinkStyles(SpanStyle(color = linkColour, textDecoration = TextDecoration.Underline))
                 addLink(LinkAnnotation.Clickable(node.href, look) { openLink(node.href) }, start, length)
                 if (showLinkDestinations) {
-                    val label = ChatFormatting.plainOfInlines(node.children).trim()
-                    val host = runCatching { URI(node.href).host }.getOrNull() ?: node.href
-                    if (label != node.href && label != host && host !in label) {
+                    val suffix = ChatFormatting.approvalDestinationSuffix(
+                        ChatFormatting.plainOfInlines(node.children),
+                        node.href,
+                    )
+                    if (suffix != null) {
                         val sStart = length
-                        append(" ($host)")
+                        append(suffix)
                         addStyle(SpanStyle(color = mutedColour), sStart, length)
                     }
                 }
@@ -843,26 +889,35 @@ private fun AnnotatedString.Builder.appendInline(
     }
 }
 
+private fun mayContainWebLink(words: String): Boolean =
+    words.contains("://") || words.contains("www.", ignoreCase = true)
+
 private fun plainLinkedAnnotated(
     words: String,
     linkColour: Color,
     mentionColour: Color,
     mentions: List<ChatMessage.Mention>,
     openLink: (String) -> Unit,
-): AnnotatedString = buildAnnotatedString {
-    if (mentions.isEmpty()) {
-        append(words)
-    } else {
-        for (run in mentionRuns(words, mentions)) {
-            val start = length
-            append(run.text)
-            if (run.isMention) {
-                addStyle(SpanStyle(color = mentionColour, fontWeight = FontWeight.SemiBold), start, length)
+): AnnotatedString {
+    val hasLinks = mayContainWebLink(words)
+    if (mentions.isEmpty() && !hasLinks) return AnnotatedString(words)
+    return buildAnnotatedString {
+        if (mentions.isEmpty()) {
+            append(words)
+        } else {
+            for (run in mentionRuns(words, mentions)) {
+                val start = length
+                append(run.text)
+                if (run.isMention) {
+                    addStyle(SpanStyle(color = mentionColour, fontWeight = FontWeight.SemiBold), start, length)
+                }
             }
         }
-    }
-    val look = TextLinkStyles(SpanStyle(color = linkColour, textDecoration = TextDecoration.Underline))
-    for ((at, address) in webLinks(words)) {
-        addLink(LinkAnnotation.Clickable(address, look) { openLink(address) }, at.first, at.last + 1)
+        if (hasLinks) {
+            val look = TextLinkStyles(SpanStyle(color = linkColour, textDecoration = TextDecoration.Underline))
+            for ((at, address) in webLinks(words)) {
+                addLink(LinkAnnotation.Clickable(address, look) { openLink(address) }, at.first, at.last + 1)
+            }
+        }
     }
 }

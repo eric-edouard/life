@@ -17,6 +17,7 @@ import { OWNER_DATA_DIR } from "../../core/paths";
 import { InferredPerson } from "../../records/inferred-person";
 import { ME } from "../../records/people-file";
 import type { SourceEvent } from "../../records/source";
+import { contentOf } from "../../sources/matrix/matrix-content";
 import type { Outgoing, SendPath } from "../../sources/shared/chat-contract";
 import type { Descriptor } from "../../sources/shared/contract";
 import {
@@ -782,6 +783,36 @@ test("draft-ask formatting: stamps room formatting, normalizes proposals (includ
   );
   expect(blocked.sendBlocked).toBe("the line bridge isn't on this Mac");
   expect(blocked.text).toBe("Hello see link (https://example.com)");
+
+  // Full proposal-to-delivery check for plain room: `**keep**` approved as **keep** stays **keep** verbatim (never
+  // double-parsed and never upgraded even if live room later gains bold).
+  const plainProposal = await resolveDraft(
+    {
+      channel: "line",
+      text: "Keep `**keep**` literal",
+      to: "!ana:life.local",
+    },
+    NOW,
+    [plainSource],
+    undefined,
+    "proposal"
+  );
+  expect(plainProposal.formatting).toBeUndefined();
+  expect(plainProposal.text).toBe("Keep **keep** literal");
+  const { outgoingOf } = await import("./draft-send-parts");
+  const delivered = contentOf(
+    outgoingOf(plainProposal, [], { preserveLiteral: false }),
+    {
+      features: { formatting: { bold: 2, italic: 2 } },
+      syntax: "markdown",
+      users: [],
+    }
+  );
+  if (!("body" in delivered)) {
+    throw new Error("expected text Matrix event");
+  }
+  expect(delivered.body).toBe("Keep **keep** literal");
+  expect("formatted_body" in delivered).toBe(false);
 });
 
 test("a draft in a language he reads keeps no translation, whatever its agent gave; one he can't read keeps it (regression case french-draft-translated)", async () => {

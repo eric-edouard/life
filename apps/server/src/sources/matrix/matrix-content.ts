@@ -66,15 +66,18 @@ export function roomFormattingOf(
   return out.length > 0 ? out : undefined;
 }
 
-/** Live room features intersected with the formatting features approved on a draft (when stamped). */
+/**
+ * Live room features intersected with the formatting features approved on a draft.
+ * Absent or empty `approved` is ALWAYS plain (`[]`) so a plain/unknown-room approval can never upgrade to rich HTML.
+ */
 export function effectiveFormattingOf(
   live?: RoomFeatures,
   approved?: readonly FormattingFeature[]
 ): FormattingFeature[] {
-  const current = roomFormattingOf(live) ?? [];
-  if (approved === undefined) {
-    return current;
+  if (!approved || approved.length === 0) {
+    return [];
   }
+  const current = roomFormattingOf(live) ?? [];
   const allowed = new Set(approved);
   return current.filter((key) => allowed.has(key));
 }
@@ -202,11 +205,14 @@ export function contentOf(
     };
   }
   const file = d.files?.[0];
+  // Absent/empty approved formatting means the draft was approved as plain text (already normalized at ask time for
+  // proposals, or verbatim for typed/forwarded/hand-edited): never re-parse as Markdown at delivery.
+  const isApprovedPlain = !d.formatting || d.formatting.length === 0;
   const formatted = d.text
     ? formatMatrixMessage(d.text, {
         features: effectiveFormattingOf(features, d.formatting),
         mentions: d.mentions,
-        preserveLiteral: d.preserveLiteral ?? true,
+        preserveLiteral: isApprovedPlain || (d.preserveLiteral ?? true),
         syntax,
         users,
       })
@@ -255,9 +261,10 @@ export function editContentOf(
     syntax?: FormattingSyntax;
   }
 ) {
+  const isApprovedPlain = !formatting || formatting.length === 0;
   const formatted = formatMatrixMessage(text, {
     features: effectiveFormattingOf(features, formatting),
-    preserveLiteral,
+    preserveLiteral: isApprovedPlain || preserveLiteral,
     syntax,
   });
   const newContent = {

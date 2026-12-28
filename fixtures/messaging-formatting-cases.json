@@ -149,8 +149,8 @@
       "id": "misleading-link-label-degrades",
       "syntax": "markdown",
       "features": ["inline_link"],
-      "input": "[https://bank.example.com](https://evil.example.org/login)",
-      "plain": "https://bank.example.com (https://evil.example.org/login)",
+      "input": "[https://bank.example.com](https://evil.example.org/login) and [example.com](https://other.org/a)",
+      "plain": "https://bank.example.com (https://evil.example.org/login) and example.com (https://other.org/a)",
       "matrixHtml": null,
       "spans": []
     }

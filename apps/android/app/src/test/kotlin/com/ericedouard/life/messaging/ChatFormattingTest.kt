@@ -1,5 +1,11 @@
 package com.ericedouard.life.messaging
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.Wire
 import kotlinx.serialization.Serializable
@@ -15,19 +21,26 @@ class ChatFormattingTest {
     private data class FixtureFile(val cases: List<FixtureCase>)
 
     @Serializable
+    private data class FixtureSpan(
+        val text: String,
+        val styles: List<String>,
+        val href: String? = null,
+    )
+
+    @Serializable
     private data class FixtureCase(
         val id: String,
         val syntax: String,
         val features: List<String>,
         val input: String,
         val plain: String,
+        val spans: List<FixtureSpan> = emptyList(),
     )
 
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun sharedFixtureCasesMatchSpec() {
-        // Resolve repo root from apps/android/app (Gradle working dir) or repo root
+    fun sharedFixtureCasesMatchSpecAndRenderedSpans() {
         val candidates = listOf(
             File("fixtures/messaging-formatting-cases.json"),
             File("../fixtures/messaging-formatting-cases.json"),
@@ -41,7 +54,92 @@ class ChatFormattingTest {
         for (c in fixture.cases) {
             val syntax = if (c.syntax == "whatsapp") ChatFormatting.Syntax.WHATSAPP else ChatFormatting.Syntax.MARKDOWN
             assertEquals(c.id, c.plain, ChatFormatting.plainText(c.input, syntax))
+
+            // Verify rendered AnnotatedString spans match the fixture's expected styles and link annotations
+            val rendered = buildFormattedAnnotatedString(
+                text = c.input,
+                supported = c.features.toSet(),
+                syntax = syntax,
+                linkColour = Color.Blue,
+                mentionColour = Color.Blue,
+                mutedColour = Color.Gray,
+                ink = Color.Black,
+                mentions = emptyList(),
+                showLinkDestinations = false,
+                openLink = {},
+            )
+            for (expected in c.spans) {
+                for (style in expected.styles) {
+                    when (style) {
+                        "bold" -> assertTrue(
+                            "${c.id}: missing bold span for ${expected.text}",
+                            rendered.spanStyles.any { it.item.fontWeight == FontWeight.Bold && rendered.text.substring(it.start, it.end) == expected.text },
+                        )
+                        "italic" -> assertTrue(
+                            "${c.id}: missing italic span for ${expected.text}",
+                            rendered.spanStyles.any { it.item.fontStyle == FontStyle.Italic && rendered.text.substring(it.start, it.end) == expected.text },
+                        )
+                        "strikethrough" -> assertTrue(
+                            "${c.id}: missing strike span for ${expected.text}",
+                            rendered.spanStyles.any { it.item.textDecoration == TextDecoration.LineThrough && rendered.text.substring(it.start, it.end) == expected.text },
+                        )
+                        "underline" -> assertTrue(
+                            "${c.id}: missing underline span for ${expected.text}",
+                            rendered.spanStyles.any { it.item.textDecoration == TextDecoration.Underline && rendered.text.substring(it.start, it.end) == expected.text },
+                        )
+                        "inline_code" -> assertTrue(
+                            "${c.id}: missing code span for ${expected.text}",
+                            rendered.spanStyles.any { it.item.fontFamily == FontFamily.Monospace && rendered.text.substring(it.start, it.end) == expected.text },
+                        )
+                        "link" -> assertTrue(
+                            "${c.id}: missing link annotation for ${expected.text}",
+                            rendered.getLinkAnnotations(0, rendered.length).any {
+                                (it.item as? LinkAnnotation.Clickable)?.tag == expected.href &&
+                                    rendered.text.substring(it.start, it.end) == expected.text
+                            },
+                        )
+                    }
+                }
+            }
+            if (c.spans.none { "link" in it.styles }) {
+                // Unsafe, matrix.to, and misleading links must NEVER produce clickable Markdown link annotations
+                if (c.id == "unsafe-and-matrix-to-links-blocked" || c.id == "misleading-link-label-degrades") {
+                    assertTrue(
+                        "${c.id}: unexpected link annotation for blocked/misleading href",
+                        rendered.getLinkAnnotations(0, rendered.length).none {
+                            val tag = (it.item as? LinkAnnotation.Clickable)?.tag.orEmpty()
+                            tag.startsWith("javascript:") || "matrix.to" in tag || tag == "https://other.org/a" && rendered.text.substring(it.start, it.end) == "example.com"
+                        },
+                    )
+                }
+            }
         }
+    }
+
+    @Test
+    fun approvalDraftsRevealFullLinkDestinationsAndFastPathSkipsPlainMessages() {
+        val rendered = buildFormattedAnnotatedString(
+            text = "See [docs](https://example.com/secret?x=1) and [example.com](https://example.com/phish)",
+            supported = setOf("inline_link"),
+            syntax = ChatFormatting.Syntax.MARKDOWN,
+            linkColour = Color.Blue,
+            mentionColour = Color.Blue,
+            mutedColour = Color.Gray,
+            ink = Color.Black,
+            mentions = emptyList(),
+            showLinkDestinations = true,
+            openLink = {},
+        )
+        assertTrue(rendered.text.contains("docs (https://example.com/secret?x=1)"))
+        assertTrue(rendered.text.contains("example.com (https://example.com/phish)"))
+
+        // Two-label misleading domains are rejected
+        assertTrue(ChatFormatting.isMisleadingLinkLabel("example.com", "https://other.org/a"))
+        assertFalse(ChatFormatting.isMisleadingLinkLabel("example.com", "https://example.com/a"))
+
+        // Zero-allocation fast path skips plain sentences and catches syntax markers
+        assertFalse(ChatFormatting.mayContainFormatting("See you at 7pm tonight!"))
+        assertTrue(ChatFormatting.mayContainFormatting("*bold*"))
     }
 
     @Test
@@ -63,10 +161,8 @@ class ChatFormattingTest {
         assertEquals(listOf("bold", "italic"), draft.formatting)
         assertTrue(draft.isShownWhole(setOf("to", "channel", "text")))
 
-        // Unsafe and matrix.to links stay blocked
         assertFalse(ChatFormatting.isSafeOutboundUrl("javascript:alert(1)"))
         assertFalse(ChatFormatting.isSafeOutboundUrl("https://matrix.to/#/@wa_ana:life.local"))
         assertTrue(ChatFormatting.isSafeOutboundUrl("https://example.com/path"))
-        assertTrue(ChatFormatting.isMisleadingLinkLabel("https://bank.example.com", "https://evil.example.org"))
     }
 }
