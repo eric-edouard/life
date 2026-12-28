@@ -1,5 +1,6 @@
 import { describe, expect, it, setSystemTime, test } from "bun:test";
 
+import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { parseChatFileToken } from "../../../core/chat-file-token";
@@ -32,7 +33,8 @@ import {
   wa,
 } from "../../../test-data/messaging-tools-test-harness";
 import type { ChatReadDeps, MessagingSource } from "../../messaging/chat-fold";
-import { notHis } from "../mcp-tool";
+import { lifeServerOf, notHis } from "../mcp-tool";
+import { messagingToolsOf } from "./messaging-tools";
 
 const CARD_VERSION_HEX = /^[0-9a-f]{16}$/;
 
@@ -856,4 +858,100 @@ describe("chat-page-draft-mentions", () => {
     });
     expect(page.drafts[0]?.draft?.mentions).toMatchObject([{ name: "Ben" }]);
   });
+});
+
+test("read_chat_list on /reads: refuses includeHidden, redacts sensitive previews, strips UI fields, and keeps owner cache intact", async () => {
+  wa.add(BEN, {
+    at: "2026-12-09T10:25:00.000Z",
+    fromMe: false,
+    id: id("99"),
+    sender: "+33600000001",
+    senderName: "Ben",
+    text: "IBAN DE89370400440532013000 password: secret123",
+  });
+  const localTools = messagingToolsOf(deps, KEY);
+  const readChatList = localTools.find((t) => t.name === "read_chat_list");
+  expect(readChatList?.surfaces).toContain("reads");
+  if (!readChatList) {
+    throw new Error("read_chat_list tool missing");
+  }
+
+  const listSchema = z.object({
+    chats: z.array(
+      z
+        .object({
+          last: z.object({ preview: z.string() }),
+        })
+        .passthrough()
+    ),
+  });
+
+  const ownerServer = lifeServerOf(
+    "connector",
+    new McpServer({ name: "owner", version: "1" })
+  );
+  const readsServer = lifeServerOf(
+    "reads",
+    new McpServer({ name: "reads", version: "1" })
+  );
+  const baseCaps = {
+    actsOnHisTurnOnly: false,
+    requiresSaid: false,
+    writesQuietLine: false,
+  };
+  const ownerCaller = {
+    can: { ...baseCaps, isHisRead: true, word: "his" as const },
+    isBudgeted: false,
+    isHisPhone: true,
+    reader: { clientId: "phone", kind: "app" as const },
+    report: () => undefined,
+    server: ownerServer,
+  };
+  const budgetedCaller = {
+    can: { ...baseCaps, isHisRead: false, word: "agent" as const },
+    isBudgeted: true,
+    isHisPhone: false,
+    reader: { id: "agent-test", kind: "agent" as const },
+    report: () => undefined,
+    server: readsServer,
+  };
+
+  // Owner read populates cache with unredacted text + UI fields.
+  const ownerList = listSchema.parse(
+    await readChatList.run(readChatList.input.parse({}), ownerCaller)
+  );
+  const ownerRow = ownerList.chats[0];
+  expect(ownerRow?.last.preview).toContain("DE89370400440532013000");
+  expect("open" in (ownerRow ?? {})).toBe(true);
+  expect("picture" in (ownerRow ?? {})).toBe(true);
+
+  await expect(
+    readChatList.run(
+      readChatList.input.parse({ includeHidden: true }),
+      budgetedCaller
+    )
+  ).rejects.toThrow();
+
+  const agentList = listSchema.parse(
+    await readChatList.run(
+      readChatList.input.parse({ limit: 100 }),
+      budgetedCaller
+    )
+  );
+  const row = agentList.chats[0];
+  expect(row).toBeDefined();
+  expect(row?.last.preview).not.toContain("DE89370400440532013000");
+  expect(row?.last.preview).not.toContain("secret123");
+  expect("open" in (row ?? {})).toBe(false);
+  expect("picture" in (row ?? {})).toBe(false);
+  expect("signals" in (row ?? {})).toBe(false);
+  expect("takes" in (row ?? {})).toBe(false);
+
+  // Cached owner answer must remain untouched.
+  const ownerListAgain = listSchema.parse(
+    await readChatList.run(readChatList.input.parse({}), ownerCaller)
+  );
+  const ownerRowAgain = ownerListAgain.chats[0];
+  expect(ownerRowAgain?.last.preview).toContain("DE89370400440532013000");
+  expect("open" in (ownerRowAgain ?? {})).toBe(true);
 });

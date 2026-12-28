@@ -440,6 +440,14 @@ export const readMessagingSignals = (source: string) => {
   return { readReceipts: of(readReceipts), typing: of(typing) };
 };
 
+/** Whether incoming messages on `source` notify his devices, read afresh: off unless he turned it on. */
+export const readMessageNotifications = (source: string) =>
+  settings().messaging.messageNotifications[source] === true;
+
+/** Default notification level for group chats with no per-chat override, read afresh. */
+export const readGroupNotifications = () =>
+  settings().messaging.groupNotifications;
+
 /**
  * The model runner the backfill's steps use, read afresh: `backfillEngine`, else his `engine`. Two names for one runner:
  * the backfill may run on another engine than the night, never on none.

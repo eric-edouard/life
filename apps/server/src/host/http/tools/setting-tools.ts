@@ -8,6 +8,7 @@ import {
   settingDefinitionOf,
 } from "../../../wire/settings/setting-definitions";
 import { isOwnersApp } from "../../connector/tool-call";
+import { chatFiltersOf } from "../../messaging/chat-filter-change";
 import { readChatMarks } from "../../messaging/chat-marks";
 import {
   hasAnyHidden,
@@ -34,9 +35,48 @@ export const READ_SETTINGS = connectorTool({
   name: "read_settings",
   run: async (q, caller) => {
     const view = await readSettingsView(q);
+    // Compact summary of Life-only chat notification overrides, mutes, draft levels, and filters (`chat-marks.json`).
+    let cachedMarks: ReturnType<typeof readChatMarks> | undefined;
+    const marksNow = () => {
+      cachedMarks ??= readChatMarks();
+      return cachedMarks;
+    };
+    const wantsChatNotifications =
+      q.key === undefined &&
+      (q.section === "messaging" ||
+        q.section === "notifications" ||
+        (q.section === undefined && caller.isBudgeted !== true));
+    const chatNotificationsField = wantsChatNotifications
+      ? (() => {
+          const marks = marksNow();
+          return {
+            chatNotifications: {
+              chatOverrides: Object.values(marks.chats).filter(
+                (m) => m.notify !== undefined
+              ).length,
+              filters: chatFiltersOf(marks),
+              mutedChats: Object.values(marks.chats).filter(
+                (m) => m.mutedUntil !== undefined
+              ).length,
+              personOverrides: Object.values(marks.people).filter(
+                (m) => m.notify !== undefined
+              ).length,
+              sourceDraftNotify: Object.fromEntries(
+                Object.entries(marks.sources).flatMap(([k, v]) =>
+                  v === undefined ? [] : [[k, v.notify] as const]
+                )
+              ),
+            },
+          };
+        })()
+      : {};
     // Its cards' titles are for his own screen alone.
     if (q.section === "notifications" && isOwnersApp(caller)) {
-      return { ...view, yesterday: await readYesterdayNotifications() };
+      return {
+        ...view,
+        ...chatNotificationsField,
+        yesterday: await readYesterdayNotifications(),
+      };
     }
     // The names AI by project picks from, for his own screen alone; every other reader has his areas and projects already.
     const scopes = settings().agentService?.scopes ?? {};
@@ -57,7 +97,7 @@ export const READ_SETTINGS = connectorTool({
         q.section === "profile");
     const hiddenInLife = wantsHidden
       ? await (async () => {
-          const marks = readChatMarks();
+          const marks = marksNow();
           if (!hasAnyHidden(hiddenSubjectsOf(marks))) {
             return { affectedMatters: [], chats: [], matters: [], people: [] };
           }
@@ -71,10 +111,16 @@ export const READ_SETTINGS = connectorTool({
         ? {
             ...view,
             ...agentScopes,
+            ...chatNotificationsField,
             ...hiddenField,
             setupSteps: await readSetupSteps(),
           }
-        : { ...view, ...agentScopes, ...hiddenField };
+        : {
+            ...view,
+            ...agentScopes,
+            ...chatNotificationsField,
+            ...hiddenField,
+          };
     }
     // The full catalog is for the phone picker. A budgeted reader can request the model key.
     const { aiOverview, profile, openRouterModels: _models, ...rest } = view;
@@ -82,6 +128,7 @@ export const READ_SETTINGS = connectorTool({
     const { accounts, ...overview } = aiOverview ?? {};
     return {
       ...rest,
+      ...chatNotificationsField,
       ...(aiOverview !== undefined && {
         aiOverview: q.section === undefined ? overview : aiOverview,
       }),
@@ -109,7 +156,7 @@ export const READ_SETTINGS = connectorTool({
       "`unit` (a number's word, `word`, shown before it when `isBefore`), `default`, `value`, `isChanged` (it differs from its default), `isUnavailable` (the voice server did not answer; do not draw Off or Reset),",
       '`rules` (`typed`: never on spoken words; `confirm`: only after {{owner}}\'s "Are you sure?"; `disable`: confirmed when turning off; `leaves`: typed, and confirmed when it widens what leaves the Mac; `developer`) and `info` (`title`, `what`, `effect`, `default`, `note`: what to tell {{owner}} about it; omitted on the reads surface unless `key` is given).',
       "`macStep` (`{id, status}`): the Mac step that sets it up. Also `macSteps` (each `{id, section, label, caption, status, canOpen}`, status `done`, `needed`, `waiting` or `broken`; opened on {{owner}}'s Mac by `open_mac_setup_step`; completed setup-page steps stay reopenable when `canOpen`) with `macStepWords`, the words their rows share, `aiOverview` (with AI or Agents: timestamped summary of Memory, Ask Life's effective account, configured inheritance and any pending/failed switch, Agents, and backup, with no emails; `accounts`, on the reads surface only when `section` is given, is T3's plan usage of each signed-in account: `instanceId`, `label`, `checkedAt`, `windows` (`usedPercent`, absent when unknown; `resetsAt`), `savedResets`, `needsUsageAccess`; `memory.usage` is the memory's own login's, never one of them),",
-      "`myConversationsNeeds` (with the pendant: what {{owner}}'s computer lacks for `voice.keptVoices` `my_conversations`, `nothing`, `local_speech` or `owner_voice`), `profile` (with Profile: `{called, about, mayKeep, goals: [{number, text, projects}], languages}` from `truth/`; on the reads surface only when `section` is `profile`), and `pairedApps` (each `{client, name, agent, isPhone, isMacApp?}`; `revoke_paired_app`), `automation` (with Agents: how much Life does unasked, `level` `wait`, `ask`, `small` or `custom`, and `levels`, each with the settings it sets in `parts`; `needsTodoApp`: auto-add counts for none), and `yesterday` ({{owner}}'s phone or Mac app, with `section` `notifications`: `day` and each notification's `at`, `title`, `result`, the instructions that decided and `atLevels`, its result at each interruption level, `isAbout` when not sure). The whole read, off the reads surface, also has `setupSteps`: what setting Life up still lacks, in order (each `{id, label, gain, by, state, isSkippable}`; `state` `needed`, `waiting` (open at the computer), `working`, `done` with `isTested`, `broken`, `skipped` with the `undo` change that asks for it again, or `unknown`; `reason`, and `macStep` for `open_mac_setup_step`); one {{owner}} doesn't need is added to the setting `setupSkipped`. `section` or `key` narrows it. One changes through `change_setting`.",
+      "`myConversationsNeeds` (with the pendant: what {{owner}}'s computer lacks for `voice.keptVoices` `my_conversations`, `nothing`, `local_speech` or `owner_voice`), `profile` (with Profile: `{called, about, mayKeep, goals: [{number, text, projects}], languages}` from `truth/`; on the reads surface only when `section` is `profile`), and `pairedApps` (each `{client, name, agent, isPhone, isMacApp?}`; `revoke_paired_app`), `automation` (with Agents: how much Life does unasked, `level` `wait`, `ask`, `small` or `custom`, and `levels`, each with the settings it sets in `parts`; `needsTodoApp`: auto-add counts for none), `chatNotifications` (with Messaging or Notifications: Life-only `sourceDraftNotify` per network, override/mute counts, and `filters`; inspect chats with `read_chat_list` and amend with `change_local_chat_state`), and `yesterday` ({{owner}}'s phone or Mac app, with `section` `notifications`: `day` and each notification's `at`, `title`, `result`, the instructions that decided and `atLevels`, its result at each interruption level, `isAbout` when not sure). The whole read, off the reads surface, also has `setupSteps`: what setting Life up still lacks, in order (each `{id, label, gain, by, state, isSkippable}`; `state` `needed`, `waiting` (open at the computer), `working`, `done` with `isTested`, `broken`, `skipped` with the `undo` change that asks for it again, or `unknown`; `reason`, and `macStep` for `open_mac_setup_step`); one {{owner}} doesn't need is added to the setting `setupSkipped`. `section` or `key` narrows it. One changes through `change_setting`.",
     ].join(" "),
   ],
   surfaces: ["connector", "reads"],

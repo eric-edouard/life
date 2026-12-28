@@ -468,3 +468,51 @@ test("only an owner app tap records permission atomically, including a paused se
     "example/two",
   ]);
 });
+
+test("messaging-notification-settings: read_settings surfaces chatNotifications and change_setting validates messageNotifications sources", async () => {
+  const app = await his();
+  const enabled = await call(app, "change_setting", {
+    changes: [
+      {
+        key: "messaging.messageNotifications",
+        value: { imessage: true, whatsapp: true },
+      },
+      { key: "messaging.groupNotifications", value: "quiet" },
+    ],
+  });
+  expect(enabled.isError).toBe(false);
+  expect(readSettings().messaging.messageNotifications).toEqual({
+    imessage: true,
+    whatsapp: true,
+  });
+  expect(readSettings().messaging.groupNotifications).toBe("quiet");
+  // Unknown source name is refused.
+  const bad = await call(app, "change_setting", {
+    changes: [
+      { key: "messaging.messageNotifications", value: { notarealapp: true } },
+    ],
+  });
+  expect(bad.isError).toBe(true);
+  const msgSection = z
+    .object({
+      chatNotifications: z.object({
+        chatOverrides: z.number(),
+        filters: z.array(z.unknown()),
+        mutedChats: z.number(),
+        personOverrides: z.number(),
+        sourceDraftNotify: z.record(z.string(), z.unknown()),
+      }),
+    })
+    .parse(
+      JSON.parse(
+        (await call(app, "read_settings", { section: "messaging" })).text
+      )
+    );
+  expect(msgSection.chatNotifications).toMatchObject({
+    chatOverrides: 0,
+    mutedChats: 0,
+    personOverrides: 0,
+    sourceDraftNotify: {},
+  });
+  expect(Array.isArray(msgSection.chatNotifications.filters)).toBe(true);
+});

@@ -19,6 +19,7 @@ import {
   chatNotifyOf,
   foldedMarksOf,
   MARKED_CHATS_MAX,
+  messageNotifyOf,
   readChatMarks,
   readChatReadThrough,
 } from "./chat-marks";
@@ -575,4 +576,36 @@ test("a change that leaves every mark as it was says so: no write receipt for it
   expect((await change({ chats: [{ chat: MAI }], pinned: 1 })).changed).toBe(
     false
   );
+});
+
+test("messageNotifyOf: mute > chat > 1:1 person > groupDefault > on, and network draft level never silences messages", () => {
+  const marks = {
+    chats: {
+      [BEN]: { notify: "quiet" as const },
+      [MAI]: { mutedUntil: "always" as const, notify: "on" as const },
+    },
+    people: {
+      "person:ana": { notify: "off" as const },
+      "person:ben-carter": { notify: "on" as const },
+    },
+    sources: { whatsapp: { notify: "off" as const } },
+  };
+  // Mute beats explicit chat notify.
+  expect(messageNotifyOf(marks, MAI, "person:mai", false, "all")).toBe("off");
+  // Explicit chat notify beats person notify.
+  expect(messageNotifyOf(marks, BEN, "person:ben-carter", false, "all")).toBe(
+    "quiet"
+  );
+  // 1:1 person notify applies when chat has no override.
+  expect(messageNotifyOf(marks, ANA, "person:ana", false, "all")).toBe("off");
+  // Unset 1:1 defaults to "on" even though `sources.whatsapp.notify` (drafts) is "off".
+  expect(messageNotifyOf(marks, CAI, null, false, "all")).toBe("on");
+  expect(chatNotifyOf(marks, CAI, null, "whatsapp")).toBe("off");
+  // Group chats ignore person notify and follow `groupDefault` unless overridden per chat.
+  expect(messageNotifyOf(marks, CAI, "person:ana", true, "all")).toBe("on");
+  expect(messageNotifyOf(marks, CAI, "person:ana", true, "quiet")).toBe(
+    "quiet"
+  );
+  expect(messageNotifyOf(marks, CAI, "person:ana", true, "off")).toBe("off");
+  expect(messageNotifyOf(marks, BEN, null, true, "off")).toBe("quiet");
 });

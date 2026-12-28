@@ -13,6 +13,8 @@ test("messaging-defaults-in-schema: the schema alone yields every messaging defa
   const empty = Settings.parse({});
   expect(empty.messaging).toEqual({
     agentReplies: false,
+    groupNotifications: "all",
+    messageNotifications: {},
     readReceipts: {},
     typing: {},
   });
@@ -23,6 +25,8 @@ test("messaging-defaults-in-schema: the schema alone yields every messaging defa
     "messaging.agentReplies",
     "messaging.readReceipts",
     "messaging.typing",
+    "messaging.messageNotifications",
+    "messaging.groupNotifications",
   ]);
   for (const d of messaging) {
     expect([d.key, d.default]).toEqual([d.key, storedAt(empty, d.key)]);
