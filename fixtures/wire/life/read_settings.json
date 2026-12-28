@@ -1402,6 +1402,24 @@
       "value": null
     },
     {
+      "control": {
+        "kind": "text"
+      },
+      "default": "Get on it: answer or act on what was just heard.",
+      "info": {
+        "default": "Life answers or acts on what it just heard.",
+        "effect": "Your next press uses these instructions, even in silence. If Life hears another voice or is unsure who spoke, messages wait for your Send.",
+        "title": "When I press the button",
+        "what": "Tell Life what to do when you press your pendant once."
+      },
+      "isChanged": false,
+      "needs": "pendant",
+      "key": "voice.pressInstruction",
+      "label": "When I press the button",
+      "section": "pendant",
+      "value": "Get on it: answer or act on what was just heard."
+    },
+    {
       "choices": [
         {
           "label": "Everyone",
@@ -1462,24 +1480,6 @@
       "rules": ["typed"],
       "section": "pendant",
       "value": null
-    },
-    {
-      "control": {
-        "kind": "text"
-      },
-      "default": "Get on it: answer or act on what was just heard.",
-      "info": {
-        "default": "Life answers or acts on what it just heard.",
-        "effect": "Your next press uses these instructions, even in silence. If Life hears another voice or is unsure who spoke, messages wait for your Send.",
-        "title": "When I press the button",
-        "what": "Tell Life what to do when you press your pendant once."
-      },
-      "isChanged": false,
-      "needs": "pendant",
-      "key": "voice.pressInstruction",
-      "label": "When I press the button",
-      "section": "pendant",
-      "value": "Get on it: answer or act on what was just heard."
     },
     {
       "control": {
