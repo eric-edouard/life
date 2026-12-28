@@ -48,8 +48,8 @@ own background compaction is already on.
 5. **Life stops only what a turn left behind** (found by the live test, 28 Dec). Life sent `thread.stop` milliseconds after
    every turn; T3's end-of-run checkpoint then rewrote the finished run as interrupted (327 of 372 main runs on the live
    host), and an interrupted run drops the copy. Without this, neither provider's copy could survive a turn. A main
-   session that T3's projection shows quiet is now kept with no stop; a turn that delegated, or whose session is not
-   kept, is stopped as before, then unloaded.
+   session that T3's projection shows quiet is now kept with no stop; a turn that left or delegated anything
+   is stopped at once, before the up to 5 s wait for its suggestion, then unloaded; a quiet one is read again after it.
 
 ## Not doing
 
@@ -83,6 +83,7 @@ own background compaction is already on.
 - An ask can still reach the limit while the copy is being made: true and accepted, see above. Holding or stopping his
   ask for the copy would be the wait this removes.
 - The skipped `prepared` run had no turn start test: added (`claude_prepared_compaction_gone`, a T3 replay fixture).
+- Recheck: leftovers ran on through the suggestion's wait before they were stopped: fixed (`warm-session-left-quiet`).
 
 ## Tests
 

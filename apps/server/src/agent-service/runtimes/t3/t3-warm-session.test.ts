@@ -46,7 +46,7 @@ async function unloadsAfter(
   });
   const { clientOf } = f.deps;
   let unloads = 0;
-  // The end-of-turn read is the first; the next turn's own starts clean.
+  // What the turn left shows on the first read; the next turn's own starts clean.
   let reads = 0;
   f.deps.clientOf = (endpoint) => {
     const client = clientOf(endpoint);
@@ -464,4 +464,52 @@ test("failed follow-up turn before a new projection preserves context without re
   f.play(fourth.ref, { kind: "ended", why: "aborted" });
   await fourth.ended;
   expect(readMainSessionStatus()).toBeNull();
+});
+
+test("what a turn left is stopped before the wait for its suggestion, and what appears during that wait too", async () => {
+  const running = [item({ status: "running", type: "command_execution" })];
+  for (const [turnItemsOf, stopsDuringWait] of [
+    [() => running, 1],
+    [(reads: number) => (reads === 1 ? undefined : running), 0],
+  ] as const) {
+    const f = fakeT3Runtime({ promptSuggestionWaitMs: 60_000 });
+    const { clientOf } = f.deps;
+    let reads = 0;
+    f.deps.clientOf = (endpoint) => {
+      const client = clientOf(endpoint);
+      return {
+        ...client,
+        projection: async (threadId) => {
+          reads += 1;
+          const projection = await client.projection(threadId);
+          return {
+            ...projection,
+            turnItems: turnItemsOf(reads) ?? projection.turnItems,
+          };
+        },
+      };
+    };
+    const turn = await t3RuntimeOf(f.deps).talk(
+      t3TestAgent(),
+      null,
+      "Hi",
+      () => undefined,
+      undefined,
+      undefined,
+      () => undefined
+    );
+    f.run(turn.ref, "id_2", "running");
+    f.run(turn.ref, "id_2", "completed");
+    await turn.ended;
+    await Bun.sleep(20);
+    // Still waiting for the suggestion.
+    const watcher = f.promptWatchers.get(turn.ref);
+    expect(watcher).toBeDefined();
+    expect(t3Dispatched(f, "thread.stop")).toHaveLength(stopsDuringWait);
+    expect(t3Dispatched(f, "provider-session.detach")).toHaveLength(0);
+    watcher?.({ kind: "ended", why: "test" });
+    await Bun.sleep(20);
+    expect(t3Dispatched(f, "thread.stop")).toHaveLength(1);
+    expect(t3Dispatched(f, "provider-session.detach")).toHaveLength(1);
+  }
 });

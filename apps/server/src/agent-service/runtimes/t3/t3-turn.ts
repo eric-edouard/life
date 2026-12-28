@@ -365,7 +365,6 @@ export async function runT3Turn(
         : Promise.resolve({ hadStrayWhileDisarmed: false, inFlightAtDisarm: 0 })
     )
       .then(async (quiescence) => {
-        let isLeftStopped = true;
         const isClean = () =>
           agent.isMainSession === true &&
           agent.power === "full" &&
@@ -374,21 +373,13 @@ export async function runT3Turn(
           quiescence.inFlightAtDisarm === 0 &&
           !quiescence.hadStrayWhileDisarmed &&
           !sawUnexpectedPostTurnRun &&
-          isLeftStopped &&
           !ctx.dirtyThreads.has(threadId);
         const stopLeft = async () => {
-          isLeftStopped = await ctx.stopLeftTasks(r.client, threadId);
+          await ctx.stopLeftTasks(r.client, threadId);
           tasks.unlink();
           deps.holdRecipients(threadId, undefined);
         };
-        const isStoppedFirst = tasks.hasAny() || !isClean();
-        if (isStoppedFirst) {
-          await stopLeft();
-        }
-        await awaitSuggestion();
-        // Read last, once the suggestion's wait is over: T3's projection says what is still under way. A read that
-        // fails keeps nothing.
-        const quietProjection =
+        const readQuiet = async () =>
           completedRunId !== undefined && isClean()
             ? await readQuietProjection({
                 client: r.client,
@@ -398,6 +389,15 @@ export async function runT3Turn(
                 turnRunIds,
               })
             : undefined;
+        // What it left is stopped now, before the suggestion's wait: a command still running could act meanwhile.
+        const hasLeft = tasks.hasAny() || (await readQuiet()) === undefined;
+        if (hasLeft) {
+          await stopLeft();
+        }
+        await awaitSuggestion();
+        // Read again last, once the suggestion's wait is over: T3's projection says what is still under way. A read
+        // that fails keeps nothing.
+        const quietProjection = hasLeft ? undefined : await readQuiet();
         if (
           completedRunId !== undefined &&
           quietProjection !== undefined &&
@@ -412,7 +412,7 @@ export async function runT3Turn(
           deps.holdRecipients(threadId, undefined);
           return;
         }
-        if (!isStoppedFirst) {
+        if (!hasLeft) {
           await stopLeft();
         }
         await unload(r.client, threadId);

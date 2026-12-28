@@ -426,6 +426,26 @@ index 719c1817..35443288 100644
        const loadFromProvider = Effect.fn("ProviderTurnStartService.loadFromProvider")(function* (
          load: Effect.Effect<OrchestrationV2ProviderThread, ProviderAdapter.ProviderAdapterError>,
        ) {
+diff --git a/apps/server/testkit/OrchestratorScenario.ts b/apps/server/testkit/OrchestratorScenario.ts
+index d7d7414a..da645564 100644
+--- a/apps/server/testkit/OrchestratorScenario.ts
++++ b/apps/server/testkit/OrchestratorScenario.ts
+@@ -230,7 +230,14 @@ const hasActiveRun = (projection: OrchestrationV2ThreadProjection) =>
+   projection.runs.some(
+     (run) =>
+       ["preparing", "queued", "starting", "running", "waiting"].includes(run.status) ||
+-      (run.status === "completed" && run.checkpointId === null),
++      // A run T3 settled itself, before any provider turn, gets no checkpoint.
++      (run.status === "completed" &&
++        run.checkpointId === null &&
++        projection.attempts.some(
++          (attempt) =>
++            attempt.runId === run.id &&
++            projection.providerTurns.some((turn) => turn.runAttemptId === attempt.id),
++        )),
+   );
+ 
+ const SCENARIO_WAIT_ATTEMPTS = 10_000;
 diff --git a/apps/server/testkit/fixtures/claude_prepared_compaction_gone/input.ts b/apps/server/testkit/fixtures/claude_prepared_compaction_gone/input.ts
 new file mode 100644
 index 00000000..069cd65d

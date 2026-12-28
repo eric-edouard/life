@@ -113,7 +113,7 @@
     {
       "file": "0018-prepared-compaction.patch",
       "purpose": "The host-held setting claudePreparedCompactionOnThreads (thread id prefixes, none by default) runs T3's background compaction on those Claude threads beside backgroundCompactionDrivers, and moves the thread onto the ready copy 15 seconds after a completed run while nothing runs or waits, by a /compact marked `prepared` that never compacts the session itself, so no message waits for a compaction. The copy opens without the host-armed doors (0015) and, where the host set tool hooks (0004), refuses every tool; after the swap the host's instructions (0003, 0016) are said again. Remove when upstream T3 takes a prepared copy while a thread is idle and runs tool hooks in it.",
-      "sha256": "848f72bbbf72714017da0ca529259a66568018d3e14ad348e17ff208699c3cc6"
+      "sha256": "b0953fa7bb755ad63872b4c2be42e3e711ce61d46c44259bc090cf3ed226c77e"
     }
   ],
   "production": {
