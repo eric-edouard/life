@@ -135,19 +135,19 @@ describe("phone launch gate", () => {
   it("fails the commit immediately when the app dies before the first call", async () => {
     await withScratchDir("life-launch-pre-died-", async (dir) => {
       let ticks = 0;
-      await expect(
-        waitForPairedLaunch({
-          callsPath: join(dir, "calls.jsonl"),
-          firstCallLimitMs: 300,
-          isAlive: () => {
-            ticks += 1;
-            return ticks < 2;
-          },
-          pid: 42,
-          pollMs: 5,
-          stayOpenMs: 25,
-        })
-      ).rejects.toThrow("before first call");
+      const err = await waitForPairedLaunch({
+        callsPath: join(dir, "calls.jsonl"),
+        firstCallLimitMs: 300,
+        isAlive: () => {
+          ticks += 1;
+          return ticks < 2;
+        },
+        pid: 42,
+        pollMs: 5,
+        stayOpenMs: 25,
+      }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(LaunchCheckFailed);
+      expect(String(err)).toContain("before first call");
     });
   });
 
@@ -156,20 +156,20 @@ describe("phone launch gate", () => {
       const callsPath = join(dir, "calls.jsonl");
       await Bun.write(callsPath, '{"tool":"read_life_conversation"}\n');
       let ticks = 0;
-      await expect(
-        waitForPairedLaunch({
-          callsPath,
-          firstCallLimitMs: 200,
-          isAlive: () => {
-            ticks += 1;
-            // Alive on first-call check, dies during the stay-open window.
-            return ticks < 3;
-          },
-          pid: 42,
-          pollMs: 5,
-          stayOpenMs: 50,
-        })
-      ).rejects.toThrow("after its first call");
+      const err = await waitForPairedLaunch({
+        callsPath,
+        firstCallLimitMs: 200,
+        isAlive: () => {
+          ticks += 1;
+          // Alive on first-call check, dies during the stay-open window.
+          return ticks < 3;
+        },
+        pid: 42,
+        pollMs: 5,
+        stayOpenMs: 50,
+      }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(LaunchCheckFailed);
+      expect(String(err)).toContain("after its first call");
     });
   });
 
