@@ -130,6 +130,34 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public var opened: Bool?
     /// What changed on his phone since his last ask: only with his words.
     public var phoneChanges: [PhoneChange]?
+    public struct Press: Encodable, Sendable, Equatable {
+        public struct Turn: Codable, Sendable, Equatable {
+            public enum Speaker: String, Codable, Sendable { case owner, other, unsure }
+            public let who: Speaker
+            public let text: String
+
+            public init(who: Speaker, text: String) { (self.who, self.text) = (who, text) }
+        }
+
+        public let id: String
+        public let at: String
+        public let turns: [Turn]
+
+        public init?(id: String, at: Date, turns: [Turn]) {
+            guard UUID(uuidString: id) != nil, turns.count <= 128,
+                turns.reduce(0, { $0 + $1.text.utf16.count }) <= 8_000
+            else { return nil }
+            self.id = id
+            self.at = MainSessionRequest.instant(at)
+            self.turns = turns
+        }
+    }
+
+    public var press: Press?
+    public static func press(_ press: Press, screen: MainSessionScreen) -> Self {
+        Self(press: press, screen: screen)
+    }
+
     public var react: Reaction?
     /// His tap on a reminder, alone.
     public var reminder: ReminderAnswer?

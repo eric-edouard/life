@@ -3,7 +3,7 @@
 Created: 2026-12-28
 Updated: 2026-12-28 (three reviews; passed with one change, made here)
 Branch: t3/omi-onepress-button-behavior
-PRs: #6346 (P01)
+PRs: #6346 (P01), #6354, #6357 (P02), #6377 (P03, P04)
 
 ## Goal
 
@@ -26,8 +26,8 @@ Done when, on a real pendant of each kind:
 
 ## What happens on a press
 
-1. The phone takes the press, gives it one id (`ShortPress.id`, as today) and shows the ask at once. A press within 3 s
-   of an accepted one is the same press: no new id, on either path.
+1. The phone takes the press, gives it one id (`ShortPress.id`, as today) and shows the ask at once. A press within 1 s
+   of an accepted one is the same press: no new id, on either path. Longer would drop a correction said between two presses.
 2. It warms the check, waits only until the live audio covers the press (2 s at most), then sends the last 30 s, cut at
    the press and at the previous press.
 3. The computer transcribes it and names each turn `owner`, `other` or `unsure`. No greeting, end of speech or verified
@@ -35,7 +35,8 @@ Done when, on a real pendant of each kind:
 4. The phone sends `ask_life` with `press: { id, at, turns: [{ who, text }] }`. `turns` may be empty.
 5. The main session gets his press setting, the turns by speaker as data, and the recording's ref, so it can read further
    back itself. It decides what was meant.
-6. If the check fails or the computer can't be reached, the recording answers the same press, as today.
+6. If the check fails, the computer can't be reached or sound was lost inside the clip (a skipped page), the recording
+   answers the same press, as today.
 
 ## One press, one answer
 
@@ -47,7 +48,7 @@ Done when, on a real pendant of each kind:
   - opened but never claimed (a crash in between): the press that arrives runs on that entry with its own turns and words, in one
     transaction. Nothing had been answered. A hold already on the entry stays.
 - A crash after the entry opens and before the press is marked handled replays to the same key.
-- The 3 s rule moves to the phone, before an id exists. Any press that reached the host gets its own outcome.
+- The repeat rule moves to the phone, before an id exists. Any press that reached the host gets its own outcome.
 - **A press while "Hey Life" is listening** belongs to that wake. The phone decides before anything is queued: it saves the
   press on disk under the wake and ends the request there. Once the wake's ask is accepted or left to the recording, the press is
   dropped. If it turns out nobody said "Hey Life", the press goes out as a normal one, with its own id and time. After a restart
@@ -161,9 +162,9 @@ The two triggers import the shared folder, never each other. A `Press/` folder a
 ## Milestones
 
 - [x] Shared structure, no change in behavior · P01
-- [ ] Servers: clip timing first, then press check, press key, mark, prompt line, setting · P02
-- [ ] iPhone and Android: fast press, live display, setting row · P03
-- [ ] Rules and docs: `SECURITY.md`, `agent-service.md`, `hey-life.md`, `pendant.md`, `decisions.md`, glossary · P04
+- [x] Servers: clip timing first, then press check, press key, mark, prompt line, setting · P02
+- [x] iPhone and Android: fast press, live display, setting row · P03
+- [x] Rules and docs: `SECURITY.md`, `agent-service.md`, `hey-life.md`, `pendant.md`, `decisions.md`, glossary · P04
 - [ ] Live proof on a Limitless and an Omi · P05
 
 P01 lands alone, so its review asks only "did anything change". P02 lands before P03, since phones need it. P04's lines

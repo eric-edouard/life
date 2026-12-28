@@ -39,6 +39,7 @@ enum SettingNames {
         "phone.pendantLight": ("Light brightness", ["How bright should it glow?"]),
         "phone.noPendant": ("Use without a pendant", []),
         "vocabulary": ("Custom words", ["Words to spell right"]),
+        "voice.pressInstruction": ("When I press the button", []),
         "voice.heyLife": ("Hey Life", ["Answer to “Hey Life”"]),
         "voice.heyLifeCheck": ("Whose voice counts", ["Hey Life voice check"]),
         "voice.heyLifeThreshold": ("Hey Life sensitivity", []),

@@ -264,6 +264,18 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
 }
 
 @MainActor @Suite struct HeyLifeRunTests {
+    @Test func explicitEndChecksOnlyThroughTheBoundary() async {
+        let world = World()
+        world.wake()
+        await world.page(at: 0, .init(repeating: loud, count: 30))
+        let end = t0.addingTimeInterval(3)
+        world.run.finishListening(at: end)
+        await world.settle()
+        #expect(world.ended == [end])
+        #expect(world.checkedThrough == [end])
+        #expect(world.sent == ["Hey Life, call the bank"])
+    }
+
     @Test func quietEndsHisRequestAndTheCheckedWordsGoByThemselves() async {
         let world = World()
         await world.askThenQuiet()

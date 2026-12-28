@@ -103,6 +103,7 @@
     "location",
     "onboarding",
     "pairing",
+    "press",
     "settings",
     "shell",
     "ui",
@@ -122,6 +123,7 @@
     "thread",
     "ui"
   ],
+  "press": ["connector", "spokenask", "thread"],
   "push": [
     "answers",
     "cards",
@@ -153,6 +155,7 @@
     "pairing",
     "pendant",
     "people",
+    "press",
     "push",
     "screen",
     "sealedpage",

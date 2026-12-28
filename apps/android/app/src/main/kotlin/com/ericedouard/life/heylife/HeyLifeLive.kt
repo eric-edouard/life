@@ -58,6 +58,7 @@ class HeyLifeLiveCoordinator(
     private val fetchRequestEnd: suspend (List<String>) -> HeyLifeRequestEndReading? = { null },
     private val fetchVerified: suspend (HeyLifeAudioWindow) -> HeyLifeVerified = { HeyLifeVerified() },
     /** A new ask was heard, at its wake. */
+    private val onClosedWake: (String, Long) -> Unit = { _, _ -> },
     private val onAskHeard: (askId: String) -> Unit = {},
     private val sendVerified: suspend (HeyLifeVerifiedSend, onProgress: (HeyLifeSendOutcome) -> Unit) -> HeyLifeSendOutcome = { _, _ -> HeyLifeSendOutcome.Accepted },
     private val cancelTurn: suspend (wakeStartMs: Long, wroteAtMs: Long, cancelReason: String?) -> Boolean = { _, _, _ -> true },
@@ -241,6 +242,7 @@ class HeyLifeLiveCoordinator(
         val wakeStarts = session.activeWakeStartsMs()
         val cancelledAtMs = nowMs()
         if (!session.cancel()) return false
+        onClosedWake(activePairing, current.wakeStartMs)
         cancelJobs()
         requestEnd.reset()
         activeAskId = null
@@ -546,7 +548,15 @@ class HeyLifeLiveCoordinator(
         }
     }
 
-    private fun cutAndVerify(askId: String, activePairing: String, closed: Boolean, throughMs: Long?) {
+    /** The caller has already persisted the button under this listening wake. */
+    fun finishAtButton(askId: String, at: Long) {
+        val pairing = pairingId() ?: return
+        if (!session.finishListening(askId, pairing, closed = true)) return
+        closedThroughMs = at - com.ericedouard.life.spokenask.SpokenAskLiveAudio.LIVE_PACKET_MS
+        cutAndVerify(askId, pairing, closed = true, throughMs = closedThroughMs, byButton = true)
+    }
+
+    private fun cutAndVerify(askId: String, activePairing: String, closed: Boolean, throughMs: Long?, byButton: Boolean = false) {
         silenceJob?.cancel(); silenceJob = null
         speculativeTimerJob?.cancel(); speculativeTimerJob = null
         liveJob?.cancel(); liveJob = null
@@ -689,6 +699,9 @@ class HeyLifeLiveCoordinator(
                 throw e
             } catch (_: Throwable) {
                 HeyLifeSendOutcome.Held("Waiting for a connection")
+            }
+            if (byButton && outcome !is HeyLifeSendOutcome.Held && outcome != HeyLifeSendOutcome.Rejected) {
+                onClosedWake(activePairing, current.wakeStartMs)
             }
             applySendOutcome(askId, activePairing, outcome)
         }

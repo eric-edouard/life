@@ -1,0 +1,18 @@
+{
+  "name": "Request page arrival stays at top, shows Draft ready only when draft is below the fold, and keeps normal space above the composer",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/thread_draft_request_arrival.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [
+    "dec_000000000051",
+    "dec_000000000052"
+  ]
+}

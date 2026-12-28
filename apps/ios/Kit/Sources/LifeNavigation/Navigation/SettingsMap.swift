@@ -79,6 +79,7 @@ public enum SettingsMap {
     public static let history = "backfillFrom"
     public static let light = "phone.pendantLight"
     public static let lightOff = "phone.pendantLightOff"
+    public static let pressInstruction = "voice.pressInstruction"
     public static let heyLife = "voice.heyLife"
     public static let heyLifeCheck = "voice.heyLifeCheck"
     /// Where recordings are transcribed: the one choice of the Speech to text page.
@@ -226,7 +227,9 @@ public enum SettingsMap {
             "instruction.loudness": .more(.interruptions),
         ]
         for key in computerPages.keys { homes[key] = .page(.computer) }
-        for key in [light, heyLife, transcriber] + speechToText + RecordingPrivacy.keys { homes[key] = .page(.pendant) }
+        for key in [light, heyLife, pressInstruction, transcriber] + speechToText + RecordingPrivacy.keys {
+            homes[key] = .page(.pendant)
+        }
         for key in [appearance, haptics] { homes[key] = .page(.phone) }
         for (area, groups) in more {
             for key in groups.flatMap(\.entries).flatMap(\.keys) { homes[key] = .more(area) }

@@ -9,9 +9,9 @@ import type { HostCompatibility, OtaHostConfig } from "./ota-types";
 /**
  * Oldest host PR that phone builds from this checkout require.
  * Raise this to the PR number in the same PR that makes the iPhone incompatible with older hosts
- * (#6222 moved phone `/voice/*` requests to paired Life sign-in).
+ * (#6357 names the press that opened a thread entry: without it "On it" never meets its answer).
  */
-export const REQUIRED_HOST_PR = 6222;
+export const REQUIRED_HOST_PR = 6357;
 
 const FULL_COMMIT_SHA = /^[0-9a-f]{40}$/u;
 const RELEASE_VERSION = /^\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?$/u;
