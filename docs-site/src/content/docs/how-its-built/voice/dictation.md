@@ -35,7 +35,7 @@ A part sent to the cloud goes with up to 100 spelling hints, such as names of pe
 The order is the same, with different rules:
 
 - Android's on-device recognizer writes first. Its words are used if every segment has a confidence of 0.8 or more.
-- Otherwise the paired computer hears the recording. The 4 and 15 second limits do not exist: Android allows 120 seconds for its own recognizer and the computer together.
+- Otherwise the paired computer hears the recording. The 4 and 15 second limits do not exist: Android allows 120 seconds for its own recognizer and the computer together. If no computer is paired or it does not answer, Android's own words are used, marked as possibly wrong.
 - While the owner speaks, a paired phone sends the recording to the computer every 4 seconds, whether or not there is doubt.
 
 On both phones a recording ends after 10 minutes. Unfinished sound stays on the phone for a retry. On iPhone, this applies to message fields only.

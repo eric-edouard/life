@@ -13,11 +13,22 @@ function visual(name: string, html: boolean): string {
     description !== undefined && description.length > 0,
     `Missing text alternative for ${name}`
   );
-  if (html) return figure;
-  const beats = [...figure.matchAll(/<li>(.*?)<\/li>/gs)].map(
+  // The drawing keeps past and coming states in the page. Screen readers get its description and its list of beats.
+  if (html) {
+    return new HTMLRewriter()
+      .on("figure.scene > :not(.beats)", {
+        element(part) {
+          if (part.tagName !== "style")
+            part.setAttribute("aria-hidden", "true");
+        },
+      })
+      .transform(figure);
+  }
+  const list = /<ol class="beats">(.*?)<\/ol>/s.exec(figure)?.[1] ?? "";
+  const beats = [...list.matchAll(/<li>(.*?)<\/li>/gs)].map(
     ([, line = ""], i) => `${i + 1}. ${line.replaceAll(/<[^>]+>/g, "")}`
   );
-  return figure.includes('class="beats"')
+  return beats.length > 0
     ? `${description}\n\n${beats.join("\n")}`
     : description;
 }

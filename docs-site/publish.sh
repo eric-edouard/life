@@ -11,7 +11,7 @@ cd "$work/life"
 bun install --frozen-lockfile --ignore-scripts
 cd docs-site
 bun install --frozen-lockfile --ignore-scripts
-env -u DOCS_BASE bun run build
+env -u DOCS_BASE -u SITE bun run build
 env -u NODE_ENV LIFE_OWNER_DATA_DIR="$owner_data" bun scripts/scan-site.ts dist "$owner_data"
 git clone -q --depth 1 --branch gh-pages https://github.com/eric-edouard/hostedbyme.git "$work/site"
 rm -rf "$work/site/docs"
