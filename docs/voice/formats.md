@@ -130,8 +130,15 @@ Uploads and archive transfers verify the bytes independently.
 Progress is the `backup` table of `upload.sqlite`: one row per pack or snapshot date, with its outcome (`sent`,
 `held` when `GET /backup/{sourceId}` already had it, or `skipped: <why>` after a 4xx). A 5xx or 429 stops
 the round and the item goes next run; no connection stops the driver's run. The server's page in Settings shows what is left.
-The backup reads the store's files only: nothing it does writes `source.sqlite` or a pack, or reaches
-`PageSink.ackableIndex`.
+The backup reads the store's files only, but for the step below. Nothing it does reaches `PageSink.ackableIndex`.
+
+### Raw audio he doesn't keep
+
+When the owner chose to keep less than everything, `GET /backup/{sourceId}` names those times (`keptLess`). It is absent
+otherwise, and none of this runs. Before sending, the phone (`Uploader+Release.swift`) then lets go of each page captured in them
+that came over a day ago and whose speech was sent: it overwrites the page's bytes in its pack, deletes the playback files made of it,
+and deletes a sealed pack left empty. The receipt stays, marked `released`, so the ACK reads as before.
+A pack that still holds such a page waits. The snapshot goes without the bytes kept as evidence of damage in those times.
 
 Once every old job is sent, the old pipeline's `parts` (in `timeline.sqlite`) are read by nothing and can go. The
 library's old tables went after the cutover.

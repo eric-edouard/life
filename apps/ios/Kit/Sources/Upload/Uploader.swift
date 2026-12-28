@@ -67,6 +67,8 @@ public actor Uploader {
     var saidSentThrough: CaptureInstant?
     /// The end of the newest audio stored here at the last pass, analyzed or not.
     var newestStored: CaptureInstant?
+    /// Packs with raw audio the owner doesn't keep, still here: no backup takes them (`letGo`).
+    var withheldPacks: Set<Int64> = []
     /// Until then a "Hey Life" wake is open (`hurry`): fragments go back to back, with no background rest between.
     var hurriedUntil = ContinuousClock.Instant.now
     /// Where a "Hey Life" wake's speech is cut without waiting for heard-through (`noteCut`), until every kept second
@@ -530,13 +532,13 @@ public actor Uploader {
     /// The pages the server holds, read once until the cursor moves back or a fragment is refused.
     private func heldPages(from: UInt64) async throws -> IndexSet {
         if let held { return held }
-        return take(try await client.blocks(source: deviceID, from: from))
+        return try await take(client.blocks(source: deviceID, from: from))
     }
 
-    /// Keeps the server's pages as `held`.
+    /// Keeps the server's pages as `held`, and those the phone let go of: neither is sent.
     @discardableResult
-    private func take(_ server: ServerClient.SourceBlocks) -> IndexSet {
-        var pages = IndexSet()
+    private func take(_ server: ServerClient.SourceBlocks) async throws -> IndexSet {
+        var pages = try await source.releasedPages(deviceID: deviceID)
         for range in server.blocks.flatMap(\.ranges) {
             pages.insert(integersIn: Int(range.lowerBound)...Int(range.upperBound))
         }
@@ -607,7 +609,7 @@ public actor Uploader {
     private func restore() async throws -> State? {
         let server = try await client.blocks(source: deviceID, from: 0)
         // A new source never went through the historical handover. Its held pages and cursor still apply.
-        take(server)
+        try await take(server)
         let timeline = try await scanner.scan()
         let sent = server.sentThrough.map(CaptureInstant.init) ?? CaptureInstant(millis: .min)
         let spans = try await timeline.spans(overlapping: sent..<CaptureInstant(millis: .max))

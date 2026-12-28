@@ -244,14 +244,9 @@ public actor DerivedAudioWorker {
         for device in try output.devices() {
             for (pages, modified) in try output.playbackFiles(deviceID: device) where modified < written {
                 try Task.checkCancellation()
-                guard var segment = output.segment(device, pages: pages), segment.interval.upperBound < ended
+                guard let segment = output.segment(device, pages: pages), segment.interval.upperBound < ended
                 else { continue }
-                // Marked first: a crash in between leaves an evicted sidecar beside its file, never a file lost.
-                if segment.evicted != true {
-                    segment.evicted = true
-                    try output.write(segment)
-                }
-                try FileManager.default.removeItem(at: output.audioURL(device, pages: pages))
+                try output.evict(device, pages: pages)
                 count += 1
             }
         }

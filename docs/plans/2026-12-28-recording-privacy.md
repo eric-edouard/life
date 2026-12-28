@@ -207,21 +207,20 @@ After landing, read the live install once: no choice stored, no holding store, t
   is speaking. "People who agreed" uses the existing stricter check (`heyLifeCheck` = `everything`, every word must be the owner's) and
   no cloud clip before that check. An unsure ask is refused as that check does today. The live preview shows on the owner's phone and is
   never stored. Wake retraining only reads the archive.
-- **D13, phones carry, the computer keeps.** When the choice in force isn't the unchanged mode, the iPhone lets go of raw audio as the
-  thin Android phone does already.
-  - **Custody:** the computer decides, never the phone's own idea of the choice. It answers each sync, in the body (the proxy drops unknown headers), with the page ranges the phone may let go: made
-    under another choice, scanned, and settled in the ledger or durably held (D5). Everything else stays, whatever the phone's setting says or
-    however often the choice changed while it was offline.
-  - **Release** works on whole sealed packs (sealed hourly in this state): pages that must stay are copied to a new pack first, then the
-    file is deleted. Pack ids still only grow. Receipts stay with their hash, marked `released_at`: a repeated page is a known
-    duplicate, never damage to repair, and the ACK prefix and gaps read as before. Playback files made from released pages go with them.
-    A page known only from a damage report is first sent like any page, then that report keeps its hash and loses its bytes.
-  - **Raw backup:** `GET /backup/{sourceId}`, which each round already starts with, names the page ranges that must not come. The phone
-    skips a pack that touches one until release has rewritten it, and sends no snapshot while it holds any such page. That answer can be stale by
-    the upload, so the upload itself is checked: a pack or snapshot names the choice revision it was made under and every page range whose bytes it
-    contains, damage reports included, read from the finished file. The computer refuses it before writing a byte if the revision isn't the
-    current one, a range is restricted, or either is missing. With no choice stored, requests and answers are exactly as today.
-  - Playback of these recordings comes from the computer (`/transcripts/{jobId}/audio`), cached under the job's current audio, not only its id.
+- **D13, phones carry, the computer keeps.** The iPhone lets go of raw audio captured under a stricter choice, as the thin Android phone does with all of
+  it already (`Uploader+Release.swift`, `SourceStore+Release.swift`).
+  - **Whose word:** the computer's, never the phone's own idea of the choice. `GET /backup/{sourceId}` names the stretches of time in which a stricter choice was
+    in force (`keptLess`), and nothing at all while everything is kept, so the phone does then exactly what it always did.
+  - **Letting go:** a page of such a time goes a day after it came, once its speech was sent (it is below the upload cursor). The day is there so a computer
+    that breaks before the words are written can still get them again. Its bytes are overwritten in its pack, playback files made from it are
+    deleted, and a sealed pack left empty goes. The receipt stays with its hash, marked `released`, so the ACK run reads as before and a page sent again by
+    the pendant is a known one. If the computer asks for it again, it is passed over. One page per clock sync stays until the next sync: it times those after it.
+    Bytes kept as evidence of a damaged page go after 7 days.
+  - **Raw backup:** a pack waits while such a page is still in it, then goes without it. The daily snapshot carries no evidence bytes from those times.
+    No check at the upload is needed: only sealed packs go, and what is in one was captured before the answer the round began with.
+  - **Playback** already comes from the computer on both phones (`/transcripts/{jobId}/audio`), kept in their cache under the job's id. D07 empties that cache when a choice is made, and says "audio not kept".
+  - (Before 28 Dec the plan had the computer name page ranges, packs rewritten hourly, and each upload checked against a choice's revision. The phone knows what it sent
+    and when it was captured, so none of that was needed.)
   - **Thin phone pages** go to `holding/`. A stamp says when a page began at the earliest, and a slow clock puts it later, so at the door
     every choice from its stamp on applies: an upload is split, and only pages surely under "Everyone" go to `pages/`. An object is done when every page in it is processed
     and nothing over the pieces it is in may still be taken back. Only then is each page's place final: those of an "Everyone" time, placed by the saved
@@ -245,7 +244,7 @@ After landing, read the live install once: no choice stored, no holding store, t
 - Archive: four new empty tables (`recording_choices`, `voice_approvals`, `voice_clips`, `held_pages`) and an empty `approvalId` on fragments and jobs (category A). The owner approved these on 28 Dec 2026.
   The holding store is created on the first recording that needs it and carries the archive's `application_id`, which every import
   already makes new. Beside an archive with another one it is deleted, and unsettled ledger rows with nothing behind them read "lost", so a phone that
-  still has the pages sends them again. With the same one, a block no ledger row names is deleted too. iPhone `receipts` gains `released_at`.
+  still has the pages sends them again. With the same one, a block no ledger row names is deleted too. iPhone `receipts` gains `released`.
 - **Rollback:** an older version would treat every recording as "Everyone". `rollback-shape.ts` hashes the archive's schema and
   migrations. The stored choice's enum has only "Everyone" and "Audio and words" until D07, which adds the rest there, so D07's shape differs from
   every earlier release, the ones between included. Before D07 lands, prove on macOS and Windows that a computer on it refuses each of them, and
@@ -311,8 +310,8 @@ doesn't have; D07 adds the settings, onboarding and the choice route in one land
   - [ ] "People who agreed": the owner's own voice cut out of what others say, with the frozen decision, and its measurement on real speakers
 - [x] Moving to another computer (D5) · D02d
 - [x] "Words only" audio, its part of moving and export (D10) · D03
-- [ ] iPhone custody, raw backup rules, pack release and playback from the computer; the same playback on Android (D13) · D04
+- [x] The iPhone lets go of raw audio, and the raw backup leaves it out (D13) · D04
 - [ ] Approvals and the spoken yes, with its eval and real-speaker checks (D6, D7) · D05
 - [ ] Life's message, Undo, "Just this once", the New voices page on both phones, and why something waits unheard on the health card (D4, D8, D9, D14) · D06
-- [ ] All checks above on an isolated install with real devices, then settings, choice route and onboarding together (D1, D15) · D07
+- [ ] All checks above on an isolated install with real devices, then settings, choice route and onboarding together, and both phones' playback cache and "audio not kept" (D1, D13, D15) · D07
 - [ ] Live install read once as unchanged; `SECURITY.md`, `docs/voice/`, glossary, prompts and amended rules checked whole (each written in the PR that needs it) · D08

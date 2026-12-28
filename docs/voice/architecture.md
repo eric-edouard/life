@@ -259,7 +259,8 @@ Everything the owner reads is on the phone, so every screen works offline and op
 ### Rules no feature may break
 
 - **ACK deletes audio from the Pendant.** Only `PageSink.ackableIndex` authorizes it. The uploader and the raw backup
-  read `SourceStore` and never write it. Never wipe the archive, the Pendant or its pairing.
+  read `SourceStore` and never write it, but to let go of raw audio he chose not to keep (`SourceStore.release`), which
+  leaves every receipt. Never wipe the archive, the Pendant or its pairing.
 - **The voices read never uses paid API credits.** They run on the Mac or wait. No paid fallback, no button for one.
 - **Never buy audio twice.** A page is in one speech fragment and in one job that isn't failed, checked inside the
   admission transaction by the one writer (`cutter.ts` `holderOf`); a job's pages are its fragments'. The phone sends whole pages from its cursor around the

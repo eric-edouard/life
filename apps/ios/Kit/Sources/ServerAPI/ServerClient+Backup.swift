@@ -20,6 +20,9 @@ extension ServerClient {
 
         public var packs: [File]
         public var latestSnapshot: Snapshot?
+        /// The stretches of time (epoch ms, open while the second is nil) whose recordings the owner doesn't keep whole:
+        /// their raw audio never goes into the backup, and leaves the phone. `nil` while he keeps everything.
+        public var keptLess: [[Int64?]]?
     }
 
     public func backup(source: String) async throws -> BackupHeld {

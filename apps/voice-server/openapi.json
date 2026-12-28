@@ -1704,6 +1704,21 @@
       "BackupHeld": {
         "type": "object",
         "properties": {
+          "keptLess": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": ["integer", "null"]
+                }
+              ]
+            },
+            "description": "The stretches of time (epoch ms) whose recordings the owner doesn't keep whole. The phone sends no raw audio of them, and lets go of it once their speech was sent. Absent when there are none."
+          },
           "latestSnapshot": {
             "type": "object",
             "properties": {

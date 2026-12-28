@@ -145,6 +145,11 @@ public actor TimelineScanner {
         }
     }
 
+    /// Deletes the playback files made from `pages`, which the phone is about to let go of.
+    func dropPlayback(of pages: IndexSet) throws {
+        try derived.dropAudio(deviceID: deviceID, of: pages)
+    }
+
     /// The facts from `from` on were sent through `through` (`nil`: all of them). Kept owed when something earlier
     /// changed since the snapshot that read them.
     public func factsSent(from: CaptureInstant, through: CaptureInstant?) throws {
