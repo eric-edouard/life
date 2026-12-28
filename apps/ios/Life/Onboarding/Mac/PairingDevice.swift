@@ -17,24 +17,26 @@ struct LocalPairButton: View {
     @State private var isConnecting = false
 
     var body: some View {
-        Button(isConnecting ? "Connecting…" : "Connect to this Mac") {
-            guard !isConnecting else { return }
-            isConnecting = true
-            refusal = nil
-            Task {
-                defer { isConnecting = false }
-                let link = await Self.readLink()
-                guard life.pairOffer == nil else { return }
-                guard let link, let offer = PairOffer(link: link) else {
-                    refusal = "Open Life on your main computer. If it’s another Mac, paste its Mac pairing link here."
-                    return
-                }
-                offer.isFirst = !life.isPaired
-                life.pairOffer = offer
+        Button(isConnecting ? "Connecting…" : "Connect to this Mac", action: connect)
+            .buttonStyle(.pill(.filled))
+            .disabled(isConnecting)
+    }
+
+    private func connect() {
+        guard !isConnecting else { return }
+        isConnecting = true
+        refusal = nil
+        Task {
+            defer { isConnecting = false }
+            let link = await Self.readLink()
+            guard life.pairOffer == nil else { return }
+            guard let link, let offer = PairOffer(link: link) else {
+                refusal = "Open Life on your main computer. If it’s another Mac, paste its Mac pairing link here."
+                return
             }
+            offer.isFirst = !life.isPaired
+            life.pairOffer = offer
         }
-        .buttonStyle(.pill(.filled))
-        .disabled(isConnecting)
     }
 
     /// The host keeps the local bearer. Only a fresh Mac link crosses this user’s private socket.
