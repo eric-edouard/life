@@ -1,4 +1,4 @@
-# Any OpenRouter model, with an honest retention mark [REVIEWING]
+# Any OpenRouter model, with an honest retention mark [IMPLEMENTING]
 
 Created: 2026-12-28
 Updated: 2026-12-28
@@ -39,7 +39,7 @@ an unmarked model never reaches a host without an explicit no-retention promise 
 3. **Acceptance is one write with the choice.** `change_setting` takes an optional `acceptsRetention: <model id>`, valid only on an owner app's tap
    (`isOwnersApp`, no `said`), and only for a model that this same change selects or that is already selected (to accept a paused one).
    `setSettings` writes the selection and adds the id to `openrouter.mayKeepCopy` in the same locked write; a refused or failed change stores neither.
-   The key is in `NOT_SETTINGS`: no screen, Ask Life, worker or CLI change can write it. A selection of a marked model by words is saved and pauses until his tap.
+   The key is in `NOT_SETTINGS`: no screen, Ask Life, worker or CLI change can write it. The gate keeps refusing, by words, a change that widens what leaves; his tap in the selector is the confirmation.
    It is a list of model ids, and one acceptance covers every use of that model; the model's page says "For memory and agents".
 4. **A pause is like being offline, never lost work.** `askRoutes` throws `model_paused` before any host. `attempt` in `run.ts` rethrows that one name, so
    a run stops instead of counting its items failed. The nightly and the backfill ask the same decision before starting, and treat a
@@ -48,12 +48,14 @@ an unmarked model never reaches a host without an explicit no-retention promise 
    saved under the old promise lands here too: asked, never assumed.
 5. **Agents, checked twice from the same decision.**
    - Before each turn `requireT3Selection` resolves the `pi` model through decision 2 and refuses with a `model_paused` reason (`catalog unknown`: `check_unavailable`, retried as today).
-   - It then writes that model's route to `openrouter-routes.json` in Life's Pi home: atomically, private, `{ [model]: { provider, until } }`, `until` one catalog TTL later.
-     The server renews the entries of selected models at each catalog refresh while a turn runs, so a long turn or a compaction does not expire.
+   - It then writes that model's route to `openrouter-routes.json` in Life's Pi home: atomically, private, `{ [model]: { provider, until } }`, `until` the snapshot's own `fetchedAt` plus the catalog TTL, never a new hour.
+     While a turn runs the server refreshes the catalog before `until`, renews the entry, and removes it when the new evidence or a settings change withdraws permission. A failed refresh lets it expire.
    - The Pi extension (T3 patch 0014) reads the file on every request, by the payload's own model. Valid: it sets that `provider`. Missing, malformed, expired or
      another model: it replaces the whole payload with one that has no messages, no tools and a model id that does not exist, so OpenRouter answers 400 and none of his words leave.
      It never throws, because Pi catches a throw and sends the original payload.
    - The store step converts only the old alias `flash`; every other OpenRouter model stays.
+   - `model_paused` is resumable like `check_unavailable`: Ask Life keeps the ask with Continue and a link to the model's choice, live and as stored
+     (`presentPrePromptRefusal`, `isInterrupted`). A worker's claim already rolls back, so its wake stays due.
 6. **Agent choices offer only what Pi can run.** `agentChoicesOf` joins each T3 model of the `pi` instance with its `retention`, tier, price and maker from the
    catalog. The phones stop inventing slugs. A selected model missing from either list stays shown by its name with "Couldn't check", never as Flash.
 7. **Selector (design shown to the owner on 28 Dec, then "full send"):** one line, "Models keep nothing you send, unless marked."; the mark is a copy glyph and
@@ -75,13 +77,14 @@ Unchanged: Flash stays the default, evaluation's judge stays on its pinned model
   a model other than the one selected is refused; accepting an unchanged paused selection works.
 - Pause: more paused ticks than the normal retries allow, a restart, then accept or switch: the nightly and the skipped-week counter are untouched and the original work completes. Voice waits and resumes.
 - Pi at the HTTP boundary, with a local server recording bodies: valid, missing, malformed, expired, another model, resumed turn, compaction. In each refusal the body holds none of the prompt.
+- An almost expired catalog followed by a failed refresh stops at `until`. An Ask Life request paused, then Life restarted, then the model accepted: Continue finishes the original ask.
 - Store step: old `flash` converts; an Opus selection survives a normal restart. Project and role overrides are checked by their own model.
 - Both phones: list, marked page, unmarked page, paused, couldn't check, in light and dark; iPhone Duo; large text; Reduce Motion.
 - Live: one harmless call on Opus 5.6 for memory's route and one agent turn; Flash's route unchanged.
 
 ## Milestones
 
-- [ ] Plan reviewed · D01
+- [x] Plan reviewed · D01
 - [ ] Server, settings and memory routing · D02
 - [ ] Agents: Pi extension and store step · D03
 - [ ] iPhone selector · D04
