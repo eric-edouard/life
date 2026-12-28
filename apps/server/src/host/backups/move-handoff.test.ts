@@ -382,7 +382,14 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
       const read = await unpackMoveHandoffFromRepo({
         env: {},
         resticBin: "restic",
-        runExec: () => Promise.resolve({ code, stderr: "", stdout }),
+        runExec: () =>
+          Promise.resolve({
+            code,
+            killed: null,
+            stderr: "",
+            stdout,
+            timedOut: false,
+          }),
       });
       return read.state;
     };

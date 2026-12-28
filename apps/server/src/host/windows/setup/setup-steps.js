@@ -726,8 +726,19 @@ export function createStepsUI(ctx) {
     messaging: () => /** @type {() => string} */ (messagingPage)(),
     voice: () => /** @type {() => string} */ (voicePage)(),
     agents: () => agentsPage(S, memoryControls(true)),
-    ai: () =>
-      `${mark()}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked.</p>${memoryControls(false)}`,
+    ai() {
+      const { app, busy, flows } =
+        /** @type {{ app?: { started?: boolean } | null, busy?: unknown, flows?: { ai?: Flow } }} */ (
+          /** @type {unknown} */ (S)
+        );
+      const edit =
+        app?.started === false &&
+        (busy === null || busy === undefined) &&
+        flows?.ai?.running !== true
+          ? '<button type="button" class="chip quiet" data-edit-details>Edit details</button>'
+          : "";
+      return `${mark()}${edit}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked.</p>${memoryControls(false)}`;
+    },
     backup() {
       const { checkedBackup, hasBackup, saveWhy, settings } =
         /** @type {{ checkedBackup: boolean, hasBackup: boolean, saveWhy: string, settings: { backup?: { repository: string } | null } }} */ (
@@ -1256,7 +1267,7 @@ export function createStepsUI(ctx) {
       const phoneHint = `<div class="why-row" id="phone-why"${badPhone ? "" : " hidden"}><span class="why">Use international format, like +33612345678, or leave blank.</span><button type="button" class="chip sm quiet" data-clear-phone>Clear phone</button></div>`;
       const detailsOpen =
         (email ?? "") !== "" || (phone ?? "") !== "" || badPhone;
-      const details = `<details class="more-opts"${detailsOpen ? " open" : ""}><summary>Add email or phone (optional)</summary><div class="more-fields"><div class="field"><label for="email">Email (optional)</label><input id="email" type="email" value="${esc(email)}" autocomplete="off"></div><div class="field"><label for="phone">Phone (optional)</label><input id="phone" type="tel" placeholder="+33612345678" value="${esc(phone)}" autocomplete="off" aria-invalid="${badPhone ? "true" : "false"}" aria-describedby="phone-why"></div>${phoneHint}<div class="priv">Life uses your name, email and phone to know which messages and mail are yours. You can change the Google address when you connect.</div></div></details>`;
+      const details = `<details class="more-opts"${detailsOpen ? " open" : ""}><summary>Add email or phone (optional)</summary><div class="more-fields"><div class="field"><label for="email">Email (optional)</label><input id="email" type="email" value="${esc(email)}" autocomplete="email"></div><div class="field"><label for="phone">Phone (optional)</label><input id="phone" type="tel" placeholder="+33612345678" value="${esc(phone)}" autocomplete="off" aria-invalid="${badPhone ? "true" : "false"}" aria-describedby="phone-why"></div>${phoneHint}<div class="priv">Life uses your name, email and phone to know which messages and mail are yours.</div></div></details>`;
       const reviewNote =
         typeof youReviewNotice === "string" && youReviewNotice !== ""
           ? `<div class="why" role="status">${esc(youReviewNotice)}</div>`
