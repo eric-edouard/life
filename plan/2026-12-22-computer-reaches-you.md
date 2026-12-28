@@ -1,12 +1,12 @@
-# Your computer can reach you: screen, sound and control [VERIFYING]
+# Your computer can reach you: screen and control [VERIFYING]
 
 Created: 2026-12-22
-Updated: 2026-12-23
+Updated: 2026-12-28
 Branch: t3/add-capture-permission-onboarding
-PRs: #4730 (C1), #4766 (C3), #4749 and #4790 (C4), #4795 (C5, Mac), #4799 (C2), #4785 (both copies of a call deleted), #4834 (voice answers while it starts)
+PRs: #4730 (C1), #4766 (C3), #4795 (C5, Mac), #4799 (C2), #4834 (voice answers while it starts)
 
-Work-Outcome: From setup, a person gives Life their computer's screen, sound and control in one guided page, then sees
-and controls that computer from their paired phone, and Life remembers their calls and what was on screen, on Mac and
+Work-Outcome: From setup, a person gives Life their computer's screen and control in one guided page, then sees
+and controls that computer from their paired phone, and Life remembers what was on screen, on Mac and
 Windows.
 
 ## Owner decisions (22 Dec 2026)
@@ -72,24 +72,10 @@ One small native helper per platform, `life-screen`, does what only native code 
 
 ### Setup page and the agent's card
 
-- `screen_recording` and `microphone` join the access checks and permission steps. Accessibility exists.
+- `screen_recording` joins the access checks and permission steps. Accessibility exists.
 - One page, one main button that walks through what is missing and ticks each as it is granted. It resumes after
   Quit & Reopen. "Not now" leaves it in Settings. It names only what has landed.
 - A card can offer "See my computer" (the `unlocksHost` option pattern), so the page's promise is real when it ships.
-
-### Sound
-
-- `life-screen listen` runs while another app uses both microphone and output, which fits a call. Films and music stay out.
-- Computer sound comes from ScreenCaptureKit and the microphone from AVFoundation, on every macOS. The helper mixes both
-  into **one mono track**, since one voice source is one timeline. Speaker recognition separates the voices.
-- Pages keep 20 ms Opus packets under a `computer` codec, placed by `startMs`, with an index that survives restarts and
-  a bounded disk spool emptied only after a 200. Life's token gains this one upload route.
-- A computer is its own kind of source (an id prefix), checked at every `isPendant` caller. Quiet ranges are scoped by source.
-- While a call is captured, Life reads the computer's transcript and hides the pendant's overlapping turns. Both raw
-  recordings stay. `alreadyBought` (`store/jobs.ts`): a pendant's job and a computer's never cover each other (changed in
-  review, 23 Dec 2026: a computer that heard only the caller lost his words). One read door in Life hides pendant turns
-  heard twice. Both arrival orders are tested.
-- Echo from speakers is tested on real speakers. Echo cancellation is added only if words double.
 
 ### Screen words
 
@@ -136,7 +122,6 @@ suggested. C5 also waits for his OK on the table, C2 for his OK on the page.
 - [x] See and control from the phone, Mac · C1 (23 Dec)
 - [x] Setup page and "See my computer" on a card, Mac and Windows · C2 (23 Dec)
 - [x] The same two on Windows · C3 (23 Dec)
-- [x] Call sound, Mac then Windows · C4 (23 Dec)
 - [x] Screen words, Mac · C5 (23 Dec)
 - [x] Screen words, Windows · C5 (23 Dec)
 - [ ] Seen on real devices (below)
@@ -147,9 +132,8 @@ Everything above is proven by tests, hosted builds and made-up data only.
 
 1. From his iPhone: open the Mac, look, click, switch display, close. It first needs Screen & System Audio Recording and
    Accessibility granted to Life, and "show on phone" switched on: unset means off.
-2. One real call on speakers: both sides, once, no doubled words.
-3. On a PC with a graphics card: the view, a call, a headset change and sleep in the middle of a call.
-4. Battery over a day with screen words on.
+2. On a PC with a graphics card: the view and screen words.
+3. Battery over a day with screen words on.
 
 The Apple entitlement `com.apple.developer.persistent-content-capture` was not requested (23 Dec 2026): macOS may ask
 again for the grant from time to time, and the phone says when it lapsed.
@@ -170,13 +154,6 @@ The helper also answers `lock`, behind the host platform's `readIsLocked`. One f
 is out of reach). What a hosted runner cannot show, a real graphics card (its HEVC and its video processor), a locked
 session and an administrator's prompt, waits for a real PC.
 
-C4 on Windows as built (23 Dec 2026): `life-listen.exe`, a second program of `apps/windows-screen`, with the Mac's frames and
-rules, so `call-sound.ts` stays one. It hears the microphone and every speakers the call's app uses, which Windows tells and
-macOS does not, rather than the defaults. Microsoft documents no Opus encoder in Windows, so it carries the Opus library.
-One state is new, `no-speakers`: the other side is not heard. A microphone that brings
-only exact zeros for 30 s is said as `no-microphone`, whatever Windows answers when it is blocked. A hosted runner has no sound device: a real call waits
-for a real PC.
-
 C5 on Windows as built (23 Dec 2026): `life-screen.exe words`, with the Mac's lines and measures, so `remember-screen.ts` stays
 one; one state is new, `no-language`. `Windows.Media.Ocr` read a made-up picture in the unpackaged helper on hosted Windows 11 and
 Server 2025, as Microsoft's PowerToys does; Microsoft doesn't support it so, and the helper's test shows the day it stops.
@@ -194,8 +171,6 @@ is asked of the app in front through UI Automation. Life's own window there is a
 - Throughput: 2 Mbit/s for 60 s through the real `pipe` with bounded memory; picture age on a throttled
   link stays under a second.
 - Setup: each permission granted, refused, granted then revoked, "Not now", and Quit & Reopen in the middle.
-- Sound: a made-up two-sided call becomes one conversation with both sides, once. Speakers on do not double the words. With the
-  pendant hearing it too: one conversation, one promise, one ask. A film leaves nothing.
 - Screen: a password field and an excluded app leave no words. The same screen twice is stored once. No screen word
   reaches a background model call.
 - Real: from an iPhone on cellular, open the Mac, click, type, and see the result. Then the same on a Windows PC.

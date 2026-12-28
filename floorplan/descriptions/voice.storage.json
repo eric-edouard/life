@@ -2,7 +2,7 @@
   "files": {
     "packages/voice-db/src/migrations/20261223002353_groovy_nomad.sql": {
       "name": "Separate recorder jobs per source kind",
-      "description": "Historical migration grouping conversation_jobs by recorder kind (superseded by android-omi-* only view)."
+      "description": "Historical migration grouping conversation_jobs by recorder kind (later narrowed to separate android-omi-* sources from other recordings)."
     },
     "apps/voice-server/src/backup/archive-health-worker.ts": {
       "name": "Archive health worker",

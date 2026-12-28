@@ -12,11 +12,11 @@ Moments: `fresh`, `waiting`, `missing`, `later`, `back`, `denied`, `restricted`,
 
 | | A. One list | B. One at a time | C. Four and a quick row |
 | --- | --- | --- | --- |
-| Shape | Ten slim rows, two groups | One open row with a large picture, the next opens by itself | Four tiles, then one row for the six quick ones |
+| Shape | Nine slim rows, two groups | One open row with a large picture, the next opens by itself | Four tiles, then one row for the five quick ones |
 | Fits the window at rest | Yes, just | No, it scrolls | Yes, with room |
 | What explains it | Words | Picture and words | Small picture and words when opened |
-| Presses for the six quick ones | 1, then 6 Allows | 12 | 1, then 6 Allows |
-| Weak spot | Dense; ten buttons at once | Slow; the end is far away | The six are one level down until opened |
+| Presses for the five quick ones | 1, then 5 Allows | 10 | 1, then 5 Allows |
+| Weak spot | Dense; nine buttons at once | Slow; the end is far away | The five are one level down until opened |
 
 **Recommended: C.** The four that need a trip to System Settings are the real work, so they get the space. The five that take one press stop looking like five more chores. It is still the accordion that was asked for: every permission has its own row and state.
 
@@ -64,7 +64,7 @@ Read on macOS 27.2.1 from `SecurityPrivacyExtension.appex`, `Localizable.loctabl
 
 ## Whose permission it is
 
-macOS gives a child process the permissions of its **responsible app**. Life (`app.life.mac`) is that app for its agent service, the embedded T3, Claude, the screen and audio helpers, and the bundled desktop control (`agent-desktop`). One grant to Life covers a helper that macOS attributes to Life.
+macOS gives a child process the permissions of its **responsible app**. Life (`app.life.mac`) is that app for its agent service, the embedded T3, Claude, the screen helper, and the bundled desktop control (`agent-desktop`). One grant to Life covers a helper that macOS attributes to Life.
 
 - **It covers only that.** Not another terminal, not a separately installed T3, not a tool with a signed host of its own, and not any other permission.
 - **Check it where it runs:** in Life's own process, or through Life's agent runtime. Never over SSH, from Terminal or from a standalone T3: those answer for another app. Never ask anyone to give SSH a permission.
@@ -159,7 +159,7 @@ These look like a missing permission and aren't. None of them may open System Se
 - **Reminders runs inside `life-eventkit`.** `app.ts` includes `NSRemindersFullAccessUsageDescription` and `com.apple.security.personal-information.reminders`, so macOS grants Reminders access directly to Life.app.
 - **Can another app's sheet be seen?** Not proven. Window owners may be readable before Screen Recording is on, titles are not. If it can't be seen, keep the sequencing rule and drop the banner.
 - **The dialogs' own sentences** (`scripts/packaging/app.ts`) are too narrow for asking up front. Calendars says Life "writes what happened as past events", and Messages speaks of sending and archiving. The drawing uses new sentences for Calendars, Photos, Messages and Reminders; the build must change or add the real ones.
-- **All ten reads must work before `init`,** as the Full Disk Access read already does.
+- **All nine reads must work before `init`,** as the Full Disk Access read already does.
 - **Changing a denied permission in System Settings may also ask for Quit & Reopen.** The same return covers it.
 
 ## Related screens, migration handoff & scope boundaries
