@@ -1,6 +1,34 @@
 ---
 title: "Message collection"
 description: "Collects messages from six chat bridges, Gmail, iMessage and Apple Mail into local archives that preserve edits and deletions."
+code:
+  - apps/server/src/core/gog.ts
+  - apps/server/src/host/bridges/bridge-check.ts
+  - apps/server/src/host/bridges/bridges.ts
+  - apps/server/src/host/bridges/network-sign-in.ts
+  - apps/server/src/host/health/networks-to-sign-in.ts
+  - apps/server/src/host/http/event-poll.ts
+  - apps/server/src/host/integrations/integration-health.ts
+  - apps/server/src/host/messaging/chat-sync.ts
+  - apps/server/src/host/night/nightly.ts
+  - apps/server/src/host/processes/archive.ts
+  - apps/server/src/host/watcher/watch.ts
+  - apps/server/src/memory/owner-requests/fix-owner-requests.ts
+  - apps/server/src/sources/archive/archive-store.ts
+  - apps/server/src/sources/archive/archived.ts
+  - apps/server/src/sources/bridges/bridged-copy.ts
+  - apps/server/src/sources/bridges/bridged-reads.ts
+  - apps/server/src/sources/imessage/imessage-source.ts
+  - apps/server/src/sources/imessage/imessage.ts
+  - apps/server/src/sources/mail/gmail-archive.ts
+  - apps/server/src/sources/mail/gmail-copy.ts
+  - apps/server/src/sources/mail/mail-sources.ts
+  - apps/server/src/sources/mail/mail.ts
+  - apps/server/src/sources/matrix/matrix-homeserver.ts
+  - apps/server/src/sources/matrix/matrix-login.ts
+  - apps/server/src/sources/matrix/matrix-remembered-sign-in.ts
+  - apps/server/src/sources/shared/networks.ts
+  - apps/server/src/sources/whatsapp/whatsapp-bridge-copy.ts
 ---
 
 Collects messages from six chat bridges, Gmail, iMessage and Apple Mail into local archives that preserve edits and deletions.
@@ -12,8 +40,6 @@ Because networks have no shared API, Life uses three collection paths: Matrix br
 To preserve deleted messages, a local Matrix server receives bridged events first with deletion purging disabled, and an archive process copies new events into Life's databases every 5 seconds. On Mac the bridges and local server run outside the Life app via launchd; on Windows they run while Life is open.
 
 iMessage and Apple Mail are Mac-only. Messages deleted before reaching the computer cannot be recovered.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Amessages-in).
 
 ## Steps
 
@@ -115,4 +141,4 @@ iMessage and Apple Mail are Mac-only. Messages deleted before reaching the compu
 
 Privacy and security: [Connect a network](../../messaging/connect-a-network.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

@@ -1,6 +1,33 @@
 ---
 title: "Website sign-in"
 description: "The owner signs in to a website for one task. The agent can then read that site and is never given the password."
+code:
+  - apps/ios/Kit/Sources/LifeTransport/SiteSignIn.swift
+  - apps/ios/Kit/Sources/MacLink/SavedLogins.swift
+  - apps/ios/Life/Connector/LifeStore+SignIn.swift
+  - apps/ios/Life/Items/AskActionsSection.swift
+  - apps/ios/Life/Items/SignInForm.swift
+  - apps/ios/Life/Settings/Areas/SavedLoginsPage.swift
+  - apps/server/src/agent-service/registered-agent-tools/outside-work-tools.ts
+  - apps/server/src/agent-service/registered-agent-tools/signed-in-site-read.ts
+  - apps/server/src/core/chrome.ts
+  - apps/server/src/host/gateway.ts
+  - apps/server/src/host/http/sign-in-routes.ts
+  - apps/server/src/host/owner-requests/answer-undo.ts
+  - apps/server/src/host/platform/browser-pipe.ts
+  - apps/server/src/host/site-sign-in/one-password-op.ts
+  - apps/server/src/host/site-sign-in/one-password-vault.ts
+  - apps/server/src/host/site-sign-in/sign-in-by-his-word.ts
+  - apps/server/src/host/site-sign-in/signed-in-page.ts
+  - apps/server/src/host/site-sign-in/signed-in-site-call.ts
+  - apps/server/src/host/site-sign-in/site-sign-in.ts
+  - apps/server/src/memory/asks/needs.ts
+  - apps/server/src/memory/asks/sign-in-ready.ts
+  - apps/server/src/memory/needs-owner/submit-owner-request.ts
+  - apps/server/src/memory/owner-requests/owner-request-problems.ts
+  - apps/server/src/memory/owner-requests/sign-in-refusals.ts
+  - prompts/agent-service-brief.v*.md
+  - prompts/ask-sign-in-page.v*.md
 ---
 
 The owner signs in to a website for one task. The agent can then read that site and is never given the password.
@@ -12,8 +39,6 @@ The problem is to use a password without showing it to an AI model. The password
 The access is read-only by default (interactive only when explicitly requested), lasts at most 30 minutes and is bound to one card. It works on Mac (with Google Chrome) and Windows (with Google Chrome or Microsoft Edge), from iPhone or Android.
 
 These limits apply to this route. An agent with full access can also use other programs on the computer, as SECURITY.md states.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Awebsite-sign-in).
 
 ## Steps
 
@@ -95,4 +120,4 @@ These limits apply to this route. An agent with full access can also use other p
 
 Privacy and security: [Website sign-in](../../agents-and-ai/website-sign-in.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

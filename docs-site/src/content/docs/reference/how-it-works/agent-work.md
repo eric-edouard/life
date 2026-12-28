@@ -1,6 +1,35 @@
 ---
 title: "Agent turns and waits"
 description: "Runs agent work in separate turns. Between turns no model runs; code waits for an event, a date or the owner."
+code:
+  - apps/server/src/agent-service-reads/wake-policy.ts
+  - apps/server/src/agent-service/agent-turns/recover-agent-turns.ts
+  - apps/server/src/agent-service/agent-turns/run-agent-turn.ts
+  - apps/server/src/agent-service/agent-turns/settle-agent-turn.ts
+  - apps/server/src/agent-service/assignments/agent-packet.ts
+  - apps/server/src/agent-service/assignments/assignment-writes.ts
+  - apps/server/src/agent-service/assignments/first-turns.ts
+  - apps/server/src/agent-service/assignments/packet-records.ts
+  - apps/server/src/agent-service/contracts/wake-rule.ts
+  - apps/server/src/agent-service/main-session/handed-work-results.ts
+  - apps/server/src/agent-service/main-session/main-session-fresh.ts
+  - apps/server/src/agent-service/main-session/main-session.ts
+  - apps/server/src/agent-service/moves/agent-moves.ts
+  - apps/server/src/agent-service/moves/moved-lines.ts
+  - apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts
+  - apps/server/src/agent-service/registered-agent-tools/work-tools.ts
+  - apps/server/src/agent-service/runtimes/t3/t3-server.ts
+  - apps/server/src/agent-service/runtimes/t3/t3-turn.ts
+  - apps/server/src/agent-service/runtimes/t3/t3-warm-session.ts
+  - apps/server/src/agent-service/store/handed-results.ts
+  - apps/server/src/agent-service/store/turn-writes.ts
+  - apps/server/src/agent-service/wakes/agent-service-polls.ts
+  - apps/server/src/agent-service/wakes/arrival-route.ts
+  - apps/server/src/agent-service/wakes/steer-running-turns.ts
+  - apps/server/src/agent-service/wakes/wake-due.ts
+  - apps/server/src/events/event-channels.ts
+  - apps/server/src/events/wait-filters.ts
+  - apps/server/src/records/registered-agent.ts
 ---
 
 Runs agent work in separate turns. Between turns no model runs; code waits for an event, a date or the owner.
@@ -10,8 +39,6 @@ The owner can assign work to a registered agent. The agent reads what it needs, 
 Keeping a model running for days would be slow and expensive, and a restart would lose the work. So work is cut into turns. At the end of a turn the agent finishes, or states what it waits for. Code stores this and checks for it at no model cost.
 
 Life does not run the models itself. It includes its own copy of the T3 server, which starts Claude Code, Codex or Pi with the owner's own accounts. The agent service is off until setup turns it on. An agent has one turn at a time, and Life starts at most 3 turns in each check, every 5 seconds.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Aagent-work).
 
 ## Steps
 
@@ -91,4 +118,4 @@ Life does not run the models itself. It includes its own copy of the T3 server, 
 
 Privacy and security: [Agents](../../agents-and-ai/agents.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

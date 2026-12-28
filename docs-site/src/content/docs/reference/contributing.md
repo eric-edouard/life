@@ -40,4 +40,4 @@ Open a pull request on a topic branch, or send a patch with `git format-patch --
 - Which checks ran locally or in CI, and what remains unverified.
 - A regression test for any bug fix, using only synthetic fixtures.
 
-Next: [How it works and maps](how-it-works-and-maps.md).
+Next: [How it works](how-it-works.md).

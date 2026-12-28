@@ -1,6 +1,33 @@
 ---
 title: "Assistant access"
 description: "Exposes Life to approved external assistants (Claude, ChatGPT and others) over a public address with end-to-end TLS."
+code:
+  - apps/ios/Kit/Sources/LifeTransport/WebAddressProof.swift
+  - apps/ios/Life/Connector/LifeStore+WebAddress.swift
+  - apps/ios/Life/Settings/Areas/ConnectedAppsPage.swift
+  - apps/ios/Life/Settings/ConnectorAddress.swift
+  - apps/server/src/host/connector/mac-link.ts
+  - apps/server/src/host/connector/oauth-store.ts
+  - apps/server/src/host/connector/oauth.ts
+  - apps/server/src/host/http/auth.ts
+  - apps/server/src/host/http/mcp-tool.ts
+  - apps/server/src/host/http/mcp.ts
+  - apps/server/src/host/http/server.ts
+  - apps/server/src/host/http/tools/owner-request-tools.ts
+  - apps/server/src/host/http/tools/pairing-tools.ts
+  - apps/server/src/host/http/tools/shared-write.ts
+  - apps/server/src/host/http/web-address-rules.ts
+  - apps/server/src/host/http/web-address.ts
+  - apps/server/src/host/status/app-answer.ts
+  - apps/web-relay/WIRE.md
+  - apps/web-relay/app-attest.ts
+  - apps/web-relay/dns.ts
+  - apps/web-relay/names.ts
+  - apps/web-relay/relay.ts
+  - apps/web-relay/signup.ts
+  - apps/web-relay/sni.ts
+  - apps/web-relay/store.ts
+  - docs/use/connect.md
 ---
 
 Exposes Life to approved external assistants (Claude, ChatGPT and others) over a public address with end-to-end TLS.
@@ -12,8 +39,6 @@ These assistants call from their makers’ servers, so they need a public web ad
 A public address can be found by anyone, so the address gives no access. Each assistant must be approved with a code that lasts 5 minutes and works once, and the owner can revoke it at any time.
 
 The address is created after a phone (iPhone or Android) is paired. New addresses are limited to 10 a week for all of Life. The connector is on by default, but no assistant is paired until the owner does it. What an assistant reads also goes to the company that runs it.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Aassistant-access).
 
 ## Steps
 
@@ -101,4 +126,4 @@ The address is created after a phone (iPhone or Android) is paired. New addresse
 
 Privacy and security: [Connect ChatGPT or Claude](../../devices-and-connections/connect-chatgpt-or-claude.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

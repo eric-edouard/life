@@ -1,6 +1,36 @@
 ---
 title: "Computer control"
 description: "Streams the computer screen to a paired phone over the encrypted link and relays input while an indicator stays visible."
+code:
+  - apps/ios/Kit/Sources/LifeTransport/ComputerScreenView.swift
+  - apps/ios/Kit/Sources/LifeTransport/MCPClient+ComputerScreen.swift
+  - apps/ios/Life/ComputerScreen/ComputerScreenHands.swift
+  - apps/ios/Life/ComputerScreen/ComputerScreenNotice.swift
+  - apps/ios/Life/ComputerScreen/ComputerScreenPage.swift
+  - apps/ios/Life/ComputerScreen/ComputerScreenPicture.swift
+  - apps/ios/Life/ComputerScreen/ComputerScreenSurface.swift
+  - apps/ios/Life/Settings/Areas/ComputerStill.swift
+  - apps/mac/Sources/LifeScreen/Capture.swift
+  - apps/mac/Sources/LifeScreen/Encoder.swift
+  - apps/mac/Sources/LifeScreen/Hands.swift
+  - apps/mac/Sources/LifeScreen/ScreenView.swift
+  - apps/mac/Sources/ScreenRules/PictureFlow.swift
+  - apps/server/src/core/settings.ts
+  - apps/server/src/host/connector/computer-screen.ts
+  - apps/server/src/host/connector/mac-link.ts
+  - apps/server/src/host/health/owner-changes.ts
+  - apps/server/src/host/http/computer-screen-routes.ts
+  - apps/server/src/host/http/sign-in-routes.ts
+  - apps/server/src/host/setup/mac-steps.ts
+  - apps/server/src/memory/owner-requests/owner-request-problems.ts
+  - apps/windows-screen/src/capture.rs
+  - apps/windows-screen/src/encoder.rs
+  - apps/windows-screen/src/hands.rs
+  - apps/windows-screen/src/pc.rs
+  - apps/windows-screen/src/rules.rs
+  - apps/windows-screen/src/sign.rs
+  - apps/windows-screen/src/view.rs
+  - docs/use/computer-screen.md
 ---
 
 Streams the computer screen to a paired phone over the encrypted link and relays input while an indicator stays visible.
@@ -12,8 +42,6 @@ The computer sends new frames only as fast as the phone confirms them. An indica
 This is off by default. It gives full use of the computer, with no app hidden and no biometric check, so a person who holds the owner’s unlocked phone also has it. Only the paired phone app can open it, only over the private link. Agents and paired assistants cannot.
 
 It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video encoder. Pictures and typed words are not stored.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Ascreen-control).
 
 ## Steps
 
@@ -99,4 +127,4 @@ It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video enc
 
 Privacy and security: [Screen and clipboard](../../control-your-computer/screen-and-clipboard.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

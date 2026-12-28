@@ -37,4 +37,4 @@ To stop this, tell Life: "Always ask before sending." An assistant you connected
 
 How it works: [Draft approval and sending](../how-its-built/agents/approve-and-send.md).
 
-Next: [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md), or [each step of a send](../reference/how-it-works-and-maps.md).
+Next: [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md), or [each step of a send](../reference/how-it-works.md).

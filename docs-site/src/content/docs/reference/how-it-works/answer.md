@@ -1,6 +1,46 @@
 ---
 title: "Question answering"
 description: "Processes a typed or spoken question on the phone into an answer with validated components and source links."
+code:
+  - apps/ios/Kit/Sources/LifeNavigation/Navigation/RichVisualWebKit.swift
+  - apps/ios/Kit/Sources/LifeThreadState/Thread/LifeThread.swift
+  - apps/ios/Life/Blocks/RichVisualView.swift
+  - apps/ios/Life/Playback/RecordingPlayer.swift
+  - apps/ios/Life/Thread/AnswerView.swift
+  - apps/ios/Life/Thread/BlockView.swift
+  - apps/ios/Life/Thread/FetchedLinkBody.swift
+  - apps/ios/Life/Thread/LinkUnfold.swift
+  - apps/server/src/agent-service-reads/agent-choices.ts
+  - apps/server/src/agent-service/main-session/follow-up-answers.ts
+  - apps/server/src/agent-service/main-session/handed-work-results.ts
+  - apps/server/src/agent-service/main-session/live-activities.ts
+  - apps/server/src/agent-service/main-session/main-session-digest.ts
+  - apps/server/src/agent-service/main-session/main-session-fresh.ts
+  - apps/server/src/agent-service/main-session/main-session-handed-work.ts
+  - apps/server/src/agent-service/main-session/main-session-lines.ts
+  - apps/server/src/agent-service/main-session/main-session-prompt.ts
+  - apps/server/src/agent-service/main-session/main-session.ts
+  - apps/server/src/agent-service/main-session/main-turn-end.ts
+  - apps/server/src/agent-service/main-session/stored-ask-answers.ts
+  - apps/server/src/agent-service/main-session/thread-entries.ts
+  - apps/server/src/agent-service/main-session/thread-pushes.ts
+  - apps/server/src/agent-service/registered-agent-tools/main-session-tools.ts
+  - apps/server/src/agent-service/runtimes/t3/t3-turn.ts
+  - apps/server/src/agent-service/runtimes/t3/t3-warm-session.ts
+  - apps/server/src/agent-service/store/thread-push-queue.ts
+  - apps/server/src/core/embedder.ts
+  - apps/server/src/host/http/ask-files-routes.ts
+  - apps/server/src/host/http/mcp-tool.ts
+  - apps/server/src/host/http/tools/memory-read-tools.ts
+  - apps/server/src/memory/reads/open-by-id.ts
+  - apps/server/src/memory/refs/refs.ts
+  - apps/server/src/memory/search/search.ts
+  - apps/server/src/memory/search/vectors.ts
+  - apps/server/src/wire/answer-blocks.ts
+  - apps/server/src/wire/main-session-wire.ts
+  - prompts/answer-first.v*.md
+  - prompts/main-session-steer.v*.md
+  - prompts/main-session.v*.md
 ---
 
 Processes a typed or spoken question on the phone into an answer with validated components and source links.
@@ -12,8 +52,6 @@ The model searches the owner's memory rather than relying on prior context, and 
 The question, its context and what the model reads go to the AI provider the owner chose. Memory itself, its search and the conversation stay on the computer. Without the computer no answer is possible: the phone keeps the question and sends it later.
 
 This page describes the iPhone app.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Aanswer).
 
 ## Steps
 
@@ -113,4 +151,4 @@ This page describes the iPhone app.
 
 Privacy and security: [Ask a question](../../ask-life/ask-a-question.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

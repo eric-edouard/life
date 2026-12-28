@@ -1,6 +1,27 @@
 ---
 title: "Page and situation generation"
 description: "Generates cited person and area pages nightly and short current situations every 30 minutes, checking every source in code."
+code:
+  - apps/server/src/core/add-ons.ts
+  - apps/server/src/memory/corrections/record-corrections.ts
+  - apps/server/src/memory/observations/record-reading.ts
+  - apps/server/src/memory/pages/page-format.ts
+  - apps/server/src/memory/pages/pages.ts
+  - apps/server/src/memory/pages/project-situations.ts
+  - apps/server/src/memory/pages/situation-parts.ts
+  - apps/server/src/memory/pages/situation-reads.ts
+  - apps/server/src/memory/pages/situations.ts
+  - apps/server/src/memory/people/closeness.ts
+  - apps/server/src/memory/reads/read-area-page.ts
+  - apps/server/src/memory/reads/read-person-page.ts
+  - apps/server/src/memory/search/index-rows.ts
+  - apps/server/src/personal/histories.ts
+  - apps/server/src/personal/personal-add-ons.ts
+  - apps/server/src/personal/personas.ts
+  - apps/server/src/records/correction.ts
+  - prompts/memory-pages.v*.md
+  - prompts/memory-project-situation.v*.md
+  - prompts/memory-situation.v*.md
 ---
 
 Generates cited person and area pages nightly and short current situations every 30 minutes, checking every source in code.
@@ -12,8 +33,6 @@ To prevent drift across rewrites, pages preserve unchanged lines word for word a
 Pages update only in the nightly run and wait when AI subscription allowance is nearly exhausted. Situations update every 30 minutes. Neither calls a model when inputs have not changed.
 
 Personal add-ons (views and health, relationships, personas, histories) are off by default.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Apages).
 
 ## Steps
 
@@ -89,4 +108,4 @@ Personal add-ons (views and health, relationships, personas, histories) are off 
 
 Privacy and security: [Memory processing pipeline](../../how-its-built/memory/a-day-becomes-memory.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

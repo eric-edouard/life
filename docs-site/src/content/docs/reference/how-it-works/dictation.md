@@ -1,6 +1,36 @@
 ---
 title: "Dictation"
 description: "Transcribes speech into iPhone app text fields on device, falling back to the paired host when confidence is low."
+code:
+  - apps/ios/Kit/Sources/AudioPipeline/DictationRecording.swift
+  - apps/ios/Kit/Sources/FieldDictation/AppleSpeechDictation.swift
+  - apps/ios/Kit/Sources/FieldDictation/AppleSpeechLiveBackend.swift
+  - apps/ios/Kit/Sources/FieldDictation/AppleThenHost.swift
+  - apps/ios/Kit/Sources/FieldDictation/DictatedText.swift
+  - apps/ios/Kit/Sources/FieldDictation/Dictation+Problem.swift
+  - apps/ios/Kit/Sources/FieldDictation/Dictation+Streaming.swift
+  - apps/ios/Kit/Sources/FieldDictation/Dictation.swift
+  - apps/ios/Kit/Sources/FieldDictation/DictationPress.swift
+  - apps/ios/Kit/Sources/FieldDictation/DictationRecoveryStore.swift
+  - apps/ios/Kit/Sources/FieldDictation/Doubt.swift
+  - apps/ios/Life/Dictation/Dictating.swift
+  - apps/ios/Life/Dictation/DictationCapture.swift
+  - apps/ios/Life/Dictation/DictationField.swift
+  - apps/ios/Life/Dictation/ProblemLine.swift
+  - apps/ios/Life/Field/AskComposer.swift
+  - apps/ios/Life/Items/SignInField.swift
+  - apps/server/src/core/local-speech-languages.ts
+  - apps/server/src/host/processes/voice.ts
+  - apps/voice-identity/app.py
+  - apps/voice-server/src/routes/field-dictation.ts
+  - apps/voice-server/src/store/vocabulary.ts
+  - apps/voice-server/src/transcribe/config.ts
+  - apps/voice-server/src/transcribe/field-dictation.ts
+  - apps/voice-server/src/transcribe/hear-routed.ts
+  - apps/voice-server/src/transcribe/mai-pricing.ts
+  - apps/voice-server/src/transcribe/mai.ts
+  - apps/voice-server/src/transcribe/route-turns.ts
+  - apps/voice-server/src/transcribe/speech-service.ts
 ---
 
 Transcribes speech into iPhone app text fields on device, falling back to the paired host when confidence is low.
@@ -12,8 +42,6 @@ There is nothing to choose. The iPhone is fast, private and works without the co
 The words are inserted as the speech model wrote them. No AI model rewrites, shortens or formats them. Life only adds the needed spaces.
 
 These steps describe the iPhone app. The Android app has dictation too, with its own rules: if every part has a confidence of 0.8 or more, its own words are used. Otherwise the paired host transcribes the recording. If no computer is paired or it does not answer, any words the phone recognized go in the field, marked as possibly wrong, and are never sent automatically. Life has no keyboard for other apps and no dictation into apps on the Mac or PC. “Ask Life” through Siri is separate: Apple turns that speech into text and Life receives the question.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Adictation).
 
 ## Steps
 
@@ -95,4 +123,4 @@ These steps describe the iPhone app. The Android app has dictation too, with its
 
 Privacy and security: [Hey Life and dictation](../../ask-life/hey-life-and-dictation.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

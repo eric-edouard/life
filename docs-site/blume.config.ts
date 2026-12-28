@@ -21,12 +21,26 @@ function route(item: Item): Item {
   };
 }
 
+// `code:` lists the files a page describes. scripts/docs-drift.ts reads it; the site never shows it.
+const codeList = {
+  "~standard": {
+    vendor: "life",
+    version: 1,
+    validate: (value: unknown) =>
+      value === undefined ||
+      (Array.isArray(value) && value.every((item) => typeof item === "string"))
+        ? { value }
+        : { issues: [{ message: "code must be a list of paths" }] },
+  },
+};
+
 // A plain object: the repository's checks run without this folder's own packages.
 export default {
   title: "Life docs",
   logo: { image: "/life.svg", text: "Docs" },
   theme: { mode: "system", toggle: false },
   content: { root: "./src/content/docs" },
+  frontmatter: { extend: { code: codeList } },
   navigation: { sidebar: sidebar.map(route), repo: false },
   ai: { openInChat: false },
   agents: {
