@@ -161,6 +161,7 @@ export const readAssignmentPower = async (
     s === undefined ||
     typeof s.reminder_id === "string" ||
     agentRole === "peers" ||
+    agentRole === "plugin_chat" ||
     agentRole === "host_update"
   ) {
     return "reads";

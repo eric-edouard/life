@@ -455,7 +455,7 @@ export const endWhenIdle = (
 ) =>
   runWrite(
     db,
-    `update agent set status = ?, stopped_at = null, ended_at = ?, outcome = ? where id = ? and (role is null or role not in ('reminders', 'host_update'))
+    `update agent set status = ?, stopped_at = null, ended_at = ?, outcome = ? where id = ? and (role is null or role not in ('reminders', 'host_update','plugin_chat'))
       and not exists (select 1 from assignment s where s.agent_id = agent.id and s.closed_at is null)
       and not exists (select 1 from move m join agent_change c on c.ask = m.ask where m.agent_id = agent.id
         and m.assignment_id is not null and m.moved_at is not null and c.error is null and m.failed is null

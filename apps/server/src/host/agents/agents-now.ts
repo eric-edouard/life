@@ -186,7 +186,10 @@ function seenChatsOf(db: Database, s: AssignmentRow, filters: WaitFilter[]) {
 const headOf = (s: string): string => s.split("\n")[0]?.slice(0, 160) ?? "";
 
 const isVisibleAgent = (a: Pick<AgentRow, "role">): boolean =>
-  a.role !== "reminders" && a.role !== "peers" && a.role !== "host_update";
+  a.role !== "reminders" &&
+  a.role !== "peers" &&
+  a.role !== "plugin_chat" &&
+  a.role !== "host_update";
 
 /** What shows amber for `a` on its assignment `s` (`AgentNow.amber`): nothing unless it is active. */
 function amberOf(

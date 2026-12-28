@@ -446,3 +446,59 @@ process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "pen
     });
   });
 });
+
+test("Side chat needs a declared key and an exclusive approved installation", async () => {
+  const dir = makeTempDir();
+  const chat = {
+    url: "https://example.com/v1",
+    model: "example-large",
+    secret: "CHAT_KEY",
+  };
+  const manifest = {
+    id: "side-chat",
+    name: "Side chat",
+    permissions: { secrets: ["CHAT_KEY"] },
+    chat,
+    capabilities: ["chat"],
+  };
+  for (const bad of [
+    { chat: undefined },
+    { chat: { ...chat, url: "http://example.com" } },
+    { permissions: {} },
+    { capabilities: [] },
+    ...["model", "messages", "tools", "tool_choice", "stream"].map((k) => ({
+      chat: { ...chat, request: { [k]: true } },
+    })),
+  ]) {
+    expect(() =>
+      installPluginFromDir(makeSourcePlugin({ ...manifest, ...bad }), { dir })
+    ).toThrow();
+  }
+  const source = makeSourcePlugin(manifest);
+  const old = installPluginFromDir(source, { dir, enabled: false });
+  setPluginPendingApproval(
+    manifest.id,
+    "req_test",
+    new Date().toISOString(),
+    dir,
+    old.installId
+  );
+  expect(listInstalledPlugins(dir)[0]?.enabled).toBe(false);
+  await settlePluginApproval("req_test", ["allow"], dir);
+  expect(listInstalledPlugins(dir)[0]?.enabled).toBe(true);
+  const second = makeSourcePlugin({
+    ...manifest,
+    id: "side-chat-two",
+    command: ["bun", "server.ts"],
+  });
+  expect(() => installPluginFromDir(second, { dir })).toThrow("other chat");
+  await setPluginEnabled(manifest.id, false, dir);
+  expect(installPluginFromDir(second, { dir }).enabled).toBe(true);
+  await expect(setPluginEnabled(manifest.id, true, dir)).rejects.toThrow(
+    "other chat"
+  );
+  removeInstalledPlugin(manifest.id, { dir, secretsDir: makeTempDir() });
+  expect(
+    installPluginFromDir(source, { dir, enabled: false }).installId
+  ).not.toBe(old.installId);
+});

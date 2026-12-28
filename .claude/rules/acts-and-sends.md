@@ -329,3 +329,5 @@ The actions backend is an interface: what is read back can take authority away o
 is derived (`matterOf`), never stored (`docs/tasks.md`).
 
 `read_design_catalog` is a conditional read of the live design basics catalog; the local `life design` CLI also reads them (`list`, `show`). `change_design` changes a basic: his token (his tap), or the main session on his words of the current ask (`host/design/design-catalog-store.ts`, `host/design/design-basics.ts`).
+
+The owner apps alone reach `/plugin-chat`. Its lookup door excludes plugin tools and proposals, other computers, shell commands and all writes. Never arm the agent service door for this role.

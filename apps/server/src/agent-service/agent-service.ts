@@ -24,6 +24,7 @@ import { dayNow } from "../memory/time/zone-store";
 import { intakeIfOn, tickIfOn, tickOnWrites } from "./agent-service-cycle";
 import { startAgentToolServer } from "./agent-tool-port";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
+import { startPluginChat } from "./main-session/plugin-chat";
 import { resetHelperActivity } from "./runtimes/t3/t3-helper-activity";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
 import type { AgentService } from "./store/agent-service-writes";
@@ -151,6 +152,9 @@ export async function openAgentService(): Promise<AgentService> {
   };
   resetHelperActivity();
   await reconcileAgentService(d);
+  await startPluginChat().catch(() =>
+    log("agent-service.runtime", { what: "plugin_chat.unavailable" })
+  );
   startAgentToolServer(d);
   return d;
 }

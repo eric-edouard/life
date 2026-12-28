@@ -258,6 +258,7 @@ const ENUMS: Record<string, readonly string[]> = {
   // Reserved agents (`reminders`, `peers`, `host_update`) stay internal (`agentsNow`).
   "RegisteredAgent.Role": AgentRole.exclude([
     "host_update",
+    "plugin_chat",
     "peers",
     "reminders",
   ]).options,

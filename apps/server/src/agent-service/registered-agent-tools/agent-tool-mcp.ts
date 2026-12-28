@@ -83,6 +83,8 @@ export function readsServerOf(
   grant?: TurnCredentialGrant
 ) {
   const role = agentToolRoleOf(agentOf(agentService.db, id), grant?.power);
+  if (role === "plugin_chat")
+    return buildServer("reads", { onlyLifeLookups: true });
   const server = buildServer("reads", {
     ...(role === "main" ? { isMainSession: true } : {}),
     ...(role === "reminders" || role === "peers" || role === "host_update"

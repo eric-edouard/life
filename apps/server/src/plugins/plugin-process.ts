@@ -662,6 +662,7 @@ export async function createSubprocessPlugin(
   installId?: string,
   secrets = readPluginSecrets(manifest.id)
 ): Promise<{ handle: SubprocessHandle; plugin: LifePlugin }> {
+  if (!manifest.command) throw new Error("This plugin has no command.");
   const cmd = resolveCommand(manifest.command, realPluginDir);
   const env = buildPluginEnv(manifest, dataDir, secrets);
   const proc = new PluginProcess(

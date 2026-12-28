@@ -370,7 +370,22 @@ const envList = (vars: Record<string, string>) =>
     value,
   }));
 
-export function createT3ToolHooksHarness() {
+export function createT3ToolHooksHarness(chat?: {
+  pluginKeyOnly: boolean;
+  reply: (path: string, body: string) => Promise<Response>;
+  doors: Record<string, unknown>;
+  afterRestart: (
+    client: ReturnType<typeof t3ClientOf>,
+    base: string
+  ) => Promise<void>;
+  run: (
+    client: ReturnType<typeof t3ClientOf>,
+    server: Awaited<ReturnType<typeof startT3Server>>,
+    work: string,
+    base: string,
+    url: string
+  ) => Promise<void>;
+}) {
   const dir = mkdtempSync(join(tmpdir(), "life-t3-hooks-"));
   const work = join(dir, "work");
   const log = join(dir, "hook-calls.jsonl");
@@ -504,6 +519,7 @@ export function createT3ToolHooksHarness() {
               : isSubagent
                 ? subagentCall[provider]
                 : first;
+        if (chat) return chat.reply(path, body);
         if (path.endsWith("/responses")) {
           return codexAnswer(parsed, call, heard.length);
         }
@@ -584,19 +600,20 @@ export function createT3ToolHooksHarness() {
     }
     const agentDir = join(dir, "pi-agent");
     mkdirSync(agentDir, { recursive: true });
-    writeFileSync(
-      join(agentDir, "models.json"),
-      JSON.stringify({
-        providers: {
-          fake: {
-            api: "anthropic-messages",
-            apiKey: "made-up",
-            baseUrl: modelsUrl,
-            models: [{ contextWindow: 200_000, id: "m1", maxTokens: 4096 }],
+    if (chat?.pluginKeyOnly !== true)
+      writeFileSync(
+        join(agentDir, "models.json"),
+        JSON.stringify({
+          providers: {
+            fake: {
+              api: "anthropic-messages",
+              apiKey: "made-up",
+              baseUrl: modelsUrl,
+              models: [{ contextWindow: 200_000, id: "m1", maxTokens: 4096 }],
+            },
           },
-        },
-      })
-    );
+        })
+      );
     return {
       env: NO_ENV,
       model: "fake/m1",
@@ -680,6 +697,7 @@ export function createT3ToolHooksHarness() {
     mkdirSync(join(base, "userdata"), { recursive: true });
     fakeGogFirst(join(base, "home"));
     const instance = instanceOf(provider, models.url, o.his);
+
     // T3's own instance, as its settings hold it: Life writes none and keeps what is stored.
     writeFileSync(
       join(base, "userdata", "settings.json"),
@@ -694,25 +712,36 @@ export function createT3ToolHooksHarness() {
         type: "stdio",
       },
     };
-    const server = await startT3Server(REAL_T3_SERVER_DEPS, {
-      base,
-      env: { ...instance.env, ...o.env },
-      files: embeddedT3FilesOf(T3_HOOKS_BUILT ?? ""),
-      port: freePort(),
-      settings: {
-        // The probe as a server of any agent's, and as Life's connector, the one a read-only turn keeps.
-        mcpServers: { [READS_SERVER]: probe, probe },
-        toolHooks: o.toolHooks,
-      },
-    });
-    const client = t3ClientOf(
-      { bootstrapSecret: server.bootstrapSecret, url: server.url },
-      REAL_T3_CLIENT_DEPS
-    );
+    const start = () =>
+      startT3Server(REAL_T3_SERVER_DEPS, {
+        base,
+        env: { ...instance.env, ...o.env },
+        files: embeddedT3FilesOf(T3_HOOKS_BUILT ?? ""),
+        port: freePort(),
+        settings: {
+          // The probe as a server of any agent's, and as Life's connector, the one a read-only turn keeps.
+          mcpServers: chat?.doors ?? { [READS_SERVER]: probe, probe },
+          toolHooks: o.toolHooks,
+        },
+      });
+    let server = await start();
+    const connect = () =>
+      t3ClientOf(
+        { bootstrapSecret: server.bootstrapSecret, url: server.url },
+        REAL_T3_CLIENT_DEPS
+      );
+    let client = connect();
     const projectId = `life-hooks-${o.name}-${provider}`;
     const threads: Record<string, string> = {};
     try {
-      await client.createProject(projectId, "Hooks", work);
+      if (chat) {
+        await chat.run(client, server, work, base, models.url);
+        client.close();
+        await server.stop();
+        server = await start();
+        client = connect();
+        await chat.afterRestart(client, base);
+      } else await client.createProject(projectId, "Hooks", work);
       for (const scenario of Object.keys(s)) {
         const threadId = `${o.threadPrefix ?? ""}${randomUUID()}`;
         threads[scenario] = threadId;

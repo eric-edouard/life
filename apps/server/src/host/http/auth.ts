@@ -246,6 +246,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/overview/satellite/collect",
     "/overview/satellite/disconnect",
     "/overview/press",
+    "/plugin-chat/*",
     "/plugins/propose-action",
     "/host-update",
     "/notifications-test",

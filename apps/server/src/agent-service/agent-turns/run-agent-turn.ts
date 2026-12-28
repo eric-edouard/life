@@ -423,7 +423,13 @@ async function handleTurnError(
     });
   }
   return await settleWith(agentService, options.context, turn, {
-    end: { ok: false, why: errorOf(error).error },
+    end: {
+      ok: false,
+      why:
+        options.agent.role === "plugin_chat"
+          ? "Chat ended."
+          : errorOf(error).error,
+    },
     isOwnFailure: true,
   });
 }

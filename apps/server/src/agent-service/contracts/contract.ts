@@ -104,6 +104,12 @@ export type Update =
 
 /** What the agent service gives a session it starts or wakes: the agent, where it runs, its model, and its agent tool server (its MCP address and key). */
 export interface Agent {
+  pluginChat?: {
+    access: boolean;
+    threadId: string;
+    messageId: string;
+    stillAllowed: () => boolean;
+  };
   /** Open Life turn for background activity, never a credential. */
   turnId?: number;
   /** Only a managed turn inheriting the default can accept T3's configured backup. */

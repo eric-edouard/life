@@ -77,6 +77,13 @@ export const agentToolRoleOf = (
 
 /** What each agent tool server role may do (`Caller.can`): the role policy, one row per role; a new role is one row. */
 export const capabilitiesOfRole: Record<AgentToolRole, CallerCapabilities> = {
+  plugin_chat: {
+    actsOnHisTurnOnly: false,
+    isHisRead: false,
+    requiresSaid: false,
+    word: "agent",
+    writesQuietLine: false,
+  },
   host_update: {
     actsOnHisTurnOnly: false,
     isHisRead: false,
