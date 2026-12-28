@@ -5,6 +5,7 @@ import { existsSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { heldPages, rawPages } from "@voice/db/schema";
+import { z } from "zod";
 
 import { readReferencedAudioKeys } from "../store/archive";
 import { letGoOfRawPages } from "../store/held-raw-pages";
@@ -15,9 +16,13 @@ import { pageBytes } from "./page-labels";
 import { omiRecord } from "./page-rules";
 
 const bench = await pageProcessingBench();
-const { db, expected, fragments, pieces, setup, SOURCE, source, store } = bench;
-const FIRST = expected.pieces[0].start as number;
-const LAST = expected.pieces.at(-1).end as number;
+const { db, fragments, pieces, setup, SOURCE, source, store } = bench;
+// Where Kit cut the same pages.
+const KIT = z
+  .array(z.object({ end: z.number(), start: z.number() }))
+  .parse(bench.kitPieces());
+const FIRST = KIT[0]?.start ?? 0;
+const LAST = KIT.at(-1)?.end ?? 0;
 const DAY = 86_400_000;
 const [{ file: archive } = { file: "" }] = db.all<{ file: string }>(
   "select file from pragma_database_list where name = 'main'"
@@ -134,7 +139,7 @@ test("one upload across a choice is split: only the pages from after it are held
   choose(1, at, "my_conversations");
   const { audio, pages } = setup();
   expect(await store(audio)).toMatchObject({ highestPage: 335 });
-  expect(keys().toSorted()).toEqual(["holding", "pages"]);
+  expect(new Set(keys())).toEqual(new Set(["holding", "pages"]));
   // Pages within a minute of a choice follow it too: only the first five seconds are clear of this one.
   const rows = db.select().from(rawPages).orderBy(rawPages.pageIndex).all();
   const plain = rows.filter((r) => r.objectKey.startsWith("pages/"));
@@ -150,7 +155,7 @@ test("one upload across a choice is split: only the pages from after it are held
   await pages.run();
   // Read back from both files, the speech is where it ever was.
   expect(pieces().map(({ end, start }) => [start, end])).toEqual(
-    expected.pieces.map((p: { end: number; start: number }) => [p.start, p.end])
+    KIT.map((p) => [p.start, p.end])
   );
 });
 

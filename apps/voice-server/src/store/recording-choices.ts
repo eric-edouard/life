@@ -5,6 +5,8 @@ import type { Db } from "@voice/db";
 import { recordingChoices } from "@voice/db/schema";
 import { asc } from "drizzle-orm";
 
+// A plain string: the stricter choices, not in the schema yet, are compared with it.
+const EVERYONE: string = "everyone";
 type Choice = typeof recordingChoices.$inferSelect;
 
 // ponytail: a cache in this process, right for one replica (as switches.ts).
@@ -36,12 +38,12 @@ export const everKeptOnlySomeVoices = () => keepsOnlySomeVoices(null);
 
 // "People who agreed" now: nobody else's word may pass for the owner's, so "Hey Life" checks every one of them.
 export const keepsOnlyAgreed = () => {
-  const now = current.at(-1)?.voices as string | undefined;
-  return now !== undefined && now !== "everyone" && now !== "my_conversations";
+  const now: string = current.at(-1)?.voices ?? EVERYONE;
+  return ![EVERYONE, "my_conversations"].includes(now);
 };
 
 // Whether only some voices of a recording may be kept. Any choice but "everyone" says so, one this version can't read
 // included.
 export const keepsOnlySomeVoices = (
   range: { end: number; start: number } | null
-) => choicesDuring(range).some(({ voices }) => voices !== "everyone");
+) => choicesDuring(range).some(({ voices }) => voices !== EVERYONE);

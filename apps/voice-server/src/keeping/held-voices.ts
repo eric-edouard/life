@@ -176,7 +176,7 @@ export function heldVoices(
     const { transcript } = parseTranscript(transcriptOf(said.heard, [], null));
     const wanted = transcript.turns.flatMap(({ speakerId }, turnIndex) => {
       const range = sampleRange(transcript, turnIndex);
-      return range && speakerId
+      return range && speakerId !== null
         ? [{ range, speakerLabel: speakerId, turnIndex }]
         : [];
     });

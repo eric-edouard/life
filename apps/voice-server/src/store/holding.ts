@@ -13,6 +13,7 @@ import type { Db } from "@voice/db";
 import type { JobMap } from "@voice/db/schema";
 import { heldPages } from "@voice/db/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import { captureRange } from "../shared/index";
 import type { AudioStore } from "./audio-store";
@@ -70,11 +71,14 @@ interface BlockRow {
   voices: string | null;
 }
 
+// This file's own JSON, read back as it was written.
+const stored = <T>(json: string) => z.custom<T>().parse(JSON.parse(json));
+
 const besideArchive = (db: Db, name: string) => {
   const [main] = db.all<{ file: string }>(
     sql`select file from pragma_database_list where name = 'main'`
   );
-  if (!main?.file) {
+  if (main === undefined || main.file === "") {
     throw new Error("an archive in memory holds no recordings back");
   }
   return join(dirname(main.file), name);
@@ -98,7 +102,7 @@ function withHolding<T>(db: Db, read: (client: Database) => T): T {
     client.run("pragma secure_delete = on");
     client.run("pragma journal_mode = wal");
     client.run("pragma synchronous = full");
-    if (!client.query("select 1 from sqlite_master").get()) {
+    if (client.query("select 1 from sqlite_master").all().length === 0) {
       client.transaction(() => {
         client.run(`pragma application_id = ${archiveIdOf(db)}`);
         client.run(`create table recordings (
@@ -165,13 +169,13 @@ export async function hold(
       (holderOf(tx, { audioSha256, pages, sourceId })
         ? ("held" as const)
         : null);
-    if (!holder) {
+    if (holder === null) {
       tx.insert(heldPages).values({ id, pages, sourceId }).run();
       logConversationsOf(tx, [{ map, sourceId }]);
     }
     return holder;
   });
-  if (known) {
+  if (known !== null) {
     await erase(db, [id]);
     return known;
   }
@@ -214,8 +218,8 @@ export const heldRecordings = (db: Db): HeldRecording[] =>
             audioSha256: row.audio_sha256,
             blockId: row.block_id,
             id: row.id,
-            map: JSON.parse(row.map),
-            pages: JSON.parse(row.pages),
+            map: stored<JobMap>(row.map),
+            pages: stored<[number, number][]>(row.pages),
             sourceId: row.source_id,
           }))
       )
@@ -256,7 +260,8 @@ export const heldBlocks = (db: Db): HeldBlock[] =>
             id: row.id,
             refusedAt:
               row.refused_at === null ? null : new Date(row.refused_at),
-            voices: row.voices === null ? null : JSON.parse(row.voices),
+            voices:
+              row.voices === null ? null : stored<HeldVoice[]>(row.voices),
           }))
       )
     : [];
