@@ -18,10 +18,7 @@ struct RequestRowMenu: View {
             Button(PhoneCopy.hideFromThread, action: onDismiss)
         }
         if let laterEffect = ask.rowLongPressLaterEffect(isQueued: cards.isQueued(ask.ref), now: life.now()) {
-            Button {
-                let target = life.pairedLife
-                Task { await life.later(ask.ref, for: target) }
-            } label: {
+            Button(action: later) {
                 Text(UICopy.later)
                 Text(laterEffect)
             }
@@ -29,5 +26,10 @@ struct RequestRowMenu: View {
         Button(PhoneCopy.copyTitle) {
             UIPasteboard.general.string = copyTitle
         }
+    }
+
+    private func later() {
+        let target = life.pairedLife
+        Task { await life.later(ask.ref, for: target) }
     }
 }
