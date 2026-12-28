@@ -53,7 +53,7 @@ public enum ChatFormatting {
     public enum BlockNode: Sendable, Equatable {
         case paragraph([[InlineNode]])
         case heading(level: Int, children: [InlineNode])
-        case codeBlock(language: String, code: String)
+        case codeBlock(language: String, code: String, raw: String)
         case blockquote([[InlineNode]])
         case list(ordered: Bool, start: Int, items: [ListItem])
         case table(headers: [[InlineNode]], rows: [[[InlineNode]]])
@@ -71,13 +71,6 @@ public enum ChatFormatting {
             "(?:https?://|www\\.)[^\\s)]+|\\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.[a-z]{2,24}\\b",
         options: [.caseInsensitive]
     )
-    private static let fileExtensions: Set<String> = [
-        "aac", "apk", "avi", "avif", "cpp", "css", "csv", "db", "dmg", "doc", "docx", "env", "exe",
-        "flac", "gif", "go", "gz", "heic", "heif", "htm", "html", "ini", "ipa", "java", "jpeg", "jpg",
-        "js", "json", "jsx", "kt", "kts", "log", "m4a", "md", "mkv", "mov", "mp3", "mp4", "ogg", "pdf",
-        "pkg", "png", "ppt", "pptx", "py", "rb", "rs", "sql", "sqlite", "svg", "swift", "tar", "toml",
-        "ts", "tsv", "tsx", "txt", "wav", "webm", "webp", "xls", "xlsx", "xml", "yaml", "yml", "zip",
-    ]
 
     public static func syntax(forChannel channel: String?) -> Syntax {
         guard let channel else { return .markdown }
@@ -135,11 +128,6 @@ public enum ChatFormatting {
             guard let range = Range(match.range, in: label) else { continue }
             let candidate = String(label[range])
             let lower = candidate.lowercased()
-            let isExplicitURL = lower.hasPrefix("http://") || lower.hasPrefix("https://") || lower.hasPrefix("www.")
-            if !isExplicitURL, let dot = lower.lastIndex(of: ".") {
-                let tld = String(lower[lower.index(after: dot)...])
-                if fileExtensions.contains(tld) { continue }
-            }
             let withScheme =
                 lower.hasPrefix("http://") || lower.hasPrefix("https://") ? candidate : "https://\(candidate)"
             if let labelHost = URL(string: withScheme)?.host, normalizeHost(labelHost) != targetHost {
@@ -260,8 +248,12 @@ public enum ChatFormatting {
                         lines: [wrapped], supported: supported, mentions: mentions,
                         showLinkDestinations: showLinkDestinations
                     ))
-            case .codeBlock(_, let code):
-                out.append(StyledRun(text: code, styles: supported.contains("code_block") ? [.inlineCode] : []))
+            case .codeBlock(_, let code, let raw):
+                if supported.contains("code_block") {
+                    out.append(StyledRun(text: code, styles: [.inlineCode]))
+                } else {
+                    out.append(StyledRun(text: raw))
+                }
             case .blockquote(let lines):
                 for (li, line) in lines.enumerated() {
                     if li > 0 { out.append(StyledRun(text: "\n")) }
@@ -462,7 +454,7 @@ public enum ChatFormatting {
                 return lines.map(plainOfInlines).joined(separator: "\n")
             case .heading(_, let children):
                 return plainOfInlines(children)
-            case .codeBlock(_, let code):
+            case .codeBlock(_, let code, _):
                 return code
             case .blockquote(let lines):
                 return lines.map { "> \(plainOfInlines($0))" }.joined(separator: "\n")
@@ -620,7 +612,8 @@ public enum ChatFormatting {
                 if let closeIdx = ((i + 1)..<lines.count).first(where: { isFenceClose(lines[$0], fence: open.fence) }) {
                     let code = lines[(i + 1)..<closeIdx].joined(separator: "\n")
                     if !code.isEmpty {
-                        blocks.append(.codeBlock(language: open.language, code: code))
+                        let raw = lines[i...closeIdx].joined(separator: "\n")
+                        blocks.append(.codeBlock(language: open.language, code: code, raw: raw))
                         i = closeIdx + 1
                         continue
                     }
@@ -835,6 +828,36 @@ public enum ChatFormatting {
                 pushText(String(chars[i + 1]))
                 i += 2
                 continue
+            }
+
+            // Bare raw URL (http://, https://, www.) consumed atomically so delimiters inside URLs stay literal
+            if (ch == "h" || ch == "H" || ch == "w" || ch == "W"), wordBoundaryBefore(i) {
+                let remaining = String(chars[i..<min(n, i + 8)]).lowercased()
+                let prefixLen: Int? =
+                    if remaining.hasPrefix("https://") { 8 } else if remaining.hasPrefix("http://") {
+                        7
+                    } else if remaining.hasPrefix("www.") { 4 } else { nil }
+                if let prefixLen {
+                    var j = i + prefixLen
+                    var depth = 0
+                    while j < n {
+                        let c = chars[j]
+                        if c.isWhitespace || c == "<" || c == ">" { break }
+                        if c == "(" {
+                            depth += 1
+                        } else if c == ")" {
+                            if depth == 0 { break }
+                            depth -= 1
+                        }
+                        j += 1
+                    }
+                    while j > i, ".,;:!?".contains(chars[j - 1]) { j -= 1 }
+                    if j > i + prefixLen {
+                        pushText(String(chars[i..<j]))
+                        i = j
+                        continue
+                    }
+                }
             }
 
             if ch == "`" {

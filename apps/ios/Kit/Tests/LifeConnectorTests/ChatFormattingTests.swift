@@ -96,20 +96,21 @@ struct ChatFormattingTests {
     }
 
     @Test func approvalRendererPreservesUnsupportedPunctuationShowsFullDestinationsAndBlocksMisleadingDomains() {
-        // Unsupported punctuation stays visible alongside supported formatting (matches delivery preserveLiteral)
+        // Unsupported punctuation & unsupported fenced code blocks stay visible alongside supported formatting
         let mixed = ChatFormatting.renderMessageStyledRuns(
-            "**yes** <u>literal</u> ||stay||",
+            "**yes** <u>literal</u> ||stay||\n\n```js\nconst x = 1;\n```",
             formatting: ["bold"],
             channel: "whatsapp",
             showLinkDestinations: true
         )
-        #expect(mixed.map(\.text).joined() == "yes <u>literal</u> ||stay||")
+        #expect(mixed.map(\.text).joined() == "yes <u>literal</u> ||stay||\n\n```js\nconst x = 1;\n```")
         #expect(mixed.contains { $0.text == "yes" && $0.styles.contains(.bold) })
 
-        // Misleading domains regardless of TLD (e.g. .store) are rejected; normal file extensions like .pdf pass
+        // Misleading domains regardless of TLD (.com, .store, .zip) are rejected
         #expect(ChatFormatting.isMisleadingLinkLabel("example.com", href: "https://other.org/a"))
         #expect(ChatFormatting.isMisleadingLinkLabel("example.store", href: "https://other.org/a"))
-        #expect(!ChatFormatting.isMisleadingLinkLabel("report.pdf", href: "https://example.com/report.pdf"))
+        #expect(ChatFormatting.isMisleadingLinkLabel("example.zip", href: "https://other.org/a"))
+        #expect(!ChatFormatting.isMisleadingLinkLabel("example.com", href: "https://example.com/docs"))
         #expect(!ChatFormatting.isSafeOutboundURL("javascript:alert(1)"))
         #expect(!ChatFormatting.isSafeOutboundURL("https://matrix.to/#/@wa_ana:life.local"))
 

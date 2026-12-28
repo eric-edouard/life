@@ -133,9 +133,9 @@ class ChatFormattingTest {
         assertTrue(rendered.text.contains("docs (https://example.com/secret?x=1)"))
         assertTrue(rendered.text.contains("example.com (https://example.com/phish)"))
 
-        // Unsupported punctuation stays visible alongside supported formatting (matches delivery preserveLiteral)
+        // Unsupported punctuation & unsupported fenced code blocks stay visible alongside supported formatting
         val mixed = buildFormattedAnnotatedString(
-            text = "**yes** <u>literal</u> ||stay||",
+            text = "**yes** <u>literal</u> ||stay||\n\n```js\nconst x = 1;\n```",
             supported = setOf("bold"),
             syntax = ChatFormatting.Syntax.WHATSAPP,
             linkColour = Color.Blue,
@@ -146,14 +146,14 @@ class ChatFormattingTest {
             showLinkDestinations = true,
             openLink = {},
         )
-        assertEquals("yes <u>literal</u> ||stay||", mixed.text)
+        assertEquals("yes <u>literal</u> ||stay||\n\n```js\nconst x = 1;\n```", mixed.text)
         assertTrue(mixed.spanStyles.any { it.item.fontWeight == FontWeight.Bold && mixed.text.substring(it.start, it.end) == "yes" })
 
-        // Misleading domains regardless of TLD (.com, .store) are rejected; normal file extensions (.pdf) pass
+        // Misleading domains regardless of TLD (.com, .store, .zip) are rejected
         assertTrue(ChatFormatting.isMisleadingLinkLabel("example.com", "https://other.org/a"))
         assertTrue(ChatFormatting.isMisleadingLinkLabel("example.store", "https://other.org/a"))
+        assertTrue(ChatFormatting.isMisleadingLinkLabel("example.zip", "https://other.org/a"))
         assertFalse(ChatFormatting.isMisleadingLinkLabel("example.com", "https://example.com/a"))
-        assertFalse(ChatFormatting.isMisleadingLinkLabel("report.pdf", "https://example.com/report.pdf"))
 
         // Zero-allocation fast path skips plain sentences and catches syntax markers
         assertFalse(ChatFormatting.mayContainFormatting("See you at 7pm tonight!"))

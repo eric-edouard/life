@@ -62,7 +62,7 @@ object ChatFormatting {
     sealed interface BlockNode {
         data class Paragraph(val lines: List<List<InlineNode>>) : BlockNode
         data class Heading(val level: Int, val children: List<InlineNode>) : BlockNode
-        data class CodeBlock(val language: String, val code: String) : BlockNode
+        data class CodeBlock(val language: String, val code: String, val raw: String = code) : BlockNode
         data class Blockquote(val lines: List<List<InlineNode>>) : BlockNode
         data class ListBlock(val ordered: Boolean, val start: Int, val items: List<ListItem>) : BlockNode
         data class Table(val headers: List<List<InlineNode>>, val rows: List<List<List<InlineNode>>>) : BlockNode
@@ -82,13 +82,6 @@ object ChatFormatting {
     private val DOMAIN_LIKE = Regex(
         "(?:https?://|www\\.)[^\\s)]+|\\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.[a-z]{2,24}\\b",
         RegexOption.IGNORE_CASE,
-    )
-    private val FILE_EXTENSIONS = setOf(
-        "aac", "apk", "avi", "avif", "cpp", "css", "csv", "db", "dmg", "doc", "docx", "env", "exe",
-        "flac", "gif", "go", "gz", "heic", "heif", "htm", "html", "ini", "ipa", "java", "jpeg", "jpg",
-        "js", "json", "jsx", "kt", "kts", "log", "m4a", "md", "mkv", "mov", "mp3", "mp4", "ogg", "pdf",
-        "pkg", "png", "ppt", "pptx", "py", "rb", "rs", "sql", "sqlite", "svg", "swift", "tar", "toml",
-        "ts", "tsv", "tsx", "txt", "wav", "webm", "webp", "xls", "xlsx", "xml", "yaml", "yml", "zip",
     )
 
     private const val PARSE_CACHE_LIMIT = 512
@@ -141,11 +134,6 @@ object ChatFormatting {
         for (match in DOMAIN_LIKE.findAll(label)) {
             val raw = match.value
             val lower = raw.lowercase()
-            val isExplicitUrl = lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("www.")
-            if (!isExplicitUrl) {
-                val tld = lower.substringAfterLast('.', "")
-                if (tld in FILE_EXTENSIONS) continue
-            }
             val candidate = if (lower.startsWith("http://") || lower.startsWith("https://")) raw else "https://$raw"
             val labelHost = runCatching { URI(candidate).host }.getOrNull() ?: continue
             if (normalizeHost(labelHost) != targetHost) return true
@@ -269,7 +257,7 @@ object ChatFormatting {
                 if (closeIdx != null) {
                     val code = lines.subList(i + 1, closeIdx).joinToString("\n")
                     if (code.isNotEmpty()) {
-                        blocks.add(BlockNode.CodeBlock(lang, code))
+                        blocks.add(BlockNode.CodeBlock(lang, code, lines.subList(i, closeIdx + 1).joinToString("\n")))
                         i = closeIdx + 1
                         continue
                     }
@@ -458,6 +446,34 @@ object ChatFormatting {
                 pushText(s[i + 1].toString())
                 i += 2
                 continue
+            }
+            if ((ch == 'h' || ch == 'H' || ch == 'w' || ch == 'W') && wordBoundaryBefore(s, i)) {
+                val prefixLen = when {
+                    s.startsWith("https://", i, ignoreCase = true) -> 8
+                    s.startsWith("http://", i, ignoreCase = true) -> 7
+                    s.startsWith("www.", i, ignoreCase = true) -> 4
+                    else -> 0
+                }
+                if (prefixLen > 0) {
+                    var j = i + prefixLen
+                    var depth = 0
+                    while (j < n) {
+                        val c = s[j]
+                        if (c.isWhitespace() || c == '<' || c == '>') break
+                        if (c == '(') depth += 1
+                        else if (c == ')') {
+                            if (depth == 0) break
+                            depth -= 1
+                        }
+                        j += 1
+                    }
+                    while (j > i && s[j - 1] in ".,;:!?") j -= 1
+                    if (j > i + prefixLen) {
+                        pushText(s.substring(i, j))
+                        i = j
+                        continue
+                    }
+                }
             }
             if (ch == '`') {
                 var ticks = 1
@@ -690,7 +706,7 @@ internal fun ChatFormattedText(
                             BasicText(block.code, style = style.copy(fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 19.sp))
                         }
                     } else {
-                        BasicText(block.code, style = style)
+                        BasicText(block.raw, style = style)
                     }
                 }
                 is ChatFormatting.BlockNode.Blockquote -> {
@@ -771,9 +787,11 @@ internal fun buildFormattedAnnotatedString(
                 }
                 is ChatFormatting.BlockNode.CodeBlock -> {
                     val start = length
-                    append(b.code)
                     if ("code_block" in supported) {
+                        append(b.code)
                         addStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = ink.copy(alpha = 0.08f)), start, length)
+                    } else {
+                        append(b.raw)
                     }
                 }
                 is ChatFormatting.BlockNode.Blockquote -> {

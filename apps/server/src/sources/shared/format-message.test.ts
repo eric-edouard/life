@@ -319,7 +319,7 @@ describe("Matrix contentOf and editContentOf across bridges", () => {
     );
   });
 
-  test("plain proposals with code-protected mentions keep backticks so delivery links only the visible mention", () => {
+  test("plain proposals with code- or link-protected mentions keep syntax so delivery links only the visible mention", () => {
     const approved = normalizeDraftText(
       "Copy `@Sam` then ask @Sam",
       undefined,
@@ -343,6 +343,31 @@ describe("Matrix contentOf and editContentOf across bridges", () => {
     expect(delivered.body).toBe("Copy `@Sam` then ask @Sam");
     expect(delivered.formatted_body).toBe(
       'Copy `@Sam` then ask <a href="https://matrix.to/#/@li_sam:life.local">@Sam</a>'
+    );
+
+    // Link-protected mention (`[@Sam](url)`) also preserves link syntax on plain normalization
+    const linkApproved = normalizeDraftText(
+      "Copy [@Sam](https://example.org) then ask @Sam",
+      undefined,
+      "markdown",
+      [{ name: "Sam" }]
+    );
+    expect(linkApproved).toBe("Copy [@Sam](https://example.org) then ask @Sam");
+    const linkDelivered = textContentOf(
+      {
+        chat: "!li",
+        mentions: [{ name: "Sam", sender: "sam" }],
+        preserveLiteral: false,
+        text: linkApproved,
+      },
+      {
+        features: LINKEDIN_ROOM,
+        syntax: "markdown",
+        users: ["@li_sam:life.local"],
+      }
+    );
+    expect(linkDelivered.formatted_body).toBe(
+      'Copy [@Sam](https://example.org) then ask <a href="https://matrix.to/#/@li_sam:life.local">@Sam</a>'
     );
   });
 
@@ -532,11 +557,31 @@ describe("AST mention and link safety", () => {
     expect(parenOut.formatted_body).toBe(
       'https://example.org/a(b)/@Sam hi <a href="https://matrix.to/#/@li_sam:life.local">@Sam</a>'
     );
+
+    // Rich delivery with formatting delimiters inside a bare URL keeps URL atomic and links only the visible mention
+    const delimUrl = "https://example.org/a**b**/@Sam hi @Sam";
+    const delimOut = textContentOf(
+      {
+        chat: "!wa",
+        formatting: chatTakesOf(WHATSAPP_ROOM).formatting,
+        mentions: [{ name: "Sam", sender: "sam" }],
+        preserveLiteral: false,
+        text: delimUrl,
+      },
+      {
+        features: WHATSAPP_ROOM,
+        syntax: "whatsapp",
+        users: ["@wa_sam:life.local"],
+      }
+    );
+    expect(delimOut.formatted_body).toBe(
+      'https://example.org/a**b**/@Sam hi <a href="https://matrix.to/#/@wa_sam:life.local">@Sam</a>'
+    );
   });
 
   test("blocks matrix.to links, unsafe schemes, nested links, remote images, misleading domains (any TLD), and escapes HTML/attributes", () => {
     const jsScheme = ["java", "script:"].join("");
-    const evil = `[Ana](https://matrix.to/#/@wa_ana:life.local) [x](${jsScheme}alert(1)) [d](data:text/html,hi) [l](life:person:1) [[inner](https://a.com)](https://b.com) ![logo](https://evil.com/px.png) [example.com](https://other.org/a) [example.store](https://other.org/b) [report.pdf](https://example.com/report.pdf) <b>raw</b> <script>x</script> [q](https://example.com/?a=1&b="2")`;
+    const evil = `[Ana](https://matrix.to/#/@wa_ana:life.local) [x](${jsScheme}alert(1)) [d](data:text/html,hi) [l](life:person:1) [[inner](https://a.com)](https://b.com) ![logo](https://evil.com/px.png) [example.com](https://other.org/a) [example.store](https://other.org/b) [example.zip](https://other.org/c) <b>raw</b> <script>x</script> [q](https://example.com/?a=1&b="2")`;
     const out = textContentOf(
       {
         chat: "!tg",
@@ -555,11 +600,10 @@ describe("AST mention and link safety", () => {
     expect(out.formatted_body).not.toContain("<script>");
     expect(out.formatted_body).not.toContain('<a href="https://other.org/a">');
     expect(out.formatted_body).not.toContain('<a href="https://other.org/b">');
+    expect(out.formatted_body).not.toContain('<a href="https://other.org/c">');
     expect(out.formatted_body).toContain("example.com (https://other.org/a)");
     expect(out.formatted_body).toContain("example.store (https://other.org/b)");
-    expect(out.formatted_body).toContain(
-      '<a href="https://example.com/report.pdf">report.pdf</a>'
-    );
+    expect(out.formatted_body).toContain("example.zip (https://other.org/c)");
     expect(out.formatted_body).toContain("&lt;b&gt;raw&lt;/b&gt;");
     expect(out.formatted_body).toContain(
       '<a href="https://example.com/?a=1&amp;b=&quot;2&quot;">q</a>'

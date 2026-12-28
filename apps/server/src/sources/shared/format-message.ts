@@ -82,103 +82,41 @@ const SAFE_SCHEMES = new Set(["http:", "https:", "mailto:"]);
 const MATRIX_TO_HOSTS = new Set(["matrix.to", "www.matrix.to"]);
 const DOMAIN_LIKE =
   /(?:https?:\/\/|www\.)[^\s)]+|\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,24}\b/giu;
-const FILE_EXTENSIONS = new Set([
-  "aac",
-  "apk",
-  "avi",
-  "avif",
-  "cpp",
-  "css",
-  "csv",
-  "db",
-  "dmg",
-  "doc",
-  "docx",
-  "env",
-  "exe",
-  "flac",
-  "gif",
-  "go",
-  "gz",
-  "heic",
-  "heif",
-  "htm",
-  "html",
-  "ini",
-  "ipa",
-  "java",
-  "jpeg",
-  "jpg",
-  "js",
-  "json",
-  "jsx",
-  "kt",
-  "kts",
-  "log",
-  "m4a",
-  "md",
-  "mkv",
-  "mov",
-  "mp3",
-  "mp4",
-  "ogg",
-  "pdf",
-  "pkg",
-  "png",
-  "ppt",
-  "pptx",
-  "py",
-  "rb",
-  "rs",
-  "sql",
-  "sqlite",
-  "svg",
-  "swift",
-  "tar",
-  "toml",
-  "ts",
-  "tsv",
-  "tsx",
-  "txt",
-  "wav",
-  "webm",
-  "webp",
-  "xls",
-  "xlsx",
-  "xml",
-  "yaml",
-  "yml",
-  "zip",
-]);
 const RAW_URL_START = /(?:https?:\/\/|www\.)/giu;
+
+/** Scans one raw URL starting at `start` (assumed to start with `http://`, `https://`, or `www.`), balancing parens. */
+function scanRawUrlEnd(text: string, start: number, prefixLen: number): number {
+  let i = start + prefixLen;
+  let parenDepth = 0;
+  while (i < text.length) {
+    const ch = text[i] ?? "";
+    if (/\s/.test(ch) || ch === "<" || ch === ">") {
+      break;
+    }
+    if (ch === "(") {
+      parenDepth += 1;
+    } else if (ch === ")") {
+      if (parenDepth === 0) {
+        break;
+      }
+      parenDepth -= 1;
+    }
+    i += 1;
+  }
+  while (i > start && /[.,;:!?]/.test(text[i - 1] ?? "")) {
+    i -= 1;
+  }
+  return i;
+}
 
 /** Finds raw URL character spans in `text`, allowing balanced parentheses inside URLs while excluding trailing `)`. */
 function rawUrlSpans(text: string): [number, number][] {
   const spans: [number, number][] = [];
   for (const match of text.matchAll(RAW_URL_START)) {
     const start = match.index;
-    let i = start + match[0].length;
-    let parenDepth = 0;
-    while (i < text.length) {
-      const ch = text[i] ?? "";
-      if (/\s/.test(ch) || ch === "<" || ch === ">") {
-        break;
-      }
-      if (ch === "(") {
-        parenDepth += 1;
-      } else if (ch === ")") {
-        if (parenDepth === 0) {
-          break;
-        }
-        parenDepth -= 1;
-      }
-      i += 1;
-    }
-    while (i > start && /[.,;:!?]/.test(text[i - 1] ?? "")) {
-      i -= 1;
-    }
-    if (i > start + match[0].length) {
-      spans.push([start, i]);
+    const end = scanRawUrlEnd(text, start, match[0].length);
+    if (end > start + match[0].length) {
+      spans.push([start, end]);
     }
   }
   return spans;
@@ -206,7 +144,7 @@ export function isSafeOutboundUrl(href: string): boolean {
   );
 }
 
-/** True when a link's label looks like a URL or domain that differs from `href`'s actual host. */
+/** True when a link's label looks like a URL or domain (any 2-24 char TLD) that differs from `href`'s actual host. */
 export function isMisleadingLinkLabel(label: string, href: string): boolean {
   const parsedHref = URL.parse(href.trim());
   if (!parsedHref || parsedHref.protocol === "mailto:") {
@@ -215,20 +153,15 @@ export function isMisleadingLinkLabel(label: string, href: string): boolean {
   const targetHost = normalizeHost(parsedHref.hostname);
   for (const match of label.matchAll(DOMAIN_LIKE)) {
     const candidate = match[0];
-    const isExplicitUrl = /^(?:https?:\/\/|www\.)/i.test(candidate);
-    if (!isExplicitUrl) {
-      const tld = candidate.slice(candidate.lastIndexOf(".") + 1).toLowerCase();
-      if (FILE_EXTENSIONS.has(tld)) {
-        continue;
-      }
-    }
     const parsedLabel = URL.parse(
       /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`
     );
-    if (parsedLabel && parsedLabel.hostname.length > 0) {
-      if (normalizeHost(parsedLabel.hostname) !== targetHost) {
-        return true;
-      }
+    if (
+      parsedLabel &&
+      parsedLabel.hostname.length > 0 &&
+      normalizeHost(parsedLabel.hostname) !== targetHost
+    ) {
+      return true;
     }
   }
   return false;
@@ -371,6 +304,23 @@ export function parseInlines(
       pushText(out, s[i + 1] ?? "");
       i += 2;
       continue;
+    }
+
+    // Bare raw URL (http://, https://, www.) consumed atomically so delimiters inside URLs (like **, _, ~) never split them
+    if (
+      (ch === "h" || ch === "H" || ch === "w" || ch === "W") &&
+      isWordBoundaryBefore(s, i)
+    ) {
+      const rest = s.slice(i);
+      const prefix = /^(?:https?:\/\/|www\.)/i.exec(rest)?.[0];
+      if (prefix !== undefined) {
+        const end = scanRawUrlEnd(s, i, prefix.length);
+        if (end > i + prefix.length) {
+          pushText(out, s.slice(i, end));
+          i = end;
+          continue;
+        }
+      }
     }
 
     // Inline code span (`...` or ``...``)
@@ -1624,7 +1574,11 @@ export function normalizeDraftText(
     ? new Set(formatting)
     : new Set<FormattingFeature>();
   const protectMentionCode = (b: BlockNode): BlockNode => {
-    if (supported.has("inline_code") && supported.has("code_block")) {
+    if (
+      supported.has("inline_code") &&
+      supported.has("code_block") &&
+      supported.has("inline_link")
+    ) {
       return b;
     }
     const keepInline = (nodes: InlineNode[]): InlineNode[] =>
@@ -1633,6 +1587,13 @@ export function normalizeDraftText(
           n.kind === "inline_code" &&
           !supported.has("inline_code") &&
           codeProtectsMention(n.text, mentions)
+        ) {
+          return { kind: "text", text: n.raw };
+        }
+        if (
+          n.kind === "link" &&
+          !supported.has("inline_link") &&
+          codeProtectsMention(plainOfInlines(n.children), mentions)
         ) {
           return { kind: "text", text: n.raw };
         }

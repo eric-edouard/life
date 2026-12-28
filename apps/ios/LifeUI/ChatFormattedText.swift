@@ -241,8 +241,9 @@ public struct ChatFormattedText: View, Equatable {
                                 ),
                                 linkColour: linkColour, mentionColour: mentionColour
                             ))
-                    case .codeBlock(_, let code):
-                        return .codeBlock(code, isRich: supported.contains("code_block"))
+                    case .codeBlock(_, let code, let raw):
+                        let isRich = supported.contains("code_block")
+                        return .codeBlock(isRich ? code : raw, isRich: isRich)
                     case .blockquote(let lines):
                         return .blockquote(
                             attributedFromRuns(
