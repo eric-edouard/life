@@ -47,11 +47,14 @@ import {
   cancelRun,
   failedJobsOf,
   findRun,
+  isSwiftStarved,
+  isUnpassed,
   latestRunOf,
   PROMOTION_GROUPS,
   readJobs,
   readRun,
   scopedGroupOf,
+  settledByOwnMac,
   STATIC_JOB_LABEL,
   startRunOn,
   verifyRunOf,
@@ -60,6 +63,7 @@ import {
 } from "./promotion-run";
 import type { PromotionState, ScopedGroup } from "./promotion-state";
 import { evidenceDirOf, readState, save, shortOf } from "./promotion-state";
+import { readSwiftReceipt, SWIFT_WAIT_MS } from "./promotion-swift";
 import { hasVersionTag } from "./promotion-version";
 
 const MINUTE = 60_000;
@@ -556,6 +560,41 @@ const waitOnUnreadable = async (
     : state;
 };
 
+/**
+ * Asks the owner's own Mac for the Swift checks GitHub never started, once per candidate; `tools/promote.sh` starts the
+ * worker. Waiting ends with its answer or after SWIFT_WAIT_MS. Without that Mac, GitHub's reruns alone answer.
+ */
+const askOwnMacForSwift = async (
+  io: Io,
+  state: PromotionState,
+  jobs: JobRecord[]
+): Promise<{ isWaiting: boolean; state: PromotionState }> => {
+  const candidate = state.candidate ?? "";
+  if (
+    !io.hasSwiftMac ||
+    !isSwiftStarved(jobs) ||
+    (await readSwiftReceipt(io.common, candidate)) !== undefined
+  ) {
+    return { isWaiting: false, state };
+  }
+  if (state.swift?.candidate === candidate) {
+    return {
+      isWaiting: io.now() - state.swift.requestedAt < SWIFT_WAIT_MS,
+      state,
+    };
+  }
+  await io.log(
+    `GitHub gave ${shortOf(candidate)}'s Swift checks no Mac: asking the owner's own`
+  );
+  return {
+    isWaiting: true,
+    state: await save(io, {
+      ...state,
+      swift: { candidate, requestedAt: io.now() },
+    }),
+  };
+};
+
 /** A run still running: its first job failed for the code starts repair at once (cancels immediately on static failure). */
 const failEarlyOrWait = async (
   io: Io,
@@ -588,9 +627,10 @@ const failEarlyOrWait = async (
       scopedGroupOf(failedJobs)
     );
   }
-  return state.unreadableSince === undefined
-    ? state
-    : save(io, { ...state, unreadableSince: undefined });
+  const asked = await askOwnMacForSwift(io, state, hosted.jobs);
+  return asked.state.unreadableSince === undefined
+    ? asked.state
+    : save(io, { ...asked.state, unreadableSince: undefined });
 };
 
 /** Follows the hosted run: waits, reruns never-started jobs on it, fails on any problem, else runs the local checks. */
@@ -627,14 +667,22 @@ const followHostedRun = async (
       runUrl,
     });
   }
+  const settled = await settledByOwnMac(io, io.common, {
+    isFullRun: state.scopedGroup === undefined,
+    jobs,
+    run: runData,
+  });
+  if (settled === undefined) {
+    return waitOnUnreadable(io, state, run);
+  }
   const verdict =
     state.scopedGroup === undefined
-      ? verifyRunOf(runData, jobs, {
+      ? verifyRunOf(settled.run, settled.jobs, {
           branch: state.branch ?? "",
           candidate: state.candidate ?? "",
           repository: io.repository,
         })
-      : verifyScopedRunOf(runData, jobs, {
+      : verifyScopedRunOf(settled.run, settled.jobs, {
           branch: state.branch ?? "",
           candidate: state.candidate ?? "",
           group: state.scopedGroup,
@@ -643,6 +691,7 @@ const followHostedRun = async (
   await writeRunEvidence(io.common, state, {
     jobs,
     run: runData,
+    swift: settled.receipt,
     verdict:
       state.scopedGroup === undefined
         ? verdict
@@ -668,6 +717,11 @@ const followHostedRun = async (
   }
   // Passed jobs are kept, so a starved Mac costs only its own job.
   if (verdict.isUnstarted) {
+    // With another job starved too, GitHub is asked again at once, while the own Mac's answer can still count for Swift.
+    const asked = await askOwnMacForSwift(io, state, jobs);
+    if (asked.isWaiting && jobs.filter(isUnpassed).length === 1) {
+      return asked.state;
+    }
     const reruns = (state.reruns ?? 0) + 1;
     if (reruns > MAX_RERUNS) {
       return escalate(
@@ -680,7 +734,7 @@ const followHostedRun = async (
     await io.log(
       `run ${run}: rerunning the jobs that never started (${reruns} of ${MAX_RERUNS})`
     );
-    return save(io, { ...state, reruns });
+    return save(io, { ...asked.state, reruns });
   }
   return fail(
     io,

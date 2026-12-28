@@ -394,7 +394,7 @@ def evidence_of(path, candidate):
             and Path(str(data.get("local", ""))).is_file(),
             "Promotion evidence lacks its hosted run, branch or local check log.")
     verified = subprocess.run(["bun", str(ROOT / "scripts/doors/promotion-run.ts"), "verify", str(data["run"]),
-                               candidate, data["branch"]], capture_output=True, text=True, cwd=ROOT)
+                               candidate, data["branch"], str(common_dir())], capture_output=True, text=True, cwd=ROOT)
     require(verified.returncode == 0,
             f"Promotion evidence does not verify this candidate: {verified.stderr.strip()}")
     return data

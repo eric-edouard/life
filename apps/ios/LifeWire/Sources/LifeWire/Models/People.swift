@@ -399,7 +399,8 @@ public struct PersonNow: Decodable, Sendable, Equatable {
         let home = details.first { $0.kind == .home && $0.city != nil }?.city
         let since = exchangeCounts.map {
             "In touch since "
-                + $0.firstAt.formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).year())
+                + $0.firstAt.formatted(
+                    Date.FormatStyle(locale: locale, calendar: locale.calendar, timeZone: timeZone).year())
         }
         let words = [born, home, since].compactMap(\.self)
         return words.isEmpty ? nil : words.joined(separator: " · ")

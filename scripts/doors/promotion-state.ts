@@ -93,6 +93,8 @@ interface HostedRun {
   /** Reruns of this run's never-started jobs. */
   reruns?: number;
   run?: number;
+  /** The own Mac was asked for this candidate's Swift checks, which GitHub never started (promotion-swift.ts). */
+  swift?: { candidate: string; requestedAt: number };
   /** Present only while a scoped repair precheck run is in flight; cleared before full `group=all` proof. */
   scopedGroup?: ScopedGroup;
   /** When GitHub first failed to answer for the dispatched run or its jobs (bounded, then infrastructure). */

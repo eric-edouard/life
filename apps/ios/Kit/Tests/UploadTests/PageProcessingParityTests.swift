@@ -22,7 +22,7 @@ private struct Expected: Codable, Equatable {
         var start: Int64
         var end: Int64
         var speech: [[Int64]]
-        /// Silero's frame probabilities, to three decimals: the server's runtime differs in the last digits.
+        /// Silero's frame probabilities, to three decimals: runtimes and Macs differ in the last digits.
         var probabilities: [Double]
     }
 
@@ -49,6 +49,12 @@ private struct Expected: Codable, Equatable {
     var kept: [[Int64]]
     var fragments: [Fragment]
     var timeline: [Span]
+
+    var withoutProbabilities: Expected {
+        var copy = self
+        for index in copy.pieces.indices { copy.pieces[index].probabilities = [] }
+        return copy
+    }
 }
 
 private func millis(_ ranges: [Range<CaptureInstant>]) -> [[Int64]] {
@@ -133,6 +139,13 @@ private func millis(_ ranges: [Range<CaptureInstant>]) -> [[Int64]] {
         try encoder.encode(result).write(to: url)
     }
     let expected = try JSONDecoder().decode(Expected.self, from: Data(contentsOf: url))
-    #expect(result == expected, "the phone's rules drifted from fixtures/pages/expected.json")
+    // The probabilities within the tolerance the server's test allows; what the rules decide from them, exactly.
+    #expect(result.pieces.map(\.probabilities.count) == expected.pieces.map(\.probabilities.count))
+    for (mine, theirs) in zip(result.pieces, expected.pieces) {
+        #expect(zip(mine.probabilities, theirs.probabilities).allSatisfy { abs($0 - $1) < 0.05 })
+    }
+    #expect(
+        result.withoutProbabilities == expected.withoutProbabilities,
+        "the phone's rules drifted from fixtures/pages/expected.json")
     #expect(!fragments.isEmpty)
 }
