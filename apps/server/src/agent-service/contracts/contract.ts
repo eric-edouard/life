@@ -203,3 +203,20 @@ export interface Runtime {
     onPromptSuggestion?: (text: string) => void
   ) => Promise<Run & { link: string; ref: string }>;
 }
+
+export interface ChatPlugin {
+  chat: {
+    model: string;
+    request?: Record<string, unknown>;
+    secret: string;
+    url: string;
+  };
+  id: string;
+  installId: string;
+  name: string;
+}
+
+export interface ChatPluginReader {
+  readKey: (plugin: ChatPlugin) => string;
+  readPlugin: (installId?: string) => ChatPlugin | undefined;
+}

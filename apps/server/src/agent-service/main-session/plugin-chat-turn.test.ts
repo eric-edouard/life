@@ -5,15 +5,14 @@ import { z } from "zod";
 
 import * as lock from "../../core/lock";
 import { localKey } from "../../host/connector/local-key";
-import * as secrets from "../../plugins/plugin-secrets";
 import { openAgentService } from "../agent-service";
 import * as agentToolPort from "../agent-tool-port";
 import { readsServerOf } from "../registered-agent-tools/agent-tool-mcp";
 import { T3CallFailed } from "../runtimes/t3/t3-client";
 import * as t3PluginChat from "../runtimes/t3/t3-plugin-chat";
-import * as purge from "../runtimes/t3/t3-purge";
 import { T3_RUNTIMES } from "../runtimes/t3/t3-runtime";
 import { delegationRefusalOf, readsRefusalOf } from "../runtimes/tool-guard";
+import * as purge from "../store/t3-purge";
 import { setup, flush } from "../test-support/test-agent-service";
 import { pluginChatFetch } from "./plugin-chat";
 import * as records from "./plugin-chat-record";
@@ -140,11 +139,11 @@ test("stop and delete work during a send's own dispatch instead of returning 409
     continueConversation: false,
   };
   try {
-    spyOn(records, "readChatPlugin").mockReturnValue(plugin);
+    s.chatPlugins = {
+      readKey: () => "synthetic",
+      readPlugin: () => plugin,
+    };
     spyOn(records, "readModels").mockResolvedValue([model]);
-    spyOn(secrets, "readPluginSecrets").mockReturnValue({
-      CHAT_KEY: "synthetic",
-    });
     const fakeClient: Awaited<ReturnType<typeof T3_RUNTIMES.chatClient>> = {
       armMcpDoors: () => Promise.resolve(),
       close: () => undefined,
@@ -302,17 +301,17 @@ test("stream answers 204 when unavailable, and delete with no record pushes a fr
   };
   try {
     // 1. No chat plugin and no kept chat -> 204 before opening stream.
-    spyOn(records, "readChatPlugin").mockReturnValue(undefined);
+    s.chatPlugins = { readKey: () => "", readPlugin: () => undefined };
     const none = await call("stream");
     expect(none.status).toBe(204);
     expect(none.body).toBeNull();
 
     // 2. Open stream with a plugin and no kept chat -> delete with no record still pushes a fresh chat line.
-    spyOn(records, "readChatPlugin").mockReturnValue(plugin);
+    s.chatPlugins = {
+      readKey: () => "synthetic",
+      readPlugin: () => plugin,
+    };
     spyOn(records, "readModels").mockResolvedValue([model]);
-    spyOn(secrets, "readPluginSecrets").mockReturnValue({
-      CHAT_KEY: "synthetic",
-    });
     const abort = new AbortController();
     const res = await call("stream", undefined, abort.signal);
     expect(res.status).toBe(200);
@@ -413,7 +412,7 @@ test("delete treats T3 thread-not-found as accepted (still verified by isT3Threa
   try {
     // 1. After a restore without auth.json/sessions or plugin key: kept chat opens & reads, send gets a plain sentence.
     seedRecord();
-    spyOn(records, "readChatPlugin").mockReturnValue(undefined);
+    s.chatPlugins = { readKey: () => "", readPlugin: () => undefined };
     spyOn(T3_RUNTIMES, "chatClient").mockResolvedValue(
       fakeClient(() => Promise.resolve())
     );
@@ -525,9 +524,6 @@ test("model list times out on a hanging provider and Life start never blocks on 
     spyOn(agentToolPort, "startAgentToolServer").mockImplementation(
       () => undefined
     );
-    spyOn(secrets, "readPluginSecrets").mockReturnValue({
-      CHAT_KEY: "synthetic",
-    });
 
     for (const scenario of [
       { url: hanging.url.origin, t3: "hang" },
@@ -535,14 +531,16 @@ test("model list times out on a hanging provider and Life start never blocks on 
       { url: ok.url.origin, t3: "hang" },
       { url: ok.url.origin, t3: "down" },
     ] as const) {
-      spyOn(records, "readChatPlugin").mockReturnValue(plugin(scenario.url));
       spyOn(T3_RUNTIMES, "chatClient").mockImplementation(() =>
         scenario.t3 === "hang"
           ? new Promise(() => {})
           : Promise.reject(new Error("T3 down"))
       );
       const start = performance.now();
-      const service = await openAgentService();
+      const service = await openAgentService({
+        readKey: () => "synthetic",
+        readPlugin: () => plugin(scenario.url),
+      });
       const elapsed = performance.now() - start;
       service.db.close();
       expect(elapsed).toBeLessThan(2000);

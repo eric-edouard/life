@@ -6,27 +6,26 @@ import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import { HEADERS, text } from "../../host/connector/connector-http";
-import { readPluginSecrets } from "../../plugins/plugin-secrets";
+import type { ChatPlugin, ChatPluginReader } from "../contracts/contract";
 import { admissionOf } from "../runtimes/agent-tool-port-requests";
 import { T3CallFailed } from "../runtimes/t3/t3-client";
 import { chatHome, prepareChatProvider } from "../runtimes/t3/t3-plugin-chat";
 import type { ChatModel } from "../runtimes/t3/t3-plugin-chat";
-import { isT3ThreadPurged } from "../runtimes/t3/t3-purge";
 import { T3_RUNTIMES } from "../runtimes/t3/t3-runtime";
 import type { AgentService } from "../store/agent-service-writes";
+import { isT3ThreadPurged } from "../store/t3-purge";
 import { chatText, messagesOf } from "./plugin-chat-messages";
 import {
   chatPrefix,
   finishDelete,
   readChat,
-  readChatPlugin,
   readModels,
   readChatPreferences,
   saveChat,
   savePreferences,
   Switches,
 } from "./plugin-chat-record";
-import type { ChatPlugin, ChatRecord } from "./plugin-chat-record";
+import type { ChatRecord } from "./plugin-chat-record";
 import { chatPrompt, runChatTurn, chatFailureOf } from "./plugin-chat-turn";
 
 const Send = z.strictObject({
@@ -53,7 +52,11 @@ const defaults = {
   knowsSituation: false,
   continueConversation: false,
 };
-const keyOf = (p: ChatPlugin) => readPluginSecrets(p.id)[p.chat.secret] ?? "";
+const noPlugins: ChatPluginReader = {
+  readKey: () => "",
+  readPlugin: () => undefined,
+};
+const pluginsOf = (service: AgentService) => service.chatPlugins ?? noPlugins;
 let catalog: { id: string; models: ChatModel[]; until: number } | undefined;
 async function modelsFor(p: ChatPlugin, signal?: AbortSignal) {
   if (catalog?.id === p.installId && catalog.until > clock().getTime())
@@ -63,6 +66,7 @@ async function modelsFor(p: ChatPlugin, signal?: AbortSignal) {
   return models;
 }
 async function prepare(
+  plugins: ChatPluginReader,
   p: ChatPlugin,
   models: ChatModel[],
   model: string,
@@ -70,11 +74,11 @@ async function prepare(
   signal?: AbortSignal
 ) {
   const client = await T3_RUNTIMES.chatClient();
-  const key = keyOf(p);
+  const key = plugins.readKey(p);
   if (
     signal?.aborted === true ||
     !key ||
-    !readChatPlugin(p.installId) ||
+    !plugins.readPlugin(p.installId) ||
     readChat()?.deletion ||
     deleting
   )
@@ -99,9 +103,9 @@ const changed = () => {
   revision++;
 };
 
-async function state() {
+async function state(plugins: ChatPluginReader) {
   const record = readChat();
-  const p = readChatPlugin(record?.installId);
+  const p = plugins.readPlugin(record?.installId);
   if (!p && !record) return null;
   const last = record ?? readChatPreferences();
   const modelId = last?.model.id ?? p?.chat.model ?? "";
@@ -123,7 +127,7 @@ async function state() {
   const models = p ? await modelsFor(p).catch(() => []) : [];
   let why = !p
     ? unavailable
-    : !keyOf(p)
+    : !plugins.readKey(p)
       ? noKey
       : !models.length
         ? missing
@@ -142,7 +146,7 @@ async function state() {
     }
   }
   if (record?.threadId !== readChat()?.threadId || readChat()?.deletion)
-    return await state();
+    return await state(plugins);
   return {
     ...base,
     model:
@@ -158,6 +162,7 @@ async function state() {
 }
 
 function stream(
+  plugins: ChatPluginReader,
   signal: AbortSignal,
   initial: NonNullable<Awaited<ReturnType<typeof state>>>
 ) {
@@ -180,7 +185,7 @@ function stream(
           const force = seen !== revision;
           if (force || clock().getTime() >= refresh) {
             seen = revision;
-            const chat = await state();
+            const chat = await state(plugins);
             if (!chat) break;
             const line = JSON.stringify({ chat });
             if (force || line !== last) {
@@ -243,14 +248,20 @@ async function erase() {
   finishDelete();
   catalog = undefined;
 }
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
 function resumeDelete() {
-  if (deleting) return;
+  if (retryTimer !== undefined) {
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+  }
+  if (deleting || !readChat()?.deletion) return;
   deleting = erase()
     .catch(() => {
       const record = readChat();
       if (record?.deletion) {
         saveChat({ ...record, deletion: "retrying" });
-        setTimeout(resumeDelete, 5000).unref();
+        retryTimer = setTimeout(resumeDelete, 5000);
+        retryTimer.unref();
       }
     })
     .finally(() => {
@@ -261,6 +272,7 @@ function resumeDelete() {
 
 async function send(
   service: AgentService,
+  plugins: ChatPluginReader,
   p: ChatPlugin,
   record: ChatRecord | undefined,
   body: z.infer<typeof Send>
@@ -280,9 +292,16 @@ async function send(
     const switches = record?.switches ?? body.switches;
     const context = await chatPrompt(service, switches, !record, record?.told);
     if (isAborted()) return aborted();
-    await prepare(p, models, model.id, switches.accessToLife, abort.signal);
+    await prepare(
+      plugins,
+      p,
+      models,
+      model.id,
+      switches.accessToLife,
+      abort.signal
+    );
     if (isAborted()) return aborted();
-    if (!readChatPlugin(p.installId)) return text(unavailable, 409);
+    if (!plugins.readPlugin(p.installId)) return text(unavailable, 409);
     const threadId =
       record?.threadId ?? chatPrefix(switches.accessToLife) + randomUUID();
     const chat: ChatRecord = {
@@ -302,8 +321,8 @@ async function send(
       !abort.signal.aborted &&
       !readChat()?.deletion &&
       !deleting &&
-      !!readChatPlugin(p.installId) &&
-      !!keyOf(p);
+      !!plugins.readPlugin(p.installId) &&
+      !!plugins.readKey(p);
     savePreferences(chat);
     const watch = setInterval(() => {
       if (!allowed()) abort.abort();
@@ -387,7 +406,12 @@ async function beginDelete() {
   return accepted();
 }
 
-async function mutate(service: AgentService, op: string, raw: unknown) {
+async function mutate(
+  service: AgentService,
+  plugins: ChatPluginReader,
+  op: string,
+  raw: unknown
+) {
   const record = readChat();
   const body = op === "send" ? Send.safeParse(raw).data : undefined;
   if (
@@ -398,10 +422,10 @@ async function mutate(service: AgentService, op: string, raw: unknown) {
   if (active || record?.deletion || deleting) return text(busy, 409);
   const choice = op === "model" ? Model.safeParse(raw).data : body;
   if (!choice) return text("Check the message and model.", 400);
-  const p = readChatPlugin(record?.installId);
+  const p = plugins.readPlugin(record?.installId);
   if (!p) return text(unavailable, 409);
-  if (!keyOf(p)) return text(noKey, 409);
-  if (body) return await send(service, p, record, body);
+  if (!plugins.readKey(p)) return text(noKey, 409);
+  if (body) return await send(service, plugins, p, record, body);
   const models = await modelsFor(p);
   const model = models.find((m) => m.id === choice.model);
   if (!model) return text(missing, 409);
@@ -422,16 +446,17 @@ export async function pluginChatFetch(service: AgentService, req: Request) {
   if (req.method !== "POST") return text("POST only", 405);
   try {
     const op = new URL(req.url).searchParams.get("op") ?? "";
+    const plugins = pluginsOf(service);
     if (op === "state") {
-      const value = await state();
+      const value = await state(plugins);
       return value
         ? Response.json(value, { headers: HEADERS })
         : new Response(null, { status: 204 });
     }
     if (op === "stream") {
-      const initial = await state();
+      const initial = await state(plugins);
       if (!initial) return new Response(null, { status: 204 });
-      return stream(req.signal, initial);
+      return stream(plugins, req.signal, initial);
     }
     if (op === "stop") {
       active?.abort.abort();
@@ -442,7 +467,7 @@ export async function pluginChatFetch(service: AgentService, req: Request) {
     if (mutating) return text(busy, 409);
     mutating = true;
     try {
-      return await mutate(service, op, raw);
+      return await mutate(service, plugins, op, raw);
     } finally {
       mutating = false;
     }
@@ -454,14 +479,14 @@ export async function pluginChatFetch(service: AgentService, req: Request) {
 const hasDeletion = () =>
   Boolean(readChat()?.deletion) || deleting !== undefined;
 
-export async function startPluginChat() {
+export async function startPluginChat(plugins: ChatPluginReader = noPlugins) {
   const record = readChat();
   if (record?.deletion) {
     resumeDelete();
     return;
   }
-  const p = readChatPlugin(record?.installId);
-  if (!p || !keyOf(p)) {
+  const p = plugins.readPlugin(record?.installId);
+  if (!p || !plugins.readKey(p)) {
     rmSync(join(chatHome, "auth.json"), { force: true });
     return;
   }
@@ -469,6 +494,7 @@ export async function startPluginChat() {
   const models = await modelsFor(p);
   if (hasDeletion() || active !== undefined) return;
   await prepare(
+    plugins,
     p,
     models,
     last?.model.id ?? p.chat.model,

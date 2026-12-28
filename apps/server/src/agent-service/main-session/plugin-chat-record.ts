@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { writePrivate } from "../../core/secret";
-import { listInstalledPlugins } from "../../plugins/plugin-state";
+import type { ChatPlugin } from "../contracts/contract";
 import { chatHome, ChatModel } from "../runtimes/t3/t3-plugin-chat";
 import { NO_TOOLS_THREAD, PLUGIN_READS_THREAD } from "../runtimes/tool-guard";
 import { ToldSituation } from "./main-session-situation";
@@ -54,24 +54,6 @@ export function finishDelete() {
   rmSync(join(chatHome, "sessions"), { recursive: true, force: true });
   rmSync(file, { force: true });
 }
-
-export function readChatPlugin(installId?: string, dir?: string) {
-  const on = listInstalledPlugins(dir).filter(
-    (p) => p.enabled && p.error === undefined && p.chat !== undefined
-  );
-  const p = on[0];
-  if (
-    on.length !== 1 ||
-    !p?.chat ||
-    p.installId === undefined ||
-    p.id === undefined ||
-    p.name === undefined ||
-    (installId !== undefined && p.installId !== installId)
-  )
-    return undefined;
-  return { id: p.id, name: p.name, chat: p.chat, installId: p.installId };
-}
-export type ChatPlugin = NonNullable<ReturnType<typeof readChatPlugin>>;
 
 const Models = z.object({
   data: z

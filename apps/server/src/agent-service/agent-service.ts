@@ -13,6 +13,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../core/paths";
+import { hostChatPlugins } from "../host/commands/agent-service-command";
 import {
   AGENT_TOOL_PORT,
   T3_OWNER_PAIRING_PATH,
@@ -24,6 +25,7 @@ import { dayNow } from "../memory/time/zone-store";
 import { intakeIfOn, tickIfOn, tickOnWrites } from "./agent-service-cycle";
 import { startAgentToolServer } from "./agent-tool-port";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
+import type { ChatPluginReader } from "./contracts/contract";
 import { startPluginChat } from "./main-session/plugin-chat";
 import { resetHelperActivity } from "./runtimes/t3/t3-helper-activity";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
@@ -120,7 +122,9 @@ export const postAgentServiceReportLine = (json: string): 0 => {
  * restart or a crash left reconciled once (`reconcileAgentService`), then its agent tool server. The
  * helper's loop starts here.
  */
-export async function openAgentService(): Promise<AgentService> {
+export async function openAgentService(
+  chatPlugins: ChatPluginReader = hostChatPlugins
+): Promise<AgentService> {
   await hold("agent-service");
   // His instructions converted (one-time, 17 Dec 2026), the store's shape, then its open (a store it can't open parks too). A failure leaves the agent service parked, saying why, and the helper idle until
   // the app starts it again (its next start, or a change of his settings): one try per start, never a loop.
@@ -145,6 +149,7 @@ export async function openAgentService(): Promise<AgentService> {
     return await new Promise<never>(() => setInterval(() => undefined, HOUR));
   }
   const d: AgentService = {
+    chatPlugins,
     db,
     // Any instance id runs on the embedded T3; one its catalog doesn't list refuses (`block`, each turn's check).
     instances: T3_RUNTIMES,
@@ -152,7 +157,7 @@ export async function openAgentService(): Promise<AgentService> {
   };
   resetHelperActivity();
   await reconcileAgentService(d);
-  void startPluginChat().catch(() =>
+  void startPluginChat(d.chatPlugins).catch(() =>
     log("agent-service.runtime", { what: "plugin_chat.unavailable" })
   );
   startAgentToolServer(d);

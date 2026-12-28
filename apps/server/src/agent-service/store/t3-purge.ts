@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
 
-import { EMBEDDED_T3_BASE } from "../../../core/paths";
+import { EMBEDDED_T3_BASE } from "../../core/paths";
 
 // With patch 0019 ProjectionMaintenance writes this title last. Both RPC projection paths hide
 // deleted rows immediately, even while the outbox still holds the purge.

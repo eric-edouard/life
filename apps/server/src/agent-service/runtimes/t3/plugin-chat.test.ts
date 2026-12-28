@@ -19,8 +19,8 @@ import { z } from "zod";
 import { clock } from "../../../core/clock";
 import { LIFE_STATE_DIR } from "../../../core/paths";
 import { localKey } from "../../../host/connector/local-key";
-import * as secrets from "../../../plugins/plugin-secrets";
 import { reconcileAgentService } from "../../agent-turns/recover-agent-turns";
+import type { ChatPlugin, ChatPluginReader } from "../../contracts/contract";
 import {
   pluginChatFetch,
   startPluginChat,
@@ -31,6 +31,8 @@ import { agentToolRequestHandler } from "../../registered-agent-tools/agent-tool
 import { openAgentServiceStore } from "../../store/agent-service-writes";
 import type { AgentService } from "../../store/agent-service-writes";
 import { holdTurnSession } from "../../store/agent-session-writes";
+import * as purge from "../../store/t3-purge";
+import { isT3ThreadPurged } from "../../store/t3-purge";
 import {
   createT3ToolHooksHarness,
   T3_HOOKS_BUILT,
@@ -46,8 +48,6 @@ import {
   requireT3Selection,
 } from "./t3-catalog";
 import { chatHome } from "./t3-plugin-chat";
-import * as purge from "./t3-purge";
-import { isT3ThreadPurged } from "./t3-purge";
 import {
   T3_RUNTIMES,
   t3RuntimesOf,
@@ -334,13 +334,13 @@ for (const access of [false, true])
               request: { provider: { zdr: true } },
             },
           };
-          const installed = spyOn(records, "readChatPlugin").mockReturnValue(
-            plugin
-          );
+          let currentPlugin: ChatPlugin | undefined = plugin;
+          const chatPlugins: ChatPluginReader = {
+            readKey: () => "synthetic",
+            readPlugin: () => currentPlugin,
+          };
+          s.chatPlugins = chatPlugins;
           spyOn(records, "readModels").mockResolvedValue([model]);
-          spyOn(secrets, "readPluginSecrets").mockReturnValue({
-            CHAT_KEY: "synthetic",
-          });
           const call = (op: string, body?: object) =>
             pluginChatFetch(
               s,
@@ -472,7 +472,7 @@ for (const access of [false, true])
                 await Bun.sleep(70);
             }
             if (scenario === "both") {
-              await startPluginChat();
+              await startPluginChat(chatPlugins);
               const second = {
                 ...body,
                 id: randomUUID(),
@@ -510,7 +510,7 @@ for (const access of [false, true])
                 expect((await state()).isReplying).toBe(false);
               }
             }
-            installed.mockReturnValue(undefined);
+            currentPlugin = undefined;
             expect((await state()).unavailable).toBeTruthy();
             expect(
               (await call("send", { ...body, id: randomUUID() })).status
@@ -521,7 +521,7 @@ for (const access of [false, true])
             if (scenario === "situation") {
               await Bun.sleep(50);
               expect(records.readChat()?.deletion).toBe("retrying");
-              await startPluginChat();
+              await startPluginChat(chatPlugins);
             }
             expect((await state()).messages).toEqual([]);
             expect(
@@ -533,7 +533,7 @@ for (const access of [false, true])
               await Bun.sleep(50);
             expect(records.readChat()).toBeUndefined();
             expect(existsSync(join(chatHome, "sessions"))).toBe(false);
-            installed.mockReturnValue(plugin);
+            currentPlugin = plugin;
             expect(isT3ThreadPurged(threadId, false, base)).toBe(true);
             expect(isT3ThreadPurged("missing", false, base)).toBe(false);
             expect(isT3ThreadPurged("missing", true, base)).toBe(true);
@@ -697,12 +697,13 @@ test.skipIf(T3_HOOKS_BUILT === undefined || T3_HOOKS_PI === null)(
             request: { provider: { zdr: true } },
           },
         };
+        const chatPlugins: ChatPluginReader = {
+          readKey: () => "synthetic",
+          readPlugin: () => plugin,
+        };
+        s.chatPlugins = chatPlugins;
         spyOn(T3_RUNTIMES, "chatClient").mockResolvedValue(client);
-        spyOn(records, "readChatPlugin").mockReturnValue(plugin);
         spyOn(records, "readModels").mockResolvedValue([model]);
-        spyOn(secrets, "readPluginSecrets").mockReturnValue({
-          CHAT_KEY: "synthetic",
-        });
         const call = (op: string, body?: object) =>
           pluginChatFetch(
             s,
@@ -857,7 +858,7 @@ test.skipIf(T3_HOOKS_BUILT === undefined || T3_HOOKS_PI === null)(
           );
           // Give erase()'s finally a microtask to clear `deleting`.
           await Bun.sleep(20);
-          await startPluginChat();
+          await startPluginChat(chatPlugins);
           const finishDeadline = clock().getTime() + 10000;
           while (records.readChat() && clock().getTime() < finishDeadline)
             await Bun.sleep(50);
@@ -965,12 +966,12 @@ test.if(process.env.LIFE_PLUGIN_CHAT_CHILD !== undefined)(
     spyOn(purge, "isT3ThreadPurged").mockImplementation((id, accepted) =>
       proof(id, accepted, cfg.base)
     );
+    s.chatPlugins = {
+      readKey: () => "synthetic",
+      readPlugin: () => plugin,
+    };
     spyOn(T3_RUNTIMES, "chatClient").mockResolvedValue(client);
-    spyOn(records, "readChatPlugin").mockReturnValue(plugin);
     spyOn(records, "readModels").mockResolvedValue([model]);
-    spyOn(secrets, "readPluginSecrets").mockReturnValue({
-      CHAT_KEY: "synthetic",
-    });
     const runtime = t3RuntimesOf({
       ...REAL_T3_RUNTIME_DEPS,
       clientOf: () => client,
@@ -1194,11 +1195,12 @@ test.skipIf(T3_HOOKS_BUILT === undefined || T3_HOOKS_PI === null)(
             request: { provider: { zdr: true } },
           },
         };
-        spyOn(records, "readChatPlugin").mockReturnValue(plugin);
+        const chatPlugins: ChatPluginReader = {
+          readKey: () => "synthetic",
+          readPlugin: () => plugin,
+        };
+        s2.chatPlugins = chatPlugins;
         spyOn(records, "readModels").mockResolvedValue([model]);
-        spyOn(secrets, "readPluginSecrets").mockReturnValue({
-          CHAT_KEY: "synthetic",
-        });
         const runtime = t3RuntimesOf({
           ...REAL_T3_RUNTIME_DEPS,
           clientOf: () => client,
@@ -1249,7 +1251,7 @@ test.skipIf(T3_HOOKS_BUILT === undefined || T3_HOOKS_PI === null)(
             .parse(await (await call("state")).json());
         try {
           await reconcileAgentService(s2);
-          await startPluginChat();
+          await startPluginChat(chatPlugins);
           const reopened = await state();
           expect(reopened.isReplying).toBe(false);
           expect(
