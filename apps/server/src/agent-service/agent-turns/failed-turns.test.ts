@@ -202,68 +202,111 @@ test("W11e: a Matter's retries that began and failed still release it", async ()
 });
 
 // 28 Dec 2026: a Matter's work stopped mid-turn by a usage limit was closed after its quick retries, hours before the reset.
-test("W11f: a known usage limit keeps a Matter's work open and tells him once; one with no reset ahead releases it", async () => {
-  for (const [hoursToReset, isKept] of [
-    [3, true],
-    [-1, false],
-  ] as const) {
-    const { agentService, fake, queue, seed, waiting } = setup();
-    const id = await waiting();
-    const asg = asgOf(agentService, id);
-    seed.run("update assignment set matter_id = ? where id = ?", [
-      "matter_test_repair",
-      asg,
-    ]);
-    seed.run("update turn set matter_id = ? where assignment_id = ?", [
-      "matter_test_repair",
-      asg,
-    ]);
-    const entry = Number(
-      seed.run(
-        "insert into thread_entry (asked_at, words) values (?, 'Find a plumber')",
-        [clock().toISOString()]
-      ).lastInsertRowid
-    );
+/** In requests-only mode, a Matter's work he handed on, woken by its own deadline alone, failing begun turn after begun turn on a limit. */
+const limitedMatter = async (hoursToReset: number) => {
+  const { agentService, fake, seed, waiting } = setup();
+  setSettings((now) => ({
+    agentService: { ...now.agentService, requestedWorkSince: ahead(0) },
+  }));
+  advance(MIN);
+  const id = await waiting();
+  const asg = asgOf(agentService, id);
+  // What woke it is its only way back: no wait of its own.
+  seed.run(
+    "update assignment set matter_id = ?, wait_until = null, wait_events = '[]' where id = ?",
+    ["matter_test_repair", asg]
+  );
+  seed.run("update turn set matter_id = ? where assignment_id = ?", [
+    "matter_test_repair",
+    asg,
+  ]);
+  const at = clock().toISOString();
+  const entry = Number(
     seed.run(
-      "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values ('ask_1', ?, ?, 'research', ?)",
-      [entry, asg, clock().toISOString()]
-    );
-    seed.run("insert into cursor (name, value) values (?, ?)", [
-      `work:${entry}:ask_1`,
-      JSON.stringify({ ask: "ask_1" }),
-    ]);
-    queue(id, "ask_1", ASK_TOLD);
-    advance(10 * MIN);
-    const resetsAt = new Date(
-      clock().getTime() + hoursToReset * HOUR
-    ).toISOString();
-    for (const wait of [0, 5 * MIN, 10 * MIN, 20 * MIN]) {
-      advance(wait);
-      await wakeDue(agentService);
-      fake.exit(fake.said.at(-1)?.ref ?? "", false, {
-        failure: "provider",
-        providerFailure: "usage_limit",
-        providerUsage: {
-          limit: { kind: "session", resetsAt, windowDurationMins: 300 },
-          provider: "Codex",
-        },
-      });
-      await Bun.sleep(5);
-    }
-    const row = agentService.db
-      .query<{ closed_at: string | null }, [string]>(
-        "select closed_at from assignment where id = ?"
-      )
-      .get(asg);
-    expect(row?.closed_at === null).toBe(isKept);
-    const replies = agentService.db
-      .query<{ answer: string }, [number]>(
-        "select answer from thread_entry where follows = ?"
-      )
-      .all(entry);
-    expect(replies).toHaveLength(1);
-    expect(replies[0]?.answer).toContain("Codex reached its 5-hour limit");
+      "insert into thread_entry (asked_at, words) values (?, 'Find a plumber')",
+      [at]
+    ).lastInsertRowid
+  );
+  seed.run(
+    "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values ('ask_1', ?, ?, 'research', ?)",
+    [entry, asg, at]
+  );
+  seed.run("insert into cursor (name, value) values (?, ?)", [
+    `work:${entry}:ask_1`,
+    JSON.stringify({ ask: "ask_1" }),
+  ]);
+  // It took his ask in on an earlier turn.
+  seed.run(
+    "insert into event (assignment_id, event_id, name, payload, received_at, consumed_at) values (?, 'ask_1', ?, ?, ?, ?)",
+    [asg, ASK_TOLD, JSON.stringify({ ask: "ask_1" }), at, at]
+  );
+  advance(HOUR);
+  seed.run(
+    "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, 'matter.woke', ?, ?)",
+    [asg, "mw_1", JSON.stringify({ why: "until" }), clock().toISOString()]
+  );
+  const resetsAt = ahead(hoursToReset * HOUR);
+  /** Whether a turn starts now. */
+  const isWoken = async () => {
+    const before = fake.said.length;
+    await wakeDue(agentService);
+    return fake.said.length > before;
+  };
+  const failLimited = async () => {
+    const wasWoken = await isWoken();
+    fake.exit(fake.said.at(-1)?.ref ?? "", false, {
+      failure: "provider",
+      providerFailure: "usage_limit",
+      providerUsage: {
+        limit: { kind: "session", resetsAt, windowDurationMins: 300 },
+        provider: "Codex",
+      },
+    });
+    await Bun.sleep(5);
+    return wasWoken;
+  };
+  const woken: boolean[] = [];
+  for (const wait of [0, 5 * MIN, 10 * MIN, 20 * MIN]) {
+    advance(wait);
+    woken.push(await failLimited());
   }
+  expect(woken).toEqual([true, true, true, true]);
+  return {
+    failLimited,
+    isOpen: () =>
+      agentService.db
+        .query<{ closed_at: string | null }, [string]>(
+          "select closed_at from assignment where id = ?"
+        )
+        .get(asg)?.closed_at === null,
+    isWoken,
+    replies: () =>
+      agentService.db
+        .query<{ answer: string }, [number]>(
+          "select answer from thread_entry where follows = ?"
+        )
+        .all(entry)
+        .map((r) => r.answer),
+  };
+};
+
+test("W11f: a known usage limit keeps a Matter's work and what woke it, tells him once and resumes after the reset", async () => {
+  const m = await limitedMatter(3);
+  expect(m.isOpen()).toBe(true);
+  // Tried again while the limit holds: he is not told twice.
+  advance(20 * MIN);
+  expect(await m.failLimited()).toBe(true);
+  expect(m.replies()).toHaveLength(1);
+  expect(m.replies()[0]).toContain("Codex reached its 5-hour limit");
+  advance(3 * HOUR);
+  expect(await m.isWoken()).toBe(true);
+});
+
+test("W11g: a usage limit with no reset ahead still releases a Matter's work, and he is told", async () => {
+  const m = await limitedMatter(-1);
+  expect(m.isOpen()).toBe(false);
+  expect(m.replies()).toHaveLength(1);
+  expect(m.replies()[0]).toContain("Codex reached its 5-hour limit");
 });
 
 test("worker usage_limit failure reports provider limit and local reset without leaking raw errors", async () => {

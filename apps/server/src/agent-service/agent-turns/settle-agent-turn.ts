@@ -261,9 +261,12 @@ export function closeTurnInTx(
   t: TurnRow,
   outcome: TurnOutcome,
   {
+    isKeepingHanded = false,
     options,
     usage,
   }: {
+    /** What the turn was handed stays queued however often it was handed: a known usage limit ended it. */
+    isKeepingHanded?: boolean;
     options?: SettleOptions;
     usage?: Usage;
   } = {}
@@ -277,6 +280,7 @@ export function closeTurnInTx(
       at,
       // What one of his reminders waits for is never dropped unjudged.
       maxHanded:
+        !isKeepingHanded &&
         (assignmentOf(db, t.assignment_id)?.reminder_id ?? null) === null
           ? MAX_HANDED
           : Number.MAX_SAFE_INTEGER,
@@ -398,7 +402,7 @@ function workerFailureLineOf(end: RunEnd): string | undefined {
  * renewal timer. A Matter's run of failures where no turn began (its runtime never started it) is not the agent's: the
  * assignment stays open on its own wait and watch, untouched (a default wait would silence it in requests-only mode),
  * tried again once its next wake comes due (`nextWakeOf`'s floor after spent retries). So does a run whose last failure
- * is a usage limit still in force (`isLimited`), and he is told. Work his standing ask
+ * is a usage limit still in force (`isLimited`): it keeps what it was handed too, and he is told. Work his standing ask
  * (`tellAsk`) started ends there instead, and he is told: nobody else would.
  */
 function afterFailure(
@@ -667,8 +671,15 @@ export async function settleAgentTurn(
     })();
   } else if (!end.ok) {
     const providerLine = options?.ownerLine ?? workerFailureLineOf(end);
+    const isLimited = isStillLimited(end);
     closed = db.transaction(() => {
-      const ok = closeTurnInTx(db, t, "failed", { options, usage });
+      const ok = closeTurnInTx(db, t, "failed", {
+        // Its Matter's work stays open (`afterFailure`): what woke it wakes it again.
+        isKeepingHanded:
+          isLimited && s.matter_id !== null && tellAsk === undefined,
+        options,
+        usage,
+      });
       isNotStarted =
         ok &&
         !(tellAsk && isPassing(end)) &&
@@ -683,14 +694,7 @@ export async function settleAgentTurn(
         reportNoResult(db, s.id, providerLine ?? NOT_STARTED, tell);
       }
       if (ok && !isNotStarted) {
-        afterFailure(
-          agentService,
-          a,
-          s,
-          tell,
-          providerLine,
-          isStillLimited(end)
-        );
+        afterFailure(agentService, a, s, tell, providerLine, isLimited);
       }
       return ok;
     })();
