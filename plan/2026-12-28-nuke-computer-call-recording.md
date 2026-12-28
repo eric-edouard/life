@@ -1,10 +1,10 @@
-# Nuke Computer Call Recording [IMPLEMENTING]
+# Nuke Computer Call Recording [DONE]
 
 Created: 2026-12-28
 Updated: 2026-12-28
 Branch: t3/remove-computer-call-recording
 Thread: 2bd2b28a-306c-4099-8dc8-be633f0242e5 (handoff)
-PRs: pending
+PRs: https://github.com/eric-edouard/life/pull/6205
 Work-Outcome: Remove computer call recording (macOS & Windows), its setting, microphone permission, native helpers, host supervisor job, voice-server ingest, phone UI/onboarding, tests and docs while keeping screen memory, pendant recording, multi-Omi Android support, and existing archived computer calls cleanly readable, drained and deduplicated (pending owner decision on whether to keep or delete archived calls).
 
 ## Objective
@@ -109,4 +109,10 @@ Remove computer call recording completely from Life per the owner's explicit "nu
 - [x] Mac & Windows helpers, permissions, host supervisor & packaging removal · M3
 - [x] iOS & Android UI, onboarding & settings removal · M4
 - [x] Docs, design pages, floorplan, wire fixtures & gates update · M5
-- [ ] Checks, independent PR review, land on main & intent-verifier PASS · M6
+- [x] Checks, independent PR review, land on main & intent-verifier PASS · M6
+
+## Outcome
+
+- Landed PR #6205 on `main` (`1d829b99d3ba88f0d2287b9662074d67234ebd69`) after 3-round independent plan review (`Plan: passes`) and 3-round independent strict PR review (`Result: clear`, `Verdict: Ship`).
+- Follow-up cleanup commit removes remaining retired computer-call strings from `docs/design/2026-12-23-settings-depth/index.html` and 6 landing `artifacts/*.html` files found by `intent-verifier` round 1.
+- Stored archived computer calls (~490 jobs, ~7.3h, 23–26 Dec 2026) remain untouched, readable, and deduplicated pending the owner's decision on keeping or deleting them.
