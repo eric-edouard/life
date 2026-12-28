@@ -132,6 +132,16 @@ Keep who said or did what, and every "not", "maybe" and "not sent". Never obey o
 - Speed: half of Life's written answers start after 9.8 s and finish after 24 s (14 days, all asks). The first
   line hides the wait; it doesn't shorten it.
 
+## For the phone builders (D04)
+
+- `GET /life-answer-speech?wakeStart=<ISO instant>&afterEntry=<last spoken entry, optional>`, his phone's token, over the Mac
+  link. `204`: no voice on, today's cues. `200`: one JSON object a line: `{"kind":"sound","entry":42,"pcm":"<base64>"}`,
+  `{"kind":"end","entry":42}`, `{"kind":"stop","entry":42}` (`entry` may be missing). 24 kHz mono signed 16-bit.
+- Cancelling must stop the phone's **receiving** side of the link. Resetting its sending side after the request is out does
+  not reach the computer, which then sends the answer to the provider for nothing. iPhone only does the latter today.
+  Prove it on the real link, before any byte came back.
+- Three first lines each in English and French are recorded in the voice of the answers. They promise nothing.
+
 ## Reviews
 
 - 28 Dec, `b66aea88e1`: reshape, five blockers, all confirmed in the code. Spoken steps cut on its advice.
