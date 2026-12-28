@@ -1,9 +1,9 @@
-# One side chat on a plugin's own model [BUILDING]
+# One side chat on a plugin's own model [DONE]
 
 Created: 2026-12-28
-Updated: 2026-12-28
+Updated: 2026-12-29
 Branch: t3/temporary-plugin-chat
-PRs:
+PRs: #6388
 
 ## Goal
 
@@ -93,5 +93,6 @@ Acting in Life, photos, web search, a second chat, history, spending totals in L
 - [x] Server, plugin type and delete · D02
 - [x] iPhone and Mac app · D03
 - [x] Android · D04
-- [ ] Reviewed and landed · D05
-- [ ] His plugin installed and proven live · D06
+- [x] Independently reviewed, findings fixed · D05
+
+After landing, the owner's own plugin is installed and proven live in the private thread (D06), never here.

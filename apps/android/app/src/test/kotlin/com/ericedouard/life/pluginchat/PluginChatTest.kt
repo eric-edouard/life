@@ -511,6 +511,13 @@ class PluginChatTest {
             model.applyState(empty.copy(messages = listOf(PluginChatMessage("send-2", "owner", "Something else", "2026-12-28T10:00:00Z", "done"))))
             assertEquals("", model.draftText)
             assertNull(model.error)
+
+            // The chat is deleted before its "deleting" state is seen: the same words start afresh.
+            sendAndLose("Once more")
+            assertEquals(3, made)
+            model.applyState(empty)
+            sendAndLose("Once more")
+            assertEquals(4, made)
         } finally {
             scope.cancel()
         }

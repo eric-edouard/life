@@ -189,6 +189,7 @@ class PluginChatModel(
 
         if (!next.hasMessages) {
             if (wasDeleting || hadMessages) {
+                unconfirmed = null
                 switchesDirty = false
                 modelDirty = false
                 isRequestingDelete = false
