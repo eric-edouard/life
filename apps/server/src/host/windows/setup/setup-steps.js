@@ -214,6 +214,9 @@ const backupAnswerOf = (S) => {
   if (isBackupSet(S)) {
     return "Continue";
   }
+  if ((S.folders?.length ?? 0) === 0) {
+    return null;
+  }
   return "Back up here";
 };
 
@@ -767,12 +770,14 @@ export function createStepsUI(ctx) {
           /** @type {{ backupWhy?: string, checkedFolders?: boolean, checkingFolders?: boolean }} */ (
             /** @type {unknown} */ (S)
           );
+        const cloudServices =
+          '<div class="cloud-list"><div class="cloud-item"><img class="net-mark" src="/marks/networks/onedrive.svg" alt="" aria-hidden="true"><span>OneDrive</span></div><div class="cloud-item"><img class="net-mark" src="/marks/networks/google-drive.svg" alt="" aria-hidden="true"><span>Google Drive</span></div></div>';
         const body =
           folderState.checkingFolders === true ||
           folderState.checkedFolders !== true
             ? '<div class="tile"><div class="num"><span class="spin"></span>Looking for cloud folders…</div></div>'
-            : `<div class="tile">${folderState.backupWhy !== undefined && folderState.backupWhy !== "" ? whyLine(folderState.backupWhy) : '<div class="say">Life hasn’t found a cloud folder on this PC yet.</div>'}<div class="say">Open OneDrive or Google Drive and sign in. Life will check again automatically. You can also skip for now and add a backup later.</div><div class="chips"><button type="button" class="chip" data-refresh-folders>Check again</button></div></div>`;
-        return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Every night, encrypted, so your memory stays safe if this PC is lost.</p>${body}${whyLine(S.saveWhy)}`;
+            : `<div class="tile">${folderState.backupWhy !== undefined && folderState.backupWhy !== "" ? whyLine(folderState.backupWhy) : '<div class="say">No cloud folder found yet.</div>'}<div class="say">Sign in to either service on this PC. Life checks again automatically.</div>${cloudServices}<div class="chips chips-start"><button type="button" class="chip" data-refresh-folders>Check again</button></div></div><div class="priv">You’ll save a recovery key before the first backup. Only a locked copy goes there.</div>`;
+        return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Life makes an encrypted backup every night once you choose a folder.</p>${body}${whyLine(S.saveWhy)}`;
       }
       const folders = /** @type {{ name: string, path: string }[]} */ (
         /** @type {unknown} */ (S.folders)
@@ -996,11 +1001,11 @@ export function createStepsUI(ctx) {
         isPairedAtEntry && connectorAddress !== ""
           ? `<div class="tile"><div class="kv"><span>Connector address</span><button type="button" class="chip sm" data-copy-text="${esc(connectorAddress)}">Copy</button></div><div class="addr-val">${esc(connectorAddress)}</div></div>`
           : "";
-      const late = `<div class="tile late" hidden data-show-after="${state.pairSince + PAIR_LATE_MS}"><div class="say"><b>Not paired yet.</b> Check that:</div><ul class="checks"><li>Life is open on your iPhone and you scanned this code from it</li><li>The app says it’s connected to this PC</li><li>The code is less than 5 minutes old</li></ul><div class="chips"><button type="button" class="chip" data-code>New code</button><button type="button" class="chip" data-pair-later>Skip, pair later from the tray</button></div></div>`;
+      const late = `<div class="tile late" hidden data-show-after="${state.pairSince + PAIR_LATE_MS}"><div class="say"><b>Not paired yet.</b> Check that:</div><ul class="checks"><li>Life is open on your phone and you scanned this code from it</li><li>The app says it’s connected to this PC</li><li>The code is less than 5 minutes old</li></ul><div class="chips"><button type="button" class="chip" data-code>New code</button><button type="button" class="chip" data-pair-later>Skip, pair later from the tray</button></div></div>`;
       const checkNote =
         typeof state.pairCheckNote === "string" && state.pairCheckNote !== ""
           ? state.pairCheckNote
-          : "Open Life on your iPhone and scan this code. Once paired, Life sets up your web address in the background.";
+          : "Open Life on your phone and scan this code. Once paired, Life sets up your web address in the background.";
       const waiting =
         isPairedAtEntry || !hasLink
           ? ""
@@ -1036,8 +1041,8 @@ export function createStepsUI(ctx) {
         return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your phone. Any other app takes the connector address, then the pairing code.</p>${connectorBlock}${scan}`;
       }
       const installHelp =
-        '<details class="more-opts"><summary>Need the iPhone app?</summary><div class="say">Install Life on your iPhone from TestFlight using the link or invite from the person who gave you Life, then open Life and scan the code above.</div></details>';
-      return `${mark()}<h2 class="q">Now your phone</h2><p class="lead">Everything else happens on your phone, with Life.</p>${scan}${originWhy ? "" : waiting}${installHelp}`;
+        '<details class="more-opts"><summary>Need the phone app?</summary><div class="say">Install Life on your iPhone or Android phone using the link or invite from the person who gave you Life, then open Life and scan the code above.</div></details>';
+      return `${mark()}<h2 class="q">Now your phone</h2><p class="lead">Open Life on your phone and scan this code.</p>${scan}${originWhy ? "" : waiting}${installHelp}`;
     },
     done() {
       const state =
@@ -1162,29 +1167,33 @@ export function createStepsUI(ctx) {
           state.ints.some((i) => i.state === "broken")) ||
         (typeof state.backupWhy === "string" && state.backupWhy !== "");
       const heading = !isPaired
-        ? "Almost ready"
+        ? "Life is running"
         : hasBrokenCapability
           ? "Connected — a few things still need you"
           : "You’re connected";
       const lead = !isPaired
-        ? "Life is running on this PC, and your iPhone isn’t paired yet."
+        ? "You can pair your phone anytime."
         : hasBrokenCapability
           ? "Life is running on this PC, but a few things still need your attention."
-          : "Life is running on this PC. Go on with your iPhone.";
+          : "Life is running on this PC. Go on with your phone.";
       const phoneRow = isPaired
         ? ""
-        : '<div class="kv"><span>iPhone</span><b class="flag">Not paired yet</b></div>';
+        : '<div class="kv"><span>Phone</span><b>Not paired yet</b></div>';
       const voiceNote =
         voice && !transcriptionNeeded
           ? `<div class="say">${voiceWhere}</div>`
           : "";
+      const aiNeedsSetup =
+        readiness === null ||
+        readiness.memory.kind !== "ready" ||
+        readiness.agents.kind !== "ready";
+      const deferredActions = isPaired
+        ? ""
+        : `<div class="tile done-actions"><div class="move-row"><div><b>AI account</b><small>${aiNeedsSetup ? "Memory and Ask Life need an account." : "Connected and ready."}</small></div><button type="button" class="chip sm" data-accounts>${aiNeedsSetup ? "Set up" : "Manage"}</button></div><div class="move-row"><div><b>Connect apps</b><small>${readHasEnabledSources() ? "Sources connected." : "Choose what Life can read."}</small></div><button type="button" class="chip sm" data-open-step="sources">Choose</button></div><div class="move-row"><div><b>Backup</b><small>${state.hasBackup === true ? "Encrypted nightly backup is on." : "No backup yet."}</small></div><button type="button" class="chip sm" data-open-step="backup">${state.hasBackup === true ? "Manage" : "Set up"}</button></div><div class="move-row"><div><b>Phone</b><small>Pair when you’re ready.</small></div><button type="button" class="chip sm" data-open-step="pair">Pair</button></div></div>`;
       const nextTile =
         nextAction !== null
           ? `<div class="tile"><div class="kv"><b>${esc(nextAction.title)}</b><button type="button" class="chip sm" data-open-step="${esc(nextAction.step)}">${esc(nextAction.actionLabel)}</button></div><div class="say">${esc(nextAction.detail)}</div></div>`
           : "";
-      const pairNowAction = isPaired
-        ? ""
-        : '<button type="button" class="chip" data-open-step="pair">Pair now</button>';
       const finishMoveAction =
         state.app?.moveUnfinished === true
           ? '<button type="button" class="chip" data-move-list>Finish setup</button>'
@@ -1211,7 +1220,7 @@ export function createStepsUI(ctx) {
           ? ""
           : '<button type="button" class="chip sm quiet" data-web="open">Web address</button>';
       const moreSettings = `<details class="more-opts"><summary>More settings</summary><div class="chips chips-start">${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-open-step="computer_screen">Screen and remote control</button><button type="button" class="chip sm quiet" data-open-step="move">Move to another computer</button><button type="button" class="chip sm quiet" data-review>Review setup</button></div></details>`;
-      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}<div class="chips chips-start"><a class="chip" href="/overview">Show Life</a>${pairNowAction}${finishMoveAction}</div><div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></div>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${deferredActions}${nextTile}<div class="chips chips-start"><a class="chip" href="/overview">Show Life</a>${finishMoveAction}</div><div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></div>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const sourceRows =
@@ -1232,11 +1241,13 @@ export function createStepsUI(ctx) {
       const googleConnected = google === "working" || google === "connecting";
       const retryGoogle = google === "broken" || google === "waiting_on_user";
       const googleDisclosure =
-        '<div class="priv">Life reads Gmail and requests permission to send mail, plus Google Calendar, Tasks and Contacts. It uses Google Calendar and Tasks if you haven’t chosen others. Connecting sends nothing. If you use Google Workspace, your admin may need to allow Life.</div>';
+        '<div class="priv">Life reads Gmail and requests permission to send mail, plus Google Calendar, Tasks and Contacts. It uses Google Calendar and Tasks if you haven’t chosen others. You approve each send. Connecting sends nothing. Sign-in stays on this PC. What Life reads goes to your chosen AI. If you use Google Workspace, your admin may need to allow Life.</div>';
+      const retryGoogleEmail =
+        (extraGoogle ?? "").trim() !== "" ? extraGoogle : email;
       const googleControls = googleConnected
         ? `<details class="more-opts"><summary>Add another Google account</summary><div class="tile"><div class="field"><label for="extra-google">Google email</label><input id="extra-google" placeholder="work@example.com" value="${esc(extraGoogle)}" autocomplete="off"></div>${googleDisclosure}<div class="chips chips-start"><button type="button" class="chip" data-add-google>Connect account</button></div></div></details>`
         : retryGoogle
-          ? `<div class="tile"><div class="field"><label for="extra-google">Reconnect Google</label><input id="extra-google" placeholder="work@example.com" value="${esc(extraGoogle)}" autocomplete="off"></div>${googleDisclosure}<div class="chips chips-start"><button type="button" class="chip" data-add-google>Connect account</button></div></div>`
+          ? `<div class="tile"><div class="say">Sign-in didn’t finish. Try again with this account or choose another.</div><div class="field"><label for="extra-google">Google email</label><input id="extra-google" placeholder="work@example.com" value="${esc(retryGoogleEmail)}" autocomplete="off"></div>${googleDisclosure}<div class="chips chips-start"><button type="button" class="chip" data-add-google>Try again</button></div></div>`
           : pickedSources.google === true
             ? `<div class="tile"><div class="field"><label for="email">Google email</label><input id="email" type="email" value="${esc(email)}" autocomplete="email"></div>${googleDisclosure}</div>`
             : "";
@@ -1248,7 +1259,13 @@ export function createStepsUI(ctx) {
               ? `<span class="vl"><q>${esc(x.value.ask)}</q> <span>${esc(x.value.answer)}</span></span>`
               : "";
           const rowError =
-            rowWhy?.[x.id] ?? (x.state === "broken" ? x.why : undefined);
+            rowWhy?.[x.id] ??
+            (x.state === "broken" || x.state === "waiting_on_user"
+              ? x.why ||
+                (x.id === "google" && x.state === "waiting_on_user"
+                  ? "Sign-in didn’t finish. Try again with this account or choose another."
+                  : undefined)
+              : undefined);
           const why =
             typeof rowError === "string" && rowError !== ""
               ? `<span class="why">${esc(rowError)}</span>`
@@ -1287,14 +1304,13 @@ export function createStepsUI(ctx) {
         : "Life calls you by your first name.";
       const badPhone = invalidPhone(phone);
       const phoneHint = `<div class="why-row" id="phone-why"${badPhone ? "" : " hidden"}><span class="why">Use international format, like +33612345678, or leave blank.</span><button type="button" class="chip sm quiet" data-clear-phone>Clear phone</button></div>`;
-      const detailsOpen =
-        (email ?? "") !== "" || (phone ?? "") !== "" || badPhone;
-      const details = `<details class="more-opts"${detailsOpen ? " open" : ""}><summary>Add email or phone (optional)</summary><div class="more-fields"><div class="field"><label for="email">Email (optional)</label><input id="email" type="email" value="${esc(email)}" autocomplete="email"></div><div class="field"><label for="phone">Phone (optional)</label><input id="phone" type="tel" placeholder="+33612345678" value="${esc(phone)}" autocomplete="off" aria-invalid="${badPhone ? "true" : "false"}" aria-describedby="phone-why"></div>${phoneHint}<div class="priv">Life uses your name, email and phone to know which messages and mail are yours.</div></div></details>`;
+      const phoneOpen = (phone ?? "") !== "" || badPhone;
+      const phoneDetails = `<details class="more-opts"${phoneOpen ? " open" : ""}><summary>Add phone number (optional)</summary><div class="more-fields"><div class="field"><label for="phone">Phone (optional)</label><input id="phone" type="tel" placeholder="+33612345678" value="${esc(phone)}" autocomplete="off" aria-invalid="${badPhone ? "true" : "false"}" aria-describedby="phone-why"></div>${phoneHint}</div></details>`;
       const reviewNote =
         typeof youReviewNotice === "string" && youReviewNotice !== ""
           ? `<div class="why" role="status">${esc(youReviewNotice)}</div>`
           : "";
-      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">${lead}</p>${reviewNote}<div class="field"><label for="name">Name</label><input id="name" value="${esc(name)}" autocomplete="off"></div>${details}`;
+      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">${lead}</p>${reviewNote}<div class="field"><label for="name">Name</label><input id="name" value="${esc(name)}" autocomplete="off"></div><div class="field"><label for="email">Email (optional)</label><input id="email" type="email" value="${esc(email)}" autocomplete="email"></div>${phoneDetails}<div class="priv">Life uses your name, email and phone to know which messages and mail are yours.</div>`;
     },
   };
 }

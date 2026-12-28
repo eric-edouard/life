@@ -478,7 +478,10 @@ export function createSetupHandlers(rawCtx) {
   /** @param {string} step */
   function openExplicitStep(step) {
     S.done = false;
-    if (S.returnStep === "move") {
+    if (
+      S.returnStep === "move" ||
+      (S.returnStep === "voice" && step !== "langs")
+    ) {
       S.returnStep = "";
     }
     keepAfterSources(false);

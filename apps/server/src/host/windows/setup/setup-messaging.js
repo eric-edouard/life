@@ -29,6 +29,17 @@ const WORDS = SETUP_CATALOG.messaging;
 const SIGN_IN = WORDS.signIn;
 /** @type {Record<string, string | undefined>} */
 const METHODS = WORDS.methods;
+/** Concise one-line method labels for the rows list; full instructions appear when expanded before connection.
+ * @type {Record<string, string>} */
+const CONCISE_METHODS = {
+  instagram: "Private sign-in window",
+  line: "Email, password and phone PIN",
+  linkedin: "Private sign-in window",
+  messenger: "Private sign-in window",
+  other: "Local bridge on this PC",
+  telegram: "QR code or phone number",
+  whatsapp: "QR code or phone number",
+};
 /** @type {Record<string, string | undefined>} */
 const SCAN = SIGN_IN.scan;
 /** Past the server's own limit for a restart (`LIMITS_MS`). */
@@ -71,6 +82,8 @@ export function messagingStep({
   const view = {
     /** The network being signed in, in place of the rows. @type {App | null} */
     app: null,
+    /** The row expanded to preview detailed instructions before connecting. */
+    expanded: "",
     isFilled: false,
     /** @type {"starting" | "form" | "waiting" | "window" | "sending" | "done" | "cancelled" | "failed"} */
     phase: "starting",
@@ -203,6 +216,7 @@ export function messagingStep({
     flow = by;
     show({
       app,
+      expanded: "",
       phase: "starting",
       restartWhy: "",
       since: pageNow(),
@@ -315,11 +329,20 @@ export function messagingStep({
     if (app.state === "connecting") {
       return `<span class="quiet">${esc(states.connecting)}</span>`;
     }
+    const isExpanded = view.expanded === app.id;
     if (app.state === "off") {
-      return chipOf("connect", states.connect, target);
+      return chipOf(
+        "preview",
+        isExpanded ? SIGN_IN.close : states.connect,
+        `${target} aria-expanded="${isExpanded}"`
+      );
     }
     return app.needsSignIn === true
-      ? chipOf("connect", states.signBackIn, target)
+      ? chipOf(
+          "preview",
+          isExpanded ? SIGN_IN.close : states.signBackIn,
+          `${target} aria-expanded="${isExpanded}"`
+        )
       : chipOf(
           "restart",
           view.restarting === app.id ? states.restarting : states.restart,
@@ -340,20 +363,22 @@ export function messagingStep({
         ? (app.backfill ?? app.why)
         : "";
     const lines = [
-      isWorking ? "" : say(METHODS[network] ?? WORDS.methods.other),
+      isWorking ? "" : (CONCISE_METHODS[network] ?? CONCISE_METHODS.other),
       isStopped ? "" : (progress ?? ""),
     ]
       .filter((words) => words !== "")
       .map((words) => `<span class="quiet">${esc(words)}</span>`)
       .join("");
-    const last = isStopped
-      ? `<span class="why">${esc(app.why)}</span>`
-      : `<span class="priv">${esc(app.privacy)}</span>`;
-    return `<div class="irow" data-row="${esc(network)}"><img class="net-mark" src="/marks/networks/${esc(network)}.png" alt="" aria-hidden="true"><span class="tx"><b>${esc(app.name)}</b>${lines}${last}</span><span class="st">${controlOf(app)}</span></div>`;
+    const why = isStopped ? `<span class="why">${esc(app.why)}</span>` : "";
+    const isExpanded = view.expanded === app.id;
+    const detail = isExpanded
+      ? `<div class="row-detail" data-detail="${esc(network)}"><div class="say">${esc(say(METHODS[network] ?? WORDS.methods.other))}</div><div class="priv">${esc(app.privacy || `${app.name} chats go to Life on this PC, then to your chosen AI when read.`)}</div><div class="chips chips-start"><button type="button" class="chip sm primary" data-messaging="connect" data-app="${esc(app.id)}">${esc(SIGN_IN.next)}</button></div></div>`
+      : "";
+    return `<div class="irow" data-row="${esc(network)}"><img class="net-mark" src="/marks/networks/${esc(network)}.png" alt="" aria-hidden="true"><span class="tx"><b>${esc(app.name)}</b>${lines}${why}</span><span class="st">${controlOf(app)}</span></div>${detail}`;
   }
 
   const rowsPage = () =>
-    `${mark()}<h2 class="q">${esc(WORDS.title)}</h2><p class="lead">${esc(WORDS.lead)}</p><div class="rows">${apps().map(rowOf).join("")}</div>${whyLine(view.restartWhy)}${olderChats()}`;
+    `${mark()}<h2 class="q">${esc(WORDS.title)}</h2><p class="lead">${esc(WORDS.lead)}</p><div class="rows">${apps().map(rowOf).join("")}</div><div class="priv">Chats come to this PC. What Life reads goes to your chosen AI.</div>${whyLine(view.restartWhy)}${olderChats()}`;
 
   /** @param {App} app */
   function startingPart(app) {
@@ -472,7 +497,9 @@ export function messagingStep({
     const { app: id, messaging } = button.dataset;
     const { app, phase, step } = view;
     const row = apps().find((x) => x.id === id);
-    if (messaging === "connect" && row !== undefined) {
+    if (messaging === "preview" && row !== undefined) {
+      show({ expanded: view.expanded === row.id ? "" : row.id });
+    } else if (messaging === "connect" && row !== undefined) {
       start(row);
     } else if (messaging === "restart" && row !== undefined) {
       void restart(row);
@@ -506,6 +533,7 @@ export function messagingStep({
     stay += 1;
     Object.assign(view, {
       app: null,
+      expanded: "",
       restarting: "",
       restartWhy: "",
       step: null,

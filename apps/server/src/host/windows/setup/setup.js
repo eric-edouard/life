@@ -314,6 +314,17 @@ function returnToMoveList() {
   return true;
 }
 
+/** Transcription opened from the voice step returns to voice setup when done, skipped, or backed out. */
+function returnToVoice() {
+  if (S.returnStep !== "voice") {
+    return false;
+  }
+  S.returnStep = "";
+  abortStreamsOutside("voice");
+  handlers.openExplicitStep("voice");
+  return true;
+}
+
 function go(by) {
   let keepExplicit = "";
   const from = stepNow();
@@ -326,7 +337,7 @@ function go(by) {
       draw();
       return;
     }
-    if (returnToMoveList()) {
+    if (returnToMoveList() || returnToVoice()) {
       return;
     }
     const next = nextStep();
@@ -339,7 +350,7 @@ function go(by) {
       keepExplicit = next;
       keepAfterSources(true);
     }
-  } else if (by === -1 && returnToMoveList()) {
+  } else if (by === -1 && (returnToMoveList() || returnToVoice())) {
     return;
   } else if (
     by === -1 &&
@@ -416,6 +427,9 @@ const voice = voiceStep({
   draw,
   leave: finish,
   open: (step) => {
+    if (step === "langs") {
+      S.returnStep = "voice";
+    }
     handlers.openExplicitStep(step);
     if (step === "langs") {
       void actions.readVoiceKey().then(draw);
@@ -560,7 +574,9 @@ function syncFooter() {
     (S.moveBusy ?? "") === "";
   back.hidden =
     !canBackOnMove &&
-    (S.returnStep !== "move" || Boolean(S.busy) || S.done) &&
+    ((S.returnStep !== "move" && S.returnStep !== "voice") ||
+      Boolean(S.busy) ||
+      S.done) &&
     ((shownStep() !== "voice" &&
       !isInSourceFlow() &&
       !(shownStep() === "computer_screen" && S.screenAt > 0) &&
@@ -876,6 +892,10 @@ async function startVoice() {
       return;
     }
   }
+  if (S.returnStep === "voice") {
+    go(1);
+    return;
+  }
   // Only offer voice training when a pendant is paired.
   if (S.app?.showTeachVoice === true || hasPairedPendantIn(S.ints)) {
     await offerVoiceOr(() => go(1));
@@ -1044,7 +1064,7 @@ function watchPhone() {
 
 /** Setup is over (his phone paired, or he chose to pair later): the closing screen, reported as the `done` step. */
 function finish() {
-  if (returnToMoveList()) {
+  if (returnToMoveList() || returnToVoice()) {
     return;
   }
   abortStreamsOutside("done");

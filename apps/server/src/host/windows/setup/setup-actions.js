@@ -213,6 +213,7 @@ export function createSetupActions(rawCtx) {
     const on = list.filter((x) => S.picked[x.id] && x.state === "off");
     /** @type {string[]} */
     const added = [];
+    let attemptedGoogle = false;
     for (const x of on) {
       if (x.id === "google") {
         const email = S.email.trim();
@@ -235,6 +236,7 @@ export function createSetupActions(rawCtx) {
           S.rowWhy.google = googleSignInWhy(signedIn.error ?? "");
           continue;
         }
+        attemptedGoogle = true;
         S.picked.google = false;
         S.rowWhy.google = undefined;
         // `connect-google` already enabled gmail, appointmentsCalendar and todoList.
@@ -255,15 +257,32 @@ export function createSetupActions(rawCtx) {
         ...added.filter((a) => !current.includes(a)),
       ]);
     }
-    void readState()
-      .then(draw)
-      .catch(() => undefined);
+    await readState().catch(() => undefined);
+    if (attemptedGoogle) {
+      const googleInt =
+        /** @type {{ state?: string, why?: string } | undefined} */ (
+          sources().find((x) => x.id === "google")
+        );
+      if (
+        googleInt !== undefined &&
+        googleInt.state !== "working" &&
+        googleInt.state !== "connecting"
+      ) {
+        S.rowWhy.google =
+          googleInt.why ||
+          "Sign-in didn’t finish. Try again with this account or choose another.";
+        if (googleInt.state === "off") {
+          S.picked.google = true;
+        }
+      }
+    }
+    draw();
   }
 
-  /** Signs in one more Google account after the first is connected.
+  /** Signs in one more Google account after the first is connected, or retries an incomplete Google sign-in.
    * @param {AbortSignal | undefined} signal */
   async function connectAnotherGoogle(signal) {
-    const address = S.extraGoogle.trim();
+    const address = (S.extraGoogle.trim() || S.email.trim());
     if (!address.includes("@")) {
       S.rowWhy.google = "Enter a Google email address to connect.";
       draw();
@@ -287,9 +306,21 @@ export function createSetupActions(rawCtx) {
     }
     S.rowWhy.google = undefined;
     S.extraGoogle = "";
-    void readState()
-      .then(draw)
-      .catch(() => undefined);
+    await readState().catch(() => undefined);
+    const googleInt =
+      /** @type {{ state?: string, why?: string } | undefined} */ (
+        sources().find((x) => x.id === "google")
+      );
+    if (
+      googleInt !== undefined &&
+      googleInt.state !== "working" &&
+      googleInt.state !== "connecting"
+    ) {
+      S.rowWhy.google =
+        googleInt.why ||
+        "Sign-in didn’t finish. Try again with this account or choose another.";
+    }
+    draw();
   }
 
   /** Unticks a source he turned on that never finished, so a permission he skipped or an empty app never holds the step.
