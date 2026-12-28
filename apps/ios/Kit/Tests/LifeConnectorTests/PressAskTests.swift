@@ -1,6 +1,6 @@
 import Foundation
 import Glance
-import LifeThreadState
+@testable import LifeThreadState
 import LifeTransport
 import LifeWire
 import Synchronization
@@ -76,4 +76,27 @@ private let buttonID = UUID().uuidString.lowercased()
     #expect(MainSessionRequest.Press(id: buttonID, at: buttonAt, turns: [
         .init(who: .other, text: String(repeating: "a", count: 8_001))
     ]) == nil)
+}
+
+@MainActor @Test(arguments: [false, true]) func pressExpiryEndsActivityEvenAfterThinking(numbered: Bool) async throws {
+    let life = FakeLife()
+    life.asked = { progress in
+        if numbered { progress(Data(#"{"kind":"thinking","entry":52}"#.utf8)) }
+        throw MCPError.timedOut
+    }
+    let thread = LifeThread(api: life)
+    var outside = AskedOutside()
+    var ended = false
+    thread.onAskedChange = { ask in
+        for command in outside.follow(ask, isInFront: true) {
+            if case .end = command { ended = true }
+        }
+    }
+    thread.showPress(id: buttonID, at: buttonAt)
+    let press = try #require(MainSessionRequest.Press(id: buttonID, at: buttonAt, turns: []))
+    await thread.sendPress(press, screen: .init())
+    #expect(thread.entries.first?.entry == (numbered ? 52 : nil))
+    thread.expirePress(buttonID)
+    #expect(thread.entries.isEmpty)
+    #expect(ended)
 }

@@ -123,10 +123,9 @@ public actor DrainCoordinator: OmiUpdateDrain {
     /// Every timer's clock, so tests can move time on instead of waiting for it.
     let clock: any Clock<Duration>
     private let statusContinuation: AsyncStream<CaptureStatus>.Continuation
-    let shortPressContinuation: AsyncStream<ShortPress>.Continuation
+    let shortPressContinuation: AsyncStream<PressEvent>.Continuation
     var connection = ConnectionMachine()
     private var recording = RecordingControl()
-    var pressSequence = PressSequence()
     private var pressGate: PressGate = .init()
     var session: Session?
     var drainCounter: UInt64 = 0
@@ -163,8 +162,8 @@ public actor DrainCoordinator: OmiUpdateDrain {
 
     /// Latest snapshot first, then every change. Single consumer.
     nonisolated public let statusUpdates: AsyncStream<CaptureStatus>
-    /// Every accepted live short press, in order. Single consumer.
-    nonisolated public let shortPresses: AsyncStream<ShortPress>
+    /// Every live short press candidate, in order. Single consumer.
+    nonisolated public let shortPresses: AsyncStream<PressEvent>
     public internal(set) var status = CaptureStatus() {
         didSet { if status != oldValue { statusContinuation.yield(status) } }
     }
@@ -428,7 +427,6 @@ public actor DrainCoordinator: OmiUpdateDrain {
     /// Replaces the Pendant: drops saved state and scans for any model again.
     public func forget(scanning kind: DeviceKind? = nil) async {
         scanKind = kind
-        pressSequence = PressSequence()
         pressGate = PressGate()
         recording = RecordingControl()
         await apply(connection.handle(.forget))
@@ -644,9 +642,10 @@ public actor DrainCoordinator: OmiUpdateDrain {
             // Short press submits the preceding spoken request and NEVER toggles recording, even while paused.
             // Long press alone toggles recording via firmware.
             let isPaused: Bool = if case .paused = recording.state { true } else { false }
-            if let acceptedAt, let press = pressSequence.take(at: acceptedAt, paused: isPaused) {
-                shortPressContinuation.yield(press)
-                event("capture.short_press", ["id": press.id, "paused": isPaused ? "1" : "0"])
+            if let acceptedAt {
+                shortPressContinuation.yield(PressEvent(
+                    at: acceptedAt, paused: isPaused, stamp: button.eventTimestampMillis,
+                    counter: button.shortPressesSinceBoot))
                 await catchUp(generation)
                 if !isPaused {
                     schedulePressFollowUp(generation)

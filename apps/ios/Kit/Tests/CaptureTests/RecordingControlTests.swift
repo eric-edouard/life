@@ -305,8 +305,8 @@ import Timeline
 
     @Test func shortPressNeverTogglesRecordingEvenWhilePaused() async {
         let harness = Harness(.observe)
-        let received: Task<[ShortPress], Never> = Task { () -> [ShortPress] in
-            var presses: [ShortPress] = []
+        let received: Task<[PressEvent], Never> = Task { () -> [PressEvent] in
+            var presses: [PressEvent] = []
             for await press in harness.coordinator.shortPresses {
                 presses.append(press)
                 if presses.count == 2 { break }
@@ -328,7 +328,7 @@ import Timeline
             #expect(await harness.fake.isRecording == false)
             #expect(await harness.fake.commands.filter { $0 == .startRecording }.count == startsBefore)
         }
-        let presses: [ShortPress] = await received.value
+        let presses: [PressEvent] = await received.value
         #expect(presses.count == 2)
         #expect(presses[0].isPausedAtPress == false)
         #expect(presses[1].isPausedAtPress == true)

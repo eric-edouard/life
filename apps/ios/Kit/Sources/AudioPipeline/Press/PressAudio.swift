@@ -74,6 +74,7 @@ public final class PressAudio: Sendable {
         state.withLock { $0.enabled && $0.generation == clip.generation }
     }
 
+    @preconcurrency
     public func clip(
         at: CaptureInstant, previous: CaptureInstant?,
         held: @Sendable (Range<CaptureInstant>) async throws -> Bool
@@ -90,12 +91,13 @@ public final class PressAudio: Sendable {
         guard let bounds = SpokenAskLiveAudio.bounds(of: packets), bounds.to.timeIntervalSince(bounds.from) <= 32
         else { return nil }
         let span = CaptureInstant(bounds.from)..<CaptureInstant(bounds.to)
-        guard (try? await held(span)) == false,
-            let ogg = SpokenAskLiveAudio.oggOf(packets.map(\.data)),
-            (try? await held(span)) == false, !Task.isCancelled,
-            state.withLock({ $0.generation == generation }),
-            cut(at: at, previous: previous).map(\.startMs) == packets.map(\.startMs)
-        else { return nil }
-        return Clip(ogg: ogg, from: bounds.from, to: bounds.to, generation: generation)
+        do {
+            guard try await !held(span), let ogg = SpokenAskLiveAudio.oggOf(packets.map(\.data)),
+                try await !held(span), !Task.isCancelled,
+                state.withLock({ $0.generation == generation }),
+                cut(at: at, previous: previous).map(\.startMs) == packets.map(\.startMs)
+            else { return nil }
+            return Clip(ogg: ogg, from: bounds.from, to: bounds.to, generation: generation)
+        } catch { return nil }
     }
 }

@@ -763,6 +763,8 @@ public final class LifeThread {
     @ObservationIgnored public var onPressHistory: (([ThreadWireEntry]) -> Void)? {
         didSet { onPressHistory?(wire) }
     }
+    public func reconcilePresses() { onPressHistory?(wire) }
+
     /// Retained history, reconciled by entry id.
     private var wire: [ThreadWireEntry] {
         didSet {
@@ -1681,9 +1683,20 @@ public final class LifeThread {
         pending.append(ThreadEntry(id: uuid, at: at, words: "", pressId: id, key: id, phase: .sending))
         scroll.go(.pin(uuid))
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(SpokenAskState.noNewsAfter))
-            self?.pending.removeAll { $0.pressId == id && $0.entry == nil }
+            do { try await Task.sleep(for: .seconds(SpokenAskState.noNewsAfter)) } catch { return }
+            self?.expirePress(id)
         }
+    }
+
+    func expirePress(_ id: String) {
+        guard let row = pending.first(where: { $0.pressId == id && $0.phase == .sending }) else { return }
+        if let record = wire.first(where: { $0.pressId == id }) {
+            rowIDs[record.id] = row.id
+        } else if askedKey == id {
+            (askedKey, toldAsked) = (nil, nil)
+            onAskedChange?(nil)
+        }
+        pending.removeAll { $0.id == row.id }
     }
 
     public func sendPress(_ press: MainSessionRequest.Press, screen: MainSessionScreen) async {

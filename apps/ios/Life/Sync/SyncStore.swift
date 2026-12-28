@@ -152,20 +152,23 @@ final class SyncStore {
     func pressTriggered(_ press: ShortPress, queued: @escaping (Bool) -> Void) {
         capture.notifier.receivedPress()
         pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(4.5))
+        queuePress(press, queued: queued)
+    }
+
+    func queuePress(_ press: ShortPress, queued: @escaping (Bool) -> Void) {
         if let uploader = setUp()?.uploader {
             Task {
                 do {
                     try await uploader.notePress(id: press.id, at: press.at)
                     queued(true)
+                    run(preempting: true)
                 } catch {
                     queued(false)
                     _ = report(error)
                 }
-                run(preempting: true)
             }
         } else {
             queued(false)
-            run(audio: false)
         }
     }
 

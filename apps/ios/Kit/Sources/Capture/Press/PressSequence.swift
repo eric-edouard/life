@@ -1,13 +1,41 @@
 import Foundation
 import Timeline
 
-/// Both devices decide before either the recording or the live ask gets an id.
-struct PressSequence {
-    private var last: CaptureInstant?
+/// A live button observation, before either path gets an id. Limitless repeats the
+/// last firmware stamp and counter on the first status after reconnect.
+public struct PressEvent: Codable, Sendable {
+    public let at: CaptureInstant
+    public let isPausedAtPress: Bool
+    let stamp: UInt64?
+    let counter: UInt64?
+    let elapsed: UInt64
 
-    mutating func take(at: CaptureInstant, paused: Bool) -> ShortPress? {
-        if let last, at.millis - last.millis < 3_000 { return nil }
-        defer { last = at }
-        return ShortPress(id: UUID().uuidString.lowercased(), at: at, isPausedAtPress: paused, previous: last)
+    init(at: CaptureInstant, paused: Bool, stamp: UInt64? = nil, counter: UInt64? = nil,
+         elapsed: UInt64 = clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1_000_000) {
+        self.at = at
+        isPausedAtPress = paused
+        self.stamp = stamp
+        self.counter = counter
+        self.elapsed = elapsed
+    }
+}
+
+struct PressSequence: Codable {
+    private var last: PressEvent?
+
+    mutating func take(_ event: PressEvent) -> ShortPress? {
+        var previous: CaptureInstant?
+        if let last {
+            if event.stamp != nil, event.stamp == last.stamp, event.counter == last.counter { return nil }
+            if event.elapsed >= last.elapsed {
+                let interval = Int64(event.elapsed - last.elapsed)
+                guard interval >= 3_000 else { return nil }
+                let wall = event.at.millis - last.at.millis
+                if wall > 0, abs(wall - interval) < PressClock.floorMillis { previous = last.at }
+            }
+        }
+        last = event
+        return ShortPress(id: UUID().uuidString.lowercased(), at: event.at,
+                          isPausedAtPress: event.isPausedAtPress, previous: previous)
     }
 }

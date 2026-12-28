@@ -562,7 +562,7 @@ final class CaptureStore {
     /// Called when a pendant is forgotten so `OnboardingStore` transitions widgets/controls to `Undecided`.
     @ObservationIgnored var onPendantForgotten: (() -> Void)?
     /// Called on every accepted live short press so sync accelerates audio and submits the press immediately.
-    @ObservationIgnored var onShortPress: ((ShortPress) -> Void)?
+    @ObservationIgnored var onShortPress: ((PressEvent) -> Void)?
     /// What carries his live words stopped: the pendant's link dropped (`pendantDropped`), or the Omi's live audio
     /// ended on a link still up (`liveLost`). A "Hey Life" ask still listening then ends (`SpokenAsks.interrupted`).
     @ObservationIgnored var onLiveWordsLost: ((HeyLifeEnd) -> Void)?

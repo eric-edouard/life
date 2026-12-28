@@ -312,6 +312,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             if !enabled { life.thread.stopSayingStillListening() }
             capture.heyLifeDetector.setEnabled(enabled, threshold: threshold, modelSha: modelSha, client: client)
             capture.transcribesPresses = sync?.feed.switches?.transcription == true
+            life.thread.reconcilePresses()
             capture.heyLifeLiveWords.setEnabled(enabled && capture.transcribesPresses)
         }
         sync.onHeyLifePairingReset = { [capture] in

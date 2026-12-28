@@ -26,7 +26,8 @@ import Wire
     let host = "press-\(UUID().uuidString).test"
     let path = "/dictation/press"
     RebuildServer.hosts.withLock { $0[host, default: .init()].failures[path] = [status] }
-    let turns = try? await RebuildServer.client(host).pressTurns(Data([1]), from: .now, to: .now)
-    #expect(turns == nil)
+    await #expect(throws: (any Error).self) {
+        try await RebuildServer.client(host).pressTurns(Data([1]), from: .now, to: .now)
+    }
     #expect(RebuildServer.requests(host, "POST", path).count == 1)
 }
