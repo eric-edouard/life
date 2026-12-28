@@ -30,7 +30,7 @@ Life keeps 14 daily, 8 weekly and 24 monthly backups. Cleanup runs weekly. An in
 
 ## Messages deleted in another app
 
-Life copies messages from linked networks about every 5 seconds. If someone deletes a message in WhatsApp, Telegram, LINE, Instagram, Messenger or LinkedIn after that, your copy stays. A message deleted before Life copied it is lost.
+Life copies messages from linked networks about every 5 seconds. If someone deletes a message in WhatsApp, Telegram, LINE, Instagram, Messenger or LinkedIn after it reached your computer, your copy stays. A message deleted before it reached your computer is lost.
 
 ## Hide or turn off a source
 

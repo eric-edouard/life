@@ -15,7 +15,7 @@ Life keeps edited and deleted messages from linked messaging networks once it co
 
 | Case | Why |
 | --- | --- |
-| Deleted within seconds | Deleted before Life's copy ran |
+| Deleted before it reached the computer | The local bridge never received it |
 | Computer asleep or offline | Life cannot copy while asleep. On Windows, quitting Life stops bridges |
 | iMessage | Read directly from Messages, with no archive copy |
 | Apple Mail | Read in place, with no archive copy (unlike Gmail) |

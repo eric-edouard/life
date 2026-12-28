@@ -307,7 +307,7 @@ export async function runArchiveLoop({
     launch();
     readExports();
     while (!signal?.aborted && shouldContinue()) {
-      // ponytail: 5 s poll; a message sent and deleted within one tick is missed. Watch the WAL file if that matters.
+      // ponytail: 5 s poll. A bridged message deleted within one tick is kept: Synapse never prunes its text.
       await Promise.all([keepOpen(), wait()]);
       if (signal?.aborted || !shouldContinue()) {
         break;

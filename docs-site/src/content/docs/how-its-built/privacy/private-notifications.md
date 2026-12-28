@@ -34,7 +34,7 @@ Some types always keep a fixed text, such as an exact alert or an available upda
 
 iOS draws a Live Activity directly from the push, so its words must be inside. They pass through the relay and Apple as readable text: the question, Life's current step, the first line of the answer or why it ended, and up to three agents' task titles, steps and providers. Text fields are cut at 300 characters, or 80 for an agent's.
 
-This applies to questions asked with "Hey Life" or typed in the app. Turning off Live Activities for Life in iOS settings stops it. Android builds its live notification on the phone, so Google never receives those words.
+This applies to questions asked with "Hey Life" or typed in the app. Turning off Live Activities for Life in iOS settings hides them. It is not tested whether Life then also stops sending their text. Android builds its live notification on the phone, so Google never receives those words.
 
 ## Limits
 
