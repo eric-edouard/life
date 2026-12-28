@@ -37,9 +37,9 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 export const newVoiceRoutes = ({ held }: Pick<Services, "held">) => {
   const routes = router();
-  routes.use("/new-voices/*", async (c, next) => {
-    await next();
+  routes.use("/new-voices/*", (c, next) => {
     c.header("Cache-Control", "no-store");
+    return next();
   });
   return routes
     .openapi(

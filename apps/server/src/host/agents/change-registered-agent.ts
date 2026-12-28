@@ -29,7 +29,7 @@ import type { ProgressStep, ToolCall } from "../connector/tool-call";
 
 /** What an agent handing his words on may add beside them (a start here, `forward_owner_ask_to_agent`). */
 export const HANDED_CONTEXT_SAYS =
-  'Only what this work needs that his words don\'t say, in your words: what "that" refers to, files by path, what you already found. It reads this beside his words, never as them; files he attached to the ask go along by themselves';
+  "Only what this work needs that {{owner}}'s words don't say, in your words: what \"that\" refers to, files by path, what you already found. It reads this beside {{owner}}'s words, never as them; files {{owner}} attached to the ask go along by themselves";
 
 /** What the connector takes: the change, with a matter named by any of its ids (`step`), and his words. */
 export const RegisteredAgentChange = AgentChange.omit({
@@ -40,7 +40,7 @@ export const RegisteredAgentChange = AgentChange.omit({
     "start (on `step`: the matter goes to a capable registered agent profile; with no subject: registers a new runtime-profile registered agent), stop, resume, re_point (onto a new `step`), rename (`name`), change_model, hand_over (a move: `step` with `runtime`, the matter to a new agent on that runtime; `step` with `agent`, the matter to that agent; or `agent` with `runtime`, the whole agent to that runtime; answered at once with the move's id, its phase then on `read_matter`'s `move` or the agent's `switch`)"
   ),
   agent: AgentChange.shape.agent.describe(
-    "The agent (agt_…), all but start; with hand_over and a `step`, the agent the matter moves to; with start and a `step`, his explicit pick of registered agent"
+    "The agent (agt_…), all but start; with hand_over and a `step`, the agent the matter moves to; with start and a `step`, {{owner}}'s explicit pick of registered agent"
   ),
   context: AgentChange.shape.context.describe(HANDED_CONTEXT_SAYS),
   folder: AgentChange.shape.folder.describe(
@@ -50,7 +50,7 @@ export const RegisteredAgentChange = AgentChange.omit({
     "Its model, an id its instance lists in `read_registered_agents`' `choices` (start, change_model); none: its setting's, else the instance's default"
   ),
   name: AgentChange.shape.name.describe(
-    'Its name, his to set (start, rename): its sessions are titled "Life · <name>", a worker session followed by the matter of its running turn ("Life · <name> · <matter>")'
+    'Its name, {{owner}}\'s to set (start, rename): its sessions are titled "Life · <name>", a worker session followed by the matter of its running turn ("Life · <name> · <matter>")'
   ),
   options: AgentChange.shape.options.describe(
     "Its model's options (start, change_model), each `{id, value}` as `read_registered_agents`' `choices` list them for its instance and model (an effort, a mode); none: its setting's"
@@ -62,7 +62,7 @@ export const RegisteredAgentChange = AgentChange.omit({
     .string()
     .min(1)
     .max(8000)
-    .describe("His own words, verbatim: a start's are its brief"),
+    .describe("{{owner}}'s own words, verbatim: a start's are its brief"),
   step: z
     .string()
     .min(1)

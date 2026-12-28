@@ -92,9 +92,10 @@ struct OptionCard: View {
     }
 }
 
-/// Shared local provider artwork (`assets/marks/providers/{claude,openai,deepseek}.svg`). No network request during sign-in.
+/// Shared local provider artwork (`assets/marks`). No network request during sign-in.
 internal struct ProviderMark: View {
     internal let provider: AIPick
+    internal var isDeepSeek = false
     internal var size: CGFloat = Brand.Size.compactIntegrationIcon
 
     internal static func from(instanceId: String) -> AIPick? {
@@ -107,20 +108,21 @@ internal struct ProviderMark: View {
     }
 
     internal static func image(named name: String) -> NSImage? {
+        let directory = name == "openrouter" ? "products" : "providers"
         if let url = Bundle.main.url(
-            forResource: name, withExtension: "svg", subdirectory: "life/assets/marks/providers"),
+            forResource: name, withExtension: "svg", subdirectory: "life/assets/marks/\(directory)"),
             let image = NSImage(contentsOf: url)
         {
             return image
         }
-        let packaged = Helper.resources.appending(path: "assets/marks/providers/\(name).svg")
+        let packaged = Helper.resources.appending(path: "assets/marks/\(directory)/\(name).svg")
         if FileManager.default.fileExists(atPath: packaged.path), let image = NSImage(contentsOf: packaged) {
             return image
         }
         #if DEBUG
             let dev = URL(filePath: #filePath)
                 .deletingLastPathComponent()
-                .appending(path: "../../../../../assets/marks/providers/\(name).svg")
+                .appending(path: "../../../../../assets/marks/\(directory)/\(name).svg")
                 .standardized
             if FileManager.default.fileExists(atPath: dev.path), let image = NSImage(contentsOf: dev) {
                 return image
@@ -134,10 +136,10 @@ internal struct ProviderMark: View {
             switch provider {
             case .claude: mark("claude", color: Brand.flag)
             case .codexCLI: mark("openai", color: Brand.fg)
-            case .openrouter: mark("deepseek", color: Brand.ai)
+            case .openrouter: mark(isDeepSeek ? "deepseek" : "openrouter", color: Brand.ai)
             case .both:
                 mark("claude", color: Brand.flag)
-                mark("deepseek", color: Brand.ai)
+                mark("openrouter", color: Brand.ai)
             }
         }
         .padding(.top, Brand.Spacing.optical)

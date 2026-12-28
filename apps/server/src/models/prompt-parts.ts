@@ -71,7 +71,7 @@ export const promptText = (prompt: string, on: readonly string[] = []) =>
 /** `source`, a prompt file's text, as `promptText` shows it: for an eval of a version no longer in `prompts/`. */
 export const promptTextOf = (source: string, on: readonly string[] = []) =>
   renderedOf(`${OWNER_RULE}${source}`, (p) => isOn(p, on))
-    .replaceAll("{{owner}}", readOwnerName())
+    .replaceAll("{{owner}}", () => readOwnerName())
     .replaceAll("{{language}}", settings().memoryLanguage);
 
 /**

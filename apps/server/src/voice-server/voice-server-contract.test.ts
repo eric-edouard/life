@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { Push } from "@life/push-relay/push";
 import { z } from "zod";
 
-import { RecordingChoiceNow } from "../host/settings/setting-values";
 import { AppleHealthPage } from "../sources/health/apple-health-sync";
+import { RecordingChoiceNow } from "./recording-choice";
 import {
   OwnerVoice,
   OwnerVoiceClip,

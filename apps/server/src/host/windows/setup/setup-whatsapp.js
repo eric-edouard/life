@@ -4,12 +4,12 @@ import { S } from "./setup-state.js";
 
 const NET_MARK = `<span class="net-mark" style="background-image:url('/marks/networks/whatsapp.png')" aria-hidden="true"></span>`;
 
-/** An exported WhatsApp chat, imported without connecting: its button, how to export one, and what came of it.
- * @param {{ message?: string, uploading?: boolean }} view */
-export const olderChatsPart = ({ message, uploading }) =>
-  `<section class="tile" id="whatsapp"><b class="wa-head">${NET_MARK}Older WhatsApp chats</b><div class="chips">${uploading === true ? "Importing…" : `<button class="chip" type="button" data-whatsapp="import">Import chat</button>`}</div>
+/** An exported WhatsApp chat, imported without connecting: concise row, detailed export instructions before picking a file, and what came of it.
+ * @param {{ expanded?: boolean, message?: string, uploading?: boolean }} view */
+export const olderChatsPart = ({ expanded, message, uploading }) =>
+  `<section class="tile" id="whatsapp"><div class="move-row"><span class="wa-head">${NET_MARK}<div><b>Older WhatsApp chats</b><small>Import an exported chat file.</small></div></span>${uploading === true ? '<span class="quiet">Importing…</span>' : `<button class="chip sm" type="button" data-whatsapp="import" aria-expanded="${Boolean(expanded)}">${expanded === true ? "Close" : "Import chat"}</button>`}</div>
+    ${expanded === true && uploading !== true ? '<div class="row-detail"><div class="say">Export a chat without media in WhatsApp, unzip it, then choose the .txt file.</div><div class="priv">Imported chats stay on this PC. What Life reads goes to your chosen AI.</div><div class="chips chips-start"><button class="chip sm primary" type="button" data-whatsapp="choose">Choose .txt file</button></div></div>' : ""}
     <input hidden type="file" id="whatsapp-file" accept=".txt,text/plain">
-    <div class="priv">For older messages, export a chat without media. Unzip it first and choose the .txt file.</div>
     <div role="status" class="say">${esc(message ?? "")}</div></section>`;
 
 /**
@@ -21,6 +21,7 @@ export function whatsappSetup(draw) {
       /** @type {unknown} */ (S)
     );
   const view = {
+    expanded: false,
     message: "",
     uploading: false,
   };
@@ -76,6 +77,16 @@ export function whatsappSetup(draw) {
     const trigger = body.querySelector('[data-whatsapp="import"]');
     if (trigger instanceof HTMLElement) {
       trigger.onclick = () => {
+        if (state.busy !== null && state.busy !== undefined) {
+          return;
+        }
+        view.expanded = !view.expanded;
+        draw();
+      };
+    }
+    const choose = body.querySelector('[data-whatsapp="choose"]');
+    if (choose instanceof HTMLElement) {
+      choose.onclick = () => {
         if (state.busy !== null && state.busy !== undefined) {
           return;
         }

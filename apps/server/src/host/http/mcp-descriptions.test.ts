@@ -144,7 +144,7 @@ const InitReply = z.object({
   }),
 });
 
-test("each tool's description stays within 600 characters, all within 16,000, no {{owner}} leaks, and `fetch` opens the tool page of each tool that has one", async () => {
+test("each tool's description stays within 600 characters, all within 17,000, no {{owner}} leaks, and `fetch` opens the tool page of each tool that has one", async () => {
   const bearer = await token();
   const phoneBearer = await token({
     agent: undefined,
@@ -168,7 +168,8 @@ test("each tool's description stays within 600 characters, all within 16,000, no
   const said = tools.map((t) => t.description ?? "");
   // 16,000 since the tool clarity pass (19 Dec 2026): each line says when to use it over its neighbor and what it
   // changes; the detail moved to tool pages, and phone-only RPCs stay off non-phone listings.
-  expect(said.join("").length).toBeLessThanOrEqual(16_000);
+  // 17,000 since short pages are told in the line instead of behind a `fetch`, and the owner is named (28 Dec 2026).
+  expect(said.join("").length).toBeLessThanOrEqual(17_000);
   for (const id of new Set(said.join(" ").match(/ask\/(card|options)/g))) {
     expect(readAskPage(id), id).toBeTruthy();
   }

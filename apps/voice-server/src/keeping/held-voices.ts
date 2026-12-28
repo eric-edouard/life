@@ -67,7 +67,7 @@ type KeepingConfig = TranscriptionConfig & {
   IDENTITY_RECOGNITION?: "off" | "on";
 };
 /** What this computer lacks to tell the owner's conversations from others': its own speech service, or the owner's voice. */
-export function myConversationsNeeds(db: Db, config: KeepingConfig) {
+function myConversationsNeeds(db: Db, config: KeepingConfig) {
   if (
     !isSpeechServiceTranscribing(config) ||
     config.IDENTITY_RECOGNITION === "off"
@@ -698,6 +698,8 @@ export function heldVoices(
       everKeptOnlySomeVoices() ? listen(id) : Promise.resolve(null),
     pass,
     poke,
+    /** What this computer lacks to keep only his conversations. */
+    needs: () => myConversationsNeeds(db, config),
     strangers: () => (everKeptOnlySomeVoices() ? strangers() : []),
     stop: () => round.idle().then(() => clearTimeout(timer)),
   };

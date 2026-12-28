@@ -1741,8 +1741,29 @@ inBrowser(
   30_000
 );
 
+inBrowser(
+  "Pair later offers optional setup without opening a second wizard",
+  async () => {
+    const page = await windowOf();
+    try {
+      await page.goto(setup.url.replace("/#", "/overview?end=pairLater#"));
+      await page.getByText("You can pair your phone anytime.").waitFor();
+      expect(await wordsOf(page.locator(".setup-choices strong"))).toEqual([
+        "AI account",
+        "Connect apps",
+        "Backup",
+        "Phone",
+      ]);
+      await page.getByRole("button", { name: "Show Life" }).click();
+      await drawn(page);
+    } finally {
+      await page.close();
+    }
+  }
+);
+
 test("endNoticeFor gates You’re connected on real overview readiness", () => {
-  expect(endNoticeFor("pairLater", undefined).title).toBe("Almost ready");
+  expect(endNoticeFor("pairLater", undefined).title).toBe("Life is running");
   expect(endNoticeFor("connected", undefined).title).toBe("Checking Life…");
 
   const ready = stateOf("all-good");

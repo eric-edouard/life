@@ -127,7 +127,7 @@ extension Setup {
     }
     public var isAIRunning: Bool { flows["ai"]?.running == true }
     /// Whether any AI provider, Codex, or agent account change is currently running.
-    public var isAIBusy: Bool { isAIRunning || isCodexBusy || isAskingAgents }
+    public var isAIBusy: Bool { deferringAI || isAIRunning || isCodexBusy || isAskingAgents }
     /// Whether a failed/cancelled provider sign-in after `init` can be deferred so the user can still pair their phone.
     public var canDeferAISetup: Bool {
         supervisor.info?.started == true && !isAIBusy && (!needsAICommand || savesAIAfterSignIn)
@@ -280,17 +280,43 @@ extension Setup {
     public var aiCommand: [String]? {
         guard let ai else { return nil }
         if supervisor.info?.started == true { return ["ai", ai.rawValue] }
+        return initialCommand(engine: ai.rawValue)
+    }
+
+    private func initialCommand(engine: String) -> [String]? {
         guard hasMatchingIdentityConfirmation, let identity = confirmedIdentity, let memoryLanguage
         else { return nil }
         guard !identity.name.isEmpty, !hasInvalidPhone else { return nil }
         let phoneArgs =
             !identity.phone.isEmpty && !PhoneNumber.isInvalid(identity.phone) ? ["--phone", identity.phone] : []
         return [
-            "init", "--name", identity.name, "--engine", ai.rawValue, "--language", memoryLanguage,
+            "init", "--name", identity.name, "--engine", engine, "--language", memoryLanguage,
             "--never-sleep", "false",
         ]
             + (identity.email.isEmpty ? [] : ["--email", identity.email])
             + phoneArgs
+    }
+
+    public var canStartWithoutAI: Bool {
+        step == .ai && supervisor.info?.started == false && hasMatchingIdentityConfirmation
+            && !isAIBusy && ai == nil && agentSignIn == nil && !confirmingDeepSeek
+            && !checkingForMove && moveOffer == nil
+    }
+
+    public func startWithoutAI() async {
+        guard canStartWithoutAI, let command = initialCommand(engine: "later") else { return }
+        deferringAI = true
+        defer { deferringAI = false }
+        deferAIWhy = nil
+        let result = await host.run(command)
+        if result.code == 0 { await supervisor.restart() }
+        await refresh()
+        guard result.code == 0, supervisor.info?.started == true else {
+            deferAIWhy = "Life couldn’t confirm setup. Check your setup and try again."
+            return
+        }
+        confirmedIdentity = nil
+        if step == .ai { advance() }
     }
 
     /// Step 3's lines, in the design's order: Claude found or installed and signed in, then OpenRouter's key, its credits

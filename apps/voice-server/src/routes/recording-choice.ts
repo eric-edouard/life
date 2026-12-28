@@ -2,7 +2,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { keptAudioChoices, keptVoicesChoices } from "@voice/db/schema";
 
-import { myConversationsNeeds } from "../keeping/index";
 import type { Services } from "../services";
 import { chooseRecording, recordingChoice } from "../store/index";
 import { ApiError, json, router } from "./common";
@@ -43,14 +42,14 @@ const Now = z
   .openapi("RecordingChoiceNow");
 
 export const recordingChoiceRoutes = ({
-  config,
   db,
-}: Pick<Services, "config" | "db">) => {
+  held,
+}: Pick<Services, "db" | "held">) => {
   const now = () => {
     const choice = recordingChoice();
     return {
       choice: choice && { ...choice, at: choice.at.toISOString() },
-      myConversationsNeeds: myConversationsNeeds(db, config),
+      myConversationsNeeds: held.needs(),
     };
   };
   return router()

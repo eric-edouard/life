@@ -69,10 +69,14 @@ function generateMcpTools(): string {
       )
     )
   );
-  const liveNames = new Set(CONNECTOR_TOOLS.map((t) => t.name));
-  const missing = CONNECTOR_TOOLS.filter((t) => !descriptions.has(t.name)).map(
-    (t) => t.name
+  // A tool only his registered agents' reads list is not on `/mcp`.
+  const listed = CONNECTOR_TOOLS.filter((t) =>
+    t.surfaces.includes("connector")
   );
+  const liveNames = new Set(listed.map((t) => t.name));
+  const missing = listed
+    .filter((t) => !descriptions.has(t.name))
+    .map((t) => t.name);
   const extra = [...descriptions.keys()].filter((name) => !liveNames.has(name));
   if (missing.length > 0 || extra.length > 0) {
     throw new Error(
@@ -81,7 +85,7 @@ function generateMcpTools(): string {
   }
 
   const byGroup = new Map<string, string[]>(TOOL_GROUPS.map((g) => [g, []]));
-  for (const t of CONNECTOR_TOOLS) {
+  for (const t of listed) {
     const doc = descriptions.get(t.name);
     if (doc === undefined) continue;
     const rows = byGroup.get(doc.group);
@@ -114,7 +118,7 @@ function generateMcpTools(): string {
     "",
     "An assistant connected with owner access, such as ChatGPT or Claude, counts as you: it can read your memory, change settings, answer cards, and use `ask_life` to start agents or send a message in your name. It cannot call the tools under Life apps only, or approve unlocking, administrator commands or website sign-ins. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).",
     "",
-    `Life defines ${CONNECTOR_TOOLS.length} built-in connector tools on \`/mcp\`; your pairing and enabled sources determine which are available, and "registered agent" here means an app paired as an agent (Life's own workers have separate role limits).`,
+    `Life defines ${CONNECTOR_TOOLS.filter((t) => t.surfaces.includes("connector")).length} built-in connector tools on \`/mcp\`; your pairing and enabled sources determine which are available, and "registered agent" here means an app paired as an agent (Life's own workers have separate role limits).`,
     "",
     ...sections,
     "## Events and plugin tools",

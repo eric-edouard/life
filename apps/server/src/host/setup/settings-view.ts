@@ -34,6 +34,7 @@ import {
   reminderZone,
   readListAccess,
 } from "../../todo-list/backend";
+import { readRecordingChoiceIfAnswered } from "../../voice-server/recording-choice";
 import type { MacStepStatus } from "../../wire/settings/mac-step-catalog";
 import { MAC_STEP_WORDS } from "../../wire/settings/mac-step-catalog";
 import type { SettingDefinition } from "../../wire/settings/setting-definitions";
@@ -69,7 +70,6 @@ import {
   autoAddReason,
   keysNear,
   readAutomation,
-  readRecordingChoice,
   readValuesNow,
 } from "../settings/setting-values";
 import { macStepsOf, readMacStepStatuses } from "./mac-steps";
@@ -705,7 +705,7 @@ export async function readSettingsView(
     }),
     // What this computer lacks to keep only his conversations; absent while the voice server doesn't answer.
     ...(defs.some((d) => d.key in RECORDING_CHOICE_KEYS) && {
-      myConversationsNeeds: (await readRecordingChoice().catch(() => undefined))
+      myConversationsNeeds: (await readRecordingChoiceIfAnswered())
         ?.myConversationsNeeds,
     }),
     ...(includes("profile") && { profile: readProfile() }),

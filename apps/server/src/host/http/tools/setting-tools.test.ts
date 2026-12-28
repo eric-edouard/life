@@ -94,7 +94,7 @@ const recordingChoices = (
     "/recording-choice": (body) => {
       if (body !== undefined) {
         puts.push(body);
-        choice = body as Record<string, unknown>;
+        choice = z.record(z.string(), z.unknown()).parse(body);
       }
       return { choice, myConversationsNeeds };
     },
@@ -126,9 +126,9 @@ test("what he keeps of recordings changes only by a tap on his paired phone", as
     expect(readSettings().voice?.recordingChoice).toBeUndefined();
 
     const tapped = await call(await his(), "change_setting", { changes: mine });
-    expect([tapped.isError, JSON.parse(tapped.text)[0].value]).toEqual([
-      false,
-      "my_conversations",
+    expect(tapped.isError).toBe(false);
+    expect(JSON.parse(tapped.text)).toMatchObject([
+      { value: "my_conversations" },
     ]);
     expect(puts).toHaveLength(1);
   } finally {
@@ -148,14 +148,22 @@ test("each choice goes whole and newer to the voice server, and Life keeps the c
       { audio: "words", revision: 2, voices: "my_conversations" },
     ]);
     const { recordingChoice } = readSettings().voice ?? {};
-    expect(recordingChoice).toEqual(puts[1] as typeof recordingChoice);
-    const read = JSON.parse(
-      (await call(await his(), "read_settings", { section: "pendant" })).text
-    );
+    expect(puts[1]).toEqual(recordingChoice);
+    const read = z
+      .object({
+        myConversationsNeeds: z.string(),
+        settings: z.array(z.object({ key: z.string(), value: z.unknown() })),
+      })
+      .parse(
+        JSON.parse(
+          (await call(await his(), "read_settings", { section: "pendant" }))
+            .text
+        )
+      );
     expect(
       read.settings
-        .filter((s: { key: string }) => s.key.startsWith("voice.kept"))
-        .map((s: { value: unknown }) => s.value)
+        .filter((s) => s.key.startsWith("voice.kept"))
+        .map((s) => s.value)
     ).toEqual(["my_conversations", "words"]);
     expect(read.myConversationsNeeds).toBe("nothing");
   } finally {
@@ -173,10 +181,8 @@ test("My conversations is refused with why while this computer can't tell his vo
       const refused = await call(await his(), "change_setting", {
         changes: mine,
       });
-      expect([refused.isError, refused.text]).toEqual([
-        true,
-        expect.stringContaining(why),
-      ]);
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain(why);
       expect(puts).toEqual([]);
       const words = await call(await his(), "change_setting", {
         changes: [{ key: "voice.keptAudio", value: "words" }],

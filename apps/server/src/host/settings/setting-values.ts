@@ -2,8 +2,9 @@ import { z } from "zod";
 
 import { off } from "../../core/outputs";
 import type { Settings } from "../../core/settings";
-import { RecordingChoice, settings } from "../../core/settings";
+import { settings } from "../../core/settings";
 import { readLedger } from "../../memory/ledger/read-ledger";
+import { readRecordingChoiceIfAnswered } from "../../voice-server/recording-choice";
 import { call } from "../../voice-server/voice-server-call";
 import type { AutomationParts } from "../../wire/settings/automation-level";
 import {
@@ -108,17 +109,6 @@ async function readVoiceSettings(): Promise<
   }
 }
 
-/**
- * What he keeps of what the pendant hears, as the voice server holds it (`choice` null: he never chose, and everything is
- * kept), and what this computer lacks to keep only his conversations.
- */
-export const RecordingChoiceNow = z.object({
-  choice: RecordingChoice.nullable(),
-  myConversationsNeeds: z.enum(["nothing", "local_speech", "owner_voice"]),
-});
-export const readRecordingChoice = async () =>
-  RecordingChoiceNow.parse(await call("/recording-choice", { timeoutS: 10 }));
-
 /** `defs`' values now, as he reads them; a voice setting's is `null` while the voice server doesn't answer. */
 export async function readValuesNow(
   defs: readonly SettingDefinition[],
@@ -130,9 +120,7 @@ export async function readValuesNow(
     defs.some((d) => d.store === "voice" && !isChoice(d))
       ? readVoiceSettings()
       : undefined,
-    defs.some(isChoice)
-      ? readRecordingChoice().catch(() => undefined)
-      : undefined,
+    defs.some(isChoice) ? readRecordingChoiceIfAnswered() : undefined,
   ]);
   return defs.map((def) => {
     if (def.store === "ledger") {

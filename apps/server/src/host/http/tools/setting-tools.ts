@@ -103,13 +103,13 @@ export const READ_SETTINGS = connectorTool({
     };
   },
   says: [
-    "His settings as they stand, by section (JSON): each one's key, words, value, default and rules.",
+    "{{owner}}'s settings as they stand, by section (JSON): each one's key, words, value, default and rules.",
     [
-      "His settings as they stand now (JSON): `sections`, in the screen's order (`id`, `title`); `settings`, each with `key`, `label`, `caption`, `section`, `choices` (each `{label, value}`), `control` (how his screen draws it: `kind` pills, switch, stepper or number with `min` and `max`, text, date, list, multi with `options`, or page with an `editor` tree (object fields, map, list, union or scalar choices); omitted on the reads surface unless `key` is given),",
+      "{{owner}}'s settings as they stand now (JSON): `sections`, in the screen's order (`id`, `title`); `settings`, each with `key`, `label`, `caption`, `section`, `choices` (each `{label, value}`), `control` (how {{owner}}'s screen draws it: `kind` pills, switch, stepper or number with `min` and `max`, text, date, list, multi with `options`, or page with an `editor` tree (object fields, map, list, union or scalar choices); omitted on the reads surface unless `key` is given),",
       "`unit` (a number's word, `word`, shown before it when `isBefore`), `default`, `value`, `isChanged` (it differs from its default), `isUnavailable` (the voice server did not answer; do not draw Off or Reset),",
-      '`rules` (`typed`: never on spoken words; `confirm`: only after his "Are you sure?"; `disable`: confirmed when turning off; `leaves`: typed, and confirmed when it widens what leaves the Mac; `developer`) and `info` (`title`, `what`, `effect`, `default`, `note`: what to tell him about it; omitted on the reads surface unless `key` is given).',
-      "`macStep` (`{id, status}`): the Mac step that sets it up. Also `macSteps` (each `{id, section, label, caption, status, canOpen}`, status `done`, `needed`, `waiting` or `broken`; opened on his Mac by `open_mac_setup_step`; completed setup-page steps stay reopenable when `canOpen`) with `macStepWords`, the words their rows share, `aiOverview` (with AI or Agents: timestamped summary of Memory, Ask Life's effective account, configured inheritance and any pending/failed switch, Agents, and backup, with no emails; `accounts`, on the reads surface only when `section` is given, is T3's plan usage of each signed-in account: `instanceId`, `label`, `checkedAt`, `windows` (`usedPercent`, absent when unknown; `resetsAt`), `savedResets`, `needsUsageAccess`; `memory.usage` is the memory's own login's, never one of them),",
-      "`myConversationsNeeds` (with the pendant: what his computer lacks for `voice.keptVoices` `my_conversations`, `nothing`, `local_speech` or `owner_voice`), `profile` (with Profile: `{called, about, mayKeep, goals: [{number, text, projects}], languages}` from `truth/`; on the reads surface only when `section` is `profile`), and `pairedApps` (each `{client, name, agent, isPhone, isMacApp?}`; `revoke_paired_app`), `automation` (with Agents: how much Life does unasked, `level` `wait`, `ask`, `small` or `custom`, and `levels`, each with the settings it sets in `parts`; `needsTodoApp`: auto-add counts for none), and `yesterday` (his phone or Mac app, with `section` `notifications`: `day` and each notification's `at`, `title`, `result`, the instructions that decided and `atLevels`, its result at each interruption level, `isAbout` when not sure). The whole read, off the reads surface, also has `setupSteps`: what setting Life up still lacks, in order (each `{id, label, gain, by, state, isSkippable}`; `state` `needed`, `waiting` (open at the computer), `working`, `done` with `isTested`, `broken`, `skipped` with the `undo` change that asks for it again, or `unknown`; `reason`, and `macStep` for `open_mac_setup_step`); one he doesn't need is added to the setting `setupSkipped`. `section` or `key` narrows it. One changes through `change_setting`.",
+      '`rules` (`typed`: never on spoken words; `confirm`: only after {{owner}}\'s "Are you sure?"; `disable`: confirmed when turning off; `leaves`: typed, and confirmed when it widens what leaves the Mac; `developer`) and `info` (`title`, `what`, `effect`, `default`, `note`: what to tell {{owner}} about it; omitted on the reads surface unless `key` is given).',
+      "`macStep` (`{id, status}`): the Mac step that sets it up. Also `macSteps` (each `{id, section, label, caption, status, canOpen}`, status `done`, `needed`, `waiting` or `broken`; opened on {{owner}}'s Mac by `open_mac_setup_step`; completed setup-page steps stay reopenable when `canOpen`) with `macStepWords`, the words their rows share, `aiOverview` (with AI or Agents: timestamped summary of Memory, Ask Life's effective account, configured inheritance and any pending/failed switch, Agents, and backup, with no emails; `accounts`, on the reads surface only when `section` is given, is T3's plan usage of each signed-in account: `instanceId`, `label`, `checkedAt`, `windows` (`usedPercent`, absent when unknown; `resetsAt`), `savedResets`, `needsUsageAccess`; `memory.usage` is the memory's own login's, never one of them),",
+      "`myConversationsNeeds` (with the pendant: what {{owner}}'s computer lacks for `voice.keptVoices` `my_conversations`, `nothing`, `local_speech` or `owner_voice`), `profile` (with Profile: `{called, about, mayKeep, goals: [{number, text, projects}], languages}` from `truth/`; on the reads surface only when `section` is `profile`), and `pairedApps` (each `{client, name, agent, isPhone, isMacApp?}`; `revoke_paired_app`), `automation` (with Agents: how much Life does unasked, `level` `wait`, `ask`, `small` or `custom`, and `levels`, each with the settings it sets in `parts`; `needsTodoApp`: auto-add counts for none), and `yesterday` ({{owner}}'s phone or Mac app, with `section` `notifications`: `day` and each notification's `at`, `title`, `result`, the instructions that decided and `atLevels`, its result at each interruption level, `isAbout` when not sure). The whole read, off the reads surface, also has `setupSteps`: what setting Life up still lacks, in order (each `{id, label, gain, by, state, isSkippable}`; `state` `needed`, `waiting` (open at the computer), `working`, `done` with `isTested`, `broken`, `skipped` with the `undo` change that asks for it again, or `unknown`; `reason`, and `macStep` for `open_mac_setup_step`); one {{owner}} doesn't need is added to the setting `setupSkipped`. `section` or `key` narrows it. One changes through `change_setting`.",
     ].join(" "),
   ],
   surfaces: ["connector", "reads"],
@@ -139,7 +139,7 @@ export const CHANGE_SETTING = sharedWrite({
       .boolean()
       .optional()
       .describe(
-        'Verified phone or Mac app only: his tap on "Are you sure?" in his app'
+        "Verified phone or Mac app only: {{owner}}'s tap on \"Are you sure?\" in {{owner}}'s app"
       ),
     said: z
       .string()
@@ -147,7 +147,7 @@ export const CHANGE_SETTING = sharedWrite({
       .max(2000)
       .optional()
       .describe(
-        "His words of this ask, verbatim; required except for a verified phone or Mac app tap"
+        "{{owner}}'s words of this ask, verbatim; required except for a verified phone or Mac app tap"
       ),
   }),
   isHisOnly: true,
@@ -185,13 +185,13 @@ export const CHANGE_SETTING = sharedWrite({
     return kept.map(({ changed: _, ...now }) => now);
   },
   says: [
-    "Change his settings on his word or tap: `changes`, each `{key, value}` of a setting `read_settings` lists (`null`: its default). A key not listed or a value that does not fit is refused, changing nothing; some need his confirming tap. His mode and push loudness are instructions, not settings.",
+    "Change {{owner}}'s settings on {{owner}}'s word or tap: `changes`, each `{key, value}` of a setting `read_settings` lists (`null`: its default). A key not listed or a value that does not fit is refused, changing nothing; some need {{owner}}'s confirming tap. {{owner}}'s mode and push loudness are instructions, not settings.",
     () =>
       [
-        'Change his settings: `changes`, each `{key, value}` of a setting `read_settings` lists, `value` as its `value` reads there (`null` puts its default back; say the new value and its default). A key not listed or a value that does not fit is refused, changing nothing. `typed` settings never change on spoken words; `confirm` ones (and a `leaves` one widening what leaves the Mac or a path Life runs) only after his "Are you sure?": his tap in his app (`confirmed`) or `--yes` in the terminal.',
-        'His phone\'s own settings (`phone.*`) change the same way; his phone carries one out when the answer reaches it. His mode (`prepare`, `tell`, `out`) or how loud every push is (`quiet`, `interrupt`) is `apply_owner_instruction` with `scope: "all"`, never this.',
-        "`automationLevel`, alone in `changes`, sets how much Life does unasked: `wait`, `ask` or `small`, writing only what differs of its four settings (`read_settings`' `automation`) under their own rules; its row's `undo` is for his app's Undo.",
-        "The send guard, a send only as the exact draft he tapped, what leaves the Mac and his keys are never settings. Returns each setting changed as it now stands, with its default.",
+        "Change {{owner}}'s settings: `changes`, each `{key, value}` of a setting `read_settings` lists, `value` as its `value` reads there (`null` puts its default back; say the new value and its default). A key not listed or a value that does not fit is refused, changing nothing. `typed` settings never change on spoken words; `confirm` ones (and a `leaves` one widening what leaves the Mac or a path Life runs) only after {{owner}}'s \"Are you sure?\": {{owner}}'s tap in {{owner}}'s app (`confirmed`) or `--yes` in the terminal.",
+        "{{owner}}'s phone's own settings (`phone.*`) change the same way; {{owner}}'s phone carries one out when the answer reaches it. {{owner}}'s mode (`prepare`, `tell`, `out`) or how loud every push is (`quiet`, `interrupt`) is `apply_owner_instruction` with `scope: \"all\"`, never this.",
+        "`automationLevel`, alone in `changes`, sets how much Life does unasked: `wait`, `ask` or `small`, writing only what differs of its four settings (`read_settings`' `automation`) under their own rules; its row's `undo` is for {{owner}}'s app's Undo.",
+        "The send guard, a send only as the exact draft {{owner}} tapped, what leaves the Mac and {{owner}}'s keys are never settings. Returns each setting changed as it now stands, with its default.",
       ].join(" "),
   ],
 });
@@ -212,7 +212,7 @@ export const OPEN_MAC_SETUP_STEP = sharedWrite({
       .max(2000)
       .optional()
       .describe(
-        "His words of this ask, verbatim; required except for a verified phone or Mac app tap"
+        "{{owner}}'s words of this ask, verbatim; required except for a verified phone or Mac app tap"
       ),
     step: z
       .string()
@@ -229,7 +229,7 @@ export const OPEN_MAC_SETUP_STEP = sharedWrite({
     return opened;
   },
   says: [
-    "Open one setup or permission step on his Mac (`step`, from `read_settings`' `macSteps`) for him to finish there; it changes nothing itself.",
-    "Open one Mac step on his Mac: `step`, a step's `id` as `read_settings`' `macSteps` give it (with its status: `done`, `needed`, `waiting`, `broken`). Its pane opens there (Life's setup window, or System Settings for a permission) with a notification, in case his Mac is locked; the step then reads `waiting` until its status changes. It changes nothing itself: he takes the key or sign-in on his Mac. Never take a key, a password or a sign-in in words: say it is a Mac step and open it. Returns `{id, status}`.",
+    "Open one setup or permission step on {{owner}}'s Mac (`step`, from `read_settings`' `macSteps`) for {{owner}} to finish there; it changes nothing itself.",
+    "Open one Mac step on {{owner}}'s Mac: `step`, a step's `id` as `read_settings`' `macSteps` give it (with its status: `done`, `needed`, `waiting`, `broken`). Its pane opens there (Life's setup window, or System Settings for a permission) with a notification, in case {{owner}}'s Mac is locked; the step then reads `waiting` until its status changes. It changes nothing itself: {{owner}} takes the key or sign-in on {{owner}}'s Mac. Never take a key, a password or a sign-in in words: say it is a Mac step and open it. Returns `{id, status}`.",
   ],
 });

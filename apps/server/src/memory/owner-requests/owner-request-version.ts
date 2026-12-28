@@ -99,7 +99,7 @@ export const OwnerAnswerFields = {
   until: isoDateTime
     .optional()
     .describe(
-      "With `later` or `not-yet`: his own return time, in the future and strictly before any known deadline"
+      "With `later` or `not-yet`: {{owner}}'s own return time, in the future and strictly before any known deadline"
     ),
 };
 

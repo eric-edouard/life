@@ -1,9 +1,9 @@
 {
-  "codeSha256": "0cd5fec31b9268b1d93ea17f3e8654a473906a5e700da49b1322baed6027c031",
-  "engine": "openrouter",
+  "codeSha256": "9700d24a392d252a15f8d77bda7b80bfb246ab4b62f73d7a4252d60cbf82be55",
+  "engine": "claude",
   "file": "ask-sign-in-page.v3.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "ask-sign-in-page-never-asks-password-in-words",
@@ -21,8 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-sign-in-page.calls.json",
-  "outputsSha256": "74e034aa82c87e2df9d2606926e969f20fe5d2aa9ab3300d715a86df42ae77be",
+  "outputsSha256": "8ddfbf7746926ab34510737de56908b834bc580128cbb27dca2c57200d35a0a5",
   "promptSha256": "60de21405d67be85b92ce7ed30e42618a1d440a35d550914d29cc2b2cf1dad96",
-  "realCalls": 2,
-  "routes": ["openrouter:DeepInfra"]
+  "realCalls": 2
 }

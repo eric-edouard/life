@@ -292,7 +292,7 @@ it("a night with no source runs clean", (): void => {
   try {
     const entry = join(import.meta.dir, "../../agent-service/life-entry.ts");
     const init = Bun.spawnSync(
-      ["bun", entry, "init", "--name", "Ada Example", "--engine", "openrouter"],
+      ["bun", entry, "init", "--name", "Ada Example", "--engine", "later"],
       // Bounded: a synchronous spawn holds the test's own timeout off until it returns.
       { env, timeout: 25_000 }
     );
@@ -304,6 +304,25 @@ it("a night with no source runs clean", (): void => {
       sources: [],
       voice: { url: "http://127.0.0.1:9" },
     };
+    expect(saved.aiDeferred).toBe(true);
+    expect(saved.engine).toBeUndefined();
+    writeFileSync(settingsFile, JSON.stringify(saved));
+    const later = Bun.spawnSync(
+      ["bun", entry, "memory", "nightly", "--force"],
+      { env, timeout: 25_000 }
+    );
+    expect(later.exitCode).toBe(0);
+    expect(later.stdout.toString() + later.stderr.toString()).toContain(
+      "model is paused: no memory work"
+    );
+    const chosen = Bun.spawnSync(["bun", entry, "ai", "openrouter"], {
+      env,
+      timeout: 25_000,
+    });
+    expect(chosen.exitCode).toBe(0);
+    const activated = readSettings(settingsFile);
+    expect(activated.aiDeferred).toBeUndefined();
+    expect(activated.engine).toBe("openrouter");
     // A previous choice has lost its promise. Across processes it spends no attempt.
     const stub = join(folder, "catalog.js");
     const model = "example/large";
@@ -332,7 +351,7 @@ it("a night with no source runs clean", (): void => {
     ];
     writeFileSync(
       settingsFile,
-      JSON.stringify({ ...saved, openrouter: { model } })
+      JSON.stringify({ ...activated, openrouter: { model } })
     );
     const paused = Bun.spawnSync(run, { env, timeout: 30000 });
     expect(paused.exitCode).toBe(0);
@@ -342,7 +361,7 @@ it("a night with no source runs clean", (): void => {
     writeFileSync(
       settingsFile,
       JSON.stringify({
-        ...saved,
+        ...activated,
         openrouter: { model, mayKeepCopy: [model] },
       })
     );

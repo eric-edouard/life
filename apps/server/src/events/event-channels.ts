@@ -175,7 +175,7 @@ export const paymentsChannelOf = (
   backend: () => PaymentsBackend | undefined
 ): EventChannel => ({
   about:
-    "`text_matches` tests the merchant, the category and his note; read one with `read_payments` on its `day`",
+    "`text_matches` tests the merchant, the category and {{owner}}'s note; read one with `read_payments` on its `day`",
   beat: 5 * MIN,
   block: () => (backend() ? null : PAYMENTS_OFF),
   event: PAYMENT_BOOKED,
@@ -249,7 +249,7 @@ export const placesChannelOf = (
   ) => Promise<Stay[]> = visits
 ): EventChannel => ({
   about:
-    "each arrival at a place (`stay.arrived`), a few minutes after he gets there: name the place by `latitude`, `longitude` and `radius_m` (100 by default) as `read_places_visited` gives them (`radius_m` sized to the place and how he arrives), or by `text_matches` on `arrived <place>`; read it with `read_places_visited` at its `at`. Departures are not events yet",
+    "each arrival at a place (`stay.arrived`), a few minutes after {{owner}} gets there: name the place by `latitude`, `longitude` and `radius_m` (100 by default) as `read_places_visited` gives them (`radius_m` sized to the place and how {{owner}} arrives), or by `text_matches` on `arrived <place>`; read it with `read_places_visited` at its `at`. Departures are not events yet",
   // Every poll (the agent service's 30 seconds), only while a wait names it.
   beat: 0,
   // The voice server is Life's own service on the Mac: a failing read is the poll's "could not be read" line.
@@ -467,7 +467,7 @@ export const ownerDayChannelOf = (
   readDay: () => { began: string; seen: string } | undefined
 ): EventChannel => ({
   about:
-    "when his day begins (`owner.day_started`: first app open or ask after a rest, never at night)",
+    "when {{owner}}'s day begins (`owner.day_started`: first app open or ask after a rest, never at night)",
   beat: 0,
   block: () => null,
   event: OWNER_DAY_STARTED,

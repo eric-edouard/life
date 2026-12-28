@@ -33,6 +33,7 @@ import { PROVIDERS } from "../../models/llm";
 import { preparePluginSettingChange } from "../../plugins/plugin-settings";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { reportAccountProblemOf } from "../../sources/mail/mail-nightly-report-send";
+import { readRecordingChoice } from "../../voice-server/recording-choice";
 import { writeVoiceServer } from "../../voice-server/voice-server-call";
 import type { AutomationUndo } from "../../wire/settings/automation-level";
 import {
@@ -75,7 +76,6 @@ import { clearDisplayProbes } from "./display-probes";
 import {
   automationPartsNow,
   keysNear,
-  readRecordingChoice,
   readValuesNow,
   switchOf,
 } from "./setting-values";
@@ -857,6 +857,11 @@ async function changePartsOf(
     try {
       setSettings((now) => {
         const next = nextOf(now);
+        if (
+          typeof next.engine === "string" &&
+          inFile.some(({ def }) => def.key === "engine")
+        )
+          delete next.aiDeferred;
         if (pluggedInOnly !== undefined && isObject(next.host)) {
           next.host = { ...next.host, pluggedInOnly };
         }
@@ -960,4 +965,14 @@ async function changePartsOf(
     })),
     ...pluginResults,
   ];
+}
+
+/** Install the opt-out under the settings lock before the new owner folder becomes visible. */
+export function deferInitialAI() {
+  setSettings((now) => {
+    if (now.engine !== undefined || now.agentService !== undefined) {
+      throw new Error("An AI account is already configured.");
+    }
+    return { aiDeferred: true };
+  });
 }

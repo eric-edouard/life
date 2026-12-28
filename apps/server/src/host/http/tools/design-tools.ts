@@ -22,7 +22,7 @@ export const CHANGE_DESIGN = sharedWrite({
       .max(2000)
       .optional()
       .describe(
-        "His words of this ask, verbatim; required except for a verified phone tap"
+        "{{owner}}'s words of this ask, verbatim; required except for a verified phone tap"
       ),
   }),
   isHisOnly: true,
@@ -47,7 +47,7 @@ export const CHANGE_DESIGN = sharedWrite({
   },
   says: [
     "Set a design basic, reset all, or undo.",
-    "Set one of his thread's design basics, reset all basics in one undo step (`resetAll`), or undo the last change: `change`, as `read_design_catalog`'s `basics` name them; on his tap in his app, or his words (`said`, verbatim). Returns the catalog as kept.",
+    "Set one of {{owner}}'s thread's design basics, reset all basics in one undo step (`resetAll`), or undo the last change: `change`, as `read_design_catalog`'s `basics` name them; on {{owner}}'s tap in {{owner}}'s app, or {{owner}}'s words (`said`, verbatim). Returns the catalog as kept.",
   ],
 });
 

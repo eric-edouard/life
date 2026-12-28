@@ -87,7 +87,7 @@ const BRIEFS = new Set([
   "send-guard-t3-refusal.v2",
   "spending-stop.v2",
   "spending-stop-waiting.v2",
-  "worker-brief.v1",
+  "worker-brief.v2",
 ]);
 /** Pieces of a text, never a call's own: the owner rule itself, and the contract's words an agent reads about him (`briefText` fills). */
 const FRAGMENTS = new Set(["owner-rule.v1"]);

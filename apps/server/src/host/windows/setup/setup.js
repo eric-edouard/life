@@ -3,6 +3,7 @@
 // helper commands through the supervisor (`POST /run`, allowlisted there): a step whose answer is known is skipped, and every
 // answer is one command, one settings write or one page in his browser.
 
+import { iconOf } from "../../status/overview/overview-draw.js";
 import pageNow from "../page-clock.js";
 import { createSetupActions } from "./setup-actions.js";
 import { fillWebStatus, isWebAddressSettling } from "./setup-address.js";
@@ -314,6 +315,17 @@ function returnToMoveList() {
   return true;
 }
 
+/** Transcription opened from the voice step returns to voice setup when done, skipped, or backed out. */
+function returnToVoice() {
+  if (S.returnStep !== "voice") {
+    return false;
+  }
+  S.returnStep = "";
+  abortStreamsOutside("voice");
+  handlers.openExplicitStep("voice");
+  return true;
+}
+
 function go(by) {
   let keepExplicit = "";
   const from = stepNow();
@@ -326,7 +338,7 @@ function go(by) {
       draw();
       return;
     }
-    if (returnToMoveList()) {
+    if (returnToMoveList() || returnToVoice()) {
       return;
     }
     const next = nextStep();
@@ -339,7 +351,7 @@ function go(by) {
       keepExplicit = next;
       keepAfterSources(true);
     }
-  } else if (by === -1 && returnToMoveList()) {
+  } else if (by === -1 && (returnToMoveList() || returnToVoice())) {
     return;
   } else if (
     by === -1 &&
@@ -416,6 +428,9 @@ const voice = voiceStep({
   draw,
   leave: finish,
   open: (step) => {
+    if (step === "langs") {
+      S.returnStep = "voice";
+    }
     handlers.openExplicitStep(step);
     if (step === "langs") {
       void actions.readVoiceKey().then(draw);
@@ -560,7 +575,9 @@ function syncFooter() {
     (S.moveBusy ?? "") === "";
   back.hidden =
     !canBackOnMove &&
-    (S.returnStep !== "move" || Boolean(S.busy) || S.done) &&
+    ((S.returnStep !== "move" && S.returnStep !== "voice") ||
+      Boolean(S.busy) ||
+      S.done) &&
     ((shownStep() !== "voice" &&
       !isInSourceFlow() &&
       !(shownStep() === "computer_screen" && S.screenAt > 0) &&
@@ -654,6 +671,10 @@ function draw() {
     move.syncPoll();
   }
   patch(body, STEPS_UI[step]() + speechStatusOf(S.app?.speechJob), entering);
+  for (const slot of body.querySelectorAll("[data-glyph]:empty")) {
+    if (slot instanceof HTMLElement)
+      slot.append(iconOf(slot.dataset.glyph ?? "", 22));
+  }
   whatsapp.wire(body);
   messaging.refill(body);
   handlers.fillProgress();
@@ -876,6 +897,10 @@ async function startVoice() {
       return;
     }
   }
+  if (S.returnStep === "voice") {
+    go(1);
+    return;
+  }
   // Only offer voice training when a pendant is paired.
   if (S.app?.showTeachVoice === true || hasPairedPendantIn(S.ints)) {
     await offerVoiceOr(() => go(1));
@@ -1044,7 +1069,7 @@ function watchPhone() {
 
 /** Setup is over (his phone paired, or he chose to pair later): the closing screen, reported as the `done` step. */
 function finish() {
-  if (returnToMoveList()) {
+  if (returnToMoveList() || returnToVoice()) {
     return;
   }
   abortStreamsOutside("done");

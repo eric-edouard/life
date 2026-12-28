@@ -21,6 +21,7 @@ import {
   sources,
   speechFragments,
 } from "@voice/db/schema";
+import { z } from "zod";
 
 import { createApp } from "../app";
 import { oggOpusSeconds } from "../cut/audio";
@@ -57,12 +58,13 @@ const s = services(
 const app = createApp(s);
 const ask = (path: string, method = "GET", token = "device-test") =>
   app.request(path, { headers: { Authorization: `Bearer ${token}` }, method });
+const Waiting = z.object({
+  voices: z.array(
+    z.object({ deletedAt: z.string(), id: z.string(), isUnheard: z.boolean() })
+  ),
+});
 const waiting = async () =>
-  (
-    (await (await ask("/new-voices")).json()) as {
-      voices: { deletedAt: string; id: string; isUnheard: boolean }[];
-    }
-  ).voices;
+  Waiting.parse(await (await ask("/new-voices")).json()).voices;
 
 const axis = (n: number) =>
   Array.from({ length: 192 }, (_, i) => (i === n ? 1 : 0));
@@ -203,7 +205,9 @@ test("only the owner's phone hears one: a few seconds and their words, of which 
   }
   const heard = await ask(`/new-voices/${id}/clip`);
   expect(heard.headers.get("cache-control")).toBe("no-store");
-  const clip = (await heard.json()) as { audio: string; words: string };
+  const clip = z
+    .object({ audio: z.string(), words: z.string() })
+    .parse(await heard.json());
   expect(clip.words).toStartWith(`${SECRET}0 ${SECRET}1 `);
   expect(oggOpusSeconds(Buffer.from(clip.audio, "base64"))).toBeCloseTo(10, 0);
   for (const file of readdirSync(folder).filter((f) => f.includes("sqlite"))) {

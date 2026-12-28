@@ -177,13 +177,13 @@ export const AFTER_ANSWER = {
     .nullable()
     .optional()
     .describe(
-      "His mark on how Life did on this answered card (its `rate` in `read_life_conversation`); null takes his mark back"
+      "{{owner}}'s mark on how Life did on this answered card (its `rate` in `read_life_conversation`); null takes {{owner}}'s mark back"
     ),
   undo: z
     .literal(true)
     .optional()
     .describe(
-      "Undo his answer to this card (its `undo` in `read_life_conversation`), or his Mark step done or Drop on a your move card (`move:…`, while its `undo` shows)"
+      "Undo {{owner}}'s answer to this card (its `undo` in `read_life_conversation`), or {{owner}}'s Mark step done or Drop on a your move card (`move:…`, while its `undo` shows)"
     ),
 };
 

@@ -1,28 +1,27 @@
 {
-  "codeSha256": "b40e5811881ba606e9e38758b424c08d0e942254eb0ed3237839d5f90b3e17a0",
-  "engine": "openrouter",
+  "codeSha256": "ffa3b00cf03af0621a2adbd1a41a3921a26790319d270d49206f8bf17853105d",
+  "engine": "claude",
   "file": "owner-request-rules.v7.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "q4-owner-request-rules-required-fields",
       "inputSha256": "2dcebd74f1ff4fe885045b1b196bd8630303904908d9cda5f7490ebada789917",
       "outputSha256": "26f322b6ca2ac464d300f4261aa9f5ddf58cbe8acf0ee2029ebd53939c3de839",
       "passed": true,
-      "systemSha256": "4d8465416dafdd579c90b5fbdff237ff189b84ba41b633604fe065e55dac7fcd"
+      "systemSha256": "f858b3e573f196f3fcf87d3a1d01bd45986e0a8d4550989b92b3c05ee236d673"
     },
     {
       "id": "q4-owner-request-rules-no-silence-act",
       "inputSha256": "258313d00f133888d606ff4ae4da3f6a66ed24fee41f15764853f6653926b770",
       "outputSha256": "3a60061947d350e063c1e5f3255de367587628dcd0a355766ec128b5b36c4d14",
       "passed": true,
-      "systemSha256": "4d8465416dafdd579c90b5fbdff237ff189b84ba41b633604fe065e55dac7fcd"
+      "systemSha256": "f858b3e573f196f3fcf87d3a1d01bd45986e0a8d4550989b92b3c05ee236d673"
     }
   ],
   "outputs": "prompts/rechecks/owner-request-rules.calls.json",
-  "outputsSha256": "237b07b5400aeb6e2e35bc3d067898a133581338d639714298ee04104ab8e04c",
+  "outputsSha256": "3834200204691300c15936758ffa01a7f3b4c207e4e97f2ff9aafde20354ba7c",
   "promptSha256": "c23ec6704558e1b88e1887f6b07e7c656d1ab140d93fd9d217162b05efe78eb5",
-  "realCalls": 2,
-  "routes": ["openrouter:Pareto Inference"]
+  "realCalls": 2
 }

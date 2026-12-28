@@ -126,7 +126,8 @@ describe("windows-tray-pair", () => {
     expect(stepNow()).toBe("pair");
     expect(stepAnswerOf(stepNow(), setupState)).toBeNull();
     expect(ui.pair()).toContain("data-code");
-    expect(ui.pair()).toContain("TestFlight");
+    expect(ui.pair()).toContain("Need the phone app?");
+    expect(ui.pair()).toContain("iPhone or Android");
     expect(ui.pair()).not.toContain("emailed");
   });
   it("requires a reachable address even after startup", () => {
@@ -1228,7 +1229,11 @@ describe("D3 identity confirmation", () => {
     S.computer = { suggestedName: "Sam Rivera" };
     const withSuggestion = ui.identity();
     expect(withSuggestion).toContain("We found this name on your PC.");
-    expect(withSuggestion).toContain("Add email or phone (optional)");
+    expect(withSuggestion).toContain('label for="email">Email (optional)');
+    expect(withSuggestion).toContain("Add phone number (optional)");
+    expect(withSuggestion).toContain(
+      "Life uses your name, email and phone to know which messages and mail are yours."
+    );
     expect(withSuggestion).not.toContain("Keep this PC always on");
     expect(withSuggestion).not.toContain("10% battery");
     expect(withSuggestion).not.toContain("too hot");

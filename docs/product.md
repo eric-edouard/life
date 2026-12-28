@@ -407,6 +407,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   until a try clears it or the computer reads open. Every outcome and its words:
   `plan/2026-12-23-unlock-options.md`, section 9.
 - A phrase shown to someone fills the screen while the field and the top controls fade.
+- **Computer setup** keeps the same choices on Mac and Windows. Welcome shows platform readiness. Mac offers
+  Full Disk Access before identity. Both show name and optional email, with phone under a disclosure. **Set up later**
+  on the AI picker creates the local folder without signing in. The optional `aiDeferred` setting blocks provider
+  calls until an explicit engine choice clears it. Backup and pairing remain available. **Pair later** offers AI,
+  phone pairing, apps and backup directly. Sleep and remote unlock stay separate.
 - **The phone's setup is one day** (owner's pick of 23 Dec 2026, `docs/design/2026-12-23-phone-onboarding/`): after
   pairing, one page for each moment, from the night to the evening, with a sun on its way above. A page switches one
   thing on. `SetupWalk` (Kit) picks the pages from what the computer and this iPhone say now: what is done, chosen off
@@ -417,7 +422,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   end: **Open Life, finish later** sets it aside until the next launch. A phone that finished setup never sees it
   again, unless it is paired with another computer.
 - What only the computer can do opens there from the phone, which says what to do and moves on by itself. Once a phone
-  is paired, the computer's own setup ends on "Go on with your iPhone" and asks nothing more beside it.
+  is paired, the computer's own setup ends on "Go on with your phone" and asks nothing more beside it.
 - The pendant's page looks only for the model he picked and never offers Next before it is paired; its first sync goes on
   in the background. "I don't have one" is an answer; **Later** isn't.
 - Pages arrive part by part and leave the same way, reversed going back; within a page only the words change. Reduce

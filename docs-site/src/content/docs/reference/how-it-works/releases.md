@@ -53,7 +53,7 @@ The limits: Windows packages are not signed. A Mac file can be published by hand
 
 2. **Verified production version** (GitHub): Runs all checks on one exact commit before the production branch moves to it.
 
-   While main has unverified work, the maintainer's Mac starts a new round at most every 30 minutes. It fixes one commit, runs the complete checks on GitHub's computers and runs the remaining checks on the Mac. When GitHub's macOS Swift job ends without getting a runner, the maintainer's own build Mac can run the full Swift check on a clean detached checkout of that exact commit and write a verified receipt; only a pass counts, and any failure or timeout still falls back to GitHub reruns.
+   While main has unverified work, the maintainer's Mac starts a new round at most every 10 minutes. It fixes one commit, runs the complete checks on GitHub's computers and runs the remaining checks on the Mac. When GitHub's macOS Swift job ends without getting a runner, the maintainer's own build Mac can run the full Swift check on a clean detached checkout of that exact commit and write a verified receipt; only a pass counts, and any failure or timeout still falls back to GitHub reruns.
 
    A failure leaves production where it is and starts a repair. A change to the checks themselves needs an independent approval first. Each successful round gets an internal version number.
 
