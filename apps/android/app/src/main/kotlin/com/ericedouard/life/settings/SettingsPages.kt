@@ -73,6 +73,7 @@ import com.ericedouard.life.settings.ai.limitsSummary
 import com.ericedouard.life.settings.privacy.listed
 import com.ericedouard.life.settings.phone.permissionsSummary
 import com.ericedouard.life.settings.privacy.sourcesLine
+import com.ericedouard.life.shell.PageFrame
 import java.util.Date
 
 /** Whether this app draws the page: until it does, no row and no search leads there. */
@@ -137,9 +138,17 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         SpeechToTextRows(app, it)
     }
     SettingsPath.RecordingPrivacy -> SettingsFrame(app, "Recording privacy", ask = SettingsAsk.of(SettingsArea.Pendant)) {
-        RecordingPrivacyRows(app, it)
+        RecordingPrivacyRows(
+            it, app.store.settingsModel, app.newVoices, app.store::clearClipCache,
+            teachVoice = { app.openSettings(SettingsOpening(listOf(SettingsPath.VoiceRecognition))) },
+            tryAgain = { TryAgain(app, "Check again") },
+        )
     }
-    SettingsPath.NewVoices -> NewVoicesContent(app)
+    SettingsPath.NewVoices -> PageFrame(app, "New voices") { padding ->
+        NewVoicesContent(
+            app.store.settingsModel, app.newVoices, app.store.playback, app.store.voicePairingIdFlow, app.store::newVoices, padding,
+        )
+    }
     SettingsPath.OwnerVoice -> HeyLifeContent(app)
     SettingsPath.VoiceRecognition ->
         SettingsFrame(app, "Voice recognition", "Does Life know your voice?", SettingsAsk.of(SettingsArea.Pendant)) { VoiceRecognitionRows(app, it) }

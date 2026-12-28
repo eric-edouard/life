@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,7 +48,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.AreYouSure
@@ -58,16 +58,12 @@ import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.SettingsColumn
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
-import com.ericedouard.life.settings.SettingsOpening
-import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsView
-import com.ericedouard.life.settings.TryAgain
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.changeSettings
 import com.ericedouard.life.settings.inset
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.text
-import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.signin.OutOfRecents
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -80,7 +76,9 @@ import com.ericedouard.life.voice.NewVoice
 import com.ericedouard.life.voice.NewVoiceClip
 import com.ericedouard.life.voice.NewVoices
 import com.ericedouard.life.voice.NewVoicesAPI
+import com.ericedouard.life.voice.PlaybackStore
 import java.time.Instant
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -217,8 +215,14 @@ internal fun hasCustomRecordingPrivacy(view: SettingsView?): Boolean {
 
 /** Settings › Pendant › Recording privacy page. */
 @Composable
-internal fun RecordingPrivacyRows(app: App, view: SettingsView) {
-    val model = app.store.settingsModel
+internal fun RecordingPrivacyRows(
+    view: SettingsView,
+    model: SettingsModel,
+    newVoices: NewVoices,
+    clearClipCache: () -> Unit,
+    teachVoice: () -> Unit,
+    tryAgain: @Composable () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val voicesSetting = view.setting(SettingsMap.KEPT_VOICES)
     val audioSetting = view.setting(SettingsMap.KEPT_AUDIO)
@@ -229,7 +233,7 @@ internal fun RecordingPrivacyRows(app: App, view: SettingsView) {
     if (voicesSetting == null || audioSetting == null || saved == null) {
         val isVoiceDown = voicesSetting?.isVoiceUnavailable == true || audioSetting?.isVoiceUnavailable == true
         Said(if (isVoiceDown) Setting.VOICE_UNAVAILABLE else Setting.CANT_TELL)
-        TryAgain(app, "Check again")
+        tryAgain()
         return
     }
 
@@ -255,8 +259,8 @@ internal fun RecordingPrivacyRows(app: App, view: SettingsView) {
                 onSuccess = {
                     draft = null
                     if (read == null) taken = target
-                    if (keepsLess) app.store.clearClipCache()
-                    if (target.voices == KeptVoices.Everyone) app.newVoices.forget()
+                    if (keepsLess) clearClipCache()
+                    if (target.voices == KeptVoices.Everyone) newVoices.forget()
                 },
                 onFailure = { error ->
                     refusal = (error as? LifeError)?.reason ?: error.message ?: "Couldn’t save this setting."
@@ -295,7 +299,7 @@ internal fun RecordingPrivacyRows(app: App, view: SettingsView) {
         disabled = if (needs == MyConversationsNeeds.LocalSpeech) setOf(KeptVoices.MyConversations) else emptySet(),
     ) { chosen ->
         if (chosen == KeptVoices.MyConversations && needs == MyConversationsNeeds.OwnerVoice) {
-            app.openSettings(SettingsOpening(listOf(SettingsPath.VoiceRecognition)))
+            teachVoice()
         } else {
             pick(picked.copy(voices = chosen))
         }
@@ -463,15 +467,19 @@ private fun ExampleWave(seed: Int, isLit: Boolean) {
 /**
  * Settings › Pendant › New voices page (`build.md` §2).
  * Clips and words live strictly in local composition memory while this page is open: never on disk, cache, logs,
- * search, or agent context. Uses `PageFrame` directly with no `AskForChange` composer.
+ * search, or agent context. Drawn in a plain `PageFrame`, with no `AskForChange` composer.
  */
 @Composable
-internal fun NewVoicesContent(app: App) {
-    val model = app.store.settingsModel
-    val newVoices = app.newVoices
-    val player = app.store.playback
+internal fun NewVoicesContent(
+    model: SettingsModel,
+    newVoices: NewVoices,
+    player: PlaybackStore,
+    voicePairingIds: StateFlow<String?>,
+    server: () -> NewVoicesAPI?,
+    padding: PaddingValues,
+) {
     val scope = rememberCoroutineScope()
-    val voicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
+    val voicePairingId by voicePairingIds.collectAsStateWithLifecycle()
 
     var openedId by remember(voicePairingId) { mutableStateOf<String?>(null) }
     var openedClip by remember(voicePairingId) { mutableStateOf<NewVoiceClip?>(null) }
@@ -525,7 +533,7 @@ internal fun NewVoicesContent(app: App) {
         clipProblem = null
         val pairingAtStart = voicePairingId
         scope.launch {
-            val api = app.store.newVoices()
+            val api = server()
             if (api == null) {
                 if (openedId == voice.id) {
                     isLoadingClip = false
@@ -564,7 +572,7 @@ internal fun NewVoicesContent(app: App) {
         clipProblem = null
         val pairingAtStart = voicePairingId
         scope.launch {
-            val api = app.store.newVoices()
+            val api = server()
             if (api == null) {
                 if (busyId == voice.id) {
                     busyId = null
@@ -589,66 +597,64 @@ internal fun NewVoicesContent(app: App) {
         }
     }
 
-    PageFrame(app, "New voices") { padding ->
-        SettingsColumn(padding) {
-            val list = newVoices.voices
-            val problem = newVoices.problem
-            val now = remember(list) { Instant.now() }
-            when {
-                list == null && problem != null -> {
-                    Said(problem, isProblem = true)
-                    Pill("Try again", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
-                        scope.launch { newVoices.refresh() }
-                    }
+    SettingsColumn(padding) {
+        val list = newVoices.voices
+        val problem = newVoices.problem
+        val now = remember(list) { Instant.now() }
+        when {
+            list == null && problem != null -> {
+                Said(problem, isProblem = true)
+                Pill("Try again", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
+                    scope.launch { newVoices.refresh() }
                 }
-                list == null && model.view != null && !isMyConversationsChosen(model.view, model::shown) -> Said(
-                    "None waiting. Voices from conversations without you show here for 24 hours.",
-                    isLarge = true,
-                )
-                list == null -> Said("One moment")
-                list.isEmpty() -> Said(
-                    "None waiting. Voices from conversations without you show here for 24 hours.",
-                    isLarge = true,
-                )
-                else -> {
-                    for (voice in list) {
-                        val whenLine = NewVoices.formatWhen(voice.startedAt, now)
-                        val deletedLine = NewVoices.formatDeletedAt(voice.deletedAt, now)
-                        if (openedId == voice.id) {
-                            OpenedNewVoiceCard(
-                                voice = voice,
-                                whenLine = whenLine,
-                                deletedLine = deletedLine,
-                                clip = openedClip,
-                                isLoading = isLoadingClip,
-                                isBusy = busyId == voice.id,
-                                isPlaying = player.playingID == newVoicePlayId(voice.id) && player.isPlaying,
-                                problem = clipProblem,
-                                onPlayToggle = {
-                                    val clip = openedClip ?: return@OpenedNewVoiceCard
-                                    val playId = newVoicePlayId(voice.id)
-                                    if (player.playingID == playId && player.isPlaying) {
-                                        player.stopIf(playId)
-                                    } else {
-                                        scope.launch { player.playBytes(playId, clip.audio) }
-                                    }
-                                },
-                                onKeep = { answerVoice(voice, keep = true) },
-                                onDeleteNow = { confirmingDelete = voice },
-                            )
+            }
+            list == null && model.view != null && !isMyConversationsChosen(model.view, model::shown) -> Said(
+                "None waiting. Voices from conversations without you show here for 24 hours.",
+                isLarge = true,
+            )
+            list == null -> Said("One moment")
+            list.isEmpty() -> Said(
+                "None waiting. Voices from conversations without you show here for 24 hours.",
+                isLarge = true,
+            )
+            else -> {
+                for (voice in list) {
+                    val whenLine = NewVoices.formatWhen(voice.startedAt, now)
+                    val deletedLine = NewVoices.formatDeletedAt(voice.deletedAt, now)
+                    if (openedId == voice.id) {
+                        OpenedNewVoiceCard(
+                            voice = voice,
+                            whenLine = whenLine,
+                            deletedLine = deletedLine,
+                            clip = openedClip,
+                            isLoading = isLoadingClip,
+                            isBusy = busyId == voice.id,
+                            isPlaying = player.playingID == newVoicePlayId(voice.id) && player.isPlaying,
+                            problem = clipProblem,
+                            onPlayToggle = {
+                                val clip = openedClip ?: return@OpenedNewVoiceCard
+                                val playId = newVoicePlayId(voice.id)
+                                if (player.playingID == playId && player.isPlaying) {
+                                    player.stopIf(playId)
+                                } else {
+                                    scope.launch { player.playBytes(playId, clip.audio) }
+                                }
+                            },
+                            onKeep = { answerVoice(voice, keep = true) },
+                            onDeleteNow = { confirmingDelete = voice },
+                        )
+                    } else {
+                        val subtitle = if (voice.isUnheard) {
+                            "Life couldn’t check these voices yet.\n$deletedLine"
                         } else {
-                            val subtitle = if (voice.isUnheard) {
-                                "Life couldn’t check these voices yet.\n$deletedLine"
-                            } else {
-                                deletedLine
-                            }
-                            PlainRow(
-                                title = whenLine,
-                                detail = subtitle,
-                                modifier = Modifier.clickable(role = Role.Button) { openVoice(voice) },
-                                isFlagged = voice.isUnheard,
-                            )
+                            deletedLine
                         }
+                        PlainRow(
+                            title = whenLine,
+                            detail = subtitle,
+                            modifier = Modifier.clickable(role = Role.Button) { openVoice(voice) },
+                            isFlagged = voice.isUnheard,
+                        )
                     }
                 }
             }
