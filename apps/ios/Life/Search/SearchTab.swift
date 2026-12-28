@@ -42,6 +42,7 @@ struct SearchTab: View {
                 TopScrollBlurOverlay(screen: .chatList)
                 BottomTabBlurOverlay(layer: AppTab.search.rawValue)
             }
+            .searchPageBackground()
             .toastsUnderHeader()
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
                 let kinds = life.search.board.sections.map(\.kind)

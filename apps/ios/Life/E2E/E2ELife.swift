@@ -645,7 +645,7 @@ import SwiftUI
             }
             let file: String? =
                 switch url.path() {
-                case "/turns/latest" where held.scenario.voice?.pendant != nil: "wire/latest-turns.json"
+                case "/turns/latest" where held.scenario.voice?.pendant != nil: "e2e/desktop-turns.json"
                 case "/turns/clip": held.scenario.voice?.clip ?? "wire/turn-clip.json"
                 case let path where path.hasPrefix("/conversations/"): "wire/conversation.json"
                 default: nil
@@ -1019,6 +1019,16 @@ import SwiftUI
                     return ended("Blocked in inert E2E mode.", isError: true)
                 }
                 var read = path.map { fixture($0, in: held) } ?? "{}"
+                if tool == "read_settings", held.scenario.voice?.pendant != nil, var view = Self.object(read) {
+                    // The full connector read includes setup steps. The wire sample alone lacks them.
+                    view["setupSteps"] = [
+                        [
+                            "id": "pendant", "label": "Pendant", "gain": "Record sound", "state": "done",
+                            "isSkippable": true,
+                        ]
+                    ]
+                    read = Self.text(view)
+                }
                 if tool == "read_agent_work" { read = Self.relativeTimes(read) }
                 if tool == "read_life_conversation" { read = Self.withLastAskKey(read, in: held.dir) }
                 if tool == "read_messaging_chat_page" { read = E2EReplay.newest(arguments["limit"] as? Int, of: read) }

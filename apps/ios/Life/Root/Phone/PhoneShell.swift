@@ -13,3 +13,7 @@ extension Binding where Value == [OutsideThreadDoor.Shown] {
 extension View {
     func presentedPage(_ route: OutsideThread, close: @escaping () -> Void) -> Self { self }
 }
+
+extension View {
+    func searchPageBackground() -> Self { self }
+}

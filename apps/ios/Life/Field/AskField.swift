@@ -433,7 +433,7 @@ private struct AttachMenuButton: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> UIButton {
-        let button = UIButton(type: .system)
+        let button = UIButton(type: .attachmentMenu)
         button.showsMenuAsPrimaryAction = true
         button.backgroundColor = .clear
         button.accessibilityLabel = "Add photos or files"

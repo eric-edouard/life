@@ -29,7 +29,7 @@ struct SettingsTopFlow: View {
             if let flow {
                 OverviewFlowWebView(flow: flow, colorScheme: colorScheme, height: $height)
                     .frame(maxWidth: .infinity)
-                    .frame(height: max(220, height))
+                    .frame(height: height)
                     .clipShape(.rect(cornerRadius: Metrics.Settings.tileRadius))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(summary(for: flow))

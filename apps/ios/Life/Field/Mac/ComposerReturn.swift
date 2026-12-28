@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 extension View {
     func composerReturn(isSearch: Bool, send: @escaping () -> Void) -> some View {
@@ -8,4 +9,9 @@ extension View {
             return .handled
         }
     }
+}
+
+extension UIButton.ButtonType {
+    // The system button draws a square bezel behind the round attachment key on Catalyst.
+    static var attachmentMenu: Self { .custom }
 }

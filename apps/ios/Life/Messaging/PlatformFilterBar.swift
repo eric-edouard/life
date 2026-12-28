@@ -85,7 +85,7 @@ struct PlatformFilterBar: View {
             label()
                 .foregroundStyle(isOn ? Palette.on : Palette.fg)
                 .frame(width: Metrics.filter, height: Metrics.filter)
-                .glassEffect(isOn ? .regular.tint(Palette.fg).interactive() : .regular.interactive(), in: .circle)
+                .networkFilterSurface(isOn: isOn)
                 .frame(minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
         }

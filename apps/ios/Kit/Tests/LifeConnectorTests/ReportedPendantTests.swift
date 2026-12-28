@@ -81,3 +81,33 @@ func pendantReportNeverTreatsMissingEvidenceAsStopped(status: Int) async throws 
     #expect(facts.battery == nil)
     #expect(!facts.isLow)
 }
+
+@Test func pendantReportSurvivesFailureButAgesAndClearsOnNull() async throws {
+    let now = try Date("2026-10-14T10:00:00Z", strategy: .iso8601)
+    func client(_ status: Int, _ body: String) throws -> ServerClient {
+        let host = newHost()
+        let session = Stub.session(host: host) { _ in .json(body, status: status) }
+        let url = try #require(URL(string: "https://\(host)/voice"))
+        return ServerClient(server: { url }, session: session, token: { "test" })
+    }
+    let live = try client(
+        200,
+        """
+        {"pendant":{"connection":"ready","recording":"recording","recordingKnownAt":"2026-10-14T10:00:00Z",
+        "batteryPercent":12,"charging":null,"knownAt":"2026-10-14T10:00:00Z"}}
+        """)
+    let report = await live.reportedPendant(keeping: nil)
+    #expect(report?.facts(at: now).isRecording == true)
+    let held = await (try client(502, "{}")).reportedPendant(keeping: report)
+    #expect(held?.facts(at: now).isLow == true)
+    #expect(held?.facts(at: now).isRecording == true)
+    let stale = try #require(held).facts(at: now.addingTimeInterval(3600))
+    #expect(stale.isRecording == nil)
+    #expect(stale.lastRecording == true)
+    #expect(stale.at == now)
+    #expect(!stale.isBatteryCurrent)
+    let incomplete = await (try client(200, "{}")).reportedPendant(keeping: held)
+    #expect(incomplete == report)
+    let cleared = await (try client(200, #"{"pendant":null}"#)).reportedPendant(keeping: held)
+    #expect(cleared == nil)
+}

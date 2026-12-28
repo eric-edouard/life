@@ -10,18 +10,20 @@ import SwiftUI
 /// The Mac reads through its own Life session. There is no phone pairing or capture service here.
 @Observable @MainActor final class DesktopPendant {
     private(set) var client: ServerClient?
+    private var report: ReportedPendant?
     private(set) var facts: ReportedPendant.Facts?
     private var pairing: PairedLife?
 
     var status: PendantButtonStatus { .init(isRecording: facts?.isRecording, isListening: false) }
 
-    func follow(_ next: PairedLife?) async {
+    func follow(_ next: PairedLife?, visible: Bool) async {
         if next != pairing {
             client = nil
+            report = nil
             facts = nil
             pairing = next
         }
-        guard let next else { return }
+        guard visible, let next else { return }
         while !Task.isCancelled {
             if client == nil, let endpoint = try? await LifeStore.sharedSession.pairing(for: next.target) {
                 guard !Task.isCancelled else { return }
@@ -29,9 +31,13 @@ import SwiftUI
                     .init(server: endpoint.origin.appending(path: "voice"), macLink: endpoint.macLink),
                     life: LifeStore.sharedSession)
             }
-            let report = try? await client?.reportedPendant()
-            guard !Task.isCancelled else { return }
             facts = report?.facts(at: .now)
+            if let client {
+                let nextReport = await client.reportedPendant(keeping: report)
+                guard !Task.isCancelled else { return }
+                report = nextReport
+                facts = report?.facts(at: .now)
+            }
             try? await Task.sleep(for: .seconds(5))
         }
     }
@@ -77,9 +83,7 @@ struct ReportedPendantView: View {
         .task(id: isTopLayer && phase != .background && pendant.client != nil ? life.pairedLife : nil) {
             guard isTopLayer, phase != .background, let client = pendant.client else { return }
             while !Task.isCancelled {
-                let words = try? await client.latestTurns()
-                guard !Task.isCancelled else { return }
-                latest = words
+                if let words = try? await client.latestTurns(), !Task.isCancelled { latest = words }
                 try? await Task.sleep(for: .seconds(2))
             }
         }

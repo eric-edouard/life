@@ -40,8 +40,20 @@ public struct ReportedPendant: Decodable, Equatable, Sendable {
 }
 
 extension ServerClient {
+    /// A successful null clears the observation. A failed read cannot supersede it.
+    public func reportedPendant(keeping previous: ReportedPendant?) async -> ReportedPendant? {
+        do { return try await reportedPendant() } catch { return previous }
+    }
+
     public func reportedPendant() async throws -> ReportedPendant? {
-        struct Live: Decodable { let pendant: ReportedPendant? }
+        struct Live: Decodable {
+            enum Key: CodingKey { case pendant }
+            let pendant: ReportedPendant?
+
+            init(from decoder: any Decoder) throws {
+                pendant = try decoder.container(keyedBy: Key.self).decode(ReportedPendant?.self, forKey: .pendant)
+            }
+        }
         var request = try request("status/live")
         request.timeoutInterval = 8
         return try decode(Live.self, try await send(request)).pendant

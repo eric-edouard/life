@@ -71,8 +71,8 @@ private struct MacShell<Root: View, Detail: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     private var pendantStatus = PendantButtonValues()
 
-    private var pendantPairing: PairedLife? {
-        phase != .background && (pendantStatus.isAvailable || door.isPendantInFront) ? pairing : nil
+    private var showsPendant: Bool {
+        phase != .background && (pendantStatus.isAvailable || door.isPendantInFront)
     }
 
     private var tab: AppTab { door.selectedTab }
@@ -129,8 +129,8 @@ private struct MacShell<Root: View, Detail: View>: View {
             .background(WindowLimits())
         }
         .environment(pendant)
-        .task(id: pendantPairing) {
-            await pendant.follow(pendantPairing)
+        .task(id: showsPendant ? pairing : nil) {
+            await pendant.follow(pairing, visible: showsPendant)
         }
         .environment(\.readingWidth, Metrics.desktopReadingWidth)
         .task(id: phase != .background ? pairing : nil) { await refreshPendantStatus() }
@@ -286,14 +286,25 @@ private struct MacShell<Root: View, Detail: View>: View {
 
             Spacer(minLength: 0)
 
-            GlassEffectContainer(spacing: Metrics.Spacing.s) {
-                VStack(spacing: Metrics.Spacing.s) {
-                    if pendantStatus.isAvailable {
-                        sidebarPendantButton(compact: compact)
-                    }
-                    sidebarSettingsButton(compact: compact)
+            if pendantStatus.isAvailable {
+                PendantButton(
+                    scope: MacSidebarLayout.scope, title: compact ? nil : "Pendant", isRailButton: compact
+                ) {
+                    if !door.isPendantInFront { door.open(.pendant, zoom: .system) }
                 }
+                .buttonStyle(SidebarControl(selected: door.isPendantInFront))
+                .help(pendant.status.accessibilityLabel)
+                .accessibilityAddTraits(door.isPendantInFront ? .isSelected : [])
             }
+            let inSettings = settingsIndex != nil && !door.isPendantInFront
+            SettingsButton(
+                scope: MacSidebarLayout.scope, title: compact ? nil : GlanceCopy.settings,
+                isRailButton: compact, action: settings
+            )
+            .buttonStyle(SidebarControl(selected: inSettings))
+            .keyboardShortcut("4")
+            .help(GlanceCopy.settings)
+            .accessibilityAddTraits(inSettings ? .isSelected : [])
         }
         .padding(.horizontal, Metrics.Spacing.s)
         .padding(.top, Metrics.Spacing.xl)
@@ -353,10 +364,11 @@ private struct MacShell<Root: View, Detail: View>: View {
                         if compact, count > 0 {
                             CountBadge(count: count, color: Palette.unread)
                                 .dynamicTypeSize(...DynamicTypeSize.large)
-                                .offset(x: Metrics.Spacing.m, y: -Metrics.Spacing.m)
+                                .offset(x: Metrics.Spacing.l, y: Metrics.Spacing.xs - Metrics.countBadge)
                                 .appears(.scale.combined(with: .opacity))
                         }
                     }
+                    .offset(y: compact && count > 0 ? Metrics.Spacing.xs : 0)
                 if !compact {
                     Text(title)
                         .fixedSize(horizontal: true, vertical: false)
@@ -395,42 +407,16 @@ private struct MacShell<Root: View, Detail: View>: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    @ViewBuilder private func sidebarPendantButton(compact: Bool) -> some View {
-        let glass: Glass = door.isPendantInFront ? .control.interactive() : .bar.interactive()
-        let openPendant: () -> Void = {
-            if !door.isPendantInFront { door.open(.pendant, zoom: .system) }
-        }
-        if compact {
-            PendantButton(scope: MacSidebarLayout.scope, isRailButton: true, action: openPendant)
-                .buttonStyle(.plain)
-                .glassEffect(glass, in: .circle)
-                .help(pendant.status.accessibilityLabel)
-                .accessibilityAddTraits(door.isPendantInFront ? .isSelected : [])
-        } else {
-            PendantButton(scope: MacSidebarLayout.scope, title: "Pendant", action: openPendant)
-                .buttonStyle(.plain)
-                .glassEffect(glass, in: .capsule)
-                .help(pendant.status.accessibilityLabel)
-                .accessibilityAddTraits(door.isPendantInFront ? .isSelected : [])
-        }
-    }
+    private struct SidebarControl: ButtonStyle {
+        let selected: Bool
 
-    @ViewBuilder private func sidebarSettingsButton(compact: Bool) -> some View {
-        let glass: Glass = settingsIndex != nil && !door.isPendantInFront ? .control.interactive() : .bar.interactive()
-        if compact {
-            SettingsButton(scope: MacSidebarLayout.scope, isRailButton: true, action: settings)
-                .buttonStyle(.plain)
-                .glassEffect(glass, in: .circle)
-                .keyboardShortcut("4")
-                .help(GlanceCopy.settings)
-                .accessibilityAddTraits(settingsIndex != nil && !door.isPendantInFront ? .isSelected : [])
-        } else {
-            SettingsButton(scope: MacSidebarLayout.scope, title: GlanceCopy.settings, action: settings)
-                .buttonStyle(.plain)
-                .glassEffect(glass, in: .capsule)
-                .keyboardShortcut("4")
-                .help(GlanceCopy.settings)
-                .accessibilityAddTraits(settingsIndex != nil && !door.isPendantInFront ? .isSelected : [])
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .frame(maxWidth: .infinity)
+                .opacity(selected ? 1 : 0.65)
+                .background(selected || configuration.isPressed ? Palette.tint : Color.clear, in: .capsule)
+                .contentShape(.capsule)
+                .hoverEffect(.highlight)
         }
     }
 }
@@ -461,4 +447,8 @@ extension View {
                 .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
         }
     }
+}
+
+extension View {
+    func searchPageBackground() -> some View { background(Palette.bg.ignoresSafeArea()) }
 }
