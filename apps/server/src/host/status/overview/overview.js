@@ -438,9 +438,6 @@ function drawPanel() {
               void forget();
             },
             other: () => {
-              if (isInApp) {
-                tellHost({ kind: "dialog", open: true });
-              }
               void askApp().then((name) => {
                 panelSeen = "";
                 draw();
@@ -477,6 +474,14 @@ function drawPanel() {
                   selected = SATELLITE_ID;
                   panelSeen = "";
                   draw();
+                },
+              }),
+            ...(isInApp &&
+              node.id !== "memory" &&
+              node.id !== "ai" &&
+              node.id !== "backup" && {
+                onMoreSettings: () => {
+                  tellHost({ kind: "open_settings", node: node.id });
                 },
               }),
             openScreen,
@@ -587,9 +592,6 @@ async function toggleSatelliteCollect(patch) {
 
 /** @param {string} name */
 async function disconnectSatellite(name) {
-  if (isInApp) {
-    tellHost({ kind: "dialog", open: true });
-  }
   const ok = await askFirst({
     button: "Disconnect",
     title: `Disconnect ${name}?`,
@@ -637,19 +639,12 @@ function showActivity(layer, onDone) {
         settingsView.el.hidden = true;
       }
       leave();
-      if (isInApp) {
-        document.documentElement.classList.add("in-app-full");
-      }
       tellHost({ kind: "surface", surface: "activity" });
       activity.show(layer);
     } else if (!settingsView || settingsView.el.hidden === true) {
-      if (isInApp) {
-        document.documentElement.classList.remove("in-app-full");
-      }
       tellHost({ kind: "surface", surface: "other" });
     }
     drawNow();
-    reportAppHeight();
     onDone?.();
   };
   if (changed) {
@@ -672,19 +667,12 @@ function showSettings(isOpen, onDone) {
     if (isOpen) {
       activity.el.hidden = true;
       leave();
-      if (isInApp) {
-        document.documentElement.classList.add("in-app-full");
-      }
       tellHost({ kind: "surface", surface: "settings" });
       settingsView.show();
     } else if (activity.el.hidden === true) {
-      if (isInApp) {
-        document.documentElement.classList.remove("in-app-full");
-      }
       tellHost({ kind: "surface", surface: "other" });
     }
     drawNow();
-    reportAppHeight();
     onDone?.();
   };
   if (changed) {
@@ -726,9 +714,6 @@ function endWork(id, { note, why }) {
 
 /** One choice of a control: what asks first is pressed only on his yes. @param {string} id @param {import("./overview-panel.js").Choice} choice */
 async function choose(id, { confirm, does }) {
-  if (confirm !== null && isInApp) {
-    tellHost({ kind: "dialog", open: true });
-  }
   if (confirm === null || (await askFirst(confirm))) {
     await press(id, does, confirm !== null);
     return;
@@ -1146,21 +1131,6 @@ function follow() {
   polling = setInterval(tick, READ_EVERY_MS);
 }
 document.addEventListener("visibilitychange", follow);
-let lastAppHeight = 0;
-function reportAppHeight() {
-  if (!isInApp || document.documentElement.classList.contains("in-app-full")) {
-    return;
-  }
-  const height = Math.ceil(page.getBoundingClientRect().height);
-  if (height > 0 && Math.abs(height - lastAppHeight) > 1) {
-    lastAppHeight = height;
-    tellHost({ height, kind: "height" });
-  }
-}
-if (isInApp && typeof ResizeObserver === "function") {
-  new ResizeObserver(() => reportAppHeight()).observe(page);
-}
-
 window.addEventListener("life:seen", (event) => {
   isHostSeen = Boolean(/** @type {CustomEvent<boolean>} */ (event).detail);
   if (isHostSeen && isInApp) {

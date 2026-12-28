@@ -3,13 +3,13 @@ import LifeTransport
 import LifeUI
 import SwiftUI
 
-/// The original computer overview page at the top of Settings on the Mac.
+/// The original computer overview page hosted as a self-contained pane view on the Mac.
 /// Runs the exact shared `overview-page.html` + `overview.js` under `?in=app` with its own headline, detail,
-/// cream button, Activity, Settings, full-width animated map, panels, notices, and transitions.
+/// cream button, Activity, full-width animated map, panels, notices, and transitions.
+/// Currently given a fixed height while sitting in `SettingsTopFlow`'s slot; the desktop Settings layout moves it
+/// into its own full-height pane (`fixedHeight: nil`).
 struct SettingsTopFlow: View {
-    @Binding var isFullPane: Bool
-    var fullPaneHeight: CGFloat = 760
-    var onDialogOpen: @MainActor () -> Void = {}
+    var fixedHeight: CGFloat? = 760
 
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
@@ -17,16 +17,15 @@ struct SettingsTopFlow: View {
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(\.colorScheme) private var colorScheme
 
-    @State private var surface: OverviewBridge.Surface = .other
-    @State private var cssHeight: CGFloat = 760
     @State private var paneWidth: CGFloat = 1100
 
-    private static let maxMapWidth: CGFloat = 1240
-    private static let mapBreakpoint: CGFloat = 860
+    /// The page switches to narrow lists at `max-width: 860px` (inclusive), so zoom targets 864.
+    private static let mapTargetWidth: CGFloat = 864
+    private static let minZoom: CGFloat = 0.95
 
     private var pageZoom: CGFloat {
-        guard !isFullPane, paneWidth > 0, paneWidth < Self.mapBreakpoint else { return 1 }
-        return max(0.5, paneWidth / Self.mapBreakpoint)
+        guard paneWidth > 0, paneWidth < Self.mapTargetWidth else { return 1 }
+        return max(Self.minZoom, paneWidth / Self.mapTargetWidth)
     }
 
     private var isSeen: Bool {
@@ -37,7 +36,6 @@ struct SettingsTopFlow: View {
     var body: some View {
         OverviewWebView(
             colorScheme: colorScheme,
-            isFullPane: isFullPane,
             isSeen: isSeen,
             pageZoom: pageZoom,
             pairingGeneration: life.pairedLife?.generation,
@@ -52,23 +50,10 @@ struct SettingsTopFlow: View {
                     method: method, path: path, query: query, body: body, contentType: contentType,
                     timeout: timeout, for: paired.target)
             },
-            onSurface: { next in
-                surface = next
-                isFullPane = next.isFullPane
-            },
-            onHeight: { next in
-                if abs(cssHeight - next) > 1 {
-                    cssHeight = next
-                }
-            },
-            onDialogOpen: onDialogOpen,
             openDestination: openDestination
         )
-        .frame(
-            maxWidth: isFullPane ? .infinity : Self.maxMapWidth
-        )
-        .frame(height: isFullPane ? max(320, fullPaneHeight) : max(240, ceil(cssHeight * pageZoom)))
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: fixedHeight == nil ? .infinity : nil)
+        .frame(height: fixedHeight)
         .onGeometryChange(for: CGFloat.self) {
             $0.size.width
         } action: { width in
@@ -76,20 +61,12 @@ struct SettingsTopFlow: View {
                 paneWidth = width
             }
         }
-        .onChange(of: life.pairedLife?.generation) {
-            surface = .other
-            isFullPane = false
-        }
     }
 
     private func openDestination(_ destination: OverviewBridge.Destination) {
         switch destination {
-        case .reconnectNetwork(let network, let label):
-            door.openSettings(.reconnectNetwork(source: network, label: label), zoom: .system)
-        case .messagingNetworks:
-            door.openSettings(.messagingNetworks, zoom: .system)
-        case .aiUsage:
-            door.openSettings(.area(.aiUsage), zoom: .system)
+        case .settings(let path):
+            door.openSettings(path, zoom: .system)
         case .computerBackup:
             door.open(.computerBackup, zoom: .system)
         case .finishAtComputer(let step):

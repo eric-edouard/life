@@ -4,49 +4,28 @@ import UIKit
 import WebKit
 
 /// Bridges `lifeHost` script messages and navigation policy from the Mac Settings overview `WKWebView`
-/// to Life's native pages and layout state. Blocks every origin other than `life-overview://app`.
+/// to Life's native pages. Blocks every origin other than `life-overview://app`.
 @MainActor
 final class OverviewBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     static let handlerName = "lifeHost"
 
-    enum Surface: String, Equatable {
-        case other
-        case activity
-        case settings
-
-        var isFullPane: Bool { self != .other }
-    }
-
-    var onSurface: @MainActor (Surface) -> Void
-    var onHeight: @MainActor (CGFloat) -> Void
-    var onDialogOpen: @MainActor () -> Void
-    var openDestination: @MainActor (Destination) -> Void
-
     enum Destination: Equatable {
-        case reconnectNetwork(network: String, label: String)
-        case messagingNetworks
-        case aiUsage
+        case settings(SettingsPath)
         case computerBackup
         case finishAtComputer(FinishStep)
         case setupStep(id: String, isRepair: Bool)
     }
 
-    init(
-        onSurface: @escaping @MainActor (Surface) -> Void,
-        onHeight: @escaping @MainActor (CGFloat) -> Void,
-        onDialogOpen: @escaping @MainActor () -> Void,
-        openDestination: @escaping @MainActor (Destination) -> Void
-    ) {
-        self.onSurface = onSurface
-        self.onHeight = onHeight
-        self.onDialogOpen = onDialogOpen
+    var openDestination: @MainActor (Destination) -> Void
+
+    init(openDestination: @escaping @MainActor (Destination) -> Void) {
         self.openDestination = openDestination
     }
 
     static func destination(forShowSetup step: String) -> Destination {
         switch step {
-        case "messaging": .messagingNetworks
-        case "ai": .aiUsage
+        case "messaging": .settings(.messagingNetworks)
+        case "ai": .settings(.area(.aiUsage))
         case "backup": .computerBackup
         case "power": .finishAtComputer(.neverSleep)
         case "computer_screen": .finishAtComputer(.screen)
@@ -54,31 +33,28 @@ final class OverviewBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
         }
     }
 
+    static func destination(forOpenSettingsNode node: String) -> Destination? {
+        OverviewNodeSettings.path(for: node).map { .settings($0) }
+    }
+
     func handleMessage(_ body: [String: Any]) {
         guard let kind = body["kind"] as? String else { return }
         switch kind {
-        case "surface":
-            if let raw = body["surface"] as? String, let surface = Surface(rawValue: raw) {
-                onSurface(surface)
-            }
-        case "height":
-            if let raw = body["height"] as? Double, raw > 0 {
-                onHeight(CGFloat(raw))
-            }
-        case "dialog":
-            if body["open"] as? Bool == true {
-                onDialogOpen()
-            }
+        case "open_settings":
+            guard let node = body["node"] as? String, !node.isEmpty,
+                let destination = Self.destination(forOpenSettingsNode: node)
+            else { return }
+            openDestination(destination)
         case "sign_in":
             guard let network = body["network"] as? String, !network.isEmpty else { return }
             if network == "google" {
                 openDestination(.setupStep(id: "google", isRepair: true))
             } else {
                 let title = (body["title"] as? String) ?? network
-                openDestination(.reconnectNetwork(network: network, label: title))
+                openDestination(.settings(.reconnectNetwork(source: network, label: title)))
             }
         case "older_chats":
-            openDestination(.messagingNetworks)
+            openDestination(.settings(.messagingNetworks))
         case "permission":
             guard let permission = body["permission"] as? String, !permission.isEmpty else { return }
             openDestination(.setupStep(id: "permission:\(permission)", isRepair: true))

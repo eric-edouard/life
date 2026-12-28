@@ -275,13 +275,14 @@ export function askFirst({ button, title, words }) {
   });
 }
 
-/** @param {{ act: (does?: OverviewAction) => void, choose: (choice: Choice) => void, close: () => void, node: OverviewNode, onAddComputer?: () => void, openScreen: () => void, primaryHostComputer?: { hasScreen?: boolean, shape: "laptop" | "mini" }, satelliteHostComputer?: { hasScreen?: boolean, shape: "laptop" | "mini" }, satelliteState?: "asleep" | "awake" | "never_seen" | "offline" | "paused" | "updating", work: Work }} given */
+/** @param {{ act: (does?: OverviewAction) => void, choose: (choice: Choice) => void, close: () => void, node: OverviewNode, onAddComputer?: () => void, onMoreSettings?: () => void, openScreen: () => void, primaryHostComputer?: { hasScreen?: boolean, shape: "laptop" | "mini" }, satelliteHostComputer?: { hasScreen?: boolean, shape: "laptop" | "mini" }, satelliteState?: "asleep" | "awake" | "never_seen" | "offline" | "paused" | "updating", work: Work }} given */
 export function detailOf({
   act,
   choose,
   close,
   node,
   onAddComputer,
+  onMoreSettings,
   openScreen,
   primaryHostComputer,
   satelliteHostComputer,
@@ -383,6 +384,8 @@ export function detailOf({
           chip("Add a computer", onAddComputer)
         )
       ),
+    onMoreSettings &&
+      h("div", { class: "press" }, chip("More settings", onMoreSettings)),
     node.privacy !== null &&
       h(
         "section",

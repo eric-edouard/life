@@ -48,15 +48,15 @@ actions. The engine is shared; the page is not.
    | `retry`, recordings, exports, imports, "Copy key" | one line: do it on that computer, by its name |
 
    Coming back from a sign-in clears the node's "Opening…". No button does nothing.
-5. **Placement by the page's own `surface` message.** The overview is one self-contained SwiftUI view filling the width
-   it is given, placed in a full-width slot outside the reading width so it can sit at the top of `SettingsHome` now and
-   move into its own pane later.
-   - The map: natural height, up to 1240 wide, Settings scrolls and Life's blocks follow at the 760 column.
-   - Activity: the web view fills the visible pane and scrolls itself; Life's blocks hide.
-   - A dialog over the map is always in sight. No room is added for the traffic lights.
-   - Below the page's own 860 breakpoint it is scaled down (`pageZoom`), so the animated map never collapses.
+5. **Placement.** The overview is one self-contained SwiftUI view that fills its pane and scrolls inside itself,
+   keeping the page's own `40px 36px 34px` padding and no extra room for traffic lights.
+   - Currently sits in `SettingsTopFlow`'s slot with a fixed pane height until the desktop Settings layout moves it
+     into its own pane. Zero iPhone file changes.
+   - Zoom aims for `864` (never below `0.95` at the window's minimum) so the page never hits its `max-width: 860px`
+     narrow list breakpoint.
+   - Under `?in=app`, panels get a quiet **More settings** chip posting `{kind: "open_settings", node}` (omitted on
+     `memory`, `ai`, `backup`), and the side panel narrows to `316px` below `940px`.
    - It stops reading while Settings is covered, away or in the background (`life:seen`).
-   - `SettingsHome` is not rearranged beyond replacing `SettingsTopFlow` (a designer decides what stands around it).
 6. **Words name the paired computer**, never "this Mac", when the page runs in the app, through `onThisComputer`.
 7. `GET /live-flow` and its Swift model are deleted if nothing else reads them after this. A computer not yet updated
    answers 404 and the page shows its own notice. The app and the computer ship together.

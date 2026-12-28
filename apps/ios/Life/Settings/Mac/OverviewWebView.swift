@@ -4,29 +4,21 @@ import UIKit
 import WebKit
 
 /// Hosts the original shared computer overview page (`overview-page.html?in=app`) inside Mac Settings.
-/// Scales down via `pageZoom` below the page's 860 px breakpoint so the animated 3-column map never collapses,
-/// enables internal scrolling on Activity and Settings surfaces, and pauses polling via `life:seen`.
+/// Fills its pane and scrolls internally, scales down via `pageZoom` below 864 px so the animated 3-column
+/// map never collapses into the page's narrow list breakpoint (`max-width: 860px`), and pauses polling via `life:seen`.
 struct OverviewWebView: UIViewRepresentable {
     let colorScheme: ColorScheme
-    let isFullPane: Bool
     let isSeen: Bool
     let pageZoom: CGFloat
     let pairingGeneration: Int?
     let send: OverviewSchemeHandler.RequestSender
-    let onSurface: @MainActor (OverviewBridge.Surface) -> Void
-    let onHeight: @MainActor (CGFloat) -> Void
-    let onDialogOpen: @MainActor () -> Void
     let openDestination: @MainActor (OverviewBridge.Destination) -> Void
 
-    static let entryURL = URL(string: "\(OverviewSchemeHandler.scheme)://\(OverviewSchemeHandler.host)/overview?in=app")
+    static let entryURL = URL(
+        string: "\(OverviewSchemeHandler.scheme)://\(OverviewSchemeHandler.host)/overview?in=app")
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(
-            send: send,
-            onSurface: onSurface,
-            onHeight: onHeight,
-            onDialogOpen: onDialogOpen,
-            openDestination: openDestination)
+        Coordinator(send: send, openDestination: openDestination)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -42,7 +34,7 @@ struct OverviewWebView: UIViewRepresentable {
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
         webView.scrollView.bounces = false
-        webView.scrollView.isScrollEnabled = isFullPane
+        webView.scrollView.isScrollEnabled = true
         webView.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
         webView.pageZoom = pageZoom
 
@@ -56,9 +48,6 @@ struct OverviewWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
-        context.coordinator.bridge.onSurface = onSurface
-        context.coordinator.bridge.onHeight = onHeight
-        context.coordinator.bridge.onDialogOpen = onDialogOpen
         context.coordinator.bridge.openDestination = openDestination
 
         let style: UIUserInterfaceStyle = colorScheme == .dark ? .dark : .light
@@ -67,12 +56,6 @@ struct OverviewWebView: UIViewRepresentable {
         }
         if abs(webView.pageZoom - pageZoom) > 0.005 {
             webView.pageZoom = pageZoom
-        }
-        if webView.scrollView.isScrollEnabled != isFullPane {
-            webView.scrollView.isScrollEnabled = isFullPane
-            if !isFullPane {
-                webView.scrollView.setContentOffset(.zero, animated: false)
-            }
         }
         if context.coordinator.lastGeneration != pairingGeneration {
             context.coordinator.lastGeneration = pairingGeneration
@@ -108,17 +91,10 @@ struct OverviewWebView: UIViewRepresentable {
 
         init(
             send: @escaping OverviewSchemeHandler.RequestSender,
-            onSurface: @escaping @MainActor (OverviewBridge.Surface) -> Void,
-            onHeight: @escaping @MainActor (CGFloat) -> Void,
-            onDialogOpen: @escaping @MainActor () -> Void,
             openDestination: @escaping @MainActor (OverviewBridge.Destination) -> Void
         ) {
             self.schemeHandler = OverviewSchemeHandler(send: send)
-            self.bridge = OverviewBridge(
-                onSurface: onSurface,
-                onHeight: onHeight,
-                onDialogOpen: onDialogOpen,
-                openDestination: openDestination)
+            self.bridge = OverviewBridge(openDestination: openDestination)
         }
     }
 }

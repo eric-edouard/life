@@ -125,27 +125,47 @@ test("?in=app: every action in everything.json ends in a lifeHost message or pai
     expect(await page.locator(".hub > span").textContent()).toBe("Studio Mac");
 
     // Test every action kind present in everything.json:
-    // 1. `retry` (WhatsApp) -> shows one-line note naming Studio Mac
+    // 1. `retry` (WhatsApp) -> shows one-line note naming Studio Mac + has "More settings" chip
     await page.locator(".node", { hasText: "WhatsApp" }).click();
-    await page.locator(".panel .press button").click();
+    await page
+      .locator(".panel .press button", { hasText: "Try again" })
+      .click();
     await page
       .locator(".panel .status", { hasText: "Open Life on Studio Mac" })
       .waitFor();
+    await page.locator(".panel button", { hasText: "More settings" }).click();
+    expect(
+      hostMessages.some(
+        (m) => m.kind === "open_settings" && m.node === "whatsapp"
+      )
+    ).toBe(true);
     await page.locator(".panel .close").click();
 
-    // 2. `page` (AI usage -> Change AI -> show_setup: ai)
+    // 2. `page` (AI usage -> Change AI -> show_setup: ai; no "More settings" chip)
     await page.locator(".node", { hasText: "AI usage" }).click();
+    expect(
+      await page.locator(".panel button", { hasText: "More settings" }).count()
+    ).toBe(0);
     await page.locator(".panel .press button").click();
     expect(
       hostMessages.some((m) => m.kind === "show_setup" && m.step === "ai")
     ).toBe(true);
 
-    // 3. `page` (Backup -> Backup settings -> show_setup: backup)
+    // 3. `page` (Backup -> Backup settings -> show_setup: backup; no "More settings" chip)
     await page.locator(".node", { hasText: "Backup" }).click();
+    expect(
+      await page.locator(".panel button", { hasText: "More settings" }).count()
+    ).toBe(0);
     await page.locator(".panel .press button").click();
     expect(
       hostMessages.some((m) => m.kind === "show_setup" && m.step === "backup")
     ).toBe(true);
+
+    // Memory has no "More settings" chip.
+    await page.locator(".node", { hasText: "Memory" }).click();
+    expect(
+      await page.locator(".panel button", { hasText: "More settings" }).count()
+    ).toBe(0);
     await page.locator(".panel .close").click();
 
     // 4. `permission` (Computer -> See it from your phone -> Allow)
@@ -164,7 +184,7 @@ test("?in=app: every action in everything.json ends in a lifeHost message or pai
 
     // 5. `import` (ChatGPT -> shows one-line note naming Studio Mac instead of dropzone)
     await page.locator(".node", { hasText: "ChatGPT" }).click();
-    const chatGptBtn = page.locator(".panel .press button");
+    const chatGptBtn = page.locator(".panel .press button").first();
     if ((await chatGptBtn.count()) > 0) {
       await chatGptBtn.click();
       await page
@@ -184,10 +204,7 @@ test("?in=app: every action in everything.json ends in a lifeHost message or pai
       .waitFor();
     await page.locator(".panel .close").click();
 
-    // 7. Activity opens full pane, makes a bounded number of reads, and shrinks back when closed.
-    const heightBefore = await page.evaluate(
-      () => document.querySelector("#page")?.getBoundingClientRect().height ?? 0
-    );
+    // 7. Activity opens in place, makes a bounded number of reads, and returns cleanly.
     await page.locator("header button", { hasText: "Activity" }).click();
     await page.waitForSelector(".activity:not([hidden])");
     await page.waitForTimeout(300);
@@ -196,26 +213,21 @@ test("?in=app: every action in everything.json ends in a lifeHost message or pai
     expect(
       hostMessages.some((m) => m.kind === "surface" && m.surface === "activity")
     ).toBe(true);
-    expect(
-      await page.evaluate(() =>
-        document.documentElement.classList.contains("in-app-full")
-      )
-    ).toBe(true);
 
     await page.locator(".activity header button", { hasText: "Back" }).click();
     await page.waitForSelector(".home:not([hidden])");
     expect(
       hostMessages.some((m) => m.kind === "surface" && m.surface === "other")
     ).toBe(true);
-    expect(
-      await page.evaluate(() =>
-        document.documentElement.classList.contains("in-app-full")
-      )
-    ).toBe(false);
-    const heightAfter = await page.evaluate(
-      () => document.querySelector("#page")?.getBoundingClientRect().height ?? 0
+
+    // Below 940px viewport width, the ?in=app side panel is 316px wide.
+    await page.setViewportSize({ height: 820, width: 900 });
+    await page.locator(".node", { hasText: "WhatsApp" }).click();
+    const panelWidth = await page.evaluate(
+      () => document.querySelector(".panel")?.getBoundingClientRect().width ?? 0
     );
-    expect(Math.abs(heightAfter - heightBefore)).toBeLessThan(20);
+    expect(Math.round(panelWidth)).toBe(316);
+    await page.locator(".panel .close").click();
 
     // 8. 404 from an older computer shows the page's own notice immediately.
     overviewStatus = 404;

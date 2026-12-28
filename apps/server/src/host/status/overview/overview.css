@@ -51,23 +51,10 @@ body {
   padding-top: 28px;
 }
 
-.in-app,
-.in-app body {
-  height: auto;
-}
-
-.in-app main {
-  min-height: 0;
-  padding: 24px 36px 28px;
-}
-
-.in-app.in-app-full,
-.in-app.in-app-full body {
-  height: 100%;
-}
-
-.in-app.in-app-full main {
-  min-height: 100%;
+@media (max-width: 940px) {
+  .in-app .panel {
+    width: 316px;
+  }
 }
 
 h1,
