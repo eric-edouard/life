@@ -148,6 +148,8 @@ internal fun MessageView(
             val density = LocalDensity.current
             val armsAtPx = with(density) { SWIPE_REPLY_ARMS_DP.dp.toPx() }
             val givesAtPx = with(density) { SWIPE_REPLY_GIVES_DP.dp.toPx() }
+            val badgeGapPx = with(density) { 12.dp.toPx() }
+            val badgeTravelPx = with(density) { 12.dp.toPx() }
             val canReplyThis = canSwipeReply && onSwipeReply != null && message.deleted == null && !message.hidden
             // A bubble with nothing to hold for only stands in for its message.
             val canDrag = message.deleted == null && !message.hidden && (onFocus != null || hide != null)
@@ -156,10 +158,10 @@ internal fun MessageView(
             val isArmed by remember(message.id, armsAtPx, canReplyThis) {
                 derivedStateOf { isSwipeReplyTriggered(pull.value, armsAtPx, canReplyThis) }
             }
-            val badgeScale = animateFloatAsState(
-                targetValue = swipeReplyBadgeScale(isArmed),
+            val armedBoost = animateFloatAsState(
+                targetValue = if (isArmed) 0.15f else 0f,
                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                label = "swipeReplyScale",
+                label = "swipeReplyArmedBoost",
             )
             val swipeSemantics = if (canReplyThis) {
                 Modifier.semantics {
@@ -190,7 +192,7 @@ internal fun MessageView(
                             scope.launch { pull.animateTo(0f, spring(stiffness = Spring.StiffnessMedium)) }
                         },
                         onHorizontalDrag = { _, delta ->
-                            rawDrag = (rawDrag + delta).coerceAtLeast(0f)
+                            rawDrag = swipeReplyDrag(rawDrag, delta)
                             val nextPull = swipeReplyPull(rawDrag, armsAtPx, givesAtPx, canReplyThis)
                             val armedNow = isSwipeReplyTriggered(nextPull, armsAtPx, canReplyThis)
                             if (swipeReplyHapticFires(wasArmed, armedNow)) {
@@ -208,17 +210,23 @@ internal fun MessageView(
                         painter = painterResource(R.drawable.ic_reply),
                         contentDescription = null,
                         modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(start = 6.dp)
+                            .align(Alignment.CenterEnd)
                             .size(18.dp)
                             .graphicsLayer {
                                 val progress = swipeReplyProgress(pull.value, armsAtPx)
                                 alpha = progress
-                                val s = if (progress > 0f) badgeScale.value else 0f
+                                val s = swipeReplyBadgeScale(progress, isArmed = false) + armedBoost.value
                                 scaleX = s
                                 scaleY = s
+                                translationX = swipeReplyBadgeOffsetX(
+                                    pullPx = pull.value,
+                                    armsAtPx = armsAtPx,
+                                    gapPx = badgeGapPx,
+                                    iconPx = size.width,
+                                    enterTravelPx = badgeTravelPx,
+                                )
                             },
-                        tint = Brand.current.muted,
+                        tint = if (isArmed) Brand.current.ink else Brand.current.muted,
                     )
                 }
                 var isMenuOpen by remember { mutableStateOf(false) }
@@ -227,7 +235,7 @@ internal fun MessageView(
                     hide != null -> Modifier.longPress { isMenuOpen = true }
                     else -> Modifier
                 }
-                Box(Modifier.graphicsLayer { translationX = pull.value }) {
+                Box(Modifier.graphicsLayer { translationX = swipeReplyTranslationX(pull.value) }) {
                     MessageBody(row, delivery, time, isFlashed, jump, openVersions, media, chatKey, open, openFile, playback, loadVoiceWords, press)
                 }
                 if (onFocus == null && hide != null) DropdownMenu(isMenuOpen, { isMenuOpen = false }) {

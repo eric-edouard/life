@@ -1,0 +1,17 @@
+{
+  "name": "Right-to-left swipe replies to both incoming photo and outgoing text bubbles without opening the photo",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/chat-quote.json",
+        "read_chat_list": "wire/life/read_chat_list_draft_send.json",
+        "read_messaging_chat_page": "e2e/chat_reply_page.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": []
+}
