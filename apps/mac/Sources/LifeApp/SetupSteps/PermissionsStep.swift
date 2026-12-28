@@ -479,6 +479,8 @@ struct PermissionsStep: View {
             return ("On. Life looked again after reopening", false)
         case .on where id == .fullDiskAccess && setup.permissionsMailNeverOpened:
             return ("On. Open Mail once, so there is something to read", false)
+        case .off where id == .screenRecording && setup.permissionsMode == .move && setup.screenOnPhone != true:
+            return ("Only if you work on this Mac", false)
         default:
             return (id.subtitle, false)
         }

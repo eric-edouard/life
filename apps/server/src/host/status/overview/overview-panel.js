@@ -538,7 +538,7 @@ export function satellitePanelOf({
           h(
             "span",
             {},
-            "Choose I already have a Life → Connect to it, then paste the key."
+            "Choose Connect to your main Mac, then paste the key. If Life is new there, choose I already have a Life first."
           )
         )
       ),
