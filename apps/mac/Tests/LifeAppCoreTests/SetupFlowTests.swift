@@ -347,13 +347,13 @@ struct SetupReplayGateway: WebAddressGateway {
         let replay = try Replay()
         let setup = replay.setup(gateway: SetupReplayGateway(name: nil))
         await replay.supervisor.refresh()
-        #expect(!setup.live.contains(.address) && !setup.live.contains(.you))
-        setup.jump(to: .you)
-        #expect(setup.step == .you && setup.live.contains(.you))
+        #expect(!setup.live.contains(.address) && !setup.live.contains(.power))
+        setup.jump(to: .power)
+        #expect(setup.step == .power && setup.live.contains(.power))
         setup.jump(to: .address)
         #expect(setup.step == .address && setup.live.contains(.address))
         setup.pause()
-        #expect(!setup.live.contains(.address) && !setup.live.contains(.you))
+        #expect(!setup.live.contains(.address) && !setup.live.contains(.power))
     }
 
     @Test(
@@ -522,7 +522,7 @@ struct SetupReplayGateway: WebAddressGateway {
                 "aiOverview":{"at":"2026-12-21T22:30:00Z","memory":{"provider":"Claude"},\
                 "agents":{"configured":"Agents are turned off","effective":"Off"},\
                 "askLife":{"configured":"Agents are turned off","effective":"Off","source":"unset"}},\
-                "setup":{"firstRunPages":["computer","you","ai","pair"],"outsidePages":["ai","agents","pair"],\
+                "setup":{"firstRunPages":["computer","ai","pair"],"outsidePages":["ai","agents","pair"],\
                 "languages":[{"code":"en","name":"English"}],"farAnswers":["a","b","c"],\
                 "aiPicks":[{"id":"claude","name":"Claude","line":"l","fig":"f"}],\
                 "addressSuffix":".hostedbyme.app","automationActs":[]}}
@@ -779,14 +779,10 @@ func replayEverySetupPage() async throws {
     setup.begin()
     #expect(setup.step == .permissions)
     setup.completePermissions()
-    #expect(setup.step == .computerScreen)
-    for _ in ScreenUse.allCases { await setup.leaveScreenOff() }
-    #expect(setup.step == .unlock)
-    await setup.leaveUnlockOff()
-    #expect(setup.step == .you)
+    #expect(setup.step == .ai && setup.needsIdentityConfirmation)
     setup.name = "Sample Owner"
     #expect(setup.youAnswer != nil)
-    setup.advance()
+    setup.confirmYou()
     #expect(setup.step == .ai)
     await setup.pick(.claude)
     #expect(setup.aiAnswer == "Continue")
@@ -812,62 +808,39 @@ func replayEverySetupPage() async throws {
     // PowerStep remains reachable from Settings / phone Mac steps after dropping from first-run order.
     setup.jump(to: .power)
     #expect(setup.step == .power)
+    setup.keepsAwake = true
     await setup.submitPower()
     #expect(replay.ran.contains(["settings", "set", "host.neverSleep", "true", "--setup"]))
 }
 
 @MainActor
 @Test(
-    "D3: always-on choice passes --never-sleep to init, prompts grant once when ON, falls back when declined, skips prompt when OFF"
+    "Mac initialization never invokes an administrator prompt. Power is a separate choice."
 )
 func alwaysOnPowerFlowOnInit() async throws {
-    // 1. Default ON + admin password grant accepted.
-    let accepted = try Replay(started: false)
-    accepted.replies["settings never-sleep grant"] = (0, "{\"granted\":true}", "")
-    let setupAccepted = accepted.setup(step: .ai)
-    defer { accepted.supervisor.stop(); setupAccepted.pause() }
-    await setupAccepted.refresh()
-    setupAccepted.name = "Sample Owner"
-    #expect(setupAccepted.keepsAwake == true)
-    setupAccepted.confirmYou()
-    await setupAccepted.pick(.claude)
-    let initAccepted = try #require(accepted.ran.first { $0.first == "init" })
-    let idxAccepted = try #require(initAccepted.firstIndex(of: "--never-sleep"))
-    #expect(initAccepted[idxAccepted + 1] == "true")
-    #expect(accepted.ran.filter { $0 == ["settings", "never-sleep", "grant"] }.count == 1)
-    #expect(setupAccepted.keepsAwake == true)
-    #expect(setupAccepted.neverSleepNote == nil)
-    #expect(setupAccepted.aiAnswer == "Continue")
-
-    // 2. Default ON + admin password grant declined: falls back cleanly without blocking AI sign-in.
-    let declined = try Replay(started: false)
-    declined.replies["settings never-sleep grant"] = (0, "{\"granted\":false}", "")
-    let setupDeclined = declined.setup(step: .ai)
-    defer { declined.supervisor.stop(); setupDeclined.pause() }
-    await setupDeclined.refresh()
-    setupDeclined.name = "Sample Owner"
-    setupDeclined.confirmYou()
-    await setupDeclined.pick(.claude)
-    #expect(declined.ran.filter { $0 == ["settings", "never-sleep", "grant"] }.count == 1)
-    #expect(declined.ran.contains(["settings", "set", "host.neverSleep", "false", "--setup"]))
-    #expect(setupDeclined.keepsAwake == false)
-    #expect(setupDeclined.neverSleepNote != nil)
-    #expect(setupDeclined.aiAnswer == "Continue")
-
-    // 3. Switched OFF on YouStep: passes --never-sleep false and triggers ZERO admin password prompt.
+    for granted in [true, false] {
+        let replay = try Replay()
+        replay.replies["settings never-sleep grant"] = (0, "{\"granted\":\(granted)}", "")
+        let power = replay.setup(step: .power)
+        defer { replay.supervisor.stop(); power.pause() }
+        await power.refresh()
+        power.keepsAwake = true
+        await power.submitPower()
+        #expect(replay.ran.filter { $0 == ["settings", "never-sleep", "grant"] }.count == 1)
+        #expect((power.saveWhy == nil) == granted)
+    }
     let off = try Replay(started: false)
     let setupOff = off.setup(step: .ai)
     defer { off.supervisor.stop(); setupOff.pause() }
     await setupOff.refresh()
     setupOff.name = "Sample Owner"
-    setupOff.keepsAwake = false
+    #expect(!setupOff.keepsAwake)
     setupOff.confirmYou()
     await setupOff.pick(.claude)
     let initOff = try #require(off.ran.first { $0.first == "init" })
     let idxOff = try #require(initOff.firstIndex(of: "--never-sleep"))
     #expect(initOff[idxOff + 1] == "false")
     #expect(off.ran.contains(["settings", "never-sleep", "grant"]) == false)
-    #expect(setupOff.neverSleepNote == nil)
     #expect(setupOff.aiAnswer == "Continue")
 }
 
@@ -1483,11 +1456,7 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
     setup.begin()
     #expect(setup.step == .permissions)
     setup.completePermissions()
-    #expect(setup.step == .computerScreen)
-    setup.advance()
-    #expect(setup.step == .unlock)
-    setup.advance()
-    #expect(setup.step == .you)
+    #expect(setup.step == .ai && setup.needsIdentityConfirmation)
     setup.name = "Sample Person"
     setup.confirmYou()
     #expect(setup.step == .ai)
@@ -1496,46 +1465,20 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
     let cmd: [String] = try #require(setup.aiCommand)
     #expect(!cmd.contains("--email"))
     // Editing email or power invalidates the frozen confirmation and refuses init until re-confirmed.
-    setup.keepsAwake = false
+    setup.editIdentity()
     #expect(!setup.hasMatchingIdentityConfirmation)
     #expect(setup.aiCommand == nil)
     // Explicitly accepting the suggestion populates email and requires fresh confirmation.
     setup.acceptSuggestedEmail()
     #expect(setup.email == "hidden-icloud@example.test" && setup.suggestedEmail == nil)
-    setup.jump(to: .you)
+    setup.jump(to: .ai)
     setup.confirmYou()
     let cmdWithEmail: [String] = try #require(setup.aiCommand)
     #expect(cmdWithEmail.contains("--email") && cmdWithEmail.contains("hidden-icloud@example.test"))
     #expect(cmdWithEmail.contains("--never-sleep") && cmdWithEmail.contains("false"))
 
-    // Holding the post-init power grant open must keep `.ai` visible (never flash back to `.you`).
-    let grantReplay: Replay = try Replay(started: false, paired: false, fullDiskAccess: true)
-    let startedInfo: Info = try answer(started: true, paired: false, wanted: [])
-    let (grantGate, releaseGrant) = AsyncStream<Void>.makeStream()
-    var enteredGrant = false
-    grantReplay.holdRun = { args in
-        if args == ["settings", "never-sleep", "grant"] {
-            enteredGrant = true
-            for await _ in grantGate { break }
-            grantReplay.info = startedInfo
-        }
-    }
-    grantReplay.replies["settings never-sleep grant"] = (0, #"{"granted":true}"#, "")
-    let grantSetup: Setup = grantReplay.setup()
-    defer { releaseGrant.finish(); grantReplay.supervisor.stop(); grantSetup.pause() }
-    await grantSetup.refresh()
-    grantSetup.begin()
-    grantSetup.completePermissions()
-    grantSetup.advance()
-    grantSetup.advance()
-    grantSetup.name = "Sample Person"
-    grantSetup.confirmYou()
-    let pickTask: Task<Void, Never> = Task { await grantSetup.pick(.claude) }
-    try await eventually { enteredGrant }
-    #expect(grantSetup.step == .ai)
-    releaseGrant.finish()
-    await pickTask.value
-    #expect(grantSetup.confirmedIdentity == nil)
+    setup.editIdentity()
+    #expect(setup.needsIdentityConfirmation && setup.aiCommand == nil)
 }
 
 @MainActor
@@ -1785,7 +1728,7 @@ internal func d4AICapabilityProof() async throws {
             "memory":{"provider":"OpenRouter"},\
             "agents":{"configured":"Agents are turned off","effective":"Off"},\
             "askLife":{"configured":"Memory only","effective":"Off","source":"memory_only"}},\
-            "setup":{"firstRunPages":["computer","you","ai","pair"],"outsidePages":["ai","agents","pair"],\
+            "setup":{"firstRunPages":["computer","ai","pair"],"outsidePages":["ai","agents","pair"],\
             "languages":[{"code":"en","name":"English"}],"farAnswers":["a","b","c"],\
             "aiPicks":[{"id":"openrouter","name":"OpenRouter","line":"l","fig":"f"}],\
             "addressSuffix":".hostedbyme.app","automationActs":[]}}
@@ -1822,7 +1765,7 @@ internal func d4AICapabilityProof() async throws {
             "aiOverview":{"at":"2026-12-21T22:30:00Z","choicesAt":"2026-12-21T22:29:00Z","memory":{"provider":"Claude"},\
             "agents":{"configured":"Chosen by you","effective":"Codex"},\
             "askLife":{"configured":"Chosen by you","effective":"Codex","instanceId":"codex","source":"custom"}},\
-            "setup":{"firstRunPages":["computer","you","ai","pair"],"outsidePages":["ai","agents","pair"],\
+            "setup":{"firstRunPages":["computer","ai","pair"],"outsidePages":["ai","agents","pair"],\
             "languages":[{"code":"en","name":"English"}],"farAnswers":["a","b","c"],\
             "aiPicks":[{"id":"claude","name":"Claude","line":"l","fig":"f"}],\
             "addressSuffix":".hostedbyme.app","automationActs":[]}}
@@ -1864,7 +1807,7 @@ internal func unreadAgentAccountIsChecking() async throws {
                     "aiOverview":{"at":"2026-12-21T22:30:00Z",\(choicesAt)"memory":{"provider":"Claude"},\
                     "agents":{"configured":"c","effective":"Claude","instanceId":"claudeAgent"},\
                     "askLife":{"configured":"c","effective":"Claude","instanceId":"claudeAgent","source":"\(source)"}},\
-                    "setup":{"firstRunPages":["computer","you","ai","pair"],"outsidePages":["ai","agents","pair"],\
+                    "setup":{"firstRunPages":["computer","ai","pair"],"outsidePages":["ai","agents","pair"],\
                     "languages":[{"code":"en","name":"English"}],"farAnswers":["a","b","c"],\
                     "aiPicks":[{"id":"claude","name":"Claude","line":"l","fig":"f"}],\
                     "addressSuffix":".hostedbyme.app","automationActs":[]}}
@@ -1980,34 +1923,79 @@ internal func deferredSourceFlowDotsAndStandaloneEntry() async throws {
 }
 
 @MainActor
-@Test("pre-init URL scheme cannot bypass YouStep; Always On OFF survives Quit & Reopen")
+@Test("A backup found after Mac access offers Move before sign-in without interrupting identity edits")
+func moveOfferAfterPermissions() async throws {
+    let replay = try Replay(started: false, paired: false, fullDiskAccess: true)
+    let setup = replay.setup(step: .ai)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.name = "Sample Owner"
+    replay.replies["move discover"] = (
+        0,
+        #"[{"name":"Cloud","folder":"/tmp/cloud","repository":"/tmp/cloud/Life backup/restic","hasConfig":true}]"#,
+        ""
+    )
+    setup.checkForMoveBeforeSignIn()
+    #expect(setup.needsIdentityConfirmation && setup.moveOffer == nil)
+    setup.confirmYou()
+    #expect(setup.checkingForMove)
+    await setup.pick(.claude)
+    #expect(!replay.ran.contains { $0.first == "init" })
+    for _ in 0..<100 where setup.checkingForMove { await Task.yield() }
+    #expect(setup.moveOffer?.folder == "/tmp/cloud")
+    await setup.pick(.claude)
+    #expect(!replay.ran.contains { $0.first == "init" })
+    setup.startNewLife()
+    #expect(setup.step == .ai && setup.moveOffer == nil && setup.hasMatchingIdentityConfirmation)
+    await setup.pick(.claude)
+    #expect(replay.ran.contains { $0.first == "init" })
+}
+
+@MainActor
+@Test("A failed backup search releases provider selection")
+func moveOfferAfterPermissionsFailure() async throws {
+    let replay = try Replay(started: false)
+    let setup = replay.setup(step: .ai)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.name = "Sample Owner"
+    setup.confirmYou()
+    replay.replies["move discover"] = (1, "", "Unavailable")
+    setup.checkForMoveBeforeSignIn()
+    for _ in 0..<100 where setup.checkingForMove { await Task.yield() }
+    #expect(!setup.checkingForMove && setup.moveOffer == nil)
+    await setup.pick(.claude)
+    #expect(replay.ran.contains { $0.first == "init" })
+}
+
+@MainActor
+@Test("A pre-init link or restart cannot bypass identity confirmation")
 internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
     let withFDA = try Replay(started: false, fullDiskAccess: true)
     defer { withFDA.supervisor.stop() }
     let pairDeepLink = withFDA.setup(pageID: "pair")
     defer { pairDeepLink.pause() }
     await pairDeepLink.refresh()
-    #expect(pairDeepLink.step == .you)
+    #expect(pairDeepLink.step == .ai)
     pairDeepLink.pause()
 
     let disclosedSetup = withFDA.setup(pageID: "ai")
     defer { disclosedSetup.pause() }
     await disclosedSetup.refresh()
-    #expect(disclosedSetup.step == .you)
+    #expect(disclosedSetup.step == .ai)
 
-    // 4. Turn Always On OFF on YouStep, advance to AI, Quit & Reopen (new Setup sharing UserDefaults): keepsAwake stays false
-    // and the temporary keptNeverSleep default clears immediately upon successful init.
+    // A cold launch before init must not trust an unconfirmed identity.
     disclosedSetup.name = "Sample Owner"
     disclosedSetup.keepsAwake = false
-    disclosedSetup.advance()
+    disclosedSetup.confirmYou()
     #expect(disclosedSetup.step == .ai)
     disclosedSetup.pause()
 
     let reopened = withFDA.setup()
     defer { reopened.pause() }
     await reopened.refresh()
-    // Reopening pre-init returns to YouStep with keepsAwake=false preserved so unconfirmed defaults never run init.
-    #expect(reopened.step == .you)
+    #expect(reopened.needsIdentityConfirmation)
+    #expect(reopened.step == .ai)
     #expect(reopened.keepsAwake == false)
     reopened.ai = .claude
     #expect(reopened.aiCommand == nil)

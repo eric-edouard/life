@@ -18,6 +18,7 @@ import {
   sources,
   stepAt,
   stepNow,
+  needsIdentity,
 } from "./setup-state.js";
 import {
   elapsedOf,
@@ -1144,7 +1145,7 @@ export function createSetupHandlers(rawCtx) {
     langs: () => busy("Saving…", startVoice),
     pair: () => go(-stepAt()),
     sources: answerSources,
-    you: () => go(1),
+    identity: () => go(1),
   };
 
   /** The foot's one answer, by the step it is on. */
@@ -1156,7 +1157,9 @@ export function createSetupHandlers(rawCtx) {
       closePage();
       return;
     }
-    const rawStep = /** @type {unknown} */ (stepNow());
+    const rawStep = /** @type {unknown} */ (
+      needsIdentity() ? "identity" : stepNow()
+    );
     if (typeof rawStep === "string") {
       await STEP_ANSWER_HANDLERS[rawStep]?.();
     }

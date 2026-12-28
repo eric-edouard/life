@@ -44,9 +44,6 @@ export type SetupPage = (typeof SETUP_PAGES)[number];
 const FIRST_RUN_PAGES = [
   "computer",
   "permissions",
-  "computer_screen",
-  "unlock",
-  "you",
   "ai",
   "pair",
 ] as const satisfies readonly string[];
@@ -54,6 +51,8 @@ const FIRST_RUN_PAGES = [
 /** Every setup page id across first-run, inline-only (`far`), and outside-only pages (used by reporting enums and parity gates). */
 export const ALL_SETUP_PAGES = [
   ...FIRST_RUN_PAGES,
+  "computer_screen",
+  "unlock",
   "langs",
   "sources",
   "messaging",

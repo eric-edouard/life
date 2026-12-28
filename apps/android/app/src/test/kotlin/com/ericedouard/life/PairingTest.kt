@@ -21,7 +21,7 @@ class PairingTest {
             fun half(key: String) = case[key].takeUnless { it == null || it == JsonNull }?.jsonObject
             fun JsonObject.text(key: String) = this[key]!!.jsonPrimitive.content
             val macLink = half("macLink")?.let { MacLinkAddress(it.text("mac"), it.text("relay")) }
-            assertEquals(name, half("pairing")?.let { Pairing(it.text("server"), it.text("token"), macLink) }, link?.server)
+            assertEquals(name, half("pairing")?.let { Pairing(it.text("server"), "phone", macLink) }, link?.server)
             assertEquals(name, half("life")?.let { LifePairing(it.text("origin"), it.text("code"), it["phoneProof"]?.jsonPrimitive?.content, macLink) }, link?.life)
         }
     }

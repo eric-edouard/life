@@ -8,10 +8,8 @@ import {
 import { readAskPage } from "./owner-request-pages";
 import { pageHintOf } from "./owner-request-problems";
 import { Ask } from "./request-submission";
-import {
-  SubmittedRequestDetails,
-  type SubmittedRequestForOwner,
-} from "./submitted-request-events";
+import { SubmittedRequestDetails } from "./submitted-request-events";
+import type { SubmittedRequestForOwner } from "./submitted-request-events";
 
 const parseErrorOf = (result: ReturnType<typeof Ask.safeParse>) => {
   if (result.success) throw new Error("expected parse to fail");

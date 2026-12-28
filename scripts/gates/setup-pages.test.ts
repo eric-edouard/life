@@ -46,19 +46,13 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
     notInCatalog: [],
     notInSwift: [],
   });
-  // First-run is the minimal seven-page catalog flow (plus the closing screen); optional connections are outside first-run,
+  // First-run is the guided catalog flow (plus the closing screen); optional connections are outside first-run,
   // and `far` stays inline inside the source-connection flow (neither first-run nor a direct outside target).
   const firstRun: readonly string[] = SETUP_CATALOG.firstRunPages;
-  expect(firstRun).toStrictEqual([
-    "computer",
-    "permissions",
+  expect(firstRun).toStrictEqual(["computer", "permissions", "ai", "pair"]);
+  for (const outsideOnly of [
     "computer_screen",
     "unlock",
-    "you",
-    "ai",
-    "pair",
-  ]);
-  for (const outsideOnly of [
     "langs",
     "sources",
     "messaging",

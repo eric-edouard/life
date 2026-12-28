@@ -212,6 +212,8 @@ export function createApp(s: Services) {
   });
 
   app.openAPIRegistry.registerComponent("securitySchemes", "Bearer", {
+    description:
+      "Loopback credentials only. Device scope belongs to the host proxy. Phones use Life OAuth at the connector.",
     scheme: "bearer",
     type: "http",
   });

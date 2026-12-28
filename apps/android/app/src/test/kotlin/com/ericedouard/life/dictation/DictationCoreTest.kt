@@ -14,7 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
+import com.ericedouard.life.signedVoice
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,7 +110,7 @@ class DictationCoreTest {
         assertFalse(readyMatter.continuesComposer(ComposerOwner.Chat("whatsapp|123")))
     }
 
-    @Test fun recoveryStorePersistsExpiresIsolatesTargetsAndClearsOnUnpair() {
+    @Test fun recoveryStorePersistsExpiresIsolatesTargetsAndDiscardsByTarget() {
         val store = DictationRecoveryStore(temp.newFolder("recovery"))
         val t0 = 1_000_000L
         val old = store.begin(target = "thread", createdAtMs = t0, id = "old")
@@ -129,7 +129,7 @@ class DictationCoreTest {
         assertTrue(store.pending(target = "thread", nowMs = pastExpiry).isEmpty())
         assertEquals(listOf("m1"), store.pending(nowMs = t0 + 100).map { it.id })
 
-        store.clearAll()
+        store.deleteAll("matter:m1")
         assertTrue(store.pending(nowMs = t0 + 100).isEmpty())
     }
 
@@ -201,7 +201,7 @@ class DictationCoreTest {
         }
         server.start()
         try {
-            val api = DictationAPI(Pairing("http://127.0.0.1:${server.address.port}", "tok"), OkHttpClient())
+            val api = DictationAPI(Pairing("http://127.0.0.1:${server.address.port}", "tok"), signedVoice("tok"))
             val ok = api.sendComposer(byteArrayOf(1, 2, 3), isPreview = true, recordingId = "r1", sha256 = "abc", kept = 0)
             assertEquals(ComposerAnswer("Call Ana", held = 3, unsure = false), ok)
             assertEquals("Bearer tok", seenHeaders.first()["auth"])
@@ -222,6 +222,57 @@ class DictationCoreTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test fun partialRecoveryCannotReplaceCompleteRetryAcrossUnpairAndRepair() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val recovery = DictationRecoveryStore(temp.newFolder("partial"))
+            val clip = recovery.begin("thread", System.currentTimeMillis())
+            val id = clip.recording.id
+            val prefix = ByteArray(3 * 16_000 * 2) { 1 }
+            val encoded = "OggS complete sentence".toByteArray()
+            var attempts = 0
+            lateinit var engine: Dictation
+            engine = Dictation(
+                scope = scope,
+                begin = {
+                    recovery.writePcm(id) { clip.pcmFile.writeBytes(prefix) }
+                    recovery.writePcm(id) { throw IOException("disk full") }
+                    recovery.writePcm(id) { clip.pcmFile.appendBytes(byteArrayOf(2)) }
+                    DictationRun(level = { 0f }, recoveryId = id) { encoded }
+                },
+                transcribe = { audio ->
+                    if (engine.localPcm(audio) != null) Dictation.Written("first few words")
+                    else {
+                        assertArrayEquals(encoded, audio)
+                        Dictation.Written(if (++attempts == 1) "" else "first few words and the rest", isFromHost = true)
+                    }
+                },
+                isPermissionRefused = { false },
+                recoveryStore = recovery,
+            )
+            engine.configure(Dictation.Target.Composer, suspending = false)
+            engine.start()
+            engine.send("thread")
+            assertEquals(Dictation.Problem.NotWrittenRetry(encoded), engine.state.value.problem)
+            assertTrue(clip.pcmFile.exists())
+            val host = DictationHost(engine, scope)
+            host.onPairingChanged()
+            host.restorePendingRecovery(recovery)
+            assertEquals(1, attempts)
+            assertEquals(id, engine.state.value.activeRecoveryId)
+            assertEquals(Dictation.Problem.NotWrittenRetry(encoded), engine.state.value.problem)
+            assertFalse(engine.state.value.isSending)
+            assertArrayEquals(prefix + byteArrayOf(2), recovery.loadPcm(id))
+            engine.fix { error("unexpected settings") }
+            val landed = engine.state.value.landed!!
+            assertFalse(landed.sends)
+            assertEquals("first few words and the rest", landed.words)
+            assertEquals(prefix.size + 1L, clip.pcmFile.length())
+            engine.confirmLanded(landed.recoveryId)
+            assertFalse(clip.pcmFile.exists())
+        } finally { scope.cancel() }
     }
 
     @Test fun dictationStateMachineGuardsUnsureSendRecoveryAndPairingReset() = runBlocking {
@@ -309,7 +360,7 @@ class DictationCoreTest {
             assertEquals("Book Friday", dictation.state.value.landed?.words)
             dictation.confirmLanded(dictation.state.value.landed?.recoveryId)
 
-            // Suspend preserves recovery on disk; onPairingChanged wipes everything.
+            // Suspend preserves recovery on disk; pairing reset does too.
             transcribeGate = CompletableDeferred()
             dictation.start()
             val activeRecId = dictation.state.value.activeRecoveryId!!
@@ -317,7 +368,7 @@ class DictationCoreTest {
             assertEquals(1, recovery.pending("matter:m1", now).size)
             assertTrue(recovery.loadPcm(activeRecId).isNotEmpty())
             dictation.onPairingChanged()
-            assertTrue(recovery.pending(nowMs = now).isEmpty())
+            assertEquals(activeRecId, recovery.pending(nowMs = now).single().id)
             assertNull(dictation.state.value.landed)
             assertNull(dictation.state.value.problem)
 

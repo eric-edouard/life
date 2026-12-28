@@ -19,10 +19,10 @@ test("voice-token-hash-boundary: the voice server authenticates the host's devic
     },
     backups: false,
     build: "fixture",
-    extra: {},
+    extra: { DEVICE_TOKEN_HASH: "bad", LIFE_TOKEN_HASH: "bad" },
     capable: true,
     publicUrl: "http://localhost:1",
-    secrets: { deviceToken: token },
+    secrets: { voiceProxyToken: token, deviceToken: "previous" },
     recognizes: false,
     speakers: false,
     windows: false,
@@ -43,7 +43,7 @@ test("voice-token-hash-boundary: the voice server authenticates the host's devic
         headers: { Authorization: `Bearer ${bearer}` },
       });
     expect((await request(token)).status).toBe(200);
-    expect((await request("wrong-token")).status).toBe(401);
+    expect((await request("previous")).status).toBe(401);
   } finally {
     env.drop();
   }

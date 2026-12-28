@@ -86,6 +86,7 @@ declare module "*/setup-state.js" {
   export const phoneOriginProblem: () => string;
   export const progressSteps: () => string[];
   export const savedStepOf: (id: string) => string;
+  export const needsIdentity: () => boolean;
   export const stepNow: () => string;
   const path: string;
   export default path;
@@ -207,8 +208,8 @@ declare module "*/setup-steps.js" {
     far: () => string;
     langs: () => string;
     pair: () => string;
+    identity: () => string;
     sources: () => string;
-    you: () => string;
   };
   export function elapsedOf(ms: number): string;
   export function progressOf(line: unknown): {

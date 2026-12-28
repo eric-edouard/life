@@ -70,7 +70,7 @@ public struct LifeOAuth: Sendable {
         ]
         do {
             // A lost reply (no connection, or a proxy's 502 or 524 while Life did rotate it) is asked once more: Life
-            // serves a used refresh token one more time within a minute.
+            // returns the same successor until the phone uses it.
             do {
                 return try await tokens(at: endpoint.tokenEndpoint, over: endpoint.macLink, form: form)
             } catch MCPError.refused(let why) {

@@ -14,7 +14,7 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
+import com.ericedouard.life.signedVoice
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -66,7 +66,7 @@ class OwnerVoiceTest {
     private fun clip(turn: Int, vararg words: String) =
         """{"jobId":"$JOB","turnIndex":$turn,"start":1.5,"end":4,"day":"2026-12-20","words":[${words.joinToString(",") { """{"text":"$it","start":1.5,"end":2}""" }}]}"""
 
-    private fun api(token: String = TOKEN) = OwnerVoiceAPI(Pairing("http://127.0.0.1:${computer.address.port}/voice/", token), OkHttpClient())
+    private fun api(token: String = TOKEN) = OwnerVoiceAPI(Pairing("http://127.0.0.1:${computer.address.port}/voice/", token), signedVoice(token))
 
     private fun CoroutineScope.voice(server: OwnerVoiceAPI? = api()) =
         OwnerVoice({ server }, { LifeAPI(MCPClient(FakeLife.Memory(credentials)), credentials.pairingId) }, this)

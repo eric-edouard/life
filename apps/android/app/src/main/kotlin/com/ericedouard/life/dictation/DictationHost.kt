@@ -74,7 +74,7 @@ class DictationHost(
         return dictation.state.value.activeRecoveryId == pending.id
     }
 
-    /** Pairing ended or switched: stops dictation, wipes recovery audio, resets incremental uploader, resets owner. */
+    /** Pairing ended or switched: stops dictation, keeps recovery audio, resets incremental uploader, resets owner. */
     fun onPairingChanged() {
         stack.clear()
         _owner.value = ComposerOwner.Thread

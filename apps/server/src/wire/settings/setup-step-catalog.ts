@@ -38,7 +38,7 @@ export const SETUP_STEPS = [
     "full_disk_access",
     "computer",
     "Full Disk Access",
-    "Life reads your messages, notes and mail",
+    "Life can read protected data on your computer for the sources you choose",
     { macStep: "permission:full_disk_access" }
   ),
   stepOf("ai", "computer", "Memory AI", "Life builds your memory", {

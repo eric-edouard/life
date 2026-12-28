@@ -537,6 +537,13 @@ test("device- and feature-aware permission gating: dead TCC permissions stay don
     expect(minStatuses.get("permission:calendars")).toBe("done");
     expect(minStatuses.get("permission:reminders")).toBe("done");
 
+    const remindersOnly = await readMacStepStatuses(
+      permSteps,
+      Date.parse("2026-12-26T10:00:30Z"),
+      Settings.parse({ sources: [], todoList: { backend: "reminders" } })
+    );
+    expect(remindersOnly.get("permission:full_disk_access")).toBe("needed");
+
     // photosSource.integration.requirements omits full_disk_access in satellite mode and requires it in local mode.
     writeSettings(SETTINGS, minimal);
     expect(photosSource.integration?.requirements).toEqual([]);

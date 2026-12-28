@@ -88,15 +88,7 @@
       }
     ],
     "farAnswers": ["Read 3 months", "Read the last year", "Read everything"],
-    "firstRunPages": [
-      "computer",
-      "permissions",
-      "computer_screen",
-      "unlock",
-      "you",
-      "ai",
-      "pair"
-    ],
+    "firstRunPages": ["computer", "permissions", "ai", "pair"],
     "languages": [
       {
         "code": "en",

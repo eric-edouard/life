@@ -10,7 +10,7 @@ import com.sun.net.httpserver.HttpServer
 import java.io.IOException
 import java.net.InetSocketAddress
 import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
+import com.ericedouard.life.signedVoice
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,7 +37,7 @@ class PushTokenTest {
         prefs, store, { isAllowed }, google,
         send = { computer, token ->
             if (isDown) throw IOException("made up")
-            done += "$token to ${computer.token}"
+            done += "$token to ${computer.localId}"
         },
         now = { now },
     )
@@ -159,10 +159,10 @@ class PushTokenTest {
         }
         try {
             val his = Pairing("http://127.0.0.1:${computer.address.port}/voice/", "device")
-            runBlocking { PushToken.put(his, "a:b", OkHttpClient()) }
+            runBlocking { PushToken.put(his, "a:b", signedVoice("device")) }
             assertEquals(listOf("""PUT /voice/notifications/push-token Bearer device {"token":"a:b"}"""), asked)
             status = 401
-            assertThrows(IOException::class.java) { runBlocking { PushToken.put(his, "a:b", OkHttpClient()) } }
+            assertThrows(IOException::class.java) { runBlocking { PushToken.put(his, "a:b", signedVoice("device")) } }
         } finally {
             computer.stop(0)
         }

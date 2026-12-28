@@ -348,6 +348,8 @@ struct MenuBar: View {
             }
             setupButton("Pair an app…", step: .pair)
             if supervisor.info?.started == true {
+                setupButton("Screen and remote control…", step: .computerScreen)
+                setupButton("Always on…", step: .power)
                 setupButton("Unlock from iPhone…", step: .unlock)
             }
             if supervisor.info?.started == true, showsTeachVoice {

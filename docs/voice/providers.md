@@ -178,7 +178,7 @@ every dSYM of the build to `~/Library/Application Support/Life/voice/dsyms/<bina
 `--no-install` only builds and keeps the dSYMs; `--no-watch` skips the Watch.
 
 **Symbolicating.** Frames arrive unsymbolicated. `bun run symbolicate <diagnostic id>` reads the
-diagnostic from `GET /diagnostics?id=` with the device token in `.env.device-token`, finds each
+diagnostic from `GET /diagnostics?id=` with the managed loopback proxy credential, finds each
 binary's dSYM by UUID in that store (then in `.build/dsyms`, `.build/device` and
 `.build/DeviceDerivedData`), and runs `atos` on its frames. System frames stay binary+offset. It
 says so when the app's dSYM is missing. Each heartbeat names the installed build

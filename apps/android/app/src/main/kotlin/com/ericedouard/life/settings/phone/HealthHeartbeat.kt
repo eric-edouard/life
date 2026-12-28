@@ -321,7 +321,6 @@ class VoiceReportAPI(private val pairing: Pairing, http: OkHttpClient) {
             .build()
         val request = Request.Builder()
             .url(url)
-            .header("authorization", "Bearer ${pairing.token}")
             .post(bodyJson.toRequestBody("application/json".toMediaType()))
             .build()
         try {

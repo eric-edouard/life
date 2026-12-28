@@ -20,8 +20,67 @@ import MacRecovery
     /// being told to quit.
     private static var isRelaunching: Bool = false
 
-    internal static func beginRelaunch() { isRelaunching = true }
-    internal static func cancelRelaunch() { isRelaunching = false }
+    private static var replacement: NSRunningApplication?
+    private static var receivedReplacementAsk = false
+
+    /// A successful Launch Services callback alone does not mean the child reached the lock.
+    /// Give each launch half the handoff budget, even if the first callback or child stalls.
+    /// A late child still has to win OneLife's lock before it can start helpers.
+    /// Release the lock responder well before OneLife would end an unresponsive holder.
+    internal static func requestRelaunch(
+        timeout: Duration = .seconds(6), operation: @escaping @MainActor () async -> Bool
+    ) async -> Bool? {
+        guard beginRelaunch() else { return nil }
+        defer { cancelRelaunch() }
+        for _ in 0..<2 {
+            guard !Task.isCancelled else { return false }
+            replacement = nil
+            receivedReplacementAsk = false
+            if await launchOnce(timeout: timeout, operation: operation) { return true }
+        }
+        return false
+    }
+
+    private static func launchOnce(
+        timeout: Duration, operation: @escaping @MainActor () async -> Bool
+    ) async -> Bool {
+        let (results, continuation) = AsyncStream<Bool>.makeStream()
+        let launch = Task { _ = continuation.yield(await operation()) }
+        let deadline = Task {
+            try await Task.sleep(for: timeout)
+            continuation.finish()
+        }
+        defer {
+            launch.cancel()
+            deadline.cancel()
+            continuation.finish()
+        }
+        for await success in results { return success }
+        return false
+    }
+
+    private static func beginRelaunch() -> Bool {
+        guard !isRelaunching else { return false }
+        isRelaunching = true
+        return true
+    }
+
+    private static func cancelRelaunch() {
+        isRelaunching = false
+        replacement = nil
+        receivedReplacementAsk = false
+    }
+
+    internal static func waitForReplacement(_ app: NSRunningApplication) async -> Bool {
+        guard app.processIdentifier != getpid(), app.bundleURL == Bundle.main.bundleURL else { return false }
+        replacement = app
+        while !Task.isCancelled {
+            guard isRelaunching, !app.isTerminated else { return false }
+            if receivedReplacementAsk { return true }
+            do { try await Task.sleep(for: OneLife.pause) } catch { return false }
+        }
+        return false
+    }
 
     /// The app that holds the lock; nil for a number macOS gave to something else since.
     private static var holder: NSRunningApplication? {
@@ -97,6 +156,10 @@ import MacRecovery
         guard let json else { return }
         do {
             let ask: SecondLaunchAsk = try HelperRead.decode(SecondLaunchAsk.self, from: Data(json.utf8))
+            if isRelaunching, let replacement, ask.pid == replacement.processIdentifier, !replacement.isTerminated {
+                receivedReplacementAsk = true
+                return
+            }
             guard
                 OneLife.answers(
                     isQuitting: isQuitting || isRelaunching, launchedFrom: launchedFrom, now: .init(at: program))

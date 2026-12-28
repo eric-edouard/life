@@ -33,23 +33,15 @@
     "thread",
     "ui"
   ],
-  "connection": [
-    "answers",
-    "connector",
-    "maclink",
-    "pairing",
-    "settings",
-    "thread",
-    "ui"
-  ],
+  "connection": ["answers", "connector", "pairing", "settings", "thread", "ui"],
   "connector": ["maclink"],
   "dictation": ["connector", "ui", "voice"],
   "evidence": ["blocks", "connector", "shell", "ui", "voice"],
   "files": ["answers", "connector", "shell", "toasts", "ui"],
-  "health": ["maclink", "onboarding", "settings", "ui"],
+  "health": ["onboarding", "settings", "ui"],
   "heylife": ["connector", "ui"],
   "home": ["answers", "connector", "settings", "shell", "thread"],
-  "location": ["maclink", "onboarding", "pendant", "ui"],
+  "location": ["onboarding", "pendant", "ui"],
   "matters": [
     "answers",
     "blocks",
@@ -109,7 +101,6 @@
   "pendant": [
     "connection",
     "location",
-    "maclink",
     "onboarding",
     "pairing",
     "settings",

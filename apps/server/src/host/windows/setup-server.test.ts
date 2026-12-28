@@ -888,8 +888,8 @@ test("Windows setup flow sets flow.done on completion and unlocks AI Continue, v
 
   // Other step transitions: you (keeps "That's me" visible so the footer disables it while phone is invalid),
   // sources (skip / connect / continue / broken), far (0 sources vs pick), backup.
-  expect(stepAnswerOf("you", ctx({ phone: "bad" }))).toBe("That’s me");
-  expect(stepAnswerOf("you", ctx({ phone: "+1 555 000 0000" }))).toBe(
+  expect(stepAnswerOf("identity", ctx({ phone: "bad" }))).toBe("That’s me");
+  expect(stepAnswerOf("identity", ctx({ phone: "+1 555 000 0000" }))).toBe(
     "That’s me"
   );
   expect(sourcesAnswerOf([{ id: "google", state: "off" }], {})).toBe(
@@ -936,21 +936,21 @@ test("the page reports a step only from its own origin, with the key, and only o
       method: "POST",
     });
   // Start, which draws the report's ID: nothing leaves before it.
-  expect((await postEvent({ step: "you" })).status).toBe(204);
+  expect((await postEvent({ step: "ai" })).status).toBe(204);
   expect(reported).toEqual([]);
   expect((await postEvent({ step: "computer" })).status).toBe(204);
   reported.length = 0;
-  expect(
-    (await postEvent({ step: "you" }, at("/").origin, "nope")).status
-  ).toBe(401);
-  expect((await postEvent({ step: "you" }, "https://example.com")).status).toBe(
+  expect((await postEvent({ step: "ai" }, at("/").origin, "nope")).status).toBe(
+    401
+  );
+  expect((await postEvent({ step: "ai" }, "https://example.com")).status).toBe(
     403
   );
   expect((await postEvent({ step: "Avery's diary" })).status).toBe(400);
   expect(reported).toEqual([]);
-  expect((await postEvent({ step: "you" })).status).toBe(204);
+  expect((await postEvent({ step: "ai" })).status).toBe(204);
   expect(reported.map((r) => [r.event, r.properties.step])).toStrictEqual([
-    ["setup_step", "you"],
+    ["setup_step", "ai"],
   ]);
 });
 

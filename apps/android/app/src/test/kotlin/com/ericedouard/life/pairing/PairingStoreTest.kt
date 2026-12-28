@@ -1,5 +1,15 @@
 package com.ericedouard.life.pairing
 
+import com.ericedouard.life.voiceHttp
+import com.ericedouard.life.dictation.DictationAPI
+import com.ericedouard.life.dictation.DictationRecoveryStore
+import com.ericedouard.life.location.LocationRecorder
+import com.ericedouard.life.pendant.LimitlessClock
+import com.ericedouard.life.pendant.Outbox
+import com.ericedouard.life.pendant.PendantStore
+import com.ericedouard.life.pendant.Presses
+import com.ericedouard.life.pendant.Uploader
+import com.ericedouard.life.pendant.record
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.LifePairing
 import com.ericedouard.life.MacLinkAddress
@@ -13,6 +23,11 @@ import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.connector.LifeTokens
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.location.FixStore
+import com.ericedouard.life.location.PlaceFix
+import com.ericedouard.life.heylife.PendingWakeCancel
+import com.ericedouard.life.voice.QuietRangeEntry
+import com.ericedouard.life.voice.FileQuietRangeOutbox
 import com.ericedouard.life.maclink.Seal
 import com.ericedouard.life.settings.phone.SettingsReminders
 import com.ericedouard.life.settings.phone.SettingsStore
@@ -62,35 +77,156 @@ class PairingStoreTest {
         assertEquals(2, told)
     }
 
-    /** What was noted for one computer (where he was) never goes to another: told before the new one is saved, and after. */
+    /** Only a committed change resets computer caches. */
     @Test fun leavingAComputerIsTold() {
         val told = mutableListOf<String?>()
         lateinit var store: PairingStore
         store = PairingStore(prefs, seal, moved = { told += store.pairing?.server }, left = {})
         store.pairing = home
         told.clear()
-        store.pairing = home.copy(token = "another-token-1234567")
+        store.pairing = home.copy(localId = "another-token-1234567")
         assertEquals("the same computer, a new token", emptyList<String?>(), told)
         val elsewhere = home.copy(server = "https://elsewhere.example")
+        prefs.isFull = true
+        assertThrows(Kept.NotKept::class.java) { store.pairing = elsewhere }
+        assertTrue(told.isEmpty())
+        assertEquals(home.server, restarted().pairing?.server)
+        prefs.isFull = false
         store.pairing = elsewhere
-        assertEquals(listOf(home.server, elsewhere.server), told)
+        assertEquals(listOf(elsewhere.server), told)
         told.clear()
         store.pairing = elsewhere.copy(macLink = MacLinkAddress("b".repeat(52), "https://relay.example"))
-        assertEquals("another computer's key at one address", 2, told.size)
+        assertEquals("another computer's key at one address", 1, told.size)
         told.clear()
         store.pairing = null
-        assertEquals(listOf(elsewhere.server, null), told)
+        assertEquals(listOf<String?>(null), told)
+    }
+
+    @Test fun refusedGrantRepairAndComputerChangeKeepEveryCapture() = runBlocking {
+        val dir = java.nio.file.Files.createTempDirectory("waiting").toFile()
+        try {
+            val fixes = FixStore(dir.resolve("locations"))
+            val fix = PlaceFix(5.0, 0.0, 0.0, "2026-01-02T03:04:05Z")
+            fixes.add(fix)
+            val recovery = DictationRecoveryStore(dir.resolve("recovery"))
+            val recording = recovery.begin("thread", System.currentTimeMillis())
+            val audio = byteArrayOf(1, 2, 3)
+            recording.pcmFile.writeBytes(audio)
+            val quiet = FileQuietRangeOutbox(dir.resolve("quiet"))
+            assertTrue(quiet.save(QuietRangeEntry("q", "previous", 1000, 6000, true, "previous")))
+            Outbox(dir).apply { append(Uploader.SHARED_SOURCE, listOf(1L to record(1))); close() }
+            suspend fun waiting() {
+                assertEquals(listOf(fix), fixes.waiting())
+                assertEquals(1L, Outbox(dir).count)
+                assertEquals("q", quiet.all().single().id)
+                assertTrue(audio.contentEquals(recovery.loadPcm(recording.recording.id)))
+            }
+            FakeLife().use { old ->
+                val address = Pairing(old.origin + "/voice", "phone")
+                val held = old.pair()
+                store.save(held)
+                store.pairing = address
+                old.voice { it.answer(401) }
+                old.token = { exchange, _ -> exchange.answer(400, """{"error":"invalid_grant"}""") }
+                val http = MCPClient(store).voiceHttp(address, held, okhttp3.OkHttpClient())
+                assertTrue(runCatching { LocationRecorder.sendFixes(fixes, address, http) }.isFailure)
+                assertNull(restarted().load())
+                waiting()
+
+                Kept(prefs, seal).put("sealedVoicePairing", """{"server":"${address.server}","token":"old"}""")
+                val repair = PairingStore(prefs, seal, rekey = { _, _ -> throw java.io.IOException() }, left = {})
+                assertNull(repair.pairing)
+                repair.save(held)
+                repair.pairing = address
+                assertEquals(address, restarted().pairing)
+                waiting()
+            }
+            FakeLife().use { next ->
+                val repaired = restarted()
+                val address = Pairing(next.origin + "/voice", "phone")
+                val held = next.pair()
+                prefs.isFull = true
+                assertThrows(Kept.NotKept::class.java) { repaired.save(held) }
+                prefs.isFull = false
+                waiting()
+                repaired.save(held)
+                repaired.pairing = address
+                waiting()
+                val paths = java.util.Collections.synchronizedList(mutableListOf<String>())
+                next.voice { exchange ->
+                    val path = exchange.requestURI.path
+                    paths.add(path)
+                    exchange.requestBody.readBytes()
+                    exchange.answer(200, when {
+                        path.endsWith("/composer") -> """{"text":"draft"}"""
+                        path.contains("/pages/") -> """{"highestPage":99,"labeledUntil":null}"""
+                        else -> "{}"
+                    })
+                }
+                val http = MCPClient(repaired).voiceHttp(address, held, okhttp3.OkHttpClient())
+                LocationRecorder.sendFixes(fixes, address, http)
+                assertTrue(fixes.waiting().isEmpty())
+                val bytes = recovery.loadPcm(recording.recording.id)
+                assertEquals("draft", DictationAPI(address, http).sendComposer(bytes, false).text)
+                assertTrue(recording.pcmFile.exists()) // Draft insertion still needs confirmation.
+                val uploader = Uploader(address, Outbox(dir), dir, http, LimitlessClock(PendantStore(prefs)),
+                    Presses(prefs), quietOutbox = quiet, quietPairingId = "current") { error("Unexpected reband") }
+                assertTrue(uploader.upload())
+                assertTrue(quiet.all().isEmpty())
+                assertEquals(0L, Outbox(dir).count)
+                assertEquals(listOf("/voice/location-history", "/voice/dictation/composer", "/voice/quiet-ranges"), paths.take(3))
+                assertTrue(paths.last().contains("/pages/"))
+            }
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun interruptedUpgradeRetriesBeforePublishingTheNewAddress() {
+        store.save(credentials())
+        val key = "sealedVoicePairing"
+        val old = """{"server":"https://home.example/voice","token":"old"}"""
+        Kept(prefs, seal).put(key, old)
+        val dir = java.nio.file.Files.createTempDirectory("pairing").toFile()
+        try {
+            val queues = listOf("quiet", "cancel").map { dir.resolve(it) }
+            val fixes = dir.resolve("fixes")
+            val fix = PlaceFix(5.0, 0.0, 0.0, "2026-01-02T03:04:05Z")
+            FixStore(fixes).add(fix)
+            val oldKey = "https://home.example/voice||old"
+            val newKey = "https://home.example/voice||phone"
+            val quiet = QuietRangeEntry("q", oldKey, 17, 29, true, "session")
+            val cancel = PendingWakeCancel(oldKey, 17, 29)
+            queues.first().writeText(Json.encodeToString(listOf(quiet)))
+            queues.last().writeText(Json.encodeToString(listOf(cancel)))
+            var interrupted = true
+            fun start() = PairingStore(prefs, seal, paired = { error("paired") }, moved = { error("moved") }, rekey = { from, to ->
+                com.ericedouard.life.rekeyVoiceQueues(if (interrupted) queues.take(1) else queues,
+                    com.ericedouard.life.voicePairingKey(from), com.ericedouard.life.voicePairingKey(to))
+                if (interrupted) throw java.io.IOException()
+            }, left = { error("left") })
+            assertNull(start().pairing)
+            assertEquals(old, Kept(prefs, seal)[key])
+            interrupted = false
+            repeat(2) {
+                val upgraded = start()
+                assertEquals(credentials(), upgraded.load())
+                assertEquals(Pairing("https://home.example/voice", "phone"), upgraded.pairing)
+                assertFalse(Kept(prefs, seal)[key]!!.contains("old"))
+                assertEquals(listOf(fix), FixStore(fixes).waiting())
+                assertEquals(listOf(quiet.copy(pairingId = newKey)), runBlocking { FileQuietRangeOutbox(queues.first()).all() })
+                assertEquals(listOf(cancel.copy(pairingId = newKey)), Json.decodeFromString<List<PendingWakeCancel>>(queues.last().readText()))
+            }
+        } finally { dir.deleteRecursively() }
     }
 
     @Test fun aPlainPairingIsSealedOnce() {
-        prefs.edit().putString("server", home.server).putString("token", home.token)
+        prefs.edit().putString("server", home.server).putString("token", home.localId)
             .putString("lifeCredentials", Json.encodeToString(credentials())).commit()
         // The Keystore does not answer at first: nothing is lost, and the next start does it.
         restarted(FlipSeal(isBusy = true))
-        assertEquals(home.token, prefs.getString("token", null))
-        assertEquals("paired all the same", home.copy(macLink = null), restarted(FlipSeal(isBusy = true)).pairing)
+        assertEquals(home.localId, prefs.getString("token", null))
+        assertNull(restarted(FlipSeal(isBusy = true)).pairing)
         val sealed = restarted()
-        assertEquals(home.copy(macLink = null), sealed.pairing)
+        assertEquals(home.copy(macLink = null, localId = "phone"), sealed.pairing)
         assertEquals(credentials(), sealed.load())
         assertEquals(setOf("sealedVoicePairing", "sealedLifePairing"), prefs.all.keys)
     }
@@ -111,7 +247,7 @@ class PairingStoreTest {
     }
 
     @Test fun forgettingAHalfNotYetSealedForgetsItsPlainValues() {
-        prefs.edit().putString("server", home.server).putString("token", home.token).commit()
+        prefs.edit().putString("server", home.server).putString("token", home.localId).commit()
         restarted(FlipSeal(isBusy = true)).forget(Half.Voice)
         assertTrue(prefs.all.isEmpty())
         assertNull(restarted().pairing)
@@ -199,7 +335,7 @@ class PairingStoreTest {
         store.pairing = home
         store.save(credentials())
         prefs.isFull = true
-        assertThrows(Kept.NotKept::class.java) { store.pairing = home.copy(token = "work-token-1234567") }
+        assertThrows(Kept.NotKept::class.java) { store.pairing = home.copy(localId = "work-token-1234567") }
         prefs.isFull = false
         seal.isBusy = true
         assertThrows(Kept.NotKept::class.java) { store.save(credentials("two")) }
@@ -211,13 +347,27 @@ class PairingStoreTest {
         assertEquals(credentials(), restarted().load())
     }
 
-    /** Life spent the last refresh token when it gave these: they serve on, though the phone cannot store them. */
-    @Test fun refreshedTokensThatCannotBeStoredStillServe() {
-        store.save(credentials())
-        seal.isBusy = true
-        assertTrue(store.swap("one", credentials(access = "access-2")))
-        assertEquals("access-2", store.load()?.tokens?.access)
-        assertFalse(store.swap("two", null))
+    @Test fun twoFailedSavesAndARestartNeverSpendAnUnsavedRefresh() = runBlocking {
+        FakeLife().use { life ->
+            val initial = life.pair()
+            store.save(initial)
+            val client = MCPClient(store)
+            seal.isBusy = true
+            assertEquals("access-2", client.bearer(initial.pairingId, "access-1"))
+            assertEquals("access-2", client.bearer(initial.pairingId, null))
+            assertEquals(1, life.refreshes)
+            assertFalse(store.swap("another", null))
+            seal.isBusy = false
+            prefs.isFull = true
+            assertEquals("access-2", client.bearer(initial.pairingId, "access-2"))
+            assertEquals(initial.tokens.refresh, store.load()?.tokens?.refresh)
+            prefs.isFull = false
+            val afterDeath = restarted()
+            assertEquals(initial, afterDeath.load())
+            assertEquals("access-2", MCPClient(afterDeath).bearer(initial.pairingId, "access-1"))
+            assertEquals(3, life.refreshes)
+            assertEquals("refresh-2", restarted().load()?.tokens?.refresh)
+        }
     }
 
     @Test fun forgettingAHalfLeavesTheOther() {
@@ -280,10 +430,10 @@ class PairingStoreTest {
     @Test fun aBrokenKeyIsReplacedAsHePairsAndABusyOneIsKept() {
         store.pairing = home
         seal.isBroken = true
-        assertThrows(Kept.NotKept::class.java) { store.pairing = home.copy(token = "work-token-1234567") }
+        assertThrows(Kept.NotKept::class.java) { store.pairing = home.copy(localId = "work-token-1234567") }
         store.renewIfBroken()
-        store.pairing = home.copy(token = "work-token-1234567")
-        assertEquals("work-token-1234567", restarted().pairing?.token)
+        store.pairing = home.copy(localId = "work-token-1234567")
+        assertEquals("work-token-1234567", restarted().pairing?.localId)
         seal.isBusy = true
         seal.isBroken = true
         store.renewIfBroken()
@@ -296,7 +446,7 @@ class PairingStoreTest {
         assertFalse("nothing to replace", store.isElsewhere(PairLink(null, home)))
         store.pairing = home
         store.save(credentials())
-        assertFalse(store.isElsewhere(PairLink(LifePairing("https://home.example", "ABC234"), home.copy(token = "another-token-123"))))
+        assertFalse(store.isElsewhere(PairLink(LifePairing("https://home.example", "ABC234"), home.copy(localId = "another-token-123"))))
         assertTrue(store.isElsewhere(PairLink(null, home.copy(server = "https://work.example"))))
         assertTrue(store.isElsewhere(PairLink(LifePairing("https://work.example", "ABC234"), null)))
         assertTrue("the same loopback address, another computer", store.isElsewhere(PairLink(null, home.copy(macLink = other))))

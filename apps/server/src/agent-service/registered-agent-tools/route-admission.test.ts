@@ -28,7 +28,6 @@ import { fakeRuntime } from "../test-support/fake-runtime";
 const PUBLIC = [
   /^\/\.well-known\//,
   /^\/auth\//,
-  /^\/voice\//,
   /^\/docs\/brand\.md$/,
   /^\/assets\//,
   /^\/icon(?:-512\.png|\.svg)$/,

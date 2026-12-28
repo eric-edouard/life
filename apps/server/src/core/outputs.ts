@@ -4,8 +4,8 @@ import {
   isBackupOn,
   isConnectorOn,
   settings,
-  type Settings,
 } from "./settings";
+import type { Settings } from "./settings";
 
 type TodoListSetting = NonNullable<Settings["todoList"]>;
 

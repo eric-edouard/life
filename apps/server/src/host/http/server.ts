@@ -63,7 +63,7 @@ import { warmChatFold } from "./tools/messaging-tools";
 import { unlockRoutes } from "./unlock-routes";
 import { vaultConnectRoute } from "./vault-connect-route";
 import { vaultRoutes } from "./vault-routes";
-import { forwardToVoice } from "./voice-forward";
+import { forwardToVoice, voiceProxyToken } from "./voice-forward";
 import {
   startWebAddress,
   webAddressRoutes,
@@ -123,7 +123,14 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
   const readOverview = createOverview(webAddressStatus);
   const buildFull =
     options.buildFullRoutes ??
-    (() => publicPortRoutes(undefined, undefined, issuerState, readOverview));
+    (() =>
+      publicPortRoutes(
+        undefined,
+        undefined,
+        issuerState,
+        undefined,
+        readOverview
+      ));
 
   // The app's port taken (a transient restart clash or another install's gateway) only leaves the app without its
   // status until a retry binds it; the public port never waits on it.
@@ -473,6 +480,7 @@ export function publicPortRoutes(
     }
   },
   issuerState?: IssuerState,
+  credential = voiceProxyToken,
   readOverview = createOverview(webAddressStatus)
 ) {
   const { origin, resource } = connector();
@@ -489,7 +497,7 @@ export function publicPortRoutes(
   });
   const routes = new Hono<Admitted>();
   if (voice) {
-    routes.all("/voice/*", forwardToVoice(voice));
+    routes.all("/voice/*", forwardToVoice(voice, credential));
   }
   // Ask Life's files have no cap and the others here their own, so they come before Life's.
   routes

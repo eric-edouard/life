@@ -8,7 +8,7 @@ import java.net.InetSocketAddress
 import java.util.Collections
 import java.util.concurrent.Executors
 import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
+import com.ericedouard.life.signedVoice
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -64,7 +64,7 @@ class VoiceTeachingTest {
 
     private fun api() = OwnerVoiceAPI(
         Pairing("http://127.0.0.1:${server.address.port}/voice/", TOKEN),
-        OkHttpClient(),
+        signedVoice(TOKEN),
     )
 
     @Test fun phraseLifecycleSupportsSaveRetryAndKept() {

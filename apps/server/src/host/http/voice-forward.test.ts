@@ -4,9 +4,11 @@ import { connect } from "node:net";
 import { gzipSync } from "node:zlib";
 
 import { Hono } from "hono";
+import { decodeJwt } from "jose";
 
 import { pairedAccessTokenOf } from "../../test-data/connector/paired-token";
 import { VOICE_URL } from "../../voice-server/voice-server-call";
+import { revokePairedApp } from "../connector/oauth-store";
 import { publicPortRoutes, voiceAddressOf } from "./server";
 
 // A made-up voice server: echoes what reached it, a gzipped answer, a long wait, and its map page.
@@ -20,9 +22,14 @@ const voice = Bun.serve({
       path: `${pathname}${search}`,
       sha: createHash("sha256").update(body).digest("hex"),
     });
+    if (pathname === "/refused")
+      return new Response("fixture-proxy", { status: 401 });
     if (pathname === "/gzip") {
       return new Response(gzipSync("made-up words"), {
-        headers: { "content-encoding": "gzip" },
+        headers: {
+          "content-encoding": "gzip",
+          authorization: "Bearer fixture-proxy",
+        },
       });
     }
     if (pathname === "/changes") {
@@ -38,7 +45,12 @@ const voice = Bun.serve({
 const lifeAt = (voiceAt: string) =>
   Bun.serve({
     development: false,
-    fetch: publicPortRoutes(voiceAt).fetch,
+    fetch: publicPortRoutes(
+      voiceAt,
+      undefined,
+      undefined,
+      () => "fixture-proxy"
+    ).fetch,
     hostname: "127.0.0.1",
     // Life's listener as it serves, but an idle limit of 1 s, so the long poll's test is quick.
     idleTimeout: 1,
@@ -46,6 +58,41 @@ const lifeAt = (voiceAt: string) =>
   });
 const life = lifeAt(`http://127.0.0.1:${voice.port}`);
 const at = (path: string) => `http://127.0.0.1:${life.port}${path}`;
+const call = (path: string, init?: RequestInit) => fetch(at(path), init);
+const headers = {
+  authorization: `Bearer ${await pairedAccessTokenOf(call, "phone")}`,
+};
+it("only current phones can use voice and upstream auth failures stay local", async () => {
+  const request = (token: string) =>
+    fetch(at("/voice/health"), {
+      headers: { authorization: `Bearer ${token}` },
+    });
+  const first = await pairedAccessTokenOf(call, "phone");
+  expect((await request(first)).status).toBe(200);
+  revokePairedApp(String(decodeJwt(first).client_id), "fixture", "tap");
+  expect((await request(first)).status).toBe(401);
+  expect((await request("previous")).status).toBe(401);
+  expect((await fetch(at("/voice/health"), { headers })).status).toBe(200);
+  for (const kind of ["external", "agent", "satellite", "macApp"] as const) {
+    expect((await request(await pairedAccessTokenOf(call, kind))).status).toBe(
+      403
+    );
+  }
+  const response = await fetch(at("/voice/refused"), { headers });
+  expect(response.status).toBe(502);
+  expect(await response.text()).not.toContain("fixture-proxy");
+});
+it("withholds the host key from a configured destination and fails closed without it", async () => {
+  const count = seen.length;
+  const url = `http://127.0.0.1:${voice.port}`;
+  for (const app of [
+    publicPortRoutes(url),
+    publicPortRoutes(url, undefined, undefined, () => undefined),
+  ]) {
+    expect((await app.request("/voice/health", { headers })).status).toBe(502);
+  }
+  expect(seen).toHaveLength(count);
+});
 afterAll(() => {
   life.stop(true);
   voice.stop(true);
@@ -55,12 +102,12 @@ it("/voice/… reaches the voice server without its prefix, with its query and t
   const body = randomBytes(20 * 1024 * 1024);
   const res = await fetch(at("/voice/backup/pack?since=5"), {
     body,
-    headers: { authorization: "Bearer made-up" },
+    headers,
     method: "PUT",
   });
   expect(res.status).toBe(200);
   expect(seen.at(-1)).toEqual({
-    auth: "Bearer made-up",
+    auth: "Bearer fixture-proxy",
     path: "/backup/pack?since=5",
     sha: createHash("sha256").update(body).digest("hex"),
   });
@@ -92,7 +139,8 @@ it("Life's own routes still refuse a body over 256 KiB, /mcp with a token too; o
 });
 
 it("the voice server's answer passes as it came, gzip included", async () => {
-  const res = await fetch(at("/voice/gzip"), { decompress: false });
+  const res = await fetch(at("/voice/gzip"), { headers, decompress: false });
+  expect(res.headers.has("authorization")).toBe(false);
   expect(new Uint8Array(await res.arrayBuffer())).toEqual(
     new Uint8Array(gzipSync("made-up words"))
   );
@@ -100,7 +148,9 @@ it("the voice server's answer passes as it came, gzip included", async () => {
 
 it("a long poll outlasts the listener's idle limit", async () => {
   // Bun checks idle limits every few seconds: 4 s is past a 1 s limit for sure.
-  expect((await fetch(at("/voice/changes?wait=4"))).status).toBe(200);
+  expect((await fetch(at("/voice/changes?wait=4"), { headers })).status).toBe(
+    200
+  );
 }, 20_000); // the 4 s wait itself, then a loaded Mac's slack
 
 it("the speaker map stays off Life's origin, a look-alike path is not the voice server's, and its absence is a 502", async () => {
@@ -127,7 +177,7 @@ it("the speaker map stays off Life's origin, a look-alike path is not the voice 
   ];
   const results = await Promise.all(
     blocked.map(async (path) => {
-      const res = await fetch(at(path));
+      const res = await fetch(at(path), { headers });
       return [path, res.status, await res.text()] as const;
     })
   );
@@ -135,7 +185,8 @@ it("the speaker map stays off Life's origin, a look-alike path is not the voice 
   expect(seen.length).toBe(before);
   const off = lifeAt("http://127.0.0.1:1");
   expect(
-    (await fetch(`http://127.0.0.1:${off.port}/voice/health`)).status
+    (await fetch(`http://127.0.0.1:${off.port}/voice/health`, { headers }))
+      .status
   ).toBe(502);
   off.stop(true);
 });
@@ -144,7 +195,7 @@ const rawGet = (port: number, rawPath: string) =>
   new Promise<{ body: string; status: string }>((resolve, reject) => {
     const socket = connect({ host: "127.0.0.1", port }, () => {
       socket.write(
-        `GET ${rawPath} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`
+        `GET ${rawPath} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: ${headers.authorization}\r\nConnection: close\r\n\r\n`
       );
     });
     let out = "";
@@ -213,7 +264,9 @@ it("legitimate percent-encoded voice paths still forward intact", async () => {
     ["/voice/backup/pack%251", "/backup/pack%251"],
   ] as const;
   const statuses = await Promise.all(
-    cases.map(async ([reqPath]) => (await fetch(at(reqPath))).status)
+    cases.map(
+      async ([reqPath]) => (await fetch(at(reqPath), { headers })).status
+    )
   );
   expect(statuses).toEqual([200, 200]);
   expect(
@@ -225,7 +278,7 @@ it("legitimate percent-encoded voice paths still forward intact", async () => {
 });
 
 it("with no voice server set, Life has no /voice", async () => {
-  const res = await publicPortRoutes("").request("/voice/health");
+  const res = await publicPortRoutes("").request("/voice/health", { headers });
   expect(res.status).toBe(404);
 });
 

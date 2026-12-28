@@ -151,7 +151,7 @@ const deadCodeFindings = (): GateFinding[] => {
     }
     const rows = report[category];
     if (!Array.isArray(rows)) {
-      throw new Error(`Unmapped Fallow category ${category}`);
+      throw new TypeError(`Unmapped Fallow category ${category}`);
     }
     return rows.map((row: DeadCodeRow) => deadCodeFindingOf(category, row));
   });

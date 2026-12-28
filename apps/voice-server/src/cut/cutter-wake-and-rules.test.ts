@@ -250,7 +250,7 @@ test("a speech end is taken only for the wake the server holds", async () => {
     at: number,
     source = CUTTER_SOURCE
   ): Promise<unknown> =>
-    (
+    await (
       await app.request(`/sources/${source}/wakes/speech-end`, {
         body: JSON.stringify({
           speechEnd: new Date(at).toISOString(),
@@ -306,7 +306,9 @@ test("a wake posted again drops the speech end it had", async () => {
   const app = h.build();
   const greeting = (pieceA.map.segments[1]?.[0] ?? 0) + 500;
   const wake = async (): Promise<unknown> =>
-    (await postWake(app, CUTTER_SOURCE, greeting, greeting + 1000)).json();
+    await (
+      await postWake(app, CUTTER_SOURCE, greeting, greeting + 1000)
+    ).json();
   try {
     expect(await wake()).toEqual({ accepted: true });
     expect(
@@ -410,7 +412,7 @@ test("he spoke on after his speech end: the block after the wake's closes at his
 
 test("a speech end after the wake's job is done closes his continuation's block", async () => {
   const postEnd = async (start: number, at: number): Promise<unknown> =>
-    (
+    await (
       await app.request(`/sources/${CUTTER_SOURCE}/wakes/speech-end`, {
         body: JSON.stringify({
           speechEnd: new Date(at).toISOString(),
@@ -522,7 +524,7 @@ test("a live wake hint only accelerates its own source when the switch is on, wi
     app: ReturnType<typeof h.build>,
     source = CUTTER_SOURCE
   ): Promise<unknown> =>
-    (await postWake(app, source, greeting, greeting + 1000)).json();
+    await (await postWake(app, source, greeting, greeting + 1000)).json();
   setSwitches(h.env.db, { heyLife: false });
   expect(await hint(h.appWith())).toEqual({ accepted: false });
   setSwitches(h.env.db, { heyLife: true });

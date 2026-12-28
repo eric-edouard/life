@@ -26,7 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isRunning = false
     private var links: [URL] = []
     private(set) lazy var quitting = Quitting(
-        stop: { [supervisor] in supervisor.stop() },
+        stop: { [supervisor] in
+            UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
+            UserDefaults.standard.removeObject(forKey: Setup.returningPermissionRow)
+            supervisor.stop()
+        },
         lift: { _ = await Helper.run(["settings", "never-sleep", "lift"]) }, terminate: { NSApp.terminate(nil) })
 
     override init() {
@@ -112,7 +116,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         supervisor.onOpenLoginItems = { SMAppService.openSystemSettingsLoginItems() }
         supervisor.onUpdateChecks = { [weak self] on in self?.updates?.apply(automatic: on) }
         let isReturning = UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
-        UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
         if !isReturning { UserDefaults.standard.removeObject(forKey: Setup.keptScreenUse) }
         supervisor.onFirstInfo = { [weak self] info in
             UiFailureReporter.shared.clear("host_start")
@@ -123,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if origin == .person && links.isEmpty {
             if isReturning {
-                SetupWindow.show(supervisor: supervisor, step: UserDefaults.standard.string(forKey: Setup.keptStep))
+                SetupWindow.show(supervisor: supervisor)
             } else {
                 showLife()
             }

@@ -357,7 +357,7 @@ function wire(){var b=document.getElementById('box');
   each('[data-connect]',connectAll);
   each('[data-go]',function(){var s=live()[S.step];if(s.id==='backup'&&!S.shown){S.shown=true;return render();}next(1);});
   each('[data-back]',function(){next(-1);});
-  /* the code carries voice's device token: shown on his tap, gone after its 5 minutes (here 5 seconds, then the pairing) */
+  /* the code carries short-lived phone pairing proof: shown on his tap, gone after its 5 minutes (here 5 seconds, then the pairing) */
   each('[data-code]',function(){S.code=true;render();later(function(){S.phone='paired';render();},5000);});}
 function next(d){clear();S.step=Math.max(0,Math.min(live().length-1,S.step+d));var s=live()[S.step];
   if(s.id==='phone'){S.phone='waiting';S.code=false;}render();}

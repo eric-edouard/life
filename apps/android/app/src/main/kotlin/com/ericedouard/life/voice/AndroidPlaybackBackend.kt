@@ -47,7 +47,7 @@ private fun bluetoothClassOf(bluetooth: BluetoothManager?, address: String?): In
 }
 
 /** Android `MediaPlayer` backend with transient speech audio focus, exact seek, timestamp latency, and routing updates. */
-class MediaPlayerBackend(context: Context) : AudioBackend {
+class MediaPlayerBackend(private val context: Context) : AudioBackend {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val bluetooth = context.getSystemService(BluetoothManager::class.java)
     private val attributes = mediaSpeechAttributes()
@@ -118,6 +118,7 @@ class MediaPlayerBackend(context: Context) : AudioBackend {
         player = mp
         pendingRate = rate
         return try {
+            mp.setWakeMode(context, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             mp.setAudioAttributes(attributes)
             source(mp)
             mp.setOnCompletionListener { onCompleted() }

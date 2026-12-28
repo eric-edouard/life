@@ -155,7 +155,7 @@
     "Toasts"
   ],
   "Siri": ["Connector"],
-  "Sync": ["Connection", "Health", "Pendant", "Root"],
+  "Sync": ["Connection", "Connector", "Health", "Pendant", "Root"],
   "Thread": [
     "Blocks",
     "ConnectedLives",

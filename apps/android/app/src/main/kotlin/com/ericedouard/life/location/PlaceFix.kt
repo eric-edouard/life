@@ -23,8 +23,7 @@ data class PlaceFix(val accuracyM: Double, val latitude: Double, val longitude: 
 }
 
 /** The fixes his computer does not have yet, a line each. One goes once the computer answered that it has it (sent twice, it is
- * stored once there), and all of them as location ends for this phone: sync off, the pendant forgotten, location no longer
- * allowed, or another computer paired. */
+ * stored once there). Pending fixes follow the phone unless location is switched off or permission withdrawn. */
 class FixStore(private val file: File) {
     /** On a line of its own, after whatever a write cut short left. `isWanted` is asked under `clear`'s lock: what ends location
      * is written before its `clear`, so a fix taken meanwhile is never kept. */

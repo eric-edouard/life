@@ -9,7 +9,7 @@ import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.Executors
 import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
+import com.ericedouard.life.signedVoice
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -49,7 +49,7 @@ class HeyLifeCoreTest {
         threads.shutdown()
     }
 
-    private fun api() = HeyLifeAPI(Pairing("http://127.0.0.1:${server.address.port}/voice/", TOKEN), OkHttpClient())
+    private fun api() = HeyLifeAPI(Pairing("http://127.0.0.1:${server.address.port}/voice/", TOKEN), signedVoice(TOKEN))
 
     @Test fun apiSendsOggParsesStructured503AndRejectsInvalidAudio() = runBlocking<Unit> {
         val client = api()

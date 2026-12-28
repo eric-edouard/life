@@ -22,7 +22,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.Store
-import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.pendant.attempt
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -46,7 +45,7 @@ fun Context.mayLocate() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LO
 fun Context.mayAlwaysLocate() =
     mayLocate() && checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-/** Persisted in-app one-tap off toggle for location fixes; defaults ON when OS permission is granted and resets on unpair. */
+/** Persisted in-app one-tap off toggle for location fixes; defaults ON when OS permission is granted and stays off across pairing changes if disabled. */
 class LocationSwitch(private val prefs: SharedPreferences) {
     private val _enabled = MutableStateFlow(prefs.getBoolean(KEY, true))
     val isEnabled: StateFlow<Boolean> = _enabled.asStateFlow()
@@ -55,11 +54,6 @@ class LocationSwitch(private val prefs: SharedPreferences) {
         prefs.edit { putBoolean(KEY, enabled) }
         _enabled.value = enabled
         if (!enabled) onOff()
-    }
-
-    fun reset() {
-        prefs.edit { remove(KEY) }
-        _enabled.value = true
     }
 
     companion object {
@@ -122,20 +116,7 @@ class LocationRecorder(
 
     private suspend fun send() {
         val pairing = store.pairing.pairing ?: return
-        while (true) {
-            val batch = store.fixes.waiting().take(MAX_SENT)
-            if (batch.isEmpty()) return
-            post(pairing, Json.encodeToString(Sent(batch)))
-            store.fixes.sent(batch)
-        }
-    }
-
-    private suspend fun post(pairing: Pairing, body: String) = runInterruptible(Dispatchers.IO) {
-        val request = Request.Builder().url(pairing.server.toHttpUrl().newBuilder().addPathSegment("location-history").build())
-            .header("authorization", "Bearer ${pairing.token}")
-            .post(body.toRequestBody("application/json".toMediaType())).build()
-        AppMacLink.of(context).client(pairing.macLink).newBuilder().callTimeout(TRY_MILLIS, TimeUnit.MILLISECONDS).build()
-            .newCall(request).execute().use { if (!it.isSuccessful) throw IOException("The places were refused (HTTP ${it.code})") }
+        sendFixes(store.fixes, pairing, store.voiceHttp(pairing))
     }
 
     /** Lets the phone sleep until the next fix. A coroutine's `delay` stands still while it sleeps, and two hours without a fix end a
@@ -162,7 +143,22 @@ class LocationRecorder(
 
     @Serializable private class Sent(val fixes: List<PlaceFix>)
 
-    private companion object {
+    internal companion object {
+        suspend fun sendFixes(fixes: FixStore, pairing: Pairing, http: okhttp3.OkHttpClient) = runInterruptible(Dispatchers.IO) {
+            val client = http.newBuilder().callTimeout(TRY_MILLIS, TimeUnit.MILLISECONDS).build()
+            val url = pairing.server.toHttpUrl().newBuilder().addPathSegment("location-history").build()
+            while (true) {
+                val batch = fixes.waiting().take(MAX_SENT)
+                if (batch.isEmpty()) break
+                val body = Json.encodeToString(Sent(batch))
+                val request = Request.Builder().url(url).post(body.toRequestBody("application/json".toMediaType())).build()
+                client.newCall(request).execute().use {
+                    if (!it.isSuccessful) throw IOException("The places were refused (HTTP ${it.code})")
+                }
+                fixes.sent(batch)
+            }
+        }
+
         const val NEXT_FIX = "com.ericedouard.life.NEXT_FIX"
         const val EVERY_MILLIS = 5 * 60_000L
         const val TRY_MILLIS = 30_000L

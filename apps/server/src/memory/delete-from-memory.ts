@@ -296,7 +296,7 @@ async function readUnitsWithWhom(
   const paged = await pagedNow(people);
   const stylePeople = () =>
     Promise.resolve({ paged: new Set(paged), resolve: people.resolve });
-  return Promise.all(
+  return await Promise.all(
     units.map(async (u) => {
       const now = unitNow(u, people.refOf);
       if (u.id === saved?.unit) {

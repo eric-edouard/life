@@ -12,6 +12,16 @@ data class QuietSpan(val startMs: Long, val endMs: Long) {
     val durationMs: Long get() = endMs - startMs
 }
 
+/** Device clocks follow elapsed time. Phone-persisted Omi pages follow packet receipt time. */
+internal fun quietSpans(startWall: Long, elapsed: Long, wallNow: Long, finalized: Boolean): List<QuietSpan> {
+    val tail = if (finalized) PlaybackQuiet.PADDING_MS else PlaybackQuiet.RESERVE_MS
+    fun span(start: Long) = QuietSpan(start - PlaybackQuiet.PADDING_MS, start + elapsed + tail)
+    val device = span(startWall)
+    val phone = span(wallNow - elapsed)
+    if (device.endMs < phone.startMs || phone.endMs < device.startMs) return listOf(device, phone)
+    return listOf(QuietSpan(minOf(device.startMs, phone.startMs), maxOf(device.endMs, phone.endMs)))
+}
+
 /** One audio output route as seen by the phone; `bluetoothClass` is Android's `BluetoothClass.Device` value when known. */
 data class OutputPort(val kind: Kind, val bluetoothClass: Int? = null, val name: String = "") {
     enum class Kind {
@@ -27,33 +37,37 @@ data class OutputPort(val kind: Kind, val bluetoothClass: Int? = null, val name:
 class PlaybackQuiet {
     enum class Change { Opened, Extended, Closed }
 
-    data class Update(val change: Change, val span: QuietSpan)
+    data class Update(val change: Change, val spans: List<QuietSpan>) {
+        val span get() = spans.first()
+    }
 
     var openedAt: Long? = null
         private set
     private var storedAt: Long? = null
+    private var openedTick = 0L
 
     /** Follows the player at `atMs`; returns the padded span to store when it opens, every `REFRESH_MS` while open, and when it closes. */
-    fun update(outLoud: Boolean, isPlaying: Boolean, isSpeaking: Boolean, atMs: Long): Update? {
+    fun update(outLoud: Boolean, isPlaying: Boolean, isSpeaking: Boolean, atMs: Long, tick: Long = atMs): Update? {
         val active = isSpeaking || (outLoud && isPlaying)
         val start = openedAt
         return when {
             start == null && !active -> null
             start == null && active -> {
                 openedAt = atMs
-                storedAt = atMs
-                Update(Change.Opened, QuietSpan(atMs - PADDING_MS, atMs + RESERVE_MS))
+                storedAt = tick
+                openedTick = tick
+                Update(Change.Opened, quietSpans(atMs, 0, atMs, finalized = false))
             }
             start != null && active -> {
                 val last = storedAt ?: return null
-                if (atMs - last < REFRESH_MS) return null
-                storedAt = atMs
-                Update(Change.Extended, QuietSpan(start - PADDING_MS, atMs + RESERVE_MS))
+                if (tick - last < REFRESH_MS) return null
+                storedAt = tick
+                Update(Change.Extended, quietSpans(start, tick - openedTick, atMs, finalized = false))
             }
             start != null && !active -> {
                 openedAt = null
                 storedAt = null
-                Update(Change.Closed, QuietSpan(start - PADDING_MS, atMs + PADDING_MS))
+                Update(Change.Closed, quietSpans(start, tick - openedTick, atMs, finalized = true))
             }
             else -> null
         }

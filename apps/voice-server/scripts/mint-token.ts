@@ -1,6 +1,5 @@
 // Mints a token; only its hash goes into the server env. Rotate by minting again.
-//   bun run mint-token              the phone's device token, DEVICE_TOKEN_HASH, and its pairing link
-//                                   (PUBLIC_BASE_URL) to open on the iPhone or show as a QR code
+//   bun run mint-token              the local proxy token, DEVICE_TOKEN_HASH
 //   bun run mint-token life         Life's own token (its secrets.json), LIFE_TOKEN_HASH: only the routes Life calls
 //   bun run mint-token read         a reader's token, READ_TOKEN_HASH: the contract's reads
 //   bun run mint-token corrections  a reader's token, CORRECTIONS_TOKEN_HASH: reads and corrections
@@ -13,7 +12,7 @@ import { parseScriptArgs } from "../../../scripts/shared/script-cli";
 
 const KINDS = {
   corrections: ["the reader's settings", "CORRECTIONS_TOKEN_HASH"],
-  device: ["the pairing link below", "DEVICE_TOKEN_HASH"],
+  device: ["the local connector only", "DEVICE_TOKEN_HASH"],
   life: ["Life's secrets.json", "LIFE_TOKEN_HASH"],
   map: ["the voice map URL fragment", "MAP_TOKEN_HASH"],
   read: ["the reader's settings", "READ_TOKEN_HASH"],
@@ -35,16 +34,4 @@ if (import.meta.main) {
   const { hash, token, variable, where } = mintToken(kind);
   console.log(`token (put it in ${where}, store it nowhere else): ${token}`);
   console.log(`${variable}=${hash}`);
-  const server = process.env.PUBLIC_BASE_URL;
-  if (kind === "device" && server && !server.startsWith("https://")) {
-    console.log(
-      "no pairing link: the phone pairs only with an https:// PUBLIC_BASE_URL"
-    );
-  } else if (kind === "device" && server) {
-    const link = new URL("life://pair");
-    link.search = new URLSearchParams({ token, url: server }).toString();
-    console.log(
-      `pairing link (open it on the iPhone, or as a QR code): ${link}`
-    );
-  }
 }

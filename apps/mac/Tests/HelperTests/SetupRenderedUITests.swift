@@ -694,14 +694,14 @@ internal struct SetupRenderedUITests {
         let visible: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(visible.contains("Let’s make you a power user"))
         #expect(visible.contains("Full Disk Access"))
-        #expect(visible.contains("Screen Recording"))
+        #expect(!visible.contains("Screen Recording"))
         #expect(visible.contains("Login Items"))
-        #expect(visible.contains("Quick permissions"))
+        #expect(!visible.contains("Quick permissions"))
         #expect(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting) != nil)
     }
 
-    @Test("rendered-you-step-always-on-disclosure-and-login-item-approval")
-    internal func renderedYouStepShowsAlwaysOnSwitchCollapsedContactDetailsAndInlineLoginItemApproval() async throws {
+    @Test("rendered-identity-after-mac-access")
+    internal func renderedIdentityDefersPowerAndLoginItems() async throws {
         _ = RenderedSetupHarness.launchAppOnce
         let suiteName: String = "test.rendered.you.\(UUID().uuidString)"
         let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
@@ -719,12 +719,7 @@ internal struct SetupRenderedUITests {
         setup.begin()
         #expect(setup.step == .permissions)
         setup.completePermissions()
-        #expect(setup.step == .computerScreen)
-        setup.advance()
-        #expect(setup.step == .unlock)
-        setup.advance()
-        #expect(setup.step == .you)
-
+        #expect(setup.step == .ai && setup.needsIdentityConfirmation)
         let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
         let window: NSWindow = .init(
             contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
@@ -737,8 +732,8 @@ internal struct SetupRenderedUITests {
         let initialText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(initialText.contains("Is this you?"))
         #expect(initialText.contains("Add email or phone (optional)"))
-        #expect(initialText.contains("Keep this Mac always on"))
-        #expect(initialText.contains("10% battery"))
+        #expect(!initialText.contains("Keep this Mac always on"))
+        #expect(!initialText.contains("10% battery"))
         #expect(!initialText.contains("Open Login Items"))
         #expect(!initialText.contains("—"))
         if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D3_DIR"] {
@@ -749,17 +744,11 @@ internal struct SetupRenderedUITests {
                 of: hosting, to: URL(filePath: captureDir).appending(path: "mac-you-default.png"))
         }
 
-        // Login Items is handled on PermissionsStep, so YouStep stays focused on identity and Always On.
+        // Login Items stays on Permissions.
         supervisor.loginItemNeedsApproval = true
         await RenderedSetupHarness.pump(hosting)
         let approvalText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(!approvalText.contains("Open Life when you log in"))
-        // Turning Always On off immediately updates the disclosure copy.
-        setup.keepsAwake = false
-        await RenderedSetupHarness.pump(hosting)
-        let offText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(offText.contains("Your Mac can sleep as usual. Life pauses while it sleeps."))
-        #expect(!offText.contains("10% battery"))
         // Invalid phone keeps "That’s me" visible and offers "Clear phone".
         setup.phone = "0612345678"
         await RenderedSetupHarness.pump(hosting)

@@ -1,9 +1,5 @@
-import {
-  isOnEvent,
-  type ReminderSchedule,
-  type TimedSchedule,
-  zonedAt,
-} from "./reminder-schedule";
+import { isOnEvent, zonedAt } from "./reminder-schedule";
+import type { ReminderSchedule, TimedSchedule } from "./reminder-schedule";
 
 // A repeating reminder's schedule as his phone says it under its title ("Weekdays at {10:00}"): written by code from the stored
 // schedule, never by a model. Pure.

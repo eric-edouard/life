@@ -13,7 +13,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.ericedouard.life.Store
-import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.settings.phone.PhoneReport
 import java.util.concurrent.TimeUnit
 
@@ -29,7 +28,7 @@ class HealthSyncWorker(
         val pairing = store.pairing.pairing ?: return Result.success()
         if (!store.healthStore.isEnabled.value) return Result.success()
         val expectedPairingId = store.voicePairingId(pairing)
-        val api = HealthAPI(pairing, AppMacLink.of(applicationContext).client(pairing.macLink))
+        val api = HealthAPI(pairing, store.voiceHttp(pairing))
         val result = when (store.healthSync.sync(expectedPairingId = expectedPairingId) { chunk -> api.upload(chunk) }) {
             is HealthSync.Outcome.Synced -> Result.success()
             is HealthSync.Outcome.Skipped -> Result.success()

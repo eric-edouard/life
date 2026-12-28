@@ -28,11 +28,8 @@ import {
   testConfig,
   testDb,
 } from "../test-support/testing";
-import {
-  type CutOutcome,
-  type ExcerptPriority,
-  excerptQueue,
-} from "./excerpt-queue";
+import { excerptQueue } from "./excerpt-queue";
+import type { CutOutcome, ExcerptPriority } from "./excerpt-queue";
 import { excerptSampler } from "./excerpts";
 
 const BASE_AT = Date.parse("2026-10-01T08:00:00Z");

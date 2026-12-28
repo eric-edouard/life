@@ -83,10 +83,8 @@ import {
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import { rateOffersOf } from "../../memory/owner-requests/owner-request-after-answer";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
-import {
-  OWNER_REQUESTS,
-  type SubmittedRequestForOwner,
-} from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople, readPeopleStamp } from "../../memory/people/read-people";
 import { isReminderRef, threadEntryRefOf } from "../../memory/refs/refs";
@@ -1017,7 +1015,7 @@ export async function readLifeConversation(
 ) {
   const now = clock();
   if (o.pushId) {
-    return readPushIdConversation(o.pushId, o, now);
+    return await readPushIdConversation(o.pushId, o, now);
   }
   const to = o.before ?? now.toISOString();
   const from = new Date(Date.parse(to) - PAGE_DAYS * DAY).toISOString();

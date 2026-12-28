@@ -1,24 +1,27 @@
 import Foundation
+import Darwin
 import LifeWire
 import os
 
-/// The bearer every call carries. Life replaces the refresh token each time it is used, so two refreshes at once would
-/// lose the pairing: there is one at a time in a process, and whoever asks meanwhile waits for it. Another process on
-/// the same store (the notification extension) may still refresh at the same moment: a refused refresh reads the store
-/// again before it ends the pairing.
+/// Calls in this process share one refresh task. The app and notification extension lock the same file
+/// and reload the Keychain inside that lock before spending a rotating refresh token.
 public actor LifeSession {
     /// A token with less than this left is replaced before it is used.
     private static let margin: TimeInterval = 60
     private static let log = Logger(subsystem: "app.life", category: "session")
 
+    private let lockURL: URL?
     private let store: any TokenStore
     private let oauth: LifeOAuth
     private let now: @Sendable () -> Date
     /// The refresh under way, with the pairing it is for: a caller for another pairing never waits on it.
     private var refreshing: (pairing: LifeEndpoint, task: Task<LifeTokens, any Error>)?
 
-    public init(store: any TokenStore, oauth: LifeOAuth = LifeOAuth(), now: @escaping @Sendable () -> Date = { Date() })
-    {
+    public init(
+        store: any TokenStore, lockURL: URL? = nil, oauth: LifeOAuth = LifeOAuth(),
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.lockURL = lockURL
         self.store = store
         self.oauth = oauth
         self.now = now
@@ -52,6 +55,20 @@ public actor LifeSession {
         return held
     }
 
+    private static func acquire(_ url: URL?) async throws -> Int32? {
+        guard let url else { return nil }
+        let fd = open(url.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw URLError(.cannotOpenFile) }
+        do {
+            for _ in 0..<300 {
+                if flock(fd, LOCK_EX | LOCK_NB) == 0 { return fd }
+                guard errno == EWOULDBLOCK else { throw URLError(.cannotOpenFile) }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            throw URLError(.timedOut)
+        } catch { close(fd); throw error }
+    }
+
     private func refreshed(from held: LifeCredentials) async throws -> String {
         let pairing = held.endpoint
         if let refreshing, refreshing.pairing == pairing { return try await refreshing.task.value.access }
@@ -59,6 +76,11 @@ public actor LifeSession {
         // Kept inside the task, so every caller waiting on it gets the same end: whoever asks after it ends finds the new
         // tokens, never the replaced ones.
         let task = Task {
+            // The extension shares the rotating refresh token. Never block a cooperative thread on another process.
+            let descriptor = try await Self.acquire(lockURL)
+            defer { if let descriptor { close(descriptor) } }
+            guard let current = store.reload(), current.endpoint == pairing else { throw MCPError.notPaired }
+            if current.tokens.refresh != held.tokens.refresh { return current.tokens }
             do {
                 let tokens = try await oauth.refresh(held)
                 // Kept only while this pairing still holds: a refresh never brings back the last one.

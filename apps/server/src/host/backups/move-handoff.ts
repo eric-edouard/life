@@ -20,7 +20,7 @@ import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { syncPiOpenRouterAuth } from "../../core/pi-login";
-import { exec } from "../../core/proc";
+import type { exec } from "../../core/proc";
 import {
   interpretResticBackup,
   parseResticSummary,

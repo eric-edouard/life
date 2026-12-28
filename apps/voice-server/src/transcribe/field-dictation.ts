@@ -17,11 +17,8 @@ import { effectiveTranscriber } from "./config";
 import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
 import { isLocalPhrase, phrasesField } from "./route-turns";
-import {
-  transcribeComposer,
-  withDictationPriority,
-  type Phrase,
-} from "./speech-service";
+import { transcribeComposer, withDictationPriority } from "./speech-service";
+import type { Phrase } from "./speech-service";
 
 // The owner waits at the field: a MAI slot frees when any send ends, and dictation goes first.
 const SLOT_WAIT_MS = 60_000;

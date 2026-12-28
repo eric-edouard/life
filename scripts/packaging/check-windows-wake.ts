@@ -41,7 +41,7 @@ async function checkWindowsWake(exePath: string) {
     join(state, "bunfig.toml"),
     'preload = ["./nonexistent-hostile-preload.js"]\n'
   );
-  const token = randomUUID();
+  const proxyToken = randomUUID();
   const probe = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -65,7 +65,7 @@ async function checkWindowsWake(exePath: string) {
         AUDIO_DIR: join(state, "audio"),
         BUN_BE_BUN: "1",
         DATABASE_PATH: join(state, "voice.sqlite"),
-        DEVICE_TOKEN_HASH: sha256Hex(token),
+        DEVICE_TOKEN_HASH: sha256Hex(proxyToken),
         LIFE_STATE_DIR: state,
         LISTEN_HOST: "127.0.0.1",
         PORT: port,
@@ -80,7 +80,7 @@ async function checkWindowsWake(exePath: string) {
   );
   try {
     const headers = {
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${proxyToken}`,
       "Content-Type": "audio/ogg",
     };
     const url = `${base}/owner-voice/wake-seeds`;

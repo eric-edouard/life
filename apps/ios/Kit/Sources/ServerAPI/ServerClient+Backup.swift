@@ -66,7 +66,7 @@ extension ServerClient {
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         if let sha256 { request.setValue(sha256, forHTTPHeaderField: "X-Content-Sha256") }
         try await reporting {
-            let (data, response) = try await session.upload(for: request, fromFile: file)
+            let (data, response) = try await authorized(request) { try await session.upload(for: $0, fromFile: file) }
             guard isCurrent() else { throw CancellationError() }
             _ = try Self.check(data, response)
         }

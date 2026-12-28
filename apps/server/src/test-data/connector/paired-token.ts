@@ -18,7 +18,10 @@ const formOf = (fields: Record<string, string>): RequestInit => ({
 });
 
 /** Pairs a made-up app on the public port, as claude.ai does (register, authorize with a pairing, token), and returns its access token. */
-export const pairedAccessTokenOf = async (at: Request): Promise<string> => {
+export const pairedAccessTokenOf = async (
+  at: Request,
+  kind: "phone" | "satellite" | "external" | "agent" | "macApp" = "external"
+): Promise<string> => {
   const callback = "https://claude.ai/api/mcp/auth_callback";
   const { client_id } = (await (
     await at("/auth/oauth2/register", {
@@ -26,6 +29,10 @@ export const pairedAccessTokenOf = async (at: Request): Promise<string> => {
       method: "POST",
     })
   ).json()) as { client_id: string };
+  const proof = randomBytes(32).toString("base64url");
+  const phone = kind === "phone" ? proof : undefined;
+  const satellite = kind === "satellite" ? proof : undefined;
+  const mac = kind === "macApp" ? proof : undefined;
   const verifier = randomBytes(32).toString("base64url");
   const back = await at(
     "/auth/oauth2/authorize",
@@ -33,7 +40,16 @@ export const pairedAccessTokenOf = async (at: Request): Promise<string> => {
       client_id,
       code_challenge: sha256Hasher().update(verifier).digest("base64url"),
       code_challenge_method: "S256",
-      pairing: pair(),
+      pairing: pair(
+        kind === "agent" ? "example" : undefined,
+        undefined,
+        phone,
+        satellite,
+        mac
+      ),
+      ...(phone !== undefined && { phoneProof: phone }),
+      ...(satellite !== undefined && { satelliteProof: satellite }),
+      ...(mac !== undefined && { macAppProof: mac }),
       redirect_uri: callback,
       resource: connector().resource,
       response_type: "code",
