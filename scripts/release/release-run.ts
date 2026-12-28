@@ -7,6 +7,7 @@
 // `isPrepareSucceeded` is the signing Mac's trigger for internal Pilots delivery at the approved tag (`release-cut.ts`).
 import { clock, HOUR, MIN } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
@@ -215,7 +216,10 @@ interface ApprovalIo {
   readRunJobs?: (runId: number) => RunJob[];
   readSpeculative?: () => Promise<SpeculativeRelease | undefined>;
   readTagRuns: (version: string) => TagRun[];
-  recordSpeculativeRunId?: (runId: number) => Promise<void>;
+  recordSpeculativeRunId?: (
+    runId: number,
+    expected: { candidate: string; rcTag: string; version: string }
+  ) => Promise<void>;
   sleep: (ms: number) => Promise<void>;
 }
 
@@ -347,6 +351,70 @@ const approveTagRun = async (
   }
 };
 
+const auditReceiptHashOf = (args: {
+  candidate: string;
+  intendedVersion: string;
+  notesSha256: string;
+}): string =>
+  sha256Hex(
+    `${args.candidate}:${args.intendedVersion}:${args.notesSha256}:safe`
+  );
+
+type SpeculativeAuthState =
+  | { reason: string; status: "refused" }
+  | { spec: SpeculativeRelease; status: "authorized" }
+  | { status: "pending" };
+
+const classifySpeculativeRecord = (
+  spec: SpeculativeRelease | undefined,
+  args: { candidate: string; rcTag: string; version: string }
+): SpeculativeAuthState => {
+  if (
+    spec === undefined ||
+    spec.rcTag !== args.rcTag ||
+    spec.candidate !== args.candidate ||
+    spec.intendedVersion !== args.version
+  ) {
+    return {
+      reason: `speculative.json does not authorize ${args.rcTag} for ${args.version} on ${args.candidate}; nothing approved`,
+      status: "refused",
+    };
+  }
+  if (spec.completedAt === undefined || spec.tokenHash !== undefined) {
+    return { status: "pending" };
+  }
+  if (
+    spec.notesSha256 === "" ||
+    spec.auditReceiptHash !==
+      auditReceiptHashOf({
+        candidate: spec.candidate,
+        intendedVersion: spec.intendedVersion,
+        notesSha256: spec.notesSha256,
+      })
+  ) {
+    return {
+      reason: `speculative.json lacks valid completed audit evidence for ${args.rcTag}; nothing approved`,
+      status: "refused",
+    };
+  }
+  return { spec, status: "authorized" };
+};
+
+const assertSpeculativeAuthorized = async (
+  io: Pick<ApprovalIo, "readSpeculative">,
+  args: { candidate: string; rcTag: string; version: string }
+): Promise<SpeculativeRelease> => {
+  const state = classifySpeculativeRecord(await io.readSpeculative?.(), args);
+  if (state.status !== "authorized") {
+    throw new ApprovalRefused(
+      state.status === "refused"
+        ? state.reason
+        : `speculative.json for ${args.rcTag} is not completed; nothing approved`
+    );
+  }
+  return state.spec;
+};
+
 const waitForSpeculativeTag = async (
   io: ApprovalIo,
   args: { candidate: string; rcTag: string; version: string },
@@ -354,24 +422,59 @@ const waitForSpeculativeTag = async (
 ): Promise<string> => {
   const deadline = io.now() + limits.tagWaitMs;
   for (;;) {
-    const details = io.readRemoteTagDetails(args.rcTag);
-    if (details !== undefined) {
-      return auditedSpeculativeTagOf(args, details);
+    const auth = classifySpeculativeRecord(await io.readSpeculative?.(), args);
+    if (auth.status === "refused") {
+      throw new ApprovalRefused(auth.reason);
+    }
+    if (auth.status === "authorized") {
+      const details = io.readRemoteTagDetails(args.rcTag);
+      if (details !== undefined) {
+        return auditedSpeculativeTagOf(args, details);
+      }
     }
     if (io.now() >= deadline) {
       throw new Error(
-        `Speculative tag ${args.rcTag} did not reach origin in time`
+        `Speculative tag ${args.rcTag} did not complete audit and reach origin in time`
       );
     }
     await io.sleep(limits.pollMs);
   }
 };
 
+/** Revalidates speculative authorization immediately before approving pending release-tags deployments. */
+const approveSpeculativePending = async (
+  io: ApprovalIo,
+  run: TagRun,
+  args: { candidate: string; rcTag: string; version: string }
+): Promise<number> => {
+  const pending = io.readPendingDeployments(run.id);
+  const other = pending.find((d) => d.environmentName !== RELEASE_ENVIRONMENT);
+  if (other !== undefined) {
+    throw new ApprovalRefused(
+      `Run ${run.id} waits on environment ${other.environmentName}, not ${RELEASE_ENVIRONMENT}; nothing approved`
+    );
+  }
+  if (pending.some((d) => !d.canApprove)) {
+    throw new ApprovalRefused(
+      `This GitHub account cannot approve run ${run.id}`
+    );
+  }
+  if (pending.length > 0) {
+    await assertSpeculativeAuthorized(io, args);
+    io.approve(
+      run.id,
+      pending.map((d) => d.environmentId)
+    );
+  }
+  return pending.length;
+};
+
 /**
  * Explicitly approves a speculative RC tag's `release-tags` jobs after verifying:
- * 1. `speculative.json` matches exact `{ rcTag, candidate, intendedVersion }`,
+ * 1. `speculative.json` matches exact `{ rcTag, candidate, intendedVersion }` with completed audit evidence,
  * 2. Remote annotated `<rcTag>` carries the speculative header, commit, intended version, and safe audit,
- * 3. The single `push` run of `release.yml` for `<rcTag>` has exact `headSha === candidate`.
+ * 3. The single `push` run of `release.yml` for `<rcTag>` has exact `headSha === candidate`,
+ * 4. `speculative.json` is revalidated immediately before every deployment approval and state update.
  */
 const approveSpeculativeTagRun = async (
   io: ApprovalIo,
@@ -394,16 +497,9 @@ const approveSpeculativeTagRun = async (
       `Invalid speculative approval arguments (${args.rcTag}, ${args.version}, ${args.candidate}); nothing approved`
     );
   }
-  const spec = await io.readSpeculative?.();
-  if (
-    spec === undefined ||
-    spec.rcTag !== args.rcTag ||
-    spec.candidate !== args.candidate ||
-    spec.intendedVersion !== args.version
-  ) {
-    throw new ApprovalRefused(
-      `speculative.json does not authorize ${args.rcTag} for ${args.version} on ${args.candidate}; nothing approved`
-    );
+  const initial = classifySpeculativeRecord(await io.readSpeculative?.(), args);
+  if (initial.status === "refused") {
+    throw new ApprovalRefused(initial.reason);
   }
   const commit = await waitForSpeculativeTag(io, args, limits);
   io.log(
@@ -414,6 +510,7 @@ const approveSpeculativeTagRun = async (
   let recordedRunId = false;
   for (;;) {
     try {
+      await assertSpeculativeAuthorized(io, args);
       const lookup = tagRunOf(io.readTagRuns(args.rcTag), {
         commit,
         version: args.rcTag,
@@ -424,10 +521,11 @@ const approveSpeculativeTagRun = async (
       if (lookup.status === "found") {
         const { run } = lookup;
         if (!recordedRunId && io.recordSpeculativeRunId !== undefined) {
+          await assertSpeculativeAuthorized(io, args);
+          await io.recordSpeculativeRunId(run.id, args);
           recordedRunId = true;
-          await io.recordSpeculativeRunId(run.id);
         }
-        const count = approvePending(io, run);
+        const count = await approveSpeculativePending(io, run, args);
         if (count > 0) {
           approved += count;
           io.log(
@@ -531,10 +629,21 @@ const realApprovalIo = (
     ? {
         readSpeculative: (): Promise<SpeculativeRelease | undefined> =>
           readSpeculative(common),
-        recordSpeculativeRunId: async (runId: number): Promise<void> => {
+        recordSpeculativeRunId: async (
+          runId: number,
+          expected: { candidate: string; rcTag: string; version: string }
+        ): Promise<void> => {
           const current = await readSpeculative(common);
-          if (current !== undefined && current.runId !== runId) {
-            await writeSpeculative(common, { ...current, runId });
+          const state = classifySpeculativeRecord(current, expected);
+          if (state.status !== "authorized") {
+            throw new ApprovalRefused(
+              state.status === "refused"
+                ? state.reason
+                : `speculative.json for ${expected.rcTag} is not completed; nothing approved`
+            );
+          }
+          if (state.spec.runId !== runId) {
+            await writeSpeculative(common, { ...state.spec, runId });
           }
         },
       }

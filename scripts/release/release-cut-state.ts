@@ -21,6 +21,7 @@ const PendingReleaseSchema = z.strictObject({
   launchedAt: z.string().min(1),
   previous: z.string().min(1).optional(),
   pushUncertain: z.boolean().optional(),
+  reusedSpeculative: z.boolean().optional(),
   /** Its TestFlight enqueue threw: what was done about it. Each half is retried alone until it worked. */
   testFlightRepair: z
     .strictObject({

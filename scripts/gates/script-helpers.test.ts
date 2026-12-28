@@ -657,13 +657,13 @@ describe("release-ref-boundary", () => {
       "needs.prepare.outputs.windows_source == 'fresh' && needs.windows.result == 'success' && (needs.stage.result == 'success' || (needs.stage.result == 'skipped' && needs.t3-lookup.outputs.hit == 'true'))"
     );
     expect(publish.if).toContain(
-      "needs.prepare.outputs.windows_source == 'reused' && needs.prepare.outputs.reuse_run_id != '' && needs.stage.result == 'skipped' && needs.windows.result == 'skipped'"
+      "needs.prepare.outputs.windows_source == 'reused' && needs.prepare.outputs.reuse_run_id != '' && needs.prepare.outputs.reuse_run_attempt != '' && needs.prepare.outputs.reuse_manifest_sha256 != '' && needs.stage.result == 'skipped' && needs.windows.result == 'skipped'"
     );
     expect(publish.if).toContain(
       "needs.prepare.outputs.windows_source == 'skipped' && needs.stage.result == 'skipped' && needs.windows.result == 'skipped'"
     );
     expect(publish.if).toContain(
-      "needs.prepare.outputs.mac_source == 'reused' && needs.prepare.outputs.reuse_run_id != '' && needs.release.result == 'skipped'"
+      "needs.prepare.outputs.mac_source == 'reused' && needs.prepare.outputs.reuse_run_id != '' && needs.prepare.outputs.reuse_run_attempt != '' && needs.prepare.outputs.reuse_manifest_sha256 != '' && needs.release.result == 'skipped'"
     );
     expect(publish.if).toContain(
       "needs.prepare.outputs.mac_source == 'skipped' && needs.release.result == 'skipped'"

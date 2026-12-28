@@ -15,6 +15,7 @@ import {
   parseScriptArgs,
   withScratchDir,
 } from "../shared/script-cli";
+import { expectedPlatformArtifactFiles } from "./release-assets";
 
 const RELEASE_WORKFLOW_PATH = ".github/workflows/release.yml";
 const SHA256_RE = /^[0-9a-f]{64}$/u;
@@ -22,6 +23,7 @@ const COMMIT_RE = /^[0-9a-f]{40}$/u;
 const NUMERIC_VERSION_RE = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.0$/u;
 const GH_TIMEOUT_MS = 60_000;
 const DOWNLOAD_TIMEOUT_MS = 300_000;
+const DEFAULT_TOTAL_BUDGET_MS = 20 * 60_000;
 const DEFAULT_JOIN_WAIT_MS = 15 * 60_000;
 const DEFAULT_JOIN_POLL_MS = 30_000;
 
@@ -67,7 +69,9 @@ interface ResolveResult {
   androidSource: PlatformSource;
   macSource: PlatformSource;
   reasons: string[];
+  reuseManifestSha256: string;
   reuseRcTag: string;
+  reuseRunAttempt: string;
   reuseRunId: string;
   windowsSource: PlatformSource;
 }
@@ -84,22 +88,32 @@ interface ResolveExpected {
 }
 
 interface ResolveIo {
-  downloadArtifact: (runId: number, artifact: string, dir: string) => boolean;
-  listSpeculativeRuns: () => SpeculativeRunInfo[];
+  downloadArtifact: (
+    runId: number,
+    artifact: string,
+    dir: string,
+    timeoutMs?: number
+  ) => boolean;
+  listSpeculativeRuns: (timeoutMs?: number) => SpeculativeRunInfo[];
   log: (line: string) => void;
   now: () => number;
-  readRun: (runId: number) => SpeculativeRunInfo | undefined;
+  readRun: (
+    runId: number,
+    timeoutMs?: number
+  ) => SpeculativeRunInfo | undefined;
   sleep: (ms: number) => Promise<void>;
   verifyAttestation: (args: {
     file: string;
     repo: string;
     sourceDigest: string;
     sourceRef: string;
+    timeoutMs?: number;
   }) => boolean;
 }
 
 interface ResolveLimits {
   pollMs: number;
+  totalBudgetMs?: number;
   waitMs: number;
 }
 
@@ -195,6 +209,14 @@ const parseSpeculativeManifest = (raw: string): SpeculativeManifest | null => {
   ) {
     return null;
   }
+  const seenAssets = new Set<string>();
+  for (const asset of parsed.assets) {
+    const key = `${asset.artifact}\0${asset.name}`;
+    if (seenAssets.has(key)) {
+      return null;
+    }
+    seenAssets.add(key);
+  }
   return {
     assets: parsed.assets,
     commit: parsed.commit,
@@ -216,43 +238,41 @@ const parseSpeculativeManifest = (raw: string): SpeculativeManifest | null => {
 const androidArtifactName = (version: string): string =>
   `Life-android-${version}`;
 
+const artifactNameForPlatform = (
+  platform: "android" | "mac" | "windows",
+  version: string
+): string => {
+  if (platform === "mac") return "mac-release";
+  if (platform === "windows") return "windows-release";
+  return androidArtifactName(version);
+};
+
 const checkRequiredPlatformAssets = (
   manifest: SpeculativeManifest,
   platform: "android" | "mac" | "windows"
 ): string | null => {
-  if (platform === "mac") {
-    const names = new Set(
-      manifest.assets
-        .filter((a) => a.artifact === "mac-release")
-        .map((a) => a.name)
-    );
-    const needed = [
-      `Life-${manifest.intendedVersion}.zip`,
-      `Life-${manifest.intendedVersion}.dmg`,
-      "updates/appcast.xml",
-    ];
-    const missing = needed.filter((name) => !names.has(name));
-    return missing.length === 0
-      ? null
-      : `mac-release missing expected assets: ${missing.join(", ")}`;
-  }
-  if (platform === "windows") {
-    const names = manifest.assets
-      .filter((a) => a.artifact === "windows-release")
-      .map((a) => a.name);
-    const hasFeed = names.includes("releases.win.json");
-    const hasSetup = names.some((n) => n.endsWith("Setup.exe"));
-    const hasFull = names.some((n) => n.endsWith("-full.nupkg"));
-    if (!(hasFeed && hasSetup && hasFull)) {
-      return "windows-release missing required installer, full package, or feed";
-    }
-    return null;
-  }
-  const artifact = androidArtifactName(manifest.intendedVersion);
-  const hasApk = manifest.assets.some(
-    (a) => a.artifact === artifact && a.name === "Life.apk"
+  const artifact = artifactNameForPlatform(platform, manifest.intendedVersion);
+  const expected = expectedPlatformArtifactFiles(
+    platform,
+    manifest.intendedVersion
   );
-  return hasApk ? null : `${artifact} missing Life.apk`;
+  const actual = manifest.assets
+    .filter((a) => a.artifact === artifact)
+    .map((a) => a.name);
+  const actualSet = new Set(actual);
+  if (actualSet.size !== actual.length) {
+    return `${artifact} contains duplicate asset entries`;
+  }
+  const missing = expected.filter((name) => !actualSet.has(name));
+  if (missing.length > 0) {
+    return `${artifact} missing expected assets: ${missing.join(", ")}`;
+  }
+  const expectedSet = new Set(expected);
+  const unexpected = actual.filter((name) => !expectedSet.has(name));
+  if (unexpected.length > 0) {
+    return `${artifact} contains unexpected unlisted assets: ${unexpected.join(", ")}`;
+  }
+  return null;
 };
 
 const buildSpeculativeManifest = (args: {
@@ -393,6 +413,7 @@ const verifyDownloadedArtifactFiles = (args: {
   artifact: string;
   dir: string;
   manifest: SpeculativeManifest;
+  remainingMs?: () => number;
   repo: string;
   verifyAttestation: ResolveIo["verifyAttestation"];
 }): string | null => {
@@ -401,6 +422,15 @@ const verifyDownloadedArtifactFiles = (args: {
   );
   if (expectedAssets.length === 0) {
     return `manifest lists no assets for ${args.artifact}`;
+  }
+  const expectedNames = new Set(expectedAssets.map((a) => a.name));
+  if (expectedNames.size !== expectedAssets.length) {
+    return `manifest lists duplicate assets for ${args.artifact}`;
+  }
+  const actualFiles = walkFiles(args.dir);
+  const extraFiles = actualFiles.filter((rel) => !expectedNames.has(rel));
+  if (extraFiles.length > 0) {
+    return `unexpected unlisted files in ${args.artifact}: ${extraFiles.join(", ")}`;
   }
   for (const asset of expectedAssets) {
     const file = join(args.dir, ...asset.name.split("/"));
@@ -411,11 +441,19 @@ const verifyDownloadedArtifactFiles = (args: {
     if (bytes !== asset.bytes || sha256 !== asset.sha256) {
       return `digest mismatch for ${args.artifact}/${asset.name}`;
     }
+    const timeoutMs =
+      args.remainingMs !== undefined
+        ? Math.min(GH_TIMEOUT_MS, args.remainingMs())
+        : undefined;
+    if (timeoutMs !== undefined && timeoutMs <= 0) {
+      return "speculative reuse budget exhausted";
+    }
     const attested = args.verifyAttestation({
       file,
       repo: args.repo,
       sourceDigest: args.manifest.commit,
       sourceRef: args.manifest.ref,
+      timeoutMs,
     });
     if (!attested) {
       return `producer attestation failed for ${args.artifact}/${asset.name}`;
@@ -432,7 +470,9 @@ const freshFallback = (
   androidSource: expected.android ? "fresh" : "skipped",
   macSource: expected.mac ? "fresh" : "skipped",
   reasons,
+  reuseManifestSha256: "",
   reuseRcTag: "",
+  reuseRunAttempt: "",
   reuseRunId: "",
   windowsSource: expected.windows ? "fresh" : "skipped",
 });
@@ -440,12 +480,14 @@ const freshFallback = (
 const waitForRunCompletion = async (
   io: ResolveIo,
   initial: SpeculativeRunInfo,
-  limits: ResolveLimits
+  limits: ResolveLimits,
+  overallDeadline: number
 ): Promise<{ reason?: string; run: SpeculativeRunInfo }> => {
   let current = initial;
-  const deadline = io.now() + limits.waitMs;
+  const deadline = Math.min(io.now() + limits.waitMs, overallDeadline);
   while (isActiveRunStatus(current.status)) {
-    if (io.now() >= deadline) {
+    const left = deadline - io.now();
+    if (left <= 0) {
       return {
         reason: `speculative run ${current.id} still ${current.status} after bounded wait`,
         run: current,
@@ -454,8 +496,18 @@ const waitForRunCompletion = async (
     io.log(
       `Waiting for speculative run ${current.id} (${current.headBranch}, ${current.status})...`
     );
-    await io.sleep(limits.pollMs);
-    const refreshed = io.readRun(current.id);
+    await io.sleep(Math.min(limits.pollMs, left));
+    const readBudget = overallDeadline - io.now();
+    if (readBudget <= 0) {
+      return {
+        reason: "speculative reuse budget exhausted",
+        run: current,
+      };
+    }
+    const refreshed = io.readRun(
+      current.id,
+      Math.min(GH_TIMEOUT_MS, readBudget)
+    );
     if (refreshed !== undefined) {
       current = refreshed;
     }
@@ -469,6 +521,7 @@ const verifyPlatformArtifacts = (args: {
   io: ResolveIo;
   manifest: SpeculativeManifest;
   platform: "android" | "mac" | "windows";
+  remainingMs: () => number;
   repo: string;
   runId: number;
 }): string | null => {
@@ -476,13 +529,23 @@ const verifyPlatformArtifacts = (args: {
   if (shapeErr !== null) {
     return shapeErr;
   }
-  if (!args.io.downloadArtifact(args.runId, args.artifact, args.dir)) {
+  const dlBudget = Math.min(DOWNLOAD_TIMEOUT_MS, args.remainingMs());
+  if (dlBudget <= 0) {
+    return "speculative reuse budget exhausted";
+  }
+  if (
+    !args.io.downloadArtifact(args.runId, args.artifact, args.dir, dlBudget)
+  ) {
     return `failed to download ${args.artifact} from run ${args.runId}`;
+  }
+  if (args.remainingMs() <= 0) {
+    return "speculative reuse budget exhausted";
   }
   return verifyDownloadedArtifactFiles({
     artifact: args.artifact,
     dir: args.dir,
     manifest: args.manifest,
+    remainingMs: args.remainingMs,
     repo: args.repo,
     verifyAttestation: args.io.verifyAttestation,
   });
@@ -493,18 +556,31 @@ const resolveSpeculativeReuse = async (
   expected: ResolveExpected,
   limits: ResolveLimits = {
     pollMs: DEFAULT_JOIN_POLL_MS,
+    totalBudgetMs: DEFAULT_TOTAL_BUDGET_MS,
     waitMs: DEFAULT_JOIN_WAIT_MS,
   }
 ): Promise<ResolveResult> => {
+  const overallDeadline =
+    io.now() + (limits.totalBudgetMs ?? DEFAULT_TOTAL_BUDGET_MS);
+  const remainingMs = (): number => overallDeadline - io.now();
+  const listBudget = Math.min(GH_TIMEOUT_MS, remainingMs());
+  if (listBudget <= 0) {
+    return freshFallback(expected, ["speculative reuse budget exhausted"]);
+  }
   const candidate = selectMatchingRun(
-    io.listSpeculativeRuns(),
+    io.listSpeculativeRuns(listBudget),
     expected.version,
     expected.commit
   );
   if (candidate === undefined) {
     return freshFallback(expected, ["no matching speculative run"]);
   }
-  const waited = await waitForRunCompletion(io, candidate, limits);
+  const waited = await waitForRunCompletion(
+    io,
+    candidate,
+    limits,
+    overallDeadline
+  );
   if (waited.reason !== undefined) {
     return freshFallback(expected, [waited.reason]);
   }
@@ -516,8 +592,21 @@ const resolveSpeculativeReuse = async (
   }
 
   return await withScratchDir("life-speculative-verify-", (dir) => {
+    const manifestDlBudget = Math.min(DOWNLOAD_TIMEOUT_MS, remainingMs());
+    if (manifestDlBudget <= 0) {
+      return Promise.resolve(
+        freshFallback(expected, ["speculative reuse budget exhausted"])
+      );
+    }
     const manifestDir = join(dir, "manifest");
-    if (!io.downloadArtifact(run.id, "speculative-manifest", manifestDir)) {
+    if (
+      !io.downloadArtifact(
+        run.id,
+        "speculative-manifest",
+        manifestDir,
+        manifestDlBudget
+      )
+    ) {
       return Promise.resolve(
         freshFallback(expected, [
           `could not download speculative-manifest from run ${run.id}`,
@@ -530,6 +619,12 @@ const resolveSpeculativeReuse = async (
         freshFallback(expected, ["speculative-manifest.json missing"])
       );
     }
+    const manifestAttestBudget = Math.min(GH_TIMEOUT_MS, remainingMs());
+    if (manifestAttestBudget <= 0) {
+      return Promise.resolve(
+        freshFallback(expected, ["speculative reuse budget exhausted"])
+      );
+    }
     const sourceRef = `refs/tags/${run.headBranch}`;
     if (
       !io.verifyAttestation({
@@ -537,6 +632,7 @@ const resolveSpeculativeReuse = async (
         repo: expected.repo,
         sourceDigest: expected.commit,
         sourceRef,
+        timeoutMs: manifestAttestBudget,
       })
     ) {
       return Promise.resolve(
@@ -545,6 +641,12 @@ const resolveSpeculativeReuse = async (
         ])
       );
     }
+    if (remainingMs() <= 0) {
+      return Promise.resolve(
+        freshFallback(expected, ["speculative reuse budget exhausted"])
+      );
+    }
+    const manifestSha256 = sha256File(manifestFile).sha256;
     const manifest = parseSpeculativeManifest(
       readFileSync(manifestFile, "utf8")
     );
@@ -583,6 +685,7 @@ const resolveSpeculativeReuse = async (
         io,
         manifest,
         platform: "mac",
+        remainingMs,
         repo: expected.repo,
         runId: run.id,
       });
@@ -598,6 +701,7 @@ const resolveSpeculativeReuse = async (
         io,
         manifest,
         platform: "windows",
+        remainingMs,
         repo: expected.repo,
         runId: run.id,
       });
@@ -618,6 +722,7 @@ const resolveSpeculativeReuse = async (
           io,
           manifest,
           platform: "android",
+          remainingMs,
           repo: expected.repo,
           runId: run.id,
         });
@@ -629,6 +734,16 @@ const resolveSpeculativeReuse = async (
       }
     }
 
+    if (remainingMs() <= 0) {
+      return Promise.resolve(
+        freshFallback(expected, [
+          ...reasons,
+          "speculative reuse budget exhausted",
+        ])
+      );
+    }
+
+    const anyReused = desktopOk || androidOk;
     return Promise.resolve({
       androidReuseRunId: androidOk ? String(run.id) : "",
       androidSource: expected.android
@@ -638,7 +753,9 @@ const resolveSpeculativeReuse = async (
         : "skipped",
       macSource: expected.mac ? (desktopOk ? "reused" : "fresh") : "skipped",
       reasons,
-      reuseRcTag: desktopOk || androidOk ? run.headBranch : "",
+      reuseManifestSha256: anyReused ? manifestSha256 : "",
+      reuseRcTag: anyReused ? run.headBranch : "",
+      reuseRunAttempt: anyReused ? String(manifest.runAttempt) : "",
       reuseRunId: desktopOk ? String(run.id) : "",
       windowsSource: expected.windows
         ? desktopOk
@@ -654,9 +771,11 @@ const verifyDownloadedReuse = (args: {
   commit: string;
   macDir?: string;
   manifestFile: string;
+  manifestSha256: string;
   notesSha256: string;
   previousTag: string;
   repo: string;
+  runAttempt: number;
   runId: number;
   sourceRef: string;
   verifyAttestation: ResolveIo["verifyAttestation"];
@@ -665,6 +784,18 @@ const verifyDownloadedReuse = (args: {
 }): void => {
   if (!existsSync(args.manifestFile)) {
     throw new Error(`Missing speculative manifest: ${args.manifestFile}`);
+  }
+  if (!SHA256_RE.test(args.manifestSha256)) {
+    throw new Error("Invalid expected manifestSha256");
+  }
+  if (!Number.isInteger(args.runAttempt) || args.runAttempt <= 0) {
+    throw new Error("Invalid expected runAttempt");
+  }
+  const actualManifestSha = sha256File(args.manifestFile).sha256;
+  if (actualManifestSha !== args.manifestSha256) {
+    throw new Error(
+      `speculative-manifest.json sha256 mismatch: ${actualManifestSha} !== ${args.manifestSha256}`
+    );
   }
   if (
     !args.verifyAttestation({
@@ -689,6 +820,7 @@ const verifyDownloadedReuse = (args: {
     notesSha256: args.notesSha256,
     previousTag: args.previousTag,
     ref: args.sourceRef,
+    runAttempt: args.runAttempt,
     runId: args.runId,
     version: args.version,
   });
@@ -738,24 +870,33 @@ const realVerifyAttestation = (args: {
   repo: string;
   sourceDigest: string;
   sourceRef: string;
-}): boolean =>
-  execSyncResult(
-    [
-      "gh",
-      "attestation",
-      "verify",
-      args.file,
-      "--repo",
-      args.repo,
-      "--signer-workflow",
-      `${args.repo}/${RELEASE_WORKFLOW_PATH}`,
-      "--source-ref",
-      args.sourceRef,
-      "--source-digest",
-      args.sourceDigest,
-    ],
-    { timeout: GH_TIMEOUT_MS }
-  ).code === 0;
+  timeoutMs?: number;
+}): boolean => {
+  const timeout =
+    args.timeoutMs === undefined
+      ? GH_TIMEOUT_MS
+      : Math.min(GH_TIMEOUT_MS, args.timeoutMs);
+  if (timeout <= 0) return false;
+  return (
+    execSyncResult(
+      [
+        "gh",
+        "attestation",
+        "verify",
+        args.file,
+        "--repo",
+        args.repo,
+        "--signer-workflow",
+        `${args.repo}/${RELEASE_WORKFLOW_PATH}`,
+        "--source-ref",
+        args.sourceRef,
+        "--source-digest",
+        args.sourceDigest,
+      ],
+      { timeout }
+    ).code === 0
+  );
+};
 
 const parseRunJson = (raw: unknown): SpeculativeRunInfo | undefined => {
   if (!isRecord(raw)) return undefined;
@@ -783,30 +924,43 @@ const parseRunJson = (raw: unknown): SpeculativeRunInfo | undefined => {
 };
 
 const realResolveIo = (repo: string): ResolveIo => ({
-  downloadArtifact: (runId, artifact, dir): boolean =>
-    execSyncResult(
-      [
-        "gh",
-        "run",
-        "download",
-        String(runId),
-        "--repo",
-        repo,
-        "-n",
-        artifact,
-        "-D",
-        dir,
-      ],
-      { timeout: DOWNLOAD_TIMEOUT_MS }
-    ).code === 0,
-  listSpeculativeRuns: (): SpeculativeRunInfo[] => {
+  downloadArtifact: (runId, artifact, dir, timeoutMs): boolean => {
+    const timeout =
+      timeoutMs === undefined
+        ? DOWNLOAD_TIMEOUT_MS
+        : Math.min(DOWNLOAD_TIMEOUT_MS, timeoutMs);
+    if (timeout <= 0) return false;
+    return (
+      execSyncResult(
+        [
+          "gh",
+          "run",
+          "download",
+          String(runId),
+          "--repo",
+          repo,
+          "-n",
+          artifact,
+          "-D",
+          dir,
+        ],
+        { timeout }
+      ).code === 0
+    );
+  },
+  listSpeculativeRuns: (timeoutMs): SpeculativeRunInfo[] => {
+    const timeout =
+      timeoutMs === undefined
+        ? GH_TIMEOUT_MS
+        : Math.min(GH_TIMEOUT_MS, timeoutMs);
+    if (timeout <= 0) return [];
     const res = execSyncResult(
       [
         "gh",
         "api",
         `repos/${repo}/actions/workflows/release.yml/runs?event=push&per_page=30`,
       ],
-      { timeout: GH_TIMEOUT_MS }
+      { timeout }
     );
     if (res.code !== 0) return [];
     try {
@@ -826,10 +980,15 @@ const realResolveIo = (repo: string): ResolveIo => ({
     process.stdout.write(`${line}\n`);
   },
   now: () => Date.now(),
-  readRun: (runId) => {
+  readRun: (runId, timeoutMs) => {
+    const timeout =
+      timeoutMs === undefined
+        ? GH_TIMEOUT_MS
+        : Math.min(GH_TIMEOUT_MS, timeoutMs);
+    if (timeout <= 0) return undefined;
     const res = execSyncResult(
       ["gh", "api", `repos/${repo}/actions/runs/${runId}`],
-      { timeout: GH_TIMEOUT_MS }
+      { timeout }
     );
     if (res.code !== 0) return undefined;
     try {
@@ -850,6 +1009,8 @@ const writeGithubOutputs = (result: ResolveResult): void => {
     `reuse_run_id=${result.reuseRunId}`,
     `android_reuse_run_id=${result.androidReuseRunId}`,
     `reuse_rc_tag=${result.reuseRcTag}`,
+    `reuse_run_attempt=${result.reuseRunAttempt}`,
+    `reuse_manifest_sha256=${result.reuseManifestSha256}`,
   ].join("\n");
   const outPath = process.env.GITHUB_OUTPUT;
   if (outPath !== undefined && outPath !== "") {
@@ -873,6 +1034,7 @@ if (import.meta.main) {
       mac: { type: "string" },
       "mac-dir": { type: "string" },
       manifest: { type: "string" },
+      "manifest-sha256": { type: "string" },
       "notes-sha256": { type: "string" },
       out: { type: "string" },
       previous: { type: "string" },
@@ -923,9 +1085,11 @@ if (import.meta.main) {
       commit: values.commit ?? process.env.GITHUB_SHA ?? "",
       macDir: values["mac-dir"],
       manifestFile: values.manifest ?? "speculative-manifest.json",
+      manifestSha256: values["manifest-sha256"] ?? "",
       notesSha256: values["notes-sha256"] ?? "",
       previousTag: values.previous ?? "",
       repo: values.repo ?? process.env.GITHUB_REPOSITORY ?? "",
+      runAttempt: Number(values["run-attempt"] ?? "0"),
       runId: Number(values["run-id"] ?? "0"),
       sourceRef: values.ref ?? "",
       verifyAttestation: realVerifyAttestation,

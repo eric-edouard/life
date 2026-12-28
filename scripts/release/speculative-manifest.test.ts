@@ -14,6 +14,7 @@ import {
   buildSpeculativeManifest,
   RELEASE_WORKFLOW_PATH,
   resolveSpeculativeReuse,
+  sha256File,
   verifyDownloadedReuse,
 } from "./speculative-manifest";
 
@@ -73,6 +74,11 @@ const populateArtifacts = (
   writeFileSync(join(macDir, `Life-${VERSION}.dmg`), "mac-dmg-bytes");
   writeFileSync(join(macDir, "updates/appcast.xml"), "<rss/>");
   writeFileSync(join(windowsDir, "releases.win.json"), '{"Releases":[]}');
+  writeFileSync(join(windowsDir, "assets.win.json"), "[]");
+  writeFileSync(
+    join(windowsDir, "RELEASES"),
+    "SHA1 LifeApp-0.25.0-full.nupkg 8"
+  );
   writeFileSync(join(windowsDir, "LifeApp-win-Setup.exe"), "setup-exe");
   writeFileSync(join(windowsDir, `LifeApp-${VERSION}-full.nupkg`), "full-pkg");
   writeFileSync(join(windowsDir, "LifeApp-win-Portable.zip"), "portable-zip");
@@ -147,12 +153,17 @@ describe("speculative manifest verification and reuse", () => {
   it("selects reused for all platforms when manifest, producer attestations, and digests match", async () => {
     using dir = testWorkspace();
     const fx = populateArtifacts(dir.path);
+    const manifestSha = sha256File(
+      join(fx.manifestDir, "speculative-manifest.json")
+    ).sha256;
     const result = await resolveSpeculativeReuse(makeIo(fx), expectedBase);
     expect(result).toMatchObject({
       androidReuseRunId: String(RUN_ID),
       androidSource: "reused",
       macSource: "reused",
+      reuseManifestSha256: manifestSha,
       reuseRcTag: RC_TAG,
+      reuseRunAttempt: "1",
       reuseRunId: String(RUN_ID),
       windowsSource: "reused",
     });
@@ -293,19 +304,22 @@ describe("speculative manifest verification and reuse", () => {
     expect(timedOut.reuseRunId).toBe("");
   });
 
-  it("verifyDownloadedReuse passes for intact artifacts and throws on tampered downloads", () => {
+  it("verifyDownloadedReuse passes for intact artifacts and throws on tampered downloads, mismatched runAttempt/manifestSha256, or extra unlisted files", () => {
     using dir = testWorkspace();
     const fx = populateArtifacts(dir.path);
     const manifestFile = join(fx.manifestDir, "speculative-manifest.json");
+    const manifestSha256 = sha256File(manifestFile).sha256;
     expect(() =>
       verifyDownloadedReuse({
         androidDir: fx.androidDir,
         commit: COMMIT,
         macDir: fx.macDir,
         manifestFile,
+        manifestSha256,
         notesSha256: NOTES_SHA,
         previousTag: PREVIOUS,
         repo: REPO,
+        runAttempt: 1,
         runId: RUN_ID,
         sourceRef: SOURCE_REF,
         verifyAttestation: () => true,
@@ -314,20 +328,178 @@ describe("speculative manifest verification and reuse", () => {
       })
     ).not.toThrow();
 
+    // Mismatched runAttempt
+    expect(() =>
+      verifyDownloadedReuse({
+        commit: COMMIT,
+        macDir: fx.macDir,
+        manifestFile,
+        manifestSha256,
+        notesSha256: NOTES_SHA,
+        previousTag: PREVIOUS,
+        repo: REPO,
+        runAttempt: 2,
+        runId: RUN_ID,
+        sourceRef: SOURCE_REF,
+        verifyAttestation: () => true,
+        version: VERSION,
+      })
+    ).toThrow("runAttempt mismatch");
+
+    // Mismatched manifestSha256
+    expect(() =>
+      verifyDownloadedReuse({
+        commit: COMMIT,
+        macDir: fx.macDir,
+        manifestFile,
+        manifestSha256: "f".repeat(64),
+        notesSha256: NOTES_SHA,
+        previousTag: PREVIOUS,
+        repo: REPO,
+        runAttempt: 1,
+        runId: RUN_ID,
+        sourceRef: SOURCE_REF,
+        verifyAttestation: () => true,
+        version: VERSION,
+      })
+    ).toThrow("speculative-manifest.json sha256 mismatch");
+
+    // Extra unlisted file in isolated download directory
+    writeFileSync(join(fx.androidDir, "sneaky.apk"), "extra");
+    expect(() =>
+      verifyDownloadedReuse({
+        androidDir: fx.androidDir,
+        commit: COMMIT,
+        manifestFile,
+        manifestSha256,
+        notesSha256: NOTES_SHA,
+        previousTag: PREVIOUS,
+        repo: REPO,
+        runAttempt: 1,
+        runId: RUN_ID,
+        sourceRef: SOURCE_REF,
+        verifyAttestation: () => true,
+        version: VERSION,
+      })
+    ).toThrow("unexpected unlisted files");
+
     writeFileSync(join(fx.macDir, `Life-${VERSION}.zip`), "tampered");
     expect(() =>
       verifyDownloadedReuse({
         commit: COMMIT,
         macDir: fx.macDir,
         manifestFile,
+        manifestSha256,
         notesSha256: NOTES_SHA,
         previousTag: PREVIOUS,
         repo: REPO,
+        runAttempt: 1,
         runId: RUN_ID,
         sourceRef: SOURCE_REF,
         verifyAttestation: () => true,
         version: VERSION,
       })
     ).toThrow("digest mismatch");
+  });
+
+  it.each(["LifeApp-win-Portable.zip", "assets.win.json", "RELEASES"] as const)(
+    "rejects windows-release missing required file %s",
+    async (missingName) => {
+      using dir = testWorkspace();
+      const fx = populateArtifacts(dir.path);
+      const stripped = {
+        ...fx.manifest,
+        assets: fx.manifest.assets.filter((a) => a.name !== missingName),
+      };
+      writeFileSync(
+        join(fx.manifestDir, "speculative-manifest.json"),
+        JSON.stringify(stripped)
+      );
+      const res = await resolveSpeculativeReuse(makeIo(fx), expectedBase);
+      expect(res.windowsSource).toBe("fresh");
+      expect(res.macSource).toBe("fresh");
+      expect(res.reuseRunId).toBe("");
+    }
+  );
+
+  it("rejects duplicate manifest entries and extra unlisted files during prepare verification", async () => {
+    using dir = testWorkspace();
+    const fx = populateArtifacts(dir.path);
+    const firstAsset = fx.manifest.assets[0];
+    if (firstAsset === undefined) {
+      throw new Error("expected at least one asset");
+    }
+    const duplicated = {
+      ...fx.manifest,
+      assets: [...fx.manifest.assets, firstAsset],
+    };
+    writeFileSync(
+      join(fx.manifestDir, "speculative-manifest.json"),
+      JSON.stringify(duplicated)
+    );
+    const dupRes = await resolveSpeculativeReuse(makeIo(fx), expectedBase);
+    expect(dupRes.macSource).toBe("fresh");
+    expect(dupRes.windowsSource).toBe("fresh");
+    expect(dupRes.androidSource).toBe("fresh");
+
+    const fx2 = populateArtifacts(join(dir.path, "extra"));
+    writeFileSync(join(fx2.windowsDir, "unexpected.exe"), "rogue-binary");
+    const extraRes = await resolveSpeculativeReuse(makeIo(fx2), expectedBase);
+    expect(extraRes.macSource).toBe("fresh");
+    expect(extraRes.windowsSource).toBe("fresh");
+    expect(extraRes.reuseRunId).toBe("");
+  });
+
+  it("falls back to fresh when one shared total deadline expires across join, slow download, and slow attestation", async () => {
+    using dir = testWorkspace();
+    const fx = populateArtifacts(dir.path);
+    let nowMs = 0;
+    let polls = 0;
+    const baseIo = makeIo(fx);
+    const timedIo: ResolveIo = {
+      downloadArtifact: (runId, artifact, targetDir, timeoutMs) => {
+        expect(timeoutMs).toBeGreaterThan(0);
+        // Each download consumes 4 minutes of wall time.
+        nowMs += 4 * 60_000;
+        return baseIo.downloadArtifact(runId, artifact, targetDir, timeoutMs);
+      },
+      listSpeculativeRuns: () => [
+        makeRun({ conclusion: null, status: "in_progress" }),
+      ],
+      log: () => undefined,
+      now: () => nowMs,
+      readRun: () => {
+        polls += 1;
+        return makeRun({
+          conclusion: polls >= 10 ? "success" : null,
+          status: polls >= 10 ? "completed" : "in_progress",
+        });
+      },
+      sleep: (ms) => {
+        nowMs += ms;
+        return Promise.resolve();
+      },
+      verifyAttestation: (args) => {
+        expect(args.timeoutMs).toBeGreaterThan(0);
+        // Each attestation consumes 1 minute of wall time.
+        nowMs += 60_000;
+        return true;
+      },
+    };
+
+    // Total budget 20m: join takes 10 * 1m = 10m, then downloads + attestations exceed remaining 10m.
+    const result = await resolveSpeculativeReuse(timedIo, expectedBase, {
+      pollMs: 60_000,
+      totalBudgetMs: 20 * 60_000,
+      waitMs: 15 * 60_000,
+    });
+    expect(result.macSource).toBe("fresh");
+    expect(result.windowsSource).toBe("fresh");
+    expect(result.androidSource).toBe("fresh");
+    expect(result.reuseRunId).toBe("");
+    expect(result.reuseManifestSha256).toBe("");
+    expect(result.reasons.some((r) => r.includes("budget exhausted"))).toBe(
+      true
+    );
   });
 });

@@ -12084,9 +12084,6 @@
   "scripts/release/release-notes.ts": {
     "typescript/no-unnecessary-condition": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 2
     }
   },
   "scripts/release/release.ts": {

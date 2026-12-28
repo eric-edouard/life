@@ -52,6 +52,8 @@ jobs:
       reuse_run_id: ${{ steps.reuse.outputs.reuse_run_id }}
       android_reuse_run_id: ${{ steps.reuse.outputs.android_reuse_run_id }}
       reuse_rc_tag: ${{ steps.reuse.outputs.reuse_rc_tag }}
+      reuse_run_attempt: ${{ steps.reuse.outputs.reuse_run_attempt }}
+      reuse_manifest_sha256: ${{ steps.reuse.outputs.reuse_manifest_sha256 }}
     steps:
       - name: Validate release version
         id: version
@@ -149,6 +151,8 @@ jobs:
             echo "reuse_run_id=" >> "$GITHUB_OUTPUT"
             echo "android_reuse_run_id=" >> "$GITHUB_OUTPUT"
             echo "reuse_rc_tag=" >> "$GITHUB_OUTPUT"
+            echo "reuse_run_attempt=" >> "$GITHUB_OUTPUT"
+            echo "reuse_manifest_sha256=" >> "$GITHUB_OUTPUT"
           fi
       - run: bun test apps/server/src/agent-service/store/rollback-reopen.test.ts scripts/packaging/rollback-shape.test.ts scripts/release/check-rollback-shape.test.ts
       - if: github.event_name == 'push'
@@ -654,10 +658,10 @@ jobs:
     if: >-
       !cancelled() && github.event_name == 'push' && !contains(github.ref_name, '-rc.') && needs.prepare.outputs.is_speculative == 'false' && needs.prepare.result == 'success' &&
       ((needs.prepare.outputs.mac_source == 'fresh' && needs.release.result == 'success') ||
-       (needs.prepare.outputs.mac_source == 'reused' && needs.prepare.outputs.reuse_run_id != '' && needs.release.result == 'skipped') ||
+       (needs.prepare.outputs.mac_source == 'reused' && needs.prepare.outputs.reuse_run_id != '' && needs.prepare.outputs.reuse_run_attempt != '' && needs.prepare.outputs.reuse_manifest_sha256 != '' && needs.release.result == 'skipped') ||
        (needs.prepare.outputs.mac_source == 'skipped' && needs.release.result == 'skipped')) &&
       ((needs.prepare.outputs.windows_source == 'fresh' && needs.windows.result == 'success' && (needs.stage.result == 'success' || (needs.stage.result == 'skipped' && needs.t3-lookup.outputs.hit == 'true'))) ||
-       (needs.prepare.outputs.windows_source == 'reused' && needs.prepare.outputs.reuse_run_id != '' && needs.stage.result == 'skipped' && needs.windows.result == 'skipped') ||
+       (needs.prepare.outputs.windows_source == 'reused' && needs.prepare.outputs.reuse_run_id != '' && needs.prepare.outputs.reuse_run_attempt != '' && needs.prepare.outputs.reuse_manifest_sha256 != '' && needs.stage.result == 'skipped' && needs.windows.result == 'skipped') ||
        (needs.prepare.outputs.windows_source == 'skipped' && needs.stage.result == 'skipped' && needs.windows.result == 'skipped'))
     permissions:
       contents: write
@@ -695,17 +699,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REUSE_RUN_ID: ${{ needs.prepare.outputs.reuse_run_id }}
+          REUSE_RUN_ATTEMPT: ${{ needs.prepare.outputs.reuse_run_attempt }}
+          REUSE_MANIFEST_SHA256: ${{ needs.prepare.outputs.reuse_manifest_sha256 }}
           REUSE_RC_TAG: ${{ needs.prepare.outputs.reuse_rc_tag }}
           NOTES_SHA256: ${{ needs.prepare.outputs.notes_sha256 }}
           MAC_SOURCE: ${{ needs.prepare.outputs.mac_source }}
           WINDOWS_SOURCE: ${{ needs.prepare.outputs.windows_source }}
         run: |
-          mkdir -p "$RUNNER_TEMP/speculative"
-          gh run download "$REUSE_RUN_ID" --repo "$GITHUB_REPOSITORY" -n speculative-manifest -D "$RUNNER_TEMP/speculative"
+          rm -rf "$RUNNER_TEMP/speculative"
+          mkdir -p "$RUNNER_TEMP/speculative/manifest"
+          gh run download "$REUSE_RUN_ID" --repo "$GITHUB_REPOSITORY" -n speculative-manifest -D "$RUNNER_TEMP/speculative/manifest"
           args=(
             verify-downloaded
-            --manifest "$RUNNER_TEMP/speculative/speculative-manifest.json"
+            --manifest "$RUNNER_TEMP/speculative/manifest/speculative-manifest.json"
+            --manifest-sha256 "$REUSE_MANIFEST_SHA256"
             --run-id "$REUSE_RUN_ID"
+            --run-attempt "$REUSE_RUN_ATTEMPT"
             --ref "refs/tags/$REUSE_RC_TAG"
             --commit "$GITHUB_SHA"
             --version "$LIFE_VERSION"
@@ -713,15 +722,23 @@ jobs:
             --notes-sha256 "$NOTES_SHA256"
           )
           if [ "$MAC_SOURCE" = "reused" ]; then
-            gh run download "$REUSE_RUN_ID" --repo "$GITHUB_REPOSITORY" -n mac-release -D dist
-            args+=(--mac-dir dist)
+            mkdir -p "$RUNNER_TEMP/speculative/mac"
+            gh run download "$REUSE_RUN_ID" --repo "$GITHUB_REPOSITORY" -n mac-release -D "$RUNNER_TEMP/speculative/mac"
+            args+=(--mac-dir "$RUNNER_TEMP/speculative/mac")
+          fi
+          if [ "$WINDOWS_SOURCE" = "reused" ]; then
+            mkdir -p "$RUNNER_TEMP/speculative/windows"
+            gh run download "$REUSE_RUN_ID" --repo "$GITHUB_REPOSITORY" -n windows-release -D "$RUNNER_TEMP/speculative/windows"
+            args+=(--windows-dir "$RUNNER_TEMP/speculative/windows")
+          fi
+          bun scripts/release/speculative-manifest.ts "${args[@]}"
+          if [ "$MAC_SOURCE" = "reused" ]; then
+            cp -R "$RUNNER_TEMP/speculative/mac/." dist/
           fi
           if [ "$WINDOWS_SOURCE" = "reused" ]; then
             mkdir -p dist/windows
-            gh run download "$REUSE_RUN_ID" --repo "$GITHUB_REPOSITORY" -n windows-release -D dist/windows
-            args+=(--windows-dir dist/windows)
+            cp -R "$RUNNER_TEMP/speculative/windows/." dist/windows/
           fi
-          bun scripts/release/speculative-manifest.ts "${args[@]}"
       - name: Embed approved notes and verify fresh packages
         if: needs.release.result == 'success' || needs.windows.result == 'success' || needs.prepare.outputs.mac_source == 'reused' || needs.prepare.outputs.windows_source == 'reused'
         run: |
@@ -786,7 +803,7 @@ jobs:
     if: >-
       !cancelled() && !contains(github.ref_name, '-rc.') && needs.prepare.outputs.is_speculative == 'false' && needs.publish.result == 'success' &&
       ((needs.prepare.outputs.android_source == 'fresh' && needs.android-build.result == 'success') ||
-       (needs.prepare.outputs.android_source == 'reused' && needs.prepare.outputs.android_reuse_run_id != '' && needs.android-build.result == 'skipped')) &&
+       (needs.prepare.outputs.android_source == 'reused' && needs.prepare.outputs.android_reuse_run_id != '' && needs.prepare.outputs.reuse_run_attempt != '' && needs.prepare.outputs.reuse_manifest_sha256 != '' && needs.android-build.result == 'skipped')) &&
       vars.LIFE_ANDROID_RELEASE == 'enabled'
     permissions:
       contents: write
@@ -812,22 +829,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REUSE_RUN_ID: ${{ needs.prepare.outputs.android_reuse_run_id }}
+          REUSE_RUN_ATTEMPT: ${{ needs.prepare.outputs.reuse_run_attempt }}
+          REUSE_MANIFEST_SHA256: ${{ needs.prepare.outputs.reuse_manifest_sha256 }}
           REUSE_RC_TAG: ${{ needs.prepare.outputs.reuse_rc_tag }}
           PREVIOUS_TAG: ${{ needs.prepare.outputs.previous }}
           NOTES_SHA256: ${{ needs.prepare.outputs.notes_sha256 }}
         run: |
-          mkdir -p "$RUNNER_TEMP/speculative"
-          gh run download "$REUSE_RUN_ID" --repo "$GITHUB_REPOSITORY" -n speculative-manifest -D "$RUNNER_TEMP/speculative"
-          gh run download "$REUSE_RUN_ID" --repo "$GITHUB_REPOSITORY" -n "Life-android-$LIFE_VERSION" -D .
+          rm -rf "$RUNNER_TEMP/speculative"
+          mkdir -p "$RUNNER_TEMP/speculative/manifest" "$RUNNER_TEMP/speculative/android"
+          gh run download "$REUSE_RUN_ID" --repo "$GITHUB_REPOSITORY" -n speculative-manifest -D "$RUNNER_TEMP/speculative/manifest"
+          gh run download "$REUSE_RUN_ID" --repo "$GITHUB_REPOSITORY" -n "Life-android-$LIFE_VERSION" -D "$RUNNER_TEMP/speculative/android"
           bun scripts/release/speculative-manifest.ts verify-downloaded \
-            --manifest "$RUNNER_TEMP/speculative/speculative-manifest.json" \
+            --manifest "$RUNNER_TEMP/speculative/manifest/speculative-manifest.json" \
+            --manifest-sha256 "$REUSE_MANIFEST_SHA256" \
             --run-id "$REUSE_RUN_ID" \
+            --run-attempt "$REUSE_RUN_ATTEMPT" \
             --ref "refs/tags/$REUSE_RC_TAG" \
             --commit "$GITHUB_SHA" \
             --version "$LIFE_VERSION" \
             --previous "$PREVIOUS_TAG" \
             --notes-sha256 "$NOTES_SHA256" \
-            --android-dir .
+            --android-dir "$RUNNER_TEMP/speculative/android"
+          cp "$RUNNER_TEMP/speculative/android/Life.apk" ./Life.apk
       - run: apps/android/release/check.sh Life.apk "$LIFE_VERSION"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

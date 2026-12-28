@@ -108,6 +108,7 @@ interface ReleaseIo {
   readRemoteTagDetails: (version: string) => RemoteTagDetails | undefined;
   root: string;
   scrubNotes: (text: string) => Promise<void>;
+  withProductionLock?: <T>(fn: () => Promise<T>) => Promise<T>;
 }
 
 interface StartResult {
@@ -345,6 +346,62 @@ const triggerPilotsIfApproved = async (
   }
 };
 
+const reconcileUncertainReusedPending = async (
+  io: Pick<ReleaseIo, "common" | "now"> &
+    Partial<
+      Pick<
+        ReleaseIo,
+        "deleteLocalTag" | "readRemoteTag" | "readRemoteTagDetails"
+      >
+    >,
+  pending: PendingRelease
+): Promise<"completed" | "retry" | "still-uncertain"> => {
+  if (io.readRemoteTag === undefined) {
+    return "still-uncertain";
+  }
+  const remote = io.readRemoteTag(pending.version);
+  if (remote.status === "unreadable") {
+    return "still-uncertain";
+  }
+  if (remote.status === "absent") {
+    io.deleteLocalTag?.(pending.version);
+    if (
+      (await readReleasePauseMarker(io.common))?.version === pending.version
+    ) {
+      await clearReleasePause(io.common);
+    }
+    await rm(pendingPathOf(io.common), { force: true });
+    return "retry";
+  }
+  const details = io.readRemoteTagDetails?.(pending.version);
+  const spec = await readSpeculative(io.common);
+  if (
+    details === undefined ||
+    !details.isAnnotated ||
+    details.peeledCommit !== pending.commit ||
+    spec === undefined ||
+    spec.candidate !== pending.commit ||
+    spec.intendedVersion !== pending.version ||
+    spec.header !== pending.header ||
+    !(await Bun.file(spec.notesPath).exists())
+  ) {
+    return "still-uncertain";
+  }
+  const expectedMessage = formatTagMessage(
+    pending.header,
+    await Bun.file(spec.notesPath).text()
+  );
+  if (
+    sha256Hex(expectedMessage) !== spec.notesSha256 ||
+    details.message.trim() !== expectedMessage.trim()
+  ) {
+    return "still-uncertain";
+  }
+  await finishRelease(io, pending, expectedMessage, "paused");
+  await clearSpeculative(io.common);
+  return "completed";
+};
+
 /**
  * Only a published release or a confirmed failed job ends a release-owned pause automatically. Internal Pilots
  * delivery starts earlier, once the owner approved the tag's run.
@@ -360,8 +417,28 @@ const resumePromotionIfPublished = async (
     | "readIsPrepareSucceeded"
     | "readPublished"
     | "readReleaseRun"
-  >
+  > &
+    Partial<
+      Pick<
+        ReleaseIo,
+        "deleteLocalTag" | "readRemoteTag" | "readRemoteTagDetails"
+      >
+    >
 ): Promise<ResumeResult | undefined> => {
+  const existingPending = await readPending(io.common);
+  if (
+    existingPending?.pushUncertain === true &&
+    existingPending.completedAt === undefined &&
+    existingPending.reusedSpeculative === true
+  ) {
+    const outcome = await reconcileUncertainReusedPending(io, existingPending);
+    if (outcome === "still-uncertain") {
+      return undefined;
+    }
+    if (outcome === "retry") {
+      return { outcome: "unpublished", version: existingPending.version };
+    }
+  }
   const watch = await readPublicationWatch(io.common);
   if (watch === undefined) {
     return undefined;
@@ -563,29 +640,95 @@ const pickNextRcTag = (
   );
 };
 
+const runWithProductionLock = async <T>(
+  io: ReleaseIo,
+  fn: () => Promise<T>
+): Promise<T> =>
+  io.withProductionLock !== undefined
+    ? await io.withProductionLock(fn)
+    : await fn();
+
+const matchesCompletedSpeculative = (
+  spec: SpeculativeRelease,
+  info: ReleaseRangeInfo
+): boolean =>
+  spec.completedAt !== undefined &&
+  spec.tokenHash === undefined &&
+  spec.candidate === info.commit &&
+  spec.intendedVersion === info.version &&
+  spec.previous === info.previous &&
+  spec.header === info.header &&
+  spec.notesSha256 !== "" &&
+  spec.auditReceiptHash ===
+    auditReceiptHashOf({
+      candidate: spec.candidate,
+      intendedVersion: spec.intendedVersion,
+      notesSha256: spec.notesSha256,
+    });
+
+const reconcileUncertainReusedStart = async (
+  io: ReleaseIo,
+  pending: PendingRelease,
+  tag: string | undefined
+): Promise<StartResult | undefined> => {
+  if (tag !== undefined && tag !== pending.version) {
+    throw new Error(
+      `${pending.version} has an uncertain push; reconcile it before starting ${tag}`
+    );
+  }
+  return await runWithProductionLock(io, async () => {
+    const spec = await readSpeculative(io.common);
+    let message = "";
+    if (
+      spec !== undefined &&
+      spec.candidate === pending.commit &&
+      spec.intendedVersion === pending.version &&
+      spec.header === pending.header &&
+      (await Bun.file(spec.notesPath).exists())
+    ) {
+      message = formatTagMessage(
+        pending.header,
+        await Bun.file(spec.notesPath).text()
+      );
+      if (sha256Hex(message) !== spec.notesSha256) {
+        throw new Error(
+          `Speculative notes digest changed for uncertain release ${pending.version}`
+        );
+      }
+    }
+    const outcome = await reconcileUncertainPush(io, pending, message);
+    if (outcome === "completed") {
+      const pauseStatus = await pausePromotionForRelease(
+        io.common,
+        pending.version
+      );
+      await finishRelease(io, pending, message, pauseStatus);
+      await clearSpeculative(io.common);
+      return {
+        changesFile: pending.changesFile,
+        commit: pending.commit,
+        previous: pending.previous,
+        reusedSpeculative: true,
+        thread: pending.thread ?? "speculative-reused",
+        version: pending.version,
+      };
+    }
+    await rm(pendingPathOf(io.common), { force: true });
+    return undefined;
+  });
+};
+
 const tryReuseSpeculativeNotes = async (
   io: ReleaseIo,
-  info: ReleaseRangeInfo,
+  tag: string | undefined,
   published: string[]
 ): Promise<StartResult | undefined> => {
   const spec = await readSpeculative(io.common);
   if (spec === undefined) {
     return undefined;
   }
-  const matches =
-    spec.completedAt !== undefined &&
-    spec.candidate === info.commit &&
-    spec.intendedVersion === info.version &&
-    spec.previous === info.previous &&
-    spec.header === info.header &&
-    spec.notesSha256 !== "" &&
-    spec.auditReceiptHash ===
-      auditReceiptHashOf({
-        candidate: spec.candidate,
-        intendedVersion: spec.intendedVersion,
-        notesSha256: spec.notesSha256,
-      });
-  if (!matches) {
+  const initialInfo = releaseRange(io.cwd, tag, false, published);
+  if (!matchesCompletedSpeculative(spec, initialInfo)) {
     await clearSpeculative(io.common);
     return undefined;
   }
@@ -596,7 +739,7 @@ const tryReuseSpeculativeNotes = async (
   }
   let message: string;
   try {
-    message = formatTagMessage(info.header, await notesHandle.text());
+    message = formatTagMessage(initialInfo.header, await notesHandle.text());
   } catch {
     await clearSpeculative(io.common);
     return undefined;
@@ -606,28 +749,39 @@ const tryReuseSpeculativeNotes = async (
     return undefined;
   }
   await io.scrubNotes(message);
-  const pending: PendingRelease = {
-    changesFile: spec.changesFile ?? spec.notesPath,
-    commit: info.commit,
-    header: info.header,
-    launchedAt: spec.authorizedAt,
-    previous: info.previous,
-    thread: spec.thread ?? "speculative-reused",
-    version: info.version,
-  };
-  await createAndVerifyLocalTag(io, pending, message, published);
-  const pauseStatus = await pausePromotionForRelease(io.common, info.version);
-  await pushAndReconcile(io, pending, pauseStatus);
-  await finishRelease(io, pending, message, pauseStatus);
-  await clearSpeculative(io.common);
-  return {
-    changesFile: pending.changesFile,
-    commit: info.commit,
-    previous: info.previous,
-    reusedSpeculative: true,
-    thread: pending.thread ?? "speculative-reused",
-    version: info.version,
-  };
+  return await runWithProductionLock(io, async () => {
+    const refreshed = releaseRange(io.cwd, tag, false, published);
+    if (!matchesCompletedSpeculative(spec, refreshed)) {
+      await clearSpeculative(io.common);
+      return undefined;
+    }
+    const pending: PendingRelease = {
+      changesFile: spec.changesFile ?? spec.notesPath,
+      commit: refreshed.commit,
+      header: refreshed.header,
+      launchedAt: spec.authorizedAt,
+      previous: refreshed.previous,
+      reusedSpeculative: true,
+      thread: spec.thread ?? "speculative-reused",
+      version: refreshed.version,
+    };
+    await createAndVerifyLocalTag(io, pending, message, published);
+    const pauseStatus = await pausePromotionForRelease(
+      io.common,
+      refreshed.version
+    );
+    await pushAndReconcile(io, pending, pauseStatus);
+    await finishRelease(io, pending, message, pauseStatus);
+    await clearSpeculative(io.common);
+    return {
+      changesFile: pending.changesFile,
+      commit: refreshed.commit,
+      previous: refreshed.previous,
+      reusedSpeculative: true,
+      thread: pending.thread ?? "speculative-reused",
+      version: refreshed.version,
+    };
+  });
 };
 
 const startSpeculativeRelease = async (
@@ -744,57 +898,21 @@ const startSpeculativeRelease = async (
     }
   }
 
-  // Reconcile against existing remote RC tag on restart before launching duplicate signing.
+  // Deduplicate against an existing remote RC tag without manufacturing local audit state or authorization.
+  // Without durable local authorization and completed audit evidence from the one-time token flow,
+  // a remote RC tag never qualifies for speculative approval or numeric release reuse.
   const picked = pickNextRcTag(io, info.version, info.commit, 1);
   if (picked.existingActiveTag !== undefined) {
-    const details = io.readRemoteTagDetails(picked.existingActiveTag);
-    if (
-      details !== undefined &&
-      details.isAnnotated &&
-      details.peeledCommit === info.commit &&
-      details.message.includes(
-        `Speculative release candidate for ${info.version}`
-      ) &&
-      details.message.includes(`Intended-Version: ${info.version}`) &&
-      details.message.includes("Independent privacy audit: safe")
-    ) {
-      const marker = "\nIndependent privacy audit: safe\n\n";
-      const idx = details.message.indexOf(marker);
-      if (idx !== -1) {
-        const body = details.message.slice(idx + marker.length);
-        const canonical = formatTagMessage(info.header, body);
-        const notesSha256 = sha256Hex(canonical);
-        await writeFile(notesPath, body);
-        await writeSpeculative(io.common, {
-          auditReceiptHash: auditReceiptHashOf({
-            candidate: info.commit,
-            intendedVersion: info.version,
-            notesSha256,
-          }),
-          authorizedAt: io.now(),
-          candidate: info.commit,
-          changesFile,
-          completedAt: io.now(),
-          header: info.header,
-          intendedVersion: info.version,
-          notesPath,
-          notesSha256,
-          previous: info.previous,
-          rcTag: picked.existingActiveTag,
-          verifierReceiptHash: args.verifierReceiptHash ?? "none",
-        });
-        return {
-          candidate: info.commit,
-          changesFile,
-          intendedVersion: info.version,
-          notesPath,
-          previous: info.previous,
-          rcTag: picked.existingActiveTag,
-          reusedExisting: true,
-          thread: "speculative-reconciled",
-        };
-      }
-    }
+    return {
+      candidate: info.commit,
+      changesFile,
+      intendedVersion: info.version,
+      notesPath,
+      previous: info.previous,
+      rcTag: picked.existingActiveTag,
+      reusedExisting: true,
+      thread: "speculative-remote-dedup",
+    };
   }
 
   if (!io.hasLauncher()) {
@@ -968,12 +1086,27 @@ const startRelease = async (
 ): Promise<StartResult> => {
   await assertReleaseReady(io);
   const published = io.readPublished();
+  const existingPending = await readPending(io.common);
+  if (
+    existingPending?.pushUncertain === true &&
+    existingPending.completedAt === undefined &&
+    existingPending.reusedSpeculative === true
+  ) {
+    const reconciled = await reconcileUncertainReusedStart(
+      io,
+      existingPending,
+      tag
+    );
+    if (reconciled !== undefined) {
+      return reconciled;
+    }
+  }
   await assertNoOutstandingRelease(io, published);
-  const info = releaseRange(io.cwd, tag, false, published);
-  const reused = await tryReuseSpeculativeNotes(io, info, published);
+  const reused = await tryReuseSpeculativeNotes(io, tag, published);
   if (reused !== undefined) {
     return reused;
   }
+  const info = releaseRange(io.cwd, tag, false, published);
   if (!io.hasLauncher()) {
     throw new Error(
       "No agent launcher configured (set LIFE_PROMOTION_AGENT first)"
@@ -1167,7 +1300,7 @@ const createAndVerifyLocalTag = async (
 };
 
 const finishRelease = async (
-  io: ReleaseIo,
+  io: Pick<ReleaseIo, "common" | "now">,
   pending: PendingRelease,
   message: string,
   pauseStatus: PauseStatus
@@ -1287,6 +1420,29 @@ const realReleaseIo = (cwd = "."): ReleaseIo => {
       readRemoteTagDetailsIn(cwd, version),
     root,
     scrubNotes: (text: string): Promise<void> => scrubReleaseText(text, root),
+    withProductionLock: async <T>(fn: () => Promise<T>): Promise<T> => {
+      if (process.env.LIFE_PRODUCTION_LOCK_HELD !== "1") {
+        throw new Error(
+          "Reused numeric release requires life-publication-production.lock; run via tools/promote.sh release"
+        );
+      }
+      const fetched = execSyncResult(
+        [
+          "git",
+          "fetch",
+          "-q",
+          "origin",
+          "+refs/heads/production:refs/remotes/origin/production",
+        ],
+        { cwd }
+      );
+      if (fetched.code !== 0) {
+        throw new Error(
+          `Could not refresh origin/production under lock: ${fetched.stderr.trim() || fetched.stdout.trim()}`
+        );
+      }
+      return await fn();
+    },
   };
 };
 

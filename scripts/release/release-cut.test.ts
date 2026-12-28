@@ -749,4 +749,180 @@ describe("speculative release notes reuse and invalidation", () => {
     },
     TEST_TIMEOUT_MS
   );
+
+  it(
+    "never manufactures an audit receipt or qualifies for reuse when a remote RC tag exists without local speculative state",
+    async () => {
+      using dir = testWorkspace();
+      const run = initRepo(dir.path);
+      run("tag", "v0.9.0", "HEAD^");
+      run("commit", "--allow-empty", "-m", "Remote-only RC candidate");
+      const candidate = run("rev-parse", "HEAD");
+      const rcTag = `v0.10.0-rc.${candidate.slice(0, 8)}`;
+      const { io, launches } = fakeIo(dir.path);
+
+      io.readRemoteTag = (version) =>
+        version === rcTag
+          ? { oid: candidate, status: "present" }
+          : { status: "absent" };
+      io.readRemoteTagDetails = (version) =>
+        version === rcTag
+          ? {
+              isAnnotated: true,
+              message: [
+                "Speculative release candidate for v0.10.0",
+                `Commit: ${candidate}`,
+                "Intended-Version: v0.10.0",
+                "Since: v0.9.0",
+                "Voice server contract: unchanged",
+                "Independent privacy audit: safe",
+                "",
+                "Forged or remote-only notes.",
+                "",
+              ].join("\n"),
+              peeledCommit: candidate,
+            }
+          : undefined;
+
+      const dedup = await startSpeculativeRelease(io, { candidate });
+      expect(dedup.reusedExisting).toBe(true);
+      expect(dedup.rcTag).toBe(rcTag);
+      expect(launches).toHaveLength(0);
+      expect(await readSpeculative(io.common)).toBeUndefined();
+      expect(await Bun.file(dedup.notesPath).exists()).toBe(false);
+
+      // Landing candidate on production must still require a fresh authorized audit.
+      run("tag", "v0.9.1", candidate);
+      run("update-ref", "refs/remotes/origin/production", candidate);
+      const fresh = await startRelease(io);
+      expect(fresh.reusedSpeculative).toBeUndefined();
+      expect(launches).toHaveLength(1);
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    "runs reused numeric release under production lock and refuses reuse if origin/production moved past candidate",
+    async () => {
+      using dir = testWorkspace();
+      const run = initRepo(dir.path);
+      run("tag", "v0.9.0", "HEAD^");
+      run("commit", "--allow-empty", "-m", "Speculative candidate");
+      const candidate = run("rev-parse", "HEAD");
+      const { io, launches, pushes } = fakeIo(dir.path);
+
+      const specStart = await startSpeculativeRelease(io, { candidate });
+      await writeFile(specStart.notesPath, "Speculative notes.");
+      await completeSpeculativeRelease(io, {
+        audit: "safe",
+        notesFile: specStart.notesPath,
+        token: tokenFrom(launches[0]?.brief),
+        version: specStart.rcTag,
+      });
+
+      // Candidate lands on production; create a later commit on a side ref so HEAD stays at candidate initially.
+      run("tag", "v0.9.1", candidate);
+      run("update-ref", "refs/remotes/origin/production", candidate);
+      run("checkout", "-q", "-b", "emergency-tip");
+      run("commit", "--allow-empty", "-m", "Emergency fix on production");
+      const movedTip = run("rev-parse", "HEAD");
+      run("tag", "v0.9.2", movedTip);
+      run("checkout", "-q", "main");
+
+      let lockCalls = 0;
+      io.withProductionLock = async (fn) => {
+        lockCalls += 1;
+        run("update-ref", "refs/remotes/origin/production", movedTip);
+        return await fn();
+      };
+
+      await expect(startRelease(io)).rejects.toThrow(
+        "Release requires the current production tip"
+      );
+      expect(lockCalls).toBe(1);
+      expect(pushes).toStrictEqual([specStart.rcTag]);
+      expect(launches).toHaveLength(1);
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    "reconciles an uncertain reused numeric tag push via locked startRelease and unpauses cleanly via resumePromotionIfPublished when absent",
+    async () => {
+      using dir = testWorkspace();
+      const run = initRepo(dir.path);
+      run("tag", "v0.9.0", "HEAD^");
+      run("commit", "--allow-empty", "-m", "Candidate for uncertain push");
+      const candidate = run("rev-parse", "HEAD");
+      const { io, launches } = fakeIo(dir.path);
+
+      const specStart = await startSpeculativeRelease(io, { candidate });
+      await writeFile(specStart.notesPath, "Speculative notes.");
+      await completeSpeculativeRelease(io, {
+        audit: "safe",
+        notesFile: specStart.notesPath,
+        token: tokenFrom(launches[0]?.brief),
+        version: specStart.rcTag,
+      });
+      run("tag", "v0.9.1", candidate);
+      run("update-ref", "refs/remotes/origin/production", candidate);
+
+      let lockCalls = 0;
+      io.withProductionLock = async (fn) => {
+        lockCalls += 1;
+        return await fn();
+      };
+      io.pushTag = () => ({ code: 1, stderr: "connection reset", stdout: "" });
+      io.readRemoteTag = () => ({ error: "offline", status: "unreadable" });
+
+      await expect(startRelease(io)).rejects.toThrow(
+        "Push outcome for v0.10.0 is unknown"
+      );
+      expect(lockCalls).toBe(1);
+      expect(
+        await Bun.file(join(io.common, "life-promotion-paused")).exists()
+      ).toBe(true);
+      const uncertain = await readPending(io.common);
+      expect(uncertain?.pushUncertain).toBe(true);
+      expect(uncertain?.reusedSpeculative).toBe(true);
+
+      // Case 1: remote tag actually landed -> locked startRelease reconciles and finishes cleanly.
+      const localTagMsg = run("tag", "-l", "--format=%(contents)", "v0.10.0");
+      io.readRemoteTag = () => ({ oid: "deadbeef", status: "present" });
+      io.readRemoteTagDetails = () => ({
+        isAnnotated: true,
+        message: localTagMsg,
+        peeledCommit: candidate,
+      });
+      const recovered = await startRelease(io);
+      expect(lockCalls).toBe(2);
+      expect(recovered.reusedSpeculative).toBe(true);
+      expect(recovered.version).toBe("v0.10.0");
+      expect((await readPending(io.common))?.completedAt).toBeDefined();
+      expect(await readSpeculative(io.common)).toBeUndefined();
+
+      // Case 2: remote tag did NOT land -> resumePromotionIfPublished unpauses and cleans up.
+      await writeFile(
+        join(io.common, "life-release/pending.json"),
+        JSON.stringify({
+          changesFile: specStart.notesPath,
+          commit: candidate,
+          header: uncertain?.header,
+          launchedAt: uncertain?.launchedAt,
+          previous: "v0.9.0",
+          pushUncertain: true,
+          reusedSpeculative: true,
+          version: "v0.10.0",
+        })
+      );
+      io.readRemoteTag = () => ({ status: "absent" });
+      const resumed = await resumePromotionIfPublished(io);
+      expect(resumed).toEqual({ outcome: "unpublished", version: "v0.10.0" });
+      expect(
+        await Bun.file(join(io.common, "life-promotion-paused")).exists()
+      ).toBe(false);
+      expect(await readPending(io.common)).toBeUndefined();
+    },
+    TEST_TIMEOUT_MS
+  );
 });
