@@ -176,24 +176,30 @@ export function collectOnControlOf(
   };
 }
 
+/** What is on but shown nothing until macOS allows Screen Recording. */
+const screenSeenOf = (
+  isScreenAllowed: boolean | undefined,
+  isOn: boolean,
+  detail: string
+) =>
+  isOn && isScreenAllowed === false
+    ? {
+        detail: "Needs Screen Recording",
+        fix: {
+          does: {
+            kind: "permission",
+            permission: "screen_recording",
+          } as const,
+          words: "Allow",
+        },
+      }
+    : { detail };
+
 /** Remember the screen switch (used both on This computer and the promoted Remember the screen map row). */
 export function screenWordsControlOf(r: ControlsRead): Control {
   const { isScreenAllowed, screenWindows, settings: now, unreadLanguage } = r;
   const readsScreen = now.screen?.remembersWords === true;
   const readsScreenLocally = readsScreen && now.screen?.source !== "satellite";
-  const seen = (isOn: boolean, detail: string) =>
-    isOn && isScreenAllowed === false
-      ? {
-          detail: "Needs Screen Recording",
-          fix: {
-            does: {
-              kind: "permission",
-              permission: "screen_recording",
-            } as const,
-            words: "Allow",
-          },
-        }
-      : { detail };
   return switchOf({
     ...(now.screen?.source === "satellite"
       ? {}
@@ -213,7 +219,8 @@ export function screenWordsControlOf(r: ControlsRead): Control {
           detail: `Needs text reading for ${unreadLanguage}`,
           fix: { does: page("computer_screen"), words: "Fix" },
         }
-      : seen(
+      : screenSeenOf(
+          isScreenAllowed,
           readsScreenLocally,
           readsScreen && screenWindows !== undefined
             ? screenWindows === 0
@@ -423,24 +430,8 @@ function sleepOf({ power, settings: now }: ControlsRead): Control[] {
 }
 
 export function computerControlsOf(r: ControlsRead): Control[] {
-  const { isScreenAllowed, screenWindows, settings: now, unreadLanguage } = r;
-  /** What is on but shown nothing until macOS allows the screen. */
-  const seen = (isOn: boolean, detail: string) =>
-    isOn && isScreenAllowed === false
-      ? {
-          detail: "Needs Screen Recording",
-          fix: {
-            does: {
-              kind: "permission",
-              permission: "screen_recording",
-            } as const,
-            words: "Allow",
-          },
-        }
-      : { detail };
+  const { isScreenAllowed, settings: now } = r;
   const isOnPhone = now.host?.screenOnPhone === true;
-  const readsScreen = now.screen?.remembersWords === true;
-  const readsScreenLocally = readsScreen && now.screen?.source !== "satellite";
   return [
     ...sleepOf(r),
     switchOf({
@@ -449,39 +440,13 @@ export function computerControlsOf(r: ControlsRead): Control[] {
       isOn: isOnPhone,
       key: "host.screenOnPhone",
       label: "See it from your phone",
-      ...seen(
+      ...screenSeenOf(
+        isScreenAllowed,
         isOnPhone,
         "See this Mac’s screen on your phone, and click there."
       ),
     }),
-    switchOf({
-      ...(now.screen?.source === "satellite"
-        ? {}
-        : { asks: "screen_recording" as const }),
-      confirm: {
-        button: "Turn on",
-        title: "Remember what’s on your screen?",
-        words:
-          "Life keeps the words in the window you use, never pictures. They stay on this Mac, and only your AI reads them, to answer you.",
-      },
-      id: "screen-words",
-      isOn: readsScreen,
-      key: "screen.remembersWords",
-      label: "Remember the screen",
-      ...(readsScreenLocally && unreadLanguage !== undefined
-        ? {
-            detail: `Needs text reading for ${unreadLanguage}`,
-            fix: { does: page("computer_screen"), words: "Fix" },
-          }
-        : seen(
-            readsScreenLocally,
-            readsScreen && screenWindows !== undefined
-              ? screenWindows === 0
-                ? "Nothing yet today"
-                : `${countWordsOf(screenWindows, "window")} today`
-              : "Find anything you saw on it"
-          )),
-    }),
+    screenWordsControlOf(r),
     switchOf({
       id: "login",
       isOn: now.openAtLogin !== false,

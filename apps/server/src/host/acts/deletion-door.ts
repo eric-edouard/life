@@ -66,8 +66,8 @@ async function reportTodosLeft(
 
 /**
  * The preview, or with its `confirm` the deletion itself and the to-do items it reached removed from his list; `removed`
- * is how many left it. Once the deletion stands no to-do item makes this throw: `todoError` says some stayed, and one
- * report names them.
+ * is how many left it. Once the deletion stands no to-do item makes this throw: `todosLeft` counts
+ * those it could not take off, one he took off himself included (`todoError` says why), and one report names them.
  */
 export async function deleteFromMemoryAndTodoItems(
   ask: unknown,
@@ -106,5 +106,6 @@ export async function deleteFromMemoryAndTodoItems(
     ...done,
     removed,
     todoError: `${left.length} still on his list: ${left.map((l) => l.error).join("; ")}`,
+    todosLeft: left.length,
   };
 }

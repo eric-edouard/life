@@ -26,12 +26,25 @@ import {
   webAddressStatus,
 } from "./web-address";
 
-test("the phone's proof route takes his app's token only, never an agent's or none", async () => {
+test("the phone's proof route takes his phone's token only, never an agent's, a plain app's, or none", async () => {
   const verify: Verify = (token) => {
     if (token === "agent") {
       return Promise.resolve({
         clientId: "agent",
         extra: { agent: "agent_1" },
+        scopes: [SCOPE],
+      });
+    }
+    if (token === "plain") {
+      return Promise.resolve({
+        clientId: "plain",
+        scopes: [SCOPE],
+      });
+    }
+    if (token === "mac") {
+      return Promise.resolve({
+        clientId: "mac",
+        extra: { macApp: true },
         scopes: [SCOPE],
       });
     }
@@ -45,6 +58,10 @@ test("the phone's proof route takes his app's token only, never an agent's or no
     });
   expect((await ask()).status).toBe(401);
   expect((await ask("Bearer agent")).status).toBe(403);
+  expect((await ask("Bearer plain")).status).toBe(403);
+  const macRes = await ask("Bearer mac");
+  expect(macRes.status).toBe(403);
+  expect(await macRes.text()).toBe("a Mac app cannot prove a phone install");
 });
 
 const local = createStatusReads(() => Promise.resolve(null), 46_201);

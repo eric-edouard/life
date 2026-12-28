@@ -243,6 +243,10 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
       collectedOn: true,
       group: true,
       health: true,
+      hostComputer: true,
+      icon: true,
+      id: true,
+      line: true,
       name: true,
     })
       .extend({ hostOnly: z.boolean() })
@@ -250,7 +254,13 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
     const flowSchema = z.strictObject({
       computer: flowNode,
       life: z.array(flowNode),
-      satellite: OverviewSatellite.pick({ name: true, health: true })
+      satellite: OverviewSatellite.pick({
+        health: true,
+        hostComputer: true,
+        line: true,
+        name: true,
+        state: true,
+      })
         .strict()
         .nullable(),
       sources: z.array(flowNode),
@@ -318,6 +328,9 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
       group: photos.group,
       health: photos.health,
       hostOnly: false,
+      icon: photos.icon,
+      id: photos.id,
+      line: photos.line,
       name: photos.name,
     });
     expect(map.computer.hostOnly).toBe(true);

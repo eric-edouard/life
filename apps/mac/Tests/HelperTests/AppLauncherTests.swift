@@ -15,8 +15,23 @@ struct AppLauncherTests {
         #expect(result == false)
         continuation.yield(true)
         continuation.finish()
-        let retry = await RunningLife.requestRelaunch { true }
+        var launches = 0
+        let retry = await RunningLife.requestRelaunch(timeout: .milliseconds(50)) {
+            launches += 1
+            if launches == 1 {
+                do { try await Task.sleep(for: .seconds(10)) } catch { return false }
+            }
+            return true
+        }
+        #expect(launches == 2)
         #expect(retry == true)
+        launches = 0
+        let failed = await RunningLife.requestRelaunch {
+            launches += 1
+            return false
+        }
+        #expect(failed == false)
+        #expect(launches == 2)
     }
 
     @Test func launchAndReopen() async throws {

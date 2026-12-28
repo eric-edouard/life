@@ -800,10 +800,16 @@ private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:te
     #expect(reads() == 5)
     #expect(life.listAsks.withLock { $0.map(\.ifNot) } == [nil, "v1", "v1", "v1", "v1"])
 
+    store.follow(.visibleInactive, tab: .messaging)
+    await settle()
+    await store.cardPushed()
+    await settle()
+    #expect(reads() == 6)
+
     store.follow(.offScreen, tab: .messaging)
     await settle()
     await store.cardPushed()
-    #expect(reads() == 5)
+    #expect(reads() == 6)
 }
 
 // MARK: chat.changed

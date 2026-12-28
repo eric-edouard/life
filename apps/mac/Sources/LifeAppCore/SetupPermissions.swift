@@ -551,11 +551,7 @@ extension Setup {
         }
 
         // After Full Disk Access is granted on a fresh install, quietly discover cloud backups (moved off Welcome).
-        if permissionState(.fullDiskAccess).isOn, supervisor.info?.started == false, !moveSourcesLoaded {
-            Task { @MainActor [weak self] in
-                await self?.discoverMoveSources()
-            }
-        }
+        if permissionState(.fullDiskAccess).isOn { checkForMoveBeforeSignIn() }
 
         updatePermissionPolling()
 

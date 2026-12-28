@@ -2,6 +2,7 @@ import Foundation
 import LifeAppWire
 import LifeWire
 import Testing
+import Wire
 import os
 
 @testable import LifeAppCore
@@ -241,7 +242,7 @@ private func sleepingServices(_ args: [String]) -> Process {
         let ready = try answer(started: false)
         let file = URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../../../fixtures/wire/life/read_integrations.json").standardized
-        let rows = try JSONDecoder.life().decode([Integration].self, from: Data(contentsOf: file))
+        let rows = try JSONDecoder.wire.decode([Integration].self, from: Data(contentsOf: file))
         let result = TestValue<Result<[Integration], HelperReadFailure>>(.success(rows))
         let supervisor = Supervisor(
             readInfo: { .success(ready) }, process: { _ in Process() }, refreshVoice: { 0 },
@@ -261,7 +262,7 @@ private func sleepingServices(_ args: [String]) -> Process {
         #expect(supervisor.isBroken == rows.contains { $0.state == .broken })
         var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]])
         json[0]["state"] = "broken"
-        let broken = try JSONDecoder.life().decode(
+        let broken = try JSONDecoder.wire.decode(
             [Integration].self, from: JSONSerialization.data(withJSONObject: json))
         result.value = .success(broken)
         await supervisor.refreshIntegrations()

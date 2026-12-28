@@ -64,7 +64,8 @@ struct ComputerPage: View {
         } picture: {
             VStack(spacing: Metrics.Spacing.xl) {
                 ComputerControls(
-                    state: state, unlock: life.unlock.state(settings.value), isOutOfReach: isLost,
+                    state: state, unlock: life.unlock.state(settings.value),
+                    canUnlock: PhoneServices.canUnlockComputer, isOutOfReach: isLost,
                     phase: life.unlock.phase, trouble: life.unlock.trouble,
                     isLeftTyped: life.unlock.memory.isLeftTyped, tapUnlock: tapUnlock,
                     manageUnlock: { door.open(.computerUnlock, zoom: .system) }, takeWayOn: takeWayOn
@@ -85,17 +86,18 @@ struct ComputerPage: View {
             if phase == .active, life.unlock.trouble == .noBiometry { life.unlock.dismiss() }
         }
         .onChange(of: verticalSizeClass) { _, sizeClass in
-            // Rotating sideways on an unlocked computer opens full-screen Mac control immediately.
-            if sizeClass == .compact, isTopLayer, door.isUncovered(.area(.computer)),
+            // Rotating sideways on an unlocked computer opens full-screen Mac control immediately (phone only).
+            if PhoneServices.canUnlockComputer, sizeClass == .compact, isTopLayer,
+                door.isUncovered(.area(.computer)),
                 state.power == .awake, state.isLocked == false,
                 settings.value?.setting(SettingsMap.screenOnPhone)?.value.isOn == true
             {
                 door.open(.computerScreen(), zoom: .system)
             }
         }
-        // Something only the computer can allow or take away: the sheet shows it.
+        // Something only the computer can allow or take away: the sheet shows it (phone only).
         .onChange(of: life.unlock.gate) { _, gate in
-            if gate != nil { door.open(.computerUnlock, zoom: .system) }
+            if PhoneServices.canUnlockComputer, gate != nil { door.open(.computerUnlock, zoom: .system) }
         }
         .onDisappear { life.unlock.dismiss() }
     }
@@ -156,6 +158,7 @@ struct ComputerPage: View {
 struct ComputerControls: View {
     let state: ComputerState
     let unlock: UnlockState
+    var canUnlock = true
     var isOutOfReach = false
     var phase = UnlockStore.Phase.idle
     var trouble: UnlockTrouble?
@@ -195,7 +198,7 @@ struct ComputerControls: View {
                     .frame(maxWidth: .infinity)
                     GlassEffectContainer {
                         VStack(spacing: Metrics.Spacing.content) {
-                            unlockKey
+                            if canUnlock { unlockKey }
                             sleepKey
                         }
                     }
@@ -215,7 +218,7 @@ struct ComputerControls: View {
             } else if state.power == .awake, !showsKeysBeside {
                 GlassEffectContainer {
                     HStack(alignment: .top, spacing: Metrics.Spacing.xl) {
-                        unlockKey
+                        if canUnlock { unlockKey }
                         sleepKey
                     }
                 }

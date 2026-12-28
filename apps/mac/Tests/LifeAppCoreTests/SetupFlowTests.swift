@@ -3,6 +3,7 @@ import Foundation
 import LifeAppWire
 import LifeWire
 import Testing
+import Wire
 
 @testable import LifeAppCore
 
@@ -621,7 +622,7 @@ func farKeepsCapturedNextStep() async throws {
     ai["howFarBack"] = far
     let whatsapp = try fixtureIntegration(
         "network:telegram", ["id": "network:whatsapp", "state": "working", "bridgeLinked": true, "requirements": []])
-    let aiRow = try JSONDecoder.life().decode(Integration.self, from: JSONSerialization.data(withJSONObject: ai))
+    let aiRow = try JSONDecoder.wire.decode(Integration.self, from: JSONSerialization.data(withJSONObject: ai))
     replay.integrations = [aiRow, whatsapp]
     await replay.supervisor.refresh()
 
@@ -657,7 +658,7 @@ func farKeepsCapturedNextStep() async throws {
         var changed = ai
         changed["howFarBack"] = picked
         do {
-            let updatedAI = try JSONDecoder.life().decode(
+            let updatedAI = try JSONDecoder.wire.decode(
                 Integration.self, from: JSONSerialization.data(withJSONObject: changed))
             replay.integrations = [updatedAI, whatsapp]
         } catch { Issue.record("invalid made-up integration fixture") }
@@ -1363,7 +1364,7 @@ internal func codexUpdateRemoveAndModels() async throws {
     let rows: [[String: Any]] = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]] ?? []
     var row: [String: Any] = try #require(rows.first { $0["id"] as? String == id })
     row.merge(changes) { _, new in new }
-    return try JSONDecoder.life().decode([Integration].self, from: JSONSerialization.data(withJSONObject: [row]))[0]
+    return try JSONDecoder.wire.decode([Integration].self, from: JSONSerialization.data(withJSONObject: [row]))[0]
 }
 
 @MainActor
@@ -1922,6 +1923,52 @@ internal func deferredSourceFlowDotsAndStandaloneEntry() async throws {
 }
 
 @MainActor
+@Test("A backup found after Mac access offers Move before sign-in without interrupting identity edits")
+func moveOfferAfterPermissions() async throws {
+    let replay = try Replay(started: false, paired: false, fullDiskAccess: true)
+    let setup = replay.setup(step: .ai)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.name = "Sample Owner"
+    replay.replies["move discover"] = (
+        0,
+        #"[{"name":"Cloud","folder":"/tmp/cloud","repository":"/tmp/cloud/Life backup/restic","hasConfig":true}]"#,
+        ""
+    )
+    setup.checkForMoveBeforeSignIn()
+    #expect(setup.needsIdentityConfirmation && setup.moveOffer == nil)
+    setup.confirmYou()
+    #expect(setup.checkingForMove)
+    await setup.pick(.claude)
+    #expect(!replay.ran.contains { $0.first == "init" })
+    for _ in 0..<100 where setup.checkingForMove { await Task.yield() }
+    #expect(setup.moveOffer?.folder == "/tmp/cloud")
+    await setup.pick(.claude)
+    #expect(!replay.ran.contains { $0.first == "init" })
+    setup.startNewLife()
+    #expect(setup.step == .ai && setup.moveOffer == nil && setup.hasMatchingIdentityConfirmation)
+    await setup.pick(.claude)
+    #expect(replay.ran.contains { $0.first == "init" })
+}
+
+@MainActor
+@Test("A failed backup search releases provider selection")
+func moveOfferAfterPermissionsFailure() async throws {
+    let replay = try Replay(started: false)
+    let setup = replay.setup(step: .ai)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.name = "Sample Owner"
+    setup.confirmYou()
+    replay.replies["move discover"] = (1, "", "Unavailable")
+    setup.checkForMoveBeforeSignIn()
+    for _ in 0..<100 where setup.checkingForMove { await Task.yield() }
+    #expect(!setup.checkingForMove && setup.moveOffer == nil)
+    await setup.pick(.claude)
+    #expect(replay.ran.contains { $0.first == "init" })
+}
+
+@MainActor
 @Test("A pre-init link or restart cannot bypass identity confirmation")
 internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
     let withFDA = try Replay(started: false, fullDiskAccess: true)
@@ -1967,14 +2014,14 @@ internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
 @Test("wp4-far-save-lock: Back and duplicate submits are blocked while FarStep awaits backfillFrom save")
 func farSaveBlocksBackAndDuplicateSubmits() async throws {
     let replay = try Replay(started: true, paired: true)
-    let ai = try JSONDecoder.life().decode(
+    let ai = try JSONDecoder.wire.decode(
         Integration.self,
         from: Data(
             """
             {"id":"ai","group":"ai","name":"Claude","icon":"claude","privacy":"Local","state":"working","requirements":[],\
             "howFarBack":{"choices":[{"label":"Last month","from":"2026-11-22","hours":3,"pick":true}]}}
             """.utf8))
-    let notes = try JSONDecoder.life().decode(
+    let notes = try JSONDecoder.wire.decode(
         Integration.self,
         from: Data(
             #"{"id":"source:notes","group":"sources","name":"Notes","icon":"notes","privacy":"Local","state":"working","requirements":[]}"#

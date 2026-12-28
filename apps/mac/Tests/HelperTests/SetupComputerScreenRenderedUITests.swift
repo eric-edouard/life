@@ -47,6 +47,19 @@ internal struct SetupComputerScreenRenderedUITests {
         #expect(page.button("Turn it on") != nil && page.says("Only your phone can see your screen."))
     }
 
+    @Test("rendered-computer-screen-denied: the chosen use stays visible with retry and skip")
+    internal func denied() async throws {
+        let mac: MadeUpMac = .init()
+        let page: Page = try .init(
+            info: ["started": false, "fullDiskAccess": true], step: .computerScreen, run: { mac.answer($0) })
+        defer { page.close() }
+        await page.show { page.button("Open Permissions") != nil }
+        await page.setup.answerScreen()
+        await page.settle { page.button("Try again") != nil }
+        #expect(page.says("Find anything you saw") && page.button("Not now") != nil)
+        #expect(page.button("Open Permissions") != nil && mac.settings.isEmpty)
+    }
+
     @Test("rendered-computer-screen-alone: from his settings on a Mac already set up, it ends where it began")
     internal func openedAlone() async throws {
         let mac: MadeUpMac = .init()

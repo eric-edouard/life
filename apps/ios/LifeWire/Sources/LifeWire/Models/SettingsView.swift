@@ -611,8 +611,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public let hostComputer: HostComputer?
 
     /// `read_settings`' `hostComputer`.
-    public struct HostComputer: Decodable, Sendable, Equatable {
-        public enum Shape: String, UnknownTolerant, Sendable { case laptop, mini, unknown }
+    public struct HostComputer: Codable, Sendable, Equatable {
+        public enum Shape: String, Codable, UnknownTolerant, Sendable { case laptop, mini, unknown }
 
         public let shape: Shape
         /// Nil when unknown; false on a Mac mini with no screen attached.

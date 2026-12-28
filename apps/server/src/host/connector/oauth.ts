@@ -19,10 +19,11 @@ import type { Stored } from "./oauth-store";
 import {
   deletePendingOAuthClient,
   endpointOwners,
-  matchesGrant,
-  withoutClients,
+  hasSingleKind,
   isPhoneClient,
   isSatelliteClient,
+  kindCountOf,
+  matchesGrant,
   MAX_PENDING_CLIENTS,
   PAIRING_TRIES,
   PENDING_OAUTH_PATH,
@@ -31,6 +32,7 @@ import {
   readPendingOAuthClients,
   savePendingOAuthClient,
   updateOAuthState as update,
+  withoutClients,
   withOAuthState as withState,
 } from "./oauth-store";
 
@@ -77,9 +79,12 @@ function hasProof(
     expected !== undefined &&
     proof !== undefined &&
     proof !== "" &&
-    [p.agent, p.phoneProofHash, p.macAppProofHash, p.satelliteProofHash].filter(
-      Boolean
-    ).length === 1 &&
+    kindCountOf(
+      p.agent,
+      p.phoneProofHash,
+      p.macAppProofHash,
+      p.satelliteProofHash
+    ) === 1 &&
     same(hash(proof), expected)
   );
 }
@@ -105,9 +110,7 @@ export function pair(
   satelliteProof?: string,
   macAppProof?: string
 ) {
-  if (
-    [agent, phoneProof, satelliteProof, macAppProof].filter(Boolean).length > 1
-  )
+  if (!hasSingleKind(agent, phoneProof, satelliteProof, macAppProof))
     throw new Error("pairing kinds cannot be combined");
   const code = Array.from(
     { length: 6 },

@@ -1,11 +1,8 @@
 import { z } from "zod";
 
-import { notDone } from "../../../core/refused";
-import { isOwnersApp } from "../../connector/tool-call";
-import type { Caller } from "../../connector/tool-call";
 import { recordOwnerChange } from "../../health/owner-changes";
 import { sleepHostNow } from "../../platform/never-sleep";
-import type { ConnectorTool, LifeServer } from "../mcp-tool";
+import type { ConnectorTool } from "../mcp-tool";
 import { connectorTool } from "../mcp-tool";
 
 // His host's own act from his phone: Sleep now (`sleepHostNow`, his yes of 21 Dec 2026, "we should be able to put to
@@ -25,13 +22,7 @@ export const SLEEP_HOST = connectorTool({
   isHisOnly: true,
   name: "sleep_host",
   ownerAppOnly: "phoneOrMac",
-  run: async (
-    _args: { confirmed: true },
-    caller: Caller<LifeServer>
-  ): Promise<{ sleeping: true }> => {
-    if (!isOwnersApp(caller)) {
-      throw notDone("only his phone or Mac app may put his computer to sleep.");
-    }
+  run: async (): Promise<{ sleeping: true }> => {
     await sleepHostNow();
     recordOwnerChange({
       act: "host",

@@ -33,6 +33,7 @@ import { dayNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { Caller, CallerCapabilities } from "../connector/tool-call";
 import { answerVersionOf, unchangedOf } from "../open-requests/open-requests";
+import { appKindOfAuth } from "./auth";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
 // The connector (`mcp.ts`) and the agent tool server (`agent-service/registered-agent-tools/agent-tool-mcp.ts`) both register theirs through `tool()`.
@@ -426,12 +427,7 @@ export const callerOf = (auth?: AuthInfo, reader = readerOf(auth)) => ({
 export const agentIn = (auth?: AuthInfo) =>
   typeof auth?.extra?.agent === "string" ? auth.extra.agent : undefined;
 /** One authenticated audience for discovery and execution. Only the connector accepts owner device claims. */
-export function appKindOf(auth?: AuthInfo) {
-  if (agentIn(auth) !== undefined || auth?.extra?.satellite === true)
-    return "other";
-  if (auth?.extra?.phone === true) return "phone";
-  return auth?.extra?.macApp === true ? "macApp" : "other";
-}
+export const appKindOf = appKindOfAuth;
 /**
  * Who a call's answer is handed to: the agent its grant claims or the agent tool server authenticated (a registered agent call’s `extra.agent`,
  * a reads call’s `extra.readsFor`, which no guard reads), else the OAuth client's app. None is `owner` until pairing

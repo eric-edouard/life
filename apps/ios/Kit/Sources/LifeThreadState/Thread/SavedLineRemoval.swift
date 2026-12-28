@@ -17,6 +17,8 @@ public final class SavedLineRemoval {
 
     public private(set) var phase = Phase.open
     public private(set) var preview: SavedLinePreview?
+    /// To-dos that may still be on his list once it is `removed`.
+    public private(set) var todosLeft = 0
     /// Why the last try did nothing, in words.
     public private(set) var failure: String?
     public var isBusy: Bool { phase == .reading || phase == .removing }
@@ -45,13 +47,14 @@ public final class SavedLineRemoval {
         do {
             switch try await call(confirm) {
             case .asks(let next): (phase, preview) = (.open, next)
-            case .removed: phase = .removed
+            case .removed(let left): (phase, todosLeft) = (.removed, left)
             }
         } catch {
             let why = MCPError.of(error)
             if why == .alreadyRemoved {
-                // After a confirm whose answer was lost, it is this sheet's own removal that stands.
-                phase = confirm == nil ? .alreadyRemoved : .removed
+                // After a confirm whose answer was lost, it is this sheet's own removal that stands; what became of
+                // its to-dos was in that answer.
+                (phase, todosLeft) = confirm == nil ? (.alreadyRemoved, 0) : (.removed, preview?.todos ?? 0)
             } else {
                 (phase, failure) = (.open, why.reason)
             }

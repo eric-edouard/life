@@ -1,4 +1,5 @@
 import Foundation
+import Wire
 import os
 
 /// A failed read, separate from the last answer. Diagnostic output never becomes a status reason.
@@ -19,7 +20,7 @@ public enum HelperReadFailure: Error, Equatable, Sendable {
 /// The Mac's one decoder for helper answers and encoder for command input.
 public enum HelperRead {
     public static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
-        do { return try JSONDecoder.life().decode(type, from: data) } catch { log(error); throw error }
+        do { return try JSONDecoder.wire.decode(type, from: data) } catch { log(error); throw error }
     }
 
     public static func parse<T: Decodable>(_ type: T.Type, code: Int32, out: String) -> Result<T, HelperReadFailure> {

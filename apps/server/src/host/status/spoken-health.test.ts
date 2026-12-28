@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { HOUR, MIN } from "../../core/clock";
 import type { LogEvent } from "../../core/log";
 import { setSettings, settings } from "../../core/settings";
-import { redCards } from "../outputs/report";
+import { pastCards } from "../outputs/report";
 import { spokenHealthCards, spokenProblemsOf } from "./spoken-health";
 
 const at = new Date(0).toISOString();
@@ -56,12 +56,12 @@ test("a refusal owes only an outcome, and its evidence never covers a later wake
     )
   ).toEqual([]);
 });
-test("an outage needs no ask, and a missing entry reaches the red alert without its id", () => {
+test("an outage needs no ask, and a missing entry reaches the alert without its id", () => {
   expect(spokenProblemsOf([], 15 * MIN, () => null, 0)).toEqual(["recording"]);
   const { agentService } = settings();
   try {
     setSettings({ agentService: { off: false } });
-    const cards = redCards(
+    const cards = pastCards(
       spokenHealthCards([{ ...wake, askId: "private-id" }], HOUR)
     );
     expect(cards.map((c) => c.id)).toEqual(["spoken-entry"]);

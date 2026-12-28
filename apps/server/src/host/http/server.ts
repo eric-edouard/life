@@ -30,6 +30,7 @@ import {
 } from "../health/update-checks-policy";
 import { hostPlatform } from "../platform/host-platform";
 import { watchBrokenSetup } from "../status/look-for-broken-setup";
+import { createOverview } from "../status/read-overview";
 import { syncEmbedderModel } from "../watcher/watch-jobs";
 import { adminRoutes } from "./admin-routes";
 import { artifactRoutes } from "./artifact-routes";
@@ -63,7 +64,11 @@ import { unlockRoutes } from "./unlock-routes";
 import { vaultConnectRoute } from "./vault-connect-route";
 import { vaultRoutes } from "./vault-routes";
 import { forwardToVoice, voiceProxyToken } from "./voice-forward";
-import { startWebAddress, webAddressRoutes } from "./web-address";
+import {
+  startWebAddress,
+  webAddressRoutes,
+  webAddressStatus,
+} from "./web-address";
 
 // The gateway's one HTTP server, on loopback; a tunnel forwards the `connector` setting's origin to it, and the phone
 // link its streams.
@@ -115,13 +120,33 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
   const background = options.startBackground ?? true;
   const issuerState =
     options.minimalOptions?.issuerState ?? createIssuerState();
+  const readOverview = createOverview(webAddressStatus);
   const buildFull =
     options.buildFullRoutes ??
-    (() => publicPortRoutes(undefined, undefined, issuerState));
+    (() =>
+      publicPortRoutes(
+        undefined,
+        undefined,
+        issuerState,
+        undefined,
+        readOverview
+      ));
 
   // The app's port taken (a transient restart clash or another install's gateway) only leaves the app without its
   // status until a retry binds it; the public port never waits on it.
-  const reads = createStatusReads(keyRefusal(), localPort).notFound(notFound);
+  const reads = createStatusReads(
+    keyRefusal(),
+    localPort,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    readOverview
+  ).notFound(notFound);
   const local = listenWithRetry(
     localPort,
     reads,
@@ -455,7 +480,8 @@ export function publicPortRoutes(
     }
   },
   issuerState?: IssuerState,
-  credential = voiceProxyToken
+  credential = voiceProxyToken,
+  readOverview = createOverview(webAddressStatus)
 ) {
   const { origin, resource } = connector();
   const life = createIssuer(origin, resource, {
@@ -487,7 +513,7 @@ export function publicPortRoutes(
     .route("/", vaultConnectRoute())
     .route("/", phoneReportingRoute())
     .route("/", liveActivityRoutes())
-    .route("/", liveFlowRoute())
+    .route("/", liveFlowRoute(readOverview))
     .route("/", hostUpdateRoutes())
     .route("/", notificationsTestRoute())
     .route("/", backupRoutes())

@@ -44,6 +44,7 @@ class SetupLineTest {
         assertEquals(SetupFix.Backup, SetupFix.of(fixCard("fix:broken/backup")))
         assertEquals(SetupFix.Card, SetupFix.of(fixCard("fix:broken/voice")))
         assertEquals(SetupFix.Card, SetupFix.of(fixCard("fix:broken/watcher")))
+        assertEquals(SetupFix.Card, SetupFix.of(fixCard("fix:broken/card/night")))
         assertEquals(SetupFix.Page(SettingsPath.Phone(PhonePage.Permissions)), SetupFix.of(fixCard("fix:phone-push/alerts")))
         assertEquals(SetupFix.Page(SettingsPath.ComputerSetup), SetupFix.of(fixCard("fix:broken/other")))
         assertEquals(

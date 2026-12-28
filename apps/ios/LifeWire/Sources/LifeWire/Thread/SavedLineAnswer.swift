@@ -3,10 +3,10 @@
 public enum SavedLineAnswer: Decodable, Equatable, Sendable {
     /// Nothing is removed yet: what would go, to confirm.
     case asks(SavedLinePreview)
-    /// It is gone, whatever else could not follow: Life reports a to-do left on the list by itself.
-    case removed
+    /// It is gone, but for `todosLeft` to-dos Life could not take off his list, or could not tell.
+    case removed(todosLeft: Int = 0)
 
-    private enum CodingKeys: String, CodingKey { case at, confirm }
+    private enum CodingKeys: String, CodingKey { case at, confirm, todosLeft }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -14,8 +14,13 @@ public enum SavedLineAnswer: Decodable, Equatable, Sendable {
             self = .asks(try SavedLinePreview(from: decoder))
         } else {
             _ = try c.decode(String.self, forKey: .at)
-            self = .removed
+            self = .removed(todosLeft: try c.decodeIfPresent(Int.self, forKey: .todosLeft) ?? 0)
         }
+    }
+
+    /// Said where he removed it, as only he can look.
+    public static func leftWords(_ count: Int) -> String {
+        "Removed from memory. \(count == 1 ? "1 to-do" : "\(count) to-dos") may still be on your list. Check there."
     }
 }
 
@@ -36,10 +41,12 @@ public struct SavedLinePreview: Decodable, Equatable, Sendable {
 
     public static let title = "Remove this from memory?"
 
+    /// The to-dos that go with it.
+    public var todos: Int { reaches.todoItems.count }
+
     /// What the question says goes, and what stays.
     public var message: String {
         let cards = reaches.cards.count
-        let todos = reaches.todoItems.count
         return [
             "Life forgets this and the facts it took from it.",
             saidAloud ? "You said this aloud. The recording stays, so Life can still learn from it." : nil,

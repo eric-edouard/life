@@ -10,10 +10,8 @@ import {
   isPairedPhoneClient,
   revokePairedApp,
 } from "../../connector/oauth-store";
-import { isOwnersApp } from "../../connector/tool-call";
-import type { Caller } from "../../connector/tool-call";
 import { recordOwnerChange } from "../../health/owner-changes";
-import type { ConnectorTool, LifeServer } from "../mcp-tool";
+import type { ConnectorTool } from "../mcp-tool";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
@@ -31,13 +29,7 @@ export const MINT_PAIRING_CODE = connectorTool({
   isHisOnly: true,
   name: "mint_pairing_code",
   ownerAppOnly: "phoneOrMac",
-  run: (
-    _args: Record<string, never>,
-    caller: Caller<LifeServer>
-  ): Promise<{ code: string; expiresAt: string }> => {
-    if (!isOwnersApp(caller)) {
-      throw notDone("only his phone or Mac app may mint a pairing code.");
-    }
+  run: (): Promise<{ code: string; expiresAt: string }> => {
     const minted = mintPairingCode();
     recordOwnerChange({
       act: "paired-app",

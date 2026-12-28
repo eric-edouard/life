@@ -13,6 +13,7 @@ import {
   signInWithOnePasswordByHisWord,
 } from "../site-sign-in/sign-in-by-his-word";
 import type { Admitted } from "./auth";
+import { appKindOfAuth } from "./auth";
 
 // His card's sign-in routes (his rulings D1 of 17 Dec 2026 and Vault 3a of 18 Dec 2026): `POST /sign-in`,
 // `POST /sign-in/code`, `POST /sign-in/matches`, and `POST /sign-in/1password`, his phone or Mac app only. Passwords and codes go to `signInByHisWord` and nowhere else: never logged, never echoed,
@@ -55,16 +56,12 @@ const OnePasswordSignInBody = z
   })
   .strict();
 
-/** Whether the call is his phone's app: the `phone` claim and no agent. */
-const isHisPhone = (c: Context<Admitted>): boolean => {
-  const { extra } = c.get("auth");
-  return extra?.phone === true && extra.agent === undefined;
-};
+/** Whether the call is his phone's app: the `phone` claim, no agent, no satellite, and no conflicting kind. */
+const isHisPhone = (c: Context<Admitted>): boolean =>
+  appKindOfAuth(c.get("auth")) === "phone";
 
-const isOwnersApp = (c: Context<Admitted>): boolean => {
-  const { extra } = c.get("auth");
-  return isHisPhone(c) || (extra?.macApp === true && extra.agent === undefined);
-};
+const isOwnersApp = (c: Context<Admitted>): boolean =>
+  appKindOfAuth(c.get("auth")) !== "other";
 
 /** The body as JSON, or undefined when it is not. */
 const signInJsonOf = async (c: Context<Admitted>): Promise<unknown> => {

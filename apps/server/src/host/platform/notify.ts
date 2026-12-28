@@ -1,4 +1,6 @@
+import { TEST } from "../../core/paths";
 import { WINDOWS } from "../../core/platform";
+import { execOk } from "../../core/proc";
 import { powershellCommandOf } from "../../core/windows-powershell";
 
 // Local desktop notification commands for macOS (`osascript`) and Windows (`System.Windows.Forms.NotifyIcon`).
@@ -39,4 +41,11 @@ export function notifyArgs(
     title,
     body,
   ];
+}
+
+/** Shows it on this computer. Never in a test run: it would reach his real notification centre (19 Dec 2026). */
+export async function notifyHere(title: string, body: string) {
+  if (!TEST) {
+    await execOk(notifyArgs(title, body));
+  }
 }

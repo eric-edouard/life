@@ -326,3 +326,24 @@ private func choices() throws -> [Setting.Choice] {
     #expect(listed[1].retention == .unknown)
     #expect(listed[1].acceptsRetentionId == nil)
 }
+
+@Test func openRouterRetentionResolvesPrefixedAgentModelId() throws {
+    let json = """
+        {"sections":[],"settings":[
+          {"key":"agentService.defaultSelection","section":"agents","label":"Agent AI","isChanged":false,
+           "value":{"instanceId":"pi","model":"openrouter/deepseek/flash"},
+           "choices":[
+             {"value":{"instanceId":"pi","model":"openrouter/deepseek/flash"},"label":"Flash",
+              "agent":{"account":"OpenRouter","instanceId":"pi","model":"DeepSeek V4.1 Flash",
+                       "modelId":"openrouter/deepseek/flash"}}
+           ]}
+        ],
+        "openRouterModels":[
+          {"id":"deepseek/flash","name":"DeepSeek V4.1 Flash","maker":"DeepSeek","tier":"tested",
+           "priceMultiple":1,"inputPerM":0.1,"outputPerM":0.2,"contextLength":128000,
+           "hostCount":2,"hosts":["A","B"],"isRecommended":true,"retention":"nothing","isAccepted":false}
+        ]}
+        """
+    let view = try JSONDecoder.wire.decode(SettingsView.self, from: Data(json.utf8))
+    #expect(view.openRouterRetention(for: .agents) == .nothing)
+}

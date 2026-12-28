@@ -9,9 +9,8 @@ struct ComputerStep: View {
 
     var body: some View {
         let progress = setup.host.progress
-        let hasMoveFork = setup.supervisor.info?.started != true && !setup.moveSources.isEmpty
         SetupPage(
-            setup: setup, answer: hasMoveFork ? nil : setup.computerAnswer, isAnswerOn: !progress.isSaving,
+            setup: setup, answer: setup.moveOffer == nil ? setup.computerAnswer : nil, isAnswerOn: !progress.isSaving,
             act: {
                 progress.reached(.computer)
                 setup.begin()
@@ -66,39 +65,8 @@ struct ComputerStep: View {
                 }
             }
             if setup.supervisor.info?.started != true {
-                if let existing = setup.moveSources.first {
-                    Part(at: 4) {
-                        HStack(spacing: Brand.Spacing.s) {
-                            Button {
-                                progress.reached(.computer)
-                                setup.begin()
-                            } label: {
-                                Tile {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text("Start a new Life")
-                                            .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
-                                        Sentence("Begin from scratch on this Mac.")
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(progress.isSaving)
-                            Button {
-                                setup.openMove(mode: .arrive, folder: existing.folder)
-                            } label: {
-                                Tile {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text("Move your existing Life here")
-                                            .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
-                                        Sentence("\(existing.name) · encrypted backup found")
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
+                if let existing = setup.moveOffer {
+                    Part(at: 4) { MoveChoices(setup: setup, existing: existing) }
                 } else {
                     Part(at: 4) {
                         QuietChip(words: "I already have a Life") {
@@ -112,5 +80,42 @@ struct ComputerStep: View {
 
     private func retryComputer() {
         Task { await setup.retryComputer() }
+    }
+}
+
+struct MoveChoices: View {
+    let setup: Setup
+    let existing: MoveSource
+
+    var body: some View {
+        HStack(spacing: Brand.Spacing.s) {
+            Button {
+                setup.startNewLife()
+            } label: {
+                Tile {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Start a new Life")
+                            .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                        Sentence("Begin from scratch on this Mac.")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(setup.host.progress.isSaving)
+            Button {
+                setup.openMove(mode: .arrive, folder: existing.folder)
+            } label: {
+                Tile {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Move your existing Life here")
+                            .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                        Sentence("\(existing.name) · encrypted backup found")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .buttonStyle(.plain)
+        }
     }
 }

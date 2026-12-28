@@ -67,6 +67,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readComputerLoad() async throws -> VersionedReadResponse<ComputerLoad> {
         throw CancellationError()
     }
+    func readLiveFlow(for _: PairingTarget) async throws -> LiveFlow {
+        throw CancellationError()
+    }
     func readScreenWordsToday() async throws -> VersionedReadResponse<ScreenToday> { throw CancellationError() }
     func forgetScreen(from _: Date, to _: Date, said _: String) async throws { throw CancellationError() }
     func readHeyLifeReadiness() async throws -> HeyLifeReadiness {
@@ -130,7 +133,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readNextCalendarEvent() throws -> NextCalendarEvent { NextCalendarEvent(event: nil) }
     func changeRegisteredAgent(_: AgentSettingChange) -> String { "{}" }
     func deleteInstruction(_: String, said _: String) -> String { "{}" }
-    func removeSavedLine(_: String, said _: String, confirm _: String?) -> SavedLineAnswer { .removed }
+    func removeSavedLine(_: String, said _: String, confirm _: String?) -> SavedLineAnswer { .removed() }
     var matterOrigins: [URL?] = []
     func readMatter(_: String, for target: PairingTarget) throws -> String {
         matterOrigins.append(target.origin)

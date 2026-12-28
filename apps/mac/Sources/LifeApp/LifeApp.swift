@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The one Life on this Mac starts.
     private func run(_ origin: LaunchOrigin) {
         isRunning = true
+        syncActivationPolicy(showsNativeWindow: false)
         NSApp.disableRelaunchOnLogin()
         RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
             if ask.showsLife { self?.showLife() }
@@ -149,11 +150,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func syncActivationPolicy(showsNativeWindow: Bool) {
+        let policy: NSApplication.ActivationPolicy =
+            (showsNativeWindow || !launcher.canUseClient) ? .regular : .accessory
+        if NSApp.activationPolicy() != policy {
+            NSApp.setActivationPolicy(policy)
+        }
+    }
+
     private func openOrFocusApp(links: [URL] = []) async -> Bool {
         await healing?.value
         guard !quitting.isQuitting else { return true }
-        let session = updates?.session ?? UpdateSession()
-        return await launcher.openOrFocusApp(links: links, role: role, updates: session)
+        let needsRecovery =
+            updates?.session.needsRecoveryWindow(role: role)
+            ?? UpdateSession.needsRecoveryWindow(role: role)
+        guard !needsRecovery else { return false }
+        let opened = await launcher.openOrFocusApp(links: links, role: role, updates: updates?.session)
+        if opened { syncActivationPolicy(showsNativeWindow: false) }
+        return opened
     }
 
     private func openClientOrWindow(links: [URL] = []) {
@@ -173,6 +187,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showNativeWindow() {
+        syncActivationPolicy(showsNativeWindow: true)
         if role != .host {
             SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .helper)
         } else if needsSetup {
@@ -184,6 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Unfinished setup, at Move when parked, or the recovery key an earlier run left unsaved.
     private func showSetup() {
+        syncActivationPolicy(showsNativeWindow: true)
         let step = supervisor.info.flatMap { info -> SetupStep? in
             if info.moveParked == true { return .move }
             return Setup.unsavedKeyPage(info)
@@ -201,6 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isKeyBehind = SetupWindow.open != nil && Setup.unsavedKeyPage(info) != nil
         if needsSetup, OverviewWindow.window != nil || isKeyBehind || launcher.isRunning {
             OverviewWindow.close()
+            launcher.quit(NSWorkspace.shared.runningApplications, location: \.bundleURL) { _ = $0.terminate() }
             showSetup()
         } else if !needsSetup, SetupWindow.open != nil {
             SetupWindow.close()

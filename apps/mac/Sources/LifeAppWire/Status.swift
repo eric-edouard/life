@@ -314,17 +314,3 @@ public struct Status: Decodable, Sendable {
         throw NetworkSignInError.unreachable
     }
 }
-
-extension JSONDecoder {
-    /// Life's instants: ISO 8601, with milliseconds or without.
-    public static func life() -> JSONDecoder {
-        let d = JSONDecoder()
-        d.dateDecodingStrategy = .custom { decoder in
-            let s = try decoder.singleValueContainer().decode(String.self)
-            do { return try Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(s) } catch {
-                return try Date.ISO8601FormatStyle().parse(s)
-            }
-        }
-        return d
-    }
-}

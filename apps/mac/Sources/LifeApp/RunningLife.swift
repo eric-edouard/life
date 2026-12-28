@@ -24,12 +24,26 @@ import MacRecovery
     private static var receivedReplacementAsk = false
 
     /// A successful Launch Services callback alone does not mean the child reached the lock.
-    /// Bound the whole handoff, including a Launch Services callback that never arrives.
+    /// Give each launch half the handoff budget, even if the first callback or child stalls.
+    /// A late child still has to win OneLife's lock before it can start helpers.
     /// Release the lock responder well before OneLife would end an unresponsive holder.
     internal static func requestRelaunch(
-        timeout: Duration = .seconds(12), operation: @escaping @MainActor () async -> Bool
+        timeout: Duration = .seconds(6), operation: @escaping @MainActor () async -> Bool
     ) async -> Bool? {
         guard beginRelaunch() else { return nil }
+        defer { cancelRelaunch() }
+        for _ in 0..<2 {
+            guard !Task.isCancelled else { return false }
+            replacement = nil
+            receivedReplacementAsk = false
+            if await launchOnce(timeout: timeout, operation: operation) { return true }
+        }
+        return false
+    }
+
+    private static func launchOnce(
+        timeout: Duration, operation: @escaping @MainActor () async -> Bool
+    ) async -> Bool {
         let (results, continuation) = AsyncStream<Bool>.makeStream()
         let launch = Task { _ = continuation.yield(await operation()) }
         let deadline = Task {
@@ -40,7 +54,6 @@ import MacRecovery
             launch.cancel()
             deadline.cancel()
             continuation.finish()
-            cancelRelaunch()
         }
         for await success in results { return success }
         return false
@@ -61,7 +74,7 @@ import MacRecovery
     internal static func waitForReplacement(_ app: NSRunningApplication) async -> Bool {
         guard app.processIdentifier != getpid(), app.bundleURL == Bundle.main.bundleURL else { return false }
         replacement = app
-        for _ in 0..<16 {
+        while !Task.isCancelled {
             guard isRelaunching, !app.isTerminated else { return false }
             if receivedReplacementAsk { return true }
             do { try await Task.sleep(for: OneLife.pause) } catch { return false }

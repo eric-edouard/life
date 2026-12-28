@@ -89,7 +89,8 @@ public final class Setup {
     public internal(set) var openAtLogin: Bool?
     public internal(set) var screenAccess: [String: String] = [:]
     public internal(set) var screenAsked: [ScreenPart] = []
-    public internal(set) var isSavingScreen = false
+    var screenOperation: UUID?
+    public var isSavingScreen: Bool { screenOperation != nil }
     var screenUses = ScreenUse.allCases
     var screenAt = 0
     var saidYesToUse = false
@@ -198,6 +199,8 @@ public final class Setup {
     // Move Life between computers (`Setup+Move.swift`).
     public internal(set) var moveSources: [MoveSource] = []
     public internal(set) var moveSourcesLoaded = false
+    public internal(set) var checkingForMove = false
+    var choseNewLife = false
     public var moveMode: MoveMode?
     public var moveFolder = ""
     public var moveKey = ""
