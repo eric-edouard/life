@@ -306,7 +306,8 @@ private func everyAlert() -> [SettingsAlert] {
         switch alert {
         case .leftTyped: .offline
         case .offline: .outOfReach
-        case .outOfReach: .memoryAIStopped(.usedUp(name: "Claude", until: now))
+        case .outOfReach: .unknownPhone
+        case .unknownPhone: .memoryAIStopped(.usedUp(name: "Claude", until: now))
         case .memoryAIStopped(.usedUp): .memoryAIStopped(.signedOut(name: "Claude"))
         case .memoryAIStopped(.signedOut): .memoryAIStopped(.other(why: nil))
         case .memoryAIStopped(.other): .accessGone

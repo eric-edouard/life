@@ -20,7 +20,7 @@ internal fun ProjectInFull.visibleMatters(hidden: Set<String>, revealing: Boolea
 
 /** What a project is for, where it stands and its matters. A matter he hid since it was read is left out. */
 @Composable
-internal fun ProjectContent(id: String, api: () -> LifeAPI?, away: Boolean, hidden: Set<String>, revealing: Boolean, pages: TabbedPages, named: (String) -> Unit) {
+internal fun ProjectContent(id: String, api: () -> LifeAPI?, away: Boolean, hidden: Set<String>, revealing: Boolean, pages: TabbedPages, outOfReachReason: OutOfReachReason? = null, named: (String) -> Unit) {
     var read by remember(id) { mutableStateOf<ProjectInFull?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
@@ -55,7 +55,7 @@ internal fun ProjectContent(id: String, api: () -> LifeAPI?, away: Boolean, hidd
             }
         }
         failed || away -> {
-            val awayLine = (app.thread.outOfReachReason ?: OutOfReachReason.NotAnswering).pageLoadLine
+            val awayLine = (outOfReachReason ?: OutOfReachReason.NotAnswering).pageLoadLine
             QuietNote(if (away) awayLine else "Couldn’t read this project.")
             Pill("Try again", false) { attempt++ }
         }
