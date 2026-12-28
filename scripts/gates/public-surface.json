@@ -155,6 +155,7 @@
   ],
   "voice-server": [
     "teach-owner-voice.ts",
+    "voice-archive-seq.ts",
     "voice-notes.ts",
     "voice-server-call.ts",
     "voice-server-conversations.ts",
