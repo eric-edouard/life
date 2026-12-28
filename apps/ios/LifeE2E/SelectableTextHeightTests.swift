@@ -1,10 +1,10 @@
-import CoreText
 @testable import LifeUI
 import UIKit
 import XCTest
 
-/// Verifies `SelectableText.measureHeight(of:width:)` never measures shorter than what `UITextView(usingTextLayoutManager: true)`
-/// actually draws (at normal and largest text sizes, short and long, one and several paragraphs, phone/Duo/Mac widths).
+/// Verifies `SelectableText.measureHeight(of:width:in:assigned:)` against the production `SelectableText.makeTextView()`
+/// path: both height bounds (`drawn <= measured <= drawn + 1`), probe-width safety, selection survival across resize,
+/// cache-hit width sync (`A -> B -> A -> B`), and O(1) cached scroll lookup cost.
 @MainActor internal final class SelectableTextHeightTests: XCTestCase {
     private static let shortOneLine = "Nora asked if we still need extra firewood."
     private static let wrappedOneParagraph =
@@ -37,15 +37,9 @@ import XCTest
         return out
     }
 
-    /// Actual drawn height of a TextKit 2 `UITextView` configured identically to `SelectableText.makeUIView`.
+    /// Actual drawn height of a fresh production `SelectableText.makeTextView()` laid out at `width`.
     private func drawnHeight(of text: NSAttributedString, width: CGFloat) -> CGFloat {
-        let view = UITextView(usingTextLayoutManager: true)
-        view.isEditable = false
-        view.isSelectable = true
-        view.isScrollEnabled = false
-        view.textContainerInset = .zero
-        view.textContainer.lineFragmentPadding = 0
-        view.textContainer.heightTracksTextView = false
+        let view = SelectableText.makeTextView()
         view.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
         view.attributedText = text
         view.bounds = CGRect(x: 0, y: 0, width: width, height: 10_000)
@@ -63,7 +57,6 @@ import XCTest
             ("wrapped-1p", [Self.wrappedOneParagraph]),
             ("long-8p", Self.longMultiParagraph),
         ]
-        // Normal (17 pt threadBody / 15 pt body15) and largest Dynamic Type (~35 pt AX5), across Duo/iPhone/Mac widths.
         let sizes: [(String, CGFloat)] = [("normal-15", 15), ("normal-17", 17), ("largest-35", 35)]
         let widths: [(String, CGFloat)] = [("duo", 340), ("iphone", 370), ("mac", 560)]
 
@@ -71,8 +64,11 @@ import XCTest
         for (caseName, paragraphs) in cases {
             for (sizeName, fontSize) in sizes {
                 let attr = makeAttributed(paragraphs: paragraphs, fontSize: fontSize, lineSpacing: 9, paragraphGap: 16)
+                let view = SelectableText.makeTextView()
+                view.attributedText = attr
+                var assigned: NSAttributedString? = attr
                 for (widthName, width) in widths {
-                    let measured = SelectableText.measureHeight(of: attr, width: width)
+                    let measured = SelectableText.measureHeight(of: attr, width: width, in: view, assigned: &assigned)
                     let drawn = drawnHeight(of: attr, width: width)
                     let delta = measured - drawn
                     print(
@@ -84,7 +80,7 @@ import XCTest
                         failures.append(
                             String(
                                 format: "%@/%@/%@: measured %.2f vs drawn %.2f (delta %.2f pt)",
-                                caseName, sizeName, widthName, measured, drawn, measured - drawn)
+                                caseName, sizeName, widthName, measured, drawn, delta)
                         )
                     }
                 }
@@ -113,8 +109,11 @@ import XCTest
             attributes: [.font: UIFont.systemFont(ofSize: 17), .paragraphStyle: listStyle]
         )
         for (name, attr) in [("code", codeText), ("list", listText)] {
+            let view = SelectableText.makeTextView()
+            view.attributedText = attr
+            var assigned: NSAttributedString? = attr
             for width: CGFloat in [340, 370, 560] {
-                let measured = SelectableText.measureHeight(of: attr, width: width)
+                let measured = SelectableText.measureHeight(of: attr, width: width, in: view, assigned: &assigned)
                 let drawn = drawnHeight(of: attr, width: width)
                 print(
                     String(
@@ -127,43 +126,66 @@ import XCTest
         }
     }
 
-    internal func testUncachedResizeStepCoreTextVsTextKit2() {
-        let messages: [NSAttributedString] = (0..<10).map { i in
-            makeAttributed(
-                paragraphs: Self.longMultiParagraph.map { "[resize-\(i)] \($0)" },
-                fontSize: 17,
-                lineSpacing: 9,
-                paragraphGap: 16
-            )
-        }
-        let resizeWidth: CGFloat = 413
-        let clock = ContinuousClock()
-        let coreText = clock.measure {
-            for msg in messages {
-                let framesetter = CTFramesetterCreateWithAttributedString(msg)
-                _ = ceil(
-                    CTFramesetterSuggestFrameSizeWithConstraints(
-                        framesetter,
-                        CFRange(location: 0, length: 0),
-                        nil,
-                        CGSize(width: resizeWidth, height: .greatestFiniteMagnitude),
-                        nil
-                    ).height
-                )
+    internal func testProbeWidthsDoNotTouchDrawingViewAndSelectionSurvivesResize() {
+        let attr = makeAttributed(paragraphs: Self.longMultiParagraph, fontSize: 17, lineSpacing: 9, paragraphGap: 16)
+        let view = SelectableText.makeTextView()
+        view.textContainer.size = CGSize(width: CGFloat(370), height: .greatestFiniteMagnitude)
+        view.attributedText = attr
+        var assigned: NSAttributedString? = attr
+        let initialHeight = SelectableText.measureHeight(of: attr, width: 370, in: view, assigned: &assigned)
+        view.bounds = CGRect(x: 0, y: 0, width: 370, height: initialHeight)
+        view.layoutIfNeeded()
+
+        // Probe widths (0, negative, infinity) must never mutate textContainer width or selection.
+        let picked = NSRange(location: 12, length: 24)
+        view.selectedRange = picked
+        XCTAssertEqual(SelectableText.measureHeight(of: attr, width: 0, in: view, assigned: &assigned), 0)
+        XCTAssertEqual(SelectableText.measureHeight(of: attr, width: -10, in: view, assigned: &assigned), 0)
+        XCTAssertEqual(SelectableText.measureHeight(of: attr, width: .infinity, in: view, assigned: &assigned), 0)
+        XCTAssertEqual(view.textContainer.size.width, 370, accuracy: 0.5, "probe widths must not mutate textContainer")
+        XCTAssertEqual(view.selectedRange, picked, "probe widths must preserve selection")
+
+        // Resize to 520 pt and verify selection survives and container width matches.
+        let resizedHeight = SelectableText.measureHeight(of: attr, width: 520, in: view, assigned: &assigned)
+        view.bounds = CGRect(x: 0, y: 0, width: 520, height: resizedHeight)
+        view.layoutIfNeeded()
+        XCTAssertEqual(view.textContainer.size.width, 520, accuracy: 0.5)
+        XCTAssertEqual(view.selectedRange, picked, "selection must survive resize")
+    }
+
+    /// Measuring the same view at width A -> B -> A (cache hit) -> B (cache hit) must sync `textContainer.size.width`
+    /// on every hit so the drawing view never stays stuck wrapping at an older width.
+    internal func testCacheHitSyncsContainerWidthAcrossABABTransitions() {
+        let attr = makeAttributed(paragraphs: Self.longMultiParagraph, fontSize: 17, lineSpacing: 9, paragraphGap: 16)
+        let view = SelectableText.makeTextView()
+        view.attributedText = attr
+        var assigned: NSAttributedString? = attr
+        let widthA: CGFloat = 340
+        let widthB: CGFloat = 560
+        let expectedA = drawnHeight(of: attr, width: widthA)
+        let expectedB = drawnHeight(of: attr, width: widthB)
+        XCTAssertGreaterThan(expectedA, expectedB + 100, "test requires distinct wrapped heights at A vs B")
+
+        for (step, width, expected) in [
+            ("A1-miss", widthA, expectedA),
+            ("B1-miss", widthB, expectedB),
+            ("A2-hit", widthA, expectedA),
+            ("B2-hit", widthB, expectedB),
+        ] {
+            let measured = SelectableText.measureHeight(of: attr, width: width, in: view, assigned: &assigned)
+            view.bounds = CGRect(x: 0, y: 0, width: width, height: measured)
+            view.layoutIfNeeded()
+            XCTAssertEqual(view.textContainer.size.width, width, accuracy: 0.5, "\(step): container width must match")
+            guard let manager = view.textLayoutManager else {
+                XCTFail("expected TextKit 2 layout manager")
+                return
             }
+            manager.ensureLayout(for: manager.documentRange)
+            let actual = manager.usageBoundsForTextContainer.maxY
+            XCTAssertEqual(actual, expected, accuracy: 0.5, "\(step): drawn height must match width \(width)")
+            XCTAssertGreaterThanOrEqual(measured, actual, "\(step): measured must cover drawn")
+            XCTAssertLessThanOrEqual(measured, actual + 1, "\(step): measured must not exceed drawn + 1")
         }
-        let textKit2 = clock.measure {
-            for msg in messages {
-                _ = SelectableText.measureHeight(of: msg, width: resizeWidth)
-            }
-        }
-        let ctMs = Double(coreText.components.seconds) * 1000 + Double(coreText.components.attoseconds) / 1e15
-        let tk2Ms = Double(textKit2.components.seconds) * 1000 + Double(textKit2.components.attoseconds) / 1e15
-        print(
-            String(
-                format: "[STH] RESIZE10 coreText=%.2fms textKit2=%.2fms delta=%.2fms",
-                ctMs, tk2Ms, tk2Ms - ctMs)
-        )
     }
 
     internal func testLongThreadCachedScrollMeasurementCost() {
@@ -175,16 +197,18 @@ import XCTest
                 paragraphGap: 16
             )
         }
+        let view = SelectableText.makeTextView()
+        var assigned: NSAttributedString?
         let clock = ContinuousClock()
         let cold = clock.measure {
             for msg in messages {
-                _ = SelectableText.measureHeight(of: msg, width: 370)
+                _ = SelectableText.measureHeight(of: msg, width: 370, in: view, assigned: &assigned)
             }
         }
         let warm = clock.measure {
             for _ in 0..<200 {
                 for msg in messages {
-                    _ = SelectableText.measureHeight(of: msg, width: 370)
+                    _ = SelectableText.measureHeight(of: msg, width: 370, in: view, assigned: &assigned)
                 }
             }
         }
