@@ -243,6 +243,8 @@ export async function processes(): Promise<Process[]> {
 }
 export const RUNNER = /\bbridge"?\s+"?run\b/u;
 const SERVER = "synapse.app.homeserver";
+/** Short-lived `bridge.exe -c <tmp> -e` / `-g` invocations (`pendingAppKeys` / registration), not a running bridge. */
+const ONE_SHOT_BRIDGE = /\s"?-[eg]"?(?:\s|$)/u;
 /** What the messaging job runs. A venv's `python.exe` starts the real one: the server is the outer of the two. */
 export function setOf(all: Process[]) {
   const servers = all.filter(
@@ -251,7 +253,11 @@ export function setOf(all: Process[]) {
   return {
     bridges: names.flatMap((n) =>
       all
-        .filter((p) => p.path.toLowerCase() === installed(n).toLowerCase())
+        .filter(
+          (p) =>
+            p.path.toLowerCase() === installed(n).toLowerCase() &&
+            !ONE_SHOT_BRIDGE.test(p.cmd)
+        )
         .map((p) => ({ ...p, network: n }))
     ),
     runners: all.filter((p) => p.name === "life.exe" && RUNNER.test(p.cmd)),
