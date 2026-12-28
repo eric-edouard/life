@@ -190,6 +190,29 @@ private func persistPagesAgain(_ page: Int, in fixture: ScannerFixture) async th
     #expect(try await fixture.source.releasedPages(deviceID: device).count == 12)
 }
 
+/// Pairing another computer forgets how far the last pendant's speech had come, and nothing sends it again.
+@Test func theLastPendantsPagesGoAfterAWeekWithNoCursorTheOnesInUseNever() async throws {
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<20)
+    _ = try await fixture.scanner().scan()
+    let next = try TimelineScanner(
+        source: fixture.source, derived: fixture.derived, library: fixture.library,
+        database: fixture.directory.appending(path: "timeline.sqlite"), deviceID: "omi-pendant", flushes: false)
+    let replaced = try Uploader(
+        source: fixture.source, scanner: next, client: RebuildServer.client("release-week.test"),
+        directory: fixture.directory.appending(path: "upload-next"), flushes: false, rendersAudio: false,
+        canRunHeavyWork: { true })
+    let inUse = try letGoUploader(fixture, host: "release-week.test")
+    let stretch = [at(4)...at(14)]
+    let later = Date.now.addingTimeInterval(8 * 86_400)
+
+    try await inUse.letGo(stretch, now: later)
+    try await replaced.letGo(stretch, now: .now.addingTimeInterval(6 * 86_400))
+    #expect(try await fixture.source.releasedPages(deviceID: device).isEmpty)
+    try await replaced.letGo(stretch, now: later)
+    #expect(try await fixture.source.releasedPages(deviceID: device).count == 12)
+}
+
 /// A pendant that started again with a clock hours behind: its pages are placed by the timeline, not by what they say.
 @Test func aPageStampedOutsideButPlacedInsideCounts() async throws {
     let host = "release-clock-\(UUID().uuidString).test"

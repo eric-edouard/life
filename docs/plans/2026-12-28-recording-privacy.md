@@ -215,8 +215,12 @@ After landing, read the live install once: no choice stored, no holding store, t
     that breaks before the words are written can still get them again. Its bytes are overwritten in its pack, playback files made from it are
     deleted, and a sealed pack left empty goes. The receipt stays with its hash, marked `released`, so the ACK run reads as before and a page sent again by
     the pendant is a known one. If the computer asks for it again, it is passed over. A page the clock is anchored by stays until the next anchor: it times those after it.
-    Bytes kept as evidence of a damaged page go after 7 days, also when recorded up to 7 days after the choice ended. All of it holds for a pendant replaced since.
-    Known limit: speech the computer refused for good is passed over by the upload, so its pages go after the day too (D4: whatever the fault, it goes).
+    Bytes kept as evidence of a damaged page go after 7 days, also when recorded up to 7 days after the choice ended. All of it holds for a pendant replaced since, whose pages go after 7 days even unsent: nothing sends them any more.
+    Known limits:
+    - Speech that can't be sent (the computer refuses it, or the phone can't render it, three times) is passed over by the upload and never tried again, whatever is chosen. Its pages go after
+      the day too: waiting longer would save nothing.
+    - "Save a copy" on the phone copies what is there at that moment, the last day's audio included. The owner makes that file himself; the setting says so (D07). A restored copy lets go of it again.
+    - When the phone's storage fails in the middle of saving a page and the page is saved again, the first try's bytes stay in the pack.
   - **Raw backup:** a pack waits while such a page is still in it, then goes without it. The daily snapshot carries no evidence bytes from those times.
     No check at the upload is needed: only packs sealed before the round looked go, and what is in one was captured before the answer the round began with.
   - **Playback** already comes from the computer on both phones (`/transcripts/{jobId}/audio`), kept in their cache under the job's id. D07 empties that cache when a choice is made, and says "audio not kept".
