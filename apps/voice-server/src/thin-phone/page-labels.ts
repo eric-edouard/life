@@ -13,7 +13,7 @@ import type { Interval, SpanFacts } from "../shared/index";
 import { subtracting, unioned } from "../shared/index";
 import type { AudioStore } from "../store/index";
 import {
-  everKeptOnlySomeVoices,
+  everKeptLess,
   forgetLostPages,
   highestLabeledPage,
   lastPagePiece,
@@ -60,7 +60,7 @@ export async function pageBytes(db: Db, audio: AudioStore, rows: Row[]) {
   const settled: Row[] = [];
   for (const [key, group] of Map.groupBy(rows, (r) => r.objectKey)) {
     const bytes = await readRawFile(db, audio, key);
-    if (bytes === null && !everKeptOnlySomeVoices()) {
+    if (bytes === null && !everKeptLess()) {
       return null;
     }
     if (bytes !== "later") {
@@ -507,7 +507,7 @@ export function pageLabeler(
     }
     const placed = await place(sourceId, batch);
     if (!placed) {
-      if (everKeptOnlySomeVoices()) {
+      if (everKeptLess()) {
         throw new Error(`pages of ${sourceId} can't be read now`);
       }
       return false;

@@ -8,7 +8,7 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 
 import { reportError } from "./error-reporting";
-import { heldRawKeys } from "./held-keys";
+import { heldRawKeys, heldSpeechKeys } from "./held-keys";
 import {
   besideArchive,
   folderOf,
@@ -36,6 +36,7 @@ export function sweepHolding(db: Db, { isStart = false } = {}) {
   const named = new Set([
     ...heldRecordings(db).map(({ id }) => keyOf(id)),
     ...heldRawKeys(db),
+    ...heldSpeechKeys(db),
   ]);
   for (const key of heldFiles(db).filter((file) => !named.has(file))) {
     const path = besideArchive(db, key);

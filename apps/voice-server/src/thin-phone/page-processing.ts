@@ -24,7 +24,7 @@ import type { AudioStore } from "../store/index";
 import {
   allLabeled,
   doneRawFiles,
-  everKeptOnlySomeVoices,
+  everKeptLess,
   firstPieceFrom,
   heldWindowPages,
   isRawGone,
@@ -44,7 +44,7 @@ import {
   savePageCutCursor,
   saveSourceProgress,
   sourceHeardThrough,
-  withHeldPages,
+  withHeldAudio,
 } from "../store/index";
 import type { PacketsOf, VadWorker } from "./page-audio";
 import { fragmentAudio } from "./page-audio";
@@ -123,7 +123,7 @@ export function pageProcessor(
     vad: VadWorker;
   }
 ) {
-  const audio = withHeldPages(db, fragmentAudioStore);
+  const audio = withHeldAudio(db, fragmentAudioStore);
   const labelBatch = pageLabeler(db, audio, { batchPages, now, vad });
   let afterRegroup: () => void = () => undefined;
 
@@ -462,7 +462,7 @@ export function pageProcessor(
       more = await labelBatch(sourceId);
     } catch (error) {
       // Held pages have only so long: what is labeled is cut all the same.
-      if (everKeptOnlySomeVoices()) {
+      if (everKeptLess()) {
         await cutLabeled(sourceId);
       }
       throw error;
@@ -496,7 +496,7 @@ export function pageProcessor(
       isStuck = unstored.has(sourceId);
     } finally {
       // Whatever stopped this round, what others finished goes.
-      if (everKeptOnlySomeVoices()) {
+      if (everKeptLess()) {
         await letGo(sourceId);
         await letGoIfStuck(sourceId, isStuck);
       }

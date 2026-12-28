@@ -33,6 +33,7 @@ import {
   resumeInterruptedRuns,
   setServerBuild,
   settleInterruptedSends,
+  withHeldAudio,
 } from "./store/index";
 import { ARCHIVE_COPY_WORKER_URL, VOICE_MAP_WORKER_URL } from "./worker-urls";
 
@@ -132,7 +133,7 @@ process.on("exit", () => queue.close());
 // Pre-warm the naming queue off-thread at boot so the first GET /naming-queue hits warm cache instead of cold-scanning.
 queue.warm();
 const s = services(config, db, {
-  audio: audioStore(config),
+  audio: withHeldAudio(db, audioStore(config)),
   // On Windows only OpenRouter runs voice AI (CLI subscription runners are macOS-only).
   runModelCall:
     process.platform === "win32"
@@ -217,6 +218,10 @@ setInterval(() => {
     excerpts
       .pending()
       .catch((error: unknown) => reportError(db, "excerpts", error));
+    // What only the words are kept of, once they are.
+    s.letGoOfHeardAudio().catch((error: unknown) =>
+      reportError(db, "words only audio", error)
+    );
   });
   stagger(45_000, () => {
     // Where each conversation stands and why it waits (the Mac, credits, a switch), in the feed.

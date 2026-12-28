@@ -27,7 +27,7 @@ import { memoryAudioStore } from "../store/audio-store";
 import {
   heldAudio,
   heldRecordings,
-  withHeldPages,
+  withHeldAudio,
 } from "../store/held-recordings";
 import { recoverHolding, settleHeld } from "../store/holding";
 import { sourcePages } from "../store/jobs";
@@ -164,7 +164,7 @@ test("a start stopped while it empties another archive's store goes on at the ne
 
 test("audio left by another archive's store goes at a start, chosen or not", async () => {
   choose(1, 0, "my_conversations");
-  await withHeldPages(env.db, audio).put(
+  await withHeldAudio(env.db, audio).put(
     "holding/pages/x/0-a.bin",
     new Uint8Array(4)
   );

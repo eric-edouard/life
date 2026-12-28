@@ -22,7 +22,7 @@ import {
   doneRawFiles,
   letGoOfRawPages,
 } from "../store/held-raw-pages";
-import { withHeldPages } from "../store/held-recordings";
+import { withHeldAudio } from "../store/held-recordings";
 import { recoverHolding, settleHeld } from "../store/holding";
 import { ingestState } from "../store/pages";
 import { loadRecordingChoices } from "../store/recording-choices";
@@ -149,6 +149,33 @@ test("held pages never enter AUDIO_DIR or an export's list, wait for their recor
   expect([...audio.objects.keys()]).toEqual([]);
 });
 
+test("raw pages of what only the words are kept of never enter AUDIO_DIR, and go once the words are written", async () => {
+  db.run(
+    `insert into recording_choices (revision, at, voices, audio) values (1, ${FIRST - DAY}, 'everyone', 'words')`
+  );
+  loadRecordingChoices(db);
+  const { at, audio, pages } = setup();
+  await store(audio);
+  at.clock += 11 * 60_000;
+  await pages.run();
+  expect(ledger()).toEqual([]);
+  expect(fragments().length).toBeGreaterThan(0);
+  expect(
+    fragments().filter(
+      ({ objectKey }) => objectKey?.startsWith("holding/fragments/") !== true
+    )
+  ).toEqual([]);
+  // This store isn't wrapped: what the archive's own would get is every key outside holding/.
+  expect(
+    [...audio.objects.keys()].filter((key) => !key.startsWith("holding/"))
+  ).toEqual([]);
+  expect(rawFiles()).toHaveLength(1);
+  // As once the archive has sent its speech.
+  db.run("update speech_fragments set object_key = null");
+  await pages.run();
+  expect(rawFiles()).toEqual([]);
+});
+
 test("something older taking the cut back passes over deleted pages instead of stopping there", async () => {
   choose(1, FIRST - DAY, "my_conversations");
   const { at, audio, pages } = setup();
@@ -241,7 +268,7 @@ test("pages nobody can read go after 7 days, and uncut speech never does", async
   db.run("update sources set pages_cut_from = 0");
   const before = rows();
   expect(doneRawFiles(db, SOURCE)).toEqual([]);
-  await letGoOfRawPages(db, withHeldPages(db, later.audio), SOURCE, [
+  await letGoOfRawPages(db, withHeldAudio(db, later.audio), SOURCE, [
     rows()[0]?.objectKey ?? "",
   ]);
   expect(rows()).toEqual(before);
@@ -254,7 +281,7 @@ test("pages sent after a stricter choice wait whatever they say, and those place
   const { at, audio, pages } = setup();
   await store(audio);
   expect(keys()).toEqual(["holding"]);
-  const sent = await pageBytes(db, withHeldPages(db, audio), rows());
+  const sent = await pageBytes(db, withHeldAudio(db, audio), rows());
   at.clock += 11 * 60_000;
   await pages.run();
   for (const { id } of ledger()) {
@@ -819,7 +846,7 @@ test("a retry grouped with new pages never brings back bytes that were deleted",
   const plain = [...audio.objects].filter(([k]) => k.startsWith("pages/"));
   expect(plain.map(([, bytes]) => bytes.length)).toEqual([136 * 444]);
   expect(
-    await pageBytes(db, withHeldPages(db, audio), rows().slice(100))
+    await pageBytes(db, withHeldAudio(db, audio), rows().slice(100))
   ).not.toBe(null);
   await pages.idle();
 });

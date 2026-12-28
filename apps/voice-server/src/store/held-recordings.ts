@@ -126,7 +126,7 @@ export const audioOf = (db: Db): AudioStore =>
   diskAudioStore(besideArchive(db, ""));
 
 // The audio store as a thin phone's pages see it: a key under `holding/` is a file of the holding store, any other `audio`'s.
-export function withHeldPages(db: Db, audio: AudioStore): AudioStore {
+export function withHeldAudio(db: Db, audio: AudioStore): AudioStore {
   const storeOf = (key: string) =>
     key.startsWith(`${HELD}/`) ? audioOf(db) : audio;
   return {
