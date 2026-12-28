@@ -50,6 +50,7 @@ const triggerIo = (
       enqueued.push(release);
       return Promise.resolve();
     },
+    launchAgent: () => "thread-fake-1",
     mail: () => true,
     now: () => "2026-12-21T10:05:00Z",
     readIsPrepareSucceeded: () => false,

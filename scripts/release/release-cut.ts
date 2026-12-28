@@ -13,6 +13,7 @@ import {
   parseScriptArgs,
   withScratchDir,
 } from "../shared/script-cli";
+import { launcherCommandOf, launchPrivateAgent } from "./private-agent";
 import type {
   PauseStatus,
   PendingRelease,
@@ -53,6 +54,7 @@ import {
 } from "./release-notes";
 import { readIsPrepareSucceeded } from "./release-run";
 import { enqueuePilotsDelivery, realDeliveryIo } from "./testflight-delivery";
+import { REPAIR_TITLE, repairBriefOf } from "./testflight-repair";
 import { claimTestFlight } from "./testflight-state";
 
 const INLINE_CHANGES_LIMIT = 40_000;
@@ -64,7 +66,11 @@ interface ReleaseIo {
   cwd: string;
   deleteLocalTag: (version: string) => void;
   hasLauncher: () => boolean;
-  launchAgent: (brief: string, title: string, role: "changelog") => string;
+  launchAgent: (
+    brief: string,
+    title: string,
+    role: "changelog" | "coordinate"
+  ) => string;
   mail: (subject: string, text: string) => boolean;
   /** Enqueues internal Pilots delivery; "pending" keeps watching (not ready, or another delivery unsettled). */
   enqueuePilots?: (release: {
@@ -118,9 +124,13 @@ interface ResumeResult {
   version: string;
 }
 
-/** Hands an approved or published release to internal Pilots delivery once; "pending" asks again next step. */
+/**
+ * Hands an approved or published release to internal Pilots delivery once; "pending" asks again next step. An enqueue
+ * that throws recorded nothing to repair (an unreadable record throws every time), so its first throw starts the repair
+ * agent and mails; later steps keep trying in silence.
+ */
 const triggerPilotsDelivery = async (
-  io: Pick<ReleaseIo, "common" | "enqueuePilots" | "mail">,
+  io: Pick<ReleaseIo, "common" | "enqueuePilots" | "launchAgent" | "mail">,
   pending: PendingRelease,
   release: { isPrepareSucceeded: boolean; published: string[] }
 ): Promise<void> => {
@@ -136,13 +146,28 @@ const triggerPilotsDelivery = async (
       if (outcome === "pending") return;
     }
   } catch (error: unknown) {
+    if (pending.testFlightRepair === true) {
+      return;
+    }
+    await writePending(io.common, { ...pending, testFlightRepair: true });
     const detail = maskCredentials(
       error instanceof Error ? error.message : String(error)
     );
+    let repair = "An agent named TestFlight repair is on it.";
+    try {
+      io.launchAgent(
+        repairBriefOf({ ...pending, error: `enqueue threw: ${detail}` }),
+        REPAIR_TITLE,
+        "coordinate"
+      );
+    } catch {
+      repair = "Its repair agent did not start either.";
+    }
     io.mail(
       `Life ${pending.version} TestFlight enqueue failed`,
-      `Release ${pending.version} is approved or published, but enqueueing TestFlight delivery failed: ${detail}`
+      `Release ${pending.version} is approved or published, but enqueueing TestFlight delivery failed: ${detail}\n${repair}`
     );
+    return;
   }
   await clearAwaitingTestFlight(io.common, pending);
 };
@@ -241,7 +266,11 @@ const readPublicationWatch = async (
 const triggerPilotsIfApproved = async (
   io: Pick<
     ReleaseIo,
-    "common" | "enqueuePilots" | "mail" | "readIsPrepareSucceeded"
+    | "common"
+    | "enqueuePilots"
+    | "launchAgent"
+    | "mail"
+    | "readIsPrepareSucceeded"
   >,
   awaitingTf: PendingRelease,
   published: string[]
@@ -272,6 +301,7 @@ const resumePromotionIfPublished = async (
     ReleaseIo,
     | "common"
     | "enqueuePilots"
+    | "launchAgent"
     | "mail"
     | "now"
     | "readIsPrepareSucceeded"
@@ -664,35 +694,6 @@ const completeRelease = async (
   return await finishRelease(io, pending, message, pauseStatus);
 };
 
-const launcherCommandOf = (): string =>
-  (Bun.env.LIFE_PROMOTION_AGENT ?? "").trim();
-
-const invokeLauncher = (args: {
-  brief: string;
-  command: string;
-  cwd: string;
-  role: "changelog";
-  title: string;
-}): string => {
-  const outcome = execSyncResult(
-    [
-      "sh",
-      "-c",
-      `${args.command} "$@"`,
-      "release-agent",
-      args.title,
-      args.role,
-    ],
-    { cwd: args.cwd, stdin: args.brief }
-  );
-  if (outcome.code !== 0) {
-    const reason = outcome.stderr.trim() || `exit ${outcome.code}`;
-    throw new Error(`Changelog launcher failed: ${reason}`);
-  }
-  const thread = outcome.stdout.trim();
-  return thread === "" ? "started" : thread;
-};
-
 const realReleaseIo = (cwd = "."): ReleaseIo => {
   const root = join(import.meta.dir, "../..");
   const common = gitOut(cwd, [
@@ -718,13 +719,8 @@ const realReleaseIo = (cwd = "."): ReleaseIo => {
       execSyncResult(["git", "tag", "-d", version], { cwd });
     },
     hasLauncher: (): boolean => launcherCommandOf() !== "",
-    launchAgent: (brief: string, title: string, role: "changelog"): string => {
-      const command = launcherCommandOf();
-      if (command === "") {
-        throw new Error("No agent launcher configured");
-      }
-      return invokeLauncher({ brief, command, cwd, role, title });
-    },
+    launchAgent: (brief, title, role): string =>
+      launchPrivateAgent({ brief, cwd, role, title }),
     mail: (subject: string, text: string): boolean =>
       execSyncResult(
         ["zsh", join(root, "tools/promote.sh"), "mail", subject, text],

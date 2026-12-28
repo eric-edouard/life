@@ -14,6 +14,7 @@ const TESTFLIGHT_STATE_FILE = "testflight.json";
 const JSON_INDENT = 2;
 const MAX_HISTORY = 50;
 const MAX_BUILD_BUMPS = 1440;
+const MAX_DELIVERY_RETRIES = 3;
 const RELEASE_TIMEOUT: number = HOUR / 2;
 const COMMIT_SHA_RE = /^[0-9a-f]{40}$/u;
 
@@ -53,6 +54,14 @@ const DeliveryAttemptSchema = z.strictObject({
   groupName: z.literal(PILOTS_GROUP_NAME).optional(),
   notes: z.string().optional(),
   previous: z.string().min(1).optional(),
+  /** Its "TestFlight repair" agent: when it started, launches tried and the retries it used (testflight-repair.ts). */
+  repair: z
+    .strictObject({
+      launches: z.number(),
+      retries: z.number(),
+      startedAt: z.string().min(1).optional(),
+    })
+    .optional(),
   status: z.enum(["queued", "uploading", "uncertain", "failed"]),
   updatedAt: z.string().min(1),
   version: z.string().min(1),
@@ -613,6 +622,7 @@ export {
   defaultAscRunner,
   knownBuildNumbersOf,
   listAscBuilds,
+  MAX_DELIVERY_RETRIES,
   PILOTS_GROUP_NAME,
   pickPinnedBuildNumber,
   pinnedBuildNumberOf,

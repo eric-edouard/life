@@ -313,6 +313,7 @@ export const makeDeliveryFixture = (
     archiveAndPublish?: (opts: BuildAndPublishOptions) => Promise<void>;
     ascState?: Partial<FakeAscState>;
     changedPlatforms?: DeliveryIo["changedPlatforms"];
+    launcherOk?: () => boolean;
     mailOk?: boolean;
     now?: Date;
     platform?: NodeJS.Platform;
@@ -331,6 +332,7 @@ export const makeDeliveryFixture = (
     ...overrides.ascState,
   };
   const { calls: ascCalls, runAsc } = makeAscStub(ascState);
+  const launches: { brief: string; title: string }[] = [];
   const mails: { subject: string; text: string }[] = [];
   const diffCalls: { base: string; head: string }[] = [];
   const publishCalls: BuildAndPublishOptions[] = [];
@@ -368,6 +370,12 @@ export const makeDeliveryFixture = (
       return Promise.resolve();
     },
     fetchTag: (): void => undefined,
+    launchAgent: (brief: string, title: string): void => {
+      launches.push({ brief, title });
+      if (overrides.launcherOk?.() === false) {
+        throw new Error("no launcher");
+      }
+    },
     mail: (subject: string, text: string): boolean => {
       mails.push({ subject, text });
       return mailOk;
@@ -435,6 +443,7 @@ export const makeDeliveryFixture = (
     diffCalls,
     getEnteredReleaseLane: (): number => enteredReleaseLane,
     io,
+    launches,
     mails,
     publishCalls,
     published,

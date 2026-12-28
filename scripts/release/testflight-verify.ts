@@ -34,6 +34,8 @@ export interface DeliveryIo {
   cwd: string;
   enterReleaseLane: () => Promise<void>;
   fetchTag: (version: string) => void;
+  /** Starts one agent through the private launcher; throws when there is none or it fails. */
+  launchAgent: (brief: string, title: string) => void;
   mail: (subject: string, text: string) => boolean;
   now: () => Date;
   platform: NodeJS.Platform;

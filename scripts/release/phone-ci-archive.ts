@@ -44,10 +44,11 @@ const runIdOf = (output: string): string => {
   return id;
 };
 
-/** The entitlements each bundle's target declares, by bundle id, with Xcode's two variables filled in. */
+/** The entitlements each bundle's target declares in `ios`, by bundle id, with Xcode's two variables filled in. */
 const declaredEntitlements = async (
   targets: OtaTargetSpec[],
-  ids: { baseBundleId: string; teamId: string }
+  ids: { baseBundleId: string; teamId: string },
+  ios: string = IOS
 ): Promise<Map<string, string>> =>
   new Map(
     await Promise.all(
@@ -57,7 +58,7 @@ const declaredEntitlements = async (
           entitlements,
         }: OtaTargetSpec): Promise<[string, string]> => [
           bundleId,
-          (await Bun.file(join(IOS, entitlements)).text())
+          (await Bun.file(join(ios, entitlements)).text())
             .replaceAll(BUNDLE_VARIABLE, ids.baseBundleId)
             .replaceAll(TEAM_VARIABLE, `${ids.teamId}.`),
         ]

@@ -1,5 +1,5 @@
 // Automated signing-Mac TestFlight delivery for new public minor releases:
-//   bun scripts/release/testflight-delivery.ts run | needs-worker | status
+//   bun scripts/release/testflight-delivery.ts run | retry <version> | needs-worker | status
 // Enqueues internal Pilots delivery once the tag's release run is approved (its prepare job succeeded) or the release is
 // published; the external hop (`testflight-external.ts`) waits for publication. Delivers only when iOS inputs changed since the last confirmed Pilots delivery
 // (bootstrapping from the previous audited public tag), signs from an isolated detached worktree pinned to the
@@ -15,6 +15,7 @@ import { gitOut } from "@life/server/src/core/git";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { maskCredentials } from "../gates/scrub-check";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
+import { launchPrivateAgent } from "./private-agent";
 import type { RemoteTagDetails } from "./release-notes";
 import { readPublished, readRemoteTagDetailsIn } from "./release-notes";
 import { changedPlatforms } from "./release-platforms";
@@ -32,6 +33,11 @@ import {
   reconcileActiveAttempt,
   recordFailedAttempt,
 } from "./testflight-reconcile";
+import {
+  needsRepairAgent,
+  retryableAttemptOf,
+  startRepairAgent,
+} from "./testflight-repair";
 import type { DeliveryAttempt, TestFlightState } from "./testflight-state";
 import {
   appendConfirmedDelivery,
@@ -116,6 +122,8 @@ const existingEnqueueDecision = async (
  * succeeded (the owner approved it) or it is published. Before then it records nothing ("not-ready").
  * Verifies the immutable tag, checks iOS changes against the last confirmed Pilots delivery
  * (bootstrapping from the previous audited public tag), and enqueues delivery without uploading inline.
+ * A retry passes the failed attempt it `replaces`: whatever this decides, one write ends it, so a crash before leaves that
+ * attempt and its retry count survives every outcome that keeps an attempt.
  */
 const enqueuePilotsDelivery = async (
   io: DeliveryIo,
@@ -125,7 +133,8 @@ const enqueuePilotsDelivery = async (
     previous: string | undefined;
     published: string[];
     version: string;
-  }
+  },
+  replaces?: DeliveryAttempt
 ): Promise<EnqueueResult> => {
   if (io.platform !== "darwin") {
     return { outcome: "unsupported-platform", version: input.version };
@@ -135,16 +144,25 @@ const enqueuePilotsDelivery = async (
   }
   const stateDir = stateDirOf(io.common);
   const state = await readTestFlightState(stateDir);
-  const existing = await existingEnqueueDecision(io, state, input);
+  const existing = await existingEnqueueDecision(
+    io,
+    replaces === undefined ? state : { ...state, attempt: undefined },
+    input
+  );
   if (existing !== undefined) {
     return existing;
   }
 
   const nowIso = io.now().toISOString();
   const baseAttempt: DeliveryAttempt = {
+    alertedAt: replaces?.alertedAt,
     commit: input.commit,
     enqueuedAt: nowIso,
     previous: input.previous,
+    repair: replaces?.repair && {
+      ...replaces.repair,
+      retries: replaces.repair.retries + 1,
+    },
     status: "queued",
     updatedAt: nowIso,
     version: input.version,
@@ -370,6 +388,7 @@ const deliverQueuedAttempt = async (
         beforeUpload: async (): Promise<void> => {
           uploaded.attempt = {
             ...attempt,
+            alertedAt: undefined,
             appId: target.appId,
             buildNumber,
             groupId: target.groupId,
@@ -469,7 +488,33 @@ const needsTestFlightWorker = async (
   if (attempt === undefined) {
     return owesExternalDelivery(state.lastConfirmed, now);
   }
-  return attempt.status === "failed" ? attempt.alertedAt === undefined : true;
+  return attempt.status === "failed"
+    ? attempt.alertedAt === undefined || needsRepairAgent(attempt)
+    : true;
+};
+
+/** The repair agent's retry of `version`'s failed delivery: enqueued from the start again, then delivered at once. */
+const retryFailedDelivery = async (
+  io: DeliveryIo,
+  version: string
+): Promise<EnqueueResult | RunDeliveryResult> => {
+  const state = await readTestFlightState(stateDirOf(io.common));
+  const attempt = retryableAttemptOf(state.attempt, version);
+  const enqueued = await enqueuePilotsDelivery(
+    io,
+    {
+      commit: attempt.commit,
+      // The failed attempt exists only because its release was approved or published.
+      isPrepareSucceeded: true,
+      previous: attempt.previous,
+      published: io.readPublished(),
+      version,
+    },
+    { ...attempt, repair: attempt.repair ?? { launches: 0, retries: 0 } }
+  );
+  return enqueued.outcome === "queued"
+    ? await runTestFlightDelivery(io)
+    : enqueued;
 };
 
 const isPublishedIn = (
@@ -634,6 +679,9 @@ const realDeliveryIo = (cwd = "."): DeliveryIo => {
         );
       }
     },
+    launchAgent: (brief: string, title: string): void => {
+      launchPrivateAgent({ brief, cwd, role: "coordinate", title });
+    },
     mail: (subject: string, text: string): boolean => {
       const statePromote =
         Bun.env.LIFE_PROMOTION_STATE !== undefined &&
@@ -665,9 +713,9 @@ if (import.meta.main) {
   const { positionals } = parseScriptArgs({
     allowPositionals: true,
     usage:
-      "usage: bun scripts/release/testflight-delivery.ts run | needs-worker | status",
+      "usage: bun scripts/release/testflight-delivery.ts run | retry <version> | needs-worker | status",
   });
-  const [action = "run"] = positionals;
+  const [action = "run", version = ""] = positionals;
   const io = realDeliveryIo(".");
   if (action === "needs-worker") {
     process.exitCode = (await needsTestFlightWorker(io.common)) ? 0 : 1;
@@ -694,11 +742,24 @@ if (import.meta.main) {
     if (claim !== null) {
       const result = await runTestFlightDelivery(io);
       await runExternalDelivery(io, result);
+      await startRepairAgent(io);
       process.stdout.write(`${JSON.stringify(result)}\n`);
     }
+  } else if (action === "retry") {
+    await io.enterReleaseLane();
+    using claim = await claimTestFlight(stateDirOf(io.common));
+    if (claim === null) {
+      throw new Error("Another TestFlight delivery is active; retry later");
+    }
+    const result = await retryFailedDelivery(io, version);
+    if (result.outcome === "confirmed") {
+      await runExternalDelivery(io, result);
+    }
+    process.stdout.write(`${JSON.stringify(result)}\n`);
+    process.exitCode = result.outcome === "failed" ? 1 : 0;
   } else {
     throw new Error(
-      `Unknown action ${action}: expected run, needs-worker or status`
+      `Unknown action ${action}: expected run, retry, needs-worker or status`
     );
   }
 }
@@ -715,6 +776,7 @@ export {
   enqueuePilotsDelivery,
   needsTestFlightWorker,
   realDeliveryIo,
+  retryFailedDelivery,
   runExternalDelivery,
   runTestFlightDelivery,
 };

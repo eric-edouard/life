@@ -124,6 +124,32 @@ describe("phone archive", () => {
     );
   });
 
+  it("a release compiles with its own version and the entitlements of its own tree", async () => {
+    expect(
+      phoneArchiveCommand({ ...archive, marketingVersion: "1.4.0" })
+    ).toContain("MARKETING_VERSION=1.4.0");
+    expect(phoneArchiveCommand(archive).join(" ")).not.toContain("MARKETING");
+    await withScratchDir("life-pinned-", async (ios) => {
+      await Bun.write(
+        join(ios, "Life.entitlements"),
+        "pinned $(PHONE_BUNDLE_ID)"
+      );
+      const declared = await declaredEntitlements(
+        [
+          {
+            bundleId: "com.example.life",
+            entitlements: "Life.entitlements",
+            name: "Life",
+            profileName: "Life",
+          },
+        ],
+        { baseBundleId: "com.example.life", teamId: "TEAM" },
+        ios
+      );
+      expect(declared.get("com.example.life")).toBe("pinned com.example.life");
+    });
+  });
+
   it("inner bundles are signed before the ones that contain them", async () => {
     await withScratchDir(
       "life-bundles-",

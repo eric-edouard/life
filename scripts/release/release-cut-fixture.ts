@@ -67,7 +67,7 @@ export const fakeReleaseIo = (
       execSyncResult(["git", "tag", "-d", version], { cwd });
     },
     hasLauncher: (): boolean => true,
-    launchAgent: (brief: string, title: string, role: "changelog"): string => {
+    launchAgent: (brief, title, role): string => {
       launches.push({ brief, role, title });
       return "thread-fake-1";
     },

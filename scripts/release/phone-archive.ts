@@ -27,6 +27,8 @@ interface PhoneArchive {
   derived: string;
   /** The apps/ios folder to compile. */
   ios: string;
+  /** The release's version; without it the project's own. */
+  marketingVersion?: string;
   packages: string;
 }
 
@@ -48,6 +50,9 @@ const phoneArchiveCommand = (archive: PhoneArchive): string[] => [
   archive.archivePath,
   "-skipPackagePluginValidation",
   `CURRENT_PROJECT_VERSION=${archive.build}`,
+  ...(archive.marketingVersion === undefined
+    ? []
+    : [`MARKETING_VERSION=${archive.marketingVersion}`]),
   "COMPILER_INDEX_STORE_ENABLE=NO",
   ...(archive.configuration === "Debug"
     ? ["DEBUG_INFORMATION_FORMAT=dwarf"]

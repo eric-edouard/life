@@ -430,6 +430,18 @@ Once the owner approved a public minor release tag (its `release.yml` run's `pre
 
 The worker verifies the tag (not superseded by a newer published release), audit and production commit, archives a clean detached checkout in the release lane, and uploads to the internal Pilots group (then the external hop below). The Mac must be awake with signing and App Store Connect access. The worker shares a lock and receipt with manual delivery in the Git common directory under `life-release/`. It records the build number before uploading. After the upload it checks Apple itself until the build is valid and links it to Pilots with its notes. On interruption it checks that build with Apple before any further action. If Apple finished processing after the upload command timed out, the worker verifies the internal group again and links the existing valid build without uploading another copy. A valid build linked to Pilots confirms delivery. A final failure sends its own alert even after an earlier processing notice. Check `tools/promote.sh status` for the receipt. An unresolved upload or missing group needs investigation before retrying. Delivery failures and confirmed automatic uploads notify the owner. Desktop publication and promotion can proceed independently.
 
+The archive is unsigned, so it needs no Xcode account; the export signs it for the App Store with the App Store Connect
+key `asc` uses, after the pinned tree's own entitlements went on ad hoc (`scripts/release/testflight-ipa.ts`).
+
+**A failed delivery starts one agent, "TestFlight repair"** (`scripts/release/testflight-repair.ts`), through the private
+launcher that starts promotion repairs. It lands a fix on main, then runs, from that reviewed checkout,
+`LIFE_PROMOTION_ROOT=<checkout> tools/promote.sh testflight-retry <version>`: the release is verified and enqueued from
+the start and delivered at once, three retries at most. The command refuses once an upload may have reached Apple; only
+Apple's answer settles that build. The owner is mailed on the first failure and once the retries are spent. An enqueue
+that throws starts the same agent once, and every later step tries it again. The retry needs a production that already
+has this record's fields: an older one cannot read them, so to roll production back past them first remove `repair` from
+`testflight.json` and `testFlightRepair` from `pending.json` in `life-release/`.
+
 Once a release's build is confirmed in Pilots, the same worker sends it to the app's one external group (the pilots,
 who join by public link) and to Beta App Review (`scripts/release/testflight-external.ts`): the iPhone side of
 publishing the desktops to every user, under the same release approval. It waits silently until GitHub publishes the

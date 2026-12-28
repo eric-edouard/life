@@ -62,29 +62,6 @@ case "$1 $2" in
   'builds uploads')
     echo '{"data":[]}'
     ;;
-  'xcode archive')
-    echo archive >> "$HOME/events"
-    archive_path=""
-    marketing=""
-    while [ "$#" -gt 0 ]; do
-      case "$1" in
-        --archive-path) archive_path="$2"; shift 2 ;;
-        --xcodebuild-flag=MARKETING_VERSION=*) marketing="\${1#--xcodebuild-flag=MARKETING_VERSION=}"; shift ;;
-        *) shift ;;
-      esac
-    done
-    mkdir -p "$archive_path/dSYMs/Life.dSYM" "$archive_path/Products/Applications/Life.app/PlugIns/LifeWidgets.appex" "$archive_path/Products/Applications/Life.app/Watch/LifeWatch.app"
-    ver="\${ASC_ARCHIVE_VERSION:-$marketing}"
-    widget_ver="\${ASC_WIDGET_VERSION:-$marketing}"
-    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$ver" > "$archive_path/Products/Applications/Life.app/Info.plist"
-    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$widget_ver" > "$archive_path/Products/Applications/Life.app/PlugIns/LifeWidgets.appex/Info.plist"
-    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$marketing" > "$archive_path/Products/Applications/Life.app/Watch/LifeWatch.app/Info.plist"
-    ;;
-  'xcode export')
-    echo export >> "$HOME/events"
-    while [ "$1" != --ipa-path ]; do shift; done
-    touch "$2"
-    ;;
   'builds upload')
     printf '%s\n' "$*" > "$HOME/publish-args"
     case "$*" in
@@ -108,6 +85,30 @@ case "$1 $2" in
   *) exit 1 ;;
 esac`;
 
+/** `bun` as the delivery runs it: signing is a no-op, and testflight-ipa.ts makes the archive, then the IPA. */
+const fakeBunScript = `
+case "$1" in *testflight-ipa.ts) ;; *) exit 0 ;; esac
+action="$2"; shift 2
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --out) out="$2" ;;
+    --marketing) marketing="$2" ;;
+  esac
+  shift 2
+done
+echo "$action" >> "$HOME/events"
+case "$action" in
+  archive)
+    mkdir -p "$out/Life.xcarchive/dSYMs/Life.dSYM" "$out/Life.xcarchive/Products/Applications/Life.app/PlugIns/LifeWidgets.appex" "$out/Life.xcarchive/Products/Applications/Life.app/Watch/LifeWatch.app"
+    ver="\${ASC_ARCHIVE_VERSION:-$marketing}"
+    widget_ver="\${ASC_WIDGET_VERSION:-$marketing}"
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$ver" > "$out/Life.xcarchive/Products/Applications/Life.app/Info.plist"
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$widget_ver" > "$out/Life.xcarchive/Products/Applications/Life.app/PlugIns/LifeWidgets.appex/Info.plist"
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$marketing" > "$out/Life.xcarchive/Products/Applications/Life.app/Watch/LifeWatch.app/Info.plist"
+    ;;
+  export) touch "$out/Life.ipa" ;;
+esac`;
+
 const simulate = async (options: {
   args?: string[];
   extraEnv?: Record<string, string>;
@@ -129,7 +130,7 @@ const simulate = async (options: {
   if (options.seedState !== undefined) {
     await writeTestFlightState(stateDir, options.seedState);
   }
-  await stub(home, "bun", "exit 0");
+  await stub(home, "bun", fakeBunScript);
   await stub(home, "asc", fakeAscScript);
   await stub(
     home,
