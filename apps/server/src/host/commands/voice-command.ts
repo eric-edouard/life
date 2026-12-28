@@ -68,6 +68,9 @@ export async function startCommand(refresh: boolean): Promise<number> {
   // Before the early return: a Mac may hold only the retired job.
   await removeRetiredVoiceJob();
   if (isMoveParked() || nonHostRole() !== undefined) {
+    if (nonHostRole() === "helper" && hasVoiceJobs()) {
+      await voiceStop();
+    }
     process.stdout.write("voice: parked for move\n");
     return 0;
   }

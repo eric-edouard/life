@@ -128,6 +128,8 @@ public final class Supervisor {
     public var onUpdateChecks: ((Bool) -> Void)?
     public var onFirstInfo: ((Info) -> Void)?
     public var onFailureRetry: ((String) -> Void)?
+    /// Fires when `start()` enters host mode so the app can wire login, unlock, updater and sleep handlers once.
+    public var onBecomingHost: (() -> Void)?
 
     public var failures: [Failure] {
         var rows: [Failure] = []
@@ -580,6 +582,7 @@ public final class Supervisor {
 
     public func start() async {
         guard allowHost() else { return }
+        onBecomingHost?()
         isMovePaused = false
         isStopped = false
         recordHeartbeat()

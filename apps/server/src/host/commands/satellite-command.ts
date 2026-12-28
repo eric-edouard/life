@@ -32,6 +32,7 @@ import {
   readScreenSpool,
   SATELLITE_ROOT,
   satellitePaths,
+  unpairSatelliteLocal,
   writeHelperUpdateState,
   writeSatelliteConfig,
   writeSatelliteToken,
@@ -438,8 +439,7 @@ export async function runSatelliteCli(
               root,
               cfg?.photosSinceIso
             ),
-            tokenStatus:
-              tok?.status ?? (hasConfig && !cfg ? "reauth_required" : null),
+            tokenStatus: tok?.status ?? (hasConfig ? "reauth_required" : null),
             updateTo: satelliteUpdateTo({ root }) ?? null,
           },
           null,
@@ -574,7 +574,7 @@ export async function runSatelliteCli(
       if (root === SATELLITE_ROOT) {
         uninstallLaunchAgent();
       }
-      purgeSatelliteAuthAndSpool(root);
+      unpairSatelliteLocal(root);
       out(
         JSON.stringify({
           localPurged: true,

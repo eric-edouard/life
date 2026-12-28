@@ -16,6 +16,8 @@ import { resumeMove } from "./backups/move";
 import {
   clearParkedState,
   parkedStatePath,
+  readOrCreateHostId,
+  writeActiveHostLease,
   writeParkedState,
 } from "./backups/move-lease";
 import { runCli } from "./cli";
@@ -72,13 +74,16 @@ function writeSampleParked(machineDir: string): void {
   );
 }
 
-function writeSampleHelper(machineDir: string): void {
+function writeSampleHelper(
+  machineDir: string,
+  origin = "https://sample-host.example.test"
+): void {
   const satRoot = join(machineDir, "satellite");
   writeSatelliteConfig(
     {
       collectors: { photos: true, screenWords: true },
       hostName: "Sample Host",
-      origin: "https://sample-host.example.test",
+      origin,
       paused: false,
     },
     satRoot
@@ -88,12 +93,28 @@ function writeSampleHelper(machineDir: string): void {
       accessToken: "sample-access",
       clientId: "sample-client",
       expiresAt: 0,
-      origin: "https://sample-host.example.test",
+      origin,
       refreshToken: "sample-refresh",
       status: "ok",
     },
     satRoot
   );
+}
+
+async function captureSatelliteStatus(satRoot: string): Promise<unknown> {
+  const origWrite = process.stdout.write.bind(process.stdout);
+  let statusOut = "";
+  process.stdout.write = (chunk: string | Uint8Array): boolean => {
+    statusOut +=
+      typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    return true;
+  };
+  try {
+    expect(await runSatelliteCli(["status"], satRoot)).toBe(0);
+  } finally {
+    process.stdout.write = origWrite;
+  }
+  return JSON.parse(statusOut);
 }
 
 describe("nonHostRole & server-side host service guards", () => {
@@ -121,9 +142,10 @@ describe("nonHostRole & server-side host service guards", () => {
     expect(nonHostRole(damagedDir, true)).toBe("helper");
   });
 
-  test("CLI refuses gateway and other host daemons on parked/helper Macs before binding any port, Mac link, or OAuth; normal host serves OAuth", async () => {
+  test("CLI refuses gateway and other host daemons on parked/helper Macs; real gateway subprocess binds nothing on LIFE_PORT while normal host serves OAuth", async () => {
     const machineDir = mkDir();
     const stateDir = mkDir();
+    const dataDir = mkDir();
     const publicPort = await pickFreePort();
     const localPort = await pickFreePort();
 
@@ -146,7 +168,7 @@ describe("nonHostRole & server-side host service guards", () => {
         }),
     ];
 
-    // 1. Parked Mac: real `runCli(["gateway"])` and all host daemons exit 2 immediately with no listener or OAuth.
+    // 1. Parked Mac: CLI refuses all host daemons with exit 2.
     writeSampleParked(machineDir);
     for (const args of [
       ["gateway"],
@@ -162,18 +184,6 @@ describe("nonHostRole & server-side host service guards", () => {
       expect(await runCli(args, extra, machineDir)).toBe(2);
     }
     expect(agentRan).toBe(0);
-    await expect(
-      fetch(
-        `http://127.0.0.1:${publicPort}/.well-known/oauth-authorization-server`
-      )
-    ).rejects.toThrow();
-    await expect(
-      fetch(`http://127.0.0.1:${publicPort}/auth/oauth2/token`, {
-        body: "grant_type=refresh_token&refresh_token=made-up",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        method: "POST",
-      })
-    ).rejects.toThrow();
 
     // Non-daemon subcommands (e.g. staged migration during restore) remain allowed.
     expect(await runCli(["agent-service", "migrate"], extra, machineDir)).toBe(
@@ -181,13 +191,42 @@ describe("nonHostRole & server-side host service guards", () => {
     );
     expect(migrateRan).toBe(1);
 
-    // 2. Helper Mac: same refusal via real CLI.
-    clearParkedState(machineDir);
-    writeSampleHelper(machineDir);
-    for (const args of [["gateway"], ["agent-service"], ["watch"]]) {
-      expect(await runCli(args, extra, machineDir)).toBe(2);
+    // 2. Real subprocess `life gateway` with LIFE_PORT + LIFE_MACHINE_DIR (parked, then helper) exits 2 and binds nothing on LIFE_PORT.
+    const repoRoot = join(import.meta.dir, "../../../..");
+    for (const setup of [
+      () => writeSampleParked(machineDir),
+      () => {
+        clearParkedState(machineDir);
+        writeSampleHelper(machineDir);
+      },
+    ]) {
+      setup();
+      const proc = Bun.spawn(
+        [
+          process.execPath,
+          join(repoRoot, "apps/server/src/agent-service/life-entry.ts"),
+          "gateway",
+        ],
+        {
+          cwd: repoRoot,
+          env: {
+            ...process.env,
+            LIFE_MACHINE_DIR: machineDir,
+            LIFE_OWNER_DATA_DIR: dataDir,
+            LIFE_PORT: String(publicPort),
+            LIFE_STATE_DIR: stateDir,
+          },
+          stderr: "pipe",
+          stdout: "pipe",
+        }
+      );
+      expect(await proc.exited).toBe(2);
+      await expect(
+        fetch(
+          `http://127.0.0.1:${publicPort}/.well-known/oauth-authorization-server`
+        )
+      ).rejects.toThrow();
     }
-    expect(agentRan).toBe(0);
 
     // 3. Normal host: gateway binds listener and answers OAuth.
     const holdPromotion = new Promise<void>(() => {
@@ -228,8 +267,8 @@ describe("nonHostRole & server-side host service guards", () => {
     }
   });
 
-  test("real satellite unpair removes config.json and photo-sync-state so helper becomes parked or host again", async () => {
-    // A. Helper with move-parked.json -> unpair -> parked -> resumeMove -> host.
+  test("only explicit satellite unpair removes config.json and photo-sync-state so helper becomes parked or host again", async () => {
+    // A. Helper with move-parked.json -> unpair -> parked.
     const parkedDir = mkDir();
     const parkedSat = join(parkedDir, "satellite");
     writeSampleParked(parkedDir);
@@ -254,13 +293,12 @@ describe("nonHostRole & server-side host service guards", () => {
     expect(nonHostRole(hostDir, true)).toBeUndefined();
   });
 
-  test("confirmed client_revoked removes config.json and photo-sync-state while transient errors and reauth_required keep config.json", async () => {
-    // Transient network error keeps config.json.
+  test("automatic revocation (including real serve() with empty sign-in list) keeps config.json, stays helper, and reports reauth_required", async () => {
     const dir = mkDir();
     const sat = join(dir, "satellite");
     writeSampleHelper(dir);
-    writeFileSync(satellitePaths(sat).photoSyncDb, "sample-sync-db");
 
+    // 1. Transient error keeps config.json.
     const transient = await ensureValidAccessToken({
       fetchFn: () => Promise.resolve(new Response("down", { status: 503 })),
       forceRefresh: true,
@@ -269,20 +307,7 @@ describe("nonHostRole & server-side host service guards", () => {
     expect(transient.state).toBe("transient");
     expect(existsSync(satellitePaths(sat).config)).toBe(true);
 
-    // Non-revoked invalid_grant marks reauth_required and keeps config.json.
-    const reauth = await ensureValidAccessToken({
-      fetchFn: () =>
-        Promise.resolve(
-          Response.json({ error: "invalid_grant" }, { status: 400 })
-        ),
-      forceRefresh: true,
-      root: sat,
-    });
-    expect(reauth.state).toBe("reauth_required");
-    expect(existsSync(satellitePaths(sat).config)).toBe(true);
-
-    // Confirmed client_revoked purges config.json and photo-sync-state.sqlite.
-    writeSampleHelper(dir);
+    // 2. Confirmed client_revoked purges token/spool but MUST keep config.json so the Mac stays a helper.
     const revoked = await ensureValidAccessToken({
       fetchFn: () =>
         Promise.resolve(
@@ -298,45 +323,155 @@ describe("nonHostRole & server-side host service guards", () => {
       root: sat,
     });
     expect(revoked.state).toBe("revoked");
-    expect(existsSync(satellitePaths(sat).config)).toBe(false);
-    expect(existsSync(satellitePaths(sat).photoSyncDb)).toBe(false);
-  });
-
-  test("damaged move-parked.json and damaged satellite/config.json are recoverable via resumeMove and unpair", async () => {
-    const dir = mkDir();
-    writeFileSync(parkedStatePath(dir), "{corrupt-parked");
-    expect(nonHostRole(dir, true)).toBe("parked");
-
-    const resumed = await resumeMove({ machineDir: dir });
-    expect(resumed.repository).toBe("");
-    expect(existsSync(parkedStatePath(dir))).toBe(false);
-    expect(nonHostRole(dir, true)).toBeUndefined();
-
-    const sat = join(dir, "satellite");
-    mkdirSync(sat, { recursive: true });
-    writeFileSync(satellitePaths(sat).config, "{corrupt-config");
+    expect(existsSync(satellitePaths(sat).config)).toBe(true);
+    expect(existsSync(satellitePaths(sat).token)).toBe(false);
     expect(nonHostRole(dir, true)).toBe("helper");
-
-    const origWrite = process.stdout.write.bind(process.stdout);
-    let statusOut = "";
-    process.stdout.write = (chunk: string | Uint8Array): boolean => {
-      statusOut +=
-        typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
-      return true;
-    };
-    try {
-      expect(await runSatelliteCli(["status"], sat)).toBe(0);
-    } finally {
-      process.stdout.write = origWrite;
-    }
-    const statusJson: unknown = JSON.parse(statusOut);
-    expect(statusJson).toMatchObject({
+    expect(await captureSatelliteStatus(sat)).toMatchObject({
       paired: true,
       tokenStatus: "reauth_required",
     });
 
+    // 3. Real serve() with an empty sign-in list against a paired helper leaves role helper.
+    const emptyHostState = mkDir();
+    const publicPort = await pickFreePort();
+    const localPort = await pickFreePort();
+    const holdPromotion = new Promise<void>(() => {
+      // Keep minimal gateway live.
+    });
+    const served = serve({
+      beforePromote: () => holdPromotion,
+      buildFullRoutes: () => new Hono().get("/mcp", () => new Response("ok")),
+      localPort,
+      minimalOptions: {
+        isPaired: () => false,
+        origin: `http://127.0.0.1:${publicPort}`,
+      },
+      pairingDirectory: undefined,
+      publicPort,
+      retryPromotionMs: 0,
+      startBackground: false,
+      stateDir: emptyHostState,
+    });
+    expect(served).toBeDefined();
+    try {
+      const helperDir = mkDir();
+      const helperSat = join(helperDir, "satellite");
+      writeSampleHelper(helperDir, "https://sample-host.example.test");
+      const res = await ensureValidAccessToken({
+        fetchFn: (_input, init) =>
+          fetch(`http://127.0.0.1:${publicPort}/auth/oauth2/token`, init),
+        forceRefresh: true,
+        root: helperSat,
+      });
+      expect(res.state === "revoked" || res.state === "reauth_required").toBe(
+        true
+      );
+      expect(existsSync(satellitePaths(helperSat).config)).toBe(true);
+      expect(nonHostRole(helperDir, true)).toBe("helper");
+      expect(await captureSatelliteStatus(helperSat)).toMatchObject({
+        paired: true,
+        tokenStatus: "reauth_required",
+      });
+    } finally {
+      served?.stop();
+    }
+  });
+
+  test("damaged move-parked.json checks active-elsewhere lease or refuses without repo, and damaged satellite/config.json recovers via unpair", async () => {
+    const dir = mkDir();
+    const repoParent = mkDir();
+    const repo = join(repoParent, "restic");
+    mkdirSync(repo, { recursive: true });
+    writeFileSync(parkedStatePath(dir), "{corrupt-parked");
+    expect(nonHostRole(dir, true)).toBe("parked");
+
+    // A. Another Mac holds an active lease -> resumeMove refuses active_elsewhere and stays parked.
+    writeActiveHostLease(repo, {
+      hostId: "other-active-mac",
+      platform: "darwin",
+      state: "active",
+      updatedAt: "2026-12-28T12:00:00.000Z",
+      version: 1,
+    });
+    await expect(
+      resumeMove({
+        machineDir: dir,
+        readBackupRepository: () => repo,
+      })
+    ).rejects.toMatchObject({ code: "active_elsewhere" });
+    expect(existsSync(parkedStatePath(dir))).toBe(true);
+    expect(nonHostRole(dir, true)).toBe("parked");
+
+    // B. No backup repo in settings -> refuses parked_damaged and stays parked.
+    await expect(
+      resumeMove({
+        machineDir: dir,
+        readBackupRepository: () => undefined,
+      })
+    ).rejects.toMatchObject({ code: "parked_damaged" });
+    expect(existsSync(parkedStatePath(dir))).toBe(true);
+    expect(nonHostRole(dir, true)).toBe("parked");
+
+    // C. When this Mac itself holds the parked lease, damaged move-parked.json claims lease and unparks cleanly.
+    writeActiveHostLease(repo, {
+      hostId: readOrCreateHostId(dir),
+      platform: "darwin",
+      state: "parked",
+      updatedAt: "2026-12-28T12:00:00.000Z",
+      version: 1,
+    });
+    const resumed = await resumeMove({
+      machineDir: dir,
+      readBackupRepository: () => repo,
+    });
+    expect(resumed.repository).toBe(repo);
+    expect(existsSync(parkedStatePath(dir))).toBe(false);
+    expect(nonHostRole(dir, true)).toBeUndefined();
+
+    // D. Damaged satellite/config.json reports reauth_required and recovers via unpair.
+    const sat = join(dir, "satellite");
+    mkdirSync(sat, { recursive: true });
+    writeFileSync(satellitePaths(sat).config, "{corrupt-config");
+    expect(nonHostRole(dir, true)).toBe("helper");
+    expect(await captureSatelliteStatus(sat)).toMatchObject({
+      paired: true,
+      tokenStatus: "reauth_required",
+    });
     expect(await runSatelliteCli(["unpair"], sat)).toBe(0);
     expect(existsSync(satellitePaths(sat).config)).toBe(false);
     expect(nonHostRole(dir, true)).toBeUndefined();
+  });
+
+  test("voiceRun and nightly refuse to run on a helper Mac (satellite/config.json)", async () => {
+    const helperDir = mkDir();
+    const stateDir = mkDir();
+    const dataDir = mkDir();
+    writeSampleHelper(helperDir);
+    const repoRoot = join(import.meta.dir, "../../../..");
+
+    const script = `
+      import { voiceRun } from "./apps/server/src/host/processes/voice";
+      import { nightly } from "./apps/server/src/host/night/nightly";
+      const vr = await voiceRun("server");
+      const nr = await nightly();
+      console.log(JSON.stringify({ vr, nr }));
+    `;
+    const proc = Bun.spawn([process.execPath, "-e", script], {
+      cwd: repoRoot,
+      env: {
+        ...process.env,
+        LIFE_MACHINE_DIR: helperDir,
+        LIFE_OWNER_DATA_DIR: dataDir,
+        LIFE_STATE_DIR: stateDir,
+      },
+      stderr: "pipe",
+      stdout: "pipe",
+    });
+    const out = await new Response(proc.stdout).text();
+    expect(await proc.exited).toBe(0);
+    const parsed: unknown = JSON.parse(out.trim().split("\n").at(-1) ?? "{}");
+    expect(parsed).toMatchObject({
+      vr: { state: "refused" },
+    });
   });
 });

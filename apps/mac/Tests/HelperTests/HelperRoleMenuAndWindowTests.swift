@@ -201,4 +201,47 @@ internal struct HelperRoleMenuAndWindowTests {
         #expect(AppDelegate.shouldApplyHostSetting(false, role: .host, desired: false))
         #expect(!AppDelegate.shouldApplyHostSetting(false, role: .host, desired: true))
     }
+
+    @Test("launch-while-parked-wires-host: unparking in a running app wires login, unlock, updater, and sleep handlers")
+    func launchWhileParkedWiresHostOnResume() async throws {
+        let root = URL.temporaryDirectory.appending(path: "life-parked-wire-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let parkedFile = root.appending(path: "move-parked.json")
+        try Data("{}".utf8).write(to: parkedFile)
+
+        let hostInfo = try RenderedSetupHarness.makeInfo(started: true, paired: true)
+        let supervisor = Supervisor(
+            role: { MacRole.at(root) },
+            admitStartup: { 0 },
+            startGatewayBeforeAdmission: true,
+            readInfo: { .success(hostInfo) },
+            process: { _ in Process() },
+            refreshVoice: { 0 },
+            readIntegrations: { _ in .success([]) },
+            readHandoffs: { _, _, waitMs in
+                if waitMs > 0 { try? await Task.sleep(for: .milliseconds(waitMs)) }
+                return .success(ComputerHandoffsReply(handoffs: [], version: "0"))
+            },
+            handoffDelay: { _ in },
+            runProcess: { _ in })
+        defer { supervisor.stop() }
+
+        let delegate = AppDelegate()
+        // Same hook `AppDelegate.run` installs before `role.start`: host wiring stays off while parked.
+        supervisor.onBecomingHost = { [weak delegate] in delegate?.activateHostWiring() }
+
+        await supervisor.start()
+        #expect(!delegate.isHostWired)
+        #expect(delegate.supervisor.onOpenAtLogin == nil)
+        #expect(delegate.supervisor.onUnlockFromPhone == nil)
+
+        // User unparks -> `supervisor.start()` fires `onBecomingHost` -> single `activateHostWiring()` runs once.
+        try FileManager.default.removeItem(at: parkedFile)
+        await supervisor.start()
+        #expect(delegate.isHostWired)
+        #expect(delegate.supervisor.onOpenAtLogin != nil)
+        #expect(delegate.supervisor.onUnlockFromPhone != nil)
+        #expect(delegate.supervisor.onUpdateChecks != nil)
+    }
 }

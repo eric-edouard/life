@@ -53,7 +53,9 @@ struct SatelliteHelperView: View {
             Button("Cancel", role: .cancel) {}
             Button("Disconnect", role: .destructive, action: startDisconnect)
         } message: {
-            Text("Its photos and screen stop sending. What \(hostDisplayName(status)) already has stays.")
+            Text(
+                "This Mac stops being a helper and stops sending photos and screen words; what \(hostDisplayName(status)) already has stays."
+            )
         }
     }
 
@@ -272,7 +274,13 @@ struct SatelliteHelperView: View {
             }
             Part(at: 4) {
                 HStack(spacing: Brand.Spacing.s) {
-                    if st.paused {
+                    if st.tokenStatus == "reauth_required" {
+                        Button(busy ?? "Paste key") {
+                            pasteKeyFromClipboard()
+                        }
+                        .buttonStyle(CreamButton())
+                        .disabled(busy != nil)
+                    } else if st.paused {
                         Button(busy ?? "Resume") {
                             Task { await setPaused(false) }
                         }

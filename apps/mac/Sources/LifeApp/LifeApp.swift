@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var role: MacRole { MacRole.at(Helper.support) }
     /// The window opened before the helper said whether setup is finished: the first answer corrects it.
     private var isGuessing = false
+    /// Whether host callbacks, updater and sleep observers have been wired for this process.
+    internal private(set) var isHostWired = false
     /// This is the one Life that runs (`OneLife`). Until then nothing opens, and links wait.
     private var isRunning = false
     private var links: [URL] = []
@@ -105,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if ask.showsLife { self?.showLife() }
         }
         SetupWindow.openAfterSetup = { [weak self] in await self?.openOrFocusApp() == true }
+        supervisor.onBecomingHost = { [weak self] in self?.activateHostWiring() }
         role.start(
             host: { runHost(origin) },
             manualUpdates: {
@@ -151,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Paired from setup's window while Life ran as the host, or a helper from the start.
     private func becomeHelper() -> Bool {
+        isHostWired = false
         supervisor.stop()
         applyLoginSetting(false)
         applyUnlockDaemonSetting(false)
@@ -160,23 +164,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    private func runHost(_ origin: LaunchOrigin) {
+    /// Single host wiring path: called on host launch and when a parked/helper Mac becomes host in a running app.
+    internal func activateHostWiring() {
+        guard !isHostWired else { return }
+        isHostWired = true
         UsageReporter.shared.configure { args in
             guard MacRole.at(Helper.support) == .host else { return }
             _ = await Helper.run(args)
         }
-        if NSApp.isActive { UsageReporter.shared.beginSession(startKind: "cold") }
-        // Apply launch settings after the first successful read, including a retry.
-        if Bundle.main.bundleURL.path == Files.app.path {
-            healing = Task { await Self.healUpdate() }
-        }
+        updates?.helper = nil
         updates?.supervisor = supervisor
         supervisor.onOpenAtLogin = { [weak self] on in self?.applyLoginSetting(on) }
         supervisor.onUnlockFromPhone = { [weak self] on in self?.applyUnlockDaemonSetting(on) }
         supervisor.onOpenLoginItems = { SMAppService.openSystemSettingsLoginItems() }
         supervisor.onUpdateChecks = { [weak self] on in self?.updates?.apply(automatic: on) }
-        let isReturning = UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
-        if !isReturning { UserDefaults.standard.removeObject(forKey: Setup.keptScreenUse) }
         supervisor.onFirstInfo = { [weak self] info in
             UiFailureReporter.shared.clear("host_start")
             self?.correctGuess(info)
@@ -184,14 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         supervisor.onFailureRetry = { _ in
             UiFailureReporter.shared.record("host_start", action: "retry") { _ = await Helper.run($0) }
         }
-        if origin == .person && links.isEmpty {
-            if isReturning {
-                SetupWindow.show(supervisor: supervisor)
-            } else {
-                showLife()
-            }
-        }
         let center = NSWorkspace.shared.notificationCenter
+        workspaceObservers.forEach(center.removeObserver)
         workspaceObservers = [
             SetupHost.countSystemSettingsVisits(),
             center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
@@ -205,6 +200,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Task { @MainActor in await self?.supervisor.didWake() }
             },
         ]
+    }
+
+    private func runHost(_ origin: LaunchOrigin) {
+        activateHostWiring()
+        if NSApp.isActive { UsageReporter.shared.beginSession(startKind: "cold") }
+        // Apply launch settings after the first successful read, including a retry.
+        if Bundle.main.bundleURL.path == Files.app.path {
+            healing = Task { await Self.healUpdate() }
+        }
+        let isReturning = UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
+        if !isReturning { UserDefaults.standard.removeObject(forKey: Setup.keptScreenUse) }
+        if origin == .person && links.isEmpty {
+            if isReturning {
+                SetupWindow.show(supervisor: supervisor)
+            } else {
+                showLife()
+            }
+        }
         Task {
             await healing?.value
             await supervisor.start()
