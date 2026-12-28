@@ -626,13 +626,13 @@ describe("host compatibility and silent phones", () => {
         primary: false,
       },
       isLive: false,
-      title: "Update your Mac first",
+      title: "Waiting for your Mac",
       tone: "flag",
     });
     expect(viewWithNeeded.detail).toContain("Life 1.5.0");
     expect(viewWithNeeded.detail).toContain("Life 1.6.0 or newer");
     expect(viewWithNeeded.detail).toContain(
-      "recordings waiting on your iPhone"
+      "your recordings wait on your iPhone"
     );
     expect(viewWithNeeded.detail).toContain("Nothing to do right now");
 
@@ -644,7 +644,7 @@ describe("host compatibility and silent phones", () => {
       0,
       NOW
     );
-    expect(viewUnknownNeeded.title).toBe("Update your Mac first");
+    expect(viewUnknownNeeded.title).toBe("Waiting for your Mac");
     expect(viewUnknownNeeded.detail).toContain("Life 1.5.0");
     expect(viewUnknownNeeded.detail).not.toContain("undefined");
     expect(viewUnknownNeeded.action?.primary).toBe(false);
@@ -664,7 +664,9 @@ describe("host compatibility and silent phones", () => {
       title: "Couldn't check your Mac",
       tone: "flag",
     });
-    expect(view.detail).toContain("couldn't read");
+    expect(view.detail).toContain(
+      "can't tell which version of Life your Mac has"
+    );
     expect(view.detail).not.toContain("too old");
   });
 
@@ -769,7 +771,7 @@ describe("host compatibility and silent phones", () => {
         0,
         NOW
       ).title
-    ).toBe("Update your Mac first");
+    ).toBe("Waiting for your Mac");
     expect(
       evalFns.phoneRowsOf(
         latest,

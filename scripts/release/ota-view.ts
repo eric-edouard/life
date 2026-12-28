@@ -117,8 +117,8 @@ const hostBlockedViewOf = (
         : "Life on your Mac is too old for this build.";
     return {
       ...quietViewOf(
-        "Update your Mac first",
-        `${lead} Installing it now would leave recordings waiting on your iPhone. Nothing to do right now: this page updates on its own once your Mac catches up.`,
+        "Waiting for your Mac",
+        `${lead} Install it now and your recordings wait on your iPhone. You don't need to do anything: the update shows here once your Mac is ready.`,
         "flag"
       ),
       ...(action === undefined ? {} : { action }),
@@ -127,7 +127,7 @@ const hostBlockedViewOf = (
   return {
     ...quietViewOf(
       "Couldn't check your Mac",
-      "This page couldn't read which version of Life is running on your Mac, so it can't tell whether this build matches it. If your Mac is behind, recordings would wait on your iPhone until your Mac updates.",
+      "This page can't tell which version of Life your Mac has. If it's too old for this build, your recordings wait on your iPhone until your Mac updates.",
       "flag"
     ),
     ...(action === undefined ? {} : { action }),
