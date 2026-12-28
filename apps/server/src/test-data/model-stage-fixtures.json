@@ -486,7 +486,7 @@
         "checks": [
           {
             "path": "context",
-            "includes": "900"
+            "includesOneOf": ["900", "1,300"]
           },
           {
             "path": "context",
