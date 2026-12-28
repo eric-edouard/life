@@ -44,6 +44,7 @@ struct ModalSheetEnvironment: DynamicProperty {
             .environment(\.softwareKeyboardUp, softwareKeyboardUp)
             .environment(\.openURL, openURL)
             .foregroundStyle(Palette.fg)
+            .tint(Palette.fg)
             .menuStyle(LabelMenuStyle())
             .menuIndicator(.hidden)
     }
@@ -74,6 +75,7 @@ extension View {
             .environment(\.draftFileOpening, draftFileOpening)
             .environment(\.pageZoom, pageZoom)
             .foregroundStyle(Palette.fg)
+            .tint(Palette.fg)
             .menuStyle(LabelMenuStyle())
             .menuIndicator(.hidden)
     }

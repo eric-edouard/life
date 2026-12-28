@@ -23,6 +23,12 @@ struct ChatRowCell: View {
 
     private var marks: ChatMarks { list.marks(of: row) }
     private var acts: ChatRowActs { list.acts(of: row) }
+    private var isSelected: Bool {
+        guard let open = door.chatInFront else { return false }
+        if open == row.target { return true }
+        if case .chat(let ref) = open { return row.merged?.contains { $0.ref == ref } == true }
+        return false
+    }
 
     var body: some View {
         Button {
@@ -33,7 +39,7 @@ struct ChatRowCell: View {
             label
         }
         .buttonStyle(.plain)
-        .pointerRow(selected: door.chatInFront == row.target)
+        .pointerRow(selected: isSelected)
         .pageZoomSource(zoomID)
         .accessibilityIdentifier(AID.chatRow)
         .accessibilityHint(acts.isEnabled ? "" : OutOfReachNotice.of(isOffline: life.isOffline).messagingWords)

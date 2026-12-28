@@ -138,6 +138,7 @@ private struct MacShell<Root: View, Detail: View>: View {
             .background(WindowLimits { isFullScreen = $0 })
             .preference(key: ToastLeadingInsetKey.self, value: width)
         }
+        .ignoresSafeArea(.container, edges: .top)
         .environment(pendant)
         .environment(\.macHeaderTopInset, Metrics.Spacing.s)
         .task(id: showsPendant ? pairing : nil) {
@@ -224,6 +225,9 @@ private struct MacShell<Root: View, Detail: View>: View {
                     ChatInfoSheet(target: chat.target)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Palette.bg)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .safeAreaPadding(.top, Metrics.Spacing.s)
             .toolbar { CloseItem { hiddenContext = id } }
         }
@@ -480,6 +484,7 @@ private struct WindowLimits: UIViewRepresentable {
 
         private func configure() {
             guard let scene = window?.windowScene else { return }
+            window?.tintColor = UIColor(Palette.fg)
             scene.titlebar?.titleVisibility = .hidden
             scene.titlebar?.toolbar = nil
             scene.sizeRestrictions?.minimumSize = CGSize(width: 900, height: 620)
