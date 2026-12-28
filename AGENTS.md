@@ -14,6 +14,7 @@ Life is in its building phase: pilots have it, but much is broken, so speed of t
 There is no commitment to support earlier Life versions.
 Windows and macOS are first-class hosts. For shared host changes, check both paths and report any untested platform.
 iOS (`apps/ios/`) and Android (`apps/android/`) are first-class phone apps. Ship user-facing phone features, UI, copy, settings and fixes on both platforms together (or state an explicit owner-approved platform difference).
+`apps/ios/Life/` also builds the Mac desktop app (Mac Catalyst): keep shared logic and views in shared files, isolate platform-only code in `Phone/` vs `Mac/` (never `#if targetEnvironment(macCatalyst)` in `apps/ios/Life/`, enforced by `scripts/gates/ios-destinations.test.ts`), and consider Mac desktop UX whenever changing shared UI or `Phone/` seams.
 Keep platform differences explicit. See [the Windows host](docs/architecture.md#the-windows-host) and [pilot checks](docs/roadmap.md#the-pilot).
 Design for a fresh installation. A converted installation must run the same code.
 

@@ -156,3 +156,23 @@ test("Parity-exempt trailers are scoped and never short-circuit unrelated pairs"
     )
   ).toEqual([]);
 });
+
+test("ignores Mac Catalyst-only files in apps/ios/ for phone parity while keeping shared files gated", () => {
+  expect(
+    platformParityIssuesOf(
+      [
+        "apps/ios/Life/Root/Mac/MacShell.swift",
+        "apps/ios/Life/Settings/Mac/DesktopSettings.swift",
+        "apps/ios/Catalyst.entitlements",
+      ],
+      ""
+    )
+  ).toEqual([]);
+
+  const shared = platformParityIssuesOf(
+    ["apps/ios/Life/Root/RootView.swift"],
+    ""
+  );
+  expect(shared).toHaveLength(1);
+  expect(shared[0]).toContain("platform parity (phone)");
+});
