@@ -1,4 +1,5 @@
 import Foundation
+import LifeWire
 import Wire
 
 public enum OwnerVoiceState: String, Sendable, UnknownTolerant {
@@ -134,13 +135,7 @@ extension ServerClient {
     }
 
     static func encodeConfirmBody(jobId: String, turnIndex: Int, start: Double, end: Double) throws -> Data {
-        struct Body: Encodable, Sendable {
-            let jobId: String
-            let turnIndex: Int
-            let start: Double
-            let end: Double
-        }
-        return try encode(Body(jobId: jobId, turnIndex: turnIndex, start: start, end: end))
+        try encode(OwnerVoiceConfirmRequest(jobId: jobId, turnIndex: turnIndex, start: start, end: end))
     }
 
     public func readWakeSeeds() async throws -> WakeSeedStatus {

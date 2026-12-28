@@ -35,7 +35,8 @@ struct ReactionBar: View {
                 }
                 .buttonStyle(.plain)
                 .popsIn(isIn, order: index, reduceMotion: reduceMotion)
-                .accessibilityLabel(key == mine ? "Remove your \(key)" : "React with \(key)")
+                .accessibilityLabel(
+                    key == mine ? QuickReactions.removeLabel(for: key) : QuickReactions.reactLabel(for: key))
             }
             if quick.hasMore {
                 Button {
@@ -48,7 +49,7 @@ struct ReactionBar: View {
                 }
                 .buttonStyle(.plain)
                 .popsIn(isIn, order: quick.keys.count, reduceMotion: reduceMotion)
-                .accessibilityLabel("More reactions")
+                .accessibilityLabel(QuickReactions.moreLabel)
             }
         }
         .padding(Metrics.Spacing.xs)
@@ -56,7 +57,7 @@ struct ReactionBar: View {
         .haptic(.impact(weight: .light), trigger: picked)
         .onAppear { isIn = true }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Reactions")
+        .accessibilityLabel(QuickReactions.reactionsLabel)
     }
 }
 

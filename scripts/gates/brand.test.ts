@@ -75,6 +75,7 @@ const copied = [
   "ok",
   "on",
   "paper",
+  "switchOn",
   "tile",
 ];
 

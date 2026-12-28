@@ -59,9 +59,3 @@ public struct OwnerVoiceKnown: Decodable, Sendable { public let isKnown: Bool }
 
 /// `life voice owner-clip`: the WAV to play.
 public struct OwnerVoiceClip: Decodable, Sendable { public let wav: Data }
-
-/// `life voice owner-confirm`: `added`, or `refused` and why.
-public struct OwnerVoiceConfirmed: Decodable, Sendable {
-    public let state: String
-    public let reason: String?
-}
