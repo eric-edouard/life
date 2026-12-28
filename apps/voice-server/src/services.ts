@@ -105,6 +105,8 @@ export function services(
     }),
     // The recordings that wait until Life knows whose voices they are.
     held = heldVoices(db, config, {
+      audio,
+      onReleased: () => worker.poke(),
       onSettled: () => pages.poke(),
       wakes: () => worker.wakesToCut(),
     }),

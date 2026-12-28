@@ -1,13 +1,15 @@
 // Whose voices the recordings waiting in the holding store are (docs/plans/2026-12-28-recording-privacy.md, D3 and D4). They
 // close into blocks by the cutter's own rule, the speech service on this computer hears each block once, and only what
 // each turn sounds like is kept, never its words. Whether the owner is among them is judged again from that every time,
-// against today's profiles. A conversation without the owner goes 24 hours after all of it was heard, a recording nobody
-// could hear or judge after 7 days, and a conversation with the owner in it stays.
+// against today's profiles. Under "My conversations" a conversation with the owner in it enters the archive as if it had
+// just come; one without goes 24 hours after all of it was heard, a recording nobody could hear or judge after 7 days.
+// ponytail: a recording that crosses from one conversation to another waits until both are decided, then is cut once.
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 
-import { blockFrom, joinOggOpus, spanOf } from "../cut/index";
-import { captureRange, singleFlight } from "../shared/index";
+import { blockFrom, cutToCapture, joinOggOpus, spanOf } from "../cut/index";
+import type { Interval } from "../shared/index";
+import { captureRange, singleFlight, startsOf } from "../shared/index";
 import {
   match,
   type ProfilesByModel,
@@ -15,6 +17,7 @@ import {
   sampleRange,
 } from "../speakers/index";
 import type {
+  AudioStore,
   HeldBlock,
   HeldRecording,
   HeldVoice,
@@ -29,12 +32,17 @@ import {
   heldAudio,
   heldBlocks,
   heldSince,
+  keepsOnlyAgreed,
   markHeldChecked,
   modelKey,
+  ownerHeardAt,
   pendingPressesForSource,
+  quietOf,
   record,
+  releaseHeld,
   reportError,
   saveHeldVoices,
+  saveOwnerHeard,
   settleHeld,
   touchesQuiet,
   waitingRecordings,
@@ -42,6 +50,7 @@ import {
 } from "../store/index";
 import type { TranscriptionConfig, Unanswered } from "../transcribe/index";
 import {
+  captureMillis,
   embedRanges,
   parseTranscript,
   transcribeBlock,
@@ -57,11 +66,14 @@ type KeepingConfig = TranscriptionConfig & {
 };
 type Answer = "no" | "not checked" | "yes";
 
-/** Whether the owner speaks among a block's voices, by the rules and thresholds that name any voice (never a nearby guess). */
+/**
+ * Whether the owner speaks among a block's voices, by the rules and thresholds that name any voice (never a nearby guess),
+ * and when.
+ */
 export function hasOwner(
   voices: HeldVoice[],
   profiles: ProfilesByModel
-): Answer {
+): { answer: Answer; at: number[] } {
   const ownerIn = (model: string) =>
     profiles.get(model)?.people.find((p) => p.isOwner)?.personId;
   const models =
@@ -72,20 +84,25 @@ export function hasOwner(
     known.length === 0 ||
     (voices.length > 0 && known.length < voices.length)
   ) {
-    return "not checked";
+    return { answer: "not checked", at: [] };
   }
-  const isOwner = [...Map.groupBy(voices, (v) => v.speakerLabel).values()].some(
+  const at = [...Map.groupBy(voices, (v) => v.speakerLabel).values()].flatMap(
     (samples) => {
       const { personId, turns } = match(samples, profiles);
       const owner = ownerIn(
         modelKey(samples[0] ?? { modelId: "", modelRevision: "" })
       );
-      return (
-        personId === owner || turns.some((turn) => turn.personId === owner)
+      const own = new Set(
+        turns.flatMap((turn) =>
+          turn.personId === owner ? [turn.turnIndex] : []
+        )
+      );
+      return samples.flatMap((sample) =>
+        personId === owner || own.has(sample.turnIndex) ? [sample.at] : []
       );
     }
   );
-  return isOwner ? "yes" : "no";
+  return { answer: at.length > 0 ? "yes" : "no", at };
 }
 
 // Busy or not running: every block waits. Any other answer is about this audio, which steps aside for the next.
@@ -105,14 +122,59 @@ const rangeOf = (recordings: HeldRecording[]) => {
 const byCapture = (recordings: HeldRecording[]) =>
   recordings.toSorted((a, b) => rangeOf([a]).start - rangeOf([b]).start);
 
+// A conversation, or a recording no conversation holds.
+interface Place {
+  end: number;
+  id: string;
+  start: number;
+}
+// The time each of these places has: two part in the middle of the silence between them.
+const partsOf = (places: Place[]) =>
+  places
+    .toSorted((a, b) => a.start - b.start)
+    .map(({ id }, i, all) => {
+      const between = (a?: Place, b?: Place) => a && b && (a.end + b.start) / 2;
+      return {
+        id,
+        range: [
+          between(all[i - 1], all[i]) ?? Number.NEGATIVE_INFINITY,
+          between(all[i], all[i + 1]) ?? Number.POSITIVE_INFINITY,
+        ] satisfies Interval,
+      };
+    });
+
+// Where a moment falls in a mapped audio, in seconds: the next kept one, or its end.
+const secondsAt = (map: HeldRecording["map"], at: number) => {
+  const i = map.segments.findIndex(([, to]) => to > at);
+  const [from = 0] = map.segments[i] ?? [];
+  return i === -1
+    ? Number.POSITIVE_INFINITY
+    : ((startsOf(map)[i] ?? 0) + Math.max(0, at - from)) / 1000;
+};
+
 export function heldVoices(
   db: Db,
   config: KeepingConfig,
-  { onSettled, wakes }: { onSettled: () => void; wakes: () => WakeMark[] }
+  {
+    audio,
+    onReleased,
+    onSettled,
+    wakes,
+  }: {
+    audio: AudioStore;
+    onReleased: () => void;
+    onSettled: () => void;
+    wakes: () => WakeMark[];
+  }
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const isQuiet = (r: HeldRecording) => touchesQuiet(db, r.map, r.sourceId);
 
+  // Whether the owner was heard in it before, but for what a later quiet range covers: a voice note played, say.
+  const isOwnerIn = (sourceId: string, place: Place) =>
+    ownerHeardAt(db, sourceId, place).some(
+      (at) => quietOf(db, sourceId, [at, at + 1]).length === 0
+    );
   const quietened = () => waitingRecordings(db).filter(isQuiet);
   // A quiet range that came late: nothing of what it touches is heard, or stays heard.
   async function withdrawQuiet() {
@@ -125,6 +187,22 @@ export function heldVoices(
       onSettled();
     }
   }
+
+  const placesOf = (r: HeldRecording): Place[] => {
+    const over = conversationsOver(db, r.sourceId, rangeOf([r]));
+    return over.length > 0 ? over : [{ ...rangeOf([r]), id: r.id }];
+  };
+  const allPlacesOf = (recordings: HeldRecording[]) => [
+    ...new Map(recordings.flatMap(placesOf).map((p) => [p.id, p])).values(),
+  ];
+  // Whether it is known where conversations part among these: a phone sends speech before the timeline it is in.
+  const isGrouped = (recordings: HeldRecording[]) => {
+    const source = groupingSource(db, recordings[0]?.sourceId ?? "");
+    return (
+      source?.dirtyFrom === null &&
+      (source.heardThrough?.getTime() ?? 0) >= rangeOf(recordings).end
+    );
+  };
 
   // Closes what is due, and says when the clock may close the next.
   function closeBlocks(now: number) {
@@ -190,12 +268,23 @@ export function heldVoices(
       return refusalOf(said);
     }
     const { transcript } = parseTranscript(transcriptOf(said.heard, [], null));
-    const wanted = transcript.turns.flatMap(({ speakerId }, turnIndex) => {
-      const range = sampleRange(transcript, turnIndex);
-      return range && speakerId !== null
-        ? [{ range, speakerLabel: speakerId, turnIndex }]
-        : [];
-    });
+    // A turn that goes on across two conversations is measured in each on its own.
+    const talks = partsOf(allPlacesOf(recordings)).map(
+      ({ range: [from, to] }): Interval => [
+        secondsAt(joined.map, from),
+        secondsAt(joined.map, to),
+      ]
+    );
+    const wanted = transcript.turns
+      .flatMap(({ speakerId }, i) =>
+        talks.flatMap((talk) => {
+          const range = sampleRange(transcript, i, undefined, talk);
+          return range && speakerId !== null
+            ? [{ range, speakerLabel: speakerId }]
+            : [];
+        })
+      )
+      .map((turn, turnIndex) => ({ ...turn, turnIndex }));
     const result = await embedRanges(
       config,
       joined.audio,
@@ -218,6 +307,7 @@ export function heldVoices(
             {
               ...turn,
               ...e,
+              at: captureMillis(joined.map, (range[0] + range[1]) / 2) ?? 0,
               durationSeconds: Math.min(e.durationSeconds, range[1] - range[0]),
             },
           ]
@@ -226,38 +316,35 @@ export function heldVoices(
     return { isComplete: voices.length === wanted.length, voices };
   }
 
-  // Whether the owner is in a block. A voice nobody could read may be theirs, so without it only a yes is an answer.
+  // Whether the owner is among these voices of a block. One nobody could read may be theirs, so without it only a yes is
+  // an answer.
   function answerOf(
     block: HeldBlock | undefined,
+    voices: HeldVoice[] | null | undefined,
     profiles: ProfilesByModel
-  ): Answer {
-    const answer = block?.voices
-      ? hasOwner(block.voices, profiles)
-      : "not checked";
-    return answer === "yes" || block?.refusedAt === null
-      ? answer
-      : "not checked";
+  ): ReturnType<typeof hasOwner> {
+    const said = voices ? hasOwner(voices, profiles) : null;
+    return said && (said.answer === "yes" || block?.refusedAt === null)
+      ? said
+      : { answer: "not checked", at: [] };
   }
 
-  // Each block not heard yet, one at a time. One that was refused, or some of its voices, is tried again each hour until
-  // the owner is found in it.
+  // Each block not heard yet, one at a time. One that was refused, or some of its voices, is tried again each hour.
   async function hearBlocks() {
     if (config.IDENTITY_RECOGNITION === "off") {
       return;
     }
     const recordings = Map.groupBy(waitingRecordings(db), (r) => r.blockId);
-    const profiles = readProfiles(db);
     for (const block of heldBlocks(db)) {
       const { id, refusedAt, voices } = block;
       const isDue = refusedAt
-        ? clock().getTime() - refusedAt.getTime() >= HOUR_MS &&
-          answerOf(block, profiles) !== "yes"
+        ? clock().getTime() - refusedAt.getTime() >= HOUR_MS
         : voices === null;
       if (!isDue) {
         continue;
       }
       const own = recordings.get(id);
-      if (!own) {
+      if (!own || !isGrouped(own)) {
         continue;
       }
       const said = await hear(own);
@@ -275,54 +362,129 @@ export function heldVoices(
     }
   }
 
-  // The recordings to delete now. A block may lie over two conversations: it stays while either has the owner in it, or
-  // may still turn out to.
-  function dueForDeletion(now: number) {
+  // What becomes of each waiting recording now: which times of it enter the archive, none of it (it is deleted), or null
+  // (it waits).
+  function decide(now: number) {
     const profiles = readProfiles(db);
     const since = heldSince(db);
     // The 24 hours run from the first check that could tell.
     for (const block of heldBlocks(db)) {
-      if (!block.checkedAt && answerOf(block, profiles) !== "not checked") {
+      if (
+        !block.checkedAt &&
+        block.refusedAt === null &&
+        answerOf(block, block.voices, profiles).answer !== "not checked"
+      ) {
         markHeldChecked(db, block.id);
       }
     }
     const blocks = new Map(heldBlocks(db).map((b) => [b.id, b]));
-    const items = [
-      ...Map.groupBy(waitingRecordings(db), (r) => r.blockId ?? r.id),
-    ].map(([key, recordings]) => {
-      const sourceId = recordings[0]?.sourceId ?? "";
-      const over = conversationsOver(db, sourceId, rangeOf(recordings));
+    const waiting = waitingRecordings(db);
+    // What each block says of each place it lies over.
+    const said = [...Map.groupBy(waiting, (r) => r.blockId ?? r.id)].flatMap(
+      ([key, recordings]) => {
+        const block = blocks.get(key);
+        return partsOf(allPlacesOf(recordings)).map(
+          ({ id, range: [from, to] }) => ({
+            ...answerOf(
+              block,
+              block?.voices?.filter(({ at }) => at >= from && at < to),
+              profiles
+            ),
+            checkedAt: block?.checkedAt?.getTime() ?? now,
+            id,
+            key,
+            sourceId: recordings[0]?.sourceId ?? "",
+          })
+        );
+      }
+    );
+    for (const { at, sourceId } of said.filter((one) => one.at.length > 0)) {
+      saveOwnerHeard(db, sourceId, at);
+    }
+    const byPlace = Map.groupBy(said, ({ id }) => id);
+    const verdictOf = (sourceId: string, place: Place) => {
+      const all = byPlace.get(place.id) ?? [];
+      if (
+        all.some(({ answer }) => answer === "yes") ||
+        isOwnerIn(sourceId, place)
+      ) {
+        return "kept";
+      }
+      return all.every(
+        ({ answer, checkedAt }) =>
+          answer === "no" && now - checkedAt >= HEARD_MS
+      )
+        ? "gone"
+        : null;
+    };
+    return waiting.map((recording) => {
+      const range = rangeOf([recording]);
+      const places = placesOf(recording);
+      const verdicts = new Map(
+        places.map((p) => [p.id, verdictOf(recording.sourceId, p)])
+      );
+      const isUnheard = said.some(
+        ({ answer, id, key }) =>
+          key === (recording.blockId ?? recording.id) &&
+          verdicts.has(id) &&
+          answer === "not checked"
+      );
+      const isOld =
+        now - (since.get(recording.id)?.getTime() ?? now) >= UNHEARD_MS;
+      const kept = partsOf(places).filter(
+        ({ id }) => verdicts.get(id) === "kept"
+      );
+      const isDecided =
+        [...verdicts.values()].every((v) => v !== null) || (isUnheard && isOld);
+      // Of a recording for people who agreed only each voice may enter, never a conversation: it waits.
+      const canEnter =
+        kept.length === 0 ||
+        (!keepsOnlyAgreed(range) && isGrouped([recording]));
       return {
-        answer: answerOf(blocks.get(key), profiles),
-        checkedAt: blocks.get(key)?.checkedAt?.getTime() ?? null,
-        conversations: over.length > 0 ? over : [key],
-        ids: recordings.map((r) => r.id),
-        since: Math.max(
-          ...recordings.map((r) => since.get(r.id)?.getTime() ?? now)
-        ),
+        isOld,
+        kept:
+          isDecided && canEnter
+            ? kept.length === places.length
+              ? ("all" as const)
+              : kept.map((part) => part.range)
+            : null,
+        recording,
       };
     });
-    const over = Map.groupBy(
-      items.flatMap((item) => item.conversations.map((id) => ({ id, item }))),
-      ({ id }) => id
-    );
-    return items.flatMap((item) => {
-      const all = item.conversations.flatMap((id) =>
-        (over.get(id) ?? []).map((other) => other.item)
-      );
-      if (all.some((other) => other.answer === "yes")) {
-        return [];
+  }
+
+  // Whether something of it entered.
+  async function release(
+    { isOld, recording }: ReturnType<typeof decide>[number],
+    kept: Interval[] | "all"
+  ) {
+    const bytes = await heldAudio(db, recording);
+    if (!bytes) {
+      // Its audio stays unreadable: whoever still has its pages sends them again.
+      if (isOld) {
+        await withdrawHeld(db, recording);
       }
-      const isOver =
-        item.answer === "not checked"
-          ? now - item.since >= UNHEARD_MS
-          : all.every(
-              (other) =>
-                other.answer === "no" &&
-                now - (other.checkedAt ?? now) >= HEARD_MS
-            );
-      return isOver ? item.ids : [];
-    });
+      return false;
+    }
+    const whole = { audio: bytes, map: recording.map };
+    const part = kept === "all" ? whole : cutToCapture(whole, kept);
+    if (!part) {
+      await settleHeld(db, [recording.id], "deleted");
+      return false;
+    }
+    // Anything may come while its audio is read and written (a quiet range, a regroup): it enters only if it still would.
+    const isStillKept = () =>
+      quietened().length === 0 &&
+      Bun.deepEquals(
+        decide(clock().getTime()).find((d) => d.recording.id === recording.id)
+          ?.kept,
+        kept
+      );
+    const isIn = await releaseHeld(db, audio, recording, part, isStillKept);
+    if (isIn) {
+      record(db, "held.released", { recording: recording.id });
+    }
+    return isIn;
   }
 
   const round = singleFlight(async () => {
@@ -341,10 +503,28 @@ export function heldVoices(
       poke();
       return;
     }
-    const due = dueForDeletion(clock().getTime());
+    const decided = decide(clock().getTime());
+    const due = decided.flatMap(({ kept, recording }) =>
+      kept?.length === 0 ? [recording.id] : []
+    );
     if (due.length > 0) {
       await settleHeld(db, due, "deleted");
       record(db, "held.deleted", { recordings: due.length });
+      onSettled();
+    }
+    let entered = 0;
+    for (const one of decided) {
+      const entersNow =
+        one.kept !== null &&
+        one.kept.length > 0 &&
+        (await release(one, one.kept));
+      if (entersNow) {
+        entered += 1;
+      }
+    }
+    if (entered > 0) {
+      await eraseSettled(db);
+      onReleased();
       onSettled();
     }
   });

@@ -2,6 +2,7 @@
 export {
   type CutSpan,
   cutOggOpus,
+  cutToCapture,
   joinOggOpus,
   oggOpusSeconds,
   pendantOggOpus,

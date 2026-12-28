@@ -54,6 +54,25 @@ export function heldAlready(db: Pick<Db, "select">, upload: PagesOfSource) {
       : null;
 }
 
+/** What the archive gives back (a late quiet range, audio it lost) may come again: it waits and is judged as the first time. */
+export const reopenReleased = (
+  tx: Pick<Db, "update">,
+  { pages, sourceId }: { [K in keyof PagesOfSource]: PagesOfSource[K] | null }
+) => {
+  if (pages !== null && sourceId !== null && everKeptOnlySomeVoices()) {
+    tx.update(heldPages)
+      .set({ outcome: "lost" })
+      .where(
+        and(
+          eq(heldPages.sourceId, sourceId),
+          eq(heldPages.outcome, "released"),
+          holdsPages("held_pages", pages)
+        )
+      )
+      .run();
+  }
+};
+
 // The page ranges the ledger holds from `from` on, as a phone or the page processor must leave them out.
 export const ledgerPages = (db: Db, sourceId: string, from: number) =>
   everKeptOnlySomeVoices()

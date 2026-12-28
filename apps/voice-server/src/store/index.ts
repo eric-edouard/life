@@ -157,6 +157,8 @@ export {
   heldSince,
   type HeldVoice,
   markHeldChecked,
+  ownerHeardAt,
+  saveOwnerHeard,
   saveHeldVoices,
   waitingRecordings,
   withHeldPages,
@@ -164,6 +166,7 @@ export {
 export {
   eraseSettled,
   hold,
+  releaseHeld,
   recoverHolding,
   settleHeld,
   withdrawHeld,

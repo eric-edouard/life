@@ -52,7 +52,11 @@ export const conversationsOver = (
   { end, start }: { end: number; start: number }
 ) =>
   db
-    .select({ id: conversations.id })
+    .select({
+      end: conversations.captureEndedAt,
+      id: conversations.id,
+      start: conversations.captureStartedAt,
+    })
     .from(conversations)
     .where(
       and(
@@ -63,7 +67,7 @@ export const conversationsOver = (
       )
     )
     .all()
-    .map(({ id }) => id);
+    .map((c) => ({ end: c.end.getTime(), id: c.id, start: c.start.getTime() }));
 
 export function nextClosedConversation(tx: Db, sourceId: string, to: number) {
   return tx

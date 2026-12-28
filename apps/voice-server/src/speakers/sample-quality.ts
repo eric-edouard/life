@@ -38,12 +38,16 @@ export const identityClipSeconds = (start: number, end: number): number =>
  * overlapping no other speaker. A word the provider stretched past `maxWordSeconds` may hide speech it didn't
  * transcribe (someone else, a TV), so it is left out: the sample is the longest run of the turn's words between
  * stretched ones, from its first word's start to its last word's end, kept only when it is still `minTurnSeconds`
- * long (live audit of 19 Dec 2026: a 16 s ask with one 3.04 s word gave no sample, so its speaker was never named).
+ * long (live audit of 19 Dec 2026: a 16 s ask with one 3.04 s word gave no sample, so its speaker was never named). `within` bounds it to a part of the turn.
  */
 export function sampleRange(
   parsed: ParsedTranscript,
   index: number,
-  minSeconds: number = RECOGNITION.minTurnSeconds
+  minSeconds: number = RECOGNITION.minTurnSeconds,
+  [from, to]: [number, number] = [
+    Number.NEGATIVE_INFINITY,
+    Number.POSITIVE_INFINITY,
+  ]
 ): [number, number] | null {
   const { turns, words } = parsed;
   const turn = turns[index];
@@ -60,16 +64,18 @@ export function sampleRange(
     return null;
   }
   const inTurn = words.filter(
-    (w) => w.start >= turn.start && w.start < turn.end
+    (w) =>
+      w.start >= turn.start &&
+      w.start < turn.end &&
+      w.end > from &&
+      w.start < to
   );
   const run = cleanRunOf(inTurn, RECOGNITION.maxWordSeconds);
-  if (run === inTurn) {
-    return [turn.start, turn.end];
-  }
-  const first = run?.[0];
-  const last = run?.at(-1);
+  const [first, last] = run === inTurn ? [turn, turn] : [run?.[0], run?.at(-1)];
   const best: [number, number] | null =
-    first && last ? [first.start, Math.min(last.end, turn.end)] : null;
+    first && last
+      ? [Math.max(first.start, from), Math.min(last.end, turn.end, to)]
+      : null;
   return best && best[1] - best[0] >= minSeconds ? best : null;
 }
 
