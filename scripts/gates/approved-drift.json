@@ -215,11 +215,11 @@
       "[\"live\",\"phone\",\"media\"]",
       "[[\"image/\",\"photo\"],[\"video/\",\"video\"],[\"audio/\",\"audio\"],[\"application/pdf\",\"pdf\"]]",
       "[[\"photos\",\"photos\",\"image/jpeg\"],[\"videos\",\"videos\",\"video/mp4\"],[\"audio_files\",\"audio\",\"audio/mp4\"],[\"gifs\",\"gifs\",\"image/gif\"]]",
-      "sha256:d7c8d06d0388aa64"
+      "sha256:4da2f1f14eae95ed"
     ],
     "before": ["sha256:89146d0f7cac8831"],
     "key": "const:KINDS",
-    "ruling": "round-1-unaudited: Wave 4 audit Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+    "ruling": "round-1-unaudited: Wave 4 audit Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed. Owner-approved 28 Dec 2026 (PR #6222, Require a current paired phone grant for voice access): pairing no longer distributes a shared voice credential, so mint-token's device kind targets the local connector only."
   },
   {
     "after": null,
@@ -282,11 +282,11 @@
   },
   {
     "after": [
-      "[\"deviceToken\",\"lifeToken\",\"identitySecret\",\"pairedPhoneCheckToken\"]"
+      "[\"voiceProxyToken\",\"lifeToken\",\"identitySecret\",\"pairedPhoneCheckToken\"]"
     ],
     "before": ["[\"deviceToken\",\"macToken\",\"identitySecret\"]"],
     "key": "const:MINTED",
-    "ruling": "approved Round-1 change 7: voice auth through the scoped lifeToken (H1). Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added pairedPhoneCheckToken for loopback /paired-phones/:clientId revocation check. Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+    "ruling": "approved Round-1 change 7: voice auth through the scoped lifeToken (H1). Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added pairedPhoneCheckToken for loopback /paired-phones/:clientId revocation check. Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed. Owner-approved 28 Dec 2026 (PR #6222, Require a current paired phone grant for voice access): deviceToken is replaced by the loopback-only voiceProxyToken."
   },
   {
     "after": null,
