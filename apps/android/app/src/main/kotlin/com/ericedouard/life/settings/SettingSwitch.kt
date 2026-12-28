@@ -22,10 +22,19 @@ class SettingSwitch(private val settings: SettingsModel, private val scope: Coro
 
     fun outcome(visit: Long): Outcome? = last?.takeIf { it.visit == visit && it.pairing == settings.view?.setting(key)?.readFrom }
 
-    fun use(value: JsonElement, name: String, visit: Long, canUndo: Boolean = true) {
+    fun use(
+        value: JsonElement,
+        name: String,
+        visit: Long,
+        canUndo: Boolean = true,
+        isConfirmed: Boolean = false,
+        acceptsRetention: String? = null,
+    ) {
         val setting = settings.view?.setting(key) ?: return
         val before = if (canUndo) (if (setting.isChanged) setting.value else JsonNull) else null
-        write(setting, value, visit) { Outcome(visit, setting.readFrom, "Using $name now.", before) }
+        write(setting, value, visit, isConfirmed = isConfirmed, acceptsRetention = acceptsRetention) {
+            Outcome(visit, setting.readFrom, "Using $name now.", before)
+        }
     }
 
     fun undo(visit: Long) {
@@ -34,13 +43,20 @@ class SettingSwitch(private val settings: SettingsModel, private val scope: Coro
         write(setting, back, visit) { Outcome(visit, setting.readFrom, "Back to how it was.") }
     }
 
-    private fun write(setting: Setting, value: JsonElement, visit: Long, kept: () -> Outcome) {
+    private fun write(
+        setting: Setting,
+        value: JsonElement,
+        visit: Long,
+        isConfirmed: Boolean = false,
+        acceptsRetention: String? = null,
+        kept: () -> Outcome,
+    ) {
         if (isBusy) return
-        settings.asking(setting, value) { isConfirmed ->
-            if (isBusy) return@asking
+        fun send(confirmed: Boolean) {
+            if (isBusy) return
             isBusy = true
             scope.launch {
-                val save = settings.sent(setting, value, isConfirmed)
+                val save = settings.sent(setting, value, confirmed, acceptsRetention)
                 isBusy = false
                 val was = outcome(visit)
                 last = when (save) {
@@ -51,5 +67,6 @@ class SettingSwitch(private val settings: SettingsModel, private val scope: Coro
                 }
             }
         }
+        if (isConfirmed) send(true) else settings.asking(setting, value, ::send)
     }
 }

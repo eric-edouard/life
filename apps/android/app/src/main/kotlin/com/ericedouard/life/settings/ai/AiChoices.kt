@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import com.ericedouard.life.settings.OpenRouterRetention
 import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.amount
 import com.ericedouard.life.settings.privacy.listed
@@ -38,11 +39,19 @@ class AccountDefaults(value: JsonElement) {
 data class AiChoice(val id: String, val name: String, val terms: String)
 
 /** The AIs that can build his memory: the recommended one first, one this app doesn't know last. */
-fun memoryChoices(setting: Setting): List<AiChoice> {
+fun memoryChoices(
+    setting: Setting,
+    openRouterRetention: OpenRouterRetention? = null,
+    isRecommendedModel: Boolean = true,
+): List<AiChoice> {
     val first = listOf("openrouter", "claude", "codex")
-    return setting.choices.orEmpty().mapNotNull { choice -> choice.value.text?.let { AiChoice(it, choice.label, termsOf(it)) } }
+    return setting.choices.orEmpty().mapNotNull { choice ->
+        choice.value.text?.let {
+            AiChoice(it, choice.label, AiCatalog.termsOf(it, if (it == "openrouter") openRouterRetention else null))
+        }
+    }
         .sortedBy { choice -> first.indexOf(choice.id).let { if (it < 0) first.size else it } }
-        .map { if (it.id == first[0]) it.copy(terms = "Recommended. ${it.terms}") else it }
+        .map { if (it.id == first[0] && isRecommendedModel) it.copy(terms = "Recommended. ${it.terms}") else it }
 }
 
 /** The accounts his agents can run on, by what `choices` (Agent AI's) offers. The one in use stays when T3 no longer lists it. */

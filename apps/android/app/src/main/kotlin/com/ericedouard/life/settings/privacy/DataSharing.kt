@@ -302,7 +302,7 @@ private fun SharedWithAi(app: App, view: SettingsView, recipient: DataRecipient)
     if (recipient.buildsMemory) Said("Example: “Dinner with Nadia on Friday”, “Rent is due”")
     else if (recipient.runsAgents) Said("Example: “When is my train?”, “Find a dentist”")
     if (recipient.runsAgents) Said("An agent can read anything in your memory that its task needs.")
-    PlainRow("Data kept", DataRecipient.dataKept(recipient, view.aiOverview))
+    PlainRow("Data kept", DataRecipient.dataKept(recipient, view, app.store.settingsModel::shown))
     if (recipient.buildsMemory) AiRow(app, view, AiPage.Memory, SettingsMap.MEMORY_AI)
     if (recipient.readsHistory) view.setting(DataRecipient.HISTORY)?.let { SettingLine(app, view, it) }
     if (recipient.drawsPortraits) view.setting(DataRecipient.PORTRAITS)?.let { SettingLine(app, view, it) }
