@@ -4,6 +4,7 @@ import SwiftUI
 
 /// One styled screen for every phone-only Settings route or sheet when opened on Mac.
 struct PhoneOnlyPage: View {
+    var title = "On your phone"
     var message = "Open Life on your phone to change this setting."
     var close: (() -> Void)?
 
@@ -18,7 +19,7 @@ struct PhoneOnlyPage: View {
     }
 
     private var scaffold: some View {
-        SettingsPageScaffold(title: "On your phone") {
+        SettingsPageScaffold(title: title) {
             Text(message)
                 .font(.line)
                 .foregroundStyle(Palette.muted)
@@ -30,8 +31,9 @@ struct PhoneOnlyPage: View {
 extension SettingsPageView {
     @ViewBuilder func destinationContent<Content: View>(@ViewBuilder shared: () -> Content) -> some View {
         switch page {
-        case .more(.pendant), .area(.pendant), .phone(.phoneBackup), .phone(.permissions),
-            .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice:
+        case .more(.pendant), .area(.pendant), .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice:
+            PhoneOnlyPage(title: "Pendant", message: "Open Life on your phone to change pendant settings.")
+        case .phone(.phoneBackup), .phone(.permissions):
             PhoneOnlyPage()
         default: shared()
         }

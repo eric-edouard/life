@@ -781,14 +781,19 @@ struct SettingsUpdateCard: View {
     let life: LifeStore
     let openUpdates: () -> Void
 
-    private var title: String {
+    static func noticeTitle(for updates: HostUpdates) -> String? {
         if updates.isInProgress { return "Updating your computer" }
         if updates.needsRecoveryAttention { return "Update needs attention" }
-        if let target = updates.status?.target, updates.hasComputerUpdateAvailable {
-            return "Life \(target) is ready"
+        if updates.hasComputerUpdateAvailable {
+            if let target = updates.status?.target { return "Life \(target) is ready" }
+            return "Update available"
         }
         if updates.needsPhoneUpdate { return "Update Life on this \(DestinationCopy.device)" }
-        return "Update available"
+        return nil
+    }
+
+    private var title: String {
+        Self.noticeTitle(for: updates) ?? "Update available"
     }
 
     private var detail: String {

@@ -209,4 +209,6 @@ public struct SettingsNeeds: Hashable, Sendable {
     }
     /// The one thing with a red mark: what the card is about.
     public var marked: SettingsArea? { alerts.first?.thing }
+    /// Every area with an active alert (for the Mac Settings column's dots).
+    public var markedAreas: Set<SettingsArea> { Set(alerts.compactMap(\.thing)) }
 }
