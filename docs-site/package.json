@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "blume validate --strict && blume build && bun src/life-markdown.ts",
+    "build": "bun scripts/generate-reference.ts --check && blume validate --strict && blume build && bun src/life-markdown.ts",
     "dev": "bun run build && blume preview",
     "preview": "blume preview",
     "publish:site": "./publish.sh"

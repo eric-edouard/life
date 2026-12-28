@@ -37,7 +37,8 @@ Read receipts and typing indicators are off for each network until you turn them
 | Life's web relay | Encrypted traffic, your web address name, your computer's connection ID, proof of the phone app, IP addresses and volume | No |
 | Let's Encrypt, public certificate logs and Life's DNS provider | Your web address name, which becomes public | No |
 | Life's push relay, Apple and Google | The phone's push token, the type and priority of a notification, and IDs | No |
-| Life's push relay and Apple, for Live Activities on iPhone | Your question, the first line of the answer or why it failed, agent task titles, steps and providers | Yes |
+| Life's push relay and Apple, for Live Activities on iPhone | Your question, Life's current step, the first line of the answer or why it ended, times, the question's ID, whether Life waits for your Face ID, and agent task titles, steps and providers | Yes |
+| Cloudflare, Google and Quad9 name servers | A request for the phone relay's address, and your IP address, when your network's own name servers don't answer | No |
 
 **Away from home** (**Remote access** on Android) in **Settings**, **Computer**, **Connection and setup**, **Connection** turns off the web address. Turning off Live Activities for Life in iPhone Settings stops them from appearing. Life may still send updates through the relay for a while.
 
@@ -52,8 +53,11 @@ Read receipts and typing indicators are off for each network until you turn them
 
 | Service | Receives | Default | Turn it off |
 | --- | --- | --- | --- |
-| GitHub | Your IP address, when Life checks for updates | On | **Updates** in **Settings**, **Computer** |
-| Hugging Face | Your IP address, when a model is downloaded | On | **Search by meaning** in **Settings**, **AI usage**, **Accounts and models** |
+| GitHub, for updates | Your IP address, when Life checks for updates | On | **Updates** in **Settings**, **Computer** |
+| Hugging Face, for search by meaning | Your IP address, when the model is downloaded | On | **Search by meaning** in **Settings**, **AI usage**, **Accounts and models** |
+| Hugging Face, for photo descriptions on a Mac | Your IP address, when the model is downloaded | On when Photos is a source | Turn off Photos in **Settings**, **Privacy**, **Data sources** |
+| Hugging Face and GitHub, for speech and speaker recognition | Your IP address, when the models and their code are downloaded | When speech is set up | Skip the speech step during setup |
+| GitHub, for iMessage reactions, edits and unsends | Your IP address, when the tool is downloaded | Off | Do not [unlock those actions](../messaging/imessage.md) |
 | Astral, PyPI, npm and Anthropic | Your IP address, when speech or agent programs are installed | Off until you use them | Do not install those features |
 | PostHog, in the EU | Your IP address, platform, errors, feature counts and setup steps, under random IDs | On | **Usage and diagnostics** in **Settings**, **Privacy**, **People and services**, or on the first setup screen |
 | Resend | Your email address and Life's full alert or report | Off | **Computer alerts** in **Settings**, **Interruptions**, **Alerts and wording** |

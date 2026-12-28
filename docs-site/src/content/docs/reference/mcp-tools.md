@@ -36,7 +36,7 @@ Life defines 66 built-in connector tools on `/mcp`; your pairing and enabled sou
 | `read_matters` | List your running matters in priority order, with status, goal and next step. | Reads | Owner's assistant, registered agent, Life apps |
 | `read_matter` | Read one matter's timeline, open requests, linked people and agent activity. | Reads | Owner's assistant, registered agent, Life apps |
 | `read_pending_owner_requests` | List cards currently waiting for your decision, reply or approval. | Reads | Owner's assistant, registered agent, Life apps |
-| `answer_request_for_owner` | Answer a pending card. A connected assistant can approve ordinary drafts; Life-composed sends need a Life app and unlock needs your phone. | Writes | Owner's assistant, Life apps |
+| `answer_request_for_owner` | Answer a pending card. A connected assistant can approve ordinary drafts. Messages you typed in Life need your Life app. Unlock needs your phone. | Writes | Owner's assistant, Life apps |
 | `read_open_todo_items` | List your open to-do items and sections from your linked to-do list. | Reads | Owner's assistant, registered agent, Life apps |
 | `submit_request_for_owner` | Create an approval card in your app; sends nothing until you answer it. | Writes | Owner's assistant, registered agent, Life apps |
 | `change_todo_item` | Change a linked to-do on your request. A paired agent can pass along your words; Life's own ordinary agents cannot. | Writes | Owner's assistant, registered agent, Life apps |

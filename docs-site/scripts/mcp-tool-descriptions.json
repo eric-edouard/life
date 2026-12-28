@@ -81,7 +81,7 @@
   },
   "answer_request_for_owner": {
     "group": "Matters and to-dos",
-    "summary": "Answer a pending card. A connected assistant can approve ordinary drafts; Life-composed sends need a Life app and unlock needs your phone."
+    "summary": "Answer a pending card. A connected assistant can approve ordinary drafts. Messages you typed in Life need your Life app. Unlock needs your phone."
   },
   "submit_request_for_owner": {
     "group": "Matters and to-dos",
