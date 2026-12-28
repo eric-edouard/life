@@ -12,4 +12,8 @@ extension OutsideThreadDoor {
     func replaceSettingsOnPlatform(with _: OutsideThread) -> Bool {
         false
     }
+
+    func openSettingsFromToast(_ path: SettingsPath) {
+        openSettings(path, zoom: .system)
+    }
 }

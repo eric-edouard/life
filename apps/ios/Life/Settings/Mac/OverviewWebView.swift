@@ -41,6 +41,9 @@ struct OverviewWebView: UIViewRepresentable {
         webView.scrollView.backgroundColor = .clear
         webView.scrollView.bounces = false
         webView.scrollView.isScrollEnabled = true
+        // MacShell ignores the top title-bar safe area; disable automatic scroll-view insets so the page's own
+        // 40px top padding aligns the headline with the 44pt floating-column button.
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
         webView.pageZoom = pageZoom
 
@@ -71,6 +74,7 @@ struct OverviewWebView: UIViewRepresentable {
         }
         if context.coordinator.lastGeneration != pairingGeneration {
             context.coordinator.lastGeneration = pairingGeneration
+            onOverlayStateChanged(false)
             if let url = Self.entryURL {
                 webView.load(URLRequest(url: url))
             }

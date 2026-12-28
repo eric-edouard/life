@@ -332,7 +332,7 @@ Everything this host takes in, works out and does, at three levels (`host/status
 
 # Life's window
 
-What Life's own window shows, on a Mac, on Windows, and at the top of Settings in the owner's paired Mac app (`wire/overview.ts`, `host/status/read-overview.ts`; the plans are `plan/2026-12-22-computer-overview.md` and `plan/2026-12-28-mac-original-overview.md`). The host decides every word, state and button, the apps only draw. On `LOCAL_PORT` it uses local admission; on the connector (`host/http/mac-overview-routes.ts`) it requires the paired Mac app's token (`appKindOfAuth === "macApp"`), rewrites computer references to the paired computer's name, and allows only `turn_on` and `choose` on `/overview/press` (leaving `key-unsaved`, exports, imports, `continue_import`, `pair-link`, and local-screen actions local-only). Nothing is stored.
+What Life's own window shows, on a Mac, on Windows, and in the Overview pane of Settings in the owner's paired Mac app (`wire/overview.ts`, `host/status/read-overview.ts`; the plans are `plan/2026-12-22-computer-overview.md`, `plan/2026-12-28-mac-original-overview.md`, and `plan/2026-12-28-mac-one-settings.md`). The host decides every word, state and button, the apps only draw. On `LOCAL_PORT` it uses local admission; on the connector (`host/http/mac-overview-routes.ts`) it requires the paired Mac app's token (`appKindOfAuth === "macApp"`), rewrites computer references to the paired computer's name, and allows only `turn_on` and `choose` on `/overview/press` (leaving `key-unsaved`, exports, imports, `continue_import`, `pair-link`, and local-screen actions local-only). Nothing is stored.
 
 | Route | Answers |
 |---|---|

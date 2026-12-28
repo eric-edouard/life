@@ -9,10 +9,11 @@ import SwiftUI
 /// plus `FixRows` and one quiet foot notice (Update ready or Finish setup) so rows above never shift.
 struct SettingsColumn: View {
     let selectedRow: SettingsColumnRow
-    let markedArea: SettingsArea?
+    let markedAreas: Set<SettingsArea>
     let needs: SettingsNeeds
     let fixes: [RequestForOwner]
-    let showsUpdateNotice: Bool
+    let updateNoticeTitle: String?
+    let isUpdateFlagged: Bool
     let topInset: CGFloat
     let onSelect: (SettingsColumnRow) -> Void
     let onOpenPath: (SettingsPath) -> Void
@@ -44,7 +45,7 @@ struct SettingsColumn: View {
             }
             .scrollIndicators(.hidden)
 
-            if !fixes.isEmpty || showsUpdateNotice || needs.setup != nil {
+            if !fixes.isEmpty || updateNoticeTitle != nil || needs.setup != nil {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     FixRows(fixes: fixes)
                     footNotice
@@ -58,7 +59,7 @@ struct SettingsColumn: View {
 
     private func rowButton(_ row: SettingsColumnRow) -> some View {
         let isSelected = row == selectedRow
-        let isMarked = row.area != nil && row.area == markedArea
+        let isMarked = row.area.map { markedAreas.contains($0) } ?? false
         return Button {
             onSelect(row)
         } label: {
@@ -97,8 +98,8 @@ struct SettingsColumn: View {
     }
 
     @ViewBuilder private var footNotice: some View {
-        if showsUpdateNotice {
-            footButton(title: "Update ready", isFlagged: true, id: "settings.column.update") {
+        if let updateNoticeTitle {
+            footButton(title: updateNoticeTitle, isFlagged: isUpdateFlagged, id: "settings.column.update") {
                 onOpenPath(.updates)
             }
         } else if let setup = needs.setup {

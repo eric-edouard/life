@@ -97,17 +97,14 @@ struct SettingsHome: View {
         .onChange(of: isInFront) { _, isBack in if isBack { backInFront() } }
         .notesOpening(.settings)
         .task {
-            async let settings: Void = life.refreshSettings()
-            async let integrations: Void = life.refreshIntegrations()
-            async let agents: Void = life.refreshRegisteredAgents()
-            await onboarding?.permissions.refresh()
+            async let refresh: Void = SettingsHomeRefresh.refreshOnOpen(life: life, onboarding: onboarding)
             async let shares = life.readAccountShares()
             let read = await shares
             Motion.animate {
                 if let read { accounts = read }
                 hasReadAccounts = true
             }
-            _ = await (settings, integrations, agents)
+            await refresh
             forgetSolved()
         }
     }
@@ -127,26 +124,15 @@ struct SettingsHome: View {
 
     /// Back from a fix, or from the computer: what is solved leaves by itself.
     private func lookAgain() async {
-        async let settings: Void = life.refreshSettings()
-        async let integrations: Void = life.refreshIntegrations()
-        await onboarding?.permissions.refresh()
-        _ = await (settings, integrations)
+        await SettingsHomeRefresh.refreshOnReturn(life: life, onboarding: onboarding)
         forgetSolved()
     }
 
     /// A reminder put off ends with what it was about, and a fix he opened has worked; only what is known now says so.
     private func forgetSolved() {
-        let needs = SettingsNeeds.now(
-            life: life, capture: capture, onboarding: onboarding, reminders: SettingsReminders())
-        let isPendantHere = if case .ready = capture.status.connection { true } else { false }
-        let now = SolvedNow(
-            isOffline: life.isOffline, isOutOfReach: life.isOutOfReach, view: settingsRead.value,
-            integrations: integrationsRead.value,
-            setup: SetupProgress.now(
-                in: settingsRead.value, phone: onboarding?.setupFacts ?? [:], alerts: needs.alerts),
-            hasPendantRoom: isPendantHere && capture.status.storage != nil && !capture.isPendantFull)
-        reminders.forgetSolved(now.isSolved)
-        repairs.settle(now: .now, now.standing)
+        SettingsHomeRefresh.forgetSolved(
+            life: life, settings: settingsRead.value, integrations: integrationsRead.value,
+            capture: capture, onboarding: onboarding, reminders: &reminders, repairs: &repairs)
     }
 
     private func calm(_ view: SettingsView?, _ needs: SettingsNeeds) -> (title: String, line: String?) {
@@ -279,6 +265,46 @@ struct SettingsHome: View {
         guard let shared = shared(view) else { return nil }
         guard shared.unknown.isEmpty else { return "Partly unknown" }
         return shared.recipients.count == 1 ? "1 service gets data" : "\(shared.recipients.count) services get data"
+    }
+}
+
+/// Shared open/return refresh and reminder-clearing logic used by both Phone's `SettingsHome` and Mac's `MacSettingsShell`.
+@MainActor enum SettingsHomeRefresh {
+    static func refreshOnOpen(life: LifeStore, onboarding: OnboardingStore?) async {
+        async let settings: Void = life.refreshSettings()
+        async let integrations: Void = life.refreshIntegrations()
+        async let agents: Void = life.refreshRegisteredAgents()
+        await onboarding?.permissions.refresh()
+        _ = await (settings, integrations, agents)
+    }
+
+    static func refreshOnReturn(life: LifeStore, onboarding: OnboardingStore?) async {
+        async let settings: Void = life.refreshSettings()
+        async let integrations: Void = life.refreshIntegrations()
+        await onboarding?.permissions.refresh()
+        _ = await (settings, integrations)
+    }
+
+    static func forgetSolved(
+        life: LifeStore,
+        settings: SettingsView?,
+        integrations: IntegrationList?,
+        capture: CaptureStore,
+        onboarding: OnboardingStore?,
+        reminders: inout SettingsReminders,
+        repairs: inout SettingsRepairs
+    ) {
+        let needs = SettingsNeeds.now(
+            life: life, capture: capture, onboarding: onboarding, reminders: SettingsReminders())
+        let isPendantHere = if case .ready = capture.status.connection { true } else { false }
+        let now = SolvedNow(
+            isOffline: life.isOffline, isOutOfReach: life.isOutOfReach, view: settings,
+            integrations: integrations,
+            setup: SetupProgress.now(
+                in: settings, phone: onboarding?.setupFacts ?? [:], alerts: needs.alerts),
+            hasPendantRoom: isPendantHere && capture.status.storage != nil && !capture.isPendantFull)
+        reminders.forgetSolved(now.isSolved)
+        repairs.settle(now: .now, now.standing)
     }
 }
 

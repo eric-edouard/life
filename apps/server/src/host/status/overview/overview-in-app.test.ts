@@ -151,7 +151,11 @@ testWithBrowser(
           (m) => m.kind === "open_settings" && m.node === "whatsapp"
         )
       ).toBe(true);
-      await page.locator(".panel .close").click();
+      // Returning from "More settings" finds the panel closed (SPEC §4).
+      await page.waitForSelector(".panel[hidden]");
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(false);
 
       // 2. `page` (AI usage -> Change AI -> show_setup: ai; no "More settings" chip)
       await page.locator(".node", { hasText: "AI usage" }).click();
@@ -326,6 +330,69 @@ testWithBrowser(
         )
       );
       expect(headerPaddingLeft).toBe(56);
+
+      // 8e. Notice cases (401, 500) and reload report overlay_state false when a panel was open.
+      await page.locator(".node", { hasText: "WhatsApp" }).click();
+      await page.waitForSelector(".panel:not([hidden])");
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(true);
+      overviewStatus = 401;
+      await Promise.all([
+        page.waitForResponse(
+          (r) => r.url().endsWith("/status/overview") && r.status() === 401
+        ),
+        page.evaluate(() => {
+          window.dispatchEvent(new CustomEvent("life:refresh"));
+        }),
+      ]);
+      await page
+        .locator(".notice h1", { hasText: "This Mac is no longer paired" })
+        .waitFor({ timeout: 5000 });
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(false);
+
+      // Restore healthy overview (WhatsApp panel is still selected), then trigger 500s -> overlay_state becomes false.
+      overviewStatus = 200;
+      await Promise.all([
+        page.waitForResponse(
+          (r) => r.url().endsWith("/status/overview") && r.status() === 200
+        ),
+        page.evaluate(() => {
+          window.dispatchEvent(new CustomEvent("life:refresh"));
+        }),
+      ]);
+      await page.waitForSelector(".home:not([hidden])");
+      await page.waitForSelector(".panel:not([hidden])");
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(true);
+      overviewStatus = 500;
+      for (let i = 0; i < 4; i++) {
+        await Promise.all([
+          page.waitForResponse(
+            (r) => r.url().endsWith("/status/overview") && r.status() === 500
+          ),
+          page.evaluate(() => {
+            window.dispatchEvent(new CustomEvent("life:refresh"));
+          }),
+        ]);
+      }
+      await page
+        .locator(".notice h1", { hasText: "Life isn’t answering" })
+        .waitFor({ timeout: 5000 });
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(false);
+
+      // Reloading entry URL starts with no open overlay.
+      overviewStatus = 200;
+      await page.goto(`http://127.0.0.1:${server.port}/overview?in=app`, {
+        waitUntil: "networkidle",
+      });
+      await page.waitForSelector(".home:not([hidden])");
+      expect(await page.locator(".panel").isVisible()).toBe(false);
 
       // 8. 404 from an older computer shows the page's own notice immediately.
       overviewStatus = 404;

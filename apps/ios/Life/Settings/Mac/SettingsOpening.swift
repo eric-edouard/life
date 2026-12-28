@@ -17,7 +17,15 @@ extension OutsideThreadDoor {
             openResolvedSettingsPlace(place)
             return true
         case .settingsPage(let path):
-            guard settingsHomeIndex == nil else { return false }
+            if let settingsIdx = settingsHomeIndex {
+                let hasPendantAbove = path(of: selectedTab)
+                    .dropFirst(settingsIdx + 1)
+                    .contains { if case .pendant = $0.what { true } else { false } }
+                guard hasPendantAbove else { return false }
+                keepPages(settingsIdx + 1, in: selectedTab)
+                openRaw(.settingsPage(path), animated: false, zoom: .system, closed: closed)
+                return true
+            }
             ensureSettingsOpen(animated: animated, zoom: zoom)
             openRaw(.settingsPage(path), animated: false, zoom: .system, closed: closed)
             return true
@@ -45,6 +53,7 @@ extension OutsideThreadDoor {
 
     /// Selects a top-level column row or Overview (`nil`), clearing any previous area/deeper pages first.
     func openSettingsFromColumn(_ path: SettingsPath?) {
+        pendingSettingsPlace = nil
         resignFirstResponderForSettings()
         if let index = settingsHomeIndex {
             keepPages(index + 1, in: selectedTab)
@@ -54,6 +63,10 @@ extension OutsideThreadDoor {
         if let path {
             openRaw(.settingsPage(path), animated: false, zoom: .system)
         }
+    }
+
+    func openSettingsFromToast(_ path: SettingsPath) {
+        openSettingsFromColumn(path)
     }
 
     /// Opens a destination from an Overview panel chip, clearing any prior Settings suffix first.

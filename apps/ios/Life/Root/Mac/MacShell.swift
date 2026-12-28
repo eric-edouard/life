@@ -41,9 +41,6 @@ private struct DesktopPage<BottomBar: View>: View {
         Group {
             if case .pendant = page.what {
                 ReportedPendantView()
-            } else if case .settings(nil) = page.what {
-                SettingsHome()
-                    .toolbarBackground(.hidden, for: .navigationBar)
             } else {
                 RoutePageContent.view(for: page.what, life: life)
             }
@@ -213,7 +210,12 @@ private struct MacShell<Root: View, Detail: View>: View {
                                     layout: layout,
                                     savedColumnWidth: $savedSettingsColumnWidth,
                                     isFullScreen: isFullScreen,
-                                    stack: { start in stack(from: start) },
+                                    stack: { start in
+                                        stack(
+                                            from: start,
+                                            hidesFirstBack: layout.isSettingsColumnFloating
+                                                && path.count == start + 1)
+                                    },
                                     registerEscape: { settingsEscapeAction = $0 }
                                 )
                                 .frame(width: layout.availableWidth)
@@ -312,10 +314,13 @@ private struct MacShell<Root: View, Detail: View>: View {
                     maxFitWidth: layout.sidebarMaxFit)
                 if let next {
                     sidebarDragStartedCollapsed = false
-                    if isSidebarCollapsed || collapseState.sidebarAutoCollapsed {
+                    if isSidebarCollapsed || collapseState.sidebarAutoCollapsed
+                        || collapseState.settingsSidebarAutoCollapsed
+                    {
                         Motion.animate(Motion.rise) {
                             isSidebarCollapsed = false
                             collapseState.sidebarAutoCollapsed = false
+                            collapseState.settingsSidebarAutoCollapsed = false
                         }
                     }
                     draggingSidebarWidth = next
@@ -332,10 +337,13 @@ private struct MacShell<Root: View, Detail: View>: View {
                 if let next {
                     savedSidebarWidth = next
                     draggingSidebarWidth = nil
-                    if isSidebarCollapsed || collapseState.sidebarAutoCollapsed {
+                    if isSidebarCollapsed || collapseState.sidebarAutoCollapsed
+                        || collapseState.settingsSidebarAutoCollapsed
+                    {
                         Motion.animate(Motion.rise) {
                             isSidebarCollapsed = false
                             collapseState.sidebarAutoCollapsed = false
+                            collapseState.settingsSidebarAutoCollapsed = false
                         }
                     }
                 } else {
@@ -357,6 +365,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                     draggingSidebarWidth = nil
                     isSidebarCollapsed = false
                     collapseState.sidebarAutoCollapsed = false
+                    collapseState.settingsSidebarAutoCollapsed = false
                 }
             },
             onAdjust: { delta in
@@ -365,6 +374,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                         if delta > 0 {
                             isSidebarCollapsed = false
                             collapseState.sidebarAutoCollapsed = false
+                            collapseState.settingsSidebarAutoCollapsed = false
                             savedSidebarWidth = MacColumnLayout.sidebarMin
                         }
                     } else {
@@ -465,9 +475,10 @@ private struct MacShell<Root: View, Detail: View>: View {
     private func isChat(_ page: Page) -> Bool { if case .chatPage = page.what { true } else { false } }
 
     // Keep native dismiss and back working. A pane can pop only its own suffix of the door's path.
-    private func stack(from start: Int, through end: Int? = nil) -> some View {
+    private func stack(from start: Int, through end: Int? = nil, hidesFirstBack: Bool = false) -> some View {
         let pages = path
         let slice = Array(pages[start..<(end.map { $0 + 1 } ?? pages.count)])
+        let firstID = slice.first?.id
         let selected = tab
         let binding = Binding(
             get: { slice },
@@ -476,7 +487,9 @@ private struct MacShell<Root: View, Detail: View>: View {
                 door.keepPages(start + shorter.count, in: selected)
             })
         return PageRouter(path: binding) {
-            Color.clear.navigationDestination(for: Page.self) { page in detail(page) }
+            Color.clear.navigationDestination(for: Page.self) { page in
+                detail(page).navigationBarBackButtonHidden(hidesFirstBack && page.id == firstID)
+            }
         }
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .clipped()
@@ -618,6 +631,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                 if compact {
                     isSidebarCollapsed = false
                     collapseState.sidebarAutoCollapsed = false
+                    collapseState.settingsSidebarAutoCollapsed = false
                 } else {
                     isSidebarCollapsed = true
                 }

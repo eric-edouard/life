@@ -29,6 +29,10 @@ struct OverviewPane: View {
         phase == .active && isVisible && door.modals.isEmpty
     }
 
+    private var showsOutOfReachCard: Bool {
+        life.isOutOfReach && !life.hostUpdates.isUpdatingComputer
+    }
+
     var body: some View {
         ZStack {
             OverviewWebView(
@@ -54,11 +58,11 @@ struct OverviewPane: View {
                 onEscape: onEscape
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .opacity(life.isOutOfReach ? 0 : 1)
-            .allowsHitTesting(!life.isOutOfReach)
+            .opacity(showsOutOfReachCard ? 0 : 1)
+            .allowsHitTesting(!showsOutOfReachCard)
 
-            if life.isOutOfReach {
-                SettingsAlertCard(alert: .outOfReach)
+            if showsOutOfReachCard {
+                SettingsAlertCard(alert: .outOfReach, isOwn: true)
                     .frame(maxWidth: Metrics.cardReadingWidth)
                     .padding(Metrics.Spacing.xl)
             }

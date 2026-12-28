@@ -94,7 +94,12 @@ final class OverviewBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
         handleMessage(body)
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation?) {
+        onOverlayStateChanged?(false)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
+        onOverlayStateChanged?(false)
         let seenFlag = isSeen ? "true" : "false"
         let leadingFlag = hasLeadingButton ? "true" : "false"
         webView.evaluateJavaScript(
@@ -106,6 +111,7 @@ final class OverviewBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        onOverlayStateChanged?(false)
         guard let url = OverviewWebView.entryURL else { return }
         webView.load(URLRequest(url: url))
     }

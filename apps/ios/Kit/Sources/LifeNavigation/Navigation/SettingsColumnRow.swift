@@ -144,4 +144,35 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
         guard let first = suffix.first else { return .overview }
         return row(for: first)
     }
+
+    /// Below 1100, the floating column button shows on Overview (0 pushed) and on an area page (1 pushed).
+    /// Deeper pages (2+) swap that spot for Back.
+    public static func showsFloatingColumnButton(isColumnFloating: Bool, pushedCount: Int) -> Bool {
+        isColumnFloating && pushedCount <= 1
+    }
+}
+
+/// Prevents one Escape keypress inside `WKWebView` from acting twice if both JS `keydown` and SwiftUI's
+/// `.cancelAction` shortcut deliver it in the same keystroke window.
+public struct SettingsEscapeDeduplicator: Sendable, Equatable {
+    public enum Source: Sendable, Equatable { case webView, shortcut }
+
+    public static let dualDeliveryWindow: TimeInterval = 0.15
+    private var lastSource: Source?
+    private var lastTime: TimeInterval?
+
+    public init() {}
+
+    /// Returns `true` if this Escape event should run; `false` if it is a duplicate from the other source
+    /// within `dualDeliveryWindow`.
+    public mutating func shouldHandle(source: Source, at now: TimeInterval) -> Bool {
+        if let prevSource = lastSource, let prevTime = lastTime,
+            prevSource != source, now - prevTime < Self.dualDeliveryWindow
+        {
+            return false
+        }
+        lastSource = source
+        lastTime = now
+        return true
+    }
 }

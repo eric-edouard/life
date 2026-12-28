@@ -242,14 +242,15 @@ let topSeen = "";
 let noticeSeen = "";
 let overlayOpenSeen = false;
 
-function reportOverlayState() {
+function reportOverlayState(isNoticeShown = false) {
   if (!isInApp) {
     return;
   }
   const open =
-    activity.el.hidden === false ||
-    screen !== undefined ||
-    selected !== undefined;
+    !isNoticeShown &&
+    (activity.el.hidden === false ||
+      screen !== undefined ||
+      selected !== undefined);
   if (open !== overlayOpenSeen) {
     overlayOpenSeen = open;
     tellHost({ kind: "overlay_state", open });
@@ -352,6 +353,7 @@ function drawNow() {
     );
   }
   if (said || !overview) {
+    reportOverlayState(said !== undefined);
     return;
   }
   document.title = `${overview.headline} · Life`;
@@ -519,6 +521,7 @@ function drawPanel() {
               node.id !== "ai" &&
               node.id !== "backup" && {
                 onMoreSettings: () => {
+                  close();
                   tellHost({ kind: "open_settings", node: node.id });
                 },
               }),

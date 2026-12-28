@@ -18,7 +18,7 @@ public enum MacColumnLayout {
     public static let settingsColumnMin: Double = 200
     public static let settingsColumnDefault: Double = 216
     public static let settingsColumnMax: Double = 280
-    public static let settingsMapTarget: Double = 864
+    public static let settingsMapTarget: Double = OverviewNodeSettings.mapTargetWidth
     /// Tabs fold to icons in Settings below 200 + 200 + 864 = 1264 (back at 1288).
     public static let settingsTabsExpandedThreshold: Double = sidebarMin + settingsColumnMin + settingsMapTarget
     /// Settings column floats over the pane below 1100 (back at 1124).

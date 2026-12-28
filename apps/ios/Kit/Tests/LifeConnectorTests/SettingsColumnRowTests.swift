@@ -91,4 +91,30 @@ struct SettingsColumnRowTests {
         #expect(withDev.contains(.developer))
         #expect(withoutDev.first == .overview)
     }
+
+    @Test func floatingColumnButtonShowsOnOverviewAndSingleAreaOnly() {
+        #expect(SettingsColumnRow.showsFloatingColumnButton(isColumnFloating: true, pushedCount: 0))
+        #expect(SettingsColumnRow.showsFloatingColumnButton(isColumnFloating: true, pushedCount: 1))
+        #expect(!SettingsColumnRow.showsFloatingColumnButton(isColumnFloating: true, pushedCount: 2))
+        #expect(!SettingsColumnRow.showsFloatingColumnButton(isColumnFloating: false, pushedCount: 0))
+        #expect(!SettingsColumnRow.showsFloatingColumnButton(isColumnFloating: false, pushedCount: 1))
+    }
+
+    @Test func escapeDeduplicatorDropsCrossSourceDoubleDeliveryOnly() {
+        var dedup = SettingsEscapeDeduplicator()
+        #expect(dedup.shouldHandle(source: .webView, at: 10.0))
+        // Same keypress delivered by SwiftUI shortcut 5ms later is dropped.
+        #expect(!dedup.shouldHandle(source: .shortcut, at: 10.005))
+        // Rapid second press from the same source always runs.
+        #expect(dedup.shouldHandle(source: .webView, at: 10.05))
+        // Cross-source after window runs normally.
+        #expect(dedup.shouldHandle(source: .shortcut, at: 10.25))
+    }
+
+    @Test func settingsNeedsMarkedAreasIncludesEveryAlert() {
+        let alerts: [SettingsAlert] = [.memoryAIStopped, .pendantFull, .backupStopped]
+        let needs = SettingsNeeds(all: alerts, setup: nil, reminders: SettingsReminders(), now: .now)
+        #expect(needs.markedAreas == Set([.aiUsage, .pendant, .computer]))
+        #expect(MacColumnLayout.settingsMapTarget == OverviewNodeSettings.mapTargetWidth)
+    }
 }

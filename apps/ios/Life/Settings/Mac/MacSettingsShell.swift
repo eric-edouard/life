@@ -35,6 +35,7 @@ struct MacSettingsShell<StackView: View>: View {
     @State private var isFloatingColumnOpen = false
     @State private var overviewHasOpenOverlay = false
     @State private var closeOverlayTrigger = 0
+    @State private var escapeDedup = SettingsEscapeDeduplicator()
 
     private static var floatingColumnWidth: CGFloat { 240 }
     private static var floatingInset: CGFloat { Metrics.Spacing.s }
@@ -44,10 +45,11 @@ struct MacSettingsShell<StackView: View>: View {
 
     private var tab: AppTab { door.selectedTab }
     private var path: [OutsideThreadDoor.Shown] { door.path(of: tab) }
+    private var currentSettingsIndex: Int { door.settingsHomeIndex ?? settingsIndex }
 
     private var suffixPaths: [SettingsPath] {
-        guard path.count > settingsIndex + 1 else { return [] }
-        return path.dropFirst(settingsIndex + 1).compactMap { shown in
+        guard path.count > currentSettingsIndex + 1 else { return [] }
+        return path.dropFirst(currentSettingsIndex + 1).compactMap { shown in
             if case .settingsPage(let settingsPath) = shown.what { settingsPath } else { nil }
         }
     }
@@ -56,31 +58,35 @@ struct MacSettingsShell<StackView: View>: View {
         SettingsColumnRow.selectedRow(for: suffixPaths)
     }
 
-    private var showsUpdateNotice: Bool {
-        hostUpdates.hasComputerUpdateAvailable || hostUpdates.isInProgress || hostUpdates.needsRecoveryAttention
-            || hostUpdates.needsPhoneUpdate
+    private var updateNoticeTitle: String? {
+        SettingsUpdateCard.noticeTitle(for: hostUpdates)
+    }
+
+    private var isUpdateFlagged: Bool {
+        !hostUpdates.isInProgress
     }
 
     private var isInFront: Bool {
-        scenePhase == .active && door.modals.isEmpty && door.settingsHomeIndex == settingsIndex
+        scenePhase == .active && door.modals.isEmpty && door.settingsHomeIndex == currentSettingsIndex
     }
 
     var body: some View {
         let needs = SettingsNeeds.now(
             life: life, capture: capture, onboarding: onboarding, reminders: reminders)
         let fixes = life.isOutOfReach ? [] : SettingsAlert.unsaid(cards.fixes, by: needs.all)
-        let hasPushed = path.count > settingsIndex + 1
-        let topID = hasPushed ? path.last?.id : nil
+        let pushedCount = max(0, path.count - (currentSettingsIndex + 1))
+        let areaID = pushedCount > 0 ? path[currentSettingsIndex + 1].id : nil
 
         ZStack(alignment: .leading) {
             HStack(spacing: Metrics.Spacing.zero) {
                 if !layout.isSettingsColumnFloating {
                     SettingsColumn(
                         selectedRow: selectedRow,
-                        markedArea: needs.marked,
+                        markedAreas: needs.markedAreas,
                         needs: needs,
                         fixes: fixes,
-                        showsUpdateNotice: showsUpdateNotice,
+                        updateNoticeTitle: updateNoticeTitle,
+                        isUpdateFlagged: isUpdateFlagged,
                         topInset: columnTopInset,
                         onSelect: selectRow,
                         onOpenPath: openColumnPath
@@ -90,16 +96,16 @@ struct MacSettingsShell<StackView: View>: View {
                 }
 
                 SettingsPane(
-                    hasPushedPages: hasPushed,
-                    topPageID: topID,
+                    pushedCount: pushedCount,
+                    areaPageID: areaID,
                     isColumnFloating: layout.isSettingsColumnFloating,
                     isFloatingColumnOpen: isFloatingColumnOpen,
                     closeOverlayTrigger: closeOverlayTrigger,
                     onOpenFloatingColumn: openFloatingColumn,
                     onOverlayStateChanged: { overviewHasOpenOverlay = $0 },
-                    onEscape: handleEscape,
+                    onEscape: { handleEscape(source: .webView) },
                     onOpenDestination: { door.openSettingsFromOverview($0) },
-                    stack: { stack(settingsIndex + 1) }
+                    stack: { stack(currentSettingsIndex + 1) }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -117,10 +123,11 @@ struct MacSettingsShell<StackView: View>: View {
 
                 SettingsColumn(
                     selectedRow: selectedRow,
-                    markedArea: needs.marked,
+                    markedAreas: needs.markedAreas,
                     needs: needs,
                     fixes: fixes,
-                    showsUpdateNotice: showsUpdateNotice,
+                    updateNoticeTitle: updateNoticeTitle,
+                    isUpdateFlagged: isUpdateFlagged,
                     topInset: Metrics.Spacing.m,
                     onSelect: { row in
                         closeFloatingColumn()
@@ -143,8 +150,11 @@ struct MacSettingsShell<StackView: View>: View {
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.3), value: isFloatingColumnOpen)
         .notesOpening(.settings)
         .onAppear {
-            registerEscape(handleEscape)
+            registerEscape { handleEscape(source: .shortcut) }
             door.resolvePendingSettingsPlace(in: settingsRead.value)
+        }
+        .onDisappear {
+            door.pendingSettingsPlace = nil
         }
         .onChange(of: layout.isSettingsColumnFloating) { _, floating in
             if !floating { isFloatingColumnOpen = false }
@@ -220,53 +230,42 @@ struct MacSettingsShell<StackView: View>: View {
 
     /// Single owner of Escape order inside Settings:
     /// 1. Floating column -> 2. Overview panel/Activity -> 3. One page back (or back to Overview) -> 4. Leave Settings.
-    private func handleEscape() {
+    /// Reads `door.settingsHomeIndex` live (never stale after `replace`) and deduplicates cross-source double delivery.
+    private func handleEscape(source: SettingsEscapeDeduplicator.Source) {
+        guard escapeDedup.shouldHandle(source: source, at: ProcessInfo.processInfo.systemUptime) else { return }
         if isFloatingColumnOpen {
             closeFloatingColumn()
             return
         }
-        let hasPushed = path.count > settingsIndex + 1
+        guard let currentIndex = door.settingsHomeIndex else { return }
+        let currentPath = door.path(of: tab)
+        let hasPushed = currentPath.count > currentIndex + 1
         if !hasPushed && overviewHasOpenOverlay {
             closeOverlayTrigger += 1
             return
         }
         door.resignFirstResponderForSettings()
         if hasPushed {
-            door.keepPages(path.count - 1, in: tab)
+            door.keepPages(currentPath.count - 1, in: tab)
         } else {
-            door.keepPages(settingsIndex, in: tab)
+            door.keepPages(currentIndex, in: tab)
         }
     }
 
     private func refreshOnOpen() async {
-        async let settings: Void = life.refreshSettings()
-        async let integrations: Void = life.refreshIntegrations()
-        async let agents: Void = life.refreshRegisteredAgents()
-        await onboarding?.permissions.refresh()
-        _ = await (settings, integrations, agents)
+        await SettingsHomeRefresh.refreshOnOpen(life: life, onboarding: onboarding)
         door.resolvePendingSettingsPlace(in: settingsRead.value)
         forgetSolved()
     }
 
     private func refreshOnReturn() async {
-        async let settings: Void = life.refreshSettings()
-        async let integrations: Void = life.refreshIntegrations()
-        await onboarding?.permissions.refresh()
-        _ = await (settings, integrations)
+        await SettingsHomeRefresh.refreshOnReturn(life: life, onboarding: onboarding)
         forgetSolved()
     }
 
     private func forgetSolved() {
-        let needs = SettingsNeeds.now(
-            life: life, capture: capture, onboarding: onboarding, reminders: SettingsReminders())
-        let isPendantHere = if case .ready = capture.status.connection { true } else { false }
-        let now = SolvedNow(
-            isOffline: life.isOffline, isOutOfReach: life.isOutOfReach, view: settingsRead.value,
-            integrations: integrationsRead.value,
-            setup: SetupProgress.now(
-                in: settingsRead.value, phone: onboarding?.setupFacts ?? [:], alerts: needs.alerts),
-            hasPendantRoom: isPendantHere && capture.status.storage != nil && !capture.isPendantFull)
-        reminders.forgetSolved(now.isSolved)
-        repairs.settle(now: .now, now.standing)
+        SettingsHomeRefresh.forgetSolved(
+            life: life, settings: settingsRead.value, integrations: integrationsRead.value,
+            capture: capture, onboarding: onboarding, reminders: &reminders, repairs: &repairs)
     }
 }
