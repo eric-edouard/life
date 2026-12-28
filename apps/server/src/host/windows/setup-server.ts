@@ -269,7 +269,8 @@ function isInit(rest: readonly string[]): boolean {
         INIT_FLAGS.has(flag) && !!value && !value.startsWith("--")
     ) &&
     pairs.some(([flag]) => flag === "--name") &&
-    engine.every(([, value]) => ENGINES.includes(value)) &&
+    engine.length === 1 &&
+    engine.every(([, value]) => value === "later" || ENGINES.includes(value)) &&
     neverSleep.every(([, value]) => value === "true" || value === "false")
   );
 }

@@ -1039,3 +1039,22 @@ test("a pinned level keeps its model past his pick of memory's level, and the po
     });
   }
 });
+
+test("deferred AI refuses model dispatch even with an ambient provider", async () => {
+  const prior = settings().aiDeferred;
+  try {
+    setSettings({ aiDeferred: true });
+    await expect(
+      askOnce({
+        dir: tmpdir(),
+        input: {},
+        llm: { engine: "claude", model: "fake", effort: "high" },
+        prompt: "eval-judge.v4",
+        reads: ONE_READ,
+        run: "r",
+      })
+    ).rejects.toThrow("Choose an AI account");
+  } finally {
+    setSettings({ aiDeferred: prior ?? null });
+  }
+});

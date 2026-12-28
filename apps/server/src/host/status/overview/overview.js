@@ -3,6 +3,7 @@ import {
   chip,
   clearUiFailure,
   endNoticeFor,
+  iconOf,
   h,
   reportUiFailure,
 } from "./overview-draw.js";
@@ -300,6 +301,28 @@ function drawNow() {
             h("div", { class: "mark" }, h("span", { class: "l" })),
             h("h1", {}, said.title),
             h("p", {}, said.detail),
+            ...(endNoticeKind === "pairLater"
+              ? [
+                  h(
+                    "div",
+                    { class: "setup-choices" },
+                    .../** @type {[string, string, string, string][]} */ ([
+                      ["agents", "AI account", "agents", "Set up"],
+                      ["memory", "Connect apps", "sources", "Choose"],
+                      ["drive", "Backup", "backup", "Open"],
+                      ["iphone", "Phone", "pair", "Pair"],
+                    ]).map(([icon, label, step, action]) =>
+                      h(
+                        "button",
+                        { type: "button", click: () => showSetup(step) },
+                        iconOf(icon, 22),
+                        h("strong", {}, label),
+                        h("span", {}, action)
+                      )
+                    )
+                  ),
+                ]
+              : []),
             ...(said.showLife === true
               ? [
                   h(

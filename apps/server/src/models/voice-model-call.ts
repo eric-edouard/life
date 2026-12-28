@@ -16,6 +16,7 @@ import { cliEnv } from "../core/cli-env";
 import { checkCodexHome, memoryCodexHome } from "../core/codex-login";
 import { isThere } from "../core/files";
 import { exec } from "../core/proc";
+import { settings } from "../core/settings";
 import { fetchMockCompletion, resolveMockLlmUrl } from "./mock-url";
 import { OPENROUTER_MODELS, openrouter } from "./providers/api-engines";
 import { askRoutes, readRouterKey, ROUTERS } from "./providers/api-routes";
@@ -374,6 +375,8 @@ export async function runVoiceModelCall(
 ): Promise<VoiceModelOutput> {
   let mockUrl: string | null;
   try {
+    if (settings().aiDeferred)
+      return refused("Choose an AI account in Life first.");
     mockUrl = resolveMockLlmUrl();
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);

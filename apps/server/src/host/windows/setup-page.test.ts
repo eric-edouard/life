@@ -4187,3 +4187,47 @@ test.skipIf(!browser)(
   },
   20_000
 );
+
+test.skipIf(!browser)(
+  "AI later reaches pairing without installing or signing in",
+  async () => {
+    if (!browser) return;
+    const page = await newSetupPage(browser);
+    const calls: string[][] = [];
+    let started = false;
+    try {
+      page.setDefaultTimeout(4500);
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { started, phonePaired: false } })
+      );
+      await page.route("**/settings", (route) => route.fulfill({ json: {} }));
+      await page.route("**/integrations", (route) =>
+        route.fulfill({ json: [] })
+      );
+      await page.route("**/run", (route) => {
+        const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
+        calls.push(args);
+        if (args[0] === "init") started = true;
+        return route.fulfill({ body: "{}\nexit: 0" });
+      });
+      await page.goto(setup.url);
+      await page.locator("#go", { hasText: "Start" }).click();
+      await page.locator("#name").fill("Sample Owner");
+      await page.locator("#go", { hasText: "That’s me" }).click();
+      await page.locator("[data-defer-ai]").click();
+      await page.locator("[data-pair-later]").waitFor();
+      expect(calls.filter((a) => a[0] === "init")).toHaveLength(1);
+      expect(calls.find((a) => a[0] === "init")).toContain("later");
+      expect(
+        calls.some((a) =>
+          ["ai", "sign-in", "install-claude", "install-codex"].includes(
+            a[0] ?? ""
+          )
+        )
+      ).toBe(false);
+    } finally {
+      await page.close();
+    }
+  },
+  15000
+);

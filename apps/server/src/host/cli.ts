@@ -101,7 +101,7 @@ import {
   pairLinkOf,
   prepareVoiceSecrets,
 } from "./processes/voice";
-import { changeSetting } from "./settings/settings-gate";
+import { changeSetting, deferInitialAI } from "./settings/settings-gate";
 import {
   applyGoogleConnectDefaults,
   connectGoogle,
@@ -542,7 +542,7 @@ export function buildProgram(
   program
     .command("init")
     .option("--name <name>")
-    .option("--engine <engine>")
+    .option("--engine <engine>", "AI provider or later", collect, [])
     .option("--language <language>")
     .option("--never-sleep <bool>")
     .option("--email <email>", "", collect, [])
@@ -552,13 +552,17 @@ export function buildProgram(
         slot,
         async (v: {
           email: string[];
-          engine?: string;
+          engine: string[];
           language?: string;
           name?: string;
           neverSleep?: string;
           phone: string[];
         }) => {
-          const choice = ENGINE_CHOICES.find((c) => c === v.engine);
+          const selected = v.engine.length === 1 ? v.engine[0] : undefined;
+          const choice =
+            selected === "later"
+              ? selected
+              : ENGINE_CHOICES.find((c) => c === selected);
           const validNeverSleep =
             v.neverSleep === undefined ||
             v.neverSleep === "true" ||
@@ -572,7 +576,7 @@ export function buildProgram(
             )
           ) {
             console.error(
-              `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")} [--language English] [--never-sleep true|false] [--email a]… [--phone +33…]…`
+              `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")}|later [--language English] [--never-sleep true|false] [--email a]… [--phone +33…]…`
             );
             return 2;
           }
@@ -588,18 +592,33 @@ export function buildProgram(
           });
           const neverSleep =
             v.neverSleep === undefined ? undefined : v.neverSleep === "true";
-          const leftover = await init({
-            email: v.email,
-            name: v.name,
-            phone: phones,
-          });
-          await changeBySetup(
-            initialChangesOf(choice, before, v.language, neverSleep, {
+          const leftover = await init(
+            {
+              email: v.email,
+              name: v.name,
+              phone: phones,
+            },
+            undefined,
+            undefined,
+            choice === "later" ? deferInitialAI : undefined
+          );
+          const initial = initialChangesOf(
+            choice,
+            before,
+            v.language,
+            neverSleep,
+            {
               capableLocalVoice:
                 !hostPlatform.speech && hostPlatform.isCapableHere(),
-            }),
-            choice
+            }
           );
+          if (choice === "later") {
+            await changeSetting(initial, "setup: AI later", "setup", {
+              by: "tap",
+            });
+          } else {
+            await changeBySetup(initial, choice);
+          }
           console.log(
             `Life: data ready${leftover === undefined ? "" : `; ${leftover}`}`
           );

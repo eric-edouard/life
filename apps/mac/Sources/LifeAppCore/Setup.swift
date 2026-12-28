@@ -102,6 +102,8 @@ public final class Setup {
     public internal(set) var isSavingUnlock = false
 
     // Step 3: how Life thinks.
+    public internal(set) var deferringAI = false
+    public internal(set) var deferAIWhy: String?
     public var ai: AIPick?
     /// Whether the AI's pick still has to be started: the command `pick` chose, run before its flow's first line and again
     /// by that line's fix, cleared once the command worked.
@@ -652,7 +654,7 @@ public final class Setup {
 
     /// Whether he has a step to go back to.
     public var canGoBack: Bool {
-        guard closingState == nil, !(step == .pair && paired) else { return false }
+        guard !deferringAI, closingState == nil, !(step == .pair && paired) else { return false }
         if returnsToMoveList { return true }
         if step == .move {
             return effectiveMoveMode == .arrive && moveBusy == nil

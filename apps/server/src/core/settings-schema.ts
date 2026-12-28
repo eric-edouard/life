@@ -238,6 +238,8 @@ export const Settings = z
       .optional(),
     /** What he calls each device Screen Time reads, by its Biome id (`sources/screen/screen.ts`); one left out shows its platform. */
     deviceNames: z.record(z.string().min(1), z.string().min(1)).optional(),
+    /** Only explicit Set up later on a new computer. Blocks provider use until the first engine choice. */
+    aiDeferred: z.literal(true).optional(),
     /** The model runner the memory steps use: chosen at `init` (`bun life init --engine`); absent, claude (`readEngine`). */
     engine: Engine.optional(),
     /** The share used above which discretionary subscription work waits. */

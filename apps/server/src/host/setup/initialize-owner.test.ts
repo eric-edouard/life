@@ -28,7 +28,7 @@ import {
 import { providerOf } from "../../models/llm";
 import { ownerIn } from "../../records/people-file";
 import { voiceServer } from "../../test-data/store-fixtures";
-import { changeSetting } from "../settings/settings-gate";
+import { changeSetting, deferInitialAI } from "../settings/settings-gate";
 import {
   DEFAULT_SOURCES,
   engineChangesOf,
@@ -247,3 +247,48 @@ test("a fresh setup or explicit retry binds main and workers to the chosen subsc
     writeSettings(SETTINGS, before);
   }
 });
+
+test("AI later survives a restart and only an explicit provider choice clears it", async () => {
+  const before = readSettings();
+  const data = join(mkdtempSync(join(tmpdir(), "life-later-")), "data");
+  try {
+    setSettings({ agentService: null, engine: null, aiDeferred: null });
+    await init(
+      { name: "Sample Owner", email: [], phone: [] },
+      data,
+      undefined,
+      deferInitialAI
+    );
+    const initial = initialChangesOf("later", readSettings(), "English", false);
+    expect(
+      initial
+        .map(({ key }) => key)
+        .filter((key) =>
+          [
+            "engine",
+            "agentService",
+            "messaging.agentReplies",
+            "budget",
+          ].includes(key)
+        )
+    ).toEqual([]);
+    await changeSetting(initial, "defer", "setup", { by: "tap" });
+    const saved = readSettings(SETTINGS);
+    expect(saved.aiDeferred).toBe(true);
+    expect(saved.agentService).toBeUndefined();
+    expect(saved.engine).toBeUndefined();
+    expect(saved.host?.neverSleep).toBe(false);
+    await changeSetting(
+      engineChangesOf("codex", saved),
+      "setup AI",
+      "setup",
+      { by: "tap" },
+      "codex"
+    );
+    expect(readSettings(SETTINGS).aiDeferred).toBeUndefined();
+    expect(readSettings(SETTINGS).engine).toBe("codex");
+    expect(deferInitialAI).toThrow("already configured");
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
+}, 20000);

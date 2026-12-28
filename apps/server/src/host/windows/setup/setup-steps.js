@@ -737,7 +737,11 @@ export function createStepsUI(ctx) {
         flows?.ai?.running !== true
           ? '<button type="button" class="chip quiet" data-edit-details>Edit details</button>'
           : "";
-      return `${mark()}${edit}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked.</p>${memoryControls(false)}`;
+      const defer =
+        edit && S.ai === null && !S.confirmingDeepSeek
+          ? `<div class="priv">You can pair your phone now. Memory and Ask Life wait until you connect AI.</div><div class="chips"><button type="button" class="chip" data-defer-ai>Set up later</button></div>${whyLine(S.saveWhy)}`
+          : "";
+      return `${mark()}${edit}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked.</p>${memoryControls(false)}${defer}`;
     },
     backup() {
       const { checkedBackup, hasBackup, saveWhy, settings } =

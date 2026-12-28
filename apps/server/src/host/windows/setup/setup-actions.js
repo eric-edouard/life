@@ -498,9 +498,11 @@ export function createSetupActions(rawCtx) {
 
   /** Makes the AI he picked Life's own: `init` on a new install, else `ai`. Returns why it couldn't, or nothing.
    * @returns {Promise<string>} */
-  async function saveAiPick() {
+  async function saveAiPick(defer = false) {
     const readArgs = () =>
-      /** @type {string[] | null} */ (/** @type {unknown} */ (aiCommand()));
+      /** @type {string[] | null} */ (
+        /** @type {unknown} */ (aiCommand(defer))
+      );
     let args = readArgs();
     if (args === null) {
       return "Life couldn’t read your setup choices. Choose a provider again.";
@@ -1133,6 +1135,17 @@ export function createSetupActions(rawCtx) {
     enterAddress,
     hideCode,
     maybeAutoShowCode,
+    async deferAi() {
+      if (
+        S.app?.started !== false ||
+        S.ai !== null ||
+        S.flows.ai?.running ||
+        S.confirmingDeepSeek
+      )
+        return;
+      S.saveWhy = await saveAiPick(true);
+      if (S.saveWhy === "" && S.app?.started) go(1);
+    },
     pickAi,
     readBackupCheck,
     readFolders,
