@@ -39,10 +39,13 @@ import com.ericedouard.life.onboarding.INTERVIEW_TAB
 import com.ericedouard.life.onboarding.Interview
 import com.ericedouard.life.onboarding.isInterviewing
 import com.ericedouard.life.pairing.Half
+import com.ericedouard.life.pluginchat.PluginChatPage
+import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -93,11 +96,13 @@ fun ThreadRoute(app: App) {
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(isModelExpanded) {
         now = Instant.now()
+        if (isModelExpanded) app.pluginChat.refreshAvailability()
         while (isModelExpanded) {
             delay(30_000L)
             now = Instant.now()
         }
     }
+    val pluginChatName = app.pluginChat.entryName
     val mainSessionPill = remember(app.thread.page?.mainSession, app.store.settingsModel.view, app.thread.isCompacting, app.thread.isWorking, app.thread.outOfReachSince != null, now) {
         MainSessionPillPresentation.of(
             status = app.thread.page?.mainSession,
@@ -108,7 +113,7 @@ fun ThreadRoute(app: App) {
             now = now,
         )
     }
-    val showModelPill = !isInterviewing && (mainSessionPill.hasKnownModel || mainSessionPill.isCompacting || app.thread.outOfReachSince != null)
+    val showModelPill = !isInterviewing && (mainSessionPill.hasKnownModel || mainSessionPill.isCompacting || app.thread.outOfReachSince != null || pluginChatName != null)
     PageFrame(
         app,
         "Life",
@@ -151,6 +156,15 @@ fun ThreadRoute(app: App) {
                 MainSessionDetails(
                     mainSessionPill,
                     isExpanded = isModelExpanded,
+                    onChangeModel = {
+                        isModelExpanded = false
+                        app.openSettings(SettingsOpening(listOf(SettingsPath.Ai(AiPage.Agents))))
+                    },
+                    pluginChatName = pluginChatName,
+                    onOpenPluginChat = {
+                        isModelExpanded = false
+                        app.pages.open(PluginChatPage)
+                    },
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()),
                 )
             }
