@@ -483,12 +483,6 @@
   },
   {
     "after": null,
-    "before": ["\"/[\\\\p{L}\\\\p{N}_]/u\""],
-    "key": "const:WORD_CHAR",
-    "ruling": "round-1-unaudited: Wave 4 audit"
-  },
-  {
-    "after": null,
     "before": ["sha256:6a957852897ebefd"],
     "key": "prompt:prompts/life-voice.md",
     "ruling": "round-1-unaudited: Wave 4 audit"
