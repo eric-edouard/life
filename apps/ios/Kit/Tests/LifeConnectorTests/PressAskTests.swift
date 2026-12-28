@@ -16,7 +16,7 @@ private let buttonID = UUID().uuidString.lowercased()
     var told: [AskedAsk] = []
     thread.onAskedChange = { if let ask = $0 { told.append(ask) } }
     thread.showPress(id: buttonID, at: buttonAt)
-    #expect(thread.entries.first?.questionWords == "On it")
+    #expect(thread.entries.first?.words == "")
     #expect(told.first?.id == UUID(uuidString: buttonID))
     let press = try #require(
         MainSessionRequest.Press(
@@ -44,7 +44,7 @@ private let buttonID = UUID().uuidString.lowercased()
     entry.replyEntry = 8
     thread.adopt([entry])
     #expect(thread.entries.count == 1)
-    #expect(thread.entries.first?.questionWords == "Check tomorrow")
+    #expect(thread.entries.first?.words == "Check tomorrow")
     #expect(told.allSatisfy { $0.words == "On it" })
 }
 
@@ -63,7 +63,7 @@ private let buttonID = UUID().uuidString.lowercased()
     entry.pressId = buttonID
     thread.adopt([entry])
     #expect(thread.entries.count == 1)
-    #expect(thread.entries.first?.questionWords == "On it")
+    #expect(thread.entries.first?.words == "")
     #expect(thread.entries.first?.answer == "At noon.")
 }
 

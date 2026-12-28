@@ -23,5 +23,4 @@ extension [ThreadWireEntry] {
 
 extension ThreadEntry {
     public static let pressLabel = "On it"
-    public var questionWords: String { pressId != nil && words.isEmpty ? Self.pressLabel : words }
 }
