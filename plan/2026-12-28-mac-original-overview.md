@@ -1,4 +1,4 @@
-# The original computer overview at the top of Settings on the Mac [DRAFTING]
+# The original computer overview at the top of Settings on the Mac [READY]
 
 Created: 2026-12-28
 Updated: 2026-12-28
@@ -19,49 +19,62 @@ actions. The engine is shared; the page is not.
 
 ## Decisions
 
-1. **One page.** The Mac app loads the unchanged `overview-page.html`, `overview.js` and every file it imports from the
-   bundle. The hand-written HTML, the style overrides and the inert root are deleted. A change the page needs to live in
-   the app is made in the shared files and must leave the host's own window and Windows as they are.
-2. **The page's own requests, answered by the paired computer.** The web view's scheme handler passes a fixed list of
-   method and path pairs through Life's existing connector client, which adds the token in Swift. The token never
-   reaches the page. No other origin loads, and the page's content policy stays.
-3. **One new door on the connector, for the Mac app's token only** (not the phone, an agent, or a helper). It runs the
-   handlers the local window already uses, never a copy of them:
-   - reads: `/status/overview`, its `activity` and `words`, `/status/settings`, `/overview/key-unsaved`,
-     `/overview/screen`;
-   - writes: `/status/settings`, `/overview/screen/forget`, `/overview/export`, `/overview/import`,
-     `/overview/satellite/collect` and `disconnect`, and `/overview/press` for `turn_on`, `choose` and
-     `continue_import` alone.
-   Each is something the Mac app can already do through its tools, or the reviewer names it and it is left out.
-   Settings kept for the phone stay refused through the same check the tools use.
-4. **Left out of that door:** `/overview/satellite/pair-link` (it makes a new long-lived pairing that would outlast
-   cutting off this app) and every action that acts on the computer's own screen: permissions, sign-ins, setup's pages,
-   recordings from a folder and starting a stopped part. The page already hands those to its native window through
-   `lifeHost`; in the app that bridge opens Life's own matching page (`OutsideThreadDoor`). Where Life has none, it says
-   in one line to do it on that computer. No button does nothing.
-5. **Placement.** Full width of the Settings pane, up to the page's own 1240 limit, above Life's blocks. The blocks below
-   keep the 760 column. The page's height sets the web view's, so Settings scrolls as one page; an open panel, Activity
-   or Settings must stay reachable and scroll naturally. `SettingsHome` drops what the page already says on the Mac
-   (its title and the first alert card), without touching the iPhone.
-6. `GET /live-flow` and its Swift model are deleted if nothing else reads them after this. A computer not yet updated
-   answers 404: the page shows its own "isn't answering" notice. The app and the computer ship together.
+1. **One page.** The Mac app loads the original `overview-page.html`, `overview.js` and every file it imports from the
+   bundle (the bundle step copies them all). The hand-written HTML, the style overrides and the inert root are deleted.
+   One flag in the page's address (`?in=app`, read before `replaceState`) covers the few differences below, in the
+   shared files. Without it the host's own window and Windows stay exactly as they are.
+2. **The page's own requests, answered by the paired computer.** The scheme handler passes a fixed list of method and
+   path pairs through Life's connector client, which adds the token in Swift; the page never holds it. It answers with
+   real status codes and bodies (400 words, 404, 401), keeps the token refresh, allows 20 s for reads and 65 s for
+   presses, and sends the page's content policy. No other origin loads.
+3. **One new door, for the Mac app's token alone** (`appKindOfAuth(...) === "macApp"`): `overviewRoutes` itself behind a
+   path and press-kind filter, never a copy. Reads: `/status/overview`, `activity`, `words`, `/status/settings`,
+   `/overview/screen`. Writes: `/status/settings`, `/overview/screen/forget`, `/overview/satellite/collect` and
+   `disconnect`, and `/overview/press` for `turn_on` and `choose`. The app's tools already do these, but for pausing
+   the helper Mac. `phone.*` settings follow today's rule for this app; this change adds no limit and no power there.
+4. **Not through the door:** `key-unsaved` (404: it would reopen Backup every five seconds, and only the phone can
+   settle it), exports, imports, `continue_import`, `pair-link`, and what acts on that computer's own screen. Under the
+   flag the page hands these, `page`, `older_chats` and every sign-in to `lifeHost`, which opens Life's page:
+
+   | Action | Opens |
+   | --- | --- |
+   | network `sign_in`, `older_chats`, setup `messaging` | `reconnectNetwork`, `messagingNetworks` |
+   | setup `ai`, `backup` | `aiUsage`, `computerBackup` |
+   | setup `power`, `computer_screen` | `finishAtComputer` |
+   | setup `sources`, `langs`, `pair`, Google, `permission` | `setupStep` |
+   | `retry`, recordings, exports, imports, "Copy key" | one line: do it on that computer, by its name |
+
+   Coming back from a sign-in clears the node's "Opening…". No button does nothing.
+5. **Placement by the page's own `surface` message.** The page has a full-width slot outside the reading width.
+   - The map: natural height, up to 1240 wide, Settings scrolls and Life's blocks follow at the 760 column.
+   - Activity and its Settings: the web view fills the visible pane and scrolls itself; Life's blocks hide.
+   - A dialog over the map is always in sight. No room is added for the traffic lights.
+   - Below the page's own 860 breakpoint it is scaled down (`pageZoom`), so the animated map never collapses.
+   - It stops reading while Settings is covered, away or in the background (`life:seen`).
+   - `SettingsHome` drops on the Mac what the page already says, without touching the iPhone.
+6. **Words name the paired computer**, never "this Mac", when the page runs in the app, through `onThisComputer`.
+7. `GET /live-flow` and its Swift model are deleted if nothing else reads them after this. A computer not yet updated
+   answers 404 and the page shows its own notice. The app and the computer ship together.
 
 ## Privacy and authority
 
 `SECURITY.md` says the full overview stays local. It now reaches the owner's paired Mac app over the same connection as
-his chats and settings. It can hold account addresses and conversation words that this app can already read. Unpairing
-ends it at once. `SECURITY.md`, `acts-and-sends.md`, `docs/status-reads.md` and the glossary change in the same PR.
+his chats and settings: account addresses, conversation words, today's window titles, and Activity's log lines, which
+can hold error text and file paths. No key or password is in them. Unpairing ends it at once. `SECURITY.md`,
+`acts-and-sends.md`, `docs/status-reads.md`, the glossary and `host-activity.ts`'s comment change in the same PR.
 
 ## Checks that would expose a wrong result
 
-- Server: for every path and method, a table of Mac app allowed; phone, agent, helper, conflicting claims, revoked and
-  no token refused; every excluded press kind and `pair-link` refused; a phone-only setting refused.
-- App: scheme handler refuses any path off the list; the token is not in the page; a slow or failed read shows the
-  page's notice and never blocks Settings.
-- Pictures from the real Mac build with a made-up Life at 1280, 1100 and 800 points wide, light and dark, next to the
-  same data in the host's own page: map, broken node, helper Mac, open panel, Activity, Settings. A clip of the map
+- Server: for every path and method, Mac app allowed; phone, agent, helper, conflicting claims, revoked and no token
+  refused; every press kind and path left out refused.
+- App: any path off the list refused; the token never in the page; a refused setting shows Life's own words; a slow or
+  failed read shows the page's notice and never holds Settings.
+- Every action kind in `fixtures/overview/everything.json` ends in a page or a sentence. An unsaved backup key opens
+  nothing. Opening Activity makes a bounded number of reads. The page shrinks back after Activity closes.
+- Pictures from the real Mac build with a made-up Life at window widths 1280, 1100 and 900, light and dark, beside the
+  host's own page on the same data: map, broken node, helper Mac, panel, dialog, Activity, Settings. A clip of the map
   opening, dots arriving, a panel and Activity.
-- iPhone and Android: no changed file in their targets, before/after tool shows no difference.
+- The host's own window and Windows' page draw as before. iPhone and Android: no difference.
 
 ## Milestones
 
@@ -69,4 +82,4 @@ ends it at once. `SECURITY.md`, `acts-and-sends.md`, `docs/status-reads.md` and 
 - [ ] The original page in Settings · D02
 - [ ] Side by side pictures and design review · D03
 
-One PR: the app half is useless without the door. Next: independent plan review.
+One PR: the app half is useless without the door. Independent plan review: its corrections are in this version.
