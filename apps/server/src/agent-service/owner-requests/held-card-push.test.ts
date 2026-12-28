@@ -97,10 +97,31 @@ const submitCard = (
       ...more,
     },
     clock(),
-    undefined,
+    (asked) =>
+      Promise.resolve({ ...asked, channel: "whatsapp", chat: "made-up-chat" }),
     // As every agent's card is: the gate reads it, where a paired app's is delivered as it is asked.
-    { assignment: "asg_000000000001" }
+    {
+      assignment: "asg_000000000001",
+      resolveReviewFiles: () => Promise.resolve([PROOF]),
+    }
   );
+
+const PROOF = {
+  id: `file_${"a".repeat(64)}`,
+  mime: "image/png",
+  name: "proof.png",
+  sha256: "a".repeat(64),
+  size: 1,
+} as const;
+/** What makes a card a message draft that carries a file to check. */
+const PROOF_DRAFT = {
+  draft: { channel: "whatsapp", text: "Approved.", to: "Print Shop" },
+  options: [
+    { id: "yes", label: "Send", outgoing: true },
+    { id: "drop", label: "Drop" },
+  ],
+  reviewFiles: [{ name: "proof.png", path: "/made-up/proof.png" }],
+};
 
 const requireCard = (id: string): SubmittedRequestForOwner => {
   const card = agentQuestionsNow(clock()).find((d) => d.id === id);
@@ -215,9 +236,10 @@ const runBothPushWatchers = async (
 const submitAndGate = async (
   store: AgentService,
   push: SubmittedRequestForOwner["push"] = "now",
-  dueInHours = 48
+  dueInHours = 48,
+  more: object = {}
 ): Promise<string> => {
-  const { id } = await submitCard(push, dueInHours);
+  const { id } = await submitCard(push, dueInHours, more);
   setSystemTime(new Date(clock().getTime() + SECOND));
   await checkPendingOwnerRequests(store, clock());
   return id;
@@ -271,9 +293,10 @@ describe("own-replacement: a card an agent replaces by itself shows at once, its
   };
   const replaceAfterAnswer = async (
     h: GateHarness,
-    push: SubmittedRequestForOwner["push"]
+    push: SubmittedRequestForOwner["push"],
+    more: object = {}
   ) => {
-    const old = await submitAndGate(h.store, "now");
+    const old = await submitAndGate(h.store, "now", 48, more);
     expect(await tickAt(h, inHours(1))).toBe(1);
     h.spies.push(
       spyOn(requestAssignments, "requestAssignmentsOf").mockImplementation(
@@ -287,6 +310,7 @@ describe("own-replacement: a card an agent replaces by itself shows at once, its
       )
     );
     const { id } = await submitCard(push, 48, {
+      ...more,
       changed: ["condition"],
       revises: old,
     });
@@ -299,13 +323,18 @@ describe("own-replacement: a card an agent replaces by itself shows at once, its
   };
 
   it("pushes after his answer, even at Only what I ask", async () => {
-    for (const level of ["medium", "asked"] as const) {
-      await withGateEnv(async (h) => {
-        const id = await replaceAfterAnswer(h, "good_moment");
-        setLevel(level);
-        expect(await alertsAfter(h)).toBe(2);
-        expect(requireCard(id).delivered).toMatchObject({ verdict: "deliver" });
-      });
+    // A draft's replacement keeps the old card's `at`: the gate still sees the turn it was asked in.
+    for (const more of [{}, PROOF_DRAFT]) {
+      for (const level of ["medium", "asked"] as const) {
+        await withGateEnv(async (h) => {
+          const id = await replaceAfterAnswer(h, "good_moment", more);
+          setLevel(level);
+          expect(await alertsAfter(h)).toBe(2);
+          expect(requireCard(id).delivered).toMatchObject({
+            verdict: "deliver",
+          });
+        });
+      }
     }
   });
 
