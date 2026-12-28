@@ -142,7 +142,10 @@ private struct VoiceReview: View {
                     Button("Delete now") {
                         door.open(
                             .confirm(
-                                .init(title: "Delete now?", message: "", action: "Delete now", isDestructive: true) {
+                                .init(
+                                    title: "Delete now?", message: "This can’t be undone.", action: "Delete now",
+                                    isDestructive: true
+                                ) {
                                     answer(keep: false)
                                 }), zoom: .system)
                     }.buttonStyle(.pill(.quiet))

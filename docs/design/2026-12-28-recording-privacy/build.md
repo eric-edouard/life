@@ -25,7 +25,7 @@ Row under "Recording privacy", only while "My conversations" is chosen: "New voi
 
 - The page lists what `GET /new-voices` gives: when ("Today 15:20"), and "Deleted tomorrow at 15:20" from `deletedAt`. `isUnheard`: "Life couldn’t check these voices yet." with the same line.
 - Opening one asks for its clip: "Who is this?", the quoted words (none when `words` is null), a play button, "Keep" and "Delete now". Under them: "Until then, Life doesn’t use what they said."
-- "Keep" sends the whole conversation to Life. "Delete now" can't be undone: say "Delete now?" first. After either, the line goes. A 404 means it waits no more: the line goes too, without an error.
+- "Keep" sends the whole conversation to Life. "Delete now" asks "Delete now?" with "This can’t be undone." first. After either, the line goes. A 404 means it waits no more: the line goes too, without an error.
 - Empty: "None waiting. Voices from conversations without you show here for 24 hours."
 - The clip and words stay in memory while the page is open: never on disk, in a cache, a log, search or what an agent reads.
 - The pendant's health card says "Life couldn’t check some voices for a day." when the oldest `isUnheard` ended over 24 hours ago; it opens this page.
