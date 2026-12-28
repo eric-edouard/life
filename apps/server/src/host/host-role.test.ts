@@ -16,7 +16,6 @@ import { expand } from "../core/settings";
 import { resumeMove } from "./backups/move";
 import {
   clearParkedState,
-  parkedStatePath,
   readOrCreateHostId,
   writeActiveHostLease,
   writeParkedState,
@@ -24,8 +23,8 @@ import {
 import { runCli } from "./cli";
 import { buildAgentServiceCommand } from "./commands/agent-service-command";
 import { runSatelliteCli } from "./commands/satellite-command";
-import { nonHostRole } from "./host-role";
 import { serve } from "./http/server";
+import { nonHostRole, parkedStatePath } from "./platform/host-role";
 import {
   ensureValidAccessToken,
   satellitePaths,

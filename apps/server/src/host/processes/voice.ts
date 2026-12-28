@@ -38,7 +38,6 @@ import {
 import type { MacLinkAddress } from "../connector/connector-http";
 import { connectorOrigin, LOCAL_PORT } from "../connector/connector-http";
 import { supervisedJob } from "../health/job-status";
-import { nonHostRole } from "../host-role";
 import { readBackupTarget } from "../platform/backup-target";
 import {
   effectiveVoiceTranscriberOf,
@@ -46,6 +45,7 @@ import {
 } from "../platform/computer";
 import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import { nonHostRole } from "../platform/host-role";
 import {
   IDENTITY_URL,
   identityEnvOf,
