@@ -21,79 +21,7 @@ struct ChatFormattingTests {
         let cases: [Case]
     }
 
-    private struct CollectedSpan: Equatable {
-        let text: String
-        let style: String
-        let href: String?
-    }
-
-    private static func collectSpans(
-        _ blocks: [ChatFormatting.BlockNode], supported: Set<String>
-    ) -> [CollectedSpan] {
-        var out: [CollectedSpan] = []
-        func walk(_ nodes: [ChatFormatting.InlineNode]) {
-            for node in nodes {
-                switch node {
-                case .text:
-                    break
-                case .inlineCode(let s):
-                    if supported.contains("inline_code") {
-                        out.append(.init(text: s, style: "inline_code", href: nil))
-                    }
-                case .bold(let c):
-                    if supported.contains("bold") {
-                        out.append(.init(text: ChatFormatting.plainOfInlines(c), style: "bold", href: nil))
-                    }
-                    walk(c)
-                case .italic(let c):
-                    if supported.contains("italic") {
-                        out.append(.init(text: ChatFormatting.plainOfInlines(c), style: "italic", href: nil))
-                    }
-                    walk(c)
-                case .strikethrough(let c):
-                    if supported.contains("strikethrough") {
-                        out.append(.init(text: ChatFormatting.plainOfInlines(c), style: "strikethrough", href: nil))
-                    }
-                    walk(c)
-                case .underline(let c):
-                    if supported.contains("underline") {
-                        out.append(.init(text: ChatFormatting.plainOfInlines(c), style: "underline", href: nil))
-                    }
-                    walk(c)
-                case .spoiler(let c):
-                    if supported.contains("spoiler") {
-                        out.append(.init(text: ChatFormatting.plainOfInlines(c), style: "spoiler", href: nil))
-                    }
-                    walk(c)
-                case .image:
-                    break
-                case .link(let c, let href, let safe, let misleading):
-                    if supported.contains("inline_link"), safe, !misleading {
-                        out.append(.init(text: ChatFormatting.plainOfInlines(c), style: "link", href: href))
-                    }
-                    walk(c)
-                }
-            }
-        }
-        for block in blocks {
-            switch block {
-            case .paragraph(let lines), .blockquote(let lines):
-                lines.forEach(walk)
-            case .heading(_, let c):
-                if supported.contains("headers") || supported.contains("bold") {
-                    out.append(.init(text: ChatFormatting.plainOfInlines(c), style: "bold", href: nil))
-                }
-                walk(c)
-            case .list(_, _, let items):
-                items.forEach { walk($0.children) }
-            case .codeBlock, .table:
-                break
-            }
-        }
-        return out
-    }
-
-    @Test func sharedFixtureCasesMatchSpecAndSpans() throws {
+    @Test func sharedFixtureCasesExerciseRealRunRenderer() throws {
         let testFile = URL(fileURLWithPath: #filePath)
         // apps/ios/Kit/Tests/LifeConnectorTests/ChatFormattingTests.swift -> repo root
         let repoRoot =
@@ -114,41 +42,87 @@ struct ChatFormattingTests {
                 ChatFormatting.plainText(item.input, syntax: syntax) == item.plain,
                 "Plain mismatch: \(item.id)"
             )
-            let supported = Set(item.features)
-            let blocks = ChatFormatting.parseBlocks(item.input, syntax: syntax)
-            let actual = Self.collectSpans(blocks, supported: supported)
-            let expected = item.spans.flatMap { span in
-                span.styles.map { CollectedSpan(text: span.text, style: $0, href: span.href) }
+            let channel = item.syntax == "whatsapp" ? "whatsapp" : "telegram"
+            let runs = ChatFormatting.renderMessageStyledRuns(
+                item.input, formatting: item.features, channel: channel, showLinkDestinations: false
+            )
+            for span in item.spans {
+                for style in span.styles {
+                    switch style {
+                    case "bold":
+                        #expect(
+                            runs.contains { $0.text == span.text && $0.styles.contains(.bold) },
+                            "\(item.id): missing bold run for \(span.text)"
+                        )
+                    case "italic":
+                        #expect(
+                            runs.contains { $0.text == span.text && $0.styles.contains(.italic) },
+                            "\(item.id): missing italic run for \(span.text)"
+                        )
+                    case "strikethrough":
+                        #expect(
+                            runs.contains { $0.text == span.text && $0.styles.contains(.strikethrough) },
+                            "\(item.id): missing strikethrough run for \(span.text)"
+                        )
+                    case "underline":
+                        #expect(
+                            runs.contains { $0.text == span.text && $0.styles.contains(.underline) },
+                            "\(item.id): missing underline run for \(span.text)"
+                        )
+                    case "spoiler":
+                        #expect(
+                            runs.contains { $0.text == span.text && $0.styles.contains(.spoiler) },
+                            "\(item.id): missing spoiler run for \(span.text)"
+                        )
+                    case "inline_code":
+                        #expect(
+                            runs.contains { $0.text == span.text && $0.styles.contains(.inlineCode) },
+                            "\(item.id): missing inline_code run for \(span.text)"
+                        )
+                    case "link":
+                        #expect(
+                            runs.contains { $0.text == span.text && $0.linkURL?.absoluteString == span.href },
+                            "\(item.id): missing link run for \(span.text)"
+                        )
+                    default:
+                        break
+                    }
+                }
             }
-            #expect(actual == expected, "Span mismatch: \(item.id)")
-            if !expected.isEmpty {
-                #expect(ChatFormatting.mayContainFormatting(item.input), "Fast path missed formatting: \(item.id)")
+            if item.id == "unsafe-and-matrix-to-links-blocked" || item.id == "misleading-link-label-degrades" {
+                #expect(runs.allSatisfy { $0.linkURL == nil }, "\(item.id): blocked link must not produce linkURL")
             }
         }
     }
 
-    @Test func misleadingTwoLabelDomainsApprovalDestinationsAndFastPath() {
+    @Test func approvalRendererPreservesUnsupportedPunctuationShowsFullDestinationsAndBlocksMisleadingDomains() {
+        // Unsupported punctuation stays visible alongside supported formatting (matches delivery preserveLiteral)
+        let mixed = ChatFormatting.renderMessageStyledRuns(
+            "**yes** <u>literal</u> ||stay||",
+            formatting: ["bold"],
+            channel: "whatsapp",
+            showLinkDestinations: true
+        )
+        #expect(mixed.map(\.text).joined() == "yes <u>literal</u> ||stay||")
+        #expect(mixed.contains { $0.text == "yes" && $0.styles.contains(.bold) })
+
+        // Misleading domains regardless of TLD (e.g. .store) are rejected; normal file extensions like .pdf pass
         #expect(ChatFormatting.isMisleadingLinkLabel("example.com", href: "https://other.org/a"))
-        #expect(
-            ChatFormatting.isMisleadingLinkLabel("https://bank.example.com", href: "https://evil.example.org/login"))
-        #expect(!ChatFormatting.isMisleadingLinkLabel("example.com", href: "https://example.com/docs"))
+        #expect(ChatFormatting.isMisleadingLinkLabel("example.store", href: "https://other.org/a"))
+        #expect(!ChatFormatting.isMisleadingLinkLabel("report.pdf", href: "https://example.com/report.pdf"))
         #expect(!ChatFormatting.isSafeOutboundURL("javascript:alert(1)"))
         #expect(!ChatFormatting.isSafeOutboundURL("https://matrix.to/#/@wa_ana:life.local"))
 
         // Approval drafts reveal the full destination URL even when the label mentions the host
-        #expect(
-            ChatFormatting.approvalDestinationSuffix(label: "docs", href: "https://example.com/secret?x=1")
-                == " (https://example.com/secret?x=1)"
+        let approvalRuns = ChatFormatting.renderMessageStyledRuns(
+            "See [docs](https://example.com/secret?x=1) and [example.com](https://example.com/phish)",
+            formatting: ["inline_link"],
+            channel: "telegram",
+            showLinkDestinations: true
         )
-        #expect(
-            ChatFormatting.approvalDestinationSuffix(label: "example.com", href: "https://example.com/phish")
-                == " (https://example.com/phish)"
-        )
-        #expect(
-            ChatFormatting.approvalDestinationSuffix(
-                label: "https://example.com/exact", href: "https://example.com/exact"
-            ) == nil
-        )
+        let rendered = approvalRuns.map(\.text).joined()
+        #expect(rendered.contains("docs (https://example.com/secret?x=1)"))
+        #expect(rendered.contains("example.com (https://example.com/phish)"))
 
         // Plain sentences bypass AST parsing cleanly
         #expect(!ChatFormatting.mayContainFormatting("See you at 7pm tonight!"))

@@ -151,6 +151,7 @@ public struct ChatFormattedText: View, Equatable {
         text: String,
         formatting: [String]?,
         channel: String?,
+        linkColour: Color,
         mentions: [RequestForOwner.Draft.Mention],
         mentionColour: Color,
         showLinkDestinations: Bool
@@ -161,7 +162,9 @@ public struct ChatFormattedText: View, Equatable {
             mentions.isEmpty
             ? ""
             : "\(mentions.map(\.name).joined(separator: "\u{1F}"))|\(mentionColour)"
-        return "\(syntax.rawValue)|\(fmtKey)|\(showLinkDestinations ? "1" : "0")|\(mentionKey)|\(text)" as NSString
+        return
+            "\(syntax.rawValue)|\(fmtKey)|\(showLinkDestinations ? "1" : "0")|\(linkColour)|\(mentionKey)|\(text)"
+            as NSString
     }
 
     private static func renderPlan(
@@ -174,7 +177,7 @@ public struct ChatFormattedText: View, Equatable {
         showLinkDestinations: Bool
     ) -> RenderPlan {
         let key = cacheKey(
-            text: text, formatting: formatting, channel: channel,
+            text: text, formatting: formatting, channel: channel, linkColour: linkColour,
             mentions: mentions, mentionColour: mentionColour,
             showLinkDestinations: showLinkDestinations
         )
@@ -185,7 +188,13 @@ public struct ChatFormattedText: View, Equatable {
         let plan: RenderPlan
         if formatting?.isEmpty ?? true || !ChatFormatting.mayContainFormatting(text) {
             plan = .single(
-                plainAttributed(text, linkColour: linkColour, mentions: mentions, mentionColour: mentionColour)
+                attributedFromRuns(
+                    ChatFormatting.renderMessageStyledRuns(
+                        text, formatting: nil, channel: channel, mentions: mentions,
+                        showLinkDestinations: showLinkDestinations
+                    ),
+                    linkColour: linkColour, mentionColour: mentionColour
+                )
             )
         } else {
             let supported = Set(formatting ?? [])
@@ -203,39 +212,45 @@ public struct ChatFormattedText: View, Equatable {
                 }
             }
             if !hasVisualBlocks {
-                let single = buildFlatAttributed(
-                    text: text, blocks: blocks, supported: supported, linkColour: linkColour,
-                    mentions: mentions, mentionColour: mentionColour,
+                let runs = ChatFormatting.renderMessageStyledRuns(
+                    text, formatting: formatting, channel: channel, mentions: mentions,
                     showLinkDestinations: showLinkDestinations
                 )
-                plan = .single(single)
+                plan = .single(attributedFromRuns(runs, linkColour: linkColour, mentionColour: mentionColour))
             } else {
                 let rendered: [RenderedBlock] = blocks.compactMap { block in
                     switch block {
                     case .paragraph(let lines):
                         return .text(
-                            renderLines(
-                                lines, supported: supported, linkColour: linkColour,
-                                mentions: mentions, mentionColour: mentionColour,
-                                showLinkDestinations: showLinkDestinations
+                            attributedFromRuns(
+                                ChatFormatting.renderStyledRuns(
+                                    lines: lines, supported: supported, mentions: mentions,
+                                    showLinkDestinations: showLinkDestinations
+                                ),
+                                linkColour: linkColour, mentionColour: mentionColour
                             ))
                     case .heading(_, let children):
                         let wrapped: [ChatFormatting.InlineNode] =
-                            supported.contains("headers") || supported.contains("bold") ? [.bold(children)] : children
+                            supported.contains("headers") || supported.contains("bold")
+                            ? [.bold(children, delim: "**")] : children
                         return .text(
-                            renderLines(
-                                [wrapped], supported: supported, linkColour: linkColour,
-                                mentions: mentions, mentionColour: mentionColour,
-                                showLinkDestinations: showLinkDestinations
+                            attributedFromRuns(
+                                ChatFormatting.renderStyledRuns(
+                                    lines: [wrapped], supported: supported, mentions: mentions,
+                                    showLinkDestinations: showLinkDestinations
+                                ),
+                                linkColour: linkColour, mentionColour: mentionColour
                             ))
                     case .codeBlock(_, let code):
                         return .codeBlock(code, isRich: supported.contains("code_block"))
                     case .blockquote(let lines):
                         return .blockquote(
-                            renderLines(
-                                lines, supported: supported, linkColour: linkColour,
-                                mentions: mentions, mentionColour: mentionColour,
-                                showLinkDestinations: showLinkDestinations
+                            attributedFromRuns(
+                                ChatFormatting.renderStyledRuns(
+                                    lines: lines, supported: supported, mentions: mentions,
+                                    showLinkDestinations: showLinkDestinations
+                                ),
+                                linkColour: linkColour, mentionColour: mentionColour
                             ),
                             isRich: supported.contains("blockquote")
                         )
@@ -245,10 +260,12 @@ public struct ChatFormattedText: View, Equatable {
                             let prefix =
                                 ordered
                                 ? "\(item.marker > 0 ? item.marker : start + idx)." : (isRich ? "•" : "-")
-                            let content = renderLines(
-                                [item.children], supported: supported, linkColour: linkColour,
-                                mentions: mentions, mentionColour: mentionColour,
-                                showLinkDestinations: showLinkDestinations
+                            let content = attributedFromRuns(
+                                ChatFormatting.renderStyledRuns(
+                                    lines: [item.children], supported: supported, mentions: mentions,
+                                    showLinkDestinations: showLinkDestinations
+                                ),
+                                linkColour: linkColour, mentionColour: mentionColour
                             )
                             return (prefix: prefix, content: content)
                         }
@@ -269,7 +286,13 @@ public struct ChatFormattedText: View, Equatable {
                 plan =
                     rendered.isEmpty
                     ? .single(
-                        plainAttributed(text, linkColour: linkColour, mentions: mentions, mentionColour: mentionColour))
+                        attributedFromRuns(
+                            ChatFormatting.renderMessageStyledRuns(
+                                text, formatting: nil, channel: channel, mentions: mentions,
+                                showLinkDestinations: showLinkDestinations
+                            ),
+                            linkColour: linkColour, mentionColour: mentionColour
+                        ))
                     : .blocks(rendered)
             }
         }
@@ -289,7 +312,7 @@ public struct ChatFormattedText: View, Equatable {
         showLinkDestinations: Bool = false
     ) -> AttributedString {
         let key = cacheKey(
-            text: text, formatting: formatting, channel: channel,
+            text: text, formatting: formatting, channel: channel, linkColour: linkColour,
             mentions: mentions, mentionColour: mentionColour,
             showLinkDestinations: showLinkDestinations
         )
@@ -297,287 +320,51 @@ public struct ChatFormattedText: View, Equatable {
             return cached.value
         }
 
-        let result: AttributedString
-        if formatting?.isEmpty ?? true || !ChatFormatting.mayContainFormatting(text) {
-            result = plainAttributed(
-                text, linkColour: linkColour, mentions: mentions, mentionColour: mentionColour
-            )
-        } else {
-            let supported = Set(formatting ?? [])
-            let syntax = ChatFormatting.syntax(forChannel: channel)
-            let blocks = ChatFormatting.parseBlocks(text, syntax: syntax)
-            result = buildFlatAttributed(
-                text: text, blocks: blocks, supported: supported, linkColour: linkColour,
-                mentions: mentions, mentionColour: mentionColour,
-                showLinkDestinations: showLinkDestinations
-            )
-        }
-
+        let runs = ChatFormatting.renderMessageStyledRuns(
+            text, formatting: formatting, channel: channel, mentions: mentions,
+            showLinkDestinations: showLinkDestinations
+        )
+        let result = attributedFromRuns(runs, linkColour: linkColour, mentionColour: mentionColour)
         attributedCache.setObject(CachedAttributed(result), forKey: key)
         return result
     }
 
-    private static func buildFlatAttributed(
-        text: String,
-        blocks: [ChatFormatting.BlockNode],
-        supported: Set<String>,
+    private static func attributedFromRuns(
+        _ runs: [ChatFormatting.StyledRun],
         linkColour: Color,
-        mentions: [RequestForOwner.Draft.Mention],
-        mentionColour: Color,
-        showLinkDestinations: Bool
-    ) -> AttributedString {
-        var out = AttributedString()
-        for (idx, block) in blocks.enumerated() {
-            if idx > 0 { out.append(AttributedString("\n\n")) }
-            out.append(
-                flatBlockAttributed(
-                    block, supported: supported, linkColour: linkColour,
-                    mentions: mentions, mentionColour: mentionColour,
-                    showLinkDestinations: showLinkDestinations
-                ))
-        }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || !String(out.characters).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? out
-            : plainAttributed(text, linkColour: linkColour, mentions: mentions, mentionColour: mentionColour)
-    }
-
-    private static func flatBlockAttributed(
-        _ block: ChatFormatting.BlockNode,
-        supported: Set<String>,
-        linkColour: Color,
-        mentions: [RequestForOwner.Draft.Mention],
-        mentionColour: Color,
-        showLinkDestinations: Bool
-    ) -> AttributedString {
-        switch block {
-        case .paragraph(let lines):
-            return renderLines(
-                lines, supported: supported, linkColour: linkColour,
-                mentions: mentions, mentionColour: mentionColour,
-                showLinkDestinations: showLinkDestinations
-            )
-        case .heading(_, let children):
-            let wrapped: [ChatFormatting.InlineNode] =
-                supported.contains("headers") || supported.contains("bold") ? [.bold(children)] : children
-            return renderLines(
-                [wrapped], supported: supported, linkColour: linkColour,
-                mentions: mentions, mentionColour: mentionColour,
-                showLinkDestinations: showLinkDestinations
-            )
-        case .codeBlock(_, let code):
-            var part = AttributedString(code)
-            if supported.contains("code_block") {
-                part.inlinePresentationIntent = .code
-            }
-            return part
-        case .blockquote(let lines):
-            var out = AttributedString()
-            for (i, line) in lines.enumerated() {
-                if i > 0 { out.append(AttributedString("\n")) }
-                out.append(AttributedString(supported.contains("blockquote") ? "┃ " : "> "))
-                out.append(
-                    renderLines(
-                        [line], supported: supported, linkColour: linkColour,
-                        mentions: mentions, mentionColour: mentionColour,
-                        showLinkDestinations: showLinkDestinations
-                    ))
-            }
-            return out
-        case .list(let ordered, let start, let items):
-            let isRich = ordered ? supported.contains("ordered_list") : supported.contains("unordered_list")
-            var out = AttributedString()
-            for (idx, item) in items.enumerated() {
-                if idx > 0 { out.append(AttributedString("\n")) }
-                let prefix = ordered ? "\(item.marker > 0 ? item.marker : start + idx). " : (isRich ? "• " : "- ")
-                out.append(AttributedString(prefix))
-                out.append(
-                    renderLines(
-                        [item.children], supported: supported, linkColour: linkColour,
-                        mentions: mentions, mentionColour: mentionColour,
-                        showLinkDestinations: showLinkDestinations
-                    ))
-            }
-            return out
-        case .table(let headers, let rows):
-            let head = headers.map(ChatFormatting.plainOfInlines)
-            let lines = rows.compactMap { row -> String? in
-                let cols = row.enumerated().compactMap { idx, cell -> String? in
-                    let val = ChatFormatting.plainOfInlines(cell)
-                    guard !val.isEmpty else { return nil }
-                    return idx < head.count && !head[idx].isEmpty ? "\(head[idx]): \(val)" : val
-                }.joined(separator: " · ")
-                return cols.isEmpty ? nil : cols
-            }.joined(separator: "\n")
-            return AttributedString(lines)
-        }
-    }
-
-    private static func renderLines(
-        _ lines: [[ChatFormatting.InlineNode]],
-        supported: Set<String>,
-        linkColour: Color,
-        mentions: [RequestForOwner.Draft.Mention],
-        mentionColour: Color,
-        showLinkDestinations: Bool
-    ) -> AttributedString {
-        var out = AttributedString()
-        for (idx, line) in lines.enumerated() {
-            if idx > 0 { out.append(AttributedString("\n")) }
-            for node in line {
-                out.append(
-                    renderInline(
-                        node, supported: supported, linkColour: linkColour,
-                        mentions: mentions, mentionColour: mentionColour,
-                        showLinkDestinations: showLinkDestinations
-                    ))
-            }
-        }
-        return out
-    }
-
-    private static func renderInline(
-        _ node: ChatFormatting.InlineNode,
-        supported: Set<String>,
-        linkColour: Color,
-        mentions: [RequestForOwner.Draft.Mention],
-        mentionColour: Color,
-        showLinkDestinations: Bool
-    ) -> AttributedString {
-        switch node {
-        case .text(let s):
-            return plainAttributed(s, linkColour: linkColour, mentions: mentions, mentionColour: mentionColour)
-        case .inlineCode(let s):
-            var part = AttributedString(s)
-            if supported.contains("inline_code") {
-                part.inlinePresentationIntent = .code
-            }
-            return part
-        case .bold(let children):
-            var part = renderLines(
-                [children], supported: supported, linkColour: linkColour,
-                mentions: mentions, mentionColour: mentionColour,
-                showLinkDestinations: showLinkDestinations
-            )
-            if supported.contains("bold") {
-                part.mergeIntent(.stronglyEmphasized)
-            }
-            return part
-        case .italic(let children):
-            var part = renderLines(
-                [children], supported: supported, linkColour: linkColour,
-                mentions: mentions, mentionColour: mentionColour,
-                showLinkDestinations: showLinkDestinations
-            )
-            if supported.contains("italic") {
-                part.mergeIntent(.emphasized)
-            }
-            return part
-        case .strikethrough(let children):
-            var part = renderLines(
-                [children], supported: supported, linkColour: linkColour,
-                mentions: mentions, mentionColour: mentionColour,
-                showLinkDestinations: showLinkDestinations
-            )
-            if supported.contains("strikethrough") {
-                part.strikethroughStyle = .single
-            }
-            return part
-        case .underline(let children):
-            var part = renderLines(
-                [children], supported: supported, linkColour: linkColour,
-                mentions: mentions, mentionColour: mentionColour,
-                showLinkDestinations: showLinkDestinations
-            )
-            if supported.contains("underline") {
-                part.underlineStyle = .single
-            }
-            return part
-        case .spoiler(let children):
-            var part = renderLines(
-                [children], supported: supported, linkColour: linkColour,
-                mentions: mentions, mentionColour: mentionColour,
-                showLinkDestinations: showLinkDestinations
-            )
-            if supported.contains("spoiler") {
-                part.backgroundColor = Palette.fg.opacity(Metrics.Opacity.wash)
-            }
-            return part
-        case .image(let alt, let href, let safe):
-            return plainAttributed(
-                ChatFormatting.imageAsPlain(alt: alt, href: href, safe: safe),
-                linkColour: linkColour, mentions: [], mentionColour: mentionColour
-            )
-        case .link(let children, let href, let safe, let misleading):
-            if supported.contains("inline_link"), safe, !misleading, let url = URL(string: href) {
-                var part = renderLines(
-                    [children], supported: supported, linkColour: linkColour,
-                    mentions: mentions, mentionColour: mentionColour,
-                    showLinkDestinations: showLinkDestinations
-                )
-                part.link = url
-                part.foregroundColor = linkColour
-                part.underlineStyle = .single
-                if showLinkDestinations,
-                    let suffixText = ChatFormatting.approvalDestinationSuffix(
-                        label: ChatFormatting.plainOfInlines(children), href: href
-                    )
-                {
-                    var suffix = AttributedString(suffixText)
-                    suffix.foregroundColor = Palette.muted
-                    part.append(suffix)
-                }
-                return part
-            }
-            let plain = ChatFormatting.linkAsPlain(
-                label: ChatFormatting.plainOfInlines(children), href: href, safe: safe
-            )
-            return plainAttributed(plain, linkColour: linkColour, mentions: mentions, mentionColour: mentionColour)
-        }
-    }
-
-    private static func plainAttributed(
-        _ text: String,
-        linkColour: Color,
-        mentions: [RequestForOwner.Draft.Mention],
         mentionColour: Color
     ) -> AttributedString {
-        var words: AttributedString
-        if mentions.isEmpty {
-            words = AttributedString(text)
-        } else {
-            words = AttributedString()
-            for run in RequestForOwner.Draft.TextRun.runs(in: text, mentions: mentions) {
-                var part = AttributedString(run.text)
-                if run.isMention {
-                    part.foregroundColor = mentionColour
-                    part.inlinePresentationIntent = .stronglyEmphasized
-                }
-                words.append(part)
-            }
-        }
-        if let detector = linkDetector,
-            text.contains(".") || text.contains("://") || text.contains("@")
-        {
-            for match in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-                guard let url = match.url, let range = Range(match.range, in: text),
-                    let start = AttributedString.Index(range.lowerBound, within: words),
-                    let end = AttributedString.Index(range.upperBound, within: words)
-                else { continue }
-                words[start..<end].link = url
-                words[start..<end].foregroundColor = linkColour
-            }
-        }
-        return words
-    }
-}
-
-private extension AttributedString {
-    mutating func mergeIntent(_ intent: InlinePresentationIntent) {
+        var out = AttributedString()
         for run in runs {
-            var next = run.inlinePresentationIntent ?? []
-            next.insert(intent)
-            self[run.range].inlinePresentationIntent = next
+            var part = AttributedString(run.text)
+            var intent: InlinePresentationIntent = []
+            if run.styles.contains(.bold) { intent.insert(.stronglyEmphasized) }
+            if run.styles.contains(.italic) { intent.insert(.emphasized) }
+            if run.styles.contains(.inlineCode) { intent.insert(.code) }
+            if !intent.isEmpty { part.inlinePresentationIntent = intent }
+            if run.styles.contains(.strikethrough) { part.strikethroughStyle = .single }
+            if run.styles.contains(.underline) { part.underlineStyle = .single }
+            if run.styles.contains(.spoiler) { part.backgroundColor = Palette.fg.opacity(Metrics.Opacity.wash) }
+            if run.styles.contains(.mention) { part.foregroundColor = mentionColour }
+            if run.styles.contains(.muted) { part.foregroundColor = Palette.muted }
+            if let url = run.linkURL {
+                part.link = url
+                part.foregroundColor = linkColour
+            } else if !run.styles.contains(.inlineCode), !run.styles.contains(.muted),
+                let detector = linkDetector,
+                run.text.contains(".") || run.text.contains("://") || run.text.contains("@")
+            {
+                for match in detector.matches(in: run.text, range: NSRange(run.text.startIndex..., in: run.text)) {
+                    guard let url = match.url, let range = Range(match.range, in: run.text),
+                        let start = AttributedString.Index(range.lowerBound, within: part),
+                        let end = AttributedString.Index(range.upperBound, within: part)
+                    else { continue }
+                    part[start..<end].link = url
+                    part[start..<end].foregroundColor = linkColour
+                }
+            }
+            out.append(part)
         }
+        return out
     }
 }

@@ -8,16 +8,41 @@ public enum ChatFormatting {
         case whatsapp
     }
 
+    public struct RunStyle: OptionSet, Sendable, Hashable {
+        public let rawValue: Int
+        public init(rawValue: Int) { self.rawValue = rawValue }
+        public static let bold = RunStyle(rawValue: 1 << 0)
+        public static let italic = RunStyle(rawValue: 1 << 1)
+        public static let strikethrough = RunStyle(rawValue: 1 << 2)
+        public static let underline = RunStyle(rawValue: 1 << 3)
+        public static let spoiler = RunStyle(rawValue: 1 << 4)
+        public static let inlineCode = RunStyle(rawValue: 1 << 5)
+        public static let mention = RunStyle(rawValue: 1 << 6)
+        public static let muted = RunStyle(rawValue: 1 << 7)
+    }
+
+    public struct StyledRun: Sendable, Equatable {
+        public let text: String
+        public let styles: RunStyle
+        public let linkURL: URL?
+
+        public init(text: String, styles: RunStyle = [], linkURL: URL? = nil) {
+            self.text = text
+            self.styles = styles
+            self.linkURL = linkURL
+        }
+    }
+
     public indirect enum InlineNode: Sendable, Equatable {
         case text(String)
-        case bold([InlineNode])
-        case italic([InlineNode])
-        case strikethrough([InlineNode])
+        case bold([InlineNode], delim: String)
+        case italic([InlineNode], delim: String)
+        case strikethrough([InlineNode], delim: String)
         case underline([InlineNode])
         case spoiler([InlineNode])
-        case inlineCode(String)
-        case link(children: [InlineNode], href: String, safe: Bool, misleading: Bool)
-        case image(alt: String, href: String, safe: Bool)
+        case inlineCode(String, raw: String)
+        case link(children: [InlineNode], href: String, safe: Bool, misleading: Bool, raw: String)
+        case image(alt: String, href: String, safe: Bool, raw: String)
     }
 
     public struct ListItem: Sendable, Equatable {
@@ -43,9 +68,16 @@ public enum ChatFormatting {
     private static let matrixToHosts: Set<String> = ["matrix.to", "www.matrix.to"]
     private static let domainLikeRegex = try? NSRegularExpression(
         pattern:
-            "(?:https?://|www\\.)[^\\s)]+|\\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.(?:com|org|net|io|co|app|dev|ai|edu|gov|me|uk|fr|de|th|jp|sg|au|ca|info|biz|xyz|gg|sh|ly|to|tv|cc|ch|nl|es|it|eu|us|in|br|ru|cn|kr|hk|tw|nz|se|no|dk|fi|pl|be|at)\\b",
+            "(?:https?://|www\\.)[^\\s)]+|\\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.[a-z]{2,24}\\b",
         options: [.caseInsensitive]
     )
+    private static let fileExtensions: Set<String> = [
+        "aac", "apk", "avi", "avif", "cpp", "css", "csv", "db", "dmg", "doc", "docx", "env", "exe",
+        "flac", "gif", "go", "gz", "heic", "heif", "htm", "html", "ini", "ipa", "java", "jpeg", "jpg",
+        "js", "json", "jsx", "kt", "kts", "log", "m4a", "md", "mkv", "mov", "mp3", "mp4", "ogg", "pdf",
+        "pkg", "png", "ppt", "pptx", "py", "rb", "rs", "sql", "sqlite", "svg", "swift", "tar", "toml",
+        "ts", "tsv", "tsx", "txt", "wav", "webm", "webp", "xls", "xlsx", "xml", "yaml", "yml", "zip",
+    ]
 
     public static func syntax(forChannel channel: String?) -> Syntax {
         guard let channel else { return .markdown }
@@ -99,15 +131,22 @@ public enum ChatFormatting {
         else { return false }
         let targetHost = normalizeHost(rawTargetHost)
         let nsRange = NSRange(label.startIndex..., in: label)
-        guard let match = regex.firstMatch(in: label, range: nsRange),
-            let range = Range(match.range, in: label)
-        else { return false }
-        let candidate = String(label[range])
-        let withScheme =
-            candidate.lowercased().hasPrefix("http://") || candidate.lowercased().hasPrefix("https://")
-            ? candidate : "https://\(candidate)"
-        guard let labelHost = URL(string: withScheme)?.host else { return false }
-        return normalizeHost(labelHost) != targetHost
+        for match in regex.matches(in: label, range: nsRange) {
+            guard let range = Range(match.range, in: label) else { continue }
+            let candidate = String(label[range])
+            let lower = candidate.lowercased()
+            let isExplicitURL = lower.hasPrefix("http://") || lower.hasPrefix("https://") || lower.hasPrefix("www.")
+            if !isExplicitURL, let dot = lower.lastIndex(of: ".") {
+                let tld = String(lower[lower.index(after: dot)...])
+                if fileExtensions.contains(tld) { continue }
+            }
+            let withScheme =
+                lower.hasPrefix("http://") || lower.hasPrefix("https://") ? candidate : "https://\(candidate)"
+            if let labelHost = URL(string: withScheme)?.host, normalizeHost(labelHost) != targetHost {
+                return true
+            }
+        }
+        return false
     }
 
     private static func normalizeHost(_ host: String) -> String {
@@ -126,11 +165,11 @@ public enum ChatFormatting {
     public static func plainOfInlines(_ nodes: [InlineNode]) -> String {
         nodes.map { node in
             switch node {
-            case .text(let s), .inlineCode(let s): return s
-            case .image(let alt, let href, let safe): return imageAsPlain(alt: alt, href: href, safe: safe)
-            case .link(let children, let href, let safe, _):
+            case .text(let s), .inlineCode(let s, _): return s
+            case .image(let alt, let href, let safe, _): return imageAsPlain(alt: alt, href: href, safe: safe)
+            case .link(let children, let href, let safe, _, _):
                 return linkAsPlain(label: plainOfInlines(children), href: href, safe: safe)
-            case .bold(let c), .italic(let c), .strikethrough(let c), .underline(let c), .spoiler(let c):
+            case .bold(let c, _), .italic(let c, _), .strikethrough(let c, _), .underline(let c), .spoiler(let c):
                 return plainOfInlines(c)
             }
         }.joined()
@@ -164,6 +203,256 @@ public enum ChatFormatting {
         if !alt.isEmpty && safe { return "\(alt) (\(href))" }
         if !alt.isEmpty { return alt }
         return safe ? href : ""
+    }
+
+    // MARK: - Pure Foundation StyledRun renderer (shared by ChatFormattedText and unit tests)
+
+    /// Renders `lines` into flat styled runs honoring `supported`, preserving unsupported inline delimiters literally
+    /// so approval previews match delivery byte-for-byte.
+    public static func renderStyledRuns(
+        lines: [[InlineNode]],
+        supported: Set<String>,
+        mentions: [RequestForOwner.Draft.Mention] = [],
+        showLinkDestinations: Bool = false
+    ) -> [StyledRun] {
+        var out: [StyledRun] = []
+        for (idx, line) in lines.enumerated() {
+            if idx > 0 { out.append(StyledRun(text: "\n")) }
+            for node in line {
+                appendStyledRuns(
+                    node, into: &out, inherited: [], linkURL: nil,
+                    supported: supported, mentions: mentions, showLinkDestinations: showLinkDestinations
+                )
+            }
+        }
+        return out
+    }
+
+    /// Flat styled runs for an entire message (used by `ChatFormattedText.attributed` and unit tests).
+    public static func renderMessageStyledRuns(
+        _ text: String,
+        formatting: [String]?,
+        channel: String?,
+        mentions: [RequestForOwner.Draft.Mention] = [],
+        showLinkDestinations: Bool = false
+    ) -> [StyledRun] {
+        let supported = Set(formatting ?? [])
+        if supported.isEmpty || !mayContainFormatting(text) {
+            return plainMentionRuns(text, mentions: mentions, inherited: [], linkURL: nil)
+        }
+        let blocks = parseBlocks(text, syntax: syntax(forChannel: channel))
+        var out: [StyledRun] = []
+        for (idx, block) in blocks.enumerated() {
+            if idx > 0 { out.append(StyledRun(text: "\n\n")) }
+            switch block {
+            case .paragraph(let lines):
+                out.append(
+                    contentsOf: renderStyledRuns(
+                        lines: lines, supported: supported, mentions: mentions,
+                        showLinkDestinations: showLinkDestinations
+                    ))
+            case .heading(_, let children):
+                let wrapped: [InlineNode] =
+                    supported.contains("headers") || supported.contains("bold")
+                    ? [.bold(children, delim: "**")] : children
+                out.append(
+                    contentsOf: renderStyledRuns(
+                        lines: [wrapped], supported: supported, mentions: mentions,
+                        showLinkDestinations: showLinkDestinations
+                    ))
+            case .codeBlock(_, let code):
+                out.append(StyledRun(text: code, styles: supported.contains("code_block") ? [.inlineCode] : []))
+            case .blockquote(let lines):
+                for (li, line) in lines.enumerated() {
+                    if li > 0 { out.append(StyledRun(text: "\n")) }
+                    out.append(StyledRun(text: supported.contains("blockquote") ? "┃ " : "> "))
+                    out.append(
+                        contentsOf: renderStyledRuns(
+                            lines: [line], supported: supported, mentions: mentions,
+                            showLinkDestinations: showLinkDestinations
+                        ))
+                }
+            case .list(let ordered, let start, let items):
+                let isRich = ordered ? supported.contains("ordered_list") : supported.contains("unordered_list")
+                for (ii, item) in items.enumerated() {
+                    if ii > 0 { out.append(StyledRun(text: "\n")) }
+                    let prefix = ordered ? "\(item.marker > 0 ? item.marker : start + ii). " : (isRich ? "• " : "- ")
+                    out.append(StyledRun(text: prefix))
+                    out.append(
+                        contentsOf: renderStyledRuns(
+                            lines: [item.children], supported: supported, mentions: mentions,
+                            showLinkDestinations: showLinkDestinations
+                        ))
+                }
+            case .table(let headers, let rows):
+                let head = headers.map(plainOfInlines)
+                let lines = rows.compactMap { row -> String? in
+                    let cols = row.enumerated().compactMap { ci, cell -> String? in
+                        let val = plainOfInlines(cell)
+                        guard !val.isEmpty else { return nil }
+                        return ci < head.count && !head[ci].isEmpty ? "\(head[ci]): \(val)" : val
+                    }.joined(separator: " · ")
+                    return cols.isEmpty ? nil : cols
+                }.joined(separator: "\n")
+                out.append(StyledRun(text: lines))
+            }
+        }
+        let joined = out.map(\.text).joined()
+        if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            joined.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
+            return plainMentionRuns(text, mentions: mentions, inherited: [], linkURL: nil)
+        }
+        return out
+    }
+
+    private static func appendStyledRuns(
+        _ node: InlineNode,
+        into out: inout [StyledRun],
+        inherited: RunStyle,
+        linkURL: URL?,
+        supported: Set<String>,
+        mentions: [RequestForOwner.Draft.Mention],
+        showLinkDestinations: Bool
+    ) {
+        switch node {
+        case .text(let s):
+            out.append(contentsOf: plainMentionRuns(s, mentions: mentions, inherited: inherited, linkURL: linkURL))
+        case .inlineCode(let s, let raw):
+            if supported.contains("inline_code") {
+                out.append(StyledRun(text: s, styles: inherited.union(.inlineCode), linkURL: linkURL))
+            } else {
+                out.append(StyledRun(text: raw, styles: inherited, linkURL: linkURL))
+            }
+        case .bold(let children, let delim):
+            if supported.contains("bold") {
+                for c in children {
+                    appendStyledRuns(
+                        c, into: &out, inherited: inherited.union(.bold), linkURL: linkURL,
+                        supported: supported, mentions: mentions, showLinkDestinations: showLinkDestinations
+                    )
+                }
+            } else {
+                out.append(StyledRun(text: delim, styles: inherited, linkURL: linkURL))
+                for c in children {
+                    appendStyledRuns(
+                        c, into: &out, inherited: inherited, linkURL: linkURL,
+                        supported: supported, mentions: mentions, showLinkDestinations: showLinkDestinations
+                    )
+                }
+                out.append(StyledRun(text: delim, styles: inherited, linkURL: linkURL))
+            }
+        case .italic(let children, let delim):
+            if supported.contains("italic") {
+                for c in children {
+                    appendStyledRuns(
+                        c, into: &out, inherited: inherited.union(.italic), linkURL: linkURL,
+                        supported: supported, mentions: mentions, showLinkDestinations: showLinkDestinations
+                    )
+                }
+            } else {
+                out.append(StyledRun(text: delim, styles: inherited, linkURL: linkURL))
+                for c in children {
+                    appendStyledRuns(
+                        c, into: &out, inherited: inherited, linkURL: linkURL,
+                        supported: supported, mentions: mentions, showLinkDestinations: showLinkDestinations
+                    )
+                }
+                out.append(StyledRun(text: delim, styles: inherited, linkURL: linkURL))
+            }
+        case .strikethrough(let children, let delim):
+            if supported.contains("strikethrough") {
+                for c in children {
+                    appendStyledRuns(
+                        c, into: &out, inherited: inherited.union(.strikethrough), linkURL: linkURL,
+                        supported: supported, mentions: mentions, showLinkDestinations: showLinkDestinations
+                    )
+                }
+            } else {
+                out.append(StyledRun(text: delim, styles: inherited, linkURL: linkURL))
+                for c in children {
+                    appendStyledRuns(
+                        c, into: &out, inherited: inherited, linkURL: linkURL,
+                        supported: supported, mentions: mentions, showLinkDestinations: showLinkDestinations
+                    )
+                }
+                out.append(StyledRun(text: delim, styles: inherited, linkURL: linkURL))
+            }
+        case .underline(let children):
+            if supported.contains("underline") {
+                for c in children {
+                    appendStyledRuns(
+                        c, into: &out, inherited: inherited.union(.underline), linkURL: linkURL,
+                        supported: supported, mentions: mentions, showLinkDestinations: showLinkDestinations
+                    )
+                }
+            } else {
+                out.append(StyledRun(text: "<u>", styles: inherited, linkURL: linkURL))
+                for c in children {
+                    appendStyledRuns(
+                        c, into: &out, inherited: inherited, linkURL: linkURL,
+                        supported: supported, mentions: mentions, showLinkDestinations: showLinkDestinations
+                    )
+                }
+                out.append(StyledRun(text: "</u>", styles: inherited, linkURL: linkURL))
+            }
+        case .spoiler(let children):
+            if supported.contains("spoiler") {
+                for c in children {
+                    appendStyledRuns(
+                        c, into: &out, inherited: inherited.union(.spoiler), linkURL: linkURL,
+                        supported: supported, mentions: mentions, showLinkDestinations: showLinkDestinations
+                    )
+                }
+            } else {
+                out.append(StyledRun(text: "||", styles: inherited, linkURL: linkURL))
+                for c in children {
+                    appendStyledRuns(
+                        c, into: &out, inherited: inherited, linkURL: linkURL,
+                        supported: supported, mentions: mentions, showLinkDestinations: showLinkDestinations
+                    )
+                }
+                out.append(StyledRun(text: "||", styles: inherited, linkURL: linkURL))
+            }
+        case .image(let alt, let href, let safe, _):
+            out.append(
+                StyledRun(text: imageAsPlain(alt: alt, href: href, safe: safe), styles: inherited, linkURL: linkURL))
+        case .link(let children, let href, let safe, let misleading, _):
+            if supported.contains("inline_link"), safe, !misleading, let url = URL(string: href) {
+                for c in children {
+                    appendStyledRuns(
+                        c, into: &out, inherited: inherited.union(.underline), linkURL: url,
+                        supported: supported, mentions: [], showLinkDestinations: showLinkDestinations
+                    )
+                }
+                if showLinkDestinations,
+                    let suffix = approvalDestinationSuffix(label: plainOfInlines(children), href: href)
+                {
+                    out.append(StyledRun(text: suffix, styles: .muted))
+                }
+            } else {
+                let plain = linkAsPlain(label: plainOfInlines(children), href: href, safe: safe)
+                out.append(contentsOf: plainMentionRuns(plain, mentions: [], inherited: inherited, linkURL: linkURL))
+            }
+        }
+    }
+
+    private static func plainMentionRuns(
+        _ text: String,
+        mentions: [RequestForOwner.Draft.Mention],
+        inherited: RunStyle,
+        linkURL: URL?
+    ) -> [StyledRun] {
+        guard !mentions.isEmpty else {
+            return text.isEmpty ? [] : [StyledRun(text: text, styles: inherited, linkURL: linkURL)]
+        }
+        return RequestForOwner.Draft.TextRun.runs(in: text, mentions: mentions).map { run in
+            StyledRun(
+                text: run.text,
+                styles: run.isMention ? inherited.union([.mention, .bold]) : inherited,
+                linkURL: linkURL
+            )
+        }
     }
 
     private static func renderBlocksPlain(_ blocks: [BlockNode]) -> String {
@@ -561,7 +850,7 @@ public enum ChatFormatting {
                         code = String(code.dropFirst().dropLast())
                     }
                     if !code.isEmpty {
-                        out.append(.inlineCode(code))
+                        out.append(.inlineCode(code, raw: String(chars[i..<(close + ticks)])))
                         i = close + ticks
                         continue
                     }
@@ -585,7 +874,11 @@ public enum ChatFormatting {
             {
                 let alt = String(chars[(i + 2)..<closeBracket]).trimmingCharacters(in: .whitespaces)
                 let href = String(chars[(closeBracket + 2)..<closeParen]).trimmingCharacters(in: .whitespaces)
-                out.append(.image(alt: alt, href: href, safe: isSafeOutboundURL(href)))
+                out.append(
+                    .image(
+                        alt: alt, href: href, safe: isSafeOutboundURL(href),
+                        raw: String(chars[i...closeParen])
+                    ))
                 i = closeParen + 1
                 continue
             }
@@ -608,7 +901,8 @@ public enum ChatFormatting {
                         out.append(
                             .link(
                                 children: children, href: href, safe: safe,
-                                misleading: safe && isMisleadingLinkLabel(labelPlain, href: href)
+                                misleading: safe && isMisleadingLinkLabel(labelPlain, href: href),
+                                raw: String(chars[i...closeParen])
                             ))
                     }
                     i = closeParen + 1
@@ -632,7 +926,7 @@ public enum ChatFormatting {
             {
                 let inner = String(chars[(i + 2)..<close])
                 if !inner.trimmingCharacters(in: .whitespaces).isEmpty {
-                    out.append(.bold(parseInlines(inner, syntax: syntax, insideLink: insideLink)))
+                    out.append(.bold(parseInlines(inner, syntax: syntax, insideLink: insideLink), delim: "**"))
                     i = close + 2
                     continue
                 }
@@ -644,7 +938,7 @@ public enum ChatFormatting {
             {
                 let inner = String(chars[(i + 2)..<close])
                 if !inner.trimmingCharacters(in: .whitespaces).isEmpty {
-                    out.append(.bold(parseInlines(inner, syntax: syntax, insideLink: insideLink)))
+                    out.append(.bold(parseInlines(inner, syntax: syntax, insideLink: insideLink), delim: "__"))
                     i = close + 2
                     continue
                 }
@@ -655,7 +949,7 @@ public enum ChatFormatting {
             {
                 let inner = String(chars[(i + 2)..<close])
                 if !inner.trimmingCharacters(in: .whitespaces).isEmpty {
-                    out.append(.strikethrough(parseInlines(inner, syntax: syntax, insideLink: insideLink)))
+                    out.append(.strikethrough(parseInlines(inner, syntax: syntax, insideLink: insideLink), delim: "~~"))
                     i = close + 2
                     continue
                 }
@@ -667,7 +961,7 @@ public enum ChatFormatting {
             {
                 let inner = String(chars[(i + 1)..<close])
                 if !inner.trimmingCharacters(in: .whitespaces).isEmpty {
-                    out.append(.strikethrough(parseInlines(inner, syntax: syntax, insideLink: insideLink)))
+                    out.append(.strikethrough(parseInlines(inner, syntax: syntax, insideLink: insideLink), delim: "~"))
                     i = close + 1
                     continue
                 }
@@ -681,7 +975,7 @@ public enum ChatFormatting {
                 let inner = String(chars[(i + 1)..<close])
                 if !inner.trimmingCharacters(in: .whitespaces).isEmpty {
                     let children = parseInlines(inner, syntax: syntax, insideLink: insideLink)
-                    out.append(syntax == .whatsapp ? .bold(children) : .italic(children))
+                    out.append(syntax == .whatsapp ? .bold(children, delim: "*") : .italic(children, delim: "*"))
                     i = close + 1
                     continue
                 }
@@ -693,7 +987,7 @@ public enum ChatFormatting {
             {
                 let inner = String(chars[(i + 1)..<close])
                 if !inner.trimmingCharacters(in: .whitespaces).isEmpty {
-                    out.append(.italic(parseInlines(inner, syntax: syntax, insideLink: insideLink)))
+                    out.append(.italic(parseInlines(inner, syntax: syntax, insideLink: insideLink), delim: "_"))
                     i = close + 1
                     continue
                 }

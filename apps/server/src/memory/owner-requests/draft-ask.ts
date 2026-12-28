@@ -441,7 +441,7 @@ const archiveOnlyOf = (send: SendPath): SendPath => ({
  */
 /** Normalizes an agent-authored proposal's text/bubbles against the resolved formatting contract; never alters typed/forwarded text. */
 function normalizedProposalWords<
-  T extends Pick<MessageDraft, "bubbles" | "text">,
+  T extends Pick<MessageDraft, "bubbles" | "mentions" | "text">,
 >(
   fields: T,
   formatting: readonly FormattingFeature[] | undefined,
@@ -451,12 +451,24 @@ function normalizedProposalWords<
   return {
     ...fields,
     ...(fields.text !== undefined
-      ? { text: normalizeDraftText(fields.text, formatting, syntax) }
+      ? {
+          text: normalizeDraftText(
+            fields.text,
+            formatting,
+            syntax,
+            fields.mentions
+          ),
+        }
       : {}),
     ...(fields.bubbles !== undefined
       ? {
-          bubbles: fields.bubbles.map((b) =>
-            normalizeDraftText(b, formatting, syntax)
+          bubbles: fields.bubbles.map((b, idx) =>
+            normalizeDraftText(
+              b,
+              formatting,
+              syntax,
+              idx === 0 ? fields.mentions : undefined
+            )
           ),
         }
       : {}),

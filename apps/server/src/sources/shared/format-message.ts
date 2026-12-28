@@ -81,8 +81,108 @@ const TABLE_SEP = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 const SAFE_SCHEMES = new Set(["http:", "https:", "mailto:"]);
 const MATRIX_TO_HOSTS = new Set(["matrix.to", "www.matrix.to"]);
 const DOMAIN_LIKE =
-  /(?:https?:\/\/|www\.)[^\s)]+|\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.(?:com|org|net|io|co|app|dev|ai|edu|gov|me|uk|fr|de|th|jp|sg|au|ca|info|biz|xyz|gg|sh|ly|to|tv|cc|ch|nl|es|it|eu|us|in|br|ru|cn|kr|hk|tw|nz|se|no|dk|fi|pl|be|at)\b/iu;
-const RAW_URL = /(?:https?:\/\/|www\.)[^\s<>()]+/giu;
+  /(?:https?:\/\/|www\.)[^\s)]+|\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,24}\b/giu;
+const FILE_EXTENSIONS = new Set([
+  "aac",
+  "apk",
+  "avi",
+  "avif",
+  "cpp",
+  "css",
+  "csv",
+  "db",
+  "dmg",
+  "doc",
+  "docx",
+  "env",
+  "exe",
+  "flac",
+  "gif",
+  "go",
+  "gz",
+  "heic",
+  "heif",
+  "htm",
+  "html",
+  "ini",
+  "ipa",
+  "java",
+  "jpeg",
+  "jpg",
+  "js",
+  "json",
+  "jsx",
+  "kt",
+  "kts",
+  "log",
+  "m4a",
+  "md",
+  "mkv",
+  "mov",
+  "mp3",
+  "mp4",
+  "ogg",
+  "pdf",
+  "pkg",
+  "png",
+  "ppt",
+  "pptx",
+  "py",
+  "rb",
+  "rs",
+  "sql",
+  "sqlite",
+  "svg",
+  "swift",
+  "tar",
+  "toml",
+  "ts",
+  "tsv",
+  "tsx",
+  "txt",
+  "wav",
+  "webm",
+  "webp",
+  "xls",
+  "xlsx",
+  "xml",
+  "yaml",
+  "yml",
+  "zip",
+]);
+const RAW_URL_START = /(?:https?:\/\/|www\.)/giu;
+
+/** Finds raw URL character spans in `text`, allowing balanced parentheses inside URLs while excluding trailing `)`. */
+function rawUrlSpans(text: string): [number, number][] {
+  const spans: [number, number][] = [];
+  for (const match of text.matchAll(RAW_URL_START)) {
+    const start = match.index;
+    let i = start + match[0].length;
+    let parenDepth = 0;
+    while (i < text.length) {
+      const ch = text[i] ?? "";
+      if (/\s/.test(ch) || ch === "<" || ch === ">") {
+        break;
+      }
+      if (ch === "(") {
+        parenDepth += 1;
+      } else if (ch === ")") {
+        if (parenDepth === 0) {
+          break;
+        }
+        parenDepth -= 1;
+      }
+      i += 1;
+    }
+    while (i > start && /[.,;:!?]/.test(text[i - 1] ?? "")) {
+      i -= 1;
+    }
+    if (i > start + match[0].length) {
+      spans.push([start, i]);
+    }
+  }
+  return spans;
+}
 
 const normalizeHost = (host: string) =>
   host.toLowerCase().replace(/^www\./, "");
@@ -113,18 +213,25 @@ export function isMisleadingLinkLabel(label: string, href: string): boolean {
     return false;
   }
   const targetHost = normalizeHost(parsedHref.hostname);
-  const match = DOMAIN_LIKE.exec(label);
-  if (!match) {
-    return false;
+  for (const match of label.matchAll(DOMAIN_LIKE)) {
+    const candidate = match[0];
+    const isExplicitUrl = /^(?:https?:\/\/|www\.)/i.test(candidate);
+    if (!isExplicitUrl) {
+      const tld = candidate.slice(candidate.lastIndexOf(".") + 1).toLowerCase();
+      if (FILE_EXTENSIONS.has(tld)) {
+        continue;
+      }
+    }
+    const parsedLabel = URL.parse(
+      /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`
+    );
+    if (parsedLabel && parsedLabel.hostname.length > 0) {
+      if (normalizeHost(parsedLabel.hostname) !== targetHost) {
+        return true;
+      }
+    }
   }
-  const candidate = match[0];
-  const parsedLabel = URL.parse(
-    /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`
-  );
-  if (!parsedLabel || parsedLabel.hostname.length === 0) {
-    return false;
-  }
-  return normalizeHost(parsedLabel.hostname) !== targetHost;
+  return false;
 }
 
 const isWordBoundaryBefore = (s: string, i: number) =>
@@ -720,10 +827,7 @@ function tagMentionsInBlocks(
     if (nextIdx >= mentions.length) {
       return [{ kind: "text", text }];
     }
-    const urlSpans: [number, number][] = [];
-    for (const match of text.matchAll(RAW_URL)) {
-      urlSpans.push([match.index, match.index + match[0].length]);
-    }
+    const urlSpans = rawUrlSpans(text);
     const insideUrl = (at: number, end: number) =>
       urlSpans.some(([s, e]) => at >= s && end <= e);
 
@@ -1346,21 +1450,240 @@ export function formatPlainText(
 }
 
 /**
+ * Finds exact source character ranges `[start, end]` in `text` for each sequential mention in `mentions`, skipping
+ * fenced code blocks, inline code spans, Markdown links/images, and balanced-paren raw URLs. Used for verbatim
+ * plain-approved delivery with mentions so original characters and line breaks are never altered.
+ */
+function mentionSpansInSource(
+  text: string,
+  mentions: readonly { name: string }[]
+): { end: number; index: number; start: number }[] {
+  if (mentions.length === 0) {
+    return [];
+  }
+  const excluded: [number, number][] = [];
+  // 1. Fenced code blocks (line-by-line, preserving exact char offsets)
+  let lineStart = 0;
+  let openFence: string | undefined;
+  let fenceStart = -1;
+  while (lineStart <= text.length) {
+    const nl = text.indexOf("\n", lineStart);
+    const lineEnd = nl === -1 ? text.length : nl;
+    const rawLine = text.slice(lineStart, lineEnd).replace(/\r$/, "");
+    if (openFence === undefined) {
+      const m = FENCE_OPEN.exec(rawLine);
+      if (m) {
+        openFence = m[1] ?? "```";
+        fenceStart = lineStart;
+      }
+    } else {
+      const trimmed = rawLine.trim();
+      if (trimmed.startsWith(openFence) && trimmed.replaceAll("`", "") === "") {
+        excluded.push([fenceStart, lineEnd]);
+        openFence = undefined;
+        fenceStart = -1;
+      }
+    }
+    if (nl === -1) break;
+    lineStart = nl + 1;
+  }
+
+  const isInsideExcluded = (idx: number) =>
+    excluded.some(([s, e]) => idx >= s && idx < e);
+
+  // 2. Inline code spans, Markdown links/images
+  let i = 0;
+  while (i < text.length) {
+    if (isInsideExcluded(i)) {
+      i += 1;
+      continue;
+    }
+    if (text[i] === "\\" && i + 1 < text.length) {
+      i += 2;
+      continue;
+    }
+    if (text[i] === "`") {
+      let ticks = 1;
+      while (text[i + ticks] === "`") ticks += 1;
+      const close = text.indexOf("`".repeat(ticks), i + ticks);
+      if (close > i + ticks) {
+        excluded.push([i, close + ticks]);
+        i = close + ticks;
+        continue;
+      }
+    }
+    if (text[i] === "!" && text[i + 1] === "[") {
+      const cb = findMatchingBracket(text, i + 1);
+      if (cb > i + 1 && text[cb + 1] === "(") {
+        const cp = findBalancedParen(text, cb + 1);
+        if (cp > cb + 2) {
+          excluded.push([i, cp + 1]);
+          i = cp + 1;
+          continue;
+        }
+      }
+    }
+    if (text[i] === "[") {
+      const cb = findMatchingBracket(text, i);
+      if (cb > i + 1 && text[cb + 1] === "(") {
+        const cp = findBalancedParen(text, cb + 1);
+        if (cp > cb + 2) {
+          excluded.push([i, cp + 1]);
+          i = cp + 1;
+          continue;
+        }
+      }
+    }
+    i += 1;
+  }
+
+  // 3. Balanced-paren raw URLs
+  for (const span of rawUrlSpans(text)) {
+    excluded.push(span);
+  }
+
+  const overlapsExcluded = (start: number, end: number) =>
+    excluded.some(([s, e]) => start < e && end > s);
+
+  const found: { end: number; index: number; start: number }[] = [];
+  let pos = 0;
+  for (let idx = 0; idx < mentions.length; idx += 1) {
+    const m = mentions[idx];
+    if (!m) break;
+    const tag = `@${m.name}`;
+    let at = text.indexOf(tag, pos);
+    while (
+      at !== -1 &&
+      (MENTION_WORD_CHAR.test(text[at + tag.length] ?? "") ||
+        overlapsExcluded(at, at + tag.length))
+    ) {
+      at = text.indexOf(tag, at + 1);
+    }
+    if (at === -1) break;
+    found.push({ end: at + tag.length, index: idx, start: at });
+    pos = at + tag.length;
+  }
+  return found;
+}
+
+function spliceLiteralMentionsHtml(
+  text: string,
+  spans: readonly { end: number; index: number; start: number }[],
+  users: readonly string[]
+): string {
+  let html = "";
+  let pos = 0;
+  for (const span of spans) {
+    if (span.start > pos) {
+      html += escapeHtml(text.slice(pos, span.start)).replaceAll("\n", "<br>");
+    }
+    const user = users[span.index] ?? "";
+    html += `<a href="https://matrix.to/#/${escapeHtml(user)}">${escapeHtml(text.slice(span.start, span.end))}</a>`;
+    pos = span.end;
+  }
+  if (pos < text.length) {
+    html += escapeHtml(text.slice(pos)).replaceAll("\n", "<br>");
+  }
+  return html;
+}
+
+const codeProtectsMention = (
+  code: string,
+  mentions?: readonly { name: string }[]
+): boolean =>
+  Boolean(
+    mentions &&
+    mentions.some((m) => {
+      const tag = `@${m.name}`;
+      let at = code.indexOf(tag);
+      while (at !== -1) {
+        if (!MENTION_WORD_CHAR.test(code[at + tag.length] ?? "")) {
+          return true;
+        }
+        at = code.indexOf(tag, at + 1);
+      }
+      return false;
+    })
+  );
+
+/**
  * Normalizes an agent-authored proposal at ask time (`draft-ask.ts`) against the chat's verified formatting features
  * and syntax flavor, so what the owner sees on the card, copies on `sendBlocked`, and sends are identical.
+ * Preserves code delimiters around declared `@mentions` when stripping code on plain platforms so delivery cannot
+ * accidentally attach a mention to a formerly code-protected occurrence.
  * Never call on owner-typed, forwarded, or hand-edited text.
  */
 export function normalizeDraftText(
   text: string,
   formatting: readonly FormattingFeature[] | undefined,
-  syntax: FormattingSyntax
+  syntax: FormattingSyntax,
+  mentions?: readonly { name: string }[]
 ): string {
   const blocks = parseMessageBlocks(text, syntax);
+  const supported = formatting
+    ? new Set(formatting)
+    : new Set<FormattingFeature>();
+  const protectMentionCode = (b: BlockNode): BlockNode => {
+    if (supported.has("inline_code") && supported.has("code_block")) {
+      return b;
+    }
+    const keepInline = (nodes: InlineNode[]): InlineNode[] =>
+      nodes.map((n) => {
+        if (
+          n.kind === "inline_code" &&
+          !supported.has("inline_code") &&
+          codeProtectsMention(n.text, mentions)
+        ) {
+          return { kind: "text", text: n.raw };
+        }
+        if (
+          n.kind === "text" ||
+          n.kind === "inline_code" ||
+          n.kind === "image" ||
+          n.kind === "mention"
+        ) {
+          return n;
+        }
+        return { ...n, children: keepInline(n.children) };
+      });
+    switch (b.kind) {
+      case "code_block":
+        return !supported.has("code_block") &&
+          codeProtectsMention(b.code, mentions)
+          ? { kind: "paragraph", lines: [[{ kind: "text", text: b.raw }]] }
+          : b;
+      case "heading":
+        return { ...b, children: keepInline(b.children) };
+      case "paragraph":
+      case "blockquote":
+        return { ...b, lines: b.lines.map(keepInline) };
+      case "list":
+        return {
+          ...b,
+          items: b.items.map((item) => ({
+            ...item,
+            children: keepInline(item.children),
+          })),
+        };
+      case "table":
+        return {
+          ...b,
+          headers: b.headers.map(keepInline),
+          rows: b.rows.map((r) => r.map(keepInline)),
+        };
+      default:
+        return b;
+    }
+  };
+  const safeBlocks =
+    mentions && mentions.length > 0 ? blocks.map(protectMentionCode) : blocks;
   if (!formatting || formatting.length === 0) {
-    return enforceNonEmpty(text, renderBlocksPlain(blocks));
+    return enforceNonEmpty(text, renderBlocksPlain(safeBlocks));
   }
-  const supported = new Set(formatting);
-  return enforceNonEmpty(text, renderBlocksNative(blocks, supported, syntax));
+  return enforceNonEmpty(
+    text,
+    renderBlocksNative(safeBlocks, supported, syntax)
+  );
 }
 
 /**
@@ -1389,37 +1712,52 @@ export function formatMatrixMessage(
   matchedUsers: string[];
 } {
   const supported = features ? new Set(features) : new Set<FormattingFeature>();
+
+  // Plain-text delivery with preserveLiteral (already-plain approved cards, owner-typed, forwarded, hand-edited):
+  // NEVER reconstruct text through block rendering — splice mention anchors directly at verified source ranges.
+  if (supported.size === 0 && preserveLiteral) {
+    const spans = mentionSpansInSource(text, mentions);
+    const matchedUsers = spans
+      .map((s) => users[s.index])
+      .filter((u): u is string => Boolean(u));
+    if (matchedUsers.length === 0) {
+      return { body: text, matchedUsers: [] };
+    }
+    return {
+      body: text,
+      formattedBody: spliceLiteralMentionsHtml(text, spans, users),
+      matchedUsers,
+    };
+  }
+
   const rawBlocks = parseMessageBlocks(text, syntax);
   const { blocks, matchedIndices } = tagMentionsInBlocks(rawBlocks, mentions);
   const matchedUsers = matchedIndices
     .map((idx) => users[idx])
     .filter((u): u is string => Boolean(u));
 
-  // Plain-text room with no mentions: preserve literal for owner/forwarded/hand-edited/already-plain, else degrade.
+  // Plain-text room after capability narrowing (rich-approved proposal degraded to plain):
   if (supported.size === 0 && matchedUsers.length === 0) {
     return {
-      body: preserveLiteral
-        ? text
-        : enforceNonEmpty(text, renderBlocksPlain(blocks)),
+      body: enforceNonEmpty(text, renderBlocksPlain(blocks)),
       matchedUsers: [],
     };
   }
 
-  // Mentions-only on a room with no text formatting (e.g. LinkedIn): render via the AST so mentions only attach at
-  // eligible positions and preserveLiteral keeps every unsupported construct verbatim.
   if (supported.size === 0 && matchedUsers.length > 0) {
-    const body = preserveLiteral
-      ? text
-      : enforceNonEmpty(text, renderBlocksPlain(blocks));
+    const body = enforceNonEmpty(text, renderBlocksPlain(blocks));
     const state: HtmlState = {
       hasRichHtml: false,
       isEmail: false,
-      preserveLiteral,
+      preserveLiteral: false,
       supported,
       users,
     };
-    const formattedBody = renderBlocksHtml(blocks, state);
-    return { body, formattedBody, matchedUsers };
+    return {
+      body,
+      formattedBody: renderBlocksHtml(blocks, state),
+      matchedUsers,
+    };
   }
 
   const state: HtmlState = {

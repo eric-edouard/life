@@ -42,12 +42,12 @@ object ChatFormatting {
 
     sealed interface InlineNode {
         data class Text(val text: String) : InlineNode
-        data class Bold(val children: List<InlineNode>) : InlineNode
-        data class Italic(val children: List<InlineNode>) : InlineNode
-        data class Strikethrough(val children: List<InlineNode>) : InlineNode
+        data class Bold(val children: List<InlineNode>, val delim: String = "**") : InlineNode
+        data class Italic(val children: List<InlineNode>, val delim: String = "_") : InlineNode
+        data class Strikethrough(val children: List<InlineNode>, val delim: String = "~~") : InlineNode
         data class Underline(val children: List<InlineNode>) : InlineNode
         data class Spoiler(val children: List<InlineNode>) : InlineNode
-        data class InlineCode(val text: String) : InlineNode
+        data class InlineCode(val text: String, val raw: String = "`$text`") : InlineNode
         data class Link(
             val children: List<InlineNode>,
             val href: String,
@@ -80,8 +80,15 @@ object ChatFormatting {
     private val QUOTE = Regex("^>(?:\\s?(.*))?$")
     private val TABLE_SEP = Regex("^\\s*\\|?\\s*:?-{3,}:?\\s*(?:\\|\\s*:?-{3,}:?\\s*)*\\|?\\s*$")
     private val DOMAIN_LIKE = Regex(
-        "(?:https?://|www\\.)[^\\s)]+|\\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.(?:com|org|net|io|co|app|dev|ai|edu|gov|me|uk|fr|de|th|jp|sg|au|ca|info|biz|xyz|gg|sh|ly|to|tv|cc|ch|nl|es|it|eu|us|in|br|ru|cn|kr|hk|tw|nz|se|no|dk|fi|pl|be|at)\\b",
+        "(?:https?://|www\\.)[^\\s)]+|\\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.[a-z]{2,24}\\b",
         RegexOption.IGNORE_CASE,
+    )
+    private val FILE_EXTENSIONS = setOf(
+        "aac", "apk", "avi", "avif", "cpp", "css", "csv", "db", "dmg", "doc", "docx", "env", "exe",
+        "flac", "gif", "go", "gz", "heic", "heif", "htm", "html", "ini", "ipa", "java", "jpeg", "jpg",
+        "js", "json", "jsx", "kt", "kts", "log", "m4a", "md", "mkv", "mov", "mp3", "mp4", "ogg", "pdf",
+        "pkg", "png", "ppt", "pptx", "py", "rb", "rs", "sql", "sqlite", "svg", "swift", "tar", "toml",
+        "ts", "tsv", "tsx", "txt", "wav", "webm", "webp", "xls", "xlsx", "xml", "yaml", "yml", "zip",
     )
 
     private const val PARSE_CACHE_LIMIT = 512
@@ -131,10 +138,19 @@ object ChatFormatting {
         val uri = runCatching { URI(href.trim()) }.getOrNull() ?: return false
         if (uri.scheme?.equals("mailto", ignoreCase = true) == true) return false
         val targetHost = normalizeHost(uri.host ?: return false)
-        val match = DOMAIN_LIKE.find(label)?.value ?: return false
-        val candidate = if (match.startsWith("http://", true) || match.startsWith("https://", true)) match else "https://$match"
-        val labelHost = runCatching { URI(candidate).host }.getOrNull() ?: return false
-        return normalizeHost(labelHost) != targetHost
+        for (match in DOMAIN_LIKE.findAll(label)) {
+            val raw = match.value
+            val lower = raw.lowercase()
+            val isExplicitUrl = lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("www.")
+            if (!isExplicitUrl) {
+                val tld = lower.substringAfterLast('.', "")
+                if (tld in FILE_EXTENSIONS) continue
+            }
+            val candidate = if (lower.startsWith("http://") || lower.startsWith("https://")) raw else "https://$raw"
+            val labelHost = runCatching { URI(candidate).host }.getOrNull() ?: continue
+            if (normalizeHost(labelHost) != targetHost) return true
+        }
+        return false
     }
 
     private fun normalizeHost(host: String): String = host.lowercase().removePrefix("www.")
@@ -453,7 +469,7 @@ object ChatFormatting {
                         code = code.substring(1, code.length - 1)
                     }
                     if (code.isNotEmpty()) {
-                        out.add(InlineNode.InlineCode(code))
+                        out.add(InlineNode.InlineCode(code, s.substring(i, close + ticks)))
                         i = close + ticks
                         continue
                     }
@@ -521,7 +537,7 @@ object ChatFormatting {
                 if (close > i + 2) {
                     val inner = s.substring(i + 2, close)
                     if (inner.isNotBlank()) {
-                        out.add(InlineNode.Bold(parseInlines(inner, syntax, insideLink)))
+                        out.add(InlineNode.Bold(parseInlines(inner, syntax, insideLink), "**"))
                         i = close + 2
                         continue
                     }
@@ -532,7 +548,7 @@ object ChatFormatting {
                 if (close > i + 2) {
                     val inner = s.substring(i + 2, close)
                     if (inner.isNotBlank()) {
-                        out.add(InlineNode.Bold(parseInlines(inner, syntax, insideLink)))
+                        out.add(InlineNode.Bold(parseInlines(inner, syntax, insideLink), "__"))
                         i = close + 2
                         continue
                     }
@@ -543,7 +559,7 @@ object ChatFormatting {
                 if (close > i + 2) {
                     val inner = s.substring(i + 2, close)
                     if (inner.isNotBlank()) {
-                        out.add(InlineNode.Strikethrough(parseInlines(inner, syntax, insideLink)))
+                        out.add(InlineNode.Strikethrough(parseInlines(inner, syntax, insideLink), "~~"))
                         i = close + 2
                         continue
                     }
@@ -554,7 +570,7 @@ object ChatFormatting {
                 if (close > i + 1) {
                     val inner = s.substring(i + 1, close)
                     if (inner.isNotBlank()) {
-                        out.add(InlineNode.Strikethrough(parseInlines(inner, syntax, insideLink)))
+                        out.add(InlineNode.Strikethrough(parseInlines(inner, syntax, insideLink), "~"))
                         i = close + 1
                         continue
                     }
@@ -566,7 +582,7 @@ object ChatFormatting {
                     val inner = s.substring(i + 1, close)
                     if (inner.isNotBlank()) {
                         val children = parseInlines(inner, syntax, insideLink)
-                        out.add(if (syntax == Syntax.WHATSAPP) InlineNode.Bold(children) else InlineNode.Italic(children))
+                        out.add(if (syntax == Syntax.WHATSAPP) InlineNode.Bold(children, "*") else InlineNode.Italic(children, "*"))
                         i = close + 1
                         continue
                     }
@@ -577,7 +593,7 @@ object ChatFormatting {
                 if (close > i + 1) {
                     val inner = s.substring(i + 1, close)
                     if (inner.isNotBlank()) {
-                        out.add(InlineNode.Italic(parseInlines(inner, syntax, insideLink)))
+                        out.add(InlineNode.Italic(parseInlines(inner, syntax, insideLink), "_"))
                         i = close + 1
                         continue
                     }
@@ -830,36 +846,68 @@ private fun AnnotatedString.Builder.appendInline(
     when (node) {
         is ChatFormatting.InlineNode.Text -> append(plainLinkedAnnotated(node.text, linkColour, mentionColour, mentions, openLink))
         is ChatFormatting.InlineNode.InlineCode -> {
-            val start = length
-            append(node.text)
             if ("inline_code" in supported) {
+                val start = length
+                append(node.text)
                 addStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = ink.copy(alpha = 0.08f)), start, length)
+            } else {
+                append(node.raw)
             }
         }
         is ChatFormatting.InlineNode.Bold -> {
-            val start = length
-            node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
-            if ("bold" in supported) addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, length)
+            if ("bold" in supported) {
+                val start = length
+                node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
+                addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, length)
+            } else {
+                append(node.delim)
+                node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
+                append(node.delim)
+            }
         }
         is ChatFormatting.InlineNode.Italic -> {
-            val start = length
-            node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
-            if ("italic" in supported) addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, length)
+            if ("italic" in supported) {
+                val start = length
+                node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
+                addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, length)
+            } else {
+                append(node.delim)
+                node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
+                append(node.delim)
+            }
         }
         is ChatFormatting.InlineNode.Strikethrough -> {
-            val start = length
-            node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
-            if ("strikethrough" in supported) addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), start, length)
+            if ("strikethrough" in supported) {
+                val start = length
+                node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
+                addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), start, length)
+            } else {
+                append(node.delim)
+                node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
+                append(node.delim)
+            }
         }
         is ChatFormatting.InlineNode.Underline -> {
-            val start = length
-            node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
-            if ("underline" in supported) addStyle(SpanStyle(textDecoration = TextDecoration.Underline), start, length)
+            if ("underline" in supported) {
+                val start = length
+                node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
+                addStyle(SpanStyle(textDecoration = TextDecoration.Underline), start, length)
+            } else {
+                append("<u>")
+                node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
+                append("</u>")
+            }
         }
         is ChatFormatting.InlineNode.Spoiler -> {
-            val start = length
-            node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
-            if ("spoiler" in supported) addStyle(SpanStyle(background = ink.copy(alpha = 0.14f)), start, length)
+            if ("spoiler" in supported) {
+                val start = length
+                node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
+                addStyle(SpanStyle(background = ink.copy(alpha = 0.14f)), start, length)
+            } else {
+                append("||")
+                node.children.forEach { appendInline(it, supported, linkColour, mentionColour, mutedColour, ink, mentions, showLinkDestinations, openLink) }
+                append("||")
+            }
         }
         is ChatFormatting.InlineNode.Image -> {
             append(plainLinkedAnnotated(ChatFormatting.imageAsPlain(node.alt, node.href, node.safe), linkColour, mentionColour, emptyList(), openLink))

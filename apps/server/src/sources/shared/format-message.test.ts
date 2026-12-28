@@ -292,6 +292,60 @@ describe("Matrix contentOf and editContentOf across bridges", () => {
     );
   });
 
+  test("plain proposals with mentions keep exact characters and line breaks intact (e.g. `# Ticket ###` + `@Sam`)", () => {
+    const approved = normalizeDraftText(
+      "@Sam\n`# Ticket ###`",
+      undefined,
+      "markdown",
+      [{ name: "Sam" }]
+    );
+    expect(approved).toBe("@Sam\n# Ticket ###");
+    const delivered = textContentOf(
+      {
+        chat: "!li",
+        mentions: [{ name: "Sam", sender: "sam" }],
+        preserveLiteral: false,
+        text: approved,
+      },
+      {
+        features: LINKEDIN_ROOM,
+        syntax: "markdown",
+        users: ["@li_sam:life.local"],
+      }
+    );
+    expect(delivered.body).toBe("@Sam\n# Ticket ###");
+    expect(delivered.formatted_body).toBe(
+      '<a href="https://matrix.to/#/@li_sam:life.local">@Sam</a><br># Ticket ###'
+    );
+  });
+
+  test("plain proposals with code-protected mentions keep backticks so delivery links only the visible mention", () => {
+    const approved = normalizeDraftText(
+      "Copy `@Sam` then ask @Sam",
+      undefined,
+      "markdown",
+      [{ name: "Sam" }]
+    );
+    expect(approved).toBe("Copy `@Sam` then ask @Sam");
+    const delivered = textContentOf(
+      {
+        chat: "!li",
+        mentions: [{ name: "Sam", sender: "sam" }],
+        preserveLiteral: false,
+        text: approved,
+      },
+      {
+        features: LINKEDIN_ROOM,
+        syntax: "markdown",
+        users: ["@li_sam:life.local"],
+      }
+    );
+    expect(delivered.body).toBe("Copy `@Sam` then ask @Sam");
+    expect(delivered.formatted_body).toBe(
+      'Copy `@Sam` then ask <a href="https://matrix.to/#/@li_sam:life.local">@Sam</a>'
+    );
+  });
+
   test("plain proposals are never double-parsed at delivery (e.g. `**keep**` -> **keep** approved and delivered verbatim)", () => {
     const approved = normalizeDraftText(
       "Literal `**keep**` for @Sam",
@@ -458,11 +512,31 @@ describe("AST mention and link safety", () => {
     expect(afterNormMention.formatted_body).toBe(
       'docs (https://example.org/@Sam) hello <a href="https://matrix.to/#/@li_sam:life.local">@Sam</a>'
     );
+
+    // URL with balanced parentheses containing @Sam: skips URL occurrence and links visible `hi @Sam`
+    const parenUrl = "https://example.org/a(b)/@Sam hi @Sam";
+    expect(visibleMentionsAt(parenUrl, [{ name: "Sam" }])).toEqual([0]);
+    const parenOut = textContentOf(
+      {
+        chat: "!li",
+        mentions: [{ name: "Sam", sender: "sam" }],
+        preserveLiteral: true,
+        text: parenUrl,
+      },
+      {
+        features: LINKEDIN_ROOM,
+        syntax: "markdown",
+        users: ["@li_sam:life.local"],
+      }
+    );
+    expect(parenOut.formatted_body).toBe(
+      'https://example.org/a(b)/@Sam hi <a href="https://matrix.to/#/@li_sam:life.local">@Sam</a>'
+    );
   });
 
-  test("blocks matrix.to links, unsafe schemes, nested links, remote images, misleading 2-label domains, and escapes HTML/attributes", () => {
+  test("blocks matrix.to links, unsafe schemes, nested links, remote images, misleading domains (any TLD), and escapes HTML/attributes", () => {
     const jsScheme = ["java", "script:"].join("");
-    const evil = `[Ana](https://matrix.to/#/@wa_ana:life.local) [x](${jsScheme}alert(1)) [d](data:text/html,hi) [l](life:person:1) [[inner](https://a.com)](https://b.com) ![logo](https://evil.com/px.png) [example.com](https://other.org/a) <b>raw</b> <script>x</script> [q](https://example.com/?a=1&b="2")`;
+    const evil = `[Ana](https://matrix.to/#/@wa_ana:life.local) [x](${jsScheme}alert(1)) [d](data:text/html,hi) [l](life:person:1) [[inner](https://a.com)](https://b.com) ![logo](https://evil.com/px.png) [example.com](https://other.org/a) [example.store](https://other.org/b) [report.pdf](https://example.com/report.pdf) <b>raw</b> <script>x</script> [q](https://example.com/?a=1&b="2")`;
     const out = textContentOf(
       {
         chat: "!tg",
@@ -480,7 +554,12 @@ describe("AST mention and link safety", () => {
     expect(out.formatted_body).not.toContain("<b>");
     expect(out.formatted_body).not.toContain("<script>");
     expect(out.formatted_body).not.toContain('<a href="https://other.org/a">');
+    expect(out.formatted_body).not.toContain('<a href="https://other.org/b">');
     expect(out.formatted_body).toContain("example.com (https://other.org/a)");
+    expect(out.formatted_body).toContain("example.store (https://other.org/b)");
+    expect(out.formatted_body).toContain(
+      '<a href="https://example.com/report.pdf">report.pdf</a>'
+    );
     expect(out.formatted_body).toContain("&lt;b&gt;raw&lt;/b&gt;");
     expect(out.formatted_body).toContain(
       '<a href="https://example.com/?a=1&amp;b=&quot;2&quot;">q</a>'
