@@ -17,8 +17,10 @@ Then continue [on your iPhone](#on-your-iphone) or [on your Android phone](#on-y
    it returns. If the window doesn't return, open Life from Applications. You can also choose **Skip for now**.
    Google and new chats from linked WhatsApp work without this permission.
 4. Confirm your name, choose your AI and pair your phone or choose **Pair later**. Connect accounts and set up backup
-   afterwards. The **L** menu offers **Screen and remote control…**, **Unlock from iPhone…** and **Always on…**.
-   Until you choose Always on, the Mac sleeps as usual.
+   afterwards. Your Mac sleeps as usual unless you change it in the **L** menu.
+   Choose **Keep Mac awake…** → **Awake while plugged in** to prevent idle sleep without an administrator
+   password. On a laptop, keeping it awake with the lid closed may need administrator approval.
+   **Unlock from phone…** and **Screen and remote control…** are separate, optional choices.
    Setup ends on a map of what Life takes in and does. Choose anything on it for details.
 
 Life is in the Dock and, as an **L**, in the menu bar. Closing the window leaves it running. To stop it, choose **Quit
