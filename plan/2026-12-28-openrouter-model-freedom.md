@@ -25,34 +25,58 @@ an unmarked model never reaches a host without an explicit no-retention promise 
 
 ## Decisions
 
-1. **Retention of a model** comes from the catalog in one function: `nothing` (at least one host with `safety_retention: false`),
-   `flagged` (only hosts with `true`), `noPromise` (no row), `unknown` (catalog not read). It is sent with each model as `retention`. The phones never derive it.
-2. **Accepted models:** `openrouter.mayKeepCopy`, a list of model ids. The phone adds the id before it saves a marked model, on the same tap.
-   A list, not a flag: memory and each agent can run different models. Changing model cannot carry an old acceptance to another one.
-3. **Memory and voice routing:** a model with no-retention hosts uses only those (`only`, `zdr: true`), as #6213 does. Otherwise, an accepted
-   model uses its healthy hosts, without `zdr`. Otherwise nothing is sent. `data_collection: "deny"` and no fallback stay everywhere.
-4. **Pause:** in that last case the call fails with its own reason, work waits like it does with no key, and is never dropped or counted as an empty answer.
-   Memory AI says which model stopped and offers the selector. A model saved earlier under the old promise is treated the same way: asked, never assumed.
-5. **Catalog not readable:** Flash keeps its fixed hosts (#6213's documented limit). An accepted model needs its host list, so it waits. The selector shows "Couldn't check".
-6. **Agents:** the server writes the accepted ids and each chosen model's no-retention hosts in Life's Pi home. The Pi extension (T3 patch 0014) reads that file on each
-   request: hosts pinned with `zdr: true`, or an accepted model without `zdr`. File missing or model absent from it: `zdr: true` as today. The
-   Anthropic and OpenAI `ignore` goes. The store step keeps other OpenRouter models and still converts the old name `flash`.
+1. **Retention of a model** comes from the catalog in one server function: `nothing` (at least one host with `safety_retention: false`),
+   `flagged` (only hosts with `true`), `noPromise` (no row, or no explicit flag), `unknown` (catalog not read). It is sent with each model
+   as `retention`. The phones never derive it.
+2. **One routing decision, taken right before sending.** `readOpenRouterRoute(model, speed)` returns either the hosts and the exact `provider` object, or a
+   pause with its reason. `askRoutes` calls it for every OpenRouter request; settings only carry model and speed, and `openRouterRouteFor` stops
+   embedding hosts. A route that names hosts (the pinned judge, a developer's override) has them intersected with the decision, never trusted.
+   - A model with healthy no-retention hosts uses only those, with `zdr: true`, accepted or not.
+   - Otherwise an accepted model uses its healthy hosts, without `zdr`.
+   - Otherwise it pauses. `data_collection: "deny"`, `only` and no fallback are on every request. The Anthropic and OpenAI host blocks go.
+   - A model whose no-retention hosts are only unhealthy right now fails as today (no host), and does not turn into a pause or use a retaining host.
+   - Catalog not readable: Flash keeps its fixed hosts, the one exception. Any other model waits. A loaded catalog overrules the fixed hosts.
+3. **Acceptance is one write with the choice.** `change_setting` takes an optional `acceptsRetention: <model id>`, valid only on an owner app's tap
+   (`isOwnersApp`, no `said`), and only for a model that this same change selects or that is already selected (to accept a paused one).
+   `setSettings` writes the selection and adds the id to `openrouter.mayKeepCopy` in the same locked write; a refused or failed change stores neither.
+   The key is in `NOT_SETTINGS`: no screen, Ask Life, worker or CLI change can write it. A selection of a marked model by words is saved and pauses until his tap.
+   It is a list of model ids, and one acceptance covers every use of that model; the model's page says "For memory and agents".
+4. **A pause is like being offline, never lost work.** `askRoutes` throws `model_paused` before any host. `attempt` in `run.ts` rethrows that one name, so
+   a run stops instead of counting its items failed. The nightly and the backfill ask the same decision before starting, and treat a
+   `model_paused` failure as they treat an offline one: no try spent, no failed week, no mail. Voice returns `waits()` with its own words.
+   Memory AI says "<model> may now keep a copy. Life stopped using it." with "Keep using it" and "Choose another". A model
+   saved under the old promise lands here too: asked, never assumed.
+5. **Agents, checked twice from the same decision.**
+   - Before each turn `requireT3Selection` resolves the `pi` model through decision 2 and refuses with a `model_paused` reason (`catalog unknown`: `check_unavailable`, retried as today).
+   - It then writes that model's route to `openrouter-routes.json` in Life's Pi home: atomically, private, `{ [model]: { provider, until } }`, `until` one catalog TTL later.
+     The server renews the entries of selected models at each catalog refresh while a turn runs, so a long turn or a compaction does not expire.
+   - The Pi extension (T3 patch 0014) reads the file on every request, by the payload's own model. Valid: it sets that `provider`. Missing, malformed, expired or
+     another model: it replaces the whole payload with one that has no messages, no tools and a model id that does not exist, so OpenRouter answers 400 and none of his words leave.
+     It never throws, because Pi catches a throw and sends the original payload.
+   - The store step converts only the old alias `flash`; every other OpenRouter model stays.
+6. **Agent choices offer only what Pi can run.** `agentChoicesOf` joins each T3 model of the `pi` instance with its `retention`, tier, price and maker from the
+   catalog. The phones stop inventing slugs. A selected model missing from either list stays shown by its name with "Couldn't check", never as Flash.
 7. **Selector (design shown to the owner on 28 Dec, then "full send"):** one line, "Models keep nothing you send, unless marked."; the mark is a copy glyph and
    "May keep a copy" on the row; models that keep nothing come first in each group. A model's page draws the same two made-up lines "While it works" and
-   "After it answers": they fade when nothing is kept, they stay otherwise. Marked: one row "Also strong, keeps nothing" (same maker first, then nearest price, same
-   tier). `flagged` says "Its safety checks can keep messages they flag."; `noPromise` says "The company running it can hold on to what Life sends." No retention time, since the API gives none.
+   "After it answers": they fade when nothing is kept, they stay otherwise. Marked: one row "Also strong, keeps nothing", picked on the phone from the list it
+   already has (same maker, then nearest price, same tier). `flagged` says "Its safety checks can keep messages they flag."; `noPromise` says "The company running it
+   can hold on to what Life sends." No retention time, since the API gives none. Tapping "Use <model>" is the acceptance. No second warning.
 8. **Claims:** "Keeps no data" for OpenRouter follows the chosen model in Memory AI, Data sharing, provider words and status words. `SECURITY.md`,
-   `.claude/rules/models-and-prompts.md`, `docs/operations.md`, `docs/product.md` and the setting's own info change in the same PR.
+   `.claude/rules/models-and-prompts.md`, `docs/operations.md`, `docs/product.md`, `docs/glossary.md` and the setting's own info change in the same PR.
 
-Unchanged: Flash stays the default, evaluation's judge stays pinned, cloud speech stays on zero retention, the development replay stays on Flash.
+Unchanged: Flash stays the default, evaluation's judge stays on its pinned model, cloud speech stays on zero retention, the development replay stays on Flash.
 
 ## Checks
 
-- Routing, each input class: explicit false, explicit true, missing flag, no row, no catalog; each with and without acceptance. Assert the exact `provider` sent, and that nothing is sent when paused.
-- A model that loses its last no-retention host pauses, and resumes once accepted or switched, with its waiting work done.
-- Acceptance of one model does not open another, and memory's choice does not open an agent's model.
-- Pi extension: pinned, accepted, missing file. Store step: an Opus selection survives a restart.
-- Both phones: list, marked page, unmarked page, couldn't check, in light and dark; iPhone Duo; large text; Reduce Motion.
+- Routing, each input class: explicit false, explicit true, missing flag, no row, mixed hosts, only unhealthy no-retention hosts, no catalog; each with and without
+  acceptance. Assert the exact `provider` sent, and that no request is made when paused. A route built while warm is reused after the catalog changes.
+- An accepted model that regains a no-retention host uses it.
+- Acceptance: a cancelled draft and a failed validation store neither value; two saves at once keep both; `said`, a worker, Ask Life and a paired agent are refused;
+  a model other than the one selected is refused; accepting an unchanged paused selection works.
+- Pause: more paused ticks than the normal retries allow, a restart, then accept or switch: the nightly and the skipped-week counter are untouched and the original work completes. Voice waits and resumes.
+- Pi at the HTTP boundary, with a local server recording bodies: valid, missing, malformed, expired, another model, resumed turn, compaction. In each refusal the body holds none of the prompt.
+- Store step: old `flash` converts; an Opus selection survives a normal restart. Project and role overrides are checked by their own model.
+- Both phones: list, marked page, unmarked page, paused, couldn't check, in light and dark; iPhone Duo; large text; Reduce Motion.
 - Live: one harmless call on Opus 5.6 for memory's route and one agent turn; Flash's route unchanged.
 
 ## Milestones
