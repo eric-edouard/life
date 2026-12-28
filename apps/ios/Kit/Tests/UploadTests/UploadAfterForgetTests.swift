@@ -483,8 +483,9 @@ import Timeline
         let start = at(Double(i * 10))
         let end = at(Double(i * 10 + 10))
         let segment = PlaybackSegment(
-            deviceID: pendantA, pages: UInt64(i * 10)...UInt64(i * 10 + 9),
-            interval: start..<end, windows: [])
+            deviceID: pendantA, file: "\(i * 10)-\(i * 10 + 9).caf",
+            pages: UInt64(i * 10)...UInt64(i * 10 + 9),
+            interval: start..<end, decodeGaps: [], windows: [])
         try derived.write(segment)
     }
 
