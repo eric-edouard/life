@@ -1,4 +1,4 @@
-# Any OpenRouter model, with an honest retention mark [IMPLEMENTING]
+# Any OpenRouter model, with an honest retention mark [REVIEWING]
 
 Created: 2026-12-28
 Updated: 2026-12-28
@@ -94,9 +94,9 @@ Unchanged: Flash stays the default, evaluation's judge stays on its pinned model
 ## Milestones
 
 - [x] Plan reviewed · D01
-- [ ] Server, settings and memory routing · D02
-- [ ] Agents: Pi extension and store step · D03
-- [ ] iPhone selector · D04
-- [ ] Android selector · D05
-- [ ] Claims and docs · D06
+- [x] Server, settings and memory routing · D02
+- [x] Agents: Pi extension and store step · D03
+- [x] iPhone selector · D04
+- [x] Android selector · D05
+- [x] Claims and docs · D06
 - [ ] Reviewed, proven on screens, landed · D07
