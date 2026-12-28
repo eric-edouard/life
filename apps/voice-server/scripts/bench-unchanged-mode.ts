@@ -1,6 +1,6 @@
 // How long a speech upload takes to become words on a large made-up archive, for an owner who keeps everything
 // (docs/plans/2026-12-28-recording-privacy.md, "Speed"). Run it on two checkouts, turn about, and compare:
-//   bun apps/voice-server/scripts/bench-unchanged-mode.ts [jobs] [uploads]
+//   bun run --cwd apps/voice-server bench:unchanged-mode [jobs] [uploads]
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,8 +9,15 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { connect, migrateDb } from "@voice/db";
 
 import { pendantOggOpus } from "../src/cut/audio";
-import { cut, storeFragment } from "../src/cut/index";
+import { storeFragment } from "../src/cut/index";
 import { memoryAudioStore } from "../src/store/audio-store";
+import {
+  fakeSpeechService,
+  spokenTurn,
+  spokenWord,
+  testConfig,
+} from "../src/test-support/testing";
+import { jobWorker } from "../src/transcribe/index";
 
 const [jobs = 60_000, uploads = 300] = process.argv.slice(2).map(Number);
 const DAY = Date.parse("2026-11-01T00:00:00Z");
@@ -19,6 +26,13 @@ const SOURCE = "limitless-pendant-bench";
 const TURNS = 10;
 
 const dir = await mkdtemp(join(tmpdir(), "voice-bench-"));
+const speech = fakeSpeechService();
+speech.heard = {
+  durationSeconds: 20,
+  models: {},
+  turns: [spokenTurn(0, 20, "en")],
+  words: [spokenWord(1, "benchmark")],
+};
 const db = connect(join(dir, "archive.sqlite"));
 try {
   migrateDb(db);
@@ -41,8 +55,16 @@ try {
     select id, i, capture_start + i * 5000, capture_start + i * 5000 + 4000, 'eng', 'made up words', '[]' from transcription_jobs, n`);
 
   const audio = memoryAudioStore();
+  const worker = jobWorker(
+    db,
+    testConfig("http://localhost:1", {
+      IDENTITY_SECRET: "speech-test-secret",
+      IDENTITY_URL: `http://localhost:${speech.server.port}`,
+    }),
+    audio
+  );
   const stored: number[] = [];
-  const closed: number[] = [];
+  const worded: number[] = [];
   for (let i = 0; i < uploads; i += 1) {
     const start = DAY + i * MINUTE;
     const page = (jobs + i) * 10;
@@ -66,28 +88,31 @@ try {
       `update sources set heard_through = ${start + MINUTE}, sent_through = ${start + MINUTE} where id = '${SOURCE}'`
     );
     const t2 = performance.now();
-    await cut(db, audio, start + MINUTE, () => ({
-      billableSeconds: 0,
-      settingsHash: `bench-${i}`,
-    }));
-    closed.push(performance.now() - t2);
+    await worker.work();
+    worded.push(performance.now() - t2);
     stored.push(t1 - t0);
   }
   const at = (values: number[], q: number) =>
     values.toSorted((a, b) => a - b)[Math.floor(values.length * q)]?.toFixed(2);
-  const left = $client
-    .query("select count(*) as n from speech_fragments where job_id is null")
-    .get();
+  await worker.stop();
+  const heard = $client
+    .query<{ n: number }, []>(
+      "select count(distinct job_id) as n from turns where text like '%benchmark%'"
+    )
+    .get()?.n;
+  if (heard !== uploads) {
+    throw new Error(`${heard} of ${uploads} uploads became words`);
+  }
   process.stdout.write(
     `${JSON.stringify({
-      closeMs: { p50: at(closed, 0.5), p95: at(closed, 0.95) },
       jobs,
-      left,
       storeMs: { p50: at(stored, 0.5), p95: at(stored, 0.95) },
       uploads,
+      wordsMs: { p50: at(worded, 0.5), p95: at(worded, 0.95) },
     })}\n`
   );
 } finally {
+  await speech.server.stop(true);
   db.$client.close(true);
   await rm(dir, { force: true, recursive: true });
 }

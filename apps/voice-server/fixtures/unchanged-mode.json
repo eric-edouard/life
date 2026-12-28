@@ -803,7 +803,11 @@
     },
     "outside": [
       {
-        "talk": 1,
+        "audio": "bytes 2a8bd0a6c96df962",
+        "headers": {
+          "x-languages": "0"
+        },
+        "path": "/transcribe",
         "to": "speech service"
       },
       {
@@ -817,7 +821,27 @@
         "user": "text da60100889405386"
       },
       {
-        "talk": 100,
+        "audio": "bytes 2a8bd0a6c96df962",
+        "headers": {
+          "x-ranges": "[[0.5,11.8],[12.5,23.8],[24.5,39.8]]"
+        },
+        "path": "/embed-ranges",
+        "to": "speech service"
+      },
+      {
+        "audio": "bytes 4aab43dc9d28138d",
+        "headers": {
+          "x-languages": "0"
+        },
+        "path": "/transcribe",
+        "to": "speech service"
+      },
+      {
+        "audio": "bytes 4aab43dc9d28138d",
+        "headers": {
+          "x-ranges": "[[0.5,14.8],[15.5,29.8]]"
+        },
+        "path": "/embed-ranges",
         "to": "speech service"
       },
       {
@@ -825,7 +849,19 @@
         "user": "text 181317a2ece0f437"
       },
       {
-        "talk": 200,
+        "audio": "bytes b791f20dd6a9e0ae",
+        "headers": {
+          "x-languages": "0"
+        },
+        "path": "/transcribe",
+        "to": "speech service"
+      },
+      {
+        "audio": "bytes b791f20dd6a9e0ae",
+        "headers": {
+          "x-ranges": "[[0.5,14.8],[15.5,29.8]]"
+        },
+        "path": "/embed-ranges",
         "to": "speech service"
       },
       {
@@ -833,7 +869,11 @@
         "user": "text 38b474626ee028ae"
       },
       {
-        "talk": 150,
+        "audio": "bytes a01283118b636dcb",
+        "headers": {
+          "x-languages": "0"
+        },
+        "path": "/transcribe",
         "to": "speech service"
       },
       {
@@ -841,7 +881,19 @@
         "user": "text 99055969441c0027"
       },
       {
-        "talk": 400,
+        "audio": "bytes a01283118b636dcb",
+        "headers": {
+          "x-ranges": "[[0.5,19.8]]"
+        },
+        "path": "/embed-ranges",
+        "to": "speech service"
+      },
+      {
+        "audio": "bytes b869814c62fe89fe",
+        "headers": {
+          "x-languages": "0"
+        },
+        "path": "/transcribe",
         "to": "speech service"
       },
       {
@@ -849,12 +901,32 @@
         "user": "text 83820c41bfad0ef0"
       },
       {
-        "talk": 0,
+        "audio": "bytes b869814c62fe89fe",
+        "headers": {
+          "x-ranges": "[[0.5,19.8]]"
+        },
+        "path": "/embed-ranges",
+        "to": "speech service"
+      },
+      {
+        "audio": "bytes d799fdd015d77a99",
+        "headers": {
+          "x-languages": "0"
+        },
+        "path": "/transcribe",
         "to": "speech service"
       },
       {
         "to": "model",
         "user": "text 1d12881d67a7aa43"
+      },
+      {
+        "audio": "bytes d799fdd015d77a99",
+        "headers": {
+          "x-ranges": "[[0.5,14.8],[15.5,29.8]]"
+        },
+        "path": "/embed-ranges",
+        "to": "speech service"
       }
     ],
     "rows": {
@@ -2416,28 +2488,7 @@
           "turn_index": 0
         }
       ]
-    },
-    "voiceRanges": [
-      [
-        [0.5, 11.8],
-        [12.5, 23.8],
-        [24.5, 39.8]
-      ],
-      [
-        [0.5, 14.8],
-        [15.5, 29.8]
-      ],
-      [
-        [0.5, 14.8],
-        [15.5, 29.8]
-      ],
-      [[0.5, 19.8]],
-      [[0.5, 19.8]],
-      [
-        [0.5, 14.8],
-        [15.5, 29.8]
-      ]
-    ]
+    }
   },
   "hybrid": {
     "answers": [
@@ -3229,7 +3280,9 @@
     },
     "outside": [
       {
-        "talk": 1,
+        "audio": "bytes 2a8bd0a6c96df962",
+        "headers": {},
+        "path": "/transcribe",
         "to": "speech service"
       },
       {
@@ -3264,7 +3317,25 @@
         "user": "text 0e2ae084f7d3de53"
       },
       {
-        "talk": 100,
+        "audio": "bytes 2a8bd0a6c96df962",
+        "headers": {
+          "x-ranges": "[[0.5,11.8],[24.5,39.8]]"
+        },
+        "path": "/embed-ranges",
+        "to": "speech service"
+      },
+      {
+        "audio": "bytes 4aab43dc9d28138d",
+        "headers": {},
+        "path": "/transcribe",
+        "to": "speech service"
+      },
+      {
+        "audio": "bytes 4aab43dc9d28138d",
+        "headers": {
+          "x-ranges": "[[0.5,14.8],[15.5,29.8]]"
+        },
+        "path": "/embed-ranges",
         "to": "speech service"
       },
       {
@@ -3272,7 +3343,17 @@
         "user": "text 181317a2ece0f437"
       },
       {
-        "talk": 200,
+        "audio": "bytes b791f20dd6a9e0ae",
+        "headers": {},
+        "path": "/transcribe",
+        "to": "speech service"
+      },
+      {
+        "audio": "bytes b791f20dd6a9e0ae",
+        "headers": {
+          "x-ranges": "[[0.5,14.8],[15.5,29.8]]"
+        },
+        "path": "/embed-ranges",
         "to": "speech service"
       },
       {
@@ -3280,7 +3361,9 @@
         "user": "text 38b474626ee028ae"
       },
       {
-        "talk": 150,
+        "audio": "bytes a01283118b636dcb",
+        "headers": {},
+        "path": "/transcribe",
         "to": "speech service"
       },
       {
@@ -3288,7 +3371,17 @@
         "user": "text 99055969441c0027"
       },
       {
-        "talk": 400,
+        "audio": "bytes a01283118b636dcb",
+        "headers": {
+          "x-ranges": "[[0.5,19.8]]"
+        },
+        "path": "/embed-ranges",
+        "to": "speech service"
+      },
+      {
+        "audio": "bytes b869814c62fe89fe",
+        "headers": {},
+        "path": "/transcribe",
         "to": "speech service"
       },
       {
@@ -3296,12 +3389,30 @@
         "user": "text 83820c41bfad0ef0"
       },
       {
-        "talk": 0,
+        "audio": "bytes b869814c62fe89fe",
+        "headers": {
+          "x-ranges": "[[0.5,19.8]]"
+        },
+        "path": "/embed-ranges",
+        "to": "speech service"
+      },
+      {
+        "audio": "bytes d799fdd015d77a99",
+        "headers": {},
+        "path": "/transcribe",
         "to": "speech service"
       },
       {
         "to": "model",
         "user": "text 1d12881d67a7aa43"
+      },
+      {
+        "audio": "bytes d799fdd015d77a99",
+        "headers": {
+          "x-ranges": "[[0.5,14.8],[15.5,29.8]]"
+        },
+        "path": "/embed-ranges",
+        "to": "speech service"
       }
     ],
     "rows": {
@@ -4848,27 +4959,7 @@
           "turn_index": 0
         }
       ]
-    },
-    "voiceRanges": [
-      [
-        [0.5, 11.8],
-        [24.5, 39.8]
-      ],
-      [
-        [0.5, 14.8],
-        [15.5, 29.8]
-      ],
-      [
-        [0.5, 14.8],
-        [15.5, 29.8]
-      ],
-      [[0.5, 19.8]],
-      [[0.5, 19.8]],
-      [
-        [0.5, 14.8],
-        [15.5, 29.8]
-      ]
-    ]
+    }
   },
   "mai": {
     "answers": [
@@ -5714,6 +5805,14 @@
         "user": "text 5404929c60a29f96"
       },
       {
+        "audio": "bytes 2a8bd0a6c96df962",
+        "headers": {
+          "x-ranges": "[[0.5,11.8],[12.5,23.8],[24.5,39.8]]"
+        },
+        "path": "/embed-ranges",
+        "to": "speech service"
+      },
+      {
         "body": {
           "diarize": true,
           "input_audio": {
@@ -5733,6 +5832,14 @@
         "method": "POST",
         "path": "/audio/transcriptions",
         "to": "cloud"
+      },
+      {
+        "audio": "bytes 4aab43dc9d28138d",
+        "headers": {
+          "x-ranges": "[[0.5,14.8],[15.5,29.8]]"
+        },
+        "path": "/embed-ranges",
+        "to": "speech service"
       },
       {
         "to": "model",
@@ -5758,6 +5865,14 @@
         "method": "POST",
         "path": "/audio/transcriptions",
         "to": "cloud"
+      },
+      {
+        "audio": "bytes b791f20dd6a9e0ae",
+        "headers": {
+          "x-ranges": "[[0.5,14.8],[15.5,29.8]]"
+        },
+        "path": "/embed-ranges",
+        "to": "speech service"
       },
       {
         "to": "model",
@@ -5789,6 +5904,14 @@
         "user": "text 99055969441c0027"
       },
       {
+        "audio": "bytes a01283118b636dcb",
+        "headers": {
+          "x-ranges": "[[0.5,19.8]]"
+        },
+        "path": "/embed-ranges",
+        "to": "speech service"
+      },
+      {
         "body": {
           "diarize": true,
           "input_audio": {
@@ -5814,6 +5937,14 @@
         "user": "text 83820c41bfad0ef0"
       },
       {
+        "audio": "bytes b869814c62fe89fe",
+        "headers": {
+          "x-ranges": "[[0.5,19.8]]"
+        },
+        "path": "/embed-ranges",
+        "to": "speech service"
+      },
+      {
         "body": {
           "diarize": true,
           "input_audio": {
@@ -5837,6 +5968,14 @@
       {
         "to": "model",
         "user": "text 1d12881d67a7aa43"
+      },
+      {
+        "audio": "bytes d799fdd015d77a99",
+        "headers": {
+          "x-ranges": "[[0.5,14.8],[15.5,29.8]]"
+        },
+        "path": "/embed-ranges",
+        "to": "speech service"
       }
     ],
     "rows": {
@@ -7411,28 +7550,7 @@
           "turn_index": 0
         }
       ]
-    },
-    "voiceRanges": [
-      [
-        [0.5, 11.8],
-        [12.5, 23.8],
-        [24.5, 39.8]
-      ],
-      [
-        [0.5, 14.8],
-        [15.5, 29.8]
-      ],
-      [
-        [0.5, 14.8],
-        [15.5, 29.8]
-      ],
-      [[0.5, 19.8]],
-      [[0.5, 19.8]],
-      [
-        [0.5, 14.8],
-        [15.5, 29.8]
-      ]
-    ]
+    }
   },
   "local, no recognition": {
     "answers": [
@@ -8227,7 +8345,11 @@
     },
     "outside": [
       {
-        "talk": 1,
+        "audio": "bytes 2a8bd0a6c96df962",
+        "headers": {
+          "x-languages": "0"
+        },
+        "path": "/transcribe",
         "to": "speech service"
       },
       {
@@ -8241,7 +8363,11 @@
         "user": "text da60100889405386"
       },
       {
-        "talk": 100,
+        "audio": "bytes 4aab43dc9d28138d",
+        "headers": {
+          "x-languages": "0"
+        },
+        "path": "/transcribe",
         "to": "speech service"
       },
       {
@@ -8249,7 +8375,11 @@
         "user": "text 181317a2ece0f437"
       },
       {
-        "talk": 200,
+        "audio": "bytes b791f20dd6a9e0ae",
+        "headers": {
+          "x-languages": "0"
+        },
+        "path": "/transcribe",
         "to": "speech service"
       },
       {
@@ -8257,7 +8387,11 @@
         "user": "text 967a34ac4cd1b063"
       },
       {
-        "talk": 150,
+        "audio": "bytes a01283118b636dcb",
+        "headers": {
+          "x-languages": "0"
+        },
+        "path": "/transcribe",
         "to": "speech service"
       },
       {
@@ -8265,7 +8399,11 @@
         "user": "text 99055969441c0027"
       },
       {
-        "talk": 400,
+        "audio": "bytes b869814c62fe89fe",
+        "headers": {
+          "x-languages": "0"
+        },
+        "path": "/transcribe",
         "to": "speech service"
       },
       {
@@ -8273,7 +8411,11 @@
         "user": "text 83820c41bfad0ef0"
       },
       {
-        "talk": 0,
+        "audio": "bytes d799fdd015d77a99",
+        "headers": {
+          "x-languages": "0"
+        },
+        "path": "/transcribe",
         "to": "speech service"
       },
       {
@@ -9509,8 +9651,7 @@
           "words": "text a6aa477be46d52da"
         }
       ]
-    },
-    "voiceRanges": []
+    }
   },
   "mai, failing": {
     "answers": [
@@ -10735,7 +10876,6 @@
           "updated_at": 1791805200000
         }
       ]
-    },
-    "voiceRanges": []
+    }
   }
 }

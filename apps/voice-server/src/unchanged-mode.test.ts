@@ -325,10 +325,20 @@ function living(mode: Mode, audioDir: string) {
       ? maiThai()
       : Response.json(maiAnswer(now.talk));
   };
-  speech.ranges.length = 0;
+  speech.onSent = (path, headers, audio) => {
+    outside.push({
+      audio: digest("bytes", audio),
+      headers: Object.fromEntries(
+        [...headers].filter(
+          ([name]) => name.startsWith("x-") && name !== "x-identity-secret"
+        )
+      ),
+      path,
+      to: "speech service",
+    });
+  };
   speech.meanwhile = () => {
-    const { page, seconds, turns } = now.talk;
-    outside.push({ talk: page, to: "speech service" });
+    const { seconds, turns } = now.talk;
     speech.heard = {
       durationSeconds: seconds,
       models: {},
@@ -524,7 +534,6 @@ async function liveTheDay(mode: Mode, dir: string): Promise<unknown> {
       ),
       outside,
       rows: Object.fromEntries(rowsOf(db, names)),
-      voiceRanges: speech.ranges,
     };
     // Through JSON, as the fixture is.
     return JSON.parse(JSON.stringify(normalizer(names)(day)));
@@ -573,7 +582,7 @@ test.each(MODES)(
     const stored = z
       .record(z.string(), z.unknown())
       .parse((await file.exists()) ? await file.json() : {});
-    if (process.env.WRITE_BASELINE) {
+    if (process.env.WRITE_BASELINE === "1") {
       await Bun.write(
         file,
         `${JSON.stringify({ ...stored, [name]: day }, null, 1)}\n`

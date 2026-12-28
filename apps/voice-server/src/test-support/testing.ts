@@ -351,6 +351,8 @@ export function fakeSpeechService() {
     priorities: string[];
     /** Whether each `/transcribe` block asked for VoxLingua107 language scoring (`X-Languages` not `"0"`). */
     languages: boolean[];
+    /** Told of each `/transcribe` and `/embed-ranges` as sent, before it is answered. */
+    onSent?: (path: string, headers: Headers, audio: Uint8Array) => void;
     rangePriorities: string[];
     ranges: [number, number][][];
     /** The calls to load its models (`/warm`), answered as `/transcribe` is. */
@@ -394,6 +396,16 @@ export function fakeSpeechService() {
         return fake.failing
           ? new Response("RuntimeError", { status: 500 })
           : Response.json({ ok: true });
+      }
+      if (
+        fake.onSent &&
+        ["/transcribe", "/embed-ranges"].includes(new URL(req.url).pathname)
+      ) {
+        fake.onSent(
+          new URL(req.url).pathname,
+          req.headers,
+          await req.clone().bytes()
+        );
       }
       if (new URL(req.url).pathname === "/transcribe") {
         fake.blocks += 1;
