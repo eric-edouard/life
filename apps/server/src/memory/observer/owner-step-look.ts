@@ -9,6 +9,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { callCharsOf } from "../../models/llm";
+import { rethrowModelPause } from "../../models/runtime-auth";
 import { isoDate, isoDateTime } from "../../records/fields";
 import type { MatterNow } from "../../records/matter-event";
 import {
@@ -748,6 +749,7 @@ async function lookAtSteps(
     const second = turn.data?.verdicts ?? [];
     await judge(second, left, mattersNow, reads, fresh, look, judged);
   } catch (error) {
+    rethrowModelPause(error);
     // What the first answer settled stands: only the refused steps are due again.
     log("run.error", { ...errorOf(error), step: "owner-step-look.retry" });
   }
@@ -906,6 +908,7 @@ export async function lookAtOwnerSteps(opts: {
       }
       mark(batch, judged.seen);
     } catch (error) {
+      rethrowModelPause(error);
       // Tried too: a group whose call keeps failing never comes first again and starves the rest.
       mark(batch, {});
       result.left += steps.length;

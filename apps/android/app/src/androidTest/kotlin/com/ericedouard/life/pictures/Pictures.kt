@@ -24,10 +24,18 @@ import org.junit.Before
 import java.io.File
 
 /** How the phone is set for a picture, and the end of its file's name. */
-enum class Look(val suffix: String, val words: String, val isDark: Boolean = false, val textScale: String = "1.0", val size: String? = null) {
+enum class Look(
+    val suffix: String,
+    val words: String,
+    val isDark: Boolean = false,
+    val textScale: String = "1.0",
+    val size: String? = null,
+    val reducedMotion: Boolean = false,
+) {
     Light("", "light"),
     Dark("-dark", "dark", isDark = true),
     LargeText("-large-text", "light, 200% text", textScale = "2.0"),
+    ReducedMotion("-reduced-motion", "light, reduced motion", reducedMotion = true),
     /** An unfolded phone's inner screen. */
     Wide("-wide", "light, wide window", size = "2076x2152"),
 }
@@ -119,6 +127,7 @@ abstract class Pictures {
     private fun set(look: Look) {
         for (command in listOf(
             "cmd uimode night ${if (look.isDark) "yes" else "no"}", "settings put system font_scale ${look.textScale}",
+            "settings put global animator_duration_scale ${if (look.reducedMotion) "0" else "1"}",
             "wm size ${look.size ?: "reset"}", "wm density ${if (look.size == null) "reset" else "390"}",
         )) device.executeShellCommand(command)
         SystemClock.sleep(SETTLE_MILLIS)

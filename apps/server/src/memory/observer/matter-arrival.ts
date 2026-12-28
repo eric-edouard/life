@@ -9,6 +9,7 @@ import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isModelProviderReachable } from "../../models/llm";
+import { rethrowModelPause } from "../../models/runtime-auth";
 import type { MatterEvent } from "../../records/matter-event";
 import { ARRIVAL_APPOINTMENT_READ } from "../../records/model-analysis-result";
 import { eventKey } from "../../records/source";
@@ -593,6 +594,7 @@ export async function screenChunks(
         onSeen(chunk);
       }
     } catch (error) {
+      rethrowModelPause(error);
       log("run.error", { ...errorOf(error), step: "matter.arrival" });
       break;
     }
@@ -749,6 +751,7 @@ export async function runMatterArrival(
           markMeaningSeen(chunk);
         }
       } catch (error) {
+        rethrowModelPause(error);
         log("run.error", { ...errorOf(error), step: "meaning.waits" });
         if (isOutOfTries(chunk, meaningFailedTries)) {
           markMeaningSeen(chunk);

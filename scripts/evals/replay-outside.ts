@@ -13,7 +13,11 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { exec, execOk } from "@life/server/src/core/proc";
-import { piRouteOf, routingOf } from "@life/server/src/models/runtime-auth";
+import {
+  piRouteOf,
+  routingOf,
+  readOpenRouterRoute,
+} from "@life/server/src/models/runtime-auth";
 
 import { cliEnv } from "../../apps/server/src/core/cli-env";
 import { readJson, writeJson } from "../../apps/server/src/core/files";
@@ -105,8 +109,9 @@ export function onLifeRoute(
   body: Record<string, unknown>,
   route = piRouteOf()
 ): Record<string, unknown> {
+  const { models: _models, route: _route, ...request } = body;
   return {
-    ...body,
+    ...request,
     model: route.model,
     provider: routingOf(route.hosts),
     reasoning: { effort: route.effort },
@@ -129,7 +134,11 @@ export function atReplayInstant(body: string, at: string) {
 export async function throughPass<T>(
   to: { at: string; key: string; mcpToken: string; mcpUrl: string },
   run: (url: string) => Promise<T>,
-  { openRouter = OPENROUTER, port = PASS_PORT } = {}
+  {
+    openRouter = OPENROUTER,
+    port = PASS_PORT,
+    resolveRoute = readOpenRouterRoute,
+  } = {}
 ) {
   const server = Bun.serve({
     async fetch(req) {
@@ -150,13 +159,29 @@ export async function throughPass<T>(
           method: req.method,
         }).catch(() => new Response("connector unreachable", { status: 502 }));
       }
-      const body =
-        req.method === "POST"
-          ? atReplayInstant(
-              JSON.stringify(onLifeRoute(await req.json())),
-              to.at
-            )
-          : undefined;
+      if (req.method !== "POST" || path !== "/v1/chat/completions")
+        return new Response("not found", { status: 404 });
+      const payload: unknown = await req.json();
+      if (
+        payload === null ||
+        typeof payload !== "object" ||
+        Array.isArray(payload)
+      )
+        return new Response("Invalid request", { status: 400 });
+      const route = piRouteOf();
+      const decision = await resolveRoute(route.model, "balanced");
+      if (
+        decision.pause ||
+        decision.provider.zdr !== true ||
+        !decision.hosts.length
+      )
+        return new Response("Replay model unavailable", { status: 503 });
+      const body = atReplayInstant(
+        JSON.stringify(
+          onLifeRoute({ ...payload }, { ...route, hosts: decision.hosts })
+        ),
+        to.at
+      );
       return await fetch(`${openRouter}${path.replace(V1, "")}`, {
         body,
         headers,
@@ -373,7 +398,7 @@ if (import.meta.main) {
         at: wake.at,
         key,
         mcpToken: env.LIFE_REPLAY_MCP_TOKEN ?? "",
-        mcpUrl: env.LIFE_REPLAY_MCP_URL ?? "",
+        mcpUrl: env.LIFE_REPLAY_MCP_URL,
       },
       (pass) =>
         run(wakeTextOf(wake), cliEnv() as Record<string, string>, dir, pass)

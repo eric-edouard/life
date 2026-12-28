@@ -81,9 +81,9 @@ function convertRuntimes(raw: unknown) {
       : {};
     return {
       instanceId,
-      // pi ran on OpenRouter alone, whose one model is Flash now.
+      // Only the old Pi alias needs conversion.
       ...(typeof model === "string"
-        ? { model: runtime === "pi" ? PI_FLASH : model }
+        ? { model: runtime === "pi" && model === "flash" ? PI_FLASH : model }
         : {}),
       ...(typeof value === "string"
         ? { options: [{ id: effort, value }] }
@@ -122,7 +122,7 @@ function convertRuntimes(raw: unknown) {
   return true;
 }
 
-/** One-time conversion. Removes retired alias/flash `openrouter.model` slugs; keeps intentional user-chosen OpenRouter ZDR models. */
+/** One-time conversion. Removes retired alias/flash `openrouter.model` slugs; keeps intentional user-chosen OpenRouter models. */
 function convertFlash(raw: unknown) {
   if (!isObject(raw)) return false;
   const route = raw.openrouter;
@@ -425,3 +425,25 @@ export const readBackfillEngine = (
 const TILDE = /^~(?=\/|$)/;
 /** A path from settings, `~/` expanded. */
 export const expand = (path: string) => path.replace(TILDE, HOME);
+
+/** Models selected for agents, including role and project overrides. */
+export function selectedPiModels({ agentService: a }: Settings) {
+  const selections = [
+    a?.defaultSelection,
+    a?.roleSelections?.main,
+    ...Object.values(a?.scopes ?? {}).map((scope) => scope.selection),
+  ];
+  const models = new Set<string>();
+  if (a?.setupProvider === "pi" && !a.defaultSelection)
+    selections.push({ instanceId: "pi" });
+  const instanceModel = a?.instanceDefaults?.pi?.model;
+  if (instanceModel?.startsWith("openrouter/") === true)
+    models.add(instanceModel.slice("openrouter/".length));
+  for (const selection of selections) {
+    if (selection?.instanceId !== "pi") continue;
+    const slug = selection.model ?? a?.instanceDefaults?.pi?.model ?? PI_FLASH;
+    if (slug.startsWith("openrouter/"))
+      models.add(slug.slice("openrouter/".length));
+  }
+  return models;
+}

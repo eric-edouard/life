@@ -126,7 +126,14 @@ import com.ericedouard.life.settings.agents.AISelection
     @Serializable data class Choice(val label: String, val value: JsonElement = JsonNull, val agent: AgentOption? = null)
 
     @Serializable data class AgentOption(
-        val account: String, val instanceId: String, val model: String, val modelId: String, val effort: String? = null,
+        val account: String,
+        val instanceId: String,
+        val model: String,
+        val modelId: String,
+        val effort: String? = null,
+        val openRouterModel: String? = null,
+        val retention: OpenRouterRetention = OpenRouterRetention.Unknown,
+        val isAccepted: Boolean = false,
     ) {
         /** The model alone: `model` may carry its list price after a dot. */
         val modelName: String get() = model.substringBefore(" · ")

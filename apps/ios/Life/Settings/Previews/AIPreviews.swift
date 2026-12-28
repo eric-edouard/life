@@ -8,7 +8,7 @@
 
     /// Made-up AI usage for the previews, decoded as Life's own answers are.
     enum AIPreview {
-        enum State { case normal, usedUp, bothUsedUp, long, unknown, empty }
+        enum State { case normal, usedUp, bothUsedUp, long, unknown, empty, paused, pausedUnchecked }
 
         static func page<Page: View>(_ state: State, @ViewBuilder _ page: () -> Page) -> some View {
             let life = life(state)
@@ -143,6 +143,10 @@
                     {"label":"Codex","value":"codex"},{"label":"allmodels.io","value":"allmodels"},{"label":"OpenRouter","value":"openrouter"}]
                     """, isChanged: true),
                 row(
+                    SettingsMap.openRouterModel, "ai", #"{"kind":"text"}"#,
+                    #""default":null,"value":\#(state == .paused || state == .pausedUnchecked ? #""anthropic/claude-opus-5.6""# : "null")"#
+                ),
+                row(
                     SettingsMap.memoryEffort, "ai", #"{"kind":"pills"}"#,
                     #""default":"fast","value":"fast","choices":[{"label":"Economy","value":"fast"},{"label":"High","value":"deep"}]"#
                 ),
@@ -198,8 +202,41 @@
             let trip = state == .long ? "Two weeks by train through the mountains in spring" : "Spring trip"
             let step = #"{"id":"agents","label":"AI accounts","section":"agents","status":"done","canOpen":true}"#
             let words = #"{"button":"Set up on your computer","buttonCaption":"","statuses":{"done":"Done"}}"#
+            let models = """
+                [{"id":"deepseek/deepseek-v4.1-flash","name":"DeepSeek V4.1 Flash","maker":"DeepSeek","tier":"tested",
+                  "priceMultiple":1,"inputPerM":0.1,"outputPerM":0.2,"contextLength":128000,"hostCount":2,"hosts":["Host A","Host B"],
+                  "isRecommended":true,"retention":"nothing","isAccepted":false},
+                 {"id":"anthropic/claude-sonnet-5.6","name":"Claude Sonnet 5.6","maker":"Anthropic","tier":"strong",
+                  "priceMultiple":100,"inputPerM":3,"outputPerM":15,"contextLength":200000,"hostCount":2,"hosts":["Host A","Host B"],
+                  "isRecommended":false,"retention":"nothing","isAccepted":false},
+                 {"id":"zai/glm-5.4","name":"GLM 5.4","maker":"Z.ai","tier":"strong",
+                  "priceMultiple":54,"inputPerM":1.5,"outputPerM":6,"contextLength":128000,"hostCount":1,"hosts":["Host A"],
+                  "isRecommended":false,"retention":"nothing","isAccepted":false},
+                 {"id":"anthropic/claude-opus-5.6","name":"Claude Opus 5.6","maker":"Anthropic","tier":"strong",
+                  "priceMultiple":200,"inputPerM":15,"outputPerM":75,"contextLength":200000,"hostCount":1,"hosts":["Anthropic"],
+                  "isRecommended":false,"retention":"noPromise","isAccepted":false},
+                 {"id":"google/gemini-4-neon","name":"Gemini 4 Neon","maker":"Google","tier":"strong",
+                  "priceMultiple":150,"inputPerM":10,"outputPerM":40,"contextLength":1000000,"hostCount":1,"hosts":["Google"],
+                  "isRecommended":false,"retention":"flagged","isAccepted":false},
+                 {"id":"qwen/qwen4-max","name":"Qwen4 Max","maker":"Qwen","tier":"strong",
+                  "priceMultiple":53,"inputPerM":1.6,"outputPerM":6.4,"contextLength":128000,"hostCount":1,"hosts":["Qwen"],
+                  "isRecommended":false,"retention":"noPromise","isAccepted":false},
+                 {"id":"acme/mystery-1","name":"Mystery Model","maker":"Acme","tier":"good",
+                  "priceMultiple":12,"inputPerM":0.5,"outputPerM":1.5,"contextLength":64000,"hostCount":0,"hosts":[],
+                  "isRecommended":false,"retention":"unknown","isAccepted":false}]
+                """
+            let pauses: String =
+                switch state {
+                case .paused:
+                    #","openRouterPauses":[{"use":"memory","model":"anthropic/claude-opus-5.6","name":"Claude Opus 5.6","reason":"retention"},{"use":"agents","model":"anthropic/claude-opus-5.6","name":"Claude Opus 5.6","reason":"retention"}]"#
+                case .pausedUnchecked:
+                    #","openRouterPauses":[{"use":"memory","model":"anthropic/claude-opus-5.6","name":"Claude Opus 5.6","reason":"unchecked"}]"#
+                default:
+                    ""
+                }
             return """
                 {"macSteps":[\(step)],"macStepWords":\(words),
+                 "openRouterModels":\(models)\(pauses),
                  "agentScopes":[{"id":"area:home","name":"Home"},{"id":"project:kitchen","name":"Kitchen renovation","area":"area:home"},
                   {"id":"project:trip","name":"\(trip)"}],
                  "sections":[{"id":"ai","title":"AI"},{"id":"agents","title":"Agents"}],"settings":[\(rows.joined(separator: ","))],
@@ -208,6 +245,97 @@
                   "accounts":[\(accountRow("claude", claude, used: used, needsAccess: isUnknown)),
                               \(accountRow("chatgpt", "ChatGPT", used: spare))]}}
                 """
+        }
+    }
+
+    /// Launch-arg demo (`-openRouterDemo <scene>`) for simulator verification of every OpenRouter picker state.
+    struct OpenRouterPickerDemo: View {
+        enum Scene: String {
+            case list, unmarked, marked, flagged, unknown, paused, pausedUnchecked = "paused-unchecked"
+        }
+
+        static var selected: Scene? {
+            guard let at = CommandLine.arguments.firstIndex(of: "-openRouterDemo"),
+                at + 1 < CommandLine.arguments.count
+            else { return nil }
+            return Scene(rawValue: CommandLine.arguments[at + 1])
+        }
+
+        private static var isLargestText: Bool { CommandLine.arguments.contains("-demoLargestText") }
+
+        let scene: Scene
+
+        var body: some View {
+            Group {
+                switch scene {
+                case .list:
+                    AIPreview.showing(.normal) {
+                        OpenRouterModelPickerSheet(
+                            currentId: "deepseek/deepseek-v4.1-flash", job: .memory,
+                            onPick: { _, _ in }, close: {})
+                    }
+                case .unmarked:
+                    detail(id: "anthropic/claude-sonnet-5.6")
+                case .marked:
+                    detail(id: "anthropic/claude-opus-5.6")
+                case .flagged:
+                    detail(id: "google/gemini-4-neon")
+                case .unknown:
+                    detail(id: "acme/mystery-1")
+                case .paused:
+                    AIPreview.page(.paused) { MemoryAIPage() }
+                case .pausedUnchecked:
+                    AIPreview.page(.pausedUnchecked) { MemoryAIPage() }
+                }
+            }
+            .preferredColorScheme(CatalogView.scheme)
+            .dynamicTypeSize(Self.isLargestText ? .accessibility5 : .large)
+        }
+
+        private func detail(id: String) -> some View {
+            let previewLife = LifeStore(path: NetworkPath())
+            let sampleCatalog: [OpenRouterCatalogModel] =
+                madeUp {
+                    try SettingsView.parsed(
+                        """
+                        {"sections":[],"settings":[],"openRouterModels":[
+                         {"id":"deepseek/deepseek-v4.1-flash","name":"DeepSeek V4.1 Flash","maker":"DeepSeek","tier":"tested",
+                          "priceMultiple":1,"inputPerM":0.1,"outputPerM":0.2,"contextLength":128000,"hostCount":2,"hosts":["Host A","Host B"],
+                          "isRecommended":true,"retention":"nothing","isAccepted":false},
+                         {"id":"anthropic/claude-sonnet-5.6","name":"Claude Sonnet 5.6","maker":"Anthropic","tier":"strong",
+                          "priceMultiple":100,"inputPerM":3,"outputPerM":15,"contextLength":200000,"hostCount":2,"hosts":["Host A","Host B"],
+                          "isRecommended":false,"retention":"nothing","isAccepted":false},
+                         {"id":"zai/glm-5.4","name":"GLM 5.4","maker":"Z.ai","tier":"strong",
+                          "priceMultiple":54,"inputPerM":1.5,"outputPerM":6,"contextLength":128000,"hostCount":1,"hosts":["Host A"],
+                          "isRecommended":false,"retention":"nothing","isAccepted":false},
+                         {"id":"anthropic/claude-opus-5.6","name":"Claude Opus 5.6","maker":"Anthropic","tier":"strong",
+                          "priceMultiple":200,"inputPerM":15,"outputPerM":75,"contextLength":200000,"hostCount":1,"hosts":["Anthropic"],
+                          "isRecommended":false,"retention":"noPromise","isAccepted":false},
+                         {"id":"google/gemini-4-neon","name":"Gemini 4 Neon","maker":"Google","tier":"strong",
+                          "priceMultiple":150,"inputPerM":10,"outputPerM":40,"contextLength":1000000,"hostCount":1,"hosts":["Google"],
+                          "isRecommended":false,"retention":"flagged","isAccepted":false},
+                         {"id":"acme/mystery-1","name":"Mystery Model","maker":"Acme","tier":"good",
+                          "priceMultiple":12,"inputPerM":0.5,"outputPerM":1.5,"contextLength":64000,"hostCount":0,"hosts":[],
+                          "isRecommended":false,"retention":"unknown","isAccepted":false}
+                        ]}
+                        """
+                    ).openRouterModels ?? []
+                }
+            let models = OpenRouterPickerCatalog.memoryModels(
+                from: sampleCatalog, currentId: "deepseek/deepseek-v4.1-flash")
+            let inspected = models.first { $0.savedId == id }
+            return OpenRouterModelPickerSheet(
+                currentId: "deepseek/deepseek-v4.1-flash",
+                job: .memory,
+                models: models,
+                initialInspected: inspected,
+                onPick: { _, _ in },
+                close: {}
+            )
+            .background(Palette.sheet)
+            .stores(in: previewLife)
+            .environment(previewLife)
+            .environment(OutsideThreadDoor())
         }
     }
 #endif

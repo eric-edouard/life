@@ -93,9 +93,16 @@ const files = spyOn(Bun, "file").mockImplementation(((path: string) =>
     path.endsWith("auth.json") ? import.meta.path : path
   )) as typeof Bun.file);
 const fetched = spyOn(globalThis, "fetch").mockImplementation(((
-  _url: string,
+  url: string,
   init: RequestInit
 ) => {
+  // OpenRouter's public catalog, read before the call: unavailable here, so Flash keeps its fixed hosts.
+  if (
+    String(url).startsWith("https://openrouter.ai/api/v1/") &&
+    typeof init.body !== "string"
+  ) {
+    return Promise.resolve(new Response("", { status: 503 }));
+  }
   calls += 1;
   const body = JSON.parse(String(init.body));
   if (body.chat_template_kwargs?.enable_thinking === false) {

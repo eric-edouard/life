@@ -5,6 +5,7 @@ import { removeAllBut } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { CallReads } from "../../models/contract/model-call";
+import { isModelPaused } from "../../models/runtime-auth";
 import { hasDeletedSince } from "../corrections/corrections";
 import type { Step } from "../runs/run";
 import { visualFileOf } from "../runs/visual-cache";
@@ -174,6 +175,10 @@ export async function writePageParts<Input, Reply>(
       await pass.write(ref, checked, { hash, input, readAt });
       counts.written += 1;
     } catch (error) {
+      if (isModelPaused(error)) {
+        isStopped = true;
+        return;
+      }
       failed(ref, error);
       // A sign-in or a reserve that ended since the last reading is what failed it, not the page.
       if (!(await readEngine())) {

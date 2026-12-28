@@ -1531,7 +1531,7 @@ test.skipIf(!browser)(
         "Runs everything, no plan needed"
       );
       expect(await flash.textContent()).toContain(
-        "zero data retention hosts outside Anthropic and OpenAI"
+        "Models keep nothing you send, unless marked"
       );
       await page.locator('[data-ai="codex"]').click();
       await page.locator(".steps li.bad").waitFor();

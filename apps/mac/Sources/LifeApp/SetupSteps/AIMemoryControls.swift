@@ -36,7 +36,7 @@ internal struct AIMemoryControls: View {
             }
             if showsOpenRouterPrivacy {
                 PrivacyLine(
-                    "OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time."
+                    "OpenRouter models keep nothing you send, unless marked. Life caps your key at $20; change it on OpenRouter any time."
                 )
             }
         }
@@ -213,7 +213,7 @@ internal struct AIMemoryControls: View {
                 "One account and one credit for memory, voice, Ask Life and agents."
             )
             Sentence(
-                "Life sets a $20 monthly spending cap on your key (adjustable on OpenRouter any time) and uses zero data retention hosts outside Anthropic and OpenAI."
+                "Life sets a $20 monthly spending cap on your key (adjustable on OpenRouter any time). Models that may keep a copy are marked before you choose."
             )
             HStack(spacing: Brand.Spacing.s) {
                 if isAccountsPage {

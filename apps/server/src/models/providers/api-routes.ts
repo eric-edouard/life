@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { MIN } from "../../core/clock";
+import { CHARS_PER_TOKEN } from "../../core/engine";
 import { linesFrom } from "../../core/line-stream";
 import { log } from "../../core/log";
 import { readOpenRouterKey } from "../../core/secret";
@@ -19,7 +20,14 @@ import {
   leftMs,
   NONE,
 } from "../contract/model-call";
-import { isExcludedZdrHost, readOpenRouterHosts } from "./openrouter-catalog";
+import {
+  providerOfHosts,
+  openRouterLimits,
+  MAX_TOKENS,
+  readOpenRouterRoute,
+  pausedModelLine,
+  servedNameOf,
+} from "./openrouter-catalog";
 
 /** Placeholder host prefix in a deferred route (`@auto:<speed>`), expanded asynchronously in `askRoutes`. */
 export const DYNAMIC_OPENROUTER_HOST = "auto";
@@ -81,20 +89,8 @@ export const readRouterKey = (
   return key === "" ? undefined : key;
 };
 const isRouter = (r: string): r is Router => Object.hasOwn(ROUTERS, r);
-/**
- * The routing every OpenRouter request of Life's carries (the router's `provider` field): only `hosts`, in order, never
- * another, none that keeps data (the owner's decision of 8 Nov 2026). The memory's calls ask one host at a time; the
- * matters replay's outside agents send the route's hosts (`piRouteOf`, `scripts/evals/replay-outside.ts`).
- */
-export const routingOf = (hosts: string[]) => ({
-  allow_fallbacks: false,
-  data_collection: "deny" as const,
-  only: hosts,
-  order: hosts,
-  zdr: true,
-});
-/** Room for a day's episodes and their reasoning: every host of its tier models allows at least this (28 Oct 2026). */
-export const MAX_TOKENS = 131_072;
+export const routingOf = providerOfHosts;
+export { MAX_TOKENS } from "./openrouter-catalog";
 /** A host that sends no chunk for this long has died mid-reply (a router's keepalives are not chunks). */
 const STALL_MS = 5 * MIN;
 
@@ -134,54 +130,36 @@ export function routesOf(spec: string, engine: string) {
  * mid-reply). Any other failure (no key, no credit, another host) skips that router's hosts. Every host's tokens, cost and
  * refusal are kept, its reply in the call's folder when it has one.
  */
-const expandSingleRoute = async (route: Route): Promise<Route[]> => {
-  if (
-    route.router !== "openrouter" ||
-    !route.host.startsWith(`${DYNAMIC_OPENROUTER_HOST}:`)
-  ) {
-    return [route];
-  }
-  const rawSpeed = route.host.slice(DYNAMIC_OPENROUTER_HOST.length + 1);
-  const parsed = OpenRouterSpeedSchema.safeParse(rawSpeed);
-  const speed: OpenRouterSpeed = parsed.success ? parsed.data : "balanced";
-  const resolved = await readOpenRouterHosts(route.model, speed, false);
-  return resolved
-    ? resolved.hosts.map((host): Route => ({
-        effort: route.effort,
-        host,
-        model: route.model,
-        router: route.router,
-      }))
-    : [];
-};
-
-const expandDynamicRoutes = async (
-  rawHosts: readonly Route[]
-): Promise<Route[]> => {
-  const expanded = await Promise.all(rawHosts.map(expandSingleRoute));
-  return expanded.flat();
-};
+async function checkedRoute(route: Route) {
+  const dynamic = route.host.startsWith(`${DYNAMIC_OPENROUTER_HOST}:`);
+  const parsed = OpenRouterSpeedSchema.safeParse(
+    route.host.slice(DYNAMIC_OPENROUTER_HOST.length + 1)
+  );
+  const speed: OpenRouterSpeed =
+    dynamic && parsed.success ? parsed.data : "balanced";
+  const resolved = await readOpenRouterRoute(route.model, speed, {
+    pin: dynamic ? undefined : route.host,
+  });
+  if (resolved.pause)
+    throw failureOf(
+      "model_paused",
+      resolved.pause === "retention"
+        ? pausedModelLine(resolved.name)
+        : "Life couldn't check this model. It will try again."
+    );
+  return resolved;
+}
 
 export async function askRoutes(call: ModelCall): Promise<Answer> {
   const rawHosts = routesOf(call.llm.model, call.llm.engine);
   if (rawHosts.some(({ router }) => router !== call.llm.engine)) {
     throw new Error("Choose one provider.");
   }
-  if (
-    rawHosts.some(
-      ({ host, router }) => router === "openrouter" && isExcludedZdrHost(host)
-    )
-  ) {
-    throw new Error(
-      "OpenRouter ZDR routing excludes Anthropic and OpenAI hosts."
-    );
-  }
   if (!rawHosts.length) {
     throw new Error(
       `an API engine's model is [router:]author/model@host[,host][=effort], not ${call.llm.model}`
     );
   }
-  const hosts = await expandDynamicRoutes(rawHosts);
   const pictures = await Promise.all(
     call.images.map(async (path) => {
       const { source } = await imageBlock(path);
@@ -191,15 +169,15 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
       };
     })
   );
+  const text = JSON.stringify(call.input);
+  const inputTokens = Math.ceil(
+    (call.system.length + text.length) / CHARS_PER_TOKEN
+  );
   const body = {
-    max_tokens: MAX_TOKENS,
     messages: [
       { content: call.system, role: "system" },
       {
-        content: [
-          { text: JSON.stringify(call.input), type: "text" },
-          ...pictures,
-        ],
+        content: [{ text, type: "text" }, ...pictures],
         role: "user",
       },
     ],
@@ -214,6 +192,22 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
     stream: true,
     stream_options: { include_usage: true },
   };
+  const hosts = (
+    await Promise.all(
+      rawHosts.map(async (route) => {
+        if (route.router !== "openrouter")
+          return [{ ...route, provider: routingOf([route.host]) }];
+        const decision = await checkedRoute(route);
+        return decision.hosts.map((host) => ({
+          ...route,
+          host,
+          provider: providerOfHosts([host], decision.provider.zdr === true),
+        }));
+      })
+    )
+  ).flat();
+  if (!hosts.length)
+    throw failureOf("no_host", "No available host for this model.");
   const deadline = AbortSignal.timeout(leftMs(call));
   const refusals: string[] = [];
   let tokens: Tokens | undefined;
@@ -227,10 +221,27 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
     const effort = route.effort ?? call.llm.effort;
     logRetry(failed);
     let isForAnother: boolean;
+    // A previous attempt can outlive the snapshot. Recheck each retry before sending.
+    const provider =
+      failed && router === "openrouter"
+        ? (await checkedRoute(route)).provider
+        : route.provider;
+    if (!provider.only.length) continue;
+    // Read before sending: the catalog can expire during a long reply.
+    const servedAs =
+      router === "openrouter" ? servedNameOf(route.model, host) : undefined;
     try {
       const reply = await askHost(
         route,
-        { ...body, reasoning_effort: effort },
+        {
+          ...body,
+          max_tokens:
+            router === "openrouter"
+              ? openRouterLimits(route.model, inputTokens, host).output
+              : MAX_TOKENS,
+          reasoning_effort: effort,
+          provider,
+        },
         deadline
       );
       if (call.dir !== undefined) {
@@ -239,7 +250,7 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
           JSON.stringify(reply)
         );
       }
-      answer = answerOf(route, reply);
+      answer = answerOf(route, reply, servedAs);
       // A stream that ends unfinished, with an error, without a word, or not JSON: another host may do better.
       isForAnother =
         [undefined, "error"].includes(reply.finish) ||
@@ -280,6 +291,8 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
     }
     failed = route;
   }
+  if (!refusals.length)
+    throw failureOf("no_host", "No available host for this model.");
   return { ...answer, refusal: refusals.join("; ") };
 }
 
@@ -364,7 +377,6 @@ async function askHost(
       body: JSON.stringify({
         ...body,
         model,
-        provider: routingOf([host]),
       }),
       headers: {
         authorization: `Bearer ${secret}`,
@@ -414,15 +426,20 @@ function notJson(router: Router, text: string): string | undefined {
 }
 
 /** A host's reply as a runner's answer: refused when a host not among the routes served it, it stopped without text, or its text is not JSON. */
-function answerOf({ host, router }: Route, reply: ChatReply): Answer {
+function answerOf(
+  { host, router }: Route,
+  reply: ChatReply,
+  servedAs = ""
+): Answer {
   const u = reply.usage;
   const served = reply.provider ?? "";
   const stopped =
     reply.finish === "stop" && reply.text
       ? undefined
       : `${router}: stopped (${reply.finish ?? "cut before it finished"})`;
+  const names = [host.split("/")[0] ?? "", servedAs];
   const isServedAsAsked =
-    served && slug(host.split("/")[0] ?? "") === slug(served);
+    served !== "" && names.some((name) => slug(name) === slug(served));
   // The first that applies, by its kind (`Answer.failure`).
   const [failure, refusal] =
     (

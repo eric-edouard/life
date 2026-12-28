@@ -37,6 +37,16 @@ export const AgentChoice = z.object({
   models: z.array(
     z.object({
       id: z.string(),
+      openRouterModel: z.string().optional(),
+      retention: z
+        .enum(["nothing", "flagged", "noPromise", "unknown"])
+        .optional(),
+      isAccepted: z.boolean().optional(),
+      maker: z.string().optional(),
+      tier: z.string().optional(),
+      priceMultiple: z.number().nullable().optional(),
+      inputPerM: z.number().optional(),
+      outputPerM: z.number().optional(),
       isDefault: z.boolean().optional(),
       name: z.string(),
       options: z.array(ChoiceOption),
@@ -282,6 +292,9 @@ export function selectionChoicesOf(choices: AgentChoices | undefined): {
     instanceId: string;
     model: string;
     modelId: string;
+    openRouterModel?: string;
+    retention?: "nothing" | "flagged" | "noPromise" | "unknown";
+    isAccepted?: boolean;
     effort?: string;
   };
   label: string;
@@ -302,6 +315,13 @@ export function selectionChoicesOf(choices: AgentChoices | undefined): {
         instanceId: i.instanceId,
         model: name,
         modelId: m.id,
+        ...(m.openRouterModel !== undefined
+          ? {
+              openRouterModel: m.openRouterModel,
+              retention: m.retention,
+              isAccepted: m.isAccepted,
+            }
+          : {}),
       };
       return reasoning?.values?.length
         ? reasoning.values.map((v) => ({

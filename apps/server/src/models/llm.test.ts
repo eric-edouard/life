@@ -320,9 +320,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     expect(asked[0]?.body.model).toBe(FLASH_MODEL);
     expect(asked[0]?.body.reasoning_effort).toBe("medium");
     expect(hostsAsked()).toEqual(["deepinfra/fp8"]);
-    await expect(routed("a/b@anthropic")).rejects.toThrow(
-      "excludes Anthropic and OpenAI hosts"
-    );
+    await expect(routed("a/b@anthropic")).rejects.toThrow("couldn't check");
     await expect(
       routed(`${FLASH_MODEL}@deepinfra/fp8 allmodels:x/y@refuseless=high`)
     ).rejects.toThrow("Choose one provider");
@@ -627,6 +625,16 @@ test("an ephemeral call to a model CLI keeps nothing on disk, answered or failed
 });
 
 test("an ephemeral call to an API engine keeps nothing on disk, and is asked once when its time runs out", async () => {
+  const routes = spyOn(catalog, "readOpenRouterRoute").mockImplementation(
+    (_model, _speed, o) => {
+      const hosts = [o?.pin ?? "deepinfra/fp8"];
+      return Promise.resolve({
+        hosts,
+        provider: catalog.providerOfHosts(hosts),
+        until: Infinity,
+      });
+    }
+  );
   const dir = mkdtempSync(join(tmpdir(), "life-ephemeral-"));
   const old = process.env.OPENROUTER_API_KEY;
   process.env.OPENROUTER_API_KEY = "made-up";
@@ -670,6 +678,7 @@ test("an ephemeral call to an API engine keeps nothing on disk, and is asked onc
     expect(fetched).toHaveBeenCalledTimes(1);
     expect(readdirSync(dir)).toEqual([]);
   } finally {
+    routes.mockRestore();
     fetched.mockRestore();
     process.env.OPENROUTER_API_KEY = old;
     if (old === undefined) {
@@ -679,12 +688,13 @@ test("an ephemeral call to an API engine keeps nothing on disk, and is asked onc
 });
 
 test("one-deadline: a slow host list on OpenRouter uses up the call's time, and the words are never sent after it", async () => {
-  const hosts = spyOn(catalog, "readOpenRouterHosts").mockImplementation(
-    async () => {
-      await Bun.sleep(150);
-      return { hosts: ["deepinfra/fp8"] } as Awaited<
-        ReturnType<typeof catalog.readOpenRouterHosts>
-      >;
+  const hosts = spyOn(catalog, "readOpenRouterRoute").mockImplementation(
+    async (_model, _speed, options) => {
+      if (options?.pin === undefined) await Bun.sleep(150);
+      return {
+        hosts: ["deepinfra/fp8"],
+        provider: catalog.providerOfHosts(["deepinfra/fp8"]),
+      } as Awaited<ReturnType<typeof catalog.readOpenRouterRoute>>;
     }
   );
   const fetched = spyOn(globalThis, "fetch").mockImplementation((() =>

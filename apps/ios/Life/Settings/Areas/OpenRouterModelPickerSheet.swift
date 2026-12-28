@@ -1,27 +1,21 @@
+import LifeNavigation
 import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Searchable zero-retention OpenRouter model picker presented via `OutsideThread` (`AISheet.openRouterModel`).
-/// Shows Recommended, Stronger (costs more), and All models grouped by tier or sorted by price/maker.
-/// Tapping a model opens its inline detail view before applying.
+/// Searchable OpenRouter model picker presented via `OutsideThread` (`AISheet.openRouterModel`).
+/// Models that keep nothing come first in each group; models that may keep a copy are marked clearly
+/// and show a calm retention picture plus one gentle zero-retention alternative.
 struct OpenRouterModelPickerSheet: View {
     enum Job {
         case agents
         case memory
 
-        var subtitle: String {
+        var title: String {
             switch self {
-            case .agents: "For Ask Life and agents"
-            case .memory: "For memory and voice"
-            }
-        }
-
-        var useButtonTitle: String {
-            switch self {
-            case .agents: "Use for Ask Life and agents"
-            case .memory: "Use for memory"
+            case .agents: "Agent model"
+            case .memory: "Memory model"
             }
         }
 
@@ -44,37 +38,67 @@ struct OpenRouterModelPickerSheet: View {
 
     let currentId: String?
     let job: Job
-    let onPick: (OpenRouterCatalogModel) -> Void
+    /// Explicit model list for agents (T3's `pi` choices); nil reads memory's catalog from settings.
+    let explicitModels: [OpenRouterPickerModel]?
+    /// Model id currently paused for retention, so "Use <model>" stays active to accept it.
+    let pausedModelId: String?
+    let onPick: (OpenRouterPickerModel, String?) -> Void
     let close: () -> Void
 
     @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var query = ""
     @State private var sort: Sort = .strongest
-    @State private var inspected: OpenRouterCatalogModel?
+    @State private var inspected: OpenRouterPickerModel?
 
-    private var models: [OpenRouterCatalogModel] { settings.value?.openRouterModels ?? [] }
-    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var currentModel: OpenRouterCatalogModel? {
-        models.first { $0.id == currentId } ?? models.first(where: \.isRecommended)
+    init(
+        currentId: String?,
+        job: Job,
+        models: [OpenRouterPickerModel]? = nil,
+        pausedModelId: String? = nil,
+        initialInspected: OpenRouterPickerModel? = nil,
+        onPick: @escaping (OpenRouterPickerModel, String?) -> Void,
+        close: @escaping () -> Void
+    ) {
+        self.currentId = currentId
+        self.job = job
+        self.explicitModels = models
+        self.pausedModelId = pausedModelId
+        self.onPick = onPick
+        self.close = close
+        _inspected = State(initialValue: initialInspected)
     }
+
+    private var models: [OpenRouterPickerModel] {
+        if let explicitModels { return explicitModels }
+        return OpenRouterPickerCatalog.memoryModels(
+            from: settings.value?.openRouterModels ?? [], currentId: currentId)
+    }
+
+    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         Group {
             if let detail = inspected {
                 OpenRouterModelDetailView(
                     model: detail,
-                    currentName: currentModel?.name ?? "DeepSeek V4.1 Flash",
+                    isCurrent: isCurrent(detail),
+                    isPausedForRetention: pausedModelId != nil
+                        && (detail.catalogId == pausedModelId || detail.savedId == pausedModelId),
+                    alternative: OpenRouterPickerCatalog.alternative(for: detail, in: models),
                     job: job,
-                    onBack: { inspected = nil },
+                    onBack: { Motion.animate { inspected = nil } },
+                    onSelectAlternative: { alt in Motion.animate { inspected = alt } },
                     onUse: {
-                        onPick(detail)
+                        onPick(detail, detail.acceptsRetentionId)
                         close()
                     },
-                    onKeepCurrent: close
+                    onClose: close
                 )
             } else {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    Text(job.subtitle).font(.titleLight).foregroundStyle(Palette.muted)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                    Text("Models keep nothing you send, unless marked.")
+                        .font(.body15).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                     searchField
                     if trimmedQuery.isEmpty {
                         browsedList
@@ -82,10 +106,15 @@ struct OpenRouterModelPickerSheet: View {
                         searchedList
                     }
                 }
-                .sheetScroll { SheetHeader(title: "Model", close: close) }
+                .sheetScroll { SheetHeader(title: job.title, close: close) }
             }
         }
         .fittedSheet()
+    }
+
+    private func isCurrent(_ model: OpenRouterPickerModel) -> Bool {
+        if let currentId, !currentId.isEmpty { return model.savedId == currentId || model.catalogId == currentId }
+        return model.isRecommended
     }
 
     private var searchField: some View {
@@ -104,31 +133,34 @@ struct OpenRouterModelPickerSheet: View {
                         .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, Metrics.Spacing.m)
+        .padding(.horizontal, Metrics.Spacing.content)
         .frame(minHeight: Metrics.tapTarget)
-        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.tileRadius))
+        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.sheet))
     }
 
     @ViewBuilder private var browsedList: some View {
         if let recommended = models.first(where: \.isRecommended) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
                 SettingsGroupTitle(title: "Recommended", isFirst: true)
-                modelButton(recommended, subtitle: "Tested with Life. Best value.")
+                modelButton(recommended, subtitle: "Best value")
             }
         }
-        let stronger = Array(models.filter { $0.tier == "strong" && !$0.isRecommended }.prefix(3))
+        let stronger = Array(
+            OpenRouterPickerCatalog.orderedForGroup(models.filter { $0.tier == "strong" && !$0.isRecommended })
+                .prefix(3))
         if !stronger.isEmpty {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                SettingsGroupTitle(title: "Stronger, costs more", isFirst: true)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
+                SettingsGroupTitle(title: "Stronger, costs more", isFirst: false)
                 ForEach(stronger) { model in
-                    modelButton(model, subtitle: Self.priceLine(model))
+                    modelButton(model, subtitle: OpenRouterPickerCatalog.priceLine(model))
                 }
             }
         }
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            HStack {
+            HStack(alignment: .center) {
                 SettingsGroupTitle(title: "All \(models.count) models", isFirst: true)
                 Spacer()
                 Menu {
@@ -146,6 +178,7 @@ struct OpenRouterModelPickerSheet: View {
                     .frame(minHeight: Metrics.tapTarget)
                 }
             }
+            .padding(.top, Metrics.Spacing.s)
             if sort == .strongest {
                 tierSection("Tested with Life", models.filter { $0.tier == "tested" })
                 tierSection("Strong", models.filter { $0.tier == "strong" })
@@ -161,16 +194,19 @@ struct OpenRouterModelPickerSheet: View {
     }
 
     @ViewBuilder private var searchedList: some View {
-        let hits = models.filter {
-            $0.name.localizedCaseInsensitiveContains(trimmedQuery)
-                || $0.maker.localizedCaseInsensitiveContains(trimmedQuery)
-                || $0.id.localizedCaseInsensitiveContains(trimmedQuery)
-        }
+        let hits = OpenRouterPickerCatalog.orderedForGroup(
+            models.filter {
+                $0.name.localizedCaseInsensitiveContains(trimmedQuery)
+                    || $0.maker.localizedCaseInsensitiveContains(trimmedQuery)
+                    || $0.savedId.localizedCaseInsensitiveContains(trimmedQuery)
+                    || $0.catalogId.localizedCaseInsensitiveContains(trimmedQuery)
+            }
+        )
         if hits.isEmpty {
             Text("No model has that name.").font(.rowTitle).foregroundStyle(Palette.muted)
                 .padding(.top, Metrics.Spacing.m)
         } else {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
                 ForEach(hits) { model in
                     modelButton(model, subtitle: Self.compactSubtitle(model, sort: .maker))
                 }
@@ -178,21 +214,25 @@ struct OpenRouterModelPickerSheet: View {
         }
     }
 
-    @ViewBuilder private func tierSection(_ title: String, _ items: [OpenRouterCatalogModel]) -> some View {
-        if !items.isEmpty {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+    @ViewBuilder private func tierSection(_ title: String, _ items: [OpenRouterPickerModel]) -> some View {
+        let ordered = OpenRouterPickerCatalog.orderedForGroup(items)
+        if !ordered.isEmpty {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
                 Text(title).font(.lineStrong).foregroundStyle(Palette.muted).padding(.top, Metrics.Spacing.s)
-                ForEach(items) { model in
-                    modelButton(model, subtitle: Self.priceLine(model) ?? model.maker)
+                ForEach(ordered) { model in
+                    modelButton(
+                        model,
+                        subtitle: OpenRouterPickerCatalog.priceLine(model)
+                            ?? (model.maker.isEmpty ? nil : model.maker))
                 }
             }
         }
     }
 
-    private var sortedModels: [OpenRouterCatalogModel] {
+    private var sortedModels: [OpenRouterPickerModel] {
         switch sort {
         case .strongest:
-            models
+            OpenRouterPickerCatalog.orderedForGroup(models)
         case .lowestPrice:
             models.sorted {
                 ($0.priceMultiple ?? .greatestFiniteMagnitude) < ($1.priceMultiple ?? .greatestFiniteMagnitude)
@@ -202,167 +242,325 @@ struct OpenRouterModelPickerSheet: View {
                 if $0.maker != $1.maker {
                     return $0.maker.localizedCaseInsensitiveCompare($1.maker) == .orderedAscending
                 }
+                if $0.retention.keepsNothing != $1.retention.keepsNothing {
+                    return $0.retention.keepsNothing
+                }
                 return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
             }
         }
     }
 
-    private func modelButton(_ model: OpenRouterCatalogModel, subtitle: String?) -> some View {
-        Button {
-            inspected = model
+    private func modelButton(_ model: OpenRouterPickerModel, subtitle: String?) -> some View {
+        let current = isCurrent(model)
+        return Button {
+            Motion.animate { inspected = model }
         } label: {
-            HStack(alignment: .center, spacing: Metrics.Spacing.m) {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                    Text(model.name).font(.rowTitle).foregroundStyle(Palette.fg)
-                    if let subtitle {
-                        Text(subtitle).font(.line).foregroundStyle(Palette.muted)
-                    }
-                }
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: Metrics.Spacing.s)
-                if model.id == currentId || (currentId == nil && model.isRecommended) {
-                    Glyph(.tick, size: Metrics.Spacing.l).foregroundStyle(Palette.ok)
-                } else {
-                    Glyph(.fold, size: Metrics.Spacing.l).foregroundStyle(Palette.muted).rotationEffect(.degrees(90))
-                }
-            }
-            .padding(.vertical, Metrics.Spacing.s)
-            .padding(.horizontal, Metrics.Spacing.m)
-            .frame(minHeight: Metrics.tapTarget)
-            .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.tileRadius))
-            .contentShape(.rect)
+            OpenRouterModelRow(model: model, subtitle: subtitle, isCurrent: current)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
     }
 
-    static func priceLine(_ model: OpenRouterCatalogModel) -> String? {
-        guard let mult = model.priceMultiple else { return nil }
-        if model.isRecommended { return "Recommended value" }
-        if mult < 0.95 { return "cheaper than recommended" }
-        if mult <= 1.05 { return "same price as recommended" }
-        if mult >= 10 { return "about \(Int(mult.rounded()))× the price" }
-        return String(format: "about %.1f× the price", mult)
-    }
-
-    static func detailPriceSentence(_ model: OpenRouterCatalogModel) -> String? {
-        if model.isRecommended { return "Tested with Life. Best value." }
-        guard let mult = model.priceMultiple else { return nil }
-        if mult < 0.95 { return "Costs less than the recommended model." }
-        if mult <= 1.05 { return "About the same price as the recommended model." }
-        if mult >= 10 { return "About \(Int(mult.rounded()))× the price of the recommended model." }
-        return String(format: "About %.1f× the price of the recommended model.", mult)
-    }
-
-    private static func compactSubtitle(_ model: OpenRouterCatalogModel, sort: Sort) -> String {
-        let parts = [sort == .maker ? model.maker : nil, priceLine(model), sort != .maker ? model.maker : nil]
-            .compactMap(\.self)
+    private static func compactSubtitle(_ model: OpenRouterPickerModel, sort: Sort) -> String? {
+        let maker = model.maker.isEmpty ? nil : model.maker
+        let parts = [
+            sort == .maker ? maker : nil,
+            OpenRouterPickerCatalog.priceLine(model),
+            sort != .maker ? maker : nil,
+        ].compactMap(\.self)
         var seen: Set<String> = []
-        return parts.filter { seen.insert($0).inserted }.joined(separator: " · ")
+        let joined = parts.filter { seen.insert($0).inserted }.joined(separator: " · ")
+        return joined.isEmpty ? nil : joined
     }
 }
 
-private struct OpenRouterModelDetailView: View {
-    let model: OpenRouterCatalogModel
-    let currentName: String
-    let job: OpenRouterModelPickerSheet.Job
-    let onBack: () -> Void
-    let onUse: () -> Void
-    let onKeepCurrent: () -> Void
-
-    @State private var showHosts = false
-    @State private var showMore = false
-
-    private var tierLabel: String {
-        switch model.tier {
-        case "tested": "Tested with Life"
-        case "strong": "Strong"
-        case "good": "Good"
-        case "light": "Light"
-        default: "Not rated yet"
-        }
-    }
+/// One model row in the list or in "Also strong, keeps nothing".
+private struct OpenRouterModelRow: View {
+    let model: OpenRouterPickerModel
+    let subtitle: String?
+    let isCurrent: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            Button(action: onBack) {
-                HStack(spacing: Metrics.Spacing.xs) {
-                    Glyph(.back, size: Metrics.Spacing.l)
-                    Text("All models").font(.lineStrong)
-                }
-                .foregroundStyle(Palette.fg)
-                .frame(minHeight: Metrics.tapTarget)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                Text(model.name).font(.title2).foregroundStyle(Palette.fg)
-                Text("by \(model.maker)").font(.titleLight).foregroundStyle(Palette.muted)
-            }
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                Text(tierLabel).font(.rowTitle).foregroundStyle(Palette.fg)
-                if let sentence = OpenRouterModelPickerSheet.detailPriceSentence(model) {
-                    Text(sentence).font(.line).foregroundStyle(Palette.muted)
-                }
-            }
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                factRow("Data kept", "None")
-                Button {
-                    withAnimation { showHosts.toggle() }
-                } label: {
-                    factRow(
-                        "Runs on",
-                        "\(model.hostCount) \(model.hostCount == 1 ? "company" : "companies")"
-                    )
-                    .frame(minHeight: Metrics.tapTarget)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                if showHosts, !model.hosts.isEmpty {
-                    Text(model.hosts.joined(separator: ", "))
-                        .font(.line).foregroundStyle(Palette.muted)
+        HStack(alignment: .center, spacing: Metrics.Spacing.m) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                Text(model.name).font(.rowTitle).foregroundStyle(Palette.fg)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let subtitle {
+                    Text(subtitle).font(.line).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if model.retention.mayKeepCopy {
+                    HStack(spacing: Metrics.Spacing.compact) {
+                        Glyph(.copy, size: 15)
+                        Text("May keep a copy")
+                    }
+                    .font(.line)
+                    .foregroundStyle(Palette.fg)
+                    .padding(.top, Metrics.Spacing.optical)
+                } else if model.retention == .unknown {
+                    Text("Couldn’t check")
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                        .padding(.top, Metrics.Spacing.optical)
+                }
             }
-            .padding(Metrics.Spacing.m)
-            .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.tileRadius))
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: Metrics.Spacing.s)
+            if isCurrent {
+                Glyph(.tick, size: Metrics.Spacing.l).foregroundStyle(Palette.ok)
+            } else {
+                Glyph(.fold, size: Metrics.Spacing.l).foregroundStyle(Palette.muted).rotationEffect(.degrees(90))
+            }
+        }
+        .padding(.vertical, Metrics.Spacing.m)
+        .padding(.horizontal, Metrics.Spacing.content)
+        .frame(minHeight: Metrics.listRow)
+        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.sheet))
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var spoken: String {
+        let retentionMark: String? =
+            model.retention.mayKeepCopy
+            ? "May keep a copy"
+            : model.retention == .unknown ? "Couldn’t check" : nil
+        return [model.name, subtitle, retentionMark, isCurrent ? "In use" : nil]
+            .compactMap(\.self)
+            .joined(separator: ", ") + "."
+    }
+}
+
+/// The detail page for one OpenRouter model: name, maker, retention picture, explanation, price,
+/// gentle zero-retention alternative (for marked models), and one-tap "Use <model>".
+private struct OpenRouterModelDetailView: View {
+    let model: OpenRouterPickerModel
+    let isCurrent: Bool
+    let isPausedForRetention: Bool
+    let alternative: OpenRouterPickerModel?
+    let job: OpenRouterModelPickerSheet.Job
+    let onBack: () -> Void
+    let onSelectAlternative: (OpenRouterPickerModel) -> Void
+    let onUse: () -> Void
+    let onClose: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let copy = OpenRouterPickerCatalog.retentionCopy(for: model.retention)
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                Text(model.name).font(.settingsTitle).foregroundStyle(Palette.fg)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !model.maker.isEmpty {
+                    Text("by \(model.maker)").font(.body15).foregroundStyle(Palette.muted)
+                }
+            }
+
+            if model.retention != .unknown {
+                OpenRouterRetentionPicture(retention: model.retention)
+                    .id(model.id)
+            }
+
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                Text(copy.title).font(.header).foregroundStyle(Palette.fg)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(copy.body).font(.body15).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                if let price = OpenRouterPickerCatalog.detailPriceLine(model) {
+                    factRow("Price", price)
+                }
+                factRow("Used for", "Memory and agents")
+            }
 
             if let warning = job.warning(for: model.tier) {
                 SettingsNoteLine(text: warning)
             }
 
-            VStack(spacing: Metrics.Spacing.s) {
-                ActionPill(isCompact: false, title: job.useButtonTitle, isBusy: false, action: onUse)
-                if job.warning(for: model.tier) != nil {
-                    Button("Keep \(currentName)", action: onKeepCurrent)
-                        .buttonStyle(.pill(.quiet))
+            if let alternative {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    Text("Also strong, keeps nothing").font(.lineStrong).foregroundStyle(Palette.muted)
+                    Button {
+                        onSelectAlternative(alternative)
+                    } label: {
+                        OpenRouterModelRow(
+                            model: alternative,
+                            subtitle: OpenRouterPickerCatalog.priceLine(alternative),
+                            isCurrent: false)
+                    }
+                    .buttonStyle(SpringPressStyle(pressedScale: 0.98))
                 }
+                .padding(.top, Metrics.Spacing.xs)
             }
-
-            DisclosureGroup("More info", isExpanded: $showMore) {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    factRow("Model ID", model.id)
-                    factRow(
-                        "List price",
-                        String(format: "$%.2f in / $%.2f out per 1M", model.inputPerM, model.outputPerM)
-                    )
-                    factRow("Context", "\(model.contextLength / 1000)k tokens")
-                }
-                .padding(.top, Metrics.Spacing.s)
-            }
-            .font(.lineStrong)
-            .foregroundStyle(Palette.muted)
-            .frame(minHeight: Metrics.tapTarget)
         }
-        .sheetScroll { SheetHeader(title: model.name, close: onKeepCurrent) }
+        .sheetScroll {
+            HStack {
+                Button(action: onBack) {
+                    Glyph(.back, size: 18)
+                        .foregroundStyle(Palette.fg)
+                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                        .glassEffect(.bar.interactive(), in: .circle)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back")
+                Spacer(minLength: 0)
+                Button(action: onClose) {
+                    Glyph(.close, size: 24)
+                        .foregroundStyle(Palette.fg)
+                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                        .glassEffect(.bar.interactive(), in: .circle)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(GlanceCopy.close)
+            }
+            .toolbar(.hidden, for: .navigationBar)
+        } buttons: {
+            if isCurrent && !isPausedForRetention {
+                Text("In use")
+                    .font(.bodyStrong)
+                    .foregroundStyle(Palette.ok)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 50)
+                    .background(Palette.tint, in: .capsule)
+            } else {
+                ActionPill(isCompact: false, title: "Use \(model.name)", isBusy: false, action: onUse)
+            }
+        }
     }
 
     private func factRow(_ label: String, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label).font(.line).foregroundStyle(Palette.muted)
-            Spacer(minLength: Metrics.Spacing.m)
-            Text(value).font(.lineStrong).foregroundStyle(Palette.fg).multilineTextAlignment(.trailing)
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.optical))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Metrics.Spacing.m))
+        return layout {
+            Text(label).font(.body15).foregroundStyle(Palette.muted)
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: Metrics.Spacing.m) }
+            Text(value).font(.body15).foregroundStyle(Palette.fg)
+                .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(minHeight: Metrics.tapTarget)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// "While it works" vs "After it answers": the two made-up lines fade when nothing is kept and stay when a copy may be kept.
+struct OpenRouterRetentionPicture: View {
+    let retention: OpenRouterRetention
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isGone = false
+
+    private static let lines = ["Dinner with Nadia on Friday", "Rent is due"]
+
+    var body: some View {
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.m))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Metrics.Spacing.row))
+        layout {
+            column("While it works", fades: false)
+            column("After it answers", fades: retention.keepsNothing)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isImage)
+        .accessibilityLabel(OpenRouterPickerCatalog.pictureSpoken(for: retention) ?? "")
+        .onAppear {
+            guard retention.keepsNothing else { isGone = false; return }
+            if reduceMotion {
+                isGone = true
+            } else {
+                isGone = false
+                DispatchQueue.main.async { isGone = true }
+            }
+        }
+        .onChange(of: retention) { _, next in
+            guard next.keepsNothing else { isGone = false; return }
+            if reduceMotion {
+                isGone = true
+            } else {
+                isGone = false
+                DispatchQueue.main.async { isGone = true }
+            }
+        }
+    }
+
+    private func column(_ title: String, fades: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            Text(title).font(.line).foregroundStyle(Palette.muted)
+                .padding(.leading, Metrics.Spacing.xs)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                ForEach(Array(Self.lines.enumerated()), id: \.offset) { index, line in
+                    let dimmed = fades && isGone
+                    Text(line)
+                        .font(.line)
+                        .foregroundStyle(Palette.fg)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 7)
+                        .padding(.horizontal, Metrics.Spacing.row)
+                        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
+                        .opacity(dimmed ? 0.13 : 1)
+                        .blur(radius: dimmed ? 3 : 0)
+                        .animation(
+                            reduceMotion
+                                ? nil
+                                : .easeInOut(duration: 0.5).delay(index == 1 ? 0.12 : 0),
+                            value: dimmed
+                        )
+                }
+            }
+            .padding(Metrics.Spacing.content)
+            .frame(maxWidth: .infinity, minHeight: 124, alignment: .center)
+            .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.sheet))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Paused banner on Memory AI and Agents' AI when OpenRouter stopped using a model.
+struct OpenRouterPauseCard: View {
+    let pause: OpenRouterPause
+    let isBusy: Bool
+    let isDisabled: Bool
+    let onKeepUsing: () -> Void
+    /// Nil when the paused model is another choice's (a project's): this page can't replace it.
+    let onChooseAnother: (() -> Void)?
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            Text(OpenRouterPickerCatalog.pauseMessage(for: pause))
+                .font(.rowTitle)
+                .foregroundStyle(Palette.fg)
+                .fixedSize(horizontal: false, vertical: true)
+            let buttonLayout =
+                dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: Metrics.Spacing.s))
+                : AnyLayout(HStackLayout(spacing: Metrics.Spacing.s))
+            buttonLayout {
+                if pause.reason == .retention {
+                    ActionPill(isCompact: false, title: "Keep using it", isBusy: isBusy, action: onKeepUsing)
+                        .disabled(isDisabled)
+                }
+                if let onChooseAnother {
+                    Button("Choose another", action: onChooseAnother)
+                        .buttonStyle(.pill(.quiet))
+                        .disabled(isBusy || isDisabled)
+                }
+            }
+        }
+        .padding(Metrics.Spacing.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
     }
 }

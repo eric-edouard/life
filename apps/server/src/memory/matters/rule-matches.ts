@@ -1,8 +1,11 @@
 import { join } from "node:path";
 
+import { readJsonIfThere, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { callCharsOf } from "../../models/llm";
+import { isModelPaused } from "../../models/runtime-auth";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter, titleOfMatter } from "../../records/matter-event";
 import { readPeople } from "../people/read-people";
@@ -107,6 +110,33 @@ export async function matchesOfRule(
   return open.filter((m) => ids.has(m.id));
 }
 
+// Keep only ids, scoped to the work open when the instruction was given. The instruction
+// remains authoritative while paused. Recheck replacements, deletion and Undo on retry.
+const pendingPath = join(LIFE_STATE_DIR, "paused-rule-matches.json");
+const pendingRules = () =>
+  readJsonIfThere<Record<string, string[]>>(pendingPath) ?? {};
+export async function retryPausedRules(
+  ops: Parameters<typeof applyRuleToOpenMatters>[1]
+) {
+  const pending = pendingRules();
+  for (const [id, ids] of Object.entries(pending)) {
+    const line = instructionsNow().find((l) => l.id === id);
+    if (line)
+      await applyRuleToOpenMatters(
+        line,
+        {
+          ...ops,
+          readOpen: () => ops.readOpen().filter((m) => ids.includes(m.id)),
+        },
+        true
+      );
+    withInstructionLock(() => {
+      const { [id]: _done, ...rest } = pendingRules();
+      writeJson(pendingPath, rest);
+    });
+  }
+}
+
 /**
  * Applies his just-recorded words `line` to the open work: when they tell Life to drop a topic, each open matter they
  * cover (`matchesOfRule`) but one whose closure by it he rejected closes through his own dismiss control. A line with a
@@ -151,6 +181,16 @@ export async function applyRuleToOpenMatters(
   try {
     matched = await match(line, live);
   } catch (e) {
+    if (isModelPaused(e)) {
+      if (isPersisted)
+        withInstructionLock(() =>
+          writeJson(pendingPath, {
+            ...pendingRules(),
+            [line.id]: live.map((m) => m.id),
+          })
+        );
+      throw e;
+    }
     log("run.error", { ...errorOf(e), rule: line.id, step: "rule-matches" });
   }
   if (matched.length === 0) {

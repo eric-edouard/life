@@ -1,23 +1,28 @@
-import { describe, expect, it, setSystemTime } from "bun:test";
+import { describe, expect, it, setSystemTime, spyOn } from "bun:test";
+
+import { z } from "zod";
 
 import { HOUR } from "../../core/clock";
+import { CHARS_PER_TOKEN } from "../../core/engine";
 import {
   OPENROUTER_MODEL_PATTERN,
   setSettings,
   settings,
 } from "../../core/settings";
 import fixture from "../../test-data/openrouter-catalog-fixture.json" with { type: "json" };
-import { llmFor, llmSpec, providerOf } from "../llm";
-import { OPENROUTER_MODELS } from "./api-engines";
+import { callCharsOf, llmFor, llmSpec, providerOf } from "../llm";
+import { OPENROUTER_MODELS, piRouteOf } from "./api-engines";
+import { askRoutes } from "./api-routes";
 import type { OpenRouterCatalogSnapshot } from "./openrouter-catalog";
 import {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
   openRouterCatalogList,
   openRouterHostsOf,
+  openRouterLimits,
   openRouterSettingOverlay,
   readOpenRouterCatalog,
-  readOpenRouterHosts,
+  readOpenRouterRoute,
 } from "./openrouter-catalog";
 
 interface MockResponse {
@@ -119,7 +124,39 @@ describe("openrouter model pattern", (): void => {
 });
 
 describe("openrouter catalog discovery", (): void => {
-  it("lists eligible ZDR models with 200k+ context, images and reasoning while excluding Anthropic/OpenAI hosts", async (): Promise<void> => {
+  it("never counts a host that may keep prompts for abuse checks as zero retention", async (): Promise<void> => {
+    await withColdClock(async (): Promise<void> => {
+      const model = "deepseek/deepseek-v4.1-flash-1214";
+      const row = { model_id: model, safety_retention: true };
+      const catalog = await readOpenRouterCatalog(
+        (url: string): Promise<MockResponse> =>
+          url.endsWith("/api/v1/endpoints/zdr")
+            ? Promise.resolve({
+                json: (): Promise<unknown> =>
+                  Promise.resolve({
+                    data: [
+                      { ...row, tag: "google-vertex/global" },
+                      { ...row, tag: "deepinfra/fp8" },
+                      { model_id: model, tag: "morph/fp8" },
+                      { ...row, safety_retention: false, tag: "modal/fast" },
+                    ],
+                  }),
+                ok: true,
+              })
+            : mockFetcher(url)
+      );
+      expect([...(catalog?.zdrByModel.get(model) ?? [])]).toStrictEqual([
+        "modal/fast",
+      ]);
+      expect(piRouteOf({ speed: "cheapest" }).hosts).toEqual([]);
+      // No endpoints loaded: the fixed hosts must not bring an excluded one back.
+      expect(
+        openRouterHostsOf(model, "cheapest", false, catalog)
+      ).toBeUndefined();
+    });
+  });
+
+  it("lists eligible models with 200k+ context, images and reasoning", async (): Promise<void> => {
     await withColdClock(async (): Promise<void> => {
       const catalog = await readOpenRouterCatalog(mockFetcher);
       if (!catalog) {
@@ -138,7 +175,9 @@ describe("openrouter catalog discovery", (): void => {
         catalog,
         mockFetcher
       );
-      expect(eps?.map((entry): string => entry.tag)).toStrictEqual([
+      expect(
+        eps?.filter((ep) => ep.isZdr).map((entry): string => entry.tag)
+      ).toStrictEqual([
         "inferact-vllm",
         "deepinfra/fp8",
         "morph/fp8",
@@ -191,22 +230,20 @@ describe("openrouter offline fallback", (): void => {
     await withColdClock(async (): Promise<void> => {
       const offline = (): Promise<MockResponse> =>
         Promise.reject(new Error("offline"));
-      const flash = await readOpenRouterHosts(
+      const flash = await readOpenRouterRoute(
         DEFAULT_OPENROUTER_MODEL,
         "balanced",
-        false,
-        offline
+        { fetcher: offline }
       );
-      expect(flash?.isStaticFallback).toBe(true);
-      expect(flash?.hosts).toStrictEqual(["deepinfra/fp8", "morph/fp8"]);
+      expect(flash.provider?.zdr).toBe(true);
+      expect(flash.hosts).toStrictEqual(["deepinfra/fp8", "morph/fp8"]);
 
-      const pro = await readOpenRouterHosts(
+      const pro = await readOpenRouterRoute(
         "deepseek/deepseek-v4-pro-0813",
         "balanced",
-        false,
-        offline
+        { fetcher: offline }
       );
-      expect(pro).toBeUndefined();
+      expect(pro.pause).toBe("unchecked");
     });
   });
 });
@@ -290,5 +327,206 @@ describe("openrouter catalog list for pickers", (): void => {
       expect(flash?.priceMultiple).toBe(1);
       expect(flash?.maker).toBe("DeepSeek");
     });
+  });
+});
+
+it("rechecks a warm route, pins the exact provider, and waits without sending memory words", async () => {
+  const model = "example/large";
+  const old = settings().openrouter;
+  const key = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "synthetic";
+  const sent: unknown[] = [];
+  let flags: (boolean | undefined)[] = [];
+  let down = false;
+  let offline = false;
+  // As OpenRouter does for some hosts (`google-vertex` answers as "Google"): the reply's name isn't the tag's.
+  let servedBy = "Cloud ";
+  const fetcher = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const url = typeof input === "string" ? input : "";
+        await Promise.resolve();
+        if (init?.method === "POST" && typeof init.body === "string") {
+          const body = z
+            .object({
+              max_tokens: z.number(),
+              provider: z.object({ only: z.array(z.string()) }).passthrough(),
+            })
+            .parse(JSON.parse(init.body));
+          sent.push({ ...body.provider, max_tokens: body.max_tokens });
+          const data = JSON.stringify({
+            choices: [{ delta: { content: "{}" }, finish_reason: "stop" }],
+            provider: `${servedBy}${body.provider.only[0]}`,
+          });
+          return new Response(`data: ${data}\n\ndata: [DONE]\n\n`);
+        }
+        if (offline) throw new Error("offline");
+        if (url.endsWith("/models"))
+          return Response.json({
+            data: [
+              {
+                id: model,
+                name: "Large",
+                top_provider: { max_completion_tokens: 32000 },
+                context_length: 300_000,
+                architecture: { input_modalities: ["text", "image"] },
+                supported_parameters: ["reasoning"],
+              },
+            ],
+          });
+        const tags = ["anthropic", "openai"];
+        if (url.endsWith("/zdr"))
+          return Response.json({
+            data: flags.map((flag, i) => ({
+              model_id: model,
+              tag: tags[i],
+              safety_retention: flag,
+            })),
+          });
+        return Response.json({
+          data: {
+            endpoints: tags.map((tag, i) => ({
+              tag,
+              provider_name: `Cloud ${tag}`,
+              status: i === 1 && down ? 1 : 0,
+              context_length: 240_000,
+              max_completion_tokens: i === 1 ? 24000 : 48000,
+              supported_parameters: ["reasoning"],
+            })),
+          },
+        });
+      },
+      fetch
+    )
+  );
+  try {
+    setSettings({ openrouter: { model } });
+    const llm = llmFor("main", "openrouter");
+    setSystemTime(nextColdTime());
+    expect(callCharsOf(llm)).toBe((200000 - 16384) * CHARS_PER_TOKEN);
+    const ask = (spec = llm.model) =>
+      askRoutes({
+        llm: { ...llm, model: spec },
+        images: [],
+        system: "synthetic",
+        input: {},
+        deadline: performance.now() + 5000,
+      });
+    for (const accepted of [false, true]) {
+      setSettings({
+        openrouter: { model, mayKeepCopy: accepted ? [model] : [] },
+      });
+      for (const [rows, retention] of [
+        [[false], "nothing"],
+        [[true], "flagged"],
+        [[undefined], "noPromise"],
+        [[], "noPromise"],
+        [[true, false], "nothing"],
+      ] as const) {
+        flags = [...rows];
+        setSystemTime(nextColdTime());
+        sent.length = 0;
+        const catalog = await readOpenRouterCatalog();
+        expect(openRouterCatalogList(catalog, model)[0]?.retention).toBe(
+          retention
+        );
+        const paused = retention !== "nothing" && !accepted;
+        const result = await ask().then(
+          (answer) => answer.failure ?? "sent",
+          (e: unknown) => (e instanceof Error ? e.name : "error")
+        );
+        expect(result).toBe(paused ? "model_paused" : "sent");
+        const visible = openRouterCatalogList(
+          catalog,
+          model,
+          accepted ? [model] : []
+        )[0];
+        expect(visible?.hosts).toEqual(
+          paused
+            ? []
+            : retention === "nothing"
+              ? [flags.length === 2 ? "openai" : "anthropic"]
+              : ["anthropic", "openai"]
+        );
+        const host = flags.length === 2 ? "openai" : "anthropic";
+        expect(sent).toEqual(
+          paused
+            ? []
+            : [
+                {
+                  allow_fallbacks: false,
+                  data_collection: "deny",
+                  max_tokens: host === "openai" ? 24000 : 32000,
+                  only: [host],
+                  order: [host],
+                  ...(retention === "nothing" ? { zdr: true } : {}),
+                },
+              ]
+        );
+      }
+      await expect(ask(`${model}@anthropic`)).rejects.toMatchObject({
+        name: "no_host",
+      });
+      expect(callCharsOf(llm)).toBe((240000 - 24000) * CHARS_PER_TOKEN);
+      expect(openRouterLimits(model, 230000).output).toBe(10000);
+      expect(openRouterLimits(DEFAULT_OPENROUTER_MODEL)).toEqual({
+        context: 1048576,
+        output: 131072,
+      });
+      servedBy = "Another ";
+      await expect(ask()).resolves.toMatchObject({ failure: "wrong_host" });
+      servedBy = "Cloud ";
+      down = true;
+      sent.length = 0;
+      setSystemTime(nextColdTime());
+      await expect(ask()).rejects.toMatchObject({ name: "no_host" });
+      down = false;
+      offline = true;
+      setSystemTime(nextColdTime());
+      await expect(ask()).rejects.toMatchObject({ name: "model_paused" });
+      expect(sent).toEqual([]);
+      offline = false;
+    }
+  } finally {
+    fetcher.mockRestore();
+    setSystemTime();
+    setSettings({ openrouter: old ?? null });
+    if (key === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = key;
+  }
+});
+
+it("Flash uses only fixed hosts still explicitly allowed when the host read fails", async () => {
+  await withColdClock(async () => {
+    const model = DEFAULT_OPENROUTER_MODEL;
+    const fetcher = (url: string) =>
+      url.endsWith("/endpoints")
+        ? Promise.reject(new Error("offline"))
+        : url.endsWith("/zdr")
+          ? Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  data: [
+                    {
+                      model_id: model,
+                      tag: "morph/fp8",
+                      safety_retention: false,
+                    },
+                  ],
+                }),
+            })
+          : mockFetcher(url);
+    expect(
+      (await readOpenRouterRoute(model, "balanced", { fetcher })).hosts
+    ).toEqual(["morph/fp8"]);
+    expect(
+      (
+        await readOpenRouterRoute(model, "balanced", {
+          fetcher,
+          pin: "deepinfra/fp8",
+        })
+      ).hosts
+    ).toEqual([]);
   });
 });

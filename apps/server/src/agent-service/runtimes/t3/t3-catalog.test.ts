@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test, setSystemTime, spyOn } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,10 +10,22 @@ import {
   providerFamilyOf,
   withReasoningOf,
 } from "../../../agent-service-reads/agent-choices";
-import { clock } from "../../../core/clock";
+import { HOUR, clock } from "../../../core/clock";
 import { memoryCodexHome } from "../../../core/codex-login";
+import { readJson } from "../../../core/files";
 import type { SelectionOption } from "../../../core/model-selection";
 import { ModelSelection } from "../../../core/model-selection";
+import { memoryPiHome } from "../../../core/pi-login";
+import {
+  setSettings,
+  settings,
+  selectedPiModels,
+} from "../../../core/settings";
+import {
+  openRouterCatalogList,
+  readOpenRouterCatalog,
+} from "../../../models/runtime-auth";
+import { renewPiRoute } from "./pi-routes";
 import {
   planUsagesOf,
   agentChoicesOf,
@@ -713,4 +725,156 @@ test("each signed-in account's plan usage is its own row, with no email, token o
     },
   ]);
   expect(JSON.stringify(usages)).not.toMatch(/@|fingerprint|sk-|https:/);
+});
+
+test("Pi checks each override and cannot extend expiring evidence on a failed refresh", async () => {
+  const before = settings();
+  const id = "example/private";
+  const other = "example/marked";
+  const pick = (model: string) => ({
+    instanceId: "pi",
+    model: `openrouter/${model}`,
+  });
+  const pi = {
+    ...provider,
+    instanceId: "pi",
+    driver: "pi",
+    models: [id, other].map((model) => ({
+      slug: pick(model).model,
+      name: model,
+    })),
+  };
+  const client = {
+    config: () => Promise.resolve({ ...config, providers: [pi] }),
+  };
+  const file = join(memoryPiHome, "openrouter-routes.json");
+  const read = () =>
+    readJson<Record<string, { provider: { zdr?: boolean }; until: number }>>(
+      file
+    ) ?? {};
+  const epoch = Date.parse("2028-04-04T00:00:00Z");
+  setSystemTime(epoch);
+  let hostsOffline = false;
+  let withdrawn = false;
+  let offline = false;
+  const fetcher = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(async (input: Parameters<typeof fetch>[0]) => {
+      const url = typeof input === "string" ? input : "";
+      await Promise.resolve();
+      if (offline || (hostsOffline && url.endsWith("/endpoints")))
+        throw new Error("offline");
+      if (url.endsWith("/models"))
+        return Response.json({
+          data: [id, other].map((model) => ({
+            id: model,
+            name: model,
+            architecture: { input_modalities: ["text", "image"] },
+            context_length: 300_000,
+            supported_parameters: ["reasoning"],
+          })),
+        });
+      if (url.endsWith("/zdr"))
+        return Response.json({
+          data: withdrawn
+            ? []
+            : [{ model_id: id, tag: "example", safety_retention: false }],
+        });
+      return Response.json({
+        data: {
+          endpoints: [
+            {
+              tag: "example",
+              context_length: 300_000,
+              supported_parameters: ["reasoning"],
+            },
+          ],
+        },
+      });
+    }, fetch)
+  );
+  try {
+    setSettings({
+      agentService: {
+        roleSelections: { main: pick(id) },
+        scopes: { "project:sample": { selection: pick(other) } },
+      },
+      openrouter: null,
+    });
+    expect([...selectedPiModels(settings())]).toEqual([id, other]);
+    const catalog = await readOpenRouterCatalog();
+    const choices = agentChoicesOf(
+      await readT3Catalog(client),
+      openRouterCatalogList(catalog)
+    );
+    expect(choices.instances[0]?.models).toMatchObject([
+      {
+        id: pick(id).model,
+        retention: "nothing",
+        isAccepted: false,
+        openRouterModel: id,
+      },
+      {
+        id: pick(other).model,
+        retention: "noPromise",
+        isAccepted: false,
+        openRouterModel: other,
+      },
+    ]);
+    await expect(requireT3Selection(client, pick(other))).rejects.toMatchObject(
+      { refusal: { reason: "model_paused" } }
+    );
+    setSettings({ openrouter: { mayKeepCopy: [other] } });
+    await requireT3Selection(client, pick(other));
+    expect(read()[other]?.provider.zdr).toBeUndefined();
+    setSettings({ openrouter: { mayKeepCopy: [] } });
+    const stopMarked = renewPiRoute(pick(other).model);
+    stopMarked();
+    expect(read()[other]).toBeUndefined();
+    setSystemTime(epoch + HOUR - 100);
+    await requireT3Selection(client, pick(id));
+    expect(read()[id]).toMatchObject({
+      until: epoch + HOUR,
+      provider: { only: ["example"], zdr: true },
+    });
+    hostsOffline = true;
+    const stopUnresolved = renewPiRoute(pick(id).model);
+    await Bun.sleep(15);
+    stopUnresolved();
+    expect(read()[id]).toBeUndefined();
+    hostsOffline = false;
+    await requireT3Selection(client, pick(id));
+    const expires = epoch + 2 * HOUR - 100;
+    setSystemTime(expires - 100);
+    offline = true;
+    const stop = renewPiRoute(pick(id).model);
+    try {
+      await Bun.sleep(10);
+      expect(read()[id]?.until).toBe(expires);
+      setSystemTime(expires);
+      await expect(requireT3Selection(client, pick(id))).rejects.toMatchObject({
+        refusal: { reason: "check_unavailable" },
+      });
+      expect(read()[id]).toBeUndefined();
+    } finally {
+      stop();
+    }
+    // Mid-turn, a newer catalog withdraws the host's promise: the grant goes then, not near its end.
+    offline = false;
+    await requireT3Selection(client, pick(id));
+    expect(read()[id]?.until).toBe(expires + HOUR);
+    withdrawn = true;
+    setSystemTime(expires + 1000);
+    await readOpenRouterCatalog(undefined, true);
+    const stopWithdrawn = renewPiRoute(pick(id).model);
+    await Bun.sleep(15);
+    stopWithdrawn();
+    expect(read()[id]).toBeUndefined();
+  } finally {
+    fetcher.mockRestore();
+    setSystemTime();
+    setSettings({
+      agentService: before.agentService ?? null,
+      openrouter: before.openrouter ?? null,
+    });
+  }
 });

@@ -1,5 +1,5 @@
 // The voice server's one model call, with made-up programs in place of Claude Code and Codex.
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test, spyOn } from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -322,5 +322,26 @@ test("LIFE_LLM_MOCK_URL routes voice model calls through loopback Bun.serve for 
       process.env.LIFE_LLM_MOCK_URL = prevMock;
     }
     await server.stop(true);
+  }
+});
+
+test("OpenRouter pauses voice without losing the request, then answers", async () => {
+  const old = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "synthetic";
+  const ask = spyOn(await import("./providers/api-routes"), "askRoutes")
+    .mockRejectedValueOnce(
+      Object.assign(new Error("paused"), { name: "model_paused" })
+    )
+    .mockResolvedValue({ text: "{}" });
+  const request = call({ engine: "openrouter" });
+  try {
+    expect(await runVoiceModelCall(request)).toMatchObject({
+      canRetryLater: true,
+    });
+    expect(await runVoiceModelCall(request)).toMatchObject({ status: 0 });
+  } finally {
+    ask.mockRestore();
+    if (old === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = old;
   }
 });

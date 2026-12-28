@@ -208,6 +208,10 @@ test('every host the code names is in SECURITY.md "What leaves the Mac", or in N
   ).toBe("");
 });
 
+test("OpenRouter search names its downstream recipient and what it receives", () => {
+  expect(section).toMatch(/OpenRouter sends the search query to Exa/u);
+});
+
 test("every embedder download redirect host and wildcard suffix is documented in SECURITY.md", () => {
   const missingHosts = EMBEDDER_DOWNLOAD_HOSTS.filter((host) => !isNamed(host));
   const missingSuffixes = EMBEDDER_DOWNLOAD_SUFFIXES.filter(

@@ -136,9 +136,11 @@ export const APPLY_OWNER_INSTRUCTION = sharedWrite({
       ref: line.id,
       savedWords: line.text,
       what:
-        closed.length > 0
-          ? `${change}, closed ${closed.length} matter${closed.length === 1 ? "" : "s"}`
-          : change,
+        done.matchingPaused === true
+          ? "Instruction saved. Life will check open matters when the model is available."
+          : closed.length > 0
+            ? `${change}, closed ${closed.length} matter${closed.length === 1 ? "" : "s"}`
+            : change,
     });
     return done;
   },

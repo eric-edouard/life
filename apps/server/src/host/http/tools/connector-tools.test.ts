@@ -191,7 +191,7 @@ const PHONE_KEYS: Record<string, string[]> = {
     "options",
     "said",
   ],
-  change_setting: ["changes", "confirmed"],
+  change_setting: ["acceptsRetention", "changes", "confirmed"],
   change_todo_item: ["kind", "title", "due", "said"],
   save_owner_words_to_memory: ["said"],
   correct_memory: ["kind", "correction"],

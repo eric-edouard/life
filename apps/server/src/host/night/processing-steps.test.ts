@@ -77,6 +77,26 @@ describe("night voice naming", (): void => {
 });
 
 describe("night phase inventory", (): void => {
+  it("a pause in an optional step still stops the night without a failed outcome", async () => {
+    const paused = Object.assign(new Error("waiting"), {
+      name: "model_paused",
+    });
+    const rows = PROCESSING_STEPS.filter(
+      (s) => s.name === "project-situations"
+    ).map((s) => ({
+      ...s,
+      nightWhen: undefined,
+      run: () => Promise.reject(paused),
+    }));
+    await expect(
+      runNightProcessing(
+        { at: "", step: (_name, work) => work() },
+        { now: new Date("2026-12-10T10:00:00Z") },
+        rows
+      )
+    ).rejects.toBe(paused);
+  });
+
   it("host-phase-inventory: replacing a phase preserves order and a logged failure remains an outcome", async (): Promise<void> => {
     const visited: string[] = [];
     const rows = PROCESSING_STEPS.map((step) => ({

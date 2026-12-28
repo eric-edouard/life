@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { clock, HOUR } from "../../core/clock";
 import { FLASH_MODEL } from "../../core/model-selection";
-import type { OpenRouterSpeed } from "../../core/settings";
+import { settings, type OpenRouterSpeed } from "../../core/settings";
 
 export { FLASH_MODEL as DEFAULT_OPENROUTER_MODEL } from "../../core/model-selection";
 
@@ -33,10 +33,6 @@ const LIMITS = {
 
 /** Strict host-tag validator: rejects routing separators (`@`, `=`, `,`, `:`, whitespace). */
 const VALID_HOST = /^[a-z0-9][a-z0-9._/-]*$/iu;
-/** Providers excluded from OpenRouter ZDR routing so no data goes to Anthropic or OpenAI. */
-const EXCLUDED_ZDR_PROVIDERS = new Set(["anthropic", "openai"]);
-export const isExcludedZdrHost = (tag: string): boolean =>
-  EXCLUDED_ZDR_PROVIDERS.has(tag.split("/")[0]?.toLowerCase() ?? "");
 const FAST_TAG = /(?:^|\/)(?:fast|ultrafast)(?:$|\/)/iu;
 const WIRE_KEYS = {
   contextLength: "context_length",
@@ -55,6 +51,7 @@ interface TokenPricing {
 
 interface OpenRouterModelEntry extends TokenPricing {
   contextLength: number;
+  maxOutputTokens?: number;
   created: number;
   id: string;
   name: string;
@@ -67,6 +64,8 @@ interface OpenRouterEndpointEntry extends TokenPricing {
   isFp8: boolean;
   isZdr: boolean;
   maxOutputTokens?: number;
+  /** The name OpenRouter's reply gives this host, which can differ from its tag (`google-vertex`: "Google"). */
+  servedAs?: string;
   tag: string;
 }
 
@@ -74,6 +73,7 @@ interface OpenRouterCatalogSnapshot {
   endpointsByModel: Map<string, OpenRouterEndpointEntry[]>;
   fetchedAt: number;
   models: OpenRouterModelEntry[];
+  flagged: Set<string>;
   zdrByModel: Map<string, Set<string>>;
 }
 
@@ -94,13 +94,14 @@ type RawRecord = Record<string, unknown>;
 
 const RawRecordSchema = z.record(z.string(), z.unknown());
 const DataArrayPayload = z.object({
-  data: z.array(RawRecordSchema).optional(),
+  data: z.array(RawRecordSchema),
 });
 const EndpointsPayload = z.object({
   data: z.object({ endpoints: z.array(RawRecordSchema).optional() }).optional(),
 });
 const StringArraySchema = z.array(z.string());
 
+let loading: Promise<OpenRouterCatalogSnapshot> | undefined;
 let cachedCatalog: OpenRouterCatalogSnapshot | undefined;
 
 const stringOf = (value: unknown): string | undefined =>
@@ -148,6 +149,7 @@ const fetchJson = async (
 
 const parseModelEntry = (row: RawRecord): OpenRouterModelEntry | undefined => {
   const id = stringOf(row.id);
+  const top = recordOf(row.top_provider);
   const ctx = numberOf(row[WIRE_KEYS.contextLength]) ?? 0;
   const mods = stringListOf(
     recordOf(row.architecture)?.[WIRE_KEYS.inputModalities]
@@ -155,6 +157,8 @@ const parseModelEntry = (row: RawRecord): OpenRouterModelEntry | undefined => {
   const params = stringListOf(row[WIRE_KEYS.supportedParameters]);
   const isEligible =
     isNonEmptyString(id) &&
+    /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:-]*$/iu.test(id) &&
+    !/:(?:batch|free)$/u.test(id) &&
     ctx >= LIMITS.minContextTokens &&
     mods.includes("text") &&
     mods.includes("image") &&
@@ -165,22 +169,13 @@ const parseModelEntry = (row: RawRecord): OpenRouterModelEntry | undefined => {
   const pricing = recordOf(row.pricing);
   return {
     contextLength: ctx,
+    maxOutputTokens: numberOf(top?.[WIRE_KEYS.maxCompletionTokens]),
     created: numberOf(row.created) ?? 0,
     id,
     inputPerM: toPerM(stringOf(pricing?.prompt)),
     name: stringOf(row.name) ?? id,
     outputPerM: toPerM(stringOf(pricing?.completion)),
   };
-};
-
-const parseEligibleModels = (
-  rawModels: readonly RawRecord[],
-  zdrByModel: Map<string, Set<string>>
-): OpenRouterModelEntry[] => {
-  const entries = rawModels
-    .map(parseModelEntry)
-    .filter((entry): entry is OpenRouterModelEntry => entry !== undefined);
-  return entries.filter((entry) => (zdrByModel.get(entry.id)?.size ?? 0) > 0);
 };
 
 const parseEndpointEntry = (
@@ -195,8 +190,6 @@ const parseEndpointEntry = (
   const isHealthy =
     isNonEmptyString(tag) &&
     VALID_HOST.test(tag) &&
-    !isExcludedZdrHost(tag) &&
-    zdrTags.has(tag) &&
     (status === undefined || status === 0) &&
     ctx >= LIMITS.minContextTokens &&
     (maxOut === undefined || maxOut >= LIMITS.minOutputTokens) &&
@@ -212,9 +205,10 @@ const parseEndpointEntry = (
     isFast:
       FAST_TAG.test(tag) || stringOf(ep[WIRE_KEYS.serviceTier]) === "priority",
     isFp8: stringOf(ep.quantization)?.toLowerCase() === "fp8",
-    isZdr: true,
+    isZdr: zdrTags.has(tag),
     ...(maxOut === undefined ? {} : { maxOutputTokens: maxOut }),
     outputPerM: toPerM(stringOf(pricing?.completion)),
+    servedAs: stringOf(ep.provider_name),
     tag,
   };
 };
@@ -239,7 +233,8 @@ const addZdrRow = (
     isNonEmptyString(modelId) &&
     isNonEmptyString(tag) &&
     VALID_HOST.test(tag) &&
-    !isExcludedZdrHost(tag)
+    // OpenRouter lists hosts that may keep prompts for abuse checks here too: only an explicit no passes.
+    row.safety_retention === false
   ) {
     const set = zdrByModel.get(modelId) ?? new Set<string>();
     set.add(tag);
@@ -263,7 +258,7 @@ const cachedOpenRouterCatalog = (): OpenRouterCatalogSnapshot | undefined => {
     return undefined;
   }
   const age = clock().getTime() - cachedCatalog.fetchedAt;
-  if (age < 0 || age > LIMITS.catalogTtlMs) {
+  if (age < 0 || age >= LIMITS.catalogTtlMs) {
     return undefined;
   }
   return cachedCatalog;
@@ -276,28 +271,42 @@ const fetchCatalogSnapshot = async (
     fetchJson("https://openrouter.ai/api/v1/models", fetcher),
     fetchJson("https://openrouter.ai/api/v1/endpoints/zdr", fetcher),
   ]);
-  const zdrByModel = parseZdrByModel(DataArrayPayload.parse(zdrRaw).data ?? []);
+  const rows = DataArrayPayload.parse(zdrRaw).data;
+  const zdrByModel = parseZdrByModel(rows);
+  const flagged = new Set<string>();
+  const uncertain = new Set<string>();
+  for (const row of rows) {
+    const id = stringOf(row.model_id);
+    if (id === undefined || id === "") continue;
+    if (row.safety_retention === true) flagged.add(id);
+    else if (row.safety_retention !== false) uncertain.add(id);
+  }
+  for (const id of uncertain) flagged.delete(id);
   return {
+    flagged,
     endpointsByModel: new Map(),
     fetchedAt: clock().getTime(),
-    models: parseEligibleModels(
-      DataArrayPayload.parse(modelsRaw).data ?? [],
-      zdrByModel
-    ),
+    models: DataArrayPayload.parse(modelsRaw)
+      .data.map(parseModelEntry)
+      .filter((m) => m !== undefined),
     zdrByModel,
   };
 };
 
 /** Fetch (or return cached) OpenRouter models + ZDR map; returns undefined offline, never throws. */
 const readOpenRouterCatalog = async (
-  fetcher: FetchLike = fetch
+  fetcher: FetchLike = fetch,
+  refresh = false
 ): Promise<OpenRouterCatalogSnapshot | undefined> => {
   const fresh = cachedOpenRouterCatalog();
-  if (fresh) {
+  if (fresh && !refresh) {
     return fresh;
   }
   try {
-    cachedCatalog = await fetchCatalogSnapshot(fetcher);
+    loading ??= fetchCatalogSnapshot(fetcher).finally(() => {
+      loading = undefined;
+    });
+    cachedCatalog = await loading;
     return cachedCatalog;
   } catch {
     return undefined;
@@ -335,10 +344,11 @@ const ensureModelEndpoints = async (
     return existing;
   }
   const zdrTags = catalog.zdrByModel.get(concrete);
-  const parsed =
-    zdrTags && zdrTags.size > 0
-      ? await fetchModelEndpoints(concrete, zdrTags, fetcher)
-      : undefined;
+  const parsed = await fetchModelEndpoints(
+    concrete,
+    zdrTags ?? new Set(),
+    fetcher
+  );
   if (parsed) {
     catalog.endpointsByModel.set(concrete, parsed);
   }
@@ -397,19 +407,28 @@ const selectHostsFromEndpoints = (
 };
 
 /**
- * Synchronously resolve ZDR hosts from the cached catalog if warm; offline/cold falls back to static vetted hosts
+ * Synchronously resolve permitted hosts from the cached catalog if warm; offline/cold falls back to static vetted hosts
  * ONLY for Flash models (never sends incompatible Flash hosts for a non-Flash model like Pro).
  */
 const openRouterHostsOf = (
   model: string,
   speed: OpenRouterSpeed,
   isFastPreferred = false,
-  catalog: OpenRouterCatalogSnapshot | undefined = cachedOpenRouterCatalog()
+  catalog: OpenRouterCatalogSnapshot | undefined = cachedOpenRouterCatalog(),
+  accepted = false,
+  pin?: string
 ): ResolvedOpenRouterHosts | undefined => {
   if (catalog) {
     if (!catalog.models.some((entry) => entry.id === model)) return undefined;
     const concrete = model;
-    const endpoints = catalog.endpointsByModel.get(concrete);
+    const keepsNothing = catalog.zdrByModel.has(model);
+    const endpoints = catalog.endpointsByModel
+      .get(concrete)
+      ?.filter(
+        (ep) =>
+          (keepsNothing ? ep.isZdr : accepted) &&
+          (pin === undefined || ep.tag === pin)
+      );
     const picked = endpoints
       ? selectHostsFromEndpoints(endpoints, speed, isFastPreferred)
       : undefined;
@@ -422,34 +441,174 @@ const openRouterHostsOf = (
         outputPerM: picked.primary?.outputPerM,
       };
     }
+    if (endpoints || model !== FLASH_MODEL || !keepsNothing) return undefined;
   }
-  if (model === FLASH_MODEL) {
-    return {
-      concreteModel: model,
-      hosts: [
-        ...(isFastPreferred || speed === "fastest"
-          ? STATIC_FLASH_FAST_HOSTS
-          : STATIC_FLASH_CHEAP_HOSTS),
-      ],
-      isStaticFallback: true,
-    };
-  }
-  return undefined;
+  if (model !== FLASH_MODEL) return undefined;
+  const hosts = [
+    ...(isFastPreferred || speed === "fastest"
+      ? STATIC_FLASH_FAST_HOSTS
+      : STATIC_FLASH_CHEAP_HOSTS),
+  ].filter(
+    (h) =>
+      (pin === undefined || h === pin) &&
+      (!catalog || catalog.zdrByModel.get(model)?.has(h) === true)
+  );
+  return hosts.length > 0
+    ? { concreteModel: model, hosts, isStaticFallback: true }
+    : undefined;
 };
 
-/** Asynchronously resolve ZDR hosts (warming the 1h catalog cache if cold). */
-const readOpenRouterHosts = async (
+export function retentionOf(
+  catalog: OpenRouterCatalogSnapshot | undefined,
+  model: string
+): "nothing" | "flagged" | "noPromise" | "unknown" {
+  if (catalog?.models.some((m) => m.id === model) !== true) return "unknown";
+  if (catalog.zdrByModel.has(model)) return "nothing";
+  return catalog.flagged.has(model) ? "flagged" : "noPromise";
+}
+
+export function openRouterMemoryStatus() {
+  const catalog = cachedOpenRouterCatalog();
+  const model = settings().openrouter?.model ?? FLASH_MODEL;
+  const name = cleanModelNameOf(
+    catalog?.models.find((m) => m.id === model)?.name ??
+      (model === FLASH_MODEL ? "DeepSeek V4.1 Flash" : model)
+  );
+  // Not looked up yet is no failed check: only the name.
+  return catalog
+    ? retentionLabel({ name, retention: retentionOf(catalog, model) })
+    : name;
+}
+
+export const retentionLabel = ({
+  name,
+  retention,
+}: Pick<OpenRouterCatalogModel, "name" | "retention">) =>
+  `${name} · ${retention === "nothing" ? "Keeps no data" : retention === "unknown" ? "Couldn't check" : "May keep a copy"}`;
+
+export const providerOfHosts = (hosts: string[], keepsNothing = true) => ({
+  allow_fallbacks: false,
+  data_collection: "deny" as const,
+  only: hosts,
+  order: hosts,
+  ...(keepsNothing ? { zdr: true } : {}),
+});
+
+/** Until when the newest catalog Life read holds; none when none is current. */
+export const openRouterCatalogUntil = () => {
+  const catalog = cachedOpenRouterCatalog();
+  return catalog && catalog.fetchedAt + LIMITS.catalogTtlMs;
+};
+
+export async function readOpenRouterRoute(
   model: string,
   speed: OpenRouterSpeed,
-  isFastPreferred = false,
-  fetcher: FetchLike = fetch
-): Promise<ResolvedOpenRouterHosts | undefined> => {
-  const catalog = await readOpenRouterCatalog(fetcher);
-  if (catalog) {
-    await ensureModelEndpoints(model, catalog, fetcher);
-  }
-  return openRouterHostsOf(model, speed, isFastPreferred, catalog);
-};
+  options: { pin?: string; refresh?: boolean; fetcher?: FetchLike } = {}
+) {
+  const catalog = await readOpenRouterCatalog(options.fetcher, options.refresh);
+  const retention = retentionOf(catalog, model);
+  const fallback =
+    !catalog && model === FLASH_MODEL && options.refresh !== true;
+  const name = cleanModelNameOf(
+    catalog?.models.find((m) => m.id === model)?.name ?? model
+  );
+  if (retention === "unknown" && !fallback)
+    return {
+      pause: "unchecked",
+      name,
+      catalogUnavailable: catalog === undefined,
+    } as const;
+  const accepted = settings().openrouter?.mayKeepCopy?.includes(model) === true;
+  if (retention !== "nothing" && !fallback && !accepted)
+    return { pause: "retention", name } as const;
+  if (
+    catalog &&
+    !(await ensureModelEndpoints(model, catalog, options.fetcher)) &&
+    !openRouterHostsOf(model, speed, false, catalog)
+  )
+    return { pause: "unchecked", name } as const;
+  if (
+    accepted &&
+    retention !== "nothing" &&
+    !fallback &&
+    settings().openrouter?.mayKeepCopy?.includes(model) !== true
+  )
+    return { pause: "retention", name } as const;
+  const until = (catalog?.fetchedAt ?? clock().getTime()) + LIMITS.catalogTtlMs;
+  if (catalog && catalog !== cachedOpenRouterCatalog())
+    return { pause: "unchecked", name } as const;
+  if (until <= clock().getTime()) return { pause: "unchecked", name } as const;
+  const hosts =
+    openRouterHostsOf(model, speed, false, catalog, accepted, options.pin)
+      ?.hosts ?? [];
+  return {
+    hosts,
+    provider: providerOfHosts(hosts, fallback || retention === "nothing"),
+    until,
+  };
+}
+
+export const MAX_TOKENS = 131_072;
+
+/** Every permitted retry must fit. Cold choices fit the smallest eligible host. Flash retains the measured baseline. */
+export function openRouterLimits(
+  model: string,
+  inputTokens = 0,
+  host?: string
+) {
+  const catalog = cachedOpenRouterCatalog();
+  const row = catalog?.models.find((m) => m.id === model);
+  const endpoints =
+    catalog?.endpointsByModel
+      .get(model)
+      ?.filter(
+        (e) =>
+          (host === undefined || e.tag === host) &&
+          (!catalog.zdrByModel.has(model) || e.isZdr)
+      ) ?? [];
+  if (model === FLASH_MODEL) return { context: 1_048_576, output: MAX_TOKENS };
+  if (!endpoints.length)
+    return { context: LIMITS.minContextTokens, output: LIMITS.minOutputTokens };
+  const context = Math.min(
+    row?.contextLength ?? LIMITS.minContextTokens,
+    ...endpoints.map((e) => e.contextLength)
+  );
+  const output = Math.min(
+    // A cold batch may already fill all but the minimum reply on a newly discovered host.
+    Math.max(1, context - inputTokens),
+    MAX_TOKENS,
+    row?.maxOutputTokens ?? MAX_TOKENS,
+    ...endpoints.map((e) => e.maxOutputTokens ?? LIMITS.minOutputTokens)
+  );
+  return { context, output };
+}
+
+/** The name a reply from `host` carries, by the catalog. */
+export const servedNameOf = (model: string, host: string) =>
+  cachedOpenRouterCatalog()
+    ?.endpointsByModel.get(model)
+    ?.find((e) => e.tag === host)?.servedAs;
+
+export const pausedModelLine = (name: string) =>
+  `${name} may now keep a copy. Life stopped using it.`;
+export const isModelPaused = (error: unknown) =>
+  error instanceof Error && error.name === "model_paused";
+
+/** Never let a provider pause consume a content retry or advance a cursor. */
+export function rethrowModelPause(error: unknown) {
+  if (isModelPaused(error)) throw error;
+}
+
+export async function isMemoryModelPaused(engine: string) {
+  if (engine !== "openrouter") return false;
+  const cfg = settings().openrouter;
+  return !!(
+    await readOpenRouterRoute(
+      cfg?.model ?? FLASH_MODEL,
+      cfg?.speed ?? "balanced"
+    )
+  ).pause;
+}
 
 const fmtUsd = (amount: number): string =>
   amount < LIMITS.subDimeUsd
@@ -458,7 +617,7 @@ const fmtUsd = (amount: number): string =>
 
 const hostLineOf = (resolved: ResolvedOpenRouterHosts | undefined): string => {
   if (!resolved) {
-    return "Resolves ZDR hosts automatically when online";
+    return "Life checks available hosts when online";
   }
   const hosts = resolved.hosts.slice(0, LIMITS.captionHostLimit).join(", ");
   if (resolved.inputPerM === undefined || resolved.outputPerM === undefined) {
@@ -467,18 +626,25 @@ const hostLineOf = (resolved: ResolvedOpenRouterHosts | undefined): string => {
   return `${hosts} · ${fmtUsd(resolved.inputPerM)} in / ${fmtUsd(resolved.outputPerM)} out per 1M`;
 };
 
-/** Live zero-retention host caption for the active OpenRouter model. */
+/** Live host caption for the active OpenRouter model. */
 const openRouterSettingOverlay = (
   currentSpeed: OpenRouterSpeed,
   catalog: OpenRouterCatalogSnapshot | undefined,
   activeModel: string = FLASH_MODEL
 ) => {
-  const resolved = openRouterHostsOf(activeModel, currentSpeed, false, catalog);
+  const resolved = openRouterHostsOf(
+    activeModel,
+    currentSpeed,
+    false,
+    catalog,
+    true
+  );
   const fastResolved = openRouterHostsOf(
     activeModel,
     currentSpeed,
     true,
-    catalog
+    catalog,
+    true
   );
   const hostLine = hostLineOf(resolved);
   const fastHost = fastResolved?.hosts[0];
@@ -497,6 +663,8 @@ const openRouterSettingOverlay = (
 type OpenRouterModelTier = "tested" | "strong" | "good" | "light" | "unrated";
 
 interface OpenRouterCatalogModel {
+  retention: ReturnType<typeof retentionOf>;
+  isAccepted: boolean;
   contextLength: number;
   hostCount: number;
   hosts: string[];
@@ -583,39 +751,44 @@ const TIER_RANK: Record<OpenRouterModelTier, number> = {
 /** Fallback baseline blended $/1M for Flash when the live catalog is offline. */
 const FALLBACK_FLASH_BLENDED_PER_M = 0.225;
 
-/**
- * Structured zero-retention model list for Settings pickers (iOS, Android, Mac, Windows).
- * Excludes Anthropic/OpenAI hosts; falls back to the recommended DeepSeek Flash entry when offline.
- */
 const openRouterCatalogList = (
-  catalog: OpenRouterCatalogSnapshot | undefined
+  catalog: OpenRouterCatalogSnapshot | undefined,
+  active = FLASH_MODEL,
+  accepted: readonly string[] = [],
+  speed: OpenRouterSpeed = "balanced"
 ): OpenRouterCatalogModel[] => {
-  if (!catalog || catalog.models.length === 0) {
-    return [
-      {
-        contextLength: 1_048_576,
-        hostCount: STATIC_FLASH_CHEAP_HOSTS.length,
-        hosts: [...STATIC_FLASH_CHEAP_HOSTS],
-        id: FLASH_MODEL,
-        inputPerM: 0.14,
-        isRecommended: true,
-        maker: "DeepSeek",
-        name: "DeepSeek V4.1 Flash",
-        outputPerM: 0.48,
-        priceMultiple: 1,
-        tier: "tested",
-      },
-    ];
-  }
-  const flashEntry = catalog.models.find((m) => m.id === FLASH_MODEL);
+  const models = [...(catalog?.models ?? [])];
+  if (!catalog)
+    models.push({
+      id: FLASH_MODEL,
+      name: "DeepSeek V4.1 Flash",
+      created: 0,
+      contextLength: 1_048_576,
+      inputPerM: 0.14,
+      outputPerM: 0.48,
+    });
+  if (!models.some((m) => m.id === active))
+    models.push({
+      id: active,
+      name: active,
+      created: 0,
+      contextLength: 0,
+      inputPerM: 0,
+      outputPerM: 0,
+    });
+  const flashEntry = models.find((m) => m.id === FLASH_MODEL);
   const flashBlended =
     flashEntry !== undefined
       ? Math.max(blendedPerM(flashEntry), 0.001)
       : FALLBACK_FLASH_BLENDED_PER_M;
 
-  return catalog.models
+  return models
     .map((m): OpenRouterCatalogModel => {
-      const hosts = [...(catalog.zdrByModel.get(m.id) ?? [])].toSorted();
+      const retention = retentionOf(catalog, m.id);
+      const isAccepted = accepted.includes(m.id);
+      // Count only verified, permitted hosts. A public retention row alone says nothing about health.
+      const hosts =
+        openRouterHostsOf(m.id, speed, false, catalog, isAccepted)?.hosts ?? [];
       const blended = blendedPerM(m);
       const multiple =
         m.id === FLASH_MODEL
@@ -626,6 +799,8 @@ const openRouterCatalogList = (
       return {
         contextLength: m.contextLength,
         hostCount: hosts.length,
+        retention,
+        isAccepted,
         hosts,
         id: m.id,
         inputPerM: m.inputPerM,
@@ -661,5 +836,4 @@ export {
   openRouterHostsOf,
   openRouterSettingOverlay,
   readOpenRouterCatalog,
-  readOpenRouterHosts,
 };

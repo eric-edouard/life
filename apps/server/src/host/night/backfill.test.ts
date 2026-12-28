@@ -595,3 +595,20 @@ it("a failed summary stays due without repeatedly spending the rest of the turn"
     setSettings({ backfillEngine: null });
   }
 });
+
+it("a pause mid-week survives repeated turns without a failed week, then resumes", async () => {
+  setSettings({ backfillFrom: FROM });
+  rmSync(STATE, { force: true });
+  const paused = madeUp({
+    episodes: () =>
+      Promise.reject(
+        Object.assign(new Error("waiting"), { name: "model_paused" })
+      ),
+  });
+  for (let n = 0; n < 6; n += 1) await backfill(NOW, paused.steps);
+  expect(readBackfillState()?.failed).toBeUndefined();
+  expect(readBackfillState()?.weeks).toEqual({});
+  const resumed = madeUp();
+  await backfill(NOW, resumed.steps);
+  expect(resumed.heard[0]).toBe("2024-01-03");
+});

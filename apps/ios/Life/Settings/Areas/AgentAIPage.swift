@@ -85,7 +85,7 @@ struct AgentAIPage: View {
                 .init(
                     title: "Turn on OpenRouter?",
                     message:
-                        "Ask Life and your agents will use OpenRouter. You pay by use. No company keeps your words.",
+                        "Ask Life and your agents will use OpenRouter. You pay by use. Models keep nothing you send, unless marked.",
                     action: "Turn on"
                 ) { Task { await turnOnOpenRouter() } }), zoom: .system)
     }
@@ -111,14 +111,53 @@ struct AgentAIPage: View {
         -> some View
     {
         let menu = AgentMenu(choices: choices, stored: value)
+        let pauses = (view.openRouterPauses ?? []).filter { $0.use == .agents }
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            AIChoiceLines(menu: menu, showsAccounts: false) { next in
+            ForEach(pauses, id: \.model) { agentPause in
+                let agentModels = OpenRouterPickerCatalog.agentModels(
+                    from: menu.models, catalog: view.openRouterModels ?? [], currentId: menu.model)
+                OpenRouterPauseCard(
+                    pause: agentPause,
+                    isBusy: change.isBusy,
+                    isDisabled: life.isOutOfReach,
+                    onKeepUsing: { change.keepUsing(agentPause, life: life) },
+                    onChooseAnother: menu.model != "openrouter/\(agentPause.model)"
+                        ? nil
+                        : {
+                            door.open(
+                                .aiSheet(
+                                    .openRouterModel(
+                                        currentId: menu.model,
+                                        job: .agents,
+                                        models: agentModels,
+                                        pausedModelId: agentPause.reason == .retention ? agentPause.model : nil
+                                    ) { picked, acceptsRetention in
+                                        var next = menu
+                                        next.chooseModel(picked.savedId)
+                                        let chosen =
+                                            next.selected
+                                            ?? pick.value(model: picked.savedId)
+                                            ?? next.draft
+                                        if let chosen {
+                                            use(chosen, named: picked.name, acceptsRetention: acceptsRetention)
+                                        }
+                                    }
+                                ),
+                                zoom: .system
+                            )
+                        }
+                )
+            }
+            AIChoiceLines(menu: menu, showsAccounts: false) { next, acceptsRetention in
                 let chosen =
                     next.selected
                     ?? (next.model == menu.model ? nil : next.model.flatMap { pick.value(model: $0) })
                     ?? next.draft
                 if let chosen {
-                    use(chosen, named: AISelection(chosen)?.words(in: choices, withAccount: false) ?? "it")
+                    use(
+                        chosen,
+                        named: AISelection(chosen)?.words(in: choices, withAccount: false) ?? "it",
+                        acceptsRetention: acceptsRetention)
                 }
             }
             if pick.instanceId == AIAccountChangeRequest.openRouter,
@@ -172,9 +211,11 @@ struct AgentAIPage: View {
         return parts.isEmpty ? "None" : parts.joined(separator: ", ")
     }
 
-    private func use(_ value: SettingValue, named name: String, canUndo: Bool = true) {
+    private func use(
+        _ value: SettingValue, named name: String, canUndo: Bool = true, acceptsRetention: String? = nil
+    ) {
         tapped = value
-        change.use(value, named: name, canUndo: canUndo, life: life, door: door)
+        change.use(value, named: name, canUndo: canUndo, acceptsRetention: acceptsRetention, life: life, door: door)
     }
 }
 

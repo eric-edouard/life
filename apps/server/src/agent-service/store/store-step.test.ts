@@ -1236,3 +1236,32 @@ it("a store already at 29 gets session.is_reads backfilled from why_ended='reads
     db.close();
   }
 });
+
+test("only the old Pi flash alias changes across a restart", () => {
+  const { path, dir } = fresh();
+  stamp(
+    path,
+    STORE_VERSION -
+      STORE_STEPS.length +
+      STORE_STEPS.findIndex((step) => step.id === "retired-openrouter-models")
+  );
+  const db = openWritable(path, WAIT_MS, { strict: true });
+  db.run(`insert into agent (id, brief, runtime, folder, model, status, created_at) values
+ ('agt_old','b','pi','/tmp','flash','active','2026-12-01T00:00:00Z'),
+ ('agt_new','b','pi','/tmp','openrouter/anthropic/claude-opus-5.6','active','2026-12-01T00:00:00Z')`);
+  db.close();
+  for (let i = 0; i < 2; i += 1) {
+    migrateAgentServiceStore(path, dir);
+    const reopened = openAgentServiceStore(path);
+    try {
+      expect(
+        reopened.query("select model from agent order by id").all()
+      ).toEqual([
+        { model: "openrouter/anthropic/claude-opus-5.6" },
+        { model: "openrouter/deepseek/deepseek-v4.1-flash-1214" },
+      ]);
+    } finally {
+      reopened.close();
+    }
+  }
+});

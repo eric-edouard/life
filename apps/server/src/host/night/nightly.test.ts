@@ -1,4 +1,11 @@
-import { afterAll, describe, expect, test as it, spyOn } from "bun:test";
+import {
+  afterAll,
+  describe,
+  expect,
+  setSystemTime,
+  spyOn,
+  test as it,
+} from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -14,6 +21,7 @@ import { join } from "node:path";
 
 import { DAY, SECOND } from "../../core/clock";
 import { LOG_DIR } from "../../core/log";
+import { readSettings } from "../../core/settings";
 import {
   isCitedOnlyByFrozen,
   standingReadings,
@@ -25,7 +33,7 @@ import { pagedNow } from "../../memory/people/closeness";
 import { readPeople } from "../../memory/people/read-people";
 import { inBatches, readsOf } from "../../memory/runs/run";
 import { runId } from "../../memory/runs/run-ids";
-import { recordState, scheduleAt } from "../../memory/runs/schedule";
+import { recordState, scheduleAt, readState } from "../../memory/runs/schedule";
 import {
   EXTRACTED,
   OBSERVATIONS,
@@ -291,17 +299,56 @@ it("a night with no source runs clean", (): void => {
     expect(init.exitCode).toBe(0);
     // No source, and a voice server that never answers: the night reads nothing and writes no call.
     const settingsFile = join(folder, "state", "settings.json");
+    const saved = {
+      ...readSettings(settingsFile),
+      sources: [],
+      voice: { url: "http://127.0.0.1:9" },
+    };
+    // A previous choice has lost its promise. Across processes it spends no attempt.
+    const stub = join(folder, "catalog.js");
+    const model = "example/large";
+    writeFileSync(
+      stub,
+      `
+      const original=globalThis.fetch;
+      globalThis.fetch=Object.assign(async (url,options)=>{
+        const path=String(url);
+        if (!path.startsWith("https://openrouter.ai/")) return original(url,options);
+        if (options?.method==="POST") throw new Error("unexpected model call");
+        const model={id:"example/large",name:"Large",context_length:300000,architecture:{input_modalities:["text","image"]},supported_parameters:["reasoning"]};
+        const host={...model,tag:"example",status:0};
+        return Response.json({data:path.endsWith("/models")?[model]:path.endsWith("/zdr")?[]:{endpoints:[host]}});
+      },original);
+    `
+    );
+    const run = [
+      "bun",
+      "--preload",
+      stub,
+      entry,
+      "memory",
+      "nightly",
+      "--force",
+    ];
+    writeFileSync(
+      settingsFile,
+      JSON.stringify({ ...saved, openrouter: { model } })
+    );
+    const paused = Bun.spawnSync(run, { env, timeout: 30000 });
+    expect(paused.exitCode).toBe(0);
+    expect(paused.stdout.toString() + paused.stderr.toString()).toMatch(
+      /model is paused: no memory work/
+    );
     writeFileSync(
       settingsFile,
       JSON.stringify({
-        ...JSON.parse(readFileSync(settingsFile, "utf8")),
-        sources: [],
-        voice: { url: "http://127.0.0.1:9" },
+        ...saved,
+        openrouter: { model, mayKeepCopy: [model] },
       })
     );
-    const night = Bun.spawnSync(
-      ["bun", entry, "memory", "nightly", "--force"],
-      { env, timeout: 30_000 }
+    const night = Bun.spawnSync(run, { env, timeout: 30_000 });
+    expect(night.stdout.toString() + night.stderr.toString()).not.toContain(
+      "is paused"
     );
     // Its error shown when it fails.
     expect(night.exitCode === 0 ? "" : night.stderr.toString()).toBe("");
@@ -738,4 +785,45 @@ describe("isBackfillTurn", (): void => {
     expect(isBackfillTurn(tick10, failedThree)).toBe(false);
     expect(isBackfillTurn(tick10, undefined)).toBe(false);
   });
+});
+
+it("a paused model spends no nightly attempt, while the day's backup and bridge restart still run", async () => {
+  setSystemTime(new Date(2028, 3, 4, 12));
+  const tick = scheduleAt(new Date());
+  const before = readState(tick);
+  const routes = spyOn(
+    await import("../../models/runtime-auth"),
+    "isMemoryModelPaused"
+  ).mockResolvedValue(true);
+  const online = spyOn(
+    await import("../../models/llm"),
+    "isModelProviderReachable"
+  ).mockResolvedValue(true);
+  const backup = spyOn(
+    await import("../backups/backup"),
+    "backup"
+  ).mockResolvedValue({ state: "off" });
+  const bridges = spyOn(
+    await import("../bridges/bridges"),
+    "healBridges"
+  ).mockResolvedValue(undefined);
+  const past = spyOn(
+    await import("../outputs/past-calendar"),
+    "syncPast"
+  ).mockResolvedValue(null);
+  const health = spyOn(
+    await import("../status/snapshot"),
+    "snapshot"
+  ).mockRejectedValue(new Error("not read here"));
+  try {
+    for (let n = 0; n < 6; n += 1) expect(await runNightlyCommand(7)).toBe(0);
+    expect(readState(tick)).toEqual(before);
+    expect(routes).toHaveBeenCalledTimes(6);
+    expect(backup).toHaveBeenCalledTimes(1);
+    expect(bridges).toHaveBeenCalledTimes(1);
+  } finally {
+    for (const mock of [routes, online, backup, bridges, past, health])
+      mock.mockRestore();
+    setSystemTime();
+  }
 });

@@ -236,3 +236,18 @@ test("a card whose drawing keeps failing is asked twice, five minutes apart, the
     ask.mockRestore();
   }
 });
+
+test("a model pause leaves the original work due without spending a try", async () => {
+  const paused = Object.assign(new Error("waiting"), { name: "model_paused" });
+  const ask = spyOn(models, "askOnce").mockRejectedValue(paused);
+  try {
+    cleanUp();
+    await submit("Paused visual");
+    for (let i = 0; i < 5; i += 1)
+      expect((await backfillOpenAskVisuals(noRefs)).failed).toBe(0);
+    expect(ask).toHaveBeenCalledTimes(5);
+  } finally {
+    cleanUp();
+    ask.mockRestore();
+  }
+});

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
+import { isModelPaused } from "../../models/runtime-auth";
 import type { LearnedSkillEvent } from "../../records/learned-skill";
 import {
   LearnedSkillEvent as LearnedSkillEventSchema,
@@ -359,6 +360,10 @@ export async function learnSkills(opts?: {
     });
     return { calls: 1, failed: 0, learned, retired, updated };
   } catch (error) {
+    if (isModelPaused(error)) {
+      step.end({ offline: true });
+      throw error;
+    }
     failed = 1;
     step.end({ failed });
     throw error;

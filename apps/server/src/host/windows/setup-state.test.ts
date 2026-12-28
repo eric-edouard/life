@@ -502,14 +502,16 @@ describe("windows-setup-claude", (): void => {
     );
     expect(html).toContain("runs your memory, voice, Ask Life and agents");
     expect(html).toContain(
-      "OpenRouter uses zero data retention providers only"
+      "OpenRouter models keep nothing you send, unless marked"
     );
     S.ai = "codex";
     expect(aiCommand()).toStrictEqual(["ai", "codex"]);
     expect(ui.ai()).toContain('data-ai="codex"');
     S.ai = "both";
     expect(aiCommand()).toStrictEqual(["ai", "both"]);
-    expect(ui.ai()).toContain("OpenRouter keeps no copy");
+    expect(ui.ai()).toContain(
+      "OpenRouter models keep nothing you send, unless marked"
+    );
   });
 
   it("cancels the live Claude login and retries only that line on a fresh signal", async () => {
