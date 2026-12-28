@@ -26,8 +26,13 @@ struct MenuBar: View {
     }
 
     var body: some View {
+        let role = supervisor.currentRole
         VStack(alignment: .leading, spacing: Brand.Spacing.none) {
-            if supervisor.isFrozen {
+            if role == .helper {
+                helperActions
+            } else if role == .parked {
+                parkedActions
+            } else if supervisor.isFrozen {
                 frozenRow
                 Color.clear.frame(height: Brand.Spacing.compact)
                 frozenActions
@@ -41,6 +46,47 @@ struct MenuBar: View {
         .foregroundStyle(Brand.fg)
         .onDisappear { checked = false }
         .task { await refreshOnOpen() }
+    }
+
+    private var helperActions: some View {
+        VStack(alignment: .leading, spacing: Brand.Spacing.none) {
+            Button("Open Life", action: openLife)
+                .buttonStyle(.plain)
+                .menuRow()
+            Button("This Mac…") {
+                SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .helper)
+            }
+            .buttonStyle(.plain)
+            .menuRow()
+            updateAction
+            diagnosticsAndQuitActions
+        }
+        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+    }
+
+    private var parkedActions: some View {
+        VStack(alignment: .leading, spacing: Brand.Spacing.none) {
+            Button("Open Life", action: openLife)
+                .buttonStyle(.plain)
+                .menuRow()
+            Button("Move Life…") {
+                SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .resting)
+            }
+            .buttonStyle(.plain)
+            .menuRow()
+            updateAction
+            diagnosticsAndQuitActions
+        }
+        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+    }
+
+    @ViewBuilder
+    private var updateAction: some View {
+        if let updates {
+            UpdateRow(updates: updates)
+        } else if let main = MainUpdate.script() {
+            MainUpdateRow(script: main)
+        }
     }
 
     @ViewBuilder
@@ -369,11 +415,7 @@ struct MenuBar: View {
             if supervisor.info?.started == true, showsTeachVoice {
                 setupButton("Teach Life your voice…", step: .voice)
             }
-            if let updates {
-                UpdateRow(updates: updates)
-            } else if let main = MainUpdate.script() {
-                MainUpdateRow(script: main)
-            }
+            updateAction
             diagnosticsAndQuitActions
         }
         .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
@@ -430,6 +472,7 @@ struct MenuBar: View {
     }
 
     private func refreshOnOpen() async {
+        guard supervisor.currentRole == .host else { return }
         supervisor.checkHeartbeat()
         await supervisor.refreshIntegrations()
         guard !Task.isCancelled else { return }

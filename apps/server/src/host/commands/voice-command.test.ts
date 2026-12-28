@@ -1,7 +1,14 @@
 import { describe, expect, it, spyOn } from "bun:test";
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 
+import { MACHINE_DIR } from "../../core/platform";
 import { clearParkedState, writeParkedState } from "../backups/move-lease";
 import { jobArgsOf } from "../processes/voice";
+import {
+  satellitePaths,
+  writeSatelliteConfig,
+} from "../watcher/satellite-store";
 import { applyExitOverride } from "./cli-output";
 import { buildVoiceCommand, startCommand } from "./voice-command";
 
@@ -47,6 +54,36 @@ describe("voice start while parked", (): void => {
       ]);
     } finally {
       clearParkedState();
+      writeSpy.mockRestore();
+    }
+  });
+
+  it("voice-start-skips-when-helper: a helper Mac never restarts voice jobs on refresh or start", async (): Promise<void> => {
+    const logged: string[] = [];
+    const writeSpy = spyOn(process.stdout, "write").mockImplementation(
+      (chunk) => {
+        logged.push(String(chunk));
+        return true;
+      }
+    );
+    const sat = satellitePaths(join(MACHINE_DIR, "satellite"));
+    mkdirSync(sat.root, { recursive: true });
+    writeSatelliteConfig(
+      {
+        collectors: { photos: true, screenWords: true },
+        origin: "https://sample-host.example.test",
+      },
+      sat.root
+    );
+    try {
+      expect(await startCommand(true)).toBe(0);
+      expect(await startCommand(false)).toBe(0);
+      expect(logged).toEqual([
+        "voice: parked for move\n",
+        "voice: parked for move\n",
+      ]);
+    } finally {
+      rmSync(sat.config, { force: true });
       writeSpy.mockRestore();
     }
   });

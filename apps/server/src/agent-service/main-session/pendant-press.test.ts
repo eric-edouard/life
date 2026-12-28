@@ -1,5 +1,6 @@
 import { expect, onTestFinished, spyOn, test } from "bun:test";
 
+import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { settings, setSettings } from "../../core/settings";
@@ -95,6 +96,11 @@ for (const steered of [false, true]) {
         steered ? fake.steered.length === 1 : fake.said.length === 1
       );
       const entry = askEntryOf(s.db, keyOf(press));
+      // No recording and no ledger line yet: his phone matches its press by the id kept with the entry.
+      expect(
+        threadEntriesAskedIn(s.db, "", "9999").find((e) => e.id === entry?.id)
+          ?.pressId
+      ).toBe(press.id);
       const words = turns.includes(owner) ? owner.text : "";
       const message = steered ? fake.steered[0]?.text : fake.said[0]?.message;
       expect(message).toContain(

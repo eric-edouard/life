@@ -107,6 +107,8 @@ export function insertThreadEntryWithFiles(
     isFromNotification?: boolean;
     isPartlyUnconfirmed?: boolean;
     key: string | null;
+    /** The pendant press that opens it: its key is a hash his phone could not match. */
+    pressId?: string;
     screen: string | null;
     /** His tap on a "Hey Life" bubble's Send: its wake's start, optional captured audio start, and when he tapped (his phone's clock). */
     wake?: {
@@ -134,6 +136,12 @@ export function insertThreadEntryWithFiles(
   );
   if (e.wake?.speechStart !== undefined) {
     writeSpeechStart(db, id, e.wake.speechStart);
+  }
+  if (e.pressId !== undefined) {
+    runWrite(db, "insert into cursor (name, value) values (?, ?)", [
+      `thread_press:${id}`,
+      e.pressId,
+    ]);
   }
   if (e.wake?.isClosed === true) {
     markRequestClosed(db, id);
