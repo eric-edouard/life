@@ -11,12 +11,10 @@ import {
   withScratchDir,
 } from "../shared/script-cli";
 import {
-  LAUNCH_FAILED_EXIT,
-  LAUNCH_UNAVAILABLE_EXIT,
-  LaunchCheckFailed,
-  LaunchCheckUnavailable,
+  exitForLaunchError,
   resolveLaunchRuntime,
   verifyPhoneLaunch,
+  xcodeBuildFailureOf,
 } from "./phone-launch-check";
 
 //   bun scripts/release/phone-archive.ts --out <folder>
@@ -110,17 +108,8 @@ const archivePhone = async (archive: PhoneArchive): Promise<void> => {
 };
 
 /** Why an archive failed: xcodebuild -quiet prints the compiler's errors on stdout, under a stderr tail of noise. */
-const archiveFailureOf = (stdout: string, stderr: string): string => {
-  const errors = `${stdout}\n${stderr}`
-    .split("\n")
-    .filter((line) => /\berror:/.test(line) && !line.includes("xcodebuild["))
-    .slice(0, 10);
-  return [
-    "xcodebuild archive failed",
-    ...errors,
-    stderr.trim().slice(-400),
-  ].join("\n");
-};
+const archiveFailureOf = (stdout: string, stderr: string): string =>
+  xcodeBuildFailureOf("xcodebuild archive failed", stdout, stderr);
 
 /** A detached worktree of `commit` for the length of `fn`, so a checkout that moves on can't change what compiles. */
 const inTreeAt = <T>(
@@ -166,14 +155,7 @@ if (import.meta.main) {
       packages: join(values.out, "packages"),
     });
   } catch (error) {
-    if (error instanceof LaunchCheckFailed) {
-      process.stderr.write(`${error.message}\n`);
-      process.exit(LAUNCH_FAILED_EXIT);
-    }
-    if (error instanceof LaunchCheckUnavailable) {
-      process.stderr.write(`${error.message}\n`);
-      process.exit(LAUNCH_UNAVAILABLE_EXIT);
-    }
+    exitForLaunchError(error);
     throw error;
   }
   process.stdout.write(`Archived ${PHONE_SCHEME} ${build}, unsigned\n`);

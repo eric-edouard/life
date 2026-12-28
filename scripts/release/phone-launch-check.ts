@@ -7,12 +7,13 @@ import { exec, execOk, TimedOut } from "@life/server/src/core/proc";
 
 import {
   bootSimulatorBounded,
+  cleanupStaleSimulators,
   createSimulatorOn,
   destroySimulator,
   destroySimulatorSync,
   findIosRuntimeAndDeviceType,
-  installBounded,
-  launchBounded,
+  install,
+  launch,
 } from "../e2e/simulator";
 import {
   parseScriptArgs,
@@ -28,11 +29,15 @@ import {
 
 const MAIN_STACK_BYTES = 1024 * 1024;
 const DEVICE_TYPE_PATTERN = "iPhone-Duo";
+const SIM_NAME_PREFIX = "life-launch-gate";
 const LAUNCH_FAILED_EXIT = 65;
 const LAUNCH_UNAVAILABLE_EXIT = 75;
+const FIRST_CALL_LIMIT_MS = 60_000;
 const STAY_OPEN_MS = 9000;
 const POLL_MS = 250;
 const SIM_BUILD_LIMIT = 1_200_000;
+const INSTALL_LIMIT = 120_000;
+const LAUNCH_CMD_LIMIT = 60_000;
 const CODESIGN_LIMIT = 60_000;
 const MH_MAGIC_64 = 0xfeed_facf;
 const LC_MAIN = 0x8000_0028;
@@ -47,6 +52,31 @@ class LaunchCheckFailed extends Error {}
 
 /** No usable simulator runtime or device was available to run the launch check: the release waits. */
 class LaunchCheckUnavailable extends Error {}
+
+/** Exits with 65 for a commit launch failure or 75 for an unavailable simulator; leaves other errors to the caller. */
+const exitForLaunchError = (error: unknown): void => {
+  if (error instanceof LaunchCheckFailed) {
+    process.stderr.write(`${error.message}\n`);
+    process.exit(LAUNCH_FAILED_EXIT);
+  }
+  if (error instanceof LaunchCheckUnavailable) {
+    process.stderr.write(`${error.message}\n`);
+    process.exit(LAUNCH_UNAVAILABLE_EXIT);
+  }
+};
+
+/** Why an xcodebuild command failed: -quiet prints compiler errors on stdout, under a stderr tail of noise. */
+const xcodeBuildFailureOf = (
+  label: string,
+  stdout: string,
+  stderr: string
+): string => {
+  const errors = `${stdout}\n${stderr}`
+    .split("\n")
+    .filter((line) => /\berror:/.test(line) && !line.includes("xcodebuild["))
+    .slice(0, 10);
+  return [label, ...errors, stderr.trim().slice(-400)].join("\n");
+};
 
 /** Patches LC_MAIN's stacksize field in a 64-bit little-endian Mach-O executable to `stackBytes`. */
 const patchMainStackSize = (
@@ -120,8 +150,8 @@ const parseLaunchedPid = (output: string): number => {
   const token = output.trim().split(/\s+/u).at(-1) ?? "";
   const pid = Number(token);
   if (!Number.isInteger(pid) || pid <= 0) {
-    throw new LaunchCheckFailed(
-      `could not read launched pid from: ${output.trim()}`
+    throw new LaunchCheckUnavailable(
+      `could not read launched pid from simulator output: ${output.trim()}`
     );
   }
   return pid;
@@ -136,40 +166,86 @@ const countCalls = async (callsPath: string): Promise<number> => {
     .length;
 };
 
+/**
+ * Waits up to `firstCallLimitMs` for the first call to fake Life (failing at once if the process dies), then requires
+ * the process to remain alive for `stayOpenMs` more. Alive past `firstCallLimitMs` with 0 calls fails the commit:
+ * `bootstatus` already finished before launch, so 60 s with zero calls means the app never reached the paired screen.
+ */
 const waitForPairedLaunch = async ({
   callsPath,
+  firstCallLimitMs = FIRST_CALL_LIMIT_MS,
   isAlive = isProcessAlive,
   pid,
   pollMs = POLL_MS,
   stayOpenMs = STAY_OPEN_MS,
 }: {
   callsPath: string;
+  firstCallLimitMs?: number;
   isAlive?: (pid: number) => boolean;
   pid: number;
   pollMs?: number;
   stayOpenMs?: number;
 }): Promise<number> => {
-  const startedAt = performance.now();
+  const launchedAt = performance.now();
+  let firstCallAt: number | undefined;
   for (;;) {
-    const elapsed = performance.now() - startedAt;
+    const elapsed = performance.now() - launchedAt;
     if (!isAlive(pid)) {
       throw new LaunchCheckFailed(
-        `Life (pid ${pid}) died after ${(elapsed / 1000).toFixed(1)}s under ${MAIN_STACK_BYTES / 1024}K main-thread stack`
+        `Life (pid ${pid}) died after ${(elapsed / 1000).toFixed(1)}s under ${MAIN_STACK_BYTES / 1024}K main-thread stack (before first call)`
       );
     }
-    const remaining = stayOpenMs - elapsed;
+    if ((await countCalls(callsPath)) >= 1) {
+      firstCallAt = performance.now();
+      break;
+    }
+    const remaining = firstCallLimitMs - elapsed;
+    if (remaining <= 0) {
+      throw new LaunchCheckFailed(
+        `Life (pid ${pid}) stayed alive ${(firstCallLimitMs / 1000).toFixed(1)}s under ${MAIN_STACK_BYTES / 1024}K stack but made 0 calls to fake Life`
+      );
+    }
+    await Bun.sleep(Math.min(pollMs, remaining));
+  }
+
+  for (;;) {
+    const sinceFirstCall = performance.now() - firstCallAt;
+    if (!isAlive(pid)) {
+      throw new LaunchCheckFailed(
+        `Life (pid ${pid}) died ${(sinceFirstCall / 1000).toFixed(1)}s after its first call under ${MAIN_STACK_BYTES / 1024}K main-thread stack`
+      );
+    }
+    const remaining = stayOpenMs - sinceFirstCall;
     if (remaining <= 0) {
       break;
     }
     await Bun.sleep(Math.min(pollMs, remaining));
   }
-  const calls = await countCalls(callsPath);
-  if (calls < 1) {
-    throw new LaunchCheckFailed(
-      `Life (pid ${pid}) stayed open ${(stayOpenMs / 1000).toFixed(1)}s under ${MAIN_STACK_BYTES / 1024}K stack but made 0 calls to fake Life`
+  return await countCalls(callsPath);
+};
+
+/** Launches `bundleId` on `udid`; any simulator timeout or CoreSimulator error is unavailable, never a commit failure. */
+const launchPairedApp = async ({
+  bundleId,
+  launchArgs,
+  runLaunch = launch,
+  udid,
+}: {
+  bundleId: string;
+  launchArgs: string[];
+  runLaunch?: typeof launch;
+  udid: string;
+}): Promise<number> => {
+  let launchOut: string;
+  try {
+    launchOut = await runLaunch(udid, launchArgs, bundleId, LAUNCH_CMD_LIMIT);
+  } catch (error) {
+    throw new LaunchCheckUnavailable(
+      `simulator launch failed or timed out: ${String(error)}`,
+      { cause: error }
     );
   }
-  return calls;
+  return parseLaunchedPid(launchOut);
 };
 
 const simBuildCommand = (simDerived: string, packages: string): string[] => [
@@ -187,25 +263,18 @@ const simBuildCommand = (simDerived: string, packages: string): string[] => [
   "-clonedSourcePackagesDirPath",
   packages,
   "-skipPackagePluginValidation",
+  "-skipPackageUpdates",
+  "-onlyUsePackageVersionsFromResolvedFile",
   "ARCHS=arm64",
+  "ONLY_ACTIVE_ARCH=YES",
+  "DEBUG_INFORMATION_FORMAT=dwarf",
+  "CODE_SIGNING_ALLOWED=NO",
   "SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG",
   "COMPILER_INDEX_STORE_ENABLE=NO",
   "SWIFT_TREAT_WARNINGS_AS_ERRORS=NO",
   "-quiet",
   "build",
 ];
-
-const simBuildFailureOf = (stdout: string, stderr: string): string => {
-  const errors = `${stdout}\n${stderr}`
-    .split("\n")
-    .filter((line) => /\berror:/.test(line) && !line.includes("xcodebuild["))
-    .slice(0, 10);
-  return [
-    "xcodebuild Release simulator build failed",
-    ...errors,
-    stderr.trim().slice(-400),
-  ].join("\n");
-};
 
 interface PhoneLaunchCheckOptions {
   derived: string;
@@ -237,7 +306,11 @@ const verifyPhoneLaunch = async ({
     });
     if (r.code !== 0) {
       throw new (r.timedOut ? TimedOut : Error)(
-        simBuildFailureOf(r.stdout, r.stderr)
+        xcodeBuildFailureOf(
+          "xcodebuild Release simulator build failed",
+          r.stdout,
+          r.stderr
+        )
       );
     }
   });
@@ -288,10 +361,12 @@ const verifyPhoneLaunch = async ({
       )
     ).trim();
 
+    await cleanupStaleSimulators(SIM_NAME_PREFIX, isProcessAlive);
+
     let udid: string;
     try {
       udid = await createSimulatorOn(
-        `life-launch-gate-${process.pid}-${Date.now()}`,
+        `${SIM_NAME_PREFIX}-${process.pid}-${Date.now()}`,
         deviceType,
         runtime
       );
@@ -321,7 +396,7 @@ const verifyPhoneLaunch = async ({
       await timedStep("boot & install (launch gate)", async () => {
         try {
           await bootSimulatorBounded(udid);
-          await installBounded(udid, appCopy);
+          await install(udid, appCopy, INSTALL_LIMIT);
         } catch (error) {
           throw new LaunchCheckUnavailable(
             `simulator boot or install failed: ${String(error)}`,
@@ -349,16 +424,7 @@ const verifyPhoneLaunch = async ({
       return await timedStep(
         `paired launch (${MAIN_STACK_BYTES / 1024}K stack)`,
         async () => {
-          let launchOut: string;
-          try {
-            launchOut = await launchBounded(udid, launchArgs, bundleId);
-          } catch (error) {
-            throw new LaunchCheckFailed(
-              `Life failed to launch under ${MAIN_STACK_BYTES / 1024}K main-thread stack: ${String(error)}`,
-              { cause: error }
-            );
-          }
-          const pid = parseLaunchedPid(launchOut);
+          const pid = await launchPairedApp({ bundleId, launchArgs, udid });
           return await waitForPairedLaunch({
             callsPath: join(e2eDir, "calls.jsonl"),
             pid,
@@ -412,14 +478,7 @@ if (import.meta.main) {
       `Launch gate passed (${MAIN_STACK_BYTES / 1024}K stack, ${calls} calls)\n`
     );
   } catch (error) {
-    if (error instanceof LaunchCheckFailed) {
-      process.stderr.write(`${error.message}\n`);
-      process.exit(LAUNCH_FAILED_EXIT);
-    }
-    if (error instanceof LaunchCheckUnavailable) {
-      process.stderr.write(`${error.message}\n`);
-      process.exit(LAUNCH_UNAVAILABLE_EXIT);
-    }
+    exitForLaunchError(error);
     throw error;
   }
 }
@@ -428,15 +487,20 @@ export type { PhoneLaunchCheckOptions };
 export {
   countCalls,
   DEVICE_TYPE_PATTERN,
+  exitForLaunchError,
+  FIRST_CALL_LIMIT_MS,
   LAUNCH_FAILED_EXIT,
   LAUNCH_UNAVAILABLE_EXIT,
   LaunchCheckFailed,
   LaunchCheckUnavailable,
+  launchPairedApp,
   MAIN_STACK_BYTES,
   parseLaunchedPid,
   patchMainStackSize,
   resolveLaunchRuntime,
+  SIM_NAME_PREFIX,
   simBuildCommand,
   verifyPhoneLaunch,
   waitForPairedLaunch,
+  xcodeBuildFailureOf,
 };

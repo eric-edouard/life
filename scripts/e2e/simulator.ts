@@ -243,19 +243,27 @@ export const bootStatus = (udid: string) =>
     timeout: process.env.CI === "true" ? 900_000 : 300_000,
   });
 
-export const install = (udid: string, app: string) =>
-  execOk(["xcrun", "simctl", "install", udid, app]);
+export const install = (udid: string, app: string, timeoutMs?: number) =>
+  execOk(["xcrun", "simctl", "install", udid, app], { timeout: timeoutMs });
 
 /** Uninstalls `bundleId` (ignoring if absent) so a second commit starts from a clean app container on the same simulator. */
 export const uninstall = (udid: string, bundleId = APP_ID) =>
   exec(["xcrun", "simctl", "uninstall", udid, bundleId]);
 
 /** Starts `bundleId` (default: Life) afresh with `args`. */
-export const launch = (udid: string, args: string[], bundleId = APP_ID) =>
-  execOk([
-    ...["xcrun", "simctl", "launch", "--terminate-running-process"],
-    ...[udid, bundleId, ...args],
-  ]);
+export const launch = (
+  udid: string,
+  args: string[],
+  bundleId = APP_ID,
+  timeoutMs?: number
+) =>
+  execOk(
+    [
+      ...["xcrun", "simctl", "launch", "--terminate-running-process"],
+      ...[udid, bundleId, ...args],
+    ],
+    { timeout: timeoutMs }
+  );
 
 /** Launches `bundleId` in front without terminating a running instance (e.g. `com.apple.Preferences`). */
 export const launchForeground = (udid: string, bundleId: string) =>
@@ -395,34 +403,6 @@ export async function bootSimulatorBounded(
   await execOk(["xcrun", "simctl", "bootstatus", udid], { timeout: timeoutMs });
 }
 
-/** Installs an app bundle on `udid` with a bounded timeout. */
-export const installBounded = (
-  udid: string,
-  app: string,
-  timeoutMs = 120_000
-): Promise<string> =>
-  execOk(["xcrun", "simctl", "install", udid, app], { timeout: timeoutMs });
-
-/** Launches `bundleId` on `udid` with a bounded timeout. */
-export const launchBounded = (
-  udid: string,
-  args: string[],
-  bundleId: string,
-  timeoutMs = 60_000
-): Promise<string> =>
-  execOk(
-    [
-      "xcrun",
-      "simctl",
-      "launch",
-      "--terminate-running-process",
-      udid,
-      bundleId,
-      ...args,
-    ],
-    { timeout: timeoutMs }
-  );
-
 /** Shuts down and deletes an ephemeral simulator, ignoring errors so cleanup never masks the real cause. */
 export async function destroySimulator(udid: string): Promise<void> {
   await exec(["xcrun", "simctl", "shutdown", udid], { timeout: 15_000 }).catch(
@@ -437,6 +417,35 @@ export async function destroySimulator(udid: string): Promise<void> {
 export function destroySimulatorSync(udid: string): void {
   execSyncResult(["xcrun", "simctl", "shutdown", udid], { timeout: 15_000 });
   execSyncResult(["xcrun", "simctl", "delete", udid], { timeout: 15_000 });
+}
+
+/** Returns UDIDs of simulators named `<prefix>-<pid>-*` whose owning process is no longer alive. */
+export function staleSimulatorUdidsOf(
+  devices: Pick<SimulatorDevice, "name" | "udid">[],
+  prefix: string,
+  isAlive: (pid: number) => boolean
+): string[] {
+  const escaped = prefix.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const pattern = new RegExp(`^${escaped}-(?<pid>\\d+)-`, "u");
+  return devices.flatMap((device) => {
+    const pid = Number(pattern.exec(device.name)?.groups?.pid ?? "");
+    return Number.isInteger(pid) && pid > 0 && !isAlive(pid)
+      ? [device.udid]
+      : [];
+  });
+}
+
+/** Deletes leftover `<prefix>-<pid>-*` simulators whose owning process is gone, leaving every other simulator alone. */
+export async function cleanupStaleSimulators(
+  prefix: string,
+  isAlive: (pid: number) => boolean
+): Promise<void> {
+  const devices = await readSimulators(execOk).catch(
+    (): SimulatorDevice[] => []
+  );
+  for (const udid of staleSimulatorUdidsOf(devices, prefix, isAlive)) {
+    await destroySimulator(udid);
+  }
 }
 
 /** Returns the newest iOS runtime's device type identifier matching `pattern` (e.g. `iPhone-18-Pro`, `iPhone-Duo`). */

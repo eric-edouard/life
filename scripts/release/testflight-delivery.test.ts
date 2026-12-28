@@ -2,6 +2,7 @@ import { describe, expect, test as it } from "bun:test";
 import { join } from "node:path";
 
 import { testWorkspace } from "../shared/test-workspace";
+import { LaunchCheckUnavailable } from "./phone-launch-check";
 import {
   createSyntheticRepo,
   FAKE_API_KEY,
@@ -391,6 +392,42 @@ describe("TestFlight immutable tag and safety refusals", () => {
       expect(fx.publishCalls).toHaveLength(0);
       expect(fx.mails).toHaveLength(1);
       expect(fx.mails[0]?.text).toContain("external");
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    "keeps the attempt queued without alerting when the 1 MB launch check cannot run (simulator unavailable)",
+    async () => {
+      using ws = testWorkspace();
+      const repo = await createSyntheticRepo(ws.path);
+      const c1 = repo.commit("iOS change");
+      repo.git("tag", "v0.9.1");
+      repo.git("update-ref", "refs/remotes/origin/production", c1);
+      repo.tagMinor({
+        commit: c1,
+        previous: "v0.9.0",
+        taggerDate: "2026-12-20T18:00:00Z",
+        version: "v0.10.0",
+      });
+
+      const fx = makeDeliveryFixture(repo, {
+        archiveAndPublish: () =>
+          Promise.reject(
+            new LaunchCheckUnavailable("no available iOS Simulator runtime")
+          ),
+        published: ["v0.9.0", "v0.10.0"],
+      });
+      await enqueuePilotsDelivery(fx.io, {
+        isPrepareSucceeded: false,
+        commit: c1,
+        previous: "v0.9.0",
+        published: [...fx.published],
+        version: "v0.10.0",
+      });
+      const res = await runTestFlightDelivery(fx.io);
+      expect(res.outcome).toBe("queued");
+      expect(fx.mails).toHaveLength(0);
     },
     TEST_TIMEOUT_MS
   );

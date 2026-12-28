@@ -8,12 +8,18 @@ import { join } from "node:path";
 
 import { clock, SECOND } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
-import { execOk } from "@life/server/src/core/proc";
+import { exec, execOk } from "@life/server/src/core/proc";
 
 import { inHeavyLane } from "../gates/heavy-lane";
 import { maskCredentials } from "../gates/scrub-check";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 import { archive, verifyAppSymbols } from "./dsyms";
+import {
+  LAUNCH_FAILED_EXIT,
+  LAUNCH_UNAVAILABLE_EXIT,
+  LaunchCheckFailed,
+  LaunchCheckUnavailable,
+} from "./phone-launch-check";
 import { latestMergedVersionTagOf, releaseVersionOf } from "./release-version";
 import type {
   AscRunner,
@@ -169,8 +175,8 @@ const archiveExportAndPublish = async (
     const marketingVersion = releaseVersionOf(options.marketingVersion).full;
 
     // Two commands of this checkout: they compile the pinned source tree and sign with its own entitlements.
-    const ipaCommand = (action: "archive" | "export"): Promise<string> =>
-      execOk(
+    const ipaCommand = async (action: "archive" | "export"): Promise<void> => {
+      const result = await exec(
         [
           "bun",
           join(scriptRoot, "scripts/release/testflight-ipa.ts"),
@@ -186,6 +192,19 @@ const archiveExportAndPublish = async (
         ],
         { cwd: scriptRoot, timeout: IPA_LIMIT }
       );
+      if (result.code === 0) {
+        return;
+      }
+      const detail =
+        result.stderr.trim() || result.stdout.trim() || `exit ${result.code}`;
+      if (result.code === LAUNCH_UNAVAILABLE_EXIT) {
+        throw new LaunchCheckUnavailable(detail);
+      }
+      if (result.code === LAUNCH_FAILED_EXIT) {
+        throw new LaunchCheckFailed(detail);
+      }
+      throw new Error(`testflight-ipa ${action} failed: ${detail}`);
+    };
     await ipaCommand("archive");
     await verifyArchiveMarketingVersion(archivePath, marketingVersion);
     // Retain symbols before anything can leave this machine, even if publication later times out.

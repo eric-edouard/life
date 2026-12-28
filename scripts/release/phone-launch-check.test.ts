@@ -1,14 +1,19 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 
+import { TimedOut } from "@life/server/src/core/proc";
+
+import { staleSimulatorUdidsOf } from "../e2e/simulator";
 import { withScratchDir } from "../shared/script-cli";
 import {
   LaunchCheckFailed,
   LaunchCheckUnavailable,
+  launchPairedApp,
   MAIN_STACK_BYTES,
   parseLaunchedPid,
   patchMainStackSize,
   resolveLaunchRuntime,
+  SIM_NAME_PREFIX,
   waitForPairedLaunch,
 } from "./phone-launch-check";
 
@@ -41,7 +46,6 @@ describe("phone launch gate", () => {
     expect(view.getBigUint64(32 + 16 + 16, true)).toBe(
       BigInt(MAIN_STACK_BYTES)
     );
-    // Original buffer is untouched.
     expect(new DataView(raw.buffer).getBigUint64(32 + 16 + 16, true)).toBe(0n);
   });
 
@@ -55,20 +59,47 @@ describe("phone launch gate", () => {
     );
   });
 
-  it("parses the pid printed by simctl launch and rejects malformed output", () => {
+  it("parses the pid printed by simctl launch and treats malformed output as unavailable", () => {
     expect(parseLaunchedPid("com.example.life: 48123\n")).toBe(48_123);
     expect(() => parseLaunchedPid("com.example.life: nope")).toThrow(
-      LaunchCheckFailed
+      LaunchCheckUnavailable
     );
   });
 
-  it("passes only when the app stays alive AND called fake Life", async () => {
-    await withScratchDir("life-launch-test-", async (dir) => {
+  it("treats simctl launch timeout or service error as LaunchCheckUnavailable", async () => {
+    await expect(
+      launchPairedApp({
+        bundleId: "com.example.life",
+        launchArgs: [],
+        runLaunch: () => Promise.reject(new TimedOut("launch timed out")),
+        udid: "SIM-1",
+      })
+    ).rejects.toThrow(LaunchCheckUnavailable);
+    await expect(
+      launchPairedApp({
+        bundleId: "com.example.life",
+        launchArgs: [],
+        runLaunch: () =>
+          Promise.reject(new Error("CoreSimulatorService connection invalid")),
+        udid: "SIM-1",
+      })
+    ).rejects.toThrow(LaunchCheckUnavailable);
+  });
+
+  it("passes when the first call arrives late and the app stays alive afterwards", async () => {
+    await withScratchDir("life-launch-late-", async (dir) => {
       const callsPath = join(dir, "calls.jsonl");
-      await Bun.write(callsPath, '{"tool":"read_life_conversation"}\n');
+      let checks = 0;
       const calls = await waitForPairedLaunch({
         callsPath,
-        isAlive: () => true,
+        firstCallLimitMs: 300,
+        isAlive: () => {
+          checks += 1;
+          if (checks === 3) {
+            void Bun.write(callsPath, '{"tool":"read_life_conversation"}\n');
+          }
+          return true;
+        },
         pid: 42,
         pollMs: 5,
         stayOpenMs: 25,
@@ -77,31 +108,53 @@ describe("phone launch gate", () => {
     });
   });
 
-  it("fails the commit when the app dies during the launch window", async () => {
-    await withScratchDir("life-launch-died-", async (dir) => {
-      const callsPath = join(dir, "calls.jsonl");
-      await Bun.write(callsPath, '{"tool":"read_life_conversation"}\n');
+  it("fails the commit immediately when the app dies before the first call", async () => {
+    await withScratchDir("life-launch-pre-died-", async (dir) => {
       let ticks = 0;
       await expect(
         waitForPairedLaunch({
-          callsPath,
+          callsPath: join(dir, "calls.jsonl"),
+          firstCallLimitMs: 300,
           isAlive: () => {
             ticks += 1;
             return ticks < 2;
           },
           pid: 42,
           pollMs: 5,
-          stayOpenMs: 50,
+          stayOpenMs: 25,
         })
-      ).rejects.toThrow(LaunchCheckFailed);
+      ).rejects.toThrow("before first call");
     });
   });
 
-  it("fails the commit when the app stays alive but makes 0 calls to fake Life", async () => {
+  it("fails the commit when the app dies after the first call", async () => {
+    await withScratchDir("life-launch-post-died-", async (dir) => {
+      const callsPath = join(dir, "calls.jsonl");
+      await Bun.write(callsPath, '{"tool":"read_life_conversation"}\n');
+      let ticks = 0;
+      await expect(
+        waitForPairedLaunch({
+          callsPath,
+          firstCallLimitMs: 200,
+          isAlive: () => {
+            ticks += 1;
+            // Alive on first-call check, dies during the stay-open window.
+            return ticks < 3;
+          },
+          pid: 42,
+          pollMs: 5,
+          stayOpenMs: 50,
+        })
+      ).rejects.toThrow("after its first call");
+    });
+  });
+
+  it("fails the commit when the app stays alive through the bound with 0 calls to fake Life", async () => {
     await withScratchDir("life-launch-silent-", async (dir) => {
       await expect(
         waitForPairedLaunch({
           callsPath: join(dir, "calls.jsonl"),
+          firstCallLimitMs: 25,
           isAlive: () => true,
           pid: 42,
           pollMs: 5,
@@ -109,6 +162,21 @@ describe("phone launch gate", () => {
         })
       ).rejects.toThrow("made 0 calls to fake Life");
     });
+  });
+
+  it("deletes only stale life-launch-gate simulators whose owning process is gone", () => {
+    const stale = staleSimulatorUdidsOf(
+      [
+        { name: `${SIM_NAME_PREFIX}-1001-1700000000`, udid: "DEAD-1" },
+        { name: `${SIM_NAME_PREFIX}-2002-1700000001`, udid: "LIVE-1" },
+        { name: "e2e-1", udid: "OTHER-1" },
+        { name: "iPhone 18 Pro", udid: "OTHER-2" },
+        { name: `${SIM_NAME_PREFIX}-notapid-1700000002`, udid: "OTHER-3" },
+      ],
+      SIM_NAME_PREFIX,
+      (pid) => pid === 2002
+    );
+    expect(stale).toStrictEqual(["DEAD-1"]);
   });
 
   it("treats missing runtime or simctl failure as LaunchCheckUnavailable", async () => {

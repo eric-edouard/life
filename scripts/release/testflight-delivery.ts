@@ -15,6 +15,7 @@ import { gitOut } from "@life/server/src/core/git";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { maskCredentials } from "../gates/scrub-check";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
+import { LaunchCheckUnavailable } from "./phone-launch-check";
 import { launchPrivateAgent } from "./private-agent";
 import type { RemoteTagDetails } from "./release-notes";
 import { readPublished, readRemoteTagDetailsIn } from "./release-notes";
@@ -425,6 +426,9 @@ const deliverQueuedAttempt = async (
       currentState = { ...currentState, attempt: uncertainAttempt };
       await writeTestFlightState(stateDir, currentState);
       return await reconcileActiveAttempt(io, currentState, uncertainAttempt);
+    }
+    if (error instanceof LaunchCheckUnavailable) {
+      return { detail: msg, outcome: "queued", version: attempt.version };
     }
     const failed = await recordFailedAttempt(io, currentState, attempt, msg);
     return { error: failed.error, outcome: "failed", version: attempt.version };
