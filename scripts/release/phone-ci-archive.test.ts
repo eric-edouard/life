@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import { execOk } from "@life/server/src/core/proc";
+import { MIN } from "@life/server/src/core/clock";
+import { execOk, TimedOut } from "@life/server/src/core/proc";
 
 import workflow from "../../.github/workflows/phone-build.yml";
 import project from "../../apps/ios/project.yml";
@@ -67,6 +68,88 @@ describe("phone archive", () => {
       });
       expect(seen).toBe(true);
       expect(await git("worktree", "list")).not.toContain("life-phone-tree-");
+    });
+  });
+
+  // Regression case: 105f4beb0 — local fallback `git worktree add` hit execOk's 60s default timeout without group: true,
+  // failing with `fatal: Could not write new index file.` on a busy host.
+  it("runs worktree prune, add, and remove with a >60s timeout and process group, and cleans up a locked registration if add times out (105f4beb0)", async () => {
+    await withScratchDir("life-tree-timeout-test-", async (base) => {
+      const repo = join(base, "repo");
+      const otherTree = join(base, "other-tree");
+      await mkdir(repo, { recursive: true });
+      const git = (...args: string[]) =>
+        execOk(
+          [
+            "git",
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            ...args,
+          ],
+          { cwd: repo }
+        );
+      await git("init", "--quiet");
+      await Bun.write(join(repo, "App.swift"), "struct App {}\n");
+      await git("add", ".");
+      await git("commit", "--quiet", "-m", "pinned");
+      const pinned = (await git("rev-parse", "HEAD")).trim();
+      await git("worktree", "add", "--detach", "--quiet", otherTree, pinned);
+
+      const calls: {
+        cmd: string[];
+        group?: boolean;
+        timeout?: number;
+      }[] = [];
+      let ranCallback = false;
+
+      const simulatedTimeout = new TimedOut("git worktree: timed out");
+      const run = (async (cmd, opts = {}) => {
+        calls.push({ cmd, group: opts.group, timeout: opts.timeout });
+        if (cmd[0] === "git" && cmd[1] === "worktree" && cmd[2] === "add") {
+          // Simulate a partial registration left locked by SIGKILL mid-checkout.
+          await execOk(cmd, opts);
+          const treePath = cmd[5] ?? "";
+          await git("worktree", "lock", "--reason", "initializing", treePath);
+          throw simulatedTimeout;
+        }
+        return await execOk(cmd, opts);
+      }) as typeof execOk;
+
+      await expect(
+        inTreeAt(
+          repo,
+          pinned,
+          () => {
+            ranCallback = true;
+            return Promise.resolve("never");
+          },
+          run
+        )
+      ).rejects.toBe(simulatedTimeout);
+
+      expect(ranCallback).toBe(false);
+      expect(calls.map((c) => c.cmd.slice(0, 3))).toStrictEqual([
+        ["git", "worktree", "prune"],
+        ["git", "worktree", "add"],
+        ["git", "worktree", "remove"],
+      ]);
+      for (const call of calls) {
+        expect(call.group).toBe(true);
+        expect(call.timeout).toBeGreaterThan(MIN);
+      }
+      expect(calls[2]?.cmd.slice(0, 5)).toStrictEqual([
+        "git",
+        "worktree",
+        "remove",
+        "--force",
+        "--force",
+      ]);
+
+      const listed = await git("worktree", "list");
+      expect(listed).not.toContain("life-phone-tree-");
+      expect(listed).toContain("other-tree");
     });
   });
 

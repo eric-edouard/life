@@ -2,7 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 
-import { buildNumber } from "@life/server/src/core/clock";
+import { buildNumber, MIN } from "@life/server/src/core/clock";
 import { exec, execOk, TimedOut } from "@life/server/src/core/proc";
 
 import {
@@ -18,6 +18,7 @@ import {
 
 const IOS = join(import.meta.dir, "../../apps/ios");
 const ARCHIVE_LIMIT = 1_800_000;
+const WORKTREE_LIMIT: number = 10 * MIN;
 const PHONE_SCHEME = "Life";
 
 interface PhoneArchive {
@@ -103,24 +104,26 @@ const archiveFailureOf = (stdout: string, stderr: string): string => {
 const inTreeAt = <T>(
   repo: string,
   commit: string,
-  fn: (tree: string) => Promise<T>
+  fn: (tree: string) => Promise<T>,
+  run: typeof execOk = execOk
 ): Promise<T> =>
   withScratchDir("life-phone-tree-", async (dir) => {
     const tree = join(dir, "tree");
+    const opts = { cwd: repo, group: true, timeout: WORKTREE_LIMIT };
     // A run killed mid-build leaves its tree registered; its folder is gone.
-    await execOk(["git", "worktree", "prune"], { cwd: repo });
-    await execOk(
-      ["git", "worktree", "add", "--detach", "--quiet", tree, commit],
-      {
-        cwd: repo,
-      }
-    );
+    await run(["git", "worktree", "prune"], opts);
     try {
+      await run(
+        ["git", "worktree", "add", "--detach", "--quiet", tree, commit],
+        opts
+      );
       return await fn(tree);
     } finally {
-      await execOk(["git", "worktree", "remove", "--force", tree], {
-        cwd: repo,
-      }).catch((): undefined => undefined);
+      // Double --force also drops a locked partial registration if `add` timed out and was SIGKILLed.
+      await run(
+        ["git", "worktree", "remove", "--force", "--force", tree],
+        opts
+      ).catch((): undefined => undefined);
     }
   });
 
