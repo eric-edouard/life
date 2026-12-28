@@ -198,6 +198,7 @@ public final class Setup {
     // Move Life between computers (`Setup+Move.swift`).
     public internal(set) var moveSources: [MoveSource] = []
     public internal(set) var moveSourcesLoaded = false
+    var choseNewLife = false
     public var moveMode: MoveMode?
     public var moveFolder = ""
     public var moveKey = ""

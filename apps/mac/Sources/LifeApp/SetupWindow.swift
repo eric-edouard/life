@@ -368,20 +368,17 @@ extension SetupHost {
         guard let attempt = SetupWindow.setup?.permissionAttempt else { return }
         Task { @MainActor in
             let ready = await RunningLife.requestRelaunch {
-                for _ in 0..<2 {
-                    guard !Task.isCancelled, SetupWindow.open != nil, SetupWindow.setup?.permissionAttempt == attempt,
-                        UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
-                    else { return false }
-                    let config = NSWorkspace.OpenConfiguration()
-                    config.createsNewApplicationInstance = true
-                    do {
-                        let child = try await NSWorkspace.shared.openApplication(
-                            at: Bundle.main.bundleURL, configuration: config)
-                        guard !Task.isCancelled else { return false }
-                        if await RunningLife.waitForReplacement(child) { return true }
-                        if !child.isTerminated { break }
-                    } catch { HelperRead.log(error) }
-                }
+                guard !Task.isCancelled, SetupWindow.open != nil, SetupWindow.setup?.permissionAttempt == attempt,
+                    UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
+                else { return false }
+                let config = NSWorkspace.OpenConfiguration()
+                config.createsNewApplicationInstance = true
+                do {
+                    let child = try await NSWorkspace.shared.openApplication(
+                        at: Bundle.main.bundleURL, configuration: config)
+                    guard !Task.isCancelled else { return false }
+                    return await RunningLife.waitForReplacement(child)
+                } catch { HelperRead.log(error) }
                 return false
             }
             guard SetupWindow.open != nil, SetupWindow.setup?.permissionAttempt == attempt,

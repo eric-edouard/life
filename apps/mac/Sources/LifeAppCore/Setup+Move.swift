@@ -42,6 +42,23 @@ extension Setup {
         return supervisor.info?.started == true ? .leave : .arrive
     }
 
+    /// Discovery starts after Mac access. Offer the same choice before sign-in if Welcome has already passed.
+    public var moveOffer: MoveSource? {
+        guard supervisor.info?.started == false, !isAIRunning else { return nil }
+        if step == .computer || (step == .ai && !choseNewLife && !needsIdentityConfirmation) {
+            return moveSources.first
+        }
+        return nil
+    }
+
+    public func startNewLife() {
+        choseNewLife = true
+        if step == .computer {
+            host.progress.reached(.computer)
+            begin()
+        }
+    }
+
     /// Discovers existing Life backup repositories in cloud folders (and an optional custom folder).
     public func discoverMoveSources(extraFolder: String? = nil, silent: Bool = false) async {
         guard moveBusy != .discovering, moveBusy != .preparing, moveBusy != .restoring else { return }
