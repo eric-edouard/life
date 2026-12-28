@@ -592,7 +592,7 @@ struct RootView: View {
     @ViewBuilder private var lifeStack: some View {
         if phoneLayout == .desktop {
             lifeContent
-                .scrollEdgeEffectHidden(true, for: .top)
+                .scrollEdgeEffectHidden(phoneLayout == .desktop, for: .top)
                 .scrollEdgeEffectStyle(.soft, for: .bottom)
                 .overlay(alignment: .top) {
                     TopScrollBlurOverlay(screen: .chatList, minBarFoot: 44)
