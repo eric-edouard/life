@@ -65,7 +65,7 @@
       "code": [
         "apps/ios/Kit/Sources/PendantProtocol/OmiFirmwareUpdate.swift",
         "apps/ios/Kit/Sources/Capture/OmiFirmwareUpdater.swift",
-        "apps/ios/Life/Pendant/OmiFirmwareUpdater.swift"
+        "apps/ios/Life/Pendant/Phone/OmiFirmwareUpdater.swift"
       ]
     },
     {

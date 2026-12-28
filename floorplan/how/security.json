@@ -57,7 +57,7 @@
       "label": "Keys and sign-ins",
       "runs": "stored",
       "summary": "Store the computer's secrets in private files outside backups, and the iPhone's secrets in its Keychain.",
-      "details": "On the computer, one list in the code names every secret file and folder: the sign-in keys, the phone connection key, the web address keys and the backup password. On a Mac each file is readable only by the owner's account. Exports and backups leave them out.\n\nOn the iPhone, the pairing secret and saved website logins are in the Keychain. The key that unlocks the Mac is made in the Secure Enclave, a separate chip area that never releases it.",
+      "details": "On the computer, one list in the code names every secret file and folder: the sign-in keys, the phone connection key, the web address keys and the backup password. On a Mac each file is readable only by the owner's account. Exports and backups leave them out.\n\nOn the iPhone, the pairing secret and saved website logins are in the Keychain. When the owner keeps the computer's password on the iPhone, it is in the Keychain too. Each read needs Face ID or Touch ID, it is never synced, and changing the enrolled faces or fingers makes it unreadable.",
       "code": [
         "apps/server/src/core/secret.ts",
         "apps/server/src/host/backups/export.ts",
