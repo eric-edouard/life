@@ -242,6 +242,7 @@ class HeyLifeLiveCoordinator(
         val wakeStarts = session.activeWakeStartsMs()
         val cancelledAtMs = nowMs()
         if (!session.cancel()) return false
+        onClosedWake(activePairing, current.wakeStartMs, false)
         cancelJobs()
         requestEnd.reset()
         activeAskId = null

@@ -56,7 +56,7 @@ class Presses(private val prefs: SharedPreferences) {
     }
 
     @Synchronized fun forgetPairing() {
-        prefs.edit(commit = true) { remove(PAIRING); remove(HELD); remove(LAST) }
+        prefs.edit(commit = true) { remove(PAIRING); remove(HELD); remove(LAST); remove(KEY) }
         lastAt = 0
     }
 

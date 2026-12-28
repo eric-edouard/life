@@ -109,6 +109,8 @@ class PressTest {
         assertNull(queue.receive(report.copy(at = 43_000), "p", null))
         assertEquals(40_000L, queue.receive(report.copy(at = 43_001), "p", null)!!.previousAt)
         assertEquals(2, queue.waiting.size)
+        queue.forgetPairing()
+        assertTrue(Presses(prefs).waiting.isEmpty())
     }
 
     @Test fun restartWaitsForWakeAndUnpairErasesIt() = runBlocking {
