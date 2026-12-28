@@ -214,7 +214,7 @@ After landing, read the live install once: no choice stored, no holding store, t
   - **Thin phone pages** go to `holding/`. A stamp says when a page began at the earliest, and a slow clock puts it later, so at the door
     every choice from its stamp on applies: an upload is split, and only pages surely under "Everyone" go to `pages/`. An object is done when every page in it is processed
     and nothing over the pieces it is in may still be taken back. Only then is each page's place final: those of an "Everyone" time, placed by the saved
-    pieces as the cut placed them, move to `pages/`, and the object goes. Pages lost before that (a restored archive) are
+    pieces as the cut placed them, move to `pages/`, and the object goes. One that can't be read as it came is tried again for 7 days, then goes, and holds back nothing else. Pages lost before that (a restored archive) are
     passed over, go back to `holding/` if they come again, whatever time is then said of them, and are cut once their whole piece is there; a part waits 7 days for the rest. Silent pages go as soon as they are processed, unreadable or unplaced ones after 7 days. A repeated or
     regrouped upload is checked against the stored page hashes, not the deleted object, so new pages in the same batch still land.
   - The ACK rule is untouched. "Never wipe the archive" gains named exceptions: released packs, processed `holding/` objects, "Words only" audio.

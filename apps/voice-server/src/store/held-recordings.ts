@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
+import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import type { JobMap } from "@voice/db/schema";
 import { heldPages } from "@voice/db/schema";
@@ -15,6 +16,7 @@ import { z } from "zod";
 import { captureRange } from "../shared/index";
 import type { AudioStore } from "./audio-store";
 import { diskAudioStore } from "./audio-store";
+import { reportError } from "./error-reporting";
 import { HELD } from "./held-raw-pages";
 import { everKeptOnlySomeVoices } from "./recording-choices";
 import type { Sample } from "./samples";
@@ -164,7 +166,19 @@ export const waitingRecordings = (db: Db) => {
   return recordings.filter(({ id }) => since.has(id));
 };
 
-export const heldAudio = (db: Db, id: string) => audioOf(db).get(keyOf(id));
+/** A recording's audio. Null when it can't be read as it came: only its own block waits for a read that works. */
+export async function heldAudio(
+  db: Db,
+  { audioSha256, id }: Pick<HeldRecording, "audioSha256" | "id">
+) {
+  const audio = await audioOf(db)
+    .get(keyOf(id))
+    .catch((error: unknown) => {
+      reportError(db, "held audio read", error);
+      return null;
+    });
+  return audio && sha256Hex(audio) === audioSha256 ? audio : null;
+}
 
 /** When what still waits was captured. */
 export const waitingSpans = (db: Db) =>

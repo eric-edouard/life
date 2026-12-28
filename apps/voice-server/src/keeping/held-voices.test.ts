@@ -122,7 +122,7 @@ async function send(page: number, minute: number, seconds = 20) {
     db,
     s.audio,
     {
-      audioSha256: sha256Hex(`${page}`),
+      audioSha256: sha256Hex(bytes),
       map: mapOf(minute, seconds),
       pages: [[page, page + 9]],
       sourceId: PENDANT,
@@ -296,6 +296,22 @@ test("one recording the service fails on lets the next be heard; a busy service 
   setSystemTime(at(121));
   await s.held.pass();
   expect(heldBlocks(db).filter((b) => b.voices)).toHaveLength(2);
+});
+
+test("a recording that can't be read as it came is not judged, and holds back no other", async () => {
+  const ids = [await send(1, 0), await send(20, 10), await send(40, 20)];
+  const file = (i: number) => join(folder, "holding", `${ids[i]}.ogg`);
+  // One no program can read (a folder in its place), one cut short.
+  rmSync(file(0));
+  mkdirSync(file(0));
+  writeFileSync(file(1), readFileSync(file(1)).subarray(0, -1));
+  await s.held.pass();
+  const blocks = heldBlocks(db);
+  expect(blocks.filter((b) => b.refusedAt)).toHaveLength(2);
+  expect(blocks.filter((b) => b.voices)).toHaveLength(1);
+  setSystemTime(at(60 + 2 * 24 * 60));
+  await s.held.pass();
+  expect(Object.values(outcomes()).filter(Boolean)).toEqual(["deleted"]);
 });
 
 test("a late quiet range takes back what it touches, heard or not, and its pages may come again", async () => {

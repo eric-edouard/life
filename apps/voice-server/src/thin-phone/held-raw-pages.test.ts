@@ -1,7 +1,13 @@
 // A thin phone's raw pages under a choice that keeps only some voices (store/held-raw-pages.ts): out of AUDIO_DIR from the
 // start, deleted once processed, and never in the way of what comes after.
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 
 import { sha256Hex } from "@life/server/src/core/hash";
@@ -341,6 +347,37 @@ test("a piece in two files is placed before either goes", async () => {
   const kept = rows().filter((r) => r.objectKey.startsWith("pages/"));
   expect(kept.map((r) => r.pageIndex)).toEqual(kept.map((_, i) => i));
   expect(Math.abs(kept.length - (middle - FIRST) / 100)).toBeLessThan(15);
+});
+
+test("a page damaged on disk places no other, and holds back no other file, for 7 days", async () => {
+  // Every page is stamped the same second, so each is placed after those before it.
+  const bin = new Uint8Array(await Bun.file(PAGES).arrayBuffer());
+  for (let i = 0; i < bin.length; i += 444) {
+    new DataView(bin.buffer).setUint32(i, Math.floor(FIRST / 1000));
+  }
+  choose(1, Math.floor(FIRST / 1000) * 1000 + 15_000, "my_conversations");
+  const { at, audio, pages } = setup();
+  await store(audio, 0, 100, bin);
+  await store(audio, 100, 336, bin);
+  at.clock += 11 * 60_000;
+  await pages.run();
+  await settleAll();
+  const damaged = join(dirname(archive), rows()[0]?.objectKey ?? "");
+  const whole = readFileSync(damaged);
+  writeFileSync(damaged, whole.subarray(0, -1));
+  // What nobody can read, which a pass finds after it.
+  await store(audio, 2000, 2100, new Uint8Array(2100 * 444));
+  db.run(
+    `update raw_pages set received_at = ${Date.now() - 8 * DAY} where page_index >= 2000`
+  );
+  await pages.run();
+  expect(rows().some((r) => r.objectKey.startsWith("pages/"))).toBe(false);
+  expect(rows().at(-1)?.objectKey).toBe("");
+  expect(rawFiles()).toHaveLength(2);
+  db.run(`update raw_pages set received_at = ${Date.now() - 8 * DAY}`);
+  await pages.run();
+  expect(rawFiles()).toEqual([]);
+  expect(rows().some((r) => r.objectKey.startsWith("pages/"))).toBe(false);
 });
 
 test("labeled pages whose bytes were lost before the cut are passed over, and cut once they come again", async () => {

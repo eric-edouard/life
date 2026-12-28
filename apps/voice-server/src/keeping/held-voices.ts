@@ -166,9 +166,9 @@ export function heldVoices(
   ): Promise<{ isComplete: boolean; voices: HeldVoice[] } | "refused" | null> {
     const recordings = byCapture(held);
     const parts = await Promise.all(
-      recordings.map(async ({ id, map }) => ({
-        audio: (await heldAudio(db, id)) ?? new Uint8Array(),
-        map,
+      recordings.map(async (r) => ({
+        audio: (await heldAudio(db, r)) ?? new Uint8Array(),
+        map: r.map,
       }))
     );
     const joined = joinOggOpus(parts);

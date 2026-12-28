@@ -391,22 +391,37 @@ export function pageProcessor(
   }
 
   // Raw pages the holding store is done with: each is placed by its saved piece, as the cut placed it, and only what is not
-  // of a time everyone's voice was kept is deleted. A piece with pages gone was placed when they went.
+  // of a time everyone's voice was kept is deleted. A piece with pages gone was placed when they went. A file whose pages
+  // can't be read as they came is tried again for 7 days, and holds back no other.
   async function letGo(sourceId: string) {
     const files: string[] = [];
-    for (const { key, pieces } of doneRawFiles(db, sourceId)) {
-      const placed: Awaited<ReturnType<typeof placedPages>>[] = [];
-      for (const piece of pieces.filter((p) => !isGone(p))) {
-        placed.push(await placedPages(piece));
-      }
-      if (await keepPlacedPages(db, audio, placed.flat())) {
+    for (const { isOld, key, pieces } of doneRawFiles(db, sourceId)) {
+      const isSorted = await sortPages(pieces).catch((error: unknown) => {
+        reportError(db, "held raw pages read", error);
+        return false;
+      });
+      if (isSorted || isOld) {
         files.push(key);
       }
     }
     await letGoOfRawPages(db, audio, sourceId, files);
   }
+  async function sortPages(pieces: PieceRow[]) {
+    const placed: Awaited<ReturnType<typeof placedPages>>[] = [];
+    for (const piece of pieces.filter((p) => !isGone(p))) {
+      placed.push(await placedPages(piece));
+    }
+    return await keepPlacedPages(db, audio, placed.flat());
+  }
   async function placedPages(piece: PieceRow) {
     const { bytes, rows, runs } = await readPieceRuns(piece, new Map());
+    // One damaged page would place those after it elsewhere.
+    const damaged = rows.find(
+      (r) => sha256Hex(bytes.get(r.pageIndex) ?? "") !== r.sha256
+    );
+    if (damaged) {
+      throw new Error(`page ${damaged.pageIndex} is not as it came`);
+    }
     const byPage = Map.groupBy(runs, (r) => r.page);
     return rows.flatMap((row) => {
       const own = byPage.get(row.pageIndex);
@@ -426,7 +441,7 @@ export function pageProcessor(
     });
   }
 
-  const pass = singleFlight<string>(async (sourceId) => {
+  async function labelAndCut(sourceId: string) {
     const more = await labelBatch(sourceId);
     const end = labeledUntil(db, sourceId)?.getTime();
     if (end !== undefined) {
@@ -439,8 +454,18 @@ export function pageProcessor(
       regroupAfterCommit(db, [sourceId]);
       afterRegroup();
     }
-    if (everKeptOnlySomeVoices()) {
-      await letGo(sourceId);
+    return more;
+  }
+
+  const pass = singleFlight<string>(async (sourceId) => {
+    let more = false;
+    try {
+      more = await labelAndCut(sourceId);
+    } finally {
+      // Whatever stopped this round, what others finished goes.
+      if (everKeptOnlySomeVoices()) {
+        await letGo(sourceId);
+      }
     }
     // Another round once this one ends (`singleFlight`), so a backlog goes on without a wait.
     if (more) {

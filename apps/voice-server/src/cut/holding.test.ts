@@ -225,7 +225,8 @@ test("a start ends what a crash cut off, and keeps what waits", async () => {
   ).toEqual([[`${lost}:40:${PENDANT}`]]);
   expect(idOf(await send(40, 3))).not.toBe(lost);
   expect(idOf(await send(20, 2))).toBe(settled);
-  expect(await heldAudio(env.db, waits)).toEqual(
+  const left = heldRecordings(env.db).find((r) => r.id === waits);
+  expect(left && (await heldAudio(env.db, left))).toEqual(
     new TextEncoder().encode(`${WORDS} 1`)
   );
 });

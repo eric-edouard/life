@@ -165,7 +165,7 @@ export const doneFilesSql = (sourceId: string) => sql`
         and +p.first_page <= f.last and p.last_page >= f.first), f.last)) as hi
     from files f
   )
-  select f.key from reach f join sources s on s.id = ${sourceId}
+  select f.key, f.received from reach f join sources s on s.id = ${sourceId}
   where not exists (select 1 from held_pages h where h.source_id = s.id and h.settled_at is null
       and +h.first_page <= f.hi and h.last_page >= f.lo)
     and not exists (select 1 from speech_fragments o where o.source_id = s.id and o.object_key is not null
@@ -183,14 +183,16 @@ export const doneFilesSql = (sourceId: string) => sql`
           and not exists (select 1 from page_pieces p where p.source_id = s.id
             and +p.first_page <= raw_pages.page_index and p.last_page >= raw_pages.page_index)) end`;
 const doneFiles = (db: Pick<Db, "all">, sourceId: string) =>
-  db.all<{ key: string }>(doneFilesSql(sourceId)).map(({ key }) => key);
+  db.all<{ key: string; received: number }>(doneFilesSql(sourceId));
 
 /**
  * A source's done files, each with the pieces its pages are in. Their pages can be placed for good now, and for the last
  * time: once the file goes, no other file's pages of the same pieces can be.
  */
 export const doneRawFiles = (db: Db, sourceId: string) =>
-  doneFiles(db, sourceId).map((key) => ({
+  doneFiles(db, sourceId).map(({ key, received }) => ({
+    /** It waited long enough for a read that works: what is in it was processed, so it goes as it is. */
+    isOld: received < clock().getTime() - UNCUT_MS,
     key,
     pieces: db
       .selectDistinct(getTableColumns(pagePieces))
@@ -225,7 +227,9 @@ export async function letGoOfRawPages(
     await deleteHeldRaw(db, audio, key);
   }
   const gone = db.transaction((tx) => {
-    const keys = doneFiles(tx, sourceId).filter((key) => files.includes(key));
+    const keys = doneFiles(tx, sourceId)
+      .map(({ key }) => key)
+      .filter((key) => files.includes(key));
     if (keys.length > 0) {
       tx.update(rawPages)
         .set({ objectKey: RAW_PAGE_GONE })
