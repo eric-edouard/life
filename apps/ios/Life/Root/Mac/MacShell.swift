@@ -235,16 +235,15 @@ private struct MacShell<Root: View, Detail: View>: View {
             .motion(Motion.rise, value: layout.showsContext)
             .motion(Motion.rise, value: layout.lifePageCoversThread)
             .background(Palette.bg)
-            .background(
-                WindowLimits(
-                    dividerXs: MacTitlebarDoubleClick.dividerPositions(
-                        canExpandSidebar: layout.canExpandSidebar,
-                        sidebarWidth: layout.sidebarWidth,
-                        isListMode: isListMode,
-                        rootWidth: layout.rootWidth),
-                    onFullScreen: { isFullScreen = $0 }
-                )
+            .gesture(
+                SpatialTapGesture(count: 2).onEnded { value in
+                    guard !isFullScreen, value.location.y >= 0, value.location.y <= MacTitlebarZoom.stripHeight else {
+                        return
+                    }
+                    MacTitlebarZoom.performDoubleClickAction()
+                }
             )
+            .background(WindowLimits { isFullScreen = $0 })
             .preference(key: ToastLeadingInsetKey.self, value: layout.sidebarWidth)
         }
         .ignoresSafeArea(.container, edges: .top)
@@ -694,31 +693,43 @@ private struct MacShell<Root: View, Detail: View>: View {
     }
 }
 
+/// Dispatches the native macOS titlebar double-click action on the key window using public AppKit selectors.
+private enum MacTitlebarZoom {
+    static let stripHeight: CGFloat = 52
+
+    static func performDoubleClickAction() {
+        let preference = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let selectorName: String
+        switch preference {
+        case "minimize": selectorName = "performMiniaturize:"
+        case "none": return
+        default: selectorName = "performZoom:"
+        }
+        guard let appClass = NSClassFromString("NSApplication") as? NSObject.Type else { return }
+        let sharedSelector = NSSelectorFromString("sharedApplication")
+        guard appClass.responds(to: sharedSelector),
+            let app = appClass.perform(sharedSelector)?.takeUnretainedValue() as? NSObject
+        else { return }
+        let keyWindowSelector = NSSelectorFromString("keyWindow")
+        guard app.responds(to: keyWindowSelector),
+            let nsWindow = app.perform(keyWindowSelector)?.takeUnretainedValue() as? NSObject
+        else { return }
+        let actionSelector = NSSelectorFromString(selectorName)
+        guard nsWindow.responds(to: actionSelector) else { return }
+        nsWindow.perform(actionSelector, with: nil)
+    }
+}
+
 private struct WindowLimits: UIViewRepresentable {
-    let dividerXs: [Double]
     let onFullScreen: (Bool) -> Void
 
-    final class Probe: UIView, UIGestureRecognizerDelegate {
-        private static let interactiveTraits: UIAccessibilityTraits = [
-            .button, .link, .searchField, .adjustable, .keyboardKey,
-        ]
-
-        var dividerXs: [Double]
+    final class Probe: UIView {
         var onFullScreen: (Bool) -> Void
         private var lastFullScreen: Bool?
-        private weak var attachedWindow: UIWindow?
-        private lazy var titlebarDoubleTap: UITapGestureRecognizer = {
-            let tap = UITapGestureRecognizer(target: self, action: #selector(handleTitlebarDoubleTap(_:)))
-            tap.numberOfTapsRequired = 2
-            tap.cancelsTouchesInView = false
-            tap.delaysTouchesBegan = false
-            tap.delaysTouchesEnded = false
-            tap.delegate = self
-            return tap
-        }()
 
-        init(dividerXs: [Double], onFullScreen: @escaping (Bool) -> Void) {
-            self.dividerXs = dividerXs
+        init(onFullScreen: @escaping (Bool) -> Void) {
             self.onFullScreen = onFullScreen
             super.init(frame: .zero)
         }
@@ -727,20 +738,12 @@ private struct WindowLimits: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            attachDoubleTapIfNeeded()
             configure()
         }
 
         override func layoutSubviews() {
             super.layoutSubviews()
             reportFullScreen()
-        }
-
-        private func attachDoubleTapIfNeeded() {
-            guard attachedWindow !== window else { return }
-            attachedWindow?.removeGestureRecognizer(titlebarDoubleTap)
-            attachedWindow = window
-            window?.addGestureRecognizer(titlebarDoubleTap)
         }
 
         private func configure() {
@@ -760,127 +763,10 @@ private struct WindowLimits: UIViewRepresentable {
             let callback = onFullScreen
             Task { @MainActor in callback(full) }
         }
-
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard let window = attachedWindow,
-                let scene = window.windowScene
-            else { return false }
-            let point = touch.location(in: window)
-            guard
-                MacTitlebarDoubleClick.shouldHandle(
-                    x: point.x,
-                    y: point.y,
-                    topSafeArea: window.safeAreaInsets.top,
-                    isFullScreen: scene.isFullScreen,
-                    dividerXs: dividerXs)
-            else { return false }
-            return !Self.isInteractive(touch.view, at: point, in: window)
-        }
-
-        func gestureRecognizer(
-            _ gestureRecognizer: UIGestureRecognizer,
-            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-        ) -> Bool {
-            if let otherTap = otherGestureRecognizer as? UITapGestureRecognizer,
-                otherTap.numberOfTapsRequired >= 2
-            {
-                return false
-            }
-            return true
-        }
-
-        @objc private func handleTitlebarDoubleTap(_ recognizer: UITapGestureRecognizer) {
-            guard recognizer.state == .ended,
-                let window = attachedWindow,
-                window.isKeyWindow,
-                let scene = window.windowScene,
-                !scene.isFullScreen
-            else { return }
-            let point = recognizer.location(in: window)
-            guard
-                MacTitlebarDoubleClick.shouldHandle(
-                    x: point.x,
-                    y: point.y,
-                    topSafeArea: window.safeAreaInsets.top,
-                    isFullScreen: scene.isFullScreen,
-                    dividerXs: dividerXs)
-            else { return }
-            guard !Self.isInteractive(window.hitTest(point, with: nil), at: point, in: window) else { return }
-            let action = MacTitlebarDoubleClick.action(
-                for: UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick"))
-            Self.perform(action)
-        }
-
-        private static func isInteractive(_ view: UIView?, at point: CGPoint, in window: UIWindow) -> Bool {
-            let screenPoint = UIAccessibility.convertToScreenCoordinates(CGRect(origin: point, size: .zero), in: window)
-                .origin
-            var current = view
-            while let candidate = current, candidate !== window {
-                if candidate is UIControl || candidate is UITextInput || candidate is UISearchBar {
-                    return true
-                }
-                if candidate.isAccessibilityElement,
-                    !candidate.accessibilityTraits.isDisjoint(with: interactiveTraits)
-                {
-                    return true
-                }
-                if hasInteractiveAccessibilityElement(in: candidate.accessibilityElements, at: screenPoint, depth: 0) {
-                    return true
-                }
-                current = candidate.superview
-            }
-            return false
-        }
-
-        private static func hasInteractiveAccessibilityElement(
-            in elements: [Any]?, at screenPoint: CGPoint, depth: Int
-        ) -> Bool {
-            guard let elements, depth < 6 else { return false }
-            for item in elements {
-                guard let object = item as? NSObject else { continue }
-                if object.isAccessibilityElement {
-                    if !object.accessibilityTraits.isDisjoint(with: interactiveTraits),
-                        object.accessibilityFrame.contains(screenPoint)
-                    {
-                        return true
-                    }
-                } else if let children = object.accessibilityElements,
-                    hasInteractiveAccessibilityElement(in: children, at: screenPoint, depth: depth + 1)
-                {
-                    return true
-                }
-            }
-            return false
-        }
-
-        /// Dispatches public AppKit window zoom/miniaturize on the active Mac Catalyst window without private APIs.
-        private static func perform(_ action: MacTitlebarDoubleClick.Action) {
-            let selectorName: String
-            switch action {
-            case .zoom: selectorName = "performZoom:"
-            case .minimize: selectorName = "performMiniaturize:"
-            case .none: return
-            }
-            guard let appClass = NSClassFromString("NSApplication") as? NSObject.Type else { return }
-            let sharedSelector = NSSelectorFromString("sharedApplication")
-            guard appClass.responds(to: sharedSelector),
-                let app = appClass.perform(sharedSelector)?.takeUnretainedValue() as? NSObject
-            else { return }
-            let keyWindowSelector = NSSelectorFromString("keyWindow")
-            guard app.responds(to: keyWindowSelector),
-                let nsWindow = app.perform(keyWindowSelector)?.takeUnretainedValue() as? NSObject
-            else { return }
-            let actionSelector = NSSelectorFromString(selectorName)
-            guard nsWindow.responds(to: actionSelector) else { return }
-            nsWindow.perform(actionSelector, with: nil)
-        }
     }
 
-    func makeUIView(context: Context) -> Probe { Probe(dividerXs: dividerXs, onFullScreen: onFullScreen) }
-    func updateUIView(_ uiView: Probe, context: Context) {
-        uiView.dividerXs = dividerXs
-        uiView.onFullScreen = onFullScreen
-    }
+    func makeUIView(context: Context) -> Probe { Probe(onFullScreen: onFullScreen) }
+    func updateUIView(_ uiView: Probe, context: Context) { uiView.onFullScreen = onFullScreen }
 }
 
 extension View {
