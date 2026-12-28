@@ -634,7 +634,7 @@ extension Setup {
         host.defaults.set(true, forKey: Self.permissionsCompleted)
         explicit = nil
         if wasMove {
-            jump(to: live.first { $0 != .computer } ?? .pair)
+            jump(to: live.first { ![.computer, .computerScreen, .unlock].contains($0) } ?? .pair)
             return
         }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []

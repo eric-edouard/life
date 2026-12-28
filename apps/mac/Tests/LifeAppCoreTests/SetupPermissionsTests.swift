@@ -307,6 +307,29 @@ internal struct SetupPermissionsTests {
         #expect(!ud.bool(forKey: Setup.movePermissionsPending))
         #expect(ud.bool(forKey: Setup.permissionsCompleted))
         #expect(reopened.setup.step != .permissions)
+        #expect(reopened.setup.step != .computerScreen)
+        #expect(reopened.setup.step != .unlock)
+    }
+
+    @Test(
+        "Post-move completePermissions accepts skipped Screen Recording and Accessibility without looping into standalone steps"
+    )
+    func postMoveCompletePermissionsSkipsScreenAndUnlock() async throws {
+        let h = try Harness(
+            started: true,
+            snapshot: Self.makeSnapshot(defaultState: .off, overrides: [.fullDiskAccess: .on]),
+            settingsJSON: #"{"screen":{"remembersWords":true},"host":{"unlockFromPhone":true}}"#)
+        defer { h.supervisor.stop(); h.setup.pause() }
+
+        await h.setup.refresh()
+        h.setup.permissionsMode = .move
+        await h.setup.enterPermissions()
+        #expect(h.setup.isPermissionNeededForFeatures(.screenRecording))
+        #expect(h.setup.isPermissionNeededForFeatures(.accessibility))
+
+        h.setup.completePermissions()
+        #expect(h.setup.step != .computerScreen)
+        #expect(h.setup.step != .unlock)
     }
 
     @Test("Returning from System Settings without a green read uses honest question copy and keeps Open again working")

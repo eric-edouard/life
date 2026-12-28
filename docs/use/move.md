@@ -21,6 +21,7 @@ If you change your mind before activating another computer, click **Resume on th
 3. Choose the backup folder (or pick an external drive). If the old computer is still running, park it first; the screen refreshes automatically once it finishes, or click **Check again**. If the old computer is gone, choose **My old computer is gone**.
 4. Enter your backup recovery key (on Mac, Life can fill it from iCloud Keychain when available) and click **Move Life here**.
 5. Once restore finishes, Life shows a short summary of what carried over (memory, archive, voice recordings, settings, web address and authorized apps) and what still needs to be reconnected on this computer (messaging bridges, Google accounts, AI provider sign-ins and macOS permissions), then walks you through only those remaining steps.
+6. If you still work on your old Mac, click **Add a computer** on that summary (or in the **L** menu) to copy a one-time key, then click **Connect to your main Mac** on your old Mac to keep sending its photos and screen words.
 
 A message deleted for everyone while neither computer's Life is running cannot be kept, so keep the gap between the two short.
 
