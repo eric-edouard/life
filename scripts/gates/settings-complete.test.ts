@@ -369,6 +369,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   reminderAnswers: "his reminder answers waiting to reach Life",
   reminderPlan: "reminder rings no longer set, for a Later after one sounded",
   reminderPlanToSet: "the reminder rings this phone is to have set",
+  AppleActionOnDoubleClick:
+    "read-only macOS system preference for titlebar double-click action",
   reminderAlarms: "which reminder alarms this phone set",
 };
 

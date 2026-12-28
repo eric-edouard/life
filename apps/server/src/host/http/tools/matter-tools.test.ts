@@ -40,6 +40,7 @@ const DRAFTED = "matter_0000000000d1";
 const CLOSING = "matter_0000000000d2";
 const MERGED = "matter_0000000000d3";
 const LONG = "matter_0000000000d4";
+const HUGE = "matter_0000000000d5";
 const SHARED = "entry_0000000000d1";
 const at = (daysAgo: number): string =>
   new Date(Date.now() - daysAgo * DAY).toISOString();
@@ -142,7 +143,7 @@ const WholeRead = z.looseObject({
 });
 type WholeRead = z.infer<typeof WholeRead>;
 
-/** What an agent is spared: a step told in `steps` and the body told in `document` come once, people by name. */
+/** What an agent is spared: a step told in `steps` and the body told in `document` come once, people by name; its lists come newest first. */
 const asAgentReads = (whole: WholeRead) => {
   const {
     body: _body,
@@ -153,7 +154,9 @@ const asAgentReads = (whole: WholeRead) => {
   } = whole;
   return {
     ...rest,
-    history: whole.history.filter((h) => h.kind !== "step"),
+    history: whole.history.filter((h) => h.kind !== "step").toReversed(),
+    ...(Array.isArray(whole.told) && { told: whole.told.toReversed() }),
+    steps: whole.steps.toReversed(),
     ...(whole.people && {
       people: z.record(z.string(), z.array(Party)).parse(whole.people),
     }),
@@ -184,12 +187,13 @@ const wholeReadOf = async (id: string, isHis: boolean): Promise<WholeRead> => {
 
 const read = async (
   id: string,
-  isHis = true
+  isHis = true,
+  page: { cursor?: string } = {}
 ): Promise<{ isError: boolean; text: string }> => {
   const { json } = await rpc(
     await token(isHis ? { agent: undefined, client_id: "phone" } : {}),
     "tools/call",
-    { arguments: { id }, name: "read_matter" }
+    { arguments: { id, ...page }, name: "read_matter" }
   );
   return {
     isError: Boolean(json.result.isError),
@@ -237,6 +241,50 @@ describe("read_matter", () => {
     } finally {
       setSettings({ memory: null });
     }
+  });
+
+  // 28 Dec 2026: a read over an agent's budget kept a Matter's oldest steps and dropped where it stands now.
+  it("read-matter-newest-first: an agent's cut keeps the newest step, and `next` reaches every older one", async () => {
+    const lines = Array.from({ length: 200 }, (_, i) =>
+      action({
+        after: { list: "Home", title: `Slate ${i} ${"x".repeat(150)}` },
+        at: new Date(Date.parse(at(3)) + i * 1000).toISOString(),
+        id: `entry_${(0xd5_00 + i).toString(16).padStart(12, "0")}`,
+        target: `reminder:${2000 + i}`,
+      })
+    );
+    appendJsonl(LEDGER, LedgerEntry, lines);
+    seedMatterEvents([
+      {
+        at: at(3),
+        goal: "The roof is mended",
+        id: HUGE,
+        steps: lines.map((l) => ({
+          ref: l.id,
+          text: `Slate ${l.target} ${"y".repeat(145)}`,
+        })),
+        title: "Mend the roof",
+      },
+    ]);
+    const his = WholeRead.parse(JSON.parse((await read(HUGE)).text));
+    const all = his.steps.map((s) => s.ref);
+    expect(all).toHaveLength(200);
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const answer = await read(
+        HUGE,
+        false,
+        cursor === undefined ? {} : { cursor }
+      );
+      expect(answer.text.length).toBeLessThanOrEqual(30_000);
+      const shown = WholeRead.extend({ next: z.string().optional() }).parse(
+        JSON.parse(answer.text)
+      );
+      seen.push(...shown.steps.map((s) => s.ref));
+      cursor = shown.next;
+    } while (cursor !== undefined && seen.length <= 200);
+    expect(seen).toEqual(all.toReversed());
   });
 
   it("read-matter-without-voice: a matter found, unknown or merged never reads the whole book nor waits for the naming queue", async () => {

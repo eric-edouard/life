@@ -84,6 +84,8 @@ const TRANSCRIPT_POLL_MS = 2000;
 export interface FetchOptions extends Within {
   /** Override poll interval in ms (tests only). */
   pollMs?: number;
+  /** The characters the whole answer may take (an agent's `wordsBudget`): the page ends inside it, so its way on is never cut. */
+  maxChars?: number;
   /** Caller abort signal: cancels an in-flight `waitSeconds` poll immediately. */
   signal?: AbortSignal;
   /** Show who Life names an unnamed voice, and its guesses: for a person's or an agent's read, never one a model's stored prose is made from. */
@@ -100,7 +102,8 @@ const UNIT_ID = /^unit_[0-9a-f]{12}$/;
 
 /**
  * A page of `fetch`: `lines` (already cut to `limit`) under their heading, then where to go on. Each message keeps its
- * newlines, continuation lines indented so every one still starts `<time> <who>:`; a page stops at `PAGE_CHARS`.
+ * newlines, continuation lines indented so every one still starts `<time> <who>:`; a page stops at `PAGE_CHARS`, or
+ * where the whole answer would pass `maxChars`.
  */
 function pageOf(
   p: {
@@ -111,19 +114,30 @@ function pageOf(
     total: number;
   },
   from: number,
-  limit: number
+  limit: number,
+  maxChars = Number.POSITIVE_INFINITY
 ) {
+  const shownOf = (page: readonly string[], end: number) =>
+    asData([
+      `${p.head}: ${from + 1}–${end} of ${p.total}`,
+      ...(p.note ? [p.note] : []),
+      ...page,
+      ...(end < p.total ? [`(more: fetch ${p.id} --from-turn ${end})`] : []),
+    ]);
+  // Its frame at its longest, and room for a clipped line's own note.
+  const frame = shownOf([], p.total).length + p.id.length + 120;
+  const most = Math.max(1, Math.min(PAGE_CHARS, maxChars - frame));
   const page: string[] = [];
   let chars = 0;
   for (const l of p.lines) {
     const text = `${time(l.at)} ${l.speaker}: ${l.text.replaceAll("\n", "\n  ")}`;
-    if (page.length > 0 && chars + text.length > PAGE_CHARS) {
+    if (page.length > 0 && chars + text.length + 1 > most) {
       break;
     }
-    chars += text.length;
+    chars += text.length + 1;
     page.push(
-      text.length > PAGE_CHARS
-        ? `${sliceWellFormedOf(text, PAGE_CHARS)}… (clipped: ${text.length} characters)`
+      text.length > most
+        ? `${sliceWellFormedOf(text, most)}… (clipped: ${text.length} characters)`
         : text
     );
   }
@@ -132,12 +146,7 @@ function pageOf(
     page.length < p.lines.length
       ? (p.lines[page.length]?.n ?? from + page.length)
       : Math.min(p.total, from + limit);
-  return asData([
-    `${p.head}: ${from + 1}–${end} of ${p.total}`,
-    ...(p.note ? [p.note] : []),
-    ...page,
-    ...(end < p.total ? [`(more: fetch ${p.id} --from-turn ${end})`] : []),
-  ]);
+  return shownOf(page, end);
 }
 
 /** The import source an id is a conversation of (`<source>:<id>`), if any. */
@@ -149,7 +158,12 @@ const importedSourceOf = (id: string) =>
  * him as the owner and the assistant under its name, and whether the import kept it. The assistant's words are recorded
  * content, never his. A day he deleted is left out. None when `id` is not an imported source's.
  */
-function wholeConversation(id: string, from: number, limit: number) {
+function wholeConversation(
+  id: string,
+  from: number,
+  limit: number,
+  maxChars?: number
+) {
   const source = importedSourceOf(id);
   if (!source) {
     return null;
@@ -196,7 +210,8 @@ function wholeConversation(id: string, from: number, limit: number) {
       total: turns.length,
     },
     from,
-    limit
+    limit,
+    maxChars
   );
 }
 
@@ -234,7 +249,7 @@ export async function readFetch(
   if (isCut && importedSourceOf(id)) {
     return asData([`(${WITHIN_REFUSED})`]);
   }
-  const whole = wholeConversation(id, fromTurn, limit);
+  const whole = wholeConversation(id, fromTurn, limit, within.maxChars);
   if (whole) {
     return whole;
   }
@@ -306,7 +321,12 @@ export async function readFetch(
       : undefined;
   const note =
     [wholeNoteOf(unit), pendingNote].filter(Boolean).join("\n") || undefined;
-  return pageOf({ ...read, head, id: moreOf(id, span), note }, fromTurn, limit);
+  return pageOf(
+    { ...read, head, id: moreOf(id, span), note },
+    fromTurn,
+    limit,
+    within.maxChars
+  );
 }
 
 /** Where an imported unit's whole conversation is. */
