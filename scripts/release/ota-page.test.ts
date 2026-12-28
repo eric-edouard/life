@@ -634,7 +634,7 @@ describe("host compatibility and silent phones", () => {
     expect(viewWithNeeded.detail).toContain(
       "your recordings wait on your iPhone"
     );
-    expect(viewWithNeeded.detail).toContain("Nothing to do right now");
+    expect(viewWithNeeded.detail).toContain("You don't need to do anything");
 
     const viewUnknownNeeded = installViewOf(
       statusWith({
@@ -667,7 +667,7 @@ describe("host compatibility and silent phones", () => {
     expect(view.detail).toContain(
       "can't tell which version of Life your Mac has"
     );
-    expect(view.detail).not.toContain("too old");
+    expect(view.detail).toContain("If it's too old");
   });
 
   it("returns to normal when the host is compatible", () => {
