@@ -15,10 +15,11 @@ extension LifeStore {
     /// by a newer one while it waited is not sent, and says so.
     /// `under`: the key whose newer pick passes this one, when one control writes several.
     func changeSetting(
-        _ setting: Setting, to value: SettingValue, confirmed: Bool, under: String? = nil
+        _ setting: Setting, to value: SettingValue, confirmed: Bool, acceptsRetention: String? = nil,
+        under: String? = nil
     ) async -> SettingSave {
         await settingSaves.pick(under ?? setting.key) {
-            await sendSetting(setting.key, value, confirmed: confirmed)
+            await sendSetting(setting.key, value, confirmed: confirmed, acceptsRetention: acceptsRetention)
         }
     }
 
@@ -43,7 +44,8 @@ extension LifeStore {
     /// His change of one part of a value that holds several (a source, a kind's words, an account's start): `change`
     /// turns what Life holds when it is sent into what it should hold, so two quick ones never undo each other.
     func changeSetting(
-        _ setting: Setting, confirmed: Bool, by change: (SettingValue) -> SettingValue
+        _ setting: Setting, confirmed: Bool, acceptsRetention: String? = nil,
+        by change: (SettingValue) -> SettingValue
     ) async -> SettingSave {
         await settingSaves.change(
             setting.key,
@@ -51,12 +53,17 @@ extension LifeStore {
                 guard await rereadSettings(), let held = settings.value?.setting(setting.key), !held.isUnavailable
                 else { return nil }
                 return held.value
-            }, by: change, send: { await sendSetting(setting.key, $0, confirmed: confirmed) })
+            }, by: change,
+            send: { await sendSetting(setting.key, $0, confirmed: confirmed, acceptsRetention: acceptsRetention) })
     }
 
-    private func sendSetting(_ key: String, _ value: SettingValue, confirmed: Bool) async -> String? {
+    private func sendSetting(
+        _ key: String, _ value: SettingValue, confirmed: Bool, acceptsRetention: String? = nil
+    ) async -> String? {
         let refusal = await write({
-            try await $0.changeSetting(SettingChangeRequest(key: key, value: value, confirmed: confirmed))
+            try await $0.changeSetting(
+                SettingChangeRequest(
+                    key: key, value: value, confirmed: confirmed, acceptsRetention: acceptsRetention))
         }) {
             await self.refreshSettings()
         }
