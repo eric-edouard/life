@@ -3,9 +3,9 @@ import { clock, DAY, MIN, SECOND } from "@life/server/src/core/clock";
 import { reportToDeveloper } from "@life/server/src/core/developer-reporting";
 import type { Db } from "@voice/db";
 import { heartbeats } from "@voice/db/schema";
-import { and, asc, desc, gte, isNotNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
 
-import type { Heartbeat, HeartbeatUpload } from "../shared/index";
+import { type Heartbeat, HeartbeatUpload } from "../shared/index";
 import { pruneDeviceReports } from "./diagnostics";
 import { DEFAULT_TIME_ZONE, setOwnerTimeZone } from "./owner-clock";
 
@@ -13,7 +13,11 @@ import { DEFAULT_TIME_ZONE, setOwnerTimeZone } from "./owner-clock";
 const largeQueue = (h: z.infer<typeof HeartbeatUpload> | undefined) =>
   (h?.uploads?.unsentSeconds ?? 0) >= (5 * MIN) / SECOND;
 
-export function storeHeartbeat(db: Db, h: z.infer<typeof HeartbeatUpload>) {
+export function storeHeartbeat(
+  db: Db,
+  h: z.infer<typeof HeartbeatUpload>,
+  clientId: string | null = null
+) {
   const at = Date.parse(h.observedAt);
   const age = clock().getTime() - at;
   const check = largeQueue(h) && age >= 0 && age < 5 * MIN;
@@ -24,6 +28,7 @@ export function storeHeartbeat(db: Db, h: z.infer<typeof HeartbeatUpload>) {
     .insert(heartbeats)
     .values({
       body: h,
+      clientId,
       id: h.id,
       observedAt: new Date(h.observedAt),
       reason: h.reason,
@@ -96,6 +101,194 @@ export const pendantRecords = (beats: z.infer<typeof Heartbeat>[]) => {
   const beat = pendantHeartbeat(beats);
   return beat !== null && pendantRecording(beat).recording === "recording";
 };
+
+export interface PendantHolder {
+  clientId: string | null;
+  latest: z.infer<typeof Heartbeat>;
+  sighting: z.infer<typeof Heartbeat>;
+}
+
+const parseLinked = (raw: unknown): boolean | undefined => {
+  if (raw === 1 || raw === true || raw === "true") {
+    return true;
+  }
+  if (raw === 0 || raw === false || raw === "false") {
+    return false;
+  }
+  return undefined;
+};
+
+/**
+ * Which paired phone holds the pendant, from heartbeats of the last 30 days (`PHONE_GONE_DAYS`).
+ * Sightings are ordered by `recordingKnownAt`, never report time; the holder's newest report must still say it is
+ * linked (or itself be a sighting for older apps without `pendant.isLinked`). Pre-column rows without `clientId`
+ * belong to the phone of the same model that has since reported with an id, else count for one day with no id.
+ */
+export async function pendantHolder(
+  db: Db,
+  isClientPaired: (
+    clientId: string
+  ) => Promise<"paired" | "revoked" | "unavailable">,
+  now = clock()
+): Promise<PendantHolder | null> {
+  const since30d = new Date(now.getTime() - PHONE_GONE_DAYS * DAY);
+  const since1d = now.getTime() - DAY;
+  const rows = db
+    .select({
+      clientId: heartbeats.clientId,
+      id: heartbeats.id,
+      isLinked: sql<unknown>`${heartbeats.body} ->> '$.pendant.isLinked'`,
+      lastKnown: sql<
+        string | null
+      >`${heartbeats.body} ->> '$.recording.lastKnown'`,
+      lastKnownAt: sql<
+        string | null
+      >`${heartbeats.body} ->> '$.recording.lastKnownAt'`,
+      model: phoneModel,
+      observedAt: heartbeats.observedAt,
+      recordingState: sql<
+        string | null
+      >`${heartbeats.body} ->> '$.recording.state'`,
+    })
+    .from(heartbeats)
+    .where(gte(heartbeats.observedAt, since30d))
+    .orderBy(desc(heartbeats.observedAt))
+    .all();
+
+  const clientIds = [
+    ...new Set(
+      rows.map((r) => r.clientId).filter((id): id is string => id !== null)
+    ),
+  ];
+  // Paired check unavailable treats the phone as paired so a short failure does not blank the pendant.
+  const statuses = await Promise.all(
+    clientIds.map(async (id) => {
+      try {
+        return [id, await isClientPaired(id)] as const;
+      } catch {
+        return [id, "unavailable" as const] as const;
+      }
+    })
+  );
+  const revoked = new Set(
+    statuses.filter(([, s]) => s === "revoked").map(([id]) => id)
+  );
+
+  const modelToClients = new Map<string, Set<string>>();
+  for (const row of rows) {
+    if (row.clientId === null || revoked.has(row.clientId)) {
+      continue;
+    }
+    const model =
+      row.model !== null && row.model !== "" ? row.model : "unknown";
+    let set = modelToClients.get(model);
+    if (set === undefined) {
+      set = new Set();
+      modelToClients.set(model, set);
+    }
+    set.add(row.clientId);
+  }
+
+  interface Candidate {
+    clientId: string | null;
+    latestId: string;
+    latestIsLinked: boolean;
+    latestObservedMs: number;
+    sightingId: string | null;
+    sightingKnownAtMs: number;
+  }
+  const candidates = new Map<string, Candidate>();
+  for (const row of rows) {
+    if (row.clientId !== null && revoked.has(row.clientId)) {
+      continue;
+    }
+    const model =
+      row.model !== null && row.model !== "" ? row.model : "unknown";
+    const observedMs = row.observedAt.getTime();
+    let key: string;
+    let effectiveClientId: string | null;
+    if (row.clientId !== null) {
+      key = `id:${row.clientId}`;
+      effectiveClientId = row.clientId;
+    } else {
+      const clients = modelToClients.get(model);
+      if (clients !== undefined && clients.size === 1) {
+        const [only] = clients;
+        key = `id:${only}`;
+        effectiveClientId = only ?? null;
+      } else {
+        if (observedMs < since1d) {
+          continue;
+        }
+        key = `legacy:${model}`;
+        effectiveClientId = null;
+      }
+    }
+    const rec = row.lastKnown ?? row.recordingState;
+    const isSighting = rec !== null && SEEN.has(rec);
+    const knownAtMs = isSighting
+      ? Date.parse(row.lastKnownAt ?? row.observedAt.toISOString())
+      : Number.NEGATIVE_INFINITY;
+    const validSighting = isSighting && Number.isFinite(knownAtMs);
+
+    const existing = candidates.get(key);
+    if (existing === undefined) {
+      const explicitLinked = parseLinked(row.isLinked);
+      candidates.set(key, {
+        clientId: effectiveClientId,
+        latestId: row.id,
+        latestIsLinked: explicitLinked ?? isSighting,
+        latestObservedMs: observedMs,
+        sightingId: validSighting ? row.id : null,
+        sightingKnownAtMs: validSighting ? knownAtMs : Number.NEGATIVE_INFINITY,
+      });
+    } else if (validSighting && knownAtMs > existing.sightingKnownAtMs) {
+      existing.sightingId = row.id;
+      existing.sightingKnownAtMs = knownAtMs;
+    }
+  }
+
+  let winner: Candidate | null = null;
+  for (const c of candidates.values()) {
+    if (c.sightingId === null) {
+      continue;
+    }
+    if (
+      winner === null ||
+      c.sightingKnownAtMs > winner.sightingKnownAtMs ||
+      (c.sightingKnownAtMs === winner.sightingKnownAtMs &&
+        c.latestObservedMs > winner.latestObservedMs)
+    ) {
+      winner = c;
+    }
+  }
+  if (winner === null || !winner.latestIsLinked || winner.sightingId === null) {
+    return null;
+  }
+
+  const loadHeartbeat = (id: string): z.infer<typeof Heartbeat> | null => {
+    const row = db
+      .select({ body: heartbeats.body, receivedAt: heartbeats.receivedAt })
+      .from(heartbeats)
+      .where(eq(heartbeats.id, id))
+      .get();
+    return row
+      ? {
+          ...HeartbeatUpload.parse(row.body),
+          receivedAt: row.receivedAt.toISOString(),
+        }
+      : null;
+  };
+  const latest = loadHeartbeat(winner.latestId);
+  const sighting =
+    winner.sightingId === winner.latestId
+      ? latest
+      : loadHeartbeat(winner.sightingId);
+  if (latest === null || sighting === null) {
+    return null;
+  }
+  return { clientId: winner.clientId, latest, sighting };
+}
 
 /** A phone is its model identifier: the only thing a heartbeat names about its hardware, so two phones of the same
  * model read as one. */

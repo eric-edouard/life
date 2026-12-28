@@ -43,6 +43,7 @@ import {
   integrationsNow,
   isDoneOf,
   isHiddenInSetupOf,
+  pendantChoiceOf,
   networkIntegrationsOf,
   offHoldingsOf,
   pickedAloneOf,
@@ -1292,4 +1293,22 @@ test("payments explain conflicting plugins and read fresh sync health when one r
     unregisterPaymentsBackend("first");
     unregisterPaymentsBackend("second");
   }
+});
+
+test("pendantChoiceOf: a held pendant beats an earlier phone.noPendant choice", () => {
+  expect(pendantChoiceOf({ hasPendant: true, noPendant: true })).toBe("held");
+  expect(pendantChoiceOf({ hasPendant: true, noPendant: false })).toBe("held");
+  expect(pendantChoiceOf({ hasPendant: true, noPendant: undefined })).toBe(
+    "held"
+  );
+  expect(pendantChoiceOf({ hasPendant: false, noPendant: true })).toBe("none");
+  expect(pendantChoiceOf({ hasPendant: undefined, noPendant: true })).toBe(
+    "none"
+  );
+  expect(pendantChoiceOf({ hasPendant: false, noPendant: false })).toBe(
+    "undecided"
+  );
+  expect(pendantChoiceOf({ hasPendant: undefined, noPendant: undefined })).toBe(
+    "undecided"
+  );
 });

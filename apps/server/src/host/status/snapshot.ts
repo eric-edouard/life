@@ -25,6 +25,7 @@ import type { IntegrationHealth } from "../integrations/integration-health";
 import { integrationHealthOf } from "../integrations/integration-health";
 import {
   integrationFactsOf,
+  pendantChoiceOf,
   readIntegrationReads,
   readPayments,
 } from "../integrations/integrations";
@@ -199,9 +200,11 @@ function paymentsCards(r: Reads): Card[] {
 
 function sourceCards(r: Reads): Card[] {
   const isPaired =
-    settings().phone?.noPendant !== true &&
-    r.life.ok === true &&
-    Boolean(r.life.value.pendant);
+    pendantChoiceOf({
+      hasPendant:
+        r.life.ok === true ? Boolean(r.life.value.pendant) : undefined,
+      noPendant: settings().phone?.noPendant,
+    }) === "held";
   return [
     ...paymentsCards(r),
     ...enabledSources().flatMap((d) => {

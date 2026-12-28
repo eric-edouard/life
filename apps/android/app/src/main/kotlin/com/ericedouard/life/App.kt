@@ -816,6 +816,7 @@ class App(application: Application) : AndroidViewModel(application) {
         setup.begin(on = computer)
         forget(kept = PairPage)
         viewModelScope.launch { store.settingsModel.refresh() }
+        viewModelScope.launch { store.sendHeartbeatNow() }
         viewModelScope.launch { readLook() }
         viewModelScope.launch { laterVersion.read() }
         store.proveWebAddress()

@@ -75,6 +75,7 @@ data class HeartbeatBacklog(
 data class HeartbeatPendant(
     val batteryPercent: Int? = null,
     val charging: String? = null,
+    val isLinked: Boolean? = null,
 )
 
 @Serializable
@@ -244,6 +245,7 @@ object AndroidDeviceSignals {
         nowMillis: Long = System.currentTimeMillis(),
         zoneId: String = ZoneId.systemDefault().id,
         build: HeartbeatBuild = currentBuild(),
+        isLinked: Boolean? = null,
     ): HeartbeatUpload {
         val nowIso = Instant.ofEpochMilli(nowMillis).toString()
         val sinceIso = Instant.ofEpochMilli(status.apartSince ?: status.omi.copiedAt ?: nowMillis).toString()
@@ -278,6 +280,7 @@ object AndroidDeviceSignals {
             pendant = HeartbeatPendant(
                 batteryPercent = status.omi.battery,
                 charging = if (status.omi.isCharging == true && status.link.isUp) "charging" else null,
+                isLinked = isLinked,
             ),
             phone = phone,
             incidents = emptyList(),

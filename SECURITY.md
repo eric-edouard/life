@@ -290,11 +290,14 @@ Nothing new leaves the Mac.
 The connector (`/mcp`) is served by the Mac, behind Life's own OAuth (pairing codes,
 PKCE). For every `/voice/…` request over the direct link or web address, the connector verifies the Life access
 token and checks the grant is still active. Only a phone may use voice, with two reads also open to a paired Mac app.
-The Mac may GET exactly `/voice/status/live` (only `pendant`) and `/voice/turns/latest` (recent passages and
+The Mac may GET exactly `/voice/status/live` (only `pendant`, including `linkedPlatform`, without `isAskingPhone`) and `/voice/turns/latest` (recent passages and
 pending speech, without speaker match scores). After URL normalization, queries and other spellings are refused.
-Life makes a fresh GET without client headers, returns no upstream headers or error details and records no phone
-or pendant activity. Audio and writes stay phone-only. The connector replaces the bearer with the computer's
-`voiceProxyToken` only for the managed loopback server. That server checks the token hash and route permissions.
+Life makes a fresh GET without client headers, sets `x-life-client-id` from the caller's verified OAuth `client_id`
+(overwriting any caller-supplied value on every forwarded `/voice/…` read and write), returns no upstream headers or
+error details and records no phone or pendant activity. Audio and writes stay phone-only. The connector replaces the
+bearer with the computer's `voiceProxyToken` only for the managed loopback server. That server checks the token hash
+and route permissions, trusts `x-life-client-id` only with `voiceProxyToken`, and stores it in `heartbeats.client_id`
+(never in the heartbeat body phones read).
 The map page is never forwarded. Revoking a phone blocks its next request, including voice, without affecting other phones.
 
 The one page Life serves to anyone is a web page he asked to publish (`GET /p/<token>`, below); the app's local port needs a local key and is never exposed. The connector is

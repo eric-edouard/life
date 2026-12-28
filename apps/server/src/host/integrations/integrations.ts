@@ -231,6 +231,25 @@ function isEngineDoneOf(
   }
 }
 
+export type PendantChoice = "held" | "none" | "undecided";
+
+/**
+ * Whether this computer has a pendant: a held pendant on a paired phone beats a saved `phone.noPendant` choice
+ * (another phone may have saved it), so only when no pendant is held does `phone.noPendant` mean `"none"`.
+ */
+export function pendantChoiceOf({
+  hasPendant,
+  noPendant,
+}: {
+  hasPendant: boolean | undefined;
+  noPendant: boolean | undefined;
+}): PendantChoice {
+  if (hasPendant === true) {
+    return "held";
+  }
+  return noPendant === true ? "none" : "undecided";
+}
+
 /** Whether one of integration `name`'s requirements is met, from the reads alone. */
 export function isDoneOf(
   r: Requirement,
@@ -253,9 +272,13 @@ export function isDoneOf(
     case "device": {
       return r.what === "phone"
         ? !reads.missing.get(name)
-        : settings().phone?.noPendant !== true &&
-            reads.life?.ok === true &&
-            Boolean(reads.life.value.pendant);
+        : pendantChoiceOf({
+            hasPendant:
+              reads.life?.ok === true
+                ? Boolean(reads.life.value.pendant)
+                : undefined,
+            noPendant: settings().phone?.noPendant,
+          }) === "held";
     }
     default: {
       return true;
@@ -279,9 +302,13 @@ const pendantFactsOf = (
   d: Descriptor,
   r: FactReads
 ): IntegrationFacts => {
-  const noPendant = settings().phone?.noPendant === true;
-  const pendant = noPendant ? undefined : pendantOf(r);
-  const paired = Boolean(pendant);
+  const livePendant = pendantOf(r);
+  const choice = pendantChoiceOf({
+    hasPendant: r.life?.ok === true ? Boolean(livePendant) : undefined,
+    noPendant: settings().phone?.noPendant,
+  });
+  const pendant = choice === "held" ? livePendant : undefined;
+  const paired = choice === "held";
   // Any phone's report: the one that has the Pendant may be put away while he uses another.
   const phoneAt =
     r.life?.ok === true
@@ -1030,7 +1057,11 @@ export async function integrationsNow(
   const voiceSource = SOURCES.find((d) => d.kind === "voice");
   const currentSettings = settings();
   const isPaired =
-    currentSettings.phone?.noPendant !== true && Boolean(pendantOf(reads));
+    pendantChoiceOf({
+      hasPendant:
+        reads.life.ok === true ? Boolean(pendantOf(reads)) : undefined,
+      noPendant: currentSettings.phone?.noPendant,
+    }) === "held";
   const speechNeedsSetup =
     isPaired && "speechNeedsSetup" in v ? v.speechNeedsSetup : undefined;
   const voiceAnswering = "answering" in v && v.answering === true;

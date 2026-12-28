@@ -113,6 +113,24 @@ private func keys(_ value: some Encodable) throws -> Set<String> {
     #expect(beat(resting).pendant.charging == nil, "disconnected charging is omitted")
 }
 
+@Test func heartbeatCarriesPendantIsLinked() throws {
+    let linked = Heartbeat(
+        reason: .periodic, at: now, build: build, status: CaptureStatus(), connectionSince: now, lastContact: nil,
+        phone: .init(batteryLevel: nil, charging: nil, freeBytes: nil, lowPowerMode: false), wakeLog: WakeLog(),
+        isLinked: true)
+    let linkedObj = try JSONSerialization.jsonObject(with: try HealthOutbox.encode(linked)) as? [String: Any]
+    let linkedPendant = try #require(linkedObj?["pendant"] as? [String: Any])
+    #expect(linkedPendant["isLinked"] as? Bool == true)
+
+    let unlinked = Heartbeat(
+        reason: .disconnect, at: now, build: build, status: CaptureStatus(), connectionSince: now, lastContact: nil,
+        phone: .init(batteryLevel: nil, charging: nil, freeBytes: nil, lowPowerMode: false), wakeLog: WakeLog(),
+        isLinked: false)
+    let unlinkedObj = try JSONSerialization.jsonObject(with: try HealthOutbox.encode(unlinked)) as? [String: Any]
+    let unlinkedPendant = try #require(unlinkedObj?["pendant"] as? [String: Any])
+    #expect(unlinkedPendant["isLinked"] as? Bool == false)
+}
+
 private struct TestFrame: StackFrame {
     var binaryUUID: UUID?
     var address: UInt64?

@@ -180,6 +180,7 @@ class ChecksReportsAndCrashesTest {
             nowMillis = t0,
             zoneId = "UTC",
             build = HeartbeatBuild("1.0", "1", "Android 15", "Pixel 9"),
+            isLinked = true,
         )
         var capturedBody = ""
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -197,6 +198,7 @@ class ChecksReportsAndCrashesTest {
             assertTrue("Required incidents array must be serialized", "incidents" in obj)
             assertEquals("true", obj["focus"].toString())
             assertEquals("false", obj["onCall"].toString())
+            assertEquals("true", obj["pendant"]!!.jsonObject["isLinked"].toString())
             assertFalse(capturedBody.contains("null"))
         } finally {
             server.stop(0)
