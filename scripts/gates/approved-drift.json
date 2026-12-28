@@ -912,10 +912,10 @@
     "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
-    "after": ["sha256:d67b998a057d5397"],
+    "after": ["sha256:4bdbfde42a5fe7cb"],
     "before": ["sha256:733d26b1dbb9681b"],
     "key": "tool:apply_owner_instruction",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only. plan/2026-12-22-quiet-attention.md, PR 3 (#4754): the help says a rule on what Life follows takes its topic as scope, never everything; help text only. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The open requests replace the inbox in the help; no behaviour change. The owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read (#5227): messages already read are not read again, and the help says to `search` them when his words call for it. Owner approved on 24 Dec 2026 changing Dec 7 `direct` semantics: start immediately, let Life judge when to notify unless he also sets `interrupt`. #4220: note that `ask-before-send` on a person reaches their 1:1 chat, not groups containing them; help text only, no behaviour change."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only. plan/2026-12-22-quiet-attention.md, PR 3 (#4754): the help says a rule on what Life follows takes its topic as scope, never everything; help text only. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The open requests replace the inbox in the help; no behaviour change. The owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read (#5227): messages already read are not read again, and the help says to `search` them when his words call for it. Owner approved on 24 Dec 2026 changing Dec 7 `direct` semantics: start immediately, let Life judge when to notify unless he also sets `interrupt`. #4220: note that `ask-before-send` on a person reaches their 1:1 chat, not groups containing them; help text only, no behaviour change. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps join owner actions (`isOwnersApp`), updating `via: tap` help text to paired phone or Mac app."
   },
   {
     "after": ["sha256:cc3a3e5047840aac"],
@@ -962,10 +962,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:7ba5dabaf53fb756"],
+    "after": ["sha256:676dae2779532d96"],
     "before": ["sha256:66c7447d44e9cc5e"],
     "key": "tool:read_life_conversation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No opening screen: the first page holds every open request. Then #3522 (#5264): for any caller but his phone a page is held to about 80,000 characters, since the whole page was past agents' tool-result limits; `earlier` pages back, so nothing is lost. A bug fix. Owner approved 24 Dec 2026 (plan/2026-12-24-life-improvements-v2.md, V10 visibility-only scope approved for implementation, #5468): optional `includeHidden` parameter for temporary reveal of hidden items."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No opening screen: the first page holds every open request. Then #3522 (#5264): for any caller but his phone a page is held to about 80,000 characters, since the whole page was past agents' tool-result limits; `earlier` pages back, so nothing is lost. A bug fix. Owner approved 24 Dec 2026 (plan/2026-12-24-life-improvements-v2.md, V10 visibility-only scope approved for implementation, #5468): optional `includeHidden` parameter for temporary reveal of hidden items. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps join owner apps (`isOwnersApp`), so the 80,000-character page cap applies only to callers other than his phone or Mac app."
   },
   {
     "after": ["sha256:5316b6cedc5a6690"],
@@ -1436,12 +1436,12 @@
     "ruling": "Owner pick 2026-12-05 (native-answer-blocks) and 2026-12-14 debt burndown (#2267): drop dead A2UI components/draft/blocks from read_design_catalog while keeping basics and change_design."
   },
   {
-    "after": ["sha256:fd30ca5e04d01ec9"],
+    "after": ["sha256:6bfff81ae90000e6"],
     "before": [
       "[\"backup folders\",\"computer\",\"pair --link\",\"voice status\"]"
     ],
     "key": "const:READ_ONLY_COMMANDS",
-    "ruling": "Owner-approved optional Codex model discovery (15 Dec 2026, D05). Listing models leaves the provider and selection unchanged, so Windows setup need not restart services. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. The owner approved the verified Windows backup check in onboarding milestone D6 on 21 Dec 2026 (#4470). Checking key and repository readiness leaves settings unchanged, so setup skips supervisor reconciliation. Then the owner's call for full Mac and Windows setup parity (22 Dec 2026, plan/2026-12-22-onboarding-unblock-pilots.md, section F, row 1): reading a backup key he hasn't saved changes nothing. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): `computer-screen status` and `ask` change nothing Windows must restart for."
+    "ruling": "Owner-approved optional Codex model discovery (15 Dec 2026, D05). Listing models leaves the provider and selection unchanged, so Windows setup need not restart services. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. The owner approved the verified Windows backup check in onboarding milestone D6 on 21 Dec 2026 (#4470). Checking key and repository readiness leaves settings unchanged, so setup skips supervisor reconciliation. Then the owner's call for full Mac and Windows setup parity (22 Dec 2026, plan/2026-12-22-onboarding-unblock-pilots.md, section F, row 1): reading a backup key he hasn't saved changes nothing. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): `computer-screen status` and `ask` change nothing Windows must restart for. Then 28 Dec 2026 (owner explicit nuke of computer call recording and computer microphone permission, plan/2026-12-28-nuke-computer-call-recording.md, PR #6205): removed `computer-screen ask microphone`."
   },
   {
     "after": null,
@@ -1727,10 +1727,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:ec3bb2374b913f5b"],
+    "after": ["sha256:3ffd63282807cc2b"],
     "before": ["sha256:e0fc1d6ab3763b06"],
     "key": "tool:read_settings",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Omitted control metadata on reads without key in read_settings (PR #4398, noted in coordinator update 9). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2 and PR 7; #4702 and #4717): the help lists the facts the settings pictures read. Owner, 23 Dec 2026, 06:59 UTC, the Settings thread (e00b8bcb): \"I think there should be a global thing like finish your setup if they haven't finished their setup\" (#4915): the help names `setupSteps`, what setup still lacks."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Omitted control metadata on reads without key in read_settings (PR #4398, noted in coordinator update 9). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2 and PR 7; #4702 and #4717): the help lists the facts the settings pictures read. Owner, 23 Dec 2026, 06:59 UTC, the Settings thread (e00b8bcb): \"I think there should be a global thing like finish your setup if they haven't finished their setup\" (#4915): the help names `setupSteps`, what setup still lacks. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): `pairedApps` includes `isMacApp?` and `yesterday` is available to his phone or Mac app."
   },
   {
     "after": null,
@@ -1827,10 +1827,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:3bc685d478de8216"],
+    "after": ["sha256:de788c897ff43351"],
     "before": ["sha256:16526c6fa4de4faf"],
     "key": "tool:ask_life",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): Ask Life may send a message he explicitly asks it to send, unless he set Always ask before sending there. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated ask_life tool schema/description. On 21 Dec 2026 the owner delegated the release decision for #4442. The paired phone may include the start of captured speech separately from the wake time when submitting a tapped Hey Life ask. Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): an ask takes any number of files. The owner said yes on 23 Dec 2026, 02:43 (\"Yes to all six decisions\"): his phone may say it opened the app, `opened` (#4751). `closed` (#4729) was not in that question: the coordinating agent (T3 thread THE UNBLOCKER) decided it under the owner's mandate of 23 Dec 2026, 02:43 (\"Feel free to make recommended decisions on my behalf\"), because it only makes Life hold a message it would otherwise have sent. Owner ruling 23 Dec 2026 (plan/2026-12-23-reminders.md): \"remind me\" stays in Life, which keeps and rings it. He approved its design on 23 Dec 2026 (docs/design/2026-12-23-reminders): his tap may also be Stop or Undo. Then the owner's \"go\" of 23 Dec 2026 (21:56 UTC) to the pictures of answering from a notification: `fromNotification` marks an answer tapped on one, so its ending is always pushed and a closed question refuses it (#5219, the Mac's half). Then 25 Dec 2026 (PR #5844): unhobble tool descriptions and clarify phone-only/cancel semantics; help text only. Then 25 Dec 2026 (PR #5899, closing #1415): add `handed: { entry, kind }` stop/undo wire for handed work on the under-way row from the owner-approved v4 prototype (#1414)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): Ask Life may send a message he explicitly asks it to send, unless he set Always ask before sending there. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated ask_life tool schema/description. On 21 Dec 2026 the owner delegated the release decision for #4442. The paired phone may include the start of captured speech separately from the wake time when submitting a tapped Hey Life ask. Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): an ask takes any number of files. The owner said yes on 23 Dec 2026, 02:43 (\"Yes to all six decisions\"): his phone may say it opened the app, `opened` (#4751). `closed` (#4729) was not in that question: the coordinating agent (T3 thread THE UNBLOCKER) decided it under the owner's mandate of 23 Dec 2026, 02:43 (\"Feel free to make recommended decisions on my behalf\"), because it only makes Life hold a message it would otherwise have sent. Owner ruling 23 Dec 2026 (plan/2026-12-23-reminders.md): \"remind me\" stays in Life, which keeps and rings it. He approved its design on 23 Dec 2026 (docs/design/2026-12-23-reminders): his tap may also be Stop or Undo. Then the owner's \"go\" of 23 Dec 2026 (21:56 UTC) to the pictures of answering from a notification: `fromNotification` marks an answer tapped on one, so its ending is always pushed and a closed question refuses it (#5219, the Mac's half). Then 25 Dec 2026 (PR #5844): unhobble tool descriptions and clarify phone-only/cancel semantics; help text only. Then 25 Dec 2026 (PR #5899, closing #1415): add `handed: { entry, kind }` stop/undo wire for handed work on the under-way row from the owner-approved v4 prototype (#1414). Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps can answer reminders with Done, Later, or Stop while Undo remains phone-only."
   },
   {
     "after": ["sha256:958b197d9b555233"],
@@ -2788,10 +2788,10 @@
     "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the audit reports and answered \"Do all parallel\", then \"Is there more parallel to be done?\", which started the leftovers wave naming \"translation stalling for up to 60 s and then refusing\". That is #3637 (audit 07 #7, unhobble): adapt_message_to_chat_language no longer polls up to 60 s for the chat's style and refuses; it translates from the chat's recent messages and answers withoutChatStyle: true. He was told of #3637 and kept its gate change the same day. Then: Owner, 23 Dec 2026, on the composer's translation panel: \"I'm not sure if we really do need like live translation preview\", \"the send button turns into like a review thing\", \"your message translated in Thai and translated back to your language ... so then we confirm that the meaning is still preserved\", \"a nice checkmark or like a warning\"; then \"with like the default main session model basically. And probably that it should have a little bit of the context also\". It answers the translation, what it says back, and what changed."
   },
   {
-    "after": ["sha256:34da37dab82097c0"],
+    "after": ["sha256:823b498c2efb28fd"],
     "before": ["sha256:c47bcaaac9f5c155"],
     "key": "tool:act_in_chat",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps join owner chat acts (`isOwnersApp`), updating help text from phone's Life app to phone or Mac app."
   },
   {
     "after": ["sha256:ed3663a4b72ee1b4"],
@@ -3896,5 +3896,57 @@
     ],
     "key": "const:SEARCH",
     "ruling": "27 Dec 2026, owner's Search tab request (plan/2026-12-27-search-tab.md S02, PR #6153): caps the query embedder wait at 2500 ms inside Life's 5 s search budget so word matches still answer while the embedder is busy; existing passage bounds are unchanged."
+  },
+  {
+    "after": ["\"Not done: a chat act comes only from his phone or Mac app.\""],
+    "before": [
+      "\"Not done: a chat act comes only from his phone's Life app.\""
+    ],
+    "key": "const:CHAT_ACT_REFUSAL",
+    "ruling": "28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps join owner chat acts (`isOwnersApp`) while device authority stays on the phone."
+  },
+  {
+    "after": [
+      "\"Not answered: a typed card is answered only from his phone or Mac app.\""
+    ],
+    "before": [
+      "\"Not answered: a card typed on his phone is answered only there.\""
+    ],
+    "key": "const:TYPED_ANSWER_REFUSAL",
+    "ruling": "28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps can answer owner typed cards (`isOwnersApp`) while Unlock and device authority stay on the phone."
+  },
+  {
+    "after": [
+      "\"Not asked: a typed card is asked only from his phone or Mac app.\""
+    ],
+    "before": [
+      "\"Not asked: a typed card is asked only from his phone's Life app.\""
+    ],
+    "key": "const:TYPED_ONLY_REFUSAL",
+    "ruling": "28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps can submit owner typed cards (`isOwnersApp`)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: a typed card is asked only from his phone's Life app.",
+    "ruling": "28 Dec 2026 (Mac Catalyst M07b, PR #6200): replaced by `Not asked: a typed card is asked only from his phone or Mac app.` as paired Mac apps join owner actions (`isOwnersApp`)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: a chat act comes only from his phone's Life app.",
+    "ruling": "28 Dec 2026 (Mac Catalyst M07b, PR #6200): replaced by `Not done: a chat act comes only from his phone or Mac app.` as paired Mac apps join owner chat acts (`isOwnersApp`)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: only his phone may claim a confirmation.",
+    "ruling": "28 Dec 2026 (Mac Catalyst M07b, PR #6200): replaced by `Not done: only his phone or Mac app may claim a confirmation.` as paired Mac apps join owner actions (`isOwnersApp`)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: only his phone may claim a tap; provide his words in `said`.",
+    "ruling": "28 Dec 2026 (Mac Catalyst M07b, PR #6200): replaced by `Not done: only his phone or Mac app may claim a tap; provide his words in `said`.` as paired Mac apps join owner actions (`isOwnersApp`)."
   }
 ]
