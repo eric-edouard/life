@@ -8,7 +8,8 @@ extension View {
     }
 }
 
-/// On iPhone and iPhone Duo, two-column desktop pairs stack verbatim in one column with zero layout change.
+/// On iPhone and iPhone Duo, two-column desktop pairs stack in a single `VStack` so outer modifiers (such as bottom
+/// padding) apply once to the pair, matching the pre-seam layout verbatim.
 func settingsColumns<First: View, Second: View>(
     firstGap: CGFloat = Metrics.Spacing.l,
     @ViewBuilder first: () -> First,
@@ -23,13 +24,16 @@ private struct SettingsPhoneColumns<First: View, Second: View>: View {
     let second: Second
 
     var body: some View {
-        Group(subviews: first) { views in
-            if !views.isEmpty {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) { views }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, firstGap)
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+            Group(subviews: first) { views in
+                if !views.isEmpty {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.zero) { views }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, firstGap)
+                }
             }
+            second
         }
-        second
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

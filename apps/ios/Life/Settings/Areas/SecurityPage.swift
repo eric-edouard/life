@@ -16,36 +16,21 @@ struct SecurityPage: View {
     @State private var failure: String?
 
     var body: some View {
-        let view = settingsRead.value
-        let heyLifeSetting: Setting? =
-            if let view, capture.hasKnownPendant, let setting = view.setting(SettingsMap.heyLifeCheck),
-                isVisibleSetting(setting, view: view)
-            {
-                setting
-            } else {
-                nil
-            }
         SettingsPageScaffold(
             title: SettingsArea.security.title,
             question: "Who can use Life, and what opens with your face.",
-            ask: .security,
-            isWide: heyLifeSetting != nil
+            ask: .security
         ) {
-            if let view {
-                if let setting = heyLifeSetting {
-                    settingsColumns(firstGap: Metrics.Spacing.l) {
-                        heyLifeCard(setting)
-                    } second: {
-                        VStack(spacing: Metrics.Spacing.zero) {
-                            rows(view)
-                        }
-                    }
-                } else {
-                    VStack(spacing: Metrics.Spacing.zero) {
-                        rows(view)
-                    }
-                    .padding(.top, Metrics.Spacing.l)
+            if let view = settingsRead.value {
+                if capture.hasKnownPendant, let setting = view.setting(SettingsMap.heyLifeCheck),
+                    isVisibleSetting(setting, view: view)
+                {
+                    heyLifeCard(setting)
                 }
+                VStack(spacing: Metrics.Spacing.zero) {
+                    rows(view)
+                }
+                .padding(.top, Metrics.Spacing.l)
             } else {
                 ReadWait(state: settingsRead[""])
             }
