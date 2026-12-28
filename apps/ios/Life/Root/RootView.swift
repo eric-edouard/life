@@ -589,19 +589,9 @@ struct RootView: View {
         sideBar == nil ? Metrics.Spacing.m : lifeTabTop + MainSessionPillHost.railTop
     }
 
-    @ViewBuilder private var lifeStack: some View {
-        if phoneLayout == .desktop {
-            lifeContent
-                .safeAreaPadding(.top, MainSessionPillHost.desktopTop + MainSessionPill.height)
-                .scrollEdgeEffectHidden(phoneLayout == .desktop, for: .top)
-                .scrollEdgeEffectStyle(.soft, for: .bottom)
-                .overlay(alignment: .top) {
-                    TopScrollBlurOverlay(screen: .chatList, minBarFoot: 44)
-                        .allowsHitTesting(false)
-                }
-        } else {
-            phoneLifeStack
-        }
+    /// `lifeRoot` is the platform's (`Mac/`, `Phone/`), so the phone's view type never holds the desktop's tree.
+    private var lifeStack: some View {
+        lifeRoot(content: { lifeContent }, phone: { phoneLifeStack })
     }
 
     private var phoneLifeStack: some View {

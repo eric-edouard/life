@@ -7,6 +7,8 @@ extension RootView {
     }
 
     func authenticated<Phone: View>(@ViewBuilder phone: () -> Phone) -> Phone { phone() }
+
+    func lifeRoot<Content: View, Phone: View>(content _: () -> Content, phone: () -> Phone) -> Phone { phone() }
 }
 
 extension Binding where Value == [OutsideThreadDoor.Shown] {

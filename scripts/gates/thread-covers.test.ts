@@ -29,6 +29,7 @@ const INTERVIEW_VISIBILITY =
 // The views around the thread: each layer they draw is listed below.
 const HOLD_THE_THREAD = [
   "Root/RootView.swift",
+  "Root/Mac/MacShell.swift",
   "Root/RoutePageContent.swift",
   "Root/ConnectionToast.swift",
   "Thread/ThreadView.swift",
