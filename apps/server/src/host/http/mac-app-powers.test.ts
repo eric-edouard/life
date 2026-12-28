@@ -12,7 +12,12 @@ import {
 } from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
-import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
@@ -23,6 +28,7 @@ import {
   ISSUER,
 } from "../../test-data/connector/mcp-test-harness";
 import { Overview, OverviewNode, OverviewSatellite } from "../../wire/overview";
+import { MAIN_SESSION_PATH } from "../connector/connector-http";
 import { keyRefusal } from "../connector/local-key";
 import * as macLink from "../connector/mac-link";
 import {
@@ -364,14 +370,45 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
       { siri: true, words: "Hello" },
       { ringing: { isAllowed: true } },
       { wakeStart: clock().toISOString(), words: "Hello" },
-      { wroteAt: clock().toISOString(), words: "Hello" },
-      { phoneChanges: [], words: "Hello" },
+      { fromNotification: true, words: "Hello" },
     ]) {
       expect((await call(mac, "ask_life", args)).wire.join(" ")).toContain(
         "only his phone"
       );
     }
     const settings = readSettings();
+    // What the Mac app sends with every typed ask: refused, no ask from a Mac was ever answered.
+    const passed = globalThis.fetch;
+    const asks: unknown[] = [];
+    const relay = spyOn(globalThis, "fetch").mockImplementation(
+      Object.assign(
+        async (...args: Parameters<typeof fetch>): Promise<Response> => {
+          const request = new Request(...args);
+          if (!request.url.endsWith(MAIN_SESSION_PATH)) return passed(request);
+          asks.push(await request.json());
+          return Response.json({
+            answer: { acts: [], entry: 1, kind: "reply", refs: [], text: "Hi" },
+            kind: "answer",
+          });
+        },
+        { preconnect: passed.preconnect }
+      )
+    );
+    try {
+      setSettings({ agentService: {} });
+      const wroteAt = clock().toISOString();
+      const asked = await call(mac, "ask_life", {
+        phoneChanges: [{ at: wroteAt, key: "microphone", value: "allowed" }],
+        words: "Hello",
+        wroteAt,
+      });
+      expect(asked.json).toMatchObject({ result: { isError: false } });
+      expect(asks).toMatchObject([{ words: "Hello", wroteAt }]);
+      expect(asks[0]).not.toHaveProperty("phoneChanges");
+    } finally {
+      relay.mockRestore();
+      writeSettings(SETTINGS, settings);
+    }
     try {
       const change = { changes: [{ key: "phone.androidSyncOn", value: true }] };
       expect(

@@ -329,7 +329,7 @@ items, facts, controls and action targets. The full overview stays local.
 The Mac cannot unlock (including a card’s Unlock answer), run as administrator or use the screen, input or clipboard routes.
 It cannot attest a web address install. Pairing, using or revoking a Mac does not represent a phone for setup, admin or
 Face ID readiness, push or Live Activity tokens, test notifications, build notices, ringing, wakes, Hey Life, Siri, daily
-opens, timing, reporting, backup key delivery, saved computer passwords or phone logins.
+opens, notification timing, reporting, backup key delivery, saved computer passwords or phone logins.
 
 Someone at an unlocked Mac with Life open can act as the owner. The keys belong to that OS account. Another account
 gets no access. Malware running as the owner can already reach Life’s files. These connector checks do not confine
