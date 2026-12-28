@@ -20,7 +20,8 @@ import { dayNow } from "../../memory/time/zone-store";
 import { AgentChange } from "../../records/registered-agent";
 import { ask } from "../acts/asks";
 import { requested } from "../acts/change-todo-item";
-import type { ProgressStep, ToolCall } from "../connector/tool-call";
+import type { Caller, ProgressStep, ToolCall } from "../connector/tool-call";
+import { isOwnersApp } from "../connector/tool-call";
 
 // His word about a registered agent, from a chat (`change_registered_agent`): one ask of the agent service (`AGENT_SERVICE_ID`) in
 // the ledger, with the change it names (`after.agentChange`). The connector starts nothing: the agent service applies it within a
@@ -272,13 +273,13 @@ export type AgentChangeSource =
 
 /**
  * Records his word as an ask of the agent service, then reports what the agent service did with it (JSON): a start's stages, each as its
- * fact is written (`report`), then `started`, `not_started` or `unconfirmed`; another change `done` (a move `asked`),
+ * fact is written (`report`), then `started`, `not_started` or `unconfirmed`; another change `done` (a move `asked`, at once to his own apps),
  * `unconfirmed`, or refused (a throw). On a matter, his words reach the agent verbatim as `said` (its brief), never saved as the matter's
  * goal. Each call is a new ask: a repeated start for a matter its agent already holds answers with that agent.
  */
 export async function changeRegisteredAgent(
   { said, ...rest }: RegisteredAgentChange,
-  call: ToolCall = {
+  call: ToolCall & Pick<Caller, "isHisPhone" | "isMacApp"> = {
     reader: { clientId: "life", kind: "app" },
     report: () => undefined,
   },
@@ -331,14 +332,18 @@ export async function changeRegisteredAgent(
   if (isStart) {
     return await waitForStart(line, change, call, limitMs);
   }
-  const done = await waitForChange(line, change, limitMs);
-  // A move taken takes minutes (a turn running on it ends, the new one starts): its phase is read, never waited for here.
-  return change.action === "hand_over"
-    ? {
-        action: "hand_over",
-        agent: change.agent ?? null,
-        move: line.id,
-        state: done.state === "done" ? ("asked" as const) : done.state,
-      }
-    : done;
+  if (change.action !== "hand_over") {
+    return await waitForChange(line, change, limitMs);
+  }
+  // A move takes minutes (a turn running on it ends, the new one starts): its phase is read, never waited for here.
+  // His apps follow it by its id, a refusal included, and end a call sooner than the agent service may answer.
+  const taken = isOwnersApp(call)
+    ? "done"
+    : (await waitForChange(line, change, limitMs)).state;
+  return {
+    action: "hand_over",
+    agent: change.agent ?? null,
+    move: line.id,
+    state: taken === "done" ? ("asked" as const) : taken,
+  };
 }

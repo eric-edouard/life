@@ -371,3 +371,23 @@ test("a move the agent service did not read within the limit is unconfirmed", as
     )
   ).toMatchObject({ action: "hand_over", state: "unconfirmed" });
 });
+
+test("his own app's move answers asked at once: it follows the move by its id", async () => {
+  using poll = spyOn(Bun, "sleep");
+  const asked = await changeRegisteredAgent(
+    {
+      action: "hand_over",
+      agent: worker,
+      runtime: "claude",
+      said: "Test: move it back",
+    },
+    {
+      isHisPhone: true,
+      reader: { clientId: "test", kind: "app" as const },
+      report: () => undefined,
+    }
+  );
+  expect(asked).toMatchObject({ agent: worker, state: "asked" });
+  expect("move" in asked && asked.move).toStartWith("entry_");
+  expect(poll).not.toHaveBeenCalled();
+});
