@@ -32,6 +32,24 @@ public enum PermissionID: String, CaseIterable, Identifiable, Sendable {
         self == .fullDiskAccess || self == .screenRecording
     }
 
+    /// The macOS service whose entry for Life can be cleared, so macOS asks again (`Setup.repairPermission`). Only those
+    /// shown to come back afterwards: Full Disk Access has no question of its own to ask again with.
+    public var clearableService: String? {
+        switch self {
+        case .screenRecording: "ScreenCapture"
+        case .accessibility: "Accessibility"
+        case .calendars: "Calendar"
+        default: nil
+        }
+    }
+
+    /// `tccutil`'s arguments to clear one app's entry for this permission alone; nil when it can't be cleared, or without
+    /// the app's id: `tccutil` would then clear every app's.
+    public func clearArguments(bundleID: String?) -> [String]? {
+        guard let clearableService, let bundleID, !bundleID.isEmpty else { return nil }
+        return ["reset", clearableService, bundleID]
+    }
+
     /// macOS 27 renamed Accessibility to "Device Control and Data Access".
     public static func accessibilityTitle(macOSMajor: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
         -> String
@@ -164,6 +182,8 @@ public enum PermissionState: String, Equatable, Sendable {
     case opening
     case waiting
     case restart
+    /// Still refused after he saw to it: macOS may hold an old yes that no longer fits this Life, so it offers Fix it.
+    case refused
     case reverified
     case on
     case denied
@@ -224,10 +244,18 @@ extension Setup {
     /// Which row was waiting before Quit & Reopen so Life re-verifies it on return.
     public static let returningPermissionRow = "setupReturningPermissionRow"
 
+    /// The rows sent to System Settings or into a reopen, each with the launch it was sent from (`SetupHost.launchID`).
+    public static let sentPermissionRows = "setupSentPermissionRows"
+
     /// Honest question copy shown when returning from System Settings before macOS can confirm a reopen-required grant.
     public static let reopenBannerTitle = "Already switched it on?"
     public static let reopenBannerDetail = "Reopen Life to check. You come back right here."
     public static let restartRowDetail = "Already switched it on? Reopen Life to check, or open Settings again if not."
+    public static let refusedRowDetail =
+        """
+        If Life is on in System Settings, your Mac kept an old yes that no longer works. \
+        Fix it clears that one, then your Mac asks again.
+        """
 
     public var isPermissionsCompleted: Bool {
         host.defaults.bool(forKey: Self.permissionsCompleted)
@@ -299,7 +327,10 @@ extension Setup {
     }
 
     public var isAnyPermissionPolling: Bool {
-        applicablePermissions.contains { permissionState($0).needsPolling }
+        applicablePermissions.contains {
+            // Accessibility or Calendars can turn on a moment after he is back.
+            permissionState($0).needsPolling || (permissionState($0) == .refused && !$0.needsReopen)
+        }
     }
 
     public var quickOffPermissions: [PermissionID] {
@@ -415,17 +446,19 @@ extension Setup {
 
     /// Called when `PermissionsStep` appears: determines mode, opens any focused/denied row, and runs one live read.
     public func enterPermissions() async {
+        let visit = permissionVisit
         if explicit == .permissions, permissionsMode != .move, supervisor.info?.started == true {
             permissionsMode = .settings
         }
         let returnedRow = host.defaults.string(forKey: Self.returningPermissionRow).flatMap(
             PermissionID.init(wireName:))
         await refreshPermissions(returnedRow: returnedRow)
-        guard step == .permissions else { return }
+        guard isStillOnPermissions(visit) else { return }
         if permissionsMode != .first {
             await readSettings(refreshVoice: false)
-            guard step == .permissions else { return }
+            guard isStillOnPermissions(visit) else { return }
             await refreshPermissions()
+            guard isStillOnPermissions(visit) else { return }
         } else if permissionState(.fullDiskAccess) == .off {
             expandedPermission = .fullDiskAccess
         }
@@ -446,40 +479,61 @@ extension Setup {
         }
     }
 
-    /// Reads all ten permissions from Life's own runtime and reconciles transient states.
+    /// Reads all ten permissions from Life's own runtime and reconciles transient states. One read at a time: a
+    /// caller during one waits for the next, as that one could miss what he just did.
     public func refreshPermissions(returnedRow: PermissionID? = nil, becameActive: Bool = false) async {
         pendingActivation = pendingActivation || becameActive
-        guard !isReadingPermissions else {
+        if let running = permissionRead {
             pendingPermissionRefresh = true
+            _ = await running.value
             return
         }
-        isReadingPermissions = true
-        defer { isReadingPermissions = false }
+        let visit = permissionVisit
+        let read = Task { @MainActor in
+            let unlocked = await readPermissionsUntilCurrent(returnedRow: returnedRow)
+            permissionRead = nil
+            return unlocked
+        }
+        permissionRead = read
+        // After the read, as it asks and reads again.
+        if let unlockedToOpen = await read.value, isStillOnPermissions(visit) { await actOnPermission(unlockedToOpen) }
+    }
+
+    /// Reads until no one asked for a read during the last one; the row whose System Settings opens now that this Mac is
+    /// unlocked.
+    private func readPermissionsUntilCurrent(returnedRow: PermissionID?) async -> PermissionID? {
+        var unlockedToOpen: PermissionID?
         repeat {
             pendingPermissionRefresh = false
+            let visit = permissionVisit
             let active = pendingActivation
             pendingActivation = false
             let needsQuick = !applicableQuickPermissions.isEmpty
             if needsQuick {
                 let fast = await host.readPermissions(false)
-                guard !Task.isCancelled else { return }
-                await applyPermissions(fast, returnedRow: returnedRow, becameActive: active, systemOnly: true)
-                guard step == .permissions else { return }
+                guard isStillOnPermissions(visit) else { continue }
+                let row = applyPermissions(fast, returnedRow: returnedRow, becameActive: active, systemOnly: true)
+                unlockedToOpen = unlockedToOpen ?? row
+                guard isStillOnPermissions(visit) else { continue }
             }
             let snapshot = await host.readPermissions(needsQuick)
-            guard !Task.isCancelled else { return }
-            await applyPermissions(snapshot, returnedRow: returnedRow, becameActive: active)
+            guard isStillOnPermissions(visit) else { continue }
+            let row = applyPermissions(snapshot, returnedRow: returnedRow, becameActive: active)
+            unlockedToOpen = unlockedToOpen ?? row
         } while pendingPermissionRefresh && step == .permissions
+        return unlockedToOpen
     }
 
     private func applyPermissions(
         _ snapshot: PermissionsSnapshot, returnedRow: PermissionID?, becameActive: Bool, systemOnly: Bool = false
-    ) async {
+    ) -> PermissionID? {
         isMacLockedForPermissions = snapshot.isMacLocked
         permissionsMailNeverOpened = snapshot.mailNeverOpened
 
         var newlyReverified: [PermissionID] = []
         var unlockedToOpen: PermissionID?
+
+        let settingsVisits = host.systemSettingsVisits()
 
         for id in PermissionID.allCases where !systemOnly || !id.isQuick {
             let current = permissionStates[id] ?? .checking
@@ -500,6 +554,7 @@ extension Setup {
             }
 
             if live.isOn {
+                askedInVain.remove(id)
                 if returnedRow == id || current == .restart {
                     permissionStates[id] = .reverified
                     newlyReverified.append(id)
@@ -510,6 +565,32 @@ extension Setup {
                     expandedPermission = nil
                     showNotListedHelp = false
                 }
+                continue
+            }
+
+            if current == .refused, live != .off, live != .denied {
+                // Unread or managed: no longer known to be refused, so nothing may be cleared.
+                permissionStates[id] = live
+                continue
+            }
+            if current == .refused {
+                // Back in System Settings since: he may just have turned it on, so Fix it goes until a new check fails.
+                if settingsVisits != settingsVisitsSeen[id] {
+                    if id.needsReopen {
+                        permissionStates[id] = .restart
+                    } else if becameActive {
+                        settingsVisitsSeen[id] = settingsVisits
+                    } else {
+                        permissionStates[id] = .waiting
+                    }
+                }
+                continue
+            }
+            if becameActive, !id.needsReopen, id.clearableService != nil, live == .off || live == .denied,
+                [.waiting, .off, .denied].contains(current), let seen = settingsVisitsSeen[id], settingsVisits != seen
+            {
+                settingsVisitsSeen[id] = settingsVisits
+                permissionStates[id] = .refused
                 continue
             }
 
@@ -531,9 +612,11 @@ extension Setup {
             } else if current == .restart {
                 permissionStates[id] = .restart
             } else {
-                permissionStates[id] = live
+                permissionStates[id] = live == .off && askedInVain.contains(id) ? .denied : live
             }
         }
+
+        offerFixAfterReopen()
 
         // Sync Screen Recording / Accessibility into `screenAccess` so other views stay accurate.
         screenAccess["screen_recording"] = permissionState(.screenRecording).isOn ? "done" : "missing"
@@ -561,11 +644,57 @@ extension Setup {
             host.defaults.string(forKey: Self.returningPermissionRow) == PermissionID.fullDiskAccess.rawValue
         {
             completePermissions()
+            return nil
+        }
+        return unlockedToOpen
+    }
+
+    /// After a reopen: a row sent to System Settings or into the reopen by an earlier launch, and still off,
+    /// offers Fix it. Only if he hasn't been in System Settings since this launch: a yes given since shows only after the next reopen.
+    private func offerFixAfterReopen() {
+        let sent = host.defaults.dictionary(forKey: Self.sentPermissionRows) as? [String: String] ?? [:]
+        let earlier = sent.filter { $0.value != host.launchID }
+        guard !earlier.isEmpty else { return }
+        host.defaults.set(sent.filter { $0.value == host.launchID }, forKey: Self.sentPermissionRows)
+        guard host.systemSettingsVisits() == 0 else { return }
+        for id in earlier.keys.compactMap(PermissionID.init(wireName:))
+        where id.needsReopen && id.clearableService != nil && permissionState(id) == .off {
+            settingsVisitsSeen[id] = 0
+            permissionStates[id] = .refused
+            expandedPermission = id
+        }
+    }
+
+    private func markSent(_ rows: [PermissionID]) {
+        var sent = host.defaults.dictionary(forKey: Self.sentPermissionRows) as? [String: String] ?? [:]
+        for id in rows { sent[id.rawValue] = host.launchID }
+        host.defaults.set(sent, forKey: Self.sentPermissionRows)
+    }
+
+    /// Fix it: clears macOS's entry of Life for this one permission, then asks again. Reads it once more first, and does
+    /// nothing when it works, or when he was in System Settings since it was offered: a yes just given is never cleared.
+    public func repairPermission(_ id: PermissionID) async {
+        guard !isAskingPermission, !isReopeningLife, permissionState(id) == .refused else { return }
+        let visit = permissionVisit
+        // Held from the read to the answer, so Life never reopens between the clearing and the question.
+        isAskingPermission = true
+        await refreshPermissions()
+        guard isStillOnPermissions(visit), permissionState(id) == .refused else {
+            isAskingPermission = false
             return
         }
-        if let unlockedToOpen {
-            await actOnPermission(unlockedToOpen)
+        if isMacLockedForPermissions {
+            permissionStates[id] = .locked
+            isAskingPermission = false
+            return
         }
+        let isCleared = await host.clearPermission(id)
+        isAskingPermission = false
+        // Not cleared: System Settings is what is left.
+        permissionStates[id] = isCleared ? .off : .denied
+        if isCleared { askedInVain.remove(id) }
+        guard isStillOnPermissions(visit) else { return }
+        await actOnPermission(id)
     }
 
     /// Handles tapping a row's primary action button ("Open Settings", "Allow", "Check again", "Use it after all").
@@ -587,15 +716,23 @@ extension Setup {
             return
         }
 
+        let visit = permissionVisit
         isAskingPermission = true
         defer { isAskingPermission = false }
 
-        let activeState = permissionState(id)
+        // A refused row's "Open Settings" goes there, like a denied one's.
+        let activeState = permissionState(id) == .refused ? .denied : permissionState(id)
         if id.isQuick && activeState != .denied {
             permissionStates[id] = .waiting
             updatePermissionPolling()
             await host.askPermission(id, .off)
-            await refreshPermissions()
+            if isStillOnPermissions(visit) { await refreshPermissions() }
+            // The question came and went, or never came, without a yes: System Settings is what is left, until it is on.
+            if [.waiting, .off].contains(permissionState(id)) {
+                askedInVain.insert(id)
+                permissionStates[id] = .denied
+            }
+            if isStillOnPermissions(visit) { updatePermissionPolling() }
             return
         }
 
@@ -603,6 +740,10 @@ extension Setup {
         keep(.permissions)
         host.defaults.set(true, forKey: Self.returningFromSettings)
         host.defaults.set(id.rawValue, forKey: Self.returningPermissionRow)
+        markSent([id])
+        // This visit is for this row alone: another one, once declined, is not refused by it. One that waits for the reopen keeps its own.
+        settingsVisitsSeen = settingsVisitsSeen.filter { [.refused, .restart].contains(permissionState($0.key)) }
+        settingsVisitsSeen[id] = host.systemSettingsVisits()
         expandedPermission = id
         showNotListedHelp = false
         permissionStates[id] = .opening
@@ -610,7 +751,7 @@ extension Setup {
         if permissionStates[id] == .opening {
             permissionStates[id] = .waiting
         }
-        updatePermissionPolling()
+        if isStillOnPermissions(visit) { updatePermissionPolling() }
     }
 
     /// Asks each `off` quick permission in turn, waiting for each answer; a denial does not stop the rest.
@@ -620,9 +761,10 @@ extension Setup {
         isQuickPermissionsExpanded = true
         defer { isRunningQuickSequence = false }
 
+        let visit = permissionVisit
         let targets = quickOffPermissions
         for id in targets {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, isStillOnPermissions(visit) else { return }
             if permissionState(id) != .off { continue }
             await actOnPermission(id)
             if permissionState(id) == .locked { return }
@@ -649,13 +791,16 @@ extension Setup {
     }
 
     public func reopenLifeForPermissions() {
-        guard !isReopeningLife else { return }
+        guard !isReopeningLife, !isAskingPermission else { return }
         keep(.permissions)
         isReopeningLife = true
         host.defaults.set(true, forKey: Self.returningFromSettings)
-        if let row = PermissionID.allCases.first(where: {
+        let rows = PermissionID.allCases.filter {
             permissionState($0) == .restart || permissionState($0) == .waiting
-        }) {
+        }
+        // A row left behind by closing the page was declined there: reopening for another one sends nothing for it.
+        markSent(rows.filter { settingsVisitsSeen[$0] != nil })
+        if let row = rows.first {
             host.defaults.set(row.rawValue, forKey: Self.returningPermissionRow)
         }
         host.reopenApp()
@@ -706,6 +851,18 @@ extension Setup {
                 await self.refreshPermissions()
             }
         }
+    }
+
+    /// Whether work begun on `visit` may go on: he left by any way, Back and the menu included, and it reads, asks and clears
+    /// nothing more.
+    private func isStillOnPermissions(_ visit: Int) -> Bool { visit == permissionVisit && step == .permissions }
+
+    /// The window closed or the page is done: whatever still waits for a read or an answer ends there.
+    func leavePermissions() {
+        permissionVisit += 1
+        pendingPermissionRefresh = false
+        pendingActivation = false
+        stopPermissionPolling()
     }
 
     func stopPermissionPolling() {

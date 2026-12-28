@@ -203,9 +203,10 @@ GitHub release (`scripts/release/release.ts`).
 
 - A **Developer ID Application** certificate in the release keychain (`~/Library/Keychains/life-signing.keychain-db`,
   in the user's search list; its password is in 1Password, `Life signing keychain`): `scripts/release/release.ts` signs with it
-  (`LIFE_SIGN_IDENTITY` overrides). Day-to-day builds can use an Apple Development certificate from `.env`: any Apple-issued
-  certificate keeps the app's Keychain items and Full Disk Access across builds, and Sparkle loads only from the same
-  team, so a self-signed one does not work.
+  (`LIFE_SIGN_IDENTITY` overrides). Day-to-day builds can use an Apple Development certificate from `.env`: it keeps
+  the app's Keychain items and permissions from one of those builds to the next, never to a release: macOS ties a permission
+  to the signature, so an installed release is refused what a day-to-day build was given, with the switch still shown on
+  (28 Dec 2026). Setup's Fix it clears that. Sparkle loads only from the same team, so a self-signed one does not work.
 - An **App Store Connect API key** in 1Password's Agents vault as "App Store Connect API
   key": field `credential` is the `.p8`, plus its key id and issuer id. `scripts/release/release.ts` notarizes with it, writing
   the `.p8` to a temporary file for the length of the run.

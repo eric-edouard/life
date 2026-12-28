@@ -52,6 +52,12 @@ public struct SetupHost {
     let readPermissions: @MainActor (Bool) async -> PermissionsSnapshot
     /// Prompts for or opens System Settings for a single permission row.
     let askPermission: @MainActor (PermissionID, PermissionState) async -> Void
+    /// Clears macOS's own entry of Life for one permission (`PermissionID.clearableService`); false when it couldn't.
+    let clearPermission: @MainActor (PermissionID) async -> Bool
+    /// How many times System Settings came to the front since Life opened.
+    let systemSettingsVisits: @MainActor () -> Int
+    /// This launch of Life: a permission macOS turns on only after a reopen is judged by a later one.
+    let launchID: String
     /// Relaunches Life.app so macOS activates switched-on FDA / Screen Recording grants.
     let reopenApp: @MainActor () -> Void
 
@@ -79,6 +85,9 @@ public struct SetupHost {
             PermissionsSnapshot(states: Dictionary(uniqueKeysWithValues: PermissionID.allCases.map { ($0, .off) }))
         },
         askPermission: @escaping @MainActor (PermissionID, PermissionState) async -> Void = { _, _ in },
+        clearPermission: @escaping @MainActor (PermissionID) async -> Bool = { _ in false },
+        systemSettingsVisits: @escaping @MainActor () -> Int = { 0 },
+        launchID: String = UUID().uuidString,
         reopenApp: @escaping @MainActor () -> Void = {}
     ) {
         self.progress = progress ?? SetupProgress { await run($0, nil) }
@@ -103,6 +112,9 @@ public struct SetupHost {
         self.openLoginItems = openLoginItems
         self.readPermissions = readPermissions
         self.askPermission = askPermission
+        self.clearPermission = clearPermission
+        self.systemSettingsVisits = systemSettingsVisits
+        self.launchID = launchID
         self.reopenApp = reopenApp
     }
 
