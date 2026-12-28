@@ -456,7 +456,8 @@ private struct AttachMenuButton: UIViewRepresentable {
         var actions: [UIMenuElement] = [
             UIDeferredMenuElement.uncached { show in
                 show(
-                    PhoneServices.permissions.contains(.camera) && UIImagePickerController.isSourceTypeAvailable(.camera)
+                    PhoneServices.permissions.contains(.camera)
+                        && UIImagePickerController.isSourceTypeAvailable(.camera)
                         ? [UIAction(title: "Camera", image: Glyph.uiImage(.camera)) { _ in coordinator.onCamera() }]
                         : [])
             }
