@@ -28,6 +28,12 @@ import com.ericedouard.life.settings.networks.DraftAlerts
 import com.ericedouard.life.settings.networks.MessagingNetwork
 import com.ericedouard.life.settings.networks.NetworkReach
 import com.ericedouard.life.settings.networks.NetworksModel
+import com.ericedouard.life.settings.networks.allAppsAtomicMap
+import com.ericedouard.life.settings.networks.groupNotificationsNote
+import com.ericedouard.life.settings.networks.messageNotificationsSummary
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** What each network says of itself, and how his pick for its drafts ends, end to end against a made-up Life. */
 class MessagingNetworksTest {
@@ -169,5 +175,44 @@ class MessagingNetworksTest {
         assertTrue(whatsapp.takes.readReceipts)
         assertNull(whatsapp.notify)
         assertEquals("1 network", MessagingNetwork.summary(listOf(whatsapp), integrations))
+    }
+
+    @Test fun networkDetailLinesMatchSection1_3Table() {
+        val ready = MessagingNetwork("whatsapp", "WhatsApp", reach(NetworkReach.State.Ready))
+        assertEquals("Notifies you of messages and drafts", ready.detail(DraftAlerts.On, messagesOn = true))
+        assertEquals("Notifies you of messages. Drafts arrive quietly", ready.detail(DraftAlerts.Quiet, messagesOn = true))
+        assertEquals("Notifies you of messages only", ready.detail(DraftAlerts.Off, messagesOn = true))
+        assertEquals("Notifies you of drafts only", ready.detail(DraftAlerts.On, messagesOn = false))
+        assertEquals("Drafts arrive quietly", ready.detail(DraftAlerts.Quiet, messagesOn = false))
+        assertEquals("No notifications", ready.detail(DraftAlerts.Off, messagesOn = false))
+        assertEquals("Signed out", MessagingNetwork("whatsapp", "WhatsApp", reach(NetworkReach.State.SignedOut)).detail(DraftAlerts.On, messagesOn = true))
+    }
+
+    @Test fun messageNotificationsSummaryAndAtomicAllAppsMap() {
+        val reaches = listOf(
+            NetworkReach("whatsapp", "WhatsApp", NetworkReach.State.Ready),
+            NetworkReach("line", "LINE", NetworkReach.State.Ready),
+        )
+        val setting = Setting(key = SettingsMap.MESSAGE_NOTIFICATIONS, given = "Message notifications", section = "messaging")
+        assertEquals("Unknown", messageNotificationsSummary(null, setting, buildJsonObject {}))
+        assertEquals("Unknown", messageNotificationsSummary(reaches, setting, null))
+        assertEquals("Off", messageNotificationsSummary(reaches, setting, buildJsonObject {}))
+        assertEquals(
+            "On for 1 of 2 apps",
+            messageNotificationsSummary(reaches, setting, buildJsonObject { put("whatsapp", true) }),
+        )
+        assertEquals(
+            "On for all apps",
+            messageNotificationsSummary(reaches, setting, buildJsonObject { put("whatsapp", true); put("line", true) }),
+        )
+
+        val atomicOn = allAppsAtomicMap(reaches, buildJsonObject { put("telegram", false) }, turnOn = true)
+        assertEquals(JsonPrimitive(true), atomicOn["whatsapp"])
+        assertEquals(JsonPrimitive(true), atomicOn["line"])
+        assertEquals(JsonPrimitive(false), atomicOn["telegram"])
+
+        assertEquals("Every message in a group notifies you.", groupNotificationsNote("all"))
+        assertEquals("Group messages arrive with no sound.", groupNotificationsNote("quiet"))
+        assertEquals("Groups don’t notify you, unless you turn one on.", groupNotificationsNote("off"))
     }
 }
