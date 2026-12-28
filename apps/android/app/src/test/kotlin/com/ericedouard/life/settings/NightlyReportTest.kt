@@ -62,6 +62,12 @@ class NightlyReportTest {
         val first = tap.held
         assertEquals(ada, tap.take(first, signedIn))
         assertNull(tap.take(first, signedIn))
+        // Closed without signing in: over, whoever signs in later.
+        tap.hold(connect, none)
+        val cancelled = tap.held
+        assertNull(tap.take(cancelled, none))
+        assertNull(tap.held)
+        assertNull(tap.take(cancelled, signedIn))
         // Closed without signing in, then a second sign-in before the first read is back: the second waits for its own.
         tap.hold(connect, none)
         val closed = tap.held

@@ -56,6 +56,11 @@ private typealias Account = NightlyReport.Account
     let first = tap.id
     #expect(tap.take(first, signedIn) == ada)
     #expect(tap.take(first, signedIn) == nil)
+    // Closed without signing in: over, whoever signs in later.
+    tap.hold(connect, over: none)
+    let cancelled = tap.id
+    #expect(tap.take(cancelled, none) == nil && tap.id == nil)
+    #expect(tap.take(cancelled, signedIn) == nil)
     // Closed without signing in, then a second sign-in before the first read is back: the second waits for its own.
     tap.hold(connect, over: none)
     let closed = tap.id
