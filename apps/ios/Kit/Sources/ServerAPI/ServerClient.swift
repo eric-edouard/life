@@ -1,12 +1,10 @@
 import Foundation
 import MacLink
+import LifeTransport
 import Timeline
 import Wire
 
-/// Typed client for the voice server (`apps/server/openapi.json`), one file per domain as in `apps/server/src/routes`.
-/// Every call goes to the paired server (read on each request, like the token) and carries the device token as a
-/// bearer. Nothing here retries on its own: the server's idempotency makes a
-/// repeated submit return the same job.
+/// Voice requests use the phone's Life bearer and replay once after admission refuses it.
 public struct ServerClient: Sendable {
     public enum ClientError: Error, Equatable {
         /// No server or no token yet: the phone isn't paired (`Pairing`).
@@ -22,13 +20,18 @@ public struct ServerClient: Sendable {
         (400..<500).contains(status) && ![401, 403, 408, 429].contains(status)
     }
 
-    /// A server identity pinned to one pairing: URL, bearer token, and optional Mac link.
+    /// A server identity pinned to one pairing: URL and optional Mac link.
     public struct PinnedPairing: Equatable, Sendable {
         public let server: URL
-        public let token: String
+        let token: String?
         public let macLink: MacLinkAddress?
 
-        public init(server: URL, token: String, macLink: MacLinkAddress? = nil) {
+        public init(server: URL, macLink: MacLinkAddress? = nil) {
+            self.init(server: server, token: nil, macLink: macLink)
+        }
+
+        // Synthetic transports in the package tests can supply a fixed bearer.
+        init(server: URL, token: String?, macLink: MacLinkAddress? = nil) {
             self.server = server
             self.token = token
             self.macLink = macLink
@@ -42,6 +45,7 @@ public struct ServerClient: Sendable {
         }
     }
 
+    let life: LifeSession?
     let server: @Sendable () -> URL?
     let token: @Sendable () -> String?
     /// The Mac link the paired server is reached over (nil: directly), read with it on each request.
@@ -52,12 +56,13 @@ public struct ServerClient: Sendable {
     let heard: @Sendable ((any Error)?, Date) -> Void
     let session: URLSession
 
-    public init(
+    package init(
         server: @escaping @Sendable () -> URL?, session: URLSession = MacLinkURLProtocol.makeURLSession(),
         token: @escaping @Sendable () -> String?, macLink: @escaping @Sendable () -> MacLinkAddress? = { nil },
-        isCurrent: @escaping @Sendable () -> Bool = { true },
+        life: LifeSession? = nil, isCurrent: @escaping @Sendable () -> Bool = { true },
         heard: @escaping @Sendable ((any Error)?, Date) -> Void = { _, _ in }
     ) {
+        self.life = life
         self.heard = heard
         self.server = server
         self.session = session
@@ -66,15 +71,15 @@ public struct ServerClient: Sendable {
         self.isCurrent = isCurrent
     }
 
-    /// A client pinned to `pairing`'s snapshot of server/token/MacLink and fenced by `isCurrent`.
+    /// Pins the voice address and Mac link. The Life session supplies credentials and `isCurrent` fences requests.
     public static func pinned(
         _ pairing: PinnedPairing, session: URLSession = MacLinkURLProtocol.makeURLSession(),
-        isCurrent: @escaping @Sendable () -> Bool = { true },
+        life: LifeSession? = nil, isCurrent: @escaping @Sendable () -> Bool = { true },
         heard: @escaping @Sendable ((any Error)?, Date) -> Void = { _, _ in }
     ) -> ServerClient {
         ServerClient(
             server: { pairing.server }, session: session, token: { pairing.token },
-            macLink: { pairing.macLink }, isCurrent: isCurrent, heard: heard)
+            macLink: { pairing.macLink }, life: life, isCurrent: isCurrent, heard: heard)
     }
 
     /// No server and no token: every request throws `notPaired`. What runs before the phone is paired holds it.
@@ -107,11 +112,11 @@ public struct ServerClient: Sendable {
 
     func request(_ path: String, method: String = "GET") throws -> URLRequest {
         guard isCurrent() else { throw CancellationError() }
-        guard let server = server(), let token = token() else { throw ClientError.notPaired }
+        guard let server = server(), life != nil || token() != nil else { throw ClientError.notPaired }
         var request = URLRequest(url: server.appending(path: path))
         request.macLink = macLink()
         request.httpMethod = method
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let token = token() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         return request
     }
 
@@ -135,6 +140,32 @@ public struct ServerClient: Sendable {
 
     private func answer(_ request: URLRequest, body: Data?) async throws -> Data {
         guard isCurrent() else { throw CancellationError() }
+        let (data, response) = try await authorized(request) { request in
+            try await transfer(request, body: body)
+        }
+        return try Self.check(data, response)
+    }
+
+    func authorized(_ request: URLRequest, transfer: (URLRequest) async throws -> (Data, URLResponse)) async throws -> (Data, URLResponse) {
+        guard isCurrent() else { throw CancellationError() }
+        guard let life else { return try await transfer(request) }
+        let endpoint = try await life.pairing()
+        guard endpoint.origin.appending(path: "voice").absoluteString == server()?.absoluteString,
+            endpoint.macLink == macLink() else { throw ClientError.notPaired }
+        var bearer = try await life.bearer(of: endpoint)
+        for attempt in 0...1 {
+            guard isCurrent(), try await life.pairing() == endpoint else { throw CancellationError() }
+            var signed = request
+            signed.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+            let result = try await transfer(signed)
+            guard isCurrent() else { throw CancellationError() }
+            if attempt == 1 || (result.1 as? HTTPURLResponse)?.statusCode != 401 { return result }
+            bearer = try await life.refreshed(rejecting: bearer, of: endpoint)
+        }
+        throw ClientError.notPaired
+    }
+
+    private func transfer(_ request: URLRequest, body: Data?) async throws -> (Data, URLResponse) {
         let data: Data
         let response: URLResponse
         if let body {
@@ -148,7 +179,7 @@ public struct ServerClient: Sendable {
             }
         }
         guard isCurrent() else { throw CancellationError() }
-        return try Self.check(data, response)
+        return (data,response)
     }
 
     /// The body of a 2xx; the server's error otherwise.

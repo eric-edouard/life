@@ -12,7 +12,6 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.ericedouard.life.Store
-import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.settings.phone.PhoneReport
 import java.util.concurrent.TimeUnit
@@ -34,7 +33,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         val upload = try {
             attempt {
                 Uploader(
-                    pairing, store.outbox, applicationContext.cacheDir, AppMacLink.of(applicationContext).client(pairing.macLink),
+                    pairing, store.outbox, applicationContext.cacheDir, store.voiceHttp(pairing),
                     clock, store.pendant.presses,
                     quietOutbox = store.quietOutbox,
                     quietPairingId = store.voicePairingId(pairing),

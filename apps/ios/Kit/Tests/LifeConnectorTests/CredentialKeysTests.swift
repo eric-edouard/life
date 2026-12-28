@@ -43,6 +43,6 @@ import Testing
     token.clear()
     #expect(defaults.object(forKey: DeviceToken.serverKey) == nil)
     #expect(token.macLink == nil && token.paired == nil)
-    #expect(token.lastServerID == "same-server")
+    #expect(token.lastServerID == "https://voice.example.test")
     #expect(defaults.integer(forKey: "recordingCursor") == 42)
 }

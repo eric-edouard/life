@@ -1,36 +1,65 @@
+import MacLink
+import Foundation
+import Synchronization
 import Testing
 
-@testable import ServerAPI
+@testable import LifeTransport
 
-// Regression case `token-read-overflows-concurrency-stack`: every report delivery read the device token from the
-// Keychain, a synchronous call to securityd from a Swift concurrency thread, and the phone crashed in it about hourly
-// (stack guard page in `mach_msg2_internal`). The token is read from the Keychain once, then kept in memory. A loader
-// that counts stands in for the Keychain: a test never touches the login Keychain.
-@Test func theTokenIsReadFromTheKeychainOnceThenKept() {
-    let kept = KeptToken()
-    var loads = 0
-    for _ in 0..<50 {
-        let token = kept.read {
-            loads += 1
-            return "token-a"
-        }
-        #expect(token == "token-a")
+// Regression token-read-overflows-concurrency-stack. Report delivery must not call securityd for every request.
+private final class FakeKeychain: Sendable {
+    let value = Mutex<String?>(nil)
+    let loads = Mutex(0)
+    let available = Mutex(true)
+
+    func store(_ defaults: UserDefaults) -> LifeToken {
+        LifeToken(defaults: defaults, readKeychain: { [self] _ in
+            loads.withLock { $0 += 1 }
+            return available.withLock { $0 } ? value.withLock { $0 } : nil
+        }, saveKeychain: { [self] token, _ in
+            value.withLock { $0 = token }
+            return true
+        }, deleteKeychain: { [self] _ in value.withLock { $0 = nil } }, destination: .phone)
     }
-    #expect(loads == 1)
 }
 
-@Test func aMissIsNotKeptSoTheTokenIsFoundAfterTheFirstUnlock() {
-    let kept = KeptToken()
-    #expect(kept.read { nil } == nil)
-    #expect(kept.read { "token-a" } == "token-a")
-    #expect(kept.read { nil } == "token-a")
+@Test func theTokenIsReadFromTheKeychainOnceThenKept() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let keychain = FakeKeychain()
+    let store = keychain.store(defaults)
+    let first = credentials(host: newHost())
+    #expect(store.save(first))
+    for _ in 0..<50 { #expect(store.load() == first) }
+    #expect(keychain.loads.withLock { $0 } == 1)
 }
 
-@Test func aNewPairingReplacesTheKeptTokenAndForgettingDropsIt() {
-    let kept = KeptToken()
-    #expect(kept.read { "token-a" } == "token-a")
-    kept.keep("token-b")
-    #expect(kept.read { "token-a" } == "token-b")
-    kept.forget()
-    #expect(kept.read { nil } == nil)
+@Test func aMissIsNotKeptSoTheTokenIsFoundAfterTheFirstUnlock() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let keychain = FakeKeychain()
+    let first = credentials(host: newHost())
+    #expect(keychain.store(defaults).save(first))
+    let store = keychain.store(defaults)
+    keychain.available.withLock { $0 = false }
+    #expect(store.load() == nil)
+    keychain.available.withLock { $0 = true }
+    #expect(store.load() == first)
+    keychain.available.withLock { $0 = false }
+    #expect(store.load() == first)
+}
+
+@Test func aNewPairingReplacesTheKeptTokenAndForgettingDropsIt() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = FakeKeychain().store(defaults)
+    for _ in 0..<2 {
+        let next = credentials(host: newHost())
+        #expect(store.save(next))
+        #expect(store.load() == next)
+    }
+    store.clear()
+    #expect(store.load() == nil)
 }

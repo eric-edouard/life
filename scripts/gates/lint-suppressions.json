@@ -3924,7 +3924,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 9
+      "count": 8
     }
   },
   "apps/server/src/host/search/search-in-worker.ts": {
@@ -8681,13 +8681,10 @@
   },
   "apps/voice-server/scripts/mint-token.ts": {
     "no-console": {
-      "count": 4
+      "count": 2
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 2
     }
   },
   "apps/voice-server/scripts/openapi.ts": {
@@ -12135,9 +12132,6 @@
     }
   },
   "scripts/voice/server.ts": {
-    "typescript/await-thenable": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
       "count": 1
     }

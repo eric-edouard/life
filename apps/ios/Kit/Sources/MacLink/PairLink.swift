@@ -1,11 +1,6 @@
 import Foundation
 
-/// The pairing link the Mac shows as a QR code (`pairLinkOf`, voice.ts), read once:
-/// `life://pair?life=<origin>&code=<code>&phoneProof=<secret>&url=<origin>/voice&token=<token>&mac=<key>&relay=<url>`. Each half (Life,
-/// the voice server) is read on its own, and each carries the Mac link's address, which its requests go over. Over the Mac link any address is
-/// valid (a loopback one too): iroh carries the words, encrypted to the Mac's key. Without it, HTTPS only, but for a
-/// Life on this device's own loopback (a demo Life on the Mac, read by the simulator), whose words never leave the
-/// machine.
+/// Voice uses the same phone grant and transport as Life.
 public struct PairLink: Equatable, Sendable {
     public let life: LifePairing?
     public let server: Pairing?
@@ -54,15 +49,8 @@ public struct PairLink: Equatable, Sendable {
         } else {
             life = nil
         }
-        // The token is base64url, as `mint-token` makes it: nothing else reaches a header.
-        if let server = origin("url", loopback: false), let token = value("token"),
-            token.wholeMatch(of: /[A-Za-z0-9_-]{16,256}/) != nil
-        {
-            self.server = Pairing(server: server, token: token, macLink: macLink)
-        } else {
-            server = nil
-        }
-        if life == nil && server == nil { return nil }
+        guard let life else { return nil }
+        server = phoneProof == nil ? nil : Pairing(server: life.origin.appending(path: "voice"), macLink: macLink)
     }
 }
 
@@ -87,15 +75,13 @@ public struct LifePairing: Equatable, Sendable {
     }
 }
 
-/// The voice server's half of a pairing link: its URL, this phone's token, which travels in every request, and the Mac
-/// link they go over (nil: directly).
+/// The voice address contains no credential.
 public struct Pairing: Equatable, Sendable {
     public let server: URL
-    public let token: String
     public let macLink: MacLinkAddress?
 
-    public init(server: URL, token: String, macLink: MacLinkAddress? = nil) {
-        (self.server, self.token, self.macLink) = (server, token, macLink)
+    public init(server: URL, macLink: MacLinkAddress? = nil) {
+        (self.server, self.macLink) = (server, macLink)
     }
 }
 

@@ -475,16 +475,15 @@ models read. The reads an app shows (`read_matters`, `read_matter`, `read_pendin
 in JSON, sent once as text; it acts through the same tools (`answer_request_for_owner`, `change_registered_agent`,
 `correct_memory`, `change_todo_item`).
 
-- **The Mac link** (`mac-link.ts`): only a phone Life paired gets in. A phone proves the pairing code on `life/pair/1`
-  first — one bi-stream with the code, then one endpoint id per app process, answered `ok` or `refused` — and those ids
-  stay bound for good: no sign-in moves them, and nothing removes a phone yet. Every other endpoint id is closed with
-  application code 401 before a byte is piped. On ALPN `life/1` the phone app sends one HTTP request per bi-stream,
-  with `Connection: close`; the Mac pipes each stream's bytes to the public port and the answer back until the port
-  closes it.
-- **The voice server** (`voice-forward.ts`: `/voice/*`, with the `voice.url` setting or `VOICE_URL`): the phone's one origin. Each
-  request goes to the voice server on loopback as it came, without the prefix, its body and answer streamed (up to
-  65 MiB; Life's own routes keep 256 KiB) with no time limit for its long polls; the voice server's tokens are its only
-  auth, and its map page is never served here.
+- **The Mac link** (`mac-link.ts`) checks the pairing code and link secret on `life/pair/1`. Sign-in binds
+  the app's endpoint ids to its grant. Each `life/1` stream must pass link admission before its HTTP request
+  reaches the connector's public port. Revoking the pairing removes those ids and ends the grant.
+- **Voice** (`/voice/*`) uses the same admission on the Mac link and web address. The connector checks the
+  Life access token, live grant and phone claim on every request. Revocation blocks that phone's next request.
+  An admitted request may finish, including a long poll of up to 60 seconds. `voice-forward.ts` strips
+  `/voice`, blocks the map page and replaces the bearer with the host-only `voiceProxyToken` for the managed
+  loopback server alone. The server checks its hash against `DEVICE_TOKEN_HASH` and enforces the `DEVICE`
+  route list. The connector streams requests and responses. The voice server enforces its own upload limits.
 - **The brand** (`apps/server/src/host/http/server.ts`: `/docs/brand.md`, `/assets/brand/tokens.css` and the files they link), open to all: Life's
   own files, nothing of the owner's, for his agent to style what it makes for him.
 

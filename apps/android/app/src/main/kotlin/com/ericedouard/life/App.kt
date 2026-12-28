@@ -396,14 +396,7 @@ class App(application: Application) : AndroidViewModel(application) {
                 store.dictationCapture.begin(target, ended)
             },
             transcribe = { audio ->
-                val pcm = if (DictationCapture.isOggAudio(audio)) {
-                    dictationHost.dictation.state.value.activeRecoveryId?.let { id ->
-                        runCatching { store.dictationRecovery.loadPcm(id) }.getOrNull()
-                    }
-                } else {
-                    audio
-                }
-                val local = pcm?.takeIf { it.isNotEmpty() }?.let {
+                val local = dictationHost.dictation.localPcm(audio)?.let {
                     runCatching { OnDeviceSpeech.transcribePcm(getApplication(), it) }.getOrNull()
                 }
                 if (local != null && !local.isUnsure) return@Dictation local

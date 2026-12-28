@@ -16,7 +16,7 @@ extension ServerClient {
             if let ifNoneMatch, !ifNoneMatch.isEmpty {
                 req.setValue("\"\(ifNoneMatch)\"", forHTTPHeaderField: "If-None-Match")
             }
-            let (data, response) = try await session.data(for: req)
+            let (data, response) = try await authorized(req) { try await session.data(for: $0) }
             guard isCurrent() else { throw CancellationError() }
             guard let http = response as? HTTPURLResponse else { throw ClientError.notHTTP }
             switch http.statusCode {

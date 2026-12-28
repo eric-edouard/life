@@ -186,3 +186,43 @@ import Wire
     #expect(store.clearCount.withLock { $0 } == 0)
     #expect(store.load() == original)
 }
+
+@Test func failedSavesNeverSpendTheUnsavedSuccessorAcrossProcesses() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    let lock = URL.temporaryDirectory.appending(path: suite)
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: lock) }
+    let item = Mutex<String?>(nil)
+    let writable = Mutex(true)
+    func store() -> LifeToken {
+        LifeToken(defaults: defaults, readKeychain: { _ in item.withLock { $0 } },
+            saveKeychain: { value, _ in
+                guard writable.withLock({ $0 }) else { return false }
+                item.withLock { $0 = value }
+                return true
+            }, deleteKeychain: { _ in item.withLock { $0 = nil } }, destination: .phone)
+    }
+    let host = newHost()
+    let original = credentials(host: host, expiresIn: 0)
+    #expect(store().save(original))
+    let spent = Mutex<[String]>([])
+    let session = Stub.session(host: host) { request in
+        let token = request.form["refresh_token"] ?? ""
+        spent.withLock { $0.append(token) }
+        return tokenReply(access: "access-2")
+    }
+    func process() -> LifeSession {
+        LifeSession(store: store(), lockURL: lock, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+    }
+    let app = process()
+    let notification = process()
+    writable.withLock { $0 = false }
+    #expect(try await app.bearer() == "access-2")
+    #expect(try await notification.bearer() == "access-2")
+    #expect(store().load() == original)
+    writable.withLock { $0 = true }
+    #expect(try await process().bearer() == "access-2")
+    #expect(store().load()?.tokens.refresh == "refresh-2")
+    #expect(try await app.bearer() == "access-2")
+    #expect(spent.withLock { $0 } == Array(repeating: "refresh-1", count: 3))
+}

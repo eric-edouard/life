@@ -12,7 +12,7 @@ import kotlin.math.sin
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
+import com.ericedouard.life.signedVoice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -212,7 +212,7 @@ class HeyLifeWakeTest {
         try {
             val api = WakeModelAPI(
                 Pairing("http://127.0.0.1:${server.address.port}", "tok-1"),
-                OkHttpClient(),
+                signedVoice("tok-1"),
             )
             val got = api.download(ifNoneMatch = null) as WakeModelDownload.Downloaded
             assertEquals("Bearer tok-1", lastAuth)

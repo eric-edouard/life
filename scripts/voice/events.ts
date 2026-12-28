@@ -1,5 +1,5 @@
 // Every step of the chains, in time order, from the server and the phone (GET /events, through scripts/server.ts:
-// VOICE_SERVER_URL and the device token).
+// managed loopback only).
 //   bun run events [--since 10m|2h|1d] [name prefix ...]
 // A prefix keeps only events whose name starts with it ("apns").
 

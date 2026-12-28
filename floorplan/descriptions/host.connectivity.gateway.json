@@ -76,7 +76,7 @@
     },
     "ALL /voice/*": {
       "name": "Voice server routes",
-      "description": "Forwards every voice request to the voice server, which checks its own tokens."
+      "description": "Forwards admitted phone requests to managed loopback with a host-only credential."
     }
   }
 }

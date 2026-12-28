@@ -203,9 +203,9 @@ final class LifeStore {
     /// One read of each kind at a time, plus one more pass.
     @ObservationIgnored private var hasReadSinceLaunch = false
 
-    static func appTokens() -> LifeToken {
-        LifeToken(defaults: AppGroup.defaults, destination: PhoneServices.pairingDestination)
-    }
+    nonisolated static let sharedTokens = LifeToken(defaults: AppGroup.defaults, destination: PhoneServices.pairingDestination)
+    nonisolated static let sharedSession = LifeSession(store: sharedTokens, lockURL: AppGroup.refreshLock)
+    static func appTokens() -> LifeToken { sharedTokens }
 
     init(
         tokens: any TokenStore = LifeStore.appTokens(),
@@ -221,7 +221,7 @@ final class LifeStore {
     ) {
         self.tokens = tokens
         self.approve = approve
-        let api = api ?? MCPLifeAPI(client: MCPClient(session: LifeSession(store: tokens)))
+        let api = api ?? MCPLifeAPI(client: MCPClient(session: (tokens as? LifeToken) === Self.sharedTokens ? Self.sharedSession : LifeSession(store: tokens)))
         self.api = api
         uploads = Uploads(
             stayAwake: {

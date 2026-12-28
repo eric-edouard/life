@@ -68,9 +68,9 @@ const { isLoaded, keepRunning, logOf, plistOf, stopRunning } =
 
 export const VOICE_CHILDREN = ["server", "identity", "embedder"] as const;
 export type VoiceChild = (typeof VOICE_CHILDREN)[number];
-/** The secrets voice mints when missing: the phone's token, Life's own token, speaker recognition's, and the loopback paired-phone check token. */
+/** The secrets voice mints when missing: the connector's loopback token, Life's own token, speaker recognition's, and the loopback paired-phone check token. */
 const MINTED = [
-  "deviceToken",
+  "voiceProxyToken",
   "lifeToken",
   "identitySecret",
   "pairedPhoneCheckToken",
@@ -176,6 +176,9 @@ export const recordingsEnvOf = (support: string) => ({
  * `server.env` so no env file override can smuggle credentials, widen scope, or re-enable retired providers.
  */
 const isStrippedServerEnv = (k: string): boolean =>
+  ["DEVICE_TOKEN_HASH", "LIFE_TOKEN_HASH", "VOICE_PROXY_TOKEN_HASH"].includes(
+    k.toUpperCase()
+  ) ||
   k.startsWith("RESTIC_") ||
   k.startsWith("IDENTITY_") ||
   k.startsWith("ELEVENLABS_") ||
@@ -224,7 +227,7 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
   const mode = voiceSpeechModeOf(v);
   const own = defined({
     BUILD_SHA: v.build,
-    DEVICE_TOKEN_HASH: hash("deviceToken"),
+    DEVICE_TOKEN_HASH: hash("voiceProxyToken"),
     IDENTITY_RECOGNITION: mode && !v.speakers ? "off" : undefined,
     IDENTITY_SECRET: mode ? s("identitySecret") : undefined,
     // Set before the service is installed, so the end of its download never restarts the server.
@@ -442,15 +445,16 @@ export async function readVoiceInputs(
 
 /**
  * The secrets with what they lack minted (32 random bytes, base64url), written back only when something was: any
- * already there is kept (a new phone token would unpair the phone), and so is every
+ * already there is kept except the retired device token, and so is every
  * key voice doesn't own. Life's only write of the file (`SECRETS.voiceSecrets`).
  */
 export function mintVoiceSecrets() {
   const stored = readVoiceSecrets();
   const missing = MINTED.filter((k) => secretOf(stored, k) === undefined);
-  if (missing.length === 0) {
+  if (missing.length === 0 && !("deviceToken" in stored)) {
     return stored;
   }
+  delete stored.deviceToken;
   const secrets = {
     ...stored,
     ...Object.fromEntries(
@@ -482,16 +486,10 @@ export function prepareVoiceSecrets(
 export const readVoiceBuild = async () =>
   (await sha256Of(process.execPath)).slice(0, 12);
 
-/**
- * The link the phone opens (`life://pair?life=<origin>&code=<code>`), with voice's address and the phone's device
- * token (`url`, `token`) when given: one QR pairs both. Its phoneProof secret is QR-only; the displayed six characters
- * authorize ordinary apps. With the Mac link's address (`mac`, `relay`), the phone
- * reaches the Mac through it from anywhere.
- */
+/** The QR carries one-use pairing proof only. */
 export const pairLinkOf = (
   origin: string,
   code: string,
-  token?: string,
   macLink?: MacLinkAddress,
   phoneProof?: string
 ) =>
@@ -499,15 +497,8 @@ export const pairLinkOf = (
     code,
     life: origin,
     ...(phoneProof && { phoneProof }),
-    ...(token && { token, url: `${origin}/voice` }),
     ...macLink,
   })}`;
-
-/** The phone's device token for Life's pairing link: only from his own Life's helper, never a checkout or a second Life. */
-export const pairTokenOf = (compiled = IS_COMPILED_HELPER) =>
-  compiled && isOwnLife()
-    ? secretOf(readVoiceSecrets(), "deviceToken")
-    : undefined;
 
 /** Stable digest of a voice child's launch (binary, args, effective env including backup, origin, and keys). */
 export const voiceLaunchFingerprintOf = (launch: VoiceLaunch) =>

@@ -226,7 +226,7 @@ class OwnerVoiceAPI(private val pairing: Pairing, http: OkHttpClient) {
         body: RequestBody? = null,
         headers: Map<String, String> = emptyMap(),
     ): String = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(url).header("authorization", "Bearer ${pairing.token}")
+        val request = Request.Builder().url(url)
             .apply {
                 headers.forEach { (name, value) -> header(name, value) }
                 body?.let { post(it) }

@@ -14,7 +14,7 @@ import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.OkHttpClient
+import com.ericedouard.life.signedVoice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -343,7 +343,7 @@ class HealthConnectTest {
         }
         server.start()
         try {
-            val api = HealthAPI(Pairing("http://127.0.0.1:${server.address.port}", "tok-oakridge-123456"), OkHttpClient())
+            val api = HealthAPI(Pairing("http://127.0.0.1:${server.address.port}", "tok-oakridge-123456"), signedVoice("tok-oakridge-123456"))
             api.upload(
                 listOf(
                     HealthMeasurement.Sleep("birch-s1", originMs, originMs + 60_000L, HealthStage.Deep),

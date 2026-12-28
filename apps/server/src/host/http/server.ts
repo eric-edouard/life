@@ -62,7 +62,7 @@ import { warmChatFold } from "./tools/messaging-tools";
 import { unlockRoutes } from "./unlock-routes";
 import { vaultConnectRoute } from "./vault-connect-route";
 import { vaultRoutes } from "./vault-routes";
-import { forwardToVoice } from "./voice-forward";
+import { forwardToVoice, voiceProxyToken } from "./voice-forward";
 import { startWebAddress, webAddressRoutes } from "./web-address";
 
 // The gateway's one HTTP server, on loopback; a tunnel forwards the `connector` setting's origin to it, and the phone
@@ -454,7 +454,8 @@ export function publicPortRoutes(
       );
     }
   },
-  issuerState?: IssuerState
+  issuerState?: IssuerState,
+  credential = voiceProxyToken
 ) {
   const { origin, resource } = connector();
   const life = createIssuer(origin, resource, {
@@ -470,7 +471,7 @@ export function publicPortRoutes(
   });
   const routes = new Hono<Admitted>();
   if (voice) {
-    routes.all("/voice/*", forwardToVoice(voice));
+    routes.all("/voice/*", forwardToVoice(voice, credential));
   }
   // Ask Life's files have no cap and the others here their own, so they come before Life's.
   routes

@@ -99,7 +99,6 @@ import { hostPlatform } from "./platform/host-platform";
 import {
   mintVoiceSecrets,
   pairLinkOf,
-  pairTokenOf,
   prepareVoiceSecrets,
 } from "./processes/voice";
 import { changeSetting } from "./settings/settings-gate";
@@ -265,9 +264,7 @@ function buildPairCommand(slot: ExitSlot): Command {
       }
       const phoneProof = randomBytes(32).toString("base64url");
       const code = pair(undefined, undefined, phoneProof);
-      console.log(
-        pairLinkOf(origin as string, code, pairTokenOf(), mac, phoneProof)
-      );
+      console.log(pairLinkOf(origin as string, code, mac, phoneProof));
       return 0;
     },
     {
