@@ -137,8 +137,9 @@ The backup reads the store's files only, but for the step below. Nothing it does
 When the owner chose to keep less than everything, `GET /backup/{sourceId}` names those times (`keptLess`). It is absent
 otherwise, and none of this runs. Before sending, the phone (`Uploader+Release.swift`) then lets go of each page captured in them
 that came over a day ago and whose speech was sent: it overwrites the page's bytes in its pack, deletes the playback files made of it,
-and deletes a sealed pack left empty. The receipt stays, marked `released`, so the ACK reads as before.
-A pack that still holds such a page waits. The snapshot goes without the bytes kept as evidence of damage in those times.
+and deletes a sealed pack left empty. The receipt stays, marked `released`, so the ACK reads as before. A page the clock is anchored by stays until the next anchor.
+A pack that still holds such a page waits. The snapshot goes without the bytes kept as evidence of damage recorded in those times or the 7 days after.
+Pages of a pendant replaced since are treated the same.
 
 Once every old job is sent, the old pipeline's `parts` (in `timeline.sqlite`) are read by nothing and can go. The
 library's old tables went after the cutover.

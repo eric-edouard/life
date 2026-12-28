@@ -13,19 +13,28 @@ extension SourceStore {
         public var receivedAt: Date
     }
 
-    /// The pages still here that say they were captured in `range`, or give no plausible time and arrived since it began.
+    /// Every pendant with pages here, one replaced since included.
+    public func devices() throws -> [String] {
+        try db.query("SELECT DISTINCT device_id FROM receipts") { $0.text(0) }
+    }
+
+    /// The pages still here that may have been captured in `range`: nothing arrives before it is captured, and a page that
+    /// arrived long after the range counts only when the pendant's clock says so to the hour, or says nothing.
     // ponytail: walks the receipts, only while a stricter choice was ever made; an index on the time if it shows.
-    public func pagesHeld(deviceID: String, capturedIn range: ClosedRange<CaptureInstant>) throws -> [HeldPage] {
-        try db.query(
+    public func pagesHeld(deviceID: String, maybeCapturedIn range: ClosedRange<CaptureInstant>) throws -> [HeldPage] {
+        let hour: Int64 = 3_600_000
+        let (latest, isPast) = range.upperBound.millis.addingReportingOverflow(hour)
+        return try db.query(
             """
             SELECT page_index, pack_id, device_time_ms, received_at FROM receipts
-            WHERE device_id = ?1 AND released = 0 AND (device_time_ms BETWEEN ?2 AND ?3
-                OR (device_time_ms <= \(ClockModel.earliestPlausibleMillis) AND received_at >= ?4))
+            WHERE device_id = ?1 AND released = 0 AND received_at >= ?2 AND (received_at <= ?3
+                OR device_time_ms BETWEEN ?4 AND ?5 OR device_time_ms <= \(ClockModel.earliestPlausibleMillis))
             ORDER BY page_index
             """,
             [
-                .text(deviceID), .int(range.lowerBound.millis), .int(range.upperBound.millis),
-                .real(range.lowerBound.date.timeIntervalSince1970),
+                .text(deviceID), .real(range.lowerBound.date.timeIntervalSince1970),
+                .real(range.upperBound.date.timeIntervalSince1970 + 2 * 86_400), .int(range.lowerBound.millis - hour),
+                .int(isPast ? .max : latest),
             ]
         ) {
             HeldPage(
@@ -55,24 +64,27 @@ extension SourceStore {
         ) { $0.int(0) != 0 }.first ?? false
     }
 
-    /// Lets go of `pages`: their bytes are overwritten in their packs, and a sealed pack with none left is deleted. A page a
-    /// clock sync starts on times the pages after it (`ClockModel.load`), so it stays until the next sync's, with none
-    /// between. The mark comes before the erasing, so a crash between the two leaves bytes the next call erases.
-    public func release(deviceID: String, pages: [UInt64]) throws {
+    /// Lets go of `pages`: their bytes are overwritten in their packs, and a sealed pack with none left is deleted. One of
+    /// `anchors` (the pages that time those after them, `ClockModel.load`, in order) stays until the next anchor, with no
+    /// page left between. The mark comes before the erasing, so a crash between the two leaves bytes the next call erases.
+    public func release(deviceID: String, pages: [UInt64], anchors: [UInt64] = []) throws {
+        let next = Dictionary(uniqueKeysWithValues: zip(anchors, anchors.dropFirst()))
+        let isAnchor = Set(anchors)
         try db.transaction {
             for page in pages {
+                let key = try Self.values(PageKey(deviceID: deviceID, index: page))
+                if isAnchor.contains(page) {
+                    guard let end = next[page] else { continue }
+                    let between = try db.query(
+                        """
+                        SELECT 1 FROM receipts WHERE device_id = ?1 AND page_index > ?2 AND page_index < ?3
+                        AND released = 0 LIMIT 1
+                        """, key + [.int(Int64(end))]
+                    ) { _ in true }
+                    guard between.isEmpty else { continue }
+                }
                 try db.run(
-                    """
-                    UPDATE receipts SET released = 1 WHERE device_id = ?1 AND page_index = ?2 AND released = 0
-                    AND NOT EXISTS (
-                        SELECT 1 FROM clock_syncs s WHERE s.device_id = ?1 AND s.first_page_index = ?2 AND (
-                            NOT EXISTS (SELECT 1 FROM clock_syncs n WHERE n.device_id = ?1 AND n.first_page_index > ?2)
-                            OR EXISTS (
-                                SELECT 1 FROM receipts r WHERE r.device_id = ?1 AND r.released = 0
-                                AND r.page_index > ?2 AND r.page_index < (
-                                    SELECT MIN(first_page_index) FROM clock_syncs n
-                                    WHERE n.device_id = ?1 AND n.first_page_index > ?2))))
-                    """, try Self.values(PageKey(deviceID: deviceID, index: page)))
+                    "UPDATE receipts SET released = 1 WHERE device_id = ?1 AND page_index = ?2 AND released = 0", key)
             }
         }
         try eraseReleased()

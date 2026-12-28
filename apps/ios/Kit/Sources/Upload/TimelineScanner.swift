@@ -146,8 +146,24 @@ public actor TimelineScanner {
     }
 
     /// Deletes the playback files made from `pages`, which the phone is about to let go of.
-    func dropPlayback(of pages: IndexSet) throws {
+    func dropPlayback(deviceID: String, of pages: IndexSet) throws {
         try derived.dropAudio(deviceID: deviceID, of: pages)
+    }
+
+    /// The runs of `pages` (in order) on the timeline, of any pendant heard here. A page it couldn't place has none.
+    func runs(deviceID: String, of pages: [UInt64]) throws -> [UInt64: [PlacedRun]] {
+        var placed: [UInt64: [PlacedRun]] = [:]
+        var span: CaptureSpan?
+        for page in pages where span?.pages.contains(page) != true {
+            span = try store.spans(deviceID: deviceID, startingBelow: page + 1).first
+            for run in span?.runs ?? [] { placed[run.page, default: []].append(run) }
+        }
+        return placed
+    }
+
+    /// The pages the clock is anchored by, in order.
+    func anchorPages(deviceID: String) throws -> [UInt64] {
+        Set(try store.clock(deviceID: deviceID).compactMap(\.anchor?.pageIndex)).sorted()
     }
 
     /// The facts from `from` on were sent through `through` (`nil`: all of them). Kept owed when something earlier

@@ -130,29 +130,79 @@ private func persistPagesAgain(_ page: Int, in fixture: ScannerFixture) async th
     await #expect(throws: AudioPipelineError.self) { try await audio.samples(at(1)..<at(4)) }
 }
 
-@Test func thePageThatTimesTheNextOnesStaysUntilTheNextSyncsAndASealedPackLeftEmptyIsDeleted() async throws {
+@Test func aPageThatTimesTheNextOnesStaysUntilTheNextSuchPage() async throws {
     let fixture = try ScannerFixture()
     try await fixture.store(0..<10)
     let source = fixture.source
-    try await source.recordClockSync(
-        ClockSync(firstPageIndex: 3, phoneMillis: at(3).millis, deviceMillisBeforeSet: nil), deviceID: device)
-    try await source.release(deviceID: device, pages: Array(0..<5))
+    try await source.release(deviceID: device, pages: Array(0..<5), anchors: [3])
     #expect(try await source.releasedPages(deviceID: device) == IndexSet([0, 1, 2, 4]))
-    try await source.recordClockSync(
-        ClockSync(firstPageIndex: 9, phoneMillis: at(9).millis, deviceMillisBeforeSet: nil), deviceID: device)
-    try await source.release(deviceID: device, pages: Array(0..<9))
-    try await source.release(deviceID: device, pages: Array(0..<9))
+    try await source.release(deviceID: device, pages: Array(0..<9), anchors: [3, 9])
+    #expect(try await source.releasedPages(deviceID: device) == IndexSet([0, 1, 2] + Array(4..<9)))
+    try await source.release(deviceID: device, pages: Array(0..<9), anchors: [3, 9])
     #expect(try await source.pages(deviceID: device, from: 0, limit: 99).map(\.key.index) == [9])
+}
+
+@Test func whatACrashLeftMarkedIsErasedBeforeAnyPackGoes() async throws {
+    let host = "release-crash-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<10)
+    let source = fixture.source
+    let gone = try await payload(9, in: fixture)
 
     // What a crash left marked and not erased is erased at the next call, even in a store opened again.
     let folder = fixture.directory.appending(path: "source")
     let db = try SQLite(path: folder.appending(path: "source.sqlite").path)
-    try db.run("UPDATE receipts SET released = 1")
+    try db.run("UPDATE receipts SET released = 1 WHERE page_index > 2")
     try Data().write(to: folder.appending(path: "packs/2.pack"))
+    keepLess(host, 6, 12)
+    try await letGoUploader(fixture, host: host).backUp()
+    #expect(try #require(packPuts(host).first).range(of: gone) == nil)
+
+    // With nothing left in it, the pack goes too.
+    try db.run("UPDATE receipts SET released = 1")
     let reopened = try SourceStore(directory: folder, flushes: false)
     try await reopened.release(deviceID: device, pages: [])
     #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "packs/1.pack").path))
-    #expect(try await reopened.ackableIndex(deviceID: device, startingAt: 0) == 9)
+    #expect(try await source.ackableIndex(deviceID: device, startingAt: 0) == 9)
+}
+
+/// The packs are one for every pendant: replacing one must not send, or keep for good, what the last one heard.
+@Test func theLastPendantsPagesWaitAndGoToo() async throws {
+    let host = "release-replaced-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<20)
+    _ = try await fixture.scanner().scan()
+    try Data().write(to: fixture.directory.appending(path: "source/packs/2.pack"))
+    keepLess(host, 6, 12)
+    let next = try TimelineScanner(
+        source: fixture.source, derived: fixture.derived, library: fixture.library,
+        database: fixture.directory.appending(path: "timeline.sqlite"), deviceID: "omi-pendant", flushes: false)
+    let uploader = try Uploader(
+        source: fixture.source, scanner: next, client: RebuildServer.client(host),
+        directory: fixture.directory.appending(path: "upload"), flushes: false, rendersAudio: false,
+        canRunHeavyWork: { true })
+    try cursor(fixture, at: 20)
+    try await uploader.backUp()
+    #expect(packPuts(host).isEmpty)
+    try age(fixture)
+    try await uploader.backUp()
+    #expect(packPuts(host).count == 1)
+    #expect(try await fixture.source.releasedPages(deviceID: device).count == 12)
+}
+
+/// A pendant that started again with a clock hours behind: its pages are placed by the timeline, not by what they say.
+@Test func aPageStampedOutsideButPlacedInsideCounts() async throws {
+    let host = "release-clock-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<20)
+    _ = try await fixture.scanner().scan()
+    try Data().write(to: fixture.directory.appending(path: "source/packs/2.pack"))
+    try SQLite(path: fixture.directory.appending(path: "source/source.sqlite").path)
+        .run("UPDATE receipts SET device_time_ms = device_time_ms - 20000000, received_at = \(at(400).millis / 1000)")
+    keepLess(host, 6, 12)
+    let uploader = try letGoUploader(fixture, host: host)
+    try await uploader.letGo([at(4)...at(14)], now: at(500).date)
+    #expect(await uploader.withheldPacks == [1])
 }
 
 @Test func bytesKeptAsEvidenceOfDamageStayOutOfTheSnapshotAndGoAfterAWeek() async throws {
@@ -175,7 +225,10 @@ private func persistPagesAgain(_ page: Int, in fixture: ScannerFixture) async th
     #expect(try await fixture.source.incidents().first?.evidence == secret, "still here for a repair")
     try SQLite(path: fixture.directory.appending(path: "source/source.sqlite").path)
         .run("UPDATE incidents SET recorded_at = recorded_at - 691200")
-    try await uploader.letGo([CaptureInstant(millis: now - 1_000_000_000)...CaptureInstant(millis: .max)])
+    // Recorded after the stretch ended, by a pendant that came back late.
+    try await uploader.letGo([
+        CaptureInstant(millis: now - 1_000_000_000)...CaptureInstant(millis: now - 700_000_000)
+    ])
     #expect(try await fixture.source.incidents().map(\.evidence) == [Data()])
     #expect(try await fixture.source.ackableIndex(deviceID: device, startingAt: 0) == 3)
 }

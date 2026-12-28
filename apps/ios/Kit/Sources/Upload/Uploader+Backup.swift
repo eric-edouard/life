@@ -72,12 +72,14 @@ extension Uploader {
             [.text(today)]
         ) { $0.int(0) }.isEmpty
         if snapshot || !packs.isEmpty {
+            // A pack that opens from here on seals after the look below, so what it seals waits for the next round.
+            let open = try packIDs().last ?? 0
             let held = try await client.backup(source: deviceID)
             hashes = Dictionary(grouping: held.packs, by: \.name).mapValues { Set($0.map(\.sha256)) }
             keptLess = held.keptLess.map(Self.stretches) ?? []
             try await letGo(keptLess)
             packs = try unsentPacks { name, hash in hashes[name]?.contains(hash) == true }
-                .filter { !withheldPacks.contains($0.id) }
+                .filter { $0.id < open && !withheldPacks.contains($0.id) }
             if let latest = held.latestSnapshot, latest.date == today {
                 try record("snapshot", today, bytes: latest.bytes, sha256: latest.sha256, "held")
                 snapshot = false
@@ -115,12 +117,18 @@ extension Uploader {
         var name: String { "\(id)" }
     }
 
+    private var packsFolder: URL { source.directory.appending(path: "packs", directoryHint: .isDirectory) }
+
+    /// Every pack here, the open one last.
+    private func packIDs() throws -> [Int64] {
+        try FileManager.default.contentsOfDirectory(atPath: packsFolder.path).compactMap { name in
+            name.hasSuffix(".pack") ? Int64(name.dropLast(5)) : nil
+        }.sorted()
+    }
+
     /// Sealed packs not sent at their current size, oldest first.
     private func unsentPacks(verified: (String, String) -> Bool) throws -> [SealedPack] {
-        let folder = source.directory.appending(path: "packs", directoryHint: .isDirectory)
-        let ids = try FileManager.default.contentsOfDirectory(atPath: folder.path).compactMap { name in
-            name.hasSuffix(".pack") ? Int64(name.dropLast(5)) : nil
-        }.sorted().dropLast()
+        let ids = try packIDs().dropLast()
         // When the server was queried, reopen receipts for objects it no longer holds.
         let done = try db.query("SELECT name, bytes, sha256 FROM backup WHERE kind = 'pack'") { row in
             (row.text(0), row.int(1), row.text(2))
@@ -135,7 +143,7 @@ extension Uploader {
             }
         }
         return try ids.compactMap { id in
-            let url = folder.appending(path: "\(id).pack")
+            let url = packsFolder.appending(path: "\(id).pack")
             let bytes = Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
             return [0, bytes].contains(sent["\(id)"]) ? nil : SealedPack(id: id, url: url, bytes: bytes)
         }
@@ -166,7 +174,9 @@ extension Uploader {
                 .execute("VACUUM INTO '\(file.path.replacing("'", with: "''"))'")
             if !keptLess.isEmpty {
                 let copy = try SQLite(path: file.path)
-                for stretch in keptLess { try SourceStore.clearEvidence(in: copy, recordedIn: stretch) }
+                for stretch in keptLess.map(Self.evidenceStretch) {
+                    try SourceStore.clearEvidence(in: copy, recordedIn: stretch)
+                }
             }
             let body = try Data(contentsOf: file, options: .alwaysMapped)
             return (sha256Hex(body), Int64(body.count))

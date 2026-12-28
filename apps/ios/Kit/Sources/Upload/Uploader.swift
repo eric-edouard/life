@@ -633,8 +633,10 @@ public actor Uploader {
         var heardThrough: CaptureInstant?
     }
 
-    func state() throws -> State? {
-        try db.query("SELECT next_page, heard_through_ms FROM sources WHERE source_id = ?1", [.text(deviceID)]) {
+    func state(of device: String? = nil) throws -> State? {
+        try db.query(
+            "SELECT next_page, heard_through_ms FROM sources WHERE source_id = ?1", [.text(device ?? deviceID)]
+        ) {
             State(nextPage: UInt64($0.int(0)), heardThrough: $0.isNull(1) ? nil : CaptureInstant(millis: $0.int(1)))
         }.first
     }

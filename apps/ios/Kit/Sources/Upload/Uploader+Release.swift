@@ -13,9 +13,6 @@ extension Uploader {
     static let evidenceKept: TimeInterval = 7 * 86_400
     /// A choice also counts for what was captured this close to it, as on the server (`store/recording-choices.ts`).
     static let nearMillis: Int64 = 2000
-    /// How far a pendant's clock and the time a page is given may be apart before the page is looked up on its own.
-    private static let clockSlackMillis: Int64 = 3_600_000
-
     /// The server's stretches, each a little wider; one still going on has no end.
     static func stretches(_ keptLess: [[Int64?]]) -> [ClosedRange<CaptureInstant>] {
         keptLess.compactMap { bounds in
@@ -29,58 +26,56 @@ extension Uploader {
     /// Lets go of what may go, and notes the packs that still hold such pages.
     func letGo(_ stretches: [ClosedRange<CaptureInstant>], now: Date = .now) async throws {
         withheldPacks = []
-        for stretch in stretches {
-            let evidence = min(stretch.upperBound, CaptureInstant(now.addingTimeInterval(-Self.evidenceKept)))
-            if stretch.lowerBound < evidence {
-                try await source.clearEvidence(recordedIn: stretch.lowerBound...evidence)
-            }
-            let pages = try await pages(in: stretch)
-            guard !pages.isEmpty else { continue }
-            if let sent = try state()?.nextPage {
-                let before = now.addingTimeInterval(-Self.keptBeforeLettingGo)
-                let due = pages.filter { $0.index < sent && $0.receivedAt < before }.map(\.index)
-                try await scanner.dropPlayback(of: IndexSet(due.map(Int.init)))
-                // Also when none is due: it finishes what a crash cut short.
-                try await source.release(deviceID: deviceID, pages: due)
-                if !due.isEmpty {
-                    // The pages not to send are read again: these are among them now.
-                    held = nil
-                    event("audio.let_go", ["pages": "\(due.count)"])
-                }
-            }
-            let gone = try await source.releasedPages(deviceID: deviceID)
-            withheldPacks.formUnion(pages.filter { !gone.contains(Int($0.index)) }.map(\.pack))
+        guard !stretches.isEmpty else { return }
+        for device in try await source.devices() {
+            // First what a crash cut short: marked as gone, its bytes still there.
+            try await source.release(deviceID: device, pages: [])
+            for stretch in stretches { try await letGo(stretch, of: device, now: now) }
         }
+        for stretch in stretches.map(Self.evidenceStretch) {
+            let old = min(stretch.upperBound, CaptureInstant(now.addingTimeInterval(-Self.evidenceKept)))
+            if stretch.lowerBound < old { try await source.clearEvidence(recordedIn: stretch.lowerBound...old) }
+        }
+    }
+
+    private func letGo(_ stretch: ClosedRange<CaptureInstant>, of device: String, now: Date) async throws {
+        let pages = try await pages(of: device, in: stretch)
+        guard !pages.isEmpty else { return }
+        if let sent = try state(of: device)?.nextPage {
+            let before = now.addingTimeInterval(-Self.keptBeforeLettingGo)
+            let due = pages.filter { $0.index < sent && $0.receivedAt < before }.map(\.index)
+            if !due.isEmpty {
+                try await scanner.dropPlayback(deviceID: device, of: IndexSet(due.map(Int.init)))
+                try await source.release(
+                    deviceID: device, pages: due, anchors: try await scanner.anchorPages(deviceID: device))
+                // The pages not to send are read again: these are among them now.
+                held = nil
+                event("audio.let_go", ["pages": "\(due.count)"])
+            }
+        }
+        let gone = try await source.releasedPages(deviceID: device)
+        withheldPacks.formUnion(pages.filter { !gone.contains(Int($0.index)) }.map(\.pack))
+    }
+
+    /// When the damage of pages captured in `stretch` is recorded: as they arrive, for a pendant away until then a while after.
+    static func evidenceStretch(_ stretch: ClosedRange<CaptureInstant>) -> ClosedRange<CaptureInstant> {
+        let (end, isPast) = stretch.upperBound.millis.addingReportingOverflow(Int64(evidenceKept * 1000))
+        return stretch.lowerBound...CaptureInstant(millis: isPast ? .max : end)
     }
 
     /// The pages still here captured in `stretch`, by the timeline's time, or the pendant's for one the timeline gives none
     /// (nothing in it could be read). One with no time at all counts as captured in it.
-    private func pages(in stretch: ClosedRange<CaptureInstant>) async throws -> [SourceStore.HeldPage] {
-        let slack = Self.clockSlackMillis
-        let wide =
-            stretch.lowerBound.advanced(
-                by: -slack)...CaptureInstant(
-                millis: stretch.upperBound.millis.addingReportingOverflow(slack).overflow
-                    ? .max : stretch.upperBound.millis + slack)
-        let held = try await source.pagesHeld(deviceID: deviceID, capturedIn: wide)
-        let isPlausible = { (page: SourceStore.HeldPage) in page.deviceTimeMillis > ClockModel.earliestPlausibleMillis }
-        let times = held.filter(isPlausible).map(\.deviceTimeMillis)
-        var placed: [UInt64: Bool] = [:]
-        func note(_ run: PlacedRun) {
-            let isIn = run.start <= stretch.upperBound && run.end >= stretch.lowerBound
-            placed[run.page] = placed[run.page] == true || isIn
-        }
-        let timeline = try await scanner.timeline()
-        if let first = times.min(), let last = times.max() {
-            let around = CaptureInstant(millis: first - slack)..<CaptureInstant(millis: last + slack)
-            for span in try await timeline.spans(overlapping: around) { span.runs.forEach(note) }
-        }
-        for page in held where placed[page.index] == nil && !isPlausible(page) {
-            if let run = try await scanner.firstRun(from: page.index), run.page == page.index { note(run) }
-        }
+    private func pages(
+        of device: String, in stretch: ClosedRange<CaptureInstant>
+    ) async throws -> [SourceStore.HeldPage] {
+        let held = try await source.pagesHeld(deviceID: device, maybeCapturedIn: stretch)
+        let placed = try await scanner.runs(deviceID: device, of: held.map(\.index))
         return held.filter { page in
-            placed[page.index]
-                ?? (!isPlausible(page) || stretch.contains(CaptureInstant(millis: page.deviceTimeMillis)))
+            guard let runs = placed[page.index] else {
+                return page.deviceTimeMillis <= ClockModel.earliestPlausibleMillis
+                    || stretch.contains(CaptureInstant(millis: page.deviceTimeMillis))
+            }
+            return runs.contains { $0.start <= stretch.upperBound && $0.end >= stretch.lowerBound }
         }
     }
 }
