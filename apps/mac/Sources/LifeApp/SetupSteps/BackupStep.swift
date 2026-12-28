@@ -51,7 +51,8 @@ struct BackupStep: View {
     /// Where the copy goes: the cloud folders this Mac already has, and what macOS may ask on the first night.
     private var choice: some View {
         SetupPage(
-            setup: setup, answer: setup.startingBackup ? "Setting up backup…" : "Back up here",
+            setup: setup,
+            answer: setup.folders.isEmpty ? nil : (setup.startingBackup ? "Setting up backup…" : "Back up here"),
             isAnswerOn: setup.canStartBackup,
             act: { Task { await setup.startBackup() } }
         ) {
@@ -69,17 +70,20 @@ struct BackupStep: View {
                                 "Life couldn’t check your cloud folders. Allow access if macOS asks, then try again.")
                             Chip(words: "Check again") { Task { await setup.readFolders() } }
                         } else {
-                            Sentence("Life hasn’t found a cloud folder yet.")
-                            Sentence(
-                                "Open iCloud Drive in Finder. If it’s missing, open System Settings, choose your name, then iCloud, Drive and Sync this Mac."
+                            Sentence("No cloud folder found yet.")
+                            Sentence("Sign in to a cloud drive on this Mac. Life checks again automatically.")
+                            cloudServiceRow(
+                                "icloud", name: "iCloud Drive", detail: "Turn on iCloud Drive in System Settings.")
+                            cloudServiceRow(
+                                "google-drive", name: "Google Drive", detail: "Sign in to the Google Drive desktop app."
                             )
-                            Sentence(
-                                "For Google Drive or OneDrive, open the desktop app and sign in. Life will check again automatically."
-                            )
+                            cloudServiceRow(
+                                "onedrive", name: "OneDrive", detail: "Sign in to the OneDrive desktop app.")
                             Chip(words: "Check again") { Task { await setup.readFolders() } }
                         }
                     }
                 }
+                Part(at: 3) { PrivacyLine("You’ll save a recovery key before the first backup.") }
             } else {
                 Part(at: 2) { folders.disabled(setup.startingBackup || setup.isBackupInFlight) }
                 Part(at: 3) {
@@ -120,6 +124,16 @@ struct BackupStep: View {
             }
         }
         .task { await setup.discoverFolders() }
+    }
+
+    private func cloudServiceRow(_ icon: String, name: String, detail: String) -> some View {
+        HStack(spacing: Brand.Spacing.m) {
+            Integration.icon(icon, size: Brand.Size.compactIntegrationIcon)
+            VStack(alignment: .leading, spacing: Brand.Spacing.optical) {
+                Text(name).font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                Text(detail).font(Brand.sans(Brand.FontSize.small)).foregroundStyle(Brand.muted)
+            }
+        }
     }
 
     private var folders: some View {

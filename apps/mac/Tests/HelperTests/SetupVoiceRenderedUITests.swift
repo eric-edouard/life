@@ -108,4 +108,28 @@ internal struct SetupVoiceRenderedUITests {
         }
         #expect(words.notices.count == 16)
     }
+
+    @Test("rendered-voice-transcription-round-trip: not_set_up opens LangsStep and Back returns to VoiceStep")
+    internal func transcriptionRoundTrip() async throws {
+        let answers: VoiceAnswers = .init()
+        answers.turns["notice"] = ["id": "not_set_up", "line": NSNull()]
+        let (page, words): (Page, TeachVoiceWords) = try await open(answers)
+        defer { page.close() }
+        let notice: TeachVoiceWords.Notice = try #require(words.notices["not_set_up"])
+        let buttonLabel: String = try #require(notice.button)
+        await page.settle { page.setup.voice.notice?.id == "not_set_up" && page.says("Transcription") }
+        #expect(page.says("Transcription"))
+        #expect(page.says("Choose where to process recordings."))
+        #expect(page.says("You’ll come back here to teach Life your voice."))
+        #expect(page.count(buttonLabel) == 1)
+
+        _ = page.button(buttonLabel)?.accessibilityPerformPress?()
+        await page.settle { page.setup.step == .langs }
+        #expect(page.setup.step == .langs && page.setup.returnFromLangs == .voice)
+        #expect(page.button("Back") != nil)
+
+        _ = page.button("Back")?.accessibilityPerformPress?()
+        await page.settle { page.setup.step == .voice }
+        #expect(page.setup.step == .voice && page.setup.returnFromLangs == nil)
+    }
 }

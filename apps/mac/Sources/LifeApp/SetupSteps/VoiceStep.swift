@@ -22,10 +22,38 @@ struct VoiceStep: View {
     private func listen(_ words: TeachVoiceWords) -> some View {
         let notice = voice.notice.flatMap { words.notices[$0.id] }
         let lead = notice?.lead.replacingOccurrences(of: "{line}", with: voice.notice?.line ?? "")
-        return SetupPage(setup: setup, answer: notice?.button, act: { setup.jump(to: .langs) }) {
+        let needsTranscription = voice.notice?.id == "not_set_up" && notice?.button != nil
+        return SetupPage(
+            setup: setup,
+            answer: needsTranscription ? nil : notice?.button,
+            act: { setup.openTranscriptionFromVoice() }
+        ) {
             Part(at: 0) { Question(notice?.title ?? words.listen.title) }
             Part(at: 1) { Lead(lead ?? words.listen.lead) }
-            if notice?.isListening != false {
+            if needsTranscription, let button = notice?.button {
+                Part(at: 2) {
+                    Tile {
+                        HStack(alignment: .center, spacing: Brand.Spacing.content) {
+                            Image(systemName: "mic.fill")
+                                .font(Brand.system(size: Brand.TextSize.body, weight: .semibold))
+                                .foregroundStyle(Brand.fg)
+                                .frame(width: Brand.Size.integrationIcon, height: Brand.Size.integrationIcon)
+                                .background(Brand.tint, in: Circle())
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
+                                Text("Transcription").font(Brand.sans(Brand.TextSize.title, Brand.Weight.bold))
+                                Text("Choose where to process recordings.")
+                                    .font(Brand.sans(Brand.TextSize.line))
+                                    .foregroundStyle(Brand.muted)
+                            }
+                            Spacer(minLength: Brand.Size.minimumGap)
+                            Button(button) { setup.openTranscriptionFromVoice() }
+                                .buttonStyle(CreamButton())
+                        }
+                    }
+                }
+                Part(at: 3) { hint("You’ll come back here to teach Life your voice.") }
+            } else if notice?.isListening != false {
                 Part(at: 2) {
                     Tile {
                         if notice == nil { hint(words.listen.hint) }

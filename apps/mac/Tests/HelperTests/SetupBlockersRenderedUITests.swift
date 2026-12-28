@@ -202,6 +202,7 @@ internal struct SetupBlockersRenderedUITests {
         await page.settle { page.setup.sourceProgress == nil && !page.setup.rowWhy.isEmpty }
         #expect(page.count("Your Google Workspace admin blocked Life") == 1)
         #expect(page.says("Google email address") && page.setup.googleEmail == "sample@example.test")
+        #expect(page.button("Try again") != nil)
         try await page.capture("mac-4-google-refused")
         _ = page.button("Skip for now")?.accessibilityPerformPress?()
         await page.settle { page.setup.step == .messaging }
@@ -221,15 +222,18 @@ internal struct SetupBlockersRenderedUITests {
         defer { page.close() }
         page.setup.jump(to: .backup)
         await page.show { page.setup.checkedFolders }
-        let skip: NSRect = try #require(page.button("Skip for now")?.accessibilityFrame?())
-        #expect(page.button("Back up here")?.isAccessibilityEnabled?() == false)
+        #expect(page.says("No cloud folder found yet."))
+        #expect(page.says("iCloud Drive") && page.says("Google Drive") && page.says("OneDrive"))
+        #expect(page.button("Check again") != nil)
+        #expect(page.button("Skip for now") != nil)
+        #expect(page.button("Back up here") == nil)
         try await page.capture("mac-5-no-folder")
 
         helper.folders = #"[{"name":"iCloud Drive","path":"/fake/icloud","free":"120 GB"}]"#
         await page.setup.readFolders()
         await page.settle { page.says("Found on this Mac") }
-        #expect(page.button("Skip for now")?.accessibilityFrame?() == skip)
         #expect(page.count("Skip for now") == 1)
+        #expect(page.button("Back up here")?.isAccessibilityEnabled?() == false)
         _ = page.button("Back up here")?.accessibilityPerformPress?()
         await page.settle { false }
         #expect(helper.backupStarts == 0 && page.setup.folder == nil)
@@ -276,7 +280,8 @@ internal struct SetupBlockersRenderedUITests {
         defer { out.close() }
         out.setup.jump(to: .sources)
         await out.show { out.says("Reconnect Google") }
-        #expect(out.says("Reconnect Google") && out.button("Connect account") != nil)
+        #expect(out.says("Sign-in didn’t finish. Try again with this account or choose another."))
+        #expect(out.says("Reconnect Google") && out.button("Try again") != nil)
         #expect(out.says("Waiting") && !out.says("In System Settings"))
         try await out.capture("mac-p1-google-reconnect")
     }
