@@ -29,16 +29,16 @@ A pendant records all speech within earshot, including people who do not know it
 
 ## Choose what Life keeps
 
-On iPhone, open **Settings** → **Pendant** → **Recording privacy**. By default Life keeps everyone’s voices, audio and words. Changes apply to new recordings. To keep less, choose **Use this setting**. Keeping more takes effect as soon as you tap.
+On your phone, open **Settings** → **Pendant** → **Recording privacy**. By default Life keeps everyone’s voices, audio and words. Changes apply to new recordings. To keep less, choose **Use this setting**. Keeping more takes effect as soon as you tap.
 
 - **My conversations** keeps conversations you take part in. Your computer needs local speech recognition and a sample of your voice. During setup, Life offers this choice after learning your voice. Skipping leaves your settings alone.
-- **Words only** deletes the audio once the words are clear. Earlier recordings stay. **Save a copy** still includes the last day’s audio held on your iPhone.
+- **Words only** deletes the audio once the words are clear. Earlier recordings stay. **Save a copy** still includes the last day’s audio held on your phone.
 
 With **My conversations**, open **New voices** under **Pendant** to review conversations Life thinks you missed. Tap a row to listen. **Keep** saves the whole conversation. **Delete now** asks for confirmation. Otherwise Life deletes it at the time shown. Life does not use those words while they wait.
 
 ## Replay a recording
 
-A recording saved as words only says “Audio not kept”. Choosing to keep less clears the iPhone’s playback cache.
+A recording saved as words only says “Audio not kept”. Choosing to keep less clears the recordings your phone kept for playback.
 
 Play clips in Life on your phone from voice cards, search results or **Voice recognition**. A clip shows its words, highlights them as they play and plays from a word you tap.
 

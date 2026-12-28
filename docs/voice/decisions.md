@@ -211,6 +211,11 @@ reverse it, change its entry here in the same commit.
   allows. It replaced three engines he had to choose between, and their live words. No language detector: word
   confidence and the voice left without words tell. No automatic second paid attempt on a lost response, and no
   fallback to Apple's servers.
+- **What he keeps of recordings is his choice, and the voice server holds it (the owner, 28 Dec 2026).** Two questions, whose
+  voices and what, for new recordings only. Never chosen, nothing changes: no holding store is made and no audio goes.
+  A conversation he speaks in is kept whole. The rest waits outside the archive for 24 hours, so a backup or export can't
+  hold what he didn't keep. A third choice, only people who agreed aloud, was dropped the same day: too much to build for
+  what it added. Plan: `docs/plans/2026-12-28-recording-privacy.md`.
 
 ## People, places and search
 
