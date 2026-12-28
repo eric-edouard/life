@@ -155,6 +155,11 @@ async function answerCommand(
   const { commandMs = COMMAND_MS, readFree = readFreeBytes, root } = opts;
   const isAllowed = () =>
     !signal.aborted && readFilesAccess(root).clientId === expected.clientId;
+  // It may have closed while the host's answer was still arriving.
+  if (!isAllowed()) {
+    return;
+  }
+  const dir = mkdtempSync(join(tmpdir(), "life-files-"));
   // The switch closing ends an upload already under way, as it ends the command.
   const closed = new AbortController();
   const watching = setInterval(() => {
@@ -162,7 +167,6 @@ async function answerCommand(
       closed.abort();
     }
   }, SECOND);
-  const dir = mkdtempSync(join(tmpdir(), "life-files-"));
   const until = performance.now() + commandMs;
   try {
     const { errors, exitCode, output } = await runReadOnly(

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import {
   mkdtempSync,
   readdirSync,
@@ -344,6 +344,36 @@ describe.if(ON_MAC)("from an agent's ask to its file", () => {
       },
       { fetchFn }
     );
+  });
+
+  test("turned off while a command is arriving, it never starts it", async () => {
+    const id = "sat-arriving";
+    const root = paired(id);
+    let handed = 0;
+    const fetchFn: SatelliteFetch = async () => {
+      handed += 1;
+      const body = new ReadableStream({
+        start: async (stream) => {
+          await Bun.sleep(50);
+          changeFilesSwitch({ on: false }, root);
+          stream.enqueue(
+            new TextEncoder().encode(
+              JSON.stringify({ commands: [{ command: "true", id: "late" }] })
+            )
+          );
+          stream.close();
+        },
+      });
+      return await Promise.resolve(new Response(body));
+    };
+    const spawn = spyOn(Bun, "spawn");
+    try {
+      await during(id, root, async () => await Bun.sleep(300), { fetchFn });
+      expect(handed).toBe(1);
+      expect(spawn).not.toHaveBeenCalled();
+    } finally {
+      spawn.mockRestore();
+    }
   });
 
   test("a failed check of this Mac's free space ends the command", async () => {
