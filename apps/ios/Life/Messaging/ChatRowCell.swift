@@ -24,7 +24,7 @@ struct ChatRowCell: View {
     private var marks: ChatMarks { list.marks(of: row) }
     private var acts: ChatRowActs { list.acts(of: row) }
     private var isSelected: Bool {
-        guard let open = door.chatInFront else { return false }
+        guard let open = door.selectedChatTarget else { return false }
         if open == row.target { return true }
         if case .chat(let ref) = open { return row.merged?.contains { $0.ref == ref } == true }
         return false
