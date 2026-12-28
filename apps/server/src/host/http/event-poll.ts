@@ -16,7 +16,10 @@ import {
   eventTypes,
   MAX_POLL_WAIT_MS,
   MESSAGE_RECEIVED,
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_DRAFT_EDITED,
   OWNER_REQUEST_EVENTS,
+  ownerRequestCursorOf,
   pollMessagesReceived,
   pollOwnerRequests,
 } from "../../events/events";
@@ -51,6 +54,35 @@ const toProtocolError = (error: unknown): never => {
   throw error;
 };
 
+/** A card's id, which `life events wait` takes in place of an event's name. */
+const CARD_ID = /^dec_[0-9a-f]{12}$/;
+
+/**
+ * What became of card `id` past `cursor` (none: since it was asked, so an answer given before the wait is news), as its
+ * own asker hears it: his answer, a change he asked, its lapse or its withdrawal. His hand edit leaves it open: no news.
+ */
+const readCardEvents = async (id: string, cursor: string | null) => {
+  const { now, questions } = await readAgentQuestionsSnapshot();
+  const card = questions.find((d) => d.id === id);
+  if (!card) {
+    throw new EventPollError("not_found", `No card ${id}`, { kind: "card" });
+  }
+  const from = cursor ?? ownerRequestCursorOf(new Date(card.at));
+  // A poll keeps the asker's own withdrawal from it; a waiter hears any, or it would wait forever on a card that is gone.
+  const cards = questions.map((d) =>
+    d === card && d.withdrawn
+      ? { ...d, withdrawn: { ...d.withdrawn, byOwner: true as const } }
+      : d
+  );
+  const polls = OWNER_REQUEST_EVENTS.filter(
+    (name) => name !== OWNER_REQUEST_DRAFT_EDITED
+  ).map((name) => pollOwnerRequests(name, from, card.asker, cards, now));
+  return {
+    ...pollOwnerRequests(OWNER_REQUEST_ANSWERED, from, card.asker, [], now),
+    events: polls.flatMap((r) => r.events.filter((e) => e.data.id === id)),
+  };
+};
+
 /** `events/poll`: the caller's requests for the owner settled since `cursor` (`pollOwnerRequests`), calls, payments and arrivals (`pollChannelEvents`, without what he deleted), else its messages (`pollMessagesReceived`). `agent` is the grant's claim, which decides what is its own; `reader` who the events are handed to. */
 const readEvents = async (
   p: z.infer<typeof PollParams>,
@@ -60,6 +92,13 @@ const readEvents = async (
   try {
     if (p.name === CHAT_CHANGED) {
       return pollChatChanges(p.arguments, p.cursor, reader);
+    }
+    if (
+      CARD_ID.test(p.name) &&
+      agent === undefined &&
+      reader.kind === "owner"
+    ) {
+      return await readCardEvents(p.name, p.cursor);
     }
     if (isChannelEvent(p.name)) {
       return await pollChannelEvents(p, () => deletionsNow());
@@ -103,7 +142,7 @@ const HOLD_REPOLL_MS = 10_000;
  * waits on `chat-sync`'s stamp, never its store's `-wal` (a watch never hears a WAL its writer holds open).
  */
 const signalOf = (name: string): string[] => {
-  if (OWNER_REQUEST_EVENTS.includes(name)) {
+  if (OWNER_REQUEST_EVENTS.includes(name) || CARD_ID.test(name)) {
     return [OWNER_REQUESTS];
   }
   if (name === MESSAGE_RECEIVED) {

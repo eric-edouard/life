@@ -31,9 +31,9 @@ export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 /** The environment variable naming the embedded T3 server's `userdata/environment-id` file (set from the launch base). */
 export const T3_ENVIRONMENT_ID_FILE_ENV = "LIFE_T3_ENVIRONMENT_ID_FILE";
 
-/** The `bun life` commands that write as him (`OWNER_WRITES`, `host/cli.ts`, read here), by the CLI's name or its entry file; dash tokens before the command or verb never bypass it. */
+/** The `bun life` commands that write as him (`OWNER_WRITES`, `host/cli.ts`, read here), by the CLI's name, its entry file or the installed app's helper, matched on the call without its quotes; dash tokens before the command or verb never bypass it. */
 const LIFE_OWNER_WRITE = new RegExp(
-  `\\blife(-entry\\.ts)?(?:\\s+-\\S+)*\\s+(${Object.entries(OWNER_WRITES)
+  `\\blife(-entry\\.ts|\\.exe)?(?:\\s+-\\S+)*\\s+(${Object.entries(OWNER_WRITES)
     .map(([command, verbs]) =>
       verbs === true
         ? command
@@ -410,7 +410,7 @@ const SEND_RULES: {
     // The shell twins of `ask_life` and `apply_owner_instruction`: an agent never writes as him, whatever the environment it runs in.
     name: "his word from a shell",
     why: (_c, text) =>
-      LIFE_OWNER_WRITE.test(text)
+      LIFE_OWNER_WRITE.test(text.replaceAll(/["']/g, ""))
         ? "Agents don't ask Life or change his instructions as him. Ask him through your registered agent tools (`submit_request_for_owner` there). If your command only mentions one (a search, a commit message), put that text in a file and pass the file (`grep -f`, `git commit -F`)."
         : undefined,
   },

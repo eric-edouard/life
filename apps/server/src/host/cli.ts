@@ -168,7 +168,7 @@ function buildEventsCommand(slot: ExitSlot): Command {
   const cmd = new Command("events");
   addSub(
     cmd,
-    "wait <event> [args]",
+    "wait <event-or-card> [args]",
     slot,
     async (
       name: string,

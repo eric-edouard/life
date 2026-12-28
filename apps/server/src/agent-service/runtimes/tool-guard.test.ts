@@ -443,7 +443,22 @@ test("send-guard-owner-writes-all-forms: every OWNER_WRITES entry is refused in 
   for (const prefix of [
     "bun apps/server/src/agent-service/life-entry.ts",
     "life",
+    // The installed app's helper runs `pair` by hand since 28 Dec 2026.
+    "/Applications/Life.app/Contents/Helpers/life",
+    '"/Applications/Life.app/Contents/Helpers/life"',
+    "'/Applications/Life.app/Contents/Helpers/life'",
+    '"C:/Life/life.exe"',
   ]) {
+    for (const inv of [
+      "pair",
+      '"pair"',
+      "'pair' chief",
+      '"memory" "delete"',
+      '"--" "pair" "chief"',
+      '"memory" "--" "delete"',
+    ]) {
+      expect(sendRefusalOf(bash(`${prefix} ${inv}`), facts), inv).toBeTruthy();
+    }
     expect(
       sendRefusalOf(bash(`${prefix} change-directory-entry '{}'`), facts)
     ).toBeTruthy();

@@ -16,6 +16,7 @@ import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
   SubmittedRequestEvent,
+  withdrawnOf,
 } from "../../memory/owner-requests/submitted-request-events";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { CHAT_MARKS } from "../messaging/chat-marks";
@@ -402,6 +403,72 @@ test("outside-agent-wait: waiting holds again from the cursor it reached until a
   } finally {
     read.mockRestore();
   }
+});
+
+// Regression case: outside-agent-card-wait (28 Dec 2026). The owner's own thread waits on one card it asked, by its id.
+test("outside-agent-card-wait: an answer given before the wait is news, another card's is not, and only the owner may ask", async () => {
+  const at = new Date(Date.now() - 60_000);
+  const askCard = (id: string, asker: string) => {
+    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+      {
+        asker,
+        at: at.toISOString(),
+        context: "",
+        deadline: new Date(Date.now() + 86_400_000).toISOString(),
+        id,
+        kind: "asked",
+        links: [],
+        onSilence: null,
+        options: [
+          { id: "yes", label: "Yes" },
+          { id: "no", label: "No" },
+        ],
+        question: `Go ${id}?`,
+        schemaVersion: OWNER_REQUESTS_VERSION,
+        title: "Go",
+      },
+    ]);
+    recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, at);
+  };
+  const [mine, other] = ["dec_0000000000e1", "dec_0000000000e2"];
+  askCard(mine, "owner");
+  askCard(other, "t3-test");
+  const card = { arguments: {}, cursor: null, name: mine };
+  const owner = { kind: "owner" } as const;
+  await answerSubmittedRequest(other, ["no"], undefined, { via: "connector" });
+  expect((await pollEvents(card, undefined, owner)).events).toEqual([]);
+  await answerSubmittedRequest(mine, ["yes"], undefined, { via: "connector" });
+  await Bun.sleep(2);
+  const news = await waitForEvents(card, 50);
+  expect(news.events.map((e) => [e.name, e.data])).toMatchObject([
+    ["requestForOwner.answered", { answer: { options: ["yes"] }, id: mine }],
+  ]);
+  // Past its cursor the same answer is old.
+  expect(
+    (await pollEvents({ ...card, cursor: news.cursor }, undefined, owner))
+      .events
+  ).toEqual([]);
+  // Its asker's own withdrawal ends the wait too: the card is gone.
+  const gone = "dec_0000000000e3";
+  askCard(gone, "t3-test");
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+    withdrawnOf(gone, new Date(), "no longer needed"),
+  ]);
+  await Bun.sleep(2);
+  expect(
+    (await waitForEvents({ ...card, name: gone }, 50)).events
+  ).toMatchObject([
+    {
+      data: { id: gone, why: "no longer needed" },
+      name: "requestForOwner.withdrawn",
+    },
+  ]);
+  await expect(pollEvents(card, "t3-test", T3_TEST)).rejects.toThrow(
+    "No event"
+  );
+  await expect(
+    pollEvents({ ...card, name: "dec_0000000000ff" }, undefined, owner)
+  ).rejects.toThrow("No card");
 });
 
 // Regression case: event-replay-max-age.

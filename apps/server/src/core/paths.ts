@@ -8,8 +8,8 @@ import { pathInside } from "./path-inside";
 
 /**
  * Life's own files (prompts, assets): the checkout, or the app's resources (`LIFE_CODE_DIR`). The app's compiled helper
- * has no checkout around it and runs only with the app's environment (its paths and Keychain secrets): run by hand, it
- * stops here; by hand, use the checkout's `bun life`.
+ * has no checkout around it and runs only with the app's environment (its paths and Keychain secrets): run by hand on
+ * the Mac, all but `isHandCommand`'s stop in `helper-environment.ts`; for the rest, use the checkout's `bun life`.
  */
 export const LIFE_CODE_DIR =
   process.env.LIFE_CODE_DIR ?? join(import.meta.dir, "..", "..", "..", "..");
