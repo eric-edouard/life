@@ -16,18 +16,18 @@ extension OutsideThreadDoor {
             ensureSettingsOpen(animated: animated, zoom: zoom)
             openResolvedSettingsPlace(place)
             return true
-        case .settingsPage(let path):
+        case .settingsPage(let targetPath):
             if let settingsIdx = settingsHomeIndex {
                 let hasPendantAbove = path(of: selectedTab)
                     .dropFirst(settingsIdx + 1)
                     .contains { if case .pendant = $0.what { true } else { false } }
                 guard hasPendantAbove else { return false }
                 keepPages(settingsIdx + 1, in: selectedTab)
-                openRaw(.settingsPage(path), animated: false, zoom: .system, closed: closed)
+                openRaw(.settingsPage(targetPath), animated: false, zoom: .system, closed: closed)
                 return true
             }
             ensureSettingsOpen(animated: animated, zoom: zoom)
-            openRaw(.settingsPage(path), animated: false, zoom: .system, closed: closed)
+            openRaw(.settingsPage(targetPath), animated: false, zoom: .system, closed: closed)
             return true
         default:
             return false
