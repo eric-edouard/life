@@ -6,7 +6,7 @@ from each. Under it, it drains an Omi over Bluetooth, keeps each record on disk 
 sends it raw to the voice server, which decides what is speech and what gets transcribed (`docs/voice/sync.md`, "Raw pages
 from a thin phone"). Kotlin, Jetpack Compose, Android 13 (API 33) and later.
 
-Android and iOS (`apps/ios/AGENTS.md`) are first-class phone twins: ship user-facing phone changes on both platforms together unless an owner-approved platform difference applies.
+Android is the twin of the iPhone and Mac apps (`apps/ios/AGENTS.md`). Ship what a person sees on all three together, unless the owner approved a difference.
 
 ## How to
 

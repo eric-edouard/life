@@ -29,29 +29,33 @@ struct AIUsagePage: View {
         let shares = overview.map { AccountShare.of($0, spending: spending, choices: choices) } ?? []
         let dry = shares.first(where: \.isUsedUp)
         SettingsPageScaffold(
-            title: SettingsArea.aiUsage.title, question: dry.map { "\($0.name) is used up" }, ask: .aiUsage
+            title: SettingsArea.aiUsage.title, question: dry.map { "\($0.name) is used up" }, ask: .aiUsage,
+            isWide: true
         ) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                if overview != nil {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                        ForEach(shares) { share in
-                            let shareSource = zoomID(zoomScope, "account-\(share.id)")
-                            AIAccountButton(
-                                share: share, product: overview?.product(ofAccount: share.id, named: share.name),
-                                isReading: !hasRead && share.left == nil && share.id == AccountShare.memoryID
-                            ) { door.open(.aiSheet(.account(share.id)), zoom: .from(shareSource)) }
-                            .pageZoomSource(shareSource)
+            settingsColumns(firstGap: Metrics.Spacing.xl) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                    if overview != nil {
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                            ForEach(shares) { share in
+                                let shareSource = zoomID(zoomScope, "account-\(share.id)")
+                                AIAccountButton(
+                                    share: share, product: overview?.product(ofAccount: share.id, named: share.name),
+                                    isReading: !hasRead && share.left == nil && share.id == AccountShare.memoryID
+                                ) { door.open(.aiSheet(.account(share.id)), zoom: .from(shareSource)) }
+                                .pageZoomSource(shareSource)
+                            }
+                            SettingsNoteLine(text: "Whole accounts, including your own chats.")
                         }
-                        SettingsNoteLine(text: "Whole accounts, including your own chats.")
+                    } else if view != nil {
+                        Text("Usage unknown.").font(.titleLight).foregroundStyle(Palette.muted)
+                    } else {
+                        ReadWait(state: settingsRead[""])
                     }
-                } else if view != nil {
-                    Text("Usage unknown.").font(.titleLight).foregroundStyle(Palette.muted)
-                } else {
-                    ReadWait(state: settingsRead[""])
+                    if let overview, dry != nil || agents.change != nil || agents.failure != nil {
+                        usedUp(shares, in: overview, choices: choices)
+                    }
                 }
-                if let overview, dry != nil || agents.change != nil || agents.failure != nil {
-                    usedUp(shares, in: overview, choices: choices)
-                }
+            } second: {
                 UsedByLife(now: AIMonth(start: monthStart, spending: spending), earlier: earlier, isReading: !hasRead)
             }
             .padding(.bottom, Metrics.Spacing.l)
@@ -91,7 +95,8 @@ struct AIUsagePage: View {
     }
 
     @ViewBuilder private func rows(_ view: SettingsView) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+        let limit = view.setting(SettingsMap.spendingLimit)
+        settingsColumns(firstGap: Metrics.Spacing.zero) {
             SettingsRowButton(
                 title: view.setting(SettingsMap.memoryAI)?.label ?? "Memory AI",
                 detail: view.setting(SettingsMap.memoryAI)?.now ?? "Unknown", id: AID.settingsRow(SettingsMap.memoryAI),
@@ -102,7 +107,7 @@ struct AIUsagePage: View {
                 id: AID.settingsRow(SettingsMap.agentAI),
                 zooming: { door.openSettings(.ai(.agents), zoom: .from($0)) }
             )
-            let limit = view.setting(SettingsMap.spendingLimit)
+        } second: {
             SettingsRowButton(
                 title: limit?.label ?? "Spending limit",
                 detail: SpendingLimits.words(

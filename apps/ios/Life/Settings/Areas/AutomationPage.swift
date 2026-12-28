@@ -27,7 +27,7 @@ struct AutomationPage: View {
         let view = settingsRead.value
         let automation = view?.automation
         let level = pending ?? automation?.level
-        PicturePage(title: SettingsArea.automation.title, subtitle: "What can Life do without asking?") {
+        PicturePage(title: SettingsArea.automation.title, subtitle: "What can Life do without asking?", isWide: true) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 if let automation {
                     ChoiceSelector(
