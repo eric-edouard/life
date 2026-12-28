@@ -315,12 +315,13 @@ import Timeline
         }
         await harness.run {
             #expect(await eventually { await harness.status().recording.isRecording })
-            await harness.fake.pressButton()
+            await harness.fake.pressButton(at: harness.clock.date)
             #expect(await harness.status().recording.isRecording, "a short press while recording changes nothing")
             await harness.coordinator.requestPause()
             #expect(await eventually { await harness.status().recording.isPaused })
+            await harness.advanceClock(by: .seconds(4))
             let startsBefore: Int = await harness.fake.commands.filter { $0 == .startRecording }.count
-            await harness.fake.pressButton()
+            await harness.fake.pressButton(at: harness.clock.date)
             // Short press while paused must NEVER resume recording or send startRecording.
             await harness.quiesce()
             #expect(await harness.status().recording.isPaused)
