@@ -256,6 +256,26 @@ describe("Windows Move UI controls & real progress (C2)", () => {
     expect(movePageHtml(S)).toContain("Finish later");
     reply = undefined;
 
+    // What Life can't be sure of doesn't hold "Done" back, and isn't called reconnected.
+    reply = JSON.stringify({
+      brought: "Memory came with it.",
+      lines: [
+        { id: "google", name: "Google", state: "done" },
+        {
+          id: "others",
+          isOptional: true,
+          name: "1Password and plugins",
+          state: "unknown",
+        },
+      ],
+    });
+    actions.showList();
+    await Bun.sleep(0);
+    expect(movePageHtml(S)).toContain("What’s left is up to you.");
+    expect(movePageHtml(S)).toContain("If you used them");
+    expect(movePageHtml(S)).toContain(">Done</button>");
+    reply = undefined;
+
     // Everything works: the same button ends the move.
     summary.lines = summary.lines.map((line) => ({ ...line, state: "done" }));
     actions.showList();

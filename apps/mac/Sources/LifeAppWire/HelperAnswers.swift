@@ -116,8 +116,13 @@ public struct MoveLine: Decodable, Equatable, Identifiable, Sendable {
     /// Its button's words, and the setup page it opens. None: it is done on the phone, or in Terminal for plugins.
     public let act: String?
     public let step: String?
+    /// Life can't be sure the old computer used it, or it can do without: said, but "Done" never waits for it.
+    public let isOptional: Bool?
 
-    public init(id: String, name: String, state: State, act: String? = nil, step: String? = nil) {
+    public init(
+        id: String, name: String, state: State, act: String? = nil, step: String? = nil, isOptional: Bool? = nil
+    ) {
+        self.isOptional = isOptional
         self.id = id
         self.name = name
         self.state = state

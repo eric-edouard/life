@@ -20,7 +20,8 @@ internal struct MoveListRenderedUITests {
                     {"id":"ai","name":"Claude","state":"todo","act":"Sign in","step":"ai"},
                     {"id":"apps","name":"Paired apps","state":"failed","act":"Pair","step":"pair"},
                     {"id":"one_password","name":"1Password","state":"todo"},
-                    {"id":"plugins","name":"Plugins","state":"todo"}]}
+                    {"id":"plugins","name":"Plugins","state":"todo"},
+                    {"id":"others","name":"1Password, plugins and Connected Lives","state":"unknown","isOptional":true}]}
                     """, ""
                 )
             })
@@ -33,6 +34,7 @@ internal struct MoveListRenderedUITests {
         #expect(page.says("It didn’t come over"))
         #expect(page.says("In Settings on your phone"))
         #expect(page.says("Add their keys again in Terminal"))
+        #expect(page.says("If you used them"))
         try await page.capture("move-list")
     }
 }

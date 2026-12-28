@@ -1,8 +1,19 @@
-# Settings with no screen yet
+# The email report, and settings with no screen yet
 
-How-to: turn on the parts of Life the app has no screen for: the email report, where your code lives, older months and your
-past assistant chats. Each takes a checkout of Life (`git clone https://github.com/eric-edouard/life.git`, then
-`bun install`) and a Terminal.
+How-to: get the nightly report by email from your phone, and turn on the parts of Life the app has no screen for.
+
+## The report by email
+
+The nightly report stays on your computer. To get it by email too, open **Settings › Interruptions › Alerts and
+wording › Computer alerts** on your phone and tap **By email**. It goes from your own Google account to that same
+address, once a night. If Google isn't connected yet, the same tap signs you in first.
+
+Only a tap in the app turns it on. The same page turns it off.
+
+## Before the settings with no screen
+
+Where your code lives, older months and your past assistant chats each take a checkout of Life
+(`git clone https://github.com/eric-edouard/life.git`, then `bun install`) and a Terminal.
 
 Point the checkout at the app's data first, in the same Terminal. Without these two lines a command acts on the
 checkout's own folders and the app never sees it:
@@ -15,14 +26,6 @@ export LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"
 `bun life settings list` shows every setting with what it does; `bun life settings set <key> <value>` changes one (or
 several together), with `--said` saying why and `--yes` confirming a change that sends more off your Mac. After a
 change, quit Life from its menu and open it again, so it reads the new settings.
-
-## The report by email
-
-The nightly report stays on your computer. To get it by email too, open **Settings › Interruptions › Alerts and
-wording › Computer alerts** on your phone and tap **By email**. It goes from your own Google account to that same
-address, once a night. If Google isn't connected yet, the same tap signs you in first.
-
-Only a tap in the app turns it on. The same page turns it off.
 
 ## Where your code lives
 

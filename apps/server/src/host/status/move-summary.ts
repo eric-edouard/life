@@ -25,6 +25,8 @@ export interface MoveLine {
   /** What its button says, with the setup page (`step`) that does it. None: it is done on the phone, or in Terminal for plugins. */
   act?: string;
   id: string;
+  /** Life can't be sure the old computer used it, or it can do without: said, but "Done" never waits for it. */
+  isOptional?: boolean;
   name: string;
   state: MoveLineState;
   step?: "address" | "agents" | "ai" | "messaging" | "pair" | "sources";
@@ -90,6 +92,8 @@ function carriedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
   const hasAddress =
     now.address !== undefined &&
     (now.address === receipt.address || now.address !== receipt.had.address);
+  // What a handoff no one can read held is a guess.
+  const guess = receipt.handoff === "unreadable" ? { isOptional: true } : {};
   const stateOf = (isHere: boolean): MoveLineState =>
     isHere ? "done" : "failed";
   const lines: MoveLine[] = [];
@@ -99,6 +103,10 @@ function carriedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
     lines.push({
       act: "Choose",
       id: "address",
+      // An address already here works, and one he chose can't be changed.
+      ...(now.address === undefined || isOnItsWay
+        ? guess
+        : { isOptional: true }),
       name: "Web address",
       state: isOnItsWay ? "unknown" : stateOf(hasAddress),
       step: "address",
@@ -108,6 +116,7 @@ function carriedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
     lines.push({
       act: "Pair",
       id: "apps",
+      ...guess,
       name: "Paired apps",
       state: stateOf(now.apps.some((id) => !receipt.had.apps.includes(id))),
       step: "pair",
@@ -138,9 +147,10 @@ function usedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
   };
   if (!used) {
     return [
-      phone,
+      { ...phone, isOptional: true },
       {
         id: "others",
+        isOptional: true,
         name: "1Password, plugins and Connected Lives",
         state: "unknown",
       },

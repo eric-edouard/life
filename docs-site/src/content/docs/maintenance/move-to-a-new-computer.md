@@ -13,7 +13,7 @@ Move Life between Macs, between Windows PCs, or from one to the other using your
 4. Wait for your cloud folder to finish syncing to the new computer.
 5. Install Life on the new computer, restore from your backup folder, and enter your recovery key.
 6. Life then lists what is left to reconnect: only what you used, such as your phone, messaging networks, Google, 1Password, your AI account and Mac permissions. Most lines have a button that opens the right page. 1Password and connected Lives are reconnected in **Settings** on your phone, and plugin keys are added again in Terminal with `bun life plugin secret set`. A line gets a tick once it is connected here. For 1Password and plugins, that means a sign-in is saved here: Life does not test it. If something did not come over, or Life cannot tell, the line says so.
-7. Click **Finish later** to stop. The list stays under **Finish setup** until everything is connected.
+7. Click **Finish later** to stop. The list stays under **Finish setup** until everything Life knows you used is connected and you click **Done**.
 
 The handoff snapshot lets the new computer reclaim your web address, non-phone connected assistants and OpenRouter key. If you cancel, you can resume Life on the old computer.
 

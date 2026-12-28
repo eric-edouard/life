@@ -371,7 +371,10 @@ struct MoveStep: View {
 
     static func lead(_ brought: String, _ lines: [MoveLine], isDone: Bool) -> String {
         guard !lines.isEmpty else { return brought }
-        if isDone { return "\(brought) Everything is reconnected." }
+        if isDone {
+            let isAllHere = lines.allSatisfy { $0.state == .done }
+            return "\(brought) \(isAllHere ? "Everything is reconnected." : "What’s left is up to you.")"
+        }
         let count = NumberFormatter.localizedString(from: NSNumber(value: lines.count), number: .spellOut)
         return
             "\(brought) \(count.prefix(1).uppercased() + count.dropFirst()) \(lines.count == 1 ? "thing" : "things") to reconnect."
@@ -407,6 +410,8 @@ struct MoveStep: View {
         switch line.state {
         case .done: nil
         case .failed: "It didn’t come over"
+        case .unknown where line.act == nil && line.isOptional == true:
+            "Life can’t tell. If you used them: Settings on your phone, Terminal for plugin keys"
         case .unknown: "Life can’t tell yet"
         // A plugin's keys have no page: only its owner's own command sets them (`docs/use/plugins.md`).
         case .todo where line.id == "plugins": "Add their keys again in Terminal"
