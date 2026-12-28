@@ -164,6 +164,9 @@ private final class Clock: Sendable {
     let run = await book.performAnswer(add, under: "answer:obs_cal", tap: "tap-cal") { emit in
         emit(.started)
         emit(.planned(["recorded", "added"], limitSeconds: 60, at: clock.now))
+        while await MainActor.run(body: { book["answer:obs_cal"]?.limit == nil }) {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
         clock.pass(25)
         try? await Task.sleep(for: .milliseconds(30))
         let stillWorking = await MainActor.run { book.isStillWorking("answer:obs_cal") }
@@ -197,6 +200,9 @@ private final class Clock: Sendable {
     let run = await book.performAnswer(send, under: "answer:obs_slow", tap: "tap-slow") { emit in
         emit(.started)
         emit(.planned(["handed", "confirmed"], limitSeconds: 120, at: clock.now))
+        while await MainActor.run(body: { book["answer:obs_slow"]?.limit == nil }) {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
         clock.pass(25)
         try? await Task.sleep(for: .milliseconds(30))
         let stillRunning = await MainActor.run { book["answer:obs_slow"]?.isRunning == true }

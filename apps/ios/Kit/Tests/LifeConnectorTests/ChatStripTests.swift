@@ -310,6 +310,6 @@ private var utc: Calendar {
         RequestForOwner.Option.self,
         from: Data(#"{"id":"show","label":"Show on my computer","role":"show-on-computer"}"#.utf8))
     let running = ActionState<ActionProof>.running(steps: [], limit: nil)
-    #expect(AnswerOutcome.of(running, option: looks, needs: nil, doneSeenBy: .bank) == nil)
+    #expect(AnswerOutcome.of(running, option: looks, needs: nil, doneSeenBy: .access) == nil)
     #expect(AnswerOutcome.of(running, option: show, needs: nil) == nil)
 }

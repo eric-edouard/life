@@ -55,11 +55,13 @@ class ActionBook<Key : Any>(pairing: String?) {
     fun endIfSilent(key: Key, now: Instant): Boolean {
         val state = this[key] ?: return false
         if (!state.isRunning) return false
-        if (state.isLate(now)) {
-            set(key, state.applying(ActionEvent.Failed(ActionFailure.noAnswer)))
-            return true
+        if (key in hasPlan) {
+            if (state.isLate(now)) {
+                set(key, state.applying(ActionEvent.Failed(ActionFailure.noAnswer)))
+                return true
+            }
+            return false
         }
-        if (key in hasPlan) return false
         if ((silence(key, now) ?: return false) < MacSilence.NO_ANSWER_AFTER) return false
         set(key, state.applying(ActionEvent.Failed(ActionFailure.noAnswer)))
         return true

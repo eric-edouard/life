@@ -56,13 +56,16 @@ class ActionRuns<Key : Any>(
         answers.clear()
     }
 
+    private fun isHeld(key: Key): Boolean =
+        attempts[key]?.let { it.outcome.isRunning || it.isSilenced } == true
+
     /** Runs one action under `key`; a second tap while its call is open is ignored. `succeeded` runs in the step that
      * applies its success. Only an answer (`tap`) ends when no plan came in 20 s or the server's limit passed, while
      * still holding the card until the call closes so late `confirmed` or final results apply. */
     suspend fun perform(
         key: Key, tap: String? = null, succeeded: () -> Unit = {}, body: suspend (emit: (ActionEvent) -> Unit) -> Unit,
     ): Run {
-        if (attempts[key] != null) return Run(book[key] ?: ActionState.Idle)
+        if (isHeld(key)) return Run(book[key] ?: ActionState.Idle)
         val attempt = Attempt(now(), book.pairing)
         if (!book.begin(key, attempt.began)) return Run(book[key] ?: ActionState.Idle)
         attempts[key] = attempt
@@ -112,7 +115,7 @@ class ActionRuns<Key : Any>(
     suspend fun performAnswer(
         request: AnswerRequest, key: Key, tap: String, succeeded: () -> Unit = {}, body: suspend (emit: (ActionEvent) -> Unit) -> Unit,
     ): Run {
-        if (attempts[key] != null || book[key]?.isRunning == true) return Run(book[key] ?: ActionState.Idle)
+        if (isHeld(key) || book[key]?.isRunning == true) return Run(book[key] ?: ActionState.Idle)
         val running = Running(request)
         answers[request.ref] = running
         try {

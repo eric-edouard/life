@@ -59,12 +59,14 @@ public struct ActionBook<Key: Hashable & Sendable>: Sendable {
     /// `MacSilence.noAnswerAfter` (20 s). Once a plan arrived, silence alone only shows "Still working".
     public mutating func endIfSilent(_ key: Key, at now: Date) -> Bool {
         guard let state = states[key], state.isRunning else { return false }
-        if state.isLate(at: now) {
-            states[key]?.apply(.failed(.noAnswer))
-            return true
+        if hasPlan.contains(key) {
+            if state.isLate(at: now) {
+                states[key]?.apply(.failed(.noAnswer))
+                return true
+            }
+            return false
         }
-        guard !hasPlan.contains(key), let silence = silence(of: key, at: now), silence >= MacSilence.noAnswerAfter
-        else {
+        guard let silence = silence(of: key, at: now), silence >= MacSilence.noAnswerAfter else {
             return false
         }
         states[key]?.apply(.failed(.noAnswer))

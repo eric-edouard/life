@@ -112,9 +112,11 @@ class ActionRunsTest {
 
     /** A1/A2: Over 20 s of silence after a plan arrived stays running, then `confirmed` turns solid and green. */
     @Test fun silenceOverTwentySecondsAfterPlanAppliesConfirmed() = runBlocking {
-        val run = book.performAnswer(send, "obs_slow", "tap-slow") { emit ->
+        val slowSend = AnswerRequest("obs_slow", listOf("send"))
+        val run = book.performAnswer(slowSend, "obs_slow", "tap-slow") { emit ->
             emit(ActionEvent.Started)
             emit(ActionEvent.Planned(listOf("handed", "confirmed"), 120.0, time))
+            until { (book["obs_slow"] as? ActionState.Running)?.limit != null }
             time = time.plusSeconds(25)
             delay(15)
             assertTrue(book["obs_slow"]!!.isRunning && book.isStillWorking("obs_slow"))
@@ -127,9 +129,11 @@ class ActionRunsTest {
 
     /** A1/A2: Past the server limit, the open call still holds the card and applies a late `confirmed`. */
     @Test fun pastServerLimitHoldsCardAndAppliesLateConfirmed() = runBlocking {
+        val lateSend = AnswerRequest("obs_late", listOf("send"))
+        val lateLater = AnswerRequest.later("obs_late")
         val release = CompletableDeferred<Unit>()
         val first = async {
-            book.performAnswer(send, "obs_late", "tap-late") { emit ->
+            book.performAnswer(lateSend, "obs_late", "tap-late") { emit ->
                 emit(ActionEvent.Started)
                 emit(ActionEvent.Planned(listOf("handed", "confirmed"), 30.0, time))
                 release.await()
@@ -140,8 +144,8 @@ class ActionRunsTest {
         until { (book["obs_late"] as? ActionState.Running)?.limit != null }
         time = time.plusSeconds(31)
         until { book["obs_late"]?.isRunning == false }
-        book.performAnswer(later, "obs_late", "tap-second") { fail("second answer must not start while call is open") }
-        assertEquals(send, book.runningAnswer("obs_late"))
+        book.performAnswer(lateLater, "obs_late", "tap-second") { fail("second answer must not start while call is open") }
+        assertEquals(lateSend, book.runningAnswer("obs_late"))
         release.complete(Unit)
         val run = first.await()
         assertEquals(DraftDelivery.Sent, DraftDelivery.of(run.outcome))

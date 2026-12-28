@@ -32,7 +32,7 @@ sealed interface DraftDelivery {
     fun spoken(i: Int): String = when {
         !isDrafted(i) -> "Sent"
         this is MayHaveGone -> "May have gone"
-        this is Handed -> "Sending"
+        this is Handed && i < bubbles -> "Sending"
         else -> "Draft"
     }
 
