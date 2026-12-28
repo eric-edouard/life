@@ -15,6 +15,7 @@ internal struct ConversationPlayer: View {
     @Environment(SyncStore.self) private var sync
     @State private var speed: Double = 1
     @State private var isFetching = false
+    @State private var notKept = false
     @State private var failed = false
     @State private var fetch: Task<Void, Never>?
     @State private var currentSpanIndex = 0
@@ -52,29 +53,33 @@ internal struct ConversationPlayer: View {
 
     internal var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            HStack(alignment: .center, spacing: Metrics.Spacing.m) {
-                playButton
-                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                    Text(PhoneCopy.theRecording).font(.line).fontWeight(.semibold).foregroundStyle(Palette.fg)
-                    Text(timeLine).font(.meta).monospacedDigit().foregroundStyle(Palette.muted)
-                }
-                Spacer(minLength: Metrics.Spacing.zero)
-                SpeedPill(speed: $speed) { if isCurrent { playback.setRate(Float($0)) } }
-            }
-            if totalDuration > 0 {
-                Slider(
-                    value: Binding(get: { displayedElapsed }, set: { scrubTime = $0 }),
-                    in: 0...totalDuration,
-                    onEditingChanged: { editing in
-                        if !editing, let target = scrubTime {
-                            scrubTime = nil
-                            seek(to: target)
-                        }
+            if notKept {
+                AudioNotKept()
+            } else {
+                HStack(alignment: .center, spacing: Metrics.Spacing.m) {
+                    playButton
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                        Text(PhoneCopy.theRecording).font(.line).fontWeight(.semibold).foregroundStyle(Palette.fg)
+                        Text(timeLine).font(.meta).monospacedDigit().foregroundStyle(Palette.muted)
                     }
-                )
-                .tint(Palette.fg)
-                .accessibilityLabel(PhoneCopy.theRecording)
-                .accessibilityValue(timeLine)
+                    Spacer(minLength: Metrics.Spacing.zero)
+                    SpeedPill(speed: $speed) { if isCurrent { playback.setRate(Float($0)) } }
+                }
+                if totalDuration > 0 {
+                    Slider(
+                        value: Binding(get: { displayedElapsed }, set: { scrubTime = $0 }),
+                        in: 0...totalDuration,
+                        onEditingChanged: { editing in
+                            if !editing, let target = scrubTime {
+                                scrubTime = nil
+                                seek(to: target)
+                            }
+                        }
+                    )
+                    .tint(Palette.fg)
+                    .accessibilityLabel(PhoneCopy.theRecording)
+                    .accessibilityValue(timeLine)
+                }
             }
         }
         .padding(.horizontal, Metrics.Spacing.s)
@@ -82,6 +87,9 @@ internal struct ConversationPlayer: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(Palette.tint)
         .onChange(of: id) {
+            fetch?.cancel()
+            isFetching = false
+            notKept = false
             speed = 1
             currentSpanIndex = 0
             scrubTime = nil
@@ -163,7 +171,16 @@ internal struct ConversationPlayer: View {
         isFetching = true
         failed = false
         fetch = Task {
-            let file = await ClipAudio.file(span.job, client: sync.client)
+            let file: URL?
+            do { file = try await ClipAudio.file(span.job, client: sync.client) } catch ServerClient.ClientError.server(
+                404, _, _)
+            {
+                guard !Task.isCancelled else { return }
+                if isCurrent { playback.stop() }
+                isFetching = false
+                notKept = true
+                return
+            } catch { file = nil }
             guard !Task.isCancelled else { return }
             isFetching = false
             // It takes over what held the player at his tap, playing or paused; what he starts while the file loads stays.
@@ -178,5 +195,11 @@ internal struct ConversationPlayer: View {
             }
             if isPlayed { playback.setRate(Float(speed)) } else { failed = true }
         }
+    }
+}
+
+struct AudioNotKept: View {
+    var body: some View {
+        Text("Audio not kept").font(.line).foregroundStyle(Palette.muted)
     }
 }

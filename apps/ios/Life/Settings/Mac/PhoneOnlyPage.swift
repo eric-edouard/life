@@ -31,7 +31,8 @@ struct PhoneOnlyPage: View {
 extension SettingsPageView {
     @ViewBuilder func destinationContent<Content: View>(@ViewBuilder shared: () -> Content) -> some View {
         switch page {
-        case .more(.pendant), .area(.pendant), .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice:
+        case .more(.pendant), .area(.pendant), .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice,
+            .recordingPrivacy, .newVoices:
             PhoneOnlyPage(title: "Pendant", message: "Open Life on your phone to change pendant settings.")
         case .phone(.phoneBackup), .phone(.permissions):
             PhoneOnlyPage()

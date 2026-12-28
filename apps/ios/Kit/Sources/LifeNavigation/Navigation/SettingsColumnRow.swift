@@ -122,7 +122,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
         case .vault:
             .security
         case .updates, .computerSleep, .rememberedScreen, .connectionAndSetup, .computerSetup, .connectionDetails,
-            .speechToText:
+            .speechToText, .recordingPrivacy, .newVoices:
             .computer
         case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide:
             .pendant
