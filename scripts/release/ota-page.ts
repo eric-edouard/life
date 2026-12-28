@@ -149,12 +149,13 @@ function draw() {
   stage.dataset.tone = view.tone;
   const whoEl = $("who");
   const focusPhone = phoneByModelOf(phones, selectedModel);
-  if (focusPhone && phones.length > 1) {
+  const hostBlocked = reached && status && status.host && status.host.state !== "compatible" && !view.isLive;
+  if (!hostBlocked && focusPhone && phones.length > 1) {
     whoEl.hidden = false;
     whoEl.textContent = detectedModel === focusPhone.model
       ? phoneNameOf(focusPhone.model) + " · This iPhone"
       : phoneNameOf(focusPhone.model) + (detectedModel ? " · Other iPhone" : "");
-  } else if (focusPhone && detectedModel === focusPhone.model) {
+  } else if (!hostBlocked && focusPhone && detectedModel === focusPhone.model) {
     whoEl.hidden = false;
     whoEl.textContent = phoneNameOf(focusPhone.model);
   } else {
@@ -187,13 +188,15 @@ function draw() {
     flow.replaceChildren(...parts);
   }
   // Each iPhone and the build it runs; tapping switches which phone's updates are shown.
-  const rows = phoneRowsOf(latest, phones, now, detectedModel, phones.length > 1 ? selectedModel : undefined);
+  const lastDownload = reached && status ? status.lastDownload : null;
+  const rows = phoneRowsOf(latest, phones, now, detectedModel, phones.length > 1 ? selectedModel : undefined, lastDownload);
   $("phoneList").replaceChildren(...rows.map((r) => phoneItem(r, phones.length > 1)));
   $("phones").hidden = !rows.length;
-  const isAllNewest = latest && phones.length && phones.every((p) => p.build === latest.build);
+  const isAllNewest = latest && phones.length && phones.every((p) => !isPhoneStale(p, lastDownload, now) && p.build === latest.build);
   $("newest").hidden = !latest || isAllNewest;
   if (latest) $("newest").textContent = "Newest on this page: " + buildLabelOf(latest.build) + " · " + (latest.bytes / 1048576).toFixed(1) + " MB";
   const shown = focusPhone || (phones.length ? oldestPhoneOf(phones) : null);
+  const shownFresh = shown && !isPhoneStale(shown, lastDownload, now) ? shown : null;
   $("notify").hidden = !reached;
   const next = reached && status ? makingViewOf(status, now) : undefined;
   $("next").hidden = !next;
@@ -208,15 +211,15 @@ function draw() {
   $("fresh").textContent = isChecking ? "Checking" : reached ? "Checked " + agoOf(new Date(checkedAt).toISOString(), now) : checkedAt ? "Last reached your Mac " + agoOf(new Date(checkedAt).toISOString(), now) : "Not reached yet";
   $("whatsNew").hidden = !latest;
   if (latest) {
-    const better = improvementsOf(latest, shown ? shown.build : "");
+    const better = improvementsOf(latest, shownFresh ? shownFresh.build : "");
     $("better").replaceChildren(...better.map((line) => make("li", line)));
     $("better").hidden = !better.length;
-    const since = shown && shown.build !== latest.build ? buildInstantOf(shown.build) : 0;
+    const since = shownFresh && shownFresh.build !== latest.build ? buildInstantOf(shownFresh.build) : 0;
     const all = showAll ? latest.changes : latest.changes.slice(0, 8);
     const item = (c) => { const li = make("li", c.subject); li.append(make("small", agoOf(c.at, now))); return li; };
     const fresh = since ? all.filter((c) => Date.parse(c.at) > since) : all;
     const older = since ? all.filter((c) => Date.parse(c.at) <= since) : [];
-    const whose = shown && phones.length > 1 ? phoneNameOf(shown.model) : "your iPhone";
+    const whose = shownFresh && phones.length > 1 ? phoneNameOf(shownFresh.model) : "your iPhone";
     $("newTitle").textContent = since && better.length ? "New for " + whose : "What's new";
     $("olderTitle").textContent = "Already on " + whose;
     $("changes").replaceChildren(...fresh.map(item));

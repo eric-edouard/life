@@ -357,4 +357,82 @@ describe("ota-server and his iPhones", (): void => {
       await voice.stop(true);
     }
   });
+
+  it("exposes host compatibility in status.json and reflects host changes without rebuilding", async (): Promise<void> => {
+    const root = await mkdtemp(join(tmpdir(), "ota-host-status-"));
+    const publicDir = join(root, "public");
+    const requiredHostCommit = "3df04a29fdf28f6a3f7d0de024adda85594e1de9";
+    await Bun.write(
+      join(publicDir, "build.json"),
+      JSON.stringify({
+        build: "20261228.1400",
+        builtAt: "2026-12-28T14:00:00Z",
+        bytes: 42,
+        changes: [],
+        commit: "abc1234",
+        installUrl: "itms-services://test",
+        requiredHostCommit,
+      })
+    );
+    let currentState: "compatible" | "too_old" | "unknown" = "too_old";
+    const handle = otaHandlerOf(
+      {
+        eventsPath: join(root, "events.jsonl"),
+        ipaPrefix: "Life",
+        port: 0,
+        publicDir,
+        title: "Life",
+      },
+      undefined,
+      () => Promise.resolve([]),
+      (commit) => {
+        expect(commit).toBe(requiredHostCommit);
+        return Promise.resolve(
+          currentState === "too_old"
+            ? {
+                currentVersion: "1.5.0",
+                neededVersion: "1.6.0",
+                state: "too_old",
+              }
+            : currentState === "unknown"
+              ? { state: "unknown" }
+              : { currentVersion: "1.6.0", state: "compatible" }
+        );
+      }
+    );
+    const first: unknown = await (
+      await handle(new Request("http://127.0.0.1/status.json"))
+    ).json();
+    expect(first).toMatchObject({
+      host: {
+        currentVersion: "1.5.0",
+        neededVersion: "1.6.0",
+        state: "too_old",
+      },
+    });
+
+    // When a new server instance reads status after the host catches up (no build.json rebuild), it reports compatible.
+    currentState = "compatible";
+    const refreshedHandle = otaHandlerOf(
+      {
+        eventsPath: join(root, "events.jsonl"),
+        ipaPrefix: "Life",
+        port: 0,
+        publicDir,
+        title: "Life",
+      },
+      undefined,
+      () => Promise.resolve([]),
+      () => Promise.resolve({ currentVersion: "1.6.0", state: "compatible" })
+    );
+    const second: unknown = await (
+      await refreshedHandle(new Request("http://127.0.0.1/status.json"))
+    ).json();
+    expect(second).toMatchObject({
+      host: {
+        currentVersion: "1.6.0",
+        state: "compatible",
+      },
+    });
+  });
 });
