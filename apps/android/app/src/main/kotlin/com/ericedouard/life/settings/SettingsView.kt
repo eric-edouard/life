@@ -1,9 +1,16 @@
 package com.ericedouard.life.settings
 
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.settings.agents.AISelection
 import java.time.Instant
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -33,6 +40,7 @@ data class SettingsView(
     val hostPower: HostPower? = null,
     val aiOverview: AiOverview? = null,
     val openRouterModels: List<OpenRouterCatalogModel> = emptyList(),
+    val openRouterPauses: List<OpenRouterPause> = emptyList(),
     /** Screen lock and still capability on his computer (macOS and Windows). */
     val hostScreen: HostScreen? = null,
     /** Null on a Windows computer. */
@@ -78,6 +86,34 @@ data class SettingsView(
     }
 
     fun setting(key: String): Setting? = settings.firstOrNull { it.key == key }
+    fun openRouterPause(use: String): OpenRouterPause? = openRouterPauses.firstOrNull { it.use == use }
+
+    /** Retention of the chosen OpenRouter memory model; null when the catalog is absent and no custom model is set. */
+    fun memoryOpenRouterRetention(shownModel: JsonElement?): OpenRouterRetention? {
+        val id = shownModel?.text
+        if (id != null) {
+            return openRouterModels.firstOrNull { it.id == id }?.retention ?: OpenRouterRetention.Unknown
+        }
+        return openRouterModels.firstOrNull { it.isRecommended }?.retention
+    }
+
+    /** Retention of the chosen OpenRouter agents model; null when agents don't use OpenRouter (`pi`). */
+    fun agentsOpenRouterRetention(shownAgent: JsonElement?): OpenRouterRetention? {
+        val selection = shownAgent?.let(AISelection::of)
+        val instanceId = selection?.instanceId ?: aiOverview?.agents?.instanceId
+        val isPi = instanceId == "pi" || (instanceId != null && aiOverview?.account(instanceId)?.driver == "pi")
+        if (!isPi) return null
+        val choices = setting(SettingsMap.AGENT_AI)?.choices.orEmpty()
+        val piModels = choices.mapNotNull { it.agent }.filter { it.instanceId == instanceId }
+        val modelId = selection?.model
+        if (modelId != null) {
+            val match = piModels.firstOrNull { it.modelId == modelId } ?: return OpenRouterRetention.Unknown
+            if (match.retention != OpenRouterRetention.Unknown) return match.retention
+            val catalogId = match.openRouterModel ?: modelId.removePrefix("openrouter/")
+            return openRouterModels.firstOrNull { it.id == catalogId }?.retention ?: OpenRouterRetention.Unknown
+        }
+        return openRouterModels.firstOrNull { it.isRecommended }?.retention
+    }
     /** Said wherever all is said to be well, or a list to be whole. */
     val unreadLine: String?
         get() = when (unread) {
@@ -142,6 +178,9 @@ data class SettingsView(
             val openRouterModels = rows("openRouterModels").mapNotNull {
                 reading { LifeAPI.json.decodeFromJsonElement<OpenRouterCatalogModel>(it) }
             }
+            val openRouterPauses = rows("openRouterPauses").mapNotNull {
+                reading { LifeAPI.json.decodeFromJsonElement<OpenRouterPause>(it) }
+            }
             val profile = part("profile")?.let { reading { LifeAPI.json.decodeFromJsonElement<Profile>(it) } }
             val setupSteps = part("setupSteps")?.let { steps -> reading { steps.jsonArray } }
                 ?.mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<ListedSetupStep>(it) } }
@@ -154,7 +193,7 @@ data class SettingsView(
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
-                hostComputer, hostPower, aiOverview, openRouterModels, hostScreen, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
+                hostComputer, hostPower, aiOverview, openRouterModels, openRouterPauses, hostScreen, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
             )
         }
 
@@ -164,7 +203,29 @@ data class SettingsView(
     }
 }
 
-/** One zero-retention model in OpenRouter's live catalog, ready for the model picker. */
+/** Whether an OpenRouter model's hosts promise zero retention; any unknown or missing wire value reads as `Unknown`. */
+@Serializable(with = OpenRouterRetentionSerializer::class)
+enum class OpenRouterRetention(val wire: String) {
+    Nothing("nothing"),
+    Flagged("flagged"),
+    NoPromise("noPromise"),
+    Unknown("unknown");
+
+    val mayKeepCopy: Boolean get() = this == Flagged || this == NoPromise
+    val needsAcceptance: Boolean get() = this == Flagged || this == NoPromise
+
+    companion object {
+        fun of(raw: String?): OpenRouterRetention = entries.firstOrNull { it.wire == raw } ?: Unknown
+    }
+}
+
+internal object OpenRouterRetentionSerializer : KSerializer<OpenRouterRetention> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("OpenRouterRetention", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: OpenRouterRetention) = encoder.encodeString(value.wire)
+    override fun deserialize(decoder: Decoder): OpenRouterRetention = OpenRouterRetention.of(runCatching { decoder.decodeString() }.getOrNull())
+}
+
+/** One eligible model in OpenRouter's live catalog, ready for the model picker. */
 @Serializable data class OpenRouterCatalogModel(
     val contextLength: Int,
     val hostCount: Int,
@@ -177,7 +238,20 @@ data class SettingsView(
     val outputPerM: Double,
     val priceMultiple: Double? = null,
     val tier: String = "unrated",
+    val retention: OpenRouterRetention = OpenRouterRetention.Unknown,
+    val isAccepted: Boolean = false,
 )
+
+/** An OpenRouter use paused because its model may now keep a copy or couldn't be checked. */
+@Serializable data class OpenRouterPause(
+    val use: String,
+    val model: String,
+    val name: String,
+    val reason: String,
+) {
+    val isUnchecked: Boolean get() = reason == "unchecked"
+    val isRetention: Boolean get() = reason == "retention"
+}
 
 /** An app paired with his Life; `agent` when it is an agent's pairing. */
 @Serializable data class PairedApp(val client: String, val name: String, val agent: String? = null, val isPhone: Boolean = false)
