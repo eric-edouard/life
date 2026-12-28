@@ -603,7 +603,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     }
     #expect(life.keys.withLock { $0 } == ["tap-k01", "tap-k01"])
     #expect(failure.isSameTap)
-    #expect(DraftDelivery.of(state) == .mayHaveGone)
+    #expect(DraftDelivery(state) == .mayHaveGone)
 
     let kept = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "k01-flush-\(UUID())"))
     let cards = ThreadRequests(cache: kept)
