@@ -132,6 +132,9 @@ export function jobBench() {
     if (typeof fragment === "string") {
       throw new TypeError(fragment);
     }
+    if (!("objectKey" in fragment)) {
+      throw new TypeError("it waits in the holding store");
+    }
     if (fragment.jobId) {
       return fragment.jobId;
     }

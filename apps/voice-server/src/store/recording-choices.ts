@@ -1,0 +1,38 @@
+// What the owner chose to keep of what the Pendant hears (docs/plans/2026-12-28-recording-privacy.md, D1 and D2). A recording
+// follows every choice in force while it was captured, so the strictest wins. No choice stored: everyone's voice is kept
+// and nothing here is asked again.
+import type { Db } from "@voice/db";
+import { recordingChoices } from "@voice/db/schema";
+import { asc } from "drizzle-orm";
+
+type Choice = typeof recordingChoices.$inferSelect;
+
+// ponytail: a cache in this process, right for one replica (as switches.ts).
+let current: Choice[] = [];
+
+export function loadRecordingChoices(db: Db) {
+  current = db
+    .select()
+    .from(recordingChoices)
+    .orderBy(asc(recordingChoices.revision))
+    .all();
+}
+
+export const hasRecordingChoice = () => current.length > 0;
+
+// The choices in force in [start, end]: the last made by its start, and each made during it. Everyone's voice was kept
+// before the first. A capture time nobody knows follows them all.
+const choicesDuring = (range: { end: number; start: number } | null) =>
+  current.filter(
+    ({ at }, i) =>
+      range === null ||
+      (at.getTime() <= range.end &&
+        (current[i + 1]?.at.getTime() ?? Number.POSITIVE_INFINITY) >
+          range.start)
+  );
+
+// Whether only some voices of a recording may be kept. Any choice but "everyone" says so, one this version can't read
+// included.
+export const keepsOnlySomeVoices = (
+  range: { end: number; start: number } | null
+) => choicesDuring(range).some(({ voices }) => voices !== "everyone");

@@ -2,8 +2,8 @@
 
 Created: 2026-12-28
 Updated: 2026-12-28
-Branch: `t3/recording-privacy-tables`
-PRs: D01 and D02a together
+Branch: `t3/recording-privacy-holding`
+PRs: #6273 (D01, D02a, merged)
 Design: [picked mockup](../design/2026-12-28-recording-privacy/README.md)
 
 ## Goal
@@ -281,6 +281,10 @@ doesn't have; D07 adds the settings, onboarding and the choice route in one land
 - [x] Unchanged-mode baseline: the synthetic day and its result on main as it is then, computer calls gone (`apps/voice-server/src/unchanged-mode.test.ts`; the server only: speed on a large archive comes with D02a, the phones with D04) · D01
 - [x] The four empty tables and `approvalId`, their migration, export and restore, and the unchanged mode's speed on a large archive (`scripts/bench-unchanged-mode.ts`: 60,000 jobs, old and new turn about, 25 ms from a closed block to its words on both) · D02a
 - [ ] Holding store and page ledger: blocks, decision, deletion and crash recovery, for iPhone fragments and thin-phone pages (D2 to D5, D11, D12), driven by choices only tests can make · D02b
+  - [x] Store and ledger: the fragment door, repeated uploads, deletion, recovery at start (`store/holding.ts`, `store/held-pages.ts`)
+  - [ ] A thin phone's raw pages in `holding/`
+  - [ ] Blocks, voice check and decision, deletion at 24 hours and 7 days, late quiet ranges
+  - [ ] "Sent through", button presses, wakes and completion read unsettled rows as unfinished; Hey Life's stricter check (D12); D11
 - [ ] Releases: frozen decisions, cutter separation, the shared page and retries, and real-speaker measurement of the cut (D3) · D02c
 - [ ] Moving to another computer, interrupted pauses included (D5) · D02d
 - [ ] "Words only" audio, its part of moving, export and raw backup rules (D10, D13 raw backup) · D03

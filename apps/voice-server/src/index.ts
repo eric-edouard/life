@@ -22,9 +22,11 @@ import { loadConfig, services } from "./services";
 import {
   audioStore,
   clearAudioParts,
+  loadRecordingChoices,
   loadSwitches,
   logged,
   record,
+  recoverHolding,
   refreshOwnerTimeZone,
   removeComputerCallAudio,
   reportError,
@@ -107,6 +109,7 @@ migrateDb(db, (step) => {
 });
 refreshOwnerTimeZone(db);
 loadSwitches(db);
+loadRecordingChoices(db);
 // Nothing runs before this process: a run a restart (a deploy) cut off waits, and the next
 // drain resumes it where it stopped (intelligence_calls). Interrupted paid transcription sends are
 // failed as possibly charged without replay; unbilled local speech claims requeue.
@@ -119,6 +122,8 @@ if (config.AUDIO_DIR) {
   );
   await clearAudioParts(config.AUDIO_DIR);
 }
+// Before anything is received too: what a crash left between the holding store and its ledger.
+await recoverHolding(db);
 await clearVoiceModelCalls().catch((error: unknown) =>
   reportError(db, "model call folders", error)
 );

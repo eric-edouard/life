@@ -33,9 +33,12 @@ import {
   fragmentRow,
   fragmentWithObject,
   hasJobAudio,
+  heldAlready,
+  hold,
   holderOf,
   insertFragment,
   inTransaction,
+  keepsOnlySomeVoices,
   openFragments,
   overlapsWake,
   pendingPressesForSource,
@@ -518,10 +521,22 @@ export const storeFragment = async (
   audio: AudioStore,
   upload: BlockIdentity,
   bytes: Uint8Array
-): Promise<Fragment | "held" | "unavailable"> => {
-  const known = holding(db, upload);
+): Promise<
+  | Fragment
+  | Exclude<Awaited<ReturnType<typeof hold>>, string>
+  | "held"
+  | "unavailable"
+> => {
+  const known = holding(db, upload) ?? heldAlready(db, upload);
   if (known !== null) {
     return known;
+  }
+  // The owner's choice keeps only some voices of it: it waits outside the archive until Life knows whose it is.
+  if (
+    !upload.sourceId.startsWith("import:") &&
+    keepsOnlySomeVoices(captureRange(upload.map))
+  ) {
+    return await hold(db, upload, bytes);
   }
   const key = fragmentKey(
     upload.sourceId,

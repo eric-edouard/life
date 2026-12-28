@@ -146,6 +146,14 @@ export {
   refreshOwnerTimeZone,
   storeHeartbeat,
 } from "./heartbeats";
+export { heldAlready } from "./held-pages";
+export {
+  heldAudio,
+  heldRecordings,
+  hold,
+  recoverHolding,
+  settleHeld,
+} from "./holding";
 export { inTransaction } from "./in-transaction";
 export {
   claimDueJobs,
@@ -423,3 +431,8 @@ export {
   turnsOfJobs,
   wakeShadowEvents,
 } from "./wake-reads";
+export {
+  hasRecordingChoice,
+  keepsOnlySomeVoices,
+  loadRecordingChoices,
+} from "./recording-choices";

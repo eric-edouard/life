@@ -22,6 +22,7 @@ import {
 } from "drizzle-orm";
 
 import type { SpanFacts } from "../shared/index";
+import { ledgerPages } from "./held-pages";
 import { heldPagesNear } from "./jobs";
 import { saveSpans } from "./timeline-spans";
 
@@ -377,7 +378,9 @@ export const heldWindowPages = (
   wanted: [number, number][],
   from: number,
   until: number
-) =>
-  heldPagesNear(db, sourceId, wanted, (start, end) =>
+) => [
+  ...heldPagesNear(db, sourceId, wanted, (start, end) =>
     and(gt(end, new Date(from)), lt(start, new Date(until)))
-  );
+  ),
+  ...ledgerPages(db, sourceId, wanted[0]?.[0] ?? 0),
+];
