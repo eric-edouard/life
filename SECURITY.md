@@ -286,7 +286,11 @@ Nothing new leaves the Mac.
 
 The connector (`/mcp`) is served by the Mac, behind Life's own OAuth (pairing codes,
 PKCE). For every `/voice/…` request over the direct link or web address, the connector verifies the Life access
-token, checks the grant is still active and requires the phone claim. It replaces the bearer with the computer's
+token and checks the grant is still active. Only a phone may use voice, with two reads also open to a paired Mac app.
+The Mac may GET exactly `/voice/status/live` (only `pendant`) and `/voice/turns/latest` (recent passages and
+pending speech, without speaker match scores). After URL normalization, queries and other spellings are refused.
+Life makes a fresh GET without client headers, returns no upstream headers or error details and records no phone
+or pendant activity. Audio and writes stay phone-only. The connector replaces the bearer with the computer's
 `voiceProxyToken` only for the managed loopback server. That server checks the token hash and route permissions.
 The map page is never forwarded. Revoking a phone blocks its next request, including voice, without affecting other phones.
 
@@ -384,7 +388,7 @@ setting, outside Life; `tailscale serve --https=<port> off` turns it off), where
 Life's helper reads voice's `secrets.json` (owner-only; `host/processes/voice.ts` its one writer): to start voice's launchd jobs
 with their keys and to call voice with Life's own scoped token (`lifeToken`, `LIFE_TOKEN_HASH`).
 The QR carries a short-lived phone proof. Every request under `/voice/*` over the direct link or web address
-requires a current phone grant. The connector replaces that bearer with its own `voiceProxyToken` only on the
+requires a current phone grant except the paired Mac app’s two filtered Pendant reads above. The connector replaces that bearer with its own `voiceProxyToken` only on the
 managed loopback hop. Revocation blocks the next request. An admitted request may finish, including a long
 poll of up to 60 seconds. Ordinary push registrations remain after revocation. Live Activity cleanup is separate.
 Life.app writes voice's keys only through the helper (`life voice
