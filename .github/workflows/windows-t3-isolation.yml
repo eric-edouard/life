@@ -38,6 +38,7 @@ jobs:
         with:
           name: embedded-t3-win-x64
           path: ${{ runner.temp }}/embedded-t3-win
+          include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
 

@@ -635,7 +635,7 @@ export async function copyWindowsT3(bundle: string | undefined, dest: string) {
 }
 
 /** The Mac build app.ts makes and reuses for this chip: `out/<key>` under the build cache. */
-async function defaultMacBuild() {
+async function defaultSourceBuild() {
   const key = digest(
     "sha256",
     JSON.stringify([
@@ -654,10 +654,10 @@ if (import.meta.main) {
     usage:
       "usage: bun scripts/packaging/windows-t3.ts [--from <embedded T3 build>] [--out <folder>]",
   });
-  const from = values.from ?? (await defaultMacBuild());
+  const from = values.from ?? (await defaultSourceBuild());
   if (!existsSync(join(from, RECORD))) {
     throw new Error(
-      `no Mac embedded T3 build at ${from}: bun scripts/packaging/embedded-t3-build.ts --out ${from}`
+      `no embedded T3 build of this computer at ${from}: bun scripts/packaging/embedded-t3-build.ts --out ${from}`
     );
   }
   const key = digest(
