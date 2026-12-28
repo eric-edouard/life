@@ -92,15 +92,16 @@ struct PermissionsStep: View {
             VStack(alignment: .leading, spacing: Brand.Spacing.optical) {
                 Text(Setup.reopenBannerTitle)
                     .font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
-                Text(Setup.reopenBannerDetail)
+                Text(setup.reopenFailure ?? Setup.reopenBannerDetail)
                     .font(Brand.sans(Brand.TextSize.line))
                     .foregroundStyle(Brand.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: Brand.Spacing.s)
-            permissionChip("Reopen Life", isCream: true) {
+            permissionChip(setup.isReopeningLife ? "Reopening…" : "Reopen Life", isCream: true) {
                 setup.reopenLifeForPermissions()
             }
+            .disabled(setup.isReopeningLife)
         }
         .padding(.vertical, Brand.Spacing.m)
         .padding(.horizontal, Brand.Spacing.l)

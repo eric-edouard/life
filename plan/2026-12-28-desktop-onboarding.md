@@ -1,9 +1,9 @@
-# Guided desktop onboarding and reliable return [IN PROGRESS]
+# Guided desktop onboarding and reliable return [REVIEWING]
 
 Created: 2026-12-28
 Updated: 2026-12-28
 Branch: t3/mac-vm-onboarding-friction
-PRs: pending
+PRs: #6262
 Revision: R2 at edab125d28 after both R1 reshape verdicts.
 
 ## R2 decisions
@@ -84,6 +84,12 @@ Use the existing phone guided flow and Settings, and desktop setup links from me
 - [x] Guidance · Apply native inline guidance, real checks and platform-specific repair paths. Validate against actual system panes.
 - [x] Handoff · Connect backup, source selection, history and optional features through desktop, iPhone and Android. Reconcile settings, docs and readiness.
 - [ ] Proof · Record fresh and returning installations, compare friction, complete required reviews and report untested paths.
+
+## Verification record
+
+Mac mini synthetic setup, launch, rendered window and wire checks cover the shorter sequence, deliberate skip, restoration and grant return. Windows browser fixtures cover identity, reload, Always on, screen choices and OCR failure. The first review identified an unbounded launch, hidden failure, stale intent, unnecessary Google-only access and a stale pairing selector. These have targeted changes in the review revision.
+
+The original signed recording shows a stalled window after launch. No signed post-change run, actual Windows install or proven signal for an OS-controlled failed relaunch yet. A release test must make the OS do its own relaunch. No background watcher or restart after an ambiguous quit.
 
 ## Acceptance and failure tests
 

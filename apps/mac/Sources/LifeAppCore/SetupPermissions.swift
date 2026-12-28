@@ -240,7 +240,7 @@ extension Setup {
         case .photos, .contacts:
             return false
         case .fullDiskAccess:
-            if sources.isEmpty || todoListBackend == "reminders" { return true }
+            if (sources.isEmpty && permissionsMode == .first) || todoListBackend == "reminders" { return true }
             let localFdaSources: Set<String> = ["imessage", "mail", "notes", "phone", "screen"]
             return sources.contains {
                 localFdaSources.contains($0) || ($0 == "photos" && photosSource != "satellite")
@@ -434,12 +434,12 @@ extension Setup {
             expandedPermission = focus
             if focus.isQuick { isQuickPermissionsExpanded = true }
         } else if permissionsMode == .move, expandedPermission == nil {
-            if let denied = PermissionID.allCases.first(where: { permissionState($0) == .denied }) {
+            if let denied = applicablePermissions.first(where: { permissionState($0) == .denied }) {
                 expandedPermission = denied
                 if denied.isQuick { isQuickPermissionsExpanded = true }
             }
         } else if permissionsMode == .settings, expandedPermission == nil {
-            if let missing = PermissionID.allCases.first(where: { !permissionState($0).countsAsPowerUser }) {
+            if let missing = applicablePermissions.first(where: { !permissionState($0).countsAsPowerUser }) {
                 expandedPermission = missing
                 if missing.isQuick { isQuickPermissionsExpanded = true }
             }
@@ -574,7 +574,7 @@ extension Setup {
 
     /// Handles tapping a row's primary action button ("Open Settings", "Allow", "Check again", "Use it after all").
     public func actOnPermission(_ id: PermissionID) async {
-        guard !isAskingPermission else { return }
+        guard !isAskingPermission, !isReopeningLife else { return }
         let state = permissionState(id)
         if state == .restricted || state.isOn || state == .checking { return }
         if state == .fail {
@@ -648,11 +648,14 @@ extension Setup {
 
     /// Persists return state and relaunches Life.app so macOS activates switched-on FDA / Screen Recording grants.
     public func reportReopenFailure() {
-        saveWhy = "Life couldn’t reopen. Choose Reopen Life to try again."
+        isReopeningLife = false
+        reopenFailure = "Life couldn’t reopen. Choose Reopen Life to try again."
     }
 
     public func reopenLifeForPermissions() {
-        saveWhy = nil
+        guard !isReopeningLife else { return }
+        isReopeningLife = true
+        reopenFailure = nil
         keep(.permissions)
         host.defaults.set(true, forKey: Self.returningFromSettings)
         if let row = PermissionID.allCases.first(where: {
@@ -665,9 +668,7 @@ extension Setup {
 
     /// Continue, skip, close Settings or finish a newly verified first-run disk request.
     public func completePermissions() {
-        host.defaults.removeObject(forKey: Self.returningFromSettings)
-        stopPermissionPolling()
-        host.defaults.removeObject(forKey: Self.returningPermissionRow)
+        cancelSettingsReturn()
         if permissionsMode == .settings {
             explicit = nil
             host.closeWindow()

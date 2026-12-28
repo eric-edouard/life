@@ -30,6 +30,6 @@ steps:
       - tap: { text: "Connect" }
       - await: { idle: true }
   - echo: "Verify QR pairing screen renders for phone pairing"
-  - await: { visible: { text: "Pair your phone" } }
-  - assert: { exists: { text: "Pair your phone" } }
+  - await: { visible: { text: "Now your phone" } }
+  - assert: { exists: { text: "Now your phone" } }
   - await: { idle: true }

@@ -315,7 +315,7 @@ export function nextStep() {
   if (current === "messaging" && hasEnabledSources() && !isKnown("far")) {
     return "far";
   }
-  if (current === "computer_screen" && started() && S.explicitStep === "") {
+  if (current === "computer_screen" && !isAlone()) {
     return live().find((id) => id === "ai" || id === "pair") ?? null;
   }
   const at = FIRST_RUN_STEPS.indexOf(current);
@@ -396,8 +396,8 @@ export const isAlone = () => {
     explicitStep === stepNow() &&
     explicitStep !== "far" &&
     !isInSourceFlow() &&
-    (!FIRST_RUN_STEPS.some((step) => step === explicitStep) ||
-      (explicitStep === "computer_screen" && started()))
+    !FIRST_RUN_STEPS.some((step) => step === explicitStep) &&
+    (explicitStep !== "computer_screen" || started())
   );
 };
 

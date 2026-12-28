@@ -124,6 +124,7 @@ enum SetupWindow {
         ) { _ in
             MainActor.assumeIsolated {
                 isOpen = false
+                setup.cancelSettingsReturn()
                 setup.pause()
                 UsageReporter.shared.leaveCurrentSurface()
             }
@@ -364,28 +365,33 @@ extension SetupHost {
 
     @MainActor
     private static func relaunchLifeApp() {
-        guard RunningLife.beginRelaunch() else { return }
+        guard let attempt = SetupWindow.setup?.permissionAttempt else { return }
         Task { @MainActor in
-            defer { RunningLife.cancelRelaunch() }
-            for _ in 0..<2 {
-                guard SetupWindow.open != nil, UserDefaults.standard.bool(forKey: Setup.returningFromSettings) else {
-                    return
+            let ready = await RunningLife.requestRelaunch {
+                for _ in 0..<2 {
+                    guard !Task.isCancelled, SetupWindow.open != nil, SetupWindow.setup?.permissionAttempt == attempt,
+                        UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
+                    else { return false }
+                    let config = NSWorkspace.OpenConfiguration()
+                    config.createsNewApplicationInstance = true
+                    do {
+                        let child = try await NSWorkspace.shared.openApplication(
+                            at: Bundle.main.bundleURL, configuration: config)
+                        guard !Task.isCancelled else { return false }
+                        if await RunningLife.waitForReplacement(child) { return true }
+                        if !child.isTerminated { break }
+                    } catch { HelperRead.log(error) }
                 }
-                let config = NSWorkspace.OpenConfiguration()
-                config.createsNewApplicationInstance = true
-                do {
-                    let child = try await NSWorkspace.shared.openApplication(
-                        at: Bundle.main.bundleURL, configuration: config)
-                    if await RunningLife.waitForReplacement(child) {
-                        guard SetupWindow.open != nil, UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
-                        else { return }
-                        NSApp.terminate(nil)
-                        return
-                    }
-                    if !child.isTerminated { break }
-                } catch { HelperRead.log(error) }
+                return false
             }
-            SetupWindow.setup?.reportReopenFailure()
+            guard SetupWindow.open != nil, SetupWindow.setup?.permissionAttempt == attempt,
+                UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
+            else { return }
+            if ready == true {
+                NSApp.terminate(nil)
+            } else {
+                SetupWindow.setup?.reportReopenFailure()
+            }
         }
     }
 

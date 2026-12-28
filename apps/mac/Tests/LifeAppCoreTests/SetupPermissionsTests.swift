@@ -291,6 +291,39 @@ internal struct SetupPermissionsTests {
         #expect(h.closed)
     }
 
+    @Test("Dismissing setup invalidates a pending reopen and clears the retry message")
+    func dismissReturn() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        await h.setup.actOnPermission(.fullDiskAccess)
+        await h.setup.refreshPermissions(becameActive: true)
+        h.setup.reopenLifeForPermissions()
+        let attempt = h.setup.permissionAttempt
+        h.setup.reopenLifeForPermissions()
+        #expect(attempt == h.setup.permissionAttempt)
+        h.setup.reportReopenFailure()
+        #expect(h.setup.reopenFailure != nil)
+        h.setup.cancelSettingsReturn()
+        #expect(h.setup.permissionAttempt != attempt)
+        #expect(h.setup.reopenFailure == nil)
+        #expect(!h.defaults.bool(forKey: Setup.returningFromSettings))
+        #expect(h.defaults.string(forKey: Setup.returningPermissionRow) == nil)
+    }
+
+    @Test("Google alone does not suggest disk access, but a directed repair can open the row")
+    func googleOnlySettings() async throws {
+        let h = try Harness(started: true, snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        h.setup.sources = ["google"]
+        await h.setup.enterPermissions()
+        #expect(!h.setup.applicableSystemPermissions.contains(.fullDiskAccess))
+        h.setup.openPermissions(row: .fullDiskAccess)
+        #expect(h.setup.applicableSystemPermissions.contains(.fullDiskAccess))
+    }
+
     @Test("Locked Mac holds row in locked state and auto-opens once unlocked")
     func lockedMacWaitsThenOpens() async throws {
         let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off, isMacLocked: true))

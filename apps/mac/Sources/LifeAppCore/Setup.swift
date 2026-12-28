@@ -261,6 +261,18 @@ public final class Setup {
     var isReadingPermissions = false
     var pendingPermissionRefresh = false
     var pendingActivation = false
+    public internal(set) var reopenFailure: String?
+    public internal(set) var isReopeningLife = false
+    public private(set) var permissionAttempt = UUID()
+
+    public func cancelSettingsReturn() {
+        permissionAttempt = UUID()
+        reopenFailure = nil
+        isReopeningLife = false
+        host.defaults.removeObject(forKey: Self.returningFromSettings)
+        host.defaults.removeObject(forKey: Self.returningPermissionRow)
+        stopPermissionPolling()
+    }
     var isAskingPermission = false
     var isMacLockedForPermissions = false
     var permissionPollingTask: Task<Void, Never>?
@@ -737,10 +749,11 @@ public final class Setup {
 
     func keep(_ step: SetupStep) {
         if step != .permissions {
-            host.defaults.removeObject(forKey: Self.returningPermissionRow)
-            stopPermissionPolling()
+            cancelSettingsReturn()
+        } else {
+            permissionAttempt = UUID()
+            host.defaults.removeObject(forKey: Self.returningFromSettings)
         }
-        host.defaults.removeObject(forKey: Self.returningFromSettings)
         if step == .messaging { askedFullDiskAccess = false }
         current = step
         host.defaults.set(step.rawValue, forKey: Self.keptStep)

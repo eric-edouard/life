@@ -24,13 +24,35 @@ import MacRecovery
     private static var receivedReplacementAsk = false
 
     /// A successful Launch Services callback alone does not mean the child reached the lock.
-    internal static func beginRelaunch() -> Bool {
+    /// Bound the whole handoff, including a Launch Services callback that never arrives.
+    /// Release the lock responder well before OneLife would end an unresponsive holder.
+    internal static func requestRelaunch(
+        timeout: Duration = .seconds(12), operation: @escaping @MainActor () async -> Bool
+    ) async -> Bool? {
+        guard beginRelaunch() else { return nil }
+        let (results, continuation) = AsyncStream<Bool>.makeStream()
+        let launch = Task { _ = continuation.yield(await operation()) }
+        let deadline = Task {
+            try await Task.sleep(for: timeout)
+            continuation.finish()
+        }
+        defer {
+            launch.cancel()
+            deadline.cancel()
+            continuation.finish()
+            cancelRelaunch()
+        }
+        for await success in results { return success }
+        return false
+    }
+
+    private static func beginRelaunch() -> Bool {
         guard !isRelaunching else { return false }
         isRelaunching = true
         return true
     }
 
-    internal static func cancelRelaunch() {
+    private static func cancelRelaunch() {
         isRelaunching = false
         replacement = nil
         receivedReplacementAsk = false

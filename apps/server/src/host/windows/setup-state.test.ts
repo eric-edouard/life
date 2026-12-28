@@ -899,6 +899,7 @@ test("D6 Windows sources disclose Google unverified/Workspace warning and closin
   expect(closingHtml).not.toContain("Set up voice transcription");
   expect(closingHtml).toContain('data-open-step="sources">Sources');
   expect(closingHtml).toContain('data-open-step="backup"');
+  expect(closingHtml).toContain('data-open-step="computer_screen"');
   expect(closingHtml).toContain('data-open-step="langs">Voice &amp; languages');
 });
 
