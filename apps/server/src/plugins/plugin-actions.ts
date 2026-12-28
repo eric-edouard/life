@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { clock, MIN } from "../core/clock";
 import { readJsonIfThere, writeJson } from "../core/files";
+import { newId } from "../core/hash";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { PluginId } from "../core/plugin-id";
 import { notDone } from "../core/refused";
@@ -172,6 +173,25 @@ export async function registerPendingPluginAction(
     const current = readPendingPluginActions(dir);
     writePendingPluginActions(dir, { ...current, [requestId]: validated });
   });
+}
+
+/** Reserve the id and persist the action before any other process can answer the card. */
+export async function submitPluginAction<T extends Record<string, unknown>>(
+  entry: PendingPluginAction,
+  publish: (id: string) => Promise<T>
+): Promise<T> {
+  const id = newId("dec");
+  await registerPendingPluginAction(id, entry);
+  let published = false;
+  try {
+    assertPluginAuthority(entry.pluginId, entry.installId);
+    const result = await publish(id);
+    assertPluginAuthority(entry.pluginId, entry.installId);
+    published = result.id === id;
+    return result;
+  } finally {
+    if (!published) await settlePluginAction(id, []);
+  }
 }
 
 /** Removes all pending plugin actions belonging to `pluginId` (called when a plugin is removed). */

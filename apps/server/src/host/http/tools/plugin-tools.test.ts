@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,16 +7,20 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { insideDataTagOf } from "../../../core/data-tag";
+import { takeOwned, releasePath } from "../../../core/lock";
 import { LIFE_STATE_DIR } from "../../../core/paths";
+import * as requests from "../../../memory/needs-owner/submit-owner-request";
 import {
   closePlugins,
   loadPlugins,
   registeredPluginActions,
   registeredPluginTools,
+  executeRegisteredPluginAction,
 } from "../../../plugins/loader";
 import {
   consumePluginActionProposal,
   mintPluginActionProposal,
+  setPluginActionExecutor,
   settlePluginAction,
 } from "../../../plugins/plugin-actions";
 import {
@@ -24,8 +28,10 @@ import {
   installPluginFromDir,
   removeInstalledPlugin,
 } from "../../../plugins/plugin-state";
+import { pluginCardSubmitter } from "../../cli";
 import { buildServer } from "../mcp";
 import { SUBMIT_REQUEST_FOR_OWNER } from "./owner-request-tools";
+import { connectorCallerOf } from "./shared-write";
 import type { WriteCaller } from "./shared-write";
 
 function rpcServer(body: string) {
@@ -543,7 +549,7 @@ return reply(req.id,{
     ).toBe(false);
   });
 
-  test("submit_request_for_owner rejects unsafe plugin action card shapes and binds valid cards", async () => {
+  function actionFixture() {
     const fakeCaller: WriteCaller = {
       acted: () => undefined,
       agentNameOf: () => "Agent",
@@ -568,7 +574,7 @@ return reply(req.id,{
       server: { mode: "connector" },
       submitFaceIdRequest: () =>
         Promise.resolve({ deepLink: "", id: "dec_face00000001" }),
-      submitRequestForOwner: () => Promise.resolve({ id: "dec_bound0000001" }),
+      submitRequestForOwner: (_ask, _mail, id) => Promise.resolve({ id }),
     };
 
     const baseCard = {
@@ -605,6 +611,11 @@ return reply(req.id,{
         proposal: { summary: "Comment", title: "Comment" },
       });
 
+    return { first, src, mint, baseCard, fakeCaller };
+  }
+
+  test("submit_request_for_owner rejects unsafe plugin action card shapes and binds valid cards", async () => {
+    const { fakeCaller, baseCard, src, mint } = actionFixture();
     // Refused: sendNow: true
     const tokSendNow = mint();
     await expect(
@@ -692,23 +703,41 @@ return reply(req.id,{
       { ...baseCard, pluginActionProposalId: validToken },
       fakeCaller
     );
-    expect(submitted).toEqual({ id: "dec_bound0000001" });
+    const id = z.object({ id: z.string() }).parse(submitted).id;
+    expect(id).toStartWith("dec_");
     expect(() => consumePluginActionProposal(validToken)).toThrow(
       /unknown or expired/
     );
     // Clean up persisted pending action in LIFE_STATE_DIR/plugins/pending-actions.json.
     expect(
-      await settlePluginAction(
-        "dec_bound0000001",
-        ["deny"],
-        join(LIFE_STATE_DIR, "plugins")
-      )
+      await settlePluginAction(id, ["deny"], join(LIFE_STATE_DIR, "plugins"))
     ).toEqual({
       actionName: "comment_issue",
       executed: false,
       pluginId: "demo-gh",
     });
 
+    for (const throws of [false, true]) {
+      let reserved: string | undefined;
+      const attempt = SUBMIT_REQUEST_FOR_OWNER.run(
+        { ...baseCard, pluginActionProposalId: mint() },
+        {
+          ...fakeCaller,
+          submitRequestForOwner: (_ask, _mail, id) => {
+            reserved = id;
+            if (throws) throw new Error("refused");
+            return Promise.resolve({ warning: "refused" });
+          },
+        }
+      );
+      const outcome = await Promise.resolve(attempt).catch(() => ({
+        warning: "refused",
+      }));
+      expect(outcome).toEqual({ warning: "refused" });
+      expect(
+        await settlePluginAction(z.string().parse(reserved), ["allow"])
+      ).toBeNull();
+    }
     const pending = Promise.withResolvers<{ id: string }>();
     const started = Promise.withResolvers<void>();
     const token = mint();
@@ -729,4 +758,58 @@ return reply(req.id,{
     expect(await settlePluginAction("dec_stale0000001", ["allow"])).toBeNull();
     removeInstalledPlugin("demo-gh");
   });
+  test.each(["proactive", "proposal"])(
+    "immediate approval on %s publication survives a held plugin lock",
+    async (kind) => {
+      const { fakeCaller, baseCard, mint, first } = actionFixture();
+
+      const path = join(LIFE_STATE_DIR, "plugins", "state.lock");
+      const owner = takeOwned(path);
+      if (owner === null) throw new Error("busy");
+      let executions = 0;
+      setPluginActionExecutor(() => {
+        executions++;
+        return Promise.resolve("done");
+      });
+      const publish = async (reserved?: string) => {
+        const id = z.string().parse(reserved);
+        await settlePluginAction(id, ["allow"]);
+        return { id };
+      };
+      const submit = spyOn(requests, "submitOwnerRequest").mockImplementation(
+        (_asker, _ask, _now, _chat, held) => publish(held?.requestId)
+      );
+      const timer = setTimeout(() => {
+        releasePath(path, owner);
+      }, 60);
+      try {
+        const result =
+          kind === "proactive"
+            ? await pluginCardSubmitter.submit({
+                pluginId: "demo-gh",
+                action: "comment_issue",
+                installId: first.installId,
+                title: "Comment",
+                params: {},
+              })
+            : await SUBMIT_REQUEST_FOR_OWNER.run(
+                { ...baseCard, pluginActionProposalId: mint() },
+                connectorCallerOf(fakeCaller)
+              );
+        expect(executions).toBe(1);
+        expect(
+          await settlePluginAction(
+            z.object({ id: z.string() }).parse(result).id,
+            ["allow"]
+          )
+        ).toBeNull();
+      } finally {
+        clearTimeout(timer);
+        releasePath(path, owner);
+        submit.mockRestore();
+        setPluginActionExecutor(executeRegisteredPluginAction);
+        removeInstalledPlugin("demo-gh");
+      }
+    }
+  );
 });

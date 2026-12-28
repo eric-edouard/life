@@ -350,29 +350,26 @@ export function allowlistEnv(
   return { ...env, ...overrides };
 }
 
-// Include children still initializing and groups whose leader closed stdout.
-const groupedChildren = new Set<Bun.Subprocess>();
-function forceStop(proc: Bun.Subprocess) {
-  if (WINDOWS) {
-    if (proc.exitCode === null) killTree(proc.pid);
-  } else killGroup(proc.pid, "SIGKILL");
-  groupedChildren.delete(proc);
+export function forceStopGroup(pid: number) {
+  if (WINDOWS) killTree(pid);
+  else killGroup(pid, "SIGKILL");
 }
-process.once("exit", () => {
-  for (const child of groupedChildren) forceStop(child);
-});
-export function stopGroupedChild(proc: Bun.Subprocess) {
-  if (!groupedChildren.has(proc)) return;
+export function stopGroupedChild(proc: Bun.Subprocess, stopped: () => void) {
+  const { pid } = proc;
   if (WINDOWS) {
-    forceStop(proc);
+    if (proc.exitCode === null) forceStopGroup(pid);
+    stopped();
     return;
   }
-  killGroup(proc.pid, "SIGTERM");
-  const timer = setTimeout(() => forceStop(proc), 250);
+  killGroup(pid, "SIGTERM");
+  const timer = setTimeout(() => {
+    forceStopGroup(pid);
+    stopped();
+  }, 250);
   void proc.exited.then(() => {
-    if (!killGroup(proc.pid, 0)) {
+    if (!killGroup(pid, 0)) {
       clearTimeout(timer);
-      groupedChildren.delete(proc);
+      stopped();
     }
   });
 }
@@ -388,7 +385,5 @@ export function spawnGroupedChild(
     windowsHide: true;
   }
 ) {
-  const child = Bun.spawn(cmd, { ...options, detached: !WINDOWS });
-  groupedChildren.add(child);
-  return child;
+  return Bun.spawn(cmd, { ...options, detached: !WINDOWS });
 }

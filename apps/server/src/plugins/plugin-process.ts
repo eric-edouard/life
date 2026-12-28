@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
+import { parentPort, type Worker } from "node:worker_threads";
 
 import { z } from "zod";
 
@@ -9,6 +10,7 @@ import { log } from "../core/log";
 import { pathInside } from "../core/path-inside";
 import {
   allowlistEnv,
+  forceStopGroup,
   spawnGroupedChild,
   stopGroupedChild,
 } from "../core/proc";
@@ -41,6 +43,37 @@ import {
 import { dispatchPluginHostCall, PluginHostRpcError } from "./host-rpc";
 import { assertPluginAuthority } from "./plugin-authority";
 import { readPluginSecrets } from "./plugin-secrets";
+
+// Include children still initializing and groups whose leader closed stdout.
+const groupedChildren = new Map<number, Worker | undefined>();
+function forgetChild(pid: number) {
+  if (groupedChildren.delete(pid))
+    parentPort?.postMessage({ groupedChild: pid, started: false }, []);
+}
+function forceStop(pid: number) {
+  forceStopGroup(pid);
+  forgetChild(pid);
+}
+process.once("exit", () => {
+  for (const pid of groupedChildren.keys()) forceStop(pid);
+});
+
+// Worker teardown can skip its exit hook and any pending kill timer.
+export function trackWorkerChildren(worker: Worker) {
+  worker.on(
+    "message",
+    (message: { groupedChild?: number; started?: boolean }) => {
+      const pid = message.groupedChild;
+      if (pid === undefined) return;
+      if (message.started === true) groupedChildren.set(pid, worker);
+      else if (groupedChildren.get(pid) === worker) forgetChild(pid);
+    }
+  );
+  worker.once("exit", () => {
+    for (const [pid, owner] of groupedChildren)
+      if (owner === worker) forceStop(pid);
+  });
+}
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -228,6 +261,8 @@ class PluginProcess implements SubprocessHandle {
       stdout: "pipe",
       windowsHide: true,
     });
+    groupedChildren.set(proc.pid, undefined);
+    parentPort?.postMessage({ groupedChild: proc.pid, started: true }, []);
     this.proc = proc;
     this.inFlightHostCalls = 0;
     void proc.exited.then(() => {
@@ -432,7 +467,8 @@ class PluginProcess implements SubprocessHandle {
     }
     this.rejectAll(new Error(reason));
     if (proc !== null) {
-      stopGroupedChild(proc);
+      if (groupedChildren.has(proc.pid))
+        stopGroupedChild(proc, () => forgetChild(proc.pid));
     }
   }
 

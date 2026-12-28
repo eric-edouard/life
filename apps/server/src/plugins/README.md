@@ -2,6 +2,8 @@
 
 Owner-installed local plugins loaded at startup and refreshed every three seconds from `$LIFE_STATE_DIR/plugins/<id>/`.
 
+On Windows, Life cannot stop descendants through a plugin process that has already exited on its own.
+
 ## Layout
 
 Each plugin lives in its own immediate subdirectory named after its `PluginId`:

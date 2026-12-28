@@ -469,3 +469,51 @@ test("before refresh disabled registrations disappear including the payments hea
     undefined,
   ]);
 });
+
+for (const stop of ["host exit", "worker termination"])
+  test(`search plugin heartbeats stop on ${stop}`, async () => {
+    const src = fixture();
+    const beat = join(root, "heartbeat");
+    const snapshot = join(root, "snapshot");
+    const file = join(src, "server.mjs");
+    writeFileSync(
+      file,
+      `process.on("SIGTERM",()=>{});setInterval(()=>appendFileSync(${JSON.stringify(beat)},process.pid+"\\n"),30);\n${readFileSync(file, "utf8")}`
+    );
+    installPluginFromDir(src);
+    try {
+      elsewhere(`import {Worker} from "node:worker_threads";
+ import {existsSync} from "node:fs";
+ import {trackWorkerChildren} from "./plugin-process.ts";
+ const worker=new Worker(new URL("../host/search/search-worker.ts",import.meta.url));
+ trackWorkerChildren(worker);
+ for(let i=0;i<120&&!existsSync(${JSON.stringify(beat)});i++)await Bun.sleep(20);
+ if(${stop === "worker termination"}){
+ await worker.terminate();
+ await Bun.sleep(500);
+ await Bun.write(${JSON.stringify(snapshot)},await Bun.file(${JSON.stringify(beat)}).text());
+ await Bun.sleep(250);
+ }
+ process.exit(0);`);
+      await Bun.sleep(450);
+      const before = readFileSync(
+        stop === "host exit" ? beat : snapshot,
+        "utf8"
+      );
+      await Bun.sleep(180);
+      expect(readFileSync(beat, "utf8")).toBe(before);
+    } finally {
+      if (existsSync(beat)) {
+        const pid = Number(
+          readFileSync(beat, "utf8").trim().split("\n").at(-1)
+        );
+        if (pid > 1)
+          try {
+            process.kill(pid, "SIGKILL");
+          } catch {
+            /* gone */
+          }
+        rmSync(beat);
+      }
+    }
+  });

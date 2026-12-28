@@ -29,6 +29,7 @@ const Frozen = z.object({
     withOptionalFields: z.looseObject({
       agentService: z.record(z.string(), z.unknown()),
       mail: z.object({ from: z.string(), to: z.string() }),
+      payments: z.record(z.string(), z.unknown()),
       phone: z.record(z.string(), z.unknown()),
       preferences: z.record(z.string(), z.unknown()),
     }),
@@ -424,7 +425,7 @@ const FOLDERS = {
 
 for (const { kept, version, written } of PUBLIC_VERSIONS) {
   for (const [host, { agents, repos }] of Object.entries(FOLDERS)) {
-    test(`settings-from-a-public-version: ${version} on ${host} keeps every choice but the eight numbers and Everything, and the dictation engine, once`, async () => {
+    test(`settings-from-a-public-version: ${version} on ${host} keeps every choice except the eight numbers, Everything, the dictation engine and the payments selector, once`, async () => {
       const on = (whole: typeof written, preferences: object) => ({
         ...whole,
         agentService: { ...whole.agentService, agentsRepo: agents },
@@ -456,6 +457,7 @@ for (const { kept, version, written } of PUBLIC_VERSIONS) {
           ),
           // The `{from, to}` mail setting became `pastReportSender` on 28 Dec 2026.
           pastReportSender: V0_17.mail.from,
+          payments: without(V0_17.payments, "backend"),
           // Dictation has no engine to choose since 23 Dec 2026.
           phone: without(V0_17.phone, "dictation"),
         });

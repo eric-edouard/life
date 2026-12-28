@@ -386,7 +386,7 @@ export async function submitAgentRequest(
   /** Agent acknowledged a recent-owner-mail warning and still wants to submit this mail draft. */
   isRecentMailAcknowledged?: boolean,
   /** Internal to `request_owner_face_id`: permits the `verifiesOwner` option mark. */
-  options?: { verifiesOwner?: true }
+  options?: { verifiesOwner?: true; requestId?: string }
 ) {
   const { db } = agentService;
   const id = s.agent_id;
@@ -547,6 +547,7 @@ export async function submitAgentRequest(
           home
         ),
       seen,
+      requestId: options?.requestId,
       ...(options?.verifiesOwner ? { verifiesOwner: true as const } : {}),
     }
   );
