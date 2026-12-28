@@ -34,6 +34,7 @@ import {
   ensureValidAccessToken,
   markPendingPhotoBatch,
   purgeScreenSpool,
+  readFilesAccess,
   readHelperUpdateState,
   readHostVersion,
   readNextScreenSeq,
@@ -122,7 +123,7 @@ function checkPairingIdentity(
   return "ok";
 }
 
-async function authedSatelliteFetch(
+export async function authedSatelliteFetch(
   path: string,
   init: RequestInit,
   {
@@ -131,12 +132,16 @@ async function authedSatelliteFetch(
     fetchFn = fetch,
     now = clock,
     root = SATELLITE_ROOT,
+    signal,
+    timeoutMs = HTTP_TIMEOUT_MS,
   }: {
     collector?: "photos" | "screenWords";
     expected?: { clientId: string; origin: string };
     fetchFn?: SatelliteFetch;
     now?: () => Date;
     root?: string;
+    signal?: AbortSignal;
+    timeoutMs?: number;
   } = {}
 ): Promise<AuthedFetchOutcome> {
   const cfg = readSatelliteConfig(root);
@@ -176,7 +181,10 @@ async function authedSatelliteFetch(
         ...init,
         headers,
         redirect: "error",
-        signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+        signal: AbortSignal.any([
+          AbortSignal.timeout(timeoutMs),
+          ...(signal === undefined ? [] : [signal]),
+        ]),
       });
     } catch {
       return { state: "transient" };
@@ -974,12 +982,13 @@ export function keepSatelliteScreenLook(
   return true;
 }
 
-export async function detectSatelliteMissingPermissions(collectors: {
+export async function detectSatelliteMissingPermissions(reads: {
+  files: boolean;
   photos: boolean;
   screenWords: boolean;
 }): Promise<("full_disk_access" | "screen_recording")[]> {
   const missing: ("full_disk_access" | "screen_recording")[] = [];
-  if (collectors.screenWords && hostPlatform.asksFullDiskAccess) {
+  if (reads.screenWords && hostPlatform.asksFullDiskAccess) {
     const helperPath = permissionsHelperPath();
     if (helperPath !== undefined) {
       try {
@@ -995,7 +1004,7 @@ export async function detectSatelliteMissingPermissions(collectors: {
       }
     }
   }
-  if (collectors.photos && hostPlatform.asksFullDiskAccess) {
+  if ((reads.files || reads.photos) && hostPlatform.asksFullDiskAccess) {
     if (readFullDiskAccess() !== "done") {
       missing.push("full_disk_access");
     }
@@ -1121,9 +1130,10 @@ export async function sendSatelliteHeartbeat(
     return "missing";
   }
   const rawName = (opts.name ?? (await detectFriendlyComputerName())).trim();
+  const files = readFilesAccess(root).on;
   const missingPermissions =
     opts.missingPermissions ??
-    (await detectSatelliteMissingPermissions(cfg.collectors));
+    (await detectSatelliteMissingPermissions({ ...cfg.collectors, files }));
   const hostComputer =
     opts.hostComputer ?? (await detectSatelliteHostComputer());
   const appVersion = readSatelliteAppVersion();
@@ -1134,6 +1144,8 @@ export async function sendSatelliteHeartbeat(
       photos: cfg.collectors.photos,
       screenWords: cfg.collectors.screenWords,
     },
+    // Beside `collectors`, never in it: an older host refuses a collector it doesn't know.
+    files,
     ...(hostComputer !== undefined && {
       hostComputer,
       shape: hostComputer.shape,
