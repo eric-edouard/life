@@ -251,6 +251,9 @@ extension OutsideThread: TabbedPage {
         return pages.hasLifeComposer
     }
 
+    /// Pushing and popping a preview beside Search leaves its field in place.
+    var keepsSearchFocus: Bool { RootView.showsDetailBesideRoot && isRootVisible(.search) }
+
     func prepareListSelection() {
         guard RootView.showsDetailBesideRoot else { return }
         pages.keepPages(coverIndex.map { $0 + 1 } ?? 0, in: selectedTab)
@@ -346,7 +349,7 @@ extension OutsideThread: TabbedPage {
         _ what: OutsideThread, animated: Bool = true, zoom: ZoomOrigin,
         closed: (() -> Void)? = nil
     ) {
-        if what.isPushed {
+        if what.isPushed && !keepsSearchFocus {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
         animate(animated) { pages.open(what, zoomFrom: zoom.sourceID, closed: closed) }

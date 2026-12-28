@@ -249,9 +249,9 @@ struct RootView: View {
         .motion(Motion.onboardingStep, value: showsDedicatedOnboarding)
         .onPreferenceChange(ChatInteraction.self) { chatInteraction = $0 }
         .onPreferenceChange(SecretFieldFocused.self) { typing in Motion.animate { isTypingSecret = typing } }
-        // Never keep the keyboard open when presenting or popping a sheet or pushed page (e.g. ChatPage).
-        .onChange(of: door.shown.count) { old, new in
-            if new != old {
+        // Dismiss when the page changes unless Search stays beside the preview.
+        .onChange(of: door.shown.count) {
+            if !door.keepsSearchFocus {
                 dismissKeyboard()
             }
         }

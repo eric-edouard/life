@@ -99,7 +99,8 @@ private struct MacShell<Root: View, Detail: View>: View {
                     ForEach(AppTab.allCases, id: \.self) { item in
                         let visible = item == tab && door.coverIndex == nil
                         root(item)
-                            .frame(width: rootWidth(for: item, available: available), alignment: .leading)
+                            .frame(maxWidth: item == .search ? Metrics.desktopReadingWidth : .infinity)
+                            .frame(width: rootWidth(for: item, available: available))
                             .opacity(visible ? 1 : 0)
                             .allowsHitTesting(visible)
                             .accessibilityHidden(!visible)
@@ -123,6 +124,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                 .frame(maxHeight: .infinity)
                 .clipped()
             }
+            .motion(Motion.rise, value: !door.path(of: .search).isEmpty)
             .motion(Motion.rise, value: compact)
             .background(Palette.bg)
             .background(WindowLimits())
@@ -151,8 +153,8 @@ private struct MacShell<Root: View, Detail: View>: View {
             } else {
                 stack(from: 0)
             }
-        } else if tab != .life {
-            Text(tab == .search ? "Select a result to preview it" : "Choose a conversation")
+        } else if tab == .messaging {
+            Text("Choose a conversation")
                 .foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -170,7 +172,9 @@ private struct MacShell<Root: View, Detail: View>: View {
         switch item {
         case .life:
             return door.path(of: .life).first.map { $0.what.coversRoot ? available : available * 0.52 } ?? available
-        case .search: return min(460, available * 0.44)
+        case .search:
+            return door.path(of: .search).first.map { $0.what.coversRoot ? available : min(460, available * 0.44) }
+                ?? available
         case .messaging: return min(340, available * 0.30)
         }
     }
