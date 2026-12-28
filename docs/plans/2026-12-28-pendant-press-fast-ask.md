@@ -1,7 +1,7 @@
 # A pendant press asks Life as fast as "Hey Life" [READY FOR REVIEW]
 
 Created: 2026-12-28
-Updated: 2026-12-28
+Updated: 2026-12-28 (second version, after a first review asked for a new shape)
 Branch: t3/omi-onepress-button-behavior
 PRs: none yet
 
@@ -12,8 +12,9 @@ as "Hey Life". What a press does is his to set. Limitless and Omi, iPhone and An
 
 Done when, on a real pendant of each kind:
 
-- the press reaches the main session within 5 s at the median, measured from the press (today 33 s or more before the words are even ready);
-- one press gives exactly one entry, whichever path wins;
+- the main session has the press within 5 s at the median, counted from the press over every accepted press, the ones
+  the recording had to answer included (on the live host the four presses so far took 33 s to an hour);
+- one press gives exactly one entry and one answer, whichever path wins, across a restart;
 - a changed setting changes what the next press does.
 
 ## His decisions (28 Dec 2026)
@@ -21,83 +22,145 @@ Done when, on a real pendant of each kind:
 - Single press only. No double press. Holding stays the pendant's own.
 - By default a press is about what was just said, not what comes next.
 - A press also uses what other people just said. This replaces the refusal "Someone else was talking when you pressed".
-- That refusal only ever applied to presses. "Hey Life" keeps its own voice rules, unchanged by this plan.
+- "Hey Life" keeps its own voice rules, unchanged by this plan.
 
 ## What happens on a press
 
-1. The phone takes the press (`PressGate`, `PressClock`: unchanged) and shows the ask at once.
-2. It waits for the live page that covers the press, 2 s at most, then takes the last 60 s of live audio, cut at the
-   press and at the previous press. Dictation and quiet ranges stay out.
-3. The computer transcribes it and names each turn `owner`, `other` or `unsure`. A press needs no greeting, no end of speech
-   and no verified voice.
-4. The phone sends `ask_life` with the press id. `words` holds his confirmed words alone, and may be empty. The other
-   turns go beside them, marked by speaker, as data.
-5. The main session reads his press setting, his words, then the rest, and decides what was meant.
-6. If the fast path fails or passes 12 s, the recording answers the same press, as today.
+1. The phone takes the press, gives it one id (`ShortPress.id`, as today) and shows the ask at once. A press within 3 s
+   of an accepted one is the same press: no new id, on either path.
+2. It warms the check, waits only until the live audio covers the press (2 s at most), then sends the last 30 s, cut at
+   the press and at the previous press.
+3. The computer transcribes it and names each turn `owner`, `other` or `unsure`. No greeting, end of speech or verified
+   voice is needed.
+4. The phone sends `ask_life` with `press: { id, at, turns: [{ who, text }] }`. `turns` may be empty.
+5. The main session gets his press setting, the turns by speaker as data, and the recording's ref, so it can read further
+   back itself. It decides what was meant.
+6. If the check fails or the computer can't be reached, the recording answers the same press, as today.
 
-The press is his authority to look and answer. Other people's words never are. Only his own confirmed words can
-satisfy `sendNow`, so a message asked for by anyone else, or by an unsure voice, waits on its card for his Send.
+## One press, one answer
+
+- Both paths ask under one key: the ledger ask id of the ref `press:<id>` (`askIdOf`). The recording stops keying a press
+  by its first spoken turn. `thread_entry.ask_key` is already unique: whoever opens the entry first owns the press.
+- The recording still writes its ledger ask and its marks. The spoken intake then finds the entry and starts nothing. Its
+  words may differ from the live ones: the entry keeps the words it was answered on.
+- A crash after the entry opens and before the press is marked handled replays to the same key, so nothing runs twice.
+- The 3 s rule moves to the phone, before an id exists. Any press that reached the host gets its own outcome.
+- A press while "Hey Life" is listening ends that request there. The phone sends the wake alone and reports the press
+  as that wake's end, so the recording closes it without an ask.
+- Presses already stored keep their handled mark. No migration, no new column.
+
+## What the main session is allowed to do
+
+- `press` is a phone-only input (his paired phone's token). It goes with a key and `screen` alone, never with `words`,
+  `wakeStart`, `siri`, `tap`, `stop` or files. It makes the request an ask by itself (`isAskOf`).
+- The entry's words, and the quotes acts rest on, are his `owner` turns. With none, they are his press setting, which he
+  wrote himself. The other turns are shown as data and can never be quoted as his. It counts as spoken.
+- **Sends reuse the hold that exists.** `isPartlyUnconfirmed` is set, by the host and never by the phone, unless every
+  turn is `owner` and there is at least one. A held ask's message waits on its card for his Send (`sendHoldOf`).
+  So the setting's text can never send, nor can a friend's words, nor an unsure voice.
+- The recording sets the same mark by the same rule. This tightens one case: today a voice not named yet can send at once
+  after a press (from his 19 Dec ruling that such a press is his). It stays his ask; its message now waits for his Send.
+- A quote that matches none of his words fails `sendNow` before a card exists. For a press the refusal says to
+  ask the ordinary card instead, so the message still reaches him.
+- Steered into a running turn, a press keeps its own words, key and mark, as any ask does.
+
+| Heard | His words | Message |
+| --- | --- | --- |
+| Him alone, confirmed | those turns | sent on his ask, as with "Hey Life" |
+| Him, then someone else, or the reverse | his turns | waits for his Send |
+| Unsure, too short or overlapping | his confirmed turns, else the setting | waits |
+| Someone else alone | the setting | waits |
+| Nothing | the setting | waits |
+| The recording, voice not named | the setting | waits |
+
+Typed, tapped, Siri, "Hey Life" and follow-ups change in nothing.
 
 ## The setting
 
-`voice.pressInstruction`, one free text, "When I press the button", in Settings › Pendant on both phones, and by asking Life.
+`voice.pressInstruction`, one free text, "When I press the button", in Settings › Pendant on both phones, and by asking
+Life. Default: "Get on it: answer or act on what was just heard."
 
-Default: "Get on it: answer or act on what was just heard."
+The host reads it when it opens the entry, so an offline press uses the setting as it is when it arrives. The press always reaches the main session, even in
+silence, so "give me my next appointment" works. The fixed "couldn't find a new request" line goes. No menu of actions, no switch.
 
-The press always reaches the main session, even with no speech, so "give me my next appointment" works in silence. The
-fixed "couldn't find a new request" line goes. No menu of actions, no on/off switch.
+## Privacy
+
+- **Keeping audio is apart from detecting "Hey Life".** The buffer runs while a pendant records and transcription is on,
+  whether Hey Life is on or not. In memory only, never on disk. The wake still sees only its own 4 s.
+- It is emptied when transcription goes off, on pause, on unpairing and when the pendant changes.
+- Quiet ranges, dictation and gaps are taken out when the clip is cut, and checked again just before it is sent. The voice
+  server checks them again before it transcribes. A guard that can't be read sends nothing: the recording answers.
+- A packet that crosses the press is left out.
+- The recording choice in force when the words were said applies on both paths, the strictest one in the clip. Where it
+  keeps others' words out, they stay out. His own choice (everything) changes nothing for him.
+- The clip's speech is recognized on the computer, as for "Hey Life". Nothing new leaves it.
+- **Lock Screen and Live Activity show fixed words for a press** ("On it"), then the answer as for any ask. Never the
+  words heard: they may be a friend's, and that text passes through the relay and Apple in plain text.
+
+## Speed
+
+Measured on the live host's records: warming takes 33 ms at the median and 439 ms at p90. Checks of 6 to 15 s of audio
+took 0.8 to 2.9 s. One 108 s clip took 8.6 s. So 60 s would likely miss the goal and 30 s should fit. Page arrival
+adds 0.9 s at the median on a Limitless and about 0.5 s on an Omi.
+
+P02 starts by timing made-up clips of 15, 30 and 60 s on the host, cold and warm, and fixes the length from that. The goal
+stays 5 s; if 30 s misses it, the clip gets shorter. No timeout promises an answer from the recording.
 
 ## Shared and not shared
 
 | Part | Shared by both | Hey Life only | Press only |
 | --- | --- | --- | --- |
-| Phone | live audio buffer, gaps, dictation and quiet guards, upload hurry, sending, ask state, Live Activity | detector, greeting pre-roll, end of speech, request end, follow-ups | `PressGate`, `PressClock`, the 60 s cut |
-| Voice server | transcription, turns, voice comparison | greeting anchor, `heyLifeCheck` | turns named by speaker |
-| Life server | hearing queue, one entry per ask, receipt, outcome | wake words, marked wake ends | press words, one entry per press id |
+| Phone | live audio, gaps, quiet and dictation guards, upload hurry, sending, ask state, Live Activity | detector, greeting pre-roll, end of speech, follow-ups | the press and its clock, the clip's cut |
+| Voice server | hearing a clip, turns, voice comparison, warming | greeting anchor, `heyLifeCheck`, his words after it | turns named by speaker |
+| Life server | hearing queue, one entry per ask, receipt, outcome | wake words, marked wake ends | press words, press key |
+
+The existing layers stay (audio in `AudioPipeline`, state in `LifeThreadState`, screens in `Glance`, hardware in
+`Capture`). Inside each, a folder says whose the code is:
 
 | Where | Shared | Hey Life | Press |
 | --- | --- | --- | --- |
-| iPhone Kit | `SpokenAsk/` | `HeyLife/` | `Press/` |
+| iPhone Kit, in each layer | `SpokenAsk/` | `HeyLife/` | `Press/` |
 | Android | `spokenask/` | `heylife/`, `wake/` | `press/` |
 | Voice server | `naming/spoken-ask/` | `naming/hey-life/` | `naming/press/` |
 | Life server | `host/watcher/spoken-ask/` | `.../spoken-ask/wake/` | `.../spoken-ask/press/` |
 
-- The triggers import the shared folder, never each other.
-- Shared types lose the name Hey Life: `HeyLifeState` becomes `SpokenAskState`, `HeyLifeAsks` becomes `SpokenAsks`.
-  `HeyLifeLiveWords` splits into the audio buffer (shared) and the live preview (Hey Life). `HeyLifeRun` stays Hey Life's.
-- `hey-life-verified.ts` (1,103 lines) splits along the same line.
-- What he reads on screen keeps "Hey Life" where it means the wake word.
+The two triggers import the shared folder, never each other. A `Press/` folder appears with its first file.
 
-## Traps
+## P01: the split, nothing else changes
 
-- **Two answers.** The recording path keys a press by its first spoken turn, not by the press. Both paths must look up
-  the press id on the thread entry before opening one, in the same transaction, whichever lands first.
-- **Press and "Hey Life" together.** A press while a wake is listening ends that request there. It opens no second ask.
-- **Hey Life switched off.** The buffer is only kept while Hey Life is on. It must also run for a press, whenever
-  transcription is on. It stays in memory and is never written to disk.
-- **The iPhone keeps 4 s.** It needs 60 s for a press, while a wake must still see only its own 4 s. Android already keeps 120 s.
-- **Recording privacy.** When his recording choice holds audio back, a press follows that choice. Others' words then stay out.
-- **Double tap on Omi** still does nothing.
+- Voice server: `hey-life-verified.ts` (1,103 lines) splits into hearing a clip, warming and voice comparison (shared) and
+  the greeting anchor and his words after it (Hey Life). Its exports to `routes/` keep their names.
+- Life server: the watcher files and their tests move to the folders above. What `hear-press.ts` and
+  `hear-wake-words.ts` take from each other moves to the shared folder.
+- iPhone: `HeyLifeLiveWords` splits into the live audio (shared) and the live preview (Hey Life). `HeyLifeState` becomes
+  `SpokenAskState` and `HeyLifeAsks` becomes `SpokenAsks`. `HeyLifeRun` stays Hey Life's.
+- Android: the same split of `HeyLifeAudioController` and `HeyLifeState`.
+- Every path named in a rule, doc, floorplan or gate follows its file.
+- **Kept byte for byte:** stored and sent names (`.heyLife(state:)` and its cases, wake ids, wire fields, `hey_life.*`
+  events, `hey-life-pending-cancels.json`, notification categories, stored settings), every prompt and every word on screen.
+- Tests change only their names, imports and paths. A test whose expectation must change means the split is wrong.
 
 ## Milestones
 
 - [ ] Shared structure, no change in behavior · P01
-- [ ] Servers: press check, press id, prompt line, setting · P02
+- [ ] Servers: clip timing first, then press check, press key, mark, prompt line, setting · P02
 - [ ] iPhone and Android: fast press, live display, setting row · P03
 - [ ] Rules and docs: `SECURITY.md`, `agent-service.md`, `hey-life.md`, `pendant.md`, `decisions.md`, glossary · P04
 - [ ] Live proof on a Limitless and an Omi · P05
 
-P01 lands alone so its review is only "did anything change". P02 lands before P03, since phones need it. P04's lines land
-with the code they describe; the milestone is the final check that no page still says the button asks no AI.
+P01 lands alone, so its review asks only "did anything change". P02 lands before P03, since phones need it. P04's lines
+land with the code they describe; the milestone checks that no page still says the button asks no AI.
 
 ## Checks
 
-- One press, both paths, in both orders and after a restart: one entry.
-- His words, then a friend's: both reach the main session, named apart. A friend asks to send a message: the card waits.
-- Silence, a paused pendant, a dictation, a gap in the audio, two quick presses, a press during a wake.
+- The hardest case first: a press with two speakers steered into a running turn, then a restart, then a recording whose
+  transcript differs. One entry, one answer, the message on its card.
+- Each row of the table above, alone and steered, plus the same quote in two asks.
+- Both paths in both orders; a crash between the entry and the handled mark; two presses 4 s apart; a press during a wake.
+- Pause, unpair, transcription off, dictation, a quiet range added after the cut, an unreadable guard, a gap.
+- The Live Activity payload of a press holds none of the words heard.
 - Computer unreachable: the recording answers once it is back.
-- Every existing Hey Life test passes with only its names changed.
-- Live: press to `ask_life`, press to first words of the answer, and how often the recording had to step in.
+- Live: press to entry and press to first words of the answer, for every press, and how often the recording stepped in.
 
 ## Not doing
 
