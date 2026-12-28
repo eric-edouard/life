@@ -372,7 +372,7 @@ export function messagingStep({
     const why = isStopped ? `<span class="why">${esc(app.why)}</span>` : "";
     const isExpanded = view.expanded === app.id;
     const detail = isExpanded
-      ? `<div class="row-detail" data-detail="${esc(network)}"><div class="say">${esc(say(METHODS[network] ?? WORDS.methods.other))}</div><div class="priv">${esc(app.privacy || `${app.name} chats go to Life on this PC, then to your chosen AI when read.`)}</div><div class="chips chips-start"><button type="button" class="chip sm primary" data-messaging="connect" data-app="${esc(app.id)}">${esc(SIGN_IN.next)}</button></div></div>`
+      ? `<div class="row-detail" data-detail="${esc(network)}"><div class="say">${esc(say(METHODS[network] ?? WORDS.methods.other))}</div><div class="priv">${esc(app.privacy ?? `${app.name} chats go to Life on this PC, then to your chosen AI when read.`)}</div><div class="chips chips-start"><button type="button" class="chip sm primary" data-messaging="connect" data-app="${esc(app.id)}">${esc(SIGN_IN.next)}</button></div></div>`
       : "";
     return `<div class="irow" data-row="${esc(network)}"><img class="net-mark" src="/marks/networks/${esc(network)}.png" alt="" aria-hidden="true"><span class="tx"><b>${esc(app.name)}</b>${lines}${why}</span><span class="st">${controlOf(app)}</span></div>${detail}`;
   }

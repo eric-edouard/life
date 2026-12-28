@@ -43,13 +43,17 @@ struct AIStep: View {
                 if let why = setup.deferAIWhy { Sentence(why) }
                 if setup.canStartWithoutAI {
                     Sentence("You can pair your phone now. Memory and Ask Life wait until you connect AI.")
-                    QuietChip(words: "Set up later") { Task { await setup.startWithoutAI() } }
+                    QuietChip(words: "Set up later") { startWithoutAI() }
                 }
             }
         }
         .task {
             if setup.supervisor.info?.started == true { await setup.readAgents() }
         }
+    }
+
+    private func startWithoutAI() {
+        Task { await setup.startWithoutAI() }
     }
 
     private func act() {

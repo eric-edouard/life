@@ -786,7 +786,7 @@ describe("Windows onboarding V2 surfaces", () => {
     const ui = createStepsUI({
       S,
       integrationWithId: (id: string) =>
-        S.ints.find((x: { id: string }) => x.id === id),
+        (S.ints as { id: string }[]).find((x) => x.id === id),
       sources: () => S.ints,
     });
     const waitingHtml = ui.sources();
@@ -808,19 +808,20 @@ describe("Windows onboarding V2 surfaces", () => {
       },
     ];
     S.picked = { google: true };
-    S.rowWhy = {};
+    const rowWhy: Record<string, string | undefined> = {};
+    S.rowWhy = rowWhy;
     const actions = createSetupActions({
       S,
       codex: { codexLines: () => [] },
-      command: async () => ({ code: 0, out: "" }),
+      command: () => Promise.resolve({ code: 0, out: "" }),
       draw: () => undefined,
       finish: () => undefined,
       go: () => undefined,
       isFinished: () => false,
-      json: (t: string) => JSON.parse(t),
+      json: (t: string): unknown => JSON.parse(t),
       leaveKey: () => undefined,
-      readApp: async () => undefined,
-      readState: async () => {
+      readApp: () => Promise.resolve(),
+      readState: () => {
         S.ints = [
           {
             group: "sources",
@@ -829,12 +830,13 @@ describe("Windows onboarding V2 surfaces", () => {
             state: "waiting_on_user",
           },
         ];
+        return Promise.resolve();
       },
     });
     await actions.connectAll();
-    expect(S.rowWhy.google).toContain("Sign-in didn’t finish.");
+    expect(rowWhy.google).toContain("Sign-in didn’t finish.");
     await actions.connectAnotherGoogle(undefined);
-    expect(S.rowWhy.google).toContain("Enter a Google email");
+    expect(rowWhy.google).toContain("Enter a Google email");
     expect(googleSignInWhy("This build has no Google client")).toContain(
       "isn’t available in this build"
     );
@@ -864,7 +866,7 @@ describe("Windows onboarding V2 surfaces", () => {
     expect(aiHtml).toContain("/marks/providers/openrouter.svg");
 
     const pairHtml = ui.pair();
-    expect(pairHtml).toContain("Open Life on your phone and scan this code.");
+    expect(pairHtml).toContain("Scan this code with Life on your phone.");
     expect(pairHtml).toContain("Need the phone app?");
     expect(pairHtml).not.toContain("Need the iPhone app?");
     expect(pairHtml).not.toContain("Open Life on your iPhone");

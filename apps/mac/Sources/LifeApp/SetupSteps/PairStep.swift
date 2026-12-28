@@ -206,7 +206,7 @@ private extension Setup.PairMode {
 
     var lead: String {
         switch self {
-        case .firstPhone: "Open Life on your phone and scan this code."
+        case .firstPhone: "Scan this code with Life on your phone."
         case .app: "Scan with Life on your phone. Any other app takes the connector address, then the pairing code."
         case .paired: "Life goes on from there."
         }

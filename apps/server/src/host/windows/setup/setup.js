@@ -672,7 +672,8 @@ function draw() {
   }
   patch(body, STEPS_UI[step]() + speechStatusOf(S.app?.speechJob), entering);
   for (const slot of body.querySelectorAll("[data-glyph]:empty")) {
-    slot.append(iconOf(slot.getAttribute("data-glyph") ?? "", 22));
+    if (slot instanceof HTMLElement)
+      slot.append(iconOf(slot.dataset.glyph ?? "", 22));
   }
   whatsapp.wire(body);
   messaging.refill(body);

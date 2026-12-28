@@ -27,6 +27,11 @@ declare module "*/setup.js" {
 }
 
 declare module "*/setup-actions.js" {
+  export function googleSignInWhy(said: string): string;
+  export function createSetupActions(ctx: Record<string, unknown>): {
+    connectAll(signal?: AbortSignal): Promise<void>;
+    connectAnotherGoogle(signal?: AbortSignal): Promise<void>;
+  };
   const path: string;
   export default path;
 }

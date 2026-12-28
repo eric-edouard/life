@@ -359,7 +359,7 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
 
         let waitingText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(waitingText.contains("Open Life on your phone and scan this code."))
+        #expect(waitingText.contains("Scan this code with Life on your phone."))
         #expect(waitingText.contains("Waiting for your phone"))
         #expect(waitingText.contains("Need the phone app?"))
         #expect(!waitingText.contains("Need the iPhone app?"))

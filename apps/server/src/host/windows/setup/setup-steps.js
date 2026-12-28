@@ -21,7 +21,7 @@ export const cleanPhone = (raw) =>
     .trim()
     .replaceAll(/[\s().-]+/g, "");
 export const invalidPhone = (raw) =>
-  Boolean(raw?.trim()) && !E164.test(cleanPhone(raw));
+  String(raw ?? "").trim() !== "" && !E164.test(cleanPhone(raw));
 
 /** Each Claude attempt owns its command, and the helper alone says when it waited too long. Retry starts on the failed
  * line with a fresh signal. */
@@ -204,8 +204,12 @@ export const isBackupSet = (S) => {
   );
 };
 
-const backupAnswerOf = (S) => {
-  if (S.backupKey) {
+/** @param {unknown} raw */
+const backupAnswerOf = (raw) => {
+  const S = /** @type {{ backupKey?: string | null, folders?: unknown[] }} */ (
+    raw
+  );
+  if ((S.backupKey ?? "") !== "") {
     return "I saved it";
   }
   if (isKeyUnread(S)) {
@@ -730,8 +734,8 @@ export function createStepsUI(ctx) {
     voice: () => /** @type {() => string} */ (voicePage)(),
     agents: () => agentsPage(S, memoryControls(true)),
     ai() {
-      const { app, busy, flows } =
-        /** @type {{ app?: { started?: boolean } | null, busy?: unknown, flows?: { ai?: Flow } }} */ (
+      const { app, busy, flows, ai, confirmingDeepSeek, saveWhy } =
+        /** @type {{ app?: { started?: boolean } | null, ai?: string | null, confirmingDeepSeek?: boolean, saveWhy?: string, busy?: unknown, flows?: { ai?: Flow } }} */ (
           /** @type {unknown} */ (S)
         );
       const edit =
@@ -741,8 +745,8 @@ export function createStepsUI(ctx) {
           ? '<button type="button" class="chip quiet" data-edit-details>Edit details</button>'
           : "";
       const defer =
-        edit && S.ai === null && !S.confirmingDeepSeek
-          ? `<div class="priv">You can pair your phone now. Memory and Ask Life wait until you connect AI.</div><div class="chips"><button type="button" class="chip" data-defer-ai>Set up later</button></div>${whyLine(S.saveWhy)}`
+        edit !== "" && ai === null && confirmingDeepSeek !== true
+          ? `<div class="priv">You can pair your phone now. Memory and Ask Life wait until you connect AI.</div><div class="chips"><button type="button" class="chip" data-defer-ai>Set up later</button></div>${whyLine(saveWhy)}`
           : "";
       return `${mark()}${edit}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked.</p>${memoryControls(false)}${defer}`;
     },
@@ -1005,7 +1009,7 @@ export function createStepsUI(ctx) {
       const checkNote =
         typeof state.pairCheckNote === "string" && state.pairCheckNote !== ""
           ? state.pairCheckNote
-          : "Open Life on your phone and scan this code. Once paired, Life sets up your web address in the background.";
+          : "Scan this code with Life on your phone. Once paired, Life sets up your web address in the background.";
       const waiting =
         isPairedAtEntry || !hasLink
           ? ""
@@ -1042,7 +1046,7 @@ export function createStepsUI(ctx) {
       }
       const installHelp =
         '<details class="more-opts"><summary>Need the phone app?</summary><div class="say">Choose iPhone or Android for installation instructions.</div><details><summary>iPhone</summary><div class="say">Install Life from TestFlight using your invite. Then open Life and scan the code above.</div></details><details><summary>Android</summary><div class="say">Install Life using your download link or invite. Then open Life and scan the code above.</div></details></details>';
-      return `${mark()}<h2 class="q">Now your phone</h2><p class="lead">Open Life on your phone and scan this code.</p>${scan}${originWhy ? "" : waiting}${installHelp}`;
+      return `${mark()}<h2 class="q">Now your phone</h2><p class="lead">Scan this code with Life on your phone.</p>${scan}${originWhy ? "" : waiting}${installHelp}`;
     },
     done() {
       const state =
@@ -1261,10 +1265,10 @@ export function createStepsUI(ctx) {
           const rowError =
             rowWhy?.[x.id] ??
             (x.state === "broken" || x.state === "waiting_on_user"
-              ? x.why ||
+              ? (x.why ??
                 (x.id === "google" && x.state === "waiting_on_user"
                   ? "Sign-in didn’t finish. Try again with this account or choose another."
-                  : undefined)
+                  : undefined))
               : undefined);
           const why =
             typeof rowError === "string" && rowError !== ""

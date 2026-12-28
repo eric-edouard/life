@@ -271,7 +271,7 @@ export function createSetupActions(rawCtx) {
         googleInt.state !== "connecting"
       ) {
         S.rowWhy.google =
-          googleInt.why ||
+          googleInt.why ??
           "Sign-in didn’t finish. Try again with this account or choose another.";
         if (googleInt.state === "off") {
           S.picked.google = true;
@@ -319,7 +319,7 @@ export function createSetupActions(rawCtx) {
       googleInt.state !== "connecting"
     ) {
       S.rowWhy.google =
-        googleInt.why ||
+        googleInt.why ??
         "Sign-in didn’t finish. Try again with this account or choose another.";
     }
     draw();
@@ -1173,13 +1173,13 @@ export function createSetupActions(rawCtx) {
       if (
         S.app?.started !== false ||
         S.ai !== null ||
-        S.flows.ai?.running ||
+        S.flows.ai?.running === true ||
         S.confirmingDeepSeek
       )
         return;
       S.saveWhy = await saveAiPick(true);
       if (S.saveWhy === "") {
-        if (S.app?.started === true) go(1);
+        if (started()) go(1);
         else
           S.saveWhy =
             "Life couldn’t confirm setup. Check your connection and try again.";
