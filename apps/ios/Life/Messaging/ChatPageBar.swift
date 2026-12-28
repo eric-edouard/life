@@ -19,7 +19,8 @@ struct ChatPageBar: ViewModifier {
 
     /// Unfolded Duo portrait: no vertical rail, regular width. The system's `UINavigationBar` centers its buttons
     /// vertically with the top-right status pill inside `window.safeAreaInsets.top`; match that exact `midY`.
-    private var isDuoPortrait: Bool { phoneLayout == .openUpright && macHeaderTopInset == 0 }
+    private var isDuoPortrait: Bool { phoneLayout == .openUpright }
+    private var isDesktop: Bool { phoneLayout == .desktop }
 
     private var windowTopInset: CGFloat {
         UIApplication.shared.connectedScenes
@@ -71,7 +72,7 @@ struct ChatPageBar: ViewModifier {
                 }
             }
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
-                if macHeaderTopInset > 0 {
+                if isDesktop {
                     EmptyView()
                 } else if isDuoPortrait {
                     // Reserve only the portion extending below the top safe area; the interactive header itself is
@@ -89,7 +90,7 @@ struct ChatPageBar: ViewModifier {
                 }
             }
             .safeAreaInset(edge: .top, spacing: Metrics.Spacing.zero) {
-                if macHeaderTopInset > 0 {
+                if isDesktop {
                     headerRow
                         .background(alignment: .top) {
                             TopScrollBlurOverlay(screen: .chatList, minBarFoot: 36)

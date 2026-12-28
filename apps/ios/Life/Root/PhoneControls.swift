@@ -24,7 +24,7 @@ struct PhoneControls: ViewModifier {
 
     @State private var places = BarButtonPlaces()
 
-    private var isShown: Bool { !RootView.showsDetailBesideRoot && (rail != nil || !isRailOnly) }
+    private var isShown: Bool { phoneLayout != .desktop && (rail != nil || !isRailOnly) }
     /// Unfolded Duo portrait: no vertical rail, regular width — Pendant sits cleanly to the left of Settings.
     private var isDuoPortrait: Bool { phoneLayout == .openUpright }
 
@@ -85,17 +85,7 @@ struct PendantButton: View {
             }
         } label: {
             if let title {
-                HStack(spacing: 6) {
-                    mark
-                        .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-                        .glassEffect(.bar.interactive(), in: .circle)
-                    Text(title).foregroundStyle(Palette.fg)
-                    Spacer(minLength: 0)
-                }
-                .padding(.leading, 6)
-                .padding(.trailing, Metrics.Spacing.m)
-                .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
-                .contentShape(.capsule)
+                SidebarFooterRow(title: title) { mark }
             } else if isRailButton {
                 mark.frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.circle)
             } else {
@@ -132,17 +122,9 @@ struct SettingsButton: View {
             }
         } label: {
             if let title {
-                HStack(spacing: 6) {
+                SidebarFooterRow(title: title) {
                     Glyph(.settings, size: Metrics.CompactTab.icon).foregroundStyle(Palette.fg)
-                        .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-                        .glassEffect(.bar.interactive(), in: .circle)
-                    Text(title).foregroundStyle(Palette.fg)
-                    Spacer(minLength: 0)
                 }
-                .padding(.leading, 6)
-                .padding(.trailing, Metrics.Spacing.m)
-                .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
-                .contentShape(.capsule)
             } else if isRailButton {
                 Glyph(.settings, size: 24).foregroundStyle(Palette.fg)
                     .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
@@ -153,6 +135,25 @@ struct SettingsButton: View {
         }
         .accessibilityLabel(GlanceCopy.settings)
         .accessibilityIdentifier("thread.settings")
+    }
+}
+
+private struct SidebarFooterRow<Mark: View>: View {
+    let title: String
+    @ViewBuilder let mark: () -> Mark
+
+    var body: some View {
+        HStack(spacing: 6) {
+            mark()
+                .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+                .glassEffect(.bar.interactive(), in: .circle)
+            Text(title).foregroundStyle(Palette.fg)
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 6)
+        .padding(.trailing, Metrics.Spacing.m)
+        .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
+        .contentShape(.capsule)
     }
 }
 

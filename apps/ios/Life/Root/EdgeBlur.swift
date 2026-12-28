@@ -2,10 +2,11 @@ import LifeUI
 import SwiftUI
 import UIKit
 
-/// The four ways a phone shows Life. Use the whole window, never the width of a single pane. The rail also appears
-/// on an open Duo held sideways, so neither width nor rail alone identifies a fold.
+/// The five ways Life lays out a window: four phone poses plus the Mac desktop shell. Use the whole window, never the
+/// width of a single pane. The rail also appears on an open Duo held sideways, so neither width nor rail alone
+/// identifies a fold.
 enum PhoneLayout {
-    case phone, foldedDuo, openUpright, openSideways
+    case phone, foldedDuo, openUpright, openSideways, desktop
 
     init(width: UserInterfaceSizeClass?, rail: HorizontalEdge?) {
         switch (width == .regular, rail != nil) {
@@ -65,8 +66,8 @@ enum EdgeBlur {
             .both(
                 drawnHeight: Metrics.CompactTab.gap - Metrics.Spacing.s + Metrics.CompactTab.pillHeight
                     + Metrics.CompactTab.edge + Metrics.Chat.rowFace + Metrics.Spacing.xl)
-        // The tabs are on the rail.
-        case .foldedDuo, .openSideways:
+        // The tabs are on the rail or in the desktop sidebar.
+        case .foldedDuo, .openSideways, .desktop:
             .systemBlurAndFade
         }
     }
@@ -75,7 +76,7 @@ enum EdgeBlur {
     static func isBehindWorkPill(_ layout: PhoneLayout) -> Bool {
         switch layout {
         case .phone: false
-        case .foldedDuo, .openUpright, .openSideways: true
+        case .foldedDuo, .openUpright, .openSideways, .desktop: true
         }
     }
 

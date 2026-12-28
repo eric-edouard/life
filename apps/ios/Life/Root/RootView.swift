@@ -1320,7 +1320,7 @@ struct RootView: View {
 
     /// No vertical bar on the side: Life's compact tabs under the field, on every width (owner, 18 Dec 2026).
     private var isTabBarAtBottom: Bool { sideBar == nil }
-    private var phoneLayout: PhoneLayout { PhoneLayout(width: sizeClass, rail: sideBar) }
+    private var phoneLayout: PhoneLayout { Self.shellLayout(width: sizeClass, rail: sideBar) }
     private var areCompactTabsShown: Bool {
         chatInteraction != .reviewing
             && door.tabsShown(

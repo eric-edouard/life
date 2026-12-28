@@ -9,6 +9,7 @@ import UIKit
 
 extension RootView {
     static var showsDetailBesideRoot: Bool { true }
+    static func shellLayout(width _: UserInterfaceSizeClass?, rail _: HorizontalEdge?) -> PhoneLayout { .desktop }
 
     func authenticated<Phone: View>(@ViewBuilder phone: () -> Phone) -> some View {
         MacShell(
@@ -135,7 +136,7 @@ private struct MacShell<Root: View, Detail: View>: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .environment(pendant)
-        .environment(\.macHeaderTopInset, Metrics.Spacing.s)
+        .environment(\.macHeaderTopInset, 0)
         .task(id: showsPendant ? pairing : nil) {
             await pendant.follow(pairing, visible: showsPendant)
         }
@@ -246,9 +247,9 @@ private struct MacShell<Root: View, Detail: View>: View {
             } else if compact {
                 showsLights ? 40 : Metrics.Spacing.s
             } else {
-                4
+                showsLights ? 28 : Metrics.Spacing.s
             }
-        let toggleLeading: CGFloat = compact ? 0 : (showsLights ? 68 : Metrics.Spacing.xs)
+        let toggleLeading: CGFloat = compact ? 0 : Metrics.Spacing.xs
         return VStack(spacing: Metrics.Spacing.zero) {
             if !forcesCompact {
                 HStack(spacing: Metrics.Spacing.zero) {
