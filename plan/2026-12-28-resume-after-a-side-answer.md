@@ -24,27 +24,26 @@ So nothing was forgotten and no parent work was lost. The failure is the last st
 
 How often: 55 worker turns were woken by a card answer. In 5, an older card of the same work was still open at the end. All 5 ended with no new card and no word to him. At least 2 of those were separate messages, where silence was fine.
 
-## Baseline (made-up data, before any code change)
+## Model cases (made-up data, Astra, the model of the incident; the real tool help)
 
-Each case ran on today's brief ("old") and with the fact sentence plus the corrected `revises` help ("new"): Sonnet 4 times, Astra (the model of the incident) 3 times. The tool help was paraphrased in the prompt, so this shows direction only.
+The incident's shape: the signature's result was posted two minutes ago, the yes comes in, the older card still says to sign by hand. The model fixes the card every time. What fails is telling him: it asks for no notification.
 
-| Case | Sonnet old / new | Astra old / new |
+| Brief | Tool help | He is notified |
 |---|---|---|
-| Outdated card, its text seen in the session | replaced 4/4, 4/4 | 3/3, 3/3 |
-| Trip: date confirmed, hotel still open | replaced 4/4, 4/4 | 3/3, 3/3 |
-| Two unrelated drafts | silent 4/4, 4/4 | 3/3, 3/3 |
-| Fresh session, card listed without its text | told him 0/4, 0/4 | 0/3, 3/3 |
-| Fresh session, card listed with its text | not run | replaced 3/3, 3/3 |
-| Last answer, nothing left | no needless card 4/4, 4/4 | 3/3, 3/3 |
+| today's | today's | 1 of 10 |
+| with the fact that session text stays there | corrected `revises` only | 1 of 10 |
+| today's | corrected `revises`, and what a silent replacement does | 12 of 16 |
+| with that fact | the same | 11 of 16 |
 
-So the card's text in the wake is what lets a fresh session see that a card is out of date, and the fact sentence helps the incident's model. The incident itself did not fail again in these simplified cases: its live proof is the count below. Astra mostly picked `push: none` on its replacement, without the real `push` help in front of it.
+Controls on the last help: a small news item on a card he already has, and two unrelated drafts, stay silent in every run (6 of 6). In a fresh session a card listed without its text was never noticed as out of date (0 of 3); listed with it, always (3 of 3).
+
+So the tool help is the lever. The brief sentence of the earlier plan changes nothing and is dropped: no new prompt version.
 
 ## Changes
 
-1. **Brief, new version: the missing fact alone.**
-   > What you write in your session stays there: {{owner}} hears of it only through a card or a `report_work_result` delivered to {{owner}}'s thread (`update: true` after the first result).
+1. **The `revises` and `push` help say what a silent replacement does.** The phone removes a withdrawn card's notification, so replacing a card with `push: none` takes away the only alert he had. The agent could not know that. `none` reads "learns of it only by opening Life".
 2. **The `revises` help says what the code already allows.** An agent may replace its own open card when the work moved on, if it holds no message draft or carries review files, and any card the owner asked to change. No permission changes. (An earlier version of this plan also let an agent replace its own message drafts. The review showed it could undo his pending change or Stop, and no case needs it. Dropped.)
-3. **An agent's own replacement goes through the normal gate, and stays visible meanwhile.** When a registered agent replaces a card the owner can see, did not ask to change, and the two are not both drafts, `revisionDeliveryOf` writes a hold already over instead of a silent delivery. `deliveryOf` reads that as visible with its push still to decide, so the card is on his screen at once and the gate decides on its next tick: a follow-up to his answer pushes, `push: none` never does, his `quiet` and Only what I ask hold. No line would hide the card for up to ten minutes. Unchanged, silent: a change he asked for, the main session's cards, a paired app's (no gate reads them), draft for draft (it keeps the old card's time).
+3. **An agent's own replacement goes through the normal gate, and stays visible meanwhile.** When a registered agent replaces a card the owner can see, did not ask to change, and the two are not both drafts, `revisionDeliveryOf` writes a hold already over instead of a silent delivery. `deliveryOf` reads that as visible with its push still to decide, so the card is on his screen at once and the gate decides on its next tick: by its existing order: a follow-up to his answer pushes at any level, unless asked `none` (his own `interrupt` still wins) or his `quiet` holds. Writing no line would hide the card for up to ten minutes. Unchanged, silent: a change he asked for, the main session's cards, a paired app's (no gate reads them), draft for draft (it keeps the old card's time).
 4. **An agent is not woken by its own replacement.** `isWithdrawnForIt` already leaves out a replaced draft; it leaves out a replaced plain card too.
 5. **`pending_cards` carries each card's `context`** on a full-power turn only, like its draft.
 6. **`nextStepNow` prefers a card asked on this Matter** (ids are already resolved through merges), then falls back to a shared step as today.
@@ -64,12 +63,12 @@ One approval covers one exact document. Showing a stamped preview files and send
 ## Checks
 
 Tests, made-up data:
-- An agent's own replacement is visible at once, and the gate pushes it after his answer. With `push: none`, `quiet` or Only what I ask it does not push. A change he asked for, a paired app's and the main session's replacement stay silent.
+- An agent's own replacement is visible at once, and the gate pushes it after his answer. With `push: none` it does not push; under his `quiet` it is held. Under Only what I ask a follow-up to his answer still pushes and any other replacement waits, as for every card. A change he asked for, a paired app's and the main session's replacement stay silent.
 - The replaced card is withdrawn in the same write and does not wake its own agent. Every refusal of `revisedOf` still holds.
 - `context` is in `pending_cards` at full power, and absent on a `reads` turn.
 - Two Matters sharing a step each show their own card. A Matter with only a shared card still shows it.
 
-Live cases of the brief, before and after, several runs each:
+Model cases, run by hand with the real tool help. In 1, 2 and 4 he must also be notified, by the card's push or a thread result:
 1. The original shape: a side answer arrives, an older card is now out of date. Pass: one current card, the old one gone.
 2. Different work, a trip: the date is confirmed, the hotel choice is still open. Pass: he learns what is left.
 3. Two unrelated message drafts, one answered. Pass: silence, both cards intact.
@@ -83,8 +82,8 @@ After landing, repeat the count above on new turns and read each silent one.
 - [x] Owner's go · P01
 - [x] Baseline on today's brief · M01
 - [ ] Replacement cards: help and delivery · M02
-- [ ] Brief version · M03
+- [x] Brief version: dropped, no effect measured · M03
 - [ ] Next step shows the Matter's own card · M04
 - [ ] Reviewed, on main, counted live · M05
 
-Rule text to update with it: `.claude/rules/agent-service.md` and `acts-and-sends.md` on replacing a card, `docs/prompts.md` (generated).
+Rule text to update with it: `.claude/rules/agent-service.md` and `acts-and-sends.md` on replacing a card.

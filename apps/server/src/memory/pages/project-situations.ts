@@ -55,7 +55,11 @@ export interface SituationMatter extends ProjectMatter {
 }
 
 /** His open cards, as a matter's next step reads them (`nextStepNow`). */
-type OpenOwnerRequests = readonly { question: string; subject?: string }[];
+type OpenOwnerRequests = readonly {
+  matter?: string;
+  question: string;
+  subject?: string;
+}[];
 
 /** The matters' rules the step reads with, given by its edge: matters sit above pages. */
 export interface MatterRules<V extends SituationMatter> {

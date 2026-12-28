@@ -671,25 +671,39 @@ export const isReplacedBySendOf = (sent: Shaped, other: Shaped) =>
  * His card shown at once in the place of the card it revises (`revised`), when that one is in the open requests at `now`, its
  * push still to come or not: the new card is delivered with no push (he asked for the change, he is looking at it),
  * stamped when its line is written: it keeps the old card's `at`, so only this line says when it reached his thread.
+ * One a registered agent (`agent`) replaced by itself is news to him: a hold already over shows it at once and leaves its
+ * push to the gate. A draft for a draft stays silent: it keeps the old card's `at`, which names another turn.
  */
 export const revisionDeliveryOf = (
   revised: SubmittedRequestForOwner | undefined,
-  id: string,
+  {
+    agent,
+    draft,
+    id,
+  }: Pick<SubmittedRequestForOwner, "agent" | "id"> & { draft?: StoredDraft },
   now: Date
-) =>
-  revised && isVisibleToOwner(revised, now)
-    ? [
-        {
-          at: clock().toISOString(),
-          id,
-          kind: "delivered" as const,
-          rules: ["revision"],
-          schemaVersion: OWNER_REQUESTS_VERSION,
-          silent: true,
-          verdict: "deliver",
-        } satisfies Delivered,
-      ]
-    : [];
+): Delivered[] => {
+  if (!(revised && isVisibleToOwner(revised, now))) {
+    return [];
+  }
+  const at = clock().toISOString();
+  const isAgentsOwn =
+    agent !== undefined &&
+    revised.revision === undefined &&
+    !(revised.draft !== undefined && draft !== undefined);
+  return [
+    {
+      at,
+      id,
+      kind: "delivered",
+      rules: ["revision"],
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      ...(isAgentsOwn
+        ? { until: at, verdict: "hold" }
+        : { silent: true, verdict: "deliver" }),
+    },
+  ];
+};
 
 /** The card `id`, waiting on an open card of `asker`'s, with that card (a keep's or a merge's); throws when there is none. */
 export function waitingOnOf(
