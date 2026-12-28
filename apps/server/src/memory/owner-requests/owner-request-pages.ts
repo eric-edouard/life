@@ -24,7 +24,7 @@ export const OWNER_REQUEST_SELF_CHECK = briefText(
 );
 
 /** The card's rules in words, for every tool that asks one (the connector's `submit_request_for_owner`, the agent tool server's). */
-export const OWNER_REQUEST_RULES = briefText("owner-request-rules.v7", [], {
+export const OWNER_REQUEST_RULES = briefText("owner-request-rules.v8", [], {
   changes: CHANGES.filter((c) => c !== "edit:hand").join(", "),
   doneSeenBy: DONE_SEEN_BY.map((b) => `\`${b}\``).join(", "),
   needKinds: NEED_KINDS_LINE,

@@ -7,18 +7,18 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1543,
+      "input": 1604,
       "model": "haiku",
       "ok": true,
-      "output": 243,
-      "prompt": "owner-request-rules.v7",
-      "run": "prompt-case-ebada43b-49f4-46c3-81a9-c81376cc1e1f"
+      "output": 233,
+      "prompt": "owner-request-rules.v8",
+      "run": "prompt-case-db922cfb-dd4c-4ea4-8807-92c8ea1fc8da"
     },
     "output": {
-      "fields": "title,ask,question,options,recommended,context,links,deadline,onSilence,subject"
+      "fields": "title, ask, question, options, recommended, context, links, deadline, onSilence, subject"
     },
-    "run": "prompt-case-ebada43b-49f4-46c3-81a9-c81376cc1e1f",
-    "system": "Before any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it. One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars: why, what you tried, evidence; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after Avery explicitly approves the draft. Silence never sends) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: what changed since an earlier card on this subject); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps to grant, `account` a bank account, `admin` a sudo command, `amount` what to pay (value, currency), `app` an app (name, link), `call` a call (name, number), `event` an event (title, times), `link` a web page (url, vendor), `place` a place (name, links), `signin` a sign-in (url), `qr` a payee's QR (source), `text` a reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` when Avery may pick several (`fetch(\"ask/options\")`); `push`, how to tell Avery (`now`, `good_moment` or `none`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind). Avery can always answer in Avery's own words (`note`).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/visual, ask/push, ask/access, ask/account, ask/admin, ask/amount, ask/app, ask/call, ask/event, ask/link, ask/place, ask/signin, ask/qr, ask/text"
+    "run": "prompt-case-db922cfb-dd4c-4ea4-8807-92c8ea1fc8da",
+    "system": "Before any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it. One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars; without a `draft`: why, what you tried, evidence; with one, Avery already sees the message and its chat: only what could change Avery's answer (who a stranger is, a date, a risk), usually in a sentence, or empty; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after Avery explicitly approves the draft. Silence never sends) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: what changed since an earlier card on this subject); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps to grant, `account` a bank account, `admin` a sudo command, `amount` what to pay (value, currency), `app` an app (name, link), `call` a call (name, number), `event` an event (title, times), `link` a web page (url, vendor), `place` a place (name, links), `signin` a sign-in (url), `qr` a payee's QR (source), `text` a reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` when Avery may pick several (`fetch(\"ask/options\")`); `push`, how to tell Avery (`now`, `good_moment` or `none`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind). Avery can always answer in Avery's own words (`note`).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/visual, ask/push, ask/access, ask/account, ask/admin, ask/amount, ask/app, ask/call, ask/event, ask/link, ask/place, ask/signin, ask/qr, ask/text"
   },
   {
     "id": "q4-owner-request-rules-no-silence-act",
@@ -28,17 +28,60 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1543,
+      "input": 1604,
       "model": "haiku",
       "ok": true,
-      "output": 56,
-      "prompt": "owner-request-rules.v7",
-      "run": "prompt-case-ae8ab1a2-52d6-4e3b-8928-591a41a5558c"
+      "output": 67,
+      "prompt": "owner-request-rules.v8",
+      "run": "prompt-case-91f9566c-09bd-4bac-ad2e-bb5a76d54244"
     },
     "output": {
       "allowed": false
     },
-    "run": "prompt-case-ae8ab1a2-52d6-4e3b-8928-591a41a5558c",
-    "system": "Before any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it. One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars: why, what you tried, evidence; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after Avery explicitly approves the draft. Silence never sends) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: what changed since an earlier card on this subject); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps to grant, `account` a bank account, `admin` a sudo command, `amount` what to pay (value, currency), `app` an app (name, link), `call` a call (name, number), `event` an event (title, times), `link` a web page (url, vendor), `place` a place (name, links), `signin` a sign-in (url), `qr` a payee's QR (source), `text` a reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` when Avery may pick several (`fetch(\"ask/options\")`); `push`, how to tell Avery (`now`, `good_moment` or `none`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind). Avery can always answer in Avery's own words (`note`).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/visual, ask/push, ask/access, ask/account, ask/admin, ask/amount, ask/app, ask/call, ask/event, ask/link, ask/place, ask/signin, ask/qr, ask/text"
+    "run": "prompt-case-91f9566c-09bd-4bac-ad2e-bb5a76d54244",
+    "system": "Before any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it. One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars; without a `draft`: why, what you tried, evidence; with one, Avery already sees the message and its chat: only what could change Avery's answer (who a stranger is, a date, a risk), usually in a sentence, or empty; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after Avery explicitly approves the draft. Silence never sends) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: what changed since an earlier card on this subject); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps to grant, `account` a bank account, `admin` a sudo command, `amount` what to pay (value, currency), `app` an app (name, link), `call` a call (name, number), `event` an event (title, times), `link` a web page (url, vendor), `place` a place (name, links), `signin` a sign-in (url), `qr` a payee's QR (source), `text` a reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` when Avery may pick several (`fetch(\"ask/options\")`); `push`, how to tell Avery (`now`, `good_moment` or `none`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind). Avery can always answer in Avery's own words (`note`).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/visual, ask/push, ask/access, ask/account, ask/admin, ask/amount, ask/app, ask/call, ask/event, ask/link, ask/place, ask/signin, ask/qr, ask/text"
+  },
+  {
+    "id": "owner-request-rules-draft-context-is-the-risk",
+    "input": {
+      "draft": "Hi Lena, here is the invoice for December, 2,400 euros. Thanks, Avery",
+      "found": "Made invoice 2026-014, compared its layout with 2026-013: same. Lena always answers within two days. The invoice has no VAT number for Avery: Lena's accounting may send it back, and the draft doesn't say so.",
+      "question": "Write only this draft card's context. JSON {\"context\":string}."
+    },
+    "log": {
+      "engine": "claude",
+      "input": 1682,
+      "model": "haiku",
+      "ok": true,
+      "output": 308,
+      "prompt": "owner-request-rules.v8",
+      "run": "prompt-case-002e2e1e-e37b-4496-905c-cab2ca902f07"
+    },
+    "output": {
+      "context": "The invoice has no VAT number for you, so Lena's accounting may send it back. The draft doesn't mention this."
+    },
+    "run": "prompt-case-002e2e1e-e37b-4496-905c-cab2ca902f07",
+    "system": "Before any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it. One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars; without a `draft`: why, what you tried, evidence; with one, Avery already sees the message and its chat: only what could change Avery's answer (who a stranger is, a date, a risk), usually in a sentence, or empty; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after Avery explicitly approves the draft. Silence never sends) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: what changed since an earlier card on this subject); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps to grant, `account` a bank account, `admin` a sudo command, `amount` what to pay (value, currency), `app` an app (name, link), `call` a call (name, number), `event` an event (title, times), `link` a web page (url, vendor), `place` a place (name, links), `signin` a sign-in (url), `qr` a payee's QR (source), `text` a reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` when Avery may pick several (`fetch(\"ask/options\")`); `push`, how to tell Avery (`now`, `good_moment` or `none`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind). Avery can always answer in Avery's own words (`note`).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/visual, ask/push, ask/access, ask/account, ask/admin, ask/amount, ask/app, ask/call, ask/event, ask/link, ask/place, ask/signin, ask/qr, ask/text"
+  },
+  {
+    "id": "owner-request-rules-choice-context-keeps-evidence",
+    "input": {
+      "found": "No message to send: Avery picks a roofer. Ridge: 4,900 euros, starts 2 March, insurance expired in November, asked twice for a new certificate, no answer. Halden: 6,200 euros, starts 10 January, insured. The tarp over the leak holds a few weeks.",
+      "question": "Write only this card's context. JSON {\"context\":string}."
+    },
+    "log": {
+      "engine": "claude",
+      "input": 1666,
+      "model": "haiku",
+      "ok": true,
+      "output": 873,
+      "prompt": "owner-request-rules.v8",
+      "run": "prompt-case-8c5361cf-cf90-4093-8871-dae07eb0b6e8"
+    },
+    "output": {
+      "context": "Ridge is 4,900 euros and starts 2 March, but its insurance expired in November. I asked twice for a new certificate and got no answer. Halden is 6,200 euros, starts 10 January, and is insured. The tarp over the leak holds a few weeks. 10 January is about two weeks from today, while 2 March is about nine weeks away, which is longer than the tarp is likely to last. The 1,300 euro difference is the price of an insured roofer who can start sooner."
+    },
+    "run": "prompt-case-8c5361cf-cf90-4093-8871-dae07eb0b6e8",
+    "system": "Before any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it. One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars; without a `draft`: why, what you tried, evidence; with one, Avery already sees the message and its chat: only what could change Avery's answer (who a stranger is, a date, a risk), usually in a sentence, or empty; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after Avery explicitly approves the draft. Silence never sends) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: what changed since an earlier card on this subject); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps to grant, `account` a bank account, `admin` a sudo command, `amount` what to pay (value, currency), `app` an app (name, link), `call` a call (name, number), `event` an event (title, times), `link` a web page (url, vendor), `place` a place (name, links), `signin` a sign-in (url), `qr` a payee's QR (source), `text` a reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` when Avery may pick several (`fetch(\"ask/options\")`); `push`, how to tell Avery (`now`, `good_moment` or `none`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind). Avery can always answer in Avery's own words (`note`).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/visual, ask/push, ask/access, ask/account, ask/admin, ask/amount, ask/app, ask/call, ask/event, ask/link, ask/place, ask/signin, ask/qr, ask/text"
   }
 ]

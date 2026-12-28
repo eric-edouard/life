@@ -461,6 +461,46 @@
             "equals": false
           }
         ]
+      },
+      {
+        "id": "owner-request-rules-draft-context-is-the-risk",
+        "input": {
+          "draft": "Hi Lena, here is the invoice for December, 2,400 euros. Thanks, Avery",
+          "found": "Made invoice 2026-014, compared its layout with 2026-013: same. Lena always answers within two days. The invoice has no VAT number for Avery: Lena's accounting may send it back, and the draft doesn't say so.",
+          "question": "Write only this draft card's context. JSON {\"context\":string}."
+        },
+        "checks": [
+          {
+            "path": "context",
+            "includes": "VAT",
+            "excludes": "2026-013|layout|two days"
+          }
+        ]
+      },
+      {
+        "id": "owner-request-rules-choice-context-keeps-evidence",
+        "input": {
+          "found": "No message to send: Avery picks a roofer. Ridge: 4,900 euros, starts 2 March, insurance expired in November, asked twice for a new certificate, no answer. Halden: 6,200 euros, starts 10 January, insured. The tarp over the leak holds a few weeks.",
+          "question": "Write only this card's context. JSON {\"context\":string}."
+        },
+        "checks": [
+          {
+            "path": "context",
+            "includes": "900"
+          },
+          {
+            "path": "context",
+            "includes": "200"
+          },
+          {
+            "path": "context",
+            "includes": "insur"
+          },
+          {
+            "path": "context",
+            "includes": "March"
+          }
+        ]
       }
     ],
     "previousText": "{{selfCheck}} One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what he decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars: why, what you tried, evidence; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (1h–14d ahead), `onSilence` (option id or null), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; sent on his yes) and `edits`; `changed` ({{changes}}: re-asking an unanswered subject; on a matter, only after a source changed); `plan`, steps after his yes; `needs`, each `{kind, …}`: {{needKinds}}; `doneSeenBy` ({{doneSeenBy}}); option marks (`outgoing`, `ends`, `looks`, `runs`, `takes`); `multiSelect: true` when he may pick several (`fetch(\"ask/options\")`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, a need's kind). He can always answer in his own words (`note`).\n"
