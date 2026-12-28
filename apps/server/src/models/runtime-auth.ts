@@ -4,6 +4,7 @@ export {
   creditsNow,
   missingFirstRouteKeyOf,
   piRouteOf,
+  readCredits,
   readOpenRouterKeyUsage,
 } from "./providers/api-engines";
 export {
