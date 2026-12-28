@@ -97,33 +97,6 @@ import Testing
     #expect(tracker.record("updates", action: "retry").attempt == 1)
 }
 
-@Test func usageTelemetryBucketsMatchServerBoundaries() {
-    #expect(PhoneReport.durationBucket(seconds: -1) == "<2s")
-    #expect(PhoneReport.durationBucket(seconds: .nan) == "<2s")
-    #expect(PhoneReport.durationBucket(seconds: 0) == "<2s")
-    #expect(PhoneReport.durationBucket(seconds: 1.99) == "<2s")
-    #expect(PhoneReport.durationBucket(seconds: 2) == "2-10s")
-    #expect(PhoneReport.durationBucket(seconds: 9.99) == "2-10s")
-    #expect(PhoneReport.durationBucket(seconds: 10) == "10-60s")
-    #expect(PhoneReport.durationBucket(seconds: 59.99) == "10-60s")
-    #expect(PhoneReport.durationBucket(seconds: 60) == "60-300s")
-    #expect(PhoneReport.durationBucket(seconds: 299.99) == "60-300s")
-    #expect(PhoneReport.durationBucket(seconds: 300) == "300s+")
-    #expect(PhoneReport.durationBucket(seconds: 9999) == "300s+")
-
-    #expect(PhoneReport.latencyBucket(ms: -5) == "<100ms")
-    #expect(PhoneReport.latencyBucket(ms: .infinity) == "<100ms")
-    #expect(PhoneReport.latencyBucket(ms: 0) == "<100ms")
-    #expect(PhoneReport.latencyBucket(ms: 99.9) == "<100ms")
-    #expect(PhoneReport.latencyBucket(ms: 100) == "100-500ms")
-    #expect(PhoneReport.latencyBucket(ms: 499.9) == "100-500ms")
-    #expect(PhoneReport.latencyBucket(ms: 500) == "0.5-2s")
-    #expect(PhoneReport.latencyBucket(ms: 1999.9) == "0.5-2s")
-    #expect(PhoneReport.latencyBucket(ms: 2000) == "2-10s")
-    #expect(PhoneReport.latencyBucket(ms: 9999.9) == "2-10s")
-    #expect(PhoneReport.latencyBucket(ms: 10000) == "10s+")
-}
-
 @Test func usageTelemetryBuildersEncodeExactServerSchemaJson() throws {
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys

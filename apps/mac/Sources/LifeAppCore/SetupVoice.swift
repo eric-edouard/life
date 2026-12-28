@@ -1,5 +1,6 @@
 import Foundation
 import LifeAppWire
+import LifeWire
 import Observation
 
 /// The voice step: the owner reads one sentence near the pendant, plays what Life heard and says whether it is them. The
@@ -78,25 +79,20 @@ public final class SetupVoice {
         saveFailed = false
         defer { isSaving = false }
         let json: String
-        do { json = try HelperRead.json(Answer(turn)) } catch { saveFailed = true; return }
+        do {
+            json = try HelperRead.json(
+                OwnerVoiceConfirmRequest(jobId: turn.jobId, turnIndex: turn.turnIndex, start: turn.start, end: turn.end)
+            )
+        } catch { saveFailed = true; return }
         let saved = await readAnswer(
-            ["voice", "owner-confirm", json], limit: Self.commandLimit, as: OwnerVoiceConfirmed.self)
+            ["voice", "owner-confirm", json], limit: Self.commandLimit, as: OwnerVoiceConfirmation.self)
         guard self.turn == turn, screen == .confirm else { return }
         guard let saved else { saveFailed = true; return }
-        if saved.state == "added" {
+        if saved.state == .added {
             screen = .known
         } else {
             refused.insert(key(turn))
             listen(after: .init(id: saved.reason ?? "no_audio"))
-        }
-    }
-
-    private struct Answer: Encodable {
-        let jobId: String
-        let turnIndex: Int
-        let start, end: Double
-        init(_ turn: OwnerVoiceTurn) {
-            (jobId, turnIndex, start, end) = (turn.jobId, turn.turnIndex, turn.start, turn.end)
         }
     }
 

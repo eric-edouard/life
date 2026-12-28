@@ -146,6 +146,7 @@ let package = Package(
             name: "ServerAPI",
             dependencies: [
                 "Glance", "Library", "LifeTransport", "MacLink", "Timeline",
+                .product(name: "LifeWire", package: "LifeWire"),
                 .product(name: "Wire", package: "LifeWire"),
             ],
             swiftSettings: kSettings),

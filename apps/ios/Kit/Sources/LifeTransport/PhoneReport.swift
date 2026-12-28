@@ -1,4 +1,5 @@
 import Foundation
+import LifeWire
 
 /// One step of the phone's setup, voice training, pairing, sync, or UI failure/retry for Life's developer
 /// (`POST /reporting/phone`), sent only under Share feature usage or Share error reports (Life refuses any other field
@@ -62,7 +63,7 @@ public struct PhoneReport: Codable, Equatable, Sendable {
             sessionStartedAt = nil
             return PhoneReport.appSession(
                 startKind: sessionStartKind,
-                durationBucket: PhoneReport.durationBucket(seconds: now.timeIntervalSince(started)),
+                durationBucket: TelemetryBuckets.durationBucket(seconds: now.timeIntervalSince(started)),
                 build: build)
         }
 
@@ -73,7 +74,7 @@ public struct PhoneReport: Codable, Equatable, Sendable {
                     PhoneReport.screenDwell(
                         surface: prior,
                         prevSurface: prevSurface,
-                        dwellBucket: PhoneReport.durationBucket(seconds: now.timeIntervalSince(enteredAt)),
+                        dwellBucket: TelemetryBuckets.durationBucket(seconds: now.timeIntervalSince(enteredAt)),
                         build: build)
                 } else {
                     nil
@@ -93,14 +94,14 @@ public struct PhoneReport: Codable, Equatable, Sendable {
             return PhoneReport.screenDwell(
                 surface: surface,
                 prevSurface: prior,
-                dwellBucket: PhoneReport.durationBucket(seconds: now.timeIntervalSince(enteredAt)),
+                dwellBucket: TelemetryBuckets.durationBucket(seconds: now.timeIntervalSince(enteredAt)),
                 build: build)
         }
 
         public func readLatency(surface: String, durationSeconds: TimeInterval, outcome: String) -> PhoneReport {
             PhoneReport.readLatency(
                 surface: surface,
-                bucketMs: PhoneReport.latencyBucket(ms: durationSeconds * 1000),
+                bucketMs: TelemetryBuckets.latencyBucket(ms: durationSeconds * 1000),
                 outcome: outcome,
                 build: build)
         }
@@ -112,7 +113,7 @@ public struct PhoneReport: Codable, Equatable, Sendable {
                 networkStateAt = now
                 return nil
             }
-            let bucket = PhoneReport.durationBucket(seconds: now.timeIntervalSince(since))
+            let bucket = TelemetryBuckets.durationBucket(seconds: now.timeIntervalSince(since))
             networkState = state
             networkStateAt = now
             return PhoneReport.networkStateChanged(state: state, durationBucket: bucket, build: build)
@@ -141,7 +142,7 @@ public struct PhoneReport: Codable, Equatable, Sendable {
                 worker: worker,
                 outcome: outcome,
                 attemptBucket: attemptBucket,
-                durationBucket: durationSeconds.map { PhoneReport.latencyBucket(ms: $0 * 1000) },
+                durationBucket: durationSeconds.map { TelemetryBuckets.latencyBucket(ms: $0 * 1000) },
                 build: build)
         }
 
@@ -359,24 +360,6 @@ public struct PhoneReport: Codable, Equatable, Sendable {
             phoneBuild: normalizedBuild(build),
             platform: "ios",
             outcome: outcome)
-    }
-
-    /// Coarse duration bucket matching the server `DurationBucket` schema.
-    public static func durationBucket(seconds: TimeInterval) -> String {
-        guard seconds.isFinite, seconds >= 2 else { return "<2s" }
-        if seconds < 10 { return "2-10s" }
-        if seconds < 60 { return "10-60s" }
-        if seconds < 300 { return "60-300s" }
-        return "300s+"
-    }
-
-    /// Coarse latency bucket matching the server `LatencyBucket` schema.
-    public static func latencyBucket(ms: Double) -> String {
-        guard ms.isFinite, ms >= 100 else { return "<100ms" }
-        if ms < 500 { return "100-500ms" }
-        if ms < 2_000 { return "0.5-2s" }
-        if ms < 10_000 { return "2-10s" }
-        return "10s+"
     }
 
     private static func normalizedBuild(_ build: String?) -> String? {

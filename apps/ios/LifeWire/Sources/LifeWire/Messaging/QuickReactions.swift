@@ -9,6 +9,12 @@ public struct QuickReactions: Equatable, Sendable {
     /// The quick six most networks offer, in their order.
     public static let defaults = ["👍", "❤️", "😂", "😮", "😢", "🙏"]
     static let shown = 6
+
+    /// Shared wording for reaction menus and VoiceOver across iPhone and Mac.
+    public static let reactionsLabel = "Reactions"
+    public static let moreLabel = "More reactions"
+    public static func removeLabel(for key: String) -> String { "Remove your \(key)" }
+    public static func reactLabel(for key: String) -> String { "React with \(key)" }
 }
 
 extension ChatTakes.Reactions {
