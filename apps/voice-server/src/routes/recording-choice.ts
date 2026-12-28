@@ -35,8 +35,7 @@ const Now = z
   .object({
     choice: RecordingChoice.nullable(),
     myConversationsNeeds: z
-      .enum(["local_speech", "owner_voice"])
-      .nullable()
+      .enum(["nothing", "local_speech", "owner_voice"])
       .describe(
         "What this computer lacks to keep only his conversations: speech recognition of its own, or his voice taught"
       ),

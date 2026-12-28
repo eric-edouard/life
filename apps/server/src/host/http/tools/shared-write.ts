@@ -85,6 +85,7 @@ export function writeAuthorizationOf(
     return {
       confirmed: confirmed ? { by: "tap" as const } : undefined,
       from: "tap" as const,
+      isPhoneTap: caller.isHisPhone === true,
       words: "his tap in his app",
     };
   }
@@ -97,6 +98,7 @@ export function writeAuthorizationOf(
   }
   return {
     confirmed: undefined,
+    isPhoneTap: false,
     from: authorizationFromOf(caller, words),
     words,
   };

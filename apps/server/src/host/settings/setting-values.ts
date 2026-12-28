@@ -112,9 +112,9 @@ async function readVoiceSettings(): Promise<
  * What he keeps of what the pendant hears, as the voice server holds it (`choice` null: he never chose, and everything is
  * kept), and what this computer lacks to keep only his conversations.
  */
-const RecordingChoiceNow = z.object({
+export const RecordingChoiceNow = z.object({
   choice: RecordingChoice.nullable(),
-  myConversationsNeeds: z.enum(["local_speech", "owner_voice"]).nullable(),
+  myConversationsNeeds: z.enum(["nothing", "local_speech", "owner_voice"]),
 });
 export const readRecordingChoice = async () =>
   RecordingChoiceNow.parse(await call("/recording-choice", { timeoutS: 10 }));

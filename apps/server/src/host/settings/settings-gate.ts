@@ -258,7 +258,10 @@ async function writeRecordingChoice(
   picked: Partial<Pick<RecordingChoice, "audio" | "voices">>
 ) {
   const { choice, myConversationsNeeds } = await readRecordingChoice();
-  if (picked.voices === "my_conversations" && myConversationsNeeds !== null) {
+  if (
+    picked.voices === "my_conversations" &&
+    myConversationsNeeds !== "nothing"
+  ) {
     throw notDone(
       myConversationsNeeds === "local_speech"
         ? "your computer can’t tell voices apart, so only Everyone works here."
@@ -272,8 +275,7 @@ async function writeRecordingChoice(
         body: {
           at: clock().toISOString(),
           audio: picked.audio ?? choice?.audio ?? "audio_and_words",
-          revision:
-            Math.max(choice?.revision ?? 0, mine?.revision ?? 0) + 1,
+          revision: Math.max(choice?.revision ?? 0, mine?.revision ?? 0) + 1,
           voices: picked.voices ?? choice?.voices ?? "everyone",
         },
         method: "PUT",

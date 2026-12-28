@@ -4,7 +4,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { recordingChoices } from "@voice/db/schema";
 
 import { createApp } from "../app";
-import { services } from "../services";
+import { loadConfig, services } from "../services";
 import {
   keepsLess,
   keepsOnlySomeVoices,
@@ -60,7 +60,10 @@ const rows = () => env.db.select().from(recordingChoices).all();
 test("keeping everything when nothing else was ever chosen stores nothing", async () => {
   const kept = await put(1, "everyone", "audio_and_words");
   expect(kept.status).toBe(200);
-  expect(await kept.json()).toEqual({ choice: null });
+  expect(await kept.json()).toEqual({
+    choice: null,
+    myConversationsNeeds: "local_speech",
+  });
   expect(rows()).toEqual([]);
 });
 
@@ -133,6 +136,22 @@ test("keeping everything again ends every choice before it, also one made while 
   // A capture time nobody knows still follows every choice ever made.
   expect(keepsOnlySomeVoices(null)).toBe(true);
   expect(stretchesKeptLess()).toEqual([[T0, T0 + hour]]);
+});
+
+test("the choice Life starts the server with reads as it was sent; an unreadable one stops the start", () => {
+  const at = "2026-01-05T09:00:00.000Z";
+  const choice = { audio: "words", revision: 3, voices: "my_conversations" };
+  const configured = {
+    ...testConfig("http://localhost:1"),
+    LIFE_RECORDING_CHOICE: JSON.stringify({ at, ...choice }),
+  };
+  expect(
+    loadConfig(
+      Object.fromEntries(
+        Object.entries(configured).filter(([, v]) => typeof v === "string")
+      ) as Record<string, string>
+    ).LIFE_RECORDING_CHOICE
+  ).toEqual({ at: new Date(at), ...choice } as never);
 });
 
 test("the phone's own token never sets it: only Life's settings gate does", async () => {

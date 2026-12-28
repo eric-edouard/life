@@ -75,7 +75,7 @@ export function myConversationsNeeds(db: Db, config: KeepingConfig) {
   return [...readProfiles(db).values()].some(({ people }) =>
     people.some(({ isOwner }) => isOwner)
   )
-    ? null
+    ? ("nothing" as const)
     : ("owner_voice" as const);
 }
 

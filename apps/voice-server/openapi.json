@@ -3773,8 +3773,8 @@
             "$ref": "#/components/schemas/RecordingChoice"
           },
           "myConversationsNeeds": {
-            "type": ["string", "null"],
-            "enum": ["local_speech", "owner_voice", null],
+            "type": "string",
+            "enum": ["nothing", "local_speech", "owner_voice"],
             "description": "What this computer lacks to keep only his conversations: speech recognition of its own, or his voice taught"
           }
         },
