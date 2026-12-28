@@ -2,8 +2,8 @@
 import Foundation
 import Testing
 
-// Synthetic regression coverage for R5 direct send-request reveal in `PageShell` / `CardFullScreenView`
-// (single-column and Duo split actions pane). Made-up geometry only.
+// Synthetic regression coverage for `PageDraftReveal` in `PageShell` / `CardFullScreenView`
+// (single-column, Duo split actions pane, and Mac). Made-up geometry only.
 
 @Test func waitingOutgoingDraftEligibilityExcludesClosedQueuedSentAndNonOutgoingRequests() {
     #expect(
@@ -46,159 +46,96 @@ import Testing
         !PageDraftReveal.isWaitingOutgoingDraft(
             hasDraft: true, hasOutgoingOption: true, isAnswerable: true, isClosed: false,
             isSent: false, isQueued: false, isDiscarded: false, isAnswering: true, isEditing: false))
-    // Editing yields to keyboard scroll and never steals focus.
+    // Editing yields to keyboard scroll.
     #expect(
         !PageDraftReveal.isWaitingOutgoingDraft(
             hasDraft: true, hasOutgoingOption: true, isAnswerable: true, isClosed: false,
             isSent: false, isQueued: false, isDiscarded: false, isAnswering: false, isEditing: true))
 }
 
-@Test func targetsWaitingDraftDirectlyInsteadOfTopOfLongContextOrUnrelatedBottom() {
-    // Long context above (0..800), waiting draft at 800..1020, unrelated trailing content down to 1800.
-    let geometry = PageDraftReveal.Geometry(
-        offsetY: 0, contentHeight: 1800, containerHeight: 700, draftMinY: 800, draftMaxY: 1020)
-    // Seats draft bottom + 16 pt margin at container bottom (1020 + 16 - 700 = 336), NOT bottom (1100) and NOT 0.
-    #expect(PageDraftReveal.targetOffset(for: geometry) == 336)
-
-    var reveal = PageDraftReveal(revealsDraft: true)
-    let target = reveal.revealTarget(
-        hasWaitingDraft: true, isTopLayer: true, isRestoringRotation: false,
-        isUserScrolling: false, geometry: geometry)
-    #expect(target == 336)
-    #expect(reveal.isAnimatingReveal)
-    // Pill does not flash while animating down to the draft.
-    #expect(
-        !PageDraftReveal.showsDraftPill(
-            hasWaitingDraft: true, isRestoringRotation: false, isAnimatingReveal: reveal.isAnimatingReveal,
-            geometry: geometry))
-
-    // Once settled at y = 336, neither auto-reveal nor pill fires.
-    reveal.noteScrollIdle()
-    let settled = PageDraftReveal.Geometry(
-        offsetY: 336, contentHeight: 1800, containerHeight: 700, draftMinY: 800, draftMaxY: 1020)
-    #expect(
-        reveal.revealTarget(
-            hasWaitingDraft: true, isTopLayer: true, isRestoringRotation: false,
-            isUserScrolling: false, geometry: settled) == nil)
-    #expect(
-        !PageDraftReveal.showsDraftPill(
-            hasWaitingDraft: true, isRestoringRotation: false, isAnimatingReveal: false,
-            geometry: settled))
-}
-
-@Test func multiScreenDraftAlignsToDraftStartInsteadOfOvershootingPastTop() {
-    let tallDraft = PageDraftReveal.Geometry(
-        offsetY: 0, contentHeight: 2000, containerHeight: 700, draftMinY: 800, draftMaxY: 1700)
-    // Aligns to draftMinY - 16 = 784 instead of jumping to 1016 (which would cut off the start of the draft).
-    #expect(PageDraftReveal.targetOffset(for: tallDraft) == 784)
-}
-
-@Test func shortRequestAndDuoSplitVisibleActionsPaneDoNotScrollOrShowPill() {
-    let shortSingle = PageDraftReveal.Geometry(
+@Test func pillHiddenWhenDraftIsFullyVisibleIncludingNearBottomEdge() {
+    let midScreen = PageDraftReveal.Geometry(
         offsetY: 0, contentHeight: 520, containerHeight: 700, draftMinY: 260, draftMaxY: 480)
+    // Draft ends 2 pt above the fold: old rule showed the pill because targetOffset (14) > tolerance (12).
+    let nearBottom = PageDraftReveal.Geometry(
+        offsetY: 0, contentHeight: 900, containerHeight: 700, draftMinY: 480, draftMaxY: 698)
     let splitActions = PageDraftReveal.Geometry(
         offsetY: 0, contentHeight: 420, containerHeight: 620, draftMinY: 8, draftMaxY: 280)
 
-    var reveal = PageDraftReveal(revealsDraft: true)
-    #expect(
-        reveal.revealTarget(
-            hasWaitingDraft: true, isTopLayer: true, isRestoringRotation: false,
-            isUserScrolling: false, geometry: shortSingle) == nil)
-    #expect(
-        !PageDraftReveal.showsDraftPill(
-            hasWaitingDraft: true, isRestoringRotation: false, isAnimatingReveal: false,
-            geometry: shortSingle))
-    #expect(
-        reveal.revealTarget(
-            hasWaitingDraft: true, isTopLayer: true, isRestoringRotation: false,
-            isUserScrolling: false, geometry: splitActions) == nil)
-    #expect(
-        !PageDraftReveal.showsDraftPill(
-            hasWaitingDraft: true, isRestoringRotation: false, isAnimatingReveal: false,
-            geometry: splitActions))
+    #expect(!PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: false, geometry: midScreen))
+    #expect(!PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: false, geometry: nearBottom))
+    #expect(!PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: false, geometry: splitActions))
 }
 
-@Test func lateContentGrowthBeforeManualScrollRevealsDraft() {
-    var reveal = PageDraftReveal(revealsDraft: true)
-    // Frame 0: async request not loaded yet.
-    #expect(
-        reveal.revealTarget(
-            hasWaitingDraft: false, isTopLayer: true, isRestoringRotation: false,
-            isUserScrolling: false, geometry: nil) == nil)
-    #expect(reveal.isPending)
+@Test func pillHiddenAsSoonAsFirstLineIsVisible() {
+    // Only the top 20 pt (first line) of the draft is inside the 700 pt viewport; old rule showed the pill.
+    let firstLineInView = PageDraftReveal.Geometry(
+        offsetY: 0, contentHeight: 1200, containerHeight: 700, draftMinY: 680, draftMaxY: 920)
+    // One pixel inside the viewport.
+    let onePointInView = PageDraftReveal.Geometry(
+        offsetY: 100, contentHeight: 1400, containerHeight: 700, draftMinY: 799, draftMaxY: 1020)
 
-    // Frame 1: draft mounts before RichVisualView expands (currently visible at y = 0).
-    let beforeVisual = PageDraftReveal.Geometry(
-        offsetY: 0, contentHeight: 460, containerHeight: 700, draftMinY: 200, draftMaxY: 420)
     #expect(
-        reveal.revealTarget(
-            hasWaitingDraft: true, isTopLayer: true, isRestoringRotation: false,
-            isUserScrolling: false, geometry: beforeVisual) == nil)
-    #expect(reveal.isPending)
-
-    // Frame 2: RichVisualView expands and pushes DraftCard below the fold -> reveals naturally.
-    let afterVisual = PageDraftReveal.Geometry(
-        offsetY: 0, contentHeight: 1120, containerHeight: 700, draftMinY: 820, draftMaxY: 1040)
+        !PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: false, geometry: firstLineInView))
     #expect(
-        reveal.revealTarget(
-            hasWaitingDraft: true, isTopLayer: true, isRestoringRotation: false,
-            isUserScrolling: false, geometry: afterVisual) == 356)
+        !PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: false, geometry: onePointInView))
 }
 
-@Test func manualScrollWinsPermanentlyAndSurfacesDraftReadyPill() {
-    var reveal = PageDraftReveal(revealsDraft: true)
-    let offscreen = PageDraftReveal.Geometry(
-        offsetY: 0, contentHeight: 1200, containerHeight: 700, draftMinY: 820, draftMaxY: 1040)
+@Test func pillShownOnlyWhenDraftIsCompletelyBelowTheFold() {
+    let flushBelowFold = PageDraftReveal.Geometry(
+        offsetY: 0, contentHeight: 1200, containerHeight: 700, draftMinY: 700, draftMaxY: 920)
+    let wellBelowFold = PageDraftReveal.Geometry(
+        offsetY: 0, contentHeight: 1800, containerHeight: 700, draftMinY: 820, draftMaxY: 1040)
 
-    // User scrolls manually: cancels auto-reveal permanently.
-    reveal.noteUserScroll()
-    #expect(!reveal.isPending)
+    #expect(PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: false, geometry: flushBelowFold))
+    #expect(PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: false, geometry: wellBelowFold))
+    // Suppressed during rotation restore or when no waiting draft exists.
+    #expect(!PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: true, geometry: wellBelowFold))
     #expect(
-        reveal.revealTarget(
-            hasWaitingDraft: true, isTopLayer: true, isRestoringRotation: false,
-            isUserScrolling: false, geometry: offscreen) == nil)
-
-    // Existing `Draft ready` pill appears while scrolled above the draft.
-    #expect(
-        PageDraftReveal.showsDraftPill(
-            hasWaitingDraft: true, isRestoringRotation: false, isAnimatingReveal: false,
-            geometry: offscreen))
-
-    // Tapping the pill animates down without re-enabling automatic future jumps.
-    reveal.notePillJump(targetY: 356)
-    #expect(!reveal.isPending)
-    #expect(reveal.isAnimatingReveal)
-    #expect(
-        !PageDraftReveal.showsDraftPill(
-            hasWaitingDraft: true, isRestoringRotation: false, isAnimatingReveal: reveal.isAnimatingReveal,
-            geometry: offscreen))
+        !PageDraftReveal.showsDraftPill(hasWaitingDraft: false, isRestoringRotation: false, geometry: wellBelowFold))
 }
 
-@Test func matterPushOverlayAndRotationRestoreNeverAutoScrollOutOfTurn() {
-    var reveal = PageDraftReveal(revealsDraft: true)
-    let offscreen = PageDraftReveal.Geometry(
-        offsetY: 0, contentHeight: 1200, containerHeight: 700, draftMinY: 820, draftMaxY: 1040)
+@Test func pillHiddenWhenDraftIsAboveTheViewport() {
+    let scrolledPast = PageDraftReveal.Geometry(
+        offsetY: 600, contentHeight: 1600, containerHeight: 700, draftMinY: 200, draftMaxY: 480)
+    #expect(!PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: false, geometry: scrolledPast))
+}
 
-    // Covered by a pushed Matter page (`isTopLayer == false`): no background scroll.
-    #expect(
-        reveal.revealTarget(
-            hasWaitingDraft: true, isTopLayer: false, isRestoringRotation: false,
-            isUserScrolling: false, geometry: offscreen) == nil)
+@Test func pillHandlesDraftTallerThanScreen() {
+    // Tall draft starts on screen and runs past the fold: visible, so pill stays hidden (old rule showed it).
+    let startsOnScreen = PageDraftReveal.Geometry(
+        offsetY: 0, contentHeight: 1800, containerHeight: 700, draftMinY: 200, draftMaxY: 1100)
+    // Tall draft spans the entire viewport (top above, bottom below).
+    let spansViewport = PageDraftReveal.Geometry(
+        offsetY: 400, contentHeight: 1800, containerHeight: 700, draftMinY: 200, draftMaxY: 1200)
+    // Tall draft completely below the fold: pill shows.
+    let tallBelowFold = PageDraftReveal.Geometry(
+        offsetY: 0, contentHeight: 2000, containerHeight: 700, draftMinY: 750, draftMaxY: 1750)
 
-    // Mid-rotation restore (`isRestoringRotation == true`): no scroll and no pill flash.
     #expect(
-        reveal.revealTarget(
-            hasWaitingDraft: true, isTopLayer: true, isRestoringRotation: true,
-            isUserScrolling: false, geometry: offscreen) == nil)
+        !PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: false, geometry: startsOnScreen))
     #expect(
-        !PageDraftReveal.showsDraftPill(
-            hasWaitingDraft: true, isRestoringRotation: true, isAnimatingReveal: false,
-            geometry: offscreen))
+        !PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: false, geometry: spansViewport))
+    #expect(PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: false, geometry: tallBelowFold))
+}
 
-    // Other PageShell pages (`revealsDraft: false`) never auto-reveal.
-    var otherPage = PageDraftReveal(revealsDraft: false)
-    #expect(
-        otherPage.revealTarget(
-            hasWaitingDraft: true, isTopLayer: true, isRestoringRotation: false,
-            isUserScrolling: false, geometry: offscreen) == nil)
+@Test func pillHiddenWhenGeometryMissingOrDegenerate() {
+    let zeroContainer = PageDraftReveal.Geometry(
+        offsetY: 0, contentHeight: 1200, containerHeight: 0, draftMinY: 800, draftMaxY: 1000)
+    let emptyDraft = PageDraftReveal.Geometry(
+        offsetY: 0, contentHeight: 1200, containerHeight: 700, draftMinY: 800, draftMaxY: 800)
+
+    #expect(!PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: false, geometry: nil))
+    #expect(!PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: false, geometry: zeroContainer))
+    #expect(!PageDraftReveal.showsDraftPill(hasWaitingDraft: true, isRestoringRotation: false, geometry: emptyDraft))
+}
+
+@Test func tapTargetBringsDraftIntoViewWithoutOvershootingTallDraft() {
+    let normalDraft = PageDraftReveal.Geometry(
+        offsetY: 0, contentHeight: 1800, containerHeight: 700, draftMinY: 800, draftMaxY: 1020)
+    #expect(PageDraftReveal.targetOffset(for: normalDraft) == 336)
+
+    let tallDraft = PageDraftReveal.Geometry(
+        offsetY: 0, contentHeight: 2000, containerHeight: 700, draftMinY: 800, draftMaxY: 1700)
+    #expect(PageDraftReveal.targetOffset(for: tallDraft) == 784)
 }
