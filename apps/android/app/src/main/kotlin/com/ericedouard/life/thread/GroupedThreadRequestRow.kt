@@ -193,9 +193,9 @@ internal fun GroupedThreadRequestRow(
     val subtitle = when {
         deadline != null -> "Due ${clock.deadline(deadline)}"
         presentation is ThreadRequestPresentation.InlineDraft ->
-            presentation.reason ?: "To ${presentation.recipientName} on ${presentation.channelName}"
+            presentation.reason?.let(ThreadNotification::plainPreview) ?: "To ${presentation.recipientName} on ${presentation.channelName}"
         presentation is ThreadRequestPresentation.InlineAction ->
-            presentation.question ?: presentation.context ?: card.matter?.name
+            presentation.question ?: presentation.context?.let(ThreadNotification::plainPreview) ?: card.matter?.name
         else -> card.matter?.name
     }
     val preview = when (presentation) {

@@ -433,6 +433,19 @@ private func nonDraftItemJSON(
         return
     }
     #expect(longInfo.needsExpansionBeforeApproval)
+
+    // The collapsed preview is a few plain lines: Markdown's marks never show in it.
+    let marked =
+        "**Changed:** see [the *new* plan](life:matter_1).\n\n- keep `Friday`\n\n*Mail, 7 Dec*\n\n" + longContext
+    let markedChoice = try parsedItem(nonDraftItemJSON(ref: "dec_marked", context: marked))
+    guard
+        case .inlineAction(let markedInfo) = ThreadRequestPresentation.evaluate(
+            ask: markedChoice, latestRef: "dec_marked")
+    else {
+        Issue.record("expected a formatted long choice to be expandable inline action")
+        return
+    }
+    #expect(markedInfo.collapsedPreview.hasPrefix("Changed: see the new plan. keep Friday Mail, 7 Dec Detailed"))
 }
 
 @Test func paymentCopyBankHandoffAndQRChecksStayIntactInline() throws {
