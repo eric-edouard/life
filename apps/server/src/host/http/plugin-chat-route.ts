@@ -31,7 +31,13 @@ export function pluginChatRoutes() {
           signal: c.req.raw.signal,
         }
       );
-      if (op !== "stream" || !response.body || !response.ok) return response;
+      if (
+        op !== "stream" ||
+        response.status === 204 ||
+        !response.body ||
+        !response.ok
+      )
+        return response;
       const auth = c.get("auth");
       const stream = response.body.pipeThrough(
         new TransformStream<Uint8Array, Uint8Array>({

@@ -8,6 +8,7 @@ import { clock } from "../../core/clock";
 import { HEADERS, text } from "../../host/connector/connector-http";
 import { readPluginSecrets } from "../../plugins/plugin-secrets";
 import { admissionOf } from "../runtimes/agent-tool-port-requests";
+import { T3CallFailed } from "../runtimes/t3/t3-client";
 import { chatHome, prepareChatProvider } from "../runtimes/t3/t3-plugin-chat";
 import type { ChatModel } from "../runtimes/t3/t3-plugin-chat";
 import { isT3ThreadPurged } from "../runtimes/t3/t3-purge";
@@ -39,6 +40,11 @@ const accepted = () => new Response(null, { status: 202, headers: HEADERS });
 const unavailable =
   "This chat plugin is no longer available. You can still read or delete the chat.";
 const busy = "Wait for the current reply or deletion to finish.";
+const stopped = "The message was stopped before it was sent.";
+const isT3ThreadNotFound = (error: unknown) =>
+  error instanceof T3CallFailed &&
+  error.kind === "refused" &&
+  /ThreadNotFound|\bthread\b[^\n]*\bnot found\b/iu.test(error.message);
 const missing =
   "The chat model is unavailable. Check the plugin and Pi, then try again.";
 const noKey = "Add the plugin’s chat key before sending a message.";
@@ -151,7 +157,10 @@ async function state() {
   };
 }
 
-function stream(signal: AbortSignal) {
+function stream(
+  signal: AbortSignal,
+  initial: NonNullable<Awaited<ReturnType<typeof state>>>
+) {
   let closed = false;
   const body = new ReadableStream<Uint8Array>({
     cancel() {
@@ -159,20 +168,22 @@ function stream(signal: AbortSignal) {
     },
     async start(controller) {
       const enc = new TextEncoder();
-      let seen = -1;
-      let last = "";
+      let seen = revision;
+      let last = JSON.stringify({ chat: initial });
       let reply = "";
       let heartbeat = clock().getTime();
-      let refresh = 0;
+      let refresh = clock().getTime() + 3000;
       try {
+        controller.enqueue(enc.encode(`${last}\n`));
         while (!signal.aborted) {
           if (closed) break;
-          if (seen !== revision || clock().getTime() >= refresh) {
+          const force = seen !== revision;
+          if (force || clock().getTime() >= refresh) {
             seen = revision;
             const chat = await state();
             if (!chat) break;
             const line = JSON.stringify({ chat });
-            if (line !== last) {
+            if (force || line !== last) {
               controller.enqueue(enc.encode(`${line}\n`));
               last = line;
             }
@@ -208,14 +219,18 @@ async function erase() {
   if (!isT3ThreadPurged(threadId, record.accepted === true)) {
     const client = await T3_RUNTIMES.chatClient();
     if (record.accepted !== true && !isT3ThreadPurged(threadId, false)) {
-      await client.dispatch({
-        type: "thread.stop",
-        reason: "Delete chat",
-        threadId,
-        stopDelegatedTasks: true,
-      });
-      await client.unloadThread?.(threadId);
-      await client.dispatch({ type: "thread.delete", threadId });
+      try {
+        await client.dispatch({
+          type: "thread.stop",
+          reason: "Delete chat",
+          threadId,
+          stopDelegatedTasks: true,
+        });
+        await client.unloadThread?.(threadId);
+        await client.dispatch({ type: "thread.delete", threadId });
+      } catch (error) {
+        if (!isT3ThreadNotFound(error)) throw error;
+      }
       record.accepted = true;
       saveChat(record);
     }
@@ -256,8 +271,7 @@ async function send(
   active = job;
   let launched = false;
   const isAborted = () => abort.signal.aborted;
-  const aborted = () =>
-    readChat()?.deletion || deleting ? text(busy, 409) : accepted();
+  const aborted = () => text(hasDeletion() ? busy : stopped, 409);
   try {
     const models = await modelsFor(p, abort.signal);
     if (isAborted()) return aborted();
@@ -360,7 +374,6 @@ async function beginDelete() {
     if (!record.deletion) saveChat({ ...record, deletion: "deleting" });
     active?.abort.abort();
     resumeDelete();
-    changed();
   } else if (active) {
     active.abort.abort();
     await active.done;
@@ -368,9 +381,9 @@ async function beginDelete() {
     if (after) {
       if (!after.deletion) saveChat({ ...after, deletion: "deleting" });
       resumeDelete();
-      changed();
     }
   }
+  changed();
   return accepted();
 }
 
@@ -415,7 +428,11 @@ export async function pluginChatFetch(service: AgentService, req: Request) {
         ? Response.json(value, { headers: HEADERS })
         : new Response(null, { status: 204 });
     }
-    if (op === "stream") return stream(req.signal);
+    if (op === "stream") {
+      const initial = await state();
+      if (!initial) return new Response(null, { status: 204 });
+      return stream(req.signal, initial);
+    }
     if (op === "stop") {
       active?.abort.abort();
       return accepted();

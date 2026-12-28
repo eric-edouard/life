@@ -1,12 +1,15 @@
 import { test, expect, spyOn, mock, setSystemTime } from "bun:test";
 import { randomUUID } from "node:crypto";
 
+import { z } from "zod";
+
 import * as lock from "../../core/lock";
 import { localKey } from "../../host/connector/local-key";
 import * as secrets from "../../plugins/plugin-secrets";
 import { openAgentService } from "../agent-service";
 import * as agentToolPort from "../agent-tool-port";
 import { readsServerOf } from "../registered-agent-tools/agent-tool-mcp";
+import { T3CallFailed } from "../runtimes/t3/t3-client";
 import * as t3PluginChat from "../runtimes/t3/t3-plugin-chat";
 import * as purge from "../runtimes/t3/t3-purge";
 import { T3_RUNTIMES } from "../runtimes/t3/t3-runtime";
@@ -80,6 +83,8 @@ test("delegation must name an ordinary Pi instance", () => {
     for (const target of [
       { driverKind: "pi" },
       { providerInstanceId: "plugin-chat" },
+      { model: "plugin-chat/example-large" },
+      { providerInstanceId: "pi", model: "plugin-chat/example-large" },
     ]) {
       for (const value of [target, JSON.stringify(target)])
         expect(
@@ -199,7 +204,9 @@ test("stop and delete work during a send's own dispatch instead of returning 409
     });
     await talkStarted1.promise;
     expect((await call("stop")).status).toBe(202);
-    expect((await send1).status).toBe(202);
+    const send1Res = await send1;
+    expect(send1Res.status).toBe(409);
+    expect(await send1Res.text()).toContain("stopped");
     expect(aborted1).toBe(true);
     expect(records.readChat()).toBeUndefined();
 
@@ -259,8 +266,214 @@ test("stop and delete work during a send's own dispatch instead of returning 409
     });
     await prepareStarted.promise;
     expect((await call("delete")).status).toBe(202);
-    expect((await send3).status).toBe(202);
+    const send3Res = await send3;
+    expect(send3Res.status).toBe(409);
+    expect((await send3Res.text()).trim().length).toBeGreaterThan(0);
     expect(prepareAborted).toBe(true);
+  } finally {
+    records.finishDelete();
+    mock.restore();
+  }
+});
+
+test("stream answers 204 when unavailable, and delete with no record pushes a fresh chat line to open streams", async () => {
+  const { agentService: s } = setup();
+  setSystemTime();
+  const call = (op: string, body?: object, signal?: AbortSignal) =>
+    pluginChatFetch(
+      s,
+      new Request(`http://127.0.0.1/plugin-chat?op=${op}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${localKey()}` },
+        body: JSON.stringify(body),
+        signal,
+      })
+    );
+  const model = { id: "example-large", name: "Example Large" };
+  const plugin = {
+    id: "side-chat",
+    name: "Side chat",
+    installId: randomUUID(),
+    chat: {
+      url: "https://example.com/v1",
+      secret: "CHAT_KEY",
+      model: model.id,
+    },
+  };
+  try {
+    // 1. No chat plugin and no kept chat -> 204 before opening stream.
+    spyOn(records, "readChatPlugin").mockReturnValue(undefined);
+    const none = await call("stream");
+    expect(none.status).toBe(204);
+    expect(none.body).toBeNull();
+
+    // 2. Open stream with a plugin and no kept chat -> delete with no record still pushes a fresh chat line.
+    spyOn(records, "readChatPlugin").mockReturnValue(plugin);
+    spyOn(records, "readModels").mockResolvedValue([model]);
+    spyOn(secrets, "readPluginSecrets").mockReturnValue({
+      CHAT_KEY: "synthetic",
+    });
+    const abort = new AbortController();
+    const res = await call("stream", undefined, abort.signal);
+    expect(res.status).toBe(200);
+    const reader = res.body?.getReader();
+    if (!reader) throw new Error("Missing stream");
+    const dec = new TextDecoder();
+    const first = dec.decode((await reader.read()).value);
+    expect(first).toContain('"chat":');
+    expect((await call("delete")).status).toBe(202);
+    const second = dec.decode((await reader.read()).value);
+    expect(second).toContain('"chat":');
+    expect(second).toBe(first);
+    abort.abort();
+    await reader.cancel();
+  } finally {
+    records.finishDelete();
+    mock.restore();
+  }
+});
+
+test("delete treats T3 thread-not-found as accepted (still verified by isT3ThreadPurged), retries other refusals, and works after restore without auth/sessions", async () => {
+  const { agentService: s } = setup();
+  setSystemTime();
+  const call = (op: string, body?: object) =>
+    pluginChatFetch(
+      s,
+      new Request(`http://127.0.0.1/plugin-chat?op=${op}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${localKey()}` },
+        body: JSON.stringify(body),
+      })
+    );
+  const msgId = randomUUID();
+  const threadId = `${chatPrefix(false)}${randomUUID()}`;
+  const model = { id: "example-large", name: "Example Large" };
+  const switches = {
+    accessToLife: false,
+    knowsSituation: false,
+    continueConversation: false,
+  };
+  const seedRecord = () => {
+    records.saveChat({
+      threadId,
+      name: "Side chat",
+      installId: randomUUID(),
+      model,
+      switches,
+      ids: [msgId],
+      deletion: null,
+    });
+  };
+  const fakeClient = (
+    dispatch: () => Promise<void>
+  ): Awaited<ReturnType<typeof T3_RUNTIMES.chatClient>> => ({
+    armMcpDoors: () => Promise.resolve(),
+    close: () => undefined,
+    config: () => Promise.resolve({}),
+    createProject: () => Promise.resolve(),
+    disarmMcpDoors: () =>
+      Promise.resolve({ hadStrayWhileDisarmed: false, inFlightAtDisarm: 0 }),
+    dispatch,
+    firstOf: () => Promise.resolve({}),
+    follow: () => () => undefined,
+    launch: () => Promise.resolve({ threadId: "" }),
+    pairingCredential: () => Promise.resolve({ credential: "", expiresAt: "" }),
+    projection: () =>
+      Promise.resolve({
+        messages: [
+          {
+            id: msgId,
+            role: "user",
+            text: "keptword",
+            createdAt: "2026-12-28T00:00:00Z",
+          },
+        ],
+        providerThreads: [],
+        providerTurns: [],
+        runs: [
+          {
+            activeAttemptId: null,
+            id: "run_1",
+            ordinal: 1,
+            startedAt: null,
+            status: "completed",
+            threadId,
+            userMessageId: msgId,
+          },
+        ],
+        turnItems: [],
+      }),
+    refreshProvider: () => Promise.resolve(),
+    rpc: () => Promise.resolve({}),
+    setInstructions: () => Promise.resolve(),
+    unloadThread: () => Promise.resolve(),
+    watchPromptSuggestion: () => () => undefined,
+  });
+
+  try {
+    // 1. After a restore without auth.json/sessions or plugin key: kept chat opens & reads, send gets a plain sentence.
+    seedRecord();
+    spyOn(records, "readChatPlugin").mockReturnValue(undefined);
+    spyOn(T3_RUNTIMES, "chatClient").mockResolvedValue(
+      fakeClient(() => Promise.resolve())
+    );
+    const opened = z
+      .object({
+        messages: z.array(z.object({ text: z.string() })),
+        unavailable: z.string().nullable(),
+      })
+      .parse(await (await call("state")).json());
+    expect(opened.messages[0]?.text).toBe("keptword");
+    expect(opened.unavailable).toContain("no longer available");
+    const sendRes = await call("send", {
+      id: randomUUID(),
+      text: "hello",
+      model: model.id,
+      switches,
+    });
+    expect(sendRes.status).toBe(409);
+    expect(await sendRes.text()).toContain("no longer available");
+
+    // 2. Non-not-found refusal or lost socket keeps retrying (never marked accepted).
+    for (const err of [
+      new T3CallFailed("permission denied", "refused"),
+      new T3CallFailed("socket closed", "lost"),
+    ]) {
+      seedRecord();
+      spyOn(T3_RUNTIMES, "chatClient").mockResolvedValue(
+        fakeClient(() => Promise.reject(err))
+      );
+      spyOn(purge, "isT3ThreadPurged").mockReturnValue(false);
+      expect((await call("delete")).status).toBe(202);
+      await flush();
+      expect(records.readChat()?.deletion).toBe("retrying");
+      expect(records.readChat()?.accepted).toBeUndefined();
+    }
+
+    // 3. Explicit T3 thread-not-found refusal is treated as accepted, then verified by isT3ThreadPurged(id, true).
+    seedRecord();
+    let verifiedAccepted = false;
+    spyOn(T3_RUNTIMES, "chatClient").mockResolvedValue(
+      fakeClient(() =>
+        Promise.reject(
+          new T3CallFailed(
+            `ProjectionStoreThreadNotFoundError: Thread ${threadId} not found`,
+            "refused"
+          )
+        )
+      )
+    );
+    spyOn(purge, "isT3ThreadPurged").mockImplementation((_id, accepted) => {
+      if (accepted) {
+        verifiedAccepted = true;
+        return true;
+      }
+      return false;
+    });
+    expect((await call("delete")).status).toBe(202);
+    await flush();
+    expect(verifiedAccepted).toBe(true);
+    expect(records.readChat()).toBeUndefined();
   } finally {
     records.finishDelete();
     mock.restore();

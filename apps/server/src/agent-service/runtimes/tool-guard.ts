@@ -363,7 +363,8 @@ export function delegationRefusalOf(
 function privateTargetRefusal(input: unknown) {
   const target = targetOf(input);
   const id = trimmedNonEmpty(fieldOf(target, "providerInstanceId"));
-  if (id === "plugin-chat")
+  const model = trimmedNonEmpty(fieldOf(target, "model"));
+  if (id === "plugin-chat" || model?.startsWith("plugin-chat/") === true)
     return "The chat plugin is private to its own conversation.";
   if (
     id === undefined &&

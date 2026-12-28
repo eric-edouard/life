@@ -866,6 +866,33 @@ test.skipIf(T3_HOOKS_BUILT === undefined || T3_HOOKS_PI === null)(
           expect(proof(threadId, true, base)).toBe(true);
           purgeSpy.mockRestore();
         }
+
+        // Also verify deleting a chat whose launch failed before T3 ever saw the thread (real T3 not-found refusal).
+        const purgeSpyUnknown = spyOn(
+          purge,
+          "isT3ThreadPurged"
+        ).mockImplementation((id, accepted) => proof(id, accepted, base));
+        const unknownThreadId = `${records.chatPrefix(false)}${randomUUID()}`;
+        records.saveChat({
+          threadId: unknownThreadId,
+          name: plugin.name,
+          installId: plugin.installId,
+          model,
+          switches: {
+            accessToLife: false,
+            knowsSituation: false,
+            continueConversation: false,
+          },
+          ids: [randomUUID()],
+          deletion: null,
+        });
+        expect((await call("delete")).status).toBe(202);
+        const unknownDeadline = clock().getTime() + 10000;
+        while (records.readChat() && clock().getTime() < unknownDeadline)
+          await Bun.sleep(50);
+        expect(records.readChat()).toBeUndefined();
+        expect(proof(unknownThreadId, true, base)).toBe(true);
+        purgeSpyUnknown.mockRestore();
       },
     });
     try {
