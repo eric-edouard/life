@@ -4,15 +4,9 @@ import kotlinx.serialization.Serializable
 import java.net.URI
 import java.net.URLDecoder
 
-/**
- * The pairing link the Mac shows as a QR code, read as the iPhone reads it (`apps/ios/Kit/Sources/MacLink/PairLink.swift`):
- * `life://pair?life=<origin>&code=<code>&phoneProof=<secret>&url=<origin>/voice&token=<token>&mac=<key>&relay=<url>`. Each half (Life's
- * connector, the voice server) is read on its own and carries the Mac link its requests go over; a link with neither is no link. Over the Mac link any address is
- * valid; without it HTTPS only, but for Life on the loopback (a demo Life, reached through `adb reverse`).
- */
+/** The voice endpoint belongs to the Life origin proved by the phone QR. */
 data class PairLink(val life: LifePairing?, val server: Pairing?) {
     companion object {
-        private val tokenShape = Regex("[A-Za-z0-9_-]{16,256}")
         private val phoneProofShape = Regex("[A-Za-z0-9_-]{43}")
         private val codeShape = Regex("[A-Za-z0-9]{6}")
         private val loopback = setOf("127.0.0.1", "localhost")
@@ -37,11 +31,8 @@ data class PairLink(val life: LifePairing?, val server: Pairing?) {
                 if (proof != null && !phoneProofShape.matches(proof)) null
                 else items["code"]?.takeIf(codeShape::matches)?.let { LifePairing(origin, it, proof, macLink) }
             }
-            // The token is base64url, as `mint-token` makes it: nothing else reaches a header.
-            val server = origin("url", allowsLoopback = false)?.let { url ->
-                items["token"]?.takeIf(tokenShape::matches)?.let { Pairing(url, it, macLink) }
-            }
-            if (life == null && server == null) return null
+            if (life == null) return null
+            val server = life.phoneProof?.let { Pairing(life.origin.trimEnd('/') + "/voice", "phone", macLink) }
             return PairLink(life, server)
         }
     }
@@ -50,9 +41,9 @@ data class PairLink(val life: LifePairing?, val server: Pairing?) {
 /** Life's half: its connector's origin and the pairing code its Mac shows (5 minutes). */
 data class LifePairing(val origin: String, val code: String, val phoneProof: String? = null, val macLink: MacLinkAddress? = null)
 
-/** The voice server's half: its URL and this phone's token, which travels in every request. */
+/** A local queue identity only. The client obtains authorization from Life for each request. */
 @Serializable
-data class Pairing(val server: String, val token: String, val macLink: MacLinkAddress? = null) {
+data class Pairing(val server: String, val localId: String, val macLink: MacLinkAddress? = null) {
     val host: String get() = addressWords(server, macLink)
 
     /** Whether `other` leads to the same place: a new token there is no other computer. */

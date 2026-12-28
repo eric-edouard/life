@@ -333,7 +333,7 @@ export function syncRoutes({
     .openapi(
       createRoute({
         description:
-          'A stretch to leave out of transcription, from the phone (its device token): `source` "playback" ' +
+          'A stretch to leave out of transcription, from the paired phone: `source` "playback" ' +
           "while it plays a recording out loud. Words " +
           "already bought inside it are hidden. Idempotent by id: a retry returns the range as stored.",
         method: "post",

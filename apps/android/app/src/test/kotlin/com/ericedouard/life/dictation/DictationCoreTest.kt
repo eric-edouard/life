@@ -14,7 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
+import com.ericedouard.life.signedVoice
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -201,7 +201,7 @@ class DictationCoreTest {
         }
         server.start()
         try {
-            val api = DictationAPI(Pairing("http://127.0.0.1:${server.address.port}", "tok"), OkHttpClient())
+            val api = DictationAPI(Pairing("http://127.0.0.1:${server.address.port}", "tok"), signedVoice("tok"))
             val ok = api.sendComposer(byteArrayOf(1, 2, 3), isPreview = true, recordingId = "r1", sha256 = "abc", kept = 0)
             assertEquals(ComposerAnswer("Call Ana", held = 3, unsure = false), ok)
             assertEquals("Bearer tok", seenHeaders.first()["auth"])

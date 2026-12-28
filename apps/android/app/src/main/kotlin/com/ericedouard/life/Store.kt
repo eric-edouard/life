@@ -248,7 +248,7 @@ class Store(private val context: Context) {
         if (now - lastHealthSyncAttemptMs < HEALTH_FOREGROUND_COOLDOWN_MS) return
         lastHealthSyncAttemptMs = now
         val expectedId = voicePairingId(active)
-        val api = HealthAPI(active, macLink.client(active.macLink))
+        val api = HealthAPI(active, voiceHttp(active))
         scope.launch(Dispatchers.IO) {
             val outcome = healthSync.sync(expectedPairingId = expectedId) { chunk -> api.upload(chunk) }
             if (outcome is HealthSync.Outcome.Failed && lastHealthSyncAttemptMs == now) {
@@ -282,6 +282,9 @@ class Store(private val context: Context) {
         namedVoices.clear()
         clearWakeDetector()
         clearHeyLife()
+    }, rekey = { old, next ->
+        rekeyVoiceQueues(listOf(File(context.filesDir, FileQuietRangeOutbox.FILE_NAME),
+            File(context.noBackupFilesDir, "hey-life-pending-cancels.json")), voicePairingKey(old), voicePairingKey(next))
     }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
@@ -380,7 +383,7 @@ class Store(private val context: Context) {
         scope = scope,
         voicePairing = { pairing.pairing },
         currentVoicePairingId = ::currentVoicePairingId,
-        httpClientFor = { macLink.client(it.macLink) },
+        httpClientFor = { voiceHttp(it) },
         api = ::api,
         isPlaybackHeard = { playbackOrNull?.isHeardByPendant == true },
         isDictating = { dictationCapture.isRecording },
@@ -489,6 +492,8 @@ class Store(private val context: Context) {
     private val macLink by lazy { AppMacLink.of(context) }
     private val client by lazy { MCPClient(pairing, macLink::client) }
 
+    internal fun voiceHttp(target: Pairing) = client.voiceHttp(target, pairing.load(), macLink.client(target.macLink))
+
     /** Self-ringing reminder engine (T3a). Uses credential-encrypted `prefs` only, never device-protected storage. */
     private val ringScheduler by lazy { SystemRingAlarmScheduler(context) }
     val reminderRinger: ReminderRinger by lazy {
@@ -559,7 +564,7 @@ class Store(private val context: Context) {
     }
 
     /** Voice-server reporting API under the active voice pairing; null when unpaired. */
-    fun voiceReports(): VoiceReportAPI? = pairing.pairing?.let { VoiceReportAPI(it, macLink.client(it.macLink)) }
+    fun voiceReports(): VoiceReportAPI? = pairing.pairing?.let { VoiceReportAPI(it, voiceHttp(it)) }
 
     /** Collects post-consent historical exits and flushes pending reports gated on current consent. */
     suspend fun flushReports() = withContext(Dispatchers.IO) {
@@ -708,27 +713,27 @@ class Store(private val context: Context) {
         ) { pairingId, answer -> LifeAPI(client, pairingId).hostUpdate(answer) }
 
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
-    fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
+    fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, voiceHttp(it)) }
 
     /** Latest transcribed passages (`GET /turns/latest`), under the pairing held now. */
-    fun latestTurns(): LatestTurnsAPI? = pairing.pairing?.let { LatestTurnsAPI(it, macLink.client(it.macLink)) }
+    fun latestTurns(): LatestTurnsAPI? = pairing.pairing?.let { LatestTurnsAPI(it, voiceHttp(it)) }
 
     /** Latest turns API bound to `expectedPairingId`; null when unpaired or re-paired to a different voice server. */
     fun latestTurnsFor(expectedPairingId: String?): LatestTurnsAPI? =
         expectedPairingId?.let { expected ->
-            pairing.pairing?.takeIf { voicePairingId(it) == expected }?.let { LatestTurnsAPI(it, macLink.client(it.macLink)) }
+            pairing.pairing?.takeIf { voicePairingId(it) == expected }?.let { LatestTurnsAPI(it, voiceHttp(it)) }
         }
 
     /** Cited recording lookups (`/turns/clip`, `/conversations/{id}`, `/transcripts/{id}/audio`), under the active voice pairing. */
-    fun recordings(): RecordingsAPI? = pairing.pairing?.let { RecordingsAPI(it, macLink.client(it.macLink)) }
+    fun recordings(): RecordingsAPI? = pairing.pairing?.let { RecordingsAPI(it, voiceHttp(it)) }
 
     /** Recordings API bound to `expectedPairingId`; null when unpaired or re-paired to a different voice server. */
     fun recordingsFor(expectedPairingId: String): RecordingsAPI? =
-        pairing.pairing?.takeIf { voicePairingId(it) == expectedPairingId }?.let { RecordingsAPI(it, macLink.client(it.macLink)) }
+        pairing.pairing?.takeIf { voicePairingId(it) == expectedPairingId }?.let { RecordingsAPI(it, voiceHttp(it)) }
 
     /** Voice API bound to `expectedPairingId`; null when unpaired or re-paired to a different voice server. */
     fun ownerVoiceFor(expectedPairingId: String): OwnerVoiceAPI? =
-        pairing.pairing?.takeIf { voicePairingId(it) == expectedPairingId }?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
+        pairing.pairing?.takeIf { voicePairingId(it) == expectedPairingId }?.let { OwnerVoiceAPI(it, voiceHttp(it)) }
 
     /** Live identity of the **voice server** pairing (distinct from Life's connector pairing); null when unpaired. */
     internal fun currentVoicePairingId(): String? = pairing.pairing?.let(::voicePairingId)
@@ -746,7 +751,7 @@ class Store(private val context: Context) {
             folder = File(context.cacheDir, CLIPS_DIR),
             pairingIdOf = ::voicePairingId,
             activePairing = { pairing.pairing },
-            fetchAudio = { target, job -> RecordingsAPI(target, macLink.client(target.macLink)).jobAudio(job) },
+            fetchAudio = { target, job -> RecordingsAPI(target, voiceHttp(target)).jobAudio(job) },
         ).also { clipAudioOrNull = it }
     }
 
@@ -849,7 +854,7 @@ class Store(private val context: Context) {
         val active = pairing.pairing ?: return null
         val key = voicePairingId(active)
         uploaderPair?.takeIf { it.first == key }?.let { return it.second }
-        return ComposerUpload(DictationAPI(active, macLink.client(active.macLink))).also {
+        return ComposerUpload(DictationAPI(active, voiceHttp(active))).also {
             uploaderPair = key to it
         }
     }
@@ -867,7 +872,7 @@ class Store(private val context: Context) {
             routes = AndroidAudioRouteMonitor(context),
             quietWriter = { id, span, expectedPairing, source ->
                 val active = pairing.pairing?.takeIf { voicePairingId(it) == expectedPairing } ?: return@PlaybackStore false
-                QuietRangesAPI(active, macLink.client(active.macLink)).putForOutbox(id, span, source)
+                QuietRangesAPI(active, voiceHttp(active)).putForOutbox(id, span, source)
             },
             pairingId = { pairing.pairing?.let(::voicePairingId) },
             scope = scope,
@@ -884,7 +889,7 @@ class Store(private val context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         PushToken(
             prefs, pairing, { manager.areNotificationsEnabled() && hasPlayServices(context) }, FirebaseToken,
-            { computer, token -> PushToken.put(computer, token, macLink.client(computer.macLink)) },
+            { computer, token -> PushToken.put(computer, token, voiceHttp(computer)) },
             onResult = { isOk ->
                 reportProgress(
                     com.ericedouard.life.settings.phone.PhoneReport.pushEvent(
@@ -1187,6 +1192,6 @@ class Store(private val context: Context) {
     }
 }
 
-/** Stable identity of a voice-server pairing (distinct from Life's connector pairing; changes on server, mac, or token). */
+/** Stable identity of a voice-server pairing (distinct from Life's connector pairing; changes on server, mac, or local queue). */
 internal fun voicePairingKey(voice: com.ericedouard.life.Pairing): String =
-    "${voice.server}|${voice.macLink?.mac.orEmpty()}|${voice.token}"
+    "${voice.server}|${voice.macLink?.mac.orEmpty()}|${voice.localId}"

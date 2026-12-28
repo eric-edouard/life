@@ -162,7 +162,6 @@ class DictationAPI(private val pairing: Pairing, http: OkHttpClient) : Dictation
         val slice = ogg.copyOfRange(offset, ogg.size)
         val req = Request.Builder()
             .url(url)
-            .header("authorization", "Bearer ${pairing.token}")
             .apply {
                 if (isPreview) header("X-Preview", "1")
                 if (recordingId != null) {

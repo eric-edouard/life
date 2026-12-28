@@ -1,8 +1,14 @@
 import type { Context } from "hono";
 
+import { isOwnLife } from "../../core/platform";
+import {
+  VOICE_URL,
+  readVoiceSecrets,
+  secretOf,
+} from "../../voice-server/voice-server-call";
 import { liftIdleLimit } from "../connector/connector-http";
 
-// The phone's one origin: Life's own answers `/voice/*` by forwarding it, as it came, to the voice server on loopback.
+// The phone's one origin: Life's own answers `/voice/*` by forwarding it, to the voice server on loopback.
 
 /** The voice server's speaker map: on the Mac only, never on Life's origin (Life serves no page). */
 const MAP = /^\/voices(\/|$)/i;
@@ -37,14 +43,16 @@ function isBlockedEncoded(raw: string): boolean {
   return isBlockedDecoded(decoded);
 }
 
-/**
- * Forwards a `/voice/…` request to `server` (the `voice.url` setting or `VOICE_URL`) without the prefix, its body and answer
- * streamed: the voice server's own tokens are its only auth, so nothing is added or checked here. No time limit, for
- * its long polls; 502 when it is off.
- */
-export function forwardToVoice(server: string) {
+/** Only the installed connector may use the host credential, only at the managed address. */
+export function voiceProxyToken(server: string) {
+  return server === VOICE_URL && isOwnLife()
+    ? secretOf(readVoiceSecrets(), "voiceProxyToken")
+    : undefined;
+}
+
+export function forwardToVoice(server: string, credential = voiceProxyToken) {
   const { origin } = new URL(server);
-  return (c: Context) => {
+  return async (c: Context) => {
     const { pathname, search } = new URL(c.req.url);
     if (!pathname.startsWith("/voice/")) {
       return c.notFound();
@@ -64,9 +72,44 @@ export function forwardToVoice(server: string) {
     }
     // No limit here: the voice server bounds its own requests (its idle limit), so the forward lasts no longer.
     liftIdleLimit(c);
-    return fetch(new Request(target.href, c.req.raw), {
-      decompress: false,
-      redirect: "manual",
-    }).catch(() => new Response("The voice server is off.", { status: 502 }));
+    const unavailable = () =>
+      new Response("Voice unavailable", { status: 502 });
+    try {
+      const token = credential(server);
+      if (token === undefined || token === "") return unavailable();
+      const request = new Request(target.href, c.req.raw);
+      request.headers.set("authorization", `Bearer ${token}`);
+      const reply = await fetch(request, {
+        decompress: false,
+        redirect: "manual",
+      });
+      if (
+        [401, 403].includes(reply.status) ||
+        (reply.status >= 300 && reply.status < 400 && reply.status !== 304)
+      ) {
+        await reply.body?.cancel();
+        return unavailable();
+      }
+      const headers = new Headers();
+      for (const name of [
+        "content-type",
+        "content-length",
+        "content-encoding",
+        "content-range",
+        "etag",
+        "x-wake-threshold",
+        "x-wake-model-name",
+        "retry-after",
+        "cache-control",
+        "accept-ranges",
+        "content-disposition",
+      ]) {
+        const value = reply.headers.get(name);
+        if (value !== null && !value.includes(token)) headers.set(name, value);
+      }
+      return new Response(reply.body, { status: reply.status, headers });
+    } catch {
+      return unavailable();
+    }
   };
 }

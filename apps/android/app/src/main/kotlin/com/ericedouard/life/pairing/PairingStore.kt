@@ -32,6 +32,7 @@ import kotlinx.serialization.json.Json
  * `left` runs as a pairing with Life ends, for what it leaves outside these preferences; `paired`, once one with the voice server is kept, and `moved`, as that one ends or leads to another computer. */
 class PairingStore(
     private val prefs: SharedPreferences, seal: Seal, private val paired: () -> Unit = {}, private val moved: () -> Unit = {},
+    private val rekey: (Pairing, Pairing) -> Unit = { _, _ -> },
     private val left: () -> Unit,
 ) : TokenStore {
     private val kept = Kept(prefs, seal)
@@ -39,7 +40,7 @@ class PairingStore(
     init {
         val server = prefs.getString("server", null)
         val link = MacLinkAddress.of(prefs.getString("mac", null), prefs.getString("relay", null))
-        sealPlain(VOICE, server?.let { Json.encodeToString(Pairing(it, prefs.getString("token", null)!!, link)) })
+        sealPlain(VOICE, server?.let { Json.encodeToString(OldVoice(it, prefs.getString("token", null)!!, link)) })
         sealPlain(LIFE, prefs.getString("lifeCredentials", null))
         // The tap keys of the app before `AnswerTaps`, which nothing reads.
         val unused = prefs.all.keys.filter { it.startsWith("answerKey/") }
@@ -71,8 +72,23 @@ class PairingStore(
     /** Tries again what could not be read, and says where both halves stand. */
     fun look() = status.update { now() }
 
+    @kotlinx.serialization.Serializable
+    private data class OldVoice(val server: String, val token: String, val macLink: MacLinkAddress? = null)
+
+    // Commit the new address last. Every intermediate queue rewrite is safe to repeat.
+    @Synchronized private fun address(): Pairing? {
+        read<Pairing>(VOICE) { it.server }?.let { return it }
+        val old = read<OldVoice>(VOICE) { it.server } ?: return null
+        val next = Pairing(old.server, "phone", old.macLink)
+        return try {
+            rekey(Pairing(old.server, old.token, old.macLink), next)
+            put(VOICE, Json.encodeToString(next))
+            next
+        } catch (_: java.io.IOException) { null } catch (_: Kept.NotKept) { null }
+    }
+
     var pairing: Pairing?
-        get() = read<Pairing>(VOICE) { it.server }
+        get() = address()
         set(value) {
             val old = pairing
             val isElsewhere = value == null || old?.isSameComputer(value) != true

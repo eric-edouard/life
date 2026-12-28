@@ -141,11 +141,16 @@ const tokenDeniedOf = ({
 };
 
 /** Who may call a route of the public port: anyone, any paired token (`/mcp`), his own app's token only, or a paired satellite collector only. */
-export type RouteAdmission = "public" | "token" | "his-app" | "satellite";
+export type RouteAdmission =
+  | "public"
+  | "token"
+  | "his-app"
+  | "phone"
+  | "satellite";
 
 /**
  * Every route of the public port by its registered path (a trailing `/*` covers the path and all under it), by who may
- * call it: anyone (OAuth, Life's brand and icons, the artifacts he published, the voice server's own routes behind its own tokens), any paired
+ * call it: anyone (OAuth, Life's brand and icons, the artifacts he published), any paired
  * token (`/mcp`), or his own app's token only. `admittedPort` refuses to start with a route no path covers; a path with
  * no route still answers 404.
  */
@@ -185,8 +190,8 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/backup/start",
     "/backup/key-saved",
   ],
+  phone: ["/voice/*"],
   public: [
-    "/voice/*",
     "/.well-known/*",
     "/auth/*",
     "/docs/brand.md",
@@ -256,6 +261,8 @@ export const admittedPort = (
   for (const path of hisAppOnly) {
     app.use(path, admitted(verify, deniedOf, "his-app"));
   }
+  for (const path of table.phone)
+    app.use(path, admitted(verify, deniedOf, "phone"));
   for (const path of table.satellite) {
     app.use(path, admitted(verify, deniedOf, "satellite"));
   }
@@ -275,6 +282,8 @@ const admitted = (
     if ("refusal" in auth) {
       return deny({ ...auth, token });
     }
+    if (tier === "phone" && auth.extra?.phone !== true)
+      return text("paired phone only", 403);
     const isSatellite = auth.extra?.satellite === true;
     if (tier === "satellite" && !isSatellite) {
       return text("satellite token only", 403);

@@ -22,7 +22,7 @@
     },
     "scripts/voice/server.ts": {
       "name": "Voice server script client",
-      "description": "Calls the voice server's API from scripts using the device token."
+      "description": "Calls the voice server's API from scripts on managed loopback using the proxy token."
     },
     "scripts/voice/symbolicate.ts": {
       "name": "Crash report symbolicator",

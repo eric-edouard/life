@@ -267,7 +267,7 @@ Nothing holds or caps transcription: every admitted job goes. Spending counts ev
 
 The paired iPhone can check `GET /owner-voice` (which returns `state` and the owner's `exemplars`
 count for the current model: setup rows plus distinct evidence conversations) and explicitly save
-references with `POST /owner-voice` (device token, Ogg Opus, 8 to 20 seconds and 1 MiB at most).
+references with `POST /owner-voice` (phone grant, Ogg Opus, 8 to 20 seconds and 1 MiB at most).
 On Mac and Windows, this requires the full local speech service. One that only recognizes voices
 ([providers](providers.md)) takes no sample and answers `unavailable` until a voice is known; confirming a turn already
 heard works with it. Nemotron checks for a single speaker
@@ -590,11 +590,8 @@ labeling and rendering, and Kit loses `Upload/SpeechFragment.swift`, the fragmen
 ## Uploads and pairing
 
 Uploads use an ordinary session, not a background one. A fragment is at most 90 s of speech (a few hundred KB), and
-a lost upload is simply sent again with the same pages. The phone is paired with its server by a link,
-`life://pair?url=…&token=…`, that the Camera opens in the app from a QR code (or pasted in Settings, under Server); the
-app asks before it pairs, naming the server, and warns when it would replace another. The token lives in the Keychain (this device only), the server's URL in the app's defaults;
-both are read on every request. There is no built-in server: a phone without a pairing is not paired. In debug
-builds, launch with `VOICE_DEVICE_TOKEN` and `VOICE_SERVER_URL` in the environment to pair with that server.
+a lost upload is simply sent again with the same pages. The phone pairs with Life by QR code and sends its Life access token to the connector.
+Voice requests use the same origin and link as Life. An expired token gets one refresh and retry.
 The links an app must accept or refuse are `fixtures/wire/pairing-links.json`, which Kit's `PairingTests` read; the
 Android app tests the same file.
 

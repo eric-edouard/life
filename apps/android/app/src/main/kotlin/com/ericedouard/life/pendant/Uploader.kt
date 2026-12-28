@@ -2,7 +2,6 @@ package com.ericedouard.life.pendant
 
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.api.apis.DefaultApi
-import com.ericedouard.life.api.infrastructure.ApiClient
 import com.ericedouard.life.api.infrastructure.ClientError
 import com.ericedouard.life.api.infrastructure.Success
 import com.ericedouard.life.api.models.ButtonPressInput
@@ -58,7 +57,7 @@ class Uploader(
         // As long as its bytes keep going, an upload may last.
         http.newBuilder().callTimeout(0, TimeUnit.SECONDS)
             .readTimeout(SILENCE_SECONDS, TimeUnit.SECONDS).writeTimeout(SILENCE_SECONDS, TimeUnit.SECONDS).build(),
-    ).also { ApiClient.accessToken = pairing.token }
+    )
 
     /** Sends his presses first, then every file that is ready, those a drain closes meanwhile too. True when the server confirmed a batch. */
     suspend fun upload(): Boolean {

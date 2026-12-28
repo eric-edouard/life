@@ -22,7 +22,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.Store
-import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.pendant.attempt
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -132,9 +131,8 @@ class LocationRecorder(
 
     private suspend fun post(pairing: Pairing, body: String) = runInterruptible(Dispatchers.IO) {
         val request = Request.Builder().url(pairing.server.toHttpUrl().newBuilder().addPathSegment("location-history").build())
-            .header("authorization", "Bearer ${pairing.token}")
             .post(body.toRequestBody("application/json".toMediaType())).build()
-        AppMacLink.of(context).client(pairing.macLink).newBuilder().callTimeout(TRY_MILLIS, TimeUnit.MILLISECONDS).build()
+        store.voiceHttp(pairing).newBuilder().callTimeout(TRY_MILLIS, TimeUnit.MILLISECONDS).build()
             .newCall(request).execute().use { if (!it.isSuccessful) throw IOException("The places were refused (HTTP ${it.code})") }
     }
 

@@ -64,8 +64,8 @@ flowchart TB
   ServerAPI --> Wire
   Library --> Wire
   FieldDictation --> ServerAPI
-  MacLink -- "HTTPS, or the Mac link (iroh) through Life's origin; device token" --> Server
-  Android -- "raw pages, device token (docs/voice/sync.md)" --> Server
+  MacLink -- "HTTPS, or the Mac link (iroh) through Life's origin; phone grant" --> Server
+  Android -- "raw pages, phone grant (docs/voice/sync.md)" --> Server
   Server -. "silent push" .-> SyncStore
   Server --> Identity
   Life -- "calls heard on the computer, as raw pages, Life token" --> Server

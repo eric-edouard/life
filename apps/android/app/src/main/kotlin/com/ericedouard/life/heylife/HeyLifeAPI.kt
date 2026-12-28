@@ -108,7 +108,6 @@ class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
             .build()
         val request = Request.Builder()
             .url(url)
-            .header("authorization", "Bearer ${pairing.token}")
             .post(ogg.toRequestBody(OGG_MEDIA_TYPE))
             .build()
         try {

@@ -90,7 +90,7 @@ final class SyncStore {
     /// Whether `driver` was built with a capture half (`capture.sourceStore != nil`).
     @ObservationIgnored private var driverHasCapture = false
     /// Fences every client handed out (`client`, each `Driver`'s) to the pairing it was built under.
-    @ObservationIgnored nonisolated private let fence = PairingFence()
+    @ObservationIgnored nonisolated private let fence = PairingFence(life: LifeStore.sharedSession)
     /// The driver's derived-audio worker, for playback.
     @ObservationIgnored private var worker: DerivedAudioWorker?
     /// The one task that runs and pulls (`loop`).
@@ -353,9 +353,7 @@ final class SyncStore {
     func becameActive() {
         Self.inBackground.withLock { $0 = false }
         backgroundRunRequested = false
-        #if DEBUG
-            if !E2E.isOn { DeviceToken.app.importFromEnvironment() }
-        #endif
+        DeviceToken.app.retireCredential()
         refreshPairing()
         generation += 1
         if feed.switches == nil {
@@ -451,7 +449,7 @@ final class SyncStore {
     func pair(_ pairing: Pairing, onStep: (PairStep) -> Void = { _ in }) async throws {
         let beforeServerID = DeviceToken.app.lastServerID
         onStep(.accepting)
-        try await pairing.pair { DeviceToken.app.pair($0) }
+        try await pairing.pair(life: LifeStore.sharedSession) { DeviceToken.app.pair($0) }
         let afterServerID = DeviceToken.app.pinned?.serverID
         await stopPairingWork()
         if beforeServerID != afterServerID {

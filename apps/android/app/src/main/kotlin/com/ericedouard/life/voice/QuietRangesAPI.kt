@@ -44,7 +44,6 @@ class QuietRangesAPI(private val pairing: Pairing, http: OkHttpClient) {
         )
         val request = Request.Builder()
             .url(url)
-            .header("authorization", "Bearer ${pairing.token}")
             .post(payload.toRequestBody("application/json".toMediaType()))
             .build()
         try {
@@ -79,7 +78,6 @@ class QuietRangesAPI(private val pairing: Pairing, http: OkHttpClient) {
         )
         val request = Request.Builder()
             .url(url)
-            .header("authorization", "Bearer ${pairing.token}")
             .post(payload.toRequestBody("application/json".toMediaType()))
             .build()
         try {

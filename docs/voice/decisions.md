@@ -303,7 +303,7 @@ reverse it, change its entry here in the same commit.
 ## Apple Health
 
 - Apple Health has its own sequence cursor in `apple_health`, outside `change_log`. A day's hundreds of
-  measurements must not wake the phone's voice long poll or Life's voice watcher. Only the device token opens
+  measurements must not wake the phone's voice long poll or Life's voice watcher. Only the phone grant opens
   `GET /apple-health` and `POST /apple-health`.
 - The phone reads sleep and workouts from Health, never writes to it, and keeps one acknowledged end per kind. Health is
   its durable store; a failed chunk is read again. The seven-day overlap catches recent changes, not deletions or

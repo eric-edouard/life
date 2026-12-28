@@ -32,6 +32,7 @@ import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import com.ericedouard.life.signedVoice
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1277,7 +1278,7 @@ class PlaybackStoreTest {
             start()
         }
         try {
-            val api = QuietRangesAPI(Pairing("http://127.0.0.1:${server.address.port}/voice/", "tok_0123456789abcdef"), OkHttpClient())
+            val api = QuietRangesAPI(Pairing("http://127.0.0.1:${server.address.port}/voice/", "tok_0123456789abcdef"), signedVoice("tok_0123456789abcdef"))
             val id = UUID.randomUUID().toString()
             val span = QuietSpan(1_790_000_000_000L, 1_790_000_030_000L)
             assertTrue(api.put(id, span))

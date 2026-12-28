@@ -14,7 +14,7 @@ import UserNotifications
 nonisolated final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
     /// One session for the process: several pushes at once make one refresh.
     private static let api = MCPLifeAPI(
-        client: MCPClient(session: LifeSession(store: LifeToken(defaults: AppGroup.defaults, destination: .phone))))
+        client: MCPClient(session: LifeSession(store: LifeToken(defaults: AppGroup.defaults, destination: .phone), lockURL: AppGroup.refreshLock)))
 
     override init() {
         // This process's own role and secret, before the first request: the app's role runs beside it.
