@@ -24,6 +24,7 @@ internal struct SetupPermissionsTests {
             pageID: String? = nil,
             snapshot: PermissionsSnapshot,
             defaults: UserDefaults? = nil,
+            run: (@Sendable ([String], String?) async -> (Int32, String, String))? = nil,
             onAsk: (@MainActor (Harness, PermissionID, PermissionState) -> Void)? = nil
         ) throws {
             self.snapshot = snapshot
@@ -44,7 +45,7 @@ internal struct SetupPermissionsTests {
                 readIntegrations: { _ in .success([]) })
             var box: Harness?
             let host = SetupHost(
-                run: { _, _ in (0, "{}", "") },
+                run: run ?? { _, _ in (0, "{}", "") },
                 stream: { _, _ in 0 },
                 computer: { .failure(.unreachable) },
                 languageMode: { _, _ in .failure(.unreachable) },
@@ -318,18 +319,28 @@ internal struct SetupPermissionsTests {
         let h = try Harness(
             started: true,
             snapshot: Self.makeSnapshot(defaultState: .off, overrides: [.fullDiskAccess: .on]),
-            settingsJSON: #"{"screen":{"remembersWords":true},"host":{"unlockFromPhone":true}}"#)
+            run: { args, _ in
+                if args == ["settings", "read"] {
+                    return (0, #"{"screen":{"remembersWords":true},"host":{"unlockFromPhone":true}}"#, "")
+                }
+                if args == ["computer-screen", "status"] {
+                    return (0, #"{"screen_recording":"off","accessibility":"off"}"#, "")
+                }
+                return (0, "{}", "")
+            })
         defer { h.supervisor.stop(); h.setup.pause() }
 
         await h.setup.refresh()
+        await h.setup.readScreenAccess()
         h.setup.permissionsMode = .move
         await h.setup.enterPermissions()
         #expect(h.setup.isPermissionNeededForFeatures(.screenRecording))
         #expect(h.setup.isPermissionNeededForFeatures(.accessibility))
+        #expect(h.setup.live.contains(.computerScreen))
+        #expect(h.setup.live.contains(.unlock))
 
         h.setup.completePermissions()
-        #expect(h.setup.step != .computerScreen)
-        #expect(h.setup.step != .unlock)
+        #expect(h.setup.step == .ai)
     }
 
     @Test("Returning from System Settings without a green read uses honest question copy and keeps Open again working")
