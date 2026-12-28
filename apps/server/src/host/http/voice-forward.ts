@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { z } from "zod";
 
 import { isOwnLife } from "../../core/platform";
 import {
@@ -7,8 +8,9 @@ import {
   secretOf,
 } from "../../voice-server/voice-server-call";
 import { liftIdleLimit } from "../connector/connector-http";
+import type { Admitted } from "./auth";
 
-// The phone's one origin: Life's own answers `/voice/*` by forwarding it, to the voice server on loopback.
+// The owner apps’ one origin: Life's own answers `/voice/*` by forwarding it, to the voice server on loopback.
 
 /** The voice server's speaker map: on the Mac only, never on Life's origin (Life serves no page). */
 const MAP = /^\/voices(\/|$)/i;
@@ -50,9 +52,54 @@ export function voiceProxyToken(server: string) {
     : undefined;
 }
 
+// Only the fields the shared Pendant screen reads. Strip additions even inside a turn.
+const PendantReport = z.object({
+  pendant: z
+    .object({
+      batteryPercent: z.number().nullable(),
+      charging: z.string().nullable(),
+      connection: z.string(),
+      knownAt: z.string(),
+      recording: z.string(),
+      recordingKnownAt: z.string(),
+    })
+    .nullable(),
+});
+const LatestTurns = z.object({
+  passages: z.array(
+    z.object({
+      durationSeconds: z.number().optional(),
+      jobId: z.string(),
+      startAt: z.string(),
+      turns: z.array(
+        z.object({
+          speaker: z.object({
+            isMedia: z.boolean().optional(),
+            isOwner: z.boolean(),
+            name: z.string().nullable(),
+            state: z.string(),
+            voice: z.string(),
+          }),
+          text: z.string(),
+          turnIndex: z.number(),
+        })
+      ),
+      voices: z.string(),
+    })
+  ),
+  wordless: z.object({
+    blockedBy: z.string().nullable(),
+    gatheringSeconds: z.number(),
+    gaveUpSeconds: z.number(),
+    queuedSeconds: z.number(),
+    waitingSince: z.string().nullable(),
+    writingSeconds: z.number(),
+  }),
+});
+
 export function forwardToVoice(server: string, credential = voiceProxyToken) {
   const { origin } = new URL(server);
-  return async (c: Context) => {
+  return async (c: Context<Admitted>) => {
     const { pathname, search } = new URL(c.req.url);
     if (!pathname.startsWith("/voice/")) {
       return c.notFound();
@@ -77,6 +124,27 @@ export function forwardToVoice(server: string, credential = voiceProxyToken) {
     try {
       const token = credential(server);
       if (token === undefined || token === "") return unavailable();
+      const read = c.get("macVoiceRead");
+      if (read) {
+        const reply = await fetch(`${server}${read}`, {
+          headers: { authorization: `Bearer ${token}` },
+          redirect: "manual",
+          signal: AbortSignal.timeout(8000),
+        });
+        if (reply.status !== 200) {
+          await reply.body?.cancel();
+          return unavailable();
+        }
+        const schema = read === "/status/live" ? PendantReport : LatestTurns;
+        const body = JSON.stringify(schema.parse(await reply.json()));
+        if (body.includes(token)) return unavailable();
+        return new Response(body, {
+          headers: {
+            "cache-control": "no-store",
+            "content-type": "application/json",
+          },
+        });
+      }
       const request = new Request(target.href, c.req.raw);
       request.headers.set("authorization", `Bearer ${token}`);
       const reply = await fetch(request, {

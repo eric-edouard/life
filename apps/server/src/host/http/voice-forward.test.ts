@@ -1,27 +1,94 @@
 import { afterAll, expect, it } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
 import { connect } from "node:net";
+import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
 import { Hono } from "hono";
-import { decodeJwt } from "jose";
+import { decodeJwt, importJWK, SignJWT } from "jose";
+import { z } from "zod";
 
 import { pairedAccessTokenOf } from "../../test-data/connector/paired-token";
 import { VOICE_URL } from "../../voice-server/voice-server-call";
-import { revokePairedApp } from "../connector/oauth-store";
+import { readOAuthState, revokePairedApp } from "../connector/oauth-store";
 import { publicPortRoutes, voiceAddressOf } from "./server";
 
+const pendant = {
+  batteryPercent: 47,
+  charging: null,
+  connection: "ready",
+  knownAt: "2026-01-03T11:00:00Z",
+  recording: "recording",
+  recordingKnownAt: "2026-01-03T10:59:00Z",
+};
+const live = {
+  pendant: { ...pendant, extra: true },
+  phones: ["phone"],
+  phoneHeartbeats: [{ pendant }],
+  backup: {},
+  identity: {},
+  mac: {},
+  pipeline: {},
+  switches: {},
+  transcription: {},
+};
+const speaker = {
+  isMedia: false,
+  isOwner: true,
+  name: null,
+  state: "recognized",
+  voice: "one",
+};
+const wordless = {
+  blockedBy: null,
+  gatheringSeconds: 0,
+  gaveUpSeconds: 0,
+  queuedSeconds: 3,
+  waitingSince: null,
+  writingSeconds: 0,
+};
+const passage = {
+  jobId: "11111111-2222-4333-8444-555555555555",
+  startAt: pendant.knownAt,
+  durationSeconds: 5,
+  voices: "done",
+};
+const turn = { text: "Made up words", turnIndex: 0 };
+const latest = {
+  passages: [
+    {
+      ...passage,
+      turns: [{ ...turn, speaker: { ...speaker, match: 0.9, extra: true } }],
+    },
+  ],
+  wordless,
+  extra: true,
+};
+const reads = ["/voice/status/live", "/voice/turns/latest"] as const;
+const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+
 // A made-up voice server: echoes what reached it, a gzipped answer, a long wait, and its map page.
-const seen: { path: string; auth: string | null; sha: string }[] = [];
+const seen: {
+  method: string;
+  path: string;
+  auth: string | null;
+  sha: string;
+}[] = [];
 const voice = Bun.serve({
   async fetch(req) {
     const { pathname, search } = new URL(req.url);
     const body = new Uint8Array(await req.arrayBuffer());
     seen.push({
+      method: req.method,
       auth: req.headers.get("authorization"),
       path: `${pathname}${search}`,
       sha: createHash("sha256").update(body).digest("hex"),
     });
+    if (pathname === "/status/live" || pathname === "/turns/latest") {
+      return Response.json(pathname === "/status/live" ? live : latest, {
+        headers: { etag: "fixture-proxy" },
+      });
+    }
     if (pathname === "/refused")
       return new Response("fixture-proxy", { status: 401 });
     if (pathname === "/gzip") {
@@ -32,7 +99,7 @@ const voice = Bun.serve({
         },
       });
     }
-    if (pathname === "/changes") {
+    if (pathname === "/changes" && search === "?wait=4") {
       await Bun.sleep(4000);
     }
     return new Response("ok");
@@ -62,7 +129,7 @@ const call = (path: string, init?: RequestInit) => fetch(at(path), init);
 const headers = {
   authorization: `Bearer ${await pairedAccessTokenOf(call, "phone")}`,
 };
-it("only current phones can use voice and upstream auth failures stay local", async () => {
+it("only current phones can read voice health and upstream auth failures stay local", async () => {
   const request = (token: string) =>
     fetch(at("/voice/health"), {
       headers: { authorization: `Bearer ${token}` },
@@ -108,6 +175,7 @@ it("/voice/… reaches the voice server without its prefix, with its query and t
   expect(res.status).toBe(200);
   expect(seen.at(-1)).toEqual({
     auth: "Bearer fixture-proxy",
+    method: "PUT",
     path: "/backup/pack?since=5",
     sha: createHash("sha256").update(body).digest("hex"),
   });
@@ -191,11 +259,15 @@ it("the speaker map stays off Life's origin, a look-alike path is not the voice 
   off.stop(true);
 });
 
-const rawGet = (port: number, rawPath: string) =>
+const rawGet = (
+  port: number,
+  rawPath: string,
+  authorization = headers.authorization
+) =>
   new Promise<{ body: string; status: string }>((resolve, reject) => {
     const socket = connect({ host: "127.0.0.1", port }, () => {
       socket.write(
-        `GET ${rawPath} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: ${headers.authorization}\r\nConnection: close\r\n\r\n`
+        `GET ${rawPath} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: ${authorization}\r\nConnection: close\r\n\r\n`
       );
     });
     let out = "";
@@ -287,4 +359,198 @@ it("/voice forwards to the setting, else voice's own address on his own Life onl
   expect(voiceAddressOf({ own: false, set })).toBe(set);
   expect(voiceAddressOf({ own: true, set: undefined })).toBe(VOICE_URL);
   expect(voiceAddressOf({ own: false, set: undefined })).toBeUndefined();
+});
+
+it("phones keep every documented method and query, Mac apps reach only two GETs", async () => {
+  const desktop = bearer(await pairedAccessTokenOf(call, "macApp"));
+  expect(await (await call(reads[0], { headers })).json()).toEqual(live);
+  expect(await (await call(reads[1], { headers })).json()).toEqual(latest);
+  const { paths } = z
+    .object({ paths: z.record(z.string(), z.record(z.string(), z.unknown())) })
+    .parse(
+      await Bun.file(
+        join(import.meta.dir, "../../../../voice-server/openapi.json")
+      ).json()
+    );
+  for (const [pattern, operations] of Object.entries(paths)) {
+    const path = `/voice${pattern.replaceAll(/\{[^}]+\}/g, "example")}`;
+    for (const verb of Object.keys(operations)) {
+      const method = verb.toUpperCase();
+      const query = `${path}?since=5`;
+      const phone = await call(query, { headers, method });
+      expect(phone.status, query).toBe(200);
+      expect(seen.at(-1)).toMatchObject({
+        method,
+        path: query.slice("/voice".length),
+      });
+      if (method === "GET" && reads.some((read) => read === path)) {
+        continue;
+      }
+      const before = seen.length;
+      expect(
+        (await call(path, { headers: desktop, method })).status,
+        method + path
+      ).toBe(403);
+      expect(seen.length).toBe(before);
+    }
+  }
+});
+
+it("only a current Mac or phone grant reaches the two reads", async () => {
+  const token = await pairedAccessTokenOf(call, "macApp");
+  const jwk = z
+    .looseObject({ kid: z.string(), kty: z.string() })
+    .parse(readOAuthState().key);
+  const key = await importJWK(jwk, "EdDSA");
+  const denied = async (value: string, status: number) => {
+    const before = seen.length;
+    for (const path of reads)
+      expect((await call(path, { headers: bearer(value) })).status).toBe(
+        status
+      );
+    expect(seen.length).toBe(before);
+  };
+  for (const kind of ["external", "agent", "satellite"] as const)
+    await denied(await pairedAccessTokenOf(call, kind), 403);
+  const claims = decodeJwt(token);
+  const signed = (extra: Record<string, unknown>) =>
+    new SignJWT({ ...claims, ...extra })
+      .setProtectedHeader({ alg: "EdDSA", kid: jwk.kid })
+      .sign(key);
+  expect(
+    (await call(reads[0], { headers: bearer(await signed({})) })).status
+  ).toBe(200);
+  for (const extra of [
+    { phone: true },
+    { agent: "example" },
+    { satellite: true },
+  ])
+    await denied(await signed(extra), 401);
+  revokePairedApp(String(decodeJwt(token).client_id), "fixture", "tap");
+  await denied(token, 401);
+  await denied("invalid", 401);
+});
+
+it("a Mac sees only the pendant and recent words without changing phone or pendant state", async () => {
+  const desktop = bearer(await pairedAccessTokenOf(call, "macApp"));
+  const state = async () => [
+    readOAuthState(),
+    await (await call(reads[0], { headers })).text(),
+  ];
+  const before = await state();
+  const expected = [
+    { pendant },
+    { passages: [{ ...passage, turns: [{ ...turn, speaker }] }], wordless },
+  ];
+  for (const [index, path] of reads.entries()) {
+    const count = seen.length;
+    const response = await call(path, { headers: desktop });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(JSON.stringify([...response.headers])).not.toContain(
+      "fixture-proxy"
+    );
+    expect(await response.json()).toEqual(expected[index]);
+    expect(seen.slice(count)).toMatchObject([
+      { path: path.slice(6), auth: "Bearer fixture-proxy" },
+    ]);
+  }
+  expect(await state()).toEqual(before);
+});
+
+it("a Mac cannot vary the method or the URL Bun passes to admission", async () => {
+  const desktop = bearer(await pairedAccessTokenOf(call, "macApp"));
+  const port = life.port;
+  if (port === undefined) throw new Error("gateway bound no port");
+  const before = seen.length;
+  for (const path of reads) {
+    for (const method of ["HEAD", "OPTIONS", "POST", "PUT", "DELETE", "PATCH"])
+      expect(
+        (await call(path, { headers: desktop, method })).status,
+        method + path
+      ).toBe(403);
+    for (const variant of [
+      `${path}?x=1`,
+      `${path}/`,
+      `${path}/more`,
+      path.replace("/voice/", "/voice//"),
+      path.replace("/voice/", "/%76oice/"),
+      path.replace("/live", "/%6cive").replace("/latest", "/%6catest"),
+      path.replace("/voice/", "/voice/%2f"),
+      path.replace("/voice/", "/voice/%5c"),
+    ]) {
+      const res = await rawGet(port, variant, desktop.authorization);
+      expect(res.status, variant).toBe("HTTP/1.1 403 Forbidden");
+    }
+  }
+  expect(seen.length).toBe(before);
+  for (const path of ["/voice/./status/live", "/voice/a/%2e%2e/status/live"]) {
+    const count = seen.length;
+    const res = await rawGet(port, path, desktop.authorization);
+    expect(res.status).toBe("HTTP/1.1 200 OK");
+    expect(JSON.parse(res.body)).toEqual({ pendant });
+    expect(seen.slice(count).map((r) => r.path)).toEqual(["/status/live"]);
+  }
+});
+
+it("a Mac sends no client headers upstream and gets no credentials or redirects back", async () => {
+  const calls: unknown[] = [];
+  const replies = [
+    Response.json(
+      { pendant: null },
+      { headers: { authorization: "Bearer fixture-proxy", etag: "private" } }
+    ),
+    Response.json({ pendant: { ...pendant, connection: "fixture-proxy" } }),
+    new Response("fixture-proxy", { status: 500 }),
+    new Response("fixture-proxy", {
+      status: 302,
+      headers: { location: "/health" },
+    }),
+    Response.json({ phones: [] }),
+  ];
+  const upstream = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(req) {
+      calls.push([
+        req.method,
+        new URL(req.url).pathname,
+        req.headers.get("authorization"),
+        req.headers.get("x-client"),
+        req.headers.get("cookie"),
+      ]);
+      return replies.shift() ?? new Response("unexpected");
+    },
+  });
+  const gateway = lifeAt(upstream.url.origin);
+  try {
+    const desktop = bearer(await pairedAccessTokenOf(call, "macApp"));
+    const request = () =>
+      fetch(new URL(reads[0], gateway.url), {
+        headers: { ...desktop, "x-client": "phone", cookie: "session=phone" },
+        redirect: "manual",
+      });
+    const first = await request();
+    expect(first.headers.has("etag")).toBe(false);
+    expect(first.headers.has("authorization")).toBe(false);
+    expect(await first.json()).toEqual({ pendant: null });
+    for (let i = 0; i < 4; i++) {
+      const res = await request();
+      expect(res.status).toBe(502);
+      expect(await res.text()).toBe("Voice unavailable");
+      expect(res.headers.has("location")).toBe(false);
+    }
+    expect(calls).toEqual(
+      Array.from({ length: 5 }, () => [
+        "GET",
+        "/status/live",
+        "Bearer fixture-proxy",
+        null,
+        null,
+      ])
+    );
+  } finally {
+    await gateway.stop(true);
+    await upstream.stop(true);
+  }
 });
