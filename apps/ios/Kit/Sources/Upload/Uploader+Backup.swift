@@ -15,8 +15,8 @@ import Wire
 /// background the backup and fragments each rest as long as they rendered, so together they can near a core; move the
 /// hashing off the actor, or share one rest, if a run's `upload` step or a CPU kill shows it.
 ///
-/// It reads the source store's files and never writes them: no `SourceStore` call here writes, nothing feeds
-/// `PageSink.ackableIndex`, and the open pack waits until the store rolls to the next. Raw packs hold dictation audio:
+/// It reads the source store's files; the one write is `letGo` (`Uploader+Release.swift`), of raw audio the owner doesn't
+/// keep whole, which no pack takes. Nothing feeds `PageSink.ackableIndex`, and the open pack waits until the store rolls to the next. Raw packs hold dictation audio:
 /// they go only to `PUT /backup/packs`, never into a fragment. Each pack ends as a row of `backup` in `upload.sqlite`:
 /// `sent`, `held` (the server had it, after a reinstall) or `skipped: <why>` (refused), never tried again. A pack that
 /// can't be read now is tried again next round; one whose size changed since it was sent is sent again under its new
@@ -48,7 +48,9 @@ extension Uploader {
         let newest = try db.query(
             "SELECT bytes, at_ms FROM backup WHERE kind = 'snapshot' AND outcome IN ('sent', 'held') ORDER BY at_ms DESC LIMIT 1"
         ) { BackupStatus.Snapshot(bytes: $0.int(0), recordedAt: CaptureInstant(millis: $0.int(1)).date) }
-        return BackupStatus(packs: try unsentPacks { _, _ in true }.count, snapshot: newest.first)
+        return BackupStatus(
+            packs: try unsentPacks { _, _ in true }.filter { !withheldPacks.contains($0.id) }.count,
+            snapshot: newest.first)
     }
 
     /// One round of the backup. Returns the items skipped in it, for the event log.
@@ -64,14 +66,20 @@ extension Uploader {
         let today = Date.now.formatted(.iso8601.year().month().day())
         var packs = try unsentPacks { _, _ in true }
         var hashes: [String: Set<String>] = [:]
+        var keptLess: [ClosedRange<CaptureInstant>] = []
         var snapshot = try db.query(
             "SELECT 1 FROM backup WHERE kind = 'snapshot' AND name = ?1 AND outcome IN ('sent','held')",
             [.text(today)]
         ) { $0.int(0) }.isEmpty
         if snapshot || !packs.isEmpty {
+            // A pack that opens from here on seals after the look below, so what it seals waits for the next round.
+            let open = try packIDs().last ?? 0
             let held = try await client.backup(source: deviceID)
             hashes = Dictionary(grouping: held.packs, by: \.name).mapValues { Set($0.map(\.sha256)) }
+            keptLess = held.keptLess.map(Self.stretches) ?? []
+            try await letGo(keptLess)
             packs = try unsentPacks { name, hash in hashes[name]?.contains(hash) == true }
+                .filter { keptLess.isEmpty || ($0.id < open && !withheldPacks.contains($0.id)) }
             if let latest = held.latestSnapshot, latest.date == today {
                 try record("snapshot", today, bytes: latest.bytes, sha256: latest.sha256, "held")
                 snapshot = false
@@ -83,7 +91,8 @@ extension Uploader {
         if snapshot && !packsFirst {
             guard canRunHeavyWork(), meter.admit() else { return skipped }
             givePacksNextRound = true
-            guard try await attempt("snapshot", today, &skipped, { try await sendSnapshot(today) }) else {
+            guard try await attempt("snapshot", today, &skipped, { try await sendSnapshot(today, keptLess: keptLess) })
+            else {
                 return skipped
             }
             givePacksNextRound = !skipped.isEmpty
@@ -102,17 +111,24 @@ extension Uploader {
 
     /// A sealed pack: by the store's rule, any but the newest, which is still being appended to.
     struct SealedPack: Equatable {
+        var id: Int64
         var url: URL
         var bytes: Int64
-        var name: String { url.deletingPathExtension().lastPathComponent }
+        var name: String { "\(id)" }
+    }
+
+    private var packsFolder: URL { source.directory.appending(path: "packs", directoryHint: .isDirectory) }
+
+    /// Every pack here, the open one last.
+    private func packIDs() throws -> [Int64] {
+        try FileManager.default.contentsOfDirectory(atPath: packsFolder.path).compactMap { name in
+            name.hasSuffix(".pack") ? Int64(name.dropLast(5)) : nil
+        }.sorted()
     }
 
     /// Sealed packs not sent at their current size, oldest first.
     private func unsentPacks(verified: (String, String) -> Bool) throws -> [SealedPack] {
-        let folder = source.directory.appending(path: "packs", directoryHint: .isDirectory)
-        let ids = try FileManager.default.contentsOfDirectory(atPath: folder.path).compactMap { name in
-            name.hasSuffix(".pack") ? Int64(name.dropLast(5)) : nil
-        }.sorted().dropLast()
+        let ids = try packIDs().dropLast()
         // When the server was queried, reopen receipts for objects it no longer holds.
         let done = try db.query("SELECT name, bytes, sha256 FROM backup WHERE kind = 'pack'") { row in
             (row.text(0), row.int(1), row.text(2))
@@ -127,9 +143,9 @@ extension Uploader {
             }
         }
         return try ids.compactMap { id in
-            let url = folder.appending(path: "\(id).pack")
+            let url = packsFolder.appending(path: "\(id).pack")
             let bytes = Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
-            return [0, bytes].contains(sent["\(id)"]) ? nil : SealedPack(url: url, bytes: bytes)
+            return [0, bytes].contains(sent["\(id)"]) ? nil : SealedPack(id: id, url: url, bytes: bytes)
         }
     }
 
@@ -149,13 +165,19 @@ extension Uploader {
 
     /// `VACUUM INTO` from a connection of its own: a read of the receipts as they are, which capture keeps writing
     /// meanwhile (`Export.Backup` does the same).
-    private func sendSnapshot(_ date: String) async throws {
+    private func sendSnapshot(_ date: String, keptLess: [ClosedRange<CaptureInstant>]) async throws {
         let file = prepared.appending(path: "source-\(date).sqlite")
         try? FileManager.default.removeItem(at: file)
         defer { try? FileManager.default.removeItem(at: file) }
         let (sha, bytes) = try await paced {
             try SQLite(path: source.directory.appending(path: "source.sqlite").path, readOnly: true)
                 .execute("VACUUM INTO '\(file.path.replacing("'", with: "''"))'")
+            if !keptLess.isEmpty {
+                let copy = try SQLite(path: file.path)
+                for stretch in keptLess.map(Self.evidenceStretch) {
+                    try SourceStore.clearEvidence(in: copy, recordedIn: stretch)
+                }
+            }
             let body = try Data(contentsOf: file, options: .alwaysMapped)
             return (sha256Hex(body), Int64(body.count))
         }

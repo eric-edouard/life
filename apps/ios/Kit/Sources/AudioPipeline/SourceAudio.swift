@@ -143,8 +143,10 @@ public struct SourceAudio: Sendable {
         var packet: [Float] = []
         for run in runs {
             if page?.index != run.page {
-                guard let stored = try await store.page(PageKey(deviceID: deviceID, index: run.page)),
-                    let packets = try? opusPackets(stored.payload, deviceID: deviceID)
+                let stored = try await store.page(PageKey(deviceID: deviceID, index: run.page))
+                // Only the decoder's warm-up, and the phone let go of it: it starts cold.
+                if stored == nil, run.end <= interval.lowerBound { continue }
+                guard let stored, let packets = try? opusPackets(stored.payload, deviceID: deviceID)
                 else { throw AudioPipelineError.pageChanged(run.page) }
                 page = (run.page, packets)
             }

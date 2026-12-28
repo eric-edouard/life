@@ -115,6 +115,14 @@ export function backupRoutes({ audio, config, db }: Services) {
           200: json(
             z
               .object({
+                keptLess: z
+                  .array(z.tuple([z.int(), z.int().nullable()]))
+                  .optional()
+                  .openapi({
+                    description:
+                      "The stretches of time (epoch ms) whose recordings the owner doesn't keep whole. The phone sends " +
+                      "no raw audio of them, and lets go of it once their speech was sent. Absent when there are none.",
+                  }),
                 latestSnapshot: z
                   .object({
                     bytes: z.int(),

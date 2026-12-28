@@ -478,4 +478,5 @@ export {
   keepsOnlyAgreed,
   keepsOnlySomeVoices,
   loadRecordingChoices,
+  stretchesKeptLess,
 } from "./recording-choices";

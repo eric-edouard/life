@@ -65,12 +65,12 @@ public struct ArchiveSummary: Sendable, Equatable {
 public actor SourceStore: PageSink {
     nonisolated public let directory: URL
     let db: SQLite
-    private let packsURL: URL
-    private var current: Pack?
+    let packsURL: URL
+    var current: Pack?
     /// Cached newest plausible `device_time_ms` across all receipts (`nil` = not yet read, `.some(nil)` = none stored).
     private var cachedNewestDeviceTimeMillis: Int64??
     /// Test seam: `false` skips the disk flushes that make a write durable, for tests of logic rather than crashes.
-    private let flushes: Bool
+    let flushes: Bool
     /// Test seam: stands in for an error SQLite reports after the receipt's COMMIT is already durable.
     var afterReceiptCommit: () throws -> Void = {
         // No-op in production; tests override this to simulate a post-commit error.
@@ -83,7 +83,7 @@ public actor SourceStore: PageSink {
         checkpoint = observe
     }
 
-    private struct Pack {
+    struct Pack {
         let id: Int64
         let handle: FileHandle
         var size: UInt64
@@ -162,6 +162,8 @@ public actor SourceStore: PageSink {
             noteDeviceTime(page.deviceTimeMillis)
             return .stored
         }
+        // The phone let go of it: known, its bytes never stored again.
+        if receipt.isReleased { return receipt.time == page.deviceTimeMillis ? .duplicate : .indexReused }
         guard receipt.time == page.deviceTimeMillis, receipt.sha256 == digest else {
             // Owner ruling (21 Dec 2026): never nag the owner or stall Pendant ACK on a flash-page replay conflict.
             // Keep the first saved copy in `receipts`, stash the replay bytes as already-resolved evidence, and move on.
@@ -466,15 +468,15 @@ public actor SourceStore: PageSink {
         return Dictionary(rows) { first, _ in first }
     }
 
-    /// The stored page for `key`, checksum-verified. Throws `checksumMismatch` (and records an incident) on rot.
+    /// The stored page for `key`, checksum-verified; `nil` once the phone let go of it (`release`). Throws `checksumMismatch` (and records an incident) on rot.
     public func page(_ key: PageKey) throws -> StoredPage? {
-        try readPages("WHERE device_id = ?1 AND page_index = ?2", try Self.values(key)).first
+        try readPages("device_id = ?1 AND page_index = ?2", try Self.values(key)).first
     }
 
     /// Stored pages of one device in index order, starting at `index`. Gaps are simply absent.
     public func pages(deviceID: String, from index: UInt64, limit: Int) throws -> [StoredPage] {
         try readPages(
-            "WHERE device_id = ?1 AND page_index >= ?2 ORDER BY page_index LIMIT ?3",
+            "device_id = ?1 AND page_index >= ?2 ORDER BY page_index LIMIT ?3",
             try Self.values(PageKey(deviceID: deviceID, index: index)) + [.int(Int64(limit))]
         )
     }
@@ -482,7 +484,7 @@ public actor SourceStore: PageSink {
     /// Stored pages of one device in store order (`StoredPage.seq`), after `seq`.
     public func pages(deviceID: String, afterSeq seq: Int64, limit: Int) throws -> [StoredPage] {
         try readPages(
-            "WHERE device_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3", [.text(deviceID), .int(seq), .int(Int64(limit))])
+            "device_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3", [.text(deviceID), .int(seq), .int(Int64(limit))])
     }
 
     public func incidents() throws -> [StorageIncident] {
@@ -639,7 +641,7 @@ public actor SourceStore: PageSink {
     private func readPages(_ clause: String, _ values: [SQLValue]) throws -> [StoredPage] {
         let receipts = try db.query(
             "SELECT device_id, page_index, session, device_time_ms, received_at, pack_id, pack_offset, length, sha256, seq "
-                + "FROM receipts " + clause,
+                + "FROM receipts WHERE released = 0 AND " + clause,
             values
         ) { row in
             (
@@ -705,18 +707,19 @@ public actor SourceStore: PageSink {
         var pack: Int64
         var offset: UInt64
         var length: Int
+        var isReleased: Bool
     }
 
     private func receipt(_ key: [SQLValue]) throws -> Receipt? {
         try db.query(
             """
-            SELECT session, device_time_ms, sha256, pack_id, pack_offset, length FROM receipts
+            SELECT session, device_time_ms, sha256, pack_id, pack_offset, length, released FROM receipts
             WHERE device_id = ?1 AND page_index = ?2
             """, key
         ) {
             Receipt(
                 session: $0.int(0), time: $0.int(1), sha256: $0.blob(2), pack: $0.int(3), offset: UInt64($0.int(4)),
-                length: Int($0.int(5)))
+                length: Int($0.int(5)), isReleased: $0.int(6) != 0)
         }.first
     }
 
@@ -823,7 +826,7 @@ public actor SourceStore: PageSink {
         return pack
     }
 
-    private func packURL(_ id: Int64) -> URL { packsURL.appending(path: "\(id).pack") }
+    func packURL(_ id: Int64) -> URL { packsURL.appending(path: "\(id).pack") }
 
     /// The device's next store order (`StoredPage.seq`), for a receipt write whose `?1` is the device id.
     private static let nextSeq = "(SELECT COALESCE(MAX(seq), 0) + 1 FROM receipts WHERE device_id = ?1)"
@@ -833,7 +836,7 @@ public actor SourceStore: PageSink {
         return [.text(key.deviceID), .int(index)]
     }
 
-    private static func fullSync(_ fd: Int32) throws {
+    static func fullSync(_ fd: Int32) throws {
         guard fcntl(fd, F_FULLFSYNC) == 0 else { throw SourceStoreError.io(errno: errno) }
     }
 
@@ -987,5 +990,7 @@ public actor SourceStore: PageSink {
         WHERE receipts.device_id = ordered.device_id AND receipts.page_index = ordered.page_index;
         CREATE UNIQUE INDEX receipts_by_seq ON receipts (device_id, seq);
         """,
+        // 0: its bytes are in its pack; 1: let go, its bytes still to erase; 2: erased (`SourceStore+Release.swift`).
+        "ALTER TABLE receipts ADD COLUMN released INTEGER NOT NULL DEFAULT 0;",
     ]
 }

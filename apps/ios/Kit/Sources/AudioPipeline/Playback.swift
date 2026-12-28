@@ -159,6 +159,23 @@ public struct DerivedAudioDirectory: Sendable {
         }
     }
 
+    /// Deletes the playback audio holding any of `pages`; the sidecars stay, marked evicted.
+    public func dropAudio(deviceID: String, of pages: IndexSet) throws {
+        for (range, _) in try playbackFiles(deviceID: deviceID)
+        where pages.intersects(integersIn: Int(range.lowerBound)...Int(range.upperBound)) {
+            try evict(deviceID, pages: range)
+        }
+    }
+
+    /// Marked first: a crash in between leaves an evicted sidecar beside its file, never a file lost.
+    func evict(_ deviceID: String, pages: ClosedRange<UInt64>) throws {
+        if var segment = segment(deviceID, pages: pages), segment.evicted != true {
+            segment.evicted = true
+            try write(segment)
+        }
+        try FileManager.default.removeItem(at: audioURL(deviceID, pages: pages))
+    }
+
     /// One playback sidecar, by its file name (`sidecarFiles`).
     public func segment(deviceID: String, named name: String) throws -> PlaybackSegment {
         try JSONDecoder.json().decode(
