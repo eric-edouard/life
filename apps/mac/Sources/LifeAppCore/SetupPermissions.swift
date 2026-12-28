@@ -405,8 +405,8 @@ extension Setup {
         } else if permissionsMode != .move, supervisor.info?.started == true {
             permissionsMode = .settings
         }
+        expandedPermission = row
         if let row {
-            expandedPermission = row
             if row.isQuick { isQuickPermissionsExpanded = true }
         }
         explicit = .permissions
@@ -654,9 +654,8 @@ extension Setup {
 
     public func reopenLifeForPermissions() {
         guard !isReopeningLife else { return }
-        isReopeningLife = true
-        reopenFailure = nil
         keep(.permissions)
+        isReopeningLife = true
         host.defaults.set(true, forKey: Self.returningFromSettings)
         if let row = PermissionID.allCases.first(where: {
             permissionState($0) == .restart || permissionState($0) == .waiting

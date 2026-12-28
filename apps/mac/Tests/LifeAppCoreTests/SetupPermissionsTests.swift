@@ -265,6 +265,11 @@ internal struct SetupPermissionsTests {
         h.setup.completePermissions()
         #expect(h.setup.step == .ai)
         #expect(h.setup.needsIdentityConfirmation)
+        #expect(h.setup.expandedPermission == nil)
+        h.setup.sources = ["google"]
+        h.setup.openPermissions(mode: .settings)
+        await h.setup.enterPermissions()
+        #expect(!h.setup.applicableSystemPermissions.contains(.fullDiskAccess))
         #expect(!h.setup.live.contains(.computerScreen))
         #expect(!h.setup.live.contains(.unlock))
     }
@@ -303,11 +308,17 @@ internal struct SetupPermissionsTests {
         let attempt = h.setup.permissionAttempt
         h.setup.reopenLifeForPermissions()
         #expect(attempt == h.setup.permissionAttempt)
+        h.setup.openPage("permissions", permissionRow: "login_items")
+        #expect(!h.setup.isReopeningLife)
+        #expect(h.setup.permissionAttempt != attempt)
+        #expect(h.setup.expandedPermission == .loginItems)
+        h.setup.reopenLifeForPermissions()
         h.setup.reportReopenFailure()
         #expect(h.setup.reopenFailure != nil)
         h.setup.cancelSettingsReturn()
         #expect(h.setup.permissionAttempt != attempt)
         #expect(h.setup.reopenFailure == nil)
+        #expect(h.setup.expandedPermission == nil)
         #expect(!h.defaults.bool(forKey: Setup.returningFromSettings))
         #expect(h.defaults.string(forKey: Setup.returningPermissionRow) == nil)
     }

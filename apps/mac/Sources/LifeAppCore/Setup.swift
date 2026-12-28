@@ -266,12 +266,18 @@ public final class Setup {
     public private(set) var permissionAttempt = UUID()
 
     public func cancelSettingsReturn() {
+        expandedPermission = nil
+        showNotListedHelp = false
+        invalidatePermissionAttempt()
+        stopPermissionPolling()
+    }
+
+    private func invalidatePermissionAttempt() {
         permissionAttempt = UUID()
         reopenFailure = nil
         isReopeningLife = false
         host.defaults.removeObject(forKey: Self.returningFromSettings)
         host.defaults.removeObject(forKey: Self.returningPermissionRow)
-        stopPermissionPolling()
     }
     var isAskingPermission = false
     var isMacLockedForPermissions = false
@@ -398,6 +404,7 @@ public final class Setup {
             if target == .permissions, permissionsMode != .move, supervisor.info?.started == true {
                 permissionsMode = .settings
             }
+            if target == .permissions { expandedPermission = nil }
             if target == .permissions, let focus = pendingPermissionRow {
                 pendingPermissionRow = nil
                 expandedPermission = focus
@@ -751,8 +758,7 @@ public final class Setup {
         if step != .permissions {
             cancelSettingsReturn()
         } else {
-            permissionAttempt = UUID()
-            host.defaults.removeObject(forKey: Self.returningFromSettings)
+            invalidatePermissionAttempt()
         }
         if step == .messaging { askedFullDiskAccess = false }
         current = step
