@@ -68,6 +68,15 @@ an unmarked model never reaches a host without an explicit no-retention promise 
 
 Unchanged: Flash stays the default, evaluation's judge stays on its pinned model, cloud speech stays on zero retention, the development replay stays on Flash.
 
+## Contract between server and phones
+
+- `read_settings` `openRouterModels[]`: today's fields, plus `retention` (`nothing`, `flagged`, `noPromise`, `unknown`) and `isAccepted` (boolean). It lists every
+  eligible model, and always the one memory uses, even when the catalog lost it. `hostCount` and `hosts` count the hosts Life would use.
+- `read_settings` `openRouterPauses[]` (absent when none): `{ use: "memory" | "agents", model, name, reason: "retention" | "unchecked" }`. `unchecked` offers no acceptance: Life tries again itself.
+- Agent choices, each model of the `pi` instance: `openRouterModel` (the id in `openRouterModels`), `retention`, `isAccepted`. `id` stays T3's own slug and is what is saved.
+- `change_setting`: optional `acceptsRetention` (an `openRouterModels` id) beside `changes`. Sent only by the tap on "Use <model>" or "Keep using it" for a `flagged` or `noPromise` model.
+- An unknown `retention` value, or none, reads as `unknown` on the phones.
+
 ## Checks
 
 - Routing, each input class: explicit false, explicit true, missing flag, no row, mixed hosts, only unhealthy no-retention hosts, no catalog; each with and without
