@@ -117,7 +117,8 @@ struct AgentsStep: View {
             LabeledValue(value: state(of: a)) {
                 HStack(spacing: Brand.Spacing.s) {
                     if let pick = ProviderMark.from(instanceId: a.instanceId) {
-                        ProviderMark(provider: pick, size: Brand.Size.statusSymbol)
+                        ProviderMark(
+                            provider: pick, isDeepSeek: a.instanceId == "deepseek", size: Brand.Size.statusSymbol)
                     }
                     Text(a.label)
                 }

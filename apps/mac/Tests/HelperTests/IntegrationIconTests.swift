@@ -42,7 +42,7 @@ internal struct IntegrationIconTests {
     @Test("messaging-network-local-icons: local provider marks and Life L artwork resolve in dev & packaged builds")
     internal func providerMarksAndLifeLResolve() throws {
         #expect(Brand.hasLifeL)
-        for name in ["claude", "openai", "deepseek"] {
+        for name in ["claude", "openai", "deepseek", "openrouter"] {
             let image: NSImage = try #require(ProviderMark.image(named: name))
             #expect(!image.representations.isEmpty)
         }

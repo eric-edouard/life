@@ -945,7 +945,11 @@ export const readEngineCheckFor = (
   deps: IntegrationsDeps = {}
 ): ReturnType<typeof readEngineCheck> =>
   deps.readEngineCheck === undefined
-    ? cached(`engine check:${target}`, MIN, () => readEngineCheck(target))
+    ? cached(
+        `engine check:${target}:${settings().aiDeferred === true}`,
+        MIN,
+        () => readEngineCheck(target)
+      )
     : deps.readEngineCheck(target);
 
 const readVoiceStatusFor = (
@@ -1078,7 +1082,17 @@ export async function integrationsNow(
       ]
     : [];
   return [
-    ai,
+    currentSettings.aiDeferred
+      ? {
+          ...ai,
+          name: "AI account",
+          icon: "ai",
+          state: "off",
+          why: "Choose an AI account to start memory.",
+          requirements: [],
+          privacy: "No AI account selected.",
+        }
+      : ai,
     voice,
     google,
     ...sourceIntegrationsOf(reads, linesFor),

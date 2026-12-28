@@ -102,6 +102,8 @@ public final class Setup {
     public internal(set) var isSavingUnlock = false
 
     // Step 3: how Life thinks.
+    public internal(set) var deferringAI = false
+    public internal(set) var deferAIWhy: String?
     public var ai: AIPick?
     /// Whether the AI's pick still has to be started: the command `pick` chose, run before its flow's first line and again
     /// by that line's fix, cleared once the command worked.
@@ -167,6 +169,8 @@ public final class Setup {
     public internal(set) var isSavingPower = false
     /// Step to return to when `AgentsStep` was opened inline from onboarding (e.g. from `AIStep`).
     public var returnFromAgents: SetupStep?
+    /// Step to return to when `LangsStep` (transcription setup) was opened inline (e.g. from `VoiceStep`).
+    public var returnFromLangs: SetupStep?
     /// Whether the pre-activation DeepSeek memory-only & cost disclosure is currently shown on `AIStep`.
     public var confirmingDeepSeek = false
     // Step 8: the copy.
@@ -381,6 +385,12 @@ public final class Setup {
         jump(to: .agents)
     }
 
+    /// Opens voice transcription setup from `VoiceStep` so completing, skipping or backing out returns to `VoiceStep`.
+    public func openTranscriptionFromVoice() {
+        jump(to: .langs)
+        returnFromLangs = .voice
+    }
+
     public func openPage(_ id: String?, permissionRow: String? = nil) {
         returnsToMoveList = false
         pendingPageID = id
@@ -470,6 +480,7 @@ public final class Setup {
         host.defaults.removeObject(forKey: Self.keptScreenUse)
         pendingPageID = nil
         explicit = nil
+        returnFromLangs = nil
         inSourceFlow = false
         polling?.cancel()
         polling = nil
@@ -652,7 +663,7 @@ public final class Setup {
 
     /// Whether he has a step to go back to.
     public var canGoBack: Bool {
-        guard closingState == nil, !(step == .pair && paired) else { return false }
+        guard !deferringAI, closingState == nil, !(step == .pair && paired) else { return false }
         if returnsToMoveList { return true }
         if step == .move {
             return effectiveMoveMode == .arrive && moveBusy == nil
@@ -660,7 +671,9 @@ public final class Setup {
         if inSourceFlow {
             return step == .messaging || step == .far
         }
-        if step == .voice || (step == .computerScreen && screenAt > 0) { return true }
+        if step == .voice || (step == .computerScreen && screenAt > 0) || (step == .langs && returnFromLangs != nil) {
+            return true
+        }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
         if explicit != nil, !firstRun.contains(step) || isScreenAlone || isUnlockAlone || isPermissionsSettings {
             return false
@@ -675,6 +688,7 @@ public final class Setup {
     /// The window opened at a step by id (the menu's pairing step): Back and the dots follow from there.
     public func jump(to step: SetupStep?) {
         if self.step == .unlock, step != .unlock { cancelUnlockSetup() }
+        if step != .langs { returnFromLangs = nil }
         closingState = nil
         if step == .power {
             hostPower = nil
@@ -696,6 +710,11 @@ public final class Setup {
         if step == .ai && needsIdentityConfirmation { return }
         if returnsToMoveList {
             showMoveList()
+            return
+        }
+        if step == .langs, let backStep = returnFromLangs {
+            returnFromLangs = nil
+            jump(to: backStep)
             return
         }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
@@ -759,6 +778,11 @@ public final class Setup {
         }
         if step == .voice {
             leaveVoiceScreen()
+            return
+        }
+        if step == .langs, let backStep = returnFromLangs {
+            returnFromLangs = nil
+            jump(to: backStep)
             return
         }
         if step == .computerScreen, screenAt > 0 {

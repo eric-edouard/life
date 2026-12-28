@@ -1077,7 +1077,7 @@ const agentMarkHtmlOf = (instanceId) => {
     return '<span class="opt-mark tone-fg" style="--mark-url:url(\'/marks/providers/openai.svg\')" aria-hidden="true"></span>';
   }
   if (instanceId === "openrouter" || instanceId === "deepseek") {
-    return '<span class="opt-mark tone-ai" style="--mark-url:url(\'/marks/providers/deepseek.svg\')" aria-hidden="true"></span>';
+    return `<span class="opt-mark tone-ai" style="--mark-url:url('/marks/providers/${instanceId}.svg')" aria-hidden="true"></span>`;
   }
   return "";
 };

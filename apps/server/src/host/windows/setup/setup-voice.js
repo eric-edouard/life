@@ -236,7 +236,9 @@ export function voiceStep({ busy, command, draw, leave, open, shown }) {
     if (notice) {
       const again = notice.isListening
         ? `<div class="tile">${SENTENCE}</div>${waitOf(WORDS.listen.again, view.waitingSince)}`
-        : "";
+        : notice.button !== undefined
+          ? '<div class="tile"><div class="move-row"><div><b>Transcription</b><small>Choose where to process recordings.</small></div><button type="button" class="chip sm primary" data-voice-setup>Set up</button></div></div><div class="hint">You’ll come back here to teach Life your voice.</div>'
+          : "";
       return `${headOf(notice.title, notice.lead.replace("{line}", view.notice?.line ?? ""))}${again}`;
     }
     const { hint, lead, title, wait, waiting } = WORDS.listen;
@@ -289,6 +291,8 @@ export function voiceStep({ busy, command, draw, leave, open, shown }) {
   function tap(button) {
     if (button.dataset.playVoice !== undefined) {
       void play();
+    } else if (button.dataset.voiceSetup !== undefined) {
+      open("langs");
     } else if (button.id === "back" || button.id === "skip") {
       if (view.screen === "confirm") {
         refuse();

@@ -13,6 +13,7 @@ import googleMark from "../../../../../assets/marks/networks/google.svg" with { 
 import icloudMark from "../../../../../assets/marks/networks/icloud.svg" with { type: "file" };
 import onedriveMark from "../../../../../assets/marks/networks/onedrive.svg" with { type: "file" };
 import whatsappMark from "../../../../../assets/marks/networks/whatsapp.png" with { type: "file" };
+import openrouterMark from "../../../../../assets/marks/products/openrouter.svg" with { type: "file" };
 import claudeMark from "../../../../../assets/marks/providers/claude.svg" with { type: "file" };
 import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" with { type: "file" };
 import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
@@ -115,6 +116,10 @@ const STATIC: Record<string, { file: string; type: string }> = {
   "/marks/networks/whatsapp.png": {
     file: whatsappMark,
     type: "image/png",
+  },
+  "/marks/providers/openrouter.svg": {
+    file: openrouterMark,
+    type: "image/svg+xml",
   },
   "/marks/providers/claude.svg": {
     file: claudeMark,
@@ -269,7 +274,8 @@ function isInit(rest: readonly string[]): boolean {
         INIT_FLAGS.has(flag) && !!value && !value.startsWith("--")
     ) &&
     pairs.some(([flag]) => flag === "--name") &&
-    engine.every(([, value]) => ENGINES.includes(value)) &&
+    engine.length === 1 &&
+    engine.every(([, value]) => value === "later" || ENGINES.includes(value)) &&
     neverSleep.every(([, value]) => value === "true" || value === "false")
   );
 }
@@ -445,7 +451,11 @@ const INLINE_FILES: Record<string, { body: string; type: string }> = {
 /** The page's own files, as they are served: the tokens without their font import, the mark in the page's colour, the
  * setup catalog, and the rest of the bundle. Null for anything that is not one of them. */
 function fileOf(pathname: string): Response | null {
-  const window = overviewFileOf(pathname);
+  const window = overviewFileOf(
+    pathname === "/status/overview/overview-draw.js"
+      ? "/overview-draw.js"
+      : pathname
+  );
   if (window) {
     return window;
   }

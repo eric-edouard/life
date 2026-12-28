@@ -469,11 +469,9 @@ export function readAIAccountsOverview(
   const service = opts.service ?? current.agentService;
   const catalog = opts.catalog ?? readAgentChoices();
   const words = opts.words ?? ((text: string) => text);
-  const memory = memoryOverviewOf(
-    engine,
-    now,
-    opts.quotaPath ?? MEMORY_QUOTA_STATE
-  );
+  const memory = current.aiDeferred
+    ? { engine, provider: "Not set up", status: "Choose an AI account" }
+    : memoryOverviewOf(engine, now, opts.quotaPath ?? MEMORY_QUOTA_STATE);
   const summary = backupSummaryOf(catalog, now);
   const backup =
     catalog?.backup && summary !== undefined

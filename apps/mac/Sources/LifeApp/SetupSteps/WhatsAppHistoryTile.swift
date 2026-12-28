@@ -15,7 +15,8 @@ struct WhatsAppHistoryTile: View {
     var body: some View {
         Tile {
             if status?.phase == .ready, !needsInstall {
-                HStack(alignment: .center, spacing: Brand.Spacing.row) {
+                HStack(alignment: .center, spacing: Brand.Spacing.content) {
+                    Integration.icon("whatsapp", size: Brand.Size.integrationIcon)
                     VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
                         Text("Older WhatsApp chats").font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
                         Sentence("Optional. Add chats from before you linked Life using WhatsApp on this Mac.")
@@ -24,7 +25,10 @@ struct WhatsAppHistoryTile: View {
                     importButton("Import older chats")
                 }
             } else {
-                Text("Older WhatsApp chats").font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                HStack(spacing: Brand.Spacing.m) {
+                    Integration.icon("whatsapp", size: Brand.Size.compactIntegrationIcon)
+                    Text("Older WhatsApp chats").font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                }
                 switch status?.phase {
                 case .copying:
                     HStack {

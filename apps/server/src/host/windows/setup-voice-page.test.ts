@@ -344,10 +344,19 @@ inChrome(
     }
     life.turns.notice = { id: "not_set_up" };
     await title(WORDS.notices.not_set_up.title);
-    await press(WORDS.notices.not_set_up.button ?? "");
     await page
-      .locator("h2.q", { hasText: "Teach" })
-      .waitFor({ state: "detached" });
+      .getByText("You’ll come back here to teach Life your voice.")
+      .waitFor();
+    await page.locator("[data-voice-setup]").click();
+    await title("Which languages are spoken around you?");
+    // Backing out of transcription returns directly to voice setup.
+    await page.locator("#back").click();
+    await title(WORDS.notices.not_set_up.title);
+    // Opening via footer button and skipping also returns directly to voice setup.
+    await press(WORDS.notices.not_set_up.button ?? "");
+    await title("Which languages are spoken around you?");
+    await press("Skip for now");
+    await title(WORDS.notices.not_set_up.title);
     expect(errors).toEqual([]);
     await page.close();
   }

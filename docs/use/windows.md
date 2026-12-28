@@ -7,9 +7,10 @@ or 11 on an x64 PC and the link the person who gave you Life sent you.
 2. Life's installer is not signed yet, so Windows may say **Windows protected your PC**. Check that the link came from the person who gave you Life, then choose **More info** and **Run anyway**.
 3. Open the installer. Life appears as an **L** in the notification area and opens setup in your browser. Answer it
    starting with **Start**. Welcome shows whether Life can save setup files and whether Windows registered Life to start
-   at sign-in. If Life finds a backup, choose whether to move it here or start fresh. Confirm your name, then choose your AI and pair your phone.
+   at sign-in. If Life finds a backup, choose whether to move it here or start fresh. Confirm your name. Email and phone are optional.
+   Choose your AI or **Set up later**. Memory and Ask Life wait for an AI account. Scan the code or choose **Pair later**.
    Your PC keeps its usual sleep settings. To change them later, open **Computer sleep** in Life.
-   You can pair later. Connect accounts and set up an encrypted backup after this. Open **More settings** and choose **Screen and remote control** for optional screen features.
+   Connect accounts and set up an encrypted backup after this. Open **More settings** and choose **Screen and remote control** for optional screen features.
 
 Life starts every time you sign in. It carries its own git, Google command line, restic and voice server, so you install
 nothing else.

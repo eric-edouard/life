@@ -240,6 +240,38 @@ import Testing
         #expect(setup.step == .voice && helper.count("owner-state") == 1)
     }
 
+    @Test("voice-to-transcription-and-back: opening transcription from VoiceStep returns on Back, Skip or completion")
+    func voiceToTranscriptionAndBack() async throws {
+        let helper = try VoiceHelper(started: true, paired: true)
+        defer { helper.close() }
+        let setup: Setup = helper.setup
+        helper.replay.replies["settings"] = (0, #"{"sources":[]}"#, "")
+        await helper.replay.supervisor.refresh()
+
+        setup.jump(to: .voice)
+        #expect(setup.step == .voice)
+
+        // Back returns to VoiceStep.
+        setup.openTranscriptionFromVoice()
+        #expect(setup.step == .langs && setup.returnFromLangs == .voice && setup.canGoBack)
+        setup.back()
+        #expect(setup.step == .voice && setup.returnFromLangs == nil)
+
+        // Skip (advance) returns to VoiceStep.
+        setup.openTranscriptionFromVoice()
+        #expect(setup.step == .langs && setup.returnFromLangs == .voice)
+        setup.advance()
+        #expect(setup.step == .voice && setup.returnFromLangs == nil)
+
+        // Completing transcription returns to VoiceStep even without a paired pendant integration.
+        setup.openTranscriptionFromVoice()
+        setup.langs = ["English"]
+        setup.modeLanguages = ["English"]
+        setup.languageMode = .local
+        await setup.startVoice()
+        #expect(setup.step == .voice && setup.returnFromLangs == nil)
+    }
+
     @Test("teach-voice-before-setup: opened before Life is set up, setup itself goes on")
     func beforeSetup() async throws {
         let helper = try VoiceHelper(started: false, paired: false)

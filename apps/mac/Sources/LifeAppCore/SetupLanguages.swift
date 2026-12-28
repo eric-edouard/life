@@ -117,6 +117,11 @@ extension Setup {
             languageWhy = error.why
             return
         }
+        if let backStep = returnFromLangs {
+            returnFromLangs = nil
+            jump(to: backStep)
+            return
+        }
         // Only jump to the voice step once a pendant is paired: a paired phone alone may have no pendant.
         let hasPendant = supervisor.integrations.contains {
             $0.id == "pendant" && $0.isSwitchedOn && $0.isPendantPaired
