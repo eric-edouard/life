@@ -7,7 +7,6 @@ import { isCut, isGone, refKeyOf } from "../corrections/deletions";
 import { localDate } from "../time/zone-store";
 import { episodeSpanOf } from "../units/episode-span";
 import { sourceOf } from "../units/sources";
-import { turnsWithDeletedTwin } from "../units/twin-deletions";
 import { voiceUnitId } from "../units/unit-ids";
 import { readEpisodesByIds, readRawUnitsByIds } from "./memory-reads";
 
@@ -173,8 +172,8 @@ const episodeCoversTurnAt = (
 
 /**
  * Whether a voice turn (a clip or its `before` turn) is hidden by any deletion in `d`:
- * direct turn deletion/cut (`jobId:turnIndex`), conversation-day unit deletion, frozen chapter unit deletion, episode
- * deletion, or the deletion of its copy in the other recording of that moment (`turnsWithDeletedTwin`).
+ * direct turn deletion/cut (`jobId:turnIndex`), conversation-day unit deletion, frozen chapter unit deletion, or
+ * episode deletion.
  */
 export function isVoiceTurnDeleted(
   target: VoiceTurnTarget,
@@ -182,12 +181,7 @@ export function isVoiceTurnDeleted(
   scope?: VoiceDeletionScope
 ): boolean {
   const { dayUnit, isDeleted, turnRef } = directVoiceDeletionOf(target, d);
-  if (
-    isDeleted ||
-    (target.jobId !== undefined &&
-      turnRef !== undefined &&
-      turnsWithDeletedTwin([target.jobId], d).has(turnRef))
-  ) {
+  if (isDeleted) {
     return true;
   }
   const resolved = (scope ?? voiceDeletionScopeOf(d))();

@@ -3437,10 +3437,10 @@
     "ruling": "Owner approved on 22 Dec 2026 (\"yes\" to the four-part voice naming plan, plan/2026-12-22-voice-naming-sure.md): the model judges its own confidence, and is told the recorder splits one person into several voices."
   },
   {
-    "after": ["[\"computer\",\"limitless\",\"omi\"]"],
+    "after": ["[\"limitless\",\"omi\"]"],
     "before": ["[\"omi\"]"],
     "key": "const:PROCESSED_CODECS",
-    "ruling": "Owner ruling 22 Dec 2026 (\"Full send\", plan/2026-12-22-computer-reaches-you.md, Sound): a computer's calls arrive as pages under a `computer` codec. Owner, 23 Dec 2026, 02:09 UTC, thread \"ANDROID\" (f280addf): \"migrate the ios app to android with full 1-1 parity\" (#4884): the computer reads the Limitless pages an Android phone sends, a format the iPhone app already decodes itself."
+    "ruling": "Owner, 23 Dec 2026, 02:09 UTC, thread \"ANDROID\" (f280addf): \"migrate the ios app to android with full 1-1 parity\" (#4884): the computer reads the Limitless pages an Android phone sends, a format the iPhone app already decodes itself. On 28 Dec 2026 the owner nuked computer call recording and decided not to keep archived computer calls (\"I don’t want to keep them\"), dropping the retired `computer` codec."
   },
   {
     "after": null,
@@ -3707,10 +3707,10 @@
     "ruling": "Owner, 24 Dec 2026, asked \"cut GitHub\" or \"keep it\" about the send guard's GitHub block: \"cut\"."
   },
   {
-    "after": ["32", "4"],
+    "after": ["32", "5"],
     "before": ["3"],
     "key": "const:STORE_VERSION",
-    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4; owner approved nuking phrase, which_person and settings.offer on 25 Dec 2026 (\"yes to all full send\"), stepping the agent service store to 31; owner nuked computer call recording on 28 Dec 2026, stepping the agent service store to 32 to drop retired `voice.listensToCalls` from stored `life:settings` blocks."
+    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4; owner approved nuking phrase, which_person and settings.offer on 25 Dec 2026 (\"yes to all full send\"), stepping the agent service store to 31; owner nuked computer call recording on 28 Dec 2026, stepping the agent service store to 32 to drop retired `voice.listensToCalls` from stored `life:settings` blocks, and on 28 Dec 2026 decided not to keep archived computer call recordings (\"I don’t want to keep them\"), stepping the voice store 4 to 5 to refold without computer recordings or `heard_turns`."
   },
   {
     "after": ["\"memory-extract.v12\""],

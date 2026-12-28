@@ -297,12 +297,18 @@ class MessageActionsTest {
         assertTrue(isSwipeReplyTriggered(56f, 56f, canReply = true))
         assertFalse(isSwipeReplyTriggered(100f, 56f, canReply = false))
 
-        // iOS SwipeToReply parity: 60dp arm threshold, 12dp rubber-band cap when non-replyable, 1.3x clamp when replyable.
+        // iOS SwipeToReply parity: right-to-left drag only, 60dp arm threshold, 12dp rubber-band cap when non-replyable, 1.3x clamp when replyable.
         assertEquals(60f, SWIPE_REPLY_ARMS_DP, 0.001f)
         assertEquals(12f, SWIPE_REPLY_GIVES_DP, 0.001f)
+        assertEquals(0f, swipeReplyDrag(0f, +60f), 0.001f)
+        assertEquals(60f, swipeReplyDrag(0f, -60f), 0.001f)
+        assertEquals(25f, swipeReplyDrag(60f, +35f), 0.001f)
+        assertEquals(0f, swipeReplyDrag(25f, +40f), 0.001f)
         assertEquals(0f, swipeReplyPull(-10f, 60f, 12f, canReply = true), 0.001f)
         assertEquals(45f, swipeReplyPull(45f, 60f, 12f, canReply = true), 0.001f)
         assertEquals(78f, swipeReplyPull(200f, 60f, 12f, canReply = true), 0.001f)
+        assertEquals(-45f, swipeReplyTranslationX(45f), 0.001f)
+        assertEquals(0f, swipeReplyTranslationX(0f), 0.001f)
 
         val rubberSmall = swipeReplyPull(12f, 60f, 12f, canReply = false)
         val rubberLarge = swipeReplyPull(400f, 60f, 12f, canReply = false)
@@ -313,8 +319,14 @@ class MessageActionsTest {
         assertEquals(0f, swipeReplyProgress(0f, 60f), 0.001f)
         assertEquals(0.5f, swipeReplyProgress(30f, 60f), 0.001f)
         assertEquals(1f, swipeReplyProgress(78f, 60f), 0.001f)
-        assertEquals(0.7f, swipeReplyBadgeScale(isArmed = false), 0.001f)
-        assertEquals(1f, swipeReplyBadgeScale(isArmed = true), 0.001f)
+        assertEquals(0.5f, swipeReplyBadgeScale(0f, isArmed = false), 0.001f)
+        assertEquals(0.675f, swipeReplyBadgeScale(0.5f, isArmed = false), 0.001f)
+        assertEquals(0.85f, swipeReplyBadgeScale(1f, isArmed = false), 0.001f)
+        assertEquals(1f, swipeReplyBadgeScale(1f, isArmed = true), 0.001f)
+        // Icon glides from +12px (tucked behind trailing edge) to -30px (12px next to bubble) when armed.
+        assertEquals(12f, swipeReplyBadgeOffsetX(0f, 60f, 12f, 18f, 12f), 0.001f)
+        assertEquals(6f, swipeReplyBadgeOffsetX(30f, 60f, 12f, 18f, 12f), 0.001f)
+        assertEquals(-30f, swipeReplyBadgeOffsetX(60f, 60f, 12f, 18f, 12f), 0.001f)
 
         assertFalse(swipeReplyHapticFires(wasArmed = false, isArmed = false))
         assertTrue(swipeReplyHapticFires(wasArmed = false, isArmed = true))

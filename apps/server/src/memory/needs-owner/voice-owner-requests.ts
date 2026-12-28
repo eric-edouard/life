@@ -26,7 +26,6 @@ import {
 } from "../people/voice-guesses";
 import { voicePersonOf } from "../people/who";
 import { localDate } from "../time/zone-store";
-import { turnsWithDeletedTwin } from "../units/twin-deletions";
 import type { Quote } from "./owner-request-quotes";
 
 export {
@@ -98,17 +97,7 @@ export const shownClipsOf = (
   people?: Pick<People, "nameOf" | "resolve">,
   sharedScope?: VoiceDeletionScope
 ) => {
-  const deletedTurns = [
-    ...d.refs,
-    ...d.cuts.keys(),
-    ...turnsWithDeletedTwin(
-      [
-        ...item.voices.map((v) => v.jobId),
-        ...item.clips.flatMap((c) => c.audio?.jobId ?? []),
-      ],
-      d
-    ).keys(),
-  ];
+  const deletedTurns = [...d.refs, ...d.cuts.keys()];
   const touched = (jobId: string) =>
     deletedTurns.some((ref) => ref.startsWith(`${jobId}:`));
   const jobs = new Map(item.voices.map((v) => [v.conversationId, v.jobId]));

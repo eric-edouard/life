@@ -45,39 +45,6 @@ export function omiRecord(bytes: Uint8Array) {
 }
 
 export const PACKET_MS = 20;
-
-// One 20 ms mono Opus frame by its first byte (RFC 6716, 3.1): frame count code 0, not stereo, and a 20 ms
-// configuration (SILK 1 mod 4, hybrid odd, CELT 3 mod 4).
-function isPacket(toc: number) {
-  const config = Math.floor(toc / 8);
-  const isTwenty =
-    (config < 12 && config % 4 === 1) ||
-    (config >= 12 && config < 16 && config % 2 === 1) ||
-    (config >= 16 && config % 4 === 3);
-  return toc % 8 === 0 && isTwenty;
-}
-
-// A computer's page: its packets back to back, each after its length (big-endian, two bytes). Null when anything in it
-// is not that: a page is read whole or not at all.
-export function computerPackets(bytes: Uint8Array) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const packets: Uint8Array[] = [];
-  let offset = 0;
-  while (offset < bytes.length) {
-    const start = offset + 2;
-    const size = start < bytes.length ? view.getUint16(offset) : 0;
-    if (
-      size === 0 ||
-      start + size > bytes.length ||
-      !isPacket(bytes[start] ?? 0)
-    ) {
-      return null;
-    }
-    packets.push(bytes.subarray(start, start + size));
-    offset = start + size;
-  }
-  return packets;
-}
 // Packets this close to where the audio before ended continue it, back to back; a stretch
 // without packets longer than a second ends the span.
 const CONTINUITY_MS = 60;

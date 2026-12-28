@@ -29,7 +29,6 @@ import {
   router,
   SourceId,
   Stored,
-  WritableSourceId,
 } from "./common";
 
 const ImportedRecordingId = z.string().regex(/^[A-Za-z0-9._-]{1,121}$/);
@@ -73,7 +72,7 @@ export function backupRoutes({ audio, config, db }: Services) {
         request: {
           body,
           headers: ShaHeader,
-          params: z.object({ name: Name, sourceId: WritableSourceId }),
+          params: z.object({ name: Name, sourceId: SourceId }),
         },
         responses: uploaded,
       }),
@@ -94,7 +93,7 @@ export function backupRoutes({ audio, config, db }: Services) {
         request: {
           body,
           headers: ShaHeader,
-          params: z.object({ sourceId: WritableSourceId }),
+          params: z.object({ sourceId: SourceId }),
         },
         responses: { ...uploaded, 413: json(ApiError, "Over 128 MiB") },
       }),

@@ -6,7 +6,7 @@ import XCTest
     /// Where a swipe starts across the screen: its edge, its middle.
     private static let starts: [Double] = [0, 0.5]
     private static let end: Double = 0.95
-    /// Beside a chat's last message: a bubble's own swipe replies.
+    /// Mid-screen height: swipe-to-reply is right-to-left, so a rightward swipe pops even when started on a bubble.
     private static let height: Double = 0.6
     private static let hold: Double = 0.05
 
@@ -28,6 +28,19 @@ import XCTest
             swipeRight(from: start)
             vanishes(page, "the chat, swiped away from \(start)")
         }
+        appears(row, "Ben's row")
+        row.tap()
+        appears(page, "its page")
+        let bubble: XCUIElement = app.staticTexts["See you at dinner at 8"].firstMatch
+        appears(bubble, "a message bubble")
+        let bubbleCenter: CGFloat = 0.5
+        let bubbleMidY: Double = bubble.frame.midY / app.frame.height
+        let bubbleFinish: XCUICoordinate = app.coordinate(
+            withNormalizedOffset: CGVector(dx: Self.end, dy: bubbleMidY))
+        bubble.coordinate(withNormalizedOffset: CGVector(dx: bubbleCenter, dy: bubbleCenter))
+            .press(forDuration: Self.hold, thenDragTo: bubbleFinish)
+        vanishes(page, "the chat, swiped back directly from a bubble")
+        appears(row, "Ben's row")
         row.tap()
         appears(page, "its page")
         goBack("its page")

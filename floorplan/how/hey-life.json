@@ -20,7 +20,7 @@
       "summary": "The pendant sends short pieces of sound to the iPhone over Bluetooth while it also records.",
       "details": "The pendant hears everybody near it. It sends its compressed sound in pages of about a second and a half. The iPhone stores each page first and then passes a copy to the detector, so detection never delays the recording.\n\nThe iPhone also keeps the last 4 seconds in memory. Without them the first words would be lost, because the phrase is detected only after it was said.\n\nA Limitless pendant sends these pages. An Omi must be in its live streaming mode. If detection is still busy with one page, it skips the next one; the recording still has it.",
       "code": [
-        "apps/ios/Life/Pendant/HeyLifeDetector.swift",
+        "apps/ios/Life/Pendant/Phone/HeyLifeDetector.swift",
         "apps/ios/Kit/Sources/AudioPipeline/HeyLifeLiveWords.swift",
         "apps/ios/Kit/Sources/Capture/DrainCoordinator.swift",
         "apps/ios/Kit/Sources/Capture/DrainCoordinator+OmiLive.swift"
@@ -33,7 +33,7 @@
       "summary": "A small model on the iPhone scores each piece of sound and starts a request at 0.94 or more.",
       "details": "The model knows only this phrase. It runs on the iPhone's main processor, because iOS does not let an app in the background use the graphics or neural processor. The iPhone downloads the model from the paired computer and checks its fingerprint before use.\n\nThe threshold is a setting from 0.50 to 0.99. A lower value hears quieter calls and makes more mistakes. After one detection, the next 2 seconds cannot start another one. Detection is ignored while the owner dictates on the iPhone or the iPhone plays a recording.\n\nDetection only opens a request. It does not say whose voice it was, and it gives no permission to act. The iPhone shows that it listens, and the time of the phrase is kept for the recording.",
       "code": [
-        "apps/ios/Life/Pendant/HeyLifeDetector.swift",
+        "apps/ios/Life/Pendant/Phone/HeyLifeDetector.swift",
         "apps/ios/Kit/Sources/AudioPipeline/HeyLifeWakeGate.swift",
         "apps/ios/Life/Root/LifeApp.swift",
         "apps/server/src/wire/settings/setting-rows.json"

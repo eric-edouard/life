@@ -3,6 +3,7 @@
 // holds `archive.sqlite`, the audio under `audio/` (AUDIO_DIR's files, keys as paths), and
 // `manifest.json`: each file's size and sha256, and each table's rows. Shaped like Life's.
 
+import { randomInt } from "node:crypto";
 import { constants } from "node:fs";
 import {
   copyFile,
@@ -27,11 +28,16 @@ import { connect, holdArchive } from "@voice/db";
 import {
   archivedAudioDigests,
   assertEmptyArchive,
+  clearImportAudioStaged,
   keyPath,
+  markImportAudioStaged,
   OccupiedError,
+  persistPendingPurgeManifest,
   readReferencedAudioKeys,
+  removeComputerCallAudio,
   rowsIn,
   settleArchive,
+  stampImportId,
 } from "../store/index";
 import { copyArchive } from "./archive-copy";
 import { exportHashes } from "./export-hashes";
@@ -309,23 +315,21 @@ async function audioThere(
   for await (const key of filesUnder(audioDir)) {
     existing.push(key);
   }
-  if (existing.length === 0) {
-    return false;
-  }
-  if (
-    options.replaceBootstrap === true &&
-    existing.every((key) => key.startsWith("archive/"))
-  ) {
+  const relevant =
+    options.replaceBootstrap === true
+      ? existing.filter((key) => !key.startsWith("archive/"))
+      : existing;
+  if (relevant.length === 0) {
     return false;
   }
   const wanted = Object.keys(m.files).filter((p) => p.startsWith(AUDIO));
-  for (const key of existing) {
+  for (const key of relevant) {
     const want = m.files[AUDIO + key];
     if (!(want && (await matches(join(audioDir, key), want)))) {
       throw new OccupiedError(`${audioDir} holds audio already`);
     }
   }
-  if (existing.length !== wanted.length) {
+  if (relevant.length !== wanted.length) {
     throw new OccupiedError(`${audioDir} holds audio already`);
   }
   return true;
@@ -339,10 +343,15 @@ export async function importArchive(
   folder: string,
   databasePath: string,
   audioDir: string,
-  options: { replaceBootstrap?: boolean } = {}
+  options: {
+    cleanupAudio?: typeof removeComputerCallAudio;
+    replaceBootstrap?: boolean;
+  } = {}
 ) {
   await mkdir(dirname(databasePath), { recursive: true });
   const lock = holdArchive(databasePath);
+  let committed = false;
+  let result: { bytes: number; files: number };
   try {
     const m = JSON.parse(
       await readFile(join(folder, "manifest.json"), "utf-8")
@@ -379,26 +388,51 @@ export async function importArchive(
     }
     settleArchive(side.db, m);
     await verifyAudio(side.db, side.audio, m.files);
+    // Stamp `side.db` and record its unique `importId` beside `databasePath` before moving audio so an intervening
+    // boot against a missing, empty, or populated bootstrap DB leaves staged audio untouched for retry (`audioThere`).
+    const importId = randomInt(1, 0x7fffffff);
+    stampImportId(side.db, importId);
+    await markImportAudioStaged(dirname(databasePath), importId);
     if (!kept) {
       // Empty but for folders (checked above).
       await rm(audioDir, { force: true, recursive: true });
       await rename(side.audio, audioDir);
     }
+    // Persist any staged computer-call audio cleanup manifest beside `databasePath` before committing `side.db`
+    // so both `kept` branches (and post-commit crash recovery) clean every purged key, including non-prefix keys.
+    await persistPendingPurgeManifest(db.path, dirname(databasePath));
     // The empty archive's journal goes with it.
     await Promise.all(
       ["-wal", "-shm"].map((end) =>
         rm(`${databasePath}${end}`, { force: true })
       )
     );
+    // Commit point: once `databasePath` is renamed into place, the import has succeeded.
     await rename(side.db, databasePath);
-    return totals(m);
+    committed = true;
+    result = totals(m);
   } catch (error) {
-    throw new Error(`${(error as Error).message}: nothing was changed`, {
-      cause: error,
-    });
+    if (!committed) {
+      throw new Error(`${(error as Error).message}: nothing was changed`, {
+        cause: error,
+      });
+    }
+    throw error;
   } finally {
     lock.close();
   }
+  // Best-effort post-commit audio cleanup: clear the staged-import guard, then clean purged audio. Failures
+  // never roll back or fail the committed import; the persisted manifest stays intact for next-boot recovery.
+  const cleanup = options.cleanupAudio ?? removeComputerCallAudio;
+  try {
+    await clearImportAudioStaged(dirname(databasePath));
+    await cleanup(databasePath, audioDir, { preserveBackup: false });
+  } catch (error) {
+    process.stderr.write(
+      `post-import computer call audio cleanup deferred to next boot: ${String(error)}\n`
+    );
+  }
+  return result;
 }
 
 // `voice-server export|import <folder> [--replace-bootstrap]` with DATABASE_PATH and AUDIO_DIR: one JSON line,

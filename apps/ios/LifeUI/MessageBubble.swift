@@ -53,6 +53,15 @@ public struct MessageBubble<Content: View>: View {
 /// and how it quotes, never what a chat can do. Every network's bubble has the one shape. A network it doesn't know
 /// takes Life's filled look.
 public struct ChatLook {
+    /// Widest rendered bubble in a message row, so trailing-edge affordances (such as swipe-to-reply) sit right next
+    /// to the bubble rather than across the row.
+    public enum BubbleWidthPreference: PreferenceKey {
+        public static let defaultValue: CGFloat = 0
+        public static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+            value = max(value, nextValue())
+        }
+    }
+
     public var sent: AnyShapeStyle
     /// `sent` as one colour, what glass takes: Send's (glass takes no gradient).
     public var sentTint: Color
@@ -166,6 +175,15 @@ public struct ChatLook {
 }
 
 extension View {
+    /// Reports this bubble's rendered width up to its row (`ChatLook.BubbleWidthPreference`).
+    public func reportBubbleWidth() -> some View {
+        background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: ChatLook.BubbleWidthPreference.self, value: proxy.size.width)
+            }
+        }
+    }
+
     /// One message on its side, wrapping at about 80% of the strip's width (the prototype's `.cm`): 72% of the
     /// container SwiftUI measures from.
     public func messageSide(isMine: Bool) -> some View {
@@ -176,6 +194,7 @@ extension View {
     /// one column whatever each one's width.
     public func messageSide(isMine: Bool, beside: some View) -> some View {
         fixedSize(horizontal: false, vertical: true)
+            .reportBubbleWidth()
             .containerRelativeFrame(.horizontal, alignment: isMine ? .trailing : .leading) { width, _ in width * 0.72 }
             .overlay(alignment: isMine ? .leading : .trailing) { beside }
             .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)

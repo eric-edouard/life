@@ -75,17 +75,6 @@
       ]
     },
     {
-      "id": "twin",
-      "label": "Second copy of a call",
-      "runs": "computer",
-      "summary": "Finds the same moment in the other recording, when the computer and the pendant both recorded a call, and hides it too.",
-      "details": "The two copies are matched by time only, before anyone is recognized. The rule therefore also works for a copy that arrives later.\n\nThe two transcripts rarely have the same words. If the owner cuts a few words in one copy, the whole speaking turn is hidden in the other. This hides a little too much rather than too little.",
-      "code": [
-        "apps/server/src/memory/units/twin-deletions.ts"
-      ],
-      "see": "calls"
-    },
-    {
       "id": "hidden",
       "label": "Hidden source",
       "runs": "owner",
@@ -197,13 +186,8 @@
     },
     {
       "from": "line",
-      "to": "twin",
-      "label": "deleted moments"
-    },
-    {
-      "from": "twin",
       "to": "reads",
-      "label": "both copies to hide"
+      "label": "deleted moments"
     },
     {
       "from": "hidden",
@@ -239,11 +223,11 @@
   "walk": [
     {
       "step": "ask",
-      "note": "During a call, Mia tells the owner something private about her health. Later the owner says: “Delete what Mia said about her health.”"
+      "note": "In a conversation the pendant records, Mia tells the owner something private about her health. Later the owner says: “Delete what Mia said about her health.”"
     },
     {
       "step": "preview",
-      "note": "Life finds the part of the call and two facts taken from it. The short situation of Mia was written from them. All are listed."
+      "note": "Life finds the part of the conversation and two facts taken from it. The short situation of Mia was written from them. All are listed."
     },
     {
       "step": "confirm",
@@ -254,12 +238,8 @@
       "note": "One line is added to the corrections. It says which moments and facts are deleted, and does not contain what Mia said."
     },
     {
-      "step": "twin",
-      "note": "The pendant had recorded the same call. The same moments are hidden in that recording too."
-    },
-    {
       "step": "reads",
-      "note": "From now on, search, the day's record and every agent read the call without this part."
+      "note": "From now on, search, the day's record and every agent read the conversation without this part."
     },
     {
       "step": "derived",

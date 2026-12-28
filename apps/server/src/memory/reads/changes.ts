@@ -85,7 +85,6 @@ import { PAGE } from "../store/page-cursor";
 import { readIndex } from "../store/read-index";
 import { readUnit, readUnitsFor } from "../units/read-units";
 import { kindOf } from "../units/sources";
-import { readTwinDeletions } from "../units/twin-deletions";
 import { turnsOnUnitDay } from "../units/unit-words";
 import type { Source } from "./feed-page";
 import { feedPage, fileSource, listSource, parseCursor } from "./feed-page";
@@ -470,14 +469,9 @@ async function readUnitsWithDeletedTurns(units: string[], d: Deletions) {
         id: u.id,
         turns: turnsOnUnitDay(turnsBetween(store, u.key, u.start, u.end), u),
       }));
-      const twins = readTwinDeletions(
-        store,
-        held.flatMap((u) => u.turns.map((t) => t.jobId)),
-        d
-      );
       const isDeletedTurn = (t: VoiceTurn) => {
         const ref = `${t.jobId}:${t.turnIndex}`;
-        return isGone(ref, d) || isCut(ref, d) || twins.has(ref);
+        return isGone(ref, d) || isCut(ref, d);
       };
       return held.filter((u) => u.turns.some(isDeletedTurn)).map((u) => u.id);
     });

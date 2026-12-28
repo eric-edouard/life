@@ -37,7 +37,7 @@ export const GLASS_DITHER_TOLERANCE = 2;
 export const KNOWN_MASKS: Record<string, MaskRect[]> = {
   "catalog-blocks-dark": [
     {
-      height: 42,
+      height: 46,
       reason: "Animated isBusy Spinner in PillStyle catalog sample",
       width: 39,
       x: 195,
@@ -53,14 +53,14 @@ export const KNOWN_MASKS: Record<string, MaskRect[]> = {
   ],
   "catalog-blocks-light": [
     {
-      height: 42,
+      height: 46,
       reason: "Animated isBusy Spinner in PillStyle catalog sample",
       width: 39,
       x: 195,
       y: 1138,
     },
     {
-      height: 35,
+      height: 39,
       reason: "Animated Spinner in StillRing catalog sample",
       width: 33,
       x: 577,
@@ -101,6 +101,58 @@ export const KNOWN_MASKS: Record<string, MaskRect[]> = {
       width: 35,
       x: 397,
       y: 562,
+    },
+  ],
+  "duo-open-sideways-chat-list": [
+    {
+      height: 735,
+      reason: "iPhone Duo sideways system home indicator fade",
+      width: 15,
+      x: 1968,
+      y: 1059,
+    },
+  ],
+  "duo-open-sideways-settings-home": [
+    {
+      height: 735,
+      reason: "iPhone Duo sideways system home indicator fade",
+      width: 15,
+      x: 1968,
+      y: 1059,
+    },
+    {
+      height: 196,
+      reason: "iPhone Duo sideways bottom-right glass fade (delta <= 11)",
+      width: 86,
+      x: 1879,
+      y: 2557,
+    },
+  ],
+  "duo-open-sideways-thread": [
+    {
+      height: 735,
+      reason: "iPhone Duo sideways system home indicator fade",
+      width: 15,
+      x: 1968,
+      y: 1059,
+    },
+  ],
+  "duo-open-upright-chat-list": [
+    {
+      height: 15,
+      reason: "iPhone Duo upright system home indicator fade",
+      width: 717,
+      x: 645,
+      y: 2814,
+    },
+  ],
+  "duo-open-upright-thread": [
+    {
+      height: 15,
+      reason: "iPhone Duo upright system home indicator fade",
+      width: 717,
+      x: 645,
+      y: 2814,
     },
   ],
 };

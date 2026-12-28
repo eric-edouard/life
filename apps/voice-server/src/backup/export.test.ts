@@ -25,7 +25,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { EMBEDDER_DIMENSIONS } from "@life/server/src/core/embedder";
-import { connect, countRows, holdArchive, migrateDb } from "@voice/db";
+import { sha256Hex } from "@life/server/src/core/hash";
+import {
+  COMPUTER_CALL_AUDIO_PURGE_PENDING,
+  connect,
+  countRows,
+  holdArchive,
+  migrateDb,
+} from "@voice/db";
 import {
   appleHealth,
   backupFiles,
@@ -793,5 +800,247 @@ describe("import --replace-bootstrap (fresh-install Move Life)", () => {
         join(audioTarget.audio, "blocks", "s", "existing.ogg")
       ).text()
     ).toBe("real-recording");
+  });
+});
+
+describe("importArchive computer-call purge & crash recovery", () => {
+  const buildPreMigrationExport = async () => {
+    const src = target();
+    const folder = join(dir, `pre-mig-${randomUUID()}`);
+    await mkdir(dirname(src.db), { recursive: true });
+    await mkdir(src.audio, { recursive: true });
+    const db = connect(src.db);
+    migrateDb(db);
+    const now = new Date("2026-12-25T10:00:00.000Z").getTime();
+    const penAudio = new Uint8Array([1, 2, 3, 4]);
+    const compBlockAudio = new Uint8Array([5, 6, 7, 8]);
+    const compLegacyAudio = new Uint8Array([9, 10, 11, 12]);
+    const penKey = "blocks/dev1/1-pen.ogg";
+    const compBlockKey = "blocks/computer:mac-1/1-comp.ogg";
+    const compLegacyKey = "jobs/computer-non-prefix.ogg";
+    for (const [k, b] of [
+      [penKey, penAudio],
+      [compBlockKey, compBlockAudio],
+      [compLegacyKey, compLegacyAudio],
+    ] as const) {
+      await mkdir(dirname(join(src.audio, k)), { recursive: true });
+      await writeFile(join(src.audio, k), b);
+    }
+    db.$client.run(
+      "insert into sources (id, created_at, updated_at) values ('dev1', ?, ?), ('computer:mac-1', ?, ?)",
+      [now, now, now, now]
+    );
+    const insertJob = db.$client.query(
+      `insert into transcription_jobs
+        (id, source_id, object_key, audio_sha256, state, capture_start, capture_end, admitted_at, billable_seconds, prepared_duration_seconds, settings, settings_hash, created_at, updated_at)
+       values (?, ?, ?, ?, 'completed', ?, ?, ?, 5.0, 5.0, '{"keyterms":[],"languageCode":null,"numSpeakers":null}', 'sh', ?, ?)`
+    );
+    insertJob.run(
+      randomUUID(),
+      "dev1",
+      penKey,
+      sha256Hex(penAudio),
+      now,
+      now + 5000,
+      now,
+      now,
+      now
+    );
+    insertJob.run(
+      randomUUID(),
+      "computer:mac-1",
+      compBlockKey,
+      sha256Hex(compBlockAudio),
+      now,
+      now + 5000,
+      now,
+      now,
+      now
+    );
+    insertJob.run(
+      randomUUID(),
+      "computer:mac-1",
+      compLegacyKey,
+      sha256Hex(compLegacyAudio),
+      now + 5000,
+      now + 8000,
+      now,
+      now,
+      now
+    );
+    try {
+      await exportArchive(db, src.audio, folder, ARCHIVE_COPY_WORKER_URL);
+    } finally {
+      db.$client.close(true);
+    }
+    return { compBlockKey, compLegacyKey, folder, penKey };
+  };
+
+  test("normal import and crash-after-audio-install retry (kept = true) both purge computer:* rows and audio including non-prefix keys", async () => {
+    const { compBlockKey, compLegacyKey, folder, penKey } =
+      await buildPreMigrationExport();
+
+    // 1. Normal import (`kept = false`).
+    const normal = target();
+    await importArchive(folder, normal.db, normal.audio);
+    expect(await Bun.file(join(normal.audio, penKey)).exists()).toBe(true);
+    expect(await Bun.file(join(normal.audio, compBlockKey)).exists()).toBe(
+      false
+    );
+    expect(await Bun.file(join(normal.audio, compLegacyKey)).exists()).toBe(
+      false
+    );
+    expect(
+      await Bun.file(
+        join(dirname(normal.db), COMPUTER_CALL_AUDIO_PURGE_PENDING)
+      ).exists()
+    ).toBe(false);
+    const check = connect(normal.db, { readonly: true });
+    expect(
+      check.$client
+        .query<{ n: number }, []>(
+          "select count(*) as n from transcription_jobs where source_id like 'computer:%'"
+        )
+        .get()?.n
+    ).toBe(0);
+    expect(
+      check.$client
+        .query<{ n: number }, []>(
+          "select count(*) as n from transcription_jobs where source_id = 'dev1'"
+        )
+        .get()?.n
+    ).toBe(1);
+    check.$client.close(true);
+
+    // 2. Crash after `audioDir` was moved into place, before `databasePath` was installed (`kept = true` retry),
+    //    over a POPULATED bootstrap destination DB (`change_log`, `processing_switches`, `events`, `backup_files`
+    //    `kind = 'archive'`) with an intervening voice-server boot calling `removeComputerCallAudio`!
+    const { markImportAudioStaged, removeComputerCallAudio } =
+      await import("../store/index");
+    const retry = target();
+    await mkdir(dirname(retry.db), { recursive: true });
+    const bootDb = connect(retry.db);
+    migrateDb(bootDb);
+    const bootAt = new Date("2026-12-28T00:00:00.000Z");
+    bootDb
+      .insert(events)
+      .values({ at: bootAt, fields: {}, name: "server.boot", source: "server" })
+      .run();
+    bootDb
+      .insert(changeLog)
+      .values({ at: bootAt, kind: "boot", ref: "self" })
+      .run();
+    bootDb
+      .insert(processingSwitches)
+      .values({
+        ai: true,
+        openAppAfterMinutes: 60,
+        transcription: true,
+        updatedAt: bootAt,
+      })
+      .run();
+    bootDb
+      .insert(backupFiles)
+      .values({
+        bytes: 20,
+        createdAt: bootAt,
+        key: "archive/2026-12-28.sqlite",
+        kind: "archive",
+        name: "2026-12-28.sqlite",
+        sha256: "abc",
+        sourceId: "server",
+      })
+      .run();
+    bootDb.$client.close(true);
+    await markImportAudioStaged(dirname(retry.db), 123_456);
+    for (const rel of [penKey, compBlockKey, compLegacyKey]) {
+      const dst = join(retry.audio, rel);
+      await mkdir(dirname(dst), { recursive: true });
+      await writeFile(dst, await Bun.file(join(folder, "audio", rel)).bytes());
+    }
+    // Simulate an intervening voice-server boot creating a daily snapshot under `archive/` alongside staged audio.
+    await mkdir(join(retry.audio, "archive"), { recursive: true });
+    await writeFile(
+      join(retry.audio, "archive", "2026-12-28.sqlite"),
+      "bootstrap-daily-snap"
+    );
+    // Intervening boot against a populated bootstrap DB sees application_id !== importId and must NOT delete staged audio!
+    const intervening = await removeComputerCallAudio(retry.db, retry.audio);
+    expect(intervening.removed).toBe(0);
+    expect(await Bun.file(join(retry.audio, compBlockKey)).exists()).toBe(true);
+    expect(await Bun.file(join(retry.audio, compLegacyKey)).exists()).toBe(
+      true
+    );
+
+    // Unrelated non-`archive/` audio is still refused even with `replaceBootstrap: true`.
+    const stray = join(retry.audio, "blocks", "other", "stray.ogg");
+    await mkdir(dirname(stray), { recursive: true });
+    await writeFile(stray, "stray-audio");
+    await expect(
+      importArchive(folder, retry.db, retry.audio, { replaceBootstrap: true })
+    ).rejects.toThrow("holds audio already");
+    await rm(stray, { force: true });
+
+    // Retried import with replaceBootstrap ignores the bootstrap `archive/` snapshot, sees exact staged audio
+    // (`audioThere() === true`), commits DB, clears marker, and cleans computer audio.
+    await importArchive(folder, retry.db, retry.audio, {
+      replaceBootstrap: true,
+    });
+    expect(await Bun.file(join(retry.audio, penKey)).exists()).toBe(true);
+    expect(await Bun.file(join(retry.audio, compBlockKey)).exists()).toBe(
+      false
+    );
+    expect(await Bun.file(join(retry.audio, compLegacyKey)).exists()).toBe(
+      false
+    );
+    expect(
+      await Bun.file(
+        join(dirname(retry.db), COMPUTER_CALL_AUDIO_PURGE_PENDING)
+      ).exists()
+    ).toBe(false);
+  });
+
+  test("post-commit audio cleanup failure against a bootstrap destination still succeeds the import and resumes cleanly on next boot", async () => {
+    const { removeComputerCallAudio } = await import("../store/index");
+    const { compBlockKey, compLegacyKey, folder, penKey } =
+      await buildPreMigrationExport();
+    const boot = target();
+    await mkdir(dirname(boot.db), { recursive: true });
+    await mkdir(join(boot.audio, "archive"), { recursive: true });
+    await writeFile(
+      join(boot.audio, "archive", "2026-12-28-snap.sqlite"),
+      "bootstrap-snap"
+    );
+    const bdb = connect(boot.db);
+    migrateDb(bdb);
+    bdb.$client.close(true);
+
+    // Inject post-commit cleanup failure: committed DB rename must NOT throw "nothing was changed"!
+    const res = await importArchive(folder, boot.db, boot.audio, {
+      cleanupAudio: () => Promise.reject(new Error("simulated EBUSY")),
+      replaceBootstrap: true,
+    });
+    expect(res.files).toBeGreaterThan(0);
+    // Pending manifest stays beside databasePath so next boot resumes and deletes all purged keys.
+    expect(
+      await Bun.file(
+        join(dirname(boot.db), COMPUTER_CALL_AUDIO_PURGE_PENDING)
+      ).exists()
+    ).toBe(true);
+    expect(await Bun.file(join(boot.audio, compLegacyKey)).exists()).toBe(true);
+
+    // Next voice-server boot completes cleanup cleanly!
+    const resumed = await removeComputerCallAudio(boot.db, boot.audio);
+    expect(resumed.removed).toBe(2);
+    expect(await Bun.file(join(boot.audio, penKey)).exists()).toBe(true);
+    expect(await Bun.file(join(boot.audio, compBlockKey)).exists()).toBe(false);
+    expect(await Bun.file(join(boot.audio, compLegacyKey)).exists()).toBe(
+      false
+    );
+    expect(
+      await Bun.file(
+        join(dirname(boot.db), COMPUTER_CALL_AUDIO_PURGE_PENDING)
+      ).exists()
+    ).toBe(false);
   });
 });

@@ -177,11 +177,10 @@ against. What the server owns and what the phone copies: `docs/voice/sync.md`.
   naming queue): a write it must see logs its conversation or job.
 - A reader's token opens only the routes `app.ts` lists in `READS` (and `CORRECTIONS`); a route for readers goes there
   and in `docs/voice/voice-source.md`. The device token opens everything.
-- A source is a Pendant's, an `import:`, or a historical `computer:` (capture retired; write routes refuse it): ask
-  `isPendant`/`isComputer` (`@voice/db`), never a pattern of your own. A recorder of its own (`isOwnRecorder`: an
-  Android phone's Omi, `android-omi-<address>`, plus historical `computer:` rows) has its own turns and conversations,
-  and neither covers another (`alreadyBought`); the other sources share one timeline. A change to that rule recreates
-  the `conversation_jobs` view: a migration.
+- A source is a Pendant's or an `import:`: ask `isPendant` (`@voice/db`), never a pattern of your own. A recorder of
+  its own (`isOwnRecorder`: an Android phone's Omi, `android-omi-<address>`) has its own turns and conversations, and
+  neither covers another (`alreadyBought`); the other sources share one timeline. A change to that rule recreates the
+  `conversation_jobs` view: a migration.
 - A conversation's words are the turns that start inside its range (`transcript.ts` `loadTurns`, the
   `conversation_jobs` view); nothing else says which job belongs to which conversation.
   Whether a live conversation holds a given job: `isJobHeldSql` (`store/held-jobs.ts`). A correlated

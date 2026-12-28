@@ -23,13 +23,18 @@ interface PlatformPair {
   name: string;
 }
 
+const CATALYST_ONLY_IOS_PATH =
+  /^(?:apps\/ios\/Catalyst\.entitlements|apps\/ios\/Life\/(?:.+\/)?Mac\/)/u;
+
 const PAIRS: readonly PlatformPair[] = [
   {
     a: {
-      hint: "apps/ios/ (excluding Watch/)",
+      hint: "apps/ios/ (excluding Watch/ and Mac Catalyst-only files)",
       label: "iOS",
       match: (file) =>
-        file.startsWith("apps/ios/") && !file.startsWith("apps/ios/Watch/"),
+        file.startsWith("apps/ios/") &&
+        !file.startsWith("apps/ios/Watch/") &&
+        !CATALYST_ONLY_IOS_PATH.test(file),
     },
     b: {
       hint: "apps/android/ (excluding wear/)",

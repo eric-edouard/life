@@ -10,8 +10,8 @@ import type { Store } from "../../voice-server/voice-store";
 import {
   hasMark,
   readTurnsOfJob,
-  storedTurnsBetween,
   turnRef,
+  turnsBetween,
   twinTurnRefs,
   whose,
 } from "../../voice-server/voice-turns";
@@ -35,7 +35,7 @@ const refOf = (job: string) => `wake:${job}`;
 
 type JobTurn = ReturnType<typeof readTurnsOfJob>[number];
 
-/** Whether an ask or a mark of the hearing already covers this recording's speech, or a computer that recorded it too asked it. */
+/** Whether an ask or a mark of the hearing already covers this recording's speech. */
 const isCovered = (
   store: Store,
   job: MarkedJob,
@@ -64,7 +64,7 @@ const isCovered = (
       .at(-1) ?? from;
   const to = new Date(Date.parse(last) + 1).toISOString();
   return [...near].some((conversation) =>
-    storedTurnsBetween(store, conversation, from, to).some(
+    turnsBetween(store, conversation, from, to).some(
       (t) => readAskForRef(turnRef(t.jobId, t.turnIndex, t.at)) !== undefined
     )
   );

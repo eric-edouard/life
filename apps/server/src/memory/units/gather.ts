@@ -37,7 +37,6 @@ import {
   SOURCES,
   safely,
 } from "./sources";
-import { readTwinDeletions } from "./twin-deletions";
 import { frozenBuilt, frozenUnits } from "./unit-chapters";
 import { applyRules, sourceUnitsOf } from "./unit-rules";
 import type { Built, Resolve } from "./units";
@@ -219,21 +218,11 @@ export async function hearChatVoiceNotes(window: Window) {
 
 /** These conversations' days as units, under `deletions`; one of `chapters` stays as it is. */
 const builtOf = (
-  store: Store,
   conversations: VoiceConversation[],
   chapters: readonly Unit[],
   deletions: Deletions
 ) =>
-  voiceUnitsOf(
-    conversations,
-    new Set(chapters.map((u) => u.key)),
-    deletions,
-    readTwinDeletions(
-      store,
-      conversations.flatMap((c) => c.turns.map((t) => t.jobId)),
-      deletions
-    )
-  );
+  voiceUnitsOf(conversations, new Set(chapters.map((u) => u.key)), deletions);
 
 /** The hash each of these voice units would have, read again under `deletions`; none for one no longer built, or a chapter. */
 export const readVoiceHashes = (
@@ -245,7 +234,7 @@ export const readVoiceHashes = (
     const ids = [...new Set(units.map((u) => u.key))];
     const read = readConversations(store, { ids }, voiceNames(truth));
     return new Map(
-      builtOf(store, read, units.filter(isFrozen), deletions).map((b) => [
+      builtOf(read, units.filter(isFrozen), deletions).map((b) => [
         b.unit.id,
         b.unit.hash,
       ])
@@ -274,7 +263,7 @@ export async function voiceUnits(store: Store, since: Date, truth: Truth) {
   );
   const chapters = frozenUnits(store, have);
   return {
-    built: builtOf(store, conversations, chapters, deletionsNow()),
+    built: builtOf(conversations, chapters, deletionsNow()),
     chapters,
     conversations,
     have,

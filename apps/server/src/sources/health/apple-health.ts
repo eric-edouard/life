@@ -260,7 +260,7 @@ export const appleHealthSource: Descriptor = {
   kind: "physical",
   label: "Apple Health",
   onMap: {
-    about: "Sleep, steps and heart, from your iPhone.",
+    about: "Sleep and workouts, from your phone.",
     group: 2,
     icon: "heart",
     name: "Health",

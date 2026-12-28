@@ -523,9 +523,13 @@ export async function restore(
   dir: string,
   to: Install = HERE,
   options: {
+    readArchiveSeq?: Parameters<
+      typeof migrateStagedRestore
+    >[0]["readArchiveSeq"];
     runAgentServiceMigrate?: Parameters<
       typeof migrateStagedRestore
     >[0]["runAgentServiceMigrate"];
+    voiceArchivePath?: string;
   } = {}
 ) {
   const read = JSON.parse(
@@ -562,8 +566,10 @@ export async function restore(
   // Run supported forward migrations on isolated staged copies BEFORE rehoming agent-service notes or publishing.
   await migrateStagedRestore({
     dataDir: side.data,
+    readArchiveSeq: options.readArchiveSeq,
     runAgentServiceMigrate: options.runAgentServiceMigrate,
     stateDir: side.state,
+    voiceArchivePath: options.voiceArchivePath,
   });
   await putState(m, side.state, to.state);
   for (const p of kept

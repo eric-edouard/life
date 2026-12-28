@@ -1,0 +1,120 @@
+{
+  "chat": {
+    "isGroup": false,
+    "languages": ["fr"],
+    "marks": {
+      "archived": false,
+      "markedUnread": false,
+      "mutedUntil": null,
+      "notify": null,
+      "pinned": null
+    },
+    "members": 2,
+    "name": "Ben",
+    "networkReach": {
+      "state": "ready"
+    },
+    "open": {
+      "label": "Open in WhatsApp",
+      "url": "whatsapp://send?phone=33600000001"
+    },
+    "partyKind": "person",
+    "personNotify": {
+      "notify": null,
+      "person": "person:ben"
+    },
+    "picture": {
+      "id": "p_ben"
+    },
+    "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+    "signals": {
+      "readReceipts": false,
+      "typing": false
+    },
+    "takes": {
+      "edit": {
+        "maxAgeS": 900
+      },
+      "file": true,
+      "mentions": false,
+      "reaction": true,
+      "readReceipts": true,
+      "reply": true,
+      "typing": true,
+      "unsend": {
+        "maxAgeS": 172800
+      }
+    }
+  },
+  "drafts": [],
+  "earlier": null,
+  "isStart": true,
+  "later": null,
+  "resume": "eyJhdCI6IjIwMjYtMTItMDlUMDk6MTM6MDAuMDAwWiIsImlkIjoid2hhdHNhcHA6MzM2MDAwMDAwMDFAcy53aGF0c2FwcC5uZXQvMiJ9",
+  "messages": [
+    {
+      "at": "2026-12-09T09:12:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [],
+      "fromMe": true,
+      "hidden": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/2",
+      "kind": "text",
+      "link": null,
+      "reactions": [],
+      "replyTo": null,
+      "sender": null,
+      "sentByCard": "dec_00000000000c",
+      "sticker": null,
+      "text": "Dinner on friday?",
+      "unavailable": null,
+      "voice": null
+    },
+    {
+      "at": "2026-12-09T09:10:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [
+        {
+          "kind": "photo",
+          "mime": "image/jpeg",
+          "present": true,
+          "size": 182000,
+          "token": "cf_token"
+        }
+      ],
+      "fromMe": false,
+      "hidden": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/1",
+      "kind": "photo",
+      "link": null,
+      "reactions": [],
+      "replyTo": null,
+      "sender": {
+        "name": "Ben",
+        "partyKind": "person",
+        "picture": {
+          "id": "p_ben"
+        },
+        "ref": "person:ben"
+      },
+      "sentByCard": null,
+      "sticker": null,
+      "text": "See you at dinner at 8",
+      "unavailable": null,
+      "voice": null
+    }
+  ],
+  "readThrough": {
+    "delivered": null,
+    "mine": null,
+    "theirs": null
+  }
+}

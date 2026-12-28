@@ -48,11 +48,16 @@ export {
   blockKey,
   byteRange,
   clearAudioParts,
+  clearImportAudioStaged,
   fragmentKey,
   isBlockKey,
   keyPath,
+  markImportAudioStaged,
   memoryAudioStore,
   pagesKey,
+  persistPendingPurgeManifest,
+  removeComputerCallAudio,
+  stampImportId,
   storeAudio,
 } from "./audio-store";
 export {
