@@ -126,6 +126,7 @@ import { olderChatsPart, whatsappSetup } from "./setup-whatsapp.js";
  * @property {string} openedUrl
  * @property {string} origin
  * @property {string} originWhy
+ * @property {boolean} checkingPair
  * @property {boolean | undefined} pairedAtEntry
  * @property {number} pairSince
  * @property {string} phone
@@ -605,6 +606,13 @@ function syncFooter() {
   const cancel = document.querySelector("#cancel");
   cancel.hidden = S.busy === null || S.busy.abort === null;
   /** @type {HTMLButtonElement} */
+  const pairLater = document.querySelector("[data-pair-later]");
+  pairLater.hidden =
+    shownStep() !== "pair" ||
+    S.app?.started !== true ||
+    S.pairedAtEntry === true;
+  pairLater.disabled = S.checkingPair === true || S.busy !== null;
+  /** @type {HTMLButtonElement} */
   const skip = document.querySelector("#skip");
   const quiet = quietStep();
   const isQuiet = quiet !== undefined;
@@ -1040,6 +1048,8 @@ document.addEventListener("click", (event) => {
     if (shownStep() !== "computer_screen" || !computerScreen.back()) {
       go(-1);
     }
+  } else if (button.dataset.pairLater !== undefined) {
+    finish();
   } else if (button.id === "skip") {
     if (shownStep() === "computer_screen") {
       void computerScreen.notNow();

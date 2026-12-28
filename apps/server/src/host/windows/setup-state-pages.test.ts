@@ -137,7 +137,7 @@ describe("windows-setup-closing", () => {
       sources: () => [],
     });
 
-  test("windows-pair-stuck: waiting for the phone has a clock and, after 3 minutes, what to check, a new code and Skip", () => {
+  test("windows-pair-stuck: waiting for the phone has a clock and, after 3 minutes, what to check, a new code and no duplicate skip", () => {
     Object.assign(S, {
       app: { started: true },
       code: "ABC123",
@@ -152,7 +152,7 @@ describe("windows-setup-closing", () => {
     expect(html).toContain("Not paired yet");
     expect(html).toContain("data-code>New code");
     expect(html).toContain("data-check-pair");
-    expect(html).toContain("data-pair-later");
+    expect(html).not.toContain("data-pair-later");
     expect(html).toContain('data-copy-text="ABC123"');
   });
 
@@ -214,14 +214,13 @@ describe("windows-setup-closing", () => {
     expect(deferredHtml).toContain("You can pair your phone anytime.");
     expect(deferredHtml).not.toContain("You’re connected");
     expect(deferredHtml).not.toContain("Almost ready");
-    expect(deferredHtml).toContain("Not paired yet");
+    expect(deferredHtml).not.toContain("What’s ready");
+    expect(deferredHtml).toContain("data-close-page>Close for now");
     expect(deferredHtml).toContain("data-accounts>Set up");
     expect(deferredHtml).toContain('data-open-step="sources">Choose');
     expect(deferredHtml).toContain('data-open-step="backup">Set up');
     expect(deferredHtml).toContain('data-open-step="pair">Pair');
-    expect(stepAnswerOf("done", { S, sources: () => [] })).toBe(
-      "Close for now"
-    );
+    expect(stepAnswerOf("done", { S, sources: () => [] })).toBe("Show Life");
 
     // Paired with a broken capability never claims "You’re connected".
     S.app = { phonePaired: true, started: true };
@@ -558,7 +557,7 @@ test("Windows pair step keeps Pair later available even when phonePairProblem is
   }).pair();
   expect(html).toContain("Set a reachable HTTPS address first");
   expect(html).toContain("data-save-origin");
-  expect(html).toContain("data-pair-later");
+  expect(html).not.toContain("data-pair-later");
   // Returning "Pair an app" (already paired at entry) still omits "Pair later".
   S.pairedAtEntry = true;
   const returningHtml = createStepsUI({
