@@ -3,6 +3,7 @@
 
 import type { Pusher } from "@life/push-relay/apns-request";
 import type { Db } from "@voice/db";
+import { keptAudioChoices, keptVoicesChoices } from "@voice/db/schema";
 import { z } from "zod";
 
 import type { AudioTiering, HealthWatch, Restic } from "./backup/index";
@@ -252,6 +253,19 @@ const Env = z.object({
   OPENROUTER_API_KEY: z.string().min(1).optional(),
   PORT: z.coerce.number().int().default(3000),
   PUBLIC_BASE_URL: z.url(),
+  // His choice of what is kept of recordings as Life last had it: taken before any upload, unless the archive's is newer.
+  LIFE_RECORDING_CHOICE: z
+    .string()
+    .transform((text): unknown => JSON.parse(text))
+    .pipe(
+      z.object({
+        at: z.iso.datetime().transform((at) => new Date(at)),
+        audio: z.enum(keptAudioChoices),
+        revision: z.number().int().positive(),
+        voices: z.enum(keptVoicesChoices),
+      })
+    )
+    .optional(),
   // Where an install without the app's own APNs key posts its pushes (apns.ts pushRelayPusher): the relay holds
   // that key and always sends to APNs production, so a development build's pushes need the key on this install.
   READ_TOKEN_HASH: Hex64.optional(),

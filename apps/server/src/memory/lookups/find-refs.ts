@@ -473,15 +473,8 @@ export function findIndexedObservation(id: string) {
     : undefined;
 }
 
-/** Why a blank `context` is refused (`contextProblemOf`, and `parseAsk` beside a card's other problems). */
-export const BLANK_CONTEXT =
-  "`context` is required, in Markdown: why you ask, why you drafted this, what you tried, with links";
-
-/** Why a card's context can't be shown: blank, or its first `life:` link that opens nothing; none when it can. */
+/** Why a card's context can't be shown: its first `life:` link that opens nothing; none when it can. */
 export function contextProblemOf(context: string, reads: SharedReads) {
-  if (context.trim() === "") {
-    return Promise.resolve(BLANK_CONTEXT);
-  }
   return readRefsProblem(
     lifeRefsOf(context),
     reads,

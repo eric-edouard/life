@@ -56,6 +56,7 @@ import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.pendant.hasBluetoothLe
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.SettingsView
+import com.ericedouard.life.settings.phone.hasCustomRecordingPrivacy
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.NotificationsStep
 import com.ericedouard.life.ui.Brand
@@ -429,6 +430,7 @@ fun SetupScreen(app: App) {
                                         }
                                         SetupPage.Pendant -> DayPendantPage(app, isLit, onLeave)
                                         SetupPage.Voice -> VoicePage(app, walk, isLit, onLeave)
+                                        SetupPage.RecordingPrivacy -> RecordingPrivacyOnboardingPage(app, onLeave)
                                         SetupPage.Chats -> ChatsPage(app, walk, isLit, onLeave)
                                         SetupPage.Plate -> Unit
                                     }
@@ -529,5 +531,8 @@ private fun buildWalk(
         phone = phone,
         hasPendantHere = hasPendant,
         hasNoPendant = app.setup.record.hasNoPendant || !application.hasBluetoothLe(),
+        myConversationsNeeds = view?.myConversationsNeeds,
+        hasCustomRecordingPrivacy = hasCustomRecordingPrivacy(view),
+        hasAnsweredRecordingPrivacy = app.setup.recordingPrivacyAnswer != null,
     )
 }

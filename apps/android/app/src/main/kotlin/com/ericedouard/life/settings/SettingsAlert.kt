@@ -57,6 +57,10 @@ sealed class SettingsAlert(
         ), "Data sources",
     )
     data object PendantFull : SettingsAlert("pendantFull", "Pendant", "pendant", "Sync now", Landing.SyncPendant, "Pendant")
+    /** Oldest unheard conversation under "My conversations" ended over 24 hours ago. */
+    data object UnheardVoices : SettingsAlert(
+        "unheardVoices", "New voices", "new voices", "New voices", Landing.Page(SettingsPath.NewVoices), "Pendant",
+    )
     /** Any other step that worked and broke. */
     data class StepStopped(val step: ListedSetupStep) :
         SettingsAlert("step:${step.id}", step.label, step.label, "Fix it", step.landing ?: Landing.ComputerStep(step.id), "Computer setup")
@@ -71,6 +75,7 @@ sealed class SettingsAlert(
             BackupStopped -> "Backup stopped"
             is SignedOut -> "$app is signed out"
             PendantFull -> "Your pendant is full"
+            UnheardVoices -> "Life couldn’t check some voices for a day."
             is StepStopped -> "${step.label} stopped working"
         }
 
@@ -89,6 +94,7 @@ sealed class SettingsAlert(
             BackupStopped -> "Nothing new is copied."
             is SignedOut -> "Its messages don’t reach Life."
             PendantFull -> "New audio replaces the oldest until it syncs. Keep it near your phone."
+            UnheardVoices -> "Open New voices to keep or delete them."
             is StepStopped -> step.reason ?: "It worked before."
         }
         return if (landing.isBuilt) said else "$said Fixing it isn’t on Android yet. Use Life on an iPhone."
@@ -121,7 +127,7 @@ sealed class SettingsAlert(
     val thing: SettingsArea
         get() = when (this) {
             Offline, is SignedOut -> SettingsArea.Phone
-            PendantFull -> SettingsArea.Pendant
+            PendantFull, UnheardVoices -> SettingsArea.Pendant
             else -> SettingsArea.Computer
         }
 
@@ -164,7 +170,7 @@ sealed class SettingsAlert(
                 // Life already read something of it: the permission was there and went. Its own step says first that it is back.
                 AccessGone.takeIf { view.macStep(FULL_DISK_ACCESS)?.status != MacStep.Status.Done && on.any { it.holds != null && it.needsFullDiskAccess } },
                 BackupStopped.takeIf { isBackupStopped(view) },
-            ) + signedOut + pendant + steps.map(::StepStopped)
+            ) + signedOut + pendant + listOfNotNull(UnheardVoices.takeIf { facts.hasUnheardVoicesForADay }) + steps.map(::StepStopped)
         }
 
         /** Of the cards asking for a fix, those none of `alerts` already says, so Settings shows each problem once and misses
@@ -259,6 +265,8 @@ data class SettingsFacts(
     val hasFailedRead: Boolean = false,
     /** Null: no pendant connected now said it. */
     val isPendantFull: Boolean? = null,
+    /** True when "My conversations" is chosen and the oldest `isUnheard` ended over 24 hours ago. */
+    val hasUnheardVoicesForADay: Boolean = false,
     val phone: Map<String, Boolean> = emptyMap(),
 ) {
     fun needs(reminders: SettingsReminders, now: Long): SettingsNeeds {
@@ -282,6 +290,7 @@ data class SettingsFacts(
         id == SettingsAlert.MEMORY_AI -> isDone("ai") && view.aiOverview?.memory?.usage?.let { it.usedPercent < 100 } == true
         id == SettingsAlert.AccessGone.id -> isDone("full_disk_access")
         id == SettingsAlert.BackupStopped.id -> isDone("backup")
+        id == SettingsAlert.UnheardVoices.id -> !hasUnheardVoicesForADay
         id == SettingsReminders.SETUP -> SetupProgress.of(view, phone, emptyList())?.left?.isEmpty() == true && view.unreadSteps?.isEmpty() == true
         id.startsWith("network:") -> integrations?.any { it.id == id && (it.state == Integration.State.Working || it.state == Integration.State.Off || it.isOff) } == true
         else -> isDone(id.removePrefix("step:"))
@@ -322,6 +331,7 @@ data class SettingsFacts(
         fun of(
             view: SettingsView?, failure: LifeError?, integrations: List<Integration>?, integrationsFailure: LifeError?,
             isOutOfReach: Boolean, isOffline: Boolean, isPendantFull: Boolean?, phone: Map<String, Boolean>,
+            hasUnheardVoicesForADay: Boolean = false,
         ): SettingsFacts {
             // The computer no longer knows this phone: what it said before then is no longer its word.
             val isUnknownHere = LifeError.UnknownPhone in listOf(failure, integrationsFailure)
@@ -329,7 +339,8 @@ data class SettingsFacts(
                 view.takeUnless { isUnknownHere }, integrations.takeUnless { isUnknownHere },
                 isOutOfReach = isOutOfReach || view == null && failure == LifeError.Unreachable, isOffline = isOffline,
                 problem = if (isUnknownHere) LifeError.UnknownPhone.reason else failure?.reason.takeIf { view == null },
-                hasFailedRead = failure != null || integrationsFailure != null, isPendantFull = isPendantFull, phone = phone,
+                hasFailedRead = failure != null || integrationsFailure != null, isPendantFull = isPendantFull,
+                hasUnheardVoicesForADay = !isUnknownHere && hasUnheardVoicesForADay, phone = phone,
             )
         }
     }

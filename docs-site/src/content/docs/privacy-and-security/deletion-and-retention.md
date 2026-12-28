@@ -28,7 +28,8 @@ The list can miss a copy worded differently. Search for it again afterwards.
 | Copy | How to remove it |
 | --- | --- |
 | The original message, email, note or photo | Delete it in its own app |
-| Life's archive of messages and recordings on your computer | No option yet |
+| Life's archive of messages and past recordings on your computer | No option yet |
+| New pendant recordings | **Settings** → **Pendant** → **Recording privacy**. See [Choose what Life keeps](../voice-and-recordings/record-and-replay.md#choose-what-life-keeps) |
 | Older versions of the memory on your computer | No option yet |
 | Encrypted backups | They expire, or delete the backup folder |
 

@@ -24,6 +24,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 
+import { createApp } from "../app";
 import { oggOpusSeconds } from "../cut/audio";
 import { cut, storeFragment } from "../cut/cutter";
 import { services } from "../services";
@@ -38,6 +39,7 @@ import { withHeldAudio } from "../store/holding-sweep";
 import { loadRecordingChoices } from "../store/recording-choices";
 import {
   fakeSpeechService,
+  OWNER_TOKEN,
   pendantOgg,
   spokenTurn,
   spokenWord,
@@ -206,6 +208,27 @@ test("once heard, the words, the voice's sample and one short clip stay, and the
   expect(waiting()).toEqual([]);
   // Never where a backup looks, not even for a moment.
   expect(s.plain.writes).toBe(0);
+});
+
+test("audio that waits to go is never played, though its words are there", async () => {
+  choose(1, 1.5);
+  await send(1, 1);
+  await send(20, 2);
+  await hear();
+  const play = ({ id }: { id: string }) =>
+    createApp(s).request(`/transcripts/${id}/audio`, {
+      headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+    });
+  const [kept, held] = jobs().toSorted(
+    (a, b) => +(a.captureStart ?? 0) - +(b.captureStart ?? 0)
+  );
+  if (!kept || !held) {
+    throw new Error("two recordings were sent");
+  }
+  expect(held.objectKey).toStartWith("holding/");
+  expect(held.state).toBe("completed");
+  expect((await play(kept)).status).toBe(200);
+  expect((await play(held)).status).toBe(404);
 });
 
 test("audio that waits is in no export and nothing misses it", async () => {

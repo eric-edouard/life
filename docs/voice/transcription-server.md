@@ -32,7 +32,7 @@ runs.
   instant of speech. A map never moves after admission; a span placed again more than 1 s off under a job's pages is
   logged (`job.span_moved`). An older part's map was copied once from the conversations that cited it (migration
   `rebuild`).
-- With a recording choice that keeps only some voices (none can be stored yet), a pendant recording waits outside the
+- With a recording choice that keeps only some voices (Settings › Pendant › Recording privacy), a pendant recording waits outside the
   archive instead, in `holding.sqlite` and `holding/` beside it. Its row in `held_pages` answers a repeated upload for
   good. `keeping/held-voices.ts` closes the waiting recordings into blocks, has this computer's speech service hear each
   one, and deletes a conversation the owner isn't in 24 hours later (7 days when it could not be heard). Under "My

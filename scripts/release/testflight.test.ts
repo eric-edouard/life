@@ -121,7 +121,7 @@ case "$1" in *testflight-ipa.ts) ;; *) exit 0 ;; esac
 echo "$2" >> "$HOME/events"
 exec "${process.execPath}" "$@"`;
 
-/** Xcode alone is faked: it archives an unsigned app and exports it signed as \`EXPORT_MODE\` says. */
+/** Xcode alone is faked: it archives an unsigned app, builds a fake simulator app, and exports as \`EXPORT_MODE\` says. */
 const fakeXcodebuildScript = `
 case "$*" in
   *-exportArchive*)
@@ -145,6 +145,18 @@ case "$*" in
     fi
     /usr/bin/ditto -c -k --keepParent "$out/Payload" "$out/Life.ipa"
     ;;
+  *"iOS Simulator"*)
+    derived=""
+    while [ "$#" -gt 0 ]; do
+      if [ "$1" = -derivedDataPath ]; then derived="$2"; shift 2
+      else shift
+      fi
+    done
+    out="$derived/Build/Products/Release-iphonesimulator"
+    mkdir -p "$out"
+    cp -R "$HOME/template.xcarchive/Products/Applications/Life.app" "$out/Life.app"
+    /usr/bin/lipo -thin arm64e /usr/bin/true -output "$out/Life.app/Life"
+    ;;
   *)
     for arg in "$@"; do
       case "$arg" in
@@ -155,6 +167,56 @@ case "$*" in
     cp -R "$HOME/template.xcarchive" "$archive"
     find "$archive" -name Info.plist -exec sed -i '' "s/@VERSION@/$marketing/" {} +
     ;;
+esac`;
+
+/** Fake xcrun so TestFlight tests never call the real simulator runtime or devices. */
+const fakeXcrunScript = `
+[ "$1" = simctl ] || exit 1
+shift
+case "$1" in
+  list)
+    if [ "$2" = runtimes ]; then
+      if [ "\${SIM_RUNTIME_MODE:-ok}" = missing ]; then
+        echo '{"runtimes":[]}'
+      else
+        echo '{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-26-5","isAvailable":true,"platform":"iOS","supportedDeviceTypes":[{"identifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-Duo","productFamily":"iPhone"}]}]}'
+      fi
+    else
+      echo '{"devices":{}}'
+    fi
+    ;;
+  create) echo "FAKE-SIM-UDID" ;;
+  # The app that would be launched must carry the phone's 1 MB main stack.
+  install)
+    /usr/bin/otool -l "$3/Life" | grep -q "stacksize 1048576" || {
+      echo "installed app has no 1 MB main stack" >&2
+      exit 1
+    }
+    ;;
+  boot|bootstatus|delete) exit 0 ;;
+  shutdown)
+    if [ -f "$HOME/sim-pid" ]; then
+      kill "$(cat "$HOME/sim-pid")" 2>/dev/null || true
+      rm -f "$HOME/sim-pid"
+    fi
+    ;;
+  launch)
+    e2e_dir=""
+    while [ "$#" -gt 0 ]; do
+      if [ "$1" = -e2eDir ]; then e2e_dir="$2"; shift 2
+      else shift
+      fi
+    done
+    if [ -n "$e2e_dir" ]; then
+      mkdir -p "$e2e_dir"
+      echo '{"tool":"read_life_conversation"}' > "$e2e_dir/calls.jsonl"
+    fi
+    sleep 30 </dev/null >/dev/null 2>&1 &
+    pid=$!
+    echo "$pid" > "$HOME/sim-pid"
+    echo "com.ericedouard.life: $pid"
+    ;;
+  *) exit 1 ;;
 esac`;
 
 const BUNDLES: Record<string, string> = {
@@ -204,6 +266,7 @@ const prepareRealIpa = async (home: string): Promise<void> => {
   await stub(home, "bun", realIpaBunScript);
   await stub(home, "xcodegen", "exit 0");
   await stub(home, "xcodebuild", fakeXcodebuildScript);
+  await stub(home, "xcrun", fakeXcrunScript);
 };
 
 const simulate = async (options: {
@@ -338,7 +401,8 @@ describe("private TestFlight symbols and receipt safety", () => {
       expect(result.exportOptions).toContain(
         "<string>app-store-connect</string>"
       );
-    }
+    },
+    25_000
   );
 
   it.skipIf(process.platform !== "darwin").each([
@@ -356,7 +420,23 @@ describe("private TestFlight symbols and receipt safety", () => {
       expect(
         (await readTestFlightState(result.stateDir)).manualAttempts
       ).toStrictEqual([]);
-    }
+    },
+    25_000
+  );
+
+  it.skipIf(process.platform !== "darwin")(
+    "maps testflight-ipa exit 75 (missing simulator runtime) to LaunchCheckUnavailable before export",
+    async () => {
+      const result = await simulate({
+        exportMode: "works",
+        extraEnv: { SIM_RUNTIME_MODE: "missing" },
+      });
+      expect(result.code).not.toBe(0);
+      expect(result.stderr).toContain("no available iOS Simulator runtime");
+      expect(result.stderr).not.toContain("testflight-ipa archive failed");
+      expect(result.events).toStrictEqual(["archive"]);
+    },
+    25_000
   );
 
   it.each(["other", "external"] as const)(

@@ -13,8 +13,12 @@ Main is the dev branch, gated on fast `Static checks (Linux)` (~90s: `lint`, `ty
 Life is in its building phase: pilots have it, but much is broken, so speed of trying beats caution (the owner, 21 Dec 2026).
 There is no commitment to support earlier Life versions.
 Windows and macOS are first-class hosts. For shared host changes, check both paths and report any untested platform.
-iOS (`apps/ios/`) and Android (`apps/android/`) are first-class phone apps. Ship user-facing phone features, UI, copy, settings and fixes on both platforms together (or state an explicit owner-approved platform difference).
-`apps/ios/Life/` also builds the Mac desktop app (Mac Catalyst): keep shared logic and views in shared files, isolate platform-only code in `Phone/` vs `Mac/` (never `#if targetEnvironment(macCatalyst)` in `apps/ios/Life/`, enforced by `scripts/gates/ios-destinations.test.ts`), and consider Mac desktop UX whenever changing shared UI or `Phone/` seams.
+**Three apps, one change (the owner, 28 Dec 2026):** iPhone, Mac and Android are all first-class. Design, build and check anything a person sees on all three together, or state an owner-approved difference. The merge door asks for one `iPhone:`, `Mac app:` and `Android:` line in the PR body.
+- `apps/ios/Life`, `LifeUI`, `LifeSettingsUI`, `LifeWire`, `Shared` and `Kit` change the iPhone **and** the Mac app: build both, and think wide window, pointer and keyboard as well as phone and Duo.
+- `Phone/`, widgets, notifications, sharing and the watch change the iPhone alone, `Mac/` the Mac app alone: say what the other does instead.
+- `apps/android` is its own code: port the change.
+- The server's wire, prompts and wording reach all three.
+`apps/ios/Life/` also builds the Mac desktop app (Mac Catalyst): keep shared logic and views in shared files, isolate platform-only code in `Phone/` vs `Mac/` (never `#if targetEnvironment(macCatalyst)` in `apps/ios/Life/`, enforced by `scripts/gates/ios-destinations.test.ts`).
 Keep platform differences explicit. See [the Windows host](docs/architecture.md#the-windows-host) and [pilot checks](docs/roadmap.md#the-pilot).
 Design for a fresh installation. A converted installation must run the same code.
 

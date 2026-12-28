@@ -152,6 +152,7 @@ fun <T> ChoiceSelector(
     selection: T?,
     modifier: Modifier = Modifier,
     isEnabled: Boolean = true,
+    disabled: Set<T> = emptySet(),
     choose: (T) -> Unit,
 ) {
     if (choices.isEmpty()) return
@@ -174,6 +175,7 @@ fun <T> ChoiceSelector(
     @Composable
     fun Segment(value: T, title: String, segmentModifier: Modifier) {
         val isPicked = value == selection
+        val segmentEnabled = isEnabled && value !in disabled
         val fill by animateColorAsState(if (isPicked) brand.ink else Color.Transparent, label = "choiceFill")
         val textColor by animateColorAsState(if (isPicked) brand.page else brand.ink, label = "choiceText")
         Box(
@@ -183,7 +185,7 @@ fun <T> ChoiceSelector(
                 .background(fill, segmentShape)
                 .selectable(
                     selected = isPicked,
-                    enabled = isEnabled,
+                    enabled = segmentEnabled,
                     role = Role.RadioButton,
                 ) {
                     if (!isPicked) {
@@ -191,7 +193,7 @@ fun <T> ChoiceSelector(
                         choose(value)
                     }
                 }
-                .alpha(if (isEnabled) 1f else 0.45f)
+                .alpha(if (segmentEnabled) 1f else 0.45f)
                 .padding(horizontal = 10.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,
         ) {

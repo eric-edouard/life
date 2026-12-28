@@ -660,6 +660,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   While he changes to OpenRouter in setup, also every 3 seconds until his credits are in, 10 minutes at most (`waitForOpenRouterCredits`).
   With any engine, also while the list after a move shows an OpenRouter key that didn't come over, to tick it only once OpenRouter takes the new one
   (`host/status/move-summary.ts`), until he clicks Done.
+- What he keeps of what the pendant hears is his choice (28 Dec 2026), in Settings and setup on his phone alone: no agent, connector
+  or other app can change it. Never chosen, everything is kept. Under "My conversations" only this computer's
+  speech service hears a recording until it knows his voice is in it: nothing goes to a cloud speech service or a model before, and a
+  conversation without him is deleted after 24 hours (7 days when it could not be heard), never exported or backed up. Under "Words
+  only" the audio is heard under the speech settings below, then deleted, but for one clip of up to 10 seconds per
+  named person, kept to recognize them. Backups made earlier keep what they hold. Without local speech recordings wait, never the cloud.
 - What he dictates to his computer the pendant hears as ordinary speech, under the same settings as the rest (his decision of 22 Dec 2026).
 - Pendant recordings and chat voice notes (including past notes read during a backfill) stay on this Mac in local mode.
   The iPhone excludes phone dictation intervals by time. An inaccurate Omi timestamp can put the pendant's copy

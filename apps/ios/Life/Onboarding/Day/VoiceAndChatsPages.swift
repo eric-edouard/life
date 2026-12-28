@@ -1,5 +1,6 @@
 import LifeNavigation
 import LifeOnboarding
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -10,16 +11,47 @@ struct VoicePage: View {
     let isLit: Bool
     let leave: (DayLeave) -> Void
 
+    @Environment(LifeSettingsActions.self) private var actions
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(SyncStore.self) private var sync
+    @Environment(OnboardingStore.self) private var onboarding
+    @State private var offersPrivacy = false
+    @State private var checking = false
+
+    private enum Step { case words, voice, privacy }
+
     var body: some View {
-        DaySwap(id: needsWords, value: needsWords) { needsWords in
-            if needsWords {
+        let step: Step = offersPrivacy ? .privacy : needsWords ? .words : .voice
+        DaySwap(id: step, value: step) { step in
+            switch step {
+            case .words:
                 ComputerMomentPage(words: .speech, step: "transcription", isLit: false, leave: leave) { _ in
                     LaptopPicture().frame(maxWidth: Metrics.Settings.finishLaptop)
                 }
-            } else {
-                HeyLifePage(leave: leave, isUntaught: !isLit)
+            case .voice:
+                HeyLifePage(leave: afterVoice, isUntaught: !isLit).disabled(checking)
+            case .privacy:
+                DayRecordingPrivacy(leave: leave)
             }
         }
+        .task(id: checking) {
+            guard checking else { return }
+            let read = await actions.rereadSettings()
+            guard !Task.isCancelled else { return }
+            checking = false
+            if read,
+                settings.value?.offersRecordingPrivacy(
+                    inSetup: onboarding.record.showsFlow, taughtVoice: sync.voiceChecks.hasProfile == true) == true
+            {
+                offersPrivacy = true
+            } else {
+                leave(.next)
+            }
+        }
+    }
+
+    private func afterVoice(_ how: DayLeave) {
+        if how == .next && sync.voiceChecks.hasProfile == true { checking = true } else { leave(how) }
     }
 
     private var needsWords: Bool { !isLit && walk.isToDo("transcription") }

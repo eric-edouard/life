@@ -33,6 +33,7 @@ struct ReadAlong: View {
     @Environment(PlaybackStore.self) private var playback
     @State private var speed: Double = 1
     @State private var isFetching = false
+    @State private var notKept = false
     @State private var failed = false
     @State private var fetch: Task<Void, Never>?
 
@@ -42,7 +43,7 @@ struct ReadAlong: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: isInBubble ? Metrics.Spacing.s : Metrics.Spacing.m) {
-            if source.audio != nil {
+            if source.audio != nil && !notKept {
                 if isVoiceCard || isInBubble {
                     playButton
                 } else {
@@ -53,6 +54,7 @@ struct ReadAlong: View {
                 }
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                if notKept { AudioNotKept() }
                 Group {
                     if let waiting, source.text.isEmpty {
                         // A status, not words: muted and small.
@@ -81,7 +83,9 @@ struct ReadAlong: View {
             }
             .frame(maxWidth: isInBubble ? nil : .infinity, alignment: .leading)
         }
-        .onChange(of: id) { speed = 1 }
+        .onChange(of: id) {
+            fetch?.cancel(); notKept = false; speed = 1
+        }
         .onDisappear {
             fetch?.cancel()
             if isCurrent { playback.stop() }
@@ -124,11 +128,11 @@ struct ReadAlong: View {
     private var disc: CGFloat { isInBubble ? Metrics.VoiceNote.playDisc : Metrics.tapTarget }
 
     private func begin(at seconds: Double) {
-        guard !isFetching else { return }
+        guard !isFetching, !notKept else { return }
         isFetching = true
         failed = false
         fetch = Task {
-            let played = await playback.play(source, at: seconds, id: id, read: read)
+            let played = await playback.play(source, at: seconds, id: id, read: read, notKept: { notKept = true })
             isFetching = false
             guard !Task.isCancelled else {
                 // Gone while it loaded: nothing plays with no control on screen.

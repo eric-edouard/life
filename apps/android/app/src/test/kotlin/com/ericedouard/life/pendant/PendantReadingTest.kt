@@ -39,6 +39,10 @@ class PendantReadingTest {
 
     @Test fun eachProblemIsSaidOnceWithWhatToDo() {
         assertEquals(emptyList<PendantProblem>(), read(copied).problems)
+        val unheard = PendantReading.of(copied, hasPendant = true, isSyncOn = true, NearbyAccess.Allowed, PhoneSettings(), NOW, hasUnheardForADay = true)
+        assertEquals(listOf(PendantProblem.UnheardVoices), unheard.problems)
+        assertEquals("Life couldn’t check some voices for a day.", PendantProblem.UnheardVoices.means)
+        assertEquals(PendantFix.OpenNewVoices, PendantProblem.UnheardVoices.fix)
         assertEquals(listOf(PendantProblem.NotAllowed), read(copied, access = NearbyAccess.NotAsked).problems)
         assertEquals("asked for before anything else", listOf(PendantProblem.NotAllowed), read(copied, hasPendant = false, access = NearbyAccess.Refused).problems)
         assertEquals(listOf(PendantProblem.BluetoothOff), read(copied.copy(link = PendantLink.BluetoothOff)).problems)

@@ -158,6 +158,7 @@ export {
   type HeldVoice,
   markHeldChecked,
   ownerHeardAt,
+  saveLetGo,
   saveOwnerHeard,
   saveHeldVoices,
   waitingRecordings,

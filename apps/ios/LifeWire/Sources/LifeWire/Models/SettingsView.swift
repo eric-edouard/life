@@ -352,7 +352,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     /// Whether Settings lists it: a Pendant's only with one, and never how the chat list groups chats or no-pendant,
     /// whose controls live on their own pages.
     public func isVisible(hasPendant: Bool) -> Bool {
-        key != PhoneSettingValues.Key.messagingRows
+        !RecordingPrivacy.keys.contains(key) && key != PhoneSettingValues.Key.messagingRows
             && key != PhoneSettingValues.Key.noPendant
             && (needs != "pendant" || hasPendant)
     }
@@ -582,6 +582,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public let openRouterPauses: [OpenRouterPause]?
     public let automation: Automation?
     public let yesterday: YesterdayNotifications?
+    public let myConversationsNeeds: String?
     /// His areas and projects, which AI by project picks from; nil from a computer that sends no names.
     public let agentScopes: [AgentScopeName]?
 
@@ -922,7 +923,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     private enum CodingKeys: String, CodingKey {
         case version, aiOverview, openRouterModels, openRouterPauses, sections, settings, macSteps, macStepWords,
             pairedApps, connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, automation,
-            yesterday, setupSteps, agentScopes, openPairingExpiresAt, lockedPairingExpiresAt, usedPairingExpiresAt,
+            yesterday, setupSteps, agentScopes, myConversationsNeeds, openPairingExpiresAt, lockedPairingExpiresAt,
+            usedPairingExpiresAt,
             hiddenInLife, nightlyReport
     }
 
@@ -934,6 +936,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         openRouterPauses = try c.decodeIfPresent([OpenRouterPause].self, forKey: .openRouterPauses)
         automation = try c.decodeIfPresent(Automation.self, forKey: .automation)
         yesterday = try c.decodeIfPresent(YesterdayNotifications.self, forKey: .yesterday)
+        myConversationsNeeds = try c.decodeIfPresent(String.self, forKey: .myConversationsNeeds)
         agentScopes = try c.decodeIfPresent([AgentScopeName].self, forKey: .agentScopes)
         hiddenInLife = try c.decodeIfPresent(HiddenInLife.self, forKey: .hiddenInLife)
         nightlyReport = try c.decodeIfPresent(NightlyReport.self, forKey: .nightlyReport)

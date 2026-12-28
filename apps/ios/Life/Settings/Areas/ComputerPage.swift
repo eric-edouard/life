@@ -57,7 +57,8 @@ struct ComputerPage: View {
     var body: some View {
         PicturePage(
             title: SettingsArea.computer.title,
-            subtitle: isLost ? (hostUpdates.isUpdatingComputer ? "Updating" : "Not connected") : state.words
+            subtitle: isLost ? (hostUpdates.isUpdatingComputer ? "Updating" : "Not connected") : state.words,
+            isWide: true
         ) {
             // Asleep by his own tap, nothing is wrong.
             if !isAsleep { OwnAlertCard(thing: .computer, except: .leftTyped) }

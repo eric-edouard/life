@@ -122,7 +122,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
         case .vault:
             .security
         case .updates, .computerSleep, .rememberedScreen, .connectionAndSetup, .computerSetup, .connectionDetails,
-            .speechToText:
+            .speechToText, .recordingPrivacy, .newVoices:
             .computer
         case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide:
             .pendant
@@ -157,7 +157,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
 public enum MacSettingsAvailability {
     public static let phoneOnlyPaths: Set<SettingsPath> = [
         .area(.pendant), .more(.pendant), .phone(.phoneBackup), .phone(.permissions),
-        .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice,
+        .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .recordingPrivacy, .newVoices,
     ]
 
     public static let phoneOnlySettingKeys: Set<String> = [

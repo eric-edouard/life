@@ -15,6 +15,8 @@ struct SettingsPageScaffold<Content: View>: View {
     var bar: String?
     /// What the composer asks about; nil draws none.
     var ask: SettingsAsk?
+    /// Whether this page can expand to two columns on wide Mac panes (no-op on iPhone and Duo).
+    var isWide = false
     @ViewBuilder let content: Content
 
     @State private var askWords = ""
@@ -56,7 +58,7 @@ struct SettingsPageScaffold<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Metrics.gutter)
                 .padding(.bottom, Metrics.Spacing.xl)
-                .readingWidth()
+                .settingsPageColumn(wide: isWide)
             }
             .scrollEdgeEffectStyle(.soft, for: .vertical)
             .background(Palette.bg)

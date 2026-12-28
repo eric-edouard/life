@@ -27,7 +27,7 @@ import {
   resticBinaryPath,
 } from "../../core/platform";
 import { readOpenRouterKey, SECRETS, writeSecret } from "../../core/secret";
-import type { VoiceTranscriber } from "../../core/settings";
+import type { RecordingChoice, VoiceTranscriber } from "../../core/settings";
 import { settings } from "../../core/settings";
 import {
   readOwnerOnly,
@@ -141,6 +141,8 @@ export interface VoiceInputs {
   publicUrl: string;
   /** Whether this computer can recognize a voice (`hostPlatform.canRecognizeHere()`), even one that can't transcribe. */
   recognizes: boolean;
+  /** Life's copy of what he keeps of what the pendant hears (`voice.recordingChoice`): the server takes it before any recording. */
+  recordingChoice?: RecordingChoice;
   secrets: Record<string, unknown>;
   /** His `voice.speakers` choice: recognition on unless he turned it off. */
   speakers: boolean;
@@ -185,6 +187,7 @@ const isStrippedServerEnv = (k: string): boolean =>
   k.startsWith("ELEVENLABS_") ||
   k === "OPENROUTER_API_KEY" ||
   k === "LIFE_CLOUD_SPEECH_SCOPE" ||
+  k === "LIFE_RECORDING_CHOICE" ||
   k === "LIFE_WAKE_CLIP_GRANTED";
 
 const speechEnvOf = (v: VoiceInputs): Record<string, string | undefined> => {
@@ -239,6 +242,8 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
       s("pairedPhoneCheckToken") === undefined
         ? undefined
         : `http://127.0.0.1:${LOCAL_PORT}`,
+    LIFE_RECORDING_CHOICE:
+      v.recordingChoice && JSON.stringify(v.recordingChoice),
     LIFE_TOKEN_HASH: hash("lifeToken"),
     LISTEN_HOST: "127.0.0.1",
     PORT: new URL(VOICE_URL).port,
@@ -437,6 +442,7 @@ export async function readVoiceInputs(
     heyLifeTranscriber: current.voice?.heyLifeTranscriber,
     publicUrl: origin ? `${origin}/voice` : VOICE_URL,
     recognizes: hostPlatform.canRecognizeHere(),
+    recordingChoice: current.voice?.recordingChoice,
     secrets,
     speakers: current.voice?.speakers !== false,
     transcriber: current.voice?.transcriber,
