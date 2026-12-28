@@ -18,16 +18,17 @@ test("Unlock is drawn in every state, locked or not", () => {
   expect(body).toContain('title: "Unlock"');
   expect(body).not.toMatch(/\b(?:if|switch|guard)\b/);
   const page = codeOf("ComputerPage.swift");
-  // On the page only the computer's own power (plus alert/trouble and accessibility layout) decides, never Unlock's
-  // state or the lock.
+  // On the page only the computer's own power (plus alert/trouble, accessibility layout, and whether this device can
+  // unlock a computer — true on iPhone, false on Mac Catalyst) decides, never Unlock's state or the lock.
+  expect(page).toContain("canUnlock: PhoneServices.canUnlockComputer");
   expect(page).toMatch(
     /private var showsKeysBeside: Bool \{\s*state\.power == \.awake && !\(isLeftTyped && !isKeyAway\) && !\(trouble != nil && !isKeyAway\)\s*&& !typeSize\.isAccessibilitySize\s*\}/
   );
   expect(page).toMatch(
-    /if showsKeysBeside \{[\s\S]*?GlassEffectContainer \{\s*VStack\([^{]*\{\s*unlockKey\b/
+    /if showsKeysBeside \{[\s\S]*?GlassEffectContainer \{\s*VStack\([^{]*\{\s*if canUnlock \{ unlockKey \}/
   );
   expect(page).toMatch(
-    /else if state\.power == \.awake, !showsKeysBeside \{\s*GlassEffectContainer \{\s*HStack\([^{]*\{\s*unlockKey\b/
+    /else if state\.power == \.awake, !showsKeysBeside \{\s*GlassEffectContainer \{\s*HStack\([^{]*\{\s*if canUnlock \{ unlockKey \}/
   );
   const [, unlockKey = ""] = page.split("private var unlockKey: some View {");
   const [unlockKeyBody = ""] = unlockKey.split("\n    }\n");
