@@ -87,6 +87,7 @@ data class SettingsView(
 
     fun setting(key: String): Setting? = settings.firstOrNull { it.key == key }
     fun openRouterPause(use: String): OpenRouterPause? = openRouterPauses.firstOrNull { it.use == use }
+    fun openRouterPauses(use: String): List<OpenRouterPause> = openRouterPauses.filter { it.use == use }
 
     /** Retention of the chosen OpenRouter memory model; null when the catalog is absent and no custom model is set. */
     fun memoryOpenRouterRetention(shownModel: JsonElement?): OpenRouterRetention? {

@@ -43,6 +43,8 @@ class OpenRouterPickerPictures : Pictures() {
         tap("Claude Sonnet 5.6")
         see("Keeps nothing")
         see("Your words are gone once it answers.")
+        see("Used for")
+        see("Memory and agents")
         seeSpoken("While it works, your words are there. After it answers, they are gone.")
     }
 
@@ -63,6 +65,7 @@ class OpenRouterPickerPictures : Pictures() {
         tap("Claude Opus 5.6")
         see("May keep a copy")
         see("The company running it can hold on to what Life sends.")
+        see("About 200× DeepSeek V4.1 Flash")
         seeSpoken("While it works, your words are there. After it answers, a copy may stay.")
     }
 

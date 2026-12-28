@@ -158,12 +158,12 @@ private fun MemoryChoice(app: App, view: SettingsView) {
     val shown = app.store.settingsModel.known(setting)
     val modelSetting = view.setting(SettingsMap.OPENROUTER_MODEL)
     val currentModelShown = modelSetting?.let(app.store.settingsModel::known)
+    val currentId = currentModelShown?.text
+    val catalog = view.openRouterModels
+    val isRecommendedModel = currentId == null || catalog.firstOrNull { it.id == currentId }?.isRecommended == true
     val openRouterRetention = view.memoryOpenRouterRetention(currentModelShown)
     if (setting == null || shown == null) NotKnown(app)
-    else PickAi(memoryChoices(setting, openRouterRetention), shown.text, setting.value, app.store.memorySwitch, visit) { JsonPrimitive(it) }
-    view.aiOverview?.memory?.status?.let { Said(it) }
-    SignIns(app, view, "ai")
-    val isOpenRouter = shown?.text == "openrouter"
+    else PickAi(memoryChoices(setting, openRouterRetention, isRecommendedModel), shown.text, setting.value, app.store.memorySwitch, visit) { JsonPrimitive(it) }
     val memoryPause = view.openRouterPause("memory")
     if (memoryPause != null) {
         OpenRouterPauseCard(
@@ -182,9 +182,13 @@ private fun MemoryChoice(app: App, view: SettingsView) {
             onChooseAnother = { pickingModel = true },
         )
     }
+    val isOpenRouter = shown?.text == "openrouter"
+    if (isOpenRouter && openRouterRetention == com.ericedouard.life.settings.OpenRouterRetention.Nothing) {
+        Said("Your words are gone once it answers.")
+    }
+    view.aiOverview?.memory?.status?.let { Said(it) }
+    SignIns(app, view, "ai")
     if (isOpenRouter) {
-        val currentId = currentModelShown?.text
-        val catalog = view.openRouterModels
         val modelName = currentModelSummary(
             savedId = currentId,
             models = catalog,
@@ -303,9 +307,20 @@ private fun AgentChoice(app: App, view: SettingsView) {
             }
         }
 
-        val agentsPause = view.openRouterPause("agents")
+        val agentsPauses = view.openRouterPauses("agents")
         var openAgentPicker by remember { mutableStateOf(false) }
-        if (agentsPause != null) {
+        val rawMenu = AgentMenu.of(choices, shown)
+        val menu = if (pick.instanceId != null && rawMenu.account == null) AgentMenu.of(choices, AISelection.account(pick.instanceId)) else rawMenu
+        val currentAgentCatalogId = if (menu.account == AiAccountAct.OPEN_ROUTER) {
+            agentOpenRouterOptions(menu.models, view.openRouterModels).firstOrNull { it.modelId == menu.model }?.catalog?.id
+                ?: menu.model?.removePrefix("openrouter/")
+        } else null
+        agentsPauses.forEach { agentsPause ->
+            val isCurrentModel = pick.instanceId == AiAccountAct.OPEN_ROUTER && (
+                currentAgentCatalogId == agentsPause.model ||
+                    menu.model == "openrouter/${agentsPause.model}" ||
+                    menu.model == agentsPause.model
+                )
             OpenRouterPauseCard(
                 pause = agentsPause,
                 onKeepUsing = {
@@ -318,17 +333,17 @@ private fun AgentChoice(app: App, view: SettingsView) {
                         acceptsRetention = agentsPause.model,
                     )
                 },
-                onChooseAnother = { openAgentPicker = true },
+                onChooseAnother = if (isCurrentModel) ({ openAgentPicker = true }) else null,
             )
         }
 
         if (accounts.isNotEmpty() && pick.instanceId != null) {
-            val rawMenu = AgentMenu.of(choices, shown)
-            val menu = if (rawMenu.account == null) AgentMenu.of(choices, AISelection.account(pick.instanceId)) else rawMenu
             ModelChoices(
                 menu,
                 openRouterModels = view.openRouterModels,
-                isOpenRouterPaused = agentsPause != null,
+                isOpenRouterPaused = agentsPauses.any {
+                    currentAgentCatalogId == it.model || menu.model == "openrouter/${it.model}" || menu.model == it.model
+                },
                 openPickerNow = openAgentPicker,
                 onPickerOpened = { openAgentPicker = false },
             ) { next, acceptsRetention ->

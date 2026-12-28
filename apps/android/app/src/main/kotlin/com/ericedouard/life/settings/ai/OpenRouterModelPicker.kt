@@ -197,7 +197,7 @@ internal fun currentModelSummary(
 internal fun OpenRouterPauseCard(
     pause: OpenRouterPause,
     onKeepUsing: () -> Unit,
-    onChooseAnother: () -> Unit,
+    onChooseAnother: (() -> Unit)?,
 ) {
     val brand = Brand.current
     val message = if (pause.isUnchecked) {
@@ -217,7 +217,11 @@ internal fun OpenRouterPauseCard(
     ) {
         BasicText(message, style = body(brand.ink))
         if (pause.isUnchecked) {
-            Pill("Choose another", primary = false, Modifier.fillMaxWidth(), onClick = onChooseAnother)
+            if (onChooseAnother != null) {
+                Pill("Choose another", primary = false, Modifier.fillMaxWidth(), onClick = onChooseAnother)
+            }
+        } else if (onChooseAnother == null) {
+            Pill("Keep using it", primary = true, Modifier.fillMaxWidth(), onClick = onKeepUsing)
         } else if (isLargeText) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("Keep using it", primary = true, Modifier.fillMaxWidth(), onClick = onKeepUsing)
@@ -267,8 +271,10 @@ internal fun OpenRouterModelPickerDialog(
                     RoundIconButton(R.drawable.ic_back, "Back") { inspected = null }
                     RoundIconButton(R.drawable.ic_close, "Close", onDismiss)
                 }
+                val baselineName = remember(models) { models.firstOrNull { it.isRecommended }?.name ?: "DeepSeek V4.1 Flash" }
                 OpenRouterModelDetail(
                     model = detail,
+                    baselineName = baselineName,
                     alternative = remember(detail, models) { suggestedAlternative(detail, models) },
                     isCurrent = isSelected(detail, currentId, isDefaultSelected),
                     isPaused = isCurrentPaused && isSelected(detail, currentId, isDefaultSelected),
@@ -415,6 +421,7 @@ internal fun OpenRouterModelPickerDialog(
 @Composable
 private fun OpenRouterModelDetail(
     model: OpenRouterCatalogModel,
+    baselineName: String,
     alternative: OpenRouterCatalogModel?,
     isCurrent: Boolean,
     isPaused: Boolean,
@@ -451,10 +458,10 @@ private fun OpenRouterModelDetail(
             }
 
             Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                priceLine(model)?.let { price ->
+                detailPriceLine(model, baselineName)?.let { price ->
                     DetailFact("Price", price)
                 }
-                BasicText("For memory and agents", style = small(brand.muted).copy(fontSize = 15.sp))
+                DetailFact("Used for", "Memory and agents")
             }
 
             job.warning(model.tier)?.let { warning ->
@@ -722,7 +729,7 @@ private fun DetailFact(label: String, value: String) {
 private fun isSelected(model: OpenRouterCatalogModel, currentId: String?, isDefaultSelected: Boolean): Boolean =
     (currentId != null && model.id == currentId) || (isDefaultSelected && model.isRecommended)
 
-private fun priceLine(model: OpenRouterCatalogModel): String? {
+internal fun priceLine(model: OpenRouterCatalogModel): String? {
     if (model.isRecommended) return "Best value"
     val mult = model.priceMultiple ?: return null
     if (mult < 0.95) return "Cheaper than recommended"
@@ -730,6 +737,10 @@ private fun priceLine(model: OpenRouterCatalogModel): String? {
     return if (mult >= 10) "About ${mult.roundToInt()}× the price"
     else String.format(Locale.US, "About %.1f× the price", mult)
 }
+
+/** The model page has no list around it: the price names what it is compared with. */
+internal fun detailPriceLine(model: OpenRouterCatalogModel, baselineName: String = "DeepSeek V4.1 Flash"): String? =
+    priceLine(model)?.replace("the price", baselineName)
 
 private fun compactSubtitle(model: OpenRouterCatalogModel, sort: ModelSort): String =
     listOfNotNull(

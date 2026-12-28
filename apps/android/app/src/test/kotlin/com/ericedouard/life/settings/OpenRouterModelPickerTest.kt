@@ -10,8 +10,10 @@ import com.ericedouard.life.settings.ai.AiOverview
 import com.ericedouard.life.settings.ai.acceptsRetentionFor
 import com.ericedouard.life.settings.ai.agentOpenRouterOptions
 import com.ericedouard.life.settings.ai.currentModelSummary
+import com.ericedouard.life.settings.ai.detailPriceLine
 import com.ericedouard.life.settings.ai.memoryChoices
 import com.ericedouard.life.settings.ai.orderNoRetentionFirst
+import com.ericedouard.life.settings.ai.priceLine
 import com.ericedouard.life.settings.ai.retentionCopy
 import com.ericedouard.life.settings.ai.retentionPictureSpoken
 import com.ericedouard.life.settings.ai.rowMark
@@ -216,6 +218,10 @@ class OpenRouterModelPickerTest {
         assertNull(acceptsRetentionFor(model("a/b", "A", "M", retention = OpenRouterRetention.Unknown)))
         assertEquals("a/b", acceptsRetentionFor(model("a/b", "A", "M", retention = OpenRouterRetention.Flagged)))
         assertEquals("a/b", acceptsRetentionFor(model("a/b", "A", "M", retention = OpenRouterRetention.NoPromise)))
+
+        val opus = model("anthropic/opus", "Claude Opus 5.6", "Anthropic", priceMultiple = 200.0)
+        assertEquals("About 200× the price", priceLine(opus))
+        assertEquals("About 200× DeepSeek V4.1 Flash", detailPriceLine(opus, "DeepSeek V4.1 Flash"))
     }
 
     @Test fun retentionClaimsFollowChosenOpenRouterModel() {
@@ -223,9 +229,9 @@ class OpenRouterModelPickerTest {
             """{"key":"engine","label":"Memory AI","section":"ai","control":{"kind":"pills"},"default":"openrouter","value":"openrouter","isChanged":false,
                 "choices":[{"label":"OpenRouter","value":"openrouter"},{"label":"Claude","value":"claude"}]}""",
         )
-        assertEquals("Recommended. Keeps nothing. Pay as you go.", memoryChoices(setting, OpenRouterRetention.Nothing).first().terms)
-        assertEquals("Recommended. May keep a copy. Pay as you go.", memoryChoices(setting, OpenRouterRetention.NoPromise).first().terms)
-        assertEquals("Recommended. Couldn’t check what it keeps. Pay as you go.", memoryChoices(setting, OpenRouterRetention.Unknown).first().terms)
+        assertEquals("Recommended. Keeps nothing. Pay as you go.", memoryChoices(setting, OpenRouterRetention.Nothing, isRecommendedModel = true).first().terms)
+        assertEquals("May keep a copy. Pay as you go.", memoryChoices(setting, OpenRouterRetention.NoPromise, isRecommendedModel = false).first().terms)
+        assertEquals("Couldn’t check what it keeps. Pay as you go.", memoryChoices(setting, OpenRouterRetention.Unknown, isRecommendedModel = false).first().terms)
         assertEquals("Recommended. Depends on the model. Pay as you go.", memoryChoices(setting, null).first().terms)
 
         val view = settingsOf(
