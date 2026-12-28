@@ -161,14 +161,14 @@ test("W16: a wake into a session that is gone starts a fresh one from the packet
       "matter_000000001616"
     );
     const { now, sessions } = await wakeW16AfterSessionGone(ctx, id, old);
-    expect([firstTitle, now?.session === old?.session]).toStrictEqual([
-      "Worker · Follow up with Ana",
-      false,
-    ]);
+    expect(firstTitle).toMatch(/^Follow up with Ana · since \d+ \w+$/u);
+    expect(now?.session === old?.session).toBe(false);
     expect(ctx.fake.said.at(-1)).toMatchObject({
       message: expect.stringContaining("Ana may answer Friday"),
       rules: expect.stringContaining("Test brief"),
-      title: "Ana · Follow up with Ana",
+      title: expect.stringMatching(
+        /^Ana · Follow up with Ana · since \d+ \w+$/u
+      ),
     });
     expect(sessions).toEqual([
       { link: old?.link, why_ended: "fresh" },
