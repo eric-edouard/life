@@ -255,7 +255,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   words), through `applyInstruction` alone, the one way in for every door (`bun life instructions` too)
 - Messaging's reads, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,
   `adapt_message_to_chat_language` and `read_voice_note_transcript` (his token:
-  any of his apps, a model's connector included, never an agent; `SECURITY.md`, "What leaves the Mac"), and
+  any of his apps, a model's connector included, never a paired agent; `SECURITY.md`, "What leaves the Mac"; his registered
+  agents have `search_chat_messages` alone, never its `includeHidden`, and `read_calendar`), and
   `change_local_chat_state`, a write of Life-only state (`changeLocalChatState`, `host/messaging/chat-marks.ts`), his token or the main
   session through the agent tool server on his words (`bun life chat-marks` too), never a network; each mark one line in the action log
   naming the app that set it or his words

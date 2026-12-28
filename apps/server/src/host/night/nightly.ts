@@ -317,12 +317,13 @@ async function runNightly(
     return { failed: 0 };
   }
   // Offline (`isModelProviderReachable`): the tick runs nothing, so it spends no try and alerts nothing.
-  if (!(force || (await isModelProviderReachable()))) {
+  const deferred = settings().aiDeferred === true;
+  if (!deferred && !(force || (await isModelProviderReachable()))) {
     log("offline");
     emit({ kind: "offline" });
     return { failed: 0 };
   }
-  if (!force && isUpdateChecksAllowed()) {
+  if (!deferred && !force && isUpdateChecksAllowed()) {
     await installCodex("daily").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "codex.update" })
     );
@@ -336,7 +337,7 @@ async function runNightly(
   await locked(() => noteZone(here, now));
   const tick = scheduleAt(now);
   // His model waits for his choice: memory waits with it, spending no try, while the backup and the bridges go on.
-  const isPaused = await isMemoryModelPaused(readEngine());
+  const isPaused = deferred || (await isMemoryModelPaused(readEngine()));
   if (isPaused) {
     emit({ kind: "paused" });
   }

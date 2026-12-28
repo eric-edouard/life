@@ -883,7 +883,8 @@ export function createOverview(
     const waiting = await facts.waiting();
     const now = clock();
     const engine = readEngine();
-    const { integration, label } = providerOf(engine);
+    const { integration, label: providerLabel } = providerOf(engine);
+    const label = settings().aiDeferred ? "Not set up" : providerLabel;
     const memoryRead: MemoryRead = {
       ...(changes && { changes }),
       ...(jobs?.lastCaptureAt !== undefined && {
@@ -1000,17 +1001,25 @@ export function createOverview(
       aiNodeOf({
         ...(accounts && { accounts }),
         ...(creditUsd !== undefined && { creditUsd }),
-        engine: { label, privacy: integration.privacy },
+        engine: {
+          label,
+          privacy: saved.aiDeferred
+            ? "No AI account selected."
+            : integration.privacy,
+        },
         ...(ai && {
           integration: {
             isOffline: ai.state === "broken",
-            isWaiting: ai.state === "waiting_on_user",
-            isWaitingOnCredit: ai.requirements.every(
-              (q) =>
-                q.done ||
-                q.kind === "credits" ||
-                (q.kind === "key" && q.optional === true)
-            ),
+            isWaiting:
+              saved.aiDeferred === true || ai.state === "waiting_on_user",
+            isWaitingOnCredit:
+              !saved.aiDeferred &&
+              ai.requirements.every(
+                (q) =>
+                  q.done ||
+                  q.kind === "credits" ||
+                  (q.kind === "key" && q.optional === true)
+              ),
             // Broken with its own key not done: refused, never an outage.
             ...(ai.state === "broken" &&
               ai.requirements.some(

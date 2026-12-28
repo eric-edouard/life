@@ -8,6 +8,7 @@ code:
   - apps/ios/Kit/Sources/LifeTransport/HostUpdate.swift
   - apps/ios/Kit/Sources/LifeTransport/PhoneVersionFit.swift
   - apps/ios/Life/Settings/UpdatesPage.swift
+  - apps/mac/Sources/LifeApp/HelperUpdates.swift
   - apps/mac/Sources/LifeApp/MacUpdates.swift
   - apps/mac/Sources/LifeApp/UpdateDriver.swift
   - apps/mac/Sources/LifeRecovery/main.swift
@@ -143,6 +144,12 @@ The owner can accept an update on the phone or at the computer. On Windows, an u
    The old app is not put back, because it could misread or damage converted data. The same rule applies when the new release stores data in another form and fails its health check.
 
    The small gateway stays available and the phone shows that a repair is needed. A newer release can solve the problem and is accepted at the computer. The copies made before the conversion remain on disk.
+
+- **Second Mac update** (Computer): Installs the host's version automatically from GitHub while the host's update checks are on.
+
+   The host returns its version and update-check setting on each heartbeat. Every 15 minutes and after wake, the second Mac checks that version and uses Sparkle to download and install the matching signed release without a click. Sparkle refuses older versions.
+
+   After three failures for the same version, or if the app is not writable by the user account, it stops retrying and asks on the second Mac instead. No recovery watcher runs because a second Mac converts no stored data.
 
 - **Phone app update** (Phone): Compares the phone and computer versions, and says which one to update first. TestFlight installs the app.
 

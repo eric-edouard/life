@@ -2,6 +2,7 @@
 title: Device roles and permissions
 description: What each paired device stores, how it connects to the host, and which routes its token allows.
 code:
+  - apps/mac/Sources/LifeApp/HelperUpdates.swift
   - apps/server/src/host/http/auth.ts
   - apps/server/src/host/connector/oauth.ts
   - apps/server/src/host/http/satellite-routes.ts
@@ -45,10 +46,12 @@ The owner copies a pairing key starting with `LIFE1-` from the host. The key wor
 | `POST /satellite/photos` | Photo metadata (date, location, people's names, text in the photo) and descriptions generated on that Mac |
 | `POST /satellite/photos/described` | Photo ids; the host returns which ids already have a description, never the description text |
 | `POST /satellite/screen-words` | Up to 50 screen readings as text |
-| `POST /satellite/heartbeat` | Device name, state and missing permissions, sent every 5 minutes |
+| `POST /satellite/heartbeat` | Device name, version, state and missing permissions, sent every 5 minutes; the host replies with its version and update-check setting |
 | `GET /satellite/config` | Host name and collection settings |
 
-Photos and screenshots are never uploaded. Duplicate batches of screen text are ignored.
+Photos and screenshots are never uploaded. Duplicate batches of screen text are ignored. Unknown fields in uploads are stripped, and a batch rejected because of a version mismatch stays in the queue.
+
+When the host's version is newer and its update checks are on, the second Mac installs that release automatically from GitHub using Sparkle, which verifies the signature and refuses older versions.
 
 ## In the code
 

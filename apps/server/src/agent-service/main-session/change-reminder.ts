@@ -69,13 +69,13 @@ const When = ScheduleFields.extend({
     "Only on these days of the week; with monthDays, both (the first Monday: mon and 1 to 7)"
   ),
   everyTime: EventSchedule.shape.everyTime.describe(
-    "With `on`, when he asks for every time: Life tells him at each one he meant, until he stops it. Left out: at the first alone"
+    "With `on`, when {{owner}} asks for every time: Life tells {{owner}} at each one {{owner}} meant, until {{owner}} stops it. Left out: at the first alone"
   ),
   inMinutes: Minutes.optional().describe(
-    "Instead of `at`, for a duration he said: this long from now"
+    "Instead of `at`, for a duration {{owner}} said: this long from now"
   ),
   look: ScheduleFields.shape.look.describe(
-    "Left out: it rings at its time. `good_moment`: no fixed ring, Life picks the moment from then on. `already_done`: it rings at its time unless Life finds it done in his records"
+    "Left out: it rings at its time. `good_moment`: no fixed ring, Life picks the moment from then on. `already_done`: it rings at its time unless Life finds it done in {{owner}}'s records"
   ),
   monthDays: ScheduleFields.shape.monthDays.describe(
     "Only on these days of the month; -1 is the last"
@@ -83,7 +83,7 @@ const When = ScheduleFields.extend({
   on: EventSchedule.shape.on
     .optional()
     .describe(
-      "Instead of a time, the events it waits for: any of these filters. Use `text_matches` for an exact word, or `meaning` for what is said in any wording or language (may take a few minutes; not with payments or places; combined with `person` or `chat`, both must hold). Life looks at each and tells him at the one he meant"
+      "Instead of a time, the events it waits for: any of these filters. Use `text_matches` for an exact word, or `meaning` for what is said in any wording or language (may take a few minutes; not with payments or places; combined with `person` or `chat`, both must hold). Life looks at each and tells {{owner}} at the one {{owner}} meant"
     ),
   times: ScheduleFields.shape.times.describe(
     "With day, week, month or year: several times on each day, HH:MM"
@@ -92,7 +92,7 @@ const When = ScheduleFields.extend({
   words: EventSchedule.shape.words
     .optional()
     .describe(
-      'With `on`: when it comes, as his phone says it under the title, in his language: "When Sam writes", "Every time Sam writes"'
+      'With `on`: when it comes, as {{owner}}\'s phone says it under the title, in {{owner}}\'s language: "When Sam writes", "Every time Sam writes"'
     ),
 });
 type When = z.infer<typeof When>;
@@ -103,13 +103,15 @@ export const ReminderChange = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      "True when he asks to be woken or for an alarm, or says not to let him miss it: it rings on his iPhone as an alarm, through silent mode and Focus. False: a notification again. Left out: a notification when set, unchanged otherwise"
+      "True when {{owner}} asks to be woken or for an alarm, or says not to let {{owner}} miss it: it rings on {{owner}}'s iPhone as an alarm, through silent mode and Focus. False: a notification again. Left out: a notification when set, unchanged otherwise"
     ),
   reminder: z
     .string()
     .max(40)
     .optional()
-    .describe("Its id (`rem_…`), as his reminders list it; all but `set`"),
+    .describe(
+      "Its id (`rem_…`), as {{owner}}'s reminders list it; all but `set`"
+    ),
   line: z
     .string()
     .trim()
@@ -118,7 +120,7 @@ export const ReminderChange = z.strictObject({
     .nullable()
     .optional()
     .describe(
-      "One useful fact under the title, from his words or what you read (an amount, a place), never a repeat or a time; none: leave it out"
+      "One useful fact under the title, from {{owner}}'s words or what you read (an amount, a place), never a repeat or a time; none: leave it out"
     ),
   ringAgainMinutes: z
     .int()
@@ -126,14 +128,14 @@ export const ReminderChange = z.strictObject({
     .nullable()
     .optional()
     .describe("Unanswered, it rings again every so many minutes; null: once"),
-  said: z.string().trim().min(1).max(2000).describe("His exact words"),
+  said: z.string().trim().min(1).max(2000).describe("{{owner}}'s exact words"),
   staleMinutes: z
     .int()
     .min(1)
     .nullable()
     .optional()
     .describe(
-      "Unanswered so long after its time, it no longer matters: it leaves the thread, and a missed one is not rung; null: it waits for him"
+      "Unanswered so long after its time, it no longer matters: it leaves the thread, and a missed one is not rung; null: it waits for {{owner}}"
     ),
   title: z
     .string()
@@ -142,10 +144,10 @@ export const ReminderChange = z.strictObject({
     .max(500)
     .optional()
     .describe(
-      'What to do, short, to him, in his language: "Take your vitamins"'
+      'What to do, short, to {{owner}}, in {{owner}}\'s language: "Take your vitamins"'
     ),
   when: When.optional().describe(
-    "When it rings (`set`, `change`), or when a `later` one comes back: `at` or `inMinutes` alone, an hour when he said none"
+    "When it rings (`set`, `change`), or when a `later` one comes back: `at` or `inMinutes` alone, an hour when {{owner}} said none"
   ),
   zone: z
     .string()
@@ -153,7 +155,7 @@ export const ReminderChange = z.strictObject({
     .nullable()
     .optional()
     .describe(
-      "Only when its time belongs to a place (a flight, a call there): that IANA zone; null or left out: wherever he is"
+      "Only when its time belongs to a place (a flight, a call there): that IANA zone; null or left out: wherever {{owner}} is"
     ),
 });
 export type ReminderChange = z.infer<typeof ReminderChange>;

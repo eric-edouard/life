@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { exec } from "../core/proc";
+import { settings, setSettings } from "../core/settings";
 import { takeCodexUse, whileCodexIsIdle } from "./providers/codex/codex-use";
 import type { VoiceModelCall } from "./voice-model-call";
 import {
@@ -343,5 +344,21 @@ test("OpenRouter pauses voice without losing the request, then answers", async (
     ask.mockRestore();
     if (old === undefined) delete process.env.OPENROUTER_API_KEY;
     else process.env.OPENROUTER_API_KEY = old;
+  }
+});
+
+test("deferred AI refuses a direct voice call before opening Claude", async () => {
+  const prior = settings().aiDeferred;
+  try {
+    setSettings({ aiDeferred: true });
+    const marker = join(home, "seen");
+    const claude = program("claude", `touch "${marker}"`);
+    expect(await runVoiceModelCall(call(), { claude })).toEqual({
+      canRetryLater: false,
+      unrun: "Choose an AI account in Life first.",
+    });
+    expect(existsSync(marker)).toBe(false);
+  } finally {
+    setSettings({ aiDeferred: prior ?? null });
   }
 });

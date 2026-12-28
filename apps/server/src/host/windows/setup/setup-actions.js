@@ -117,6 +117,8 @@ const FOLDERS_AGAIN_MS = 5000;
  * `SetupSources.swift`).
  * @param {string} said */
 export function googleSignInWhy(said) {
+  if (said.includes("This build has no Google client"))
+    return "Google sign-in isn’t available in this build. Skip for now and connect Google after installing a build that supports it.";
   if (
     /Your Google Workspace admin blocked Life|admin_policy_enforced|org_internal|not authorized to access Google Workspace/i.test(
       said
@@ -213,6 +215,7 @@ export function createSetupActions(rawCtx) {
     const on = list.filter((x) => S.picked[x.id] && x.state === "off");
     /** @type {string[]} */
     const added = [];
+    let attemptedGoogle = false;
     for (const x of on) {
       if (x.id === "google") {
         const email = S.email.trim();
@@ -235,6 +238,7 @@ export function createSetupActions(rawCtx) {
           S.rowWhy.google = googleSignInWhy(signedIn.error ?? "");
           continue;
         }
+        attemptedGoogle = true;
         S.picked.google = false;
         S.rowWhy.google = undefined;
         // `connect-google` already enabled gmail, appointmentsCalendar and todoList.
@@ -255,12 +259,29 @@ export function createSetupActions(rawCtx) {
         ...added.filter((a) => !current.includes(a)),
       ]);
     }
-    void readState()
-      .then(draw)
-      .catch(() => undefined);
+    await readState().catch(() => undefined);
+    if (attemptedGoogle) {
+      const googleInt =
+        /** @type {{ state?: string, why?: string } | undefined} */ (
+          sources().find((x) => x.id === "google")
+        );
+      if (
+        googleInt !== undefined &&
+        googleInt.state !== "working" &&
+        googleInt.state !== "connecting"
+      ) {
+        S.rowWhy.google =
+          googleInt.why ??
+          "Sign-in didn’t finish. Try again with this account or choose another.";
+        if (googleInt.state === "off") {
+          S.picked.google = true;
+        }
+      }
+    }
+    draw();
   }
 
-  /** Signs in one more Google account after the first is connected.
+  /** Signs in one more Google account after the first is connected, or retries an incomplete Google sign-in.
    * @param {AbortSignal | undefined} signal */
   async function connectAnotherGoogle(signal) {
     const address = S.extraGoogle.trim();
@@ -287,9 +308,21 @@ export function createSetupActions(rawCtx) {
     }
     S.rowWhy.google = undefined;
     S.extraGoogle = "";
-    void readState()
-      .then(draw)
-      .catch(() => undefined);
+    await readState().catch(() => undefined);
+    const googleInt =
+      /** @type {{ state?: string, why?: string } | undefined} */ (
+        sources().find((x) => x.id === "google")
+      );
+    if (
+      googleInt !== undefined &&
+      googleInt.state !== "working" &&
+      googleInt.state !== "connecting"
+    ) {
+      S.rowWhy.google =
+        googleInt.why ??
+        "Sign-in didn’t finish. Try again with this account or choose another.";
+    }
+    draw();
   }
 
   /** Unticks a source he turned on that never finished, so a permission he skipped or an empty app never holds the step.
@@ -498,9 +531,11 @@ export function createSetupActions(rawCtx) {
 
   /** Makes the AI he picked Life's own: `init` on a new install, else `ai`. Returns why it couldn't, or nothing.
    * @returns {Promise<string>} */
-  async function saveAiPick() {
+  async function saveAiPick(defer = false) {
     const readArgs = () =>
-      /** @type {string[] | null} */ (/** @type {unknown} */ (aiCommand()));
+      /** @type {string[] | null} */ (
+        /** @type {unknown} */ (aiCommand(defer))
+      );
     let args = readArgs();
     if (args === null) {
       return "Life couldn’t read your setup choices. Choose a provider again.";
@@ -868,6 +903,7 @@ export function createSetupActions(rawCtx) {
   /** He picked how Life thinks: DeepSeek discloses memory-only behavior & costs before activation; Claude/ChatGPT start directly.
    * @param {string} choice */
   function pickAi(choice) {
+    if (S.busy) return;
     const picks = /** @type {{ id: string }[]} */ (
       /** @type {unknown} */ (aiPicks())
     );
@@ -1133,6 +1169,22 @@ export function createSetupActions(rawCtx) {
     enterAddress,
     hideCode,
     maybeAutoShowCode,
+    async deferAi() {
+      if (
+        S.app?.started !== false ||
+        S.ai !== null ||
+        S.flows.ai?.running === true ||
+        S.confirmingDeepSeek
+      )
+        return;
+      S.saveWhy = await saveAiPick(true);
+      if (S.saveWhy === "") {
+        if (started()) go(1);
+        else
+          S.saveWhy =
+            "Life couldn’t confirm setup. Check your connection and try again.";
+      }
+    },
     pickAi,
     readBackupCheck,
     readFolders,

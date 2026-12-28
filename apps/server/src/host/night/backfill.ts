@@ -394,7 +394,8 @@ async function runBackfill(now: Date, steps: BackfillSteps = STEPS) {
   if (from === undefined || from === "") {
     return;
   }
-  if (await isMemoryModelPaused(historyEngine())) return;
+  if (settings().aiDeferred || (await isMemoryModelPaused(historyEngine())))
+    return;
   const state = readBackfillState() ?? { weeks: {} };
   const isNewPick = state.from !== from;
   if (isNewPick) {

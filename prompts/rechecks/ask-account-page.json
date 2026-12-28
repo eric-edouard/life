@@ -1,9 +1,9 @@
 {
-  "codeSha256": "28064fcb942e53b2112d4bfb53b09d5503169b52626416c5466d0dbf8fe50f0a",
-  "engine": "openrouter",
+  "codeSha256": "43cd1ecad51719eae70cef0a2b5d1fdf374eb0897d367b487239ea2c68ed9f20",
+  "engine": "claude",
   "file": "ask-account-page.v2.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "ask-account-page-owner-contract",
@@ -21,8 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-account-page.calls.json",
-  "outputsSha256": "3d47917900349979cee0c5349a98ac471b0204da7249fc085db809f01303f670",
+  "outputsSha256": "f93810b1ade28f6560b9351d8410905a31b8373497ada2cc75a9e8c9d8ef8cf2",
   "promptSha256": "83daea1c1854076bdccdecc944ba375ba7eddddaf3e7d807c88c5dda827fd673",
-  "realCalls": 2,
-  "routes": ["openrouter:DeepInfra"]
+  "realCalls": 2
 }

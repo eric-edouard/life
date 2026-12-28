@@ -52,7 +52,7 @@ const pagesOf = (): (string | undefined)[] => {
       "A made-up read.",
       (): string => {
         n += 1;
-        return `page ${n}`;
+        return `page ${n}`.padEnd(301);
       },
     ] as const,
   };
@@ -110,6 +110,9 @@ describe("server-lifetime", () => {
   });
 
   it("reads a lazy tool page per request, never compiled", () => {
-    expect(pagesOf()).toStrictEqual(["page 1", "page 2"]);
+    expect(pagesOf()).toStrictEqual([
+      "page 1".padEnd(301),
+      "page 2".padEnd(301),
+    ]);
   });
 });

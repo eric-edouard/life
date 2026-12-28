@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
+import { createSetupActions, googleSignInWhy } from "./setup/setup-actions.js";
 import { createAddressActions } from "./setup/setup-address.js";
 import { AGENTS } from "./setup/setup-agents.js";
 import {
@@ -155,7 +156,7 @@ describe("windows-setup-closing", () => {
     expect(html).toContain('data-copy-text="ABC123"');
   });
 
-  test("the closing screen shows You're connected when paired (honest web address states) and Almost ready when deferred", () => {
+  test("the closing screen shows You're connected when paired (honest web address states) and Life is running with direct actions when deferred", () => {
     Object.assign(S, {
       app: { phonePaired: true, started: true },
       done: true,
@@ -206,13 +207,18 @@ describe("windows-setup-closing", () => {
     expect(ui().done()).toContain("Setting up…");
     expect(ui().done()).not.toContain("https://k7p2m9x4qa.hostedbyme.app");
 
-    // Deferred pairing ("Pair later") respects the user's choice: Close for now is primary, Pair now is secondary.
+    // Deferred pairing ("Pair later") stays neutral and exposes AI, Connect apps, Backup, and Pair directly.
     S.app = { phonePaired: false, started: true };
     const deferredHtml = ui().done();
-    expect(deferredHtml).toContain("Almost ready");
+    expect(deferredHtml).toContain("Life is running");
+    expect(deferredHtml).toContain("You can pair your phone anytime.");
     expect(deferredHtml).not.toContain("You’re connected");
+    expect(deferredHtml).not.toContain("Almost ready");
     expect(deferredHtml).toContain("Not paired yet");
-    expect(deferredHtml).toContain('data-open-step="pair">Pair now');
+    expect(deferredHtml).toContain("data-accounts>Set up");
+    expect(deferredHtml).toContain('data-open-step="sources">Choose');
+    expect(deferredHtml).toContain('data-open-step="backup">Set up');
+    expect(deferredHtml).toContain('data-open-step="pair">Pair');
     expect(stepAnswerOf("done", { S, sources: () => [] })).toBe(
       "Close for now"
     );
@@ -712,4 +718,157 @@ test("Windows setup separates identity from power and option lists use role=radi
     S.folders = prev.folders;
     S.ints = prev.ints;
   }
+});
+
+describe("Windows onboarding V2 surfaces", () => {
+  test("identity shows optional email directly, tucks phone behind disclosure, and keeps privacy visible", () => {
+    Object.assign(S, {
+      computer: { suggestedName: "Avery Sample" },
+      email: "",
+      name: "Avery Sample",
+      phone: "",
+    });
+    const html = createStepsUI({ S }).identity();
+    expect(html).toContain('<label for="email">Email (optional)</label>');
+    expect(html).toContain("<summary>Add phone number (optional)</summary>");
+    expect(html).not.toContain('<details class="more-opts" open>');
+    expect(html).toContain(
+      "Life uses your name, email and phone to know which messages and mail are yours."
+    );
+    // Privacy line sits outside <details>.
+    expect(
+      html.indexOf("Life uses your name, email and phone")
+    ).toBeGreaterThan(html.indexOf("</details>"));
+  });
+
+  test("backup empty state shows cloud logos, Check again, and skip-only footer", () => {
+    Object.assign(S, {
+      backupKey: null,
+      checkedFolders: true,
+      checkingFolders: false,
+      folders: [],
+      hasBackup: false,
+      settings: {},
+    });
+    const html = createStepsUI({ S, provider: () => "your cloud" }).backup();
+    expect(html).toContain("No cloud folder found yet.");
+    expect(html).toContain("/marks/networks/onedrive.svg");
+    expect(html).toContain("/marks/networks/google-drive.svg");
+    expect(html).toContain("data-refresh-folders");
+    expect(html).toContain(
+      "You’ll save a recovery key before the first backup."
+    );
+    expect(stepAnswerOf("backup", { S, sources: () => [] })).toBeNull();
+
+    // Once a folder exists, the primary action returns.
+    S.folders = [{ name: "OneDrive", path: "C:\\Users\\demo\\OneDrive" }];
+    expect(stepAnswerOf("backup", { S, sources: () => [] })).toBe(
+      "Back up here"
+    );
+  });
+
+  test("Google incomplete sign-in surfaces honest outcome, prefills email, and connectAll verifies real state", async () => {
+    const integrations = [
+      {
+        group: "sources",
+        id: "google",
+        name: "Google",
+        privacy: "Local tokens only.",
+        state: "waiting_on_user",
+      },
+    ];
+    Object.assign(S, {
+      email: "avery@example.com",
+      extraGoogle: "",
+      ints: integrations,
+      picked: { google: true },
+      rowWhy: {},
+    });
+    const ui = createStepsUI({
+      S,
+      integrationWithId: (id: string) => integrations.find((x) => x.id === id),
+      sources: () => integrations,
+    });
+    const waitingHtml = ui.sources();
+    expect(waitingHtml).toContain("/marks/networks/google.svg");
+    expect(waitingHtml).toContain(
+      "Sign-in didn’t finish. Try again with this account or choose another."
+    );
+    expect(waitingHtml).toContain('value="avery@example.com"');
+    expect(waitingHtml).toContain("data-add-google>Try again");
+    expect(waitingHtml).toContain("You approve each send.");
+
+    // connectAll awaits readState and surfaces incomplete Google sign-in if state stays waiting_on_user.
+    S.ints = [
+      {
+        group: "sources",
+        id: "google",
+        name: "Google",
+        state: "off",
+      },
+    ];
+    S.picked = { google: true };
+    const rowWhy: Record<string, string | undefined> = {};
+    S.rowWhy = rowWhy;
+    const actions = createSetupActions({
+      S,
+      codex: { codexLines: () => [] },
+      command: () => Promise.resolve({ code: 0, out: "" }),
+      draw: () => undefined,
+      finish: () => undefined,
+      go: () => undefined,
+      isFinished: () => false,
+      json: (t: string): unknown => JSON.parse(t),
+      leaveKey: () => undefined,
+      readApp: () => Promise.resolve(),
+      readState: () => {
+        S.ints = [
+          {
+            group: "sources",
+            id: "google",
+            name: "Google",
+            state: "waiting_on_user",
+          },
+        ];
+        return Promise.resolve();
+      },
+    });
+    await actions.connectAll();
+    expect(rowWhy.google).toContain("Sign-in didn’t finish.");
+    await actions.connectAnotherGoogle(undefined);
+    expect(rowWhy.google).toContain("Enter a Google email");
+    expect(googleSignInWhy("This build has no Google client")).toContain(
+      "isn’t available in this build"
+    );
+  });
+
+  test("AI provider marks stay intact and pair instructions are phone-neutral", () => {
+    Object.assign(S, {
+      app: { started: true },
+      code: "DEMO42",
+      link: "life://pair?code=DEMO42",
+      pairSince: 1000,
+      pairedAtEntry: false,
+    });
+    const ui = createStepsUI({
+      S,
+      aiIntegration: () => undefined,
+      aiPicks: () => [
+        { id: "claude", line: "Claude line", name: "Claude" },
+        { id: "codex", line: "Codex line", name: "ChatGPT (Codex)" },
+        { id: "openrouter", line: "OR line", name: "OpenRouter" },
+      ],
+      phoneOriginProblem: () => "",
+    });
+    const aiHtml = ui.ai();
+    expect(aiHtml).toContain("/marks/providers/claude.svg");
+    expect(aiHtml).toContain("/marks/providers/openai.svg");
+    expect(aiHtml).toContain("/marks/providers/openrouter.svg");
+
+    const pairHtml = ui.pair();
+    expect(pairHtml).toContain("Scan this code with Life on your phone.");
+    expect(pairHtml).toContain("Need the phone app?");
+    expect(pairHtml).not.toContain("Need the iPhone app?");
+    expect(pairHtml).not.toContain("Open Life on your iPhone");
+  });
 });

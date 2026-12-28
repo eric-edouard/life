@@ -1500,6 +1500,35 @@ ul.going {
   margin-top: 28px;
 }
 
+.setup-choices {
+  display: grid;
+  overflow: auto;
+  min-height: 100px;
+  gap: 8px;
+  width: min(100%, 400px);
+  margin-top: 20px;
+}
+
+.setup-choices button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--tile);
+  border-radius: 16px;
+}
+
+.setup-choices button:hover {
+  background: var(--glass);
+}
+
+.setup-choices button > span:last-child {
+  margin-left: auto;
+  background: var(--tint);
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
 .notice .cream {
   margin-top: 22px;
 }

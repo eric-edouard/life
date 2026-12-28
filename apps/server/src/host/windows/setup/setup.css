@@ -2114,6 +2114,36 @@ h3.grp small {
   border-radius: 50%;
 }
 
+.row-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border-radius: var(--control-radius);
+}
+
+.cloud-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cloud-item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 14.5px;
+  font-weight: 550;
+}
+
+.done-actions .move-row > div {
+  flex: 1;
+}
+.done-actions {
+  gap: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .body.enter > *,
   .move-l,

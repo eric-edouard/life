@@ -131,7 +131,7 @@ export function mainSessionToolsOf(
           .max(200)
           .optional()
           .describe(
-            "When several assignments make one answer: the assignment (`asg_…`, from an earlier receipt) this one reports to instead of his thread"
+            "When several assignments make one answer: the assignment (`asg_…`, from an earlier receipt) this one reports to instead of {{owner}}'s thread"
           ),
         said: z.string().min(1).max(8000),
         to: z
@@ -149,7 +149,7 @@ export function mainSessionToolsOf(
           .max(120)
           .optional()
           .describe(
-            "With `question`: how long to wait for its reply, up to 120 (default 60); past it, the reply lands on his thread"
+            "With `question`: how long to wait for its reply, up to 120 (default 60); past it, the reply lands on {{owner}}'s thread"
           ),
       }),
       isData: true,
@@ -209,9 +209,9 @@ export function mainSessionToolsOf(
       says: [
         "Hand the owner's ask (`said`, exact words) to an active registered `agent` (`read_registered_agents`), a durable worker that keeps the work, waits for replies or events, and reports back. Pass `matter` for an existing Matter (matching its `agentService.scopes` program when set), or `question` to ask about its work. Returns a receipt (`handed` is assigned, not done).",
         [
-          "`kind`: research, lookup, booking, reply, redraft (his comment on its own draft; the receipt means no new card exists yet) or other; `question` asks the agent about its work, its answer back within `wait_seconds` (60 by default) or on his thread. With no active agent, ask `change_registered_agent` to start one on his word.",
+          "`kind`: research, lookup, booking, reply, redraft ({{owner}}'s comment on its own draft; the receipt means no new card exists yet) or other; `question` asks the agent about its work, its answer back within `wait_seconds` (60 by default) or on {{owner}}'s thread. With no active agent, ask `change_registered_agent` to start one on {{owner}}'s word.",
           "Pass `matter` to join its existing goal. Separate outcomes need independent work even in one chat. `to`: an open assignment from an earlier receipt or answered question, for additions, corrections or a stop specific to that task. Stopping the agent affects all its work. For independent work start a worker with `change_registered_agent` or, in Only what I ask for, omit `to`. `reports_to`: when several assignments make one answer, the one this reports to (corrections too).",
-          "One forward per ask and destination: the same again returns the same receipt. The receipt says what happens `next` and where the `result` goes (his thread, with a push attempt): don't poll for it. When he asks how it is going, `read_assignment` or `read_matter` shows it. If nothing could take the work, tell him.",
+          "One forward per ask and destination: the same again returns the same receipt. The receipt says what happens `next` and where the `result` goes ({{owner}}'s thread, with a push attempt): don't poll for it. When {{owner}} asks how it is going, `read_assignment` or `read_matter` shows it. If nothing could take the work, tell {{owner}}.",
           `An agent can wait for ${waits}, and follow up in Life while the host runs. Verify the wait in read_assignment. Assignment alone proves no schedule. Push depends on notifications and delivery.`,
           '"Remind me", at a time or when something happens, is yours: `change_reminder`, never an agent.',
         ].join(" "),
@@ -245,11 +245,11 @@ export function mainSessionToolsOf(
       says: [
         "The owner's reminders, which Life rings itself: `set` one, or by its id `change`, `done`, `later`, `stop`. Returns its next times.",
         [
-          "Any repetition he asks for, every minute included: no limit. `when` is `at` (the clock where he is) or `inMinutes`, with `every` {n, unit} and `days`, `monthDays`, `times`, `between`, `until` to narrow it: not on weekends is every 1 day on mon to fri. Two moments no schedule holds are two reminders.",
-          "Judge from his words what missing it costs. One that means nothing later gets `staleMinutes` (do not drink tonight: until the morning), one he must not miss gets `ringAgainMinutes`; most need neither.",
-          "`change` replaces only the fields given (`when` whole) and returns `before`; with none, it puts back a stopped or done one. When his bare done, later or stop fits several, ask which.",
-          'When he names what should happen instead of a time, `when` is `on` with `words`: a place he reaches (`channels: ["places"]` with its `latitude` and `longitude` from `read_places_visited`), a person who writes or calls (`person`, by id, `from_me: false`), a payment (`channels: ["payments"]`), something said (`channels: ["voice"]`). Filter wide enough to catch every way it could happen, a refund\'s amount left open: at each match Life reads the source and judges whether it is what he meant. A bank list can lag: for a payment that may already have happened, look first (`read_payments`) and say what was found. When any words would do, leave `text_matches` out.',
-          'It tells him once, or each time, with `everyTime`, when he asks for that. An arrival is noticed 5 to 10 minutes late, a payment when his bank\'s list is read, speech a few minutes after the conversation. For his own timing ("sometime this week", "once a month at a good moment"), `look` with the time from which a moment may be picked.',
+          "Any repetition {{owner}} asks for, every minute included: no limit. `when` is `at` (the clock where {{owner}} is) or `inMinutes`, with `every` {n, unit} and `days`, `monthDays`, `times`, `between`, `until` to narrow it: not on weekends is every 1 day on mon to fri. Two moments no schedule holds are two reminders.",
+          "Judge from {{owner}}'s words what missing it costs. One that means nothing later gets `staleMinutes` (do not drink tonight: until the morning), one {{owner}} must not miss gets `ringAgainMinutes`; most need neither.",
+          "`change` replaces only the fields given (`when` whole) and returns `before`; with none, it puts back a stopped or done one. When {{owner}}'s bare done, later or stop fits several, ask which.",
+          'When {{owner}} names what should happen instead of a time, `when` is `on` with `words`: a place {{owner}} reaches (`channels: ["places"]` with its `latitude` and `longitude` from `read_places_visited`), a person who writes or calls (`person`, by id, `from_me: false`), a payment (`channels: ["payments"]`), something said (`channels: ["voice"]`). Filter wide enough to catch every way it could happen, a refund\'s amount left open: at each match Life reads the source and judges whether it is what {{owner}} meant. A bank list can lag: for a payment that may already have happened, look first (`read_payments`) and say what was found. When any words would do, leave `text_matches` out.',
+          'It tells {{owner}} once, or each time, with `everyTime`, when {{owner}} asks for that. An arrival is noticed 5 to 10 minutes late, a payment when {{owner}}\'s bank\'s list is read, speech a few minutes after the conversation. For {{owner}}\'s own timing ("sometime this week", "once a month at a good moment"), `look` with the time from which a moment may be picked.',
           "This only reminds: work to do when it happens is an agent's (`forward_owner_ask_to_agent`).",
         ].join(" "),
       ],

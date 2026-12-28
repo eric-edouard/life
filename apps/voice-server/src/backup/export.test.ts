@@ -46,8 +46,6 @@ import {
   recordingChoices,
   speakerAssignments,
   timelineSpans,
-  voiceApprovals,
-  voiceClips,
   voiceSamples,
 } from "@voice/db/schema";
 import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
@@ -116,7 +114,7 @@ const seedHistoricalAudio = (jobId: string, conversationId: string): void => {
     )
     .run();
 };
-// What he chose to keep and who agreed: a restore that lost these would forget it.
+// What he chose to keep: a restore that lost it would forget it.
 const seedRecordingPrivacy = () => {
   env.db
     .insert(recordingChoices)
@@ -127,31 +125,13 @@ const seedRecordingPrivacy = () => {
       voices: "everyone",
     })
     .run();
-  const approval = env.db
-    .insert(voiceApprovals)
-    .values({ scope: "always", source: "owner" })
-    .returning()
-    .get();
-  env.db
-    .insert(voiceClips)
-    .values({
-      approvalId: approval.id,
-      audio: new Uint8Array([1, 2, 3]),
-      durationSeconds: 9,
-      embeddings: [[0.2, 0.8]],
-      modelId: "identity-test",
-      modelRevision: "1",
-    })
-    .run();
   env.db
     .insert(heldPages)
     .values({ pages: [[1, 9]], sourceId: "pendant-1" })
     .run();
 };
 const recordingPrivacyOf = (db: typeof env.db) =>
-  [recordingChoices, voiceApprovals, voiceClips, heldPages].map((table) =>
-    db.select().from(table).all()
-  );
+  [recordingChoices, heldPages].map((table) => db.select().from(table).all());
 beforeAll(async () => {
   env = testDb();
   dir = await mkdtemp(join(tmpdir(), "voice-export-"));

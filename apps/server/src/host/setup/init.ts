@@ -78,7 +78,7 @@ export function engineChangesOf(
  * `"voice"` in `sources`, never writing inferred languages to `truth/people.yaml`).
  */
 export function initialChangesOf(
-  choice: EngineChoice,
+  choice: EngineChoice | "later",
   before: Pick<Settings, "agentService" | "budget" | "sources" | "voice">,
   language?: string,
   neverSleep?: boolean,
@@ -93,9 +93,9 @@ export function initialChangesOf(
     ...seededSources.filter((s) => !before.sources.includes(s)),
   ];
   return [
-    ...engineChangesOf(choice, before),
+    ...(choice === "later" ? [] : engineChangesOf(choice, before)),
     // With agents just turned on, a fresh install stands at the automation level "Asks first".
-    ...(before.agentService === undefined
+    ...(choice !== "later" && before.agentService === undefined
       ? [{ key: "messaging.agentReplies", value: true }]
       : []),
     ...(language ? [{ key: "memoryLanguage", value: language }] : []),
@@ -181,7 +181,8 @@ function removeLeftovers(dir: string): string | undefined {
 export async function init(
   owner: Owner,
   data = OWNER_DATA_DIR,
-  now = clock()
+  now = clock(),
+  beforePublish?: () => void
 ): Promise<string | undefined> {
   const dir = realDirOf(data);
   if (!isEmpty(dir)) {
@@ -230,6 +231,7 @@ export async function init(
     if (existsSync(dir)) {
       rmdirSync(dir);
     }
+    beforePublish?.();
     renameSync(stage, dir);
     return leftover;
   } catch (error) {

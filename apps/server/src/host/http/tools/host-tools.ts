@@ -33,7 +33,7 @@ export const SLEEP_HOST = connectorTool({
     });
     return { sleeping: true };
   },
-  says: "Puts his computer to sleep now, from his phone or Mac app.",
+  says: "Puts {{owner}}'s computer to sleep now, from {{owner}}'s phone or Mac app.",
   surfaces: ["connector"],
 });
 

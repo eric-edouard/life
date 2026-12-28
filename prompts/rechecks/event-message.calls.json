@@ -7,17 +7,17 @@
     },
     "log": {
       "engine": "claude",
-      "input": 867,
+      "input": 865,
       "model": "haiku",
       "ok": true,
       "output": 8,
       "prompt": "event-message.v2",
-      "run": "prompt-case-6e9d3810-6585-4855-9f82-4c3f708b414f"
+      "run": "prompt-case-be1fc40f-07d4-492e-819b-747d49fdb194"
     },
     "output": {
       "both": true
     },
-    "run": "prompt-case-6e9d3810-6585-4855-9f82-4c3f708b414f",
+    "run": "prompt-case-be1fc40f-07d4-492e-819b-747d49fdb194",
     "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Avery's own by default; `from_me: false` for only others', `true` for only Avery's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Avery's name or common words; when a wake brought nothing for your work, tighten the wait."
   },
   {
@@ -28,17 +28,17 @@
     },
     "log": {
       "engine": "claude",
-      "input": 885,
+      "input": 881,
       "model": "haiku",
       "ok": true,
-      "output": 197,
+      "output": 172,
       "prompt": "event-message.v2",
-      "run": "prompt-case-04b8d6a1-8969-4941-bf85-c12e07266d3a"
+      "run": "prompt-case-601ef189-1cd1-4b75-a9ef-5cf78c843bea"
     },
     "output": {
       "appropriate": false
     },
-    "run": "prompt-case-04b8d6a1-8969-4941-bf85-c12e07266d3a",
+    "run": "prompt-case-601ef189-1cd1-4b75-a9ef-5cf78c843bea",
     "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Avery's own by default; `from_me: false` for only others', `true` for only Avery's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Avery's name or common words; when a wake brought nothing for your work, tighten the wait."
   }
 ]

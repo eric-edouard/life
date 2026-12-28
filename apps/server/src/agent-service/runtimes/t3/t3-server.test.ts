@@ -15,7 +15,11 @@ import { join, win32 } from "node:path";
 import { memoryCodexHome } from "../../../core/codex-login";
 import { held, takeOwned } from "../../../core/lock";
 import { agentEnvOf } from "../send-guard-env";
-import { T3_ENVIRONMENT_ID_FILE_ENV } from "../tool-guard";
+import {
+  mainHelperRefusalOf,
+  sendRefusalOf,
+  T3_ENVIRONMENT_ID_FILE_ENV,
+} from "../tool-guard";
 import type { T3Launch, T3ServerDeps } from "./t3-server";
 import {
   bootstrapTokenOf,
@@ -634,14 +638,51 @@ describe("the settings Life holds", () => {
     expect(
       t3SettingsOf({ claudeDisallowedToolsOnThreads: {} })
         .claudeDisallowedToolsOnThreads
-    ).toEqual({
+    ).toMatchObject({
       "life-main-": [
         "Artifact",
         "Workflow",
         "ScheduleWakeup",
         "ReportFindings",
+        "mcp__t3-code__delegate_task",
+        "mcp__t3_code_direct__delegate_task",
       ],
     });
+  });
+
+  test("t3-tools-hidden-only-when-refused: every T3 tool left off all threads is one the send guard refuses, a linked peer's named or not", () => {
+    const hidden = T3_SETTINGS_LIFE_HOLDS.claudeDisallowedToolsOnThreads[""];
+    expect(hidden).toContain("mcp__t3-code__preview_open");
+    const facts = { t3EnvironmentId: "env_self" };
+    const isRefused = (tool_name: string, tool_input: object) =>
+      sendRefusalOf({ tool_input, tool_name }, facts) !== undefined;
+    expect(
+      hidden.filter(
+        (name) =>
+          !(
+            isRefused(name, {}) &&
+            isRefused(name, { environmentId: "env_peer" })
+          )
+      )
+    ).toEqual([]);
+    // What the guard lets through on some turn stays listed.
+    for (const name of [
+      "delegate_task",
+      "task_status",
+      "task_cancel",
+      "orchestrator_capabilities",
+      "t3_environment_links",
+      "t3_thread_send",
+      "t3_project_list",
+    ]) {
+      expect(
+        isRefused(`mcp__t3-code__${name}`, { environmentId: "env_peer" })
+      ).toBe(false);
+      expect(hidden).not.toContain(`mcp__t3-code__${name}`);
+    }
+    expect(
+      mainHelperRefusalOf("life-main-1", "mcp__t3-code__delegate_task")
+    ).toBeDefined();
   });
 
   test("personal duplicate `life` MCP server is disabled while preserving other user-disabled MCP servers", () => {

@@ -553,7 +553,7 @@ export function eventTypes() {
         inputSchema: z.toJSONSchema(
           argumentsOf(channels).extend({
             account: EventFilter.shape.account.describe(
-              `${EventFilter.shape.account.description}. His accounts: ${accountsLineOf(ownMailAccountsNow())}`
+              `${EventFilter.shape.account.description}. {{owner}}'s accounts: ${accountsLineOf(ownMailAccountsNow())}`
             ),
           }),
           { io: "input" }
@@ -564,7 +564,7 @@ export function eventTypes() {
       ...Object.entries(OWNER_REQUEST_EVENT_OF).map(([name, { about }]) => ({
         delivery: DELIVERY,
         description: about.includes("{{owner}}")
-          ? about.replaceAll("{{owner}}", readOwnerName())
+          ? about.replaceAll("{{owner}}", () => readOwnerName())
           : about,
         inputSchema: z.toJSONSchema(z.object({}).strict(), { io: "input" }),
         name,

@@ -15,7 +15,7 @@ import {
 } from "../../core/settings";
 import type { Caller } from "../../host/connector/tool-call";
 import { OWNER_CHANGES } from "../../host/health/owner-changes";
-import { descriptionOf, saysOf } from "../../host/http/mcp-tool";
+import { descriptionOf, namingOwner, saysOf } from "../../host/http/mcp-tool";
 import { DELETE_FROM_MEMORY } from "../../host/http/tools/memory-correction-tools";
 import { CHANGE_LOCAL_CHAT_STATE } from "../../host/http/tools/messaging-tools";
 import { SUBMIT_REQUEST_FOR_OWNER } from "../../host/http/tools/owner-request-tools";
@@ -125,7 +125,7 @@ test("each shared write has one text: the connector shows its line, the agent to
   const said = (tools: Listed, name: string) =>
     tools.find((t) => t.name === name)?.description;
   const words =
-    "on his words (`said`, his own words from this or a recent ask): ";
+    "on {{owner}}'s words (`said`, {{owner}}'s own words from this or a recent ask): ";
   for (const w of SHARED) {
     const [line, page] = saysOf(w.says);
     // The main session passes his words wherever a write takes `said`, a card's optional one included.
@@ -138,15 +138,17 @@ test("each shared write has one text: the connector shows its line, the agent to
           : "";
     expect([w.name, said(connector, w.name)]).toEqual([
       w.name,
-      descriptionOf(w.name, line, page !== undefined, w.isHisOnly),
+      namingOwner(descriptionOf(w.name, line, page !== undefined, w.isHisOnly)),
     ]);
     expect([w.name, said(agentTool, w.name)]).toEqual([
       w.name,
-      descriptionOf(w.name, `${role}${line}`, page !== undefined),
+      namingOwner(descriptionOf(w.name, `${role}${line}`, page !== undefined)),
     ]);
     expect([w.name, said(noReads, w.name)]).toEqual([
       w.name,
-      page === undefined ? `${role}${line}` : `${role}${line}\n\n${page}`,
+      namingOwner(
+        page === undefined ? `${role}${line}` : `${role}${line}\n\n${page}`
+      ),
     ]);
   }
 });
@@ -637,7 +639,7 @@ async function fetchAtReads(id: string, ref: string) {
 }
 
 test("the reads beside an agent tool server open the tool pages of the shared writes its role holds, and name them on a miss", async () => {
-  const page = saysOf(CHANGE_SETTING.says)[1] ?? "";
+  const page = namingOwner(saysOf(CHANGE_SETTING.says)[1] ?? "");
   expect(await fetchAtReads(main, "ask/change_setting")).toContain(
     page.slice(0, PAGE_HEAD)
   );

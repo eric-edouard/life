@@ -159,44 +159,25 @@ test("the recording privacy tables refuse a row that can't be acted on, and clip
   try {
     migrateDb(db);
     const run = (sql: string) => db.$client.run(sql);
-    const clip = (id: string, owner: string, job = "null") =>
-      `insert into voice_clips (id, approval_id, person_id, job_id, audio, created_at, duration_seconds, embeddings, model_id, model_revision)
-       values ('${id}', ${owner}, ${job}, x'00', 1, 9, '[[1]]', 'm', 'r')`;
+    const clip = (id: string, person: string, job: string) =>
+      `insert into voice_clips (id, person_id, job_id, audio, created_at, duration_seconds, embeddings, model_id, model_revision)
+       values ('${id}', '${person}', '${job}', x'00', 1, 9, '[[1]]', 'm', 'r')`;
     run(
       "insert into people (id, aliases, created_at, is_owner, name, updated_at) values ('p1', '[]', 1, 0, 'Clara', 1)"
     );
-    run(
-      `insert into transcription_jobs (id, admitted_at, audio_sha256, billable_seconds, created_at, prepared_duration_seconds, settings, settings_hash, updated_at)
-       values ('j1', 1, 'a', 1, 1, 1, '{}', 'h', 1)`
-    );
-    const approval = (id: string, scope: string, spans: string) =>
-      `insert into voice_approvals (id, approved_at, person_id, scope, source, spans) values ('${id}', 1, 'p1', '${scope}', 'spoken', ${spans})`;
-    run(approval("always", "always", "null"));
-    run(approval("once", "once", `'{"sourceId":"s","spans":[[1,2]]}'`));
-    // What a `once` covers is always known, and only a `once` is bound to moments.
-    expect(() => run(approval("x", "once", "null"))).toThrow("CHECK");
-    expect(() => run(approval("x", "always", "'{}'"))).toThrow("CHECK");
-
-    run(clip("c1", "'always', null"));
-    run(clip("c2", "null, 'p1'", "'j1'"));
-    // One owner each, one clip per owner.
-    expect(() => run(clip("x", "'once', 'p1'"))).toThrow("CHECK");
-    expect(() => run(clip("x", "null, null"))).toThrow("CHECK");
-    expect(() => run(clip("x", "null, 'p1'"))).toThrow("UNIQUE");
-    const clips = () =>
-      db.$client.query("select id from voice_clips order by id").values();
+    const job = `insert into transcription_jobs (id, admitted_at, audio_sha256, billable_seconds, created_at, prepared_duration_seconds, settings, settings_hash, updated_at)
+       values ('j1', 1, 'a', 1, 1, 1, '{}', 'h', 1)`;
+    run(job);
+    const clips = () => db.$client.query("select id from voice_clips").values();
+    run(clip("c1", "p1", "j1"));
+    // One clip per person.
+    expect(() => run(clip("x", "p1", "j1"))).toThrow("UNIQUE");
     run("delete from transcription_jobs where id = 'j1'");
-    expect(clips()).toEqual([["c1"]]);
-
-    // The approval outlives the person's row.
+    expect(clips()).toEqual([]);
+    run(job);
+    run(clip("c2", "p1", "j1"));
     run("delete from people where id = 'p1'");
-    expect(
-      db.$client.query("select id, person_id from voice_approvals").values()
-    ).toEqual([
-      ["always", null],
-      ["once", null],
-    ]);
-    expect(clips()).toEqual([["c1"]]);
+    expect(clips()).toEqual([]);
 
     expect(() =>
       run(

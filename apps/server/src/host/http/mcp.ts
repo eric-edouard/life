@@ -79,6 +79,8 @@ const instructions = () => briefText("connector-instructions.v4");
 
 export interface BuildServerOptions {
   excludeTools?: readonly string[];
+  /** The main session's reads: the only agent's that hold his conversation with Life (`read_life_conversation`). */
+  isMainSession?: true;
   appKind?: LifeServer["appKind"];
 }
 
@@ -124,9 +126,15 @@ export function buildServer(
   if (options?.appKind !== undefined) {
     server.appKind = options.appKind;
   }
-  if (options?.excludeTools !== undefined && options.excludeTools.length > 0) {
-    server.excludeTools = new Set(options.excludeTools);
+  if (options?.isMainSession) {
+    server.isMainSession = true;
   }
+  server.excludeTools = new Set([
+    ...(options?.excludeTools ?? []),
+    ...(mode === "reads" && !server.isMainSession
+      ? ["read_life_conversation"]
+      : []),
+  ]);
   for (const t of CONNECTOR_TOOLS) {
     tool(server, t);
   }

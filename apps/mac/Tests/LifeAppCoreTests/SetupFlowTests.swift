@@ -2287,3 +2287,28 @@ func moveProgressStreamingBackAndActiveElsewhereRefresh() async throws {
     #expect(seenStages.first?.0 == 4)
     #expect(seenStages.first?.1 == nil)
 }
+
+@MainActor
+@Test("Set up later confirms identity once and goes to pairing without a sign-in")
+func freshSetupWithoutAI() async throws {
+    let replay = try Replay(started: false)
+    let setup = replay.setup(step: .ai)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    await setup.startWithoutAI()
+    #expect(!replay.ran.contains { $0.first == "init" })
+    setup.name = "Sample Owner"
+    setup.email = "sample@example.test"
+    setup.confirmYou()
+    let started = try answer(started: true, paired: false, wanted: [], fullDiskAccess: true)
+    replay.holdRun = { [weak replay] args in
+        if args.first == "init" { replay?.info = started }
+    }
+    await setup.startWithoutAI()
+    await setup.startWithoutAI()
+    let calls = replay.ran.filter { $0.first == "init" }
+    #expect(calls.count == 1)
+    let args = try #require(calls.first)
+    #expect(args.contains("later") && args.contains("sample@example.test"))
+    #expect(setup.step == .pair && replay.streamed.isEmpty)
+}
