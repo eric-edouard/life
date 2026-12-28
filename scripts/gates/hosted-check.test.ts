@@ -101,7 +101,7 @@ const workflowSchema = z.object({
 });
 
 describe("hosted check commands", () => {
-  it("each synthetic command runs once, with no private gate or proof writer", () => {
+  it("each synthetic command runs in its group, with no private gate or proof writer", () => {
     const { steps, macSteps } = checkCommands(false);
     const all = {
       ...steps,
@@ -112,11 +112,19 @@ describe("hosted check commands", () => {
     const selected = Object.keys(hostedGroups).flatMap((group) =>
       hostedSteps(group, "darwin")
     );
-    expect(selected.map((step) => step.name).sort(compare)).toStrictEqual(
+    expect(
+      [...new Set(selected.map((step) => step.name))].sort(compare)
+    ).toStrictEqual(
       Object.keys(all)
         .filter((name) => !local.has(name))
         .sort(compare)
     );
+    const linuxStatic = hostedSteps("static", "linux").map((step) => step.name);
+    expect(linuxStatic).toContain("swiftlint");
+    expect(linuxStatic).toContain("swift ast");
+    expect(linuxStatic).toContain("swift ast fixtures");
+    expect(linuxStatic).not.toContain("periphery");
+    expect(linuxStatic).not.toContain("swift format");
     expect(
       hostedSteps("apple", "darwin").find((step) => step.name === "periphery")
         ?.command
@@ -217,10 +225,14 @@ describe("base comparison", () => {
 
 const runPhaseCase = async (
   failing: ReadonlySet<string>
-): Promise<{ failed: string[]; ran: string[] }> => {
+): Promise<{
+  failed: string[];
+  outcome: "lint" | "ok" | "other";
+  ran: string[];
+}> => {
   const failed: string[] = [];
   const ran: string[] = [];
-  await runApplePhases(
+  const outcome = await runApplePhases(
     hostedSteps("apple", "darwin"),
     failed,
     (step: HostedStep): Promise<number> => {
@@ -228,21 +240,63 @@ const runPhaseCase = async (
       return Promise.resolve(failing.has(step.name) ? 1 : 0);
     }
   );
-  return { failed, ran };
+  return { failed, outcome, ran };
 };
 
 describe("apple phases", () => {
-  it("scans indexes despite red lints, and never after a failed build", async () => {
+  it("fails fast on blocking linters, continues on listed-only linters, and skips periphery after a failed build", async () => {
     const redLint = await runPhaseCase(new Set(["swiftlint", "swift ast"]));
+    expect(redLint.outcome).toBe("lint");
     expect(redLint.failed.sort(compare)).toStrictEqual([
       "swift ast",
       "swiftlint",
     ]);
-    expect(redLint.ran).toContain("periphery");
+    expect(redLint.ran).not.toContain("xcodebuild");
+    expect(redLint.ran).not.toContain("swift test");
+    expect(redLint.ran).not.toContain("swift test settings");
+    expect(redLint.ran).not.toContain("swift test life");
+    expect(redLint.ran).not.toContain("periphery");
+
+    const listedOnly = await runPhaseCase(new Set(["swift format"]));
+    expect(listedOnly.outcome).toBe("ok");
+    expect(listedOnly.failed).toStrictEqual([]);
+    expect(listedOnly.ran).toContain("swift test");
+    expect(listedOnly.ran).toContain("xcodebuild");
+    expect(listedOnly.ran).toContain("periphery");
 
     const redBuild = await runPhaseCase(new Set(["xcodebuild"]));
+    expect(redBuild.outcome).toBe("other");
     expect(redBuild.failed).toStrictEqual(["xcodebuild"]);
     expect(redBuild.ran).not.toContain("periphery");
+  });
+
+  it("portable.yml skips the Kit build fallback when hosted-check exits with lint-fail code 2", async () => {
+    const source = await Bun.file(".github/workflows/portable.yml").text();
+    const { check } = workflowSchema.parse(YAML.parse(source)).jobs;
+    const runChecks = check.steps.find((s) => s.id === "run-checks")?.run ?? "";
+    expect(runChecks).toContain(
+      'if [[ "$GROUP" = apple && "$rc" -ne 2 ]]; then'
+    );
+    expect(runChecks).toContain('exit "$rc"');
+  });
+
+  it("scoped Linux static skips Swift linters on non-Swift iOS project files while keeping contract tests", async () => {
+    for (const file of [
+      "apps/ios/project.yml",
+      "apps/ios/Catalyst.entitlements",
+    ]) {
+      const steps = await scopedHostedSteps(
+        "static",
+        "origin/main",
+        [file],
+        "linux"
+      );
+      const names = steps.map((s) => s.name);
+      expect(names).toContain("swift contract tests");
+      expect(names).not.toContain("swiftlint");
+      expect(names).not.toContain("swift ast");
+      expect(names).not.toContain("swift ast fixtures");
+    }
   });
 });
 describe("branch dispatch reporting", () => {
@@ -593,6 +647,61 @@ describe("hosted workflow", () => {
 });
 
 describe("hosted PR scoping", () => {
+  it("scopes Linux static Swift lint/AST steps to Swift and config/baseline diffs, skipping TS-only PRs", async () => {
+    const tsOnly = (
+      await scopedHostedSteps(
+        "static",
+        "58bee7e8",
+        ["apps/server/src/memory/matters/store.ts"],
+        "linux"
+      )
+    ).map((step) => step.name);
+    expect(tsOnly).not.toContain("swiftlint");
+    expect(tsOnly).not.toContain("swift ast");
+    expect(tsOnly).not.toContain("swift ast fixtures");
+    expect(tsOnly).not.toContain("swift contract tests");
+
+    const swiftFile = (
+      await scopedHostedSteps(
+        "static",
+        "58bee7e8",
+        ["apps/ios/Life/Views/Button.swift"],
+        "linux"
+      )
+    ).map((step) => step.name);
+    expect(swiftFile).toContain("swiftlint");
+    expect(swiftFile).toContain("swift ast");
+    expect(swiftFile).toContain("swift ast fixtures");
+    expect(swiftFile).toContain("swift contract tests");
+
+    for (const astConfig of [
+      "sgconfig.yml",
+      "rules/swift/no-detached-task.yml",
+      "scripts/gates/swift-ast.ts",
+      "scripts/gates/swift-ast-baseline.json",
+    ]) {
+      const steps = (
+        await scopedHostedSteps("static", "58bee7e8", [astConfig], "linux")
+      ).map((step) => step.name);
+      expect(steps).toContain("swift ast");
+      expect(steps).toContain("swift ast fixtures");
+      expect(steps).not.toContain("swiftlint");
+    }
+
+    for (const lintConfig of [
+      ".swiftlint.yml",
+      "scripts/gates/swift-lint.ts",
+      "scripts/gates/swiftlint-baseline.json",
+    ]) {
+      const steps = (
+        await scopedHostedSteps("static", "58bee7e8", [lintConfig], "linux")
+      ).map((step) => step.name);
+      expect(steps).toContain("swiftlint");
+      expect(steps).not.toContain("swift ast");
+      expect(steps).not.toContain("swift ast fixtures");
+    }
+  });
+
   it("scopes PR steps for Swift contracts, application tests, and touched Swift targets", async () => {
     const swiftStatic = await scopedHostedSteps(
       "static",

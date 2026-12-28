@@ -304,6 +304,32 @@ jobs:
           fi
           echo "$TOOLS_DIR" >> "$GITHUB_PATH"
           echo "$TOOLS_DIR/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Cache Linux Swift static check tools
+        id: linux-swift-tools-cache
+        if: runner.os == 'Linux' && matrix.group == 'static'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/life-swift-tools-linux
+          key: swift-tools-linux-amd64-0.65.1-0.51.3
+      - name: Install Linux Swift static check tools
+        if: runner.os == 'Linux' && matrix.group == 'static'
+        run: |
+          TOOLS_DIR="$HOME/.cache/life-swift-tools-linux"
+          mkdir -p "$TOOLS_DIR"
+          if [[ "${{ steps.linux-swift-tools-cache.outputs.cache-hit }}" != "true" ]]; then
+            cd "$TOOLS_DIR"
+            install_tool() {
+              curl --fail --silent --show-error --location --retry 3 "https://github.com/$1" -o tool.zip
+              echo "$2  tool.zip" | sha256sum -c -
+              unzip -oq tool.zip
+              rm -f tool.zip
+            }
+            install_tool realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_amd64.zip caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d
+            install_tool ast-grep/ast-grep/releases/download/0.51.3/app-x86_64-unknown-linux-gnu.zip 22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47
+            rm -f "$TOOLS_DIR/swiftlint-static"
+            chmod +x "$TOOLS_DIR/swiftlint" "$TOOLS_DIR/ast-grep" "$TOOLS_DIR/sg"
+          fi
+          echo "$TOOLS_DIR" >> "$GITHUB_PATH"
       - name: Cache Swift package dependencies
         if: matrix.group == 'apple'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -366,11 +392,14 @@ jobs:
           if [[ -n "$COMPARE_BASE" ]]; then
             echo "checked $GROUP $(git rev-parse HEAD)"
           fi
-          if ! bun scripts/gates/hosted-check.ts "$GROUP" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; then
-            if [[ "$GROUP" = apple ]]; then
+          rc=0
+          bun scripts/gates/hosted-check.ts "$GROUP" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} || rc=$?
+          if [[ "$rc" -ne 0 ]]; then
+            # Exit 2 signals a fail-fast Apple linter failure: skip the Kit build fallback.
+            if [[ "$GROUP" = apple && "$rc" -ne 2 ]]; then
               swift build --build-tests --package-path apps/ios/Kit --scratch-path .build/kit --cache-path "$HOME/Library/Caches/life-spm" || true
             fi
-            exit 1
+            exit "$rc"
           fi
       # Main may be red: what it compiled is saved even when a test fails, since the next build recompiles what is stale.
       # Editing `path` starts an empty cache for every branch until main saves one.
