@@ -97,14 +97,14 @@ private struct ConnectionToast: ViewModifier {
                 let pct = Int((fraction * 100).rounded())
                 let toast = Toast(
                     mark: .mac, title: "Updating your computer, \(pct)%",
-                    action: Toast.Action(label: "Open") { door?.openSettings(.updates, zoom: .system) },
+                    action: Toast.Action(label: "Open") { door?.openSettingsFromToast(.updates) },
                     accessibilityID: AID.noticeOutOfReach)
                 return Posted(subject: .connection, toast: toast, stay: .untilWithdrawn, failureKey: nil)
             }
             if updates.isSilentThreeMinutes() {
                 let toast = Toast(
                     mark: .mac, title: "Still updating",
-                    action: Toast.Action(label: "Open") { door?.openSettings(.updates, zoom: .system) },
+                    action: Toast.Action(label: "Open") { door?.openSettingsFromToast(.updates) },
                     accessibilityID: AID.noticeOutOfReach)
                 return Posted(subject: .connection, toast: toast, stay: .untilWithdrawn, failureKey: nil)
             }
@@ -155,7 +155,7 @@ private struct ConnectionToast: ViewModifier {
             guard !isViewingUpdatesPage else { return nil }
             var toast = Toast(
                 mark: .mac, isProblem: true, title: failureTitle,
-                action: Toast.Action(label: "Open") { door?.openSettings(.updates, zoom: .system) },
+                action: Toast.Action(label: "Open") { door?.openSettingsFromToast(.updates) },
                 accessibilityID: AID.noticeUpdateFailure)
             toast.onDismiss = Toast.Dismiss { updates.markFailureSeen(failureKey) }
             return Posted(subject: .updateFailure, toast: toast, stay: .untilWithdrawn, failureKey: failureKey)

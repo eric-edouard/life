@@ -151,7 +151,11 @@ testWithBrowser(
           (m) => m.kind === "open_settings" && m.node === "whatsapp"
         )
       ).toBe(true);
-      await page.locator(".panel .close").click();
+      // Returning from "More settings" finds the panel closed (SPEC §4).
+      await page.waitForSelector(".panel[hidden]");
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(false);
 
       // 2. `page` (AI usage -> Change AI -> show_setup: ai; no "More settings" chip)
       await page.locator(".node", { hasText: "AI usage" }).click();
@@ -257,6 +261,138 @@ testWithBrowser(
       );
       expect(Math.round(panelWidth)).toBe(316);
       await page.locator(".panel .close").click();
+
+      // 8. Escape under ?in=app: single Swift owner (overlay_state + escape + life:close-overlay)
+      // 8a. Nothing open: Escape posts { kind: "escape" }.
+      const escapesBeforeNone = hostMessages.filter(
+        (m) => m.kind === "escape"
+      ).length;
+      await page.keyboard.press("Escape");
+      expect(hostMessages.filter((m) => m.kind === "escape").length).toBe(
+        escapesBeforeNone + 1
+      );
+
+      // 8b. Panel open: posts overlay_state true, Escape forwards to host, life:close-overlay closes panel.
+      await page.locator(".node", { hasText: "WhatsApp" }).click();
+      await page.waitForSelector(".panel:not([hidden])");
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(true);
+      const escapesBeforePanel = hostMessages.filter(
+        (m) => m.kind === "escape"
+      ).length;
+      await page.keyboard.press("Escape");
+      expect(hostMessages.filter((m) => m.kind === "escape").length).toBe(
+        escapesBeforePanel + 1
+      );
+      expect(await page.locator(".panel").isVisible()).toBe(true);
+      await page.evaluate(() => {
+        window.dispatchEvent(new CustomEvent("life:close-overlay"));
+      });
+      await page.waitForSelector(".panel[hidden]");
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(false);
+
+      // 8c. Activity open: posts overlay_state true, Escape forwards to host, life:close-overlay closes Activity.
+      await page.locator("header button", { hasText: "Activity" }).click();
+      await page.waitForSelector(".activity:not([hidden])");
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(true);
+      const escapesBeforeActivity = hostMessages.filter(
+        (m) => m.kind === "escape"
+      ).length;
+      await page.keyboard.press("Escape");
+      expect(hostMessages.filter((m) => m.kind === "escape").length).toBe(
+        escapesBeforeActivity + 1
+      );
+      expect(await page.locator(".activity").isVisible()).toBe(true);
+      await page.evaluate(() => {
+        window.dispatchEvent(new CustomEvent("life:close-overlay"));
+      });
+      await page.waitForSelector(".home:not([hidden])");
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(false);
+
+      // 8d. Leading-button inset toggles class on root.
+      await page.evaluate(() => {
+        window.dispatchEvent(
+          new CustomEvent("life:leading-button", { detail: true })
+        );
+      });
+      const headerPaddingLeft = await page.evaluate(() =>
+        parseFloat(
+          getComputedStyle(
+            document.querySelector(".home > header") ?? document.body
+          ).paddingLeft
+        )
+      );
+      expect(headerPaddingLeft).toBe(56);
+
+      // 8e. Notice cases (401, 500) and reload report overlay_state false when a panel was open.
+      await page.locator(".node", { hasText: "WhatsApp" }).click();
+      await page.waitForSelector(".panel:not([hidden])");
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(true);
+      overviewStatus = 401;
+      await Promise.all([
+        page.waitForResponse(
+          (r) => r.url().endsWith("/status/overview") && r.status() === 401
+        ),
+        page.evaluate(() => {
+          window.dispatchEvent(new CustomEvent("life:refresh"));
+        }),
+      ]);
+      await page
+        .locator(".notice h1", { hasText: "This Mac is no longer paired" })
+        .waitFor({ timeout: 5000 });
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(false);
+
+      // Restore healthy overview (WhatsApp panel is still selected), then trigger 500s -> overlay_state becomes false.
+      overviewStatus = 200;
+      await Promise.all([
+        page.waitForResponse(
+          (r) => r.url().endsWith("/status/overview") && r.status() === 200
+        ),
+        page.evaluate(() => {
+          window.dispatchEvent(new CustomEvent("life:refresh"));
+        }),
+      ]);
+      await page.waitForSelector(".home:not([hidden])");
+      await page.waitForSelector(".panel:not([hidden])");
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(true);
+      overviewStatus = 500;
+      for (let i = 0; i < 4; i++) {
+        await Promise.all([
+          page.waitForResponse(
+            (r) => r.url().endsWith("/status/overview") && r.status() === 500
+          ),
+          page.evaluate(() => {
+            window.dispatchEvent(new CustomEvent("life:refresh"));
+          }),
+        ]);
+      }
+      await page
+        .locator(".notice h1", { hasText: "Life isn’t answering" })
+        .waitFor({ timeout: 5000 });
+      expect(
+        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+      ).toBe(false);
+
+      // Reloading entry URL starts with no open overlay.
+      overviewStatus = 200;
+      await page.goto(`http://127.0.0.1:${server.port}/overview?in=app`, {
+        waitUntil: "networkidle",
+      });
+      await page.waitForSelector(".home:not([hidden])");
+      expect(await page.locator(".panel").isVisible()).toBe(false);
 
       // 8. 404 from an older computer shows the page's own notice immediately.
       overviewStatus = 404;

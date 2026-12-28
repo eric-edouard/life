@@ -41,9 +41,6 @@ private struct DesktopPage<BottomBar: View>: View {
         Group {
             if case .pendant = page.what {
                 ReportedPendantView()
-            } else if case .settings(nil) = page.what {
-                SettingsHome()
-                    .toolbarBackground(.hidden, for: .navigationBar)
             } else {
                 RoutePageContent.view(for: page.what, life: life)
             }
@@ -81,12 +78,14 @@ private struct MacShell<Root: View, Detail: View>: View {
     @AppStorage("mac.sidebar.width") private var savedSidebarWidth = MacColumnLayout.sidebarDefault
     @AppStorage("mac.messaging.listWidth") private var savedMessagingListWidth = MacColumnLayout.listDefault
     @AppStorage("mac.search.listWidth") private var savedSearchListWidth = MacColumnLayout.listDefault
+    @AppStorage("mac.settings.columnWidth") private var savedSettingsColumnWidth = MacColumnLayout.settingsColumnDefault
     @State private var draggingSidebarWidth: Double?
     @State private var sidebarDragStartedCollapsed = false
     @State private var collapseState = MacColumnLayout.CollapseState()
     @State private var hiddenContext: UUID?
     @State private var pendant = DesktopPendant()
     @State private var isFullScreen = false
+    @State private var settingsEscapeAction: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
     private var pendantStatus = PendantButtonValues()
 
@@ -97,6 +96,17 @@ private struct MacShell<Root: View, Detail: View>: View {
     private var tab: AppTab { door.selectedTab }
     private var path: [Page] { door.path(of: tab) }
     private var settingsIndex: Int? { door.settingsHomeIndex }
+    private var pendantAboveSettingsIndex: Int? {
+        guard let settingsIdx = settingsIndex,
+            let pendantIdx = path.lastIndex(where: { if case .pendant = $0.what { true } else { false } }),
+            pendantIdx > settingsIdx
+        else { return nil }
+        return pendantIdx
+    }
+    private var activeSettingsIndex: Int? {
+        guard let settingsIdx = settingsIndex, pendantAboveSettingsIndex == nil else { return nil }
+        return settingsIdx
+    }
     private var selectedSidebarTab: AppTab? { door.coverIndex == nil ? tab : nil }
     private var activeChatHasPushedPage: Bool {
         guard door.coverIndex == nil, let index = door.visibleChatIndex,
@@ -113,7 +123,9 @@ private struct MacShell<Root: View, Detail: View>: View {
     }
 
     private func contentMode(for item: AppTab, isCover: Bool) -> MacColumnLayout.ContentMode {
-        if isCover { return .single }
+        if isCover {
+            return activeSettingsIndex != nil ? .settings(chosenColumnWidth: savedSettingsColumnWidth) : .single
+        }
         switch item {
         case .life:
             guard let first = door.path(of: .life).first else { return .single }
@@ -162,9 +174,14 @@ private struct MacShell<Root: View, Detail: View>: View {
                             let itemRootWidth =
                                 item == tab && door.coverIndex == nil
                                 ? layout.rootWidth
-                                : MacColumnLayout.rootWidth(
-                                    for: contentMode(for: item, isCover: false),
-                                    availableWidth: layout.availableWidth)
+                                : MacColumnLayout.resolve(
+                                    windowWidth: windowWidth,
+                                    chosenSidebarWidth: draggingSidebarWidth ?? savedSidebarWidth,
+                                    userCollapsedSidebar: isSidebarCollapsed,
+                                    forcesCompactForTypeSize: forcesCompactForTypeSize,
+                                    mode: contentMode(for: item, isCover: false),
+                                    previous: collapseState
+                                ).rootWidth
                             root(item)
                                 .ignoresSafeArea(.container, edges: item == .life ? .top : [])
                                 .frame(width: itemRootWidth)
@@ -182,10 +199,34 @@ private struct MacShell<Root: View, Detail: View>: View {
                         }
 
                         if let index = door.coverIndex {
-                            stack(from: index)
+                            if let pendantIdx = pendantAboveSettingsIndex {
+                                stack(from: pendantIdx)
+                                    .frame(width: layout.availableWidth)
+                                    .frame(maxHeight: .infinity)
+                                    .background(Palette.bg)
+                            } else if let settingsIdx = activeSettingsIndex, index == settingsIdx {
+                                MacSettingsShell(
+                                    settingsIndex: settingsIdx,
+                                    layout: layout,
+                                    savedColumnWidth: $savedSettingsColumnWidth,
+                                    isFullScreen: isFullScreen,
+                                    stack: { start in
+                                        stack(
+                                            from: start,
+                                            hidesFirstBack: layout.isSettingsColumnFloating
+                                                && path.count == start + 1)
+                                    },
+                                    registerEscape: { settingsEscapeAction = $0 }
+                                )
                                 .frame(width: layout.availableWidth)
                                 .frame(maxHeight: .infinity)
                                 .background(Palette.bg)
+                            } else {
+                                stack(from: index)
+                                    .frame(width: layout.availableWidth)
+                                    .frame(maxHeight: .infinity)
+                                    .background(Palette.bg)
+                            }
                         }
 
                         if isListMode {
@@ -273,10 +314,13 @@ private struct MacShell<Root: View, Detail: View>: View {
                     maxFitWidth: layout.sidebarMaxFit)
                 if let next {
                     sidebarDragStartedCollapsed = false
-                    if isSidebarCollapsed || collapseState.sidebarAutoCollapsed {
+                    if isSidebarCollapsed || collapseState.sidebarAutoCollapsed
+                        || collapseState.settingsSidebarAutoCollapsed
+                    {
                         Motion.animate(Motion.rise) {
                             isSidebarCollapsed = false
                             collapseState.sidebarAutoCollapsed = false
+                            collapseState.settingsSidebarAutoCollapsed = false
                         }
                     }
                     draggingSidebarWidth = next
@@ -293,10 +337,13 @@ private struct MacShell<Root: View, Detail: View>: View {
                 if let next {
                     savedSidebarWidth = next
                     draggingSidebarWidth = nil
-                    if isSidebarCollapsed || collapseState.sidebarAutoCollapsed {
+                    if isSidebarCollapsed || collapseState.sidebarAutoCollapsed
+                        || collapseState.settingsSidebarAutoCollapsed
+                    {
                         Motion.animate(Motion.rise) {
                             isSidebarCollapsed = false
                             collapseState.sidebarAutoCollapsed = false
+                            collapseState.settingsSidebarAutoCollapsed = false
                         }
                     }
                 } else {
@@ -318,6 +365,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                     draggingSidebarWidth = nil
                     isSidebarCollapsed = false
                     collapseState.sidebarAutoCollapsed = false
+                    collapseState.settingsSidebarAutoCollapsed = false
                 }
             },
             onAdjust: { delta in
@@ -326,6 +374,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                         if delta > 0 {
                             isSidebarCollapsed = false
                             collapseState.sidebarAutoCollapsed = false
+                            collapseState.settingsSidebarAutoCollapsed = false
                             savedSidebarWidth = MacColumnLayout.sidebarMin
                         }
                     } else {
@@ -426,9 +475,10 @@ private struct MacShell<Root: View, Detail: View>: View {
     private func isChat(_ page: Page) -> Bool { if case .chatPage = page.what { true } else { false } }
 
     // Keep native dismiss and back working. A pane can pop only its own suffix of the door's path.
-    private func stack(from start: Int, through end: Int? = nil) -> some View {
+    private func stack(from start: Int, through end: Int? = nil, hidesFirstBack: Bool = false) -> some View {
         let pages = path
         let slice = Array(pages[start..<(end.map { $0 + 1 } ?? pages.count)])
+        let firstID = slice.first?.id
         let selected = tab
         let binding = Binding(
             get: { slice },
@@ -437,7 +487,9 @@ private struct MacShell<Root: View, Detail: View>: View {
                 door.keepPages(start + shorter.count, in: selected)
             })
         return PageRouter(path: binding) {
-            Color.clear.navigationDestination(for: Page.self) { page in detail(page) }
+            Color.clear.navigationDestination(for: Page.self) { page in
+                detail(page).navigationBarBackButtonHidden(hidesFirstBack && page.id == firstID)
+            }
         }
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .clipped()
@@ -556,6 +608,10 @@ private struct MacShell<Root: View, Detail: View>: View {
                 }.keyboardShortcut("k")
                 Button("Settings", action: settings).keyboardShortcut(",")
                 Button("Back") {
+                    if activeSettingsIndex != nil, let action = settingsEscapeAction {
+                        action()
+                        return
+                    }
                     guard let top = path.last else { return }
                     if hasContext, isChat(top), hiddenContext != top.id {
                         hiddenContext = top.id
@@ -575,6 +631,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                 if compact {
                     isSidebarCollapsed = false
                     collapseState.sidebarAutoCollapsed = false
+                    collapseState.settingsSidebarAutoCollapsed = false
                 } else {
                     isSidebarCollapsed = true
                 }

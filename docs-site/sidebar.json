@@ -55,7 +55,8 @@
           "how-its-built/agents/from-message-to-work",
           "how-its-built/agents/approve-and-send",
           "how-its-built/agents/one-layer-any-provider",
-          "how-its-built/agents/writing-style"
+          "how-its-built/agents/writing-style",
+          "how-its-built/agents/plugins"
         ]
       },
       {
