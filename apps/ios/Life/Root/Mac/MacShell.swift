@@ -103,11 +103,6 @@ private struct MacShell<Root: View, Detail: View>: View {
                     ForEach(AppTab.allCases, id: \.self) { item in
                         let visible = item == tab && door.coverIndex == nil
                         root(item)
-                            .overlay(alignment: .top) {
-                                if item == .life {
-                                    TopScrollBlurOverlay(screen: .chatList, minBarFoot: 28)
-                                }
-                            }
                             .frame(width: rootWidth(for: item, available: available))
                             .opacity(visible ? 1 : 0)
                             .allowsHitTesting(visible)
