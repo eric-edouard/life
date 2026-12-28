@@ -121,6 +121,7 @@ struct ComputerStillLook: View {
     var isBesideKeys = false
     var shape = ComputerShape.laptop
     let act: (Act) -> Void
+    @Environment(\.lifeReach) private var reach
 
     var body: some View {
         let tap = self.tap
@@ -186,7 +187,7 @@ struct ComputerStillLook: View {
             "Last seen at \(lastSeen.formatted(date: .omitted, time: .shortened)). Trying again."
         case .lost:
             isOutOfReach
-                ? (life?.isUnknownPhone == true
+                ? (reach == .unknownPhone
                     ? "Your computer doesn’t know this \(DestinationCopy.phone) right now."
                     : "This phone can’t reach your computer.")
                 : "Can’t get its screen. Trying again."

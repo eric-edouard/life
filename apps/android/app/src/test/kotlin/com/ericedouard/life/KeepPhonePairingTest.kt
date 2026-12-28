@@ -13,7 +13,6 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.OutOfReachReason
-import com.ericedouard.life.connector.answer
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.settings.SettingsAlert
 import com.ericedouard.life.settings.SettingsFacts
@@ -39,7 +38,8 @@ class KeepPhonePairingTest {
         var mcpCalls = 0
         life.mcp = { exchange, _ ->
             mcpCalls++
-            exchange.answer(401)
+            exchange.sendResponseHeaders(401, -1)
+            exchange.close()
         }
         val error = runBlocking {
             runCatching { MCPClient(store).call(held.pairingId, "read_life_conversation") }.exceptionOrNull()
@@ -54,7 +54,10 @@ class KeepPhonePairingTest {
         val records = object : AnswerRecords {
             private val values = mutableMapOf<String, String>()
             override fun read(name: String): String? = values[name]
-            override fun write(name: String, value: String) { values[name] = value }
+            override fun write(name: String, text: String): Boolean {
+                values[name] = text
+                return true
+            }
         }
         val queue = AnswerQueue(records, now = { Instant.parse("2026-12-28T10:00:00Z") })
         val req1 = AnswerRequest("dec_1", listOf("allow"), cardVersion = "v1")
