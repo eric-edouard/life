@@ -48,14 +48,21 @@ import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.messaging.NetworkMark
 import com.ericedouard.life.settings.ChoiceRow
+import com.ericedouard.life.settings.ChoiceSelector
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.changeSetting
+import com.ericedouard.life.settings.changeSettings
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.phone.ComputerStepSheet
+import com.ericedouard.life.settings.phone.KeptAudio
+import com.ericedouard.life.settings.phone.KeptVoices
+import com.ericedouard.life.settings.phone.RecordingPrivacyChoice
+import com.ericedouard.life.settings.phone.RecordingPrivacyExample
 import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.settings.with
 import com.ericedouard.life.ui.Brand
@@ -640,4 +647,78 @@ fun VoicePage(
             )
         }
     }
+}
+
+/**
+ * Recording privacy onboarding page (`docs/design/2026-12-28-recording-privacy/build.md` §3):
+ * shown right after the owner's voice is taught when `myConversationsNeeds == nothing` and no choice differs from
+ * the defaults. Saves both settings in one `change_setting` call on Continue; skipping saves nothing.
+ */
+@Composable
+fun RecordingPrivacyOnboardingPage(
+    app: App,
+    leave: (DayLeave) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val model = app.store.settingsModel
+    var voices by remember { mutableStateOf(KeptVoices.MyConversations) }
+    var keepAudio by remember { mutableStateOf(true) }
+    var isSaving by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+
+    val choice = RecordingPrivacyChoice(
+        voices = voices,
+        audio = if (keepAudio) KeptAudio.AudioAndWords else KeptAudio.Words,
+    )
+
+    DayPage(
+        heading = "Whose voices should Life keep?",
+        lead = choice.voicesLine,
+        picture = { RecordingPrivacyExample(voices = choice.voices, audio = choice.audio) },
+        middle = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceSelector(
+                    label = "Whose voices should Life keep?",
+                    choices = KeptVoices.entries.map { it to it.label },
+                    selection = voices,
+                    isEnabled = !isSaving,
+                ) { voices = it }
+                SwitchRow(
+                    title = "Keep the audio",
+                    detail = choice.onboardingAudioLine,
+                    isOn = keepAudio,
+                    isEnabled = !isSaving,
+                ) { keepAudio = it }
+                failure?.let { BasicText(it, style = small(Brand.current.flag)) }
+            }
+        },
+        foot = {
+            Pill(if (isSaving) "Saving…" else "Continue", primary = true, Modifier.fillMaxWidth()) {
+                if (isSaving) return@Pill
+                isSaving = true
+                failure = null
+                scope.launch {
+                    val outcome = model.changeTogether { api ->
+                        api.changeSettings(choice.changesFrom(saved = null), confirmed = true)
+                    }
+                    isSaving = false
+                    if (outcome == null) {
+                        failure = LifeError.NotPaired.reason
+                        return@launch
+                    }
+                    val (result, _) = outcome
+                    result.fold(
+                        onSuccess = {
+                            if (!choice.isEverythingKept) app.store.clearClipCache()
+                            app.setup.hasAnsweredRecordingPrivacy = true
+                            leave(DayLeave.Next)
+                        },
+                        onFailure = { error ->
+                            failure = (error as? LifeError)?.reason ?: error.message ?: "Couldn’t save this setting."
+                        },
+                    )
+                }
+            }
+        },
+    )
 }

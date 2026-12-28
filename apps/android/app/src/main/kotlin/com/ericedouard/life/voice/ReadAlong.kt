@@ -75,6 +75,7 @@ fun ReadAlong(
     var isFetching by remember(id) { mutableStateOf(false) }
     var showSpinner by remember(id) { mutableStateOf(false) }
     var failed by remember(id) { mutableStateOf(false) }
+    var audioNotKept by remember(id) { mutableStateOf(false) }
     var latestAttempt by remember(id) { mutableStateOf(0L) }
     var isAlive by remember(id) { mutableStateOf(true) }
 
@@ -101,7 +102,7 @@ fun ReadAlong(
     }
 
     fun begin(atSeconds: Double) {
-        if (!hasAudio || isFetching) return
+        if (!hasAudio || isFetching || audioNotKept) return
         val expectedPairing = pairingId()
         if (expectedPairing == null) {
             failed = true
@@ -111,19 +112,38 @@ fun ReadAlong(
         latestAttempt = attempt
         if (isCurrent) {
             scope.launch {
-                val ok = coordinator.playClip(source, atSeconds, attempt, expectedPairing) { isAlive }
-                if (!ok && isAlive && attempt == latestAttempt && coordinator.isCurrent(attempt, expectedPairing)) failed = true
+                val outcome = coordinator.playClipResult(source, atSeconds, attempt, expectedPairing) { isAlive }
+                if (!isAlive || attempt != latestAttempt || !coordinator.isCurrent(attempt, expectedPairing)) return@launch
+                when (outcome) {
+                    RecordingPlayCoordinator.PlayOutcome.NotKept -> {
+                        audioNotKept = true
+                        failed = false
+                    }
+                    RecordingPlayCoordinator.PlayOutcome.Failed -> failed = true
+                    else -> {}
+                }
             }
             return
         }
         isFetching = true
         failed = false
         scope.launch {
-            val played = coordinator.playClip(source, atSeconds, attempt, expectedPairing, speed) { isAlive }
+            val outcome = coordinator.playClipResult(source, atSeconds, attempt, expectedPairing, speed) { isAlive }
             if (!isAlive) return@launch
-            if (played && playback.playingID == id && playback.rate != speed) playback.chooseRate(speed)
+            if (outcome == RecordingPlayCoordinator.PlayOutcome.Played && playback.playingID == id && playback.rate != speed) {
+                playback.chooseRate(speed)
+            }
             if (attempt == latestAttempt) isFetching = false
-            if (!played && attempt == latestAttempt && coordinator.isCurrent(attempt, expectedPairing)) failed = true
+            if (attempt == latestAttempt && coordinator.isCurrent(attempt, expectedPairing)) {
+                when (outcome) {
+                    RecordingPlayCoordinator.PlayOutcome.NotKept -> {
+                        audioNotKept = true
+                        failed = false
+                    }
+                    RecordingPlayCoordinator.PlayOutcome.Failed -> failed = true
+                    else -> {}
+                }
+            }
         }
     }
 
@@ -132,7 +152,7 @@ fun ReadAlong(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        if (hasAudio) {
+        if (hasAudio && !audioNotKept) {
             if (isVoiceCard) {
                 ReadAlongPlayButton(
                     isPlaying = isPlaying,
@@ -177,18 +197,32 @@ fun ReadAlong(
             Modifier.weight(1f).padding(top = if (isVoiceCard) 2.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (audioNotKept) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_play_off),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = brand.muted,
+                    )
+                    BasicText("Audio not kept", style = small(brand.muted))
+                }
+            }
             if (waiting != null && source.text.isEmpty()) {
                 BasicText(waiting, style = small(unlitColor))
             } else {
                 ReadAlongWords(
-                    source = source,
+                    source = if (audioNotKept) source.copy(audio = null) else source,
                     isCurrent = isCurrent,
                     heardPositionSeconds = playback.heardPosition,
-                    isDimmedBeforePlay = isDimmedBeforePlay,
+                    isDimmedBeforePlay = isDimmedBeforePlay && !audioNotKept,
                     lit = ink,
                     unlit = unlitColor,
                     isVoiceCard = isVoiceCard,
-                    onSeek = ::begin,
+                    onSeek = if (audioNotKept) ({}) else ::begin,
                 )
             }
         }

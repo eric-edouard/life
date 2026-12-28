@@ -114,6 +114,7 @@ class Setup(
     var isFromDay by mutableStateOf(false)
     var hasPlayedDay by mutableStateOf(false)
     var hasStartedDay by mutableStateOf(false)
+    var hasAnsweredRecordingPrivacy by mutableStateOf(false)
 
     /** True when the owner asked from Settings to answer the setup interview under earlier thread words (B39). */
     var isInterviewAsked by mutableStateOf(false)
@@ -125,6 +126,7 @@ class Setup(
         isFromDay = false
         hasPlayedDay = false
         hasStartedDay = false
+        hasAnsweredRecordingPrivacy = false
     }
 
     init {

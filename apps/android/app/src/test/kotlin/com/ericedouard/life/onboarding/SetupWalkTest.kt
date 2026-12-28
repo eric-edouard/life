@@ -3,6 +3,7 @@ package com.ericedouard.life.onboarding
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.ListedSetupStep
+import com.ericedouard.life.settings.phone.MyConversationsNeeds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -43,6 +44,9 @@ class SetupWalkTest {
         phone: Map<String, Boolean> = allPhone,
         hasPendantHere: Boolean = true,
         hasNoPendant: Boolean = false,
+        myConversationsNeeds: MyConversationsNeeds? = null,
+        hasCustomRecordingPrivacy: Boolean = false,
+        hasAnsweredRecordingPrivacy: Boolean = false,
     ): SetupWalk {
         val known = listOf(
             integration("source:notes", "working"),
@@ -54,6 +58,9 @@ class SetupWalkTest {
             phone = phone,
             hasPendantHere = hasPendantHere,
             hasNoPendant = hasNoPendant,
+            myConversationsNeeds = myConversationsNeeds,
+            hasCustomRecordingPrivacy = hasCustomRecordingPrivacy,
+            hasAnsweredRecordingPrivacy = hasAnsweredRecordingPrivacy,
         )
     }
 
@@ -63,7 +70,49 @@ class SetupWalkTest {
     @Test fun noUnlockStepExists() {
         assertFalse(SetupPage.entries.any { it.id == "unlock" })
         assertNull(SetupPage.of("unlock"))
-        assertEquals(12, SetupPage.entries.size)
+        assertEquals(13, SetupPage.entries.size)
+        assertEquals(SetupPage.entries.indexOf(SetupPage.Voice) + 1, SetupPage.entries.indexOf(SetupPage.RecordingPrivacy))
+    }
+
+    @Test fun recordingPrivacyOpensOnlyAfterVoiceIsTaughtWhenComputerSupportsItAndDefaultsStand() {
+        // Eligible: Voice lit, myConversationsNeeds == nothing, defaults untouched.
+        val ready = walk(steps(), myConversationsNeeds = MyConversationsNeeds.Nothing)
+        assertEquals(SetupWalk.Standing.Open, ready.standing(SetupPage.RecordingPrivacy))
+        assertEquals(SetupPage.RecordingPrivacy, ready.next(after = SetupPage.Voice, later = emptySet()))
+
+        // Skipping moves past it without touching state.
+        assertNull(ready.next(after = SetupPage.Voice, later = setOf(SetupPage.RecordingPrivacy)))
+
+        // Blocked when computer lacks local speech, voice not taught, or unknown/absent.
+        for (needs in listOf(MyConversationsNeeds.LocalSpeech, MyConversationsNeeds.OwnerVoice, null)) {
+            assertEquals(
+                "needs=$needs",
+                SetupWalk.Standing.Absent,
+                walk(steps(), myConversationsNeeds = needs).standing(SetupPage.RecordingPrivacy),
+            )
+        }
+
+        // Not shown before owner's voice is taught.
+        for (voiceState in listOf(ListedSetupStep.State.Needed, ListedSetupStep.State.Skipped, ListedSetupStep.State.Unknown)) {
+            assertEquals(
+                "voice=$voiceState",
+                SetupWalk.Standing.Absent,
+                walk(steps(mapOf("owner_voice" to voiceState)), myConversationsNeeds = MyConversationsNeeds.Nothing)
+                    .standing(SetupPage.RecordingPrivacy),
+            )
+        }
+
+        // Not shown when a choice already differs from defaults or was answered in this walk.
+        assertEquals(
+            SetupWalk.Standing.Lit,
+            walk(steps(), myConversationsNeeds = MyConversationsNeeds.Nothing, hasCustomRecordingPrivacy = true)
+                .standing(SetupPage.RecordingPrivacy),
+        )
+        assertEquals(
+            SetupWalk.Standing.Lit,
+            walk(steps(), myConversationsNeeds = MyConversationsNeeds.Nothing, hasAnsweredRecordingPrivacy = true)
+                .standing(SetupPage.RecordingPrivacy),
+        )
     }
 
     @Test fun nothingDoneAtTheComputerIsAskedAgain() {

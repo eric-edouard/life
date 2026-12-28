@@ -7,8 +7,10 @@ import com.ericedouard.life.settings.SettingsPath.Area
 import com.ericedouard.life.settings.SettingsPath.ComputerSleep
 import com.ericedouard.life.settings.SettingsPath.MessagingNetworks
 import com.ericedouard.life.settings.SettingsPath.More
+import com.ericedouard.life.settings.SettingsPath.NewVoices
 import com.ericedouard.life.settings.SettingsPath.Phone
 import com.ericedouard.life.settings.SettingsPath.Privacy
+import com.ericedouard.life.settings.SettingsPath.RecordingPrivacy
 import com.ericedouard.life.settings.SettingsPath.RememberedScreen
 import com.ericedouard.life.settings.SettingsPath.Section
 import com.ericedouard.life.settings.SettingsPath.SpeechToText
@@ -119,6 +121,18 @@ class SettingsMapTest {
         val speech = listOf(Area(SettingsArea.Pendant), SpeechToText)
         assertEquals(Place(speech), SettingsMap.place("voice.transcriber", view))
         assertEquals(Place(speech, "transcription"), SettingsMap.place("transcription", view))
+        val privacyView = view("voice.keptVoices" to "pendant", "voice.keptAudio" to "pendant")
+        val privacy = listOf(Area(SettingsArea.Pendant), RecordingPrivacy)
+        assertEquals(Place(privacy), SettingsMap.place("voice.keptVoices", privacyView))
+        assertEquals(Place(privacy), SettingsMap.place("voice.keptAudio", privacyView))
+        assertEquals(SettingsOpening(privacy), SettingsMap.openingOfFound("voice.keptVoices", privacyView))
+        assertEquals(SettingsOpening(privacy), SettingsMap.openingOfFound("voice.keptAudio", privacyView))
+        assertTrue(SettingsMap.groups(SettingsArea.Pendant, privacyView).keys().none { it in SettingsMap.recordingPrivacy })
+        assertEquals(SettingsOpening(privacy), SettingsMap.openingOfLink("pendant/recording-privacy", null))
+        assertEquals(
+            SettingsOpening(listOf(Area(SettingsArea.Pendant), NewVoices)),
+            SettingsMap.openingOfLink("pendant/new-voices", null),
+        )
         val ai = Area(SettingsArea.AiUsage)
         assertEquals(Place(listOf(ai, Ai(AiPage.Memory))), SettingsMap.place("engine", view))
         assertEquals(Place(listOf(ai, Ai(AiPage.Memory)), "memoryTier"), SettingsMap.place("memoryTier", view))

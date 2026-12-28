@@ -92,5 +92,7 @@ internal object SettingNames {
         "openAtLogin" to Name("Open at login", listOf("Life starts with the computer")),
         "backup" to Name("Backup", listOf("Backed up", "Backed up last night")),
         "voice.transcriber" to Name("Speech to text", listOf("Your voice becomes text", "Who writes down your voice?")),
+        "voice.keptVoices" to Name("Whose voices are kept?", listOf("Recording privacy", "My conversations", "Everyone")),
+        "voice.keptAudio" to Name("What is kept?", listOf("Recording privacy", "Words only", "Audio and words")),
     )
 }

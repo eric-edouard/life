@@ -51,6 +51,7 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.voice.ClipListenController
+import com.ericedouard.life.voice.NewVoices
 import com.ericedouard.life.voice.OwnerVoiceClipSession
 import com.ericedouard.life.voice.OwnerVoiceClipsPage
 import com.ericedouard.life.voice.OwnerVoiceStatus
@@ -140,7 +141,14 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
         }
     }
     listed.firstOrNull { it.key == SettingsMap.TRANSCRIBER }?.let { SpeechRow(app, it) }
-    val drawn = SettingsMap.speechToText + listOf(SettingsMap.PENDANT_LIGHT, SettingsMap.TRANSCRIBER)
+    if (listed.any { it.key in SettingsMap.recordingPrivacy }) {
+        SettingsRow(app, SettingsPath.RecordingPrivacy, "Recording privacy", recordingPrivacyRowDetail(view, model::shown))
+    }
+    if (isMyConversationsChosen(view, model::shown)) {
+        WhileInFront { app.newVoices.refresh() }
+        SettingsRow(app, SettingsPath.NewVoices, "New voices", NewVoices.rowSummary(app.newVoices.voices))
+    }
+    val drawn = SettingsMap.speechToText + SettingsMap.recordingPrivacy + listOf(SettingsMap.PENDANT_LIGHT, SettingsMap.TRANSCRIBER)
     listed.filter { it.key !in drawn }.forEach { SettingLine(app, view, it) }
     val isHeyLifeOn = view.setting(SettingsMap.HEY_LIFE)?.takeIf { it.notYet == null }?.let(model::shown)?.isOn == true
     if (isHeyLifeOn && app.voice.status?.state == OwnerVoiceStatus.State.Needed) {

@@ -53,7 +53,9 @@ class MadeUpLife(
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if (request.url.encodedPath == "/sign-in") signIns += request.body?.utf8().orEmpty()
-                (voice + plain)[request.url.encodedPath]?.let {
+                val path = request.url.encodedPath
+                val voicePath = path.removePrefix("/voice")
+                (voice[voicePath] ?: (voice + plain)[path])?.let {
                     return MockResponse.Builder().addHeader("content-type", "application/json").addHeader("Life-Protocol", "1-1").body(it).build()
                 }
                 if (request.headers["mcp-method"] == "events/poll") return poll(isHeld = "\"wait\"" in request.body?.utf8().orEmpty())
@@ -101,7 +103,7 @@ class MadeUpLife(
             )
         }
 
-    val voicePairing: Pairing? get() = if (voice.isEmpty()) null else Pairing("http://127.0.0.1:${server.port}", "made-up-token-0001")
+    val voicePairing: Pairing? get() = if (voice.isEmpty()) null else Pairing("http://127.0.0.1:${server.port}/voice", "made-up-token-0001")
 
     /** The computer goes out of reach. */
     override fun close() {

@@ -24,6 +24,8 @@ class RecordingPlayCoordinator(
     fun isCurrent(attempt: Long, expectedPairing: String?): Boolean =
         generation.get() == attempt && pairingId() == expectedPairing
 
+    enum class PlayOutcome { Played, NotKept, Failed, Cancelled }
+
     /**
      * Plays a `ReadAlongSource.Audio.Clip` from `atSeconds` into its passage on the shared `PlaybackStore`.
      * Already active for `source.playbackID`: seeks directly (and resumes if paused) without re-fetching.
@@ -35,22 +37,36 @@ class RecordingPlayCoordinator(
         expectedPairing: String?,
         speed: Float = 1f,
         isAlive: () -> Boolean = { true },
-    ): Boolean {
-        val clip = source.audio as? ReadAlongSource.Audio.Clip ?: return false
+    ): Boolean = playClipResult(source, atSeconds, attempt, expectedPairing, speed, isAlive) == PlayOutcome.Played
+
+    /** Same as [playClip], distinguishing 404 (`NotKept`, words-only recording) from transient failure. */
+    suspend fun playClipResult(
+        source: ReadAlongSource,
+        atSeconds: Double,
+        attempt: Long,
+        expectedPairing: String?,
+        speed: Float = 1f,
+        isAlive: () -> Boolean = { true },
+    ): PlayOutcome {
+        val clip = source.audio as? ReadAlongSource.Audio.Clip ?: return PlayOutcome.Failed
         val id = source.playbackID
-        if (expectedPairing == null || !isAlive() || !isCurrent(attempt, expectedPairing)) return false
+        if (expectedPairing == null || !isAlive() || !isCurrent(attempt, expectedPairing)) return PlayOutcome.Cancelled
         val clampedOffset = atSeconds.coerceAtLeast(0.0).let { offset ->
             source.clipDurationSeconds?.let { minOf(offset, it) } ?: offset
         }
         val targetStart = clip.from + clampedOffset
         if (playback.playingID == id) {
             playback.seek(targetStart)
-            return if (playback.isPlaying) true else playback.resume()
+            return if (playback.isPlaying || playback.resume()) PlayOutcome.Played else PlayOutcome.Failed
         }
         val holder = playback.playingID
-        val file = clips.file(clip.jobId) ?: return false
-        if (!isAlive() || !isCurrent(attempt, expectedPairing)) return false
-        if (playback.playingID != null && playback.playingID != holder) return false
+        val file = when (val fetched = clips.fetch(clip.jobId)) {
+            is ClipAudio.Result.Ready -> fetched.file
+            ClipAudio.Result.NotKept -> return if (isAlive() && isCurrent(attempt, expectedPairing)) PlayOutcome.NotKept else PlayOutcome.Cancelled
+            ClipAudio.Result.Failed -> return if (isAlive() && isCurrent(attempt, expectedPairing)) PlayOutcome.Failed else PlayOutcome.Cancelled
+        }
+        if (!isAlive() || !isCurrent(attempt, expectedPairing)) return PlayOutcome.Cancelled
+        if (playback.playingID != null && playback.playingID != holder) return PlayOutcome.Cancelled
         val remaining = if (clip.to > clip.from) maxOf(0.0, clip.to - targetStart) else null
         val played = playback.playFile(
             id = id,
@@ -61,9 +77,9 @@ class RecordingPlayCoordinator(
         )
         if (played && (!isAlive() || !isCurrent(attempt, expectedPairing))) {
             playback.stopIf(id)
-            return false
+            return PlayOutcome.Cancelled
         }
-        return played
+        return if (played) PlayOutcome.Played else PlayOutcome.Failed
     }
 
     /** Stops `id` only if owned by this player, and invalidates any in-flight download. */
@@ -94,6 +110,9 @@ class ConversationPlaybackController(
     var failed by mutableStateOf(false)
         private set
 
+    var audioNotKept by mutableStateOf(false)
+        private set
+
     var currentSpanIndex by mutableStateOf(0)
         private set
 
@@ -107,6 +126,7 @@ class ConversationPlaybackController(
     val isPlaying: Boolean get() = isCurrent && playback.isPlaying
 
     fun toggle() {
+        if (audioNotKept) return
         when {
             isPlaying -> playback.pause()
             isCurrent -> scope.launch { playback.resume() }
@@ -115,7 +135,7 @@ class ConversationPlaybackController(
     }
 
     fun playFrom(index: Int) {
-        if (index !in spans.indices || isFetching) return
+        if (audioNotKept || index !in spans.indices || isFetching) return
         val span = spans[index]
         val holder = playback.playingID
         val expectedPairing = pairingId() ?: run {
@@ -129,15 +149,24 @@ class ConversationPlaybackController(
         fetchJob?.cancel()
         fetchJob = scope.launch {
             try {
-                val file = clips.file(span.jobId)
+                val file = when (val fetched = clips.fetch(span.jobId)) {
+                    is ClipAudio.Result.Ready -> fetched.file
+                    ClipAudio.Result.NotKept -> {
+                        if (mine == generation && pairingId() == expectedPairing) {
+                            audioNotKept = true
+                            failed = false
+                        }
+                        return@launch
+                    }
+                    ClipAudio.Result.Failed -> {
+                        if (mine == generation && pairingId() == expectedPairing) failed = true
+                        return@launch
+                    }
+                }
                 if (mine != generation) return@launch
                 // Never steal playback if the user switched to something else or re-paired while loading.
                 if (pairingId() != expectedPairing) return@launch
                 if (playback.playingID != null && playback.playingID != holder) return@launch
-                if (file == null) {
-                    failed = true
-                    return@launch
-                }
                 val length = maxOf(0.0, span.end - span.start)
                 val played = playback.playFile(
                     id = playbackID,

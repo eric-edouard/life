@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 import com.ericedouard.life.settings.privacy.BACKUP
 import com.ericedouard.life.settings.phone.ComputerStepSheet
 import com.ericedouard.life.settings.phone.SettingsReminders
+import com.ericedouard.life.settings.phone.isMyConversationsChosen
 
 /** How long a toast with Undo stays. */
 private const val UNDO_MILLIS = 8_000L
@@ -71,11 +72,16 @@ private const val UNDO_MILLIS = 8_000L
 internal fun settingsFacts(app: App): SettingsFacts {
     val model = app.store.settingsModel
     val thread = app.thread
+    val isMyConversations = isMyConversationsChosen(model.view, model::shown)
+    LaunchedEffect(isMyConversations) {
+        if (isMyConversations) app.newVoices.refresh()
+    }
     val facts = SettingsFacts.of(
         model.view, model.failure, model.integrations, model.integrationsFailure,
         isOutOfReach = thread.outOfReachSince != null && !app.hostUpdates.isUpdatingComputer,
         isOffline = thread.outOfReachSince != null && thread.isOffline,
         isPendantFull = isPendantFull(app), phone = mapOf(NotificationsStep.id to NotificationsStep.isDone(app)),
+        hasUnheardVoicesForADay = isMyConversations && app.newVoices.hasUnheardForADay(),
     )
     LaunchedEffect(facts) { app.store.settings.changeReminders { it.forgetSolved(facts::isSolved) } }
     return facts
