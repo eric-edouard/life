@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { HOUR } from "@life/server/src/core/clock";
 import { sha256Hasher } from "@life/server/src/core/hash";
 import { exec, execOk } from "@life/server/src/core/proc";
 import { z } from "zod";
@@ -400,13 +401,10 @@ export async function createSimulatorOn(
   ).trim();
 }
 
-/** Boots an ephemeral simulator and waits for boot completion within bounded timeouts. */
-export async function bootSimulatorBounded(
-  udid: string,
-  timeoutMs = 180_000
-): Promise<void> {
+/** Boots an ephemeral simulator and waits for boot completion using `bootStatus` (900 s CI, 300 s local). */
+export async function bootDevice(udid: string): Promise<void> {
   await execOk(["xcrun", "simctl", "boot", udid], { timeout: 60_000 });
-  await execOk(["xcrun", "simctl", "bootstatus", udid], { timeout: timeoutMs });
+  await bootStatus(udid);
 }
 
 /** Shuts down and deletes an ephemeral simulator, ignoring errors so cleanup never masks the real cause. */
@@ -425,19 +423,26 @@ export function destroySimulatorSync(udid: string): void {
   execSyncResult(["xcrun", "simctl", "delete", udid], { timeout: 15_000 });
 }
 
-/** Returns UDIDs of simulators named `<prefix>-<pid>-*` whose owning process is no longer alive. */
+const STALE_SIM_MAX_AGE_MS: number = 2 * HOUR;
+
+/** Returns UDIDs of simulators named `<prefix>-<pid>-<ts>` whose owning process is gone or older than `maxAgeMs`. */
 export function staleSimulatorUdidsOf(
   devices: Pick<SimulatorDevice, "name" | "udid">[],
   prefix: string,
-  isAlive: (pid: number) => boolean
+  isAlive: (pid: number) => boolean,
+  nowMs: number = Date.now(),
+  maxAgeMs: number = STALE_SIM_MAX_AGE_MS
 ): string[] {
   const escaped = prefix.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  const pattern = new RegExp(`^${escaped}-(?<pid>\\d+)-`, "u");
+  const pattern = new RegExp(`^${escaped}-(?<pid>\\d+)-(?<ts>\\d+)$`, "u");
   return devices.flatMap((device) => {
-    const pid = Number(pattern.exec(device.name)?.groups?.pid ?? "");
-    return Number.isInteger(pid) && pid > 0 && !isAlive(pid)
-      ? [device.udid]
-      : [];
+    const groups = pattern.exec(device.name)?.groups;
+    const pid = Number(groups?.pid ?? "");
+    const createdAt = Number(groups?.ts ?? "");
+    if (!(Number.isInteger(pid) && pid > 0 && Number.isFinite(createdAt))) {
+      return [];
+    }
+    return !isAlive(pid) || nowMs - createdAt >= maxAgeMs ? [device.udid] : [];
   });
 }
 

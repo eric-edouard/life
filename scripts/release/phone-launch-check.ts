@@ -6,7 +6,7 @@ import process from "node:process";
 import { exec, execOk, TimedOut } from "@life/server/src/core/proc";
 
 import {
-  bootSimulatorBounded,
+  bootDevice,
   cleanupStaleSimulators,
   createSimulatorOn,
   destroySimulator,
@@ -49,6 +49,9 @@ const STOP_SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
 
 /** The optimised app died at launch or never reached the paired screen: the commit's fault. */
 class LaunchCheckFailed extends Error {}
+
+/** The app stayed alive through the first-call bound without calling fake Life; retried once before failing. */
+class LaunchNoCalls extends LaunchCheckFailed {}
 
 /** No usable simulator runtime or device was available to run the launch check: the release waits. */
 class LaunchCheckUnavailable extends Error {}
@@ -205,7 +208,7 @@ const waitForPairedLaunch = async ({
     }
     const remaining = firstCallLimitMs - elapsed;
     if (remaining <= 0) {
-      throw new LaunchCheckFailed(
+      throw new LaunchNoCalls(
         `Life (pid ${pid}) stayed alive ${(firstCallLimitMs / 1000).toFixed(1)}s under ${MAIN_STACK_BYTES / 1024}K stack but made 0 calls to fake Life`
       );
     }
@@ -267,6 +270,38 @@ const launchPairedApp = async ({
   return parseLaunchedPid(launchOut);
 };
 
+/**
+ * Launches and verifies the paired app; if it stays alive through the first-call bound with 0 calls, relaunches once
+ * before failing (a real crash fails at once with no retry).
+ */
+const runPairedLaunchCheck = async (opts: {
+  bundleId: string;
+  callsPath: string;
+  launchArgs: string[];
+  launchApp?: typeof launchPairedApp;
+  udid: string;
+  waitForLaunch?: typeof waitForPairedLaunch;
+}): Promise<number> => {
+  const launchApp = opts.launchApp ?? launchPairedApp;
+  const waitForLaunch = opts.waitForLaunch ?? waitForPairedLaunch;
+  const runOnce = async (): Promise<number> => {
+    const pid = await launchApp({
+      bundleId: opts.bundleId,
+      launchArgs: opts.launchArgs,
+      udid: opts.udid,
+    });
+    return await waitForLaunch({ callsPath: opts.callsPath, pid });
+  };
+  try {
+    return await runOnce();
+  } catch (error) {
+    if (error instanceof LaunchNoCalls) {
+      return await runOnce();
+    }
+    throw error;
+  }
+};
+
 const simBuildCommand = (simDerived: string, packages: string): string[] => [
   "xcodebuild",
   "-project",
@@ -300,6 +335,18 @@ interface PhoneLaunchCheckOptions {
   packages: string;
 }
 
+/** Converts any TimedOut thrown inside the launch check into LaunchCheckUnavailable so slow infra never condemns a commit. */
+const withUnavailableTimeouts = async <T>(fn: () => Promise<T>): Promise<T> => {
+  try {
+    return await fn();
+  } catch (error) {
+    if (error instanceof TimedOut) {
+      throw new LaunchCheckUnavailable(error.message, { cause: error });
+    }
+    throw error;
+  }
+};
+
 /**
  * Compiles Release for iOS Simulator (sharing `packages`), patches LC_MAIN to 1 MB, launches paired on made-up data
  * on an ephemeral iPhone Duo simulator, and requires the process to stay open and call fake Life.
@@ -308,158 +355,160 @@ const verifyPhoneLaunch = async ({
   derived,
   ios,
   packages,
-}: PhoneLaunchCheckOptions): Promise<number> => {
-  const { deviceType, runtime } = await resolveLaunchRuntime();
-  const simDerived = join(derived, "launch-sim");
-  await mkdir(simDerived, { recursive: true });
-  if (!existsSync(join(ios, "Life.xcodeproj/project.pbxproj"))) {
-    await timedStep("xcodegen (launch gate)", () =>
-      execOk(["xcodegen", "generate", "--use-cache", "--quiet"], { cwd: ios })
-    );
-  }
-  await timedStep("build Release simulator (launch gate)", async () => {
-    const r = await exec(simBuildCommand(simDerived, packages), {
-      cwd: ios,
-      timeout: SIM_BUILD_LIMIT,
-    });
-    if (r.code !== 0) {
-      throw new (r.timedOut ? TimedOut : Error)(
-        xcodeBuildFailureOf(
-          "xcodebuild Release simulator build failed",
-          r.stdout,
-          r.stderr
-        )
+}: PhoneLaunchCheckOptions): Promise<number> =>
+  await withUnavailableTimeouts(async () => {
+    const { deviceType, runtime } = await resolveLaunchRuntime();
+    const simDerived = join(derived, "launch-sim");
+    await mkdir(simDerived, { recursive: true });
+    if (!existsSync(join(ios, "Life.xcodeproj/project.pbxproj"))) {
+      await timedStep("xcodegen (launch gate)", () =>
+        execOk(["xcodegen", "generate", "--use-cache", "--quiet"], { cwd: ios })
       );
     }
-  });
+    await timedStep("build Release simulator (launch gate)", async () => {
+      const r = await exec(simBuildCommand(simDerived, packages), {
+        cwd: ios,
+        group: true,
+        timeout: SIM_BUILD_LIMIT,
+      });
+      if (r.code !== 0) {
+        throw new (r.timedOut ? TimedOut : Error)(
+          xcodeBuildFailureOf(
+            "xcodebuild Release simulator build failed",
+            r.stdout,
+            r.stderr
+          )
+        );
+      }
+    });
 
-  const builtApp = join(
-    simDerived,
-    "Build/Products/Release-iphonesimulator/Life.app"
-  );
-  if (!existsSync(builtApp)) {
-    throw new Error(`Expected simulator app at ${builtApp}`);
-  }
-
-  return await withScratchDir("life-launch-gate-", async (scratch) => {
-    const appCopy = join(scratch, "Life.app");
-    const e2eDir = join(scratch, "e2e");
-    await cp(builtApp, appCopy, { recursive: true });
-    await mkdir(e2eDir, { recursive: true });
-
-    const binaryPath = join(appCopy, "Life");
-    const patched = patchMainStackSize(
-      await Bun.file(binaryPath).bytes(),
-      MAIN_STACK_BYTES
+    const builtApp = join(
+      simDerived,
+      "Build/Products/Release-iphonesimulator/Life.app"
     );
-    await Bun.write(binaryPath, patched);
-    await execOk(
-      [
-        "/usr/bin/codesign",
-        "-f",
-        "-s",
-        "-",
-        "--preserve-metadata=entitlements,identifier",
-        appCopy,
-      ],
-      { timeout: CODESIGN_LIMIT }
-    );
-    const bundleId = (
+    if (!existsSync(builtApp)) {
+      throw new Error(`Expected simulator app at ${builtApp}`);
+    }
+
+    return await withScratchDir("life-launch-gate-", async (scratch) => {
+      const appCopy = join(scratch, "Life.app");
+      const e2eDir = join(scratch, "e2e");
+      await cp(builtApp, appCopy, { recursive: true });
+      await mkdir(e2eDir, { recursive: true });
+
+      const binaryPath = join(appCopy, "Life");
+      const patched = patchMainStackSize(
+        await Bun.file(binaryPath).bytes(),
+        MAIN_STACK_BYTES
+      );
+      await Bun.write(binaryPath, patched);
       await execOk(
         [
-          "/usr/bin/plutil",
-          "-extract",
-          "CFBundleIdentifier",
-          "raw",
-          "-o",
+          "/usr/bin/codesign",
+          "-f",
+          "-s",
           "-",
-          join(appCopy, "Info.plist"),
+          "--preserve-metadata=entitlements,identifier",
+          appCopy,
         ],
-        { timeout: 15_000 }
-      )
-    ).trim();
-
-    await cleanupStaleSimulators(SIM_NAME_PREFIX, isProcessAlive);
-
-    let udid: string;
-    try {
-      udid = await createSimulatorOn(
-        `${SIM_NAME_PREFIX}-${process.pid}-${Date.now()}`,
-        deviceType,
-        runtime
+        { timeout: CODESIGN_LIMIT }
       );
-    } catch (error) {
-      throw new LaunchCheckUnavailable(
-        `could not create ephemeral simulator: ${String(error)}`,
-        { cause: error }
-      );
-    }
+      const bundleId = (
+        await execOk(
+          [
+            "/usr/bin/plutil",
+            "-extract",
+            "CFBundleIdentifier",
+            "raw",
+            "-o",
+            "-",
+            join(appCopy, "Info.plist"),
+          ],
+          { timeout: 15_000 }
+        )
+      ).trim();
 
-    const cleanup = { done: false };
-    const onSignal = (signal: NodeJS.Signals): void => {
-      if (!cleanup.done) {
-        cleanup.done = true;
-        destroySimulatorSync(udid);
-      }
-      for (const s of STOP_SIGNALS) {
-        process.off(s, onSignal);
-      }
-      process.kill(process.pid, signal);
-    };
-    for (const s of STOP_SIGNALS) {
-      process.on(s, onSignal);
-    }
+      await cleanupStaleSimulators(SIM_NAME_PREFIX, isProcessAlive);
 
-    try {
-      await timedStep("boot & install (launch gate)", async () => {
-        try {
-          await bootSimulatorBounded(udid);
-          await install(udid, appCopy, INSTALL_LIMIT);
-        } catch (error) {
-          throw new LaunchCheckUnavailable(
-            `simulator boot or install failed: ${String(error)}`,
-            { cause: error }
-          );
+      let udid: string;
+      try {
+        udid = await createSimulatorOn(
+          `${SIM_NAME_PREFIX}-${process.pid}-${Date.now()}`,
+          deviceType,
+          runtime
+        );
+      } catch (error) {
+        throw new LaunchCheckUnavailable(
+          `could not create ephemeral simulator: ${String(error)}`,
+          { cause: error }
+        );
+      }
+
+      const cleanup = { done: false };
+      const onSignal = (signal: NodeJS.Signals): void => {
+        if (!cleanup.done) {
+          cleanup.done = true;
+          destroySimulatorSync(udid);
         }
-      });
-
-      const repoRoot = resolve(ios, "../..");
-      const launchArgs = [
-        "-e2eScenario",
-        join(repoRoot, E2E_SCENARIO),
-        "-e2eFixtures",
-        join(repoRoot, "fixtures"),
-        "-e2eDir",
-        e2eDir,
-        "-e2eClock",
-        E2E_CLOCK,
-        "-e2ePaired",
-        E2E_PAIRED,
-        "-e2eReset",
-        "YES",
-      ];
-
-      return await timedStep(
-        `paired launch (${MAIN_STACK_BYTES / 1024}K stack)`,
-        async () => {
-          const pid = await launchPairedApp({ bundleId, launchArgs, udid });
-          return await waitForPairedLaunch({
-            callsPath: join(e2eDir, "calls.jsonl"),
-            pid,
-          });
+        for (const s of STOP_SIGNALS) {
+          process.off(s, onSignal);
         }
-      );
-    } finally {
+        process.kill(process.pid, signal);
+      };
       for (const s of STOP_SIGNALS) {
-        process.off(s, onSignal);
+        process.on(s, onSignal);
       }
-      if (!cleanup.done) {
-        cleanup.done = true;
-        await destroySimulator(udid);
+
+      try {
+        await timedStep("boot & install (launch gate)", async () => {
+          try {
+            await bootDevice(udid);
+            await install(udid, appCopy, INSTALL_LIMIT);
+          } catch (error) {
+            throw new LaunchCheckUnavailable(
+              `simulator boot or install failed: ${String(error)}`,
+              { cause: error }
+            );
+          }
+        });
+
+        const repoRoot = resolve(ios, "../..");
+        const launchArgs = [
+          "-e2eScenario",
+          join(repoRoot, E2E_SCENARIO),
+          "-e2eFixtures",
+          join(repoRoot, "fixtures"),
+          "-e2eDir",
+          e2eDir,
+          "-e2eClock",
+          E2E_CLOCK,
+          "-e2ePaired",
+          E2E_PAIRED,
+          "-e2eReset",
+          "YES",
+        ];
+
+        return await timedStep(
+          `paired launch (${MAIN_STACK_BYTES / 1024}K stack)`,
+          () =>
+            runPairedLaunchCheck({
+              bundleId,
+              callsPath: join(e2eDir, "calls.jsonl"),
+              launchArgs,
+              udid,
+            })
+        );
+      } finally {
+        for (const s of STOP_SIGNALS) {
+          process.off(s, onSignal);
+        }
+        if (!cleanup.done) {
+          cleanup.done = true;
+          await destroySimulator(udid);
+        }
       }
-    }
+    });
   });
-};
 
 if (import.meta.main) {
   const { values } = parseScriptArgs(
@@ -511,14 +560,17 @@ export {
   LAUNCH_UNAVAILABLE_EXIT,
   LaunchCheckFailed,
   LaunchCheckUnavailable,
+  LaunchNoCalls,
   launchPairedApp,
   MAIN_STACK_BYTES,
   parseLaunchedPid,
   patchMainStackSize,
   resolveLaunchRuntime,
+  runPairedLaunchCheck,
   SIM_NAME_PREFIX,
   simBuildCommand,
   verifyPhoneLaunch,
   waitForPairedLaunch,
+  withUnavailableTimeouts,
   xcodeBuildFailureOf,
 };

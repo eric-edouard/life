@@ -68,12 +68,23 @@ const phoneArchiveCommand = (archive: PhoneArchive): string[] => [
   "archive",
 ];
 
-const archivePhone = async (archive: PhoneArchive): Promise<void> => {
-  await resolveLaunchRuntime();
-  await timedStep("xcodegen", () =>
-    execOk(["xcodegen", "generate", "--use-cache", "--quiet"], {
-      cwd: archive.ios,
-    })
+const archivePhone = async (
+  archive: PhoneArchive,
+  deps: {
+    execArchive?: typeof exec;
+    generateProject?: () => Promise<unknown>;
+    resolveLaunchRuntime?: typeof resolveLaunchRuntime;
+    verifyPhoneLaunch?: typeof verifyPhoneLaunch;
+  } = {}
+): Promise<void> => {
+  await (deps.resolveLaunchRuntime ?? resolveLaunchRuntime)();
+  await timedStep(
+    "xcodegen",
+    deps.generateProject ??
+      (() =>
+        execOk(["xcodegen", "generate", "--use-cache", "--quiet"], {
+          cwd: archive.ios,
+        }))
   );
   await mkdir(archive.derived, { recursive: true });
   await rm(archive.archivePath, { force: true, recursive: true });
@@ -81,10 +92,13 @@ const archivePhone = async (archive: PhoneArchive): Promise<void> => {
     await timedStep(
       `archive (${PHONE_SCHEME}, ${archive.configuration})`,
       async () => {
-        const r = await exec(phoneArchiveCommand(archive), {
-          cwd: archive.ios,
-          timeout: ARCHIVE_LIMIT,
-        });
+        const r = await (deps.execArchive ?? exec)(
+          phoneArchiveCommand(archive),
+          {
+            cwd: archive.ios,
+            timeout: ARCHIVE_LIMIT,
+          }
+        );
         if (r.code !== 0) {
           throw new (r.timedOut ? TimedOut : Error)(
             archiveFailureOf(r.stdout, r.stderr)
@@ -93,7 +107,7 @@ const archivePhone = async (archive: PhoneArchive): Promise<void> => {
       }
     );
     await timedStep("launch gate (1 MB stack)", () =>
-      verifyPhoneLaunch({
+      (deps.verifyPhoneLaunch ?? verifyPhoneLaunch)({
         derived: archive.derived,
         ios: archive.ios,
         packages: archive.packages,

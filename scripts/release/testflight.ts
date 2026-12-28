@@ -47,8 +47,8 @@ import {
 } from "./testflight-state";
 
 const ROOT = join(import.meta.dir, "../..");
-/** A cold compile has its own 30-minute limit (phone-archive.ts); this one also covers signing. */
-const IPA_LIMIT: number = 2 * RELEASE_TIMEOUT;
+/** Covers archive (30 m) + simulator launch gate (20 m build + boot/launch) + signing/export. */
+const IPA_LIMIT: number = 3 * RELEASE_TIMEOUT;
 
 interface BuildAndPublishOptions {
   beforeUpload: () => Promise<void>;

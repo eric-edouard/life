@@ -9,7 +9,7 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { clock, HOUR } from "@life/server/src/core/clock";
+import { clock, HOUR, MIN } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 
 import { inHeavyLane } from "../gates/heavy-lane";
@@ -61,11 +61,14 @@ import type {
 } from "./testflight-verify";
 import {
   resolveBaselineCommit,
+  SHORT_SHA,
   stateDirOf,
   verifyReleaseTag,
 } from "./testflight-verify";
 
 const JSON_INDENT = 2;
+/** Minimum wait between TestFlight retries when the 1 MB launch check cannot run (matches release-main's 15 min). */
+const LAUNCH_WAIT_MS: number = 15 * MIN;
 
 const existingEnqueueDecision = async (
   io: DeliveryIo,
@@ -292,6 +295,16 @@ const deliverQueuedAttempt = async (
       version: attempt.version,
     };
   }
+  if (
+    attempt.error !== undefined &&
+    io.now().getTime() - Date.parse(attempt.updatedAt) < LAUNCH_WAIT_MS
+  ) {
+    return {
+      detail: attempt.error,
+      outcome: "queued",
+      version: attempt.version,
+    };
+  }
 
   const manualMatch = state.confirmed.find(
     (entry) => entry.commit === attempt.commit
@@ -428,6 +441,25 @@ const deliverQueuedAttempt = async (
       return await reconcileActiveAttempt(io, currentState, uncertainAttempt);
     }
     if (error instanceof LaunchCheckUnavailable) {
+      const waitingAttempt = alertFailureOnce(
+        io,
+        {
+          ...attempt,
+          error: msg,
+          status: "queued",
+          updatedAt: io.now().toISOString(),
+        },
+        `Life ${attempt.version} TestFlight is waiting for a simulator`,
+        [
+          `Automatic TestFlight (${PILOTS_GROUP_NAME}) delivery for ${attempt.version} (${attempt.commit.slice(0, SHORT_SHA)}) is waiting because the 1 MB launch check could not run.`,
+          `Reason: ${msg}`,
+          "Life will retry automatically after 15 minutes. No action is needed unless no simulator runtime is available.",
+        ].join("\n")
+      );
+      await writeTestFlightState(stateDir, {
+        ...currentState,
+        attempt: waitingAttempt,
+      });
       return { detail: msg, outcome: "queued", version: attempt.version };
     }
     const failed = await recordFailedAttempt(io, currentState, attempt, msg);

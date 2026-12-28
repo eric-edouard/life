@@ -397,7 +397,7 @@ describe("TestFlight immutable tag and safety refusals", () => {
   );
 
   it(
-    "keeps the attempt queued without alerting when the 1 MB launch check cannot run (simulator unavailable)",
+    "keeps the attempt queued, waits 15 minutes, and mails once when the 1 MB launch check cannot run (simulator unavailable)",
     async () => {
       using ws = testWorkspace();
       const repo = await createSyntheticRepo(ws.path);
@@ -411,13 +411,18 @@ describe("TestFlight immutable tag and safety refusals", () => {
         version: "v0.10.0",
       });
 
+      let nowMs = Date.parse("2026-12-20T19:00:00Z");
+      let archiveCalls = 0;
       const fx = makeDeliveryFixture(repo, {
-        archiveAndPublish: () =>
-          Promise.reject(
+        archiveAndPublish: () => {
+          archiveCalls += 1;
+          return Promise.reject(
             new LaunchCheckUnavailable("no available iOS Simulator runtime")
-          ),
+          );
+        },
         published: ["v0.9.0", "v0.10.0"],
       });
+      fx.io.now = () => new Date(nowMs);
       await enqueuePilotsDelivery(fx.io, {
         isPrepareSucceeded: false,
         commit: c1,
@@ -425,9 +430,25 @@ describe("TestFlight immutable tag and safety refusals", () => {
         published: [...fx.published],
         version: "v0.10.0",
       });
-      const res = await runTestFlightDelivery(fx.io);
-      expect(res.outcome).toBe("queued");
-      expect(fx.mails).toHaveLength(0);
+      const first = await runTestFlightDelivery(fx.io);
+      expect(first.outcome).toBe("queued");
+      expect(archiveCalls).toBe(1);
+      expect(fx.mails).toHaveLength(1);
+      expect(fx.mails[0]?.subject).toContain("waiting for a simulator");
+
+      // Within 15 min: does not repeat the archive or send another mail.
+      nowMs += 5 * 60_000;
+      const skipped = await runTestFlightDelivery(fx.io);
+      expect(skipped.outcome).toBe("queued");
+      expect(archiveCalls).toBe(1);
+      expect(fx.mails).toHaveLength(1);
+
+      // After 15 min: retries once, still keeps queued and mails no second time.
+      nowMs += 11 * 60_000;
+      const retried = await runTestFlightDelivery(fx.io);
+      expect(retried.outcome).toBe("queued");
+      expect(archiveCalls).toBe(2);
+      expect(fx.mails).toHaveLength(1);
     },
     TEST_TIMEOUT_MS
   );
