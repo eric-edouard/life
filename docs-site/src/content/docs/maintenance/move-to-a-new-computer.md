@@ -32,4 +32,6 @@ The handoff snapshot lets the new computer reclaim your web address, non-phone c
 - Turn it off: Resume the old computer to cancel a planned move, or delete the backup folder after moving.
 - Limits: The encrypted handoff snapshot holds your web address voucher, non-phone assistant tokens and OpenRouter key, and can stay in your backup folder after the move.
 
+How it works: [Backup and move](../how-its-built/privacy/backup-and-move.md).
+
 Next: [Updates](updates.md).

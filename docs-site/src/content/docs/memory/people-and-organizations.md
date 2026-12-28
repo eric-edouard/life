@@ -37,4 +37,6 @@ Tell Ask Life to merge duplicates, reassign a handle or dismiss a question about
 - Turn it off: Remove Contacts permission on Mac, or turn off Gmail to stop reading Google Contacts.
 - Limits: Life's guesses can split or merge people wrongly until corrected. Third-party spoken claims carry lower confidence.
 
+How it works: [Who is who](../how-its-built/memory/who-is-who.md).
+
 Next: [Areas, projects and add-ons](areas-projects-and-add-ons.md).

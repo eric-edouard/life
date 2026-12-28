@@ -32,4 +32,6 @@ While your phone plays a clip out loud, Life marks that time, so the pendant's c
 - Turn it off: Pause recording on the pendant or on its status screen in Life, or unpair the pendant.
 - Limits: Dictation, and some playback, can still end up in a transcript. Deleting a recording from memory hides it; the audio stays on your computer.
 
+How it works: [A day becomes memory](../how-its-built/memory/a-day-becomes-memory.md).
+
 Next: [Transcription and speakers](transcription-and-speakers.md).

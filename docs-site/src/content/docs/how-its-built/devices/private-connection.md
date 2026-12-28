@@ -9,7 +9,7 @@ The phone calls the host by its public key, not by an address. The host checks t
 
 ## Pairing
 
-The QR code carries the host's public key, the relay's address, a 6-character code and a secret of 32 random bytes. It also carries the phone's token for the voice server. The code lasts 5 minutes and stops after 5 wrong tries.
+The QR code carries the host's public key, the relay's address, a 6-character code and a secret of 32 random bytes. The code lasts 5 minutes and stops after 5 wrong tries.
 
 1. The phone opens `life/pair/1` and sends the code, the secret and its ids. The host answers `ok` or `refused`.
 2. The phone signs in with the same code and secret. This spends the code and stores the ids.

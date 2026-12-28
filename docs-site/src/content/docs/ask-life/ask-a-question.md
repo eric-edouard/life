@@ -33,4 +33,6 @@ Ask Life needs your computer awake and reachable.
 - Turn it off: Delete turns through Life, or remove a device in **Settings**, **Security**, **Connected apps**.
 - Limits: Life's secret filter does not check attached files. Agents started from Ask Life run programs as your computer user. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).
 
+How it works: [Context on every turn](../how-its-built/agents/context-every-turn.md).
+
 Next: [Hey Life and dictation](hey-life-and-dictation.md).

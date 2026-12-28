@@ -42,4 +42,6 @@ On iPhone, **“Hey Life” questions** in **Settings**, **Pendant**, **Speech t
 - Turn it off: Turn off **Hey Life** in **Settings**, **Pendant**, **Hey Life**.
 - Limits: Under **Me saying “Hey Life”**, a few words from someone next to you can become part of your question. They cannot send a message without your **Send**. Your dictation can end up in a pendant recording.
 
+How it works: [Hey Life](../how-its-built/voice/hey-life.md) and [Dictation asks for help when unsure](../how-its-built/voice/dictation.md).
+
 Next: [Siri, widgets and Live Activities](siri-widgets-and-live-activities.md).

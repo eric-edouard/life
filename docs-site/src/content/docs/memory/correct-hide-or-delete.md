@@ -37,4 +37,6 @@ Deleting from memory does not erase original messages, emails, notes or photos i
 - Turn it off: Unhide sources in **Settings**, **Privacy**, **Data sources**, or unhide items in **Settings**, **Privacy**, **Hidden**.
 - Limits: Deletion hides items rather than erasing them, and search can miss copies worded differently. Hiding a source does not stop capture or archiving.
 
+How it works: [Deleting a memory](../how-its-built/privacy/deleting-a-memory.md).
+
 Next: [Matters](../matters-and-plans/matters.md).

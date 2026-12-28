@@ -33,4 +33,6 @@ This check is not a sandbox. An agent with full access runs programs as your com
 - Turn it off: Switch off **Automatic work** in **Settings**, **Automation**, **Agents and apps**, or stop an agent from its page.
 - Limits: Tool checks block Life's built-in actions, not arbitrary programs or scripts run on a full-access turn.
 
+How it works: [From a message to work](../how-its-built/agents/from-message-to-work.md).
+
 Next: [Automation level](automation-level.md).

@@ -35,4 +35,6 @@ To stop this, tell Life: "Always ask before sending." An assistant you connected
 - Turn it off: **Draft replies** in **Settings**, **Automation**, **Agents and apps** stops drafts you did not ask for.
 - Limits: An agent with full access runs programs as your computer user. Life does not give it a send tool, but cannot stop it from sending through another app. Life can also miss a message that arrived a few seconds before you tapped Send.
 
+How it works: [Approve and send](../how-its-built/agents/approve-and-send.md).
+
 Next: [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md), or [each step of a send](../reference/how-it-works-and-maps.md).

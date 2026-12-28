@@ -39,4 +39,6 @@ Tap **Pause** to stop answering until you tap **Resume**. Tap **Disconnect** and
 - Turn it off: Tap **Pause** or **Disconnect** in **Settings**, **Privacy**, **Connected Lives**.
 - Limits: With **Answer directly**, the AI can share details you did not expect, and filtering can miss secrets written in an unusual way.
 
+How it works: [Two Lives](../how-its-built/devices/two-lives.md).
+
 Next: [Install a plugin](install-a-plugin.md).

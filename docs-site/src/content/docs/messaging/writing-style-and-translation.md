@@ -27,4 +27,6 @@ Turn on automatic reply drafts under **Draft replies** in **Settings**, **Automa
 - Turn it off: Turn off **Draft replies** in **Settings**, **Automation**, **Agents and apps**, clear reading languages, or toggle translation off in the composer.
 - Limits: Sent email drafts are not excluded from email style samples yet. The AI decides how closely a draft follows your style.
 
+How it works: [Writing style](../how-its-built/agents/writing-style.md).
+
 Next: [Deleted and edited messages](deleted-and-edited-messages.md).

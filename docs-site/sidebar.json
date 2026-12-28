@@ -20,6 +20,15 @@
     "collapsed": false,
     "items": [
       {
+        "label": "Devices",
+        "collapsed": true,
+        "items": [
+          "how-its-built/devices/one-life-many-devices",
+          "how-its-built/devices/private-connection",
+          "how-its-built/devices/two-lives"
+        ]
+      },
+      {
         "label": "Memory",
         "collapsed": true,
         "items": [

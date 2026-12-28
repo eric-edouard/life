@@ -39,4 +39,6 @@ Choose a level in **Settings**, **Interruptions**:
 - Turn it off: Pick **Only what I ask** in **Settings**, **Interruptions**, disable notifications in OS Settings, or turn off Live Activities for Life in iPhone Settings.
 - Limits: Anyone with your unlocked phone can read shown notifications. On Android, notification-listener apps can read text and tap actions.
 
+How it works: [Private notifications](../how-its-built/privacy/private-notifications.md).
+
 Next: [Agents](../agents-and-ai/agents.md).

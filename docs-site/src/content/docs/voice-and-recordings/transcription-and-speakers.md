@@ -36,4 +36,6 @@ Your computer builds local voiceprints to match speakers across recordings. It a
 - Turn it off: Set **Speech to text** and **“Hey Life” questions** to **On your computer**.
 - Limits: Speaker recognition can misattribute a turn in noisy rooms or short clips. Voiceprints rely on disk encryption (FileVault or BitLocker).
 
+How it works: [A recording becomes a transcript](../how-its-built/voice/recording-to-transcript.md) and [Voices get names](../how-its-built/voice/voices-and-names.md).
+
 Next: [Choose sources](../sources/choose-sources.md).

@@ -95,7 +95,7 @@ The link is on by default and starts at the first pairing. It depends on a publi
 
 - **Revocation and off switch** (You): The owner can revoke one phone, or turn off the connector, which cuts off every phone and assistant.
 
-   Revoking a phone removes its sign-in and its ids from the host. Its access tokens are refused from the next call, and its id from the next connection. An open view of the computer’s screen ends within about a second.
+   Revoking a phone removes its sign-in and its ids from the host. Its access tokens are refused from the next call, and an open link closes within about a second. An open view of the computer’s screen ends within about a second.
 
    The Connector switch stops the link, the relay traffic and the web address together. It is on by default. Turning it off from the phone disconnects that phone too, so it can only be turned on again at the computer.
 

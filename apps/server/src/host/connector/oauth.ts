@@ -254,7 +254,7 @@ function spendPairing(
 }
 
 /**
- * The phone's code and QR-only secret proof (`life/pair/1`, host/http/mac-link.ts): the live pairing's rules, and the first
+ * The phone's code and QR-only secret proof (`life/pair/1`, host/connector/mac-link.ts): the live pairing's rules, and the first
  * right proof binds the endpoint ids it names — `ids[0]` is the proving connection's, the rest its sibling processes
  * (the app and the notifications, each with its own key). Only a sign-in with the matching secret keeps them. The code itself
  * stays for the sign-in: the same proving id again is ok, any other phone is refused, a wrong code spends a try, and a

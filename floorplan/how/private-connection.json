@@ -169,7 +169,7 @@
       "label": "Revocation and off switch",
       "runs": "owner",
       "summary": "The owner can revoke one phone, or turn off the connector, which cuts off every phone and assistant.",
-      "details": "Revoking a phone removes its sign-in and its ids from the host. Its access tokens are refused from the next call, and its id from the next connection. An open view of the computer’s screen ends within about a second.\n\nThe Connector switch stops the link, the relay traffic and the web address together. It is on by default. Turning it off from the phone disconnects that phone too, so it can only be turned on again at the computer.",
+      "details": "Revoking a phone removes its sign-in and its ids from the host. Its access tokens are refused from the next call, and an open link closes within about a second. An open view of the computer’s screen ends within about a second.\n\nThe Connector switch stops the link, the relay traffic and the web address together. It is on by default. Turning it off from the phone disconnects that phone too, so it can only be turned on again at the computer.",
       "code": [
         "apps/server/src/host/connector/oauth-store.ts",
         "apps/server/src/host/http/tools/pairing-tools.ts",

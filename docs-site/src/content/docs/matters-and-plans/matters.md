@@ -35,4 +35,6 @@ You can change a matter in Life, through Ask Life or through an assistant you co
 - Turn it off: Turn off sources in **Settings**, **Privacy**, **Data sources**, or hide a matter in **Settings**, **Privacy**, **Hidden**.
 - Limits: A stranger's message can open a matter, though unattended agent turns on it stay read-only. Life can still open matters from a source you only hid.
 
+How it works: [From a message to work](../how-its-built/agents/from-message-to-work.md).
+
 Next: [Requests and undo](requests-and-undo.md).

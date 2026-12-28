@@ -39,4 +39,6 @@ Spending limits apply to pay-per-use accounts such as OpenRouter. Claude and Cha
 - Turn it off: Switch providers, lower **Spending limit**, or switch off **Automatic work** in **Settings**, **Automation**, **Agents and apps**.
 - Limits: Redaction strips payment card numbers, IBANs and labelled secrets, not general private text, images, PDFs or files an agent opens. Subscriptions do not count toward **Spending limit**.
 
+How it works: [One layer, any provider](../how-its-built/agents/one-layer-any-provider.md).
+
 Next: [Website sign-in](website-sign-in.md).

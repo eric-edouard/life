@@ -36,4 +36,6 @@ Open Life on the second Mac to pause sending, toggle **Photos** or **Remember th
 - Turn it off: Toggle the switches off, pause the helper or click **Disconnect** on the second Mac.
 - Limits: The helper can upload screen words, photo descriptions and status, and cannot read your memory or control your main computer.
 
+How it works: [One Life, many devices](../how-its-built/devices/one-life-many-devices.md).
+
 Next: [Connect ChatGPT or Claude](connect-chatgpt-or-claude.md).
