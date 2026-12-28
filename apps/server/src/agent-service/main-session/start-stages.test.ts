@@ -327,3 +327,47 @@ test("stop answers done, with no stages", async () => {
   });
   expect(stopped).toEqual({ action: "stop", agent: id.agent, state: "done" });
 });
+
+// Regression case move-refused-answered: a refused move answered "asked", and its refusal reached no one.
+test("move-refused-answered: a move answers asked once taken, and why when refused", async () => {
+  const move = {
+    action: "hand_over" as const,
+    agent: worker,
+    said: "Test: move it",
+  };
+  // The stop above.
+  seeding(agentService.db).run(
+    "update agent set status = 'active' where id = ?",
+    [worker]
+  );
+  using poll = spyOn(Bun, "sleep");
+  poll.mockImplementation(() => tick(agentService, false));
+  await expect(
+    changeRegisteredAgent({ ...move, runtime: "claude" })
+  ).rejects.toThrow("Not done: It is already on Claude.");
+
+  agentService.runtimes.codex = fakeRuntime().runtime;
+  const taken = await changeRegisteredAgent({
+    ...move,
+    runtime: "codex",
+  });
+  expect(taken).toMatchObject({ agent: worker, state: "asked" });
+  expect("move" in taken && taken.move).toStartWith("entry_");
+});
+
+test("a move the agent service did not read within the limit is unconfirmed", async () => {
+  using poll = spyOn(Bun, "sleep");
+  poll.mockResolvedValue(undefined);
+  expect(
+    await changeRegisteredAgent(
+      {
+        action: "hand_over",
+        agent: worker,
+        runtime: "claude",
+        said: "Test: move it back",
+      },
+      undefined,
+      1000
+    )
+  ).toMatchObject({ action: "hand_over", state: "unconfirmed" });
+});

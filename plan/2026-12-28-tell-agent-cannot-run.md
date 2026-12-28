@@ -30,7 +30,7 @@ Branch: `t3/notify-agent-move-failures`
 
 ## Not doing
 
-No settings, no new screen, no card, no model call. No notice for a refusal at the ask itself: the asker gets it as the answer.
+No settings, no new screen, no card, no model call. No notice for a refusal at the ask itself: the asker gets it as the answer. (`change_registered_agent` now waits for the agent service's yes or no on a move, as on every other change: it used to answer "asked" before the refusal.)
 
 ## Checks
 
