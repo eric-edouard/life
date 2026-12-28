@@ -323,7 +323,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
     writePrivate(join(dir, "plugin-secrets", "broken.json"), "not json");
     writePrivate(
       join(dir, "plugin-secrets", "wrong.json"),
-      JSON.stringify({ "not a key": "made-up" })
+      JSON.stringify({ TOKEN: " ", "not a key": "made-up" })
     );
     expect(readMoveUsed(dir)).toMatchObject({
       onePassword: false,
@@ -346,7 +346,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
   test("the same app paired again is a new pairing", () => {
     const dir = makeTemp("life-paired-");
     const app = "https://example.com/app.json";
-    const pair = (pairingId: string) =>
+    const pair = (pairingId: string, agentPairing?: string) =>
       writePrivate(
         join(dir, "oauth", "state.json"),
         JSON.stringify({
@@ -357,10 +357,21 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
               expires: Date.now() + 60_000,
               pairingId,
             },
+            ...(agentPairing && {
+              [agentPairing]: {
+                agent: "helper",
+                client: app,
+                expires: Date.now() + 60_000,
+                pairingId: agentPairing,
+              },
+            }),
           },
         })
       );
     pair("first");
+    expect(readPairedAppIds(dir)).toEqual(["first"]);
+    // An agent paired under the same client brings no app back.
+    pair("first", "agent");
     expect(readPairedAppIds(dir)).toEqual(["first"]);
     pair("second");
     expect(readPairedAppIds(dir)).toEqual(["second"]);

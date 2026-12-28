@@ -490,7 +490,7 @@ export function readConnectedApps(
   });
 }
 
-/** The connected apps' pairings: the same app paired again is a new one. */
+/** The connected apps' pairings: the same app paired again is a new one, an agent under the same client is none. */
 export function readAppPairingIds(
   now = clock().getTime(),
   oauthPath = SECRETS.oauth
@@ -501,7 +501,9 @@ export function readAppPairingIds(
   return [
     ...new Set(
       Object.values(readOAuthStateAt(oauthPath).refresh)
-        .filter((r) => r.expires >= now && apps.has(r.client))
+        .filter(
+          (r) => r.agent === undefined && r.expires >= now && apps.has(r.client)
+        )
         .map((r) => r.pairingId ?? r.client)
     ),
   ];

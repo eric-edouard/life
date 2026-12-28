@@ -157,7 +157,8 @@ export function readMoveUsed(
               ).some(
                 ([key, value]) =>
                   PLUGIN_SECRET_KEY_PATTERN.test(key) &&
-                  typeof value === "string"
+                  typeof value === "string" &&
+                  value.trim() !== ""
               )
           )
           .toSorted()
