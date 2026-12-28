@@ -26,7 +26,7 @@ private struct PhoneAreaContent: View {
     var body: some View {
         let view = settings.value
         let appearance = view?.setting(SettingsMap.appearance)
-        PicturePage(title: SettingsArea.phone.title) {
+        PicturePage(title: SettingsArea.phone.title, isWide: true) {
             OwnAlertCard(thing: .phone).padding(.bottom, Metrics.Spacing.l)
             if let appearance {
                 AreaChoice(setting: appearance, pending: $pending)

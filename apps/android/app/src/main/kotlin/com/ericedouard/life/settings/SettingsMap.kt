@@ -7,8 +7,10 @@ import com.ericedouard.life.settings.SettingsPath.RememberedScreen
 import com.ericedouard.life.settings.SettingsPath.Developer
 import com.ericedouard.life.settings.SettingsPath.MessagingNetworks
 import com.ericedouard.life.settings.SettingsPath.More
+import com.ericedouard.life.settings.SettingsPath.NewVoices
 import com.ericedouard.life.settings.SettingsPath.Phone
 import com.ericedouard.life.settings.SettingsPath.Privacy
+import com.ericedouard.life.settings.SettingsPath.RecordingPrivacy
 import com.ericedouard.life.settings.SettingsPath.Section
 import com.ericedouard.life.settings.SettingsPath.SpeechToText
 import com.ericedouard.life.settings.SettingsPath.Updates
@@ -51,6 +53,8 @@ object SettingsMap {
     /** Turned on and finished in its own sheet, never by its switch alone. */
     const val UNLOCK_FROM_PHONE = "host.unlockFromPhone"
     const val TRANSCRIBER = "voice.transcriber"
+    const val KEPT_VOICES = "voice.keptVoices"
+    const val KEPT_AUDIO = "voice.keptAudio"
     const val HEY_LIFE = "voice.heyLife"
     const val HEY_LIFE_CHECK = "voice.heyLifeCheck"
     const val PENDANT_LIGHT = "phone.pendantLight"
@@ -73,6 +77,8 @@ object SettingsMap {
     val pendantAlerts = listOf("phone.pendantBatteryWarning", "phone.pendantStorageWarning", "openAppAfterMinutes")
     /** The other settings of the Speech to text page, in its order. */
     val speechToText = listOf("voice.heyLifeTranscriber", "transcription")
+    /** The two settings of the Recording privacy page. */
+    val recordingPrivacy = listOf(KEPT_VOICES, KEPT_AUDIO)
     val speakerNames = listOf("voice.speakers", "voiceNaming", "voiceGuessesShown")
     val limits = listOf(
         "subscriptionReservePercent", "preferences.workSpendingStopPercent", "preferences.importantWorkStopTimes",
@@ -210,7 +216,7 @@ object SettingsMap {
         // His default on card alerts, written as an instruction: about when Life notifies him.
         put("instruction.loudness", Home.More(SettingsArea.Interruptions))
         computerPages.keys.forEach { put(it, Home.Page(SettingsArea.Computer)) }
-        (listOf(PENDANT_LIGHT, HEY_LIFE, TRANSCRIBER) + speechToText)
+        (listOf(PENDANT_LIGHT, HEY_LIFE, TRANSCRIBER) + speechToText + recordingPrivacy)
             .forEach { put(it, Home.Page(SettingsArea.Pendant)) }
         listOf("phone.appearance", "phone.haptics").forEach { put(it, Home.Page(SettingsArea.Phone)) }
         more.forEach { (area, groups) -> groups.keys.forEach { put(it, Home.More(area)) } }
@@ -315,6 +321,7 @@ object SettingsMap {
             else -> when (key) {
                 TRANSCRIBER -> Place(listOf(Area(SettingsArea.Pendant), SpeechToText))
                 in speechToText -> Place(listOf(Area(SettingsArea.Pendant), SpeechToText), key)
+                in recordingPrivacy -> Place(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
                 else -> Place(listOf(Area(home.area)))
             }
         }
@@ -340,6 +347,7 @@ object SettingsMap {
         val page = aiPage(key)
         return when {
             key in ownSheets -> SettingsOpening(sheet = SettingsSheet.Own(key))
+            key in recordingPrivacy -> SettingsOpening(listOf(RecordingPrivacy))
             page != null && key != MEMORY_EFFORT -> SettingsOpening(listOf(Ai(page)))
             setting.changesInOneTap -> SettingsOpening(sheet = SettingsSheet.Detail(setting.label, listOf(key)))
             else -> SettingsOpening(listOf(Value(key)))
@@ -350,7 +358,7 @@ object SettingsMap {
     fun openingOfFound(key: String, view: SettingsView): SettingsOpening? {
         val setting = view.setting(key) ?: return null
         val path = place(key, view)?.path ?: return null
-        val isOnPageAlone = isInPlace(key) || key == TRANSCRIBER ||
+        val isOnPageAlone = isInPlace(key) || key == TRANSCRIBER || key in recordingPrivacy ||
             path.last() == ComputerSleep || path.last() == RememberedScreen || path.last() == Updates || path.last() == Phone(PhonePage.Connection)
         return if (isOnPageAlone) SettingsOpening(path) else openingOf(setting)
     }
@@ -361,6 +369,8 @@ object SettingsMap {
         if (raw == "computer/screen") return SettingsOpening(listOf(Area(SettingsArea.Computer), RememberedScreen))
         if (raw == "computer/updates") return SettingsOpening(listOf(Area(SettingsArea.Computer), Updates))
         if (raw == "privacy/hidden") return SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Hidden)))
+        if (raw == "pendant/recording-privacy") return SettingsOpening(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
+        if (raw == "pendant/new-voices") return SettingsOpening(listOf(Area(SettingsArea.Pendant), NewVoices))
         PhonePage.entries.firstOrNull { it.id == raw }?.let { return SettingsOpening(listOf(Phone(it))) }
         return null
     }

@@ -28,6 +28,7 @@ import { mintMacAppLink } from "../connector/oauth";
 import { isPairedPhoneClient } from "../connector/oauth-store";
 import { dialPeerPair, PeerFrame, sendPeerFrame } from "../connector/peer-link";
 import { PEER_ENDPOINT_ID } from "../connector/peer-store";
+import { askSecondMac, SecondMacAsk } from "../connector/second-mac";
 import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
 import type { Integration } from "../integrations/integrations";
 import { integrationsNow } from "../integrations/integrations";
@@ -100,6 +101,8 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 //   gateway holds the Mac link the relay is asked through.
 // - `POST /sign-in/use`: the agent tool server's use of a card's signed-in browser (`readSignedInSite`), which lives here;
 //   the card is checked again before each use.
+// - `POST /second-mac`: the agent tool server's read-only commands on his second Mac (`askSecondMac`), whose queue lives
+//   here; the tool checks the turn's power at each call.
 // - `GET /running-matters`: the agent service's read of the running matters (`callRunningMatters`), in a worker
 //   (`runningMattersInWorker`): read cold on this thread they freeze every request of his phone for seconds.
 // - `GET /owner-situation`: its read of his situation (`callOwnerSituation`), as his own page shows it now.
@@ -435,6 +438,28 @@ export function createStatusReads(
               ).message;
         return Response.json(
           { error: message },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+    })
+    .post("/second-mac", async (c) => {
+      const ask = SecondMacAsk.safeParse(await c.req.json().catch(() => null));
+      if (!ask.success) {
+        return Response.json(
+          { error: "give a `command`, or `wait` with a running one's id." },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      try {
+        return Response.json(
+          {
+            result: await askSecondMac(ask.data, { signal: c.req.raw.signal }),
+          },
+          { headers: HEADERS }
+        );
+      } catch (e) {
+        return Response.json(
+          { error: e instanceof Error ? e.message : "failed" },
           { headers: HEADERS, status: 400 }
         );
       }

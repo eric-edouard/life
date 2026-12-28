@@ -337,7 +337,7 @@ test("external deep links close open modals before opening the target (deep-link
   expect(root).not.toMatch(MANUAL_REPLACE);
   const door = code("Root/OutsideThread.swift").join("\n");
   expect(door).toContain(
-    "func replace(with what: OutsideThread) {\n        animate(false) { pages.replace(with: what) }\n    }"
+    "func replace(with what: OutsideThread) {\n        if replaceSettingsOnPlatform(with: what) { return }\n        replaceRaw(with: what)\n    }\n\n    func replaceRaw(with what: OutsideThread) {\n        animate(false) { pages.replace(with: what) }\n    }"
   );
   // Every modal, the target tab's pages (Life's for a modal target) and any page still landing close, a pushed target's tab is selected and kept
   // as the launch tab's target (a modal has no tab), then it opens.

@@ -11,11 +11,12 @@ import { readGoogleAccountsAfresh } from "../../core/gog";
 import { FLASH_MODEL } from "../../core/model-selection";
 import { isOn, off } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { notDone } from "../../core/refused";
+import { notDone, Refused } from "../../core/refused";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import {
   isObject,
+  RecordingChoice,
   Settings as SettingsSchema,
   setSettings,
   selectedPiModels,
@@ -32,6 +33,7 @@ import { PROVIDERS } from "../../models/llm";
 import { preparePluginSettingChange } from "../../plugins/plugin-settings";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { reportAccountProblemOf } from "../../sources/mail/mail-nightly-report-send";
+import { readRecordingChoice } from "../../voice-server/recording-choice";
 import { writeVoiceServer } from "../../voice-server/voice-server-call";
 import type { AutomationUndo } from "../../wire/settings/automation-level";
 import {
@@ -51,6 +53,7 @@ import type {
 } from "../../wire/settings/setting-definitions";
 import {
   changeRulesOf,
+  RECORDING_CHOICE_KEYS,
   settingDefinitionOf,
   settingsWithOf,
   settingValueOf,
@@ -247,6 +250,46 @@ export const resetSettingToggleWindow = (): void => {
 };
 
 /**
+ * What he keeps of what the pendant hears, changed in the parts he picked: the whole choice goes to the voice server, newer
+ * than any it or Life holds, then Life keeps its copy (`voice.recordingChoice`). A crash between the two leaves the voice
+ * server the newer one, which it stays.
+ */
+async function writeRecordingChoice(
+  picked: Partial<Pick<RecordingChoice, "audio" | "voices">>
+) {
+  const { choice, myConversationsNeeds } = await readRecordingChoice();
+  if (
+    picked.voices === "my_conversations" &&
+    myConversationsNeeds !== "nothing"
+  ) {
+    throw notDone(
+      myConversationsNeeds === "local_speech"
+        ? "your computer can’t tell voices apart, so only Everyone works here."
+        : "teach Life your voice first."
+    );
+  }
+  const mine = settings().voice?.recordingChoice;
+  const kept = RecordingChoice.nullable().parse(
+    z.object({ choice: z.unknown() }).parse(
+      await writeVoiceServer({
+        body: {
+          at: clock().toISOString(),
+          audio: picked.audio ?? choice?.audio ?? "audio_and_words",
+          revision: Math.max(choice?.revision ?? 0, mine?.revision ?? 0) + 1,
+          voices: picked.voices ?? choice?.voices ?? "everyone",
+        },
+        method: "PUT",
+        path: "/recording-choice",
+        timeoutS: 10,
+      })
+    ).choice
+  );
+  if (kept) {
+    setSettings((now) => ({ voice: { ...now.voice, recordingChoice: kept } }));
+  }
+}
+
+/**
  * What the voice server is told for `checked`: its own settings and `voice.transcriber` (explicit choice, or reset
  * back to `local` — never automatic cloud). Written before settings.json, so a voice server that refuses changes
  * nothing. During setup (`from === "setup"`), `setupLanguages` starts/restarts voice and reconciles switches after
@@ -258,10 +301,14 @@ async function writeVoice(
   from: OwnerChangeFrom
 ) {
   const switches: Record<string, unknown> = {};
+  const picked: Record<string, unknown> = {};
   let terms: unknown;
   for (const { def, value } of checked) {
     const v = value ?? def.default;
-    if (def.key === "vocabulary") {
+    const part = RECORDING_CHOICE_KEYS[def.key];
+    if (part !== undefined) {
+      picked[part] = v;
+    } else if (def.key === "vocabulary") {
       terms = v;
     } else if (def.store === "voice") {
       switches[switchOf(def.key)] = v;
@@ -277,6 +324,13 @@ async function writeVoice(
     }
   }
   try {
+    if (Object.keys(picked).length > 0) {
+      await writeRecordingChoice(
+        RecordingChoice.pick({ audio: true, voices: true })
+          .partial()
+          .parse(picked)
+      );
+    }
     if (Object.keys(switches).length > 0) {
       await writeVoiceServer({
         body: switches,
@@ -294,6 +348,9 @@ async function writeVoice(
       });
     }
   } catch (error) {
+    if (error instanceof Refused) {
+      throw error;
+    }
     throw new Error(
       `Not done: the voice server didn't take it (${error instanceof Error ? error.message : String(error)}).`,
       { cause: error }
@@ -533,8 +590,13 @@ export async function changeSettingOf(
   from: OwnerChangeFrom,
   confirmed?: SettingConfirmed,
   setupChoice?: EngineChoice,
-  acceptsRetention?: string
+  acceptsRetention?: string,
+  /** His tap on his paired phone, proved by its own token: what he keeps of recordings changes no other way. */
+  isPhoneTap = false
 ): Promise<ChangedSetting[]> {
+  if (!isPhoneTap && changes.some((c) => c.key in RECORDING_CHOICE_KEYS)) {
+    throw notDone("only he changes this, in Life on his phone.");
+  }
   if (
     acceptsRetention !== undefined &&
     (from !== "tap" ||

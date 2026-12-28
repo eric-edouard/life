@@ -19,6 +19,7 @@ enum class SetupPage(
     Place("place", "10:20", false, "Places", "Life remembers where you’ve been.", "Life doesn’t know where you’ve been."),
     Pendant("pendant", "11:00", false, "Pendant", "Your pendant hears it, so you don’t take notes.", "Life doesn’t hear your day."),
     Voice("voice", "11:30", false, "Your voice", "Life knows your voice from the others.", "Life doesn’t know which voice is yours."),
+    RecordingPrivacy("recording_privacy", "11:45", false, "Recording privacy", "Your recording privacy choice is saved.", "Everything your pendant hears is kept."),
     Chats("chats", "13:00", false, "Chats", "Replies are drafted, waiting for your OK.", "Life doesn’t see your messages."),
     Plate("plate", "18:30", false, "Off your plate", "One thing less to think about.", "Tell Life what’s going on, whenever you like.");
 

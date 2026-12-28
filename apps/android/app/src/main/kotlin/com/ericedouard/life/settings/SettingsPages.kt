@@ -36,6 +36,8 @@ import com.ericedouard.life.settings.phone.COMPUTER_SCREEN_STEP
 import com.ericedouard.life.settings.phone.ComputerSleep
 import com.ericedouard.life.settings.phone.ComputerStepSheet
 import com.ericedouard.life.settings.phone.ComputerSystem
+import com.ericedouard.life.settings.phone.NewVoicesContent
+import com.ericedouard.life.settings.phone.RecordingPrivacyRows
 import com.ericedouard.life.settings.phone.RememberedScreenContent
 import com.ericedouard.life.settings.phone.RememberedScreenRow
 import com.ericedouard.life.settings.privacy.ConnectedAppsRows
@@ -71,6 +73,7 @@ import com.ericedouard.life.settings.ai.limitsSummary
 import com.ericedouard.life.settings.privacy.listed
 import com.ericedouard.life.settings.phone.permissionsSummary
 import com.ericedouard.life.settings.privacy.sourcesLine
+import com.ericedouard.life.shell.PageFrame
 import java.util.Date
 
 /** Whether this app draws the page: until it does, no row and no search leads there. */
@@ -133,6 +136,18 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     }
     SettingsPath.SpeechToText -> SettingsFrame(app, "Speech to text", "Where are recordings transcribed?", SettingsAsk.of(SettingsArea.Pendant)) {
         SpeechToTextRows(app, it)
+    }
+    SettingsPath.RecordingPrivacy -> SettingsFrame(app, "Recording privacy", ask = SettingsAsk.of(SettingsArea.Pendant)) {
+        RecordingPrivacyRows(
+            it, app.store.settingsModel, app.newVoices, app.store::clearClipCache,
+            teachVoice = { app.openSettings(SettingsOpening(listOf(SettingsPath.VoiceRecognition))) },
+            tryAgain = { TryAgain(app, "Check again") },
+        )
+    }
+    SettingsPath.NewVoices -> PageFrame(app, "New voices") { padding ->
+        NewVoicesContent(
+            app.store.settingsModel, app.newVoices, app.store.playback, app.store.voicePairingIdFlow, app.store::newVoices, padding,
+        )
     }
     SettingsPath.OwnerVoice -> HeyLifeContent(app)
     SettingsPath.VoiceRecognition ->

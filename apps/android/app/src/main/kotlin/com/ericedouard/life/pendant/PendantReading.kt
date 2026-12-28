@@ -49,7 +49,10 @@ data class PendantReading(val line: Line, val problems: List<PendantProblem>) {
         /** One that still connects fails again within this: tries are at most `COPY_EVERY_MILLIS` apart. */
         private const val FAILURE_FRESH_MILLIS = 2 * LinkKeeper.COPY_EVERY_MILLIS
 
-        fun of(status: PendantStatus, hasPendant: Boolean, isSyncOn: Boolean, access: NearbyAccess, settings: PhoneSettings, now: Long): PendantReading {
+        fun of(
+            status: PendantStatus, hasPendant: Boolean, isSyncOn: Boolean, access: NearbyAccess, settings: PhoneSettings, now: Long,
+            hasUnheardForADay: Boolean = false,
+        ): PendantReading {
             val needsSettings = access.needsSettings(isSyncOn)
             if (!isSyncOn) {
                 val line = if (hasPendant) Line.SyncOff else Line.NoPendant
@@ -91,6 +94,7 @@ data class PendantReading(val line: Line, val problems: List<PendantProblem>) {
                     storageLevel > 0 && free * 100 < 100 - storageLevel -> PendantProblem.PendantStorageLow
                     else -> null
                 },
+                PendantProblem.UnheardVoices.takeIf { hasUnheardForADay },
             )
             val line = when {
                 status.catchUp != null -> Line.Syncing((status.catchUp.done * 100).toInt().coerceAtMost(99))
@@ -122,6 +126,7 @@ enum class PendantFix(val label: String) {
     FreeSpace("Free some space"),
     SyncNow("Try again"),
     PairAgain("Pair again"),
+    OpenNewVoices("New voices"),
 }
 
 /** A problem: what it means, and what to do about it. */
@@ -156,6 +161,13 @@ sealed class PendantProblem(val means: String, val todo: String, val fix: Pendan
     data object NoAudioArriving : PendantProblem(
         "Your pendant connected several times in a row with no new audio, so it may have stopped recording.",
         "Turn the pendant off and on.",
+    )
+
+    /** Oldest unheard conversation under "My conversations" ended over 24 hours ago. */
+    data object UnheardVoices : PendantProblem(
+        "Life couldn’t check some voices for a day.",
+        "Open New voices to keep or delete them.",
+        PendantFix.OpenNewVoices,
     )
 
     /** The last copy failed. */

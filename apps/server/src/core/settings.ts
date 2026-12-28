@@ -37,6 +37,7 @@ export {
   SERVICE_DEFAULTS,
   Settings,
   usesLocalSpeech,
+  RecordingChoice,
   VoiceTranscriber,
 } from "./settings-schema";
 

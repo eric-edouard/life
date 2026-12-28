@@ -4,6 +4,7 @@ import { off } from "../../core/outputs";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { readLedger } from "../../memory/ledger/read-ledger";
+import { readRecordingChoiceIfAnswered } from "../../voice-server/recording-choice";
 import { call } from "../../voice-server/voice-server-call";
 import type { AutomationParts } from "../../wire/settings/automation-level";
 import {
@@ -14,6 +15,7 @@ import {
 import type { SettingDefinition } from "../../wire/settings/setting-definitions";
 import {
   changeRulesOf,
+  RECORDING_CHOICE_KEYS,
   SETTING_DEFINITIONS,
   settingDefinitionOf,
   settingValueOf,
@@ -113,12 +115,20 @@ export async function readValuesNow(
   current: Settings = settings(),
   reason = autoAddReason(defs) ?? null
 ) {
-  const voice = defs.some((d) => d.store === "voice")
-    ? await readVoiceSettings()
-    : undefined;
+  const isChoice = (d: SettingDefinition) => d.key in RECORDING_CHOICE_KEYS;
+  const [voice, recording] = await Promise.all([
+    defs.some((d) => d.store === "voice" && !isChoice(d))
+      ? readVoiceSettings()
+      : undefined,
+    defs.some(isChoice) ? readRecordingChoiceIfAnswered() : undefined,
+  ]);
   return defs.map((def) => {
     if (def.store === "ledger") {
       return reason === null;
+    }
+    const part = RECORDING_CHOICE_KEYS[def.key];
+    if (part !== undefined) {
+      return recording ? (recording.choice?.[part] ?? def.default) : null;
     }
     if (def.store === "voice") {
       return voice?.[switchOf(def.key)] ?? null;

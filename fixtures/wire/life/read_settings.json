@@ -1420,6 +1420,68 @@
       "value": "Get on it: answer or act on what was just heard."
     },
     {
+      "choices": [
+        {
+          "label": "Everyone",
+          "value": "everyone"
+        },
+        {
+          "label": "My conversations",
+          "value": "my_conversations"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "everyone",
+      "info": {
+        "default": "Everyone, keeping everything your pendant hears.",
+        "effect": "Everyone keeps everything your pendant hears; with My conversations, any conversation you speak in is kept whole, everyone in it included. Other conversations are deleted from your computer 24 hours after Life checks them, or after up to 7 days if Life can't tell who spoke. While waiting, their words are not used for anything.",
+        "note": "You can change this only in Life on your phone, and My conversations needs a computer that can recognize speech itself and your voice taught to Life. It applies only to new recordings, leaving earlier recordings and existing backups as they are; your iPhone's own copy is deleted about a day after its speech is sent.",
+        "title": "Whose voices are kept?",
+        "what": "Chooses whether Life keeps everything your pendant hears or only conversations you speak in."
+      },
+      "isUnavailable": true,
+      "isChanged": false,
+      "needs": "pendant",
+      "key": "voice.keptVoices",
+      "label": "Whose voices are kept?",
+      "rules": ["typed"],
+      "section": "pendant",
+      "value": null
+    },
+    {
+      "choices": [
+        {
+          "label": "Audio and words",
+          "value": "audio_and_words"
+        },
+        {
+          "label": "Words only",
+          "value": "words"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "audio_and_words",
+      "info": {
+        "default": "Audio and words, keeping the audio so you can listen again.",
+        "effect": "With Words only, a recording's audio is deleted once its words are written and its voices are recognized, or after 7 days at the latest. One clip of up to 10 seconds stays per named person so Life can still recognize them. You can't listen to those recordings again.",
+        "note": "You can change this only in Life on your phone, and it applies only to new recordings; earlier recordings and existing backups stay as they are. Your iPhone's own copy is deleted about a day after its speech is sent.",
+        "title": "What is kept?",
+        "what": "Chooses whether Life keeps both the audio and the words of your pendant recordings, or only the words."
+      },
+      "isUnavailable": true,
+      "isChanged": false,
+      "needs": "pendant",
+      "key": "voice.keptAudio",
+      "label": "What is kept?",
+      "rules": ["typed"],
+      "section": "pendant",
+      "value": null
+    },
+    {
       "control": {
         "kind": "switch"
       },

@@ -57,6 +57,7 @@ import { phoneReportingRoute } from "./phone-reporting-route";
 import { pluginActionRoutes } from "./plugin-action-route";
 import { notificationsTestRoute } from "./prove-notifications-route";
 import { satelliteRoutes } from "./satellite-routes";
+import { secondMacRoutes } from "./second-mac-routes";
 import { signInRoutes } from "./sign-in-routes";
 import { createStatusReads } from "./status-reads";
 import { warmChatFold } from "./tools/messaging-tools";
@@ -518,6 +519,7 @@ export function publicPortRoutes(
     .route("/", notificationsTestRoute())
     .route("/", backupRoutes())
     .route("/", computerSignInRoutes())
+    .route("/", secondMacRoutes())
     .use(bodyLimit({ maxSize: BODY }))
     .route("/", pluginActionRoutes())
     .route("/", satelliteRoutes())

@@ -1,22 +1,24 @@
 ---
 title: Add a second Mac
-description: Connect a second Mac to send photo details, photo descriptions and on-screen text to your main computer.
+description: Connect a second Mac to send photo details, photo descriptions and on-screen text to your main computer, and to let Life read its files.
 code:
   - apps/mac/Sources/LifeApp/HelperUpdates.swift
   - apps/server/src/host/http/satellite-routes.ts
   - apps/server/src/host/watcher/satellite-runner.ts
+  - apps/server/src/host/watcher/satellite-files.ts
+  - apps/server/src/host/connector/second-mac.ts
   - apps/server/src/host/connector/oauth.ts
 ---
 
-A second Mac runs Life as a helper that sends photo details, photo descriptions and on-screen words to your main computer without keeping a second copy of your memory. Your main computer can be Mac or Windows; the second computer must be a Mac.
+A second Mac runs Life as a helper that sends photo details, photo descriptions and on-screen words to your main computer without keeping a second copy of your memory. It can also let Life on your main computer find and read the files on that Mac. Your main computer can be Mac or Windows; the second computer must be a Mac.
 
 ## Connect a second Mac
 
 1. On your main computer, open Life, click your computer (or the **L** menu), and choose **Add a computer**, then **Copy key**.
 2. Install and open Life on the second Mac and choose to connect to your main computer.
-3. Click **Paste key**, confirm the name and address, and choose **Photos** and **Remember the screen**.
+3. Click **Paste key**, confirm the name and address, and choose **Photos**, **Remember the screen** and **Files**. **Files** is off until you turn it on.
 4. Click **Connect**.
-5. Grant **Full Disk Access** for Photos and **Screen Recording** for words on screen on the second Mac.
+5. Grant **Full Disk Access** for Photos and Files, and **Screen Recording** for words on screen on the second Mac.
 
 ## What it sends
 
@@ -24,13 +26,22 @@ A second Mac runs Life as a helper that sends photo details, photo descriptions 
 | --- | --- | --- |
 | **Photos** | Metadata and text descriptions generated locally | Raw image files |
 | **Remember the screen** | Text from non-excluded windows | Raw screenshots |
+| **Files** | What a command run by one of your agents prints, up to whole files | Every file no command read |
 | Status | Name, awake or sleeping state, switches, missing permissions | Everything else |
 
 Turning on **Remember the screen** on the second Mac replaces screen capture on your main computer.
 
+## Files
+
+With **Files** on, an agent on your main computer can run a shell command on the second Mac to find a file by name or content, read it and copy it to your main computer. The second Mac must be awake and online.
+
+macOS keeps the command read-only. It cannot change or delete a file, use the network, open or control an app, or use the Keychain service. It stops after 30 minutes, or when the second Mac has less than 5 GB free.
+
+Only the second Mac can turn **Files** on. If you pause there, resuming from your main computer leaves **Files** off.
+
 ## Pause or disconnect
 
-Open Life on the second Mac to pause sending, toggle **Photos** or **Remember the screen**, or click **Disconnect**. You can also revoke it in **Settings**, **Security**, **Connected apps** on your phone. What your main computer already received stays in memory.
+Open Life on the second Mac to pause sending, toggle **Photos**, **Remember the screen** or **Files**, or click **Disconnect**. You can also revoke it in **Settings**, **Security**, **Connected apps** on your phone. What your main computer already received stays in memory.
 
 ## Updates
 
@@ -38,12 +49,12 @@ While **Updates** is on on your main computer, the second Mac updates itself to 
 
 ## Privacy and security
 
-- Reads: Non-excluded on-screen text and your Photos library on the second Mac, based on your switches.
-- Stored: Pairing credentials and helper settings stay on the second Mac. Received text and descriptions are stored on your main computer.
-- Leaves your computer: Sent over an encrypted connection to your main computer's web address. Raw photos and screenshots do not leave the second Mac. While **Updates** is on on your main computer, the second Mac also contacts GitHub for the release matching your main computer's version.
+- Reads: Non-excluded on-screen text, your Photos library and, with **Files** on, any file on the second Mac, based on your switches.
+- Stored: Pairing credentials and helper settings stay on the second Mac. Received text and descriptions are stored on your main computer. Command output is kept there in a temporary folder that macOS clears.
+- Leaves your computer: Sent over an encrypted connection to your main computer's web address. **Photos** and **Remember the screen** never send raw photos or screenshots. With **Files** on, an agent can read any file, and what it reads goes to the AI provider you chose. While **Updates** is on on your main computer, the second Mac also contacts GitHub for the release matching your main computer's version.
 - Who approves: You, by copying the single-use key on your main computer and pasting it on the second Mac. Updates follow your main computer's version automatically once you update there.
 - Turn it off: Toggle the switches off, pause the helper or click **Disconnect** on the second Mac.
-- Limits: The helper can upload screen words, photo descriptions, photo details such as date, place and people's names, and status, and cannot read your memory or control your main computer.
+- Limits: The helper can upload screen words, photo descriptions, photo details such as date, place and people's names, command output while **Files** is on, and status, and cannot read your memory or control your main computer.
 
 How it works: [Device roles and permissions](../how-its-built/devices/one-life-many-devices.md).
 

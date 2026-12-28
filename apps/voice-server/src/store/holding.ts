@@ -87,7 +87,7 @@ export async function hold(
   try {
     withHolding(db, (client) =>
       client
-        .query("insert into recordings values (?, ?, ?, ?, ?, null)")
+        .query("insert into recordings values (?, ?, ?, ?, ?, null, '[]')")
         .run(
           id,
           sourceId,

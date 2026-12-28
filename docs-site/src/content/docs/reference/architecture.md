@@ -79,7 +79,7 @@ The side in the first column opens the connection. Ports are on `127.0.0.1` unle
 | Agent service | Embedded T3 (port 46204) | HTTP and WebSocket | Agent turns |
 | Agents | Agent service (port 46202) | MCP over HTTP with a per-turn token | Agent tool calls |
 | Life.app | Host | Runs `life` commands; HTTP `/status/*` on port 46201 with a local key | Setup, status, network sign-in |
-| Second Mac | Gateway | HTTPS `/satellite/*` | Screen words and photo details |
+| Second Mac | Gateway | HTTPS `/satellite/*` | Screen words, photo details and the output of read-only file commands |
 | Host | Plugins | JSON-RPC 2.0 over stdio | Plugin calls |
 | Host | AI providers | The `claude` or `codex` program, or HTTPS to the AI provider the owner chose | Model calls |
 | Voice server | AI providers, OpenRouter | The same model code; HTTPS | Optional names and summaries; cloud transcription, off by default |

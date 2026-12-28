@@ -162,6 +162,7 @@ fun ConversationPlayer(
     val lengthText = remember(totalSeconds) { formatRecordingLength(totalSeconds) }
     val activeSpeed = if (controller.isCurrent) playback.rate else controller.speed
     val label = when {
+        controller.audioNotKept -> "Audio not kept"
         controller.isFetching -> "Loading the recording"
         controller.failed -> "Couldn’t load the recording"
         controller.isPlaying -> "Pause"
@@ -180,11 +181,17 @@ fun ConversationPlayer(
             Modifier
                 .size(48.dp)
                 .clip(RoundedCornerShape(Brand.control))
-                .clickable(enabled = !controller.isFetching, role = Role.Button) { controller.toggle() }
+                .clickable(enabled = !controller.isFetching && !controller.audioNotKept, role = Role.Button) { controller.toggle() }
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
             when {
+                controller.audioNotKept -> Icon(
+                    painter = painterResource(R.drawable.ic_play_off),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = brand.muted,
+                )
                 controller.isFetching -> CircularProgressIndicator(Modifier.size(18.dp), color = brand.ink, strokeWidth = 2.dp)
                 controller.failed -> Icon(
                     painter = painterResource(R.drawable.ic_play_off),
@@ -208,8 +215,13 @@ fun ConversationPlayer(
         }
         Column(Modifier.weight(1f)) {
             BasicText("The recording", style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold))
-            BasicText(lengthText, style = small(brand.muted).copy(fontFeatureSettings = "tnum"))
+            BasicText(
+                if (controller.audioNotKept) "Audio not kept" else lengthText,
+                style = small(brand.muted).copy(fontFeatureSettings = "tnum"),
+            )
         }
-        SpeedPillButton(speed = activeSpeed, ink = brand.ink) { next -> controller.chooseSpeed(next) }
+        if (!controller.audioNotKept) {
+            SpeedPillButton(speed = activeSpeed, ink = brand.ink) { next -> controller.chooseSpeed(next) }
+        }
     }
 }

@@ -34,11 +34,13 @@ import {
   reminderZone,
   readListAccess,
 } from "../../todo-list/backend";
+import { readRecordingChoiceIfAnswered } from "../../voice-server/recording-choice";
 import type { MacStepStatus } from "../../wire/settings/mac-step-catalog";
 import { MAC_STEP_WORDS } from "../../wire/settings/mac-step-catalog";
 import type { SettingDefinition } from "../../wire/settings/setting-definitions";
 import {
   controlOf,
+  RECORDING_CHOICE_KEYS,
   SETTING_DEFINITIONS,
 } from "../../wire/settings/setting-definitions";
 import { SETTING_SECTIONS } from "../../wire/settings/setting-sections";
@@ -700,6 +702,11 @@ export async function readSettingsView(
     // What Computer alerts draws; Google's answer is the one the steps above read, 5 minutes old at most.
     ...(defs.some((d) => d.key === "nightlyReportAccount") && {
       nightlyReport: await readNightlyReport(clock()),
+    }),
+    // What this computer lacks to keep only his conversations; absent while the voice server doesn't answer.
+    ...(defs.some((d) => d.key in RECORDING_CHOICE_KEYS) && {
+      myConversationsNeeds: (await readRecordingChoiceIfAnswered())
+        ?.myConversationsNeeds,
     }),
     ...(includes("profile") && { profile: readProfile() }),
     // The sources he hid from memory, as the fact an agent reads (`hiddenSourcesLineOf`).

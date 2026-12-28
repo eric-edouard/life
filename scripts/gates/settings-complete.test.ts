@@ -23,6 +23,8 @@ const NOT_SETTINGS: Record<string, string> = {
     "Per-model permission recorded only with a tap on a model.",
   "host.pluggedInOnly":
     "Scope of host.neverSleep chosen in the Mac power window, never an independent grant",
+  aiDeferred:
+    'Setup\'s "set up AI later", cleared by choosing an AI; never a setting of its own',
   "backup.off": "backup's existing service switch preserves its configuration",
   "backup.password":
     "a secret: set by backup's Mac step (`bun life backup start`)",
@@ -40,6 +42,11 @@ const NOT_SETTINGS: Record<string, string> = {
     "agentService's existing service switch preserves its configuration",
   pastReportSender:
     "how reports mailed before 28 Dec 2026 are known as Life's own, never a want",
+  "voice.recordingChoice.at":
+    "Life's copy of `voice.keptVoices` and `voice.keptAudio`, which live in the voice server: written with them, never apart",
+  "voice.recordingChoice.audio": "the same copy",
+  "voice.recordingChoice.revision": "the same copy",
+  "voice.recordingChoice.voices": "the same copy",
   lifeChat: "legacy: the retired bot's chat key, read only, never a want",
 };
 
@@ -320,6 +327,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "device-local Mac Catalyst messaging list column width, not a synced Life setting",
   "mac.search.listWidth":
     "device-local Mac Catalyst search list column width, not a synced Life setting",
+  "mac.settings.columnWidth":
+    "device-local Mac Catalyst Settings column width, not a synced Life setting",
   "mac.sidebar.collapsed":
     "device-local Mac Catalyst sidebar collapsed state, not a synced Life setting",
   "mac.sidebar.width":

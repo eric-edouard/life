@@ -41,6 +41,7 @@ import {
   releaseHeld,
   reportError,
   saveHeldVoices,
+  saveLetGo,
   saveOwnerHeard,
   settleHeld,
   touchesQuiet,
@@ -51,6 +52,7 @@ import type { TranscriptionConfig, Unanswered } from "../transcribe/index";
 import {
   captureMillis,
   embedRanges,
+  isSpeechServiceTranscribing,
   parseTranscript,
   transcribeBlock,
   transcriptOf,
@@ -59,10 +61,26 @@ import {
 const HOUR_MS = 3_600_000;
 const HEARD_MS = 24 * HOUR_MS;
 const UNHEARD_MS = 7 * 24 * HOUR_MS;
+const CLIP_SECONDS = 10;
 
 type KeepingConfig = TranscriptionConfig & {
   IDENTITY_RECOGNITION?: "off" | "on";
 };
+/** What this computer lacks to tell the owner's conversations from others': its own speech service, or the owner's voice. */
+function myConversationsNeeds(db: Db, config: KeepingConfig) {
+  if (
+    !isSpeechServiceTranscribing(config) ||
+    config.IDENTITY_RECOGNITION === "off"
+  ) {
+    return "local_speech" as const;
+  }
+  return [...readProfiles(db).values()].some(({ people }) =>
+    people.some(({ isOwner }) => isOwner)
+  )
+    ? ("nothing" as const)
+    : ("owner_voice" as const);
+}
+
 type Answer = "no" | "not checked" | "yes";
 
 /**
@@ -363,9 +381,8 @@ export function heldVoices(
 
   // What becomes of each waiting recording now: which times of it enter the archive, none of it (it is deleted), or null
   // (it waits).
-  function decide(now: number) {
+  function judge(now: number) {
     const profiles = readProfiles(db);
-    const since = heldSince(db);
     // The 24 hours run from the first check that could tell.
     for (const block of heldBlocks(db)) {
       if (
@@ -383,20 +400,39 @@ export function heldVoices(
       ([key, recordings]) => {
         const block = blocks.get(key);
         return partsOf(allPlacesOf(recordings)).map(
-          ({ id, range: [from, to] }) => ({
-            ...answerOf(
-              block,
-              block?.voices?.filter(({ at }) => at >= from && at < to),
-              profiles
-            ),
-            checkedAt: block?.checkedAt?.getTime() ?? now,
-            id,
-            key,
-            sourceId: recordings[0]?.sourceId ?? "",
-          })
+          ({ id, range: [from, to] }) => {
+            const voices = block?.voices?.filter(
+              ({ at }) => at >= from && at < to
+            );
+            const own = recordings.filter((r) =>
+              placesOf(r).some((p) => p.id === id)
+            );
+            const heard = answerOf(block, voices, profiles);
+            // Deleted on the owner's word: as one heard long ago, unless the owner turns out to speak in it.
+            const isLetGo =
+              heard.answer !== "yes" &&
+              own.every((r) => r.letGo.some((at) => at >= from && at < to));
+            return {
+              ...heard,
+              ...(isLetGo && { answer: "no" as const }),
+              checkedAt: isLetGo ? 0 : (block?.checkedAt?.getTime() ?? now),
+              id,
+              key,
+              range: [from, to] satisfies Interval,
+              recordings: own,
+              sourceId: recordings[0]?.sourceId ?? "",
+              voices: voices ?? [],
+            };
+          }
         );
       }
     );
+    return { said, waiting };
+  }
+
+  function decide(now: number) {
+    const { said, waiting } = judge(now);
+    const since = heldSince(db);
     for (const { at, sourceId } of said.filter((one) => one.at.length > 0)) {
       saveOwnerHeard(db, sourceId, at);
     }
@@ -447,6 +483,48 @@ export function heldVoices(
       };
     });
   }
+
+  // The conversations that wait with a voice in them that isn't known as the owner's, newest first, and those nobody could
+  // check for an hour. Each part of one is a block's.
+  function strangers() {
+    const now = clock().getTime();
+    const { said } = judge(now);
+    const since = heldSince(db);
+    return [...Map.groupBy(said, ({ id }) => id)]
+      .flatMap(([id, parts]) => {
+        const recordings = parts.flatMap((part) => part.recordings);
+        const { end, start } = rangeOf(recordings);
+        const isUnheard = parts.some(({ answer }) => answer === "not checked");
+        const cameAt = recordings.map((r) => since.get(r.id)?.getTime() ?? now);
+        const [from, to] = parts[0]?.range ?? [start, end];
+        const place = {
+          end: Math.min(end, to),
+          id,
+          start: Math.max(start, from),
+        };
+        const isShown = isUnheard
+          ? now - Math.min(...cameAt) >= HOUR_MS
+          : parts.some(({ voices }) => voices.length > 0);
+        return !isShown ||
+          parts.some(
+            ({ answer, checkedAt, sourceId }) =>
+              answer === "yes" || checkedAt === 0 || isOwnerIn(sourceId, place)
+          )
+          ? []
+          : [
+              {
+                ...place,
+                goesAt: isUnheard
+                  ? Math.max(...cameAt) + UNHEARD_MS
+                  : Math.max(...parts.map((part) => part.checkedAt)) + HEARD_MS,
+                isUnheard,
+                parts,
+              },
+            ];
+      })
+      .toSorted((a, b) => b.start - a.start);
+  }
+  const strangerOf = (id: string) => strangers().find((one) => one.id === id);
 
   // Whether something of it entered.
   async function release(
@@ -528,9 +606,101 @@ export function heldVoices(
   function poke() {
     pass().catch((error: unknown) => reportError(db, "held voices", error));
   }
+  // A few seconds of the longest voice of a waiting conversation, or its beginning when nobody could be heard in it, and
+  // the words in them: read here now, kept nowhere. Null when it waits no more or can't be read.
+  async function listen(id: string) {
+    const parts = strangerOf(id)?.parts ?? [];
+    const recordings = parts.flatMap((part) => part.recordings);
+    const longest = parts
+      .flatMap(({ voices }) => voices)
+      .toSorted((a, b) => b.durationSeconds - a.durationSeconds)[0];
+    const from =
+      longest === undefined
+        ? Math.max(
+            rangeOf(recordings).start,
+            Math.min(...parts.map(({ range }) => range[0]))
+          )
+        : longest.at - (longest.durationSeconds * 1000) / 2;
+    const length = Math.min(
+      (longest?.durationSeconds ?? CLIP_SECONDS) * 1000,
+      CLIP_SECONDS * 1000
+    );
+    const middle = longest?.at ?? from;
+    const recording = recordings.find(({ map }) =>
+      map.segments.some(([start, end]) => middle >= start && middle < end)
+    );
+    const bytes = recording && (await heldAudio(db, recording));
+    const clip =
+      bytes &&
+      cutToCapture({ audio: bytes, map: recording.map }, [
+        [from, from + length],
+      ]);
+    if (!clip) {
+      return null;
+    }
+    const heard = await transcribeBlock(
+      config,
+      clip.audio,
+      undefined,
+      "ordinary",
+      { languages: false, localOnly: true }
+    );
+    // It may have been taken back, or decided, while it was read.
+    if (strangerOf(id) === undefined) {
+      return null;
+    }
+    return {
+      audio: clip.audio,
+      words:
+        "error" in heard
+          ? null
+          : parseTranscript(transcriptOf(heard.heard, [], null))
+              .transcript.turns.map(({ text }) => text)
+              .join(" ")
+              .trim() || null,
+    };
+  }
+
+  // The owner's word on a waiting conversation: kept as one they spoke in, or deleted now. False when it waits no more.
+  async function answer(id: string, isKept: boolean) {
+    const one = strangerOf(id);
+    if (!one) {
+      return false;
+    }
+    for (const { range, recordings, sourceId, voices } of one.parts) {
+      const moments = recordings.map((recording) => {
+        const { end, start } = rangeOf([recording]);
+        return {
+          at: (Math.max(start, range[0]) + Math.min(end, range[1])) / 2,
+          recording,
+        };
+      });
+      if (isKept) {
+        saveOwnerHeard(db, sourceId, [
+          ...moments.map(({ at }) => at),
+          ...voices.map(({ at }) => at),
+        ]);
+      } else {
+        for (const { at, recording } of moments) {
+          saveLetGo(db, recording.id, at);
+        }
+      }
+    }
+    record(db, isKept ? "held.kept" : "held.let_go", {
+      recordings: one.parts.flatMap((part) => part.recordings).length,
+    });
+    await pass();
+    return true;
+  }
   return {
+    answer,
+    listen: (id: string) =>
+      everKeptOnlySomeVoices() ? listen(id) : Promise.resolve(null),
     pass,
     poke,
+    /** What this computer lacks to keep only his conversations. */
+    needs: () => myConversationsNeeds(db, config),
+    strangers: () => (everKeptOnlySomeVoices() ? strangers() : []),
     stop: () => round.idle().then(() => clearTimeout(timer)),
   };
 }

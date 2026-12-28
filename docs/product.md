@@ -75,6 +75,10 @@ that safe.
    Pairing checks the version on the current link. When an
    update applies, pairing waits for verification. A person can cancel before transfer or after a failure.
    Earlier audio syncs in the background. The person can finish setup without waiting for it.
+   What he keeps of what the pendant hears is his choice, on Settings › Pendant › Recording privacy and in setup once Life knows
+   his voice: everyone's voices or only his conversations, audio and words or words only. An example conversation shows what each
+   choice leaves. Keeping less takes a second tap; keeping more is saved at once. Never chosen, everything is kept. A conversation
+   without him waits on New voices for 24 hours, with a clip, Keep and Delete now. A recording kept as words says “Audio not kept”.
    “Hey Life” is one page in three places: a page of the phone's setup, a row on the Pendant page and a row in Settings →
    Pendant. The row says where it stands (`HeyLifeSetup`) and opens the page at the step still missing: speech into words
    at the computer, his voice, saying it once, then ready. A fact that wasn't read never makes a step. One sample is enough:

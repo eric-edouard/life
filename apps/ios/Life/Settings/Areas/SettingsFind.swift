@@ -36,6 +36,9 @@ struct SettingsFind: Identifiable {
             page("Diagnostics", .phone, .phone(.diagnostics), ["Log", "Report a problem"]),
             page("Recordings on this phone", .phone, .phone(.phoneBackup), ["Backup", "Phone backup"]),
             page("Voice recognition", .pendant, .voiceRecognition, ["Your voice", "Hey Life"]),
+            page(
+                "Recording privacy", .pendant, .recordingPrivacy,
+                ["Whose voices are kept?", "What is kept?", "Words only"]),
             page(LightGuide.title, .pendant, .lightGuide, ["Pendant light", "LED", "Blinking"]),
             page("Hey Life", .pendant, .ownerVoice, ["Practice", "Instant feedback", "Voice setup"]),
             page("Pair with your computer", .computer, .phone(.pair), ["Pairing code"]),
@@ -84,7 +87,7 @@ struct SettingsFind: Identifiable {
 
     /// Pendant-only pages excluded when the owner has chosen "No pendant".
     private static let pendantOnlyPaths: Set<SettingsPath> = [
-        .voiceRecognition, .lightGuide, .ownerVoice,
+        .voiceRecognition, .lightGuide, .ownerVoice, .recordingPrivacy,
     ]
 
     private static let addPendant = SettingsFind(

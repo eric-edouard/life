@@ -17,11 +17,14 @@ struct PrivacyPage: View {
     private static let policy = URL(string: "https://hostedbyme.app/privacy")
 
     var body: some View {
-        SettingsPageScaffold(title: SettingsArea.privacy.title, ask: .privacy) {
+        SettingsPageScaffold(title: SettingsArea.privacy.title, ask: .privacy, isWide: true) {
             if let view = settingsRead.value {
                 let sources = DataSource.all(in: view, integrations: integrationsRead.value)
-                map(view, sources)
-                VStack(spacing: Metrics.Spacing.zero) { rows(view, sources) }.padding(.top, Metrics.Spacing.l)
+                settingsColumns(firstGap: Metrics.Spacing.l) {
+                    map(view, sources)
+                } second: {
+                    VStack(spacing: Metrics.Spacing.zero) { rows(view, sources) }
+                }
             } else {
                 ReadWait(state: settingsRead[""])
             }

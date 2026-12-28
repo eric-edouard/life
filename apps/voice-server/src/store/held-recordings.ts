@@ -25,6 +25,8 @@ export interface HeldRecording {
   audioSha256: string;
   blockId: string | null;
   id: string;
+  /** Moments of it in conversations the owner said to delete now (epoch ms). */
+  letGo: number[];
   map: JobMap;
   pages: [number, number][];
   sourceId: string;
@@ -33,6 +35,7 @@ interface HeldRow {
   audio_sha256: string;
   block_id: string | null;
   id: string;
+  let_go: string;
   map: string;
   pages: string;
   source_id: string;
@@ -100,7 +103,7 @@ export function withHolding<T>(db: Db, read: (client: Database) => T): T {
         client.run(`pragma application_id = ${archiveIdOf(db)}`);
         client.run(`create table recordings (
           id text primary key not null, source_id text not null, pages text not null, map text not null,
-          audio_sha256 text not null, block_id text)`);
+          audio_sha256 text not null, block_id text, let_go text not null default '[]')`);
         client.run(`create table blocks (
           id text primary key not null, checked_at integer, refused_at integer, voices text)`);
         client.run(`create table owner_heard (
@@ -135,6 +138,7 @@ export const heldRecordings = (db: Db): HeldRecording[] =>
             audioSha256: row.audio_sha256,
             blockId: row.block_id,
             id: row.id,
+            letGo: stored<number[]>(row.let_go),
             map: stored<JobMap>(row.map),
             pages: stored<[number, number][]>(row.pages),
             sourceId: row.source_id,
@@ -247,6 +251,16 @@ export const saveOwnerHeard = (db: Db, sourceId: string, at: number[]) =>
         "insert or ignore into owner_heard select ?, value from json_each(?)"
       )
       .run(sourceId, JSON.stringify(at.map(Math.round)))
+  );
+
+/** The owner said to delete it now, at least the conversation `at` falls in. */
+export const saveLetGo = (db: Db, recordingId: string, at: number) =>
+  withHolding(db, (client) =>
+    client
+      .query(
+        "update recordings set let_go = json_insert(let_go, '$[#]', ?) where id = ?"
+      )
+      .run(Math.round(at), recordingId)
   );
 
 /** When the owner was heard in that time. */

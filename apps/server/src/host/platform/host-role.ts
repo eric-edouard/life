@@ -1,10 +1,16 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { MACHINE_DIR } from "../core/platform";
-import { parkedStatePath } from "./backups/move-lease";
-import { hostPlatform } from "./platform/host-platform";
-import { satellitePaths } from "./watcher/satellite-store";
+import { MACHINE_DIR } from "../../core/platform";
+import { hostPlatform } from "./host-platform";
+
+/** The file that marks this Mac as a helper of another one (`watcher/satellite-store.ts` writes it). */
+export const satelliteConfigPath = (satelliteRoot: string): string =>
+  join(satelliteRoot, "config.json");
+
+/** The file that marks this computer as parked after a move (`backups/move-lease.ts` writes it). */
+export const parkedStatePath = (machineDir = MACHINE_DIR): string =>
+  join(machineDir, "move-parked.json");
 
 export type NonHostRole = "helper" | "parked";
 
@@ -20,7 +26,7 @@ export function nonHostRole(
   if (!enabled) {
     return undefined;
   }
-  if (existsSync(satellitePaths(join(machineDir, "satellite")).config)) {
+  if (existsSync(satelliteConfigPath(join(machineDir, "satellite")))) {
     return "helper";
   }
   if (existsSync(parkedStatePath(machineDir))) {

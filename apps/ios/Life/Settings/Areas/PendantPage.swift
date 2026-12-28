@@ -3,6 +3,7 @@ import LifeNavigation
 import LifeReadState
 import LifeUI
 import LifeWire
+import ServerAPI
 import SwiftUI
 
 extension SettingsAsk {
@@ -105,6 +106,7 @@ private struct PendantPageContent: View {
             RemindAgain(ids: ["pendantFull"], about: "When it’s full")
             if view != nil {
                 speechToText
+                RecordingPrivacyRows(choice: view?.recordingPrivacy)
                 SettingsRowButton(
                     title: "Hey Life", detail: heyLife.line(isReading: isReading), isFlagged: heyLife.next.needsHim,
                     id: AID.settingsRow(SettingsMap.heyLife),
@@ -165,3 +167,46 @@ private struct PendantPageContent: View {
     #Preview("Pendant, nothing read") { PendantPageContent().areaPreview(isRead: false) }
     #Preview("Pendant, large text") { PendantPageContent().areaPreview().dynamicTypeSize(.accessibility2) }
 #endif
+
+private struct RecordingPrivacyRows: View {
+    let choice: RecordingPrivacy?
+    @Environment(OutsideThreadDoor.self) private var door
+    @Environment(SyncStore.self) private var sync
+    @Environment(\.isTopLayer) private var isTopLayer
+    @State private var waiting: [NewVoice]?
+    @State private var failed = false
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.zero) {
+            SettingsRowButton(
+                title: "Recording privacy", detail: choice?.summary ?? "Unknown",
+                zooming: { door.openSettings(.recordingPrivacy, zoom: .from($0)) })
+            if choice?.myConversations == true {
+                SettingsRowButton(
+                    title: "New voices",
+                    detail: waiting.map { $0.isEmpty ? "None waiting" : "\($0.count) waiting" }
+                        ?? (failed ? "Unknown" : nil),
+                    zooming: { door.openSettings(.newVoices, zoom: .from($0)) })
+                if waiting?.contains(where: { $0.needsAttention(at: .now) }) == true {
+                    Button {
+                        door.openSettings(.newVoices, zoom: .system)
+                    } label: {
+                        HStack(spacing: Metrics.Spacing.m) {
+                            SettingsAlertMark(size: Metrics.Settings.alertMark)
+                            Text("Life couldn’t check some voices for a day.").font(.rowTitle).foregroundStyle(
+                                Palette.fg)
+                        }.settingsCard("Needs you", id: AID.settingsAlert)
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
+        .task(id: isTopLayer && choice?.myConversations == true) {
+            guard choice?.myConversations == true else { waiting = nil; return }
+            guard isTopLayer else { return }
+            let rows = try? await sync.client?.newVoices(for: choice)
+            guard !Task.isCancelled else { return }
+            waiting = rows
+            failed = rows == nil
+        }
+    }
+}

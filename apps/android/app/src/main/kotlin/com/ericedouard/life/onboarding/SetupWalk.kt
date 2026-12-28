@@ -2,6 +2,7 @@ package com.ericedouard.life.onboarding
 
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.ListedSetupStep
+import com.ericedouard.life.settings.phone.MyConversationsNeeds
 
 /**
  * Which pages the phone's setup shows, from what is true on the computer and on this phone now (`SetupWalk.swift`).
@@ -13,6 +14,9 @@ data class SetupWalk(
     val phone: Map<String, Boolean> = emptyMap(),
     val hasPendantHere: Boolean = false,
     val hasNoPendant: Boolean = false,
+    val myConversationsNeeds: MyConversationsNeeds? = null,
+    val hasCustomRecordingPrivacy: Boolean = false,
+    val hasAnsweredRecordingPrivacy: Boolean = false,
 ) {
     /** The computer's list as this phone last read it. Not read yet is never taken for an older computer. */
     sealed interface StepList {
@@ -47,6 +51,7 @@ data class SetupWalk(
         SetupPage.Answers -> of("agents")
         SetupPage.Google -> of("google")
         SetupPage.Voice -> voiceStanding()
+        SetupPage.RecordingPrivacy -> recordingPrivacyStanding()
         SetupPage.Chats -> chatsStanding()
         SetupPage.Health -> onPhone("health")
         SetupPage.Notifications -> onPhone("notifications")
@@ -127,6 +132,14 @@ data class SetupWalk(
         if (!hasPendantHere || hasNoPendant) return Standing.Absent
         val both = of("transcription", "owner_voice")
         return if (both == Standing.Lit) of("owner_voice") else both
+    }
+
+    /** Right after the owner's voice is taught, only when it was, `myConversationsNeeds` is `nothing`, and no choice differs from the defaults. */
+    private fun recordingPrivacyStanding(): Standing {
+        if (!hasPendantHere || hasNoPendant) return Standing.Absent
+        if (voiceStanding() != Standing.Lit) return Standing.Absent
+        if (hasCustomRecordingPrivacy || hasAnsweredRecordingPrivacy) return Standing.Lit
+        return if (myConversationsNeeds == MyConversationsNeeds.Nothing) Standing.Open else Standing.Absent
     }
 
     private val messaging: List<Integration>

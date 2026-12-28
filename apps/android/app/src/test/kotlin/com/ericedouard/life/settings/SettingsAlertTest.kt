@@ -253,4 +253,13 @@ class SettingsAlertTest {
         assertEquals("Next: Life works at night.", words("Life works at night"))
         assertEquals("Unlock: It isn’t trusted yet.", words("x", "It isn’t trusted yet."))
     }
+
+    @Test fun unheardVoicesAlertOpensNewVoices() {
+        val alert = facts(view()).copy(hasUnheardVoicesForADay = true).alerts().single()
+        assertEquals(SettingsAlert.UnheardVoices, alert)
+        assertEquals("Life couldn’t check some voices for a day.", alert.title)
+        assertEquals(Landing.Page(SettingsPath.NewVoices), alert.landing)
+        assertFalse(facts(view()).copy(hasUnheardVoicesForADay = true).isSolved(SettingsAlert.UnheardVoices.id))
+        assertTrue(facts(view()).copy(hasUnheardVoicesForADay = false).isSolved(SettingsAlert.UnheardVoices.id))
+    }
 }

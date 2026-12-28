@@ -72,7 +72,7 @@ struct MacSettingsShell<StackView: View>: View {
     }
 
     private var showsOutOfReachCard: Bool {
-        life.isOutOfReach && !life.hostUpdates.isUpdatingComputer
+        life.isOutOfReach && !hostUpdates.isUpdatingComputer
     }
 
     private var updateNoticeTitle: String? {
@@ -129,6 +129,7 @@ struct MacSettingsShell<StackView: View>: View {
                     onOpenDestination: { door.openSettingsFromOverview($0) },
                     stack: { stack(currentSettingsIndex + 1) }
                 )
+                .environment(\.macSettingsPaneWidth, layout.settingsPaneWidth)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 

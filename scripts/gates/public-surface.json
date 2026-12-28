@@ -16,6 +16,7 @@
     "connector/peer-client.ts",
     "connector/peer-store.ts",
     "connector/provider-setup-call.ts",
+    "connector/second-mac.ts",
     "connector/tool-call.ts",
     "health/crash-card.ts",
     "health/spending.ts",
@@ -154,6 +155,7 @@
     "units/units.ts"
   ],
   "voice-server": [
+    "recording-choice.ts",
     "teach-owner-voice.ts",
     "voice-archive-seq.ts",
     "voice-notes.ts",

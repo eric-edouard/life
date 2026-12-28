@@ -3788,14 +3788,75 @@
         },
         "required": ["terms"]
       },
+      "NewVoices": {
+        "type": "object",
+        "properties": {
+          "voices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "deletedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "When it goes unless he keeps it"
+                },
+                "endedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "isUnheard": {
+                  "type": "boolean",
+                  "description": "Nobody could tell yet whose voices these are"
+                },
+                "startedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "deletedAt",
+                "endedAt",
+                "id",
+                "isUnheard",
+                "startedAt"
+              ]
+            }
+          }
+        },
+        "required": ["voices"]
+      },
+      "NewVoiceClip": {
+        "type": "object",
+        "properties": {
+          "audio": {
+            "type": "string",
+            "description": "Ogg Opus, at most 10 seconds"
+          },
+          "words": {
+            "type": ["string", "null"],
+            "description": "What is said in it; null when it couldn't be read now"
+          }
+        },
+        "required": ["audio", "words"]
+      },
       "RecordingChoiceNow": {
         "type": "object",
         "properties": {
           "choice": {
             "$ref": "#/components/schemas/RecordingChoice"
+          },
+          "myConversationsNeeds": {
+            "type": "string",
+            "enum": ["nothing", "local_speech", "owner_voice"],
+            "description": "What this computer lacks to keep only his conversations: speech recognition of its own, or his voice taught"
           }
         },
-        "required": ["choice"]
+        "required": ["choice", "myConversationsNeeds"]
       },
       "RecordingChoice": {
         "type": ["object", "null"],
@@ -7521,6 +7582,126 @@
           }
         },
         "x-scope": "life"
+      }
+    },
+    "/new-voices": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "What waits to be deleted, newest first; none when no choice ever kept only some voices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewVoices"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
+    "/new-voices/{id}/clip": {
+      "get": {
+        "description": "A few seconds of one, and their words: read on this computer when asked, and never stored.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its clip",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewVoiceClip"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It waits no more, or its audio can't be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
+    "/new-voices/{id}/keep": {
+      "post": {
+        "description": "Keeps the whole conversation, as one he spoke in: it enters the archive, what comes later of it too.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Kept"
+          },
+          "404": {
+            "description": "No such job or transcript",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
+    "/new-voices/{id}": {
+      "delete": {
+        "description": "Deletes the conversation now instead of later.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "No such job or transcript",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
       }
     },
     "/recording-choice": {

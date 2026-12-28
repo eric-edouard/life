@@ -15,7 +15,9 @@ import {
   rpc,
   token,
 } from "../../../test-data/connector/mcp-test-harness";
+import { voiceServer } from "../../../test-data/store-fixtures";
 import { OWNER_CHANGES } from "../../health/owner-changes";
+import { changeSetting } from "../../settings/settings-gate";
 import { buildServer } from "../mcp";
 
 // His settings through the connector (`read_settings`, `change_setting`): his tap, his words, his "Are you sure?", and
@@ -80,6 +82,117 @@ test("his tap changes a setting, his yes only from his tap; an empty change and 
   });
   expect(agent.isError).toBe(true);
   expect(readSettings().budget?.monthlyUsd).toBe(40);
+});
+
+/** The voice server's two routes for what he keeps of recordings, as its own tests pin them. */
+const recordingChoices = (
+  myConversationsNeeds: "local_speech" | "nothing" | "owner_voice" = "nothing"
+) => {
+  let choice: Record<string, unknown> | null = null;
+  const puts: unknown[] = [];
+  const server = voiceServer({
+    "/recording-choice": (body) => {
+      if (body !== undefined) {
+        puts.push(body);
+        choice = z.record(z.string(), z.unknown()).parse(body);
+      }
+      return { choice, myConversationsNeeds };
+    },
+  });
+  return { puts, server };
+};
+const VOICES = "voice.keptVoices";
+const mine = [{ key: VOICES, value: "my_conversations" }];
+
+test("what he keeps of recordings changes only by a tap on his paired phone", async () => {
+  const { puts, server } = recordingChoices();
+  try {
+    const mac = () =>
+      token({ agent: undefined, client_id: "mac", macApp: true });
+    for (const [bearer, args] of [
+      [await token(), { changes: mine, said: "keep my conversations" }],
+      [await his(), { changes: mine, said: "keep my conversations" }],
+      [await mac(), { changes: mine }],
+    ] as const) {
+      const refused = await call(bearer, "change_setting", args);
+      expect(refused.isError).toBe(true);
+    }
+    for (const from of ["tap", "terminal", "card", "setup"] as const) {
+      await expect(
+        changeSetting(mine, "test", from, { by: "tap" })
+      ).rejects.toThrow("Life on his phone");
+    }
+    expect(puts).toEqual([]);
+    expect(readSettings().voice?.recordingChoice).toBeUndefined();
+
+    const tapped = await call(await his(), "change_setting", { changes: mine });
+    expect(tapped.isError).toBe(false);
+    expect(JSON.parse(tapped.text)).toMatchObject([
+      { value: "my_conversations" },
+    ]);
+    expect(puts).toHaveLength(1);
+  } finally {
+    server.close();
+  }
+});
+
+test("each choice goes whole and newer to the voice server, and Life keeps the copy it is started with", async () => {
+  const { puts, server } = recordingChoices();
+  try {
+    await call(await his(), "change_setting", { changes: mine });
+    await call(await his(), "change_setting", {
+      changes: [{ key: "voice.keptAudio", value: "words" }],
+    });
+    expect(puts).toMatchObject([
+      { audio: "audio_and_words", revision: 1, voices: "my_conversations" },
+      { audio: "words", revision: 2, voices: "my_conversations" },
+    ]);
+    const { recordingChoice } = readSettings().voice ?? {};
+    expect(puts[1]).toEqual(recordingChoice);
+    const read = z
+      .object({
+        myConversationsNeeds: z.string(),
+        settings: z.array(z.object({ key: z.string(), value: z.unknown() })),
+      })
+      .parse(
+        JSON.parse(
+          (await call(await his(), "read_settings", { section: "pendant" }))
+            .text
+        )
+      );
+    expect(
+      read.settings
+        .filter((s) => s.key.startsWith("voice.kept"))
+        .map((s) => s.value)
+    ).toEqual(["my_conversations", "words"]);
+    expect(read.myConversationsNeeds).toBe("nothing");
+  } finally {
+    server.close();
+  }
+});
+
+test("My conversations is refused with why while this computer can't tell his voice, and Words only still goes", async () => {
+  for (const [needs, why] of [
+    ["local_speech", "only Everyone works here"],
+    ["owner_voice", "teach Life your voice first"],
+  ] as const) {
+    const { puts, server } = recordingChoices(needs);
+    try {
+      const refused = await call(await his(), "change_setting", {
+        changes: mine,
+      });
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain(why);
+      expect(puts).toEqual([]);
+      const words = await call(await his(), "change_setting", {
+        changes: [{ key: "voice.keptAudio", value: "words" }],
+      });
+      expect([words.isError, puts.length]).toEqual([false, 1]);
+    } finally {
+      server.close();
+      writeSettings(SETTINGS, BEFORE);
+    }
+  }
 });
 
 test("settings-reads-budget: read_settings stays under the reads server's 30 KB budget by omitting info unless key is given, while connector keeps info and profile", async () => {

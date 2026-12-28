@@ -31,18 +31,28 @@ const RecordingChoice = z
   })
   .openapi("RecordingChoice");
 const Now = z
-  .object({ choice: RecordingChoice.nullable() })
+  .object({
+    choice: RecordingChoice.nullable(),
+    myConversationsNeeds: z
+      .enum(["nothing", "local_speech", "owner_voice"])
+      .describe(
+        "What this computer lacks to keep only his conversations: speech recognition of its own, or his voice taught"
+      ),
+  })
   .openapi("RecordingChoiceNow");
 
-const now = () => {
-  const choice = recordingChoice();
-  return {
-    choice: choice && { ...choice, at: choice.at.toISOString() },
+export const recordingChoiceRoutes = ({
+  db,
+  held,
+}: Pick<Services, "db" | "held">) => {
+  const now = () => {
+    const choice = recordingChoice();
+    return {
+      choice: choice && { ...choice, at: choice.at.toISOString() },
+      myConversationsNeeds: held.needs(),
+    };
   };
-};
-
-export const recordingChoiceRoutes = ({ db }: Pick<Services, "db">) =>
-  router()
+  return router()
     .openapi(
       createRoute({
         method: "get",
@@ -87,3 +97,4 @@ export const recordingChoiceRoutes = ({ db }: Pick<Services, "db">) =>
             );
       }
     );
+};
