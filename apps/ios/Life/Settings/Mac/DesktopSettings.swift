@@ -10,12 +10,20 @@ struct DesktopSettings: View {
     @Environment(LifeSettingsActions.self) private var actions
     private let areas: [SettingsArea] = [.computer, .interruptions, .automation, .aiUsage, .privacy, .security]
 
+    private var selection: SettingsArea? {
+        guard let index = door.settingsHomeIndex,
+            case .settingsPage(.area(let area)) = door.path(of: door.selectedTab).dropFirst(index + 1).first?.what
+        else { return nil }
+        return area
+    }
+
     var body: some View {
         SettingsPageScaffold(title: "Settings", ask: .home) {
             FlowMap(pairing: pairing, read: read).id(pairing?.generation)
             VStack(spacing: Metrics.Spacing.xs) {
                 ForEach(areas, id: \.self) { area in
                     Button {
+                        door.prepareListSelection()
                         door.openSettings(.area(area), zoom: .system)
                     } label: {
                         HStack {
@@ -25,7 +33,7 @@ struct DesktopSettings: View {
                         }
                         .padding(.horizontal, Metrics.Spacing.m)
                         .frame(minHeight: Metrics.tapTarget)
-                        .background(Palette.wash, in: .rect(cornerRadius: 12))
+                        .background(selection == area ? Palette.tint : Palette.wash, in: .rect(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
                     .hoverEffect(.highlight)
@@ -53,7 +61,8 @@ private struct FlowMap: View {
                 group("Sources", flow.sources, helper: flow.satellite?.name)
                 group("Computer", [flow.computer], helper: nil)
                 if let helper = flow.satellite {
-                    Text("\(helper.name) · \(helper.health.rawValue.capitalized)").font(.meta)
+                    Text("\(helper.name) · \(helper.health == .ok ? "Working" : helper.health.rawValue.capitalized)")
+                        .font(.meta)
                 }
                 group("Life", flow.life, helper: nil)
             } else if !failed {
@@ -73,7 +82,7 @@ private struct FlowMap: View {
             let next = await read(paired.target)
             guard !Task.isCancelled, pairing == paired else { return }
             failed = next == nil
-            flow = next
+            if let next { flow = next }
             try? await Task.sleep(for: .seconds(15))
         }
     }
@@ -124,7 +133,7 @@ extension SettingsPageView {
             SettingsPageScaffold(title: SettingsArea.computer.title, ask: .computer) {
                 ComputerRows(screenWindows: nil)
             }
-        case .area(.pendant), .more(.pendant), .area(.phone), .more(.phone), .phone,
+        case .area(.pendant), .more(.pendant), .phone(.phoneBackup), .phone(.permissions),
             .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice:
             SettingsPageScaffold(title: "On your phone") {
                 Text("Open Life on your phone to change this setting.")

@@ -27,12 +27,13 @@ struct ChatRowCell: View {
     var body: some View {
         Button {
             let chat = ChatPagePresentation(target: row.target, name: row.name)
+            door.prepareListSelection()
             door.open(.chatPage(chat), zoom: .from(zoomID))
         } label: {
             label
         }
         .buttonStyle(.plain)
-        .pointerRow()
+        .pointerRow(selected: door.chatInFront == row.target)
         .pageZoomSource(zoomID)
         .accessibilityIdentifier(AID.chatRow)
         .accessibilityHint(acts.isEnabled ? "" : OutOfReachNotice.of(isOffline: life.isOffline).messagingWords)

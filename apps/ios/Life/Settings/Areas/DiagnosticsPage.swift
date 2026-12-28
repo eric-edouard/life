@@ -119,8 +119,8 @@ private struct DiagnosticsChain: View {
 
     private var caption: String {
         switch computer {
-        case .up: "This phone reaches your computer"
-        case .down: "This phone can’t reach your computer"
+        case .up: "This \(DestinationCopy.phone) reaches your computer"
+        case .down: "This \(DestinationCopy.phone) can’t reach your computer"
         case .resting: "Checking your computer"
         }
     }
@@ -180,7 +180,7 @@ private struct DiagnosticsLinkLine: View {
             ("Life answers", StateMark(glyph: .ok, word: "Works")),
             ("Voice service", StateMark(glyph: .ok, word: "Works")),
             ("Pendant connection", StateMark(glyph: .ok, word: "Connected")),
-            ("Audio waiting on the phone", StateMark(glyph: .off, word: "None")),
+            ("Audio waiting on the \(DestinationCopy.phone)", StateMark(glyph: .off, word: "None")),
         ]
         var isAllWell = true
         var computer = DiagnosticsLink.up

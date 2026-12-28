@@ -201,7 +201,7 @@ struct UpdatesPage: View {
         if updates.checkingNow || (!updates.hasLoaded && !isPhoneOffline) { return "Checking for updates" }
         if updates.sending { return "Updating your computer" }
 
-        if isPhoneOffline && updates.isInProgress { return "Your iPhone is offline" }
+        if isPhoneOffline && updates.isInProgress { return "Your \(DestinationCopy.device) is offline" }
         if updates.isInProgress {
             if updates.isSilentTenMinutes() { return "Your computer hasn’t come back" }
             if updates.isSilentThreeMinutes() { return "Still updating" }
@@ -263,7 +263,7 @@ struct UpdatesPage: View {
 
         if updates.isInProgress {
             if isPhoneOffline {
-                return "Life checks again once your iPhone is back online."
+                return "Life checks again once your \(DestinationCopy.device) is back online."
             }
             if updates.isSilentTenMinutes() {
                 return "The update may still be running."
@@ -273,7 +273,7 @@ struct UpdatesPage: View {
             }
             let disconnect = updates.disconnectStage(isPhoneOffline: isPhoneOffline)
             if disconnect != .connected {
-                return "Life is restarting there. This phone reconnects by itself."
+                return "Life is restarting there. This \(DestinationCopy.phone) reconnects by itself."
             }
             switch updates.status?.phase {
             case .downloading:
@@ -287,12 +287,13 @@ struct UpdatesPage: View {
                 }
                 return waitingCopy(for: updates.status?.reason, since: updates.waitingSince)
             case .installing:
-                return "Life is restarting there. This phone reconnects by itself."
+                return "Life is restarting there. This \(DestinationCopy.phone) reconnects by itself."
             case .checking:
                 switch updates.lastKnownStage {
                 case "preparing": return "Getting ready."
                 case "backingUp": return "Copying your data first, to be safe."
-                case "restarting": return "Life is restarting there. This phone reconnects by itself."
+                case "restarting":
+                    return "Life is restarting there. This \(DestinationCopy.phone) reconnects by itself."
                 case "migrating": return "Updating your data. Keep your computer on."
                 default: return "Making sure everything works."
                 }
@@ -306,7 +307,7 @@ struct UpdatesPage: View {
         }
 
         if updates.phoneHandoffUnfinished(installedBuild: installedBuild) {
-            return "If you don’t see Update, it may still be reaching your iPhone."
+            return "If you don’t see Update, it may still be reaching your \(DestinationCopy.device)."
         }
 
         if updates.status?.phase == .updated {

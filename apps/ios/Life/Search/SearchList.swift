@@ -256,6 +256,7 @@ struct SearchList: View {
     // MARK: Opening
 
     private func open(_ opens: SearchFind.Opens, title: String, at: Date? = nil, zoom source: String) {
+        door.prepareListSelection()
         switch opens {
         case .matter(let id):
             door.open(

@@ -62,7 +62,7 @@ enum ConnectionCheck {
     /// Answers, knows this phone, and for Life reads: the first line a failure reaches is the one that fails, the rest wait.
     static func lines(_ connection: Connection, _ outcome: CheckOutcome?) -> [CheckLine] {
         let words =
-            ["\(connection.answerer) answers", "It knows this phone"]
+            ["\(connection.answerer) answers", "It knows this \(DestinationCopy.phone)"]
             + (connection == .life ? [GlanceCopy.yourThreadIsReady] : [])
         let failedAt: Int? =
             switch outcome {
@@ -82,9 +82,9 @@ enum ConnectionCheck {
         case .unreachable:
             connection == .life
                 ? "Your computer did not answer. It may be asleep or offline."
-                : "The server did not answer. Audio waits on this phone."
+                : "The server did not answer. Audio waits on this \(DestinationCopy.phone)."
         case .notPaired:
-            "\(connection.answerer) does not know this phone any more. Pair again."
+            "\(connection.answerer) does not know this \(DestinationCopy.phone) any more. Pair again."
         case .unreadable(let reason): reason
         }
     }
@@ -95,7 +95,7 @@ enum ConnectionCheck {
         case MCPError.wrongCode:
             ("This code has expired. On your computer, open Life and click Pair an app for a fresh code.", true)
         case is MacDidNotPairThisPhone:
-            ("Your computer did not pair this phone. Make a new link on your computer.", false)
+            ("Your computer did not pair this \(DestinationCopy.phone). Make a new link on your computer.", false)
         case ServerClient.ClientError.server(401, _, _):
             ("The server did not accept this link’s token. Make a new one on your computer.", false)
         case is Pairing.NotKept: ("This \(DestinationCopy.device) could not keep the pairing.", false)

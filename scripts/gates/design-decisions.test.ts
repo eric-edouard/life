@@ -617,7 +617,9 @@ const checks: Record<string, () => void> = {
     );
     expect(search).toContain(".composerBarInsets(");
     expect(search).toContain("CompactTabsSlot(layer: AppTab.search.rawValue)");
-    expect(search).toContain("onChange(of: door.searchFocusAsks)");
+    expect(search).toContain(
+      "onChange(of: door.searchFocusAsks, initial: RootView.showsDetailBesideRoot)"
+    );
     // Three rows a kind, and nothing said before every read has answered: Kit's, and tested there.
     expect(app("Search/SearchList")).toContain("board.isSettled");
   },

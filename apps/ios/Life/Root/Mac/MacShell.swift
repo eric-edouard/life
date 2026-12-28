@@ -73,16 +73,24 @@ private struct MacShell<Root: View, Detail: View>: View {
             let available = max(0, proxy.size.width - width)
             HStack(spacing: 0) {
                 sidebar(compact: compact, hasContext: available >= 1000).frame(width: width).background(Palette.paper)
+                ZStack {
+                    ForEach(AppTab.allCases, id: \.self) { item in
+                        let visible = item == tab && settingsIndex == nil
+                        root(item)
+                            .opacity(visible ? 1 : 0)
+                            .allowsHitTesting(visible)
+                            .accessibilityHidden(!visible)
+                    }
+                }
+                .frame(width: settingsIndex == nil ? rootWidth(available) : 0)
+                .clipped()
                 if let index = settingsIndex {
                     PageRouter(path: .constant([Page]())) { DesktopSettings(pairing: pairing, read: read) }
                         .frame(width: path.count == index + 1 ? available : available * 0.46)
                     if path.count > index + 1 { stack(from: index + 1) }
                 } else {
-                    root(tab)
-                        .frame(width: rootWidth(available))
-                        .clipped()
                     if !path.isEmpty {
-                        if tab == .messaging, let index = path.lastIndex(where: { isChat($0) }),
+                        if let index = door.visibleChatIndex,
                             case .chatPage(let chat) = path[index].what
                         {
                             stack(from: 0, through: index)
@@ -135,22 +143,13 @@ private struct MacShell<Root: View, Detail: View>: View {
             get: { slice },
             set: { shorter in
                 guard shorter.count < slice.count, door.path(of: selected) == pages else { return }
-                truncate(selected, to: start + shorter.count)
+                door.keepPages(start + shorter.count, in: selected)
             })
         return PageRouter(path: binding) {
             Color.clear.navigationDestination(for: Page.self) { page in detail(page) }
         }
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .clipped()
-    }
-
-    private func truncate(_ tab: AppTab, to count: Int) {
-        let kept = Array(door.path(of: tab).prefix(count))
-        switch tab {
-        case .life: door.lifePath = kept
-        case .messaging: door.messagingPath = kept
-        case .search: door.searchPath = kept
-        }
     }
 
     private func context(_ chat: ChatPagePresentation, id: UUID) -> some View {
@@ -169,26 +168,27 @@ private struct MacShell<Root: View, Detail: View>: View {
         .id(id)
     }
 
-    private func select(_ next: AppTab) {
-        if let index = settingsIndex { truncate(tab, to: index) }
-        door.selectOrReselect(next)
-    }
-
     private func settings() {
-        if let index = settingsIndex { truncate(tab, to: index + 1) } else { door.open(.settings(nil), zoom: .system) }
+        if let index = settingsIndex {
+            door.keepPages(index + 1, in: tab)
+        } else {
+            door.open(.settings(nil), zoom: .system)
+        }
     }
 
     private func sidebar(compact: Bool, hasContext: Bool) -> some View {
         VStack(spacing: Metrics.Spacing.xs) {
-            row("Life", .life, compact, selected: tab == .life && settingsIndex == nil) { select(.life) }
+            row("Life", .life, compact, selected: tab == .life && settingsIndex == nil) { door.selectSidebar(.life) }
                 .keyboardShortcut("1")
             row(
                 "Messaging", .bubble, compact, selected: tab == .messaging && settingsIndex == nil,
                 count: messaging.list.unreadChats ?? 0
-            ) { select(.messaging) }
+            ) { door.selectSidebar(.messaging) }
             .keyboardShortcut("2")
-            row("Search", .search, compact, selected: tab == .search && settingsIndex == nil) { select(.search) }
-                .keyboardShortcut("3")
+            row("Search", .search, compact, selected: tab == .search && settingsIndex == nil) {
+                door.selectSidebar(.search)
+            }
+            .keyboardShortcut("3")
             Spacer()
             DesktopPendant(compact: compact)
             row("Settings", .settings, compact, selected: settingsIndex != nil, action: settings)
@@ -199,12 +199,7 @@ private struct MacShell<Root: View, Detail: View>: View {
         .background {
             Group {
                 Button("Search") {
-                    select(.search)
-                    Task { @MainActor in
-                        await Task.yield()
-                        guard door.selectedTab == .search else { return }
-                        door.selectOrReselect(.search)
-                    }
+                    door.selectSidebar(.search, focusSearch: true)
                 }.keyboardShortcut("k")
                 Button("Settings", action: settings).keyboardShortcut(",")
                 Button("Back") {
@@ -212,7 +207,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                     if hasContext, isChat(top), hiddenContext != top.id {
                         hiddenContext = top.id
                     } else {
-                        truncate(tab, to: path.count - 1)
+                        door.keepPages(path.count - 1, in: tab)
                     }
                 }.keyboardShortcut(.cancelAction).disabled(path.isEmpty)
             }
