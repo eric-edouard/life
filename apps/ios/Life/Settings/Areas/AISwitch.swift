@@ -40,7 +40,7 @@ import SwiftUI
             self.isBusy = false
             Motion.animate {
                 self.failure = save.refusal
-                if save == .saved { self.change = Change(words: "Using \(pause.name) now.", undo: nil) }
+                if save == .saved { self.change = Change(words: "Life can use \(pause.name) now.", undo: nil) }
             }
         }
     }

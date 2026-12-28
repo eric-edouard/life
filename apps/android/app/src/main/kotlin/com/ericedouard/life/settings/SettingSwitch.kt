@@ -40,7 +40,7 @@ class SettingSwitch(private val settings: SettingsModel, private val scope: Coro
     /** "Keep using it" on a paused model: accepts that model alone and changes no choice. */
     fun keepUsing(model: String, name: String, visit: Long) {
         val setting = settings.view?.setting(key) ?: return
-        run(setting, visit, { settings.keepUsing(setting, model) }) { Outcome(visit, setting.readFrom, "Using $name now.") }
+        run(setting, visit, { settings.keepUsing(setting, model) }) { Outcome(visit, setting.readFrom, "Life can use $name now.") }
     }
 
     fun undo(visit: Long) {
