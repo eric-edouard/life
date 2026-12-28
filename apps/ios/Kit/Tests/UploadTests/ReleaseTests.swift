@@ -239,6 +239,26 @@ private func persistPagesAgain(_ page: Int, in fixture: ScannerFixture) async th
     #expect(await uploader.withheldPacks == [1])
 }
 
+/// Capture goes on while the server answers. While everything is kept, a pack it fills goes at once, as it always did.
+@Test(arguments: [false, true])
+func aPackFilledWhileTheServerAnswersWaitsOnlyUnderAStricterChoice(isStricter: Bool) async throws {
+    let host = "release-roll-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<3)
+    if isStricter { keepLess(host, 1000, 1100) }
+    let uploader = try letGoUploader(fixture, host: host)
+    let route = "/backup/\(device)"
+    RebuildServer.hold(host, route)
+    async let round = uploader.backUp()
+    await RebuildServer.waitForRequest(host, "GET", route)
+    try Data().write(to: fixture.directory.appending(path: "source/packs/2.pack"))
+    RebuildServer.release(host, route)
+    _ = try await round
+    #expect(packPuts(host).count == (isStricter ? 0 : 1))
+    try await uploader.backUp()
+    #expect(packPuts(host).count == 1)
+}
+
 @Test func bytesKeptAsEvidenceOfDamageStayOutOfTheSnapshotAndGoAfterAWeek() async throws {
     let host = "release-evidence-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()

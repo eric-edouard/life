@@ -79,7 +79,7 @@ extension Uploader {
             keptLess = held.keptLess.map(Self.stretches) ?? []
             try await letGo(keptLess)
             packs = try unsentPacks { name, hash in hashes[name]?.contains(hash) == true }
-                .filter { $0.id < open && !withheldPacks.contains($0.id) }
+                .filter { keptLess.isEmpty || ($0.id < open && !withheldPacks.contains($0.id)) }
             if let latest = held.latestSnapshot, latest.date == today {
                 try record("snapshot", today, bytes: latest.bytes, sha256: latest.sha256, "held")
                 snapshot = false
