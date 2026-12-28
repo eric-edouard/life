@@ -1,6 +1,12 @@
 ---
 title: Connect another Life
 description: Connect your Life to another person's Life, set sharing rules and disconnect.
+code:
+  - apps/server/src/host/connector/peer-*.ts
+  - apps/server/src/agent-service/peer-inbox.ts
+  - apps/server/src/host/commands/peer-command.ts
+  - apps/ios/Life/ConnectedLives/*.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/lives/*.kt
 ---
 
 You can link your Life to someone else's so their Life can ask yours questions, such as when you are free, without either computer running programs on the other. Manage links in **Settings**, **Privacy**, **Connected Lives**.

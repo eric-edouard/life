@@ -1,6 +1,17 @@
 ---
 title: Ask a question
 description: Asking Life questions, attaching files, sharing from other apps and managing running answers.
+code:
+  - apps/ios/Life/Field/**
+  - apps/ios/Life/Thread/**
+  - apps/ios/Life/Blocks/**
+  - apps/ios/Share/**
+  - apps/ios/Kit/Sources/Sharing/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/thread/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/share/**
+  - apps/server/src/wire/answer-blocks.ts
+  - apps/server/src/agent-service/main-session/main-session.ts
+  - prompts/main-session.v*.md
 ---
 
 You talk to Life in one running conversation on your iPhone, Android phone or Mac. Ask about your memory, attach files or share from another app, add to a question while Life works, or stop it.
@@ -8,19 +19,22 @@ You talk to Life in one running conversation on your iPhone, Android phone or Ma
 ## Questions and actions
 
 - Questions about your messages, emails, notes, recordings, photos, people and plans.
-- Actions: draft a reply, save a fact to memory, add a to-do, set a reminder or start an agent.
+- Actions: draft a reply, save a fact to memory, add a to-do, set a reminder, change a setting or start an agent.
 - Direct sends: tell Ask Life to send a message, and it can send without a second approval when the recipient is certain. See [Approve and send a message](../messaging/approve-and-send-a-message.md).
 
 ## Attach files and share to Life
 
 - Attach photos, documents or other files, or send a file on its own.
-- Use the Share sheet on iPhone or Android to send text or files from another app into Life.
+- Use the Share sheet on iPhone or Android to send photos, files, links or text from another app into Life. They wait in the message field until you send them. On iPhone, a folder cannot be shared.
 
 ## Follow up and stop
 
 - Send another message while Life is working to add to your question.
+- On iPhone, hold **Send** and choose **Queue** to send a message after the current answer.
+- Ask for parts in order, such as one result first and another after it, and each part appears as soon as it is ready.
 - Tap **Stop** to end the answer.
-- Answers can include decision cards, a list of what Life changed, and visual summaries.
+- Answers can include places, photos, link cards, contacts to call, questions you answer with a tap, decision cards, a list of what Life changed, and interactive visuals.
+- After an answer, the message field can suggest your next question. Turn this off under **Suggestions** in **Settings**, **Phone**.
 
 Ask Life needs your computer awake and reachable.
 

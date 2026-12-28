@@ -14,7 +14,7 @@ Start with a goal. Each requirement has a permanent journey ID. Its scenarios de
 
 Capture, Memory and Action connect these goals. A recording catches up after a disconnection (J018), the owner checks the exact words (J025) and adds a task (J046).
 
-The [Product and Technical maps](../floorplan/README.md) show the same goals as a diagram.
+The [public docs](https://hostedbyme.app/docs) explain how Life reaches these goals.
 
 ## Read the evidence
 

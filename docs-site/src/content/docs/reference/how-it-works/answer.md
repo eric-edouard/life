@@ -1,19 +1,60 @@
 ---
 title: "Question answering"
 description: "Processes a typed or spoken question on the phone into an answer with validated components and source links."
+code:
+  - apps/ios/Kit/Sources/LifeNavigation/Navigation/RichVisualWebKit.swift
+  - apps/ios/Kit/Sources/LifeThreadState/Thread/LifeThread.swift
+  - apps/ios/Life/Blocks/RichVisualView.swift
+  - apps/ios/Life/Playback/RecordingPlayer.swift
+  - apps/ios/Life/Thread/AnswerView.swift
+  - apps/ios/Life/Thread/BlockView.swift
+  - apps/ios/Life/Thread/FetchedLinkBody.swift
+  - apps/ios/Life/Thread/LinkUnfold.swift
+  - apps/server/src/agent-service-reads/agent-choices.ts
+  - apps/server/src/agent-service/main-session/follow-up-answers.ts
+  - apps/server/src/agent-service/main-session/handed-work-results.ts
+  - apps/server/src/agent-service/main-session/live-activities.ts
+  - apps/server/src/agent-service/main-session/main-session-digest.ts
+  - apps/server/src/agent-service/main-session/main-session-fresh.ts
+  - apps/server/src/agent-service/main-session/main-session-handed-work.ts
+  - apps/server/src/agent-service/main-session/main-session-lines.ts
+  - apps/server/src/agent-service/main-session/main-session-prompt.ts
+  - apps/server/src/agent-service/main-session/main-session.ts
+  - apps/server/src/agent-service/main-session/main-turn-end.ts
+  - apps/server/src/agent-service/main-session/stored-ask-answers.ts
+  - apps/server/src/agent-service/main-session/thread-entries.ts
+  - apps/server/src/agent-service/main-session/thread-pushes.ts
+  - apps/server/src/agent-service/registered-agent-tools/main-session-tools.ts
+  - apps/server/src/agent-service/runtimes/t3/t3-turn.ts
+  - apps/server/src/agent-service/runtimes/t3/t3-warm-session.ts
+  - apps/server/src/agent-service/store/thread-push-queue.ts
+  - apps/server/src/core/embedder.ts
+  - apps/server/src/host/http/ask-files-routes.ts
+  - apps/server/src/host/http/mcp-tool.ts
+  - apps/server/src/host/http/tools/memory-read-tools.ts
+  - apps/server/src/memory/reads/open-by-id.ts
+  - apps/server/src/memory/refs/refs.ts
+  - apps/server/src/memory/search/search.ts
+  - apps/server/src/memory/search/vectors.ts
+  - apps/server/src/wire/answer-blocks.ts
+  - apps/server/src/wire/main-session-wire.ts
+  - prompts/answer-first.v*.md
+  - prompts/main-session-steer.v*.md
+  - prompts/main-session.v*.md
+  - apps/server/src/agent-service/main-session/main-session-requests.ts
+  - apps/server/src/memory/search/index-rows.ts
+  - apps/ios/Life/Field/**
 ---
 
 Processes a typed or spoken question on the phone into an answer with validated components and source links.
 
-The owner types or says a question, and the answer appears piece by piece on the phone. It can hold text, a table, a timeline, a place, a photo, a playable recording or a small interactive picture. A link opens the message, recording or payment it came from.
+The owner types or says a question, and the answer appears piece by piece on the phone. It can hold text, a place, photos, link cards, contacts to call, questions to tap, waiting items, settings, a playable recording or a small interactive picture. A link opens the message, recording or payment it came from.
 
 The model searches the owner's memory rather than relying on prior context, and code validates structured components before the phone renders them. Plain sentences are not checked by code; source links let the owner verify them.
 
 The question, its context and what the model reads go to the AI provider the owner chose. Memory itself, its search and the conversation stay on the computer. Without the computer no answer is possible: the phone keeps the question and sends it later.
 
 This page describes the iPhone app.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Aanswer).
 
 ## Steps
 
@@ -53,13 +94,11 @@ This page describes the iPhone app.
 
    The search itself sends nothing out, but the passages the model receives go to its provider. See [Fact extraction](facts.md).
 
-6. **Component validation** (Computer): One catalogue defines the 11 kinds of parts. Code checks the shape, the links and certain values before showing one.
+6. **Component validation** (Computer): One catalogue defines the 8 kinds of parts. Code checks the shape and the links before showing one.
 
-   The model writes a component as data, for example a table with its rows and its source. The catalogue holds the shape, the limits and an example for each: table, timeline, document, place, photos, phrase to show someone, open items, question, choice of a person, settings, and interactive picture. The same catalogue is used to write the model's instructions and to check its output.
+   The model writes a component as data, for example a place with its name and address. The catalogue holds the shape, the limits and an example for each: contacts, waiting items, link cards, photos, place, question, settings and interactive picture. The same catalogue is used to write the model's instructions and to check its output.
 
-   Each number in a table must appear in the source the table names. A wrong total is calculated again. Each line of a receipt or ticket must be in the original. If a value is missing, the component is replaced by a sentence that links to the source.
-
-   A link that opens nothing is removed from lists, timelines and pictures. The numbers inside an interactive picture and in plain sentences are not compared with a source.
+   A link to something in Life that does not open is removed from the component. A list of items or photos with no working link is not drawn. A question that fails the check is shown as plain text.
 
 7. **Answer streaming** (Phone): The phone shows each step, then the words as they are written, and each part once it passed its check.
 
@@ -113,4 +152,4 @@ This page describes the iPhone app.
 
 Privacy and security: [Ask a question](../../ask-life/ask-a-question.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

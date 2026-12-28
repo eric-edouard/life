@@ -1,6 +1,31 @@
 ---
 title: "Deletion and correction"
 description: "Hides what the owner deletes everywhere in Life, by adding one record. The original words stay in the source app, archive and backups."
+code:
+  - apps/server/src/core/settings.ts
+  - apps/server/src/host/acts/deletion-door.ts
+  - apps/server/src/host/backups/backup.ts
+  - apps/server/src/host/http/tools/memory-correction-tools.ts
+  - apps/server/src/host/processes/archive.ts
+  - apps/server/src/memory/corrections/corrections.ts
+  - apps/server/src/memory/corrections/deletions.ts
+  - apps/server/src/memory/corrections/hidden-sources.ts
+  - apps/server/src/memory/corrections/record-corrections.ts
+  - apps/server/src/memory/corrections/status-folds.ts
+  - apps/server/src/memory/delete-from-memory.ts
+  - apps/server/src/memory/deletion-targets.ts
+  - apps/server/src/memory/pages/situation-parts.ts
+  - apps/server/src/memory/pages/situations.ts
+  - apps/server/src/memory/search/index-rows.ts
+  - apps/server/src/memory/search/index-writer.ts
+  - apps/server/src/memory/store/commit-memory.ts
+  - apps/server/src/memory/units/build-units.ts
+  - apps/server/src/memory/units/read-units.ts
+  - apps/server/src/records/correction.ts
+  - apps/server/src/sources/archive/archive-store.ts
+  - apps/server/src/sources/bridges/bridged-reads.ts
+  - apps/server/src/sources/notes/notes.ts
+  - apps/server/src/sources/whatsapp/whatsapp.ts
 ---
 
 Hides what the owner deletes everywhere in Life, by adding one record. The original words stay in the source app, archive and backups.
@@ -12,8 +37,6 @@ Life's memory logs are append-only, though generated files can be replaced as th
 This is not an erasure of the original. The words remain in the app they came from, in Life's message archive, in the recordings, and in the history and backups of the data folder. No part of Life removes them there.
 
 Nothing is deleted without a preview first. The owner or a connected assistant can preview and confirm an ordinary deletion; only the owner's phone can remove a line saved directly, and a request from a paired agent is refused.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Adeletion).
 
 ## Steps
 
@@ -85,4 +108,4 @@ Nothing is deleted without a preview first. The owner or a connected assistant c
 
 Privacy and security: [Correct, hide or delete](../../memory/correct-hide-or-delete.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

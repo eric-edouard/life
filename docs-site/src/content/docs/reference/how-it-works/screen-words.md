@@ -1,6 +1,33 @@
 ---
 title: "Screen text capture"
 description: "Stores new text from the front window locally and skips private windows. Read only for the owner's own requests. Off by default."
+code:
+  - SECURITY.md
+  - apps/mac/Sources/LifeApp/SetupSteps/SatelliteHelperView.swift
+  - apps/mac/Sources/LifeAppCore/SetupComputerScreen.swift
+  - apps/mac/Sources/LifeScreen/FrontWindow.swift
+  - apps/mac/Sources/LifeScreen/WordsReader.swift
+  - apps/mac/Sources/LifeScreen/main.swift
+  - apps/mac/Sources/ScreenRules/ScreenLook.swift
+  - apps/server/src/core/redact.ts
+  - apps/server/src/host/http/mcp-tool.ts
+  - apps/server/src/host/http/satellite-routes.ts
+  - apps/server/src/host/http/tools/memory-read-tools.ts
+  - apps/server/src/host/processes/remember-screen.ts
+  - apps/server/src/host/search/search-worker.ts
+  - apps/server/src/host/watcher/satellite-runner.ts
+  - apps/server/src/host/watcher/satellite-store.ts
+  - apps/server/src/host/windows/setup/setup-computer-screen.js
+  - apps/server/src/memory/delete-from-memory.ts
+  - apps/server/src/memory/deletion-targets.ts
+  - apps/server/src/memory/search/screen-words-index.ts
+  - apps/server/src/memory/search/screen-words-read.ts
+  - apps/server/src/sources/archive/archive-store.ts
+  - apps/server/src/sources/screen/screen-words.ts
+  - apps/server/src/wire/settings/setting-rows.json
+  - apps/windows-screen/src/reader.rs
+  - apps/windows-screen/src/words.rs
+  - scripts/gates/screen-words.test.ts
 ---
 
 Stores new text from the front window locally and skips private windows. Read only for the owner's own requests. Off by default.
@@ -12,8 +39,6 @@ Life limits collection to the front window, never keeps screenshots, skips passw
 The second protection is separation. The words do not become part of Life's memory. No facts, pages or background work are made from them, and a test in the code enforces this. They are read only to answer the owner.
 
 It is off until the owner turns it on, and it works on a Mac and on a Windows PC. A second Mac can collect the words instead. Life cannot recognise everything private: some private browser windows do not say that they are private, and a password shown in plain text is stored.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Ascreen-words).
 
 ## Steps
 
@@ -129,4 +154,4 @@ It is off until the owner turns it on, and it works on a Mac and on a Windows PC
 
 Privacy and security: [Screen Time and screen words](../../sources/screen-time-and-screen-words.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

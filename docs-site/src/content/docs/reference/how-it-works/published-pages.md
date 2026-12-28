@@ -1,6 +1,22 @@
 ---
 title: "Published pages"
 description: "An agent makes a web page, the owner asks to publish it, and the owner's own computer serves it at a stable link."
+code:
+  - SECURITY.md
+  - apps/ios/Kit/Sources/LifeNavigation/Navigation/ArtifactPreviewWebKit.swift
+  - apps/ios/Life/Items/ArtifactPreviewPage.swift
+  - apps/ios/LifeWire/Sources/LifeWire/Models/ArtifactPreview.swift
+  - apps/server/src/agent-service/registered-agent-tools/artifact-tools.ts
+  - apps/server/src/agent-service/store/forwarded-ask-reads.ts
+  - apps/server/src/host/artifacts/artifact-publication.ts
+  - apps/server/src/host/artifacts/artifact-render.ts
+  - apps/server/src/host/artifacts/artifact-store.ts
+  - apps/server/src/host/http/artifact-routes.ts
+  - apps/server/src/wire/artifact-wire.ts
+  - apps/web-relay/WIRE.md
+  - apps/web-relay/relay.ts
+  - apps/web-relay/sni.ts
+  - assets/default-skills/frontend-design/SKILL.md
 ---
 
 An agent makes a web page, the owner asks to publish it, and the owner's own computer serves it at a stable link.
@@ -12,8 +28,6 @@ Two things make this delicate. A page written by an agent can contain any script
 Every page starts as a private draft. A public page is not listed anywhere, but it has no password: whoever has the link can open it. There is no copy on a hosting service, so the link works only while the owner's computer is on and online.
 
 Publishing needs the computer's web address and the connector to be on. The private preview needs the iPhone app.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Apublished-pages).
 
 ## Steps
 
@@ -95,4 +109,4 @@ Publishing needs the computer's web address and the connector to be on. The priv
 
 Privacy and security: [Publish a web page](../../agents-and-ai/publish-a-web-page.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

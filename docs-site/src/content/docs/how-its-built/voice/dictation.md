@@ -1,6 +1,14 @@
 ---
 title: Dictation and transcription fallback
 description: How dictation is transcribed on the phone and when audio falls back to the host or cloud.
+code:
+  - apps/ios/Kit/Sources/FieldDictation/Doubt.swift
+  - apps/ios/Kit/Sources/FieldDictation/AppleThenHost.swift
+  - apps/voice-server/src/transcribe/field-dictation.ts
+  - apps/voice-server/src/routes/field-dictation.ts
+  - apps/voice-identity/app.py
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/dictation/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/App.kt
 ---
 
 The phone transcribes dictation audio on-device first. If the local result has low confidence or missing speech, the phone sends the audio to the paired host. If the owner allows it, the host sends segments in non-local languages to the cloud. Each step has a time limit. The phone then inserts the text into the field.

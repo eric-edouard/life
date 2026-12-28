@@ -1,6 +1,17 @@
 ---
 title: Writing style and translation
 description: Per-chat writing style matching, incoming message translation and outgoing reply translation.
+code:
+  - apps/server/src/memory/communication-styles/*.ts
+  - apps/server/src/host/watcher/style-refresh.ts
+  - apps/server/src/host/watcher/message-translator.ts
+  - apps/server/src/host/messaging/translate-text.ts
+  - apps/ios/Life/Messaging/ComposerTranslation.swift
+  - apps/ios/Life/Messaging/TranslationReview.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatTranslation.kt
+  - prompts/messaging-translate.v*.md
+  - prompts/messaging-translate-received.v*.md
+  - prompts/memory-*style.v*.md
 ---
 
 Life samples your past messages to each person or group so drafts match how you write there. It also translates incoming messages into languages you read, and adapts your outgoing reply before you send it.

@@ -1,6 +1,38 @@
 ---
 title: "Signed, verifiable releases"
 description: "Builds, signs, attests and publishes releases from verified commits, and lets users or the app verify each file."
+code:
+  - .github/workflows/portable.yml
+  - .github/workflows/release-cache.yml
+  - .github/workflows/release.yml
+  - apps/mac/Sources/LifeApp/MacUpdates.swift
+  - apps/server/src/core/pinned.ts
+  - apps/server/src/host/windows/update.ts
+  - docs/releasing.md
+  - docs/workflow.md
+  - scripts/doors/merge-pr.ts
+  - scripts/doors/promotion-run.ts
+  - scripts/doors/promotion-swift.ts
+  - scripts/doors/promotion.ts
+  - scripts/packaging/app.ts
+  - scripts/packaging/check-windows-install.ps1
+  - scripts/packaging/windows.ts
+  - scripts/release/check-mac-dmg.ts
+  - scripts/release/check-mac-update.ts
+  - scripts/release/embed-release-notes.ts
+  - scripts/release/release-assets.ts
+  - scripts/release/release-cut.ts
+  - scripts/release/release-notes.ts
+  - scripts/release/release-platforms.ts
+  - scripts/release/release-run.ts
+  - scripts/release/release.ts
+  - scripts/release/sparkle-signature.ts
+  - scripts/release/testflight-delivery.ts
+  - scripts/release/testflight-external.ts
+  - scripts/release/testflight-ipa.ts
+  - scripts/release/testflight-repair.ts
+  - scripts/release/testflight.ts
+  - tools/promote.sh
 ---
 
 Builds, signs, attests and publishes releases from verified commits, and lets users or the app verify each file.
@@ -10,8 +42,6 @@ The installed app should come from the tagged commit that built it. A public rel
 The Mac app is also signed with a developer certificate and checked by Apple. The app verifies an update before installing it, and the owner of the computer accepts each installation.
 
 The limits: Windows packages are not signed. A Mac file can be published by hand when GitHub has no free Mac, and such a file has no attestation. The iPhone build is signed on the maintainer's Mac and has no attestation either. Life does not promise that a second build from the same code gives identical bytes. The attestation proves where a file was built, not that the code is free of errors.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Areleases).
 
 ## Steps
 
@@ -109,4 +139,4 @@ The limits: Windows packages are not signed. A Mac file can be published by hand
 
 Privacy and security: [Updates](../../maintenance/updates.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

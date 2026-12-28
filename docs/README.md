@@ -29,7 +29,8 @@ How Life works:
 - The code's folders, one page each: [the server](../apps/server/src/README.md), which links to its parts,
   [the voice server](../apps/voice-server/src/README.md), [the iPhone app](../apps/ios/Life/README.md), and
   [the Android app](../apps/android/README.md) ([its rules](../apps/android/AGENTS.md)).
-- Specs and blueprints: [OpenSpec](../openspec/README.md) and [the floorplan](../floorplan/README.md).
+- [The public docs](https://hostedbyme.app/docs), written in `docs-site/`: every feature and [every mechanism, step by step](../docs-site/src/content/docs/reference/how-it-works.md).
+- Specs: [OpenSpec](../openspec/README.md).
 - [What the app shows, and when](product.md).
 - [Sources](sources.md): what each source reads and how.
 - [Voice](voice/README.md): the pendant, the phone and the voice server.

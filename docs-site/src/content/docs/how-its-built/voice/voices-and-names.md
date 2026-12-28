@@ -1,6 +1,17 @@
 ---
 title: Speaker identification
 description: How Life extracts voice embeddings, matches speakers against known profiles and groups unnamed voices.
+code:
+  - apps/server/src/memory/people/life-named-turns.ts
+  - apps/server/src/memory/people/voice-naming.ts
+  - apps/voice-identity/app.py
+  - apps/voice-server/src/naming/naming-queue.ts
+  - apps/voice-server/src/naming/naming-thresholds.ts
+  - apps/voice-server/src/speakers/decide.ts
+  - apps/voice-server/src/speakers/recognition.ts
+  - apps/voice-server/src/speakers/sample-quality.ts
+  - apps/voice-server/src/speakers/upkeep.ts
+  - prompts/memory-voice-naming.v*.md
 ---
 
 For each clean speech turn, Life extracts a 192-number voice embedding and compares it against stored speaker profiles by cosine similarity. A close match assigns a known speaker name. Unmatched voices that resemble each other are clustered and queued as a single naming question for the owner.

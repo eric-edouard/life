@@ -1,7 +1,7 @@
 # Maintaining the journeys
 
 The schedule is paused. When enabled, the pilot watches landed work. It cannot block a push, change a requirement, or certify a test.
-OpenSpec records intended behavior. The [maps](../floorplan/README.md) show the implementation.
+OpenSpec records intended behavior. The [public docs](../docs-site/src/content/docs/reference/how-it-works.md) describe the implementation.
 A changed file points to questions. A missing link leaves those questions open.
 
 ## Before review, optionally

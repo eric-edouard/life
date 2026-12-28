@@ -1,9 +1,22 @@
 ---
 title: Siri, widgets and Live Activities
 description: Using Life through Siri, Shortcuts, widgets, Lock Screen controls and live progress updates.
+code:
+  - apps/ios/Life/Siri/**
+  - apps/ios/Life/Intents/**
+  - apps/ios/Kit/Sources/LifeThreadState/Siri/**
+  - apps/ios/Widgets/**
+  - apps/ios/Life/LiveActivity/**
+  - apps/ios/Kit/Sources/Glance/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/home/HomeWidget.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantTile.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantWidget.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/shell/OpenLifeTile.kt
+  - apps/server/src/agent-service/main-session/live-activities.ts
+  - apps/server/src/agent-service/main-session/main-session-requests.ts
 ---
 
-On iPhone you can use Siri, Shortcuts, Control Center, Lock Screen controls, Home Screen widgets and Live Activities. On Android you can use Home Screen widgets and an ongoing live notification.
+On iPhone you can use Siri, Shortcuts, Control Center, Lock Screen controls, Home Screen widgets and Live Activities. On Android you can use Home Screen widgets, two Quick Settings tiles and an ongoing live notification.
 
 ## Siri and Shortcuts on iPhone
 
@@ -11,7 +24,7 @@ On iPhone you can use Siri, Shortcuts, Control Center, Lock Screen controls, Hom
 - On iOS 27.3, in some builds of the app, Siri can also save words to memory, add a reminder and look up a person.
 - Shortcuts also provide **Pendant Recording Status**, **Pause Pendant Recording**, **Resume Pendant Recording** and **Sync Life**.
 
-Siri needs your iPhone unlocked. Life treats text from Siri as your request, so asking it to send a message can send it without another approval. Turn it off in **Settings**, **Phone**, **Text and messaging**, **Siri**.
+Asking Life, saving words, adding a reminder and looking up a person through Siri need your iPhone unlocked and the **Siri** setting, which is on by default. Life treats text from Siri as your request, so asking it to send a message can send it without another approval. Turn these off in **Settings**, **Phone**, **Text and messaging**, **Siri**.
 
 ## Widgets and controls
 
@@ -19,6 +32,7 @@ Siri needs your iPhone unlocked. Life treats text from Siri as your request, so 
 | --- | --- | --- |
 | Home Screen | Small, Medium, Large widgets for top requests and upcoming items, plus **Pendant Recording** | Small, Medium, Large widgets for top requests and upcoming items, plus **Pendant** |
 | Lock Screen, Control Center, Action button | **Open Life**, **Talk to Life** and **Pendant Recording** | No |
+| Quick Settings | No | Two tiles: one opens Life, one pauses or resumes a Limitless Pendant once the phone is unlocked |
 
 Widgets show what the app last read. Tapping opens Life; no widget tap sends a message or changes data.
 
@@ -32,7 +46,7 @@ Widgets show what the app last read. Tapping opens Life; no widget tap sends a m
 - Reads: Siri reads your question, Life's answer, close contacts' names and details of a person you ask about. Widgets read cached request titles and upcoming items.
 - Stored: Widget cache stays on your phone, excluded from cloud backup, and clears when you unpair.
 - Leaves your computer: Siri sends your question, answer and requested person details to Apple. iPhone Live Activities send your question, step, the answer's first line, and your agents' task titles, steps and AI providers in plain text through Life's push relay and Apple. Android uses ID-only pushes and fetches text over the encrypted link.
-- Who approves: You, by unlocking your iPhone for Siri or adding widgets.
+- Who approves: You, by unlocking your iPhone to ask Life through Siri, or by adding widgets.
 - Turn it off: Turn off **Siri** in **Settings**, **Phone**, **Text and messaging**, **Siri**, disable Live Activities in iPhone Settings, or remove widgets.
 - Limits: Anyone viewing your Lock Screen can read Live Activities and widgets. iPhone Live Activity text is not end-to-end encrypted in transit.
 

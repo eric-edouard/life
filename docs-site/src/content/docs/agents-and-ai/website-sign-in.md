@@ -1,6 +1,13 @@
 ---
 title: Website sign-in
 description: Signing an agent in to an HTTPS website through a temporary browser without exposing your password or two-factor code.
+code:
+  - apps/server/src/host/site-sign-in/*.ts
+  - apps/server/src/host/http/sign-in-routes.ts
+  - apps/server/src/agent-service/registered-agent-tools/signed-in-site-read.ts
+  - apps/ios/Life/Items/SignInForm.swift
+  - apps/ios/Life/Settings/Areas/SavedLoginsPage.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/signin/**
 ---
 
 When an agent needs a signed-in website, Life asks you on a sign-in card. Life opens a clean browser on your computer and types your credentials directly over a private pipe, so the agent does not see your password or two-factor code.

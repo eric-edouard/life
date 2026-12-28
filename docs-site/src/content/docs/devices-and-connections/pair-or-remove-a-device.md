@@ -1,6 +1,14 @@
 ---
 title: Pair or remove a device
 description: Pair an iPhone, Android phone or Mac app, and revoke lost or old devices.
+code:
+  - apps/server/src/host/connector/oauth.ts
+  - apps/server/src/host/connector/oauth-store.ts
+  - apps/server/src/host/connector/link-admission.ts
+  - apps/server/src/host/http/tools/pairing-tools.ts
+  - apps/ios/Life/Settings/Areas/ConnectedAppsPage.swift
+  - apps/ios/Life/Settings/PairingCard.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt
 ---
 
 Pair an iPhone or Android phone by scanning a 5-minute QR code on your computer. Open Life on the same Mac to pair the Mac app. Remove any device in **Settings**, **Security**, **Connected apps**.

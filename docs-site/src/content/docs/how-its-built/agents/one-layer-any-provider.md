@@ -1,6 +1,13 @@
 ---
 title: Switching AI providers
 description: How Life separates stored work from provider sessions, hands off an agent between providers, and rolls back failed switches.
+code:
+  - apps/server/src/agent-service/moves/agent-moves.ts
+  - apps/server/src/agent-service/moves/moved-lines.ts
+  - apps/server/src/agent-service/assignments/agent-packet.ts
+  - apps/server/src/agent-service/contracts/contract.ts
+  - apps/server/src/agent-service/runtimes/t3/*.ts
+  - scripts/packaging/embedded-t3-pin.json
 ---
 
 Life stores agent state and matter data on the host, while the embedded T3 server runs the provider session. When the owner switches an agent between Claude, Codex, or Pi, Life stops the current session, commits the move, and starts a new session from stored state rather than transferring live conversation memory.
@@ -13,10 +20,10 @@ Life stores agent state and matter data on the host, while the embedded T3 serve
 | --- | --- |
 | Life agent service | Agents, assignments, turns, waits, cost, and moves in `agent-service.sqlite` |
 | Life memory | Matters and working notes in `matter-log.jsonl`; drafts and questions in `requests-for-owner.jsonl` |
-| Embedded T3 server | Session state, transcript history, streaming, tool calls, and usage. Listens on the host only |
+| Embedded T3 server (a pinned T3 version with Life's patches) | Session state, transcript history, streaming, tool calls, and usage. Listens on the host only |
 | AI provider | Model and account executing inference |
 
-Life calls every provider through one interface, `Runtime`. If the chosen account cannot run, the turn is refused with a reason. Life does not fall back to another provider automatically.
+Life calls every provider through one interface, `Runtime`. If the chosen account cannot run, the turn is refused with a reason. Life does not fall back to another provider on its own. The exception is Ask Life: when its usual account reaches a usage limit, it can continue on the **Backup AI** the owner chose.
 
 ## Switch procedure and timeouts
 

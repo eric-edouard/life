@@ -14,8 +14,8 @@ Use the result to choose pilot release checks without slowing ordinary developme
 
 ## Current state and restart point
 
-The owner paused both schedules at 40 of 50 changes. The [Floorplan switch](2026-12-14-floorplan.md)
-supersedes the earlier viewer and graph instructions. Preserve the pilot findings and leave the
+The owner paused both schedules at 40 of 50 changes. The earlier viewer and graph
+instructions no longer apply. Preserve the pilot findings and leave the
 schedules paused. Product mapping and the choice of pilot E2E checks remain open.
 
 ## Decisions

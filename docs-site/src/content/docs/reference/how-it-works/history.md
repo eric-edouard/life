@@ -1,6 +1,33 @@
 ---
 title: "History import into memory"
 description: "Imports older messages and exported archives into memory one week at a time, newest month first, within owner-set limits."
+code:
+  - apps/server/src/core/settings.ts
+  - apps/server/src/core/shape-report.ts
+  - apps/server/src/host/backups/assistant-import.ts
+  - apps/server/src/host/commands/import-command.ts
+  - apps/server/src/host/health/spending.ts
+  - apps/server/src/host/integrations/backfill-estimate.ts
+  - apps/server/src/host/integrations/integrations.ts
+  - apps/server/src/host/integrations/paused-import-requests.ts
+  - apps/server/src/host/integrations/paused-imports.ts
+  - apps/server/src/host/night/backfill.ts
+  - apps/server/src/host/windows/setup/setup-steps.js
+  - apps/server/src/host/windows/whatsapp-import.ts
+  - apps/server/src/memory/episodes/episodes.ts
+  - apps/server/src/memory/historical-collection.ts
+  - apps/server/src/memory/intake/imports.ts
+  - apps/server/src/memory/observations/extract.ts
+  - apps/server/src/memory/people/conversation-summaries.ts
+  - apps/server/src/memory/runs/schedule.ts
+  - apps/server/src/memory/units/historical-zones.ts
+  - apps/server/src/sources/archive/archive-store.ts
+  - apps/server/src/sources/assistants/assistants-exports.ts
+  - apps/server/src/sources/assistants/assistants-unpack.ts
+  - apps/server/src/sources/instagram/instagram-export-copy.ts
+  - apps/server/src/sources/instagram/instagram-export.ts
+  - apps/server/src/sources/whatsapp/whatsapp-export.ts
+  - prompts/import-keep.v*.md
 ---
 
 Imports older messages and exported archives into memory one week at a time, newest month first, within owner-set limits.
@@ -12,8 +39,6 @@ Because years of history can consume significant AI allowance and time, Life est
 An interrupted week resumes where it stopped, and already-processed items are not sent to a model again.
 
 Exports from ChatGPT, Claude, WhatsApp and Instagram remain on the owner's computer as separate copies. Historical extraction covers imported material only within the selected period.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Ahistory).
 
 ## Steps
 
@@ -83,4 +108,4 @@ Exports from ChatGPT, Claude, WhatsApp and Instagram remain on the owner's compu
 
 Privacy and security: [History and imports](../../sources/history-and-imports.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

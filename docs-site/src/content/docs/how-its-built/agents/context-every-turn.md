@@ -1,6 +1,16 @@
 ---
 title: Context sent to the model
 description: What Life sends with each Ask Life message, how changes are tracked across turns, and when a session is replaced.
+code:
+  - apps/server/src/agent-service/main-session/main-session-digest.ts
+  - apps/server/src/agent-service/main-session/main-session-prompt.ts
+  - apps/server/src/agent-service/main-session/main-session-fresh.ts
+  - apps/server/src/agent-service/main-session/main-session-situation.ts
+  - apps/server/src/agent-service/main-session/main-session-open-items.ts
+  - apps/server/src/agent-service/main-session/main-session-requests.ts
+  - apps/server/src/agent-service/runtimes/t3/t3-compaction.ts
+  - apps/server/src/agent-service/runtimes/t3/t3-settings.ts
+  - apps/server/src/host/connector/connector-http.ts
 ---
 
 Ask Life runs as one continuous session with an AI provider. When the owner sends an ask, Life attaches the current state (full context on the first turn, only changes on later turns) as data alongside the ask, so the model answers from current information without re-fetching it.
@@ -9,7 +19,7 @@ Ask Life runs as one continuous session with an AI provider. When the owner send
 
 ## Message structure
 
-Parts are added in this order. Content read from chats and memory is marked as data.
+A phone ask reaches the host's tool server, which passes it to the agent service on the same computer (`POST /main-session`). Parts are added in this order. Content read from chats and memory is marked as data.
 
 | Part | First turn | Later turns |
 | --- | --- | --- |

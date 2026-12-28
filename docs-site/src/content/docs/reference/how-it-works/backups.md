@@ -1,6 +1,36 @@
 ---
 title: "Encrypted backups and restore"
 description: "Encrypts a daily copy of Life on the computer, stores it in a folder the owner chose, and restores it elsewhere."
+code:
+  - SECURITY.md
+  - apps/ios/Kit/Sources/Export/Backup.swift
+  - apps/ios/Kit/Sources/Export/Restore.swift
+  - apps/ios/Kit/Sources/Upload/Uploader+Backup.swift
+  - apps/ios/Life/Connection/HostMoveBanner.swift
+  - apps/ios/Life/Export/BackupStore.swift
+  - apps/mac/Sources/LifeApp/SetupSteps/BackupStep.swift
+  - apps/mac/Sources/LifeApp/SetupSteps/MoveStep.swift
+  - apps/server/src/host/backups/backup.ts
+  - apps/server/src/host/backups/export.ts
+  - apps/server/src/host/backups/import-data.ts
+  - apps/server/src/host/backups/move-handoff.ts
+  - apps/server/src/host/backups/move-lease.ts
+  - apps/server/src/host/backups/move-phone-notify.ts
+  - apps/server/src/host/backups/move-restore.ts
+  - apps/server/src/host/backups/move.ts
+  - apps/server/src/host/backups/restore.ts
+  - apps/server/src/host/night/nightly.ts
+  - apps/server/src/host/platform/backup-mac.ts
+  - apps/server/src/host/platform/backup-windows.ts
+  - apps/server/src/host/windows/setup-server.ts
+  - apps/server/src/memory/runs/schedule.ts
+  - apps/voice-server/src/backup/archive-copy.ts
+  - apps/voice-server/src/backup/backup.ts
+  - apps/voice-server/src/backup/export-hashes.ts
+  - apps/voice-server/src/backup/export.ts
+  - apps/voice-server/src/backup/restic.ts
+  - apps/voice-server/src/backup/tiering.ts
+  - docs/use/move.md
 ---
 
 Encrypts a daily copy of Life on the computer, stores it in a folder the owner chose, and restores it elsewhere.
@@ -12,8 +42,6 @@ The key is made on the computer and shown to the owner during setup. Life keeps 
 The memory and the voice recordings are saved by two separate runs into the same encrypted backup. The daily backup leaves out sign-in keys, so a restored computer must sign in and pair again.
 
 The same backup moves Life to another computer. “Move to another computer…” in the Life menu makes a last backup and stops Life there, and setup on the new computer restores it. The two computers never need to be on at the same time. Going back to an older daily backup still needs commands.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Abackups).
 
 ## Steps
 
@@ -115,4 +143,4 @@ The same backup moves Life to another computer. “Move to another computer…�
 
 Privacy and security: [Back up and restore](../../maintenance/back-up-and-restore.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

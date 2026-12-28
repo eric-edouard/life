@@ -1,19 +1,45 @@
 ---
 title: "Message collection"
-description: "Collects messages from six chat bridges, Gmail, iMessage and Apple Mail into local archives that preserve edits and deletions."
+description: "Collects messages from six chat bridges, Gmail, iMessage and Apple Mail. Bridges and Gmail are copied into local archives that preserve edits and deletions; iMessage and Apple Mail are read where they are."
+code:
+  - apps/server/src/core/gog.ts
+  - apps/server/src/host/bridges/bridge-check.ts
+  - apps/server/src/host/bridges/bridges.ts
+  - apps/server/src/host/bridges/network-sign-in.ts
+  - apps/server/src/host/health/networks-to-sign-in.ts
+  - apps/server/src/host/http/event-poll.ts
+  - apps/server/src/host/integrations/integration-health.ts
+  - apps/server/src/host/messaging/chat-sync.ts
+  - apps/server/src/host/night/nightly.ts
+  - apps/server/src/host/processes/archive.ts
+  - apps/server/src/host/watcher/watch.ts
+  - apps/server/src/memory/owner-requests/fix-owner-requests.ts
+  - apps/server/src/sources/archive/archive-store.ts
+  - apps/server/src/sources/archive/archived.ts
+  - apps/server/src/sources/bridges/bridged-copy.ts
+  - apps/server/src/sources/bridges/bridged-reads.ts
+  - apps/server/src/sources/imessage/imessage-source.ts
+  - apps/server/src/sources/imessage/imessage.ts
+  - apps/server/src/sources/mail/gmail-archive.ts
+  - apps/server/src/sources/mail/gmail-copy.ts
+  - apps/server/src/sources/mail/mail-sources.ts
+  - apps/server/src/sources/mail/mail.ts
+  - apps/server/src/sources/matrix/matrix-homeserver.ts
+  - apps/server/src/sources/matrix/matrix-login.ts
+  - apps/server/src/sources/matrix/matrix-remembered-sign-in.ts
+  - apps/server/src/sources/shared/networks.ts
+  - apps/server/src/sources/whatsapp/whatsapp-bridge-copy.ts
+  - apps/server/src/host/bridges/portal-joins.ts
+  - apps/server/src/host/commands/chat-sync-command.ts
 ---
 
-Collects messages from six chat bridges, Gmail, iMessage and Apple Mail into local archives that preserve edits and deletions.
-
-Life collects messages from connected networks and stores them locally on the owner's computer, preserving original text when a sender edits or deletes a message.
+Collects messages from six chat bridges, Gmail, iMessage and Apple Mail. Bridges and Gmail are copied into local archives that preserve edits and deletions; iMessage and Apple Mail are read where they are.
 
 Because networks have no shared API, Life uses three collection paths: Matrix bridges on Mac or Windows for WhatsApp, LINE, Instagram, Messenger, Telegram and LinkedIn; direct read-only access to Apple's local databases on Mac for iMessage and Apple Mail; and Google sign-in polling for Gmail.
 
 To preserve deleted messages, a local Matrix server receives bridged events first with deletion purging disabled, and an archive process copies new events into Life's databases every 5 seconds. On Mac the bridges and local server run outside the Life app via launchd; on Windows they run while Life is open.
 
 iMessage and Apple Mail are Mac-only. Messages deleted before reaching the computer cannot be recovered.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Amessages-in).
 
 ## Steps
 
@@ -73,7 +99,7 @@ iMessage and Apple Mail are Mac-only. Messages deleted before reaching the compu
 
    The program keeps one request open, which the server answers as soon as something happens. It then touches a small empty file named after the network. The archive sees the change and copies only that network, at most once a second.
 
-   The notice holds no message text. If it fails, nothing is lost, because the regular copy still comes. It covers the chats that Life's local account has joined.
+   The notice holds no message text. If it fails, nothing is lost, because the regular copy still comes. It covers the chats that Life's local account has joined. Life joins the bridged chats that account is invited to after a one-time join check has passed on the installation; sending into a chat joins that chat.
 
    The same program tells the phone which chats changed and who is typing. On a Mac it also watches the iMessage database for changes. It runs on both Mac and Windows.
 
@@ -115,4 +141,4 @@ iMessage and Apple Mail are Mac-only. Messages deleted before reaching the compu
 
 Privacy and security: [Connect a network](../../messaging/connect-a-network.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

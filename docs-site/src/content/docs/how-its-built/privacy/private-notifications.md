@@ -1,6 +1,14 @@
 ---
 title: Notification privacy
 description: What push notifications contain, what relays and platform services receive, and how the phone fetches notification text.
+code:
+  - apps/push-relay/push.ts
+  - apps/push-relay/relay.ts
+  - apps/server/src/core/push-id.ts
+  - apps/server/src/phone-push/voice-server-push.ts
+  - apps/voice-server/src/push/*.ts
+  - apps/ios/NotificationService/NotificationService.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/push/PushWake.kt
 ---
 
 For an ordinary notification, the host sends a push payload containing only a type, a loudness level and a hashed identifier through the push relay to Apple or Google. The phone wakes a background handler, fetches the notification text from the host over an encrypted connection, and displays it.

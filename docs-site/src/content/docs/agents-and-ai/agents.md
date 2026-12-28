@@ -1,15 +1,28 @@
 ---
 title: Agents
 description: How to start, steer and stop agents, their access levels, and what Life's tool checks do not block.
+code:
+  - apps/server/src/agent-service-reads/assignment-power.ts
+  - apps/server/src/agent-service/runtimes/tool-guard.ts
+  - apps/server/src/host/agents/change-registered-agent.ts
+  - apps/server/src/agent-service/main-session/first-message-on-open.ts
+  - apps/server/src/host/life-thread/first-message.ts
+  - apps/ios/Life/AgentWork/*.swift
+  - apps/ios/Life/Settings/AgentPage.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/agents/*.kt
 ---
 
 Tell Ask Life what you want done, or tap Start on a matter card. Life runs agents on your computer to research, prepare drafts and work on tasks, and you can stop any agent at any time.
+
+Ask Life may also speak first. When you open the phone app, it may show one short message about what matters now, at most once a day, with references to the records it uses.
 
 ## Give work and stop an agent
 
 - Start work: ask in Ask Life, or tap Start on a matter card. Life can also wake agents for open matters unless you restrict automation.
 - Steer or stop Ask Life: send a follow-up while it is working, or tap Stop.
-- Stop a background agent: open its agent page in the Life app (iPhone, Android or Mac), tap **Stop** and confirm. Tap **Start again** later to resume it, or switch its AI model from the same page.
+- Follow work: while background agents run, the **Life** tab shows a progress ring for each running turn, up to three, with a short step. Tap it to open **Working on**.
+- Manage agents: ask Life to add or rename an agent, or to move a matter or an agent to another AI.
+- Stop a background agent: open its agent page in the Life app (iPhone, Android or Mac), tap **Stop** and confirm. Tap **Start again** later to resume it, or change its AI, model and thinking effort from the same page.
 
 ## What Life blocks, and what it cannot stop
 

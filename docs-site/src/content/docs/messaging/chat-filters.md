@@ -1,6 +1,14 @@
 ---
 title: Chat filters
 description: How chat filters archive conversations in Life, why a chat may be missing and how to restore it.
+code:
+  - apps/server/src/host/messaging/chat-filters.ts
+  - apps/server/src/host/messaging/chat-filter-change.ts
+  - apps/server/src/host/watcher/chat-filter-reader.ts
+  - apps/server/src/records/chat-mark.ts
+  - apps/ios/Life/Settings/Areas/ChatFiltersPage.swift
+  - apps/ios/Life/Settings/ChatFilterPage.swift
+  - prompts/messaging-chat-filters.v*.md
 ---
 
 A chat can be missing because a chat filter moved it to Archived, or because you archived or hid it in Life. Chat filters run on your computer and affect Life only; they do not change chats in WhatsApp, iMessage or other apps.

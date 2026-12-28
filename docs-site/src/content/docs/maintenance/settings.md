@@ -1,9 +1,16 @@
 ---
 title: Settings
 description: Reference for every setting area in the app, including computer sleep options.
+code:
+  - apps/server/src/wire/settings/**
+  - apps/server/src/host/settings/**
+  - apps/server/src/host/http/tools/setting-tools.ts
+  - apps/server/src/host/platform/never-sleep.ts
+  - apps/ios/Life/Settings/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/**
 ---
 
-Settings are grouped into nine areas in the app. Most changes apply right away; settings that send data outside your computer ask you to confirm first.
+Settings are grouped into nine areas in the app. Most changes apply right away; settings that send data outside your computer ask you to confirm first. You can also ask Life to change a setting.
 
 ## Keeping your computer awake
 
@@ -49,7 +56,8 @@ More controls live under **Connection and setup**.
 
 | Setting | What it changes |
 | --- | --- |
-| **Computer sleep** / **Never sleep** | Keeps your computer awake even with the lid closed |
+| **Computer sleep** / **Never sleep** | Keeps your computer awake even with the lid closed. Off on a new installation |
+| **Sleep now** | Puts the computer to sleep. Only someone at the computer can wake it |
 | **Keep awake while agents work** | Prevents sleep while an agent is running |
 | **Backup** | Sets the cloud folder for nightly encrypted backups |
 | **Updates** | Checks GitHub for Life updates (**Check for Life updates** on Android) |
@@ -86,7 +94,7 @@ More controls live under **Agents and apps**.
 | **Automatic work** | Lets agents start work on their own |
 | **Start only when I ask** | Limits agents to tasks you start (**Only when asked** on Android) |
 | **Draft replies** | Lets Life draft replies to incoming messages |
-| **New to-dos** | Automatically adds to-dos you mention |
+| **New to-dos** | Lets a connected assistant add to-dos you say aloud, without asking |
 | **To-do list** | Which to-do app Life reads and writes |
 | **New appointments** | Calendar where Life adds new events |
 | **Past days calendar** | Calendar where Life logs past days |

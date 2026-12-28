@@ -1,6 +1,43 @@
 ---
 title: "Draft approval and sending"
 description: "Sends one draft into one chat after the owner or a connected assistant approves the exact version shown, once, and never repeats it."
+code:
+  - apps/ios/Life/Items/DraftAnswerBar.swift
+  - apps/ios/Life/Items/DraftCard.swift
+  - apps/ios/LifeUI/ChatFormattedText.swift
+  - apps/ios/LifeWire/Sources/LifeWire/Cards/DraftBarState.swift
+  - apps/server/src/agent-service/main-session/main-session-turn-state.ts
+  - apps/server/src/agent-service/runtimes/tool-guard.ts
+  - apps/server/src/agent-service/wakes/agent-service-polls.ts
+  - apps/server/src/core/settings.ts
+  - apps/server/src/host/http/tools/owner-request-tools.ts
+  - apps/server/src/host/messaging/chat-page-drafts.ts
+  - apps/server/src/host/owner-requests/answer-result.ts
+  - apps/server/src/host/owner-requests/answer-undo.ts
+  - apps/server/src/host/owner-requests/send-on-his-ask.ts
+  - apps/server/src/memory/needs-owner/answer-submitted-request.ts
+  - apps/server/src/memory/needs-owner/answered-himself.ts
+  - apps/server/src/memory/needs-owner/hand-edit.ts
+  - apps/server/src/memory/needs-owner/owner-request-revision.ts
+  - apps/server/src/memory/needs-owner/submit-owner-request.ts
+  - apps/server/src/memory/owner-requests/draft-ask.ts
+  - apps/server/src/memory/owner-requests/draft-send-parts.ts
+  - apps/server/src/memory/owner-requests/draft-send.ts
+  - apps/server/src/memory/owner-requests/draft-unsend.ts
+  - apps/server/src/memory/owner-requests/owner-request-send.ts
+  - apps/server/src/memory/owner-requests/owner-request-version.ts
+  - apps/server/src/memory/owner-requests/send-files.ts
+  - apps/server/src/memory/owner-requests/send-outcome.ts
+  - apps/server/src/memory/owner-requests/submitted-request-events.ts
+  - apps/server/src/memory/owner-requests/submitted-request-state.ts
+  - apps/server/src/memory/owner-requests/submitted-requests.ts
+  - apps/server/src/sources/imessage/imessage-app.ts
+  - apps/server/src/sources/mail/gmail-send.ts
+  - apps/server/src/sources/matrix/matrix-content.ts
+  - apps/server/src/sources/matrix/matrix-redact.ts
+  - apps/server/src/sources/matrix/matrix-send.ts
+  - apps/server/src/sources/shared/format-message.ts
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatFormatting.kt
 ---
 
 Sends one draft into one chat after the owner or a connected assistant approves the exact version shown, once, and never repeats it.
@@ -12,8 +49,6 @@ The answer carries the version of the draft that was on screen. If the text, the
 If the result is uncertain, Life does not send again. A second copy of a message cannot be taken back everywhere, and a missing one can be checked and sent by hand.
 
 There is one shorter way. In the Ask Life conversation (or through a connected assistant passing the request to Ask Life), an explicit request to send can count as approval without a second tap if the recipient is certain.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Aapproved-send).
 
 ## Steps
 
@@ -115,4 +150,4 @@ There is one shorter way. In the Ask Life conversation (or through a connected a
 
 Privacy and security: [Approve and send a message](../../messaging/approve-and-send-a-message.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

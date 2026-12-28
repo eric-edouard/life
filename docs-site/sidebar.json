@@ -205,7 +205,7 @@
     "label": "Reference",
     "collapsed": false,
     "items": [
-      "reference/how-it-works-and-maps",
+      "reference/how-it-works",
       "reference/mcp-tools",
       "reference/plugin-api",
       "reference/memory-files",

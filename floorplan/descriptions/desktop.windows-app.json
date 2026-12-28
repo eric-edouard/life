@@ -1,8 +1,0 @@
-{
-  "files": {
-    "apps/server/src/host/windows/setup/setup-computer-screen.js": {
-      "name": "Windows computer reach page",
-      "description": "Draws the Windows setup page that offers screen memory and phone control."
-    }
-  }
-}

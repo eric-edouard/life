@@ -1,6 +1,17 @@
 ---
 title: Notifications
 description: Interruption levels, notification timing and holds, and which parties can read notification text.
+code:
+  - apps/server/src/memory/owner-requests/gate-verdict.ts
+  - apps/server/src/memory/matters/interruption-level.ts
+  - apps/server/src/core/preferences.ts
+  - apps/server/src/host/owner-requests/owner-state.ts
+  - apps/server/src/host/owner-requests/owner-request-push.ts
+  - apps/server/src/host/health/broken-setup.ts
+  - apps/server/src/host/outputs/report-mail.ts
+  - apps/push-relay/push.ts
+  - apps/ios/Life/Settings/Areas/InterruptionsPage.swift
+  - apps/ios/NotificationService/NotificationService.swift
 ---
 
 Life decides when to push a notification from your interruption level, deadlines, quiet rules and whether you are busy. Regular pushes send an opaque ID through Apple or Google; your phone fetches the text directly from your computer over an encrypted link.
@@ -14,6 +25,8 @@ Choose a level in **Settings**, **Interruptions**:
 | **Only what I ask** | Answers to your asks, follow-ups to what you just did, or rules set to interrupt |
 | **Urgent only** | Urgent items, answers to your asks, and items nearing their deadline |
 | **Life decides** | Default. Urgent items push first; others wait for a good moment |
+
+A notification for a request can carry buttons that answer it without opening Life. For widgets and Live Activities, see [Siri, widgets and Live Activities](../ask-life/siri-widgets-and-live-activities.md).
 
 ## Timing, holds and wording
 

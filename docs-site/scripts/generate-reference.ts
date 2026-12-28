@@ -1,13 +1,7 @@
 #!/usr/bin/env bun
-// Generates Life's reference docs from live server definitions and floorplan/how/*.json.
+// Generates Life's reference docs from the live server definitions: MCP tools and the plugin API. Every other page is edited by hand.
 // Usage: bun scripts/generate-reference.ts [--check]
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 import { z } from "zod";
@@ -18,9 +12,6 @@ const SCRIPT_DIR = import.meta.dirname;
 const SITE_DIR = resolve(SCRIPT_DIR, "..");
 const REPO_DIR = resolve(SITE_DIR, "..");
 const REF_DIR = join(SITE_DIR, "src", "content", "docs", "reference");
-const HOW_SRC = join(REPO_DIR, "floorplan", "how");
-const HOW_OUT = join(REF_DIR, "how-it-works");
-const MAPS_BASE = "https://eric-edouard.github.io/life";
 
 const { CONNECTOR_TOOLS } =
   await import("../../apps/server/src/host/http/mcp.ts");
@@ -49,69 +40,8 @@ const ToolDescriptionsSchema = z.record(
   z.string(),
   z.object({ group: z.enum(TOOL_GROUPS), summary: z.string() })
 );
-const HowGroupSchema = z.object({
-  id: z.string(),
-  label: z.string(),
-  pages: z.array(z.string()),
-});
-const HowStepSchema = z.object({
-  details: z.string(),
-  id: z.string(),
-  label: z.string(),
-  runs: z.string(),
-  see: z.string().optional(),
-  summary: z.string(),
-});
-const HowPageSchema = z.object({
-  aside: z.array(z.string()).optional(),
-  details: z.string(),
-  id: z.string(),
-  label: z.string(),
-  numbers: z.boolean().optional(),
-  steps: z.array(HowStepSchema),
-  summary: z.string(),
-  walk: z.array(z.object({ note: z.string(), step: z.string() })),
-});
-
-type HowGroup = z.infer<typeof HowGroupSchema>;
-type HowStep = z.infer<typeof HowStepSchema>;
-type HowPage = z.infer<typeof HowPageSchema>;
-
-const PLACE_LABEL: Record<string, string> = {
-  computer: "Computer",
-  github: "GitHub",
-  outside: "Outside service",
-  owner: "You",
-  pendant: "Pendant",
-  phone: "Phone",
-  stored: "Stored on your computer",
-  voice: "Voice server",
-};
-
 const escCell = (text: string) =>
   text.replaceAll("|", "\\|").replaceAll(/\s+/g, " ").trim();
-const yamlStr = (text: string) => JSON.stringify(text);
-
-// Explicit wording rule: omit allmodels.io from ai-models.json (public docs only mention it on what-leaves-your-computer.md).
-function cleanFloorplanText(id: string, text: string): string {
-  if (id !== "ai-models") return text.trim();
-  return text
-    .replaceAll(", or OpenRouter or allmodels.io", ", or OpenRouter")
-    .replaceAll(", OpenRouter or allmodels.io", " or OpenRouter")
-    .replaceAll("OpenRouter and allmodels.io", "OpenRouter")
-    .replaceAll(/[^.\n]*allmodels\.io[^.\n]*\.\s*/g, "")
-    .replaceAll(
-      "OpenRouter run no model themselves.",
-      "OpenRouter runs no model itself."
-    )
-    .replaceAll(
-      "OpenRouter have no such window.",
-      "OpenRouter has no such window."
-    )
-    .replaceAll(/[ \t]+\n/g, "\n")
-    .replaceAll(/  +/g, " ")
-    .trim();
-}
 
 function accessLabel(access: string): string {
   return access === "read" ? "Reads" : "Writes";
@@ -459,209 +389,10 @@ function generatePluginApi(): string {
   ].join("\n");
 }
 
-// The page whose privacy card covers each mechanism. A mechanism without one fails the build.
-const PRIVACY_PAGE: Record<string, string> = {
-  "agent-limits": "privacy-and-security/agent-limits-and-approvals",
-  "agent-work": "agents-and-ai/agents",
-  "ai-models": "agents-and-ai/ai-models-and-spending",
-  answer: "ask-life/ask-a-question",
-  "approved-send": "messaging/approve-and-send-a-message",
-  "assistant-access": "devices-and-connections/connect-chatgpt-or-claude",
-  attention: "matters-and-plans/matters",
-  backups: "maintenance/back-up-and-restore",
-  "calendar-plans": "matters-and-plans/to-dos-reminders-and-calendar",
-  "chat-files": "messaging/read-and-reply",
-  deletion: "memory/correct-hide-or-delete",
-  dictation: "ask-life/hey-life-and-dictation",
-  facts: "how-its-built/memory/a-day-becomes-memory",
-  "hey-life": "ask-life/hey-life-and-dictation",
-  history: "sources/history-and-imports",
-  identity: "memory/people-and-organizations",
-  "keep-running": "get-started/install-on-mac",
-  matters: "matters-and-plans/matters",
-  "messages-in": "messaging/connect-a-network",
-  "notification-privacy": "matters-and-plans/notifications",
-  "notification-timing": "matters-and-plans/notifications",
-  pages: "how-its-built/memory/a-day-becomes-memory",
-  "pendant-link": "voice-and-recordings/set-up-a-pendant",
-  "private-connection": "devices-and-connections/pair-or-remove-a-device",
-  "published-pages": "agents-and-ai/publish-a-web-page",
-  releases: "maintenance/updates",
-  "screen-control": "control-your-computer/screen-and-clipboard",
-  "screen-words": "sources/screen-time-and-screen-words",
-  security: "privacy-and-security/overview",
-  speakers: "voice-and-recordings/transcription-and-speakers",
-  "to-do-list": "matters-and-plans/to-dos-reminders-and-calendar",
-  transcription: "voice-and-recordings/transcription-and-speakers",
-  updates: "maintenance/updates",
-  "website-sign-in": "agents-and-ai/website-sign-in",
-  "writing-style": "messaging/writing-style-and-translation",
-};
-
-function privacyLinkFor(id: string): string {
-  const path = PRIVACY_PAGE[id];
-  if (path === undefined)
-    throw new Error(`${id} needs a privacy page in PRIVACY_PAGE`);
-  const text = readFileSync(join(REF_DIR, "..", `${path}.md`), "utf8");
-  const title = /^title: (.+)$/m.exec(text)?.[1];
-  const hasCard = text.includes("\n## Privacy and security\n");
-  if (
-    title === undefined ||
-    !(hasCard || path.startsWith("privacy-and-security/"))
-  )
-    throw new Error(`${path} has no privacy card for ${id}`);
-  return `Privacy and security: [${title}](../../${path}.md${hasCard ? "#privacy-and-security" : ""}).`;
-}
-
-function mapUrlFor(id: string): string {
-  return `${MAPS_BASE}/how.html#tour=0&v=${encodeURIComponent(`n:${id}`)}`;
-}
-
-function generateMechanismPage(
-  page: HowPage,
-  labels: Map<string, string>
-): string {
-  const aside = new Set(page.aside);
-  const stepsById = new Map(
-    page.steps
-      .filter((s) => !(page.id === "ai-models" && s.id === "allmodels"))
-      .map((s) => [s.id, s])
-  );
-  const mainIds =
-    page.numbers === false
-      ? [...stepsById.keys()]
-      : [
-          ...new Set(
-            page.walk
-              .map((w) => w.step)
-              .filter((id) => !aside.has(id) && stepsById.has(id))
-          ),
-        ];
-  const mainSet = new Set(mainIds);
-  const extraIds = [...stepsById.keys()].filter((id) => !mainSet.has(id));
-
-  const renderStep = (step: HowStep, index?: number) => {
-    const place = PLACE_LABEL[step.runs] ?? step.runs;
-    const prefix =
-      index === undefined
-        ? `- **${step.label}**`
-        : `${index}. **${step.label}**`;
-    const body = cleanFloorplanText(page.id, step.details);
-    const seeLabel = step.see === undefined ? undefined : labels.get(step.see);
-    const see =
-      step.see !== undefined && seeLabel !== undefined
-        ? ` See [${seeLabel}](${step.see}.md).`
-        : "";
-    return `${prefix} (${place}): ${cleanFloorplanText(page.id, step.summary)}\n\n   ${body.replaceAll("\n\n", "\n\n   ")}${see}`;
-  };
-
-  const mainSteps = mainIds
-    .map((id) => stepsById.get(id))
-    .filter((step): step is HowStep => step !== undefined);
-  const extraSteps = extraIds
-    .map((id) => stepsById.get(id))
-    .filter((step): step is HowStep => step !== undefined);
-
-  const lines = [
-    "---",
-    `title: ${yamlStr(page.label)}`,
-    `description: ${yamlStr(cleanFloorplanText(page.id, page.summary))}`,
-    "---",
-    "",
-    cleanFloorplanText(page.id, page.summary),
-    "",
-    cleanFloorplanText(page.id, page.details),
-    "",
-    `[Open this mechanism on the interactive map](${mapUrlFor(page.id)}).`,
-    "",
-    "## Steps",
-    "",
-    ...mainSteps.flatMap((step, i) => [renderStep(step, i + 1), ""]),
-  ];
-
-  if (extraSteps.length > 0) {
-    lines.push("## Other paths", "");
-    for (const step of extraSteps) {
-      lines.push(renderStep(step), "");
-    }
-  }
-
-  lines.push(
-    privacyLinkFor(page.id),
-    "",
-    "Next: [How it works and maps](../how-it-works-and-maps.md).",
-    ""
-  );
-  return lines.join("\n");
-}
-
-function generateHowIndex(
-  groups: HowGroup[],
-  pages: Map<string, HowPage>
-): string {
-  const lines = [
-    "---",
-    "title: How it works and maps",
-    "description: Links to the interactive maps and the 35 mechanism pages.",
-    "---",
-    "",
-    `Life publishes three interactive maps and ${pages.size} step-by-step mechanism pages generated from the same data.`,
-    "",
-    "## Interactive maps",
-    "",
-    `- [Product map](${MAPS_BASE}/product.html): what Life can do.`,
-    `- [Technical map](${MAPS_BASE}/technical.html): the parts of the code and how they connect.`,
-    `- [How it works map](${MAPS_BASE}/how.html): all ${pages.size} mechanisms as interactive diagrams.`,
-    "",
-    "## Mechanisms",
-    "",
-  ];
-
-  for (const group of groups) {
-    lines.push(
-      `### ${group.label}`,
-      "",
-      "| Mechanism | What it explains | Map |",
-      "| --- | --- | --- |"
-    );
-    for (const id of group.pages) {
-      const page = pages.get(id);
-      if (!page) continue;
-      const summary = escCell(cleanFloorplanText(id, page.summary));
-      lines.push(
-        `| [${page.label}](how-it-works/${id}.md) | ${summary} | [Interactive map](${mapUrlFor(id)}) |`
-      );
-    }
-    lines.push("");
-  }
-
-  lines.push("Next: [MCP tools](mcp-tools.md).", "");
-  return lines.join("\n");
-}
-
-const groups = z
-  .array(HowGroupSchema)
-  .parse(JSON.parse(readFileSync(join(HOW_SRC, "groups.json"), "utf8")));
-const pages = new Map<string, HowPage>();
-const labels = new Map<string, string>();
-for (const group of groups) {
-  for (const id of group.pages) {
-    const page = HowPageSchema.parse(
-      JSON.parse(readFileSync(join(HOW_SRC, `${id}.json`), "utf8"))
-    );
-    pages.set(id, page);
-    labels.set(id, page.label);
-  }
-}
-
 const outputs = new Map<string, string>([
   [join(REF_DIR, "mcp-tools.md"), generateMcpTools()],
   [join(REF_DIR, "plugin-api.md"), generatePluginApi()],
-  [join(REF_DIR, "how-it-works-and-maps.md"), generateHowIndex(groups, pages)],
 ]);
-for (const [id, page] of pages) {
-  outputs.set(join(HOW_OUT, `${id}.md`), generateMechanismPage(page, labels));
-}
 
 const checkMode = process.argv.includes("--check");
 if (checkMode) {
@@ -669,13 +400,6 @@ if (checkMode) {
   for (const [file, expected] of outputs) {
     const actual = existsSync(file) ? readFileSync(file, "utf8") : null;
     if (actual !== expected) diffs.push(file);
-  }
-  if (existsSync(HOW_OUT)) {
-    for (const entry of readdirSync(HOW_OUT)) {
-      const full = join(HOW_OUT, entry);
-      if (entry.endsWith(".md") && !outputs.has(full))
-        diffs.push(`extra:${full}`);
-    }
   }
   if (diffs.length > 0) {
     process.stderr.write(

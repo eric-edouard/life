@@ -131,7 +131,7 @@ has none to wipe. The sealing is Apple's own (`HPKE` in CryptoKit, iOS 17, macOS
 - **`acts-and-sends.md`:** the three steps, who is refused, one try, nothing stored.
 - **What leaves the Mac:** nothing new. The password leaves the *phone*, for the Mac, through the listed relay when there
   is no direct path, unreadable to it. `what-leaves.test.ts` needs no new host; the relay's entry names this.
-- `docs/product.md`, the glossary, the floorplan, and `docs/use/`: change the password on the Mac, type the new one on the phone.
+- `docs/product.md`, the glossary, and `docs/use/`: change the password on the Mac, type the new one on the phone.
 
 ### 7. Windows
 

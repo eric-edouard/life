@@ -1,6 +1,11 @@
 ---
 title: Correct, hide or delete
 description: Correcting facts, hiding sources or items, deleting records from memory, and what remains on disk.
+code:
+  - apps/server/src/host/acts/deletion-door.ts
+  - apps/server/src/host/http/tools/memory-correction-tools.ts
+  - apps/server/src/memory/corrections/**
+  - apps/server/src/memory/delete-from-memory.ts
 ---
 
 You can correct a fact, hide a source or person, or delete an item from memory. Corrections and deletions change what Life reads and shows, not original files on disk or in other apps.

@@ -1,6 +1,13 @@
 ---
 title: Connect ChatGPT or Claude
 description: Connect ChatGPT, Claude or another compatible assistant to Life and revoke access.
+code:
+  - apps/server/src/host/connector/oauth.ts
+  - apps/server/src/host/connector/oauth-store.ts
+  - apps/server/src/host/http/auth.ts
+  - apps/server/src/host/http/tools/pairing-tools.ts
+  - apps/server/src/host/http/web-address*.ts
+  - apps/ios/Life/Settings/Areas/ConnectedAppsPage.swift
 ---
 
 You can connect ChatGPT, Claude, Claude Code or another compatible assistant to Life using your computer's web address and a 6-character code. Remove any assistant in **Settings**, **Security**, **Connected apps**.
