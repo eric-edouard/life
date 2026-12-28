@@ -11,6 +11,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -216,9 +217,62 @@ class ChatFormattingTest {
         assertTrue(ChatFormatting.isMisleadingLinkLabel("example.zip", "https://other.org/a"))
         assertFalse(ChatFormatting.isMisleadingLinkLabel("example.com", "https://example.com/a"))
 
-        // Zero-allocation fast path skips plain sentences and catches syntax markers
+        // Zero-allocation fast path skips plain sentences (including periods/decimals) and catches syntax markers
         assertFalse(ChatFormatting.mayContainFormatting("See you at 7pm tonight!"))
+        assertFalse(ChatFormatting.mayContainFormatting("See you tomorrow. Version 2.5 is ready."))
+        assertFalse(ChatFormatting.mayContainFormatting("1.5 hours left."))
+        assertTrue(ChatFormatting.mayContainFormatting("1. First item"))
+        assertTrue(ChatFormatting.mayContainFormatting("Intro\n12. Twelfth item"))
         assertTrue(ChatFormatting.mayContainFormatting("*bold*"))
+
+        // Bounded LRU AnnotatedString cache reuses built spans across LazyColumn recycles
+        val first = buildFormattedAnnotatedStringCached(
+            text = "*Recycle* check with _italic_ and `code`",
+            supported = setOf("bold", "italic", "inline_code"),
+            syntax = ChatFormatting.Syntax.WHATSAPP,
+            linkColour = Color.Blue,
+            mentionColour = Color.Blue,
+            mutedColour = Color.Gray,
+            ink = Color.Black,
+            mentions = emptyList(),
+            showLinkDestinations = false,
+            openLink = {},
+        )
+        val second = buildFormattedAnnotatedStringCached(
+            text = "*Recycle* check with _italic_ and `code`",
+            supported = setOf("bold", "italic", "inline_code"),
+            syntax = ChatFormatting.Syntax.WHATSAPP,
+            linkColour = Color.Blue,
+            mentionColour = Color.Blue,
+            mutedColour = Color.Gray,
+            ink = Color.Black,
+            mentions = emptyList(),
+            showLinkDestinations = false,
+            openLink = {},
+        )
+        assertSame(first, second)
+
+        // 500-message warm recycle pass stays well inside 120fps frame budget (8.3ms/frame)
+        val samples = (0 until 100).map { i ->
+            when (i % 4) {
+                0 -> "See you at ${i}pm tomorrow. Sounds good."
+                1 -> "*Update #$i*: check _this_ and `code_$i` please."
+                2 -> "1. Item $i\n2. Next *bold* item"
+                else -> "> Quote $i\nReply with ~strike~"
+            }
+        }
+        val features = setOf("bold", "italic", "strikethrough", "inline_code", "blockquote", "ordered_list")
+        for (msg in samples) {
+            buildFormattedAnnotatedStringCached(msg, features, ChatFormatting.Syntax.WHATSAPP, Color.Blue, Color.Blue, Color.Gray, Color.Black, emptyList(), false, {})
+        }
+        val startNs = System.nanoTime()
+        repeat(5) {
+            for (msg in samples) {
+                buildFormattedAnnotatedStringCached(msg, features, ChatFormatting.Syntax.WHATSAPP, Color.Blue, Color.Blue, Color.Gray, Color.Black, emptyList(), false, {})
+            }
+        }
+        val warmMs = (System.nanoTime() - startNs) / 1_000_000L
+        assertTrue("500 warm cached recycles took ${warmMs}ms (expected < 100ms)", warmMs < 100L)
     }
 
     @Test
