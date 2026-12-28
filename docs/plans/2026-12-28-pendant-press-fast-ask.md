@@ -1,7 +1,7 @@
 # A pendant press asks Life as fast as "Hey Life" [READY FOR REVIEW]
 
 Created: 2026-12-28
-Updated: 2026-12-28 (second version, after a first review asked for a new shape)
+Updated: 2026-12-28 (third version; two reviews; P01 cleared to start)
 Branch: t3/omi-onepress-button-behavior
 PRs: none yet
 
@@ -41,22 +41,30 @@ Done when, on a real pendant of each kind:
 
 - Both paths ask under one key: the ledger ask id of the ref `press:<id>` (`askIdOf`). The recording stops keying a press
   by its first spoken turn. `thread_entry.ask_key` is already unique: whoever opens the entry first owns the press.
-- The recording still writes its ledger ask and its marks. The spoken intake then finds the entry and starts nothing. Its
-  words may differ from the live ones: the entry keeps the words it was answered on.
-- A crash after the entry opens and before the press is marked handled replays to the same key, so nothing runs twice.
+- The recording still writes its ledger ask and its marks. The spoken intake then finds the entry. Its words may differ
+  from the live ones, so a press is compared by its key, never by its words (`storedAnswerOf`):
+  - answered, or claimed by a turn: that outcome stands, and nothing runs again;
+  - opened but never claimed (a crash in between): the press that arrives runs on that entry with its own turns and words, in one
+    transaction. Nothing had been answered. A hold already on the entry stays.
+- A crash after the entry opens and before the press is marked handled replays to the same key.
 - The 3 s rule moves to the phone, before an id exists. Any press that reached the host gets its own outcome.
-- A press while "Hey Life" is listening ends that request there. The phone sends the wake alone and reports the press
-  as that wake's end, so the recording closes it without an ask.
+- **A press while "Hey Life" is listening** belongs to that wake. The phone decides before anything is queued: it saves the
+  press on disk under the wake and ends the request there. Once the wake's ask is accepted or left to the recording, the press is
+  dropped. If it turns out nobody said "Hey Life", the press goes out as a normal one, with its own id and time. After a restart the phone sends what it saved
+  as a normal press, and the host closes it on the wake's ask when there is one (`matchPress`, as today).
 - Presses already stored keep their handled mark. No migration, no new column.
 
 ## What the main session is allowed to do
 
 - `press` is a phone-only input (his paired phone's token). It goes with a key and `screen` alone, never with `words`,
   `wakeStart`, `siri`, `tap`, `stop` or files. It makes the request an ask by itself (`isAskOf`).
-- The entry's words, and the quotes acts rest on, are his `owner` turns. With none, they are his press setting, which he
-  wrote himself. The other turns are shown as data and can never be quoted as his. It counts as spoken.
+- The entry's words are his `owner` turns, or empty. The other turns are shown as data and can never be quoted as his. It
+  counts as spoken.
+- With no words of his, the turn holds his press setting the way it holds words he only tapped (`isTap`): it says what
+  to do, and approves no send and no deletion. It is never stored as the entry's words, so no later turn can quote it.
 - **Sends reuse the hold that exists.** `isPartlyUnconfirmed` is set, by the host and never by the phone, unless every
-  turn is `owner` and there is at least one. A held ask's message waits on its card for his Send (`sendHoldOf`).
+  turn is `owner` and there is at least one. Today it is stored only with a wake: it is stored with the entry
+  itself instead, in the same transaction, on both paths. A held ask's message waits on its card for his Send (`sendHoldOf`).
   So the setting's text can never send, nor can a friend's words, nor an unsure voice.
 - The recording sets the same mark by the same rule. This tightens one case: today a voice not named yet can send at once
   after a press (from his 19 Dec ruling that such a press is his). It stays his ask; its message now waits for his Send.
@@ -94,8 +102,8 @@ silence, so "give me my next appointment" works. The fixed "couldn't find a new 
 - The recording choice in force when the words were said applies on both paths, the strictest one in the clip. Where it
   keeps others' words out, they stay out. His own choice (everything) changes nothing for him.
 - The clip's speech is recognized on the computer, as for "Hey Life". Nothing new leaves it.
-- **Lock Screen and Live Activity show fixed words for a press** ("On it"), then the answer as for any ask. Never the
-  words heard: they may be a friend's, and that text passes through the relay and Apple in plain text.
+- **Lock Screen and Live Activity show fixed words for a press** ("On it"), then the answer as for any ask. The
+  entry's key says it is a press (`activityAskOf`). Never the words heard: they may be a friend's, and that text passes through the relay and Apple in plain text.
 
 ## Speed
 
@@ -133,7 +141,7 @@ The two triggers import the shared folder, never each other. A `Press/` folder a
 - Life server: the watcher files and their tests move to the folders above. What `hear-press.ts` and
   `hear-wake-words.ts` take from each other moves to the shared folder.
 - iPhone: `HeyLifeLiveWords` splits into the live audio (shared) and the live preview (Hey Life). `HeyLifeState` becomes
-  `SpokenAskState` and `HeyLifeAsks` becomes `SpokenAsks`. `HeyLifeRun` stays Hey Life's.
+  `SpokenAskState` and `HeyLifeAsks` becomes `SpokenAsks`, names only: their wake intervals and follow-ups stay as they are. `HeyLifeRun` stays Hey Life's.
 - Android: the same split of `HeyLifeAudioController` and `HeyLifeState`.
 - Every path named in a rule, doc, floorplan or gate follows its file.
 - **Kept byte for byte:** stored and sent names (`.heyLife(state:)` and its cases, wake ids, wire fields, `hey_life.*`
@@ -155,12 +163,13 @@ land with the code they describe; the milestone checks that no page still says t
 
 - The hardest case first: a press with two speakers steered into a running turn, then a restart, then a recording whose
   transcript differs. One entry, one answer, the message on its card.
-- Each row of the table above, alone and steered, plus the same quote in two asks.
+- Each row of the table above, alone and steered, plus the same quote in two asks, in both orders.
+- The setting "delete what I just said" and a silent press: no deletion and no send, then nor on the next ask or after a restart.
 - Both paths in both orders; a crash between the entry and the handled mark; two presses 4 s apart; a press during a wake.
 - Pause, unpair, transcription off, dictation, a quiet range added after the cut, an unreadable guard, a gap.
 - The Live Activity payload of a press holds none of the words heard.
 - Computer unreachable: the recording answers once it is back.
-- Live: press to entry and press to first words of the answer, for every press, and how often the recording stepped in.
+- Live: a press with no entry counts as a miss, never left out. Press to entry and press to first words of the answer, for every press, and how often the recording stepped in.
 
 ## Not doing
 
