@@ -1,0 +1,58 @@
+{
+  "generation": "v1.5",
+  "config": {
+    "collectors": {
+      "photos": true,
+      "screenWords": true
+    },
+    "hostName": "Main Mac",
+    "origin": "https://host.example.com",
+    "paused": false,
+    "pendingCollect": {
+      "paused": false,
+      "photos": true,
+      "screenWords": true
+    },
+    "photosFrom": "2026-11-01",
+    "photosSinceIso": "2026-11-01T00:00:00.000Z",
+    "photosTotal": 12,
+    "remoteExcludedApps": ["com.example.private"],
+    "remoteScreenEnabled": true
+  },
+  "token": {
+    "accessToken": "made-up-access",
+    "clientId": "made-up-client",
+    "expiresAt": 1798459200000,
+    "origin": "https://host.example.com",
+    "refreshToken": "made-up-refresh",
+    "status": "ok"
+  },
+  "spool": [
+    {
+      "app": "com.example.notes",
+      "appName": "Notes",
+      "at": "2026-12-28T10:00:00.000Z",
+      "lines": ["first"],
+      "origin": "https://host.example.com",
+      "title": "Notes"
+    }
+  ],
+  "pendingScreenBatch": {
+    "items": [
+      {
+        "app": "com.example.notes",
+        "appName": "Notes",
+        "at": "2026-12-28T09:59:00.000Z",
+        "lines": ["before"],
+        "origin": "https://host.example.com",
+        "title": "Notes"
+      }
+    ],
+    "origin": "https://host.example.com",
+    "seq": 7
+  },
+  "seq": {
+    "nextSeq": 8
+  },
+  "syncedPhotosSql": "create table synced_photos (uuid text primary key, content_hash text not null, at text not null) without rowid; insert into synced_photos values ('photo-1', 'made-up-hash', '2026-12-01T10:00:00.000Z');"
+}

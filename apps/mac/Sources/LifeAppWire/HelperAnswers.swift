@@ -157,6 +157,8 @@ public struct SatelliteStatus: Decodable, Equatable, Sendable {
     public let screenSpoolCount: Int
     public let syncedPhotosCount: Int
     public let tokenStatus: String?
+    /// The version this helper may install now: its host's, only while newer and freshly announced.
+    public let updateTo: String?
 }
 
 /// JSON reply from `life satellite unpair`.

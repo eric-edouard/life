@@ -383,10 +383,7 @@ struct SatelliteHelperView: View {
     }
 
     private func refreshStatus() async {
-        let res = await Helper.runSatellite(["satellite", "status"])
-        if case .success(let decoded) = HelperRead.parse(SatelliteStatus.self, code: res.code, out: res.out) {
-            status = decoded
-        }
+        if let read = await Helper.satelliteStatus() { status = read }
     }
 
     private func pairWithKey(_ key: SatellitePairKey) async {

@@ -329,6 +329,9 @@ extension MacUpdates: SPUUserDriver {
             target: target, notes: previewNotes,
             eligible: allowed,
             reply: reply)
+        // Dismissing a resumed install would still install it at quit.
+        let refusal: SPUUserUpdateChoice = state.stage == .installing ? .skip : .dismiss
+        cancelPrompt = { [weak self] in self?.session.take(id)?(refusal) }
         standard.showUpdateFound(with: item, state: state) { [weak self] choice in
             guard let self, let winner = self.session.take(id) else { return }
             self.session.status.phase = choice == .install ? "downloading" : "desktop"
@@ -345,12 +348,20 @@ extension MacUpdates: SPUUserDriver {
         }
         guard let tx = session.remote else {
             session.awaitRelaunch()
+            var isAnswered = false
+            let answer: (SPUUserUpdateChoice) -> Void = { choice in
+                guard !isAnswered else { return }
+                isAnswered = true
+                reply(choice)
+            }
+            cancelPrompt = { answer(.skip) }
             standard.showReady { [weak self] choice in
+                guard !isAnswered else { return }
                 if choice == .install {
                     self?.session.beginLocalInstall()
                     LaunchOrigin.markUpdate()
                 }
-                reply(choice)
+                answer(choice)
             }
             return
         }
@@ -449,6 +460,13 @@ extension MacUpdates: SPUUserDriver {
         }
     }
 
+    /// Sparkle's alerts block until he clicks, and its session waits for them. The session ends first, then the alert
+    /// opens from the run loop, not the main queue, so everything else in Life goes on under it.
+    static func tell(_ acknowledgement: () -> Void, _ alert: @escaping @MainActor () -> Void) {
+        acknowledgement()
+        RunLoop.main.perform { MainActor.assumeIsolated { alert() } }
+    }
+
     /// macOS refuses to quit an app under an open dialog, so a question left on the Mac would stall the installer.
     static func letDialogsQuit(_ windows: [NSWindow]) {
         for window in windows { window.preventsApplicationTerminationWhenModal = false }
@@ -514,7 +532,7 @@ extension MacUpdates: SPUUserDriver {
         }
         session.status = UpdateStatus(current: session.status.current, lastCheckedAt: Files.now)
         session.publish()
-        standard.showUpdateNotFoundWithError(error, acknowledgement: acknowledgement)
+        Self.tell(acknowledgement) { [standard] in standard.showUpdateNotFoundWithError(error) {} }
     }
     func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         LaunchOrigin.forgetUpdate()
@@ -531,7 +549,7 @@ extension MacUpdates: SPUUserDriver {
             return
         }
         if session.status.target != nil { session.fail(reason: reason) }
-        standard.showUpdaterError(error, acknowledgement: acknowledgement)
+        Self.tell(acknowledgement) { [standard] in standard.showUpdaterError(error) {} }
     }
     func showDownloadInitiated(cancellation: @escaping () -> Void) {
         if session.isCancellingSparkleSession {
@@ -599,9 +617,10 @@ extension MacUpdates: SPUUserDriver {
             return
         }
         if session.remote != nil { session.status.phase = "checking"; session.publish(); acknowledgement(); return }
-        standard.showUpdateInstalledAndRelaunched(relaunched, acknowledgement: acknowledgement)
+        Self.tell(acknowledgement) { [standard] in standard.showUpdateInstalledAndRelaunched(relaunched) {} }
     }
     func dismissUpdateInstallation() {
+        cancelPrompt = nil
         if session.isCancellingSparkleSession {
             session.isCancellingSparkleSession = false
             if session.remote == nil {

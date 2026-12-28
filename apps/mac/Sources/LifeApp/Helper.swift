@@ -74,6 +74,14 @@ enum Helper {
         return await run(executable: binary, args, environment: satelliteEnvironment, input: input, directory: satDir)
     }
 
+    static func satelliteStatus() async -> SatelliteStatus? {
+        let res = await runSatellite(["satellite", "status"])
+        guard case .success(let status) = HelperRead.parse(SatelliteStatus.self, code: res.code, out: res.out) else {
+            return nil
+        }
+        return status
+    }
+
     /// The environment a tool on this Mac runs in (`claude`, its installer): the usual folders on `PATH`, so it finds what
     /// the helper finds, and none of Life's secrets.
     static var toolEnvironment: [String: String] {

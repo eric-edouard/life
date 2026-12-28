@@ -19,6 +19,7 @@ import {
   detectSatelliteMissingPermissions,
   pushSatelliteCollect,
   runSatelliteLoop,
+  satelliteUpdateTo,
   sendSatelliteHeartbeat,
   sendSatelliteUnpair,
 } from "../watcher/satellite-runner";
@@ -31,6 +32,7 @@ import {
   readScreenSpool,
   SATELLITE_ROOT,
   satellitePaths,
+  writeHelperUpdateState,
   writeSatelliteConfig,
   writeSatelliteToken,
 } from "../watcher/satellite-store";
@@ -43,7 +45,7 @@ const TokenResponse = z.object({
   refresh_token: z.string().min(1),
 });
 
-// Pre-init CLI for `bun life satellite <pair-url|run|status|enable|disable|pause|resume|unpair|install-agent>`.
+// Pre-init CLI for `bun life satellite <pair-url|run|status|enable|disable|pause|resume|unpair|install-agent|update-state>`.
 // Runs BEFORE primary host initialization so a parked MacBook never loads primary secrets, plugins, or Voice.
 
 const LAUNCH_AGENT_LABEL = "com.ericedouard.life.satellite";
@@ -436,12 +438,32 @@ export async function runSatelliteCli(
               cfg?.photosSinceIso
             ),
             tokenStatus: tok?.status ?? null,
+            updateTo: satelliteUpdateTo({ root }) ?? null,
           },
           null,
           2
         )
       );
       return 0;
+    }
+    case "update-state": {
+      // Life.app says how its update to the host's version goes; the heartbeat carries it to the host.
+      const parsed = z
+        .enum(["available", "needsClick", "updating"])
+        .safeParse(rest[0]);
+      const target = satelliteUpdateTo({ root });
+      // Only about the version it tried: a late report never marks the next one.
+      if (!parsed.success || target === undefined || rest[1] !== target) {
+        err(
+          "Usage: life satellite update-state <available|needsClick|updating> <version>, while that update is due"
+        );
+        return 2;
+      }
+      writeHelperUpdateState(
+        { at: clock().toISOString(), state: parsed.data, target },
+        root
+      );
+      return (await sendSatelliteHeartbeat("awake", { root })) === "ok" ? 0 : 1;
     }
     case "pause":
     case "resume": {
@@ -566,7 +588,7 @@ export async function runSatelliteCli(
       return installLaunchAgent(rest[0]);
     default:
       err(
-        "Usage: bun life satellite <pair-url|run|status|enable|disable|pause|resume|unpair|install-agent>"
+        "Usage: bun life satellite <pair-url|run|status|enable|disable|pause|resume|unpair|install-agent|update-state>"
       );
       return 2;
   }

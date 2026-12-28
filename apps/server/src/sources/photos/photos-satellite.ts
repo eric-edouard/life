@@ -36,22 +36,18 @@ export const SATELLITE_PHOTOS_DB = join(
 export const MAX_SATELLITE_PHOTO_UPSERTS = 100;
 export const MAX_SATELLITE_PHOTO_REMOVALS = 200;
 
-const NamedPerson = z
-  .object({
-    handle: z.string().max(200).optional(),
-    name: z.string().min(1).max(200),
-  })
-  .strict();
+const NamedPerson = z.object({
+  handle: z.string().max(200).optional(),
+  name: z.string().min(1).max(200),
+});
 
-const SatellitePhotoDescription = z
-  .object({
-    cloudGuid: z.string().min(1).max(200).optional(),
-    fingerprint: z.string().min(1).max(400).optional(),
-    model: z.string().min(1).max(200),
-    prompt: z.string().min(1).max(100).optional(),
-    text: z.string().min(1).max(4000),
-  })
-  .strict();
+const SatellitePhotoDescription = z.object({
+  cloudGuid: z.string().min(1).max(200).optional(),
+  fingerprint: z.string().min(1).max(400).optional(),
+  model: z.string().min(1).max(200),
+  prompt: z.string().min(1).max(100).optional(),
+  text: z.string().min(1).max(4000),
+});
 
 /** Strict photo-only payload accepted from a paired satellite (never raw `SourceEvent` JSON or image bytes). */
 const SatellitePhotoItemSchema = z
@@ -76,7 +72,6 @@ const SatellitePhotoItemSchema = z
     uuid: z.string().min(1).max(128),
     zone: z.string().max(100).optional(),
   })
-  .strict()
   .refine(
     (item) =>
       (item.lat === undefined && item.lon === undefined) ||
@@ -104,18 +99,16 @@ const SatellitePhotoItemSchema = z
     return true;
   }, "description identity must match photo identity");
 
-export const SatellitePhotosBatch = z
-  .object({
-    removals: z
-      .array(z.string().min(1).max(128))
-      .max(MAX_SATELLITE_PHOTO_REMOVALS)
-      .default([]),
-    upserts: z
-      .array(SatellitePhotoItemSchema)
-      .max(MAX_SATELLITE_PHOTO_UPSERTS)
-      .default([]),
-  })
-  .strict();
+export const SatellitePhotosBatch = z.object({
+  removals: z
+    .array(z.string().min(1).max(128))
+    .max(MAX_SATELLITE_PHOTO_REMOVALS)
+    .default([]),
+  upserts: z
+    .array(SatellitePhotoItemSchema)
+    .max(MAX_SATELLITE_PHOTO_UPSERTS)
+    .default([]),
+});
 export type SatellitePhotosBatch = z.infer<typeof SatellitePhotosBatch>;
 
 const SATELLITE_PHOTOS_SCHEMA = `

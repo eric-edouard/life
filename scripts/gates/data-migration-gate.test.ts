@@ -39,6 +39,15 @@ import {
 } from "@life/server/src/host/updates/host-update-status";
 import { runStartupAdmission } from "@life/server/src/host/updates/startup-admission";
 import {
+  readNextScreenSeq,
+  readPendingScreenBatch,
+  readSatelliteConfig,
+  readSatelliteToken,
+  readScreenSpool,
+  readSyncedPhotoHashes,
+  satellitePaths,
+} from "@life/server/src/host/watcher/satellite-store";
+import {
   deletionsOf,
   isGone,
 } from "@life/server/src/memory/corrections/deletions";
@@ -100,6 +109,15 @@ const FrozenRecordsFixture = z.object({
     selectableChoiceVariants: z.array(z.record(z.string(), z.unknown())),
     withOptionalFields: z.record(z.string(), z.unknown()),
   }),
+});
+
+const FrozenHelperFixture = z.object({
+  config: z.record(z.string(), z.unknown()),
+  pendingScreenBatch: z.record(z.string(), z.unknown()),
+  seq: z.record(z.string(), z.unknown()),
+  spool: z.array(z.record(z.string(), z.unknown())),
+  syncedPhotosSql: z.string(),
+  token: z.record(z.string(), z.unknown()),
 });
 
 const FrozenHostUpdateFixture = z.object({
@@ -1903,6 +1921,45 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     } finally {
       db.close();
     }
+  });
+
+  test("a helper Mac's files as v1.5 wrote them keep its pairing, its unsent captures and its synced photos", () => {
+    const fixture = FrozenHelperFixture.parse(
+      JSON.parse(
+        readFileSync(
+          join(LIFE_CODE_DIR, "fixtures/migrations/v1.5/helper.json"),
+          "utf8"
+        )
+      )
+    );
+    using workspace = testWorkspace();
+    const root = join(workspace.path, "satellite");
+    mkdirSync(root, { recursive: true });
+    const files = satellitePaths(root);
+    const put = (path: string, value: unknown) =>
+      writeFileSync(path, `${JSON.stringify(value)}\n`);
+    put(files.config, fixture.config);
+    put(files.token, fixture.token);
+    put(files.pendingScreenBatch, fixture.pendingScreenBatch);
+    put(files.seq, fixture.seq);
+    writeFileSync(
+      files.screenSpool,
+      fixture.spool.map((i) => `${JSON.stringify(i)}\n`).join("")
+    );
+    const db = new Database(files.photoSyncDb);
+    db.run(fixture.syncedPhotosSql);
+    db.close();
+
+    expect(readSatelliteConfig(root)).toMatchObject(fixture.config);
+    expect(readSatelliteToken(root)).toMatchObject(fixture.token);
+    expect(readScreenSpool(root)).toMatchObject(fixture.spool);
+    expect(readPendingScreenBatch(root)).toMatchObject(
+      fixture.pendingScreenBatch
+    );
+    expect(readNextScreenSeq(root)).toBe(8);
+    expect(readSyncedPhotoHashes(root).get("photo-1")?.contentHash).toBe(
+      "made-up-hash"
+    );
   });
 
   test("shipped v0.14 /host-update payloads remain readable and keep the closed v0.14 phase set", () => {
