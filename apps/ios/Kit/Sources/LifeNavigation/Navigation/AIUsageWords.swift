@@ -198,18 +198,73 @@ public struct AccountTerms: Sendable, Equatable {
     public let price: String
 
     /// By a memory AI's stored value, or by T3's driver of an agents' account.
-    public init(_ provider: String?) {
+    /// For OpenRouter (`openrouter` or `pi`), `openRouterRetention` decides `dataKept` from the chosen model.
+    public init(_ provider: String?, openRouterRetention: OpenRouterRetention? = nil) {
         (dataKept, price) =
             switch provider {
-            // The memory runs only on hosts that keep no prompts (SECURITY.md, "What leaves the Mac").
-            case "openrouter", "allmodels": ("None", "Pay as you go")
-            case "pi": ("Unknown", "Pay as you go")
+            case "openrouter", "pi": (Self.words(for: openRouterRetention), "Pay as you go")
+            case "allmodels": ("None", "Pay as you go")
             case "claude", "codex", "claudeAgent": ("Set by your plan", "Included in your plan")
             default: ("Unknown", "Unknown")
             }
     }
 
     public var isPayAsYouGo: Bool { price == "Pay as you go" }
+
+    private static func words(for retention: OpenRouterRetention?) -> String {
+        switch retention {
+        case .nothing: "None"
+        case .flagged, .noPromise: "May keep a copy"
+        case .unknown, nil: "Unknown"
+        }
+    }
+}
+
+extension SettingsView {
+    /// Active pause for memory or agents, if any.
+    public func openRouterPause(for use: OpenRouterPause.Use) -> OpenRouterPause? {
+        openRouterPauses?.first { $0.use == use }
+    }
+
+    /// Retention of the currently chosen OpenRouter model for memory or agents.
+    public func openRouterRetention(for use: OpenRouterPause.Use) -> OpenRouterRetention {
+        let catalog = openRouterModels ?? []
+        switch use {
+        case .memory:
+            let currentId = setting(SettingsMap.openRouterModel)?.value.text
+            if let currentId, !currentId.isEmpty {
+                return catalog.first { $0.id == currentId }?.retention ?? .unknown
+            }
+            return catalog.first(where: \.isRecommended)?.retention ?? .unknown
+        case .agents:
+            let choices = setting(SettingsMap.agentAI)?.choices ?? []
+            let piOptions = choices.compactMap(\.agent).filter { $0.instanceId == AIAccountChangeRequest.openRouter }
+            let chosenId = setting(SettingsMap.agentAI).flatMap { AISelection($0.value) }?.model
+            let option =
+                chosenId.flatMap { id in piOptions.first { $0.modelId == id } }
+                ?? (chosenId == nil ? piOptions.first : nil)
+            if let option {
+                if option.retention != .unknown { return option.retention }
+                if let orId = option.openRouterModel, let match = catalog.first(where: { $0.id == orId }) {
+                    return match.retention
+                }
+                return catalog.first { $0.id == option.modelId }?.retention ?? .unknown
+            }
+            return .unknown
+        case .unknown:
+            return .unknown
+        }
+    }
+
+    /// Combined OpenRouter retention across whichever uses (`buildsMemory`, `runsAgents`) are active on OpenRouter.
+    public func openRouterRetention(buildsMemory: Bool, runsAgents: Bool) -> OpenRouterRetention {
+        var states: [OpenRouterRetention] = []
+        if buildsMemory { states.append(openRouterRetention(for: .memory)) }
+        if runsAgents { states.append(openRouterRetention(for: .agents)) }
+        if states.contains(where: \.mayKeepCopy) { return .noPromise }
+        if states.isEmpty || states.contains(.unknown) { return .unknown }
+        return .nothing
+    }
 }
 
 extension ModelSpending.Amount {

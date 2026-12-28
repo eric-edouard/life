@@ -154,6 +154,35 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         public let model: String
         public let modelId: String
         public let effort: String?
+        /// The model id in `openRouterModels` when this option runs on OpenRouter (`pi`).
+        public let openRouterModel: String?
+        public let retention: OpenRouterRetention
+        public let isAccepted: Bool
+
+        private enum CodingKeys: String, CodingKey {
+            case account, instanceId, model, modelId, effort, openRouterModel, retention, isAccepted
+        }
+
+        public init(
+            account: String, instanceId: String, model: String, modelId: String, effort: String? = nil,
+            openRouterModel: String? = nil, retention: OpenRouterRetention = .unknown, isAccepted: Bool = false
+        ) {
+            (self.account, self.instanceId, self.model, self.modelId, self.effort) =
+                (account, instanceId, model, modelId, effort)
+            (self.openRouterModel, self.retention, self.isAccepted) = (openRouterModel, retention, isAccepted)
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            account = try c.decode(String.self, forKey: .account)
+            instanceId = try c.decode(String.self, forKey: .instanceId)
+            model = try c.decode(String.self, forKey: .model)
+            modelId = try c.decode(String.self, forKey: .modelId)
+            effort = try c.decodeIfPresent(String.self, forKey: .effort)
+            openRouterModel = try c.decodeIfPresent(String.self, forKey: .openRouterModel)
+            retention = try c.decodeIfPresent(OpenRouterRetention.self, forKey: .retention) ?? .unknown
+            isAccepted = try c.decodeIfPresent(Bool.self, forKey: .isAccepted) ?? false
+        }
     }
 
     /// A number's word ("days", "$"), Life's: before the number when `isBefore`.
@@ -452,7 +481,18 @@ public struct AIAccountsOverview: Decodable, Sendable, Equatable {
     public let accounts: [AccountPlanUsage]?
 }
 
-/// One zero-retention model in OpenRouter's live catalog, ready for the model picker.
+/// Whether an OpenRouter model's hosts promise zero data retention, as reported by the server.
+public enum OpenRouterRetention: String, UnknownTolerant, Hashable, Sendable {
+    case nothing
+    case flagged
+    case noPromise
+    case unknown
+
+    public var mayKeepCopy: Bool { self == .flagged || self == .noPromise }
+    public var keepsNothing: Bool { self == .nothing }
+}
+
+/// One model in OpenRouter's live catalog, ready for the model picker.
 public struct OpenRouterCatalogModel: Decodable, Sendable, Equatable, Identifiable {
     public let contextLength: Int
     public let hostCount: Int
@@ -465,6 +505,72 @@ public struct OpenRouterCatalogModel: Decodable, Sendable, Equatable, Identifiab
     public let outputPerM: Double
     public let priceMultiple: Double?
     public let tier: String
+    public let retention: OpenRouterRetention
+    public let isAccepted: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case contextLength, hostCount, hosts, id, inputPerM, isRecommended, maker, name, outputPerM,
+            priceMultiple, tier, retention, isAccepted
+    }
+
+    public init(
+        id: String, name: String, maker: String, tier: String,
+        priceMultiple: Double? = nil, inputPerM: Double = 0, outputPerM: Double = 0,
+        contextLength: Int = 0, hostCount: Int = 0, hosts: [String] = [],
+        isRecommended: Bool = false, retention: OpenRouterRetention = .unknown, isAccepted: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.maker = maker
+        self.tier = tier
+        self.priceMultiple = priceMultiple
+        self.inputPerM = inputPerM
+        self.outputPerM = outputPerM
+        self.contextLength = contextLength
+        self.hostCount = hostCount
+        self.hosts = hosts
+        self.isRecommended = isRecommended
+        self.retention = retention
+        self.isAccepted = isAccepted
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        contextLength = try c.decode(Int.self, forKey: .contextLength)
+        hostCount = try c.decode(Int.self, forKey: .hostCount)
+        hosts = try c.decode([String].self, forKey: .hosts)
+        id = try c.decode(String.self, forKey: .id)
+        inputPerM = try c.decode(Double.self, forKey: .inputPerM)
+        isRecommended = try c.decode(Bool.self, forKey: .isRecommended)
+        maker = try c.decode(String.self, forKey: .maker)
+        name = try c.decode(String.self, forKey: .name)
+        outputPerM = try c.decode(Double.self, forKey: .outputPerM)
+        priceMultiple = try c.decodeIfPresent(Double.self, forKey: .priceMultiple)
+        tier = try c.decode(String.self, forKey: .tier)
+        retention = try c.decodeIfPresent(OpenRouterRetention.self, forKey: .retention) ?? .unknown
+        isAccepted = try c.decodeIfPresent(Bool.self, forKey: .isAccepted) ?? false
+    }
+}
+
+/// An OpenRouter model Life paused because its retention promise changed or could not be checked.
+public struct OpenRouterPause: Decodable, Sendable, Equatable, Identifiable {
+    public enum Use: String, UnknownTolerant, Hashable, Sendable {
+        case memory, agents, unknown
+    }
+
+    public enum Reason: String, UnknownTolerant, Hashable, Sendable {
+        case retention, unchecked, unknown
+    }
+
+    public var id: String { "\(use.rawValue):\(model)" }
+    public let use: Use
+    public let model: String
+    public let name: String
+    public let reason: Reason
+
+    public init(use: Use, model: String, name: String, reason: Reason) {
+        (self.use, self.model, self.name, self.reason) = (use, model, name, reason)
+    }
 }
 
 /// Life's answer to `read_settings`: the sections in the screen's order, every setting, and the parts beside them
@@ -473,6 +579,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public let version: String?
     public let aiOverview: AIAccountsOverview?
     public let openRouterModels: [OpenRouterCatalogModel]?
+    public let openRouterPauses: [OpenRouterPause]?
     public let automation: Automation?
     public let yesterday: YesterdayNotifications?
     /// His areas and projects, which AI by project picks from; nil from a computer that sends no names.
@@ -806,9 +913,10 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, aiOverview, openRouterModels, sections, settings, macSteps, macStepWords, pairedApps,
-            connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, automation, yesterday,
-            setupSteps, agentScopes, openPairingExpiresAt, lockedPairingExpiresAt, usedPairingExpiresAt, hiddenInLife
+        case version, aiOverview, openRouterModels, openRouterPauses, sections, settings, macSteps, macStepWords,
+            pairedApps, connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, automation,
+            yesterday, setupSteps, agentScopes, openPairingExpiresAt, lockedPairingExpiresAt, usedPairingExpiresAt,
+            hiddenInLife
     }
 
     public init(from decoder: any Decoder) throws {
@@ -816,6 +924,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         version = try c.decodeIfPresent(String.self, forKey: .version)
         aiOverview = try c.decodeIfPresent(AIAccountsOverview.self, forKey: .aiOverview)
         openRouterModels = try c.decodeIfPresent([OpenRouterCatalogModel].self, forKey: .openRouterModels)
+        openRouterPauses = try c.decodeIfPresent([OpenRouterPause].self, forKey: .openRouterPauses)
         automation = try c.decodeIfPresent(Automation.self, forKey: .automation)
         yesterday = try c.decodeIfPresent(YesterdayNotifications.self, forKey: .yesterday)
         agentScopes = try c.decodeIfPresent([AgentScopeName].self, forKey: .agentScopes)
@@ -874,7 +983,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     }
 }
 
-/// `change_setting`'s arguments: his tap, `confirmed` after "Are you sure?".
+/// `change_setting`'s arguments: his tap, `confirmed` after "Are you sure?", `acceptsRetention` when accepting a model
+/// that may keep a copy.
 public struct SettingChangeRequest: Encodable, Sendable {
     /// Choosing instant feedback changes only phone detection, independent of sample retention.
     public static let enableHeyLife = SettingChangeRequest(key: "voice.heyLife", value: .bool(true), confirmed: false)
@@ -888,14 +998,16 @@ public struct SettingChangeRequest: Encodable, Sendable {
 
     public let changes: [Change]
     public let confirmed: Bool?
+    public let acceptsRetention: String?
 
-    public init(key: String, value: SettingValue, confirmed: Bool) {
-        self.init(changes: [Change(key: key, value: value)], confirmed: confirmed)
+    public init(key: String, value: SettingValue, confirmed: Bool, acceptsRetention: String? = nil) {
+        self.init(changes: [Change(key: key, value: value)], confirmed: confirmed, acceptsRetention: acceptsRetention)
     }
 
-    public init(changes: [Change], confirmed: Bool = false) {
+    public init(changes: [Change], confirmed: Bool = false, acceptsRetention: String? = nil) {
         self.changes = changes
         self.confirmed = confirmed ? true : nil
+        self.acceptsRetention = acceptsRetention
     }
 }
 

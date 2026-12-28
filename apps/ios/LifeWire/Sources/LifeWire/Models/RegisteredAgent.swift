@@ -68,6 +68,24 @@ public struct AgentChoice: Decodable, Sendable, Equatable {
         public let id, name: String
         public let isDefault: Bool?
         public let options: [Option]
+        public let openRouterModel: String?
+        public let retention: OpenRouterRetention
+        public let isAccepted: Bool
+
+        private enum CodingKeys: String, CodingKey {
+            case id, name, isDefault, options, openRouterModel, retention, isAccepted
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            name = try c.decode(String.self, forKey: .name)
+            isDefault = try c.decodeIfPresent(Bool.self, forKey: .isDefault)
+            options = try c.decode([Option].self, forKey: .options)
+            openRouterModel = try c.decodeIfPresent(String.self, forKey: .openRouterModel)
+            retention = try c.decodeIfPresent(OpenRouterRetention.self, forKey: .retention) ?? .unknown
+            isAccepted = try c.decodeIfPresent(Bool.self, forKey: .isAccepted) ?? false
+        }
 
         /// Its reasoning option with its values, the one an agent's page offers as pills.
         public var reasoning: Option? { options.first { $0.role == "reasoning" && !($0.values ?? []).isEmpty } }
