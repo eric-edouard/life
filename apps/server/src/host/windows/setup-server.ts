@@ -199,8 +199,11 @@ const runSetupBody = z.object({
   input: z.string().optional(),
 });
 
+type StartupRegistration = "checking" | "registered" | "failed" | "off";
+
 /** The page's server: its address (with the key in its fragment), opening it at a step, and its stop. */
 interface SetupServer {
+  setStartupRegistration: (status: StartupRegistration) => void;
   /** Closes the server: the supervisor quitting. */
   close: () => void;
   /** The supervisor looked again: speech is installed or checked when his choice needs it (`speech-installation.ts`). */
@@ -713,6 +716,7 @@ export function serveSetup(
   signInHost: NetworkSignInHost = NETWORK_SIGN_IN_HOST,
   aroundMove?: <T>(task: () => Promise<T>) => Promise<T>
 ): SetupServer {
+  let startupRegistration: StartupRegistration = "checking";
   const key = keyRefusal();
   const speech = speechInstallation(run, reporter, onMutate, () => {
     openAt("langs").catch((error: unknown) => {
@@ -788,6 +792,7 @@ export function serveSetup(
       reporter.progress();
       return Response.json({
         ...answer,
+        startupRegistration,
         speechJob: speech.status(),
         phonePairProblem: phonePairProblemOf(connectorOrigin(), {
           hasMacLink: await hasPhoneLink(),
@@ -875,6 +880,9 @@ export function serveSetup(
     },
     keepSpeech: () => speech.keepSpeech(),
     open: openAt,
+    setStartupRegistration: (status) => {
+      startupRegistration = status;
+    },
     url,
   };
 }

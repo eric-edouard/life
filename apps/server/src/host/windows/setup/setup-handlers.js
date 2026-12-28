@@ -126,6 +126,7 @@ import {
  *   readAgents: (isPoll?: boolean) => Promise<void>,
  *   readState: (quick?: boolean) => Promise<void>,
  *   setSignIn: (flow: typeof AGENTS.signIn) => void,
+ *   waitForDiscovery: () => Promise<void> | undefined,
  *   startVoice: () => Promise<void>,
  * }} SetupHandlersCtx
  */
@@ -630,6 +631,16 @@ export function createSetupHandlers(rawCtx) {
     }, 1500);
   }
 
+  /** @param {boolean} wanted */
+  function saveReporting(wanted) {
+    S.reportWanted = wanted;
+    void busy("Saving…", async () => {
+      if (await actions.writeSetting("reporting.setup", wanted)) {
+        S.reportWanted = null;
+      }
+    });
+  }
+
   /** @param {DOMStringMap} data
    * @param {HTMLElement} el */
   function handleActionButtonTap(data, el) {
@@ -653,12 +664,7 @@ export function createSetupHandlers(rawCtx) {
         typeof S.reportWanted === "boolean"
           ? S.reportWanted
           : S.settings.reporting?.setup !== false;
-      void actions.writeSetting("reporting.setup", wanted).then((ok) => {
-        if (ok) {
-          S.reportWanted = null;
-        }
-        draw();
-      });
+      saveReporting(wanted);
       return;
     }
     if (data.retryWeb !== undefined) {
@@ -720,9 +726,19 @@ export function createSetupHandlers(rawCtx) {
     }
   }
 
+  function startComputer() {
+    if (S.reportWanted !== false) {
+      reportStep("computer", true);
+    }
+    go(1);
+  }
+
   /** @param {HTMLElement} el */
   function tap(el) {
-    if (stepNow() === "sources" && S.busy !== null) {
+    if (
+      S.busy !== null &&
+      (stepNow() === "sources" || stepNow() === "computer")
+    ) {
       return;
     }
     const data = el.dataset;
@@ -746,7 +762,7 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (data.moveStartFresh !== undefined) {
-      go(1);
+      startComputer();
       return;
     }
     if (data.movePick !== undefined) {
@@ -999,14 +1015,7 @@ export function createSetupHandlers(rawCtx) {
     const setupReport = body.querySelector("[data-setup-report]");
     if (setupReport !== null) {
       setupReport.onchange = () => {
-        const wanted = setupReport.checked;
-        S.reportWanted = wanted;
-        void actions.writeSetting("reporting.setup", wanted).then((ok) => {
-          if (ok) {
-            S.reportWanted = null;
-          }
-          draw();
-        });
+        saveReporting(setupReport.checked);
       };
     }
     /** @type {HTMLInputElement | null} */
@@ -1138,9 +1147,19 @@ export function createSetupHandlers(rawCtx) {
       }
       await busy("Setting up the copy…", actions.startBackup);
     },
-    computer: () => {
-      reportStep("computer", true);
-      go(1);
+    computer: async () => {
+      const lookup = ctx.waitForDiscovery();
+      if (lookup !== undefined) {
+        await busy("Looking for a Life backup…", () => lookup);
+      }
+      if (
+        stepNow() === "computer" &&
+        answer() !== null &&
+        !S.done &&
+        !isAnswerOff()
+      ) {
+        startComputer();
+      }
     },
     computer_screen: () => ctx.computerScreen.answered(),
     far: async () => {

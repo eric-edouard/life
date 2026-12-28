@@ -805,11 +805,29 @@ export function createStepsUI(ctx) {
         /** @type {import("./setup-move.js").MoveUiState & { app?: { phonePaired?: boolean } | null }} */ (
           /** @type {unknown} */ (S)
         );
+      const access =
+        /** @type {{app?: { startupRegistration?: string, started?: boolean }, busy?: object | null}} */ (
+          /** @type {unknown} */ (S)
+        );
+      const startup = access.app?.startupRegistration;
+      const login =
+        startup === "registered"
+          ? "Registered"
+          : startup === "off"
+            ? "Off"
+            : startup === "failed"
+              ? "Couldn’t update startup. Life will try again."
+              : "Checking…";
+      // The supervisor writes setup.url in Life's own folder before it opens this page.
+      const checks =
+        access.app?.started === false && startup !== undefined
+          ? `<div class="tile"><div class="kv"><span>Life’s setup folder</span><b>Can save files</b></div><div class="kv"><span>Start at sign-in</span><b>${login}</b></div></div>`
+          : "";
       const report =
         moveState.app?.phonePaired === true
           ? ""
-          : `<div><label class="toggle-row">Share setup progress<input class="switch" type="checkbox" role="switch" data-setup-report${reportChecked ? " checked" : ""}></label><div class="toggle-note">${reportChecked === true ? "Until your phone is paired, Life sends steps, outcomes and wait times to its developer via PostHog EU." : "When on, Life sends steps, outcomes and wait times to its developer via PostHog EU until your phone is paired."} Your answers and accounts stay private.</div>${reportErr}</div>`;
-      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p>${report}<div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div>${welcomeMoveHtml(moveState)}`;
+          : `<div><label class="toggle-row">Share setup progress<input class="switch" type="checkbox" role="switch" data-setup-report${access.busy ? " disabled" : ""}${reportChecked ? " checked" : ""}></label><div class="toggle-note">${reportChecked === true ? "Until your phone is paired, Life sends steps, outcomes and wait times to its developer via PostHog EU." : "When on, Life sends steps, outcomes and wait times to its developer via PostHog EU until your phone is paired."} Your answers and accounts stay private.</div>${reportErr}</div>`;
+      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p>${report}<div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div>${checks}${welcomeMoveHtml(moveState)}`;
     },
     computer_screen: () => /** @type {() => string} */ (computerScreenPage)(),
     move: () =>

@@ -1834,6 +1834,64 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
+  "Windows Welcome shows startup failures and waits for a late backup before identity",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const page = await newSetupPage(browser);
+    const lookup = Promise.withResolvers<void>();
+    const app = {
+      started: false,
+      phonePaired: false,
+      startupRegistration: "failed",
+    };
+    try {
+      page.setDefaultTimeout(4000);
+      await page.route("**/app", (route) => route.fulfill({ json: app }));
+      await page.route("**/settings", (route) => route.fulfill({ json: {} }));
+      await page.route("**/integrations", (route) =>
+        route.fulfill({ json: [] })
+      );
+      await page.route("**/run", async (route) => {
+        const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
+        if (args[0] === "move" && args[1] === "discover") {
+          await lookup.promise;
+          await route.fulfill({
+            body: '[{"name":"OneDrive","folder":"backup","activeHost":null}]\nexit: 0',
+          });
+          return;
+        }
+        await route.fulfill({ body: '{"line":"Sample PC"}\nexit: 0' });
+      });
+      await page.goto(setup.url);
+      await page
+        .getByText("Couldn’t update startup.", { exact: false })
+        .waitFor();
+      expect(await page.getByText("Can save files").isVisible()).toBe(true);
+      app.startupRegistration = "off";
+      await page.getByText("Off", { exact: true }).waitFor();
+      app.startupRegistration = "registered";
+      await page.getByText("Registered", { exact: true }).waitFor();
+      await page.locator("#go").click();
+      await page
+        .getByText("Looking for a Life backup…", { exact: false })
+        .first()
+        .waitFor();
+      lookup.resolve();
+      await page.getByText("Move your existing Life here").waitFor();
+      expect(await page.locator("#name").count()).toBe(0);
+      await page.locator("[data-move-start-fresh]").click();
+      await page.locator("#name").waitFor();
+    } finally {
+      lookup.resolve();
+      await page.close();
+    }
+  },
+  15_000
+);
+
+test.skipIf(!browser)(
   "D3 Windows YouStep prefills trusted suggested name, folds optional email/phone, and forwards --never-sleep false to init",
   async () => {
     if (!browser) {
@@ -2692,6 +2750,7 @@ test.skipIf(!browser)(
     }
     const page = await newSetupPage(browser);
     const reportWrites: string[] = [];
+    const save = Promise.withResolvers<void>();
     let failFirstReport = true;
     let pairAttempts = 0;
     try {
@@ -2730,6 +2789,7 @@ test.skipIf(!browser)(
           reportWrites.push(args[3] ?? "");
           if (failFirstReport) {
             failFirstReport = false;
+            await save.promise;
             await route.fulfill({ body: "error: disk busy\nexit: 1" });
             return;
           }
@@ -2755,6 +2815,9 @@ test.skipIf(!browser)(
       expect(await box.getAttribute("role")).toBe("switch");
       expect(await box.isChecked()).toBe(true);
       await box.uncheck();
+      expect(await box.isDisabled()).toBe(true);
+      expect(await page.locator("#go").isDisabled()).toBe(true);
+      save.resolve();
       await page.locator("[data-retry-report]").waitFor();
       expect(reportWrites).toEqual(["false"]);
       expect(await box.isChecked()).toBe(false);
