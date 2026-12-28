@@ -46,7 +46,7 @@ const ALLMODELS_MODELS: Record<Tier, string> = {
 export const OPENROUTER_CHEAP_HOSTS = "deepinfra/fp8,morph/fp8";
 
 /**
- * OpenRouter's model for every tier, his choice of 8 Nov 2026: the same model, not abliterated, about half the price, on
+ * OpenRouter's default model for every tier, his choice of 8 Nov 2026: the same model, not abliterated, about half the price, on
  * fp8 hosts OpenRouter lists as keeping no data; no fallback to another router on refusal or failure.
  * Episodes and extraction (the deep tier) think at low (his choice of 14 Nov 2026, after a bench of 6 low runs against
  * 3 high: as many true facts held, about half as many wrong facts, about 3 fewer episodes found of 61, about 10% fewer
@@ -256,7 +256,7 @@ const baseOpenRouterRoute = (): {
 };
 
 /**
- * The memory's main-tier OpenRouter model and effort on its zero-retention hosts (the owner's decisions of 22 Nov 2026
+ * The memory's main-tier OpenRouter model and effort on its allowed hosts (the owner's decisions of 22 Nov 2026
  * and #1931), as the replay's outside agents run on it (`scripts/evals/replay-outside.ts`): its cheap hosts.
  */
 export const piRouteOf = (

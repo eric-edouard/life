@@ -86,7 +86,7 @@
     },
     "apps/server/src/models/providers/openrouter-catalog.ts": {
       "name": "Zero-retention host discovery",
-      "description": "Reads OpenRouter's public model list to pick hosts that keep no prompts."
+      "description": "Reads OpenRouter's public model list, marks models that may keep a copy and picks the allowed hosts."
     },
     "apps/server/src/models/runtime-auth.ts": {
       "name": "Provider access for callers",
