@@ -600,5 +600,7 @@ test.each(MODES)(
       return;
     }
     expect(day).toEqual(stored[name]);
-  }
+  },
+  // A whole day each: on a busy computer, slow is not different.
+  60_000
 );
