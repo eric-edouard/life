@@ -42,6 +42,8 @@ Life's tools. Live audio input can be added to the same capability later if text
 
 - The voice says what Life's answer says. It may shorten; it adds no fact. Before the answer it may only say that Life is
   on it or what step Life is at.
+- Nothing is said on the wake alone. The first words wait until the voice check confirms the ask is his: false wakes are
+  common in company (11 of 14 in three days), and each would have spoken in his ear mid-conversation.
 - A failed, slow or absent plugin changes nothing else: the answer still lands in the thread with today's cue.
 - A message to someone still needs his Send on its card. The voice can say one is waiting, never send it.
 - What leaves: his request's words, Life's step lines and the answer, to the plugin's provider. `SECURITY.md`, the
@@ -49,9 +51,11 @@ Life's tools. Live audio input can be added to the same capability later if text
 
 ## Milestones
 
-- [ ] Hands-free asks go through again · D01. Hands-free asks answered fell to 0 of 14 since 26 Dec, from 21 of 47 in the
-  five days before. Some of those are false wakes. Causes in the log: missing pendant sound, and a voice check that finds
-  no greeting. Find what changed and fix it, or show it was the pendant. A voice on top of an ask that never leaves is worthless.
+- [ ] Hands-free asks reach Life again · D01. Phone builds with #6222 sign in for voice in a way Life 1.5.0 refuses, so
+  sound, voice checks and app reports wait on the phone. 1.6.0 carries the computer's half. Done when one real ask after
+  that release is sent and answered.
+  Corrected 28 Dec: this line first said asks had stopped being answered since 26 Dec. The recordings show otherwise: of 14
+  wakes, 11 were false (French and Thai talk nearby), 2 have no recording to judge, and the one real ask was sent.
 - [ ] Speech quality on made-up answers · D02. Script, no app: 20 answers in English and French through Gemini Live, text
   in. Measure time to first sound; compare its transcript with the answer (names, numbers, dates, negations). Any added
   or changed fact fails. If it can't pass, use plain text to speech for the answer and the live model for the first line only.
@@ -67,7 +71,9 @@ D01 and D02 are independent. D03 waits for D02, D04 for D03's contract.
   answer comes after D05, if he misses it.
 - iOS: a locked phone may start sound that mixes with other sound. Apple's notes describe a navigation app's prompts this
   way. Not proven on his phone; D05 proves it, and the try-out build on `t3/airpods-voice` can show it sooner.
-- **Needs his yes before D02's result is used on real asks:** request words and answers go to Google, on his existing
-  Gemini key. D02 itself uses made-up text only.
+- **His yes, 28 Dec 2026:** request words, step lines and answers may go to Google, on his existing Gemini key. No sound does.
+  D02 still uses made-up text only.
+- The quick way (his phone sends the checked words itself) carried about a third of his real asks from 23 to 25 Dec. The
+  rest waited for the recording. Measure it again after D01: it decides how soon a voice can say anything useful.
 - Speed: half of Life's written answers start after 9.8 s and finish after 24 s (14 days, all asks). The first
   line hides the wait; it doesn't shorten it.
