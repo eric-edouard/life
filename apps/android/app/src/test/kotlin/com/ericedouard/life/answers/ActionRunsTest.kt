@@ -113,6 +113,7 @@ class ActionRunsTest {
     /** A1/A2: Over 20 s of silence after a plan arrived stays running, then `confirmed` turns solid and green. */
     @Test fun silenceOverTwentySecondsAfterPlanAppliesConfirmed() = runBlocking {
         val slowSend = AnswerRequest("obs_slow", listOf("send"))
+        val sentProof = ActionProof.Answered(decoded("""{"ref":"obs_slow","kind":"agent question","send":{"state":"sent"}}"""))
         val run = book.performAnswer(slowSend, "obs_slow", "tap-slow") { emit ->
             emit(ActionEvent.Started)
             emit(ActionEvent.Planned(listOf("handed", "confirmed"), 120.0, time))
@@ -121,7 +122,7 @@ class ActionRunsTest {
             delay(15)
             assertTrue(book["obs_slow"]!!.isRunning && book.isStillWorking("obs_slow"))
             emit(ActionEvent.Passed("confirmed", time, mapOf("part" to "1", "of" to "1")))
-            emit(success)
+            emit(ActionEvent.Succeeded(sentProof))
         }
         assertFalse(run.isSilenced)
         assertEquals(DraftDelivery.Sent, DraftDelivery.of(book["obs_slow"]!!))
@@ -131,6 +132,7 @@ class ActionRunsTest {
     @Test fun pastServerLimitHoldsCardAndAppliesLateConfirmed() = runBlocking {
         val lateSend = AnswerRequest("obs_late", listOf("send"))
         val lateLater = AnswerRequest.later("obs_late")
+        val sentProof = ActionProof.Answered(decoded("""{"ref":"obs_late","kind":"agent question","send":{"state":"sent"}}"""))
         val release = CompletableDeferred<Unit>()
         val first = async {
             book.performAnswer(lateSend, "obs_late", "tap-late") { emit ->
@@ -138,7 +140,7 @@ class ActionRunsTest {
                 emit(ActionEvent.Planned(listOf("handed", "confirmed"), 30.0, time))
                 release.await()
                 emit(ActionEvent.Passed("confirmed", time, mapOf("part" to "1", "of" to "1")))
-                emit(success)
+                emit(ActionEvent.Succeeded(sentProof))
             }
         }
         until { (book["obs_late"] as? ActionState.Running)?.limit != null }

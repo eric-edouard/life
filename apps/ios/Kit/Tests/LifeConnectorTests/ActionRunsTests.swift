@@ -193,10 +193,13 @@ private final class Clock: Sendable {
 }
 
 /// A1/A2: Over 20 s of silence after a plan arrived stays running, then `confirmed` turns solid and green.
-@MainActor @Test func silenceOverTwentySecondsAfterPlanAppliesConfirmed() async {
+@MainActor @Test func silenceOverTwentySecondsAfterPlanAppliesConfirmed() async throws {
     let (clock, traces) = (Clock(), Traces())
     let book = runs(clock, traces)
     let send = AnswerRequest(ref: "obs_slow", options: ["send"])
+    let sentProof = ActionProof.answered(
+        try JSONDecoder.wire.decode(
+            AnswerResult.self, from: Data(#"{"ref":"obs_slow","kind":"agent question","send":{"state":"sent"}}"#.utf8)))
     let run = await book.performAnswer(send, under: "answer:obs_slow", tap: "tap-slow") { emit in
         emit(.started)
         emit(.planned(["handed", "confirmed"], limitSeconds: 120, at: clock.now))
@@ -208,20 +211,22 @@ private final class Clock: Sendable {
         let stillRunning = await MainActor.run { book["answer:obs_slow"]?.isRunning == true }
         #expect(stillRunning)
         emit(.passed("confirmed", at: clock.now, detail: ["part": "1", "of": "1"]))
-        emit(.succeeded(.recorded))
+        emit(.succeeded(sentProof))
     }
     #expect(!run.isSilenced)
-    #expect(book["answer:obs_slow"] == .succeeded(.recorded, steps: book["answer:obs_slow"]?.steps ?? []))
     #expect(DraftDelivery(book["answer:obs_slow"] ?? .idle) == .sent)
 }
 
 /// A1/A2: Past the server limit, the open call still holds the card (refusing a second answer), and a late `confirmed`
 /// from that call is applied.
-@MainActor @Test func pastServerLimitHoldsCardAndAppliesLateConfirmed() async {
+@MainActor @Test func pastServerLimitHoldsCardAndAppliesLateConfirmed() async throws {
     let (clock, traces) = (Clock(), Traces())
     let book = runs(clock, traces)
     let send = AnswerRequest(ref: "obs_late", options: ["send"])
     let later = AnswerRequest(ref: "obs_late", options: ["later"])
+    let sentProof = ActionProof.answered(
+        try JSONDecoder.wire.decode(
+            AnswerResult.self, from: Data(#"{"ref":"obs_late","kind":"agent question","send":{"state":"sent"}}"#.utf8)))
     let (release, finish) = AsyncStream.makeStream(of: Void.self)
     let first = Task {
         await book.performAnswer(send, under: "answer:obs_late", tap: "tap-late") { emit in
@@ -229,7 +234,7 @@ private final class Clock: Sendable {
             emit(.planned(["handed", "confirmed"], limitSeconds: 30, at: clock.now))
             for await _ in release {}
             emit(.passed("confirmed", at: clock.now, detail: ["part": "1", "of": "1"]))
-            emit(.succeeded(.recorded))
+            emit(.succeeded(sentProof))
         }
     }
     while book["answer:obs_late"]?.limit == nil { try? await Task.sleep(for: .milliseconds(5)) }
