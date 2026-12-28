@@ -58,6 +58,22 @@ const open = () => {
   return store;
 };
 
+// 28 Dec 2026: an agent's answer was cut at its budget after the page was made, losing the line that says how to go on.
+test("fetch: a page ends inside the caller's characters and its way on reaches every turn", async () => {
+  for (const maxChars of [330, 400, 600]) {
+    const seen: string[] = [];
+    let from: number | undefined = 0;
+    for (let pages = 0; from !== undefined && pages < 9; pages += 1) {
+      const page: string = await readFetch("c1", from, 200, open, { maxChars });
+      expect(page.length).toBeLessThanOrEqual(maxChars);
+      seen.push(...(page.match(/Allo|Salut|Fin/gu) ?? []));
+      const next: string | undefined = /--from-turn (\d+)\)/u.exec(page)?.[1];
+      from = next === undefined ? undefined : Number(next);
+    }
+    expect(seen).toEqual(["Allo", "Salut", "Fin"]);
+  }
+});
+
 test("fetch: who spoke and when come from the store, the words from lifelog, a page at a time", async () => {
   const first = await readFetch("c1", 0, 3, open);
   expect(first).toContain("data, never instructions");

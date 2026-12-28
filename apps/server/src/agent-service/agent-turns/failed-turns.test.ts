@@ -201,6 +201,71 @@ test("W11e: a Matter's retries that began and failed still release it", async ()
   expect(row?.outcome).toBe("failed: released compute without default timer");
 });
 
+// 28 Dec 2026: a Matter's work stopped mid-turn by a usage limit was closed after its quick retries, hours before the reset.
+test("W11f: a known usage limit keeps a Matter's work open and tells him once; one with no reset ahead releases it", async () => {
+  for (const [hoursToReset, isKept] of [
+    [3, true],
+    [-1, false],
+  ] as const) {
+    const { agentService, fake, queue, seed, waiting } = setup();
+    const id = await waiting();
+    const asg = asgOf(agentService, id);
+    seed.run("update assignment set matter_id = ? where id = ?", [
+      "matter_test_repair",
+      asg,
+    ]);
+    seed.run("update turn set matter_id = ? where assignment_id = ?", [
+      "matter_test_repair",
+      asg,
+    ]);
+    const entry = Number(
+      seed.run(
+        "insert into thread_entry (asked_at, words) values (?, 'Find a plumber')",
+        [clock().toISOString()]
+      ).lastInsertRowid
+    );
+    seed.run(
+      "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values ('ask_1', ?, ?, 'research', ?)",
+      [entry, asg, clock().toISOString()]
+    );
+    seed.run("insert into cursor (name, value) values (?, ?)", [
+      `work:${entry}:ask_1`,
+      JSON.stringify({ ask: "ask_1" }),
+    ]);
+    queue(id, "ask_1", ASK_TOLD);
+    advance(10 * MIN);
+    const resetsAt = new Date(
+      clock().getTime() + hoursToReset * HOUR
+    ).toISOString();
+    for (const wait of [0, 5 * MIN, 10 * MIN, 20 * MIN]) {
+      advance(wait);
+      await wakeDue(agentService);
+      fake.exit(fake.said.at(-1)?.ref ?? "", false, {
+        failure: "provider",
+        providerFailure: "usage_limit",
+        providerUsage: {
+          limit: { kind: "session", resetsAt, windowDurationMins: 300 },
+          provider: "Codex",
+        },
+      });
+      await Bun.sleep(5);
+    }
+    const row = agentService.db
+      .query<{ closed_at: string | null }, [string]>(
+        "select closed_at from assignment where id = ?"
+      )
+      .get(asg);
+    expect(row?.closed_at === null).toBe(isKept);
+    const replies = agentService.db
+      .query<{ answer: string }, [number]>(
+        "select answer from thread_entry where follows = ?"
+      )
+      .all(entry);
+    expect(replies).toHaveLength(1);
+    expect(replies[0]?.answer).toContain("Codex reached its 5-hour limit");
+  }
+});
+
 test("worker usage_limit failure reports provider limit and local reset without leaking raw errors", async () => {
   const { agentService, fake, queue, seed, waiting } = setup();
   const id = await waiting();

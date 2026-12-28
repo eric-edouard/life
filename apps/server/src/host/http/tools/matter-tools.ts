@@ -144,7 +144,11 @@ export const MATTER_TOOLS = [
         ),
     }),
     name: "read_matter",
-    run: async ({ id }, { can, reader }) => {
+    paged: "steps",
+    run: async ({ id }, { can, isBudgeted, reader }) => {
+      // An agent's answer may be cut at the end of a list, so its lists come newest first.
+      const ordered = <T>(list: readonly T[]) =>
+        isBudgeted === true ? list.toReversed() : [...list];
       const people = await readPeople();
       const found = await readThreadBook(id, people, dayNow());
       const matter =
@@ -207,9 +211,13 @@ export const MATTER_TOOLS = [
         annotationsForEntities("matter", [matter.id]).get(matter.id) ?? [];
       return {
         ...forReader,
+        ...(forReader.history !== undefined && {
+          history: ordered(forReader.history),
+        }),
+        told: ordered(forReader.told),
         ...(annotations.length > 0 ? { annotations } : {}),
         ...(sources.length > 0 ? { sources } : { sources: undefined }),
-        steps,
+        steps: ordered(steps),
         requestsForOwner: matterRequestsForOwnerOf(
           // The matter view has no network identities: only this matter's few requests read theirs.
           await withNetworkIdentities<RequestForOwner>(
@@ -223,10 +231,10 @@ export const MATTER_TOOLS = [
       };
     },
     says: [
-      "One matter, by its id or a step's (JSON): its `read_matters` fields, then its open requests for the owner, Life's `situation`, every step in time order, its agents and what wakes them, how he writes with its people (a draft to them follows it), its spending, and his words told to its worker. Its thread: `fetch(\"<id>/thread\")`.",
+      "One matter, by its id or a step's (JSON): its `read_matters` fields, then its open requests for the owner, Life's `situation`, every step in time order (newest first for an agent), its agents and what wakes them, how he writes with its people (a draft to them follows it), its spending, and his words told to its worker. Its thread: `fetch(\"<id>/thread\")`.",
       [
         "One matter, by the id `read_matters` or `read_day` gives (JSON): its fields as `read_matters` gives them (`pendingOwnerRequestCount` included; `nextStep` also has `context`, Markdown with `life:<ref>` links, when his word or Life's draft gave one), then `requestsForOwner` (every open request about it, each as `read_pending_owner_requests` gives it: in the order they were asked, the newest last, Life's own guesses after), `situation` (Life's reading of what it is and",
-        'where it stands, Markdown parts written to him as "you", each with the refs it `cites`; empty until the night makes it, for a matter of two steps or more), `steps`, every step in time order (the episodes, observations and to-do items that belong to it: `ref`, `day`, `kind`, `text`, `quote`, `when`, `with` (a party), and `ending` once it ended: `by` record (retired, `why`), ticked, or link (probably done, `quote`: the later words, until his word); its thread, the messages,',
+        'where it stands, Markdown parts written to him as "you", each with the refs it `cites`; empty until the night makes it, for a matter of two steps or more), `steps`, every step in time order, newest first for a registered agent, as its `told` and `history` are; `next`, when given, opens the older steps as `cursor` (the episodes, observations and to-do items that belong to it: `ref`, `day`, `kind`, `text`, `quote`, `when`, `with` (a party), and `ending` once it ended: `by` record (retired, `why`), ticked, or link (probably done, `quote`: the later words, until his word); its thread, the messages,',
         "calls and lines its facts cite: `fetch` `<id>/thread`), and `agents`: the registered agents working on it now and before (status, what each waits for and until when, last turn, link). Each agent has `wakesOn`: what will wake it, exhaustively (each message or call it listens for, by person, chat, app or words; a payment; his answer to its open card; anything near its matter), and `statusSince`; then `communicationStyles`: how he writes with each of its people he knows (lines;",
         "none when none has one): a draft to them follows it. `spending`: turns recorded for this matter when work began, excluding turns with unknown matter, `tokens`, `estimatedListPriceCost` (his plans' turns at list price, never metered), `meteredUsageCost` (dollars OpenRouter charged for turns on pi; only when any) and `hasCompleteCostData` (false: one turn without a price, cost or usage, a floor); none when the agent service can't be read. `told`: his words in its conversation, oldest first, as its worker was handed them (`at`, `words`, `kind`:",
         "`redraft`, a change he asked of its draft). When present on the matter: `deadline`, `sources` (cited evidence quotes, channels and refs), and `unknowns`. The matter as its events read: `lifecycle` (open, closing: Life reads it over until his word, closed), `closed` once closed (`at`, `ending` done or dropped, `proof`: who proved it, code, model or owner, and the records it rests on, `refs`, each `at` and `ref`; `why` junked when its mail was since moved to",
