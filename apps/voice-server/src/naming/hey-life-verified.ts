@@ -909,7 +909,7 @@ export async function prepareVerifiedHeyLife(
       return;
     }
     const sampled = heyLifeCandidatesOf(said.heard, {
-      check: checkNow(),
+      check: checkOf([from, to]),
       continuation,
     });
     for (const { range, turnIndex } of "why" in sampled
@@ -962,8 +962,8 @@ export async function hearVerifiedHeyLife(
   }
 }
 
-const checkNow = () =>
-  keepsOnlyAgreed() ? "everything" : switches().heyLifeCheck;
+const checkOf = ([start, end]: [number, number]) =>
+  keepsOnlyAgreed({ end, start }) ? "everything" : switches().heyLifeCheck;
 
 // Only the phone's final wake check has both an acoustic trigger and an owner check.
 // English /laɪ/ with a nearby voiceless ending. Leave passive hearing and previews exact.
@@ -1012,7 +1012,7 @@ async function checkVerifiedHeyLife(
   signal?: AbortSignal,
   profilesOf: (db: Db) => ProfilesByModel = readProfiles,
   {
-    check = checkNow(),
+    check = checkOf([from, to]),
     continuation = false,
   }: { check?: Switches["heyLifeCheck"]; continuation?: boolean } = {}
 ): Promise<VerifiedHeyLifeText | { why: NotVerified } | Unanswered> {

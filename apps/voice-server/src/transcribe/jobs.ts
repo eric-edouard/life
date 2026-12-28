@@ -707,18 +707,14 @@ export function jobWorker(
       : new Promise<void>((resolve) => {
           onCutRequest = resolve;
         });
+  /** The wakes a block closes at. */
+  const wakesToCut = () => (switches().heyLife ? held : []);
   async function closeDue() {
     needsCut = false;
     try {
       const at = stopped
         ? null
-        : await cut(
-            db,
-            audio,
-            now(),
-            priceAdmission,
-            switches().heyLife ? held : []
-          );
+        : await cut(db, audio, now(), priceAdmission, wakesToCut());
       clearTimeout(wake);
       if (at !== null) {
         wake = setTimeout(poke, at - now());
@@ -751,6 +747,7 @@ export function jobWorker(
   };
 
   return {
+    wakesToCut,
     // A wake of ask `ask` (the phone's, when it names one). Posted again, it replaces itself.
     markWake({ ask, ...next }: WakeMark & { ask?: string }) {
       if (!switches().heyLife || stopped) {

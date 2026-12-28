@@ -212,8 +212,9 @@ After landing, read the live install once: no choice stored, no holding store, t
     current one, a range is restricted, or either is missing. With no choice stored, requests and answers are exactly as today.
   - Playback of these recordings comes from the computer (`/transcripts/{jobId}/audio`), cached under the job's current audio, not only its id.
   - **Thin phone pages** go to `holding/`. A stamp says when a page began at the earliest, and a slow clock puts it later, so at the door
-    every choice from its stamp on applies: an upload is split, and only pages surely under "Everyone" go to `pages/`. An object goes when every page in it is processed and
-    nothing over the pieces it is in may still be taken back; its pages that turned out to be under "Everyone" then move to `pages/`. Silent pages go as soon as they are processed, unreadable or unplaced ones after 7 days. A repeated or
+    every choice from its stamp on applies: an upload is split, and only pages surely under "Everyone" go to `pages/`. Once placed, before anything else, held pages of an "Everyone" time move
+    to `pages/`. An object goes when every page in it is processed and nothing over the pieces it is in may still be taken back. Pages lost before that (a restored archive) are
+    passed over, and cut if they come again. Silent pages go as soon as they are processed, unreadable or unplaced ones after 7 days. A repeated or
     regrouped upload is checked against the stored page hashes, not the deleted object, so new pages in the same batch still land.
   - The ACK rule is untouched. "Never wipe the archive" gains named exceptions: released packs, processed `holding/` objects, "Words only" audio.
 - **D14, the "New voices" page.** Only the owner's paired phone reads it, through its own route on the holding store, behind the phone grant `/voice/*` already needs, so a revoked phone gets nothing: a short excerpt and its

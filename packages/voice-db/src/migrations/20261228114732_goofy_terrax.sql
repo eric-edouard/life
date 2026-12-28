@@ -1,0 +1,1 @@
+CREATE INDEX `raw_pages_held` ON `raw_pages` (`source_id`,`object_key`,`page_index`) WHERE "raw_pages"."object_key" >= 'holding/' and "raw_pages"."object_key" < 'holding0';

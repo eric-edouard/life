@@ -1,10 +1,10 @@
 // The page ledger (`held_pages`): which pages went to the holding store (holding.ts) instead of the archive, and how it ended.
-// Read only once a choice was ever stored, so an owner who made none pays nothing for it.
+// Read only once a choice kept only some voices, so an owner who never made one pays nothing for it.
 import type { Db } from "@voice/db";
 import { heldPages, holdsPages } from "@voice/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 
-import { hasRecordingChoice } from "./recording-choices";
+import { everKeptOnlySomeVoices } from "./recording-choices";
 
 interface PagesOfSource {
   pages: [number, number][];
@@ -26,11 +26,8 @@ const ledgerOf = (db: Pick<Db, "select">, { pages, sourceId }: PagesOfSource) =>
     .all();
 
 // What the ledger answers an upload: the recording it is, sent again; "held" when it shares only some pages; null when
-// the ledger holds none.
+// the ledger holds none. Asked only once a choice kept only some voices.
 export function heldAlready(db: Pick<Db, "select">, upload: PagesOfSource) {
-  if (!hasRecordingChoice()) {
-    return null;
-  }
   const rows = ledgerOf(db, upload);
   const wanted = JSON.stringify(upload.pages);
   const same = rows.find(({ pages }) => JSON.stringify(pages) === wanted);
@@ -43,7 +40,7 @@ export function heldAlready(db: Pick<Db, "select">, upload: PagesOfSource) {
 
 // The page ranges the ledger holds from `from` on, as a phone or the page processor must leave them out.
 export const ledgerPages = (db: Db, sourceId: string, from: number) =>
-  hasRecordingChoice()
+  everKeptOnlySomeVoices()
     ? db
         .select({ pages: heldPages.pages })
         .from(heldPages)

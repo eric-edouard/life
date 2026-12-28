@@ -169,8 +169,11 @@ export {
 export {
   RAW_PAGE_GONE,
   HELD,
+  deleteHeldRaw,
   heldRawPagesKey,
   isRawGone,
+  keepHeldRaw,
+  keepPlacedPages,
   letGoOfRawPages,
   partOf,
   PLAIN,
@@ -454,7 +457,6 @@ export {
 } from "./wake-reads";
 export {
   everKeptOnlySomeVoices,
-  hasRecordingChoice,
   keepsOnlyAgreed,
   keepsOnlySomeVoices,
   loadRecordingChoices,

@@ -65,7 +65,7 @@ export const readReferencedAudioKeys = (file: string): Set<string> => {
            union select object_key from transcription_jobs where object_key is not null
            union select object_key from speech_fragments where object_key is not null
            union select object_key from raw_pages
-             where object_key <> '' and object_key not like 'holding/%'`
+             where object_key not in ('', 'lost') and object_key not like 'holding/%'`
         )
         .all()
         .map((r) => r.key)

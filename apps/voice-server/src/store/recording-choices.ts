@@ -11,6 +11,7 @@ type Choice = typeof recordingChoices.$inferSelect;
 
 // ponytail: a cache in this process, right for one replica (as switches.ts).
 let current: Choice[] = [];
+let keptOnlySomeEver = false;
 
 export function loadRecordingChoices(db: Db) {
   current = db
@@ -18,9 +19,8 @@ export function loadRecordingChoices(db: Db) {
     .from(recordingChoices)
     .orderBy(asc(recordingChoices.revision))
     .all();
+  keptOnlySomeEver = keepsOnlySomeVoices(null);
 }
-
-export const hasRecordingChoice = () => current.length > 0;
 
 // The choices in force in [start, end]: the last made by its start, and each made during it. Everyone's voice was kept
 // before the first. A capture time nobody knows follows them all.
@@ -34,13 +34,15 @@ const choicesDuring = (range: { end: number; start: number } | null) =>
   );
 
 // Whether any choice ever kept only some voices. Until one does, a raw page needs no reading at the door.
-export const everKeptOnlySomeVoices = () => keepsOnlySomeVoices(null);
+export const everKeptOnlySomeVoices = () => keptOnlySomeEver;
 
-// "People who agreed" now: nobody else's word may pass for the owner's, so "Hey Life" checks every one of them.
-export const keepsOnlyAgreed = () => {
-  const now: string = current.at(-1)?.voices ?? EVERYONE;
-  return ![EVERYONE, "my_conversations"].includes(now);
-};
+// "People who agreed" at any time in [start, end]: nobody else's word may pass for the owner's, so "Hey Life" checks every
+// one of them.
+export const keepsOnlyAgreed = (range: { end: number; start: number }) =>
+  choicesDuring(range).some(
+    ({ voices }: { voices: string }) =>
+      ![EVERYONE, "my_conversations"].includes(voices)
+  );
 
 // Whether only some voices of a recording may be kept. Any choice but "everyone" says so, one this version can't read
 // included.

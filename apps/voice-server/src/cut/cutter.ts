@@ -515,6 +515,15 @@ const holding = (db: Db, upload: BlockIdentity): Fragment | "held" | null => {
   return holder === null ? null : ("held" as const);
 };
 
+// What the owner's choice, keeping only some voices of a recording, makes of it: it waits outside the archive until Life
+// knows whose it is, or already did. Null: it comes in.
+const holdBack = async (db: Db, upload: BlockIdentity, bytes: Uint8Array) =>
+  heldAlready(db, upload) ??
+  (!upload.sourceId.startsWith("import:") &&
+  keepsOnlySomeVoices(captureRange(upload.map))
+    ? await hold(db, upload, bytes)
+    : null);
+
 // Stores a fragment, or says what holds its pages; idempotent. "unavailable": the audio store failed
 // and nothing was kept.
 export const storeFragment = async (
@@ -528,17 +537,11 @@ export const storeFragment = async (
   | "held"
   | "unavailable"
 > => {
-  const known = holding(db, upload) ?? heldAlready(db, upload);
+  const known =
+    holding(db, upload) ??
+    (everKeptOnlySomeVoices() ? await holdBack(db, upload, bytes) : null);
   if (known !== null) {
     return known;
-  }
-  // The owner's choice keeps only some voices of it: it waits outside the archive until Life knows whose it is.
-  if (
-    everKeptOnlySomeVoices() &&
-    !upload.sourceId.startsWith("import:") &&
-    keepsOnlySomeVoices(captureRange(upload.map))
-  ) {
-    return await hold(db, upload, bytes);
   }
   const key = fragmentKey(
     upload.sourceId,

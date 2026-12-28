@@ -1200,11 +1200,17 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
   });
 
   it("checks every voice when only people who agreed are kept, whatever his Hey Life choice", async () => {
-    const answerUnder = async (voices: string) => {
+    const answerUnder = async (voices: string, isOver = false) => {
       const { check, env, speech } = world();
       env.db.$client.run(
         `insert into recording_choices (revision, at, voices, audio) values (1, 0, '${voices}', 'audio_and_words')`
       );
+      if (isOver) {
+        // Changed after he spoke, before this check.
+        env.db.$client.run(
+          `insert into recording_choices (revision, at, voices, audio) values (2, ${FROM + 60_000}, 'everyone', 'audio_and_words')`
+        );
+      }
       loadRecordingChoices(env.db);
       speech.heard = heardOf(
         [...soFar.turns, turn("1", 18, 19.8)],
@@ -1221,6 +1227,9 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
       }
     };
     expect(await answerUnder("people_who_agreed")).toEqual({
+      why: "unsure_voice",
+    });
+    expect(await answerUnder("people_who_agreed", true)).toEqual({
       why: "unsure_voice",
     });
     for (const voices of ["everyone", "my_conversations"]) {

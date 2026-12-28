@@ -11,11 +11,13 @@ import { Hex64 } from "../shared/index";
 import type { AudioStore } from "../store/index";
 import {
   commitPages,
+  deleteHeldRaw,
   everKeptOnlySomeVoices,
   RAW_PAGE_GONE,
   HELD,
   heldRawPagesKey,
   ingestState,
+  keepHeldRaw,
   keepsOnlySomeVoices,
   pageObjectHeld,
   pagesKey,
@@ -115,7 +117,9 @@ function filesOf<P extends { index: number; offset: number; length: number }>(
         pages: own.map((p) => ({ ...p, key: RAW_PAGE_GONE })),
       };
     }
-    const part = partOf(own, bytes);
+    const part = partOf(own, (p) =>
+      bytes.subarray(p.offset, p.offset + p.length)
+    );
     const key = (file.startsWith(HELD) ? heldRawPagesKey : pagesKey)(
       sourceId,
       own[0]?.index ?? firstPage,
@@ -136,14 +140,17 @@ function filesOf<P extends { index: number; offset: number; length: number }>(
   };
 }
 
-// Files no page's row names: the commit failed, or the pages were let go while the file was written again.
+// Files no page's row names: a write or the commit failed, or held pages were let go while their file was written again.
 async function dropUnnamed(
   db: Db,
   audio: AudioStore,
-  files: { key: string }[]
+  files: { key: string }[],
+  hasStrays: boolean
 ) {
   for (const { key } of files) {
-    if (!pageObjectHeld(db, key)) {
+    if (key.startsWith(HELD)) {
+      await deleteHeldRaw(db, audio, key);
+    } else if (hasStrays && !pageObjectHeld(db, key)) {
       await audio.delete(key);
     }
   }
@@ -217,25 +224,23 @@ export async function storePages(
       groups.has(key) ||
       pages.some((p) => p.key === key && isFresh.has(p.index))
   );
-  for (const file of wanted) {
-    if (!(await storeAudio(audio, file.key, file.bytes, file.sha256))) {
-      return "unavailable";
-    }
-  }
-  if (!fresh.length) {
-    if (everKeptOnlySomeVoices()) {
-      await dropUnnamed(db, audio, wanted);
-    }
-    return ingestState(db, sourceId);
-  }
-  let committed = false;
+  // Whether files nothing names may be left in AUDIO_DIR: only a commit that failed leaves any.
+  let hasStrays = false;
   try {
+    for (const file of wanted) {
+      keepHeldRaw(file.key);
+      if (!(await storeAudio(audio, file.key, file.bytes, file.sha256))) {
+        return "unavailable";
+      }
+    }
+    if (!fresh.length) {
+      return ingestState(db, sourceId);
+    }
+    hasStrays = true;
     const result = commitPages(db, sourceId, pages, batch, fresh.length);
-    committed = result !== "unavailable" && "highestPage" in result;
+    hasStrays = result === "unavailable" || !("highestPage" in result);
     return result;
   } finally {
-    if (!committed || everKeptOnlySomeVoices()) {
-      await dropUnnamed(db, audio, wanted);
-    }
+    await dropUnnamed(db, audio, wanted, hasStrays);
   }
 }

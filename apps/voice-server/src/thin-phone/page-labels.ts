@@ -14,6 +14,7 @@ import { subtracting, unioned } from "../shared/index";
 import type { AudioStore } from "../store/index";
 import {
   highestLabeledPage,
+  keepPlacedPages,
   lastPagePiece,
   quietOf,
   spansOf as readSpanGroups,
@@ -35,6 +36,7 @@ import {
   PACKET_MS,
   pieces,
   placeBatch,
+  runEnd,
   sileroSpeech,
 } from "./page-rules";
 
@@ -363,6 +365,30 @@ export function pageLabeler(
     const read = records(batch.take, bytes);
     const seed = seedOf(sourceId, batch.late);
     const { breaks, spans } = placeBatch(read, seed);
+    const runs = Map.groupBy(
+      spans.flatMap((s) => s.runs),
+      (r) => r.page
+    );
+    const isKept = await keepPlacedPages(
+      db,
+      audio,
+      batch.take.map((row) => {
+        const own = runs.get(row.pageIndex);
+        return {
+          at: own
+            ? {
+                end: Math.max(...own.map(runEnd)),
+                start: Math.min(...own.map((r) => r.start)),
+              }
+            : null,
+          bytes: bytes.get(row.pageIndex) ?? new Uint8Array(),
+          row,
+        };
+      })
+    );
+    if (!isKept) {
+      return null;
+    }
     return {
       breaks,
       first: batch.take[0].pageIndex,

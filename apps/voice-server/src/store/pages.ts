@@ -23,7 +23,9 @@ import {
 
 import type { SpanFacts } from "../shared/index";
 import { ledgerPages } from "./held-pages";
+import { RAW_PAGE_LOST } from "./held-raw-pages";
 import { heldPagesNear } from "./jobs";
+import { everKeptOnlySomeVoices } from "./recording-choices";
 import { saveSpans } from "./timeline-spans";
 
 export function ingestState(db: Pick<Db, "select">, sourceId: string) {
@@ -69,6 +71,12 @@ export function unstored<T extends { index: number; sha256: string }>(
   if (clash) {
     return { conflict: clash.index };
   }
+  // Lost bytes are taken in again as new ones are.
+  for (const { index, key } of [...stored.values()]) {
+    if (key === RAW_PAGE_LOST) {
+      stored.delete(index);
+    }
+  }
   return { fresh: pages.filter((p) => !stored.has(p.index)), stored };
 }
 
@@ -97,6 +105,9 @@ export function commitPages(
     }
     // The source exists once its pages do (page-processing.ts finds its sources there).
     tx.insert(sources).values({ id: sourceId }).onConflictDoNothing().run();
+    if (everKeptOnlySomeVoices()) {
+      restoreLostPages(tx, sourceId, now.fresh);
+    }
     tx.insert(rawPages)
       .values(
         now.fresh.map((p) => ({
@@ -110,9 +121,42 @@ export function commitPages(
           startAt: p.startMs === undefined ? null : new Date(p.startMs),
         }))
       )
+      .onConflictDoNothing()
       .run();
     return ingestState(tx, sourceId);
   });
+}
+
+// Pages whose bytes were lost and came again: their rows are as they were, and the cut goes back to them.
+function restoreLostPages(
+  tx: Db,
+  sourceId: string,
+  pages: { index: number; key: string; offset: number }[]
+) {
+  let first: number | null = null;
+  for (const { index, key, offset } of pages) {
+    const restored = tx
+      .update(rawPages)
+      .set({ objectKey: key, offset })
+      .where(
+        and(
+          eq(rawPages.sourceId, sourceId),
+          eq(rawPages.pageIndex, index),
+          eq(rawPages.objectKey, RAW_PAGE_LOST)
+        )
+      )
+      .returning({ index: rawPages.pageIndex })
+      .all();
+    first ??= restored[0]?.index ?? null;
+  }
+  if (first !== null) {
+    tx.update(sources)
+      .set({
+        pagesCutFrom: sql`min(coalesce(${sources.pagesCutFrom}, ${first}), ${first})`,
+      })
+      .where(eq(sources.id, sourceId))
+      .run();
+  }
 }
 
 export const pageObjectHeld = (db: Db, key: string) =>

@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { JobMap } from "@voice/db/schema";
 import {
+  buttonPresses,
   conversations,
   heldPages,
   ownerVoice,
@@ -32,6 +33,7 @@ import { heldBlocks, heldRecordings } from "../store/held-recordings";
 import { recoverHolding, settleHeld } from "../store/holding";
 import { recordPress, settlePendingPresses } from "../store/presses";
 import { loadRecordingChoices } from "../store/recording-choices";
+import { setSwitches } from "../store/switches";
 import {
   fakeSpeechService,
   pendantOgg,
@@ -343,6 +345,65 @@ test("a quiet range that comes while the last voices are read takes the recordin
   expect(speech.ranges).toHaveLength(1);
   expect(outcomes()).toEqual({ [id]: "lost" });
   expect(heldBlocks(db)).toEqual([]);
+});
+
+test("a quiet range that comes while another is applied still takes its recording back, due or not", async () => {
+  const [first, second] = [await send(1, 0), await send(20, 10)];
+  await s.held.pass();
+  setSystemTime(at(60 + 25 * 60));
+  heardThrough(60 + 25 * 60);
+  const last = await send(40, 60 + 24 * 60);
+  const quiet = (minute: number) =>
+    `insert into quiet_ranges (id, source, started_at, ended_at, created_at)
+     values ('${crypto.randomUUID()}', 'mac', ${+at(minute)}, ${+at(minute + 1)}, 0)`;
+  // The second range comes the moment the first takes its recording back.
+  db.$client
+    .run(`create temp trigger meanwhile after update of outcome on main.held_pages
+    when new.id = '${first}' begin ${quiet(10)}; end`);
+  speech.meanwhileEmbed = () => {
+    db.$client.run(quiet(0));
+    speech.meanwhileEmbed = undefined;
+  };
+  await s.held.pass();
+  db.$client.run("drop trigger meanwhile");
+  expect(outcomes()).toEqual({
+    [first]: "lost",
+    [last]: null,
+    [second]: "lost",
+  });
+});
+
+test("a button press or a wake closes a waiting block as it closes any other", async () => {
+  const closes = async (mark: () => void) => {
+    // 25 seconds in: 5 after the last word, 30 being what silence alone takes.
+    setSystemTime(at(25 / 60));
+    heardThrough(25 / 60);
+    const id = await send(1, 0);
+    await s.held.pass();
+    expect(heldBlocks(db)).toEqual([]);
+    mark();
+    await s.held.pass();
+    const closed = heldBlocks(db).length;
+    await settleHeld(db, [id], "deleted");
+    db.delete(heldPages).run();
+    return closed;
+  };
+  expect(
+    await closes(() => {
+      recordPress(db, {
+        id: crypto.randomUUID(),
+        pressedAt: at(10 / 60),
+        sourceId: PENDANT,
+      });
+    })
+  ).toBe(1);
+  db.delete(buttonPresses).run();
+  setSwitches(db, { heyLife: true });
+  expect(
+    await closes(() => {
+      s.worker.markWake({ end: T0 + 1500, sourceId: PENDANT, start: T0 + 500 });
+    })
+  ).toBe(1);
 });
 
 test("a voice that couldn't be read is not a stranger's: its block is heard again", async () => {

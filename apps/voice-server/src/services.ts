@@ -104,7 +104,10 @@ export function services(
       vad,
     }),
     // The recordings that wait until Life knows whose voices they are.
-    held = heldVoices(db, config, { onSettled: () => pages.poke() }),
+    held = heldVoices(db, config, {
+      onSettled: () => pages.poke(),
+      wakes: () => worker.wakesToCut(),
+    }),
   }: {
     apns?: Pusher;
     audio?: AudioStore;

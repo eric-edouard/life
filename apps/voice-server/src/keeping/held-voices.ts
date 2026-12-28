@@ -14,7 +14,12 @@ import {
   readProfiles,
   sampleRange,
 } from "../speakers/index";
-import type { HeldBlock, HeldRecording, HeldVoice } from "../store/index";
+import type {
+  HeldBlock,
+  HeldRecording,
+  HeldVoice,
+  WakeMark,
+} from "../store/index";
 import {
   closeHeldBlock,
   conversationsOver,
@@ -25,6 +30,7 @@ import {
   heldRecordings,
   heldSince,
   modelKey,
+  pendingPressesForSource,
   record,
   reportError,
   saveHeldVoices,
@@ -100,14 +106,15 @@ const byCapture = (recordings: HeldRecording[]) =>
 export function heldVoices(
   db: Db,
   config: KeepingConfig,
-  { onSettled }: { onSettled: () => void }
+  { onSettled, wakes }: { onSettled: () => void; wakes: () => WakeMark[] }
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const isQuiet = (r: HeldRecording) => touchesQuiet(db, r.map, r.sourceId);
 
-  // A quiet range that came late: nothing of what it touches is heard, or stays heard. Whether it took any back.
+  const quietened = () => heldRecordings(db).filter(isQuiet);
+  // A quiet range that came late: nothing of what it touches is heard, or stays heard.
   async function withdrawQuiet() {
-    const touched = heldRecordings(db).filter(isQuiet);
+    const touched = quietened();
     for (const recording of touched) {
       await withdrawHeld(db, recording);
       record(db, "held.withdrawn", { recording: recording.id });
@@ -115,7 +122,6 @@ export function heldVoices(
     if (touched.length > 0) {
       onSettled();
     }
-    return touched.length > 0;
   }
 
   // Closes what is due, and says when the clock may close the next.
@@ -124,6 +130,8 @@ export function heldVoices(
     const open = heldRecordings(db).filter((r) => r.blockId === null);
     for (const [sourceId, own] of Map.groupBy(open, (r) => r.sourceId)) {
       const source = groupingSource(db, sourceId);
+      const presses = pendingPressesForSource(db, sourceId);
+      const greetings = wakes().filter((w) => w.sourceId === sourceId);
       let rest = byCapture(own);
       while (rest.length > 0) {
         const { last, wakeAt } = blockFrom(
@@ -131,7 +139,9 @@ export function heldVoices(
           0,
           source?.sentThrough?.getTime() ?? null,
           source?.heardThrough?.getTime() ?? null,
-          now
+          now,
+          presses,
+          greetings
         );
         if (last === null) {
           wakeAts.push(...(wakeAt === null ? [] : [wakeAt]));
@@ -289,9 +299,11 @@ export function heldVoices(
       timer.unref();
     }
     await hearBlocks();
-    // A quiet range that came meanwhile broke up a block: what is left of it is heard in another round.
-    if (await withdrawQuiet()) {
+    // One came meanwhile: another round takes back what it touches, and hears the rest of its block, before anything goes.
+    // No wait from here to the ledger, so none can come between.
+    if (quietened().length > 0) {
       poke();
+      return;
     }
     const due = dueForDeletion(clock().getTime());
     if (due.length > 0) {

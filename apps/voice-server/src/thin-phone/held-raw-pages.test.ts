@@ -6,10 +6,11 @@ import { dirname, join } from "node:path";
 
 import { sha256Hex } from "@life/server/src/core/hash";
 import { heldPages, rawPages } from "@voice/db/schema";
+import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 
 import { readReferencedAudioKeys } from "../store/archive";
-import { letGoOfRawPages } from "../store/held-raw-pages";
+import { doneFilesSql, letGoOfRawPages } from "../store/held-raw-pages";
 import { withHeldPages } from "../store/held-recordings";
 import { recoverHolding, settleHeld } from "../store/holding";
 import { loadRecordingChoices } from "../store/recording-choices";
@@ -248,6 +249,100 @@ test("pages sent after a stricter choice wait whatever they say, and those place
   );
 });
 
+test("a choice made in the middle of a piece parts its pages where it was made", async () => {
+  const [piece] = KIT;
+  const middle = Math.round(((piece?.start ?? 0) + (piece?.end ?? 0)) / 2);
+  choose(1, middle, "my_conversations");
+  const { audio, pages } = setup();
+  await store(audio);
+  await pages.run();
+  const [first] = pieces();
+  expect(first?.end).toBeGreaterThan(middle);
+  const kept = rows().filter((r) => r.objectKey.startsWith("pages/"));
+  expect(kept.map((r) => r.pageIndex)).toEqual(kept.map((_, i) => i));
+  // A page is a tenth of a second.
+  expect(Math.abs(kept.length - (middle - FIRST) / 100)).toBeLessThan(15);
+  expect(rows()[kept.length]?.objectKey).toStartWith("holding/");
+  // The file they came in is gone, but not what else was in it: the held pages are read from what is left.
+  expect((await pageBytes(withHeldPages(db, audio), rows()))?.size).toBe(336);
+});
+
+test("labeled pages whose bytes were lost before the cut are passed over, and cut once they come again", async () => {
+  choose(1, FIRST - DAY, "my_conversations");
+  const { at, audio, pages } = setup();
+  await store(audio);
+  at.clock += 11 * 60_000;
+  await pages.run();
+  const cut = ledger().map((r) => r.pages);
+  expect(cut.length).toBeGreaterThan(0);
+  // As an archive restored without its holding store, copied before the cut.
+  db.run("delete from held_pages");
+  db.run("update sources set pages_cut_from = 0");
+  rmSync(holding, { recursive: true });
+  await recoverHolding(db);
+  expect(keys()).toEqual(["lost"]);
+  expect([...readReferencedAudioKeys(archive)]).toEqual([]);
+  await pages.run();
+  expect(ledger()).toEqual([]);
+  // In other groups than the first time.
+  await store(audio, 0, 100);
+  await store(audio, 100);
+  expect(keys()).toEqual(["holding"]);
+  await pages.run();
+  expect(ledger().map((r) => r.pages)).toEqual(cut);
+});
+
+test("held audio never outlives a write or a deletion that failed", async () => {
+  // The held pages are written, then the others can't be.
+  choose(1, FIRST - DAY, "my_conversations");
+  choose(2, FIRST - 65_000, "everyone");
+  choose(3, FIRST - 64_000, "my_conversations");
+  choose(4, FIRST - 50_000, "everyone");
+  const first = setup();
+  first.audio.down = true;
+  expect(await store(first.audio)).toBe("unavailable");
+  expect(rawFiles()).toEqual([]);
+
+  bench.reset();
+  loadRecordingChoices(db);
+  choose(1, FIRST - DAY, "my_conversations");
+  const { audio, pages } = setup();
+  await store(audio, 0, 100, new Uint8Array(100 * 444));
+  await pages.run();
+  db.run("update raw_pages set received_at = 1");
+  const files = withHeldPages(db, audio);
+  await letGoOfRawPages(
+    db,
+    { ...files, delete: () => Promise.reject(new Error("in use")) },
+    SOURCE
+  );
+  expect(keys()).toEqual([""]);
+  expect(rawFiles()).toHaveLength(1);
+  await letGoOfRawPages(db, files, SOURCE);
+  expect(rawFiles()).toEqual([]);
+});
+
+test("what is done is found without walking the archive", () => {
+  const { params, sql: text } = new SQLiteSyncDialect().sqlToQuery(
+    doneFilesSql(SOURCE)
+  );
+  const plan = db.$client
+    .query<{ detail: string }, (string | number)[]>(
+      `explain query plan ${text}`
+    )
+    .all(...z.array(z.union([z.string(), z.number()])).parse(params))
+    .map(({ detail }) => detail);
+  const reads = plan.filter((d) =>
+    /\b(raw_pages|p|h|o|j)\b.*USING|^SCAN (raw_pages|p|h|o|j)\b/.test(d)
+  );
+  expect(reads.length).toBeGreaterThan(6);
+  for (const read of reads) {
+    expect(read).toMatch(
+      /raw_pages_held \(source_id=\?|\(source_id=\? AND (last_page|<expr>)>\?\)/
+    );
+  }
+});
+
 test("a clock that stopped before the choice doesn't let what came after it into AUDIO_DIR", async () => {
   // A minute and a half of audio, all stamped the same second.
   const once = new Uint8Array(await Bun.file(PAGES).arrayBuffer());
@@ -260,9 +355,11 @@ test("a clock that stopped before the choice doesn't let what came after it into
   await store(audio, 0, bin.length / 444, bin);
   await pages.run();
   expect(pieces().at(-1)?.end).toBeGreaterThan(FIRST + 61_000);
-  expect(
-    [...audio.objects.keys()].filter((k) => k.startsWith("pages/"))
-  ).toEqual([]);
+  // Placed a tenth of a second each, back to back, only those of the first 61 seconds are of the time before.
+  const kept = rows().filter((r) => r.objectKey.startsWith("pages/"));
+  expect(kept.at(-1)?.pageIndex).toBe(kept.length - 1);
+  expect(Math.abs(kept.length - 610)).toBeLessThan(5);
+  expect(rows()[kept.length]?.objectKey).toStartWith("holding/");
 });
 
 test("an Omi page is placed by its own stamp, whatever time the phone sends beside it", async () => {

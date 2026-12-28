@@ -1,25 +1,15 @@
 // A thin phone's raw pages the owner's choice keeps out of AUDIO_DIR: their rows stay in `raw_pages`, their bytes are a file
-// under `holding/` until every page of it is processed. Then those placed in a time everyone's voice was kept move to
-// AUDIO_DIR, the other rows' key is emptied and the file is deleted.
+// under `holding/`. Those placed in a time everyone's voice was kept move to AUDIO_DIR at once. The others stay until every
+// page of their file is processed: then the rows' key is emptied and the file deleted, in that order.
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
-import { pagePieces, rawPages } from "@voice/db/schema";
-import {
-  and,
-  asc,
-  eq,
-  gte,
-  inArray,
-  like,
-  lte,
-  max,
-  min,
-  sql,
-} from "drizzle-orm";
+import { rawPages } from "@voice/db/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import type { AudioStore } from "./audio-store";
 import { pagesKey, storeAudio } from "./audio-store";
+import { reportError } from "./error-reporting";
 import {
   everKeptOnlySomeVoices,
   keepsOnlySomeVoices,
@@ -28,9 +18,14 @@ import {
 export const HELD = "holding";
 /** Where the keys of raw pages kept in AUDIO_DIR start (`pagesKey`). */
 export const PLAIN = "pages";
-const LIKE_HELD = `${HELD}/%`;
+// As the partial index `raw_pages_held` says it, so a read of these pages never walks the others.
+const isHeldKey = sql.raw(
+  "raw_pages.object_key >= 'holding/' and raw_pages.object_key < 'holding0'"
+);
 /** The key of a raw page whose bytes were deleted. */
 export const RAW_PAGE_GONE = "";
+/** The key of a raw page whose bytes were lost before they were processed (a restored archive): they may come again. */
+export const RAW_PAGE_LOST = "lost";
 // Pages with no audio Life could read or place wait this long for a better version of it, and so do silent ones nothing
 // came after. Speech not cut yet is never let go.
 const UNCUT_MS = 7 * 86_400_000;
@@ -45,29 +40,60 @@ export const heldRawKeys = (db: Db) =>
   db
     .selectDistinct({ key: rawPages.objectKey })
     .from(rawPages)
-    .where(like(rawPages.objectKey, LIKE_HELD))
+    .where(isHeldKey)
     .all()
     .map(({ key }) => key);
 
-// Pages whose file is gone without being processed: one never labeled may come again from its phone, and one that was
-// labeled is passed over.
+const isNamed = (db: Db, key: string) =>
+  Boolean(
+    db
+      .select({ page: rawPages.pageIndex })
+      .from(rawPages)
+      .where(and(isHeldKey, eq(rawPages.objectKey, key)))
+      .limit(1)
+      .get()
+  );
+
+// Files a delete failed on (Windows, while another program reads one). A start deletes what no row names, so they are
+// remembered only until then.
+const undeleted = new Set<string>();
+
+/** A file about to be written again: no pass deletes it now. */
+export const keepHeldRaw = (key: string) => {
+  undeleted.delete(key);
+};
+
+/** Deletes a file under `holding/` no page's row names, or tries again at each pass until it goes. */
+export async function deleteHeldRaw(db: Db, audio: AudioStore, key: string) {
+  undeleted.delete(key);
+  if (isNamed(db, key)) {
+    return;
+  }
+  await audio.delete(key).catch((error: unknown) => {
+    undeleted.add(key);
+    reportError(db, "held raw pages delete", error);
+  });
+}
+
+// Pages whose file is gone without being processed. One never labeled is forgotten, so it is new when its phone sends it
+// again. One in a piece keeps its row: the cut passes over that piece until its bytes come again (`commitPages`).
 export function forgetLostRawPages(db: Db, keys: string[]) {
   if (keys.length === 0) {
     return;
   }
   db.transaction((tx) => {
-    const lost = inArray(rawPages.objectKey, keys);
+    const lost = and(isHeldKey, inArray(rawPages.objectKey, keys));
     tx.delete(rawPages)
       .where(and(lost, eq(rawPages.labeled, false)))
       .run();
-    tx.update(rawPages).set({ objectKey: RAW_PAGE_GONE }).where(lost).run();
+    tx.update(rawPages).set({ objectKey: RAW_PAGE_LOST }).where(lost).run();
   });
 }
 
 /** Some pages' bytes, back to back, and where each is in them. */
-export function partOf<P extends { offset: number; length: number }>(
+export function partOf<P extends { length: number }>(
   pages: P[],
-  from: Uint8Array
+  bytesOf: (page: P) => Uint8Array
 ) {
   let end = 0;
   const placed = pages.map((p) => {
@@ -75,80 +101,101 @@ export function partOf<P extends { offset: number; length: number }>(
     end += p.length;
     return { ...p, offset };
   });
-  const bytes = new Uint8Array(
-    Buffer.concat(
-      pages.map((p) => from.subarray(p.offset, p.offset + p.length))
-    )
-  );
+  const bytes = new Uint8Array(Buffer.concat(pages.map(bytesOf)));
   return { bytes, pages: placed, sha256: sha256Hex(bytes) };
 }
 
-// The files of a source every page of which is done: labeled, and cut with every piece it is in. A piece is read whole
-// (page-processing.ts), so nothing over any page of those pieces may still wait or be taken back: no recording that waits,
-// no fragment or job the archive hasn't sent.
+/**
+ * Held pages just placed in a time everyone's voice was kept go to AUDIO_DIR, before anything else is done with them: a
+ * page is only surely held or not once it is placed. False when they couldn't be written.
+ */
+export async function keepPlacedPages(
+  db: Db,
+  audio: AudioStore,
+  pages: {
+    /** Null for a page with no audio, or none that could be placed. */
+    at: { end: number; start: number } | null;
+    bytes: Uint8Array;
+    row: typeof rawPages.$inferSelect;
+  }[]
+) {
+  const free = everKeptOnlySomeVoices()
+    ? pages.filter(
+        ({ at, row }) =>
+          at !== null &&
+          row.objectKey.startsWith(`${HELD}/`) &&
+          !keepsOnlySomeVoices(at)
+      )
+    : [];
+  const [first] = free;
+  if (!first) {
+    return true;
+  }
+  const part = partOf(
+    free.map(({ bytes, row }) => ({
+      bytes,
+      index: row.pageIndex,
+      length: row.length,
+    })),
+    ({ bytes }) => bytes
+  );
+  const { pageIndex, sourceId } = first.row;
+  const key = pagesKey(sourceId, pageIndex, part.sha256);
+  if (!(await storeAudio(audio, key, part.bytes, part.sha256))) {
+    return false;
+  }
+  db.transaction((tx) => {
+    for (const { index, offset } of part.pages) {
+      tx.update(rawPages)
+        .set({ objectKey: key, offset })
+        .where(
+          and(eq(rawPages.sourceId, sourceId), eq(rawPages.pageIndex, index))
+        )
+        .run();
+    }
+  });
+  for (const old of new Set(free.map(({ row }) => row.objectKey))) {
+    await deleteHeldRaw(db, audio, old);
+  }
+  return true;
+}
+
+// The files of a source every page of which is done: labeled, and cut with every piece it is
+// in. A piece is read whole (page-processing.ts), so nothing over any page of those pieces may still wait or be taken back:
+// no recording that waits, no fragment or job the archive hasn't sent. A bare `+` keeps a query on the index of last pages:
+// what is not done is near the newest.
+export const doneFilesSql = (sourceId: string) => sql`
+  with files as (
+    select object_key as key, min(page_index) as first, max(page_index) as last, max(received_at) as received
+    from raw_pages where source_id = ${sourceId} and ${isHeldKey}
+    group by object_key having min(labeled) = 1
+  ), reach as (
+    select f.key, f.received,
+      min(f.first, coalesce((select min(+p.first_page) from page_pieces p where p.source_id = ${sourceId}
+        and +p.first_page <= f.last and p.last_page >= f.first), f.first)) as lo,
+      max(f.last, coalesce((select max(p.last_page) from page_pieces p where p.source_id = ${sourceId}
+        and +p.first_page <= f.last and p.last_page >= f.first), f.last)) as hi
+    from files f
+  )
+  select f.key from reach f join sources s on s.id = ${sourceId}
+  where not exists (select 1 from held_pages h where h.source_id = s.id and h.settled_at is null
+      and +h.first_page <= f.hi and h.last_page >= f.lo)
+    and not exists (select 1 from speech_fragments o where o.source_id = s.id and o.object_key is not null
+      and +o.first_page <= f.hi and o.last_page >= f.lo)
+    and not exists (select 1 from transcription_jobs j where j.source_id = s.id and j.state in ('queued', 'submitted')
+      and +j.first_page <= f.hi and j.last_page >= f.lo)
+    and case when f.received < ${clock().getTime() - UNCUT_MS}
+      then not exists (select 1 from page_pieces p where p.source_id = s.id and p.speech <> '[]'
+        and +p.first_page <= f.hi and p.last_page >= max(f.lo, s.pages_cut_from))
+      else f.hi < s.pages_cut_from
+        and not exists (select 1 from raw_pages where raw_pages.source_id = s.id and ${isHeldKey}
+          and raw_pages.object_key = f.key
+          and not exists (select 1 from page_pieces p where p.source_id = s.id
+            and +p.first_page <= raw_pages.page_index and p.last_page >= raw_pages.page_index)) end`;
 const doneFiles = (db: Pick<Db, "all">, sourceId: string) =>
-  db
-    .all<{ key: string }>(
-      sql`
-      with files as (
-        select object_key as key, min(page_index) as first, max(page_index) as last, max(received_at) as received
-        from raw_pages where source_id = ${sourceId} and object_key like ${LIKE_HELD}
-        group by object_key having min(labeled) = 1
-      ), reach as (
-        select f.key, f.received, f.last,
-          min(f.first, coalesce(min(p.first_page), f.first)) as lo, max(f.last, coalesce(max(p.last_page), f.last)) as hi
-        from files f left join page_pieces p on p.source_id = ${sourceId}
-          and p.first_page <= f.last and p.last_page >= f.first
-        group by f.key, f.received, f.first, f.last
-      )
-      select f.key from reach f join sources s on s.id = ${sourceId}
-      where not exists (select 1 from held_pages h where h.source_id = s.id and h.settled_at is null
-          and h.first_page <= f.hi and h.last_page >= f.lo)
-        and not exists (select 1 from speech_fragments o where o.source_id = s.id and o.object_key is not null
-          and o.first_page <= f.hi and o.last_page >= f.lo)
-        and not exists (select 1 from transcription_jobs j where j.source_id = s.id and j.state in ('queued', 'submitted')
-          and j.first_page <= f.hi and j.last_page >= f.lo)
-        and case when f.received < ${clock().getTime() - UNCUT_MS}
-          then not exists (select 1 from page_pieces p where p.source_id = s.id and p.speech <> '[]'
-            and p.first_page <= f.hi and p.last_page >= max(f.lo, s.pages_cut_from))
-          else f.hi < s.pages_cut_from
-            and not exists (select 1 from raw_pages r where r.source_id = s.id and r.object_key = f.key
-              and not exists (select 1 from page_pieces p where p.source_id = s.id
-                and p.first_page <= r.page_index and p.last_page >= r.page_index)) end`
-    )
-    .map(({ key }) => key);
+  db.all<{ key: string }>(doneFilesSql(sourceId)).map(({ key }) => key);
 
-// A done file's pages that turned out, once placed, to be of a time everyone's voice was kept: these stay, in AUDIO_DIR.
-const pagesToKeep = (db: Db, sourceId: string, key: string) =>
-  db
-    .select({
-      end: max(pagePieces.endAt),
-      index: rawPages.pageIndex,
-      length: rawPages.length,
-      offset: rawPages.offset,
-      start: min(pagePieces.startAt),
-    })
-    .from(rawPages)
-    .innerJoin(
-      pagePieces,
-      and(
-        eq(pagePieces.sourceId, rawPages.sourceId),
-        lte(pagePieces.firstPage, rawPages.pageIndex),
-        gte(pagePieces.lastPage, rawPages.pageIndex)
-      )
-    )
-    .where(and(eq(rawPages.sourceId, sourceId), eq(rawPages.objectKey, key)))
-    .groupBy(rawPages.pageIndex)
-    .orderBy(asc(rawPages.pageIndex))
-    .all()
-    .filter(
-      ({ end, start }) =>
-        end !== null &&
-        start !== null &&
-        !keepsOnlySomeVoices({ end: end.getTime(), start: start.getTime() })
-    );
-
-/** Lets a source's done files go. The rows first, then the file: a start deletes one whose rows name it no more. */
+/** Lets a source's done files go. The rows first, then the file: a start deletes one no row names. */
 export async function letGoOfRawPages(
   db: Db,
   audio: AudioStore,
@@ -157,48 +204,25 @@ export async function letGoOfRawPages(
   if (!everKeptOnlySomeVoices()) {
     return;
   }
-  for (const key of doneFiles(db, sourceId)) {
-    const keep = pagesToKeep(db, sourceId, key);
-    const bytes = keep.length > 0 ? await audio.get(key) : new Uint8Array();
-    if (!bytes) {
-      continue;
-    }
-    const part = partOf(keep, bytes);
-    const kept = pagesKey(sourceId, keep[0]?.index ?? 0, part.sha256);
-    if (
-      keep.length > 0 &&
-      !(await storeAudio(audio, kept, part.bytes, part.sha256))
-    ) {
-      continue;
-    }
-    const isLetGo = db.transaction((tx) => {
-      // Something may have been taken back while the file was written.
-      if (!doneFiles(tx, sourceId).includes(key)) {
-        return false;
-      }
-      for (const { index, offset } of part.pages) {
-        tx.update(rawPages)
-          .set({ objectKey: kept, offset })
-          .where(
-            and(eq(rawPages.sourceId, sourceId), eq(rawPages.pageIndex, index))
-          )
-          .run();
-      }
+  for (const key of undeleted) {
+    await deleteHeldRaw(db, audio, key);
+  }
+  const done = db.transaction((tx) => {
+    const keys = doneFiles(tx, sourceId);
+    if (keys.length > 0) {
       tx.update(rawPages)
         .set({ objectKey: RAW_PAGE_GONE })
-        .where(
-          and(eq(rawPages.sourceId, sourceId), eq(rawPages.objectKey, key))
-        )
+        .where(and(isHeldKey, inArray(rawPages.objectKey, keys)))
         .run();
-      return true;
-    });
-    if (isLetGo) {
-      await audio.delete(key);
     }
+    return keys;
+  });
+  for (const key of done) {
+    await deleteHeldRaw(db, audio, key);
   }
 }
 
-// Whether some page of [first, last] had its bytes deleted: that stretch was processed and can't be read again.
+// Whether some page of [first, last] has no bytes, deleted once processed or lost: that stretch can't be read.
 export const isRawGone = (
   db: Db,
   sourceId: string,
@@ -214,7 +238,7 @@ export const isRawGone = (
         and(
           eq(rawPages.sourceId, sourceId),
           sql`${rawPages.pageIndex} between ${first} and ${last}`,
-          eq(rawPages.objectKey, RAW_PAGE_GONE)
+          inArray(rawPages.objectKey, [RAW_PAGE_GONE, RAW_PAGE_LOST])
         )
       )
       .limit(1)
