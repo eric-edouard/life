@@ -1,0 +1,9 @@
+# Technical figures
+
+A figure is one HTML file here, put in a page with `<!-- visual: name -->`. `day-to-memory.html` is the reference.
+
+- `<figure class="scene" id="name" aria-label="…">`: the label says what is drawn and what the example is. No digits in the name.
+- `<ol class="beats">`: one `<li>` for each beat, one short sentence each. They are the subtitles, the text without motion, and what agents read in the Markdown.
+- `data-at="3"` shows an element from beat 3. `src/scene.ts` adds `on` from that beat, `now` during it, and `off` from `data-until`. The figure carries `data-beat`.
+- Its own `<style>` starts every selector with `#name`. Shared parts (`node`, `trace`, `wire`, `code`) are in `theme.css`.
+- The finished figure is the default state: it must make sense as a still image, with no script.

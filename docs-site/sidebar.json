@@ -16,6 +16,17 @@
     ]
   },
   {
+    "label": "How it’s built",
+    "collapsed": false,
+    "items": [
+      {
+        "label": "Memory",
+        "collapsed": true,
+        "items": ["how-its-built/memory/a-day-becomes-memory"]
+      }
+    ]
+  },
+  {
     "label": "Privacy and security",
     "collapsed": false,
     "items": [

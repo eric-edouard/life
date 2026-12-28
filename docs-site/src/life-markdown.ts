@@ -13,8 +13,19 @@ function visual(name: string, html: boolean): string {
     description !== undefined && description.length > 0,
     `Missing text alternative for ${name}`
   );
-  return html ? figure : description;
+  if (html) return figure;
+  const beats = [...figure.matchAll(/<li>(.*?)<\/li>/gs)].map(
+    ([, line = ""], i) => `${i + 1}. ${line.replaceAll(/<[^>]+>/g, "")}`
+  );
+  return figure.includes('class="beats"')
+    ? `${description}\n\n${beats.join("\n")}`
+    : description;
 }
+
+const scene = new Bun.Transpiler({
+  loader: "ts",
+  minifyWhitespace: true,
+}).transformSync(readFileSync(new URL("scene.ts", import.meta.url), "utf8"));
 
 function privacy(_match: string, heading: string, list: string): string {
   const fields = [...list.matchAll(/<li>([A-Za-z ]+): (.*?)<\/li>/gs)];
@@ -41,6 +52,12 @@ for (const file of globSync("dist/{**/index.html,**/*.md,llms-full.txt}")) {
       privacy
     );
     assert.ok(output.includes('<dl class="privacy-card">'), file);
+  }
+  if (html && output.includes('class="beats"')) {
+    output = output.replace(
+      "</body>",
+      () => `<script type="module">${scene}</script></body>`
+    );
   }
   if (output !== source) writeFileSync(file, output);
 }

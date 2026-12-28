@@ -475,3 +475,139 @@ nav[aria-label="Pagination"] a:hover {
   color: var(--flag);
   outline-color: currentColor;
 }
+
+/* Technical figures: src/scene.ts plays them, each figure's own <style> draws what is particular to it.
+   Finished is the default state, so a figure reads without script or motion. */
+.scene {
+  --move: 0.7s cubic-bezier(0.3, 0, 0.1, 1);
+  margin: 2.5rem 0;
+  color: var(--blume-muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.scene :is(p, ul, ol, li, figcaption) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scene b {
+  color: var(--blume-foreground);
+  font-weight: 600;
+}
+.scene [data-at] {
+  transition:
+    opacity var(--move),
+    transform var(--move),
+    background-color var(--move),
+    color var(--move);
+}
+.scene.plays [data-at]:not(.on, .stay) {
+  opacity: 0;
+  transform: translateY(-0.5rem);
+}
+/* A thing: a process, a device, a record. */
+.scene .node {
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--control);
+  background: var(--tile);
+}
+/* The one example the figure follows, wherever it goes. */
+.scene .trace {
+  color: var(--blume-accent);
+}
+.scene .node.trace {
+  background: color-mix(in srgb, var(--blume-accent) 16%, transparent);
+}
+/* A path, a record's field, a message on the wire. */
+.prose .scene :not(pre) > code {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.8125rem;
+}
+.scene .wire {
+  fill: none;
+  stroke: var(--wire);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.scene .wire.trace {
+  stroke: var(--blume-accent);
+}
+/* What it says now, like a subtitle: kept in view while a tall figure plays. */
+.scene .beats {
+  margin-top: 1.25rem;
+  counter-reset: beat;
+}
+.scene .beats > li {
+  position: relative;
+  padding: 0.1875rem 0 0.1875rem 1.75rem;
+  counter-increment: beat;
+}
+.scene .beats > li::before {
+  content: counter(beat);
+  position: absolute;
+  inset-inline-start: 0;
+}
+.scene.plays {
+  position: relative;
+}
+.scene.plays .beats {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  align-items: center;
+  min-height: 4rem;
+  padding: 0.5rem 3.25rem 0.5rem 0;
+  background: var(--blume-background);
+  color: var(--blume-foreground);
+  font-size: 1rem;
+}
+.scene.plays .beats > li {
+  grid-area: 1 / 1;
+  padding: 0;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.scene.plays .beats > li::before {
+  content: none;
+}
+.scene.plays .beats > li.now {
+  opacity: 1;
+}
+.scene > button {
+  position: sticky;
+  bottom: 0.625rem;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -3.375rem 0 0.625rem auto;
+  place-items: center;
+  color: var(--blume-muted-foreground);
+}
+.scene > button::before {
+  content: "";
+  width: 0.875rem;
+  height: 0.875rem;
+  background: currentColor;
+  clip-path: polygon(10% 0, 100% 50%, 10% 100%);
+}
+.scene > button[data-does="Pause"]::before {
+  clip-path: polygon(
+    10% 0,
+    38% 0,
+    38% 100%,
+    62% 100%,
+    62% 0,
+    90% 0,
+    90% 100%,
+    10% 100%
+  );
+}
+.scene > button[data-does="Play again"]::before {
+  width: 1.125rem;
+  height: 1.125rem;
+  clip-path: none;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 1 0 2.6-5.9M4 4v4.500h4.500'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
