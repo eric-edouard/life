@@ -1,9 +1,9 @@
 {
-  "codeSha256": "6600f3e2b2f04368375af50f40e7769611165e5dc26d31a2aab4919b0223c29b",
-  "engine": "claude",
+  "codeSha256": "6329330d1f163176029f3487f18f1d34fa8192226a0102f254bcd701ae64b4ae",
+  "engine": "openrouter",
   "file": "send-guard-t3-refusal.v2.md",
   "mode": "live",
-  "model": "haiku",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high",
   "outcomes": [
     {
       "id": "send-guard-t3-refusal-personal-t3-cli",
@@ -21,7 +21,8 @@
     }
   ],
   "outputs": "prompts/rechecks/send-guard-t3-refusal.calls.json",
-  "outputsSha256": "50fbab7297ab6eb48ca47f918ef0258f182605d5670b44eaebcbbeaadfeeeca2",
+  "outputsSha256": "bfc4b3549207bcab548a856485fb89cda176dd384c849d7691c5006292bab451",
   "promptSha256": "f8d686a6d3306c96864bc4cb32238d1abdb435a2c297f7849c960586820596d3",
-  "realCalls": 2
+  "realCalls": 2,
+  "routes": ["openrouter:Ornn"]
 }
