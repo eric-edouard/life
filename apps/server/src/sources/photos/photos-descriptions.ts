@@ -172,7 +172,7 @@ export function readDescriptionDetails(
             { model: string; prompt: string; text: string; uuid: string },
             [string, string]
           >(
-            "select uuid, model, prompt, text from descriptions where prompt like ? and outcome = 'described' and uuid in (select value from json_each(?))"
+            "select uuid, model, prompt, text from descriptions where prompt like ? and outcome = 'described' and text is not null and uuid in (select value from json_each(?))"
           )
           .all(ANY_VERSION, JSON.stringify(uuids))
           .map((r) => [
@@ -216,7 +216,7 @@ export function readDescriptionDetails(
                   },
                   [string, string]
                 >(
-                  "select cloud_guid, model, prompt, text from descriptions where prompt = ? and outcome = 'described' and cloud_guid in (select value from json_each(?))"
+                  "select cloud_guid, model, prompt, text from descriptions where prompt = ? and outcome = 'described' and text is not null and cloud_guid in (select value from json_each(?))"
                 )
                 .all(prompt, JSON.stringify(guids))
                 .map((r) => [
@@ -238,7 +238,7 @@ export function readDescriptionDetails(
                   },
                   [string, string]
                 >(
-                  "select fingerprint, model, prompt, text from descriptions where prompt = ? and outcome = 'described' and fingerprint in (select value from json_each(?))"
+                  "select fingerprint, model, prompt, text from descriptions where prompt = ? and outcome = 'described' and text is not null and fingerprint in (select value from json_each(?))"
                 )
                 .all(prompt, JSON.stringify(fingerprints))
                 .map((r) => [
@@ -317,7 +317,7 @@ export function readIdentityMatches(
           },
           [string]
         >(
-          "select cloud_guid, fingerprint, model, prompt, text from descriptions where prompt = ? and outcome = 'described' and (cloud_guid is not null or fingerprint is not null)"
+          "select cloud_guid, fingerprint, model, prompt, text from descriptions where prompt = ? and outcome = 'described' and text is not null and (cloud_guid is not null or fingerprint is not null)"
         )
         .all(prompt);
       for (const r of rows) {

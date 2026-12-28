@@ -20,6 +20,11 @@ import { LOG_DIR, setLogDir, timedLocalModel } from "../../core/log";
 import { setSettings, settings } from "../../core/settings";
 import type { Evidence } from "../../memory/units/gather";
 import {
+  readDescriptionDetails,
+  readHandled,
+  writeDescriptions,
+} from "../../sources/photos/photos-descriptions";
+import {
   clearDirtyPhotoDays,
   clearDirtyPhotoDaysIfUnchanged,
   readDirtyPhotoDayGenerations,
@@ -2861,7 +2866,84 @@ if (out !== "ok") throw new Error("expected ok");
     );
     expect(countAcknowledgedPhotos(rCount, "2026-12-01T00:00:00.000Z")).toBe(1);
 
-    // 6. disconnectSatelliteOnPrimary cleans up stored status safely.
+    // 6. POST /satellite/photos/described matches by uuid/cloudGuid/fingerprint without returning text,
+    // and sentinel primary rows are skipped by readHandled while ignored by readDescriptionDetails.
+    const descPath = join(r, "primary-descs.sqlite");
+    writeDescriptions(
+      [
+        {
+          cloudGuid: "CG-1",
+          model: "qwen",
+          outcome: "described",
+          text: "A sunny cafe",
+          uuid: "UUID-1",
+        },
+        {
+          fingerprint: "FP-2",
+          model: "qwen",
+          outcome: "described",
+          text: "A mountain trail",
+          uuid: "UUID-2",
+        },
+      ],
+      descPath
+    );
+    const satSentinelPath = join(r, "sat-descs.sqlite");
+    writeDescriptions(
+      [{ model: "primary", outcome: "described", uuid: "UUID-1" }],
+      satSentinelPath
+    );
+    expect(readHandled(satSentinelPath).has("UUID-1")).toBe(true);
+    expect(readDescriptionDetails(["UUID-1"], satSentinelPath).size).toBe(0);
+
+    const prevSources = settings().sources;
+    const prevPhotos = settings().photos;
+    setSettings({
+      ...settings(),
+      photos: { source: "satellite" },
+      sources: [...new Set([...prevSources, "photos"])],
+    });
+    try {
+      const descApp = new Hono<Admitted>()
+        .use("*", async (c, next) => {
+          c.set("auth", { clientId: "sat-desc", scopes: [], token: "tok" });
+          return await next();
+        })
+        .route("/", satelliteRoutes({ descriptionsPath: descPath }));
+      const descRes = await descApp.request(
+        "http://localhost/satellite/photos/described",
+        {
+          body: JSON.stringify({
+            items: [
+              { uuid: "UUID-1" },
+              { cloudGuid: "CG-1", uuid: "FRESH-LOCAL-UUID" },
+              { fingerprint: "FP-2", uuid: "ANOTHER-LOCAL-UUID" },
+              { uuid: "UNKNOWN-UUID" },
+            ],
+          }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        }
+      );
+      expect(descRes.status).toBe(200);
+      const descJson = z
+        .object({ described: z.array(z.string()) })
+        .strict()
+        .parse(await descRes.json());
+      expect(descJson.described.sort()).toEqual([
+        "ANOTHER-LOCAL-UUID",
+        "FRESH-LOCAL-UUID",
+        "UUID-1",
+      ]);
+    } finally {
+      setSettings({
+        ...settings(),
+        ...(prevPhotos !== undefined ? { photos: prevPhotos } : {}),
+        sources: prevSources,
+      });
+    }
+
+    // 7. disconnectSatelliteOnPrimary cleans up stored status safely.
     await disconnectSatelliteOnPrimary({
       clientId: "sat-client-hb",
       statusFile,
