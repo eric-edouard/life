@@ -31,6 +31,9 @@ export class PrePromptCancelled extends Error {
   }
 }
 
+/** Cancelled because nothing is left to run: no sign that its agent can't run (`recordRefusedStart`). */
+export class NothingToRun extends PrePromptCancelled {}
+
 /** How a run ended: `ok` false when it failed (`why`: its stop reason or error), and what it used, failed or not (none when the runtime can't say). */
 export interface RunEnd {
   providerResetAt?: string;

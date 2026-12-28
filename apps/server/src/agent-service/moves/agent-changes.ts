@@ -42,6 +42,7 @@ import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
 import { START_HELD_REF_PREFIX } from "../../records/ledger-entry";
 import { AgentChange, hasFixedSubject } from "../../records/registered-agent";
+import { tellMoveNotDone } from "../agent-turns/cannot-run-notices";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
   clearWatchOf,
@@ -680,6 +681,19 @@ function commitRoleRuntimeSetting(
       ask,
       error: "error" in r ? r.error : null,
     });
+    if ("error" in r) {
+      // He changed a setting and no answer waits for this.
+      tellMoveNotDone(
+        db,
+        {
+          agent_id: switchTo.agentId,
+          assignment_id: null,
+          to_agent: null,
+          to_runtime: switchTo.instanceId,
+        },
+        r.error
+      );
+    }
     return { ask, refused: "error" in r };
   })();
   if (done) {

@@ -59,8 +59,11 @@ import {
 } from "../../memory/reads/memory-holdings";
 import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
-import type { PrePromptRefusal } from "../../wire/main-session-wire";
-import { presentPrePromptRefusal } from "../../wire/main-session-wire";
+import {
+  recordRefusedStart,
+  retryHeldAgents,
+  TELL_AFTER,
+} from "../agent-turns/cannot-run-notices";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import { forwardedWordsOf } from "../assignments/forwarded-ask";
@@ -84,12 +87,8 @@ import { spendingGateOf } from "../owner-requests/spending-stop";
 import { runtimeFor, runtimeRefusalOf } from "../runtimes/runtime-for";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import {
-  bindResumedSession,
-  runAgentServiceTransaction,
-} from "../store/agent-service-writes";
+import { bindResumedSession } from "../store/agent-service-writes";
 import { upsertRuntimeBlock } from "../store/agent-session-writes";
-import { tellStillFailing } from "../store/handed-results";
 import { unreadLinesOf } from "./agent-service-polls";
 
 // The due wakes (the agent service spec, section 6): which turns the wake rule (`assignmentWakeOf`) says are due now, and what
@@ -301,24 +300,16 @@ async function wake(
   if (
     result.kind === "refused" &&
     result.reason === "cancelled" &&
-    result.refusal !== undefined
+    result.isMoot !== true &&
+    result.why !== "cancelled"
   ) {
-    recordBlock(due.a.runtime, result.why);
-    reportBlockedHandoff(db, s.id, result.refusal);
+    if (result.refusal !== undefined) {
+      recordBlock(due.a.runtime, result.why);
+    }
+    recordRefusedStart(db, due.a, s, result);
   }
   return result.kind === "started" || result.kind === "settled";
 }
-
-const reportBlockedHandoff = (
-  db: AgentService["db"],
-  assignmentId: string,
-  refusal: PrePromptRefusal
-): void => {
-  const text = presentPrePromptRefusal(refusal).text;
-  runAgentServiceTransaction(db, () =>
-    tellStillFailing(db, assignmentId, { stopped: text, text })
-  );
-};
 
 /**
  * The open session of assignment `s` that turn `turn` may resume, or null when it starts a fresh one: judged reminders
@@ -501,9 +492,6 @@ async function dispatchWake(
   };
 }
 
-/** How long a blocked AI may hold a reminder's turn before he is told (`tellUnchecked`): a short outage passes unsaid. */
-const UNCHECKED_AFTER_MS = 10 * MIN;
-
 /** Past the month's amount, how much later background work wakes (his `pastMonthWakeDelayMinutes`); his answers never wait. */
 export const pastMonthDelayOf = (isPassed = false) =>
   isPassed ? readPreferences().pastMonthWakeDelayMinutes * MIN : 0;
@@ -555,21 +543,29 @@ export async function wakeDue(agentService: AgentService) {
     }
     return r;
   };
+  // Read once a tick: each assignment of an agent tried again is tried, so none stays untold behind another.
+  const held = retryHeldAgents(agentService.db);
   let started = 0;
   for (const d of due) {
     if (started === STARTS_PER_TICK) {
       break;
     }
     const { a } = d;
+    if (held.has(a.id)) {
+      continue;
+    }
     const blocked = await refusalOnce(a.runtime);
     if (!blocked) {
       started += (await wake(agentService, a, d.s, recordBlock)) ? 1 : 0;
     } else if (d.s.reminder_id !== null) {
-      if (t - d.at > UNCHECKED_AFTER_MS) {
+      if (t - d.at > TELL_AFTER) {
         tellUnchecked(agentService.db, d.s, "ai");
       }
     } else {
-      reportBlockedHandoff(agentService.db, d.s.id, blocked.refusal);
+      recordRefusedStart(agentService.db, a, d.s, {
+        refusal: blocked.refusal,
+        why: blocked.detail,
+      });
     }
   }
 }

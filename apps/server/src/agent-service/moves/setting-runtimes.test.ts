@@ -7,6 +7,7 @@ import {
   runSelectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { latestMoveOf } from "../../agent-service-reads/move-read";
+import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { writeJson } from "../../core/files";
 import { AGENT_CHOICES } from "../../core/paths";
 import { setSettings } from "../../core/settings";
@@ -72,6 +73,12 @@ test("a blocked runtime refuses the switch once, never retried", async () => {
   expect(agentChangeOf(t.agentService.db, m?.ask ?? "")?.error).toBeTruthy();
   await followRuntimeSettings(t.agentService);
   expect(moveOf()?.ask).toBe(m?.ask ?? "");
+  // He changed a setting, so no answer tells him: his thread does, once.
+  expect(
+    threadEntriesAskedIn(t.agentService.db, "", "9999").map((e) => e.answer)
+  ).toEqual([
+    "“Ask Life” couldn’t switch to Claude, so it stays on OpenRouter. Claude can’t run on your computer right now.",
+  ]);
 });
 
 // His built-in defaults fill what he left unset at each start, never a move: a catalog that changes under no setting of
