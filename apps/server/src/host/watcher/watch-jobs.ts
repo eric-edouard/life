@@ -1,4 +1,4 @@
-import { clock, HOUR, isMeasuredCopy, MIN } from "../../core/clock";
+import { HOUR, isMeasuredCopy, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { TEST } from "../../core/paths";
@@ -27,7 +27,6 @@ import {
 import { lookForMatterWaits } from "../matters/matter-waits";
 import { chatFoldReader } from "../messaging/chat-fold";
 import { syncAppointments } from "../outputs/appointments-calendar";
-import { sendReport } from "../outputs/report";
 import {
   lookForAccessDone,
   lookForPaymentsDone,

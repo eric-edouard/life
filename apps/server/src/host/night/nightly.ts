@@ -79,7 +79,6 @@ import { backup, backupLine } from "../backups/backup";
 import { isMoveInProgress, isMoveParked } from "../backups/move-lease";
 import { healBridges } from "../bridges/bridges";
 import { recordRedCards } from "../health/broken-setup";
-import type { Card } from "../health/card";
 import { supervisedJob } from "../health/job-status";
 import { writeSpendingDays } from "../health/spending";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
