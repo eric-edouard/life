@@ -2,7 +2,13 @@ package com.ericedouard.life
 
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.connector.FakeLife.Companion.answer
+import com.ericedouard.life.connector.LifeCredentials
+import com.ericedouard.life.connector.TokenStore
+import java.io.File
 import java.io.IOException
+import kotlinx.serialization.json.Json
+import okhttp3.RequestBody.Companion.asRequestBody
 import java.nio.file.Files
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -18,6 +24,40 @@ fun signedVoice(token: String) = OkHttpClient.Builder().addInterceptor {
 }.build()
 
 class VoiceHttpTest {
+    private class DiskStore(private val file: File) : TokenStore {
+        override fun load(): LifeCredentials? = if (file.exists()) Json.decodeFromString<LifeCredentials>(file.readText()) else null
+        override fun save(credentials: LifeCredentials) = file.writeText(Json.encodeToString(credentials))
+        override fun swap(pairingId: String, credentials: LifeCredentials?): Boolean {
+            if (load()?.pairingId != pairingId) return false
+            if (credentials == null) file.delete() else save(credentials)
+            return true
+        }
+    }
+
+    @Test fun reopensTheFileAndStopsAfterASecondRefusal() {
+        for (finalStatus in listOf(200, 401)) FakeLife().use { life ->
+            val held = life.pair()
+            val store = FakeLife.Memory(held)
+            val bodies = java.util.Collections.synchronizedList(mutableListOf<ByteArray>())
+            life.voice { exchange ->
+                bodies.add(exchange.requestBody.use { it.readBytes() })
+                exchange.answer(if (exchange.requestHeaders.getFirst("Authorization") == "Bearer access-2") finalStatus else 401)
+            }
+            val file = Files.createTempFile("pages", ".bin").toFile()
+            try {
+                val bytes = ByteArray(131079) { it.toByte() }
+                file.writeBytes(bytes)
+                val client = MCPClient(store).voiceHttp(Pairing(life.origin + "/voice", "phone"), held, OkHttpClient())
+                val request = Request.Builder().url(life.origin + "/voice/backup").put(file.asRequestBody()).build()
+                assertEquals(finalStatus, client.newCall(request).execute().use { it.code })
+                assertEquals(1, life.refreshes)
+                assertEquals(2, bodies.size)
+                bodies.forEach { assertArrayEquals(bytes, it) }
+                assertArrayEquals(bytes, file.readBytes())
+            } finally { file.delete() }
+        }
+    }
+
     @Test fun oneRefreshThenStopAndNeverSendToAnotherHost() = FakeLife().use { life ->
         val held = life.pair()
         val store = FakeLife.Memory(held)
@@ -39,7 +79,8 @@ class VoiceHttpTest {
 
     @Test fun simultaneousVoiceCallsShareOneRefresh() = FakeLife().use { life ->
         val held = life.pair()
-        val store = FakeLife.Memory(held)
+        val file = Files.createTempFile("voice", ".json").toFile()
+        DiskStore(file).save(held)
         val waiting = java.util.concurrent.CyclicBarrier(3)
         val transport = OkHttpClient.Builder().addInterceptor {
             val fresh = it.request().header("Authorization") == "Bearer access-2"
@@ -51,13 +92,13 @@ class VoiceHttpTest {
         try {
             val replies = List(3) {
                 pool.submit<Int> {
-                    val client = MCPClient(store).voiceHttp(Pairing(life.origin + "/voice", "phone"), held, transport)
+                    val client = MCPClient(DiskStore(file)).voiceHttp(Pairing(life.origin + "/voice", "phone"), held, transport)
                     client.newCall(Request.Builder().url(life.origin + "/voice/changes").build()).execute().use { it.code }
                 }
             }
             assertEquals(listOf(200, 200, 200), replies.map { it.get(10, java.util.concurrent.TimeUnit.SECONDS) })
             assertEquals(1, life.refreshes)
-        } finally { pool.shutdownNow() }
+        } finally { pool.shutdownNow(); file.delete() }
     }
 
     @Test fun interruptedQueueRewriteKeepsUnrelatedEntries() {

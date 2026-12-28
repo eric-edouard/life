@@ -82,9 +82,9 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
   alias, phone, email, handle or chat id from the owner's `truth/` (Life's `scripts/gates/scrub-check.ts`; it skips
   without his data); first
   names, places and git history are on you.
-- voice serves one local page, the voice map (9 Nov, `docs/voice/decisions.md`), behind its scoped map token; its map routes are also reachable through its own public tunnel and Life's origin (`/voice`) with that token; the page itself never through Life's origin.
+- voice serves one local page, the voice map (9 Nov, `docs/voice/decisions.md`), behind its scoped map token. Life blocks the map page and map routes under `/voice`.
 - **Apple Health is read-only on the phone.** Settings alone asks for sleep and workouts; uploads go to `/apple-health`,
-  device-token only, with their own sequence cursor, never `change_log` (`docs/voice/decisions.md`).
+  phone grant only, with their own sequence cursor, never `change_log` (`docs/voice/decisions.md`).
 - **One process writes the archive.** The server holds `<file>.lock`; scripts open it read-only. Read production
   with `sqlite3 -readonly`, never write it.
 

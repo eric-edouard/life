@@ -381,6 +381,7 @@ test("a code serves once and only with its verifier; an unpaired registration is
 /** Life's sign-in state as it is on disk: what the pairing's prover and the bound `phoneIds` are read from. */
 const stateNow = () =>
   JSON.parse(readFileSync(SECRETS.oauth, "utf8")) as {
+    refresh: Record<string, { client: string }>;
     clients: Record<
       string,
       { name?: string; phone?: true; phoneIds?: string[]; redirects?: string[] }
@@ -615,6 +616,57 @@ test("the `phone` claim: set by a Mac-link-proved pairing on a new or a stored c
     access_token: string;
   };
   expect(await phoneOf(agent.access_token)).toBe(false);
+});
+
+test("phone refresh survives lost responses and a failed save until the successor is used", async () => {
+  const client = await registered("Life for Android");
+  const code = pair(undefined, undefined, PHONE_PROOF);
+  const initial = await signIn(client, code, CALLBACK, PHONE_PROOF);
+  if (!("refresh_token" in initial)) throw new Error("phone pairing failed");
+  const original = initial.refresh_token;
+  const started = Date.now();
+  const refresh = async (token: string, days = 0, status = 200) => {
+    const issuer = createIssuer(ORIGIN, RESOURCE, {
+      now: () => started + days * DAY,
+    });
+    const res = await issuer.app.request(
+      new Request(
+        `${ORIGIN}/auth/oauth2/token`,
+        form({
+          client_id: client,
+          grant_type: "refresh_token",
+          refresh_token: token,
+        })
+      )
+    );
+    expect(res.status).toBe(status);
+    if (status !== 200) return "";
+    return z
+      .object({ refresh_token: z.string().min(1) })
+      .parse(await res.json()).refresh_token;
+  };
+  const [first, concurrent] = await Promise.all([
+    refresh(original),
+    refresh(original),
+  ]);
+  expect(first).toBe(concurrent);
+  expect(first).not.toBe(original);
+  // Three replies lost or not saved. Restart with the only token durable on the phone.
+  expect(await refresh(original)).toBe(first);
+  expect(await refresh(original, 7)).toBe(first);
+  await refresh(original, 91, 400);
+  const second = await refresh(first, 8);
+  await refresh(original, 8, 400);
+  expect(await refresh(first, 9)).toBe(second);
+  const grants = stateNow().refresh;
+  expect(Object.values(grants).filter((r) => r.client === client)).toHaveLength(
+    2
+  );
+  for (const raw of [original, first, second])
+    expect(JSON.stringify(grants)).not.toContain(raw);
+  revokePairedApp(client, "remove phone", "tap");
+  await refresh(first, 9, 400);
+  await refresh(second, 9, 400);
 });
 
 // Regression case: revoke-paired-app-ends-its-tokens.

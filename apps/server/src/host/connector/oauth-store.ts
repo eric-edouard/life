@@ -70,6 +70,7 @@ export const Stored = z.object({
       pairingId: z.string().optional(),
       expires: z.number(),
       uses: z.number().optional(),
+      rotationNonce: z.string().optional(),
     })
   ),
   // When the code last used would have run out, never the code: it tells the phone that showed it that it was used.
