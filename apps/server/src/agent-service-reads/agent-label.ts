@@ -23,20 +23,22 @@ export const withSinceOf = (
     ? `${label} · since ${Temporal.PlainDate.from(localDate(a.created_at)).toLocaleString("en-GB", { day: "numeric", month: "short" })}`
     : label;
 
-/**
- * A registered agent as the owner's lists name it, built at each read and never stored: its name or its role's, else the matter it
- * works on ("+2" for the other matters it holds), else `agentDisplayTitleOf`; a worker's ends with its day (`withSinceOf`).
- */
-export function agentLabelOf(
-  a: Pick<AgentRow, "brief" | "created_at" | "name" | "role">,
+/** What agent `a` is called: its name or its role's, else the matter it works on ("+2" for the other matters it holds), else `agentDisplayTitleOf`. */
+export function agentNameOf(
+  a: Pick<AgentRow, "brief" | "name" | "role">,
   matterTitle: string | undefined,
-  otherMatters: number
+  otherMatters = 0
 ): string {
   const matter = shortMatterTitleOf(matterTitle);
   const isNamed = Boolean(a.name) || a.role !== null;
-  const base =
-    isNamed || matter === ""
-      ? agentDisplayTitleOf(a)
-      : `${matter}${otherMatters > 0 ? ` +${otherMatters}` : ""}`;
-  return withSinceOf(base, a);
+  return isNamed || matter === ""
+    ? agentDisplayTitleOf(a)
+    : `${matter}${otherMatters > 0 ? ` +${otherMatters}` : ""}`;
 }
+
+/** A registered agent as the owner's lists name it, built at each read and never stored: `agentNameOf`, a worker's ending with its day (`withSinceOf`). */
+export const agentLabelOf = (
+  a: Pick<AgentRow, "brief" | "created_at" | "name" | "role">,
+  matterTitle: string | undefined,
+  otherMatters: number
+): string => withSinceOf(agentNameOf(a, matterTitle, otherMatters), a);

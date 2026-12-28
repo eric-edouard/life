@@ -252,6 +252,8 @@ interface Ending {
   end: RunEnd;
   isOwnFailure?: boolean;
   ownerLine?: string;
+  /** Why Life refused it, kept for the move it was the first turn of (`SettleOptions.refusedFor`). */
+  refusedFor?: string;
 }
 
 /** What he reads when his agent choices refused work on his standing ask (`scopeRefusalOf` names instances and refs). */
@@ -263,13 +265,17 @@ const settleWith = async (
   agentService: AgentService,
   context: TurnContext,
   turn: number,
-  { end, isOwnFailure, ownerLine }: Ending
+  { end, isOwnFailure, ownerLine, refusedFor }: Ending
 ): Promise<RunAgentTurnResult> => {
   const settleInTx =
     context.mode === "ask"
       ? await context.prepareSettleInTx(end, isOwnFailure)
       : undefined;
-  await settleAgentTurn(agentService, turn, end, { ownerLine, settleInTx });
+  await settleAgentTurn(agentService, turn, end, {
+    ownerLine,
+    refusedFor,
+    settleInTx,
+  });
   return { end, kind: "settled", turn };
 };
 
@@ -369,6 +375,7 @@ async function settleOutOfScopeTurn(
   const tellAsk = await readFailedStandingAsk(db, turn, false);
   const settled = await settleWith(agentService, options.context, turn, {
     end: { ok: false, why: outOfScope },
+    refusedFor: NOT_ALLOWED,
     ...(tellAsk && { ownerLine: NOT_ALLOWED }),
   });
   if (

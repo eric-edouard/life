@@ -145,6 +145,11 @@ The dated rulings below say what each step may and may not do.
   stored turns and notices. The push follows a card's rules (`sensitive`, `quiet`, the chat's own notify and mute). Nothing
   is told once his `direct` no longer holds or he stopped the agent, nor when a turn simply ends with neither a wait nor a
   finish.
+- An agent whose move failed or that can't run is told once (`agent-turns/cannot-run-notices.ts`, 28 Dec 2026), by code, with
+  why in plain words and never raw error text. Can't run: every start refused for 10 minutes, or its retries spent; told
+  again only once a turn of it ran to its end, one notice for all the agents a whole AI holds up. Handed work is told in its
+  own conversation instead (`tellStillFailing`), a reminder on its own line. A move he replaced, one whose agent he stopped
+  and one whose matter closed are silent. A turn a restart cut is no failure.
 - His reaction on an agent's late reply (`reply.reacted`, `agent-service/main-session/thread-entries.ts`) wakes the agent whose agent service turn wrote
   it, at once; the main session still wakes only on his words and hears his reactions at his next ask.
 - An ended call (`call.ended`) is queued when its recorded window has ended and overlapping Voice turns have settled. The agent service checks ends in the past seven days. Sources with hangup readers (`readEnded` on `Descriptor`: Phone/FaceTime, WhatsApp, LINE, Instagram, Messenger) are queried by hangup; chat readers that only query starts look back eight days. Conflicting or unverified WhatsApp timing supplies no window; a WhatsApp call picked up on another device ends with its recorded conversation (`pickedUpCallEndOf`). The wake carries turn refs; once the voice store is past a call with none, it goes out unrecorded (`endedCallEventIdOf`) so no wait hangs on it.

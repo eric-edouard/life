@@ -7,7 +7,7 @@ Both `../host/` and `../agent-service/` read through this layer without mutating
 | Area | Key files | What it does |
 | --- | --- | --- |
 | Schema & store access | `agent-service-schema.ts`, `agent-service-shape.ts`, `agent-service-read.ts`, `store-copies.ts` | Store schema, shape checks, bounded read-only queries, test copies. |
-| Agents, turns & work | `agent-reads.ts`, `agent-service-turn-reads.ts`, `handed-work-reads.ts`, `requested-work.ts`, `active-helpers.ts`, `agent-choices.ts` | Active agents, turn usage/spending, handed/requested work, model choices. |
+| Agents, turns & work | `agent-reads.ts`, `agent-service-turn-reads.ts`, `handed-work-reads.ts`, `requested-work.ts`, `cannot-run.ts`, `active-helpers.ts`, `agent-choices.ts` | Active agents, turn usage/spending, handed/requested work, model choices. |
 | Main session & thread | `main-session-status.ts`, `main-session-activity.ts`, `standing-main-read.ts`, `thread-reads.ts`, `ask-files.ts`, `prompt-suggestion-read.ts` | Ask Life status, thread entries, attachments, prompt suggestions. |
 | Wakes, moves & questions | `wake-policy.ts`, `matter-wake-reads.ts`, `meaning-wait-reads.ts`, `move-read.ts`, `open-questions.ts`, `owner-request-assignment-reads.ts` | Wake policy, matter waits, runtime moves, open agent questions. |
 | Reminders & safety | `reminder-reads.ts`, `reminder-ringing.ts`, `reminder-schedule.ts`, `reminder-words.ts`, `assignment-power.ts`, `deleted-content-sessions.ts`, `owner-day.ts` | Reminder schedules/ringing, read-only power checks, deleted-content sessions. |

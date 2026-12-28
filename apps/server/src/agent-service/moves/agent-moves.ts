@@ -16,6 +16,7 @@ import type {
   ParkedSession,
 } from "../../agent-service-reads/move-read";
 import {
+  firstMoveTurnStartOf,
   isWaitingSwitch,
   MOVE_REASONS,
   moveLatestTurnOf,
@@ -36,6 +37,11 @@ import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
 import type { AgentChange } from "../../records/registered-agent";
 import { hasFixedSubject } from "../../records/registered-agent";
+import {
+  forgetAiTrouble,
+  refusedSinceOf,
+  tellMoveFailed,
+} from "../agent-turns/cannot-run-notices";
 import { fenceOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
   blockOf,
@@ -207,9 +213,12 @@ export function recordReassignmentOrRuntimeSwitch(
   return { id: from.id };
 }
 
-/** Move `m` failed before its commit, or rolled back: why (`MoveFailure`). */
+/** Move `m` failed before its commit, or rolled back: why (`MoveFailure`), marked and told in one write. */
 function fail(db: AgentService["db"], m: MoveRow, failure: MoveFailure) {
-  markMoveFailed(db, m.ask, failure, now());
+  db.transaction(() => {
+    markMoveFailed(db, m.ask, failure, now());
+    tellMoveFailed(db, { ...m, failed: failure });
+  })();
   log("agent-service.move", { ask: m.ask, failure, ok: false });
 }
 
@@ -261,6 +270,7 @@ function commitSwitch(
   db.transaction(() => {
     recordMoveRuntimeOrigin(db, m.ask, a, now());
     switchAgentRuntime(db, a.id, toRuntime, reusable);
+    forgetAiTrouble(db, a.id);
     if (requestedWorkSince() === undefined) {
       markAssignmentDueNow(
         db,
@@ -369,6 +379,7 @@ function rollback(
       rollbackRuntimeMove(db, m, now(), "his move did not go");
     }
     fail(db, m, failure);
+    forgetAiTrouble(db, m.to_agent ?? m.agent_id, failure === "not_started");
   })();
 }
 
@@ -410,26 +421,42 @@ const isReopenedBy = (
     )
     .get(a.id, a.runtime, ref, m.moved_at ?? "") !== null;
 
+/** Since when move `m` could have started: `startableSinceOf`, or sooner its first try, one refused before any turn (`refusedSinceOf`) or cut by a restart included. */
+function triedSinceOf(db: AgentService["db"], holder: string, m: MoveRow) {
+  const cut = firstMoveTurnStartOf(db, m);
+  const refused = refusedSinceOf(db, holder);
+  const tries = [
+    startableSinceOf(db, holder, m),
+    cut && Date.parse(cut),
+    refused === undefined
+      ? null
+      : Math.max(refused, Date.parse(m.moved_at ?? "")),
+  ].filter((t) => t !== null);
+  return tries.length > 0 ? Math.min(...tries) : null;
+}
+
 /**
  * The starting phase of committed move `m`: its first turn ended without beginning, its holder stopped, or none began
- * within `STARTING_WITHIN` of when the agent service could run it (`startableSinceOf`) rolls it back (the turn fenced first). One that began is done (`unfinishedMoves` leaves it).
+ * within `STARTING_WITHIN` of when the agent service could run it (`triedSinceOf`) rolls it back (the turn fenced first). One that began is done (`unfinishedMoves` leaves it).
  */
 async function advanceStarting(agentService: AgentService, m: MoveRow) {
   const { db } = agentService;
   const holder = m.to_agent ?? m.agent_id;
   const latest = moveLatestTurnOf(db, m);
   const switched = m.assignment_id ? null : agentOf(db, holder);
+  // A turn a restart cut says nothing of the move: its wake is owed again.
+  const hasFailed = Boolean(latest?.ended_at) && latest?.outcome !== "cut";
   if (
-    latest?.ended_at &&
+    hasFailed &&
     switched?.status === "active" &&
-    isReopenedBy(db, m, switched, latest.session)
+    isReopenedBy(db, m, switched, latest?.session ?? null)
   ) {
     return await startFresh(agentService, m, switched);
   }
-  const since = startableSinceOf(db, holder, m);
+  const since = triedSinceOf(db, holder, m);
   const isLate = since !== null && clock().getTime() - since > STARTING_WITHIN;
   let failure: MoveFailure | null = null;
-  if (latest?.ended_at) {
+  if (hasFailed) {
     failure = "not_started";
   } else if (agentOf(db, holder)?.status !== "active") {
     failure = "stopped";
