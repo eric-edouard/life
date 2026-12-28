@@ -13,7 +13,7 @@ over them); a card's parts live in `LifeUI/CardBlocks.swift`, drawn by its one b
 
 What the phone shows and how it behaves is in `docs/product.md` ("The phone") and the dated picks in
 `docs/design/philosophy.md`; this file keeps the rules for its code.
-iOS and Android (`apps/android/AGENTS.md`) are first-class phone twins: ship user-facing phone changes on both platforms together unless an owner-approved platform difference applies.
+This code builds the iPhone and the Mac app; Android (`apps/android/AGENTS.md`) is their twin. Ship what a person sees on all three together, unless the owner approved a difference.
 `apps/ios/Life/` also builds the Mac desktop app (Mac Catalyst): keep shared logic and views in shared files, put platform-only UI/services in sibling `Phone/` vs `Mac/` folders (never `#if targetEnvironment(macCatalyst)` in `apps/ios/Life/`, enforced by `scripts/gates/ios-destinations.test.ts`), and check whether `Mac/` needs wide-pane, keyboard, hover, or copy treatment whenever editing shared UI or `Phone/` seams (`/unlock`, `/admin/run`, and `/computer-screen` stay permanently phone-only).
 
 Once paired and past onboarding, `RootView` draws the tabs (Life, Messaging and Search; never before, so no tab bar in

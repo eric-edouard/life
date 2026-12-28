@@ -61,13 +61,16 @@ test("ordinary PRs need no review text, agent identity or tracker", () => {
 
 describe("an app change says what happens on all three apps", () => {
   const all =
-    "- iPhone: new row, seen on the simulator\nMac app: same row, built\nAndroid: same row, tests";
+    "- **iPhone:** new row, seen on the simulator\n**Mac app**: same row, built\nAndroid: same row, tests";
   const shared = ["apps/ios/Life/Root/RootView.swift"];
   it("names the missing apps, whichever app the change starts from", () => {
     for (const files of [
       shared,
       ["apps/ios/Life/Settings/Mac/OverviewPane.swift"],
       ["apps/ios/Kit/Sources/ServerAPI/A.swift"],
+      ["apps/ios/LifeWire/Sources/LifeWire/A.swift"],
+      ["apps/ios/Widgets/HomeWidget.swift"],
+      ["apps/android/wear/src/main/kotlin/A.kt"],
       ["apps/android/app/src/main/kotlin/App.kt"],
     ]) {
       expect(check("", { files })[0]).toContain(
@@ -77,6 +80,9 @@ describe("an app change says what happens on all three apps", () => {
     }
     expect(
       check("iPhone: a\nMac app:\nAndroid: b", { files: shared })[0]
+    ).toContain("(missing: Mac app)");
+    expect(
+      check("iPhone: a\n**Mac app:**\nAndroid: b", { files: shared })[0]
     ).toContain("(missing: Mac app)");
   });
   it("does not count lines inside a code block", () => {

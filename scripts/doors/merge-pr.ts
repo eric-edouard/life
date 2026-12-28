@@ -87,7 +87,7 @@ const checkClosingRefs = (refs: Set<string>, input: PrMergeInput): string[] =>
 
 /** Code a person can see or feel in the iPhone, Mac or Android app. */
 const APP_CODE =
-  /^apps\/(?:ios\/(?:Life|LifeUI|LifeSettingsUI|Shared|Kit\/Sources)|android\/app\/src\/main)\//u;
+  /^apps\/(?:ios\/(?:Life|LifeUI|LifeSettingsUI|Shared|Widgets|Watch|Share|NotificationContent|NotificationService|(?:Kit|LifeWire)\/Sources)|android\/(?:app|wear|watch)\/src\/main)\//u;
 
 /** An app change says what happens on all three apps, one line each, so none is forgotten (the owner, 28 Dec 2026). */
 const appPlatformProblemsOf = (
@@ -100,7 +100,10 @@ const appPlatformProblemsOf = (
   const missing = ["iPhone", "Mac app", "Android"].filter(
     (app: string): boolean =>
       !lines.some((l: TextLine): boolean =>
-        new RegExp(`^\\s*(?:[-*]\\s+)?${app}:\\s*\\S`, "iu").test(l.text)
+        new RegExp(
+          `^\\s*(?:[-*]\\s+)?(?:\\*\\*)?${app}(?::\\*\\*|\\*\\*:|:)\\s*[^\\s*]`,
+          "iu"
+        ).test(l.text)
       )
   );
   return missing.length === 0

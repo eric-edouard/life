@@ -14,8 +14,8 @@ Life is in its building phase: pilots have it, but much is broken, so speed of t
 There is no commitment to support earlier Life versions.
 Windows and macOS are first-class hosts. For shared host changes, check both paths and report any untested platform.
 **Three apps, one change (the owner, 28 Dec 2026):** iPhone, Mac and Android are all first-class. Design, build and check anything a person sees on all three together, or state an owner-approved difference. The merge door asks for one `iPhone:`, `Mac app:` and `Android:` line in the PR body.
-- `apps/ios/Life`, `LifeUI`, `LifeSettingsUI`, `Shared` and `Kit` change the iPhone **and** the Mac app: build both, and think wide window, pointer and keyboard as well as phone and Duo.
-- `Phone/` changes the iPhone alone, `Mac/` the Mac app alone: say what the other does instead.
+- `apps/ios/Life`, `LifeUI`, `LifeSettingsUI`, `LifeWire`, `Shared` and `Kit` change the iPhone **and** the Mac app: build both, and think wide window, pointer and keyboard as well as phone and Duo.
+- `Phone/`, widgets, notifications, sharing and the watch change the iPhone alone, `Mac/` the Mac app alone: say what the other does instead.
 - `apps/android` is its own code: port the change.
 - The server's wire, prompts and wording reach all three.
 `apps/ios/Life/` also builds the Mac desktop app (Mac Catalyst): keep shared logic and views in shared files, isolate platform-only code in `Phone/` vs `Mac/` (never `#if targetEnvironment(macCatalyst)` in `apps/ios/Life/`, enforced by `scripts/gates/ios-destinations.test.ts`).
