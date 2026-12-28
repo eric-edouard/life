@@ -183,10 +183,8 @@ struct MessageRow: View {
             .highPriorityGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in focus(focused) })
             .messageMenu(
                 actions: { focused.acts },
-                reactions: {
-                    guard canAct, item.look.body == .bubble, !isLine, !isCall else { return nil }
-                    return chat.takes(in: message.chat)?.reaction.quick(mostUsed: mostUsed, mine: mine)
-                }, mine: mine, pick: react, remove: unreact, more: { isPickingEmoji = true }
+                reactions: { quickReactions }, mine: mine, pick: react, remove: unreact,
+                more: { isPickingEmoji = true }
             )
             .accessibilityAction(named: "Actions") { focus(focused) }
     }
@@ -517,11 +515,15 @@ struct MessageRow: View {
         }
     }
 
+    /// Quick reactions for this row, or nil when the chat cannot take reactions on it right now.
+    private var quickReactions: QuickReactions? {
+        guard canAct, item.look.body == .bubble, !isLine, !isCall else { return nil }
+        return chat.takes(in: message.chat)?.reaction.quick(mostUsed: mostUsed, mine: mine)
+    }
+
     /// The reaction bar over it, where its chat takes reactions now and it is a message one reacts to.
     @ViewBuilder private var bar: some View {
-        if canAct, item.look.body == .bubble, !isLine, !isCall,
-            let quick = chat.takes(in: message.chat)?.reaction.quick(mostUsed: mostUsed, mine: mine)
-        {
+        if let quick = quickReactions {
             ReactionBar(
                 quick: quick, mine: mine,
                 pick: { key in

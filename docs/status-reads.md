@@ -333,9 +333,12 @@ Everything this host takes in, works out and does, at three levels (`host/status
 # Live flow
 
 `GET /live-flow` on the connector requires a currently paired phone or Mac app. It returns `LiveFlow` with
-`sources` on the left, `computer` in the middle, `life` on the right and the paired `satellite` (name and health) or null.
-Array order and `group` place each node. Each has a name, health and today's `arrived` count. `hostOnly` means a helper
-cannot run that part. Helper-capable sources also name their current collector in `collectedOn` (`primary` or `satellite`).
+`sources` on the left, `computer` in the middle, `life` on the right and the paired `satellite` (`name`, `health`,
+`line`, `state`, and optional `hostComputer`) or null.
+Array order and `group` place each node. Each node carries `id`, `name`, `icon`, short display `line`, `health`,
+today's `arrived` count, and optional `hostComputer` (for the computer node). `hostOnly` means a helper cannot run that
+part. Helper-capable sources also name their current collector in `collectedOn` (`primary` or `satellite`).
+Free-text `status` is excluded so account addresses never cross `/live-flow`.
 The response is never cached. A 503 means the overview is still loading.
 
 # Life's window

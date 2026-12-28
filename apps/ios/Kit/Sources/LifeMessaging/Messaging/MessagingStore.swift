@@ -485,7 +485,7 @@ public final class MessagingStore {
 
     /// A card's push came: refresh the list so badges and draft indicators update inline.
     public func cardPushed() async {
-        guard front.visibility == .active else { return }
+        guard front.visibility.isOnScreen else { return }
         await list.refresh(isAfterChange: true)
     }
 

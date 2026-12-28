@@ -9,6 +9,7 @@ nonisolated enum PhoneServices {
     static let pairingDestination = PairLink.Destination.phone
     static let usesWatch = true
     static let usesBackgroundTasks = true
+    static let canUnlockComputer = true
     static let permissions: [PhonePermission] = PhonePermission.allCases
     @MainActor static func registerForPush(_ application: UIApplication) {
         application.registerForRemoteNotifications()

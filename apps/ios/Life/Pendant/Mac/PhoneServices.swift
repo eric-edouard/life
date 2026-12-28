@@ -9,6 +9,7 @@ nonisolated enum PhoneServices {
     static let pairingDestination = PairLink.Destination.mac
     static let usesWatch = false
     static let usesBackgroundTasks = false
+    static let canUnlockComputer = false
     static let permissions: [PhonePermission] = [.notifications, .microphone]
     @MainActor static func registerForPush(_ application: UIApplication) {}
     static let systemName = "macOS"

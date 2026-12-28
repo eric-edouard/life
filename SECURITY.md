@@ -317,8 +317,10 @@ Phone, Mac app, satellite and agent claims exclude one another. The paired phone
 requests, typed cards, chats, network and site sign-ins, 1Password, attachments and page previews, settings (including
 `phone.*`), AI accounts, sleep, connected apps and Lives, plugins, host updates, backup status, reminder Done, Later
 and Stop, and the Messages automation test. Tool declarations govern both discovery and calls.
-Only these two apps may read `GET /live-flow` on the connector. The no-store map contains names, placement, health,
-counts and helper availability. It excludes recent items, facts, controls and action targets. The full overview stays local.
+Only these two apps may read `GET /live-flow` on the connector. The no-store map contains node ids, names, icons,
+short display lines, placement, health, counts, computer shape (`hostComputer`) and helper availability (`name`,
+`health`, `line`, `state`, `hostComputer`). It excludes free-text `status` (which can include account addresses), recent
+items, facts, controls and action targets. The full overview stays local.
 The Mac cannot unlock (including a card’s Unlock answer), run as administrator or use the screen, input or clipboard routes.
 It cannot attest a web address install. Pairing, using or revoking a Mac does not represent a phone for setup, admin or
 Face ID readiness, push or Live Activity tokens, test notifications, build notices, ringing, wakes, Hey Life, Siri, daily

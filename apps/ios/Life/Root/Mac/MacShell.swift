@@ -13,10 +13,6 @@ extension RootView {
     func authenticated<Phone: View>(@ViewBuilder phone: () -> Phone) -> some View {
         MacShell(
             pairing: life.pairedLife, refresh: life.refreshIntegrations,
-            read: { target in
-                guard let api = life.api as? MCPLifeAPI else { return nil }
-                return try? await api.readLiveFlow(for: target)
-            },
             root: { tab(for: $0) },
             detail: { page in
                 lifeEnvironment(DesktopPage(page: page, life: life))
@@ -98,7 +94,6 @@ private struct MacShell<Root: View, Detail: View>: View {
 
     let pairing: PairedLife?
     let refresh: () async -> Void
-    let read: (PairingTarget) async -> LiveFlow?
     let root: (AppTab) -> Root
     let detail: (Page) -> Detail
     @Environment(OutsideThreadDoor.self) private var door
@@ -149,14 +144,10 @@ private struct MacShell<Root: View, Detail: View>: View {
                     }
 
                     if let index = settingsIndex {
-                        HStack(spacing: Metrics.Spacing.zero) {
-                            PageRouter(path: .constant([Page]())) { DesktopSettings(pairing: pairing, read: read) }
-                                .frame(width: path.count == index + 1 ? available : available * 0.46)
-                            if path.count > index + 1 { stack(from: index + 1) }
-                        }
-                        .frame(width: available)
-                        .frame(maxHeight: .infinity)
-                        .background(Palette.bg)
+                        settingsStack(from: index)
+                            .frame(width: available)
+                            .frame(maxHeight: .infinity)
+                            .background(Palette.bg)
                     }
                 }
                 .frame(width: available, alignment: .leading)
@@ -236,13 +227,31 @@ private struct MacShell<Root: View, Detail: View>: View {
         .clipped()
     }
 
+    private func settingsStack(from index: Int) -> some View {
+        let pages = path
+        let slice = Array(pages.dropFirst(index + 1))
+        let selected = tab
+        let binding = Binding(
+            get: { slice },
+            set: { shorter in
+                guard shorter.count < slice.count, door.path(of: selected) == pages else { return }
+                door.keepPages(index + 1 + shorter.count, in: selected)
+            })
+        return PageRouter(path: binding) {
+            SettingsHome()
+                .environment(\.isTopLayer, slice.isEmpty && door.modals.isEmpty)
+                .navigationDestination(for: Page.self) { page in detail(page) }
+        }
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .clipped()
+    }
+
     private func context(_ chat: ChatPagePresentation, id: UUID) -> some View {
-        let read = messaging.page(chat.target).read.value?.chat
+        let route = messaging.chatHeaderDestination(for: chat.target, fallbackName: chat.name)
         return PageRouter(path: .constant([Page]())) {
             Group {
-                if let ref = read?.personNotify?.person ?? chat.target.person {
-                    ProfileFullScreenView(
-                        presentation: ProfilePresentation(ref: ref, name: read?.name ?? chat.name, chat: chat.target))
+                if case .profile(let presentation) = route {
+                    ProfileFullScreenView(presentation: presentation)
                 } else {
                     ChatInfoSheet(target: chat.target)
                 }
@@ -463,10 +472,7 @@ extension View {
         Group {
             switch route {
             case .computerUnlock, .computerScreen, .pendantPair, .pendantReplace, .camera:
-                VStack {
-                    Text("Open Life on your phone to do this.")
-                    Button("Close", action: close)
-                }.padding()
+                PhoneOnlyPage(message: "Open Life on your phone to do this.", close: close)
             default: self
             }
         }

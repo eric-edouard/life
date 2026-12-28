@@ -173,6 +173,22 @@ targetTemplates:
           dirty=$(git -C "$SRCROOT" diff --quiet HEAD || echo +)
           stamp="$(git -C "$SRCROOT" rev-parse --short HEAD 2>/dev/null || echo nogit)$dirty"
           [ -f "$SCRIPT_OUTPUT_FILE_0" ] && [ "$(cat "$SCRIPT_OUTPUT_FILE_0")" = "$stamp" ] || printf '%s\n' "$stamp" > "$SCRIPT_OUTPUT_FILE_0"
+      - name: Bundle overview flow assets
+        basedOnDependencyAnalysis: false
+        script: |
+          set -eu
+          [ "$PLATFORM_NAME" = macosx ] || exit 0
+          repo="$SRCROOT/../.."
+          out="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/overview"
+          mkdir -p "$out/marks/networks" "$out/marks/providers"
+          cp "$repo/assets/brand/tokens.css" "$out/tokens.css"
+          cp "$repo/assets/brand/life.svg" "$out/marks/life.svg"
+          cp "$repo/assets/brand/life-l.svg" "$out/life-l.svg"
+          cp "$repo/apps/server/src/host/status/overview/overview.css" "$out/overview.css"
+          cp "$repo/apps/server/src/host/status/overview/overview-map.js" "$out/overview-map.js"
+          cp "$repo/apps/server/src/host/status/overview/overview-draw.js" "$out/overview-draw.js"
+          cp "$repo/assets/marks/networks/"*.png "$repo/assets/marks/networks/"*.svg "$out/marks/networks/"
+          cp "$repo/assets/marks/providers/"*.svg "$out/marks/providers/"
     settings:
       base:
         ENABLE_USER_SCRIPT_SANDBOXING: NO

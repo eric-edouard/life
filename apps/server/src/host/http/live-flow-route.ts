@@ -8,11 +8,16 @@ import { isOwnersApp } from "./sign-in-routes";
 import { webAddressStatus } from "./web-address";
 
 // Only sources that can move to a helper have a collector, even while collected on the host.
+// Excludes free-text `status` (which can contain account email addresses).
 function flowNodeOf({
   arrived,
   collectedOn,
   group,
   health,
+  hostComputer,
+  icon,
+  id,
+  line,
   name,
 }: OverviewNode) {
   return {
@@ -20,7 +25,11 @@ function flowNodeOf({
     collectedOn,
     group,
     health,
+    ...(hostComputer !== undefined ? { hostComputer } : {}),
     hostOnly: collectedOn === undefined,
+    icon,
+    id,
+    line,
     name,
   };
 }
@@ -40,7 +49,15 @@ export function liveFlowRoute(readOverview = createOverview(webAddressStatus)) {
         computer: flowNodeOf(computer),
         life: life.map(flowNodeOf),
         satellite: satellite
-          ? { health: satellite.health, name: satellite.name }
+          ? {
+              health: satellite.health,
+              ...(satellite.hostComputer !== undefined
+                ? { hostComputer: satellite.hostComputer }
+                : {}),
+              line: satellite.line,
+              name: satellite.name,
+              state: satellite.state,
+            }
           : null,
         sources: sources.map(flowNodeOf),
       },
