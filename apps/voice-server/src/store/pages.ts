@@ -18,6 +18,7 @@ import {
   lt,
   lte,
   max,
+  min,
   sql,
 } from "drizzle-orm";
 
@@ -127,7 +128,8 @@ export function commitPages(
   });
 }
 
-// Pages whose bytes were lost and came again: their rows are as they were, and the cut goes back to them.
+// Pages whose bytes were lost and came again: their rows are as they were, and the cut goes back to the piece
+// they are in.
 function restoreLostPages(
   tx: Db,
   sourceId: string,
@@ -150,9 +152,22 @@ function restoreLostPages(
     first ??= restored[0]?.index ?? null;
   }
   if (first !== null) {
+    // A piece is read whole, so what came again earlier waited for these.
+    const piece = tx
+      .select({ first: min(pagePieces.firstPage) })
+      .from(pagePieces)
+      .where(
+        and(
+          eq(pagePieces.sourceId, sourceId),
+          lte(pagePieces.firstPage, first),
+          gte(pagePieces.lastPage, first)
+        )
+      )
+      .get();
+    const from = piece?.first ?? first;
     tx.update(sources)
       .set({
-        pagesCutFrom: sql`min(coalesce(${sources.pagesCutFrom}, ${first}), ${first})`,
+        pagesCutFrom: sql`min(coalesce(${sources.pagesCutFrom}, ${from}), ${from})`,
       })
       .where(eq(sources.id, sourceId))
       .run();

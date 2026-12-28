@@ -410,11 +410,46 @@ test("a voice that couldn't be read is not a stranger's: its block is heard agai
   speech.cut = () => null;
   const id = await send(1, 0);
   await s.held.pass();
-  expect(heldBlocks(db)[0]?.voices).toBeNull();
+  expect(heldBlocks(db)[0]).toMatchObject({ checkedAt: null, voices: [] });
   setSystemTime(at(60 + 25 * 60));
   await s.held.pass();
   expect(speech.blocks).toBe(2);
   expect(outcomes()).toEqual({ [id]: null });
+});
+
+test("the owner heard beside a voice nobody can read keeps the recording", async () => {
+  speech.heard = {
+    ...speech.heard,
+    turns: [
+      spokenTurn(0, 10, "en"),
+      { ...spokenTurn(10, 20, "en"), speaker: "9" },
+    ],
+  };
+  speech.cut = ([from, to]) =>
+    from < 10 ? { durationSeconds: to - from, embedding: axis(0) } : null;
+  const id = await send(1, 0);
+  await s.held.pass();
+  expect(speech.ranges[0]).toHaveLength(2);
+  setSystemTime(at(60 + 8 * 24 * 60));
+  // Not heard again and again for it.
+  await s.held.pass();
+  expect(speech.blocks).toBe(1);
+  expect(outcomes()).toEqual({ [id]: null });
+});
+
+test("the 24 hours run from the first check that could tell, not from when it was heard", async () => {
+  const taught = db.select().from(ownerVoice).all();
+  db.delete(ownerVoice).run();
+  const id = await send(1, 0);
+  await s.held.pass();
+  setSystemTime(at(60 + 48 * 60));
+  db.insert(ownerVoice).values(taught).run();
+  await s.held.pass();
+  expect(outcomes()).toEqual({ [id]: null });
+  setSystemTime(at(60 + 72 * 60));
+  await s.held.pass();
+  expect(outcomes()).toEqual({ [id]: "deleted" });
+  expect(speech.blocks).toBe(1);
 });
 
 test("a block first heard after a week still waits its 24 hours", async () => {

@@ -119,14 +119,12 @@ export async function keepPlacedPages(
     row: typeof rawPages.$inferSelect;
   }[]
 ) {
-  const free = everKeptOnlySomeVoices()
-    ? pages.filter(
-        ({ at, row }) =>
-          at !== null &&
-          row.objectKey.startsWith(`${HELD}/`) &&
-          !keepsOnlySomeVoices(at)
-      )
-    : [];
+  const free = pages.filter(
+    ({ at, row }) =>
+      at !== null &&
+      row.objectKey.startsWith(`${HELD}/`) &&
+      !keepsOnlySomeVoices(at)
+  );
   const [first] = free;
   if (!first) {
     return true;
@@ -162,7 +160,7 @@ export async function keepPlacedPages(
 
 // The files of a source every page of which is done: labeled, and cut with every piece it is
 // in. A piece is read whole (page-processing.ts), so nothing over any page of those pieces may still wait or be taken back:
-// no recording that waits, no fragment or job the archive hasn't sent. A bare `+` keeps a query on the index of last pages:
+// no recording that waits, no fragment or job the archive hasn't sent, and no lost page that may come again. A bare `+` keeps a query on the index of last pages:
 // what is not done is near the newest.
 export const doneFilesSql = (sourceId: string) => sql`
   with files as (
@@ -188,6 +186,8 @@ export const doneFilesSql = (sourceId: string) => sql`
       then not exists (select 1 from page_pieces p where p.source_id = s.id and p.speech <> '[]'
         and +p.first_page <= f.hi and p.last_page >= max(f.lo, s.pages_cut_from))
       else f.hi < s.pages_cut_from
+        and not exists (select 1 from raw_pages l where l.source_id = s.id and l.page_index between f.lo and f.hi
+          and l.object_key = ${RAW_PAGE_LOST})
         and not exists (select 1 from raw_pages where raw_pages.source_id = s.id and ${isHeldKey}
           and raw_pages.object_key = f.key
           and not exists (select 1 from page_pieces p where p.source_id = s.id
@@ -204,7 +204,8 @@ export async function letGoOfRawPages(
   if (!everKeptOnlySomeVoices()) {
     return;
   }
-  for (const key of undeleted) {
+  // A copy: one that fails again is put back.
+  for (const key of [...undeleted]) {
     await deleteHeldRaw(db, audio, key);
   }
   const done = db.transaction((tx) => {

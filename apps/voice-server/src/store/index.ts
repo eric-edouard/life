@@ -156,6 +156,7 @@ export {
   type HeldRecording,
   heldRecordings,
   type HeldVoice,
+  markHeldChecked,
   saveHeldVoices,
   withHeldPages,
 } from "./held-recordings";

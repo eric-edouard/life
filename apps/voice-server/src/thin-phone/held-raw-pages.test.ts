@@ -285,8 +285,13 @@ test("labeled pages whose bytes were lost before the cut are passed over, and cu
   await pages.run();
   expect(ledger()).toEqual([]);
   // In other groups than the first time.
-  await store(audio, 0, 100);
-  await store(audio, 100);
+  // A round between two retries leaves the first one's pages alone.
+  const middle = (pieces()[0]?.last ?? 0) - 10;
+  await store(audio, 0, middle);
+  await pages.run();
+  expect(rawFiles()).toHaveLength(1);
+  expect(new Set(keys())).toEqual(new Set(["holding", "lost"]));
+  await store(audio, middle);
   expect(keys()).toEqual(["holding"]);
   await pages.run();
   expect(ledger().map((r) => r.pages)).toEqual(cut);
@@ -311,12 +316,21 @@ test("held audio never outlives a write or a deletion that failed", async () => 
   await pages.run();
   db.run("update raw_pages set received_at = 1");
   const files = withHeldPages(db, audio);
-  await letGoOfRawPages(
-    db,
-    { ...files, delete: () => Promise.reject(new Error("in use")) },
-    SOURCE
-  );
+  let tries = 0;
+  const locked = {
+    ...files,
+    delete: () => {
+      tries += 1;
+      return tries > 5
+        ? Promise.resolve()
+        : Promise.reject(new Error("in use"));
+    },
+  };
+  await letGoOfRawPages(db, locked, SOURCE);
   expect(keys()).toEqual([""]);
+  await letGoOfRawPages(db, locked, SOURCE);
+  // Once a pass, however long it stays locked.
+  expect(tries).toBe(2);
   expect(rawFiles()).toHaveLength(1);
   await letGoOfRawPages(db, files, SOURCE);
   expect(rawFiles()).toEqual([]);

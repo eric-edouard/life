@@ -110,7 +110,7 @@ After landing, read the live install once: no choice stored, no holding store, t
   - Progress stays true: the "sent through" mark, pages held, button presses, wakes and completion read unsettled ledger rows as work not
     finished, as they read an open fragment today.
 - **D4, deleted 24 hours after a check that worked.** Every block is decided again right before it is deleted, against the
-  current profiles and approvals. *No match* and *too little speech* go. *Not checked*, which one voice nobody could read is enough for, is not a stranger: it waits, the existing health
+  current profiles and approvals. *No match* and *too little speech* go. *Not checked*, which one voice nobody could read is enough for unless the owner is among the others, is not a stranger: it waits, the existing health
   card says why within a day, and it goes at 7 days, so a fault never becomes a secret store. "Delete now" does it at once.
   Short "yeah, ok" lines of agreed people will be lost, and the setting says so.
 - **D5, what deleting means.** Its files and rows go from the holding store: `secure_delete` on, the log truncated after each

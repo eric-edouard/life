@@ -45,11 +45,12 @@ export type HeldVoice = Pick<
   | "speakerLabel"
   | "turnIndex"
 >;
-/** Recordings heard together, as the cutter would close them. `voices` is null until the speech service heard it. */
+/** Recordings heard together, as the cutter would close them. `voices` is null until the speech service heard any. */
 export interface HeldBlock {
+  /** When all its voices could first be told from the owner's. */
   checkedAt: Date | null;
   id: string;
-  /** When the speech service last refused its audio. */
+  /** When the speech service last refused its audio or some of its voices: null once all are read. */
   refusedAt: Date | null;
   voices: HeldVoice[] | null;
 }
@@ -183,18 +184,32 @@ export const closeHeldBlock = (db: Db, recordingIds: string[]) =>
     })()
   );
 
-/** What the speech service said of a block: its voices, or null when it refused the audio. */
+/**
+ * What the speech service said of a block: its voices, all of them or those it could read, or null when it refused the
+ * audio. What was read before stays then.
+ */
 export const saveHeldVoices = (
   db: Db,
   blockId: string,
-  voices: HeldVoice[] | null
+  voices: HeldVoice[] | null,
+  isComplete: boolean
 ) =>
   withHolding(db, (client) =>
     client
       .query(
-        voices
-          ? "update blocks set checked_at = ?, voices = ? where id = ?"
-          : "update blocks set refused_at = ?, voices = ? where id = ?"
+        "update blocks set refused_at = ?, voices = coalesce(?, voices) where id = ?"
       )
-      .run(clock().getTime(), voices && JSON.stringify(voices), blockId)
+      .run(
+        isComplete ? null : clock().getTime(),
+        voices && JSON.stringify(voices),
+        blockId
+      )
+  );
+
+/** The first time a block's voices could be told from the owner's. */
+export const markHeldChecked = (db: Db, blockId: string) =>
+  withHolding(db, (client) =>
+    client
+      .query("update blocks set checked_at = ? where id = ?")
+      .run(clock().getTime(), blockId)
   );

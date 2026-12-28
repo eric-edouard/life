@@ -29,6 +29,7 @@ import {
   heldBlocks,
   heldRecordings,
   heldSince,
+  markHeldChecked,
   modelKey,
   pendingPressesForSource,
   record,
@@ -157,10 +158,11 @@ export function heldVoices(
     return wakeAts.length > 0 ? Math.min(...wakeAts) : null;
   }
 
-  // What each clean turn of a block sounds like. "refused": this audio can't be heard; null: not now.
+  // What each clean turn of a block sounds like, as far as it could be read. "refused": this audio can't be heard; null:
+  // not now.
   async function hear(
     held: HeldRecording[]
-  ): Promise<HeldVoice[] | "refused" | null> {
+  ): Promise<{ isComplete: boolean; voices: HeldVoice[] } | "refused" | null> {
     const recordings = byCapture(held);
     const parts = await Promise.all(
       recordings.map(async ({ id, map }) => ({
@@ -218,28 +220,48 @@ export function heldVoices(
           ]
         : [];
     });
-    // A voice nobody could read may be the owner's.
-    return voices.length < wanted.length ? "refused" : voices;
+    return { isComplete: voices.length === wanted.length, voices };
   }
 
-  // Each block not heard yet, one at a time. One that was refused is tried again each hour.
+  // Whether the owner is in a block. A voice nobody could read may be theirs, so without it only a yes is an answer.
+  function answerOf(
+    block: HeldBlock | undefined,
+    profiles: ProfilesByModel
+  ): Answer {
+    const answer = block?.voices
+      ? hasOwner(block.voices, profiles)
+      : "not checked";
+    return answer === "yes" || block?.refusedAt === null
+      ? answer
+      : "not checked";
+  }
+
+  // Each block not heard yet, one at a time. One that was refused, or some of its voices, is tried again each hour until
+  // the owner is found in it.
   async function hearBlocks() {
     if (config.IDENTITY_RECOGNITION === "off") {
       return;
     }
     const recordings = Map.groupBy(heldRecordings(db), (r) => r.blockId);
-    for (const { id, refusedAt, voices } of heldBlocks(db)) {
-      if (
-        voices ||
-        (refusedAt && clock().getTime() - refusedAt.getTime() < HOUR_MS)
-      ) {
+    const profiles = readProfiles(db);
+    for (const block of heldBlocks(db)) {
+      const { id, refusedAt, voices } = block;
+      const isDue = refusedAt
+        ? clock().getTime() - refusedAt.getTime() >= HOUR_MS &&
+          answerOf(block, profiles) !== "yes"
+        : voices === null;
+      if (!isDue) {
         continue;
       }
       const said = await hear(recordings.get(id) ?? []);
       if (said === null) {
         return;
       }
-      saveHeldVoices(db, id, said === "refused" ? null : said);
+      if (said === "refused") {
+        saveHeldVoices(db, id, null, false);
+      } else {
+        saveHeldVoices(db, id, said.voices, said.isComplete);
+      }
       record(db, said === "refused" ? "held.refused" : "held.heard", {
         block: id,
       });
@@ -251,16 +273,20 @@ export function heldVoices(
   function dueForDeletion(now: number) {
     const profiles = readProfiles(db);
     const since = heldSince(db);
+    // The 24 hours run from the first check that could tell.
+    for (const block of heldBlocks(db)) {
+      if (!block.checkedAt && answerOf(block, profiles) !== "not checked") {
+        markHeldChecked(db, block.id);
+      }
+    }
     const blocks = new Map(heldBlocks(db).map((b) => [b.id, b]));
-    const answerOf = (block: HeldBlock | undefined): Answer =>
-      block?.voices ? hasOwner(block.voices, profiles) : "not checked";
     const items = [
       ...Map.groupBy(heldRecordings(db), (r) => r.blockId ?? r.id),
     ].map(([key, recordings]) => {
       const sourceId = recordings[0]?.sourceId ?? "";
       const over = conversationsOver(db, sourceId, rangeOf(recordings));
       return {
-        answer: answerOf(blocks.get(key)),
+        answer: answerOf(blocks.get(key), profiles),
         checkedAt: blocks.get(key)?.checkedAt?.getTime() ?? null,
         conversations: over.length > 0 ? over : [key],
         ids: recordings.map((r) => r.id),

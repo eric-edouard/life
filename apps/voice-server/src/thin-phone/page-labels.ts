@@ -13,6 +13,7 @@ import type { Interval, SpanFacts } from "../shared/index";
 import { subtracting, unioned } from "../shared/index";
 import type { AudioStore } from "../store/index";
 import {
+  everKeptOnlySomeVoices,
   highestLabeledPage,
   keepPlacedPages,
   lastPagePiece,
@@ -354,25 +355,20 @@ export function pageLabeler(
     save(sourceId, row ? [row] : [], [piece.first, piece.last], false);
   }
 
-  // A batch's pages read and placed. Null when their bytes can't be read.
-  async function place(sourceId: string, batch: Batch) {
-    const bytes = await pageBytes(audio, batch.take);
-    if (!bytes) {
-      const page = batch.take[0].pageIndex;
-      record(db, "pages.unreadable", { page, source: sourceId });
-      return null;
-    }
-    const read = records(batch.take, bytes);
-    const seed = seedOf(sourceId, batch.late);
-    const { breaks, spans } = placeBatch(read, seed);
+  // Each page of a batch with where it was placed: those of a time everyone's voice was kept leave the holding store.
+  function keepPlaced(
+    rows: Row[],
+    bytes: Map<number, Uint8Array>,
+    spans: CaptureSpan[]
+  ) {
     const runs = Map.groupBy(
       spans.flatMap((s) => s.runs),
       (r) => r.page
     );
-    const isKept = await keepPlacedPages(
+    return keepPlacedPages(
       db,
       audio,
-      batch.take.map((row) => {
+      rows.map((row) => {
         const own = runs.get(row.pageIndex);
         return {
           at: own
@@ -386,7 +382,23 @@ export function pageLabeler(
         };
       })
     );
-    if (!isKept) {
+  }
+
+  // A batch's pages read and placed. Null when their bytes can't be read. Nor when they can't be kept.
+  async function place(sourceId: string, batch: Batch) {
+    const bytes = await pageBytes(audio, batch.take);
+    if (!bytes) {
+      const page = batch.take[0].pageIndex;
+      record(db, "pages.unreadable", { page, source: sourceId });
+      return null;
+    }
+    const read = records(batch.take, bytes);
+    const seed = seedOf(sourceId, batch.late);
+    const { breaks, spans } = placeBatch(read, seed);
+    if (
+      everKeptOnlySomeVoices() &&
+      !(await keepPlaced(batch.take, bytes, spans))
+    ) {
       return null;
     }
     return {
