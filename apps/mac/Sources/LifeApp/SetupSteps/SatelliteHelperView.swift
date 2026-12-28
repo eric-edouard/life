@@ -82,7 +82,7 @@ struct SatelliteHelperView: View {
                     .buttonStyle(CreamButton())
                     .disabled(busy != nil)
                     QuietChip(words: "Back") {
-                        if setup.supervisor.info?.moveParked == true {
+                        if setup.supervisor.currentRole == .parked || setup.supervisor.info?.moveParked == true {
                             setup.openMove(mode: .resting)
                         } else {
                             setup.openMove(mode: .choose)

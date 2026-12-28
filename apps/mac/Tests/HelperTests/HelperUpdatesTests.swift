@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import LifeAppCore
 import LifeAppWire
 import Sparkle
 import Testing

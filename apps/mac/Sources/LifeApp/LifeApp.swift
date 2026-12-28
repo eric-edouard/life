@@ -48,10 +48,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.removeObject(forKey: Setup.returningPermissionRow)
             supervisor.stop()
         },
-        lift: { _ = await Helper.run(["settings", "never-sleep", "lift"]) }, terminate: { NSApp.terminate(nil) })
+        lift: {
+            guard MacRole.at(Helper.support) == .host else { return }
+            _ = await Helper.run(["settings", "never-sleep", "lift"])
+        }, terminate: { NSApp.terminate(nil) })
 
     override init() {
         supervisor = Supervisor(
+            role: { MacRole.at(Helper.support) },
             admitStartup: { await Helper.runCancellable(["admit"], timeout: .seconds(60)).code },
             startGatewayBeforeAdmission: true,
             readInfo: { await Helper.info() }, process: Helper.supervisedProcess,
@@ -105,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             host: { runHost(origin) },
             manualUpdates: {
                 if role == .parked { updates?.apply(automatic: false, hostHeartbeat: false) }
+                if role == .helper { updates?.helper = helperUpdates }
                 if origin == .person && links.isEmpty { showLife() }
                 observeHelperSleep()
             })
@@ -147,7 +152,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func runHost(_ origin: LaunchOrigin) {
-        UsageReporter.shared.configure { args in _ = await Helper.run(args) }
+        UsageReporter.shared.configure { args in
+            guard MacRole.at(Helper.support) == .host else { return }
+            _ = await Helper.run(args)
+        }
         if NSApp.isActive { UsageReporter.shared.beginSession(startKind: "cold") }
         // Apply launch settings after the first successful read, including a retry.
         if Bundle.main.bundleURL.path == Files.app.path {
@@ -232,12 +240,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showNativeWindow() {
         syncActivationPolicy(showsNativeWindow: true)
-        if role != .host {
+        switch role {
+        case .helper:
             SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .helper)
-        } else if needsSetup {
-            showSetup()
-        } else {
-            OverviewWindow.show(supervisor: supervisor)
+        case .parked:
+            SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .resting)
+        case .host:
+            if needsSetup {
+                showSetup()
+            } else {
+                OverviewWindow.show(supervisor: supervisor)
+            }
         }
     }
 
@@ -303,7 +316,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let previous = loginChange
         loginChange = Task {
             await previous?.value
-            guard supervisor.info?.openAtLogin == on else { return }
+            guard role == .host, supervisor.info?.openAtLogin == on else { return }
             let needsApproval = await Self.syncLoginItem(
                 enabled: on,
                 status: { SMAppService.mainApp.status },
@@ -317,7 +330,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let previous = unlockDaemonChange
         unlockDaemonChange = Task {
             await previous?.value
-            guard (supervisor.info?.unlockFromPhone ?? false) == on else { return }
+            guard role == .host, (supervisor.info?.unlockFromPhone ?? false) == on else { return }
             let previousDaemon = SMAppService.daemon(plistName: Self.supersededUnlockDaemonPlist)
             if previousDaemon.status != .notRegistered && previousDaemon.status != .notFound {
                 do {

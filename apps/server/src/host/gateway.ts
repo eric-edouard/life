@@ -8,6 +8,7 @@ import { LIFE_CODE_DIR } from "../core/paths";
 import { checks } from "../todo-list/backend";
 import { forgetLeftSignIns } from "./bridges/sign-in-browser";
 import { supervisedJob } from "./health/job-status";
+import { nonHostRole } from "./host-role";
 import { serve } from "./http/server";
 import type { ServeOptions, ServedGateway } from "./http/server";
 import { untilNewCodeOrSources } from "./processes/running-code";
@@ -76,6 +77,11 @@ export async function bootGateway(
 export async function gateway(
   onEvent: (event: GatewayEvent) => void = () => undefined
 ) {
+  const blocked = nonHostRole();
+  if (blocked !== undefined) {
+    log("gateway.refused", { role: blocked });
+    return { role: blocked, state: "refused" as const };
+  }
   // The code it runs, read before it may wait for another install: new code meanwhile restarts it on taking over.
   // Never the settings here: an update's old ones are converted below (28 Dec 2026: the gateway crashed on them).
   const code = codeAt(LIFE_CODE_DIR);
