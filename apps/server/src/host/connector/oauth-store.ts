@@ -10,7 +10,6 @@ import { notDone } from "../../core/refused";
 import { SECRETS, writePrivate, writeSecret } from "../../core/secret";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { recordOwnerChange } from "../health/owner-changes";
-import { linkChecks, liveProof, PAIRING_TRIES } from "./link-admission";
 
 // File-backed OAuth state (`SECRETS.oauth`): paired apps, refresh grants, signing key and Mac-link phone ids.
 // Shared by the HTTP OAuth issuer (`host/http/oauth.ts`) and non-HTTP host callers without crossing up into `host/http/`.
@@ -80,7 +79,16 @@ export type Stored = z.infer<typeof Stored>;
 /** How long a refresh token lives unused: each use makes a new one, so an app stays paired while it is used. */
 export const REFRESH_MS = 90 * DAY;
 /** How many wrong codes end the one waiting. */
-export { PAIRING_TRIES } from "./link-admission";
+export const PAIRING_TRIES = 5;
+export const linkChecks = new Set<(state: Stored) => void>();
+
+export function liveProof(s: Stored) {
+  const p = s.pairing;
+  return p && p.expires >= clock().getTime() && p.tries < PAIRING_TRIES
+    ? p
+    : undefined;
+}
+
 /** Max unauthenticated `/oauth2/register` pending entries persisted across gateway restarts. */
 export const MAX_PENDING_CLIENTS = 20;
 /** Short TTL for persisted pending `/oauth2/register` entries (DoS-bounded). */

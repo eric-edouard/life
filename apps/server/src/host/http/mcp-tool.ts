@@ -88,6 +88,8 @@ export interface ToolDefinition<S extends z.ZodObject> {
   isHisOnly?: true;
   isOffered?: () => boolean;
   name: string;
+  /** A plain owner's app denied by ownerAppOnly can explain which device is needed. */
+  ownerAppRefusal?: string;
   /** The list in its answer a caller may page (`limit`, `cursor`); unpaged, the answer stays whole. */
   paged?: string;
   /** Its run applies caller.page before building rows; transport must not slice it again. */
@@ -724,6 +726,9 @@ export function tool<S extends z.ZodObject>(
           answer(
             () => {
               if (!permitsApp(ownerAppOnly, appKind)) {
+                if (agent === undefined && def.ownerAppRefusal !== undefined) {
+                  throw new Refused("not_done", def.ownerAppRefusal);
+                }
                 throw notHis();
               }
               // A replayed copy keeps every write as an intent, as sent (what an agent tried is the replay's score); only a
