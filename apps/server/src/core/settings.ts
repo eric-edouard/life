@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, readFileSync, copyFileSync, constants } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -354,9 +355,20 @@ export function writeSettings(path: string, value: unknown) {
 }
 
 let keptSettings: { raw: string; value: Settings } | undefined;
+const scopedSettings = new AsyncLocalStorage<Settings>();
+
+/** Runs `fn` with one snapshot of settings so nested `settings()` calls share a single disk read. */
+export function withSettingsSnapshot<T>(fn: (current: Settings) => T): T {
+  const current = settings();
+  return scopedSettings.run(current, () => fn(current));
+}
 
 /** This process's settings, read again whenever the file changes (keyed by content, not mtime, for coarse NTFS ticks). */
 export function settings(): Settings {
+  const scoped = scopedSettings.getStore();
+  if (scoped !== undefined) {
+    return scoped;
+  }
   let raw: string;
   try {
     raw = readFileSync(SETTINGS, "utf-8");
