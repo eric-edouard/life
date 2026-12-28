@@ -17,7 +17,7 @@ export const storeFiles = (dir = WATCH) => ({
 });
 
 // Increment when the projection changes: replay the feed instead of keeping incomplete old rows.
-const STORE_VERSION = 5;
+export const VOICE_STORE_VERSION = 5;
 
 /** The store and the cursor beside it. The cursor belongs to its store: a new store starts from the beginning. */
 export function openStore(dir = WATCH) {
@@ -32,7 +32,7 @@ export function openStore(dir = WATCH) {
     const version = db
       .query<{ user_version: number }, []>("pragma user_version")
       .get()?.user_version;
-    if (version === STORE_VERSION) {
+    if (version === VOICE_STORE_VERSION) {
       return;
     }
     // seen_at belongs to Life, not the feed; retain it until the replay finishes, including across restarts.
@@ -77,7 +77,7 @@ export function openStore(dir = WATCH) {
       create index turns_person_name on turns (person_name collate nocase);
       create table if not exists feed_state (id integer primary key check (id = 1), refolding integer not null);
       insert or replace into feed_state values (1, 1);
-      pragma user_version = ${STORE_VERSION};`);
+      pragma user_version = ${VOICE_STORE_VERSION};`);
   }).immediate();
   return storeOver(cursor, db);
 }

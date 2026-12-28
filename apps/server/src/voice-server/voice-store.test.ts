@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { voiceDbOf } from "../test-data/voice-store-test-db";
-import { openStore, requireCaughtUp } from "./voice-store";
+import { openStore, requireCaughtUp, VOICE_STORE_VERSION } from "./voice-store";
 
 test("voice-derived-store-version: a store at the current version reopens as it was: rows, marks and cursor kept", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-voice-store-"));
@@ -36,7 +36,10 @@ test("voice-derived-store-version: a store at the current version reopens as it 
   again.close();
 });
 
-for (const version of [0, 1, 2, 3]) {
+for (const version of Array.from(
+  { length: VOICE_STORE_VERSION },
+  (_, i) => i
+)) {
   test(`voice-derived-store-version: version ${version} keeps marks and stages seen_at before refolding`, () => {
     const dir = mkdtempSync(join(tmpdir(), "life-voice-old-"));
     const file = join(dir, "voice.sqlite");
@@ -62,7 +65,7 @@ for (const version of [0, 1, 2, 3]) {
           turn_index: 0,
         });
         expect(voiceDbOf(current).query("pragma user_version").get()).toEqual({
-          user_version: 4,
+          user_version: VOICE_STORE_VERSION,
         });
         expect(existsSync(current.cursor)).toBe(false);
         expect(() => requireCaughtUp(current)).toThrow(
