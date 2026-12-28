@@ -261,7 +261,6 @@
   "speakers.answer": "check-check",
   "speakers.sweep": "refresh-cw",
   "speakers.memory": "brain",
-  "calls": "phone-call",
   "calls.setting": "toggle-right",
   "calls.detect": "phone-incoming main",
   "calls.capture": "disc-3 hero",
