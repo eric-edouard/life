@@ -154,6 +154,7 @@
     "units/units.ts"
   ],
   "voice-server": [
+    "recording-choice.ts",
     "teach-owner-voice.ts",
     "voice-archive-seq.ts",
     "voice-notes.ts",

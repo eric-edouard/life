@@ -42,7 +42,7 @@ extension OutsideThreadDoor {
 
     /// One setting where it is changed: a sheet when its control is one tap, else its own page.
     func openSetting(_ setting: Setting, zoom: ZoomOrigin) {
-        if RecordingPrivacy.keys.contains(setting.key) {
+        if SettingsMap.isRecordingPrivacy(setting.key) {
             openSettings(.recordingPrivacy, zoom: zoom)
             return
         }

@@ -296,6 +296,9 @@ public enum SettingsMap {
         }
     }
 
+    /// Whether a setting is one of the two on the "Recording privacy" page.
+    public static func isRecordingPrivacy(_ key: String) -> Bool { RecordingPrivacy.keys.contains(key) }
+
     /// Whether a setting is changed on its page alone, never in a sheet of its own.
     public static func isInPlace(_ key: String) -> Bool {
         RecordingPrivacy.keys.contains(key) || key == interruptionLevel || key == heyLifeCheck
