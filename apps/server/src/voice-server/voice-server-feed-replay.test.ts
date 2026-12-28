@@ -93,7 +93,11 @@ describe("voice-replay-preservation", (): void => {
         cursor: readJson(projection.cursor),
         retained: db.query("select turn_index from refold_turn_seen").values(),
         turns: db.query("select turn_index from turns").values(),
-      }).toStrictEqual({ cursor: { cursor: "1" }, retained: [[1]], turns: [] });
+      }).toStrictEqual({
+        cursor: { cursor: "1", more: true },
+        retained: [[1]],
+        turns: [],
+      });
     } finally {
       server.close();
     }
