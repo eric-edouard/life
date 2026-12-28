@@ -82,6 +82,19 @@ function readPage(r: Row, page: Uint8Array): DecodedPage {
     : { frames: [], gap: "unreadable", stampMs: null };
 }
 
+// When a page says it was recorded, before it is placed; null when it can't say.
+export const stampOf = (
+  codec: Row["codec"],
+  placedMs: number | null,
+  page: Uint8Array
+) => {
+  const stampMs =
+    placedMs ??
+    (codec === "limitless" ? limitlessPage(page) : omiRecord(page))?.stampMs ??
+    null;
+  return isTimed(stampMs) ? stampMs : null;
+};
+
 // Stored pages as records, ready to place: an unreadable page has no audio (a break). `skipped`: why a page's audio
 // never plays.
 export const records = (rows: Row[], bytes: Map<number, Uint8Array>) =>

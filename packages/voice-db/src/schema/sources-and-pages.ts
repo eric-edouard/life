@@ -49,6 +49,8 @@ export const rawPages = sqliteTable(
     // page below a labeled one came late, and is labeled on its own.
     labeled: boolean("labeled").notNull().default(false),
     length: integer("length").notNull(),
+    // Under `holding/` for a page the owner's choice keeps out of AUDIO_DIR, and empty once such a page was processed and
+    // its bytes were deleted (store/held-raw-pages.ts).
     objectKey: text("object_key").notNull(),
     offset: integer("offset").notNull(),
     // The phone's store index: its flash life's band (`FlashLife`, 2^40 each) plus the device's.

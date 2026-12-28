@@ -6,7 +6,7 @@
 import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
@@ -17,6 +17,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import type { AudioStore } from "./audio-store";
 import { diskAudioStore, storeAudio } from "./audio-store";
 import { heldAlready } from "./held-pages";
+import { HELD, heldRawKeys, forgetLostRawPages } from "./held-raw-pages";
 import type { BlockIdentity } from "./jobs";
 import { holderOf, withdrawRows } from "./jobs";
 
@@ -47,8 +48,8 @@ const besideArchive = (db: Db, name: string) => {
   return join(dirname(main.file), name);
 };
 const fileOf = (db: Db) => besideArchive(db, "holding.sqlite");
-const folderOf = (db: Db) => besideArchive(db, "holding");
-const keyOf = (id: string) => `${id}.ogg`;
+const folderOf = (db: Db) => besideArchive(db, HELD);
+const keyOf = (id: string) => `${HELD}/${id}.ogg`;
 const ARCHIVE_ID = "pragma application_id";
 const archiveIdOf = (db: Db) =>
   db.all<{ application_id: number }>(sql.raw(ARCHIVE_ID))[0]?.application_id ??
@@ -88,7 +89,19 @@ const removeHolding = (db: Db) => {
   rmSync(folderOf(db), { force: true, recursive: true });
 };
 
-const audioOf = (db: Db): AudioStore => diskAudioStore(folderOf(db));
+const audioOf = (db: Db): AudioStore => diskAudioStore(besideArchive(db, ""));
+
+// The audio store as a thin phone's pages see it: a key under `holding/` is a file of the holding store, any other `audio`'s.
+export function withHeldPages(db: Db, audio: AudioStore): AudioStore {
+  const storeOf = (key: string) =>
+    key.startsWith(`${HELD}/`) ? audioOf(db) : audio;
+  return {
+    delete: (key) => storeOf(key).delete(key),
+    get: (key) => storeOf(key).get(key),
+    matches: (key, ...rest) => storeOf(key).matches(key, ...rest),
+    put: (key, ...rest) => storeOf(key).put(key, ...rest),
+  };
+}
 
 // Takes a recording in, or says what holds its pages. Answered only once all three are written.
 export async function hold(
@@ -175,11 +188,31 @@ export async function recoverHolding(db: Db) {
     .from(heldPages)
     .where(isNull(heldPages.settledAt))
     .all();
-  if (!(existsSync(fileOf(db)) || existsSync(folderOf(db)) || waiting.length)) {
+  const rawKeys = heldRawKeys(db);
+  if (
+    !(
+      existsSync(fileOf(db)) ||
+      existsSync(folderOf(db)) ||
+      waiting.length > 0 ||
+      rawKeys.length > 0
+    )
+  ) {
     return;
   }
   mkdirSync(folderOf(db), { recursive: true });
-  const files = new Set(readdirSync(folderOf(db)));
+  const files = new Set(
+    readdirSync(folderOf(db), { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) =>
+        relative(besideArchive(db, ""), join(entry.parentPath, entry.name))
+          .split(sep)
+          .join("/")
+      )
+  );
+  forgetLostRawPages(
+    db,
+    rawKeys.filter((key) => !files.has(key))
+  );
   const rows = new Set(heldRecordings(db).map(({ id }) => id));
   const kept = new Set(
     waiting.flatMap(({ id }) =>
@@ -205,9 +238,10 @@ export async function recoverHolding(db: Db) {
       await erase(db, id);
     }
   }
+  const named = new Set([...[...kept].map(keyOf), ...rawKeys]);
   for (const file of files) {
-    if (![...kept].some((id) => keyOf(id) === file)) {
-      rmSync(join(folderOf(db), file), { force: true });
+    if (!named.has(file)) {
+      rmSync(besideArchive(db, file), { force: true });
     }
   }
 }

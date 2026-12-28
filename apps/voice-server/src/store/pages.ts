@@ -79,11 +79,11 @@ export function commitPages(
     index: number;
     length: number;
     offset: number;
+    key: string;
     sha256: string;
     startMs?: number;
   }[],
   batch: { codec: (typeof rawPages.$inferInsert)["codec"] },
-  key: string,
   expectedFresh: number
 ) {
   return db.transaction((tx) => {
@@ -102,7 +102,7 @@ export function commitPages(
         now.fresh.map((p) => ({
           codec: batch.codec,
           length: p.length,
-          objectKey: key,
+          objectKey: p.key,
           offset: p.offset,
           pageIndex: p.index,
           sha256: p.sha256,

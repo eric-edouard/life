@@ -211,8 +211,8 @@ After landing, read the live install once: no choice stored, no holding store, t
     contains, damage reports included, read from the finished file. The computer refuses it before writing a byte if the revision isn't the
     current one, a range is restricted, or either is missing. With no choice stored, requests and answers are exactly as today.
   - Playback of these recordings comes from the computer (`/transcripts/{jobId}/audio`), cached under the job's current audio, not only its id.
-  - **Thin phone pages** go to `holding/`. An object goes when every page in it is processed; pages from an "Everyone" time in it are
-    copied to `pages/` first. Silent pages go as soon as they are processed, unreadable or unplaced ones after 7 days. A repeated or
+  - **Thin phone pages** go to `holding/`. An object goes when every page in it is processed; an upload that
+    spans a choice is split at the door, its "Everyone" pages in `pages/`. Silent pages go as soon as they are processed, unreadable or unplaced ones after 7 days. A repeated or
     regrouped upload is checked against the stored page hashes, not the deleted object, so new pages in the same batch still land.
   - The ACK rule is untouched. "Never wipe the archive" gains named exceptions: released packs, processed `holding/` objects, "Words only" audio.
 - **D14, the "New voices" page.** Only the owner's paired phone reads it, through its own route on the holding store, behind the phone grant `/voice/*` already needs, so a revoked phone gets nothing: a short excerpt and its
@@ -282,7 +282,7 @@ doesn't have; D07 adds the settings, onboarding and the choice route in one land
 - [x] The four empty tables and `approvalId`, their migration, export and restore, and the unchanged mode's speed on a large archive (`scripts/bench-unchanged-mode.ts`: 60,000 jobs, old and new turn about, 25 ms from a closed block to its words on both) · D02a
 - [ ] Holding store and page ledger: blocks, decision, deletion and crash recovery, for iPhone fragments and thin-phone pages (D2 to D5, D11, D12), driven by choices only tests can make · D02b
   - [x] Store and ledger: the fragment door, repeated uploads, deletion, recovery at start (`store/holding.ts`, `store/held-pages.ts`)
-  - [ ] A thin phone's raw pages in `holding/`
+  - [x] A thin phone's raw pages in `holding/`, let go once processed (`store/held-raw-pages.ts`)
   - [ ] Blocks, voice check and decision, deletion at 24 hours and 7 days, late quiet ranges
   - [ ] "Sent through", button presses, wakes and completion read unsettled rows as unfinished; Hey Life's stricter check (D12); D11
 - [ ] Releases: frozen decisions, cutter separation, the shared page and retries, and real-speaker measurement of the cut (D3) · D02c

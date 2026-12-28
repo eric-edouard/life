@@ -31,6 +31,9 @@ const choicesDuring = (range: { end: number; start: number } | null) =>
           range.start)
   );
 
+// Whether any choice ever kept only some voices. Until one does, a raw page needs no reading at the door.
+export const everKeptOnlySomeVoices = () => keepsOnlySomeVoices(null);
+
 // Whether only some voices of a recording may be kept. Any choice but "everyone" says so, one this version can't read
 // included.
 export const keepsOnlySomeVoices = (

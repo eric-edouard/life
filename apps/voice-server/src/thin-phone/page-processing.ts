@@ -25,7 +25,9 @@ import {
   allLabeled,
   firstPieceFrom,
   heldWindowPages,
+  isRawGone,
   labeledUntil,
+  letGoOfRawPages,
   nearbyPagePieces,
   newestPageReceived,
   pageCutCursor,
@@ -38,6 +40,7 @@ import {
   savePageCutCursor,
   saveSourceProgress,
   sourceHeardThrough,
+  withHeldPages,
 } from "../store/index";
 import type { PacketsOf, VadWorker } from "./page-audio";
 import { fragmentAudio } from "./page-audio";
@@ -95,7 +98,7 @@ function withoutFragment(
 
 export function pageProcessor(
   db: Db,
-  audio: AudioStore,
+  fragmentAudioStore: AudioStore,
   worker: { poke: () => void },
   {
     batchPages = 3000,
@@ -108,6 +111,7 @@ export function pageProcessor(
     vad: VadWorker;
   }
 ) {
+  const audio = withHeldPages(db, fragmentAudioStore);
   const labelBatch = pageLabeler(db, audio, { batchPages, now, vad });
   let afterRegroup: () => void = () => undefined;
 
@@ -136,6 +140,10 @@ export function pageProcessor(
     loaded.set(key, out);
     return out;
   }
+
+  // A piece whose pages were processed and deleted: the cut passes over it when something older takes the cursor back.
+  const isGone = ({ firstPage, lastPage, sourceId }: PieceRow) =>
+    isRawGone(db, sourceId, firstPage, lastPage);
 
   const cursorOf = (sourceId: string) =>
     pageCutCursor(db, sourceId)?.at ?? null;
@@ -171,6 +179,9 @@ export function pageProcessor(
     { end, loaded, span }: { end: number; loaded: Loaded; span: number }
   ) {
     const head = firstPieceFrom(db, sourceId, cursor, end);
+    if (head && isGone(head)) {
+      return { goneThrough: head.lastPage };
+    }
     const from =
       head &&
       (await readPieceRuns(head, loaded)).runs.find((r) => r.page >= cursor)
@@ -179,7 +190,9 @@ export function pageProcessor(
       return null;
     }
     const until = Math.min(from + span, end);
-    const window = piecesFrom(db, sourceId, cursor, until);
+    const window = piecesFrom(db, sourceId, cursor, until).filter(
+      (p) => !isGone(p)
+    );
     const loadedRuns = await Promise.all(
       window.map((p) => readPieceRuns(p, loaded))
     );
@@ -228,7 +241,7 @@ export function pageProcessor(
     }
     const result = await storeFragment(
       db,
-      audio,
+      fragmentAudioStore,
       {
         audioSha256: sha256Hex(rendered.audio),
         map: rendered.map,
@@ -261,6 +274,9 @@ export function pageProcessor(
     const w = await windowAt(sourceId, cursor, opts);
     if (!w) {
       return { kind: "stop", waiting: null };
+    }
+    if (w.goneThrough !== undefined) {
+      return { kind: "moved", page: w.goneThrough + 1, stored: false };
     }
     const fragment = nextFragment(w.free.kept, w.runs, w.speech, opts.heard);
     const waiting = w.free.kept[0]?.[0] ?? null;
@@ -326,7 +342,7 @@ export function pageProcessor(
   // `TimelineScanner.kept(in:)`: the pieces near `range` as spans and labels, the quiet ranges cut.
   function keptIn(sourceId: string, [start, end]: Interval) {
     const wide: Interval = [start - KEPT_MARGIN_MS, end + KEPT_MARGIN_MS];
-    const near = nearbyPagePieces(db, sourceId, wide);
+    const near = nearbyPagePieces(db, sourceId, wide).filter((p) => !isGone(p));
     const quiet = quietOf(db, sourceId, [start, end]);
     const intervals = near.map((p): Interval => [
       p.startAt.getTime(),
@@ -376,6 +392,9 @@ export function pageProcessor(
       worker.poke();
       regroupAfterCommit(db, [sourceId]);
       afterRegroup();
+    }
+    for (const key of letGoOfRawPages(db, sourceId)) {
+      await audio.delete(key);
     }
     // Another round once this one ends (`singleFlight`), so a backlog goes on without a wait.
     if (more) {

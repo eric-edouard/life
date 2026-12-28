@@ -153,7 +153,14 @@ export {
   hold,
   recoverHolding,
   settleHeld,
+  withHeldPages,
 } from "./holding";
+export {
+  GONE,
+  heldRawPagesKey,
+  isRawGone,
+  letGoOfRawPages,
+} from "./held-raw-pages";
 export { inTransaction } from "./in-transaction";
 export {
   claimDueJobs,
@@ -432,6 +439,7 @@ export {
   wakeShadowEvents,
 } from "./wake-reads";
 export {
+  everKeptOnlySomeVoices,
   hasRecordingChoice,
   keepsOnlySomeVoices,
   loadRecordingChoices,
