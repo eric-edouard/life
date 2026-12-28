@@ -106,6 +106,15 @@ struct ChatFormattingTests {
         #expect(mixed.map(\.text).joined() == "yes <u>literal</u> ||stay||\n\n```js\nconst x = 1;\n```")
         #expect(mixed.contains { $0.text == "yes" && $0.styles.contains(.bold) })
 
+        // Outer formatting delimiter spanning a URL containing the same delimiter does NOT close inside the URL
+        let outerURL = ChatFormatting.renderMessageStyledRuns(
+            "*See https://example.org/a*/@Sam here* hi",
+            formatting: ["bold"],
+            channel: "whatsapp"
+        )
+        #expect(outerURL.map(\.text).joined() == "See https://example.org/a*/@Sam here hi")
+        #expect(outerURL.contains { $0.text == "See https://example.org/a*/@Sam here" && $0.styles.contains(.bold) })
+
         // Misleading domains regardless of TLD (.com, .store, .zip) are rejected
         #expect(ChatFormatting.isMisleadingLinkLabel("example.com", href: "https://other.org/a"))
         #expect(ChatFormatting.isMisleadingLinkLabel("example.store", href: "https://other.org/a"))

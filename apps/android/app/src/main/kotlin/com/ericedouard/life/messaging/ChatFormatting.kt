@@ -349,6 +349,33 @@ object ChatFormatting {
     private fun wordBoundaryBefore(s: String, idx: Int): Boolean = idx == 0 || !isWordChar(s[idx - 1])
     private fun wordBoundaryAfter(s: String, end: Int): Boolean = end >= s.length || !isWordChar(s[end])
 
+    private fun scanRawUrlEnd(s: String, start: Int): Int {
+        if (!wordBoundaryBefore(s, start)) return -1
+        val ch = s[start]
+        if (ch != 'h' && ch != 'H' && ch != 'w' && ch != 'W') return -1
+        val prefixLen = when {
+            s.startsWith("https://", start, ignoreCase = true) -> 8
+            s.startsWith("http://", start, ignoreCase = true) -> 7
+            s.startsWith("www.", start, ignoreCase = true) -> 4
+            else -> 0
+        }
+        if (prefixLen == 0) return -1
+        var j = start + prefixLen
+        var depth = 0
+        while (j < s.length) {
+            val c = s[j]
+            if (c.isWhitespace() || c == '<' || c == '>') break
+            if (c == '(') depth += 1
+            else if (c == ')') {
+                if (depth == 0) break
+                depth -= 1
+            }
+            j += 1
+        }
+        while (j > start && s[j - 1] in ".,;:!?") j -= 1
+        return if (j > start + prefixLen) j else -1
+    }
+
     private fun findClosingDelim(s: String, from: Int, delim: String, wordAfter: Boolean): Int {
         var j = from
         val single = delim.length == 1
@@ -365,6 +392,11 @@ object ChatFormatting {
                     j = close + ticks
                     continue
                 }
+            }
+            val urlEnd = scanRawUrlEnd(s, j)
+            if (urlEnd > j) {
+                j = urlEnd
+                continue
             }
             if (
                 s.startsWith(delim, j) &&
@@ -447,33 +479,11 @@ object ChatFormatting {
                 i += 2
                 continue
             }
-            if ((ch == 'h' || ch == 'H' || ch == 'w' || ch == 'W') && wordBoundaryBefore(s, i)) {
-                val prefixLen = when {
-                    s.startsWith("https://", i, ignoreCase = true) -> 8
-                    s.startsWith("http://", i, ignoreCase = true) -> 7
-                    s.startsWith("www.", i, ignoreCase = true) -> 4
-                    else -> 0
-                }
-                if (prefixLen > 0) {
-                    var j = i + prefixLen
-                    var depth = 0
-                    while (j < n) {
-                        val c = s[j]
-                        if (c.isWhitespace() || c == '<' || c == '>') break
-                        if (c == '(') depth += 1
-                        else if (c == ')') {
-                            if (depth == 0) break
-                            depth -= 1
-                        }
-                        j += 1
-                    }
-                    while (j > i && s[j - 1] in ".,;:!?") j -= 1
-                    if (j > i + prefixLen) {
-                        pushText(s.substring(i, j))
-                        i = j
-                        continue
-                    }
-                }
+            val urlEnd = scanRawUrlEnd(s, i)
+            if (urlEnd > i) {
+                pushText(s.substring(i, urlEnd))
+                i = urlEnd
+                continue
             }
             if (ch == '`') {
                 var ticks = 1

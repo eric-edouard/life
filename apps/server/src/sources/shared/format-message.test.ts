@@ -369,6 +369,58 @@ describe("Matrix contentOf and editContentOf across bridges", () => {
     expect(linkDelivered.formatted_body).toBe(
       'Copy [@Sam](https://example.org) then ask <a href="https://matrix.to/#/@li_sam:life.local">@Sam</a>'
     );
+
+    // Flattened misleading link on rich platform + image alt text on plain platform both keep protected @Sam intact
+    const misleadingLinkApproved = normalizeDraftText(
+      "Copy [@Sam example.zip](https://other.org/a) then ask @Sam",
+      chatTakesOf(TELEGRAM_ROOM).formatting,
+      "markdown",
+      [{ name: "Sam" }]
+    );
+    expect(misleadingLinkApproved).toBe(
+      "Copy [@Sam example.zip](https://other.org/a) then ask @Sam"
+    );
+    const misleadingLinkDelivered = textContentOf(
+      {
+        chat: "!tg",
+        formatting: chatTakesOf(TELEGRAM_ROOM).formatting,
+        mentions: [{ name: "Sam", sender: "sam" }],
+        preserveLiteral: false,
+        text: misleadingLinkApproved,
+      },
+      {
+        features: TELEGRAM_ROOM,
+        syntax: "markdown",
+        users: ["@tg_sam:life.local"],
+      }
+    );
+    expect(misleadingLinkDelivered.formatted_body).toBe(
+      'Copy @Sam example.zip (https://other.org/a) then ask <a href="https://matrix.to/#/@tg_sam:life.local">@Sam</a>'
+    );
+
+    const imgApproved = normalizeDraftText(
+      "![@Sam](https://example.org/a.png) hi @Sam",
+      undefined,
+      "markdown",
+      [{ name: "Sam" }]
+    );
+    expect(imgApproved).toBe("![@Sam](https://example.org/a.png) hi @Sam");
+    const imgDelivered = textContentOf(
+      {
+        chat: "!li",
+        mentions: [{ name: "Sam", sender: "sam" }],
+        preserveLiteral: false,
+        text: imgApproved,
+      },
+      {
+        features: LINKEDIN_ROOM,
+        syntax: "markdown",
+        users: ["@li_sam:life.local"],
+      }
+    );
+    expect(imgDelivered.formatted_body).toBe(
+      '![@Sam](https://example.org/a.png) hi <a href="https://matrix.to/#/@li_sam:life.local">@Sam</a>'
+    );
   });
 
   test("plain proposals are never double-parsed at delivery (e.g. `**keep**` -> **keep** approved and delivered verbatim)", () => {
@@ -576,6 +628,26 @@ describe("AST mention and link safety", () => {
     );
     expect(delimOut.formatted_body).toBe(
       'https://example.org/a**b**/@Sam hi <a href="https://matrix.to/#/@wa_sam:life.local">@Sam</a>'
+    );
+
+    // Outer formatting delimiter spanning a URL containing the same delimiter must NOT close inside the URL
+    const outerUrl = "*See https://example.org/a*/@Sam here* hi @Sam";
+    const outerOut = textContentOf(
+      {
+        chat: "!wa",
+        formatting: chatTakesOf(WHATSAPP_ROOM).formatting,
+        mentions: [{ name: "Sam", sender: "sam" }],
+        preserveLiteral: false,
+        text: outerUrl,
+      },
+      {
+        features: WHATSAPP_ROOM,
+        syntax: "whatsapp",
+        users: ["@wa_sam:life.local"],
+      }
+    );
+    expect(outerOut.formatted_body).toBe(
+      '<strong>See https://example.org/a*/@Sam here</strong> hi <a href="https://matrix.to/#/@wa_sam:life.local">@Sam</a>'
     );
   });
 

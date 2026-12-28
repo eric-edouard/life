@@ -196,6 +196,19 @@ function findClosingDelim(
       }
     }
     if (
+      (s[i] === "h" || s[i] === "H" || s[i] === "w" || s[i] === "W") &&
+      isWordBoundaryBefore(s, i)
+    ) {
+      const prefix = /^(?:https?:\/\/|www\.)/i.exec(s.slice(i))?.[0];
+      if (prefix !== undefined) {
+        const end = scanRawUrlEnd(s, i, prefix.length);
+        if (end > i + prefix.length) {
+          i = end;
+          continue;
+        }
+      }
+    }
+    if (
       s.startsWith(delim, i) &&
       i > from &&
       !/\s/.test(s[i - 1] ?? "") &&
@@ -1574,13 +1587,6 @@ export function normalizeDraftText(
     ? new Set(formatting)
     : new Set<FormattingFeature>();
   const protectMentionCode = (b: BlockNode): BlockNode => {
-    if (
-      supported.has("inline_code") &&
-      supported.has("code_block") &&
-      supported.has("inline_link")
-    ) {
-      return b;
-    }
     const keepInline = (nodes: InlineNode[]): InlineNode[] =>
       nodes.map((n) => {
         if (
@@ -1592,9 +1598,12 @@ export function normalizeDraftText(
         }
         if (
           n.kind === "link" &&
-          !supported.has("inline_link") &&
+          !(supported.has("inline_link") && n.safe && !n.misleading) &&
           codeProtectsMention(plainOfInlines(n.children), mentions)
         ) {
+          return { kind: "text", text: n.raw };
+        }
+        if (n.kind === "image" && codeProtectsMention(n.alt, mentions)) {
           return { kind: "text", text: n.raw };
         }
         if (

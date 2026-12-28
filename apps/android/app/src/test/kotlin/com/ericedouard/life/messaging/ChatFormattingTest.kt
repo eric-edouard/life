@@ -149,6 +149,27 @@ class ChatFormattingTest {
         assertEquals("yes <u>literal</u> ||stay||\n\n```js\nconst x = 1;\n```", mixed.text)
         assertTrue(mixed.spanStyles.any { it.item.fontWeight == FontWeight.Bold && mixed.text.substring(it.start, it.end) == "yes" })
 
+        // Outer formatting delimiter spanning a URL containing the same delimiter does NOT close inside the URL
+        val outerUrl = buildFormattedAnnotatedString(
+            text = "*See https://example.org/a*/@Sam here* hi",
+            supported = setOf("bold"),
+            syntax = ChatFormatting.Syntax.WHATSAPP,
+            linkColour = Color.Blue,
+            mentionColour = Color.Blue,
+            mutedColour = Color.Gray,
+            ink = Color.Black,
+            mentions = emptyList(),
+            showLinkDestinations = false,
+            openLink = {},
+        )
+        assertEquals("See https://example.org/a*/@Sam here hi", outerUrl.text)
+        assertTrue(
+            outerUrl.spanStyles.any {
+                it.item.fontWeight == FontWeight.Bold &&
+                    outerUrl.text.substring(it.start, it.end) == "See https://example.org/a*/@Sam here"
+            },
+        )
+
         // Misleading domains regardless of TLD (.com, .store, .zip) are rejected
         assertTrue(ChatFormatting.isMisleadingLinkLabel("example.com", "https://other.org/a"))
         assertTrue(ChatFormatting.isMisleadingLinkLabel("example.store", "https://other.org/a"))

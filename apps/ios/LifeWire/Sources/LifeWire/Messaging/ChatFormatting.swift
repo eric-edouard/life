@@ -728,6 +728,33 @@ public enum ChatFormatting {
             return true
         }
 
+        func scanRawUrlEnd(from start: Int) -> Int? {
+            guard wordBoundaryBefore(start) else { return nil }
+            let ch = chars[start]
+            guard ch == "h" || ch == "H" || ch == "w" || ch == "W" else { return nil }
+            let remaining = String(chars[start..<min(n, start + 8)]).lowercased()
+            let prefixLen: Int? =
+                if remaining.hasPrefix("https://") { 8 } else if remaining.hasPrefix("http://") {
+                    7
+                } else if remaining.hasPrefix("www.") { 4 } else { nil }
+            guard let prefixLen else { return nil }
+            var j = start + prefixLen
+            var depth = 0
+            while j < n {
+                let c = chars[j]
+                if c.isWhitespace || c == "<" || c == ">" { break }
+                if c == "(" {
+                    depth += 1
+                } else if c == ")" {
+                    if depth == 0 { break }
+                    depth -= 1
+                }
+                j += 1
+            }
+            while j > start, ".,;:!?".contains(chars[j - 1]) { j -= 1 }
+            return j > start + prefixLen ? j : nil
+        }
+
         func findClosingDelim(_ from: Int, _ delim: [Character], wordAfter: Bool) -> Int? {
             var j = from
             let single = delim.count == 1
@@ -744,6 +771,10 @@ public enum ChatFormatting {
                         j = close + ticks
                         continue
                     }
+                }
+                if let urlEnd = scanRawUrlEnd(from: j) {
+                    j = urlEnd
+                    continue
                 }
                 if startsWith(delim, at: j), j > from, !chars[j - 1].isWhitespace,
                     (!single || ((j + 1 >= n || chars[j + 1] != delim[0]) && chars[j - 1] != delim[0])),
@@ -831,33 +862,10 @@ public enum ChatFormatting {
             }
 
             // Bare raw URL (http://, https://, www.) consumed atomically so delimiters inside URLs stay literal
-            if (ch == "h" || ch == "H" || ch == "w" || ch == "W"), wordBoundaryBefore(i) {
-                let remaining = String(chars[i..<min(n, i + 8)]).lowercased()
-                let prefixLen: Int? =
-                    if remaining.hasPrefix("https://") { 8 } else if remaining.hasPrefix("http://") {
-                        7
-                    } else if remaining.hasPrefix("www.") { 4 } else { nil }
-                if let prefixLen {
-                    var j = i + prefixLen
-                    var depth = 0
-                    while j < n {
-                        let c = chars[j]
-                        if c.isWhitespace || c == "<" || c == ">" { break }
-                        if c == "(" {
-                            depth += 1
-                        } else if c == ")" {
-                            if depth == 0 { break }
-                            depth -= 1
-                        }
-                        j += 1
-                    }
-                    while j > i, ".,;:!?".contains(chars[j - 1]) { j -= 1 }
-                    if j > i + prefixLen {
-                        pushText(String(chars[i..<j]))
-                        i = j
-                        continue
-                    }
-                }
+            if let urlEnd = scanRawUrlEnd(from: i) {
+                pushText(String(chars[i..<urlEnd]))
+                i = urlEnd
+                continue
             }
 
             if ch == "`" {
