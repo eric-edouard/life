@@ -503,19 +503,14 @@ export const previousHandledPressAt = (
     )
     .get(sourceId, excludeId, beforePressedAt)?.at ?? null;
 
-/** The already-handled presses on `sourceId` from `from` until `to` (exclusive). */
-export const handledPressesBetween = (
-  store: Store,
-  sourceId: string,
-  from: string,
-  to: string
-): { id: string }[] =>
+/** Candidate press refs for a wake or continuation. The ledger decides which turns each actually covered. */
+export const pressRefsBetween = (store: Store, from: string, to: string) =>
   dbOf(store)
-    .query<{ id: string }, [string, string, string]>(
-      `select id from button_presses where source_id = ?1 and handled_at is not null
-     and julianday(pressed_at) >= julianday(?2) and julianday(pressed_at) < julianday(?3)`
+    .query<{ id: string }, [string, string]>(
+      "select id from button_presses where julianday(pressed_at) between julianday(?) and julianday(?)"
     )
-    .all(sourceId, from, to);
+    .all(from, to)
+    .map(({ id }) => `press:${id}`);
 
 /** The turns first seen in the `seconds` before the newest one: what a restarted watcher hears again (apps/server/src/host/watcher/watch.ts). */
 export const lastSeen = (

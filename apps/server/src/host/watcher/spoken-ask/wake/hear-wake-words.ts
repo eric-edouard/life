@@ -10,6 +10,7 @@ import {
   readEach,
   readRequiredTranscript,
 } from "../../../../memory/units/unit-words";
+import { pressRefsBetween } from "../../../../voice-server/voice-server-feed";
 import {
   isAcceleratedCut,
   isSettledAfter,
@@ -585,6 +586,29 @@ export const hear = async (
     return false;
   };
 
+  // An older phone may have sent the same speech as a press. It owns its turns under
+  // the press id now, so a lookup by the first turn alone would ask them again.
+  const pressed = new Set<string>();
+  if (
+    turns[0] &&
+    last &&
+    (candidates.length || leadingContinuation || tailContinuations.length)
+  ) {
+    const refs = pressRefsBetween(
+      store,
+      turns[0].at,
+      new Date(Date.parse(last.end) + ASK_JOIN_GAP_MS).toISOString()
+    );
+    for (const a of refs.length ? readAsksForRefs(refs) : []) {
+      if (
+        a.after.conversation === conversation &&
+        Array.isArray(a.after.pressRefs)
+      ) {
+        for (const ref of a.after.pressRefs) pressed.add(ref);
+      }
+    }
+  }
+
   // Asked already from the other recording of the same words: marked here too, never asked again.
   const askedElsewhere: ReturnType<typeof spansIn> = [];
   // Check every word before either dispatch path. A refusal or silent marked-wake end is final, and a
@@ -593,6 +617,7 @@ export const hear = async (
   const verified = (
     span: ReturnType<typeof spansIn>[number] & { rootWakeStart?: string }
   ): boolean => {
+    if (pressed.has(span.ref)) return false;
     const prior = readAskForRef(span.ref);
     if (
       prior?.after.confidence === "low" &&
@@ -730,9 +755,12 @@ export const hear = async (
     // Only the marks of turns holding Life's wake (including split "Hey" + "Life" and continuation candidates)
     // are heard again: an older "hey <agent>" mark stays.
     [
-      ...continuationCandidateRefs,
+      ...continuationCandidateRefs.filter((ref) => !pressed.has(ref)),
       ...turns
-        .filter((t, i): boolean => isWakeCandidateTurn(t, turns[i + 1]))
+        .filter(
+          (t, i): boolean =>
+            !pressed.has(t.ref) && isWakeCandidateTurn(t, turns[i + 1])
+        )
         .map((t): string => t.ref),
     ]
   );

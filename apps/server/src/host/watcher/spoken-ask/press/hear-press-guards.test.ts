@@ -548,14 +548,17 @@ describe("hearPress after a registered wake", (): void => {
           expect(asks.map((a) => a.instruction.quote)).toStrictEqual([
             owner ? (covered ? `${wake} ${context}` : wake) : "",
             // No pause or speaker change separates the uncovered context from the request.
-            [
-              ...(covered ? [] : [context]),
-              next,
-              ...(correction ? [edit] : []),
-            ].join(" "),
+            owner
+              ? [
+                  ...(covered ? [] : [context]),
+                  next,
+                  ...(correction ? [edit] : []),
+                ].join(" ")
+              : "",
           ]);
           expect(asks[0]?.after.confidence).toBe(owner ? "high" : "low");
-          expect(asks[1]?.after.confidence).toBe("high");
+          expect(asks[1]?.after.confidence).toBe(owner ? "high" : "low");
+          expect(JSON.stringify(asks[1]?.after.pressTurns)).toContain(next);
         } finally {
           server.close();
           await rm(LEDGER, { force: true });
@@ -619,8 +622,8 @@ describe("retry after writing a press ask", (): void => {
         await drainPendingPresses(store, pending, [], NONE);
         expect(pending.size).toBe(0);
         expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
-          `${wake} Find a seat`,
-          "near the window.",
+          isOwner ? `${wake} Find a seat` : "",
+          isOwner ? "near the window." : "",
         ]);
       } finally {
         server.close();
@@ -632,7 +635,7 @@ describe("retry after writing a press ask", (): void => {
 
 describe("press without a wake", (): void => {
   for (const isOwner of [true, false]) {
-    test(`repeated presses keep one request with its correction, owner: ${isOwner}`, async (): Promise<void> => {
+    test(`press four seconds later gets its own entry without reusing the correction, owner: ${isOwner}`, async (): Promise<void> => {
       const request = "Remind me to call the bank.";
       const edit = "Actually make it tomorrow.";
       const server = voiceServer({
@@ -664,15 +667,21 @@ describe("press without a wake", (): void => {
           store,
           {
             id: "repeat",
-            pressedAt: "2026-10-19T10:00:09.000Z",
+            pressedAt: "2026-10-19T10:00:08.000Z",
             sourceId: "pendant-1",
           },
           NOW
         );
         const asks = readTasks();
-        expect(asks).toHaveLength(1);
-        expect(asks[0]?.ask.instruction.quote).toBe(`${request} ${edit}`);
-        expect(asks[0]?.ask.after.confidence).toBe("high");
+        expect(asks.map((t) => t.ask.instruction.quote)).toEqual([
+          isOwner ? `${request} ${edit}` : "",
+          "",
+        ]);
+        expect(asks.map((t) => t.ask.instruction.ref)).toEqual([
+          "press:edit",
+          "press:repeat",
+        ]);
+        expect(asks[0]?.ask.after.confidence).toBe(isOwner ? "high" : "low");
       } finally {
         server.close();
         await rm(LEDGER, { force: true });

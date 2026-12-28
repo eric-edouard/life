@@ -25,45 +25,15 @@ import { entryId } from "./change-todo-item";
 // of Life keeps no state of an ask past that line (his word, 2 Nov 2026); the agents' updates and replies before it stay
 // as history (`TASK_LINES`).
 
-const askIdOf = (ref: string): string => entryId(ref, "ask", "");
+export const askIdOf = (ref: string): string => entryId(ref, "ask", "");
 
-/** The same turn reference is the identity shared by a spoken wake and a press. */
+/** A spoken wake uses its turn ref. A press uses press:<id>. */
 export const readAskForRef = (ref: string): LedgerEntry | undefined =>
   readLedgerAskById(askIdOf(ref));
 
 /** Page-sized equivalent of readAskForRef, syncing the ledger once. */
 export const readAsksForRefs = (refs: readonly string[]) =>
   readLedgerAsksByIds(refs.map(askIdOf));
-
-/** The most recent request covering the last words before this press. A
- * wake saves feed turn ends, while a press saves the end of its last word. */
-export const readLatestSpokenAsk = (
-  refs: readonly string[],
-  conversation: string,
-  tail: { boundedEndMs: number; end: string },
-  hasNewWords: boolean
-): LedgerEntry | undefined => {
-  const candidates = readAsksForRefs(refs);
-  // The ledger returns newest first. A failed press has no speech timing
-  // and must not let a repeat fall back to an older, unrelated request.
-  const latestPress = candidates.find((line) => line.after.trigger === "press");
-  return candidates
-    .flatMap((entry) => {
-      if (entry.after.conversation !== conversation || !entry.timing?.ended) {
-        return [];
-      }
-      const end = Date.parse(entry.timing.ended);
-      // A word can straddle the previous press, even in a turn of its own.
-      // With no new words, the last press request in this uninterrupted
-      // span still applies. Never include the cut word in a new ask.
-      const isCovered =
-        entry.after.trigger === "press"
-          ? (!hasNewWords && entry === latestPress) || end >= tail.boundedEndMs
-          : end >= Date.parse(tail.end);
-      return isCovered ? [{ end, entry }] : [];
-    })
-    .toSorted((a, b) => b.end - a.end)[0]?.entry;
-};
 
 /**
  * Records one ask: his words, where they are (`ref`: the wake turn, the session) and `after` (`agent`, `confidence`;
