@@ -12,19 +12,41 @@ import type {
 // The chat half of the source contract (`contract.ts`): how a chat source is read for Messaging and how a card's draft
 // goes into one of its chats. A `Descriptor` carries both, as `messaging` and `send`.
 
+/** Formatting features a chat or mail path can render, from `com.beeper.room_features.formatting` (or Gmail HTML). */
+export const FORMATTING_FEATURES = [
+  "bold",
+  "italic",
+  "strikethrough",
+  "underline",
+  "inline_code",
+  "code_block",
+  "blockquote",
+  "unordered_list",
+  "ordered_list",
+  "inline_link",
+  "headers",
+  "spoiler",
+] as const;
+export type FormattingFeature = (typeof FORMATTING_FEATURES)[number];
+
 /**
  * A card's draft as a send path takes it: `text`, `files` (in order, each its `size`, which refusals read, and the `path` of the send's own copy of it, checked against the digest the card showed and empty until the send),
  * `onMessage` (a message's id as `read` gives it: replied to, or with `reaction` reacted to), `mentions` (senders as
- * `read` gives them, each an `@name` of `text`).
+ * `read` gives them, each an `@name` of `text`), `formatting` (the room capabilities approved on the card, intersected
+ * with live features at send), and `preserveLiteral` (true for owner-typed, forwarded, or hand-edited text).
  */
 export interface Outgoing {
   cc?: string;
   /** A mail's `to` is its addresses, and its `chat`. */
   chat: string;
   files?: { mime: string; name: string; path: string; size: number }[];
+  /** Approved formatting features stamped when the card was asked; omitted when plain or unknown. */
+  formatting?: readonly FormattingFeature[];
   from?: string;
   mentions?: { name: string; sender: string }[];
   onMessage?: string;
+  /** True when the owner composed, forwarded, or hand-edited this bubble: never silently strip literal punctuation. */
+  preserveLiteral?: boolean;
   reaction?: string;
   subject?: string;
   text?: string;
@@ -34,11 +56,13 @@ export interface Outgoing {
 /**
  * What a chat takes besides text (`chat-takes.ts`): `reaction` true, or only these emoji; `edit` of his own message and
  * `unsend` of it for everyone, each within its window (seconds since it was sent; none: any age) and edits up to
- * `maxCount`; `typing` and `readReceipts`, whether his typing and his read receipts can reach it now.
+ * `maxCount`; `typing` and `readReceipts`, whether his typing and his read receipts can reach it now; `formatting`,
+ * which rich-text features the chat renders (omitted when plain or unknown).
  */
 export interface ChatTakes {
   edit: false | { maxAgeS?: number; maxCount?: number };
   file: boolean;
+  formatting?: readonly FormattingFeature[];
   mentions: boolean;
   reaction: boolean | string[];
   readReceipts: boolean;
@@ -56,7 +80,16 @@ export interface SendPath {
    * (`draft-send-parts.ts`, for a draft with `replacesMessage`), within `takes(chat).edit`, checked again here. Throws
    * `not sent: …` (nothing changed: refused, too old, no room) or `may have gone: …` (handed over, unconfirmed), like `send`.
    */
-  edit?: (chat: string, id: string, text: string) => Promise<void>;
+  edit?: (
+    chat: string,
+    id: string,
+    text: string,
+    options?: {
+      formatting?: readonly FormattingFeature[];
+      onBody?: (body: string) => void;
+      preserveLiteral?: boolean;
+    }
+  ) => Promise<void>;
   /** Whether every chat shares the same current capabilities, read afresh independently of chat changes. */
   hasChatIndependentTakes?: boolean;
   /** Of these chats, the ones it can send into today. */
@@ -81,7 +114,8 @@ export interface SendPath {
   send: (
     draft: Outgoing,
     txn: string,
-    onHanded?: (ids?: readonly string[], isLast?: boolean) => void
+    onHanded?: (ids?: readonly string[], isLast?: boolean) => void,
+    onBody?: (body: string) => void
   ) => Promise<string[]>;
   /** What a chat takes besides text: the one source of `refusal`'s reply, reaction, mention and file rules, and what `read_chat_history` tells an agent. Synchronous: one local read, never a network call. */
   takes: (chat: string) => ChatTakes;

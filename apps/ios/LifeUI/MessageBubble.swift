@@ -77,6 +77,8 @@ public struct ChatLook {
     public var draftMention: Color
     /// A file then its words as a second bubble, as it will really arrive (Messages.app).
     public var isCaptionApart = false
+    /// Source channel name for syntax flavor (`whatsapp`/`messenger`/`instagram` vs standard Markdown); never capabilities.
+    public var channel: String?
 
     /// Every bubble's corner: a one-line bubble reads as a pill.
     public static let radius: CGFloat = 20
@@ -143,7 +145,7 @@ public struct ChatLook {
             sentTint: stops[0],
             text: color(colours.text), quoteTint: shade(quote.dark, quote.light), accent: color(colours.accent),
             bar: color(colours.bar), hasQuoteBar: channel == "whatsapp", mention: color(colours.mention),
-            draftMention: color(colours.draftMention), isCaptionApart: channel == "imessage")
+            draftMention: color(colours.draftMention), isCaptionApart: channel == "imessage", channel: channel)
     }
 
     /// Theirs: `Palette.glass` (cream at 14%) in dark; white in light, as the networks draw a received bubble on their

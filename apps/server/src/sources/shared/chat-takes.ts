@@ -1,5 +1,10 @@
 import { mayHaveGone, refusalKindOf, refusalWordsOf } from "../../core/refused";
-import type { ChatTakes, Outgoing } from "./chat-contract";
+import {
+  type ChatTakes,
+  FORMATTING_FEATURES,
+  type FormattingFeature,
+  type Outgoing,
+} from "./chat-contract";
 
 // What a chat takes besides text (files, mentions, a reaction, a reply), as its send path knows it: a bridge's room
 // features (`chatTakesOf`, matrix-content.ts), else the app's own limits. One rule refuses a draft by it
@@ -31,9 +36,41 @@ export function takesProblemOf(d: Outgoing, t: ChatTakes) {
   return d.files && !t.file ? "this chat takes no files" : undefined;
 }
 
+const FORMATTING_LABELS: Record<FormattingFeature, string> = {
+  blockquote: "quotes",
+  bold: "bold",
+  code_block: "code blocks",
+  headers: "headings",
+  inline_code: "inline code",
+  inline_link: "links",
+  italic: "italic",
+  ordered_list: "numbered lists",
+  spoiler: "spoilers",
+  strikethrough: "strikethrough",
+  underline: "underline",
+  unordered_list: "bullet lists",
+};
+
+/** Human-readable formatting list for `takesWordsOf`; empty when none supported. */
+export const formattingWordsOf = (
+  features?: readonly FormattingFeature[]
+): string => {
+  if (!features || features.length === 0) {
+    return "";
+  }
+  const seen = new Set(features);
+  const labels: string[] = [];
+  for (const key of FORMATTING_FEATURES) {
+    if (seen.has(key)) {
+      labels.push(FORMATTING_LABELS[key]);
+    }
+  }
+  return labels.length > 0 ? `, formatting (${labels.join(", ")})` : "";
+};
+
 /** What a chat takes, in words for the agent drafting into it (`read_chat_history` with its chat). */
 export const takesWordsOf = (t: ChatTakes) =>
-  `a draft into this chat takes text${t.file ? ", files" : ""}${t.reply ? ", a reply (`onMessage`)" : ""}${t.reaction ? `, a reaction (an emoji on \`onMessage\`${Array.isArray(t.reaction) ? `: only ${t.reaction.join(" ")}` : ""})` : ""}${t.mentions ? ", mentions" : ""}${t.edit !== false ? `, an edit of his text (replacesMessage, phone approval required${t.edit.maxAgeS !== undefined ? `, within ${windowDurationOf(t.edit.maxAgeS)}` : ""}${t.edit.maxCount !== undefined ? `, at most ${t.edit.maxCount} edits` : ""})` : ""}; nothing else`;
+  `a draft into this chat takes text${formattingWordsOf(t.formatting)}${t.file ? ", files" : ""}${t.reply ? ", a reply (`onMessage`)" : ""}${t.reaction ? `, a reaction (an emoji on \`onMessage\`${Array.isArray(t.reaction) ? `: only ${t.reaction.join(" ")}` : ""})` : ""}${t.mentions ? ", mentions" : ""}${t.edit !== false ? `, an edit of his text (replacesMessage, phone approval required${t.edit.maxAgeS !== undefined ? `, within ${windowDurationOf(t.edit.maxAgeS)}` : ""}${t.edit.maxCount !== undefined ? `, at most ${t.edit.maxCount} edits` : ""})` : ""}; nothing else`;
 
 /** A window in seconds as he reads it: "15 minutes", "48 hours", "2 days". */
 function windowDurationOf(seconds: number) {

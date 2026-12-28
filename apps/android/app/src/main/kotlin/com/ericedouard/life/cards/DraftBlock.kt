@@ -20,13 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -46,7 +44,8 @@ import com.ericedouard.life.answers.draftNote
 import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.mailSheet
 import com.ericedouard.life.answers.recipientName
-import com.ericedouard.life.answers.textRuns
+import com.ericedouard.life.messaging.ChatFormattedText
+import com.ericedouard.life.messaging.ChatMessage
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.Face
@@ -111,7 +110,7 @@ private fun ChatDraft(
     onTapBubble: ((Int) -> Unit)? = null,
 ) {
     val brand = Brand.current
-    for (line in draft.chatLines(clock)) Received(line, clock)
+    for (line in draft.chatLines(clock)) Received(line, clock, draft.formatting, draft.channel)
     note?.let { BasicText(it, Modifier.fillMaxWidth(), style = small(brand.muted).copy(textAlign = TextAlign.End)) }
     val words = draft.bubbleWords
     // A reaction alone has no bubble; files or a quote alone still have one.
@@ -132,7 +131,20 @@ private fun ChatDraft(
                 if (draft.reaction == null) draft.quoted?.let { Quote(draft, it) }
                 draft.files.filterNot { it.isPhoto }.forEach { DraftFileChip(it.name, it.size) }
             }
-            words.getOrNull(i)?.let { BasicText(if (i == 0) draft.firstWords(brand.ai) else AnnotatedString(it), style = body(brand.ink)) }
+            words.getOrNull(i)?.let { text ->
+                val mentions = if (i == 0) draft.mentions.map { ChatMessage.Mention(it.name) } else emptyList()
+                ChatFormattedText(
+                    text = text,
+                    formatting = draft.formatting,
+                    channel = draft.channel,
+                    style = body(brand.ink),
+                    ink = brand.ink,
+                    linkColour = brand.ai,
+                    mentionColour = brand.ai,
+                    mentions = mentions,
+                    showLinkDestinations = true,
+                )
+            }
             draft.bubbleTranslations.getOrNull(i)?.let { Translation(it) }
         }
     }
@@ -173,7 +185,19 @@ private fun MailDraft(
             val isDimmed = editingBubble != null && editingBubble != i
             val tapModifier = if (onTapBubble != null) Modifier.clickable { onTapBubble(i) } else Modifier
             Row(tapModifier.alpha(if (isDimmed) 0.45f else 1f)) {
-                BasicText(if (i == 0) draft.firstWords(brand.ai) else AnnotatedString(words), Modifier.weight(1f), style = body(brand.ink))
+                val mentions = if (i == 0) draft.mentions.map { ChatMessage.Mention(it.name) } else emptyList()
+                ChatFormattedText(
+                    text = words,
+                    formatting = draft.formatting,
+                    channel = draft.channel,
+                    style = body(brand.ink),
+                    ink = brand.ink,
+                    linkColour = brand.ai,
+                    mentionColour = brand.ai,
+                    mentions = mentions,
+                    showLinkDestinations = true,
+                    modifier = Modifier.weight(1f),
+                )
                 if (draft.sendBlocked != null) CopyButton(words, "Copy the message")
             }
         }
@@ -190,7 +214,7 @@ private fun look(isDrafted: Boolean): Modifier =
 
 /** One of the chat's last messages, on its writer's side. */
 @Composable
-private fun Received(line: ChatLine, clock: HisClock) {
+private fun Received(line: ChatLine, clock: HisClock, formatting: List<String>, channel: String?) {
     val brand = Brand.current
     val there = clock.at(line.timeZone)
     line.newDay?.let { BasicText(there.day(line.at), Modifier.fillMaxWidth(), style = small(brand.muted).copy(textAlign = TextAlign.Center)) }
@@ -200,7 +224,17 @@ private fun Received(line: ChatLine, clock: HisClock) {
         Modifier.background(if (line.isMine) brand.tint else brand.page, RoundedCornerShape(Brand.control)),
     ) {
         line.file?.let { DraftFileChip(it.name, it.size) }
-        line.text?.let { BasicText(it, style = body(brand.ink)) }
+        line.text?.let {
+            ChatFormattedText(
+                text = it,
+                formatting = formatting,
+                channel = channel,
+                style = body(brand.ink),
+                ink = brand.ink,
+                linkColour = brand.ai,
+                mentionColour = brand.ai,
+            )
+        }
         BasicText(there.time(line.at), style = small(brand.muted))
     }
 }
@@ -335,11 +369,5 @@ fun EarlierDraftRow(
             BasicText(words, style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
             BasicText(why, style = small(brand.muted))
         }
-    }
-}
-
-private fun Draft.firstWords(mention: Color): AnnotatedString = buildAnnotatedString {
-    for (run in textRuns) {
-        if (run.isMention) withStyle(SpanStyle(color = mention, fontWeight = FontWeight.SemiBold)) { append(run.text) } else append(run.text)
     }
 }

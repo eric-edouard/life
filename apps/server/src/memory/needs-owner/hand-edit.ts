@@ -4,7 +4,10 @@ import { appendJsonl } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { cardMoved, notDone } from "../../core/refused";
-import { mentionsAt } from "../../sources/shared/chat-takes";
+import {
+  syntaxOfChannel,
+  visibleMentionsAt,
+} from "../../sources/shared/format-message";
 import { bubblesOf, StoredDraft } from "../asks/draft";
 import { deliveryOf } from "../owner-requests/owner-request-delivery";
 import type { RequestVersionClosure } from "../owner-requests/owner-request-version";
@@ -73,10 +76,14 @@ function editedDraftOf(draft: StoredDraft, edits: readonly BubbleEdit[]) {
   );
   // A bubble with no translation leaves none: never one his old words had.
   const isTranslated = translations.every((t) => t !== undefined);
-  // A mention his first bubble no longer names is dropped, in order, so the send never fails on it.
+  // A mention his first bubble no longer names visibly (outside code and links) is dropped, in order, so the send never fails on it.
   const mentions: NonNullable<StoredDraft["mentions"]> = [];
+  const syntax = syntaxOfChannel(draft.channel);
   for (const m of draft.mentions ?? []) {
-    if (mentionsAt(texts[0] ?? "", [...mentions, m]).length > mentions.length) {
+    if (
+      visibleMentionsAt(texts[0] ?? "", [...mentions, m], syntax).length >
+      mentions.length
+    ) {
       mentions.push(m);
     }
   }

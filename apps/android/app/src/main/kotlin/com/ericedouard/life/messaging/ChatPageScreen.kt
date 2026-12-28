@@ -420,6 +420,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                             loadVoiceWords = { id -> app.chats.voiceTranscripts.words(id) },
                             isUnsureUnsend = row.message.id in app.chats.unsureUnsends,
                             canSwipeReply = canAct && chat.takesFor(row.message.chat)?.reply == true,
+                            formatting = chat.takesFor(row.message.chat)?.formatting.orEmpty(),
                             onFocus = { focusedMessage = it },
                             onSwipeReply = { app.chats.replyTo(activeTarget, it) },
                             onTapReaction = { reactionDetail = it },

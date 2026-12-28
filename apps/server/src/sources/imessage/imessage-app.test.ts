@@ -826,3 +826,55 @@ test("imessage-edit-window-at-send: an edit past Apple's 15 minutes or 5 edits, 
     ["edit", "iMessage;-;+15550100", "old-im", "fixed"],
   ]);
 });
+
+test("imessage-formatting-delivery-paths: plain-text takes stay omitted and tell/reply/edit send exact approved or literal text", async () => {
+  const f = fixture();
+  const m = automated(f);
+  const p = automatedPath(f, m.run);
+  expect(p.takes("+15550100").formatting).toBeUndefined();
+
+  // Normal send (osascript + confirmed) with literal owner punctuation
+  expect(
+    await p.send(
+      { chat: "+15550100", preserveLiteral: true, text: "Use *literal* text" },
+      "t-lit"
+    )
+  ).toEqual(["imessage:row-101"]);
+
+  // Reply path (imessage-cli reply)
+  expect(
+    await p.send(
+      {
+        chat: "+15550100",
+        onMessage: "imessage:old-im",
+        text: "Normalized reply (https://example.com)",
+      },
+      "t-rep"
+    )
+  ).toEqual(["imessage:row-102"]);
+
+  // Edit path (imessage-cli edit)
+  f.db.run("update message set date = ? where guid = 'old-im'", [
+    toAppleNs(clock()),
+  ]);
+  await p.edit?.(
+    "+15550100",
+    "imessage:old-im",
+    "Normalized edit (https://example.com)",
+    { preserveLiteral: false }
+  );
+  expect(cliCalls(m.calls)).toEqual([
+    [
+      "reply",
+      "iMessage;-;+15550100",
+      "old-im",
+      "Normalized reply (https://example.com)",
+    ],
+    [
+      "edit",
+      "iMessage;-;+15550100",
+      "old-im",
+      "Normalized edit (https://example.com)",
+    ],
+  ]);
+});

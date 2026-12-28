@@ -173,7 +173,8 @@ struct ChatPageSends: View {
                     let isPending = waits(part.bubble)
                     message(
                         part, look: look, opensRun: part.id == 0 && !joins, closesRun: part.id == parts.count - 1,
-                        quote: part.id == 0 ? quote(in: one.card) : nil
+                        quote: part.id == 0 ? quote(in: one.card) : nil,
+                        formatting: chat.takes(in: one.card.chat)?.formatting
                     )
                     .opacity(isPending ? Metrics.Opacity.pending : 1)
                     .sendingBubble(part.words.isEmpty ? part.file?.name ?? "" : part.words, isPending: isPending)
@@ -191,7 +192,8 @@ struct ChatPageSends: View {
 
     /// One message he sends, in the bubbles and at the size `MessageRow` gives it: its file, its quote, its words.
     private func message(
-        _ part: OwnerComposedMessage.Part, look: ChatLook, opensRun: Bool, closesRun: Bool, quote: MessageQuote?
+        _ part: OwnerComposedMessage.Part, look: ChatLook, opensRun: Bool, closesRun: Bool, quote: MessageQuote?,
+        formatting: [String]? = nil
     ) -> some View {
         let isCaptioned = !look.isCaptionApart && !part.words.isEmpty && part.file?.isPictured == true
         return VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
@@ -202,7 +204,7 @@ struct ChatPageSends: View {
                 TextBubble(
                     text: part.words, look: look, isMine: true,
                     isFirstOfRun: opensRun && (part.file == nil || isCaptioned),
-                    isLastOfRun: closesRun, quote: quote
+                    isLastOfRun: closesRun, quote: quote, formatting: formatting
                 ) {
                     if isCaptioned, let file = part.file { fileBubble(file, look: look, isCaptioned: true) }
                 }
@@ -247,7 +249,8 @@ struct ChatPageSends: View {
                 if i < went {
                     TextBubble(
                         text: words[i], look: look, isMine: true, isFirstOfRun: i == 0,
-                        isLastOfRun: i == words.count - 1
+                        isLastOfRun: i == words.count - 1,
+                        formatting: chat.takes(in: one.card.chat)?.formatting
                     ) { EmptyView() }
                 } else if delivery == .mayHaveGone {
                     NotSentBubble(

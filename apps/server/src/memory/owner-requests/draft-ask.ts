@@ -9,9 +9,16 @@ import { parseSourcedRef, SourceName } from "../../core/source-name";
 import { ME } from "../../records/people-file";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import { isPhoneNumber, shownChatNameOf } from "../../sources/archive/archived";
-import type { SendPath } from "../../sources/shared/chat-contract";
+import type {
+  FormattingFeature,
+  SendPath,
+} from "../../sources/shared/chat-contract";
 import { takesWordsOf } from "../../sources/shared/chat-takes";
 import type { Descriptor, SentMail } from "../../sources/shared/contract";
+import {
+  normalizeDraftText,
+  syntaxOfChannel,
+} from "../../sources/shared/format-message";
 import { isMailAddress, messageIdOfMail } from "../../sources/shared/normalize";
 import type { Cursor, RecentMessage, StoredDraft } from "../asks/draft";
 import {
@@ -432,12 +439,37 @@ const archiveOnlyOf = (send: SendPath): SendPath => ({
  * Life never sends it (`isSendable`). Anything but text needs the bridge: refused, a forward (its digest unchecked
  * here) and an edit (it would be stored as a new message) included.
  */
+/** Normalizes an agent-authored proposal's text/bubbles against the resolved formatting contract; never alters typed/forwarded text. */
+function normalizedProposalWords<
+  T extends Pick<MessageDraft, "bubbles" | "text">,
+>(
+  fields: T,
+  formatting: readonly FormattingFeature[] | undefined,
+  channel: string
+): T {
+  const syntax = syntaxOfChannel(channel);
+  return {
+    ...fields,
+    ...(fields.text !== undefined
+      ? { text: normalizeDraftText(fields.text, formatting, syntax) }
+      : {}),
+    ...(fields.bubbles !== undefined
+      ? {
+          bubbles: fields.bubbles.map((b) =>
+            normalizeDraftText(b, formatting, syntax)
+          ),
+        }
+      : {}),
+  };
+}
+
 async function readStoredDraftCopy(
   draft: MessageDraft,
   s: Sending,
   send: SendPath,
   block: string,
-  now: Date
+  now: Date,
+  origin: "typed" | "proposal" = "proposal"
 ): Promise<StoredDraft> {
   if (
     draft.files ||
@@ -457,14 +489,22 @@ async function readStoredDraftCopy(
     archiveOnlyOf(send),
     now
   );
-  const { files: _none, ...fields } = await withoutNeedlessTranslation(
+  const { files: _none, ...rawFields } = await withoutNeedlessTranslation(
     draft,
     recent
   );
+  const formatting = send.takes(chat ?? draft.to).formatting;
+  const fields =
+    origin === "proposal"
+      ? normalizedProposalWords(rawFields, formatting, s.name)
+      : rawFields;
   return {
     ...fields,
     channel: s.name,
     ...(chat ? { chat } : {}),
+    ...(formatting && formatting.length > 0
+      ? { formatting: [...formatting] }
+      : {}),
     recent,
     sendBlocked: block,
     to: name,
@@ -590,7 +630,7 @@ export async function resolveDraft(
     : asked;
   const block = await s.send.block();
   if (block) {
-    return await readStoredDraftCopy(draft, s, s.send, block, now);
+    return await readStoredDraftCopy(draft, s, s.send, block, now, origin);
   }
   const { chat, name, quoted, recent, since } = await readWhere(
     draft,
@@ -600,10 +640,15 @@ export async function resolveDraft(
     origin
   );
   onSeen?.(since);
-  const { files: paths, ...fields } = await withoutNeedlessTranslation(
+  const { files: paths, ...rawFields } = await withoutNeedlessTranslation(
     draft,
     recent
   );
+  const formatting = s.send.takes(chat ?? draft.to).formatting;
+  const fields =
+    origin === "proposal" && !draft.forwards
+      ? normalizedProposalWords(rawFields, formatting, s.name)
+      : rawFields;
   const files: Awaited<ReturnType<typeof stampFile>>[] = [];
   for (const path of paths ?? []) {
     files.push(await stampFile(path));
@@ -622,6 +667,9 @@ export async function resolveDraft(
     ...fields,
     channel: s.name,
     ...(chat ? { chat } : {}),
+    ...(formatting && formatting.length > 0
+      ? { formatting: [...formatting] }
+      : {}),
     ...(isGroup ? { people: Math.max(people, 1) } : {}),
     ...(files.length > 0 ? { files } : {}),
     ...(quoted ? { quoted } : {}),

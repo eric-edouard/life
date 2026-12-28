@@ -121,6 +121,8 @@ export const Sent = z
     kind: z.literal("sent"),
     /** The ids of the draft's later parts, in order, when it went as several messages (its next files): absent for one. */
     moreEventIds: z.array(z.string().min(1)).min(1).optional(),
+    /** Actual wire bodies emitted per bubble index when any bubble's wire body differed from the stored draft text (for exact style-sample exclusion after capability narrowing). */
+    sentBodies: z.array(z.string().nullable()).min(1).optional(),
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   })
   .strict();

@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "description": "Shared synthetic formatting test cases verified across Server (TypeScript), iOS (Swift), and Android (Kotlin).",
+  "cases": [
+    {
+      "id": "whatsapp-bold-italic-strike-code",
+      "syntax": "whatsapp",
+      "features": [
+        "bold",
+        "italic",
+        "strikethrough",
+        "inline_code",
+        "code_block",
+        "blockquote",
+        "unordered_list",
+        "ordered_list"
+      ],
+      "input": "*bold* _italic_ ~strike~ `code`",
+      "plain": "bold italic strike code",
+      "matrixHtml": "<strong>bold</strong> <em>italic</em> <del>strike</del> <code>code</code>",
+      "spans": [
+        { "text": "bold", "styles": ["bold"] },
+        { "text": "italic", "styles": ["italic"] },
+        { "text": "strike", "styles": ["strikethrough"] },
+        { "text": "code", "styles": ["inline_code"] }
+      ]
+    },
+    {
+      "id": "whatsapp-markdown-bold-and-lists",
+      "syntax": "whatsapp",
+      "features": [
+        "bold",
+        "italic",
+        "strikethrough",
+        "inline_code",
+        "code_block",
+        "blockquote",
+        "unordered_list",
+        "ordered_list"
+      ],
+      "input": "## Agenda\n- **First** item\n- _Second_ item\n\n> Bring notes",
+      "plain": "Agenda\n\n- First item\n- Second item\n\n> Bring notes",
+      "matrixHtml": "<strong>Agenda</strong><br><ul><li><strong>First</strong> item</li><li><em>Second</em> item</li></ul><blockquote>Bring notes</blockquote>",
+      "spans": [
+        { "text": "Agenda", "styles": ["bold"] },
+        { "text": "First", "styles": ["bold"] },
+        { "text": "Second", "styles": ["italic"] }
+      ]
+    },
+    {
+      "id": "whatsapp-link-degrades-to-label-url",
+      "syntax": "whatsapp",
+      "features": ["bold", "italic"],
+      "input": "Check [the menu](https://example.com/menu)",
+      "plain": "Check the menu (https://example.com/menu)",
+      "matrixHtml": null,
+      "spans": []
+    },
+    {
+      "id": "telegram-full-rich-formatting",
+      "syntax": "markdown",
+      "features": [
+        "bold",
+        "italic",
+        "underline",
+        "strikethrough",
+        "inline_code",
+        "code_block",
+        "blockquote",
+        "unordered_list",
+        "ordered_list",
+        "inline_link",
+        "spoiler"
+      ],
+      "input": "**Bold** *ital* <u>under</u> ~~gone~~ ||secret|| [site](https://example.com)",
+      "plain": "Bold ital under gone secret site (https://example.com)",
+      "matrixHtml": "<strong>Bold</strong> <em>ital</em> <u>under</u> <del>gone</del> <span data-mx-spoiler>secret</span> <a href=\"https://example.com\">site</a>",
+      "spans": [
+        { "text": "Bold", "styles": ["bold"] },
+        { "text": "ital", "styles": ["italic"] },
+        { "text": "under", "styles": ["underline"] },
+        { "text": "gone", "styles": ["strikethrough"] },
+        { "text": "secret", "styles": ["spoiler"] },
+        { "text": "site", "styles": ["link"], "href": "https://example.com" }
+      ]
+    },
+    {
+      "id": "messenger-no-lists-degrades-cleanly",
+      "syntax": "whatsapp",
+      "features": [
+        "bold",
+        "italic",
+        "strikethrough",
+        "inline_code",
+        "code_block",
+        "blockquote"
+      ],
+      "input": "**Plan**\n- Call Sam\n- Book table",
+      "plain": "Plan\n\n- Call Sam\n- Book table",
+      "matrixHtml": "<strong>Plan</strong><br><br>- Call Sam<br>- Book table",
+      "spans": [{ "text": "Plan", "styles": ["bold"] }]
+    },
+    {
+      "id": "plain-platform-strips-unsupported-md",
+      "syntax": "markdown",
+      "features": [],
+      "input": "**Hello** check [docs](https://example.com)",
+      "plain": "Hello check docs (https://example.com)",
+      "matrixHtml": null,
+      "spans": []
+    },
+    {
+      "id": "literal-underscores-math-and-approx-tildes",
+      "syntax": "whatsapp",
+      "features": ["bold", "italic", "strikethrough"],
+      "input": "foo_bar_baz 2 * 3 * 4 ~5 min or ~10 min",
+      "plain": "foo_bar_baz 2 * 3 * 4 ~5 min or ~10 min",
+      "matrixHtml": null,
+      "spans": []
+    },
+    {
+      "id": "escaped-delimiters-stay-literal",
+      "syntax": "markdown",
+      "features": ["bold", "italic"],
+      "input": "\\*not italic\\* and \\*\\*not bold\\*\\*",
+      "plain": "*not italic* and **not bold**",
+      "matrixHtml": null,
+      "spans": []
+    },
+    {
+      "id": "horizontal-rule-never-empty",
+      "syntax": "markdown",
+      "features": ["bold"],
+      "input": "---",
+      "plain": "---",
+      "matrixHtml": null,
+      "spans": []
+    },
+    {
+      "id": "unsafe-and-matrix-to-links-blocked",
+      "syntax": "markdown",
+      "features": ["inline_link"],
+      "input": "[run](javascript:alert(1)) [ping](https://matrix.to/#/@fake_ana:life.local)",
+      "plain": "run ping",
+      "matrixHtml": null,
+      "spans": []
+    },
+    {
+      "id": "misleading-link-label-degrades",
+      "syntax": "markdown",
+      "features": ["inline_link"],
+      "input": "[https://bank.example.com](https://evil.example.org/login)",
+      "plain": "https://bank.example.com (https://evil.example.org/login)",
+      "matrixHtml": null,
+      "spans": []
+    }
+  ]
+}
