@@ -97,7 +97,10 @@ const fetched = spyOn(globalThis, "fetch").mockImplementation(((
   init: RequestInit
 ) => {
   // OpenRouter's public catalog, read before the call: unavailable here, so Flash keeps its fixed hosts.
-  if (String(url).startsWith("https://openrouter.ai/api/v1/") && !init.body) {
+  if (
+    String(url).startsWith("https://openrouter.ai/api/v1/") &&
+    typeof init.body !== "string"
+  ) {
     return Promise.resolve(new Response("", { status: 503 }));
   }
   calls += 1;

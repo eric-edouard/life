@@ -4,13 +4,15 @@ import { nightly } from "../night/nightly";
 const printNightEvent = (event: NightEvent): void => {
   switch (event.kind) {
     case "offline":
-      console.log("offline: no tick");
+    case "paused":
+      console.log(
+        event.kind === "offline"
+          ? "offline: no tick"
+          : "the memory's model is paused: no memory work"
+      );
       break;
     case "other-install":
       console.log(`another Life runs here (${event.note}): no tick`);
-      break;
-    case "paused":
-      console.log("the memory's model is paused: no memory work");
       break;
     case "past":
       console.log(JSON.stringify({ past: event.result }));

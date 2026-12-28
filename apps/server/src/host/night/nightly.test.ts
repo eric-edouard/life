@@ -802,11 +802,11 @@ it("a paused model spends no nightly attempt, while the day's backup and bridge 
   const backup = spyOn(
     await import("../backups/backup"),
     "backup"
-  ).mockResolvedValue({ state: "off" } as never);
+  ).mockResolvedValue({ state: "off" });
   const bridges = spyOn(
     await import("../bridges/bridges"),
     "healBridges"
-  ).mockResolvedValue(undefined as never);
+  ).mockResolvedValue(undefined);
   const past = spyOn(
     await import("../outputs/past-calendar"),
     "syncPast"

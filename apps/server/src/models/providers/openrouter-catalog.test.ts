@@ -473,11 +473,9 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
         context: 1048576,
         output: 131072,
       });
-      if (accepted) {
-        servedBy = "Another ";
-        await expect(ask()).resolves.toMatchObject({ failure: "wrong_host" });
-        servedBy = "Cloud ";
-      }
+      servedBy = "Another ";
+      await expect(ask()).resolves.toMatchObject({ failure: "wrong_host" });
+      servedBy = "Cloud ";
       down = true;
       sent.length = 0;
       setSystemTime(nextColdTime());
