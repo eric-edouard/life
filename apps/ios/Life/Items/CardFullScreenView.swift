@@ -282,7 +282,7 @@ struct CardFullScreenView: View {
             isLoading: isLoading,
             hasActions: ask != nil,
             hasTrailing: !moreItems.isEmpty,
-            revealsWaitingDraft: !isEvidencePresentation,
+            showsDraftPill: !isEvidencePresentation,
             trailing: { CardMoreMenu(items: moreItems) },
             content: { if let ask { askContextPane(ask) } else { paneWithoutAsk } },
             actions: { if let ask { askActionsPane(ask).arrivesAfterLoading(3) } },

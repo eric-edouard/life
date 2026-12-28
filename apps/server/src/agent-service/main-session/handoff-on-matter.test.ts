@@ -906,7 +906,8 @@ test("handed-work-loses-what-he-meant: a worker reads the files he attached and 
         m.message.includes(words)
     );
     expect(turn?.message).toContain(context);
-    expect(turn?.message).toContain(askFilePathOf(file.id));
+    // As JSON writes it: a Windows path's backslashes are doubled there.
+    expect(turn?.message).toContain(JSON.stringify(askFilePathOf(file.id)));
   }
 });
 

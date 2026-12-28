@@ -1,15 +1,17 @@
-import { CHANGED_DRAFT } from "./draft-contest";
+import { CHANGED_DRAFT, REPLACED_WORK_REVISION } from "./draft-contest";
 import type {
   SubmittedRequestForOwner,
   Withdrawn,
 } from "./submitted-request-events";
 import { actDueOf, actOutcomeOf } from "./submitted-request-state";
 
-/** Whether its asker did not withdraw it itself: he answered in its draft's chat himself or withdrew it by his word (`byOwner`), or another card took its place (`replacedBy`). */
+/** Whether its asker did not withdraw it itself: he answered in its draft's chat himself or withdrew it by his word (`byOwner`), or another asker's card took its place (`replacedBy`; its own revision is its own act). */
 const isWithdrawnForIt = (w?: Withdrawn) =>
   w?.answeredInChatAt !== undefined ||
   w?.byOwner === true ||
-  (w?.replacedBy !== undefined && w.why !== CHANGED_DRAFT);
+  (w?.replacedBy !== undefined &&
+    w.why !== CHANGED_DRAFT &&
+    w.why !== REPLACED_WORK_REVISION);
 
 /** The cards of `list` whose instant (`atOf`) is in [`from`, `to`), by it. */
 const between = (

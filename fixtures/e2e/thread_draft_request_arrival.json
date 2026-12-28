@@ -1,0 +1,238 @@
+{
+  "earlier": null,
+  "version": "thread-draft-request-arrival-1",
+  "items": [
+    {
+      "at": "2026-11-18T09:58:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T09:58:00.000Z",
+        "clips": [],
+        "context": "Nora asked if we still need extra firewood for Friday night at the cabin.",
+        "deadline": null,
+        "draft": {
+          "channel": "whatsapp",
+          "to": "Nora",
+          "chat": "191@s.whatsapp.net",
+          "recent": [
+            {
+              "at": "2026-11-18T09:55:00.000Z",
+              "sender": {
+                "kind": "person",
+                "name": "Nora",
+                "ref": "person:nora"
+              },
+              "text": "Should I pick up another crate of birch before Friday?"
+            }
+          ],
+          "bubbles": [
+            "Hey Nora, yes please, one crate of birch should be plenty for the weekend.",
+            "We arrive around five on Friday."
+          ]
+        },
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [
+          {
+            "ref": "person:nora",
+            "name": "Nora",
+            "kind": "person",
+            "line": "A friend",
+            "picture": null
+          }
+        ],
+        "links": [],
+        "matter": {
+          "id": "matter_cabin",
+          "name": "Plan autumn cabin trip"
+        },
+        "onMatters": [
+          {
+            "id": "matter_cabin",
+            "name": "Plan autumn cabin trip"
+          }
+        ],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": ["Shorter"],
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "send",
+            "label": "Send to Nora",
+            "outgoing": true,
+            "takes": null
+          },
+          {
+            "id": "discard",
+            "label": "Don’t send",
+            "discards": true,
+            "takes": null
+          },
+          {
+            "id": "wait",
+            "label": "Later",
+            "role": "put-off",
+            "takes": null
+          },
+          {
+            "id": "no_reply",
+            "label": "No reply needed",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "send",
+        "replaces": null,
+        "pushId": "push-dec_000000000051",
+        "question": "Send Nora the message?",
+        "ref": "dec_000000000051",
+        "title": "Reply to Nora about firewood",
+        "networkIdentity": {
+          "chat": "191@s.whatsapp.net",
+          "handle": "+191",
+          "network": "WhatsApp",
+          "newest": null,
+          "openUrl": "https://wa.me/191",
+          "shownName": "Nora",
+          "party": {
+            "kind": "person",
+            "name": "Nora",
+            "ref": "person:nora"
+          }
+        },
+        "isWaitingOnOwner": true,
+        "cardVersion": "0000000000000001"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000051",
+      "state": "needs_you"
+    },
+    {
+      "at": "2026-11-18T09:59:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T09:59:00.000Z",
+        "clips": [],
+        "context": "Sam sent the updated autumn ferry timetable and asked which crossing works best for everyone heading up to the lake cabin.\n\nThe morning crossing at 09:15 leaves from the south terminal and requires checking in forty minutes early with the car, which would mean leaving town before sunrise.\n\nThe midday crossing at 12:00 is currently listed as full for vehicles, though foot passengers still have plenty of deck seats if anyone is taking the coastal bus.\n\nThe afternoon crossing at 14:30 leaves from the north pier, takes fifty minutes across the bay, and lands right next to the grocery shop so we can grab bread and soup before driving the last twenty minutes up the ridge.\n\nThe late crossing at 18:10 arrives after dark and the gravel lane up to the cabin has two washed-out ruts from last week's rain, so arriving in daylight is much easier.\n\nI checked the weather forecast for Friday afternoon: light wind from the west, dry skies until midnight, and clear visibility across the bay for the 14:30 boat.\n\nNora already confirmed she can meet us at the north pier by 14:00 with the spare keys and the folded camp chairs in her trunk.\n\nSam also asked whether anyone is bringing the thermos and paper tickets, since mobile signal drops near the north pier gate.",
+        "deadline": null,
+        "draft": {
+          "channel": "whatsapp",
+          "to": "Sam",
+          "chat": "192@s.whatsapp.net",
+          "recent": [
+            {
+              "at": "2026-11-18T09:57:00.000Z",
+              "sender": {
+                "kind": "person",
+                "name": "Sam",
+                "ref": "person:sam"
+              },
+              "text": "Which ferry should we book for Friday?"
+            }
+          ],
+          "bubbles": [
+            "Hi Sam, let's take the 14:30 ferry from the north pier so we arrive in daylight.",
+            "I will bring the printed tickets and the thermos."
+          ]
+        },
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [
+          {
+            "ref": "person:sam",
+            "name": "Sam",
+            "kind": "person",
+            "line": "A friend",
+            "picture": null
+          }
+        ],
+        "links": [],
+        "matter": {
+          "id": "matter_cabin",
+          "name": "Plan autumn cabin trip"
+        },
+        "onMatters": [
+          {
+            "id": "matter_cabin",
+            "name": "Plan autumn cabin trip"
+          }
+        ],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": ["Shorter"],
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "send",
+            "label": "Send to Sam",
+            "outgoing": true,
+            "takes": null
+          },
+          {
+            "id": "discard",
+            "label": "Don’t send",
+            "discards": true,
+            "takes": null
+          },
+          {
+            "id": "wait",
+            "label": "Later",
+            "role": "put-off",
+            "takes": null
+          },
+          {
+            "id": "no_reply",
+            "label": "No reply needed",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "send",
+        "replaces": null,
+        "pushId": "push-dec_000000000052",
+        "question": "Send Sam the message?",
+        "ref": "dec_000000000052",
+        "title": "Reply to Sam about the ferry",
+        "networkIdentity": {
+          "chat": "192@s.whatsapp.net",
+          "handle": "+192",
+          "network": "WhatsApp",
+          "newest": null,
+          "openUrl": "https://wa.me/192",
+          "shownName": "Sam",
+          "party": {
+            "kind": "person",
+            "name": "Sam",
+            "ref": "person:sam"
+          }
+        },
+        "isWaitingOnOwner": true,
+        "cardVersion": "0000000000000002"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000052",
+      "state": "needs_you"
+    }
+  ]
+}
