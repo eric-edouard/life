@@ -13,7 +13,7 @@ Your memory stays on your computer. Life sends parts of it to the services below
 | --- | --- | --- | --- |
 | Your AI provider: Claude, ChatGPT, OpenRouter or allmodels.io | Text from your sources, your questions, files, and what agents read | Off until you choose one | Choose another provider, or turn off the feature that uses it |
 | An assistant you connect, such as ChatGPT or Claude | The memory, chats, files and other results it asks for | Off until you connect one | **Revoke** it in **Settings**, **Security**, **Connected apps** |
-| Transcription by Microsoft, through OpenRouter | Recordings, and words that help spell names | Off | Set **Speech to text** to **On your computer**. On iPhone, also set **“Hey Life” questions** |
+| Transcription by Microsoft, through OpenRouter | Recordings, and up to 100 spelling hints: your **Custom words**, then names and nicknames of people Life knows | Off | Set **Speech to text** to **On your computer**. On iPhone, also set **“Hey Life” questions** |
 
 Life removes payment card numbers, IBANs and labelled secrets from the text it prepares for AI. The filter matches known patterns. It can miss a secret written another way. It does not check images, PDFs or files an agent opens.
 

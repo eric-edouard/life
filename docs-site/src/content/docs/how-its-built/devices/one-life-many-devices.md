@@ -36,6 +36,7 @@ The owner copies a key that starts with `LIFE1-` from the host. It works once, f
 | Request | Carries |
 | --- | --- |
 | `POST /satellite/photos` | Photo details, such as the date, place, people's names and text in the photo, and descriptions written on that Mac |
+| `POST /satellite/photos/described` | Photo ids. The host answers which of them already have a description, never the text |
 | `POST /satellite/screen-words` | Up to 50 screen readings, as text |
 | `POST /satellite/heartbeat` | Name, state and missing permissions, every 5 minutes |
 | `GET /satellite/config` | The host's name and collection settings |
