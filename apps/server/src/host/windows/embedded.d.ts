@@ -47,6 +47,7 @@ declare module "*/setup-run.js" {
 }
 
 declare module "*/setup-state.js" {
+  export const FIRST_RUN_STEPS: readonly string[];
   export const LANGS: string[];
   export const MAC_ONLY: ReadonlyMap<string, string>;
   export const STEPS: string[];

@@ -522,7 +522,6 @@ export function createSetupActions(rawCtx) {
     }
     S.needsAI = false;
     if (args[0] === "init") {
-      sessionStorage.removeItem("keepsAwake");
       S.confirmedDraft = null;
       S.youReviewNotice = "";
     }

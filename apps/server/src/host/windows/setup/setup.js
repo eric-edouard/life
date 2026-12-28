@@ -114,7 +114,6 @@ import { olderChatsPart, whatsappSetup } from "./setup-whatsapp.js";
  * @property {SetupFolder[]} folders
  * @property {boolean} hasBackup
  * @property {SetupIntegration[]} ints
- * @property {boolean} keepsAwake
  * @property {string} key
  * @property {Record<string, boolean>} langs
  * @property {string} link
@@ -1047,7 +1046,6 @@ function finish() {
   S.explicitStep = "";
   sessionStorage.removeItem("step");
   sessionStorage.removeItem("explicitStep");
-  sessionStorage.removeItem("keepsAwake");
   S.youConfirmed = false;
   S.confirmedDraft = null;
   S.youReviewNotice = "";

@@ -45,7 +45,6 @@ import {
  *   flows: Record<string, { at?: number, cancelled?: boolean, lines?: { controller?: AbortController }[] } | undefined>,
  *   folder: { path: string } | null,
  *   folders: { path: string }[],
- *   keepsAwake: boolean,
  *   langs: Record<string, boolean>,
  *   moveError?: string,
  *   moveErrorCode?: string,
@@ -1024,22 +1023,6 @@ export function createSetupHandlers(rawCtx) {
         invalidateYouConfirmation();
       };
       submitOnEnter(email, "#go");
-    }
-    /** @type {HTMLButtonElement | null} */
-    const neverSleep = body.querySelector("[data-never-sleep]");
-    if (neverSleep !== null) {
-      neverSleep.onclick = () => {
-        S.keepsAwake = S.keepsAwake === false;
-        neverSleep.setAttribute("aria-checked", String(S.keepsAwake));
-        sessionStorage.setItem("keepsAwake", S.keepsAwake ? "true" : "false");
-        invalidateYouConfirmation();
-        const note = body.querySelector(".toggle-note");
-        if (note !== null) {
-          note.textContent = S.keepsAwake
-            ? "Windows keeps this PC awake with the lid closed. The screen can turn off. At 10% battery the PC sleeps. Turning this off or quitting Life restores your power plan."
-            : "Windows uses your usual sleep settings. Life pauses when this PC sleeps.";
-        }
-      };
     }
     /** @type {HTMLInputElement | null} */
     const phone = body.querySelector("#phone");
