@@ -1,7 +1,14 @@
 // Recordings that wait outside the archive (store/holding.ts): what goes in, what is answered, and every place a crash can
 // stop between its database and the archive's.
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -105,6 +112,24 @@ test("with no choice stored a start leaves a folder Life didn't make alone", asy
   expect(readdirSync(theirs)).toEqual(["notes.txt"]);
   expect(existsSync(join(folder(), "holding.sqlite"))).toBe(false);
   rmSync(theirs, { recursive: true });
+});
+
+test("what a failed write leaves halfway goes a while later", async () => {
+  choose(1, 0, "my_conversations");
+  await send(1, 1);
+  const before = waitingFiles();
+  const later = spyOn(globalThis, "setTimeout");
+  chmodSync(join(folder(), "holding"), 0o500);
+  expect(await send(20, 2)).toBe("unavailable");
+  chmodSync(join(folder(), "holding"), 0o700);
+  const [again] =
+    later.mock.calls.find(([, wait]) => wait === 10 * MINUTE) ?? [];
+  later.mockRestore();
+  writeFileSync(join(folder(), "holding", "x.ogg.y.part"), "half");
+  setSystemTime(new Date(Date.now() + 11 * MINUTE));
+  again?.();
+  setSystemTime();
+  expect(waitingFiles()).toEqual(before);
 });
 
 test("a recording whose row can't be written leaves no audio", async () => {

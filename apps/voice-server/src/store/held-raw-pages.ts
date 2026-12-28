@@ -40,31 +40,34 @@ export const heldRawPagesKey = (
   sha: string
 ) => `${HELD}/pages/${sourceId}/${firstPage}-${sha}.bin`;
 
-// Files under `holding/` a read failed on, and since when. Another program holds one for a moment (Windows); what still
-// can't be read an hour later won't be.
+// Files of raw pages a read failed on, and since when. Another program holds one for a moment (Windows), or a disk is away;
+// what still can't be read an hour later won't be.
 const unread = new Map<string, number>();
 const UNREAD_MS = 3_600_000;
 
-/** A file of raw pages. Null when there is none, or a held one stayed unreadable; "later" while that may still pass. */
+/**
+ * A file of raw pages. Null when it won't be read any more, "later" while it still may. While everyone's voice is kept,
+ * only what the store says.
+ */
 export async function readRawFile(db: Db, audio: AudioStore, key: string) {
-  if (!key.startsWith(`${HELD}/`)) {
+  if (!everKeptOnlySomeVoices()) {
     return await audio.get(key);
   }
-  try {
-    const bytes = await audio.get(key);
+  const bytes = await audio.get(key).catch((error: unknown) => {
+    reportError(db, "raw pages read", error);
+    return "later" as const;
+  });
+  const isOver =
+    bytes instanceof Uint8Array ||
+    (bytes === null && key.startsWith(`${HELD}/`));
+  const now = clock().getTime();
+  const since = unread.get(key) ?? now;
+  if (isOver || now - since >= UNREAD_MS) {
     unread.delete(key);
-    return bytes;
-  } catch (error) {
-    reportError(db, "held raw pages read", error);
-    const now = clock().getTime();
-    const since = unread.get(key) ?? now;
-    unread.set(key, since);
-    if (now - since < UNREAD_MS) {
-      return "later" as const;
-    }
-    unread.delete(key);
-    return null;
+    return bytes === "later" ? null : bytes;
   }
+  unread.set(key, since);
+  return "later" as const;
 }
 
 /** Deletes a file under `holding/` no page's row names, or leaves it to the sweep. */
@@ -90,8 +93,8 @@ export function forgetLostRawPages(db: Db, keys: string[]) {
 }
 
 /**
- * Pages whose bytes are not as they came (one would be placed wrong, and those after it with it), and held ones whose file
- * is gone, count as lost, so nothing waits for them. A damaged file goes once no other page is in it. True when there are
+ * Pages whose bytes are not as they came (one would be placed wrong, and those after it with it), or are gone, count as
+ * lost, so nothing waits for them. A damaged file goes once no other page is in it. True when there are
  * some. Nothing is checked while everyone's voice is kept.
  */
 export async function forgetLostPages(
@@ -103,12 +106,9 @@ export async function forgetLostPages(
   if (!everKeptOnlySomeVoices()) {
     return false;
   }
-  const lost = rows.filter((r) => {
-    const own = bytes.get(r.pageIndex);
-    return own
-      ? sha256Hex(own) !== r.sha256
-      : r.objectKey.startsWith(`${HELD}/`);
-  });
+  const lost = rows.filter(
+    (r) => sha256Hex(bytes.get(r.pageIndex) ?? "") !== r.sha256
+  );
   for (const { objectKey, pageIndex, sourceId } of lost) {
     db.update(rawPages)
       .set({ objectKey: RAW_PAGE_LOST })
@@ -259,10 +259,10 @@ export const doneRawFiles = (db: Db, sourceId: string) =>
   }));
 
 /**
- * Lets go of a source's held pages nobody could label for 7 days, for the caller to call once labeling keeps failing: a
+ * Lets go of every held page of a source that came over 7 days ago, for the caller to call once its passes keep failing: a
  * fault never keeps voices for good.
  */
-export async function letGoOfUnlabeled(
+export async function letGoOfStuckPages(
   db: Db,
   audio: AudioStore,
   sourceId: string
@@ -270,7 +270,6 @@ export async function letGoOfUnlabeled(
   const old = and(
     eq(rawPages.sourceId, sourceId),
     isHeldKey,
-    eq(rawPages.labeled, false),
     lt(rawPages.receivedAt, new Date(clock().getTime() - UNCUT_MS))
   );
   const keys = db

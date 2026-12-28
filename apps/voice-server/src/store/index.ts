@@ -175,12 +175,13 @@ export {
   forgetLostPages,
   heldRawPagesKey,
   isRawGone,
-  letGoOfUnlabeled,
+  letGoOfStuckPages,
   keepPlacedPages,
   letGoOfRawPages,
   readRawFile,
   partOf,
 } from "./held-raw-pages";
+export { sweepLater } from "./holding-sweep";
 export { HELD, PLAIN } from "./held-keys";
 export { inTransaction } from "./in-transaction";
 export {

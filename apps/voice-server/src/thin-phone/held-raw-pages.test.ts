@@ -435,7 +435,7 @@ test("a file that goes missing while Life runs holds back nothing after it", asy
   rmSync(holding, { recursive: true });
   await store(audio, 100, 336);
   at.clock += 11 * 60_000;
-  await pages.run();
+  await pages.run().catch(() => undefined);
   await pages.run();
   const key = (r: { objectKey: string }) => r.objectKey.split("/")[0];
   expect(new Set(rows().slice(0, 100).map(key))).toEqual(new Set(["lost"]));
@@ -454,14 +454,14 @@ test("a held file that can't be read is tried again for an hour, then holds back
     at.clock += 11 * 60_000;
     const file = join(dirname(archive), rows()[0]?.objectKey ?? "");
     chmodSync(file, 0);
-    await pages.run();
+    await pages.run().catch(() => undefined);
     expect(keys()).toEqual(["holding"]);
     expect(ledger()).toEqual([]);
     if (isBack) {
       chmodSync(file, 0o600);
     }
     setSystemTime(new Date(Date.now() + 61 * 60_000));
-    await pages.run();
+    await pages.run().catch(() => undefined);
     await pages.run();
     setSystemTime();
     expect(rows()[0]?.objectKey.split("/")[0]).toBe(
@@ -482,7 +482,7 @@ test("a page moved by the loss of the one before it stays held near a choice", a
   bytes[100 * 444 + 440] = (bytes[100 * 444 + 440] ?? 0) + 1;
   writeFileSync(file, bytes);
   at.clock += 11 * 60_000;
-  await pages.run();
+  await pages.run().catch(() => undefined);
   await pages.run();
   await settleAll();
   db.run(`update raw_pages set received_at = ${Date.now() - 8 * DAY}`);
@@ -612,6 +612,67 @@ test("held audio never outlives a write or a deletion that failed", async () => 
   again?.();
   setSystemTime();
   expect(existsSync(file)).toBe(false);
+});
+
+test("when labeling fails halfway, what is labeled is still cut, and after 7 days nothing of the file is left", async () => {
+  choose(1, FIRST - DAY, "my_conversations");
+  const { at, audio, pages } = setup();
+  await store(audio);
+  at.clock += 11 * 60_000;
+  const label = bench.vad.label.bind(bench.vad);
+  let calls = 0;
+  const broken = spyOn(bench.vad, "label").mockImplementation((...args) => {
+    calls += 1;
+    return calls === 1 ? label(...args) : Promise.reject(new Error("no model"));
+  });
+  await pages.run().catch(() => undefined);
+  expect(new Set(rows().map((r) => r.labeled))).toEqual(new Set([true, false]));
+  expect(ledger().length).toBeGreaterThan(0);
+  db.run(`update raw_pages set received_at = ${Date.now() - 8 * DAY}`);
+  setSystemTime(new Date(Date.now() + 61 * 60_000));
+  await pages.run().catch(() => undefined);
+  setSystemTime();
+  broken.mockRestore();
+  expect(rawFiles()).toEqual([]);
+});
+
+test("speech that can't be stored for an hour doesn't keep its pages past 7 days", async () => {
+  choose(1, FIRST - DAY, "my_conversations");
+  const { at, audio, pages } = setup();
+  await store(audio);
+  at.clock += 11 * 60_000;
+  db.run(`update raw_pages set received_at = ${Date.now() - 8 * DAY}`);
+  // No recording can be written beside the pages.
+  chmodSync(holding, 0o500);
+  await pages.run();
+  expect(rawFiles()).toHaveLength(1);
+  setSystemTime(new Date(Date.now() + 61 * 60_000));
+  await pages.run();
+  setSystemTime();
+  chmodSync(holding, 0o700);
+  expect(ledger()).toEqual([]);
+  expect(rawFiles()).toEqual([]);
+});
+
+test("a file gone from AUDIO_DIR holds back the held pages after it for an hour", async () => {
+  choose(1, FIRST + 10_000, "my_conversations");
+  const { at, audio, pages } = setup();
+  await store(audio);
+  for (const key of audio.objects.keys()) {
+    audio.objects.delete(key);
+  }
+  at.clock += 11 * 60_000;
+  db.run(
+    "update raw_pages set object_key = 'pages/away' where page_index < 100"
+  );
+  await pages.run().catch(() => undefined);
+  expect(ledger()).toEqual([]);
+  setSystemTime(new Date(Date.now() + 61 * 60_000));
+  await pages.run().catch(() => undefined);
+  await pages.run();
+  setSystemTime();
+  expect(rows()[0]?.objectKey).toBe("lost");
+  expect(ledger().length).toBeGreaterThan(0);
 });
 
 test("pages labeling keeps failing on go after 7 days, however many wait, and not on its first bad moment", async () => {

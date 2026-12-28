@@ -31,7 +31,7 @@ import {
   labeledUntil,
   keepPlacedPages,
   letGoOfRawPages,
-  letGoOfUnlabeled,
+  letGoOfStuckPages,
   nearbyPagePieces,
   newestPageReceived,
   pageCutCursor,
@@ -72,7 +72,7 @@ const KEPT_MARGIN_MS = 5000;
 // How far a page held past the window's end may play (a page is a fraction of a second).
 const PAGE_REACH_MS = 60_000;
 
-// Labeling that fails this long is a fault, not a bad moment.
+// Passes that fail this long are a fault, not a bad moment.
 const FAILING_MS = 3_600_000;
 
 type PieceRow = typeof pagePieces.$inferSelect;
@@ -300,6 +300,9 @@ export function pageProcessor(
     const outcome = opts.room
       ? await send(sourceId, fragment, w)
       : "unavailable";
+    if (opts.room && outcome === "unavailable") {
+      unstored.add(sourceId);
+    }
     if (outcome === "unavailable" || outcome === "held") {
       return { kind: outcome === "held" ? "held" : "stop", waiting };
     }
@@ -439,26 +442,7 @@ export function pageProcessor(
     });
   }
 
-  // Since when each source's labeling has failed, every time.
-  const failing = new Map<string, number>();
-  async function label(sourceId: string) {
-    try {
-      const more = await labelBatch(sourceId);
-      failing.delete(sourceId);
-      return more;
-    } catch (error) {
-      const time = clock().getTime();
-      const since = failing.get(sourceId) ?? time;
-      failing.set(sourceId, since);
-      if (everKeptOnlySomeVoices() && time - since >= FAILING_MS) {
-        await letGoOfUnlabeled(db, audio, sourceId);
-      }
-      throw error;
-    }
-  }
-
-  async function labelAndCut(sourceId: string) {
-    const more = await label(sourceId);
+  async function cutLabeled(sourceId: string) {
     const end = labeledUntil(db, sourceId)?.getTime();
     if (end !== undefined) {
       const heard = heardThrough(sourceId, end);
@@ -470,17 +454,51 @@ export function pageProcessor(
       regroupAfterCommit(db, [sourceId]);
       afterRegroup();
     }
+  }
+
+  async function labelAndCut(sourceId: string) {
+    let more: boolean;
+    try {
+      more = await labelBatch(sourceId);
+    } catch (error) {
+      // Held pages have only so long: what is labeled is cut all the same.
+      if (everKeptOnlySomeVoices()) {
+        await cutLabeled(sourceId);
+      }
+      throw error;
+    }
+    await cutLabeled(sourceId);
     return more;
+  }
+
+  // Since when no pass of a source went through, and the sources whose speech couldn't be stored in this one.
+  const failing = new Map<string, number>();
+  const unstored = new Set<string>();
+  async function letGoIfStuck(sourceId: string, isStuck: boolean) {
+    const time = clock().getTime();
+    const since = failing.get(sourceId) ?? time;
+    if (!isStuck) {
+      failing.delete(sourceId);
+      return;
+    }
+    failing.set(sourceId, since);
+    if (time - since >= FAILING_MS) {
+      await letGoOfStuckPages(db, audio, sourceId);
+    }
   }
 
   const pass = singleFlight<string>(async (sourceId) => {
     let more = false;
+    let isStuck = true;
+    unstored.delete(sourceId);
     try {
       more = await labelAndCut(sourceId);
+      isStuck = unstored.has(sourceId);
     } finally {
       // Whatever stopped this round, what others finished goes.
       if (everKeptOnlySomeVoices()) {
         await letGo(sourceId);
+        await letGoIfStuck(sourceId, isStuck);
       }
     }
     // Another round once this one ends (`singleFlight`), so a backlog goes on without a wait.

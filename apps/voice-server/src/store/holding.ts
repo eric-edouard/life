@@ -32,7 +32,7 @@ import {
   makeHolding,
   withHolding,
 } from "./held-recordings";
-import { heldFiles, sweepHolding } from "./holding-sweep";
+import { heldFiles, sweepHolding, sweepLater } from "./holding-sweep";
 import type { BlockIdentity } from "./jobs";
 import { holderOf, withdrawRows } from "./jobs";
 import { everKeptOnlySomeVoices } from "./recording-choices";
@@ -60,6 +60,8 @@ export async function hold(
   makeHolding(db);
   const drop = () => deleteHeldRaw(db, audioOf(db), keyOf(id));
   if (!(await storeAudio(audioOf(db), keyOf(id), bytes))) {
+    // What a write leaves halfway has a name of its own.
+    sweepLater(db);
     await drop();
     return "unavailable" as const;
   }

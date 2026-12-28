@@ -23,6 +23,7 @@ import {
   partOf,
   PLAIN,
   storeAudio,
+  sweepLater,
   unstored,
   withHeldPages,
 } from "../store/index";
@@ -229,6 +230,9 @@ async function admitPages(
   try {
     for (const file of wanted) {
       if (!(await storeAudio(audio, file.key, file.bytes, file.sha256))) {
+        if (file.key.startsWith(HELD)) {
+          sweepLater(db);
+        }
         return "unavailable";
       }
     }

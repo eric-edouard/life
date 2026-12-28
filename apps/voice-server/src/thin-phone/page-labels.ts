@@ -505,6 +505,9 @@ export function pageLabeler(
     }
     const placed = await place(sourceId, batch);
     if (!placed) {
+      if (everKeptOnlySomeVoices()) {
+        throw new Error(`pages of ${sourceId} can't be read now`);
+      }
       return false;
     }
     await labelPlaced(sourceId, batch, placed);
