@@ -19,6 +19,7 @@ import { GOOGLE_UNCHECKED_WHY } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import {
   integrationsNow,
+  pendantChoiceOf,
   readIntegrationReads,
 } from "../integrations/integrations";
 import { hostPlatform } from "../platform/host-platform";
@@ -179,16 +180,18 @@ export const pendantStepsOf = ({
 }): SetupStepFacts => {
   // Before speech is set up, a computer with none of its own runs no voice server: that comes first, and nothing can
   // tell of a pendant or his voice until then.
+  const choice = pendantChoiceOf({ hasPendant, noPendant: isNoPendant });
   const hasNoServer =
     hasPendant === undefined && ownerVoice === "down" && !isTranscriptionSet;
-  const pendant: SetupStepFact = isNoPendant
-    ? { state: "skipped", undo: { key: "phone.noPendant", value: false } }
-    : hasPendant === undefined
-      ? unknown
-      : hasPendant
-        ? done(hasBeenHeard)
-        : needed();
-  const needsOwnerVoice = !isNoPendant;
+  const pendant: SetupStepFact =
+    choice === "held"
+      ? done(hasBeenHeard)
+      : choice === "none"
+        ? { state: "skipped", undo: { key: "phone.noPendant", value: false } }
+        : hasPendant === undefined
+          ? unknown
+          : needed();
+  const needsOwnerVoice = choice !== "none";
   return {
     // A computer that tells no voices apart (cloud speech, or Speaker recognition off) has nothing to be taught.
     ...(needsOwnerVoice &&
@@ -201,7 +204,7 @@ export const pendantStepsOf = ({
               ? needed()
               : unknown,
       }),
-    ...((isNoPendant || !hasNoServer) && { pendant }),
+    ...((choice === "none" || !hasNoServer) && { pendant }),
     transcription: isTranscriptionSet ? done(false) : needed(),
   };
 };

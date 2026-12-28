@@ -171,7 +171,8 @@ final class HealthReporter {
 
     /// Each capture status update: sends a heartbeat when one is due (`HeartbeatSchedule`).
     func update(
-        _ status: CaptureStatus, connectionSince: Date, lastContact: Date?, phoneFreeBytes: Int64?, wakeLog: WakeLog
+        _ status: CaptureStatus, connectionSince: Date, lastContact: Date?, phoneFreeBytes: Int64?, wakeLog: WakeLog,
+        isLinked: Bool
     ) {
         guard started else { return }
         let before = schedule
@@ -182,23 +183,24 @@ final class HealthReporter {
         guard let reason else { return }
         enqueue(
             reason: reason, status: status, connectionSince: connectionSince, lastContact: lastContact,
-            phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog, urgent: reason != .periodic)
+            phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog, isLinked: isLinked, urgent: reason != .periodic)
     }
 
-    /// Sends a heartbeat immediately without waiting for `HeartbeatSchedule` (e.g. after forgetting a pendant so the
-    /// server exits `Paired` right away).
+    /// Sends a heartbeat immediately without waiting for `HeartbeatSchedule` (e.g. after forgetting a pendant or
+    /// pairing so the server knows which phone holds the pendant right away).
     func sendNow(
-        _ status: CaptureStatus, connectionSince: Date, lastContact: Date?, phoneFreeBytes: Int64?, wakeLog: WakeLog
+        _ status: CaptureStatus, connectionSince: Date, lastContact: Date?, phoneFreeBytes: Int64?, wakeLog: WakeLog,
+        isLinked: Bool, reason: Heartbeat.Reason = .disconnect
     ) {
         guard started else { return }
         enqueue(
-            reason: .disconnect, status: status, connectionSince: connectionSince, lastContact: lastContact,
-            phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog, urgent: true)
+            reason: reason, status: status, connectionSince: connectionSince, lastContact: lastContact,
+            phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog, isLinked: isLinked, urgent: true)
     }
 
     private func enqueue(
         reason: Heartbeat.Reason, status: CaptureStatus, connectionSince: Date, lastContact: Date?,
-        phoneFreeBytes: Int64?, wakeLog: WakeLog, urgent: Bool
+        phoneFreeBytes: Int64?, wakeLog: WakeLog, isLinked: Bool, urgent: Bool
     ) {
         let device = UIDevice.current
         let charging: Bool? =
@@ -216,7 +218,8 @@ final class HealthReporter {
             lastContact: lastContact, phone: phone, wakeLog: wakeLog,
             focus: INFocusStatusCenter.default.authorizationStatus == .authorized
                 ? INFocusStatusCenter.default.focusStatus.isFocused : nil,
-            onCall: !CXCallObserver().calls.filter { !$0.hasEnded }.isEmpty, uploads: Self.uploads.withLock { $0 })
+            onCall: !CXCallObserver().calls.filter { !$0.hasEnded }.isEmpty, uploads: Self.uploads.withLock { $0 },
+            isLinked: isLinked)
         let outbox = Self.outbox
         Task { @concurrent in
             try? await outbox.enqueue(heartbeat, path: "health/heartbeat", urgent: urgent)

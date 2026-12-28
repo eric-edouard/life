@@ -141,7 +141,8 @@ export {
 export {
   latestHeartbeatPerPhone,
   latestHeartbeats,
-  pendantHeartbeat,
+  pendantHolder,
+  type PendantHolder,
   pendantRecording,
   pendantRecords,
   refreshOwnerTimeZone,

@@ -221,12 +221,30 @@ test("setup-steps-pendant: the voice steps are there with or without a pendant; 
     transcription: { state: "needed" },
   });
   expect(
-    pendantStepsOf({ ...base, isNoPendant: true, ownerVoice: "ready" })
+    pendantStepsOf({
+      ...base,
+      hasPendant: false,
+      isNoPendant: true,
+      ownerVoice: "ready",
+    })
   ).toEqual({
     pendant: {
       state: "skipped",
       undo: { key: "phone.noPendant", value: false },
     },
+    transcription: { isTested: false, state: "done" },
+  });
+  // A held pendant beats an earlier "I don't use one" choice.
+  expect(
+    pendantStepsOf({
+      ...base,
+      hasPendant: true,
+      isNoPendant: true,
+      ownerVoice: "ready",
+    })
+  ).toEqual({
+    owner_voice: { isTested: true, state: "done" },
+    pendant: { isTested: false, state: "done" },
     transcription: { isTested: false, state: "done" },
   });
   for (const ownerVoice of ["unread", "busy", "retry", "down"] as const) {
