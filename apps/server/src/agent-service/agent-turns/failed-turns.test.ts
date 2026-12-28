@@ -1,5 +1,6 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 
+import { isEventHandedToTurn } from "../../agent-service-reads/agent-reads";
 import { currentAssignmentOf } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
@@ -275,6 +276,13 @@ const limitedMatter = async (hoursToReset: number) => {
   expect(woken).toEqual([true, true, true, true]);
   return {
     fail,
+    isHanded: () => isEventHandedToTurn(agentService.db, "mw_1"),
+    isQueued: () =>
+      agentService.db
+        .query(
+          "select 1 from event where event_id = 'mw_1' and consumed_at is null and dropped_at is null"
+        )
+        .get() !== null,
     isOpen: () =>
       agentService.db
         .query<{ closed_at: string | null }, [string]>(
@@ -295,14 +303,17 @@ const limitedMatter = async (hoursToReset: number) => {
 test("W11f: a known usage limit keeps a Matter's work and what woke it, tells him once and resumes after the reset", async () => {
   const m = await limitedMatter(3);
   expect(m.isOpen()).toBe(true);
+  // What it took in stays on record as handed: his Undo of an answer it read is still refused (`isTakenOf`).
+  expect(m.isHanded()).toBe(true);
   // Tried again while the limit holds: he is not told twice.
   advance(20 * MIN);
   expect(await m.fail(true)).toBe(true);
   expect(m.replies()).toHaveLength(1);
   expect(m.replies()[0]).toContain("Codex reached its 5-hour limit");
   advance(3 * HOUR);
-  // The limit spent none of its tries: one other failure after the reset is retried, never the end of it.
+  // The limit spent none of its tries: one other failure after the reset is retried with what woke it.
   expect(await m.fail(false)).toBe(true);
+  expect(m.isQueued()).toBe(true);
   advance(10 * MIN);
   expect(await m.isWoken()).toBe(true);
 });

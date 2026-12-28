@@ -261,12 +261,12 @@ export function closeTurnInTx(
   t: TurnRow,
   outcome: TurnOutcome,
   {
-    isUncounted = false,
+    isKeepingHanded = false,
     options,
     usage,
   }: {
-    /** The turn counts as no try of what it was handed (`closeTurn`): a known usage limit ended it. */
-    isUncounted?: boolean;
+    /** What the turn was handed stays queued however often it was handed: its work is tried again. */
+    isKeepingHanded?: boolean;
     options?: SettleOptions;
     usage?: Usage;
   } = {}
@@ -278,9 +278,9 @@ export function closeTurnInTx(
     !closeTurn(db, {
       assignmentId: t.assignment_id,
       at,
-      isUncounted,
       // What one of his reminders waits for is never dropped unjudged.
       maxHanded:
+        !isKeepingHanded &&
         (assignmentOf(db, t.assignment_id)?.reminder_id ?? null) === null
           ? MAX_HANDED
           : Number.MAX_SAFE_INTEGER,
@@ -673,9 +673,17 @@ export async function settleAgentTurn(
     const providerLine = options?.ownerLine ?? workerFailureLineOf(end);
     const isLimited = isStillLimited(end);
     closed = db.transaction(() => {
+      const failures = failuresOf(
+        lastTurns(db, s.id).map((r) =>
+          r.id === t.id ? { ...r, outcome: "failed" } : r
+        )
+      );
       const ok = closeTurnInTx(db, t, "failed", {
-        // Its Matter's work stays open (`afterFailure`): what woke it wakes it again, its tries unspent.
-        isUncounted: isLimited && s.matter_id !== null && tellAsk === undefined,
+        // A Matter's work is tried again (`nextWakeOf`) or kept through a limit (`afterFailure`): only what woke it may wake it.
+        isKeepingHanded:
+          s.matter_id !== null &&
+          tellAsk === undefined &&
+          (isLimited || failures < MAX_HANDED),
         options,
         usage,
       });

@@ -82,8 +82,8 @@ Every agent service turn, a worker's or the main session's, goes through one pat
    (or, past `MAX_HANDED`, drops) only the events it was handed; with neither `set_assignment_wake_conditions` nor `finish_assignment`, one nudge,
    then the default wait. Past its retries, a Matter's assignment is released only when one of the failed turns began;
    retries that all failed before they began leave it open on its own wait and watch, and nothing wakes it again before
-   the last retry's gap (`nextWakeOf`). So does a last failure on a usage limit whose reset is still ahead (`isStillLimited`): such a turn
-   counts as no try of what it was handed, which wakes it again, and he is told once. A first turn that never began still closes (step 7). Work his standing ask
+   the last retry's gap (`nextWakeOf`). So does a last failure on a usage limit whose reset is still ahead (`isStillLimited`): what it was
+   handed stays queued, and on record as handed, to wake it again, and he is told once. A first turn that never began still closes (step 7). Work his standing ask
    started differs in both (`failed-standing-ask.ts`, below).
 6. **Recover** (`recover-agent-turns.ts`): a turn this process no longer drives (a restart, a park on `SessionLive`) is
    reconciled or cut (`endLostTurns`, `endTurnsCutByRestart`); a run never begun is stopped (`endUnbegunTurns`). At the
