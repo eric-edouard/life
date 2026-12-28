@@ -356,10 +356,11 @@ const runtimesSchema = z.object({
   ),
 });
 
-/** Returns the newest available iOS runtime and its device type matching `pattern`, or undefined if either is missing. */
+/** Returns the newest available iOS runtime and its device type matching `pattern` (or, if `fallbackToAnyIphone`, its newest iPhone). */
 export async function findIosRuntimeAndDeviceType(
   pattern: string,
-  run: (cmd: string[], opts?: { timeout?: number }) => Promise<string> = execOk
+  run: (cmd: string[], opts?: { timeout?: number }) => Promise<string> = execOk,
+  fallbackToAnyIphone = false
 ): Promise<{ deviceType: string; runtime: string } | undefined> {
   const { runtimes } = runtimesSchema.parse(
     JSON.parse(
@@ -371,9 +372,14 @@ export async function findIosRuntimeAndDeviceType(
   const newest = runtimes.findLast(
     (r) => r.platform === "iOS" && r.isAvailable !== false
   );
-  const deviceType = newest?.supportedDeviceTypes.find((d) =>
-    d.identifier.includes(pattern)
-  )?.identifier;
+  const deviceType =
+    newest?.supportedDeviceTypes.find((d) => d.identifier.includes(pattern))
+      ?.identifier ??
+    (fallbackToAnyIphone
+      ? newest?.supportedDeviceTypes.findLast(
+          (d) => d.productFamily === "iPhone"
+        )?.identifier
+      : undefined);
   if (newest === undefined || deviceType === undefined) {
     return undefined;
   }

@@ -118,7 +118,11 @@ const patchMainStackSize = (
 };
 
 const resolveLaunchRuntime = async (
-  lookup: typeof findIosRuntimeAndDeviceType = findIosRuntimeAndDeviceType
+  lookup: (
+    pattern: string
+  ) => Promise<{ deviceType: string; runtime: string } | undefined> = (
+    pattern
+  ) => findIosRuntimeAndDeviceType(pattern, undefined, true)
 ): Promise<{ deviceType: string; runtime: string }> => {
   let found: { deviceType: string; runtime: string } | undefined;
   try {
@@ -131,7 +135,7 @@ const resolveLaunchRuntime = async (
   }
   if (found === undefined) {
     throw new LaunchCheckUnavailable(
-      `no available iOS Simulator runtime with ${DEVICE_TYPE_PATTERN}`
+      "no available iOS Simulator runtime with an iPhone device type"
     );
   }
   return found;
