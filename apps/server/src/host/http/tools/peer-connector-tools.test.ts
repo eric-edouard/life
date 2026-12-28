@@ -48,7 +48,6 @@ const callerOf = (isHisPhone: boolean): Caller<LifeServer> => ({
 });
 
 const phoneCaller = callerOf(true);
-const nonPhoneCaller = callerOf(false);
 
 describe("Connected Lives connector tools", () => {
   beforeEach(() => {

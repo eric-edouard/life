@@ -46,7 +46,7 @@ export const READ_CONNECTED_LIVES = connectorTool({
     .strict(),
   isHisOnly: true,
   name: "read_connected_lives",
-  run: async (args, _caller: Caller<LifeServer>) => {
+  run: async (args) => {
     const visibility =
       args.includeHidden === true ? undefined : await readHiddenSubjectsNow();
     const allPeers = listPeers();
