@@ -119,4 +119,6 @@ The desktop app is the program that watches the others. It opens at login by def
 
    The computer cannot report that it is switched off itself. The phone does that. See [Private connection](private-connection.md).
 
+Privacy and security: [Install on Mac](../../get-started/install-on-mac.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

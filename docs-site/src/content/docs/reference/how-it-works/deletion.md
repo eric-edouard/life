@@ -83,4 +83,6 @@ Nothing is deleted without a preview first. The owner or a connected assistant c
 
    A message can be lost if it was deleted before it reached the computer, or if Life was off while more than 500 messages arrived in one chat. iMessage is not copied: Life reads it where Apple stores it. Life's code never deletes this archive. See [How messages arrive](messages-in.md).
 
+Privacy and security: [Correct, hide or delete](../../memory/correct-hide-or-delete.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

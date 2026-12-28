@@ -24,7 +24,7 @@ The Messaging tab on iPhone, Android and Mac combines your connected chat networ
 
 - Reads: Chat lists, messages, reactions, media and voice-note transcripts from enabled networks.
 - Stored: Bridged messages and Life-only marks stay on your computer. Your phone keeps the chat list (encrypted on iPhone, without message previews on Android) and can keep temporary copies of media.
-- Leaves your computer: Traffic with your phone is end-to-end encrypted. Read receipts and typing leave only where you turn them on. Approved messages and actions go to that chat's network.
+- Leaves your computer: Traffic with your phone is end-to-end encrypted. New messages go to your chosen AI provider as Life reads them. A photo or PDF page in a message is sent there once, to be described. Read receipts and typing leave only where you turn them on. Approved messages and actions go to that chat's network.
 - Who approves: Only your paired phone or Mac app can send reactions, unsends, receipts and typing. Connected assistants cannot run chat actions, though one with owner access can read chats and report your draft approval.
 - Turn it off: Keep receipts and typing off, hide a chat, or turn off a network in **Settings**, **Privacy**, **Data sources**.
 - Limits: A connected assistant with owner access receives unredacted chat reads. Hiding a chat affects Life only.

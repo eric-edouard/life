@@ -1,6 +1,6 @@
 ---
 title: How it works and maps
-description: Where are the interactive maps and the 35 step-by-step mechanism pages? Each one is also linked from the page it explains.
+description: Where are the interactive maps and the 35 step-by-step mechanism pages?
 ---
 
 Life publishes three interactive maps and 35 step-by-step mechanism pages generated from the same data.

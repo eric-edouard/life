@@ -261,9 +261,12 @@ public final class Setup {
     public var macOSMajorVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
     var optedOutPermissions: Set<PermissionID> = []
     var pendingPermissionRow: PermissionID?
-    var isReadingPermissions = false
+    /// The read under way (`refreshPermissions`).
+    var permissionRead: Task<PermissionID?, Never>?
     var pendingPermissionRefresh = false
     var pendingActivation = false
+    /// Counts each time the Permissions page was left (`isStillOnPermissions`).
+    var permissionVisit = 0
     public internal(set) var reopenFailure: String?
     public internal(set) var isReopeningLife = false
     public private(set) var permissionAttempt = UUID()
@@ -272,7 +275,9 @@ public final class Setup {
         expandedPermission = nil
         showNotListedHelp = false
         invalidatePermissionAttempt()
-        stopPermissionPolling()
+        host.defaults.removeObject(forKey: Self.sentPermissionRows)
+        settingsVisitsSeen = settingsVisitsSeen.filter { permissionState($0.key) == .refused }
+        leavePermissions()
     }
 
     private func invalidatePermissionAttempt() {
@@ -282,7 +287,11 @@ public final class Setup {
         host.defaults.removeObject(forKey: Self.returningFromSettings)
         host.defaults.removeObject(forKey: Self.returningPermissionRow)
     }
-    var isAskingPermission = false
+    public internal(set) var isAskingPermission = false
+    /// Quick permissions whose question ended without a yes, or never came: System Settings is what is left.
+    var askedInVain: Set<PermissionID> = []
+    /// Visits to System Settings (`SetupHost.systemSettingsVisits`) when a row was last sent there or judged.
+    var settingsVisitsSeen: [PermissionID: Int] = [:]
     var isMacLockedForPermissions = false
     var permissionPollingTask: Task<Void, Never>?
     // Every flow's lines, by the flow's name ("ai", "voice"): the steps that tick themselves.
@@ -465,7 +474,7 @@ public final class Setup {
         inSourceFlow = false
         polling?.cancel()
         polling = nil
-        stopPermissionPolling()
+        leavePermissions()
         for task in flowTasks.values { task.cancel() }
         flowTasks.removeAll()
         codexTask?.cancel()

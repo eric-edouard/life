@@ -12,6 +12,7 @@ export {
   transcriberChoices,
   transcribers,
 } from "./processing-switches";
+export * from "./recording-privacy";
 export * from "./sources-and-pages";
 export * from "./speakers-and-people";
 export * from "./transcription-jobs";

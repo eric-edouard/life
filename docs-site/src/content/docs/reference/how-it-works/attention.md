@@ -101,4 +101,6 @@ On a fresh installation, the automation level is “Asks first”: agents may st
 
    Doing nothing is an accepted answer, and the instructions to the model describe at length what should not be followed. The text stays in the source archive, and the separate reading that extracts facts still covers it, so the owner can ask about it later. See [From a day to cited facts](facts.md).
 
+Privacy and security: [Matters](../../matters-and-plans/matters.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

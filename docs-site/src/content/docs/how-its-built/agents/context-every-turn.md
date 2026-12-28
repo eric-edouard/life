@@ -49,4 +49,6 @@ All in `apps/server/src/agent-service/main-session/`:
 - `main-session-prompt.ts`: the ask itself, the owner's words last
 - `main-session-fresh.ts`: when a session is replaced, and what it is told
 
+Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Ask a question](../../ask-life/ask-a-question.md#privacy-and-security).
+
 More detail: [From a question to an answer](../../reference/how-it-works/answer.md).

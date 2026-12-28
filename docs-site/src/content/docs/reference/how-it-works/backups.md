@@ -113,4 +113,6 @@ The same backup moves Life to another computer. “Move to another computer…�
 
    The owner can resume on the old computer until another one has taken over. This also cancels the transfer of the web address.
 
+Privacy and security: [Back up and restore](../../maintenance/back-up-and-restore.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

@@ -13,8 +13,14 @@ internal struct SetupPermissionsTests {
         var snapshot: PermissionsSnapshot
         var asked: [PermissionID] = []
         var onRead: (@MainActor (Bool) async -> Void)?
+        var askedAs: [PermissionState] = []
         var closed = false
         var reopened = false
+        var cleared: [PermissionID] = []
+        var canClear = true
+        var settingsVisits = 0
+        /// Runs once inside the next read, before it answers.
+        var duringRead: (@MainActor () async -> Void)?
         let defaults: UserDefaults
         let supervisor: Supervisor
         let setup: Setup
@@ -60,13 +66,23 @@ internal struct SetupPermissionsTests {
                 sleep: { _ in },
                 readPermissions: { quick in
                     await box?.onRead?(quick)
-                    return box?.snapshot ?? PermissionsSnapshot()
+                    let answer = box?.snapshot ?? PermissionsSnapshot()
+                    let work = box?.duringRead
+                    box?.duringRead = nil
+                    await work?()
+                    return answer
                 },
                 askPermission: { id, state in
                     guard let box else { return }
                     box.asked.append(id)
+                    box.askedAs.append(state)
                     onAsk?(box, id, state)
                 },
+                clearPermission: { id in
+                    box?.cleared.append(id)
+                    return box?.canClear ?? false
+                },
+                systemSettingsVisits: { box?.settingsVisits ?? 0 },
                 reopenApp: { box?.reopened = true })
             setup = Setup(supervisor: supervisor, step: step, host: host, pageID: pageID)
             box = self
@@ -137,15 +153,17 @@ internal struct SetupPermissionsTests {
         defer { h.supervisor.stop(); h.setup.pause(); h.onRead = nil }
         await h.supervisor.refresh()
         var reads = 0
+        var back: [Task<Void, Never>] = []
         h.onRead = { quick in
             #expect(!quick)
             reads += 1
             if reads == 1 {
-                await h.setup.refreshPermissions(becameActive: true)
-                await h.setup.refreshPermissions(becameActive: true)
+                back = (0..<2).map { _ in Task { await h.setup.refreshPermissions(becameActive: true) } }
+                for _ in 0..<5 { await Task.yield() }
             }
         }
         await h.setup.enterPermissions()
+        for task in back { await task.value }
         #expect(reads == 2)
         #expect(h.setup.permissionState(.fullDiskAccess) == .off)
         #expect(h.setup.permissionsFooterAnswer != nil)
@@ -462,5 +480,429 @@ internal struct SetupPermissionsTests {
         #expect(h.setup.step == .permissions)
         #expect(h.setup.expandedPermission == .calendars)
         #expect(h.setup.isQuickPermissionsExpanded)
+    }
+
+    // MARK: - Fix it: an old yes macOS keeps for another build of Life
+
+    /// Life opened anew, on the Permissions page, with the defaults an earlier launch left.
+    private func openedAgain(
+        _ defaults: UserDefaults, visits: Int = 0, live: PermissionState = .off
+    ) async throws -> Harness {
+        let h = try Harness(
+            snapshot: Self.makeSnapshot(defaultState: .off, overrides: [.screenRecording: live]), defaults: defaults)
+        h.settingsVisits = visits
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        return h
+    }
+
+    private func emptyDefaults(_ name: String) throws -> UserDefaults {
+        let ud = try #require(UserDefaults(suiteName: "SetupPermissionsTests.\(name)"))
+        ud.removePersistentDomain(forName: "SetupPermissionsTests.\(name)")
+        return ud
+    }
+
+    @Test("A reopen that didn't help offers Fix it, which clears that one permission and asks again")
+    func fixAfterReopen() async throws {
+        let ud = try emptyDefaults("fix")
+        defer { ud.removePersistentDomain(forName: "SetupPermissionsTests.fix") }
+        let first = try await openedAgain(ud)
+        defer { first.supervisor.stop(); first.setup.pause() }
+        await first.setup.actOnPermission(.screenRecording)
+        await first.setup.actOnPermission(.fullDiskAccess)
+        first.settingsVisits = 1
+        await first.setup.refreshPermissions(becameActive: true)
+        // Never before a reopen, even when the page comes back in the same launch: a yes just given still reads as off.
+        #expect(first.setup.permissionState(.screenRecording) == .restart)
+        await first.setup.enterPermissions()
+        await first.setup.repairPermission(.screenRecording)
+        #expect(first.cleared.isEmpty)
+        first.setup.reopenLifeForPermissions()
+
+        let second = try await openedAgain(ud)
+        defer { second.supervisor.stop(); second.setup.pause() }
+        #expect(second.setup.permissionState(.screenRecording) == .refused)
+        // Two rows waited; the one with no question of its own is left as it is.
+        #expect(second.setup.permissionState(.fullDiskAccess) == .off)
+        await second.setup.repairPermission(.fullDiskAccess)
+        await second.setup.repairPermission(.screenRecording)
+        #expect(second.cleared == [.screenRecording])
+        #expect(second.asked == [.screenRecording])
+        #expect(second.setup.permissionState(.screenRecording) == .waiting)
+    }
+
+    @Test("A yes given before the first press, before the reopen or after a failed one is never cleared")
+    func freshYesIsKept() async throws {
+        let ud = try emptyDefaults("fresh")
+        defer { ud.removePersistentDomain(forName: "SetupPermissionsTests.fresh") }
+        let first = try await openedAgain(ud)
+        defer { first.supervisor.stop(); first.setup.pause() }
+        await first.setup.actOnPermission(.screenRecording)
+        let works = try await openedAgain(ud, live: .on)
+        defer { works.supervisor.stop(); works.setup.pause() }
+        #expect(works.setup.permissionState(.screenRecording).isOn)
+        await works.setup.repairPermission(.screenRecording)
+        #expect(works.cleared.isEmpty)
+
+        // Turned on after a reopen that failed: Fix it gives way to another reopen, even pressed before the page looked again.
+        await first.setup.actOnPermission(.screenRecording)
+        let failed = try await openedAgain(ud)
+        defer { failed.supervisor.stop(); failed.setup.pause() }
+        #expect(failed.setup.permissionState(.screenRecording) == .refused)
+        failed.settingsVisits = 1
+        await failed.setup.repairPermission(.screenRecording)
+        #expect(failed.cleared.isEmpty)
+        #expect(failed.setup.permissionState(.screenRecording) == .restart)
+
+        // Turned on since this launch, before the page showed.
+        failed.setup.reopenLifeForPermissions()
+        let visited = try await openedAgain(ud, visits: 1)
+        defer { visited.supervisor.stop(); visited.setup.pause() }
+        #expect(visited.setup.permissionState(.screenRecording) == .off)
+    }
+
+    @Test("Accessibility and Calendars offer Fix it back from System Settings, never after a plain no")
+    func fixWithoutReopen() async throws {
+        let h = try Harness(
+            snapshot: Self.makeSnapshot(defaultState: .off),
+            onAsk: { h, id, _ in if id == .calendars { h.snapshot.states[.calendars] = .denied } })
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        h.setup.sources = ["imessage", "calendar"]
+
+        await h.setup.actOnPermission(.accessibility)
+        // macOS's own window closed, before System Settings came up: nothing to fix yet.
+        await h.setup.refreshPermissions(becameActive: true)
+        #expect(h.setup.permissionState(.accessibility) == .off)
+        h.settingsVisits = 1
+        await h.setup.refreshPermissions(becameActive: true)
+        #expect(h.setup.permissionState(.accessibility) == .refused)
+        #expect(h.setup.isAnyPermissionPolling)
+        // Turned on a moment later: it says so by itself.
+        h.snapshot.states[.accessibility] = .on
+        await h.setup.refreshPermissions()
+        #expect(h.setup.permissionState(.accessibility).isOn)
+
+        // He said no to macOS's own question.
+        await h.setup.actOnPermission(.calendars)
+        await h.setup.refreshPermissions(becameActive: true)
+        #expect(h.setup.permissionState(.calendars) == .denied)
+        // He then went to System Settings, and it still refuses.
+        await h.setup.actOnPermission(.calendars)
+        h.settingsVisits = 2
+        await h.setup.refreshPermissions()
+        await h.setup.refreshPermissions(becameActive: true)
+        #expect(h.setup.permissionState(.calendars) == .refused)
+        // Another visit hides it until the check fails again.
+        h.settingsVisits = 3
+        await h.setup.refreshPermissions()
+        #expect(h.setup.permissionState(.calendars) != .refused)
+        await h.setup.refreshPermissions(becameActive: true)
+        #expect(h.setup.permissionState(.calendars) == .refused)
+
+        // A check that fails, or a managed Mac, is no refusal: nothing is cleared.
+        for unknown in [PermissionState.fail, .restricted] {
+            h.snapshot.states[.calendars] = unknown
+            await h.setup.repairPermission(.calendars)
+            #expect(h.cleared.isEmpty)
+            #expect(h.setup.permissionState(.calendars) == unknown)
+            h.setup.permissionStates[.calendars] = .refused
+            h.snapshot.states[.calendars] = .denied
+        }
+
+        // Its "Open Settings" goes there, never to macOS's question.
+        await h.setup.actOnPermission(.calendars)
+        #expect(h.askedAs.last == .denied)
+        h.settingsVisits = 4
+        await h.setup.refreshPermissions(becameActive: true)
+        #expect(h.setup.permissionState(.calendars) == .refused)
+
+        // It can't be cleared: System Settings is what is left.
+        h.canClear = false
+        h.asked = []
+        await h.setup.repairPermission(.calendars)
+        #expect(h.cleared == [.calendars])
+        #expect(h.asked == [.calendars])
+    }
+
+    @Test("Coming back while a poll is reading still counts as coming back")
+    func returnDuringRead() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        await h.setup.actOnPermission(.accessibility)
+        h.settingsVisits = 1
+        var back: Task<Void, Never>?
+        h.duringRead = {
+            back = Task { await h.setup.refreshPermissions(becameActive: true) }
+            await Task.yield()
+        }
+        await h.setup.refreshPermissions()
+        await back?.value
+        #expect(h.setup.permissionState(.accessibility) == .refused)
+    }
+
+    @Test("Only Life's own entry is cleared, for one permission, and never without Life's id")
+    func clearArguments() {
+        let cleared = PermissionID.allCases.compactMap { $0.clearArguments(bundleID: "app.example") }
+        #expect(
+            cleared == [
+                ["reset", "ScreenCapture", "app.example"],
+                ["reset", "Accessibility", "app.example"],
+                ["reset", "Calendar", "app.example"],
+            ])
+        #expect(PermissionID.screenRecording.clearArguments(bundleID: nil) == nil)
+        #expect(PermissionID.screenRecording.clearArguments(bundleID: "") == nil)
+    }
+
+    @Test("Cleared, but macOS asks nothing: the row leads to System Settings instead of waiting for ever")
+    func clearedButNotAsked() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        h.setup.sources = ["calendar"]
+        h.setup.permissionStates[.calendars] = .refused
+        h.setup.settingsVisitsSeen[.calendars] = 0
+        await h.setup.repairPermission(.calendars)
+        #expect(h.cleared == [.calendars])
+        #expect(h.setup.permissionState(.calendars) == .denied)
+        #expect(!h.setup.isAnyPermissionPolling)
+        await h.setup.actOnPermission(.calendars)
+        #expect(h.askedAs == [.off, .denied])
+    }
+
+    @Test("In a row, one macOS never asked for keeps its way to System Settings while the next is asked")
+    func neverAskedInARow() async throws {
+        let h = try Harness(
+            snapshot: Self.makeSnapshot(defaultState: .off),
+            onAsk: { h, id, _ in if id == .reminders { h.snapshot.states[.reminders] = .on } })
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        h.setup.sources = ["calendar"]
+        h.setup.todoListBackend = "reminders"
+        await h.setup.allowQuickPermissionsInARow()
+        #expect(h.asked == [.calendars, .reminders])
+        await h.setup.refreshPermissions()
+        #expect(h.setup.permissionState(.calendars) == .denied)
+        #expect(h.setup.permissionState(.reminders).isOn)
+        // Turned on in System Settings, then off again: macOS's own answer counts from there.
+        h.snapshot.states[.calendars] = .on
+        await h.setup.refreshPermissions()
+        h.snapshot.states[.calendars] = .off
+        await h.setup.refreshPermissions()
+        #expect(h.setup.permissionState(.calendars) == .off)
+    }
+
+    @Test("A yes given as the Mac is unlocked, or while a poll reads, is seen")
+    func yesDuringAnotherRead() async throws {
+        let h = try Harness(
+            snapshot: Self.makeSnapshot(defaultState: .off, isMacLocked: true),
+            onAsk: { h, id, _ in h.snapshot.states[id] = .on })
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        h.setup.sources = ["calendar"]
+        h.setup.todoListBackend = "reminders"
+        await h.setup.actOnPermission(.calendars)
+        #expect(h.setup.permissionState(.calendars) == .locked)
+        h.snapshot.isMacLocked = false
+        await h.setup.refreshPermissions()
+        #expect(h.asked == [.calendars])
+        #expect(h.setup.permissionState(.calendars).isOn)
+
+        var asked: Task<Void, Never>?
+        h.duringRead = {
+            asked = Task { await h.setup.actOnPermission(.reminders) }
+            for _ in 0..<5 { await Task.yield() }
+        }
+        await h.setup.refreshPermissions()
+        await asked?.value
+        #expect(h.setup.permissionState(.reminders).isOn)
+    }
+
+    @Test("Closing the page ends what waits for a read: nothing is read, polled, asked or cleared afterwards")
+    func closedDuringRead() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off, isMacLocked: true))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        h.setup.sources = ["calendar"]
+        await h.setup.actOnPermission(.calendars)
+        h.setup.permissionStates[.accessibility] = .waiting
+        h.setup.permissionStates[.screenRecording] = .refused
+        h.setup.settingsVisitsSeen[.screenRecording] = 0
+        h.snapshot.isMacLocked = false
+        var waiting: [Task<Void, Never>] = []
+        h.duringRead = {
+            waiting = [
+                Task { await h.setup.refreshPermissions() },
+                Task { await h.setup.repairPermission(.screenRecording) },
+            ]
+            for _ in 0..<5 { await Task.yield() }
+            h.setup.pause()
+            // Only a read begun after the page closed would run this.
+            h.duringRead = { Issue.record("read after the page closed") }
+        }
+        await h.setup.refreshPermissions()
+        for task in waiting { await task.value }
+        #expect(h.asked.isEmpty)
+        #expect(h.cleared.isEmpty)
+        #expect(h.setup.permissionPollingTask == nil)
+        // Opened again, it reads afresh.
+        h.duringRead = nil
+        h.snapshot.states[.accessibility] = .on
+        await h.setup.enterPermissions()
+        #expect(h.setup.permissionState(.accessibility).isOn)
+    }
+
+    @Test("Closing the page while macOS asks starts no poll and asks for nothing more")
+    func closedWhileAsking() async throws {
+        let h = try Harness(
+            snapshot: Self.makeSnapshot(defaultState: .off), onAsk: { h, _, _ in h.setup.pause() })
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        h.setup.sources = ["calendar"]
+        h.setup.todoListBackend = "reminders"
+        await h.setup.allowQuickPermissionsInARow()
+        #expect(h.asked == [.calendars])
+        #expect(h.setup.permissionPollingTask == nil)
+        await h.setup.actOnPermission(.accessibility)
+        #expect(h.setup.permissionPollingTask == nil)
+    }
+
+    @Test("Going to another page, by the menu or Back, ends a Fix it still reading: nothing is cleared or asked there")
+    func otherPageDuringRepair() async throws {
+        let leaves: [@MainActor (Setup) -> Void] = [{ $0.jump(to: .ai) }, { $0.back() }]
+        for leave in leaves {
+            let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+            defer { h.supervisor.stop(); h.setup.pause() }
+            await h.supervisor.refresh()
+            await h.setup.enterPermissions()
+            h.setup.permissionStates[.accessibility] = .refused
+            h.setup.settingsVisitsSeen[.accessibility] = 0
+            h.duringRead = { leave(h.setup) }
+            await h.setup.repairPermission(.accessibility)
+            #expect(h.setup.step != .permissions)
+            #expect(h.cleared.isEmpty)
+            #expect(h.asked.isEmpty)
+            #expect(h.setup.permissionPollingTask == nil)
+        }
+    }
+
+    @Test("Leaving and coming back while Fix it still reads does not bring that repair back")
+    func returnDuringRepair() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        h.setup.permissionStates[.accessibility] = .refused
+        h.setup.settingsVisitsSeen[.accessibility] = 0
+        var again: Task<Void, Never>?
+        h.duringRead = {
+            h.setup.back()
+            #expect(h.setup.step != .permissions)
+            h.setup.advance()
+            if h.setup.step != .permissions { h.setup.jump(to: .permissions) }
+            again = Task { await h.setup.enterPermissions() }
+            for _ in 0..<5 { await Task.yield() }
+        }
+        await h.setup.repairPermission(.accessibility)
+        await again?.value
+        #expect(h.setup.step == .permissions)
+        #expect(h.cleared.isEmpty)
+        #expect(h.asked.isEmpty)
+        // Asked for again, it goes through.
+        await h.setup.repairPermission(.accessibility)
+        #expect(h.cleared == [.accessibility])
+    }
+
+    @Test("Declining one permission, then visiting System Settings for another, or closing the page, offers no Fix it")
+    func declinedIsNotRefused() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        h.setup.sources = ["imessage"]
+        await h.setup.actOnPermission(.accessibility)
+        await h.setup.refreshPermissions(becameActive: true)
+        await h.setup.actOnPermission(.fullDiskAccess)
+        h.settingsVisits = 1
+        await h.setup.refreshPermissions(becameActive: true)
+        #expect(h.setup.permissionState(.accessibility) == .off)
+
+        // Screen Recording declined, the window closed: a later launch has nothing to repair.
+        await h.setup.actOnPermission(.screenRecording)
+        h.setup.cancelSettingsReturn()
+        h.setup.pause()
+        let later = try Harness(snapshot: Self.makeSnapshot(defaultState: .off), defaults: h.defaults)
+        defer { later.supervisor.stop(); later.setup.pause() }
+        await later.supervisor.refresh()
+        await later.setup.enterPermissions()
+        #expect(later.setup.permissionState(.screenRecording) == .off)
+    }
+
+    @Test("A refused permission he visited stays in the reopen when another one is opened after it")
+    func refusedThenReopenedWithAnother() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        h.setup.permissionStates[.screenRecording] = .refused
+        h.setup.settingsVisitsSeen[.screenRecording] = 0
+        h.settingsVisits = 1
+        await h.setup.refreshPermissions(becameActive: true)
+        #expect(h.setup.permissionState(.screenRecording) == .restart)
+        await h.setup.actOnPermission(.fullDiskAccess)
+        h.setup.reopenLifeForPermissions()
+        let sent = h.defaults.dictionary(forKey: Setup.sentPermissionRows) as? [String: String] ?? [:]
+        #expect(
+            Set(sent.keys) == [PermissionID.fullDiskAccess.rawValue, PermissionID.screenRecording.rawValue])
+    }
+
+    @Test("A permission declined before the window closed gets no Fix it from a reopen for another one, window kept")
+    func declinedThenReopenedForAnother() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        await h.setup.actOnPermission(.screenRecording)
+        await h.setup.refreshPermissions(becameActive: true)
+        #expect(h.setup.permissionState(.screenRecording) == .restart)
+        h.setup.cancelSettingsReturn()
+        h.setup.pause()
+
+        await h.setup.enterPermissions()
+        await h.setup.actOnPermission(.fullDiskAccess)
+        await h.setup.refreshPermissions(becameActive: true)
+        h.setup.reopenLifeForPermissions()
+        #expect(h.reopened)
+        let sent = h.defaults.dictionary(forKey: Setup.sentPermissionRows) as? [String: String] ?? [:]
+        #expect(Set(sent.keys) == [PermissionID.fullDiskAccess.rawValue])
+    }
+
+    @Test("Fix it and Reopen Life never cross: whichever began first goes on alone")
+    func repairAndReopen() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        h.setup.permissionStates[.accessibility] = .refused
+        h.setup.settingsVisitsSeen[.accessibility] = 0
+        h.duringRead = { h.setup.reopenLifeForPermissions() }
+        await h.setup.repairPermission(.accessibility)
+        #expect(!h.reopened)
+        #expect(h.cleared == [.accessibility])
+        #expect(h.asked == [.accessibility])
+
+        h.setup.permissionStates[.accessibility] = .refused
+        h.setup.reopenLifeForPermissions()
+        #expect(h.reopened)
+        await h.setup.repairPermission(.accessibility)
+        #expect(h.cleared == [.accessibility])
     }
 }

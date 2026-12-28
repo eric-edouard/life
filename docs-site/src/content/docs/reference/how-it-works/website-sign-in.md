@@ -93,4 +93,6 @@ These limits apply to this route. An agent with full access can also use other p
 
    The card first receives only titles and user names. After the tap, code fetches that one login and checks its address again. Nothing is written to 1Password. Disconnecting it closes every browser that was opened with it.
 
+Privacy and security: [Website sign-in](../../agents-and-ai/website-sign-in.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

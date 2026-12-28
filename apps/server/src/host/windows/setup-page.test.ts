@@ -3875,17 +3875,6 @@ test.skipIf(!browser)(
 
       // Advance to You step: heading gets focus, power toggle is a brand .switch.
       await page.locator("#go", { hasText: "Start" }).click();
-      await page
-        .locator("h2.q", { hasText: "Find anything you saw" })
-        .waitFor();
-      expect(
-        await page.evaluate(() => document.activeElement?.textContent)
-      ).toBe("Find anything you saw");
-      await page.locator("#skip", { hasText: "Not now" }).click();
-      await page
-        .locator("h2.q", { hasText: "Use this computer from your phone" })
-        .waitFor();
-      await page.locator("#skip", { hasText: "Not now" }).click();
       await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
       expect(
         await page.evaluate(() => document.activeElement?.textContent)
@@ -3971,6 +3960,21 @@ test.skipIf(!browser)(
           "--setup",
         ],
       ]);
+
+      // Screen access opens separately on a started PC.
+      await page.goto(setupPageUrlOf(setup.url, "computer_screen"));
+      await page
+        .locator("h2.q", { hasText: "Find anything you saw" })
+        .waitFor();
+      expect(
+        await page.evaluate(() => document.activeElement?.textContent)
+      ).toBe("Find anything you saw");
+      await page.locator("#skip", { hasText: "Not now" }).click();
+      await page
+        .locator("h2.q", { hasText: "Use this computer from your phone" })
+        .waitFor();
+      await page.locator("#skip", { hasText: "Not now" }).click();
+      await page.locator("h2.reach-title").waitFor({ state: "detached" });
     } finally {
       await page.close();
     }

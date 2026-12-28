@@ -103,4 +103,6 @@ The owner's word counts more than any reading by Life. A matter about money, leg
 
    The owner is asked only when the matter is about money, legal affairs, health or a promise, and nothing else can settle it.
 
+Privacy and security: [Matters](../../matters-and-plans/matters.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

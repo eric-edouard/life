@@ -83,4 +83,6 @@ There is one exception on iPhone: the Live Activity. For a question the owner as
 
    Updates are sent on changes and every 5 minutes as a sign of life. After about 11 minutes without news, the phone says “No news from your computer”. Before each push, the voice server checks that the phone is still paired; if it cannot check, it sends nothing. Turning off Live Activities in iOS hides them on the iPhone, though updates may still leave the computer for a while.
 
+Privacy and security: [Notifications](../../matters-and-plans/notifications.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

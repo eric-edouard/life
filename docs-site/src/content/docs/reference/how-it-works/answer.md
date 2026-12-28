@@ -111,4 +111,6 @@ This page describes the iPhone app.
 
    After an interruption, Continue starts a new request that tells the model what was already done and passed on, and asks it to check before it acts again. There is no time limit on work that is running.
 
+Privacy and security: [Ask a question](../../ask-life/ask-a-question.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

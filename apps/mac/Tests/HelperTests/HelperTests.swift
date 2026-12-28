@@ -38,6 +38,21 @@ internal struct HelperTests {
         }
     }
 
+    @Test("A helper that hangs is ended at its limit, and the next one runs")
+    internal func hungHelperIsBounded() async {
+        let shell: URL = .init(filePath: "/bin/sh")
+        let started: ContinuousClock.Instant = .now
+        let hung: Helper.CommandResult = await Helper.runCancellable(
+            executable: shell, ["-c", "trap '' TERM; while :; do sleep 1; done"], environment: [:],
+            timeout: .milliseconds(300))
+        #expect(hung.code == -1)
+        #expect(ContinuousClock.now - started < .seconds(15))
+        let next: Helper.CommandResult = await Helper.runCancellable(
+            executable: shell, ["-c", "echo ok"], environment: [:], timeout: .seconds(10))
+        #expect(next.code == 0)
+        #expect(next.out == "ok")
+    }
+
     @Test("helper-stdin-broken-pipe")
     internal func brokenPipeOnStdinDoesNotCrashAndCleansUpChild() async {
         let directory: URL = .temporaryDirectory.appending(path: UUID().uuidString)

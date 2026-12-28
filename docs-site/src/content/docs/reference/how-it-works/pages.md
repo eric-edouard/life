@@ -87,4 +87,6 @@ The personal add-ons (views and health, relationships, personas, histories) are 
 
    The owner can also say it in a conversation. “That is wrong” removes a fact from everywhere. “That is over” moves it to history. The page follows in the next nightly run. See [Deletion and correction](deletion.md).
 
+Privacy and security: [A day becomes memory](../../how-its-built/memory/a-day-becomes-memory.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

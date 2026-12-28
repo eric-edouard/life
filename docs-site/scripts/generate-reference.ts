@@ -320,6 +320,60 @@ function generatePluginApi(): string {
   ].join("\n");
 }
 
+// The page whose privacy card covers each mechanism. A mechanism without one fails the build.
+const PRIVACY_PAGE: Record<string, string> = {
+  "agent-limits": "privacy-and-security/agent-limits-and-approvals",
+  "agent-work": "agents-and-ai/agents",
+  "ai-models": "agents-and-ai/ai-models-and-spending",
+  answer: "ask-life/ask-a-question",
+  "approved-send": "messaging/approve-and-send-a-message",
+  "assistant-access": "devices-and-connections/connect-chatgpt-or-claude",
+  attention: "matters-and-plans/matters",
+  backups: "maintenance/back-up-and-restore",
+  "calendar-plans": "matters-and-plans/to-dos-reminders-and-calendar",
+  "chat-files": "messaging/read-and-reply",
+  deletion: "memory/correct-hide-or-delete",
+  dictation: "ask-life/hey-life-and-dictation",
+  facts: "how-its-built/memory/a-day-becomes-memory",
+  "hey-life": "ask-life/hey-life-and-dictation",
+  history: "sources/history-and-imports",
+  identity: "memory/people-and-organizations",
+  "keep-running": "get-started/install-on-mac",
+  matters: "matters-and-plans/matters",
+  "messages-in": "messaging/connect-a-network",
+  "notification-privacy": "matters-and-plans/notifications",
+  "notification-timing": "matters-and-plans/notifications",
+  pages: "how-its-built/memory/a-day-becomes-memory",
+  "pendant-link": "voice-and-recordings/set-up-a-pendant",
+  "private-connection": "devices-and-connections/pair-or-remove-a-device",
+  "published-pages": "agents-and-ai/publish-a-web-page",
+  releases: "maintenance/updates",
+  "screen-control": "control-your-computer/screen-and-clipboard",
+  "screen-words": "sources/screen-time-and-screen-words",
+  security: "privacy-and-security/overview",
+  speakers: "voice-and-recordings/transcription-and-speakers",
+  "to-do-list": "matters-and-plans/to-dos-reminders-and-calendar",
+  transcription: "voice-and-recordings/transcription-and-speakers",
+  updates: "maintenance/updates",
+  "website-sign-in": "agents-and-ai/website-sign-in",
+  "writing-style": "messaging/writing-style-and-translation",
+};
+
+function privacyLinkFor(id: string): string {
+  const path = PRIVACY_PAGE[id];
+  if (path === undefined)
+    throw new Error(`${id} needs a privacy page in PRIVACY_PAGE`);
+  const text = readFileSync(join(REF_DIR, "..", `${path}.md`), "utf8");
+  const title = /^title: (.+)$/m.exec(text)?.[1];
+  const hasCard = text.includes("\n## Privacy and security\n");
+  if (
+    title === undefined ||
+    !(hasCard || path.startsWith("privacy-and-security/"))
+  )
+    throw new Error(`${path} has no privacy card for ${id}`);
+  return `Privacy and security: [${title}](../../${path}.md${hasCard ? "#privacy-and-security" : ""}).`;
+}
+
 function mapUrlFor(id: string): string {
   return `${MAPS_BASE}/how.html#tour=0&v=${encodeURIComponent(`n:${id}`)}`;
 }
@@ -393,7 +447,12 @@ function generateMechanismPage(
     }
   }
 
-  lines.push("Next: [How it works and maps](../how-it-works-and-maps.md).", "");
+  lines.push(
+    privacyLinkFor(page.id),
+    "",
+    "Next: [How it works and maps](../how-it-works-and-maps.md).",
+    ""
+  );
   return lines.join("\n");
 }
 
@@ -404,7 +463,7 @@ function generateHowIndex(
   const lines = [
     "---",
     "title: How it works and maps",
-    "description: Where are the interactive maps and the 35 step-by-step mechanism pages? Each one is also linked from the page it explains.",
+    "description: Where are the interactive maps and the 35 step-by-step mechanism pages?",
     "---",
     "",
     `Life publishes three interactive maps and ${pages.size} step-by-step mechanism pages generated from the same data.`,

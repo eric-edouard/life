@@ -89,4 +89,6 @@ Life does not run the models itself. It includes its own copy of the T3 server, 
 
    The result belongs to the assignment. When the agent finishes, the assignment closes and starts no further turn.
 
+Privacy and security: [Agents](../../agents-and-ai/agents.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

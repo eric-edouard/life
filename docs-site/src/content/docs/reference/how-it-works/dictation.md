@@ -11,7 +11,7 @@ There is nothing to choose. The iPhone is fast, private and works without the co
 
 The words are inserted as the speech model wrote them. No AI model rewrites, shortens or formats them. Life only adds the needed spaces.
 
-These steps describe the iPhone app. The Android app has dictation too, with its own rules: if every part has a confidence of 0.8 or more, its own words are used. Otherwise the paired computer hears the recording. If no computer is paired or it does not answer, the phone's own words go in the field, marked as possibly wrong, and are never sent automatically. Life has no keyboard for other apps and no dictation into apps on the Mac or PC. “Ask Life” through Siri is separate: Apple turns that speech into text and Life receives the question.
+These steps describe the iPhone app. The Android app has dictation too, with its own rules: if every part has a confidence of 0.8 or more, its own words are used. Otherwise the paired computer hears the recording. If no computer is paired or it does not answer, any words the phone recognized go in the field, marked as possibly wrong, and are never sent automatically. Life has no keyboard for other apps and no dictation into apps on the Mac or PC. “Ask Life” through Siri is separate: Apple turns that speech into text and Life receives the question.
 
 [Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Adictation).
 
@@ -92,5 +92,7 @@ These steps describe the iPhone app. The Android app has dictation too, with its
    The iPhone waits at most 120 seconds. Then it shows the problem, keeps the sound, and tries the same recording again when the owner taps Try again.
 
    In message fields the sound also survives a restart of the app. It is offered again only in the same chat, and is never sent by itself. Small fields keep it only while they are open.
+
+Privacy and security: [Hey Life and dictation](../../ask-life/hey-life-and-dictation.md#privacy-and-security).
 
 Next: [How it works and maps](../how-it-works-and-maps.md).

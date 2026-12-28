@@ -119,15 +119,6 @@
         "apps/server/src/host/setup/mac-steps.test.ts"
       ]
     },
-    "page:you": {
-      "status": "covered",
-      "tests": [
-        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
-        "scripts/e2e/windows-setup.ts",
-        ".argent/e2e/onboarding-mac.yaml",
-        ".argent/e2e/onboarding-windows.yaml"
-      ]
-    },
     "page:ai": {
       "status": "covered",
       "tests": [
