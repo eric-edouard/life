@@ -471,12 +471,13 @@ export {
   wakeShadowEvents,
 } from "./wake-reads";
 export {
+  chooseRecording,
   everKeptLess,
   everKeptOnlySomeVoices,
   everKeptWordsOnly,
   keepsLess,
-  keepsOnlyAgreed,
   keepsOnlySomeVoices,
   loadRecordingChoices,
+  recordingChoice,
   stretchesKeptLess,
 } from "./recording-choices";

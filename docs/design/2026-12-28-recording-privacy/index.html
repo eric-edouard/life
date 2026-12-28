@@ -59,7 +59,6 @@ button:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
 .tools button{font-size:13px;padding:8px 14px;border-radius:18px;background:var(--secondary,#8883);color:var(--foreground,inherit)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .back{flex:none}.short{height:460px}[hidden]{display:none!important}
-.note{background:var(--raised);border-radius:22px;padding:14px 16px;font-size:14.5px;line-height:1.35;margin-bottom:22px}.note b,.note span{display:block}.msg{font-size:16.5px;line-height:1.5;padding:0 2px}
 </style>
 </head>
 <body>
@@ -109,34 +108,19 @@ button:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
         <div class="row"><div>Hey Life<small>On</small></div><span class="chev">›</span></div>
       </div>
     </div></div>
-  <div class="col"><p class="cap">When someone says yes</p>
-    <div class="phone short">
-      <div class="bar"><span>9:41</span><span>●</span></div>
-      <div class="note"><b>Clara said yes to being recorded</b><span>“Yeah, I’m fine with it.”</span></div>
-      <div class="msg"><b>Clara said yes to being recorded.</b><br>“Yeah, I’m fine with it.” Today 13:05<br>Life now keeps what they say.</div>
-      <div class="act" style="margin-top:14px"><span>▶ Listen</span><span>Undo</span></div>
-    </div></div>
-  <div class="col"><p class="cap">When Life isn’t sure</p>
-    <div class="phone short">
-      <div class="bar"><span>9:41</span><span>●</span></div>
-      <div class="msg" style="margin-top:10px"><b>Did they agree to be recorded?</b><br>Someone new, today 13:05</div>
-      <div class="voice" style="margin-top:14px"><div class="m">You</div><div>Can I record?</div><div class="m" style="margin-top:10px">Someone new</div><div>Mm.</div></div>
-      <div class="act" style="margin-top:14px"><span class="f">Yes, keep</span><span>No, delete</span></div>
-      <p class="sum">No answer by tomorrow at 13:05 means no.</p>
-    </div></div>
 </div>
 <script>
-const W=[["all","Everyone"],["mine","My conversations"],["known","People who agreed"]],A=[[1,"Audio and words"],[0,"Words only"]];
+const W=[["all","Everyone"],["mine","My conversations"]],A=[[1,"Audio and words"],[0,"Words only"]];
 let who="mine",audio=1;
 const $=s=>document.querySelectorAll(s);
 const wave=n=>'<div class="wv" aria-hidden="true">'+[8,18,26,13,22,10,16,7].map((h,i)=>`<i style="height:${Math.max(5,(h*(n+i%3+3))%27)}px"></i>`).join("")+"</div>";
 const ln=(w,t,k,n)=>`<div class="ln ${k}" data-k="${k}"><div><b>${w}</b><span>${t}</span></div>${wave(n)}</div>`;
 $("[data-ex]").forEach(e=>e.innerHTML=
- `<div class="conv"><small>Lunch with Nadia</small>${ln("You","Shall we eat outside?","y",1)}${ln("Nadia","I’ll bring the bread.","n",2)}${ln("Someone","Table for four?","s with",4)}</div>
+ `<div class="conv"><small>Lunch with Nadia</small>${ln("You","Shall we eat outside?","y",1)}${ln("Nadia","I’ll bring the bread.","n",2)}${ln("Someone","Table for four?","s",4)}</div>
   <div class="conv"><small>People talking near you</small>${ln("Someone","Is this seat taken?","s alone",5)}<div class="none">Deleted</div></div>`);
 $("[data-who]").forEach(e=>e.innerHTML=W.map(([v,l])=>`<button data-v="${v}">${l}</button>`).join(""));
 $("[data-what]").forEach(e=>e.innerHTML=A.map(([v,l])=>`<button data-a="${v}">${l}</button>`).join(""));
-const lead={all:"Everything the pendant hears.",mine:"Any conversation you take part in.",known:"Only you and people who said yes. Other voices are deleted."};
+const lead={all:"Everything the pendant hears.",mine:"Any conversation you take part in."};
 const sumA={1:"Audio stays, so you can listen again.",0:"Audio is deleted once the words are clear. You can’t listen again."};
 function draw(){
  $("[data-v]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v==who));
@@ -144,17 +128,15 @@ function draw(){
  $("[data-sw]").forEach(b=>b.setAttribute("aria-checked",!!audio));
  $(".alone").forEach(e=>e.classList.toggle("gone",who!="all"));
  $(".none").forEach(e=>e.classList.toggle("on",who!="all"));
- $(".with").forEach(e=>e.classList.toggle("gone",who=="known"));
  $("[data-ex]").forEach(e=>e.classList.toggle("noaudio",!audio));
  $("[data-sum]").forEach(e=>e.textContent=lead[who]+" "+sumA[audio]);
  $("[data-lead]").forEach(e=>e.textContent=lead[who]);
  $("[data-audio]").forEach(e=>e.textContent=audio?"Listen again anytime":"Deleted once the words are clear");
  $("[data-row]").forEach(e=>e.textContent=W.find(w=>w[0]==who)[1]+", "+(audio?"audio and words":"words only"));
- const k=who=="known";
  $("[data-card]").forEach(e=>e.hidden=who=="all");
- $("[data-when]").forEach(e=>e.textContent=k?"Today 13:05, with you and Nadia":"Today 15:20, near you");
- $("[data-said]").forEach(e=>e.textContent=k?"“Table for four?”":"“Is this seat taken?”");
- $("[data-wait]").forEach(e=>e.textContent=who=="all"?"Every voice is kept, so nothing is waiting to be deleted.":`Deleted tomorrow at ${k?"13:05":"15:20"} unless you keep them. Until then, Life doesn’t use what they said.`);
+ $("[data-when]").forEach(e=>e.textContent="Today 15:20, near you");
+ $("[data-said]").forEach(e=>e.textContent="“Is this seat taken?”");
+ $("[data-wait]").forEach(e=>e.textContent=who=="all"?"Every voice is kept, so nothing is waiting to be deleted.":`Deleted tomorrow at 15:20 unless you keep them. Until then, Life doesn’t use what they said.`);
  $("[data-new]").forEach(e=>e.textContent=who=="all"?"None waiting":"1 waiting, deleted tomorrow");
 }
 document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;

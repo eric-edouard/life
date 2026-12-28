@@ -570,17 +570,6 @@ test("where conversations part isn't known yet: the owner's recording waits for 
   expect(outcomes()).toEqual({ [id]: "released" });
 });
 
-test("for people who agreed no whole conversation enters", async () => {
-  db.$client.run("update recording_choices set voices = 'people_who_agreed'");
-  loadRecordingChoices(db);
-  voice = 0;
-  const id = await send(1, 0);
-  await s.held.pass();
-  setSystemTime(at(60 + 8 * 24 * 60));
-  await s.held.pass();
-  expect(outcomes()).toEqual({ [id]: null });
-});
-
 test("a block is judged again right before it would go", async () => {
   voice = 5;
   const id = await send(1, 0);
