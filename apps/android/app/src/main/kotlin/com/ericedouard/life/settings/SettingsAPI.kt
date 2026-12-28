@@ -40,9 +40,15 @@ suspend fun LifeAPI.changeSkippedSetupStep(id: String, isSkipped: Boolean): Stri
 }
 
 /** His tap on one of his settings, kept by Life (`change_setting`, no words: a tap); `JsonNull` resets it. `confirmed`
- * once he said yes to "Are you sure?". */
-suspend fun LifeAPI.changeSetting(key: String, value: JsonElement, confirmed: Boolean) {
-    changeSettings(mapOf(key to value), confirmed)
+ * once he said yes to "Are you sure?". `acceptsRetention` only on his tap of "Use <model>" for a
+ * model that may keep a copy. */
+suspend fun LifeAPI.changeSetting(key: String, value: JsonElement, confirmed: Boolean, acceptsRetention: String? = null) {
+    changeSettings(mapOf(key to value), confirmed, acceptsRetention)
+}
+
+/** "Keep using it" on a paused model: accepts that model alone. No choice is sent, so one made meanwhile on another device stands. */
+suspend fun LifeAPI.keepUsing(model: String) {
+    changeSettings(emptyMap(), confirmed = true, acceptsRetention = model)
 }
 
 /** Sets how much Life does unasked: `value` is a level, or `{undo}` of an earlier change of it. */
@@ -52,12 +58,17 @@ suspend fun LifeAPI.changeAutomation(value: JsonElement, confirmed: Boolean): Au
 }
 
 /** Several in one change: Life's answer to it. */
-private suspend fun LifeAPI.changeSettings(values: Map<String, JsonElement>, confirmed: Boolean): String {
+private suspend fun LifeAPI.changeSettings(
+    values: Map<String, JsonElement>,
+    confirmed: Boolean,
+    acceptsRetention: String? = null,
+): String {
     val arguments = buildJsonObject {
         putJsonArray("changes") {
             values.forEach { (key, value) -> add(JsonObject(mapOf("key" to JsonPrimitive(key), "value" to value))) }
         }
         if (confirmed) put("confirmed", true)
+        if (acceptsRetention != null) put("acceptsRetention", acceptsRetention)
     }
     return call("change_setting", arguments, isChange = true)
 }

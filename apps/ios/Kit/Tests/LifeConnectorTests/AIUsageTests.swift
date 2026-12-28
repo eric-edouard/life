@@ -203,7 +203,126 @@ private func choices() throws -> [Setting.Choice] {
 }
 
 @Test func whatAnAccountKeepsIsSaidOnlyWhereLifeKnows() {
-    #expect(["openrouter", "allmodels"].map { AccountTerms($0).dataKept } == ["None", "None"])
+    #expect(AccountTerms("allmodels").dataKept == "None")
+    #expect(AccountTerms("openrouter", openRouterRetention: .nothing).dataKept == "None")
+    #expect(AccountTerms("openrouter", openRouterRetention: .flagged).dataKept == "May keep a copy")
+    #expect(AccountTerms("openrouter", openRouterRetention: .noPromise).dataKept == "May keep a copy")
+    #expect(AccountTerms("openrouter", openRouterRetention: .unknown).dataKept == "Unknown")
+    #expect(AccountTerms("openrouter").dataKept == "Unknown")
+    #expect(AccountTerms("pi", openRouterRetention: .nothing).dataKept == "None")
+    #expect(AccountTerms("pi", openRouterRetention: .flagged).dataKept == "May keep a copy")
     #expect(["claude", "codex", "claudeAgent"].allSatisfy { AccountTerms($0).dataKept == "Set by your plan" })
     #expect([nil, "pi", "other"].allSatisfy { AccountTerms($0).dataKept == "Unknown" })
+}
+
+@Test func openRouterCatalogDecodesMissingFieldsAsUnknownAndFalse() throws {
+    let json = """
+        {"sections":[],"settings":[],
+         "openRouterModels":[
+           {"id":"deepseek/flash","name":"DeepSeek V4.1 Flash","maker":"DeepSeek","tier":"tested",
+            "priceMultiple":1,"inputPerM":0.1,"outputPerM":0.2,"contextLength":128000,
+            "hostCount":2,"hosts":["A","B"],"isRecommended":true,"retention":"nothing","isAccepted":false},
+           {"id":"anthropic/opus","name":"Claude Opus 5.6","maker":"Anthropic","tier":"strong",
+            "priceMultiple":200,"inputPerM":15,"outputPerM":75,"contextLength":200000,
+            "hostCount":1,"hosts":["Anthropic"],"isRecommended":false,"retention":"noPromise","isAccepted":true},
+           {"id":"legacy/model","name":"Legacy Model","maker":"Legacy","tier":"good",
+            "priceMultiple":5,"inputPerM":1,"outputPerM":2,"contextLength":64000,
+            "hostCount":1,"hosts":["X"],"isRecommended":false},
+           {"id":"future/model","name":"Future Model","maker":"Future","tier":"good",
+            "priceMultiple":5,"inputPerM":1,"outputPerM":2,"contextLength":64000,
+            "hostCount":1,"hosts":["X"],"isRecommended":false,"retention":"some_new_value"}
+         ],
+         "openRouterPauses":[
+           {"use":"memory","model":"anthropic/opus","name":"Claude Opus 5.6","reason":"retention"},
+           {"use":"agents","model":"google/neon","name":"Gemini 4 Neon","reason":"unchecked"}
+         ]}
+        """
+    let view = try JSONDecoder.wire.decode(SettingsView.self, from: Data(json.utf8))
+    let models = try #require(view.openRouterModels)
+    #expect(models[0].retention == .nothing && models[0].isAccepted == false)
+    #expect(models[1].retention == .noPromise && models[1].isAccepted == true)
+    #expect(models[2].retention == .unknown && models[2].isAccepted == false)
+    #expect(models[3].retention == .unknown && models[3].isAccepted == false)
+
+    let pauses = try #require(view.openRouterPauses)
+    #expect(pauses.count == 2)
+    #expect(view.openRouterPause(for: .memory)?.reason == .retention)
+    #expect(view.openRouterPause(for: .agents)?.reason == .unchecked)
+}
+
+@Test func settingChangeRequestEncodesAcceptsRetentionOnlyWhenProvided() throws {
+    let without =
+        try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(
+                SettingChangeRequest(key: "openrouter.model", value: .string("deepseek/flash"), confirmed: false))
+        ) as? [String: Any]
+    #expect(without?["acceptsRetention"] == nil)
+
+    let with =
+        try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(
+                SettingChangeRequest(
+                    key: "openrouter.model", value: .string("anthropic/opus"), confirmed: true,
+                    acceptsRetention: "anthropic/opus"))
+        ) as? [String: Any]
+    #expect(with?["acceptsRetention"] as? String == "anthropic/opus")
+    #expect(with?["confirmed"] as? Bool == true)
+}
+
+@Test func openRouterPickerOrdersNothingFirstAndPicksBestAlternative() {
+    let opus = OpenRouterPickerModel(
+        savedId: "anthropic/opus", catalogId: "anthropic/opus", name: "Claude Opus 5.6", maker: "Anthropic",
+        tier: "strong", priceMultiple: 200, retention: .noPromise)
+    let sonnet = OpenRouterPickerModel(
+        savedId: "anthropic/sonnet", catalogId: "anthropic/sonnet", name: "Claude Sonnet 5.6", maker: "Anthropic",
+        tier: "strong", priceMultiple: 100, retention: .nothing)
+    let glm = OpenRouterPickerModel(
+        savedId: "zai/glm", catalogId: "zai/glm", name: "GLM 5.4", maker: "Z.ai",
+        tier: "strong", priceMultiple: 54, retention: .nothing)
+    let qwen = OpenRouterPickerModel(
+        savedId: "qwen/max", catalogId: "qwen/max", name: "Qwen4 Max", maker: "Qwen",
+        tier: "strong", priceMultiple: 53, retention: .noPromise)
+    let neon = OpenRouterPickerModel(
+        savedId: "google/neon", catalogId: "google/neon", name: "Gemini 4 Neon", maker: "Google",
+        tier: "strong", priceMultiple: 150, retention: .flagged)
+    let lightFlagged = OpenRouterPickerModel(
+        savedId: "other/light", catalogId: "other/light", name: "Light X", maker: "Other",
+        tier: "light", priceMultiple: 2, retention: .flagged)
+
+    let ordered = OpenRouterPickerCatalog.orderedForGroup([opus, glm, neon, sonnet])
+    #expect(ordered.map(\.id) == ["zai/glm", "anthropic/sonnet", "google/neon", "anthropic/opus"])
+
+    let all = [opus, sonnet, glm, qwen, neon, lightFlagged]
+    // Same maker first for Opus -> Sonnet.
+    #expect(OpenRouterPickerCatalog.alternative(for: opus, in: all)?.id == "anthropic/sonnet")
+    // Different maker -> nearest price in same tier: Neon (150) -> Sonnet (100), Qwen (53) -> GLM (54).
+    #expect(OpenRouterPickerCatalog.alternative(for: neon, in: all)?.id == "anthropic/sonnet")
+    #expect(OpenRouterPickerCatalog.alternative(for: qwen, in: all)?.id == "zai/glm")
+    // No same-tier zero-retention model -> nil.
+    #expect(OpenRouterPickerCatalog.alternative(for: lightFlagged, in: all) == nil)
+    // Already keeps nothing -> nil.
+    #expect(OpenRouterPickerCatalog.alternative(for: sonnet, in: all) == nil)
+}
+
+@Test func openRouterAgentModelsNeverInventSlugsAndKeepMissingModelWithUnknown() {
+    let catalog = [
+        OpenRouterCatalogModel(
+            id: "deepseek/flash", name: "DeepSeek V4.1 Flash", maker: "DeepSeek", tier: "tested",
+            priceMultiple: 1, isRecommended: true, retention: .nothing),
+        OpenRouterCatalogModel(
+            id: "anthropic/opus", name: "Claude Opus 5.6", maker: "Anthropic", tier: "strong",
+            priceMultiple: 200, retention: .noPromise),
+    ]
+    let options = [
+        Setting.AgentOption(
+            account: "OpenRouter", instanceId: "pi", model: "Claude Opus 5.6", modelId: "t3/opus-slug",
+            openRouterModel: "anthropic/opus", retention: .noPromise, isAccepted: false)
+    ]
+    let listed = OpenRouterPickerCatalog.agentModels(from: options, catalog: catalog, currentId: "t3/missing-model")
+    #expect(listed.map(\.savedId) == ["t3/opus-slug", "t3/missing-model"])
+    #expect(listed[0].catalogId == "anthropic/opus")
+    #expect(listed[0].acceptsRetentionId == "anthropic/opus")
+    #expect(listed[1].name == "t3/missing-model")
+    #expect(listed[1].retention == .unknown)
+    #expect(listed[1].acceptsRetentionId == nil)
 }

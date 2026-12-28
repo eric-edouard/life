@@ -104,6 +104,13 @@ test("a processing run fails at the processing step whose step failed anything, 
   });
 });
 
+test("a paused model stops a run without spending an item failure", async () => {
+  const step = await begin("test-paused", "fast", {}, "codex");
+  const paused = Object.assign(new Error("waiting"), { name: "model_paused" });
+  await expect(step.attempt(() => Promise.reject(paused))).rejects.toBe(paused);
+  expect(step.end({}).failed).toBe(0);
+});
+
 test("a step uses its explicit engine without changing the ordinary engine", async () => {
   const step = await begin("test-engine", "fast", {}, "codex");
   expect(step.llm.engine).toBe("codex");

@@ -30,11 +30,12 @@ import { extractJson, failureOf, leftMs } from "./contract/model-call";
 import { fetchMockCompletion, resolveMockLlmUrl } from "./mock-url";
 import { promptNameOf, promptText } from "./prompt-parts";
 import { allmodels, openrouter } from "./providers/api-engines";
-import { MAX_TOKENS, readRouterKey } from "./providers/api-routes";
+import { MAX_TOKENS, readRouterKey, routesOf } from "./providers/api-routes";
 import { claude, claudeInstalled, claudeProgram } from "./providers/claude";
 import { codex } from "./providers/codex/codex";
 import type { LocalPhotoCall } from "./providers/local-photo";
 import { askLocalPhoto } from "./providers/local-photo";
+import { openRouterLimits } from "./providers/openrouter-catalog";
 /**
  * The engine he chose at `init`; a Life set up before `init --engine` keeps the old default, claude (a test run's
  * settings name claude, so no test reaches Codex).
@@ -341,8 +342,19 @@ export const billingBasisOf = (name: string) => providerFor(name)?.basis;
  * for the CLI engines too), at `CHARS_PER_TOKEN` (a margin that covers the prompt). What a step reads whole is held
  * to it, never to a number of its own.
  */
-export const callCharsOf = (llm: Llm) =>
-  (requireProvider(llm.engine).contextTokens - MAX_TOKENS) * CHARS_PER_TOKEN;
+export function callCharsOf(llm: Llm) {
+  const route =
+    llm.engine === "openrouter"
+      ? routesOf(llm.model, llm.engine)[0]
+      : undefined;
+  if (route) {
+    const { context, output } = openRouterLimits(route.model);
+    return (context - output) * CHARS_PER_TOKEN;
+  }
+  return (
+    (requireProvider(llm.engine).contextTokens - MAX_TOKENS) * CHARS_PER_TOKEN
+  );
+}
 
 /**
  * Whether Life is online: `engine`'s provider (his main engine's, unless said) answers at all (any HTTP status) within

@@ -723,7 +723,7 @@
       "parent": "agents",
       "label": "AI providers",
       "kind": "feature",
-      "summary": "Connects Claude, ChatGPT, OpenRouter ZDR (Pi stack) or allmodels.io, using the owner’s own account.",
+      "summary": "Connects Claude, ChatGPT, OpenRouter or allmodels.io, using the owner’s own account.",
       "paths": [
         "apps/server/src/models/**",
         "apps/server/src/core/pi-login.ts",
@@ -733,7 +733,7 @@
         "apps/ios/Life/Settings/Areas/OpenRouterModelPickerSheet.swift",
         "apps/android/app/src/main/kotlin/com/ericedouard/life/settings/ai/OpenRouterModelPicker.kt"
       ],
-      "details": "Supports full Anthropic/OpenAI-free OpenRouter Zero Data Retention mode with a ZDR model picker, per-area accounts, Backup AI, and a used-up recovery offer on iOS and Android."
+      "details": "On OpenRouter, the owner can pick any model that fits, and models that may keep a copy are marked. Also offers accounts per area, Backup AI and a choice when an account is used up, on iOS and Android."
     },
     {
       "id": "decisions",

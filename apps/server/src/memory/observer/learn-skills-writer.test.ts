@@ -1022,6 +1022,14 @@ test("refuseIfDeletedSince discards in-flight model results and does not advance
   });
 
   try {
+    const paused = Object.assign(new Error("waiting"), {
+      name: "model_paused",
+    });
+    ask.mockRejectedValueOnce(paused);
+    await expect(
+      learnSkills({ now: NOW, since: "2026-12-23T05:00:00.000Z" })
+    ).rejects.toBe(paused);
+    expect(existsSync(LEARNED_SKILLS_STATE)).toBe(false);
     await expect(
       learnSkills({ now: NOW, since: "2026-12-23T05:00:00.000Z" })
     ).rejects.toThrow("something was deleted during the call: read again");

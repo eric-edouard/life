@@ -20,26 +20,58 @@ import SwiftUI
     init(_ key: String) { self.key = key }
 
     func use(
-        _ value: SettingValue, named name: String, canUndo: Bool = true, life: LifeStore, door: OutsideThreadDoor,
+        _ value: SettingValue, named name: String, canUndo: Bool = true, acceptsRetention: String? = nil,
+        life: LifeStore, door: OutsideThreadDoor,
         done: @escaping () -> Void = { /* nothing */  }
     ) {
         let undo = canUndo ? life.settings.value?.setting(key).map { $0.isChanged ? $0.value : .null } : nil
-        write(value, life: life, door: door) {
+        write(value, acceptsRetention: acceptsRetention, life: life, door: door) {
             self.change = Change(words: "Using \(name) now.", undo: undo)
             done()
         }
     }
 
+    /// "Keep using it" on a paused model: accepts that model alone and changes no choice.
+    func keepUsing(_ pause: OpenRouterPause, life: LifeStore) {
+        guard !isBusy else { return }
+        (failure, isBusy) = (nil, true)
+        Task {
+            let save = await life.changeSettings([], acceptsRetention: pause.model, under: key)
+            self.isBusy = false
+            Motion.animate {
+                self.failure = save.refusal
+                if save == .saved { self.change = Change(words: "Life can use \(pause.name) now.", undo: nil) }
+            }
+        }
+    }
+
     func undo(life: LifeStore, door: OutsideThreadDoor) {
         guard let back = change?.undo else { return }
-        write(back, life: life, door: door) { self.change = Change(words: "Back to how it was.", undo: nil) }
+        write(back, acceptsRetention: nil, life: life, door: door) {
+            self.change = Change(words: "Back to how it was.", undo: nil)
+        }
     }
 
     private func write(
-        _ value: SettingValue, life: LifeStore, door: OutsideThreadDoor, done: @escaping () -> Void
+        _ value: SettingValue, acceptsRetention: String?, life: LifeStore, door: OutsideThreadDoor,
+        done: @escaping () -> Void
     ) {
         guard !isBusy, let setting = life.settings.value?.setting(key) else { return }
         failure = nil
+        // Tapping "Use <model>" on a marked model is the confirmation: no second warning.
+        if let acceptsRetention {
+            isBusy = true
+            Task {
+                let save = await life.changeSetting(
+                    setting, to: value, confirmed: true, acceptsRetention: acceptsRetention)
+                self.isBusy = false
+                Motion.animate {
+                    self.failure = save.refusal
+                    if save == .saved { done() }
+                }
+            }
+            return
+        }
         Optional(door).change(setting, to: value) { confirmed in
             guard !self.isBusy else { return }
             self.isBusy = true

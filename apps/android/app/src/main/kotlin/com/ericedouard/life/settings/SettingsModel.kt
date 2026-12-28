@@ -204,15 +204,15 @@ class SettingsModel(
     }
 
     /** His pick of `setting`'s whole value; `JsonNull` resets it to its default. `isConfirmed` when the button he tapped said
-     * what it does, so nothing asks again. */
-    fun change(setting: Setting, to: JsonElement, isConfirmed: Boolean = false) {
+     * what it does, so nothing asks again. `acceptsRetention` when his tap also accepts retention for that OpenRouter model. */
+    fun change(setting: Setting, to: JsonElement, isConfirmed: Boolean = false, acceptsRetention: String? = null) {
         if (lifeOf(setting) == null) return
         val next = if (to == JsonNull) setting.default else to
-        if (next == shown(setting) && (to != JsonNull || !setting.isChanged)) return
+        if (acceptsRetention == null && next == shown(setting) && (to != JsonNull || !setting.isChanged)) return
         carriedOut[setting.key]?.let { return it(next) }
         // At once: it shows before anything is sent.
         fun write(confirmed: Boolean) {
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { sent(setting, to, confirmed) }
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { sent(setting, to, confirmed, acceptsRetention) }
         }
         if (isConfirmed) write(true) else asking(setting, to, ::write)
     }
@@ -223,14 +223,36 @@ class SettingsModel(
     }
 
     /** `change` with its question behind it: shown at once, and what came of it. */
-    suspend fun sent(setting: Setting, to: JsonElement, confirmed: Boolean): SettingSave {
+    suspend fun sent(setting: Setting, to: JsonElement, confirmed: Boolean, acceptsRetention: String? = null): SettingSave {
         val api = lifeOf(setting) ?: return SettingSave.Refused(LifeError.NotPaired.reason)
         val key = setting.key
         val mine = picks(key, if (to == JsonNull) setting.default else to)
-        val save = saves.pick(key) { send(api, key, to, confirmed) }
+        val save = saves.pick(key) { send(api, key, to, confirmed, acceptsRetention) }
         // A newer pick is on its way: this one's end says nothing about it.
         if (newest[key] == mine) end(api, key, mine, save)
         return save
+    }
+
+    /** "Keep using it" on `setting`'s paused model: accepts it and changes no choice, then reads what Life holds. */
+    suspend fun keepUsing(setting: Setting, model: String): SettingSave {
+        val api = lifeOf(setting) ?: return SettingSave.Refused(LifeError.NotPaired.reason)
+        return saves.pick(setting.key) {
+            val failure = try {
+                api.keepUsing(model)
+                null
+            } catch (e: LifeError) {
+                e
+            }
+            if (holds(api)) {
+                answered++
+                read(api)
+            }
+            when {
+                failure == null -> SettingSave.Saved
+                failure.isLost -> SettingSave.Unknown(UNKNOWN)
+                else -> SettingSave.Refused(failure.reason)
+            }
+        }
     }
 
     /** How often `key` was changed here: another number, and he has changed it since. */
@@ -241,7 +263,7 @@ class SettingsModel(
      * button he tapped said what it does, so nothing asks again. `kept` runs once Life took it: what he typed stays in its
      * field until then. `lost` when it didn't, with why, where no row of the setting shows its `refusal`. */
     fun changePart(
-        setting: Setting, isConfirmed: Boolean = false, kept: () -> Unit = {}, lost: (String) -> Unit = {}, by: (JsonElement) -> JsonElement,
+        setting: Setting, isConfirmed: Boolean = false, acceptsRetention: String? = null, kept: () -> Unit = {}, lost: (String) -> Unit = {}, by: (JsonElement) -> JsonElement,
     ) {
         val api = lifeOf(setting) ?: return
         val key = setting.key
@@ -251,7 +273,7 @@ class SettingsModel(
             scope.launch {
                 val save = saves.change(
                     key, read = { read(api)?.setting(key)?.takeIf { !it.isUnavailable }?.value }, by = by,
-                    send = { send(api, key, it, confirmed) },
+                    send = { send(api, key, it, confirmed, acceptsRetention) },
                 )
                 end(api, key, mine, save)
                 // Paired again meanwhile: how the last computer's change ended is said to nobody.
@@ -341,9 +363,15 @@ class SettingsModel(
     }
 
     /** Sends one value, then reads what Life holds, whatever came of it. A lost answer is settled by that read. */
-    private suspend fun send(api: LifeAPI, key: String, value: JsonElement, confirmed: Boolean): SettingSave {
+    private suspend fun send(
+        api: LifeAPI,
+        key: String,
+        value: JsonElement,
+        confirmed: Boolean,
+        acceptsRetention: String? = null,
+    ): SettingSave {
         val failure = try {
-            api.changeSetting(key, value, confirmed)
+            api.changeSetting(key, value, confirmed, acceptsRetention)
             null
         } catch (e: LifeError) {
             e

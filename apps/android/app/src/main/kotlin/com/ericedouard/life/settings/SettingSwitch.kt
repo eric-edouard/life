@@ -22,10 +22,25 @@ class SettingSwitch(private val settings: SettingsModel, private val scope: Coro
 
     fun outcome(visit: Long): Outcome? = last?.takeIf { it.visit == visit && it.pairing == settings.view?.setting(key)?.readFrom }
 
-    fun use(value: JsonElement, name: String, visit: Long, canUndo: Boolean = true) {
+    fun use(
+        value: JsonElement,
+        name: String,
+        visit: Long,
+        canUndo: Boolean = true,
+        isConfirmed: Boolean = false,
+        acceptsRetention: String? = null,
+    ) {
         val setting = settings.view?.setting(key) ?: return
         val before = if (canUndo) (if (setting.isChanged) setting.value else JsonNull) else null
-        write(setting, value, visit) { Outcome(visit, setting.readFrom, "Using $name now.", before) }
+        write(setting, value, visit, isConfirmed = isConfirmed, acceptsRetention = acceptsRetention) {
+            Outcome(visit, setting.readFrom, "Using $name now.", before)
+        }
+    }
+
+    /** "Keep using it" on a paused model: accepts that model alone and changes no choice. */
+    fun keepUsing(model: String, name: String, visit: Long) {
+        val setting = settings.view?.setting(key) ?: return
+        run(setting, visit, { settings.keepUsing(setting, model) }) { Outcome(visit, setting.readFrom, "Life can use $name now.") }
     }
 
     fun undo(visit: Long) {
@@ -34,21 +49,31 @@ class SettingSwitch(private val settings: SettingsModel, private val scope: Coro
         write(setting, back, visit) { Outcome(visit, setting.readFrom, "Back to how it was.") }
     }
 
-    private fun write(setting: Setting, value: JsonElement, visit: Long, kept: () -> Outcome) {
+    private fun write(
+        setting: Setting,
+        value: JsonElement,
+        visit: Long,
+        isConfirmed: Boolean = false,
+        acceptsRetention: String? = null,
+        kept: () -> Outcome,
+    ) {
         if (isBusy) return
-        settings.asking(setting, value) { isConfirmed ->
-            if (isBusy) return@asking
-            isBusy = true
-            scope.launch {
-                val save = settings.sent(setting, value, isConfirmed)
-                isBusy = false
-                val was = outcome(visit)
-                last = when (save) {
-                    SettingSave.Saved -> kept()
-                    is SettingSave.Refused -> Outcome(visit, setting.readFrom, was?.words, was?.undo, save.why)
-                    is SettingSave.Unknown -> Outcome(visit, setting.readFrom, problem = save.why)
-                    SettingSave.Passed -> null
-                }
+        fun send(confirmed: Boolean) = run(setting, visit, { settings.sent(setting, value, confirmed, acceptsRetention) }, kept)
+        if (isConfirmed) send(true) else settings.asking(setting, value, ::send)
+    }
+
+    private fun run(setting: Setting, visit: Long, send: suspend () -> SettingSave, kept: () -> Outcome) {
+        if (isBusy) return
+        isBusy = true
+        scope.launch {
+            val save = send()
+            isBusy = false
+            val was = outcome(visit)
+            last = when (save) {
+                SettingSave.Saved -> kept()
+                is SettingSave.Refused -> Outcome(visit, setting.readFrom, was?.words, was?.undo, save.why)
+                is SettingSave.Unknown -> Outcome(visit, setting.readFrom, problem = save.why)
+                SettingSave.Passed -> null
             }
         }
     }

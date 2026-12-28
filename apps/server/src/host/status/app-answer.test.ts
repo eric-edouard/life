@@ -150,14 +150,15 @@ test("unlock-from-phone-gated-when-move-parked: parked host reports unlockFromPh
   }
 });
 
-test("the OpenRouter setup card describes full coverage and zero data retention", () => {
+test("the OpenRouter setup card describes full coverage and the model mark", () => {
   const openrouter = appAnswer().setup.aiPicks.find(
     (p) => p.id === "openrouter"
   );
   expect(openrouter?.name).toBe("OpenRouter");
   expect(openrouter?.line).toContain("Runs everything, no plan needed");
-  expect(openrouter?.line).toContain("zero data retention");
-  expect(openrouter?.line).toContain("Anthropic and OpenAI");
+  expect(openrouter?.line).toContain(
+    "Models keep nothing you send, unless marked."
+  );
 });
 
 describe("codex parity", () => {

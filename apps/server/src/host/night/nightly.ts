@@ -55,8 +55,17 @@ import {
 import type { Window } from "../../memory/time/zone-time";
 import { enabledSources, keptStores } from "../../memory/units/sources";
 import type { Quota } from "../../models/contract/model-call";
-import { hasQuota, isModelProviderReachable, quota } from "../../models/llm";
-import { installCodex } from "../../models/runtime-auth";
+import {
+  hasQuota,
+  isModelProviderReachable,
+  quota,
+  readEngine,
+} from "../../models/llm";
+import {
+  isModelPaused,
+  isMemoryModelPaused,
+  installCodex,
+} from "../../models/runtime-auth";
 import { notifyPluginEvent } from "../../plugins/loader";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import {
@@ -243,9 +252,10 @@ export async function dayPass(
     return await ended(rec, () =>
       runDayProcessing(trackProcessingSteps(rec), { now, window })
     );
-  }).catch((e: unknown) =>
-    log("run.error", { ...errorOf(e), step: "memory.day" })
-  );
+  }).catch((e: unknown) => {
+    if (!isModelPaused(e))
+      log("run.error", { ...errorOf(e), step: "memory.day" });
+  });
 }
 
 /**
@@ -316,7 +326,14 @@ async function runNightly(
   const here = await readZoneHere();
   await locked(() => noteZone(here, now));
   const tick = scheduleAt(now);
-  const { failed, isNight } = await memoryTurn(days, tick, force, emit);
+  // His model waits for his choice: memory waits with it, spending no try, while the backup and the bridges go on.
+  const isPaused = await isMemoryModelPaused(readEngine());
+  if (isPaused) {
+    emit({ kind: "paused" });
+  }
+  const { failed, isNight } = isPaused
+    ? { failed: 0, isNight: false }
+    : await memoryTurn(days, tick, force, emit);
   let code = failed;
   // The Past calendar follows the episodes each tick, those ending in the last 3 days, and the whole of it after the
   // night (past-calendar.ts); a failure only logs, the next tick tries again.
@@ -565,6 +582,10 @@ export async function runNight(
     });
     listed = keyObservations.map((f) => f.id);
   } catch (e) {
+    if (isModelPaused(e)) {
+      await rec.end({ offline: true });
+      return { failed: 1 };
+    }
     failure = steps.failed(e);
     mail = failureReport(
       clock().toISOString(),
@@ -602,6 +623,7 @@ export async function runNight(
 
 export type NightEvent =
   | { kind: "offline" }
+  | { kind: "paused" }
   | { kind: "other-install"; note?: string }
   | { kind: "past"; result: NonNullable<Awaited<ReturnType<typeof syncPast>>> }
   | { kind: "report"; id: string | null };

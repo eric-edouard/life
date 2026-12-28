@@ -139,23 +139,39 @@
     "data": [
       {
         "model_id": "deepseek/deepseek-v4.1-flash-1214",
+        "safety_retention": false,
         "tag": "inferact-vllm"
       },
       {
         "model_id": "deepseek/deepseek-v4.1-flash-1214",
+        "safety_retention": false,
         "tag": "deepinfra/fp8"
       },
-      { "model_id": "deepseek/deepseek-v4.1-flash-1214", "tag": "morph/fp8" },
-      { "model_id": "deepseek/deepseek-v4.1-flash-1214", "tag": "modal/fast" },
       {
         "model_id": "deepseek/deepseek-v4.1-flash-1214",
+        "safety_retention": false,
+        "tag": "morph/fp8"
+      },
+      {
+        "model_id": "deepseek/deepseek-v4.1-flash-1214",
+        "safety_retention": false,
+        "tag": "modal/fast"
+      },
+      {
+        "model_id": "deepseek/deepseek-v4.1-flash-1214",
+        "safety_retention": false,
         "tag": "bad@host=evil"
       },
       {
         "model_id": "deepseek/deepseek-v4.1-flash-1017",
+        "safety_retention": false,
         "tag": "deepinfra/fp8"
       },
-      { "model_id": "deepseek/deepseek-v4-pro-0813", "tag": "relace/pro" }
+      {
+        "model_id": "deepseek/deepseek-v4-pro-0813",
+        "safety_retention": false,
+        "tag": "relace/pro"
+      }
     ]
   }
 }

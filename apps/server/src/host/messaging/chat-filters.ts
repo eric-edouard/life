@@ -233,3 +233,16 @@ export const takeFilterCall = (now = clock()) =>
     });
     return Promise.resolve(true);
   });
+
+/** A paused model never received the chat. Return just this reservation, even when two share an instant. */
+export const returnFilterCall = (reserved: Date) =>
+  inChatMarksTurn(() => {
+    const was = readFilterReadings();
+    const index = was.calls.lastIndexOf(reserved.toISOString());
+    if (index !== -1)
+      writeJson(CHAT_FILTER_READINGS, {
+        ...was,
+        calls: was.calls.toSpliced(index, 1),
+      });
+    return Promise.resolve();
+  });

@@ -112,6 +112,7 @@ struct AIScopesSheet: View {
 private struct AskLifeAI: View {
     let view: SettingsView
     @State private var edited: AgentMenu?
+    @State private var acceptsRetention: String?
     @State private var isSaving = false
     @State private var failure: String?
     @Environment(LifeReachability.self) private var reachability
@@ -126,8 +127,10 @@ private struct AskLifeAI: View {
             SettingsGroupTitle(title: "Ask Life", isFirst: true)
             if let setting, !setting.isUnavailable, !choices.isEmpty {
                 let menu = edited ?? AgentMenu(choices: choices, stored: setting.value)
-                AIChoiceLines(menu: menu, usual: "Same as the rest") { next in (edited, failure) = (next, nil) }
-                    .disabled(isSaving)
+                AIChoiceLines(menu: menu, usual: "Same as the rest") { next, accepted in
+                    (edited, acceptsRetention, failure) = (next, accepted, nil)
+                }
+                .disabled(isSaving)
                 if let edited {
                     Button("Save") { save(edited, setting) }
                         .buttonStyle(.pill(.filled, isBusy: isSaving))
@@ -142,12 +145,25 @@ private struct AskLifeAI: View {
             }
             SettingsFailure(text: failure)
         }
-        .onChange(of: setting?.value) { edited = nil }
+        .onChange(of: setting?.value) { (edited, acceptsRetention) = (nil, nil) }
     }
 
     private func save(_ menu: AgentMenu, _ setting: Setting) {
         let value = menu.account == nil ? .null : AISelection.forAskLife(menu.draft ?? .null)
+        let accepted = menu.account == AIAccountChangeRequest.openRouter ? acceptsRetention : nil
         guard !isSaving else { return }
+        if let accepted {
+            (isSaving, failure) = (true, nil)
+            Task {
+                let ended = await settingsActions.changeSetting(
+                    setting, to: value, confirmed: true, acceptsRetention: accepted)
+                Motion.animate {
+                    (failure, isSaving) = (ended.refusal, false)
+                    if ended == .saved { (edited, acceptsRetention) = (nil, nil) }
+                }
+            }
+            return
+        }
         Optional(door).change(setting, to: value) { confirmed in
             guard !isSaving else { return }
             (isSaving, failure) = (true, nil)
@@ -170,13 +186,15 @@ private struct AskLifeAI: View {
     func refuse(_ why: String) { failure = why }
 
     func send(
-        _ setting: Setting, confirmed: Bool, life: LifeStore, done: @escaping () -> Void = { /* nothing */  },
+        _ setting: Setting, confirmed: Bool, acceptsRetention: String? = nil, life: LifeStore,
+        done: @escaping () -> Void = { /* nothing */  },
         by change: @escaping (SettingValue) -> SettingValue
     ) {
         guard !isBusy else { return }
         (isBusy, failure) = (true, nil)
         Task {
-            let save = await life.changeSetting(setting, confirmed: confirmed, by: change)
+            let save = await life.changeSetting(
+                setting, confirmed: confirmed, acceptsRetention: acceptsRetention, by: change)
             (isBusy, failure) = (false, save.refusal)
             if save == .saved { done() }
         }
@@ -273,6 +291,7 @@ struct AIScopeSheet: View {
     @State private var write = AIScopeWrite()
     /// Who starts, before Save: Life takes one whole choice.
     @State private var edited: AgentMenu?
+    @State private var acceptsRetention: String?
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
@@ -301,7 +320,7 @@ struct AIScopeSheet: View {
         .disabled(life.isOutOfReach)
         .sheetScroll { SheetHeader(title: scope.name, close: close) }
         .fittedSheet()
-        .onChange(of: setting?.value) { edited = nil }
+        .onChange(of: setting?.value) { (edited, acceptsRetention) = (nil, nil) }
     }
 
     @ViewBuilder private func starts(
@@ -312,7 +331,7 @@ struct AIScopeSheet: View {
             SettingsGroupTitle(title: "Starts on", isFirst: true)
             AIChoiceLines(
                 menu: menu, usual: scope.area?.starts == nil ? "Usual AI" : "Same as its area", only: scope.only
-            ) { edited = $0 }
+            ) { next, accepted in (edited, acceptsRetention) = (next, accepted) }
             if scope.picked == nil, let first = scope.area?.starts ?? usual, !scope.mayBeSeen(by: first) {
                 SettingsNoteLine(
                     text:
@@ -356,9 +375,11 @@ struct AIScopeSheet: View {
 
     private func save(_ menu: AgentMenu, _ setting: Setting, _ scope: AgentScope) {
         let selection = menu.account == nil ? .null : menu.draft ?? .null
+        let accepted = menu.account == AIAccountChangeRequest.openRouter ? acceptsRetention : nil
         send(
             setting, title: "Change who starts?",
-            message: "This AI is then sent the work of \(scope.name), and what it needs from your memory."
+            message: "This AI is then sent the work of \(scope.name), and what it needs from your memory.",
+            acceptsRetention: accepted
         ) { AgentScopes($0).starting(scope.id, on: selection) }
     }
 
@@ -380,8 +401,13 @@ struct AIScopeSheet: View {
 
     /// Asks first when another AI gets to see more; Life refuses it otherwise.
     private func send(
-        _ setting: Setting, title: String, message: String, by change: @escaping (SettingValue) -> SettingValue
+        _ setting: Setting, title: String, message: String, acceptsRetention: String? = nil,
+        by change: @escaping (SettingValue) -> SettingValue
     ) {
+        if let acceptsRetention {
+            write.send(setting, confirmed: true, acceptsRetention: acceptsRetention, life: life, by: change)
+            return
+        }
         guard AgentScopes.isWider(change(setting.value), than: setting.value) else {
             write.send(setting, confirmed: false, life: life, by: change)
             return

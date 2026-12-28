@@ -1115,6 +1115,8 @@ test("refused-twice: asked again once, never more, and the rest of the answer st
   };
   // Left out, it is only refused; a second answer that failed or can't be read says so, and is worth asking again.
   const refused = "action:unverified_sources";
+  const paused = Object.assign(new Error("waiting"), { name: "model_paused" });
+  await expect(reasonsAfter(paused)).rejects.toBe(paused);
   expect(await reasonsAfter([])).toEqual([refused]);
   expect(await reasonsAfter(new Error("no answer"))).toEqual([
     refused,

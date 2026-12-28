@@ -19,6 +19,8 @@ import { z } from "zod";
 
 /** Stored values that are not settings, each with its reason. */
 const NOT_SETTINGS: Record<string, string> = {
+  "openrouter.mayKeepCopy":
+    "Per-model permission recorded only with a tap on a model.",
   "backup.off": "backup's existing service switch preserves its configuration",
   "backup.password":
     "a secret: set by backup's Mac step (`bun life backup start`)",
@@ -93,6 +95,7 @@ const MUST_LEAVE = [
   "engine",
   "githubRepos",
   "mail",
+  "openrouter.model",
   "openrouter.speed",
   "pastCalendar",
   "portraitEngine",

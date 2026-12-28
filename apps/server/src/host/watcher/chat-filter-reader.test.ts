@@ -11,6 +11,7 @@ import { FilterReadingsFile } from "../../records/chat-filter-reading";
 import { OwnerChange } from "../../records/owner-change";
 import { fakeMessaging, fakePeople } from "../../test-data/messaging-fake";
 import { OWNER_CHANGES } from "../health/owner-changes";
+import { readFilterReadings } from "../messaging/chat-filters";
 import type { ChatReadDeps } from "../messaging/chat-fold";
 import { chatFoldReader } from "../messaging/chat-fold";
 import type { ChatListRequest } from "../messaging/chat-list";
@@ -436,6 +437,16 @@ describe("chat-filters: what it may cost", () => {
     expect(await sizes(MIN)).toEqual([]);
   });
 
+  test("a pause spends no hourly call and leaves every chat due", async () => {
+    fails = "model_paused";
+    await job();
+    expect(readFilterReadings().calls).toHaveLength(0);
+    fails = undefined;
+    t += 10 * MIN;
+    await job();
+    expect(asked[1]?.chats).toHaveLength(2);
+    expect(readFilterReadings().calls).toHaveLength(1);
+  });
   test("a provider that is away, or a spent quota, pauses the job and blames no chat", async () => {
     fails = "http_500";
     await job();

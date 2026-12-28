@@ -204,4 +204,4 @@ export {
   moveEndToUndoOf,
   shownMoveEndsOf,
 } from "./move-ended";
-export { applyRuleToOpenMatters } from "./rule-matches";
+export { applyRuleToOpenMatters, retryPausedRules } from "./rule-matches";

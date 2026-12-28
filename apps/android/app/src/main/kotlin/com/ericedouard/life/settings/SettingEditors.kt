@@ -60,6 +60,7 @@ import com.ericedouard.life.settings.agents.AISelection
 import com.ericedouard.life.settings.agents.AgentMenu
 import com.ericedouard.life.settings.ai.OpenRouterModelPickerDialog
 import com.ericedouard.life.settings.ai.OpenRouterPickerJob
+import com.ericedouard.life.settings.ai.agentOpenRouterOptions
 import com.ericedouard.life.settings.ai.stepped
 import com.ericedouard.life.settings.ai.typedNumber
 
@@ -167,6 +168,7 @@ private fun Choices(model: SettingsModel, setting: Setting, shown: JsonElement, 
 @Composable
 private fun AgentChoices(model: SettingsModel, setting: Setting, choices: List<Setting.Choice>, shown: JsonElement) {
     var draft by remember(setting.value, choices) { mutableStateOf<AgentMenu?>(null) }
+    var pendingAcceptsRetention by remember(setting.value, choices) { mutableStateOf<String?>(null) }
     val menu = draft ?: remember(shown, choices) { AgentMenu.of(choices, shown) }
     if (menu.account == null && menu.selected == null) Said("Your previous choice is unavailable. Choose a provider.", isProblem = true)
     SettingsHeading("Provider")
@@ -175,12 +177,23 @@ private fun AgentChoices(model: SettingsModel, setting: Setting, choices: List<S
             val id = choice.agent?.instanceId
             ChoiceRow(choice.agent?.account ?: choice.label, id == menu.account && (id != null || menu.selected == JsonNull)) {
                 draft = menu.chooseAccount(id)
+                pendingAcceptsRetention = null
             }
         }
     }
-    ModelChoices(menu, openRouterModels = model.view?.openRouterModels.orEmpty()) { draft = it }
+    ModelChoices(menu, openRouterModels = model.view?.openRouterModels.orEmpty()) { next, accepts ->
+        draft = next
+        pendingAcceptsRetention = accepts
+    }
     val picked = draft?.draft?.let { if (setting.key == SettingsMap.ASK_LIFE_AI) AISelection.forAskLife(it) else it } ?: return
-    if (picked != shown) Save { model.change(setting, picked) }
+    if (picked != shown) Save {
+        model.change(
+            setting,
+            picked,
+            isConfirmed = pendingAcceptsRetention != null,
+            acceptsRetention = pendingAcceptsRetention,
+        )
+    }
 }
 
 /** The model of `menu`'s account and how hard it thinks. What he leaves open stays the account's own. */
@@ -188,26 +201,41 @@ private fun AgentChoices(model: SettingsModel, setting: Setting, choices: List<S
 internal fun ModelChoices(
     menu: AgentMenu,
     openRouterModels: List<OpenRouterCatalogModel> = emptyList(),
-    edit: (AgentMenu) -> Unit,
+    isOpenRouterPaused: Boolean = false,
+    openPickerNow: Boolean = false,
+    onPickerOpened: () -> Unit = {},
+    edit: (AgentMenu, acceptsRetention: String?) -> Unit,
 ) {
     val account = menu.account ?: return
-    if (account == "pi" && openRouterModels.isNotEmpty()) {
+    if (account == "pi") {
+        val agentOptions = remember(menu.models, openRouterModels) { agentOpenRouterOptions(menu.models, openRouterModels) }
+        val pickerModels = remember(agentOptions) { agentOptions.map { it.catalog } }
+        val currentOption = agentOptions.firstOrNull { it.modelId == menu.model }
+        val currentName = when {
+            menu.model == null -> "Default model"
+            currentOption != null ->
+                if (currentOption.catalog.retention == OpenRouterRetention.Unknown) "${currentOption.catalog.name} · Couldn’t check"
+                else currentOption.catalog.name
+            else -> "${menu.model} · Couldn’t check"
+        }
         var picking by remember { mutableStateOf(false) }
-        val stripped = menu.model?.removePrefix("openrouter/")
-        val currentName = openRouterModels.firstOrNull { it.id == stripped }?.name
-            ?: menu.models.firstOrNull { it.modelId == menu.model }?.model
-            ?: openRouterModels.firstOrNull { it.isRecommended }?.name
-            ?: "Default model"
-        SettingsRow("Model", currentName) { picking = true }
-        if (picking) {
+        LaunchedEffect(openPickerNow) {
+            if (openPickerNow && pickerModels.isNotEmpty()) {
+                picking = true
+                onPickerOpened()
+            }
+        }
+        SettingsRow("Model", currentName, isEnabled = pickerModels.isNotEmpty()) { picking = true }
+        if (picking && pickerModels.isNotEmpty()) {
             OpenRouterModelPickerDialog(
-                models = openRouterModels,
-                currentId = stripped,
+                models = pickerModels,
+                currentId = currentOption?.catalog?.id,
                 job = OpenRouterPickerJob.Agents,
-                onPick = { picked ->
-                    val candidate = "openrouter/${picked.id}"
-                    val resolved = menu.models.firstOrNull { it.modelId == candidate || it.modelId == picked.id }?.modelId ?: candidate
-                    edit(menu.chooseModel(resolved))
+                isDefaultSelected = menu.model == null,
+                isCurrentPaused = isOpenRouterPaused,
+                onPick = { picked, acceptsRetention ->
+                    val matched = agentOptions.firstOrNull { it.catalog.id == picked.id } ?: return@OpenRouterModelPickerDialog
+                    edit(menu.chooseModel(matched.modelId), acceptsRetention)
                 },
                 onDismiss = { picking = false },
             )
@@ -215,8 +243,8 @@ internal fun ModelChoices(
     } else {
         SettingsHeading("Model")
         Column(Modifier.selectableGroup()) {
-            ChoiceRow("Default model", menu.model == null) { edit(menu.chooseDefaultModel(account)) }
-            menu.models.forEach { ChoiceRow(it.model, it.modelId == menu.model) { edit(menu.chooseModel(it.modelId)) } }
+            ChoiceRow("Default model", menu.model == null) { edit(menu.chooseDefaultModel(account), null) }
+            menu.models.forEach { ChoiceRow(it.model, it.modelId == menu.model) { edit(menu.chooseModel(it.modelId), null) } }
             // One he chose and the account no longer offers.
             menu.model?.takeIf { held -> menu.models.none { it.modelId == held } }?.let { ChoiceRow(it, isPicked = true) {} }
         }
@@ -226,8 +254,8 @@ internal fun ModelChoices(
     if (efforts.isEmpty()) return
     SettingsHeading("Thinking effort")
     Column(Modifier.selectableGroup()) {
-        if (menu.efforts.size > 1) ChoiceRow("Default", efforts.none { it.value == menu.selected }) { edit(menu.chooseModel(model)) }
-        efforts.forEach { ChoiceRow(it.agent?.effort.orEmpty(), it.value == menu.selected) { edit(menu.chooseEffort(it.value)) } }
+        if (menu.efforts.size > 1) ChoiceRow("Default", efforts.none { it.value == menu.selected }) { edit(menu.chooseModel(model), null) }
+        efforts.forEach { ChoiceRow(it.agent?.effort.orEmpty(), it.value == menu.selected) { edit(menu.chooseEffort(it.value), null) } }
     }
 }
 

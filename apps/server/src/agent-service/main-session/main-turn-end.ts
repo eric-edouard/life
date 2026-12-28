@@ -60,6 +60,7 @@ export const PRE_PROMPT_FAILURE_CATEGORY: Record<
 > = {
   account_mismatch: "ask_refused_account_mismatch",
   account_unavailable: "ask_refused_account_unavailable",
+  model_paused: "ask_refused_check_unavailable",
   check_unavailable: "ask_refused_check_unavailable",
   memory_only: "ask_refused_memory_only",
   missing_host_hooks: "ask_refused_missing_host_hooks",

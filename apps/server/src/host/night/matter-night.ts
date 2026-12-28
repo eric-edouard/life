@@ -3,8 +3,12 @@ import { daysBefore } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
+import { matterOpsOf } from "../../memory/matters/matter-controls";
 import { recordShownWithoutAgents } from "../../memory/matters/matter-delivery";
-import { closeJunkedMatters } from "../../memory/matters/matter-direct";
+import {
+  closeJunkedMatters,
+  retryPausedRules,
+} from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { liveMatterBook, readMatterBook } from "../../memory/matters/matters";
@@ -23,6 +27,7 @@ import { dayNow } from "../../memory/time/zone-store";
 import type { Window } from "../../memory/time/zone-time";
 import { gather } from "../../memory/units/gather";
 import { enabledSources, quietly } from "../../memory/units/sources";
+import { rethrowModelPause } from "../../models/runtime-auth";
 import {
   hostObserverReaders,
   meaningFilterMatcherOf,
@@ -90,17 +95,20 @@ const screenHeldArrivals = async (
 };
 
 export const runNightlyMatterSweep = async (now: Date) => {
+  await retryPausedRules(matterOpsOf());
   // First, a bounded share on a gate of its own: held arrivals and the sweep can use up what the reserve leaves.
   await lookAtOwnerSteps({
     mayStart: ownerStepGate(),
     now,
     readers: hostObserverReaders(now),
-  }).catch((e: unknown) =>
-    log("run.error", { ...errorOf(e), step: "owner-step-look" })
-  );
-  await screenHeldArrivals(now, nightGate()).catch((e: unknown) =>
-    log("run.error", { ...errorOf(e), step: "matter.held" })
-  );
+  }).catch((e: unknown) => {
+    rethrowModelPause(e);
+    log("run.error", { ...errorOf(e), step: "owner-step-look" });
+  });
+  await screenHeldArrivals(now, nightGate()).catch((e: unknown) => {
+    rethrowModelPause(e);
+    log("run.error", { ...errorOf(e), step: "matter.held" });
+  });
   // A matter resting only on mail Mail or Gmail since moved to junk or trash closes (case junked-mail-closes-matter).
   try {
     const junkReaders = enabledSources().flatMap((s) =>
@@ -133,9 +141,10 @@ export const runNightlyMatterSweep = async (now: Date) => {
     mayStart: async () => (await readHeadroom()) !== "over",
     now,
     readers: hostObserverReaders(now),
-  }).catch((e: unknown) =>
-    log("run.error", { ...errorOf(e), step: "matter.sweep" })
-  );
+  }).catch((e: unknown) => {
+    rethrowModelPause(e);
+    log("run.error", { ...errorOf(e), step: "matter.sweep" });
+  });
   if (!isOn("agentService")) {
     recordShownWithoutAgents(now);
   }

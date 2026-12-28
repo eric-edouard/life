@@ -28,16 +28,19 @@ internal final class LifeSettingsActions {
     }
 
     internal func changeSetting(
-        _ setting: Setting, to value: SettingValue, confirmed: Bool, under: String? = nil
+        _ setting: Setting, to value: SettingValue, confirmed: Bool, acceptsRetention: String? = nil,
+        under: String? = nil
     ) async -> SettingSave {
-        await life?.changeSetting(setting, to: value, confirmed: confirmed, under: under)
+        await life?.changeSetting(
+            setting, to: value, confirmed: confirmed, acceptsRetention: acceptsRetention, under: under)
             ?? .refused(SettingSaves.unread)
     }
 
     internal func changeSetting(
-        _ setting: Setting, confirmed: Bool, by change: (SettingValue) -> SettingValue
+        _ setting: Setting, confirmed: Bool, acceptsRetention: String? = nil,
+        by change: (SettingValue) -> SettingValue
     ) async -> SettingSave {
-        await life?.changeSetting(setting, confirmed: confirmed, by: change)
+        await life?.changeSetting(setting, confirmed: confirmed, acceptsRetention: acceptsRetention, by: change)
             ?? .refused(SettingSaves.unread)
     }
 

@@ -17,7 +17,7 @@ struct AIStep: View {
             Part(at: 0) { Question("Which AI should Life use?") }
             Part(at: 1) {
                 Lead(
-                    "It runs your memory, voice, Ask Life and agents. OpenRouter uses zero data retention providers only, so nothing goes to Anthropic or OpenAI."
+                    "It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked."
                 )
             }
             Part(at: Self.controlsPartIndex) { AIMemoryControls(setup: setup, isAccountsPage: false) }

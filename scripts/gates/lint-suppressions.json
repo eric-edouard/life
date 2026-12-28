@@ -7198,7 +7198,7 @@
       "count": 7
     },
     "typescript/strict-boolean-expressions": {
-      "count": 5
+      "count": 4
     }
   },
   "apps/server/src/models/providers/claude.ts": {
@@ -10772,12 +10772,6 @@
   },
   "scripts/evals/replay-outside.ts": {
     "typescript/no-floating-promises": {
-      "count": 1
-    },
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    },
-    "typescript/no-unsafe-argument": {
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {

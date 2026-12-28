@@ -5,7 +5,8 @@ import LifeWire
 import SwiftUI
 
 /// The account, the model and the effort of one AI choice, each a line with its menu. It only edits `menu`: whoever
-/// draws it writes the whole choice.
+/// draws it writes the whole choice (and passes `acceptsRetention` when the user tapped "Use <model>" on a marked
+/// OpenRouter model).
 struct AIChoiceLines: View {
     let menu: AgentMenu
     var showsAccounts = true
@@ -13,7 +14,7 @@ struct AIChoiceLines: View {
     var usual: String?
     /// The only accounts to offer; nil: all of them.
     var only: [String]?
-    let edit: (AgentMenu) -> Void
+    let edit: (AgentMenu, String?) -> Void
 
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
@@ -23,9 +24,15 @@ struct AIChoiceLines: View {
 
     var body: some View {
         let openRouterModels = settings.value?.openRouterModels ?? []
-        let useOpenRouterPicker =
-            menu.account == AIAccountChangeRequest.openRouter && !openRouterModels.isEmpty
-        VStack(spacing: Metrics.Spacing.s) {
+        let agentModels = OpenRouterPickerCatalog.agentModels(
+            from: menu.models, catalog: openRouterModels, currentId: menu.model)
+        let isOpenRouter = menu.account == AIAccountChangeRequest.openRouter
+        let useOpenRouterPicker = isOpenRouter && !agentModels.isEmpty
+        let isMissingSavedOpenRouterModel =
+            isOpenRouter && menu.model != nil && !menu.models.contains { $0.modelId == menu.model }
+        let pausedForRetention =
+            settings.value?.openRouterPause(for: .agents).flatMap { $0.reason == .retention ? $0.model : nil }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if showsAccounts {
                 line("AI") {
                     RowMenu(title: "AI", choices: accounts, selection: menu.account) { id in
@@ -40,21 +47,18 @@ struct AIChoiceLines: View {
                             door.open(
                                 .aiSheet(
                                     .openRouterModel(
-                                        currentId: strippedOpenRouterId(menu.model),
-                                        job: .agents
-                                    ) { picked in
-                                        let candidate = "openrouter/\(picked.id)"
-                                        let resolved =
-                                            menu.models.first {
-                                                $0.modelId == candidate || $0.modelId == picked.id
-                                            }?.modelId ?? candidate
-                                        change { $0.chooseModel(resolved) }
+                                        currentId: menu.model,
+                                        job: .agents,
+                                        models: agentModels,
+                                        pausedModelId: pausedForRetention
+                                    ) { picked, acceptsRetention in
+                                        change(acceptsRetention: acceptsRetention) { $0.chooseModel(picked.savedId) }
                                     }
                                 ),
                                 zoom: .system
                             )
                         } label: {
-                            RowValue(text: openRouterModelName(in: openRouterModels))
+                            RowValue(text: openRouterModelName(in: agentModels))
                                 .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
@@ -63,6 +67,9 @@ struct AIChoiceLines: View {
                             change { if let id { $0.chooseModel(id) } else { $0.chooseDefaultModel(of: account) } }
                         }
                     }
+                }
+                if isMissingSavedOpenRouterModel {
+                    Text("Couldn’t check").font(.line).foregroundStyle(Palette.muted)
                 }
                 if let model = menu.model, !efforts.isEmpty {
                     line("Thinking effort") {
@@ -75,19 +82,12 @@ struct AIChoiceLines: View {
         }
     }
 
-    private func strippedOpenRouterId(_ modelId: String?) -> String? {
-        guard let modelId else { return nil }
-        return modelId.hasPrefix("openrouter/") ? String(modelId.dropFirst("openrouter/".count)) : modelId
-    }
-
-    private func openRouterModelName(in catalog: [OpenRouterCatalogModel]) -> String {
-        if let id = strippedOpenRouterId(menu.model), let match = catalog.first(where: { $0.id == id }) {
+    private func openRouterModelName(in models: [OpenRouterPickerModel]) -> String {
+        guard let current = menu.model else { return "Default model" }
+        if let match = models.first(where: { $0.savedId == current }) {
             return match.name
         }
-        if let model = menu.models.first(where: { $0.modelId == menu.model }) {
-            return model.model
-        }
-        return catalog.first(where: \.isRecommended)?.name ?? "Default model"
+        return current
     }
 
     private var accounts: Names {
@@ -122,10 +122,10 @@ struct AIChoiceLines: View {
         return open + listed.map { (choice: $0.value, name: $0.agent?.effort ?? "") }
     }
 
-    private func change(_ change: (inout AgentMenu) -> Void) {
+    private func change(acceptsRetention: String? = nil, _ change: (inout AgentMenu) -> Void) {
         var next = menu
         change(&next)
-        edit(next)
+        edit(next, acceptsRetention)
     }
 
     private func line<Control: View>(_ name: String, @ViewBuilder control: () -> Control) -> some View {

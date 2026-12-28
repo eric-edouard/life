@@ -22,6 +22,7 @@ import {
   stamp,
 } from "../../models/llm";
 import { hasMayKeep, MAY_KEEP } from "../../models/prompt-parts";
+import { isModelPaused, rethrowModelPause } from "../../models/runtime-auth";
 import { readMayKeep } from "../identity/read-truth";
 import { OUT } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
@@ -91,7 +92,11 @@ export async function ended<T extends Record<string, unknown>>(
     await rec.end({ ...result, outcome: "ok" });
     return result;
   } catch (error) {
-    await rec.end({ ...errorOf(error), outcome: "failed" });
+    await rec.end(
+      isModelPaused(error)
+        ? { offline: true }
+        : { ...errorOf(error), outcome: "failed" }
+    );
     throw error;
   }
 }
@@ -196,6 +201,7 @@ export async function begin(
       try {
         return await work();
       } catch (error) {
+        rethrowModelPause(error);
         stats.failed += 1;
         rec.error(error, what);
       }

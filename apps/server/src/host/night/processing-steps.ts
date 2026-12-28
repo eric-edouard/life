@@ -62,6 +62,7 @@ import {
 } from "../../memory/units/gather";
 import { listening } from "../../memory/units/sources";
 import { publishUnits } from "../../memory/units/unit-writer";
+import { rethrowModelPause } from "../../models/runtime-auth";
 import {
   ADD_ON_STEPS,
   situationReadingsNow,
@@ -574,6 +575,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       await (isWhole
         ? unlockedFor(() =>
             show().catch((error: unknown) => {
+              rethrowModelPause(error);
               log("run.error", {
                 ...errorOf(error),
                 step: "memory.matter-episodes",
@@ -698,6 +700,7 @@ async function runNightStep(
       state: "ok",
     };
   } catch (error) {
+    rethrowModelPause(error);
     if (!step.logStep) {
       throw error;
     }
@@ -777,6 +780,7 @@ async function runDayProcessing(
             () => processingStepOf(name).run(ctx) as Promise<{ failed: number }>
           );
         } catch (error) {
+          rethrowModelPause(error);
           failed += 1;
           log("run.error", { ...errorOf(error), step: `memory.day.${name}` });
         }

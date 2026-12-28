@@ -6,6 +6,7 @@ import com.ericedouard.life.settings.ai.AccountShare
 import com.ericedouard.life.settings.ai.AiCatalog
 import com.ericedouard.life.settings.ai.AiOverview
 import com.ericedouard.life.settings.agents.RegisteredAgents
+import com.ericedouard.life.settings.OpenRouterRetention
 import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsView
@@ -210,6 +211,29 @@ data class DataRecipient(
                 else if (recipient.runsAgents) overview?.driver(recipient.id)
                 else recipient.id,
             )
+
+        /** How long an account keeps what it reads, following the chosen OpenRouter model when OpenRouter is used. */
+        fun dataKept(recipient: DataRecipient, view: SettingsView, shown: (Setting) -> JsonElement?): String {
+            fun held(key: String) = view.setting(key)?.let { setting -> shown(setting)?.takeIf(setting::isKnown) }
+            val overview = view.aiOverview
+            val usesMemoryOpenRouter = (recipient.buildsMemory && overview?.memory?.engine == "openrouter") ||
+                (recipient.readsHistory && (held(HISTORY)?.text == "openrouter" || (held(HISTORY) == null && overview?.memory?.engine == "openrouter")))
+            val usesAgentsOpenRouter = recipient.runsAgents && (recipient.id == "pi" || overview?.driver(recipient.id) == "pi")
+            if (usesMemoryOpenRouter || usesAgentsOpenRouter) {
+                val retentions = listOfNotNull(
+                    view.memoryOpenRouterRetention(held(SettingsMap.OPENROUTER_MODEL)).takeIf { usesMemoryOpenRouter },
+                    view.agentsOpenRouterRetention(held(SettingsMap.AGENT_AI)).takeIf { usesAgentsOpenRouter },
+                )
+                val worst = when {
+                    retentions.any { it.mayKeepCopy } -> OpenRouterRetention.Flagged
+                    retentions.any { it == OpenRouterRetention.Unknown } -> OpenRouterRetention.Unknown
+                    retentions.any { it == OpenRouterRetention.Nothing } -> OpenRouterRetention.Nothing
+                    else -> null
+                }
+                return AiCatalog.dataKeptOf("openrouter", worst)
+            }
+            return dataKept(recipient, overview)
+        }
     }
 }
 

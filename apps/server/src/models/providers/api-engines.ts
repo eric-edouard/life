@@ -19,6 +19,7 @@ import {
 import {
   DEFAULT_OPENROUTER_MODEL,
   openRouterHostsOf,
+  openRouterMemoryStatus,
 } from "./openrouter-catalog";
 
 /**
@@ -45,7 +46,7 @@ const ALLMODELS_MODELS: Record<Tier, string> = {
 export const OPENROUTER_CHEAP_HOSTS = "deepinfra/fp8,morph/fp8";
 
 /**
- * OpenRouter's model for every tier, his choice of 8 Nov 2026: the same model, not abliterated, about half the price, on
+ * OpenRouter's default model for every tier, his choice of 8 Nov 2026: the same model, not abliterated, about half the price, on
  * fp8 hosts OpenRouter lists as keeping no data; no fallback to another router on refusal or failure.
  * Episodes and extraction (the deep tier) think at low (his choice of 14 Nov 2026, after a bench of 6 low runs against
  * 3 high: as many true facts held, about half as many wrong facts, about 3 fewer episodes found of 61, about 10% fewer
@@ -119,12 +120,14 @@ const DEFAULT_OPENROUTER_BUDGET_USD = 20;
 export const openrouter: Provider = {
   ...apiEngine("openrouter", OPENROUTER_MODELS, 1_048_576, "OpenRouter", {
     privacy:
-      "What Life reads goes to OpenRouter, only to hosts that keep no data, paid from your OpenRouter credits.",
+      "What Life reads goes to OpenRouter, paid from your credits. Models keep nothing you send, unless marked.",
     requirements: [{ kind: "credits", with: "openrouter" }],
     value: AI_VALUE,
   }),
   check: async () => await readCredits(),
-  defaultMemoryStatus: "DeepSeek Flash 1214",
+  get defaultMemoryStatus() {
+    return openRouterMemoryStatus();
+  },
   defaultMonthlyBudgetUsd: DEFAULT_OPENROUTER_BUDGET_USD,
   hasSpeedRouting: true,
   modelFor: (tier) => openRouterRouteFor(tier),
@@ -226,27 +229,16 @@ interface PiRoute {
 
 /**
  * Resolve the OpenRouter route string for `tier` from his `openrouter` settings. `judge` always stays pinned to the
- * baseline model/hosts so evals never drift; when `openrouter` is unset, returns the static `OPENROUTER_MODELS[tier]`.
+ * baseline model and hosts. Other tiers defer host selection until the request.
  */
 const openRouterRouteFor = (
   tier: Tier,
   cfg: Settings["openrouter"] = settings().openrouter
 ): string => {
-  if (
-    tier === "judge" ||
-    (cfg?.speed === undefined && (cfg?.model === undefined || cfg.model === ""))
-  ) {
-    return OPENROUTER_MODELS[tier];
-  }
-  const model = cfg.model ?? DEFAULT_OPENROUTER_MODEL;
-  const speed: OpenRouterSpeed = cfg.speed ?? "balanced";
+  if (tier === "judge") return OPENROUTER_MODELS[tier];
+  const model = cfg?.model ?? DEFAULT_OPENROUTER_MODEL;
   const effort = routesOf(OPENROUTER_MODELS[tier], "openrouter")[0]?.effort;
-  const resolved = openRouterHostsOf(model, speed, false);
-  // If catalog is warm (non-static), use concrete ZDR hosts now; else defer to async resolution in `askRoutes`.
-  const hostSpec =
-    resolved && !resolved.isStaticFallback
-      ? resolved.hosts.join(",")
-      : `${DYNAMIC_OPENROUTER_HOST}:${speed}`;
+  const hostSpec = `${DYNAMIC_OPENROUTER_HOST}:${cfg?.speed ?? "balanced"}`;
   return `openrouter:${model}@${hostSpec}=${effort}`;
 };
 
@@ -264,7 +256,7 @@ const baseOpenRouterRoute = (): {
 };
 
 /**
- * The memory's main-tier OpenRouter model and effort on its zero-retention hosts (the owner's decisions of 22 Nov 2026
+ * The memory's main-tier OpenRouter model and effort on its allowed hosts (the owner's decisions of 22 Nov 2026
  * and #1931), as the replay's outside agents run on it (`scripts/evals/replay-outside.ts`): its cheap hosts.
  */
 export const piRouteOf = (
@@ -273,9 +265,7 @@ export const piRouteOf = (
   const base = baseOpenRouterRoute();
   const model = base.model;
   const pref: OpenRouterSpeed = cfg?.speed ?? "balanced";
-  const hosts =
-    openRouterHostsOf(model, pref, false)?.hosts ??
-    OPENROUTER_CHEAP_HOSTS.split(",");
+  const hosts = openRouterHostsOf(model, pref, false)?.hosts ?? [];
   return {
     baseUrl: ROUTERS.openrouter.url.replace(CHAT_COMPLETIONS, ""),
     contextTokens: openrouter.contextTokens,
