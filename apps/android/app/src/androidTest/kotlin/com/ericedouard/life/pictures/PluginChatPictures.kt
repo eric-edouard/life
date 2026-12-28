@@ -40,7 +40,7 @@ class PluginChatPictures : Pictures() {
         see("Continue our conversation")
         see("Knows my situation")
         see("Access to Life")
-        see("Message Example")
+        seeSpoken("Message Example")
     }
 
     @Test fun finishedAnswer() = picture(
