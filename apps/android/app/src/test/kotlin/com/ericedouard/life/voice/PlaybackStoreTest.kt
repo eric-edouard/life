@@ -12,7 +12,7 @@ import com.ericedouard.life.pendant.LimitlessClock
 import com.ericedouard.life.pendant.OmiRecord
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantStore
-import com.ericedouard.life.pendant.Presses
+import com.ericedouard.life.press.Presses
 import com.ericedouard.life.pendant.Uploader
 import com.sun.net.httpserver.HttpServer
 import java.io.File

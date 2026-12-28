@@ -63,6 +63,38 @@ class LiveNotificationTest {
         askKey = askKey,
     )
 
+    @Test fun ongoingPressEndsAtTheSharedReply() {
+        val sink = RecordingSink()
+        val press = entry(4).copy(pressId = "button", replyEntry = 3, answer = "")
+        val now = press.at.toEpochMilli()
+        val controller = LiveNotificationController(sink, nowMs = { now })
+        controller.onPairingChanged("p")
+        controller.syncEntries("p", listOf(entry(3), press), now)
+        assertTrue(sink.shown.last().isOngoing)
+        val running = listOf(com.ericedouard.life.thread.Handed(running = true))
+        controller.syncEntries("p", listOf(entry(3, answer = "done").copy(handed = running), press), now + 200_000)
+        assertTrue(sink.shown.last().isOngoing)
+        controller.syncEntries("p", listOf(entry(3, answer = "done"), press.copy(handed = running)), now)
+        assertTrue(sink.shown.last().isOngoing)
+        controller.syncEntries("p", listOf(entry(3, answer = "done"), press), now)
+        assertFalse(sink.shown.last().isOngoing)
+        assertEquals("Life answered", sink.shown.last().title)
+    }
+
+    @Test fun pressWithAnEntryStopsShowingOnItWithoutAnotherRead() {
+        val sink = RecordingSink()
+        val press = entry(4).copy(pressId = "button")
+        val now = press.at.toEpochMilli()
+        val controller = LiveNotificationController(sink, nowMs = { now }, staleAfterMs = 100)
+        controller.onPairingChanged("p")
+        controller.syncEntries("p", listOf(press), now)
+        assertEquals("On it", sink.shown.last().body)
+        assertTrue(sink.shown.last().timeoutAfterMs > 0)
+        assertTrue(controller.checkStale(now + 100))
+        assertFalse(sink.shown.last().isOngoing)
+        assertFalse(sink.shown.last().body.contains("On it"))
+    }
+
     @Test fun askPhasesMapToProgressChipDeepLinkStopAndAnsweringStaleness() {
         val base = SpokenAskState(id = "ask-birch", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinsUntilMs = 16_500L)
 

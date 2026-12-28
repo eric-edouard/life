@@ -1,5 +1,7 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.press.ButtonReport
+
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
@@ -49,7 +51,7 @@ class OmiLiveSession(
     private val stayAwake: () -> Unit,
     private val rest: () -> Unit,
     private val upload: (isNew: Boolean) -> Unit,
-    private val onPress: (Press) -> Unit = {},
+    private val onPress: (ButtonReport) -> Unit = {},
     private val onLiveAudio: (OmiLiveAudioBatch) -> Unit = {},
     private val afterDrain: suspend () -> Boolean = { false },
     private val pauseBetweenDrains: suspend () -> Unit = { store.nextCopy.pause(LinkKeeper.COPY_EVERY_MILLIS) },
@@ -73,6 +75,7 @@ class OmiLiveSession(
         val record: ByteArray,
         val frames: List<ByteArray>,
         val receivedAt: Long,
+        val firstFrameAt: Long,
         val precededByGap: Boolean,
     )
 
@@ -137,6 +140,12 @@ class OmiLiveSession(
 
         // Live audio processor state (owned strictly by liveProcessorJob; rescued on teardown after it stops).
         val reassembler = OmiLiveAudioReassembler()
+        // The next frame's first fragment completes the previous frame.
+        var frameAt: Long? = null
+        fun accept(packet: LiveEvent.Packet): OmiLiveAudioReassembler.Result {
+            if (packet.bytes.size > 3 && packet.bytes[2].toInt() == 0) frameAt = packet.receivedAt
+            return reassembler.accept(packet.bytes)
+        }
         val detectorFrames = ArrayList<ByteArray>()
         var batchStartMillis: Long? = null
         var batchIndex = 0L
@@ -170,9 +179,9 @@ class OmiLiveSession(
             if (detectorFrames.isNotEmpty()) emitDetectorChunk(detectorFrames.size, at)
         }
 
-        fun enqueueDetectorFrames(frames: List<ByteArray>, at: Long) {
+        fun enqueueDetectorFrames(frames: List<ByteArray>, at: Long, start: Long = at) {
             if (frames.isEmpty()) return
-            if (batchStartMillis == null) batchStartMillis = at
+            if (batchStartMillis == null) batchStartMillis = start
             detectorFrames.addAll(frames)
             while (detectorFrames.size >= LIVE_BATCH_FRAMES) {
                 emitDetectorChunk(LIVE_BATCH_FRAMES, at)
@@ -182,7 +191,7 @@ class OmiLiveSession(
         fun packBufferedLiveFrames(at: Long, includeReassemblerTail: Boolean): Boolean {
             if (includeReassemblerTail) {
                 reassembler.flush()?.let { tail ->
-                    if (packStartMillis == null) packStartMillis = maxOf(lastTimestampMillis ?: 0L, at)
+                    if (packStartMillis == null) packStartMillis = frameAt ?: at
                     packFrames += tail
                 }
             }
@@ -196,6 +205,7 @@ class OmiLiveSession(
             lastTimestampMillis = monotonic
 
             if (persistQueue.size + packed.records.size > persistQueueLimit) return false
+            var firstFrameAt = start
             packed.records.forEachIndexed { offset, recordBytes ->
                 val decoded = runCatching { OmiRecord.unpackFrames(recordBytes) }.getOrDefault(emptyList())
                 persistQueue.addLast(
@@ -205,9 +215,11 @@ class OmiLiveSession(
                         record = recordBytes,
                         frames = decoded,
                         receivedAt = at,
+                        firstFrameAt = firstFrameAt,
                         precededByGap = offset == 0 && hasPendingGap,
                     ),
                 )
+                firstFrameAt += decoded.size * PACKET_MILLIS
                 if (offset == 0) hasPendingGap = false
             }
             return true
@@ -270,7 +282,7 @@ class OmiLiveSession(
                     batchIndex += 1
                 }
                 // Gate wake-detector delivery strictly AFTER durable fsync'd disk persistence.
-                enqueueDetectorFrames(item.frames, item.receivedAt)
+                enqueueDetectorFrames(item.frames, item.receivedAt, item.firstFrameAt)
             }
             publishLiveUploads(force = forcePublish, at = at)
             return true
@@ -295,7 +307,8 @@ class OmiLiveSession(
                 when (event) {
                     is LiveEvent.Packet -> {
                         if (activeMode == null || liveFailed.get()) continue
-                        val (frames, droppedGap) = reassembler.accept(event.bytes)
+                        val completedAt = frameAt ?: event.receivedAt
+                        val (frames, droppedGap) = accept(event)
                         when (activeMode) {
                             Mode.Custody -> {
                                 if (droppedGap) {
@@ -316,7 +329,7 @@ class OmiLiveSession(
                                 }
                                 if (frames.isNotEmpty()) {
                                     if (packStartMillis == null) {
-                                        packStartMillis = maxOf(lastTimestampMillis ?: 0L, event.receivedAt)
+                                        packStartMillis = completedAt
                                     }
                                     packFrames.addAll(frames)
                                     if (packFrames.size >= PACK_FRAME_COUNT) {
@@ -380,7 +393,7 @@ class OmiLiveSession(
                         omi.startButtonTaps {
                             val at = now()
                             val source = Uploader.sourceOf(address)
-                            onPress(Press("$source-$at", source, at))
+                            onPress(ButtonReport(source, at))
                             if (modeRef.get() == Mode.PhonePersisted) {
                                 liveEvents.trySend(LiveEvent.FlushNow(CompletableDeferred()))
                             } else {
@@ -453,13 +466,14 @@ class OmiLiveSession(
             while (true) {
                 val pending = liveEvents.tryReceive().getOrNull() ?: break
                 if (pending is LiveEvent.Packet) {
-                    val (frames, droppedGap) = reassembler.accept(pending.bytes)
+                    val completedAt = frameAt ?: pending.receivedAt
+                    val (frames, droppedGap) = accept(pending)
                     if (droppedGap) {
                         packBufferedLiveFrames(pending.receivedAt, includeReassemblerTail = false)
                         hasPendingGap = true
                     }
                     if (frames.isNotEmpty()) {
-                        if (packStartMillis == null) packStartMillis = maxOf(lastTimestampMillis ?: 0L, pending.receivedAt)
+                        if (packStartMillis == null) packStartMillis = completedAt
                         packFrames.addAll(frames)
                     }
                 }

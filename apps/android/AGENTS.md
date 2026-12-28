@@ -265,10 +265,12 @@ more case of `pageOf` (`App.kt`).
 - He pauses it with the Recording switch (`RecordingControl`, the iPhone's with its tests): done only once its status, asked for after the command,
   says so; refused or silent for 10 seconds is said as not confirmed, never as done. It also reports "not recording" in plain silence, so that
   alone is never called a pause. A switch moved with no link up is not kept for a later one.
-- A short press of the button (a single tap on an Omi whose link is held) sends what he just said at once, and pauses nothing. `PressGate` takes a
-  Limitless Pendant's only once: it says its last press again on each link. `SyncService.pressed` keeps it (`Presses`), shows the receipt, sends it
-  before the recordings (`Uploader`, again before each file) and copies a few times while his last words land on the pendant. A press
-  that can't be sent holds no recording back. An Omi's taps go to their own listener (`GattLink.hear`), never among the ring's answers.
+- A short press (one Omi tap) pauses nothing. `PressGate` filters Limitless status replays. `Presses` remembers each pendant's
+  last event and suppresses repeats less than 1 s apart before assigning an id. `PressCoordinator` saves it before showing “On it” on Life’s working line and
+  asking from up to 30 s of live audio. `Uploader` sends the same id ahead of recordings. A listening wake holds the press until
+  a wordless `markedWakeEnd: noRequest` releases it. Drop unresolved holds after a refused mark and fresh history, or after 24 h.
+  Keep waiting and held presses across re-pairing only for the same server and verified computer key.
+  A failed press never blocks recordings. Omi taps go to `GattLink.hear`, separate from ring answers.
 - It takes one Bluetooth bond at a time: `BondLost` when this phone has none, `NoAnswer` when another device holds it.
 - `push/` receives Google's pushes, which hold a kind, a level and ids, never a word (`Push`; never log more). `PushWake` does what the
   service does every few minutes: it reads his thread (`Store.tellNews`), which notifies what he was not told, so a push that comes twice or late tells nothing twice.
