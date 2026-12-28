@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Life's spinner (matching `apps/ios/Life/DesignSystem/Spinner.swift`): a 2 pt ring in `Brand.tint` and a quarter arc
 /// with round ends in `foregroundStyle`, turning linearly every 0.8 s. Under Reduce Motion the arc stands still and
-/// pulses gently.
+/// pulses gently; stays hidden from VoiceOver (the adjacent label carries the spoken state).
 struct Spinner: View {
     var track: Color = Brand.tint
 
@@ -32,6 +32,6 @@ struct Spinner: View {
         .padding(1)
         .frame(width: Brand.Size.spinner, height: Brand.Size.spinner)
         .geometryGroup()
-        .accessibilityElement().accessibilityLabel("In progress")
+        .accessibilityHidden(true)
     }
 }
