@@ -11,6 +11,8 @@ import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.onboarding.SetupPage
 import com.ericedouard.life.onboarding.SetupRecord
 import com.ericedouard.life.onboarding.SetupWalkCursor
+import com.ericedouard.life.pendant.OmiFacts
+import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.shell.Page
@@ -41,6 +43,7 @@ class RecordingPrivacyPictures : Pictures() {
 
     @After fun cleanState() {
         store.pendant.recorder = null
+        store.pendant.change { PendantStatus() }
         store.setup.record = SetupRecord(isBegun = true)
         store.setup.cursor = SetupWalkCursor()
     }
@@ -181,6 +184,9 @@ class RecordingPrivacyPictures : Pictures() {
             "Whose voices should Life keep?, example, My conversations chosen, Keep the audio switch on, Continue.",
             Light, Dark,
             life = {
+                store.pendant.change {
+                    PendantStatus(omi = OmiFacts(copiedAt = System.currentTimeMillis() - 60_000L, storageFree = 0.9))
+                }
                 store.setup.record = SetupRecord(isBegun = true, isOpen = true)
                 lifeForOnboarding()
             },
@@ -189,6 +195,7 @@ class RecordingPrivacyPictures : Pictures() {
             instrumentation.runOnMainSync {
                 val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single() as MainActivity
                 val setup = ViewModelProvider(activity)[App::class.java].setup
+                setup.refresh()
                 setup.leavePage(SetupPage.Health)
                 setup.leavePage(SetupPage.Notifications)
                 setup.leavePage(SetupPage.Place)
