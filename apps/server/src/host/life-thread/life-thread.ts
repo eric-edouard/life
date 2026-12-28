@@ -92,7 +92,6 @@ import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
 import { holdsWholeWords, locate } from "../../memory/units/quote-check";
 import { isSavedLineRef } from "../../memory/units/units";
-import { pressRefsBefore } from "../../voice-server/voice-server-feed";
 import {
   isVoiceRefusalAsk,
   parseTurnRef,
@@ -106,7 +105,6 @@ import {
   remindersOfActs,
   stoppedOutcomeOf,
 } from "../../wire/main-session-wire";
-import { askIdOf } from "../acts/asks";
 import { clippedLineOf, driverOfAssignment } from "../agents/agent-work";
 import type { Caller } from "../connector/tool-call";
 import { isOwnersApp } from "../connector/tool-call";
@@ -305,7 +303,7 @@ function wireThreadEntryOf(
       : {}),
     memoryReceipt: receiptOfStored(e.acts),
     ...(peerDirect !== undefined ? { peerDirect } : {}),
-    ...(isHisPhone === true && e.pressId !== undefined
+    ...(isHisPhone === true && e.pressId !== null
       ? { pressId: e.pressId }
       : {}),
     progress: e.progress ?? undefined,
@@ -354,7 +352,6 @@ export function spokenAsksOf(
       jobId?: string;
       /** Why a wake his phone marked ended with no ask of his words. */
       markedWakeEnd?: string;
-      pressId?: string;
       refusedTurn?: { jobId: string; turnIndex: number };
       rootWakeStart?: string;
       saidAt: string;
@@ -409,9 +406,6 @@ export function spokenAsksOf(
         ...(typeof a.after.markedWakeEnd === "string"
           ? { markedWakeEnd: a.after.markedWakeEnd }
           : {}),
-        ...(a.instruction?.ref.startsWith(PRESS_REF) === true
-          ? { pressId: a.instruction.ref.slice(PRESS_REF.length) }
-          : {}),
         ...(refused
           ? {
               refusedTurn: {
@@ -432,16 +426,6 @@ export function spokenAsksOf(
   });
   return asks;
 }
-
-const PRESS_REF = "press:";
-
-/** Which press opened entry `e`, while its recording has not written its own ask: the stored press with its key. */
-const livePressIdOf = (
-  e: Pick<ThreadEntryRow, "askKey" | "asked_at">
-): string | undefined =>
-  pressRefsBefore(e.asked_at)
-    .find((ref) => askIdOf(ref) === e.askKey)
-    ?.slice(PRESS_REF.length);
 
 /** The error entry `e` reads with: its own, or `STALLED` once nothing works on it any more. */
 export const threadErrorOf = (
@@ -527,11 +511,6 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
       error,
       isSoundless: soundless.has(e.id),
       markedWakeEnd: isSpokenKey ? source?.markedWakeEnd : undefined,
-      pressId: isSpokenKey
-        ? source === undefined
-          ? livePressIdOf(e)
-          : source.pressId
-        : undefined,
       reminder: rings.get(e.id),
       reminders:
         rings.has(e.id) || e.answered_at === null

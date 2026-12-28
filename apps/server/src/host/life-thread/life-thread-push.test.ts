@@ -22,7 +22,7 @@ import {
 } from "../../test-data/store-fixtures";
 import { apply, markPressHandled } from "../../voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../../voice-server/voice-store";
-import { ask as recordAsk, askIdOf, readAskForRef } from "../acts/asks";
+import { ask as recordAsk, readAskForRef } from "../acts/asks";
 import { endSilentMarkedWakes } from "../watcher/spoken-ask/wake/marked-wake-ends";
 import { readLifeConversation } from "./life-thread";
 
@@ -1045,25 +1045,10 @@ describe("a spoken ask's wake", (): void => {
     }
   });
 
-  it("his phone alone reads which press opened an entry, before and after its recording, and how a marked wake ended", async (): Promise<void> => {
+  it("his phone alone reads how a marked wake ended", async (): Promise<void> => {
     const { cleanup, db } = await setupThreadPushFixture();
-    const store = openStore();
     try {
-      const at = clock().toISOString();
-      const ago = (s: number) =>
-        new Date(clock().getTime() - s * 1000).toISOString();
-      const live = "live-press";
-      const recorded = "recorded-press";
-      markPressHandled(store, live, at, {
-        pressedAt: ago(5),
-        sourceId: "pendant-1",
-      });
-      recordAsk(
-        { at, quote: "", ref: `press:${recorded}` },
-        { agent: AGENT_SERVICE_ID, confidence: "low", trigger: "press" },
-        "watch",
-        "pendant press"
-      );
+      const at = new Date(clock().getTime() - ONE_MINUTE_MS).toISOString();
       recordAsk(
         { at, quote: "", ref: "wake:job-quiet" },
         {
@@ -1074,38 +1059,17 @@ describe("a spoken ask's wake", (): void => {
         "watch",
         "no request after its wake"
       );
-      for (const key of [
-        askIdOf(`press:${live}`),
-        askIdOf(`press:${recorded}`),
-        askIdOf("wake:job-quiet"),
-        askIdOf("press:unknown"),
-        crypto.randomUUID(),
-      ]) {
-        db.run(
-          "insert into thread_entry (ask_key, asked_at, words, refs) values (?, ?, '', '[]')",
-          [key, ago(1)]
-        );
-      }
-      const Ends = z.object({
-        items: z.array(
-          z.object({
-            markedWakeEnd: z.string().optional(),
-            pressId: z.string().optional(),
-          })
-        ),
+      db.run(
+        "insert into thread_entry (ask_key, asked_at, words, refs) values (?, ?, '', '[]')",
+        [readAskForRef("wake:job-quiet")?.id ?? "", at]
+      );
+      expect(await readLifeConversation({ isHisPhone: true })).toMatchObject({
+        items: [{ markedWakeEnd: "noRequest" }],
       });
-      const read = async (isHisPhone: boolean) =>
-        Ends.parse(await readLifeConversation({ isHisPhone })).items;
-      expect(await read(true)).toStrictEqual([
-        { pressId: live },
-        { pressId: recorded },
-        { markedWakeEnd: "noRequest" },
-        {},
-        {},
-      ]);
-      expect(await read(false)).toStrictEqual([{}, {}, {}, {}, {}]);
+      expect(JSON.stringify(await readLifeConversation())).not.toContain(
+        "markedWakeEnd"
+      );
     } finally {
-      store.close();
       cleanup();
     }
   });

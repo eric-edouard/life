@@ -1,13 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
 
 import { z } from "zod";
 
-import { clock, DAY } from "../core/clock";
+import { clock } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { call } from "./voice-server-call";
 import type { Store } from "./voice-store";
-import { readStore, storeFiles } from "./voice-store";
 import { dbOf } from "./voice-store-db";
 import { parseTurnRef, turnRef } from "./voice-turns";
 
@@ -513,23 +511,6 @@ export const pressRefsBetween = (store: Store, from: string, to: string) =>
     )
     .all(from, to)
     .map(({ id }) => `press:${id}`);
-
-/** The ref of each press made in the day before `at`, for an ask whose recording has not arrived; none with no store. */
-export const pressRefsBefore = (at: string): string[] => {
-  if (!existsSync(storeFiles().file)) {
-    return [];
-  }
-  const store = readStore();
-  try {
-    return pressRefsBetween(
-      store,
-      new Date(Date.parse(at) - DAY).toISOString(),
-      at
-    );
-  } finally {
-    store.close();
-  }
-};
 
 /** The turns first seen in the `seconds` before the newest one: what a restarted watcher hears again (apps/server/src/host/watcher/watch.ts). */
 export const lastSeen = (
