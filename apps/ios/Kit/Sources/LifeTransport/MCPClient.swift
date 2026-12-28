@@ -781,11 +781,68 @@ extension MCPClient {
         }
         return ArtifactPreviewPayload(manifest: manifest, wrapperHTML: html, verifiedDigest: manifest.digest)
     }
+    /// Passes one allowlisted overview request to the paired computer with the pairing's bearer token,
+    /// refreshing once on 401 and retrying a dropped GET once. Returns real status codes and bodies
+    /// (including 400/401/403/404/503) so the overview page draws Life's own words and notices.
+    func overviewRequest(
+        method: String, path: String, query: [URLQueryItem], body: Data?, contentType: String?,
+        timeout: TimeInterval, for target: PairingTarget
+    ) async throws -> OverviewHTTPResponse {
+        let pairing = try await session.pairing(for: target)
+        let canRetryDrop = method == "GET"
+        var bearer = try await session.bearer(of: pairing)
+        var retriedDrop = false
+        var refreshedBearer = false
+        let trimmed = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        while true {
+            let base = pairing.origin.appending(path: trimmed)
+            var request = URLRequest(url: query.isEmpty ? base : base.appending(queryItems: query))
+            request.macLink = pairing.macLink
+            request.httpMethod = method
+            request.httpBody = body
+            request.timeoutInterval = timeout
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+            request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+            if let contentType {
+                request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+            }
+            try Task.checkCancellation()
+            let (data, answer): (Data, HTTPURLResponse)
+            do {
+                (data, answer) = try await http.data(
+                    for: request, followingRedirects: false, reportConnectionLost: canRetryDrop && !retriedDrop)
+            } catch is LifeHTTP.ConnectionLost where canRetryDrop && !retriedDrop {
+                retriedDrop = true
+                continue
+            }
+            if answer.statusCode == 401, !refreshedBearer {
+                refreshedBearer = true
+                do {
+                    bearer = try await session.refreshed(rejecting: bearer, of: pairing)
+                    continue
+                } catch MCPError.notPaired {
+                    return OverviewHTTPResponse(
+                        statusCode: 401,
+                        contentType: answer.value(forHTTPHeaderField: "Content-Type") ?? "text/plain; charset=utf-8",
+                        data: data)
+                }
+            }
+            return OverviewHTTPResponse(
+                statusCode: answer.statusCode,
+                contentType: answer.value(forHTTPHeaderField: "Content-Type") ?? "application/json",
+                data: data)
+        }
+    }
 }
 
 extension MCPLifeAPI {
-    public func readLiveFlow(for target: PairingTarget) async throws -> LiveFlow {
-        let data = try await client.files(method: "GET", path: "live-flow", body: nil, type: nil, for: target)
-        return try JSONDecoder.wire.decode(LiveFlow.self, from: data)
+    public func overviewRequest(
+        method: String, path: String, query: [URLQueryItem], body: Data?, contentType: String?,
+        timeout: TimeInterval, for target: PairingTarget
+    ) async throws -> OverviewHTTPResponse {
+        try await client.overviewRequest(
+            method: method, path: path, query: query, body: body, contentType: contentType,
+            timeout: timeout, for: target)
     }
 }

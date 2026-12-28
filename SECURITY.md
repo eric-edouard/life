@@ -322,10 +322,13 @@ Phone, Mac app, satellite and agent claims exclude one another. The paired phone
 requests, typed cards, chats, network and site sign-ins, 1Password, attachments and page previews, settings (including
 `phone.*`), AI accounts, sleep, connected apps and Lives, plugins, host updates, backup status, reminder Done, Later
 and Stop, and the Messages automation test. Tool declarations govern both discovery and calls.
-Only these two apps may read `GET /live-flow` on the connector. The no-store map contains node ids, names, icons,
-short display lines, placement, health, counts, computer shape (`hostComputer`) and helper availability (`name`,
-`health`, `line`, `state`, `hostComputer`). It excludes free-text `status` (which can include account addresses), recent
-items, facts, controls and action targets. The full overview stays local.
+Only his paired Mac app (`appKindOfAuth === "macApp"`) may reach the overview door on the connector (`GET /status/overview`,
+`/status/overview/activity`, `/status/overview/words`, `/overview/screen`; `POST /overview/screen/forget`,
+`/overview/satellite/collect`, `/overview/satellite/disconnect`, and `/overview/press` for `turn_on` and `choose` alone;
+`host/http/mac-overview-routes.ts`), over the same connection as his chats and settings.
+These no-store replies carry account addresses, conversation words, today's window titles, and Activity's log lines
+(which can hold error text and file paths); no key or password is in them, and unpairing ends access at once.
+`key-unsaved` (404), exports, imports, `continue_import`, `pair-link`, and local-screen actions stay local-only.
 The Mac cannot unlock (including a card’s Unlock answer), run as administrator or use the screen, input or clipboard routes.
 It cannot attest a web address install. Pairing, using or revoking a Mac does not represent a phone for setup, admin or
 Face ID readiness, push or Live Activity tokens, test notifications, build notices, ringing, wakes, Hey Life, Siri, daily

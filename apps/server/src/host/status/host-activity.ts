@@ -31,7 +31,9 @@ import { readActionLog } from "../agents/action-log";
 // Everything this host does, read three ways from what is already kept (plan/2026-12-22-host-activity.md): a day by the
 // hour, every line of the log with what Life did on his word, and the words one line is about. Nothing is stored for
 // it. The log holds ids and counts alone, so words come only from `readActivityContent`, through the readers that leave out
-// what he deleted and hid. His own app on this computer reads it (`GET /status/activity`): no agent and no paired app.
+// what he deleted and hid. Raw `/status/activity*` stays local on `LOCAL_PORT`; the worded overview routes
+// (`/status/overview/activity`, `/status/overview/words`) also reach his paired Mac app (`host/http/mac-overview-routes.ts`),
+// never an agent, phone or ordinary paired app.
 
 /** A run's layer, by the first word of its step (`archive.gmail`, `memory.extract`): its process's, else one named here, else the host's own upkeep. */
 const LAYER_OF_STEP: Record<string, Layer> = {

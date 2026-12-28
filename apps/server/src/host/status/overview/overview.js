@@ -20,7 +20,6 @@ import {
   screenOf,
   startOf,
 } from "./overview-screen.js";
-import { createSettings } from "./overview-settings.js";
 
 const pageNow = () => Math.round(performance.timeOrigin + performance.now());
 
@@ -40,13 +39,28 @@ const READ_EVERY_MS = 5000;
  * still be updating his memory. */
 const FAILURES_SHOWN = 4;
 const FAILURES_SHOWN_AT_START = 12;
+const FAILURES_SHOWN_AT_START_IN_APP = 2;
 
-/** Native Mac host bridge (`OverviewWindow.swift` -> `WKScriptMessageHandler`), undefined on Windows. */
+/** Optional first-run closing notice handed off from Mac setup (`?end=connected` or `?end=pairLater`),
+ * and `?in=app` when hosted inside the paired Mac app's Settings screen. Read before `replaceState`. */
+const initialSearch = new URLSearchParams(location.search);
+const isInApp = initialSearch.get("in") === "app";
+const initialEnd = initialSearch.get("end");
+const initialPanel = initialSearch.get("panel");
+/** @type {"connected" | "pairLater" | undefined} */
+let endNoticeKind =
+  initialEnd === "connected" || initialEnd === "pairLater"
+    ? initialEnd
+    : undefined;
+
+/** Native Mac host bridge (`OverviewWindow.swift` or Mac Settings -> `WKScriptMessageHandler`), undefined on Windows. */
 const nativeHost =
   /** @type {{ webkit?: { messageHandlers?: { lifeHost?: { postMessage: (msg: unknown) => void } } } }} */ (
     globalThis
   ).webkit?.messageHandlers?.lifeHost;
-if (nativeHost) {
+if (isInApp) {
+  document.documentElement.classList.add("in-app");
+} else if (nativeHost) {
   document.documentElement.classList.add("mac-window");
 }
 /** @param {Record<string, unknown>} msg */
@@ -56,26 +70,26 @@ const tellHost = (msg) => {
   }
 };
 
-/** Optional first-run closing notice handed off from Mac setup (`?end=connected` or `?end=pairLater`). */
-const initialSearch = new URLSearchParams(location.search);
-const initialEnd = initialSearch.get("end");
-const initialPanel = initialSearch.get("panel");
-/** @type {"connected" | "pairLater" | undefined} */
-let endNoticeKind =
-  initialEnd === "connected" || initialEnd === "pairLater"
-    ? initialEnd
-    : undefined;
-
-/** The local key: in the address the host opened, kept for this window alone. */
-const given = location.hash.slice(1).split("&")[0];
-const key = given || (sessionStorage.getItem("key") ?? "");
-sessionStorage.setItem("key", key);
+/** The local key: in the address the host opened, kept for this window alone. Empty under `?in=app` (Swift holds the token). */
+const given = isInApp ? "" : location.hash.slice(1).split("&")[0];
+const key = isInApp ? "" : given || (sessionStorage.getItem("key") ?? "");
+if (!isInApp) {
+  sessionStorage.setItem("key", key);
+}
 history.replaceState(null, "", "/overview");
-addEventListener("hashchange", () => location.reload());
+if (!isInApp) {
+  addEventListener("hashchange", () => location.reload());
+}
 
 /** @param {string} path @param {RequestInit} [init] */
-const call = (path, init = {}) =>
-  fetch(path, { ...init, headers: { authorization: `Bearer ${key}` } });
+const call = (path, init = {}) => {
+  if (!key) {
+    return fetch(path, init);
+  }
+  const headers = new Headers(init.headers);
+  headers.set("authorization", `Bearer ${key}`);
+  return fetch(path, { ...init, headers });
+};
 /** @param {string} path @param {unknown} body @param {AbortSignal} [signal] @returns {Promise<unknown>} */
 async function post(path, body, signal) {
   const answer = await call(path, {
@@ -103,10 +117,12 @@ const activity = createActivity({
   back: () => showActivity(undefined, () => openActivity.focus()),
   read: call,
 });
-const settingsView = createSettings({
-  back: () => showSettings(false, () => openSettings.focus()),
-  call,
-});
+const settingsView = isInApp
+  ? null
+  : (await import("./overview-settings.js")).createSettings({
+      back: () => showSettings(false, () => openSettings.focus()),
+      call,
+    });
 const openActivity = chip("Activity", () => showActivity(""));
 const openSettings = chip("Settings", () => showSettings(true));
 const home = h(
@@ -116,13 +132,26 @@ const home = h(
     "header",
     {},
     h("div", {}, headline, detail),
-    h("div", { class: "buttons" }, first, openActivity, openSettings)
+    h(
+      "div",
+      { class: "buttons" },
+      first,
+      openActivity,
+      !isInApp && openSettings
+    )
   ),
   map.el
 );
-page.append(home, activity.el, settingsView.el, notice);
+page.append(
+  home,
+  activity.el,
+  ...(settingsView ? [settingsView.el] : []),
+  notice
+);
 activity.el.hidden = true;
-settingsView.el.hidden = true;
+if (settingsView) {
+  settingsView.el.hidden = true;
+}
 
 /** @type {Overview | undefined} */
 let overview;
@@ -138,8 +167,15 @@ const works = new Map();
 const imports = new Map();
 let failures = 0;
 let isRefused = false;
+let isNotFound = false;
 /** Whether the last answer is recent enough to tell what arrived since. */
 let isFollowing = false;
+
+const computerName = () => overview?.computer.name ?? "your computer";
+const computerSentenceStart = () => {
+  const name = computerName();
+  return name === "your computer" ? "Your computer" : name;
+};
 
 const nodeOf = (/** @type {string | undefined} */ id) =>
   overview &&
@@ -151,6 +187,33 @@ const nodeOf = (/** @type {string | undefined} */ id) =>
 function noticeNow() {
   if (endNoticeKind !== undefined) {
     return endNoticeFor(endNoticeKind, overview);
+  }
+  if (isInApp) {
+    if (isNotFound) {
+      return {
+        detail: "Update Life on your computer to show the overview here.",
+        title: "Overview unavailable",
+      };
+    }
+    if (isRefused) {
+      return {
+        detail: "Pair again to see your computer here.",
+        pairAgain: true,
+        title: "This Mac is no longer paired",
+      };
+    }
+    if (
+      failures >= (overview ? FAILURES_SHOWN : FAILURES_SHOWN_AT_START_IN_APP)
+    ) {
+      return {
+        detail: `${computerSentenceStart()} may be asleep or offline. Try again once it’s back.`,
+        retry: true,
+        title: "Life isn’t answering",
+      };
+    }
+    return overview
+      ? undefined
+      : { detail: "Connecting to your computer…", title: "Loading Life…" };
   }
   const reopen = nativeHost
     ? "Choose Open Life in the menu bar."
@@ -205,7 +268,7 @@ function draw() {
 function drawNow() {
   const said = noticeNow();
   const isActivity = activity.el.hidden === false;
-  const isSettings = settingsView.el.hidden === false;
+  const isSettings = settingsView !== null && settingsView.el.hidden === false;
   notice.hidden = said === undefined;
   home.hidden = said !== undefined || isActivity || isSettings;
   if (JSON.stringify(said) !== noticeSeen) {
@@ -234,6 +297,21 @@ function drawNow() {
                       type: "button",
                     },
                     "Show Life"
+                  ),
+                ]
+              : []),
+            ...(said.pairAgain === true
+              ? [
+                  h(
+                    "button",
+                    {
+                      class: "cream",
+                      click: () => {
+                        tellHost({ kind: "pair_again" });
+                      },
+                      type: "button",
+                    },
+                    "Pair again"
                   ),
                 ]
               : []),
@@ -376,6 +454,7 @@ function drawPanel() {
             },
             choose: chooseSpan,
             close,
+            ...(isInApp && { computerName: computerName() }),
             control: under,
             forget: () => {
               void forget();
@@ -419,13 +498,21 @@ function drawPanel() {
                   draw();
                 },
               }),
+            ...(isInApp &&
+              node.id !== "memory" &&
+              node.id !== "ai" &&
+              node.id !== "backup" && {
+                onMoreSettings: () => {
+                  tellHost({ kind: "open_settings", node: node.id });
+                },
+              }),
             openScreen,
             primaryHostComputer: overview?.computer.hostComputer,
             satelliteHostComputer: overview?.satellite?.hostComputer,
             satelliteState: overview?.satellite?.state,
             work,
           })
-    ).filter((x) => x !== false && x !== null)
+    ).filter((x) => x !== false && x !== null && x !== undefined)
   );
   panel.scrollTop = scroll;
   if (hadFocus) {
@@ -471,6 +558,14 @@ function close() {
 }
 
 async function copySatellitePairLink() {
+  if (isInApp) {
+    works.set(SATELLITE_ID, {
+      canPressAgain: true,
+      note: `On ${computerName()}, click the L in the menu bar, then Add a computer.`,
+    });
+    draw();
+    return;
+  }
   works.set(SATELLITE_ID, { busy: "Making key…" });
   draw();
   try {
@@ -554,17 +649,21 @@ function pick(id) {
 
 /** @param {string | undefined} layer undefined for the map @param {() => void} [onDone] */
 function showActivity(layer, onDone) {
+  const isSettingsOpen =
+    settingsView !== null && settingsView.el.hidden === false;
   const changed =
     activity.el.hidden !== (layer === undefined) ||
-    (layer !== undefined && settingsView.el.hidden === false);
+    (layer !== undefined && isSettingsOpen);
   const apply = () => {
     activity.el.hidden = layer === undefined;
     if (layer !== undefined) {
-      settingsView.el.hidden = true;
+      if (settingsView) {
+        settingsView.el.hidden = true;
+      }
       leave();
-      activity.show(layer);
       tellHost({ kind: "surface", surface: "activity" });
-    } else if (settingsView.el.hidden === true) {
+      activity.show(layer);
+    } else if (!settingsView || settingsView.el.hidden === true) {
       tellHost({ kind: "surface", surface: "other" });
     }
     drawNow();
@@ -579,6 +678,9 @@ function showActivity(layer, onDone) {
 
 /** @param {boolean} isOpen @param {() => void} [onDone] */
 function showSettings(isOpen, onDone) {
+  if (!settingsView) {
+    return;
+  }
   const changed =
     settingsView.el.hidden !== !isOpen ||
     (isOpen && activity.el.hidden === false);
@@ -587,8 +689,8 @@ function showSettings(isOpen, onDone) {
     if (isOpen) {
       activity.el.hidden = true;
       leave();
-      settingsView.show();
       tellHost({ kind: "surface", surface: "settings" });
+      settingsView.show();
     } else if (activity.el.hidden === true) {
       tellHost({ kind: "surface", surface: "other" });
     }
@@ -651,6 +753,57 @@ async function press(id, does = nodeOf(id)?.action?.does, isConfirmed = false) {
   if (does.kind === "activity") {
     showActivity(does.layer);
     return;
+  }
+  if (isInApp) {
+    if (does.kind === "page") {
+      showSetup(does.page);
+      return;
+    }
+    if (does.kind === "older_chats") {
+      tellHost({ kind: "older_chats" });
+      return;
+    }
+    if (does.kind === "import") {
+      works.set(id, {
+        canPressAgain: true,
+        note: `On ${computerName()}, click the L in the menu bar, then Computer overview to import an export.`,
+      });
+      draw();
+      return;
+    }
+    if (does.kind === "continue_import") {
+      works.set(id, {
+        canPressAgain: true,
+        note: `On ${computerName()}, click the L in the menu bar, then Computer overview to continue this import.`,
+      });
+      draw();
+      return;
+    }
+    if (does.kind === "import_recordings") {
+      works.set(id, {
+        canPressAgain: true,
+        note: `On ${computerName()}, click the L in the menu bar, then Computer overview to import recordings.`,
+      });
+      draw();
+      return;
+    }
+    if (does.kind === "retry") {
+      works.set(id, {
+        canPressAgain: true,
+        note: `On ${computerName()}, click the L in the menu bar, then Computer overview.`,
+      });
+      draw();
+      return;
+    }
+    if (does.kind === "sign_in" && does.with === "google") {
+      tellHost({
+        account: does.account,
+        kind: "sign_in",
+        network: "google",
+        title: nodeOf(id)?.name ?? "Google",
+      });
+      return;
+    }
   }
   if (does.kind === "import") {
     importing = does.source;
@@ -918,6 +1071,7 @@ async function read() {
   try {
     const answer = await call("/status/overview");
     isRefused = answer.status === 401;
+    isNotFound = isInApp && answer.status === 404;
     if (answer.ok) {
       fresh = /** @type {Overview} */ (await answer.json());
     }
@@ -954,6 +1108,9 @@ async function read() {
 
 /** A backup's key he hasn't saved comes before anything here: one can be made long after he left setup. */
 async function giveWayToKey() {
+  if (isInApp) {
+    return;
+  }
   try {
     const answer = await call("/overview/key-unsaved");
     if (!answer.ok) {
@@ -998,6 +1155,18 @@ function follow() {
 document.addEventListener("visibilitychange", follow);
 window.addEventListener("life:seen", (event) => {
   isHostSeen = Boolean(/** @type {CustomEvent<boolean>} */ (event).detail);
+  if (isHostSeen && isInApp) {
+    let cleared = false;
+    for (const [id, work] of works) {
+      if (work.busy === "Opening…") {
+        works.delete(id);
+        cleared = true;
+      }
+    }
+    if (cleared) {
+      draw();
+    }
+  }
   follow();
 });
 window.addEventListener("life:refresh", () => {
@@ -1035,7 +1204,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || document.querySelector("dialog[open]")) {
     return;
   }
-  if (settingsView.el.hidden === false) {
+  if (settingsView && settingsView.el.hidden === false) {
     if (settingsView.clearSearchIfActive()) {
       event.preventDefault();
     } else {

@@ -51,6 +51,12 @@ body {
   padding-top: 28px;
 }
 
+@media (max-width: 940px) {
+  .in-app .panel {
+    width: 316px;
+  }
+}
+
 h1,
 h2,
 .count,

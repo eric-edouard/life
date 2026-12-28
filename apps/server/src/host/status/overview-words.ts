@@ -1,6 +1,6 @@
 import { DAY, daysBefore, MIN } from "../../core/clock";
 import { wall, zoneNow } from "../../memory/time/zone-store";
-import type { OverviewNode } from "../../wire/overview";
+import type { ActivityPage, Overview, OverviewNode } from "../../wire/overview";
 import type { HostPlatform } from "../platform/host-platform-contract";
 
 // How the overview says a number, an amount of time and a moment: once, so the map, the details and the headline agree.
@@ -103,12 +103,18 @@ export const listOf = (words: readonly string[]) =>
     : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 
 const MAC = /\b(this|the|your) Mac\b/gi;
+const COMPUTER = /\b(?:this|the|your) (?:Mac|PC|computer)\b/gi;
 
-/** Words written for a Mac, on the computer they are read on: "this PC" for "this Mac". */
+/** Words written for a Mac, on the computer they are read on: "this PC" for "this Mac", or a paired computer's name. */
 export const onThisComputer = (
   words: string,
-  computer: HostPlatform["computerWord"]
-) => (computer === "Mac" ? words : words.replace(MAC, `$1 ${computer}`));
+  computer: HostPlatform["computerWord"] | { named: string }
+) =>
+  typeof computer === "string"
+    ? computer === "Mac"
+      ? words
+      : words.replace(MAC, `$1 ${computer}`)
+    : words.replace(COMPUTER, computer.named);
 
 /** A node with nothing to say yet: each builder names only what it has. */
 export const overviewNodeOf = (
@@ -133,7 +139,7 @@ export const overviewNodeOf = (
 /** `node` in the words of the computer it is read on. */
 export const nodeOnThisComputer = (
   node: OverviewNode,
-  computer: HostPlatform["computerWord"]
+  computer: HostPlatform["computerWord"] | { named: string }
 ): OverviewNode => ({
   ...node,
   about: onThisComputer(node.about, computer),
@@ -141,6 +147,69 @@ export const nodeOnThisComputer = (
     node.privacy === null ? null : onThisComputer(node.privacy, computer),
   status: onThisComputer(node.status, computer),
 });
+
+/** Rewrites an overview's visible strings to name the paired computer instead of "this Mac" / "this PC". */
+export function overviewForPairedComputer(
+  overview: Overview,
+  named: string
+): Overview {
+  const target = { named };
+  const say = (words: string) => onThisComputer(words, target);
+  const rewriteNode = (node: OverviewNode): OverviewNode => ({
+    ...nodeOnThisComputer(node, target),
+    controls: node.controls.map((control) => ({
+      ...control,
+      choices: control.choices.map((choice) => ({
+        ...choice,
+        confirm:
+          choice.confirm === null
+            ? null
+            : {
+                ...choice.confirm,
+                title: say(choice.confirm.title),
+                words: say(choice.confirm.words),
+              },
+        label: say(choice.label),
+      })),
+      detail: control.detail === null ? null : say(control.detail),
+      label: say(control.label),
+    })),
+    facts: node.facts.map((fact) => ({
+      ...fact,
+      value: say(fact.value),
+    })),
+    line: say(node.line),
+    name: say(node.name),
+    recent: node.recent.map((item) => ({
+      ...item,
+      words: say(item.words),
+    })),
+  });
+  return {
+    ...overview,
+    computer: rewriteNode(overview.computer),
+    detail: say(overview.detail),
+    headline: say(overview.headline),
+    life: overview.life.map(rewriteNode),
+    sources: overview.sources.map(rewriteNode),
+  };
+}
+
+/** Rewrites an activity page's visible strings to name the paired computer. */
+export function activityPageForPairedComputer(
+  page: ActivityPage,
+  named: string
+): ActivityPage {
+  const target = { named };
+  return {
+    ...page,
+    lines: page.lines.map((line) => ({
+      ...line,
+      detail: line.detail === null ? null : onThisComputer(line.detail, target),
+      words: onThisComputer(line.words, target),
+    })),
+  };
+}
 
 const ADDRESS = /[^\s@<>()"“”]+@[^\s@<>()"“”]+\.[a-z]{2,}/gi;
 const LONG_NUMBER = /#?\+?\d(?:[\s().\-/]?\d){7,}/g;

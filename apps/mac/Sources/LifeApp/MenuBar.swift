@@ -317,6 +317,13 @@ struct MenuBar: View {
             Button("Open Life", action: openLife)
                 .buttonStyle(.plain)
                 .menuRow()
+            if supervisor.info?.started == true {
+                Button("Computer overview…") {
+                    OverviewWindow.show(supervisor: supervisor)
+                }
+                .buttonStyle(.plain)
+                .menuRow()
+            }
             if supervisor.info?.showExportRecordings == true {
                 Menu("Voice") {
                     Button("Export recordings…") { Task { await exportRecordings() } }

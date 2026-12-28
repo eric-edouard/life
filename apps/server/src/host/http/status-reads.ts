@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { off } from "../../core/outputs";
 import { isAbortError } from "../../core/proc";
-import { notDone, refusalOfWords, Refused } from "../../core/refused";
+import { notDone, Refused } from "../../core/refused";
 import { same } from "../../core/secret";
 import { readCurrentSituation } from "../../memory/pages/situation-reads";
 import { isoDate } from "../../records/fields";
@@ -45,10 +45,8 @@ import { readEmbedderModelStatus } from "../processes/embedder-model";
 import { runningMattersInWorker } from "../search/search-in-worker";
 import { changeSetting } from "../settings/settings-gate";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
-import { readSettingsView } from "../setup/settings-view";
 import { readSignedInSite } from "../site-sign-in/sign-in-by-his-word";
 import { SiteUse } from "../site-sign-in/signed-in-site-call";
-import { ActivityWordsQuery, readActivityWords } from "../status/activity-page";
 import {
   ActivityQuery,
   readActivityContent,
@@ -60,11 +58,11 @@ import {
   overviewRoutes,
 } from "../status/overview/overview-page";
 import { createOverview } from "../status/read-overview";
-import { readActivityText } from "../status/saved-conversation-text";
 import {
   isBeforeWriteBoundary,
   readMigrationProgress,
 } from "../updates/recovery-handshake";
+import { createOverviewStatusRoutes } from "./mac-overview-routes";
 import { liveFold } from "./tools/messaging-tools";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
@@ -88,25 +86,6 @@ const HandoffAckBody = z
   .strict();
 const HandoffIdBody = z.object({ id: z.string().min(1).max(200) }).strict();
 const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
-const SettingsChangeBody = z
-  .object({
-    changes: z
-      .array(
-        z
-          .object({ key: z.string().min(1), value: z.unknown() })
-          .strict()
-          .refine(
-            (c) =>
-              Object.prototype.hasOwnProperty.call(c, "value") &&
-              c.value !== undefined,
-            { message: "value is required" }
-          )
-      )
-      .min(1)
-      .max(20),
-    confirmed: z.boolean().optional(),
-  })
-  .strict();
 
 // The Mac app's local port (`LOCAL_PORT`, loopback only, never exposed to any tunnel or MacLink):
 // - `GET /status/integrations`: the integrations (`host/integrations/integrations.ts`), as JSON for Life.app's setup window and menu.
@@ -308,29 +287,7 @@ export function createStatusReads(
         ? Response.json(found, { headers: HEADERS })
         : text("nothing to open by this id", 404);
     })
-    .get("/status/overview", async () => {
-      const overview = await readOverview();
-      // Its windows ask again, on their starting page or on what they show.
-      return overview === null
-        ? text("still reading", 503)
-        : Response.json(overview, { headers: HEADERS });
-    })
-    .get("/status/overview/activity", async (c) => {
-      const q = ActivityWordsQuery.safeParse(c.req.query());
-      return q.success
-        ? Response.json(await readActivityWords(q.data), { headers: HEADERS })
-        : text("not an activity query", 400);
-    })
-    .get("/status/overview/words", async (c) => {
-      const q = ActivityContentQuery.safeParse(c.req.query());
-      if (!q.success) {
-        return text("not a content query", 400);
-      }
-      const found = await readActivityText(q.data.id, q.data.from);
-      return found
-        ? Response.json(found, { headers: HEADERS })
-        : text("nothing to open by this id", 404);
-    })
+    .route("/", createOverviewStatusRoutes({ readOverview }))
     .get("/status/embedder", () =>
       Response.json(readEmbedder(), { headers: HEADERS })
     )
@@ -352,41 +309,6 @@ export function createStatusReads(
           e instanceof Refused
             ? e.message
             : notDone("Life couldn't update semantic search download.").message;
-        return Response.json(
-          { error: message },
-          { headers: HEADERS, status: 400 }
-        );
-      }
-    })
-    .get("/status/settings", async () =>
-      Response.json(await readSettingsView(), { headers: HEADERS })
-    )
-    .post("/status/settings", async (c) => {
-      const parsed = SettingsChangeBody.safeParse(
-        await c.req.json().catch(() => null)
-      );
-      if (!parsed.success) {
-        return Response.json(
-          { error: notDone("invalid settings change request.").message },
-          { headers: HEADERS, status: 400 }
-        );
-      }
-      try {
-        const results = await changeSetting(
-          parsed.data.changes,
-          "Life on Mac",
-          "tap",
-          parsed.data.confirmed === true ? { by: "tap" } : undefined
-        );
-        return Response.json({ ok: true, results }, { headers: HEADERS });
-      } catch (e) {
-        const message =
-          e instanceof Refused ||
-          (e instanceof Error &&
-            (refusalOfWords(e.message) !== undefined ||
-              e.message.startsWith("Only partly done:")))
-            ? e.message
-            : notDone("Life couldn't save this setting.").message;
         return Response.json(
           { error: message },
           { headers: HEADERS, status: 400 }

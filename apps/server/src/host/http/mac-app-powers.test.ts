@@ -27,7 +27,7 @@ import {
   RESOURCE,
   ISSUER,
 } from "../../test-data/connector/mcp-test-harness";
-import { Overview, OverviewNode, OverviewSatellite } from "../../wire/overview";
+import { Overview } from "../../wire/overview";
 import { MAIN_SESSION_PATH } from "../connector/connector-http";
 import { keyRefusal } from "../connector/local-key";
 import * as macLink from "../connector/mac-link";
@@ -244,41 +244,19 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
         .map((t) => t.name)
         .sort()
     ).toEqual(calls.map(([name]) => name).sort());
-    const flowNode = OverviewNode.pick({
-      arrived: true,
-      collectedOn: true,
-      group: true,
-      health: true,
-      hostComputer: true,
-      icon: true,
-      id: true,
-      line: true,
-      name: true,
-    })
-      .extend({ hostOnly: z.boolean() })
-      .strict();
-    const flowSchema = z.strictObject({
-      computer: flowNode,
-      life: z.array(flowNode),
-      satellite: OverviewSatellite.pick({
-        health: true,
-        hostComputer: true,
-        line: true,
-        name: true,
-        state: true,
-      })
-        .strict()
-        .nullable(),
-      sources: z.array(flowNode),
-    });
-    expect((await fetch(new URL("/live-flow", server.url))).status).toBe(401);
+    expect((await fetch(new URL("/status/overview", server.url))).status).toBe(
+      401
+    );
     const conflict = await bearer("desktop", { macApp: true, phone: true });
-    expect((await request(conflict, "GET", "/live-flow")).status).toBe(401);
+    expect((await request(conflict, "GET", "/status/overview")).status).toBe(
+      401
+    );
     for (const [client, claims, allowed, status] of cases) {
       const token = await bearer(client, claims);
-      const flow = await request(token, "GET", "/live-flow");
-      expect(flow.status, client).toBe(
-        allowed ? 200 : status === 401 ? 401 : 403
+      const isMacApp = "macApp" in claims && status === 200;
+      const ov = await request(token, "GET", "/status/overview");
+      expect(ov.status, client).toBe(
+        isMacApp ? 200 : status === 401 ? 401 : 403
       );
       expect((await request(token, "POST", "/sign-in")).status, client).toBe(
         allowed ? 400 : status === 401 ? 401 : 403
@@ -324,24 +302,18 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
     }
     expect(sleep).toHaveBeenCalledTimes(4);
     const mac = await bearer("desktop", { macApp: true });
-    const flow = await request(mac, "GET", "/live-flow");
-    expect(flow.headers.get("cache-control")).toBe("no-store");
-    const map = flowSchema.parse(await flow.json());
-    expect(map.satellite?.name).toBe("Helper");
-    expect(map.sources.find((node) => node.name === photos.name)).toEqual({
-      arrived: photos.arrived,
-      collectedOn: "primary",
-      group: photos.group,
-      health: photos.health,
-      hostOnly: false,
-      icon: photos.icon,
-      id: photos.id,
-      line: photos.line,
-      name: photos.name,
-    });
-    expect(map.computer.hostOnly).toBe(true);
-    expect(map.life).toHaveLength(overview.life.length);
-    expect(map.sources).toHaveLength(overview.sources.length);
+    const ov = await request(mac, "GET", "/status/overview");
+    expect(ov.status).toBe(200);
+    expect(ov.headers.get("cache-control")).toBe("no-store");
+    const parsedOverview = Overview.parse(await ov.json());
+    expect(parsedOverview.satellite?.name).toBe("Helper");
+    expect(parsedOverview.computer.name).not.toBe("This Mac");
+    expect(parsedOverview.life).toHaveLength(overview.life.length);
+    expect(parsedOverview.sources).toHaveLength(overview.sources.length);
+    expect((await request(mac, "GET", "/live-flow")).status).toBe(404);
+    expect((await request(mac, "GET", "/overview/key-unsaved")).status).toBe(
+      404
+    );
     expect((await putToken(mac)).status).toBe(403);
     for (const [method, path] of closed)
       expect((await request(mac, method, path)).status, path).toBe(403);
@@ -534,7 +506,7 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
       ).json
     ).toMatchObject({ result: { isError: false } });
     expect(await reader.read()).toEqual({ done: true, value: undefined });
-    expect((await request(mac, "GET", "/live-flow")).status).toBe(401);
+    expect((await request(mac, "GET", "/status/overview")).status).toBe(401);
     expect((await request(mac, "POST", "/sign-in")).status).toBe(401);
     expect(phoneState()).toEqual(before);
   } finally {
