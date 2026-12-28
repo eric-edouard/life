@@ -343,6 +343,18 @@ test("a matter needs him when its next step is his answer or only his to do, unl
     text: "When?",
     waitsOn: "his answer",
   });
+  // Two matters share a step: each shows the card asked on it, and one with none shows the shared step's.
+  const cards = [
+    { matter: "mat_a", question: "Is this yours?", subject: "step" },
+    { matter: "mat_b", question: "Any staff?", subject: "step" },
+  ];
+  const shown = (id: string) =>
+    nextStepNow({ id, steps: [{ ref: "step" }] }, cards)?.text;
+  expect(["mat_a", "mat_b", "mat_c"].map(shown)).toEqual([
+    "Is this yours?",
+    "Any staff?",
+    "Is this yours?",
+  ]);
   expect(needsYouOf(next("wait_owner_request"), 0)).toBe(true);
   expect(needsYouOf(next("do"), 0)).toBe(false);
   expect(needsYouOf(next("wait_event"), 0)).toBe(false);

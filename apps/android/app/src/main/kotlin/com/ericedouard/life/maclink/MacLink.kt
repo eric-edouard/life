@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit
 
 /** The computer closed this phone's connection as one it never paired, before it read anything: nothing ran. Its own
  * error, never a 401, which would spend a refresh and could end the pairing. */
-class MacLinkNotPaired : IOException("Your computer does not know this phone any more. Pair again.")
+class MacLinkNotPaired : IOException("Your computer doesn’t know this phone right now.")
 
 /** The computer did not answer the dial: nothing left this phone. */
 class MacLinkUnreachable(cause: Throwable? = null) : IOException("Your computer cannot be reached.", cause)

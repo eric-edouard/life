@@ -88,12 +88,24 @@ private func life(host: String, code: String = "ABC234") -> @Sendable (Seen) -> 
     #expect(paired.endpoint.clientID == "client-9")
 }
 
-@Test func aRefreshLifeRefusesForGoodIsNotPaired() async throws {
+@Test func aRefreshLifeRefusesIsUnknownPhone() async throws {
     let host = newHost()
     let session = Stub.session(host: host, life(host: host))
     let oauth = LifeOAuth(session: session, now: { epoch })
     // "refresh-1" is not the one Life holds.
-    await #expect(throws: MCPError.notPaired) { try await oauth.refresh(credentials(host: host)) }
+    await #expect(throws: MCPError.unknownPhone) { try await oauth.refresh(credentials(host: host)) }
+}
+
+@Test func aLinkRefusedDuringRefreshIsAskedOnceNotTwice() async throws {
+    let host = newHost()
+    let calls = Mutex(0)
+    let session = Stub.session(host: host) { _ in
+        calls.withLock { $0 += 1 }
+        return Reply(failure: .userAuthenticationRequired)
+    }
+    let oauth = LifeOAuth(session: session, now: { epoch })
+    await #expect(throws: MCPError.unknownPhone) { try await oauth.refresh(credentials(host: host)) }
+    #expect(calls.withLock { $0 } == 1)
 }
 
 @Test func aRefreshWhoseReplyWasLostIsAskedOnceMore() async throws {
@@ -198,8 +210,19 @@ private func life(host: String, code: String = "ABC234") -> @Sendable (Seen) -> 
     #expect(approval.form["phoneProof"] == nil)
     let client = MCPClient(session: LifeSession(store: store, oauth: oauth, now: { epoch }), urlSession: session)
     for _ in 0..<2 {
-        await #expect(throws: MCPError.notPaired) { try await client.call("read_thread") }
+        await #expect(throws: MCPError.unknownPhone) { try await client.call("read_thread") }
     }
+    // A refusal keeps the pairing; relaunching never pairs itself again.
+    #expect(store.reload() == paired)
+    let afterRefusal = LifeToken(
+        defaults: defaults, readKeychain: read, saveKeychain: save,
+        deleteKeychain: { account in saved.withLock { $0[account] = nil } }, destination: .mac)
+    await launch(afterRefusal, link: url)
+    #expect(requests == 2)
+    #expect(afterRefusal.load() == paired)
+
+    // Explicit Forget clears the pairing, marks it revoked, and relaunching still never pairs itself again.
+    store.clear()
     #expect(store.reload() == nil)
     #expect(saved.withLock { $0.isEmpty })
     let restarted = LifeToken(
@@ -214,5 +237,8 @@ private func life(host: String, code: String = "ABC234") -> @Sendable (Seen) -> 
     let replacement = try dialIDs()
     #expect(!replacement.isEmpty)
     #expect(Set(original).isDisjoint(with: replacement))
-    #expect(calls.withLock { $0.dropFirst(posts.count).map { $0.url.path } } == ["/mcp", "/auth/oauth2/token"])
+    #expect(
+        calls.withLock { $0.dropFirst(posts.count).map { $0.url.path } } == [
+            "/mcp", "/auth/oauth2/token", "/mcp", "/auth/oauth2/token",
+        ])
 }

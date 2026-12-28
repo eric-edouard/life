@@ -160,6 +160,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
                 isWindows = ComputerSystem.of(app.hostUpdates.status?.platform) == ComputerSystem.Windows,
                 isOff = app.isLifeReached == false,
                 isUpdatingComputer = app.hostUpdates.isUpdatingComputer,
+                outOfReachReason = app.thread.outOfReachReason,
                 excludeOther = { app.openSettings(SettingsOpening(listOf(SettingsPath.Value(SettingsMap.EXCLUDED_APPS)))) },
             ) { OnComputer(app, COMPUTER_SCREEN_STEP, "Allow", isPrimary = true) }
         }

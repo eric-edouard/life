@@ -1,6 +1,13 @@
 import Foundation
+import Glance
 import LifeUI
 import LifeWire
+import SwiftUI
+
+extension EnvironmentValues {
+    /// Why Life cannot be reached right now, injected by `View.stores(in:)` so `DesignSystem` views never name `Connector`.
+    @Entry var lifeReach: AskedAsk.Reach = .here
+}
 
 /// What the one out-of-reach mark says, the app's `ConnectionToast` and a sheet's inline `MessagingOutOfReach`:
 /// the title and mark by why Life can't be reached, with since when beside the title (so the line under it stays
@@ -11,13 +18,21 @@ struct OutOfReachNotice: Equatable {
     /// Under the title in Messaging; the thread says what waits instead (`Notices`).
     let messagingWords: String
 
-    static func of(isOffline: Bool) -> OutOfReachNotice {
-        isOffline
-            ? OutOfReachNotice(
+    static func of(_ reach: AskedAsk.Reach) -> OutOfReachNotice {
+        switch reach {
+        case .offline:
+            OutOfReachNotice(
                 title: PhoneCopy.offline, mark: .offline, messagingWords: PhoneCopy.connectToChangeChats)
-            : OutOfReachNotice(
+        case .unknownPhone:
+            OutOfReachNotice(
+                title: "Your computer doesn’t know this \(DestinationCopy.phone)", mark: .mac,
+                messagingWords:
+                    "Chat changes are unavailable until your computer knows this \(DestinationCopy.phone) again")
+        case .computerNotAnswering, .here:
+            OutOfReachNotice(
                 title: GlanceCopy.yourComputerIsnTAnswering, mark: .mac,
                 messagingWords: "Chat changes are unavailable until your computer answers")
+        }
     }
 
     /// The thread's title, then since when, on the chat rows' clock (the phone's locale; past today, their day):

@@ -32,6 +32,7 @@ import {
   OWNER_REQUESTS_VERSION,
   SubmittedRequestEvent,
 } from "../../memory/owner-requests/submitted-request-events";
+import { settledBetween } from "../../memory/owner-requests/submitted-request-windows";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore, writing } from "../store/agent-service-writes";
@@ -75,7 +76,8 @@ const cleanState = async (): Promise<void> => {
 
 const submitCard = (
   push: SubmittedRequestForOwner["push"],
-  dueInHours: number
+  dueInHours: number,
+  more: object = {}
 ): Promise<{ id: string }> =>
   submitOwnerRequest(
     "agent_service",
@@ -92,6 +94,7 @@ const submitCard = (
       ...(push ? { push } : {}),
       recommended: "yes",
       title: "Wire approval",
+      ...more,
     },
     clock(),
     undefined,
@@ -255,6 +258,81 @@ const readVisibilitySnapshot = async (
   };
 };
 const SHOWN = { isListed: true, inThread: true };
+
+// The owner, 28 Dec 2026: he answered one card, the agent then replaced its older one, and nothing told him.
+describe("own-replacement: a card an agent replaces by itself shows at once, its push the gate's", () => {
+  /** Alerts sent by the next tick; his phone is also told to take the old card's notification away. */
+  const alertsAfter = async (h: GateHarness) => {
+    await tickAt(h, inHours(1) + MIN);
+    expect(h.pushed).toContainEqual(
+      expect.objectContaining({ kind: "requestsForOwner.removed" })
+    );
+    return h.pushed.filter((p) => JSON.stringify(p).includes(".new")).length;
+  };
+  const replaceAfterAnswer = async (
+    h: GateHarness,
+    push: SubmittedRequestForOwner["push"]
+  ) => {
+    const old = await submitAndGate(h.store, "now");
+    expect(await tickAt(h, inHours(1))).toBe(1);
+    h.spies.push(
+      spyOn(requestAssignments, "requestAssignmentsOf").mockImplementation(
+        (_db, cards) => new Map(cards.map((c) => [c.id, "asg_000000000001"]))
+      )
+    );
+    writing(h.store.db, () =>
+      h.store.db.run(
+        "insert into turn (agent_id, assignment_id, cause, started_at, begun_at) values ('agt_000000000001', 'asg_000000000001', 'answer', ?1, ?1)",
+        [iso(clock().getTime())]
+      )
+    );
+    const { id } = await submitCard(push, 48, {
+      changed: ["condition"],
+      revises: old,
+    });
+    expect(requireCard(old).withdrawn?.replacedBy).toBe(id);
+    // Before the gate's next look: a thread read stops short of its own instant.
+    setSystemTime(new Date(clock().getTime() + SECOND));
+    expect(isVisibleToOwner(requireCard(id), clock())).toBe(true);
+    expect(await readVisibilitySnapshot(id)).toStrictEqual(SHOWN);
+    return id;
+  };
+
+  it("pushes after his answer, even at Only what I ask", async () => {
+    for (const level of ["medium", "asked"] as const) {
+      await withGateEnv(async (h) => {
+        const id = await replaceAfterAnswer(h, "good_moment");
+        setLevel(level);
+        expect(await alertsAfter(h)).toBe(2);
+        expect(requireCard(id).delivered).toMatchObject({ verdict: "deliver" });
+      });
+    }
+  });
+
+  it("asked `none`, or under his quiet, it does not push", async () => {
+    await withGateEnv(async (h) => {
+      await replaceAfterAnswer(h, "none");
+      expect(await alertsAfter(h)).toBe(1);
+    });
+    await withGateEnv(async (h) => {
+      const id = await replaceAfterAnswer(h, "now");
+      tell("quiet");
+      expect(await alertsAfter(h)).toBe(1);
+      expect(requireCard(id).delivered).toMatchObject({ verdict: "hold" });
+    });
+  });
+
+  it("does not wake its own agent about the card it replaced", async () => {
+    await withGateEnv(async (h) => {
+      const id = await replaceAfterAnswer(h, "now");
+      const all = agentQuestionsNow(clock());
+      expect(all.some((d) => d.id === id)).toBe(true);
+      expect(
+        settledBetween(all, BASE, new Date(clock().getTime() + HOUR))
+      ).toStrictEqual([]);
+    });
+  });
+});
 
 describe("held-card-shows: every hold delays the push, never the card", () => {
   for (const [name, rule, hold] of [

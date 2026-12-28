@@ -220,17 +220,19 @@ class ReminderRingTest {
         assertTrue("reminder.rem_a.$at" in rig.scheduler.scheduled)
     }
 
-    @Test fun notPairedClearsRingsAndPreservesUnsentQueue() = runBlocking {
+    @Test fun refusalKeepsRingsSetAndPreservesUnsentQueue() = runBlocking {
         val rig = Rig()
         rig.api.nextRings = plan()
         rig.ringer.sync(paired, now = beforeThePlan, zone = paris)
         rig.api.nextRings = null
         val row = rig.scheduler.scheduled["reminder.rem_a.2026-11-19T08:00:00Z"]!!.first.toReminder()
         rig.ringer.answer(ReminderAnswer(ReminderAnswer.Word.DONE, row), paired, now = beforeThePlan, zone = paris)
-        rig.api.ringingError = LifeError.NotPaired
-        rig.ringer.sync(paired, now = beforeThePlan, zone = paris)
-        assertTrue(rig.scheduler.scheduled.isEmpty())
-        assertTrue(rig.scheduler.clearedAll)
+        for (error in listOf(LifeError.UnknownPhone, LifeError.NotPaired)) {
+            rig.api.ringingError = error
+            rig.ringer.sync(paired, now = beforeThePlan, zone = paris)
+            assertFalse(rig.scheduler.scheduled.isEmpty())
+            assertFalse(rig.scheduler.clearedAll)
+        }
         assertEquals(1, rig.store.queue.size)
     }
 

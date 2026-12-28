@@ -1561,3 +1561,72 @@ test("expiry during OAuth lock contention refuses both endpoint proof and author
   );
   expect(readOAuthState().pairing?.prover).toBeUndefined();
 });
+
+test("keep-phone-pairing guard: real removal refuses access, refresh and link at once and stays refused after 20 retries", async () => {
+  const client = await registered("Guard Phone");
+  const id = phoneId("guard-removed");
+  const code = pair(undefined, undefined, PHONE_PROOF);
+  expect(provePairing(code, [id])).toBe(true);
+  const tokens = await signIn(client, code, CALLBACK, PHONE_PROOF);
+  if (!("refresh_token" in tokens)) throw new Error("phone pairing failed");
+  revokePairedApp(client, "remove guard phone", "tap");
+  expect(isPairedPhone(id)).toBe(false);
+  expect(await verify(tokens.access_token)).toMatchObject({
+    refusal: "invalid",
+  });
+  for (let i = 0; i < 20; i += 1) {
+    const res = await rotate(client, tokens.refresh_token);
+    expect(res.status).toBe(400);
+    expect(await verify(tokens.access_token)).toMatchObject({
+      refusal: "invalid",
+    });
+    expect(isPairedPhone(id)).toBe(false);
+  }
+});
+
+test("keep-phone-pairing guard: empty list refuses then real list returns and same phone token works", async () => {
+  const client = await registered("Guard Recover Phone");
+  const id = phoneId("guard-recover");
+  const code = pair(undefined, undefined, PHONE_PROOF);
+  expect(provePairing(code, [id])).toBe(true);
+  const tokens = await signIn(client, code, CALLBACK, PHONE_PROOF);
+  if (!("refresh_token" in tokens)) throw new Error("phone pairing failed");
+  const realFile = readFileSync(SECRETS.oauth, "utf8");
+  try {
+    writeSecret("oauth", `${JSON.stringify({ clients: {}, refresh: {} })}\n`);
+    expect(isPairedPhone(id)).toBe(false);
+    expect(await verify(tokens.access_token)).toMatchObject({
+      refusal: "invalid",
+    });
+    expect((await rotate(client, tokens.refresh_token)).status).toBe(400);
+  } finally {
+    writeSecret("oauth", realFile);
+  }
+  expect(isPairedPhone(id)).toBe(true);
+  expect(await verify(tokens.access_token)).toMatchObject({ clientId: client });
+  expect((await rotate(client, tokens.refresh_token)).status).toBe(200);
+});
+
+test("keep-phone-pairing guard: older sign-in file refuses and stays byte-identical after 20 retries, newer file restored works", async () => {
+  const client = await registered("Guard Restore Phone");
+  const id = phoneId("guard-restore");
+  const code = pair(undefined, undefined, PHONE_PROOF);
+  expect(provePairing(code, [id])).toBe(true);
+  const first = await signIn(client, code, CALLBACK, PHONE_PROOF);
+  if (!("refresh_token" in first)) throw new Error("phone pairing failed");
+  const olderFile = readFileSync(SECRETS.oauth, "utf8");
+  const rotated = z
+    .object({ access_token: z.string(), refresh_token: z.string() })
+    .parse(await (await rotate(client, first.refresh_token)).json());
+  const newerFile = readFileSync(SECRETS.oauth, "utf8");
+  try {
+    writeSecret("oauth", olderFile);
+    for (let i = 0; i < 20; i += 1) {
+      expect((await rotate(client, rotated.refresh_token)).status).toBe(400);
+    }
+    expect(readFileSync(SECRETS.oauth, "utf8")).toBe(olderFile);
+  } finally {
+    writeSecret("oauth", newerFile);
+  }
+  expect((await rotate(client, rotated.refresh_token)).status).toBe(200);
+});

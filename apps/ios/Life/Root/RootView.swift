@@ -962,6 +962,8 @@ struct RootView: View {
                     hostUpdates.isUpdatingComputer
                         ? (.info, "Your computer is updating", "Life will hear your pendant once it’s back.")
                         : (.warning, "Your computer isn’t answering", "Life will hear your pendant once it’s back.")
+                case .unknownPhone:
+                    (.warning, "Your computer doesn’t know this \(DestinationCopy.phone)", "Open Life.")
                 case .pendantDropped:
                     (.warning, "Pendant disconnected", "Life will hear your request once it syncs.")
                 case .liveLost:

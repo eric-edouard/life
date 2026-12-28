@@ -142,7 +142,8 @@ export function notificationOf(
       !isOnlyAsked(l) &&
       Date.parse(l.at) <= at &&
       l.until !== undefined &&
-      Date.parse(l.until) > day.from
+      // An agent's own revision is a hold over as it is written: it held nothing.
+      Date.parse(l.until) > Math.max(day.from, Date.parse(l.at))
   );
   const ids = last.decidedBy;
   return {

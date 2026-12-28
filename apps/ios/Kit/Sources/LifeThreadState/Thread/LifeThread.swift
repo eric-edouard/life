@@ -297,9 +297,10 @@ public final class LifeThread {
             case (.stopped, _), (.failed, .some): .settled(isWorkRunning: false)
             case (.failed, nil): .notSent(line: row.failure)
             case (_, let entry?): .taken(entry: entry)
-            case (.waiting, nil): .waiting(count: unsentCount, isOffline: reach != .computerNotAnswering)
+            case (.waiting, nil):
+                .waiting(count: unsentCount, reach: reach == .here ? .offline : reach)
             case (_, nil):
-                reach == .here ? .sending : .waiting(count: unsentCount, isOffline: reach == .offline)
+                reach == .here ? .sending : .waiting(count: unsentCount, reach: reach)
             }
         return AskedAsk(id: id, words: words, standing: standing)
     }
@@ -1509,8 +1510,8 @@ public final class LifeThread {
     public func heyLifeEndWasToasted(_ id: UUID) { heyLifeEndToasted = id }
 
     /// Life out of reach since `since`, last tried at `triedAt` (`SpokenAsks.outOfReach`).
-    public func outOfReach(isOffline: Bool, since: Date, triedAt: Date, now: Date = .now) {
-        heyLife.outOfReach(isOffline: isOffline, since: since, triedAt: triedAt, now: now)
+    public func outOfReach(reach: AskedAsk.Reach, since: Date, triedAt: Date, now: Date = .now) {
+        heyLife.outOfReach(reach: reach, since: since, triedAt: triedAt, now: now)
     }
 
     /// What carried his words stopped while the newest ask listened (`SpokenAsks.interrupted`).

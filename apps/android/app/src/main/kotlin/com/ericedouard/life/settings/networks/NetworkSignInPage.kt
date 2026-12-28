@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings.networks
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -89,7 +91,7 @@ internal fun NetworkSignInContent(app: App, network: String, name: String) {
             Column(Modifier.fillMaxSize().padding(padding), Arrangement.spacedBy(8.dp)) {
                 if (isOutOfReach) Said(
                     if (app.hostUpdates.isUpdatingComputer) "Your computer is updating right now."
-                    else "Your computer isn’t answering right now.",
+                    else (app.thread.outOfReachReason ?: OutOfReachReason.NotAnswering).shortLine,
                     isProblem = !app.hostUpdates.isUpdatingComputer,
                 )
                 Said(SiteSignInPolicy.passwordNote(name))

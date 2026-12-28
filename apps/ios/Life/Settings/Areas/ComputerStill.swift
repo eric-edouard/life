@@ -1,3 +1,4 @@
+import Glance
 import LifeNavigation
 import LifeReadState
 import LifeTransport
@@ -121,6 +122,7 @@ struct ComputerStillLook: View {
     var isBesideKeys = false
     var shape = ComputerShape.laptop
     let act: (Act) -> Void
+    @Environment(\.lifeReach) private var reach
 
     var body: some View {
         let tap = self.tap
@@ -184,7 +186,12 @@ struct ComputerStillLook: View {
         case .first: "Getting its screen"
         case .lost(let lastSeen?):
             "Last seen at \(lastSeen.formatted(date: .omitted, time: .shortened)). Trying again."
-        case .lost: isOutOfReach ? "This phone can’t reach your computer." : "Can’t get its screen. Trying again."
+        case .lost:
+            isOutOfReach
+                ? (reach == .unknownPhone
+                    ? "Your computer doesn’t know this \(DestinationCopy.phone) right now."
+                    : "This phone can’t reach your computer.")
+                : "Can’t get its screen. Trying again."
         case .asleep: "Wake it at the computer."
         case .displayOff:
             shape == .mini(hasScreen: false) ? "No screen connected" : "Its display is off"

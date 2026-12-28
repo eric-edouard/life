@@ -188,6 +188,7 @@ internal fun ChatListScreen(
                                 onToggleHidden = { action ->
                                     if (action.isHidden) app.showInLife(action.target) else app.hideInLife(action.target)
                                 },
+                                outOfReachReason = app.thread.outOfReachReason,
                                 mark = mark,
                             )
                         }

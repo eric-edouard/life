@@ -112,7 +112,8 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
     private static func isDefinitiveFailure(_ end: HeyLifeEnd) -> Bool {
         switch end {
         case .transcriptionOff, .noNews: true
-        case .wakeRefused, .pendantDropped, .liveLost, .offline, .macNotAnswering, .uploadFailed, .spokenCancelled:
+        case .wakeRefused, .pendantDropped, .liveLost, .offline, .macNotAnswering, .unknownPhone, .uploadFailed,
+            .spokenCancelled:
             false
         }
     }

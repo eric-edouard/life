@@ -375,7 +375,7 @@ extension CatalogView {
                     failure: .init(row: .notify, text: "Not saved: your computer didn’t confirm it"),
                     showsHidden: false)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    let notice = OutOfReachNotice.of(isOffline: false)
+                    let notice = OutOfReachNotice.of(.computerNotAnswering)
                     let now = Date()
                     NoticeBlock(
                         title: notice.title,

@@ -18,6 +18,8 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     /// The iPhone itself has no internet: nothing is known of the computer.
     case offline
     case outOfReach
+    /// The computer refused this phone's pairing: its own id so "Never remind me" for a sleeping computer never hides it.
+    case unknownPhone
     case memoryAIStopped(AIStop)
     case accessGone
     // Something is being lost now.
@@ -34,6 +36,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
         case .leftTyped: "leftTyped"
         case .offline: "offline"
         case .outOfReach: "outOfReach"
+        case .unknownPhone: "unknownPhone"
         case .memoryAIStopped: "memoryAI"
         case .accessGone: "access"
         case .backupStopped: "backup"
@@ -48,7 +51,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
         switch self {
         case .leftTyped: "Unlock"
         case .offline: "Internet"
-        case .outOfReach: "Connection"
+        case .outOfReach, .unknownPhone: "Connection"
         case .memoryAIStopped: "Memory AI"
         case .accessGone: "Access"
         case .backupStopped: "Backup"
@@ -61,14 +64,15 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     public var nameInside: String {
         switch self {
         case .leftTyped, .memoryAIStopped, .signedOut, .stepStopped: name
-        case .offline, .outOfReach, .accessGone, .backupStopped, .pendantFull: name.lowercased()
+        case .offline, .outOfReach, .unknownPhone, .accessGone, .backupStopped, .pendantFull: name.lowercased()
         }
     }
 
     /// Which of his three things it is about.
     public var thing: SettingsArea {
         switch self {
-        case .leftTyped, .outOfReach, .memoryAIStopped, .accessGone, .backupStopped, .stepStopped: .computer
+        case .leftTyped, .outOfReach, .unknownPhone, .memoryAIStopped, .accessGone, .backupStopped, .stepStopped:
+            .computer
         case .offline, .signedOut: .phone
         case .pendantFull: .pendant
         }
@@ -79,13 +83,15 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     /// - Parameter isPendantFull: what the phone itself hears from a pendant connected now.
     /// - Parameter isLeftTyped: what this phone holds of its last try (`UnlockMemory`): in reach or not, it stays.
     public static func inOrder(
-        isOutOfReach: Bool, isOffline: Bool = false, view: SettingsView?, integrations: IntegrationList?,
+        isOutOfReach: Bool, isOffline: Bool = false, isUnknownPhone: Bool = false, view: SettingsView?,
+        integrations: IntegrationList?,
         isPendantFull: Bool = false, isLeftTyped: Bool = false, now: Date
     ) -> [SettingsAlert] {
         let typed: [SettingsAlert] = isLeftTyped ? [.leftTyped] : []
         // What the computer said before it went away may no longer be so.
         guard !isOutOfReach else {
-            return typed + [isOffline ? .offline : .outOfReach] + (isPendantFull ? [.pendantFull] : [])
+            let reach: SettingsAlert = isOffline ? .offline : isUnknownPhone ? .unknownPhone : .outOfReach
+            return typed + [reach] + (isPendantFull ? [.pendantFull] : [])
         }
         var alerts: [SettingsAlert] = typed
         let on = (integrations?.all ?? []).filter { $0.state != .off }

@@ -8,6 +8,7 @@ struct ReadWait<V: Sendable>: View {
     let state: ReadState<V>
     /// What to say when the read came without it: a computer from before it was added sends nothing for it.
     var missing = PhoneCopy.olderComputer
+    @Environment(LifeReachability.self) private var reachability: LifeReachability?
 
     var body: some View {
         if let why {
@@ -22,7 +23,8 @@ struct ReadWait<V: Sendable>: View {
     private var why: String? {
         switch state.shown() {
         case .failed(let reason): reason
-        case .unreachable: MCPError.unreachable.reason
+        case .unreachable:
+            reachability?.isUnknownPhone == true ? MCPError.unknownPhone.reason : MCPError.unreachable.reason
         case .notPaired: MCPError.notPaired.reason
         default: nil
         }

@@ -282,3 +282,16 @@ test('hand-edit-after-change: his edit after his "Change something…" stands at
   });
   expect(sent).toEqual(["สวัสดีครับ Niran"]);
 });
+
+test("a paired app's own replacement of a plain card comes with no push: no gate reads its cards", async () => {
+  const { id } = await card(AGENT, { draft: undefined });
+  setSystemTime(at(1));
+  const next = await card(AGENT, {
+    changed: ["condition"],
+    draft: undefined,
+    revises: id,
+  });
+  expect(
+    agentQuestionsNow().find((d) => d.id === next.id)?.delivered
+  ).toMatchObject({ silent: true, verdict: "deliver" });
+});

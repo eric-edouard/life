@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -128,6 +130,7 @@ internal fun RememberedScreenRow(
 internal fun RememberedScreenContent(
     view: SettingsView, settings: SettingsModel, model: ScreenTodayModel, isWindows: Boolean, isOff: Boolean,
     isUpdatingComputer: Boolean = false,
+    outOfReachReason: OutOfReachReason? = null,
     excludeOther: () -> Unit, allow: @Composable () -> Unit,
 ) {
     val screen = RememberedScreen.of(view, model.today?.count, settings::shown)
@@ -153,8 +156,12 @@ internal fun RememberedScreenContent(
     if (today == null) {
         if (model.isAway || isOff) {
             Said(
-                if (isUpdatingComputer) "Your computer is updating. This page fills in by itself when it’s back."
-                else "Your computer isn’t answering. This page fills in by itself when it’s back."
+                when {
+                    isUpdatingComputer -> "Your computer is updating. This page fills in by itself when it’s back."
+                    outOfReachReason == OutOfReachReason.UnknownPhone ->
+                        "Your computer doesn’t know this phone right now. This page fills in by itself once your computer knows it again."
+                    else -> "Your computer isn’t answering. This page fills in by itself when it’s back."
+                }
             )
         } else {
             Said("One moment")

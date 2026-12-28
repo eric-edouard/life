@@ -298,7 +298,8 @@ struct SettingsHome: View {
             life: life, capture: capture, onboarding: onboarding, reminders: SettingsReminders())
         let isPendantHere = if case .ready = capture.status.connection { true } else { false }
         let now = SolvedNow(
-            isOffline: life.isOffline, isOutOfReach: life.isOutOfReach, view: settings,
+            isOffline: life.isOffline, isOutOfReach: life.isOutOfReach, isUnknownPhone: life.isUnknownPhone,
+            view: settings,
             integrations: integrations,
             setup: SetupProgress.now(
                 in: settings, phone: onboarding?.setupFacts ?? [:], alerts: needs.alerts),
@@ -316,7 +317,7 @@ extension SettingsNeeds {
         let (view, integrations) = (life.settings.value, life.integrations.value)
         let alerts = SettingsAlert.inOrder(
             isOutOfReach: life.isOutOfReach && !life.hostUpdates.isUpdatingComputer,
-            isOffline: life.isOffline, view: view, integrations: integrations,
+            isOffline: life.isOffline, isUnknownPhone: life.isUnknownPhone, view: view, integrations: integrations,
             isPendantFull: capture.isPendantFull, isLeftTyped: life.unlock.memory.isLeftTyped, now: .now)
         // Out of reach, its steps can't be finished nor known.
         let setup =

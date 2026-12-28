@@ -64,9 +64,11 @@ struct OverviewPane: View {
             .allowsHitTesting(!showsOutOfReachCard)
 
             if showsOutOfReachCard {
-                SettingsAlertCard(alert: .outOfReach, isOwn: true)
-                    .frame(maxWidth: Metrics.cardReadingWidth)
-                    .padding(Metrics.Spacing.xl)
+                SettingsAlertCard(
+                    alert: life.isOffline ? .offline : life.isUnknownPhone ? .unknownPhone : .outOfReach, isOwn: true
+                )
+                .frame(maxWidth: Metrics.cardReadingWidth)
+                .padding(Metrics.Spacing.xl)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

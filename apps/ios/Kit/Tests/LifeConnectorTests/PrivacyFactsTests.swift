@@ -179,7 +179,7 @@ private func account(_ id: String, _ driver: String, _ label: String) -> String 
     #expect(AppUse.pairingTitle(pairings[1], in: [pairings[1]], ownClient: "c_this") == "Connected")
     let own = AppUse.revokePrompt(isThisPhone: true)
     #expect(own.title == "Revoke this phone?")
-    #expect(own.message == "This phone loses Life right away. Pair it again from your computer.")
+    #expect(own.message == "This phone loses Life right away. What’s on it stays until you tap Forget.")
     let other = AppUse.revokePrompt(isThisPhone: false)
     #expect(other.title == "Revoke this app?")
 }
