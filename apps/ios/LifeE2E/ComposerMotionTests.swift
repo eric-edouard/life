@@ -267,6 +267,55 @@ import XCTest
         XCTAssertFalse(app.keyboards.firstMatch.exists)
     }
 
+    /// Real owner changes (push, replace, pop, tab switch) clear typed words and stop active dictation so nothing
+    /// crosses from the main thread to a request or from one request to another.
+    func testOwnerChangesNeverLeakDraftOrDictationAcrossDestinations() {
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = "Never cross"
+        launch("RQ1", extraArguments: ["-e2eKeepAnimations", "YES"])
+        appears(field, "main field")
+
+        // 1. Typed words on MainThread must not cross into a pushed Request page.
+        tapAtRest(field)
+        keyboardComesUp("main keyboard")
+        field.typeText("Thread draft")
+        poll("typed words appear in main field") { self.field.value as? String == "Thread draft" }
+        openCard("dec_000000000043")
+        appears(back, "request page")
+        let reqField = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'Ask Life'")
+        ).firstMatch
+        appears(reqField, "request field")
+        XCTAssertNotEqual(reqField.value as? String, "Thread draft", "typed words must not cross to request")
+
+        // 2. Active dictation on a Request page stops when replaced by another Request page.
+        let stop = app.buttons["Stop dictating"]
+        tapAtRest(dictate)
+        appears(stop, "dictation started on request 43", within: 3)
+        openCard("dec_000000000042")
+        poll("replacing request stops active dictation") { !stop.exists && self.dictate.exists }
+
+        // 3. Active dictation on a Request page stops when popping back to MainThread.
+        tapAtRest(dictate)
+        appears(stop, "dictation started on request 42", within: 3)
+        goBack("request 42")
+        poll("popping request stops active dictation") { !stop.exists && self.dictate.exists }
+
+        // 4. Active dictation on MainThread stops when opening a Request page.
+        tapAtRest(dictate)
+        appears(stop, "dictation started on main", within: 3)
+        openCard("dec_000000000043")
+        appears(back, "request 43 opened")
+        poll("pushing request stops main dictation") { !stop.exists && self.dictate.exists }
+        goBack("request 43")
+
+        // 5. Active dictation on MainThread stops on tab switch.
+        tapAtRest(dictate)
+        appears(stop, "dictation started before tab switch", within: 3)
+        tap(AID.messagingTab)
+        tap(AID.lifeTab)
+        poll("tab switch stops active dictation") { !stop.exists && self.dictate.exists }
+    }
+
     /// Dragging up on the microphone or dragging away from Send never sends; explicit Send still sends once.
     func testDraggingMicOrSendNeverSends() {
         let final = "Dragged words"
