@@ -178,7 +178,9 @@ public enum MacSettingsAvailability {
 public struct SettingsEscapeDeduplicator: Sendable, Equatable {
     public enum Source: Sendable, Equatable { case webView, searchField, shortcut }
 
-    public static let dualDeliveryWindow: TimeInterval = 0.15
+    /// Same-keypress dual delivery arrives within a single event dispatch (< 30 ms), whereas a fast real double Escape
+    /// (where press 1 drops field focus and press 2 arrives as `.shortcut`) is ~80-150 ms apart.
+    public static let dualDeliveryWindow: TimeInterval = 0.03
     private var lastSource: Source?
     private var lastTime: TimeInterval?
 

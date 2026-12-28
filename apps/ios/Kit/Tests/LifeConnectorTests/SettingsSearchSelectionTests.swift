@@ -2,17 +2,18 @@ import LifeNavigation
 import Testing
 
 struct SettingsSearchSelectionTests {
-    @Test func defaultsToFirstMatchAndRequiresExplicitSelectionForAskLife() {
+    @Test func defaultsToFirstMatchAndOpensOnSinglePress() {
         var state = SettingsSearchSelection<String>()
         #expect(!state.isActive)
         #expect(state.resolved(in: ["a", "b"]) == .unselected)
 
         state.updateQuery("sleep")
         #expect(state.isActive)
-        // With matches, first match is selected by default; Return opens it (never sends).
+        // With matches, first match is selected by default; Return opens it on one press (never sends).
         #expect(state.resolved(in: ["a", "b"]) == .result("a"))
-        let openFirst = state.submit(in: ["a", "b"])
+        let openFirst = state.pressReturn(in: ["a", "b"])
         #expect(openFirst == .open("a"))
+        state.releaseReturn()
 
         // Down moves through matches to Ask Life and clamps there.
         state.move(1, in: ["a", "b"])
@@ -33,26 +34,30 @@ struct SettingsSearchSelectionTests {
         #expect(state.resolved(in: ["a", "b"]) == .result("a"))
     }
 
-    @Test func noMatchesRequiresTwoNonRepeatReturnsToSend() {
+    @Test func noMatchesRequiresReleaseBeforeSecondReturnCanSend() {
         var state = SettingsSearchSelection<String>()
         state.updateQuery("zzzz-no-match")
         // Ask Life is never selected by default.
         #expect(state.resolved(in: []) == .unselected)
 
-        // First Return selects and highlights Ask Life without sending.
-        let first = state.submit(in: [])
+        // First press selects and highlights Ask Life without sending.
+        let first = state.pressReturn(in: [])
         #expect(first == .selectAskLife)
         #expect(state.resolved(in: []) == .askLife)
+        #expect(state.isReturnHeld)
 
-        // Held/repeating Return must not send.
-        let repeatKey = state.submit(in: [], isRepeat: true)
-        #expect(repeatKey == .ignore)
+        // Held Return (repeated press without release) must NOT send; missing release also fails safe.
+        let heldRepeat = state.pressReturn(in: [])
+        #expect(heldRepeat == .ignore)
 
-        // Second deliberate Return sends.
-        let second = state.submit(in: [])
+        // Real key release re-arms Return; second press now sends.
+        state.releaseReturn()
+        #expect(!state.isReturnHeld)
+        let second = state.pressReturn(in: [])
         #expect(second == .sendAskLife)
+        state.releaseReturn()
 
-        // Arrow Down or Up from .none also selects Ask Life.
+        // Arrow Down or Up from .unselected also selects Ask Life.
         state.updateQuery("still-none")
         state.move(1, in: [])
         #expect(state.resolved(in: []) == .askLife)
@@ -72,12 +77,13 @@ struct SettingsSearchSelectionTests {
 
         // All matches disappear (e.g. refresh shrinks list to empty) -> falls back to .unselected, NEVER Ask Life.
         #expect(state.resolved(in: []) == .unselected)
-        let afterShrink = state.submit(in: [])
+        let afterShrink = state.pressReturn(in: [])
         #expect(afterShrink == .selectAskLife)
+        state.releaseReturn()
 
         // Once Ask Life is explicitly selected, growing the list keeps Ask Life selected (never jumps to a setting).
         #expect(state.resolved(in: ["a", "b", "c"]) == .askLife)
-        let sendAfterGrow = state.submit(in: ["a", "b", "c"])
+        let sendAfterGrow = state.pressReturn(in: ["a", "b", "c"])
         #expect(sendAfterGrow == .sendAskLife)
     }
 

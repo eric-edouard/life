@@ -38,6 +38,7 @@ struct MacSettingsShell<StackView: View>: View {
     @State private var closeOverlayTrigger = 0
     @State private var escapeDedup = SettingsEscapeDeduplicator()
     @State private var search = SettingsSearchSelection<SettingsFind.Target>()
+    @State private var hasRefusedSend = false
 
     private static var floatingColumnWidth: CGFloat { 240 }
     private static var floatingInset: CGFloat { Metrics.Spacing.s }
@@ -188,7 +189,14 @@ struct MacSettingsShell<StackView: View>: View {
             door.pendingSettingsPlace = nil
         }
         .onChange(of: layout.isSettingsColumnFloating) { _, floating in
-            if !floating { isFloatingColumnOpen = false }
+            if !floating {
+                isFloatingColumnOpen = false
+            } else if !hasRefusedSend {
+                search.clearIfActive()
+            }
+        }
+        .onChange(of: search.query) { _, _ in
+            hasRefusedSend = false
         }
         .onChange(of: door.pendingSettingsPlace) { _, _ in
             door.resolvePendingSettingsPlace(in: settingsRead.value)
@@ -256,11 +264,14 @@ struct MacSettingsShell<StackView: View>: View {
     }
 
     private func closeFloatingColumn() {
-        search.clearIfActive()
+        if !hasRefusedSend {
+            search.clearIfActive()
+        }
         isFloatingColumnOpen = false
     }
 
     private func openSearchResult(_ item: SettingsFind) {
+        hasRefusedSend = false
         search.clearIfActive()
         Motion.animate(Motion.rise) {
             door.openSettingsSearchResult(item, in: settingsRead.value)
@@ -268,7 +279,11 @@ struct MacSettingsShell<StackView: View>: View {
     }
 
     private func askLifeFromSearch(_ words: String, fromFloatingColumn: Bool) {
-        guard SettingsAskSend.send(words, input: .typed, ask: activeAsk, thread: thread, door: door) else { return }
+        guard SettingsAskSend.send(words, input: .typed, ask: activeAsk, thread: thread, door: door) else {
+            hasRefusedSend = true
+            return
+        }
+        hasRefusedSend = false
         search.clearIfActive()
         if fromFloatingColumn { isFloatingColumnOpen = false }
     }

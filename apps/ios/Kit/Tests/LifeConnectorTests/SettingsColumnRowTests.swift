@@ -115,15 +115,21 @@ struct SettingsColumnRowTests {
         let laterOther = dedup.shouldHandle(source: .shortcut, at: 10.25)
         #expect(laterOther)
 
-        // Search field Escape + window cancel shortcut in the same press performs one step.
+        // Search field Escape + window cancel shortcut echo in the same press performs one step.
         var fieldDedup = SettingsEscapeDeduplicator()
         let fieldPress = fieldDedup.shouldHandle(source: .searchField, at: 20.0)
         #expect(fieldPress)
         let windowEcho = fieldDedup.shouldHandle(source: .shortcut, at: 20.005)
         #expect(!windowEcho)
-        // A second real Escape press from the search field performs the second step.
-        let secondFieldPress = fieldDedup.shouldHandle(source: .searchField, at: 20.05)
-        #expect(secondFieldPress)
+        // Fast real double Escape: press 1 drops field focus, press 2 arrives as .shortcut 100ms later -> runs!
+        let fastSecondPress = fieldDedup.shouldHandle(source: .shortcut, at: 20.10)
+        #expect(fastSecondPress)
+        // Two real Escape presses from the search field also perform two steps.
+        var twoFieldDedup = SettingsEscapeDeduplicator()
+        let firstField = twoFieldDedup.shouldHandle(source: .searchField, at: 30.0)
+        let secondField = twoFieldDedup.shouldHandle(source: .searchField, at: 30.05)
+        #expect(firstField)
+        #expect(secondField)
     }
 
     @Test func macSettingsAvailabilityExcludesPhoneOnlyRoutesAndUnlockFromPhone() {

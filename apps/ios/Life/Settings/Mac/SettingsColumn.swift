@@ -96,28 +96,18 @@ struct SettingsColumn: View {
             Glyph(.search, size: 14)
                 .foregroundStyle(Palette.muted)
                 .accessibilityHidden(true)
-            TextField("Search or ask", text: queryBinding)
-                .font(.line)
-                .foregroundStyle(Palette.fg)
-                .textFieldStyle(.plain)
-                .submitLabel(.go)
-                .onSubmit { activateSelectedSearchRow(isRepeat: false) }
-                .onKeyPress(keys: [.return], phases: [.repeat]) { _ in .handled }
-                .onKeyPress(.upArrow) {
-                    guard search.isActive else { return .ignored }
-                    search.move(-1, in: matchIDs)
-                    return .handled
-                }
-                .onKeyPress(.downArrow) {
-                    guard search.isActive else { return .ignored }
-                    search.move(1, in: matchIDs)
-                    return .handled
-                }
-                .onKeyPress(.escape) {
-                    onEscape()
-                    return .handled
-                }
-                .accessibilityIdentifier("settings.column.search")
+            SettingsSearchField(
+                placeholder: "Search or ask",
+                text: queryBinding,
+                onReturnDown: activateSelectedSearchRow,
+                onReturnUp: { search.releaseReturn() },
+                onArrow: { delta in
+                    guard search.isActive else { return }
+                    search.move(delta, in: matchIDs)
+                },
+                onEscape: onEscape
+            )
+            .frame(maxWidth: .infinity)
             if !search.query.isEmpty {
                 Button {
                     search.clearIfActive()
@@ -210,8 +200,8 @@ struct SettingsColumn: View {
         }
     }
 
-    private func activateSelectedSearchRow(isRepeat: Bool) {
-        switch search.submit(in: matchIDs, isRepeat: isRepeat) {
+    private func activateSelectedSearchRow() {
+        switch search.pressReturn(in: matchIDs) {
         case .ignore, .selectAskLife:
             return
         case .open(let target):
