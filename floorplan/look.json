@@ -4,7 +4,6 @@
   "capture.pendant": "mic main",
   "capture.transcription": "captions main",
   "capture.speakers": "users",
-  "capture.calls": "phone-call",
   "capture.playback": "play minor",
   "capture.messages": "messages-square main",
   "capture.documents": "mail",
