@@ -47,7 +47,8 @@ const PROTECTED_BRANCH_REFS = new Set([
 ]);
 const MAC_MAIN_SLOT_GROUP = "mac-slot-main";
 const MAC_RELEASE_SLOT_GROUP = "mac-slot-release";
-const MAC_PROMOTE_SLOT_GROUP = "mac-slot-promote";
+const MAC_PROMOTE_APPLE_SLOT_GROUP = "mac-slot-promote-apple";
+const MAC_PROMOTE_PACKAGED_SLOT_GROUP = "mac-slot-promote-packaged";
 
 const isMacRunner = (runner: string): boolean =>
   runner.startsWith("xcode-") || runner.startsWith("macos-");
@@ -68,7 +69,9 @@ const macConcurrencyGroupOf = ({
     normalizedRef.startsWith(PROMOTE_REF_PREFIX) ||
     normalizedRef.startsWith(PROMOTE_BRANCH_PREFIX)
   ) {
-    return MAC_PROMOTE_SLOT_GROUP;
+    return runner.startsWith("xcode-")
+      ? MAC_PROMOTE_APPLE_SLOT_GROUP
+      : MAC_PROMOTE_PACKAGED_SLOT_GROUP;
   }
   if (PROTECTED_BRANCH_REFS.has(normalizedRef)) {
     return MAC_MAIN_SLOT_GROUP;
@@ -562,12 +565,11 @@ const writePlanOutput = async (
     (entry: HostedMatrixEntry): boolean => entry.group !== "static"
   );
   const macPackaged = isMacPackagedPlanned(planInput);
-  const slot = macConcurrencyGroupOf({
+  // Promotions run `apple` (xcode-27) and `mac-packaged` (macos-26) in separate pools so they run concurrently.
+  const macPackagedConcurrency = macConcurrencyGroupOf({
     ref: planInput.ref,
-    runner: "macos-15",
+    runner: "macos-26",
   });
-  // A promotion's packaged job takes the next free Mac: in the Swift checks' slot, one starved job starved both.
-  const macPackagedConcurrency = slot === MAC_PROMOTE_SLOT_GROUP ? "" : slot;
   await appendFile(
     outputPath,
     `${[
@@ -663,7 +665,8 @@ export {
   isScopedBranchDispatch,
   isWindowsCheckPlanned,
   MAC_MAIN_SLOT_GROUP,
-  MAC_PROMOTE_SLOT_GROUP,
+  MAC_PROMOTE_APPLE_SLOT_GROUP,
+  MAC_PROMOTE_PACKAGED_SLOT_GROUP,
   MAC_RELEASE_SLOT_GROUP,
   macConcurrencyGroupOf,
   planHostedMatrix,

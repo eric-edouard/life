@@ -53,21 +53,19 @@ import {
   PROMOTION_GROUPS,
   readJobs,
   readRun,
-  scopedGroupOf,
   settledByOwnMac,
   STATIC_JOB_LABEL,
   startRunOn,
   verifyRunOf,
-  verifyScopedRunOf,
   writeRunEvidence,
 } from "./promotion-run";
-import type { PromotionState, ScopedGroup } from "./promotion-state";
+import type { PromotionState } from "./promotion-state";
 import { evidenceDirOf, readState, save, shortOf } from "./promotion-state";
 import { readSwiftReceipt, SWIFT_WAIT_MS } from "./promotion-swift";
 import { hasVersionTag } from "./promotion-version";
 
 const MINUTE = 60_000;
-const DEFAULT_INTERVAL_MINUTES = 30;
+const DEFAULT_INTERVAL_MINUTES = 10;
 const INTERVAL_MS: number =
   Number(Bun.env.LIFE_PROMOTION_INTERVAL_MIN ?? DEFAULT_INTERVAL_MINUTES) *
   MINUTE;
@@ -92,6 +90,19 @@ interface Tips {
 const evidenceDir = (io: Io): string => evidenceDirOf(io.common);
 const pausedPath = (common: string): string =>
   join(common, "life-promotion-paused");
+const releasePausedPath = (common: string): string =>
+  join(common, "life-release", "paused-promotion");
+
+const isPaused = async (
+  common: string
+): Promise<"manual" | "release" | false> => {
+  if (!(await Bun.file(pausedPath(common)).exists())) {
+    return false;
+  }
+  return (await Bun.file(releasePausedPath(common)).exists())
+    ? "release"
+    : "manual";
+};
 
 const fetchBoth = (io: Io): Tips => {
   io.git([
@@ -113,10 +124,9 @@ const fail = (
   why: string,
   detail: string,
   kind: FailureKind = "check",
-  heldCaseFixes: string[] = [],
-  repairGroup?: ScopedGroup
+  heldCaseFixes: string[] = []
 ): Promise<PromotionState> =>
-  failCandidate(io, state, why, detail, kind, heldCaseFixes, repairGroup);
+  failCandidate(io, state, why, detail, kind, heldCaseFixes);
 
 /** Reconciles an interrupted promotion or sync write once against the remote. */
 const PUBLICATION_RECORDS: Record<string, string> = {
@@ -217,11 +227,11 @@ const repinAfterHotfix = async (
   return save(io, {
     ...state,
     approval: undefined,
+    evidence: undefined,
     lastStart: isRecheck ? state.lastStart : undefined,
     note: "production moved; re-pin after the fold",
     phase: "idle",
     recheck: isRecheck ? state.candidate : undefined,
-    scopedGroup: undefined,
   });
 };
 
@@ -292,25 +302,38 @@ const runLocal = async (
       verdict: "green",
     })
   );
-  return publish(
-    io,
-    await save(io, {
-      ...current,
-      evidence: evidencePath,
-      phase: "publishing",
-      publishRetries: 0,
-    })
-  );
+  const publishing = await save(io, {
+    ...current,
+    evidence: evidencePath,
+    phase: "publishing",
+    publishRetries: 0,
+  });
+  if ((await isPaused(io.common)) === "release") {
+    await io.log(
+      `holding production push for ${shortOf(candidate)}: paused by active release`
+    );
+    return publishing;
+  }
+  return publish(io, publishing);
 };
 
 /** Resumes publishing after a restart or a lost response: the publisher reconciled its own write before this step. */
-const resumePublishing = (
+const resumePublishing = async (
   io: Io,
   state: PromotionState,
   tips: Tips
 ): Promise<PromotionState> => {
+  if (tips.production === state.candidate) {
+    return finishPromotion(io, state);
+  }
   if (tips.production !== state.base || state.evidence === undefined) {
     return reconcilePublishing(io, state, tips, "resumed");
+  }
+  if ((await isPaused(io.common)) === "release") {
+    await io.log(
+      `holding production push for ${shortOf(state.candidate)}: paused by active release`
+    );
+    return state;
   }
   return publish(io, state);
 };
@@ -396,11 +419,9 @@ const dispatchHostedRun = async (
     );
   }
   const priorRun = Math.max(latestRun, state.run ?? 0);
-  const group = state.repair?.repairGroup;
   const started = startRunOn(io, {
     branch: state.branch ?? "",
     candidate,
-    group,
     push:
       state.pinned === undefined
         ? undefined
@@ -410,9 +431,7 @@ const dispatchHostedRun = async (
   if (started !== "") {
     return fail(io, state, "could not start the hosted run", started, "infra");
   }
-  await io.log(
-    `dispatched ${state.branch}${group === undefined ? "" : ` (${group})`} for ${shortOf(candidate)}`
-  );
+  await io.log(`dispatched ${state.branch} for ${shortOf(candidate)}`);
   return save(io, {
     ...state,
     lastStart: io.now(),
@@ -421,7 +440,6 @@ const dispatchHostedRun = async (
     priorRun,
     reruns: undefined,
     run: undefined,
-    scopedGroup: group,
     unreadableSince: undefined,
   });
 };
@@ -622,9 +640,7 @@ const failEarlyOrWait = async (
       state,
       hasStaticFailure ? failed : `${failed} (${RUN_STILL_RUNNING})`,
       hosted.runUrl,
-      "check",
-      [],
-      scopedGroupOf(failedJobs)
+      "check"
     );
   }
   const asked = await askOwnMacForSwift(io, state, hosted.jobs);
@@ -668,50 +684,25 @@ const followHostedRun = async (
     });
   }
   const settled = await settledByOwnMac(io, io.common, {
-    isFullRun: state.scopedGroup === undefined,
+    isFullRun: true,
     jobs,
     run: runData,
   });
   if (settled === undefined) {
     return waitOnUnreadable(io, state, run);
   }
-  const verdict =
-    state.scopedGroup === undefined
-      ? verifyRunOf(settled.run, settled.jobs, {
-          branch: state.branch ?? "",
-          candidate: state.candidate ?? "",
-          repository: io.repository,
-        })
-      : verifyScopedRunOf(settled.run, settled.jobs, {
-          branch: state.branch ?? "",
-          candidate: state.candidate ?? "",
-          group: state.scopedGroup,
-          repository: io.repository,
-        });
+  const verdict = verifyRunOf(settled.run, settled.jobs, {
+    branch: state.branch ?? "",
+    candidate: state.candidate ?? "",
+    repository: io.repository,
+  });
   await writeRunEvidence(io.common, state, {
     jobs,
     run: runData,
     swift: settled.receipt,
-    verdict:
-      state.scopedGroup === undefined
-        ? verdict
-        : { ...verdict, scopedGroup: state.scopedGroup },
+    verdict,
   });
   if (verdict.problems.length === 0) {
-    if (state.scopedGroup !== undefined) {
-      await io.log(
-        `scoped recheck (${state.scopedGroup}) passed for ${shortOf(state.candidate)}; dispatching full proof`
-      );
-      const cleared: PromotionState = {
-        ...state,
-        repair:
-          state.repair === undefined
-            ? undefined
-            : { ...state.repair, repairGroup: undefined },
-        scopedGroup: undefined,
-      };
-      return dispatchHostedRun(io, cleared);
-    }
     deleteBranch(io, state.branch);
     return runLocal(io, await save(io, { ...state, phase: "local" }));
   }
@@ -741,9 +732,7 @@ const followHostedRun = async (
     state,
     verdict.problems.join("; "),
     runUrl,
-    verdict.isRunnerFault ? "infra" : "check",
-    [],
-    verdict.isRunnerFault ? undefined : scopedGroupOf(failedJobsOf(jobs))
+    verdict.isRunnerFault ? "infra" : "check"
   );
 };
 
@@ -815,7 +804,7 @@ const stepPromotion = async (
   options: { isNow?: boolean } = {}
 ): Promise<PromotionState> => {
   const state = await readState(io.common);
-  if (await Bun.file(pausedPath(io.common)).exists()) {
+  if ((await isPaused(io.common)) === "manual") {
     await io.log("paused");
     return state;
   }
@@ -836,11 +825,17 @@ const stepPromotion = async (
   const tips = fetchBoth(io);
   const next = await stepOf(io, settled, tips, options.isNow === true);
   // A formatter may have landed during this step. Refresh both refs before using its squash.
-  return settled.phase !== "idle" &&
+  if (
+    settled.phase !== "idle" &&
     next.phase === "idle" &&
     next.recheck !== undefined
-    ? startBatch(io, next, fetchBoth(io), true)
-    : next;
+  ) {
+    return await startBatch(io, next, fetchBoth(io), true);
+  }
+  if (settled.phase === "repairing" && next.phase === "approval") {
+    return await stepOf(io, next, fetchBoth(io), true);
+  }
+  return next;
 };
 
 const readCommon = (): string =>
@@ -877,7 +872,7 @@ const main = async (): Promise<void> => {
     allowPositionals: true,
     options: { now: { type: "boolean" } },
     usage:
-      "Usage: bun scripts/doors/promotion.ts step [--now] | status | approve <sha> <reviewer> <token> [note] | claim <batch> <thread> | report <batch> <thread> repaired|unrepaired <causes json>",
+      "Usage: bun scripts/doors/promotion.ts step [--now] | status | approve <sha> <reviewer> <token> [note] | claim <batch> <thread> | report <batch> <thread> repaired|unrepaired|retry <causes json>",
   });
   const [command = "step", ...rest] = positionals;
   if (command === "approve") {
@@ -911,4 +906,9 @@ if (import.meta.main) {
   await main();
 }
 
-export { pausedPath, stepPromotion };
+export {
+  DEFAULT_INTERVAL_MINUTES,
+  pausedPath,
+  releasePausedPath,
+  stepPromotion,
+};

@@ -8,14 +8,6 @@ import type { Io } from "./promotion-io";
 const SHORT_SHA = 12;
 const JSON_INDENT = 2;
 
-type ScopedGroup =
-  | "apple"
-  | "application"
-  | "mac-e2e"
-  | "static"
-  | "voice"
-  | "windows";
-
 type Phase =
   | "idle"
   | "approval"
@@ -45,7 +37,7 @@ interface RepairCause {
 interface RepairReport {
   by: string;
   digest: string;
-  outcome: "repaired" | "unrepaired";
+  outcome: "repaired" | "retry" | "unrepaired";
 }
 
 interface LaunchTrack {
@@ -64,8 +56,6 @@ interface Repair extends LaunchTrack {
   claimedBy?: string;
   /** Local, private evidence for the coordinator: failure summary, logs, changed files, autofix patch. */
   evidence: string;
-  /** Single failed group to recheck first on the next repair round before running full `group=all` proof. */
-  repairGroup?: ScopedGroup;
   /** Set by the coordinator's report; the next step checks its fixes on main and rechecks or starts another round. */
   reported?: RepairReport;
   /** Coordinator rounds completed for this batch. */
@@ -95,8 +85,6 @@ interface HostedRun {
   run?: number;
   /** The own Mac was asked for this candidate's Swift checks, which GitHub never started (promotion-swift.ts). */
   swift?: { candidate: string; requestedAt: number };
-  /** Present only while a scoped repair precheck run is in flight; cleared before full `group=all` proof. */
-  scopedGroup?: ScopedGroup;
   /** When GitHub first failed to answer for the dispatched run or its jobs (bounded, then infrastructure). */
   unreadableSince?: number;
 }
@@ -112,6 +100,8 @@ interface PromotionState extends HostedRun {
   candidate?: string;
   /** The promoter's evidence file for the candidate, once its hosted run and local checks passed. */
   evidence?: string;
+  /** Exact candidate SHA that already consumed its single coordinator flake retry. */
+  flakeRetriedFor?: string;
   lastGreen?: string;
   lastPromoted?: { at: string; base: string; head: string; run: number };
   lastStart?: number;
@@ -184,7 +174,6 @@ export type {
   Repair,
   RepairCause,
   RepairReport,
-  ScopedGroup,
 };
 export {
   evidenceDirOf,
