@@ -206,7 +206,7 @@ export async function hearPress(
   }
   const said = await transcribeBlock(config, bytes, signal, "interactive", {
     languages: mode === "hybrid",
-    localOnly: onlySome,
+    localOnly: true,
   });
   const hearingMs = Math.round(performance.now() - start);
   if ("error" in said) {
@@ -233,7 +233,7 @@ export async function hearPress(
       sampled.candidates.map((c) => c.range),
       isHeld,
       "interactive",
-      { localOnly: onlySome, signal }
+      { localOnly: true, signal }
     );
     embedMs = Math.round(performance.now() - embeddingFrom);
     if (embedded === null) {

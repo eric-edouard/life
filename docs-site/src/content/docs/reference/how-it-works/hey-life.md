@@ -41,6 +41,7 @@ code:
   - apps/voice-server/src/cut/cutter.ts
   - apps/voice-server/src/naming/hey-life/greeting.ts
   - apps/voice-server/src/naming/hey-life/hey-life-verified.ts
+  - apps/voice-server/src/naming/press/press-check.ts
   - apps/voice-server/src/naming/spoken-ask/clip-words.ts
   - apps/voice-server/src/naming/spoken-ask/turn-voices.ts
   - apps/voice-server/src/routes/field-dictation.ts

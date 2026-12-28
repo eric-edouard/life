@@ -66,6 +66,14 @@ function session() {
   return { s, fake, path, send, finish, activity };
 }
 
+const attempt = (read: () => string) => {
+  try {
+    return read();
+  } catch {
+    return "refused";
+  }
+};
+
 for (const steered of [false, true]) {
   const cases: Turns[] = [
     [owner],
@@ -109,6 +117,10 @@ for (const steered of [false, true]) {
         "ordinary card"
       );
       expect(() => hisWordsIn(s, turn, unsure.text, "consent")).toThrow();
+      const kept = attempt(() =>
+        hisWordsIn(s, turn, state?.text ?? "", "quote")
+      );
+      expect(kept).toBe(words || "refused");
       const row = {
         entry: entry?.id ?? 0,
         ask: { id: press.id, askedAt: press.at },
@@ -182,6 +194,7 @@ test("a silent press uses today's setting but gives no send or deletion now, nex
     await waitFor(() => fake.said.length === i + 1);
     const turn = askEntryOf(s.db, key)?.turn_id ?? 0;
     expect(() => hisWordsIn(s, turn, instruction, "consent")).toThrow();
+    expect(() => hisWordsIn(s, turn, instruction, "quote")).toThrow();
     expect(() => hisWordsOfThisTurn(s, turn, instruction)).toThrow();
     expect(askEntryOf(s.db, keyOf(press))?.words).toBe("");
     finish();

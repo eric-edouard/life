@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 
 import { events } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
@@ -433,6 +433,24 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
       env.db.$client.run("delete from recording_choices");
       loadRecordingChoices(env.db);
       await speech.server.stop(true);
+    }
+  });
+
+  it("never sends the clip to a speech service on another computer, whatever he records", async () => {
+    const env = testDb();
+    loadRecordingChoices(env.db);
+    const fetched = spyOn(globalThis, "fetch");
+    try {
+      const config = testConfig("http://127.0.0.1:1", {
+        IDENTITY_SECRET: "speech-test-secret",
+        IDENTITY_URL: "http://speech.example.test",
+      });
+      expect(
+        await hearPress({ config, db: env.db }, pendantOgg(3), [FROM, TO])
+      ).toMatchObject({ error: "identity_unavailable" });
+      expect(fetched).not.toHaveBeenCalled();
+    } finally {
+      fetched.mockRestore();
     }
   });
 

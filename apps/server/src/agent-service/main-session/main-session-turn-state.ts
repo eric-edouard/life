@@ -157,8 +157,15 @@ export function hisWordsIn(
     return consentIn(agentService.db, state, said);
   }
   if (said.trim()) {
+    const now = hisWordMatchOf(state, said);
+    // The button's setting stands in for speech: it can direct an act, never be kept as something he said.
+    const isPressInstruction =
+      mode === "quote" &&
+      now !== undefined &&
+      isTapped(now.holding) &&
+      now.holding.some((w) => w.isPress === true && w.isTap === true);
     const source =
-      hisWordMatchOf(state, said) ??
+      (isPressInstruction ? undefined : now) ??
       previousQuoteOf(agentService.db, state.entry, said);
     if (source) {
       return source.verbatim;
