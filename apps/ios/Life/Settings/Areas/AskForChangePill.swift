@@ -64,6 +64,7 @@ struct SettingsAskComposer: View {
     @Binding var words: String
     var isFocused: FocusState<Bool>.Binding
     let send: (String, MainSessionRequest.Input) -> Void
+    @Environment(\.readingWidth) private var readingWidth
 
     var body: some View {
         AskComposer(
@@ -89,7 +90,7 @@ struct SettingsAskComposer: View {
         .padding(.trailing, Metrics.Spacing.s)
         .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
         .accessibilityIdentifier(AID.settingsAsk)
-        .padding(.horizontal, Metrics.Spacing.l)
+        .padding(.horizontal, readingWidth.isFinite ? Metrics.gutter : Metrics.Spacing.l)
         .padding(.vertical, Metrics.Spacing.s)
         .readingWidth()
     }

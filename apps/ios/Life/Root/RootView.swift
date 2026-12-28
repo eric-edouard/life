@@ -93,6 +93,8 @@ struct RootView: View {
     @State private var isSessionPillExpanded = false
     /// Active setup-line notice, observed without mounting a zero-height top `safeAreaBar`.
     @State private var setupLine: SetupLine?
+    /// Mac sidebar width reported by `MacShell` so `ToastHost` centres over content.
+    @State private var toastLeadingInset: CGFloat = 0
 
     /// Read before building either tab. A tab that has not appeared cannot override the current rail.
     @Environment(\.systemRailEdge) private var sideBar
@@ -237,7 +239,8 @@ struct RootView: View {
                 }
                 // Every toast, over every tab and every page pushed on them, floating at the top over whatever is there
                 // (the owner's rulings, 17 Dec 2026). Life out of reach is the first to post one.
-                .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }
+                .onPreferenceChange(ToastLeadingInsetKey.self) { toastLeadingInset = $0 }
+                .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine, leadingInset: toastLeadingInset) }
                 .environment(\.isToastHostCovered, !door.modals.isEmpty)
                 .connectionToast()
                 .spokenListeningToast()

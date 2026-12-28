@@ -136,6 +136,7 @@ private struct MacShell<Root: View, Detail: View>: View {
             .motion(Motion.rise, value: compact)
             .background(Palette.bg)
             .background(WindowLimits { isFullScreen = $0 })
+            .preference(key: ToastLeadingInsetKey.self, value: width)
         }
         .environment(pendant)
         .environment(\.macHeaderTopInset, Metrics.Spacing.s)

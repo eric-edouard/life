@@ -7,11 +7,21 @@ extension EnvironmentValues {
     @Entry var isToastHostCovered = false
 }
 
+/// Leading inset of the Mac sidebar so `ToastHost` centres notices over the content area rather than the whole window.
+enum ToastLeadingInsetKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
+    }
+}
+
 /// Where every toast shows: floating at the top of the app, just under the header of the page in front, whatever its
 /// height (`toastsUnderHeader`; never over Back, a chat's name or a bar's buttons), newest first, each its own glass capsule. A pure overlay: it pushes no content and masks nothing, and a
 /// touch beside a toast reaches the page. `RootView` places it, alone; a sheet covers it.
 struct ToastHost: View {
     var setupLine: SetupLine? = nil
+    var leadingInset: CGFloat = 0
     @Environment(\.isToastHostCovered) private var isCovered
     @Environment(Toasts.self) private var toasts
     /// Where the app's safe area begins, from the top of the screen.
@@ -36,6 +46,7 @@ struct ToastHost: View {
             }
             .frame(maxWidth: .infinity)
         }
+        .padding(.leading, leadingInset)
         .padding(.top, header)
         .onGeometryChange(for: CGFloat.self) {
             $0.frame(in: .global).minY

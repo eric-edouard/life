@@ -49,6 +49,7 @@ import SwiftUI
 struct ReportedPendantView: View {
     @Environment(DesktopPendant.self) private var pendant
     @Environment(LifeStore.self) private var life
+    @Environment(Toasts.self) private var toasts: Toasts?
     @Environment(\.scenePhase) private var phase
     @Environment(\.isTopLayer) private var isTopLayer
     @State private var latest: LatestTurns?
@@ -94,7 +95,7 @@ struct ReportedPendantView: View {
             }
             .padding(.top, Metrics.Spacing.s)
         } details: {
-            if isAway {
+            if isAway, toasts?.stack.holds(.connection) != true {
                 Text(HeyLifeSetup.Step.computerAway.line).font(.line).foregroundStyle(Palette.muted)
             }
         }
