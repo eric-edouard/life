@@ -792,7 +792,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`read_people_and_organization_pictures`; his word of 20 Nov 2026).
 - By email to him, once he turns it on in Settings (Interruptions → Computer alerts; off by default, his yes of 28 Dec 2026):
   the nightly report, whole, from one of his Google accounts to that same address, once a night, through gog and Google's Gmail API
-  (`mailNightlyReport`, `sources/mail/nightly-report-send.ts`). It names no other recipient; its one attachment is the same page, whole. Only his tap in
+  (`mailNightlyReport`, `sources/mail/mail-nightly-report-send.ts`). It names no other recipient; its one attachment is the same page, whole. Only his tap in
   a paired app turns it on. Off: the same page. Alerts never go by email.
 - Into one chat of his, through Life's own bridge for that network (WhatsApp, LINE, Telegram, Instagram, Messenger, LinkedIn), or through the
   Messages app (iMessage, as he would send it himself: a file is written for a moment to `~/Pictures/Life sends`; the one

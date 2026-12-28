@@ -14,7 +14,7 @@ import { exec } from "../../core/proc";
 import { notSent } from "../../core/refused";
 import type { Options } from "./gmail-send";
 import { answerOf, reauthorize, SIGN_IN_AGAIN } from "./gmail-send";
-import { isNightlySubject } from "./nightly-report-mail";
+import { isNightlySubject } from "./mail-nightly-report";
 
 // The nightly report by email: from his own Google account to that same address, while he has it on
 // (`nightlyReportAccount`). The one mail Life sends with no card, so it can say nothing else and go nowhere else.
