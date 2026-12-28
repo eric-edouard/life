@@ -76,9 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.ui.Brand
@@ -100,29 +98,21 @@ import com.ericedouard.life.ui.small
  * reconnects on foreground resume or network change, and asks "Delete this chat?" only on Back with messages.
  */
 @Composable
-internal fun PluginChatRoute(app: App) {
-    val model = app.pluginChat
+internal fun PluginChatRoute(model: PluginChatModel, isPaired: Boolean, network: Any?, onGone: () -> Unit, onLeave: () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
-    val network by app.store.network.network.collectAsStateWithLifecycle()
 
-    LaunchedEffect(lifecycleOwner, pairing.life, network) {
-        if (pairing.life == null) return@LaunchedEffect
+    LaunchedEffect(lifecycleOwner, isPaired, network) {
+        if (!isPaired) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             model.followStream()
         }
     }
 
     LaunchedEffect(model.isGone) {
-        if (model.isGone && app.pages.top.page == PluginChatPage) {
-            app.pages.back()
-        }
+        if (model.isGone) onGone()
     }
 
-    PluginChatScreen(
-        model = model,
-        onLeave = app.pages::back,
-    )
+    PluginChatScreen(model = model, onLeave = onLeave)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

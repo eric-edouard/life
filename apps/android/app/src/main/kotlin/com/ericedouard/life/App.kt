@@ -40,6 +40,7 @@ import com.ericedouard.life.home.readNextCalendarEvent
 import com.ericedouard.life.matters.holdMatter
 import com.ericedouard.life.settings.openComputerSetup
 import com.ericedouard.life.settings.readDesignCatalog
+import com.ericedouard.life.thread.PluginChatPage
 import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.dictation.Dictation
 import com.ericedouard.life.dictation.DictationCapture
@@ -83,7 +84,6 @@ import com.ericedouard.life.pendant.ReplacePendantPage
 import com.ericedouard.life.people.People
 import com.ericedouard.life.people.PersonPage
 import com.ericedouard.life.pluginchat.PluginChatModel
-import com.ericedouard.life.pluginchat.PluginChatPage
 import com.ericedouard.life.search.Find
 import com.ericedouard.life.search.Kind
 import com.ericedouard.life.push.ForegroundNotificationRouter

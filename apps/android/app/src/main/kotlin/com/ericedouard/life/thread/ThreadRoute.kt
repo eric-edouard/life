@@ -39,7 +39,7 @@ import com.ericedouard.life.onboarding.INTERVIEW_TAB
 import com.ericedouard.life.onboarding.Interview
 import com.ericedouard.life.onboarding.isInterviewing
 import com.ericedouard.life.pairing.Half
-import com.ericedouard.life.pluginchat.PluginChatPage
+import com.ericedouard.life.pluginchat.PluginChatRoute
 import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.PairPage
@@ -47,8 +47,10 @@ import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
+import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.toasts.toastSurface
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
@@ -58,6 +60,25 @@ import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.small
 import java.time.Instant
 import kotlinx.coroutines.delay
+
+/** The single plugin chat page, opened only from the Life chat's session pill. */
+data object PluginChatPage : Page {
+    override val tab: Tab = Tab.Life
+    override val hidesTabs: Boolean = true
+
+    @Composable
+    override fun Content(app: App) {
+        val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
+        val network by app.store.network.network.collectAsStateWithLifecycle()
+        PluginChatRoute(
+            model = app.pluginChat,
+            isPaired = pairing.life != null,
+            network = network,
+            onGone = { if (app.pages.top.page == PluginChatPage) app.pages.back() },
+            onLeave = app.pages::back,
+        )
+    }
+}
 
 /** The Life tab: his thread, or the way to pair. */
 @Composable

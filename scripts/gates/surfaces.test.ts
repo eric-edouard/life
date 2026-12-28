@@ -85,11 +85,6 @@ const DOOR_FILES = Object.entries(SOURCE_DOORS).map(
 const CAPS: Record<string, number> = {};
 // Existing single-layer helpers stay until moved to their owning layer; each exception states its reason.
 const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
-  "apps/server/src/core/agent-tool-wire": {
-    layer: "agent-service",
-    reason:
-      "The agent tool server's paths and wire types, shared by the agent tool server and the runtimes' bridges; pure and importing nothing, so it sits in core below both.",
-  },
   "apps/server/src/core/env-secret": {
     layer: "voice-server",
     reason:
