@@ -8,7 +8,7 @@ code:
   - apps/server/src/host/status/hey-life-request-end.ts
   - apps/server/src/agent-service/main-session/thread-entries.ts
   - apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts
-  - apps/voice-server/src/naming/hey-life*.ts
+  - apps/voice-server/src/naming/hey-life/*.ts
   - apps/voice-server/src/wake/**
   - prompts/hey-life-request-end.v*.md
 ---

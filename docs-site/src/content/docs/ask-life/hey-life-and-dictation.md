@@ -8,8 +8,8 @@ code:
   - apps/ios/Kit/Sources/FieldDictation/**
   - apps/android/app/src/main/kotlin/com/ericedouard/life/heylife/**
   - apps/android/app/src/main/kotlin/com/ericedouard/life/dictation/**
-  - apps/server/src/host/watcher/hear-*.ts
-  - apps/voice-server/src/naming/hey-life*.ts
+  - apps/server/src/host/watcher/spoken-ask/**/hear-*.ts
+  - apps/voice-server/src/naming/hey-life/*.ts
   - apps/voice-server/src/transcribe/field-dictation.ts
   - apps/server/src/wire/settings/setting-rows.json
 ---
