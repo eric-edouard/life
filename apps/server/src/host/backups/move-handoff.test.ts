@@ -357,7 +357,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
               expires: Date.now() + 60_000,
               pairingId,
             },
-            ...(agentPairing && {
+            ...(agentPairing !== undefined && {
               [agentPairing]: {
                 agent: "helper",
                 client: app,
