@@ -226,8 +226,8 @@ public final class LifeThread {
     private var deletedKeys: Set<String> = []
     @ObservationIgnored public var evictFile: (ThreadFile) -> Void = { _ in }
 
-    /// His "Hey Life" asks, from each on-device wake to Life's answer or why none came (`HeyLifeAsks`).
-    public private(set) var heyLife = HeyLifeAsks() {
+    /// His "Hey Life" asks, from each on-device wake to Life's answer or why none came (`SpokenAsks`).
+    public private(set) var heyLife = SpokenAsks() {
         didSet {
             let (was, isNow) = (oldValue.shown.flatMap(Self.beforeEntry), heyLifeBeforeEntry)
             if was?.id != isNow?.id || oldValue.shown?.hasEntry != heyLife.shown?.hasEntry
@@ -246,7 +246,7 @@ public final class LifeThread {
         }
     }
     /// The newest ask changed: the Live Activity (or its notification) follows it.
-    @ObservationIgnored public var onHeyLifeChange: ((HeyLifeState?) -> Void)?
+    @ObservationIgnored public var onHeyLifeChange: ((SpokenAskState?) -> Void)?
     /// Whether what entry `entry` handed over is still to be done, by an agent at work or one yet to begin; nil when no
     /// read has shown that entry (the thread is read only in front).
     public func isWorkRunning(on entry: Int?) -> Bool? {
@@ -305,7 +305,7 @@ public final class LifeThread {
 
     /// The newest ask while no entry of Life's shows it: listening, transcribing, or ended for a reason only the phone
     /// knows, which stays until anything newer lands in the thread. What the thread's bubble and the toast draw.
-    public var heyLifeBubble: HeyLifeState? {
+    public var heyLifeBubble: SpokenAskState? {
         // Once his tap sent the words, his question row stands for them (until newer uncovered speech arrives).
         guard let ask = heyLife.shown, !ask.hasEntry, ask.sent == nil else { return nil }
         // Never surface an empty ambient-noise continuation placeholder until real follow-up words arrive.
@@ -336,13 +336,13 @@ public final class LifeThread {
 
     /// The newest "Hey Life" ask while Life has no entry for it: what the thread's bubble and the listening toast
     /// stand in for. Once its entry lands, the entry's own row shows it.
-    public var heyLifeBeforeEntry: HeyLifeState? { heyLife.shown.flatMap(Self.beforeEntry) }
-    private static func beforeEntry(_ ask: HeyLifeState) -> HeyLifeState? { ask.isBeforeEntry ? ask : nil }
+    public var heyLifeBeforeEntry: SpokenAskState? { heyLife.shown.flatMap(Self.beforeEntry) }
+    private static func beforeEntry(_ ask: SpokenAskState) -> SpokenAskState? { ask.isBeforeEntry ? ask : nil }
     /// Life's join gap for a spoken ask (`askJoinGapMs` on its thread read): speech within it joins the same ask.
     public var askJoinGap: TimeInterval = 15
     /// The newest ask no longer waits to be picked up after a relaunch: he sent or cancelled it, its entry landed or it ended.
     @ObservationIgnored public var onSpokenWakeSettled: (() -> Void)?
-    /// One wake ended, once a wake (`HeyLifeAsks.endings`).
+    /// One wake ended, once a wake (`SpokenAsks.endings`).
     @ObservationIgnored public var onWakeEnded: ((HeyLifeWakeEnding) -> Void)?
     /// A new entry that could be the waiting ask's but carries no wake start: counts wakes Life never matched.
     @ObservationIgnored public var traceHeyLife: (([String: String]) -> Void)?
@@ -1435,7 +1435,7 @@ public final class LifeThread {
     public var rereadsEvery: TimeInterval? {
         if stopStates.values.contains(.stopping) { return 2 }
         if let wake = awaitedWake, now().timeIntervalSince(wake) < 300,
-            !wire.contains(where: { $0.wakeStart.map { HeyLifeAsks.isSame($0, wake) } ?? false })
+            !wire.contains(where: { $0.wakeStart.map { SpokenAsks.isSame($0, wake) } ?? false })
         {
             return 2
         }
@@ -1478,23 +1478,23 @@ public final class LifeThread {
         heyLife.ended(end, wakeStart: wakeStart)
     }
 
-    /// The phone's uploads failing since `since` (`HeyLifeAsks.uploadsFailing`).
+    /// The phone's uploads failing since `since` (`SpokenAsks.uploadsFailing`).
     public func uploadsFailing(sentThrough: Date?, since: Date, now: Date = .now) {
         heyLife.uploadsFailing(sentThrough: sentThrough, since: since, now: now)
     }
 
-    /// The ask whose end the away-from-thread toast already said (`HeyLifeState.isToasted`).
+    /// The ask whose end the away-from-thread toast already said (`SpokenAskState.isToasted`).
     public private(set) var heyLifeEndToasted: UUID?
 
     /// The away-from-thread toast said this ask's end: leaving the thread again never repeats it.
     public func heyLifeEndWasToasted(_ id: UUID) { heyLifeEndToasted = id }
 
-    /// Life out of reach since `since`, last tried at `triedAt` (`HeyLifeAsks.outOfReach`).
+    /// Life out of reach since `since`, last tried at `triedAt` (`SpokenAsks.outOfReach`).
     public func outOfReach(isOffline: Bool, since: Date, triedAt: Date, now: Date = .now) {
         heyLife.outOfReach(isOffline: isOffline, since: since, triedAt: triedAt, now: now)
     }
 
-    /// What carried his words stopped while the newest ask listened (`HeyLifeAsks.interrupted`).
+    /// What carried his words stopped while the newest ask listened (`SpokenAsks.interrupted`).
     public func interruptSpokenWake(_ end: HeyLifeEnd) {
         stopSayingStillListening()
         heyLife.interrupted(end)
@@ -1505,28 +1505,28 @@ public final class LifeThread {
         heyLife.heard(words: words, start: start, end: end, ask: ask)
     }
 
-    /// A silent preview re-hear found no uncovered speech past `since` (`HeyLifeAsks.rehearFoundNoSpeech`).
+    /// A silent preview re-hear found no uncovered speech past `since` (`SpokenAsks.rehearFoundNoSpeech`).
     public func rehearFoundNoSpeech(ask: UUID, since: Date?) {
         heyLife.rehearFoundNoSpeech(ask: ask, since: since)
     }
 
-    /// His speech after the wake at `wakeStart` ended (`HeyLifeAsks.speechEnded`).
+    /// His speech after the wake at `wakeStart` ended (`SpokenAsks.speechEnded`).
     public func speechEnded(wakeStart: Date, at end: Date? = nil, request: String? = nil) {
         heyLife.speechEnded(wakeStart: wakeStart, at: end, request: request)
     }
 
-    /// The voice check of the ask `ask` began or ended (`HeyLifeAsks.checking`).
+    /// The voice check of the ask `ask` began or ended (`SpokenAsks.checking`).
     public func checkingHeyLife(ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date) {
         heyLife.checking(ask: ask, wait, speechEnd)
     }
 
-    /// His computer says it is writing the ask's recording down (`HeyLifeAsks.computerTranscribing`).
+    /// His computer says it is writing the ask's recording down (`SpokenAsks.computerTranscribing`).
     public func computerTranscribingHeyLife(ask: UUID) { heyLife.computerTranscribing(ask: ask) }
 
-    /// The phone's uploads reached the computer through `sentThrough` (`HeyLifeAsks.uploaded`).
+    /// The phone's uploads reached the computer through `sentThrough` (`SpokenAsks.uploaded`).
     public func uploadsReached(through sentThrough: Date) { heyLife.uploaded(through: sentThrough) }
 
-    /// The pendant's live level (0 to 1) now, while an ask listens (`HeyLifeAsks.heard(level:at:joinGap:)`).
+    /// The pendant's live level (0 to 1) now, while an ask listens (`SpokenAsks.heard(level:at:joinGap:)`).
     public func heardLevel(_ level: Double, at: Date) {
         guard heyLife.shown?.isHearing(at: at) == true else { return }
         heyLife.heard(level: level, at: at, joinGap: askJoinGap)
@@ -2551,7 +2551,7 @@ public final class LifeThread {
 
     /// Whether the "Hey Life" ask he was following just got its answer. One he sent from this phone is counted by its
     /// own row (`answerBegan`, `adopt`).
-    private func hasNewSpokenAnswer(since old: HeyLifeState?) -> Bool {
+    private func hasNewSpokenAnswer(since old: SpokenAskState?) -> Bool {
         guard let ask = heyLife.shown, ask.id == old?.id, case .answered(let entry, _) = ask.phase else { return false }
         if case .answered(entry, _) = old?.phase { return false }
         // A noise can reopen listening and fall back to the same answer: once per entry.

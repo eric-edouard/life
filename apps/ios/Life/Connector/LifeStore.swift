@@ -463,7 +463,7 @@ final class LifeStore {
     /// Shows a wake an earlier run of the app heard, without its sound: he heard it then. Its first words went with that
     /// run and live words come back only from a "Hey Life" on, so he can send nothing cut short: the recording answers.
     func takeUpSpokenWake(_ wake: Date) {
-        HeyLifeCue.markPlayed(askID: HeyLifeState.id(wakeStart: wake), kind: .wake)
+        HeyLifeCue.markPlayed(askID: SpokenAskState.id(wakeStart: wake), kind: .wake)
         thread.noteSpokenWake(start: wake, end: wake)
     }
 

@@ -4,7 +4,7 @@ import { HOUR, MIN } from "../../core/clock";
 import type { LogEvent } from "../../core/log";
 import { storeFiles } from "../../voice-server/voice-store";
 import type { Card } from "../health/card";
-import { readHearingOutage } from "../watcher/hearing-queue";
+import { readHearingOutage } from "../watcher/spoken-ask/hearing-queue";
 
 // Alert thresholds only. Never expire work or stop retrying a transcript.
 const DELIVERY = 5 * MIN;

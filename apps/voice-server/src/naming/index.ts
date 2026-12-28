@@ -5,8 +5,7 @@ export {
   hearVerifiedHeyLife,
   prepareVerifiedHeyLife,
   NOT_VERIFIED,
-  warmVerifiedHeyLife,
-} from "./hey-life-verified";
+} from "./hey-life/hey-life-verified";
 export { readClip } from "./naming-clips";
 export { answerTranscriptSpeaker, answerVoices } from "./naming-queue";
 export {
@@ -16,5 +15,6 @@ export {
   ownerVoiceCandidates,
   ownerVoiceClip,
 } from "./owner-voice-recovery";
+export { warmVoiceCheck } from "./spoken-ask/turn-voices";
 export { readSpeakerVoices } from "./sounds-like";
 export { VOICE_SCOPES } from "./voice-map";

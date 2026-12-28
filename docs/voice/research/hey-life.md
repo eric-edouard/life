@@ -24,7 +24,7 @@ A fresh press prioritizes upload and transcription through the press. The old se
 stays retired. Life trims later words, checks the speaker and deduplicates a press and greeting for the same
 request. The immediate phone acknowledgement means only that the button was pressed.
 
-For a greeting, the [watcher](../../../apps/server/src/host/watcher/hearing-queue.ts) checks after 5 seconds
+For a greeting, the [watcher](../../../apps/server/src/host/watcher/spoken-ask/hearing-queue.ts) checks after 5 seconds
 when speech is complete, or 60 seconds when it is still open. It retries an unavailable transcript after
 restart too. Only verified owner speech runs. An unknown speaker gets up to 40 seconds for recognition before Life asks for a repeat. A wake attributed to
 someone else starts nothing.

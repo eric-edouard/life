@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { spansIn } from "../../apps/server/src/host/watcher/hear-wake-words";
+import { spansIn } from "../../apps/server/src/host/watcher/spoken-ask/wake/hear-wake-words";
 import { blockFrom } from "../../apps/voice-server/src/cut/cutter";
 
 // Permanent regression gate for the end-to-end "Hey Life" fast path:

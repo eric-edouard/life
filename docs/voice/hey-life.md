@@ -4,22 +4,23 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 
 | Part | Job | Code |
 | --- | --- | --- |
-| Wake | hears "Hey Life" on the Pendant's live pages, on the phone | `apps/ios/Life/Pendant/HeyLifeDetector.swift` |
+| Wake | hears "Hey Life" on the Pendant's live pages, on the phone | `apps/ios/Life/Pendant/Phone/HeyLifeDetector.swift` |
 | Run | where his request ends, the cut there, the voice check, the send by itself | `apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift` |
 | Voice | which live frames are speech: the voice check's word (Silero), never loudness | Kit `HeyLife/HeyLifeVoice.swift` |
-| Speech end | the rule: 1.2 s with no voice ends it; both numbers live here | Kit `Glance/HeyLifeSpeechEnd.swift` |
-| Live words | the audio kept in memory, his words as he speaks | Kit `AudioPipeline/HeyLifeLiveWords.swift` |
+| Speech end | the rule: 1.2 s with no voice ends it; both numbers live here | Kit `Glance/HeyLife/HeyLifeSpeechEnd.swift` |
+| Live audio | the audio kept in memory, without his quiet ranges, shared by every spoken ask | Kit `AudioPipeline/SpokenAsk/SpokenAskLiveAudio.swift` |
+| Live words | his words as he speaks | Kit `AudioPipeline/HeyLife/HeyLifeLiveWords.swift` |
 | Request end, read | whether the wake is a request (and its last line), a spoken cancel, or no request, by his provider's fastest model | `apps/server/src/host/status/hey-life-request-end.ts` |
 | Request end, weighed | what his phone asks, and when two answers close the ask | Kit `HeyLife/HeyLifeRequestEnd.swift` |
-| Ask state | the one place that says what an ask is doing; every surface draws it | Kit `LifeThreadState/Thread/HeyLifeAsks.swift` |
-| Outside Life | leads Life's Live Activity, else a notification | Kit `Glance/HeyLifeOutside.swift` (the rules), `apps/ios/Life/LiveActivity/HeyLifeLiveActivity.swift` (carries them out on `LifeActivityHost`) |
-| Voice check | which words are his, for the send by itself | `apps/voice-server/src/naming/hey-life-verified.ts` |
-| Recording | the slower way, when the phone sent nothing | `apps/server/src/host/watcher/hear-wake-words.ts` |
+| Ask state | the one place that says what an ask is doing; every surface draws it | Kit `LifeThreadState/Thread/SpokenAsk/SpokenAsks.swift` |
+| Outside Life | leads Life's Live Activity, else a notification | Kit `Glance/SpokenAsk/HeyLifeOutside.swift` (the rules), `apps/ios/Life/LiveActivity/HeyLifeLiveActivity.swift` (carries them out on `LifeActivityHost`) |
+| Voice check | which words are his, for the send by itself | `apps/voice-server/src/naming/hey-life/hey-life-verified.ts` |
+| Recording | the slower way, when the phone sent nothing | `apps/server/src/host/watcher/spoken-ask/wake/hear-wake-words.ts` |
 | Entry | one ask, one entry in the thread | `apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts` |
 
 - The run decides and orders. It draws nothing, knows no thread and makes no request: `LifeApp` hands it those as
   closures (`HeyLifeRun.Needs`). A new rule about when to stop listening or send goes there, with a test.
-- The ask state is changed only through `HeyLifeAsks`. The run reads it again after every wait.
+- The ask state is changed only through `SpokenAsks`. The run reads it again after every wait.
 - `HeyLifeVoice` alone decides what is speech, for the end, the listening again after it and the log. A loud room neither
   holds a request open nor opens it again; anyone's voice does, a television's too. The meter still moves with the sound.
   When Silero can't load, loudness decides and the phone logs `hey_life.voice_failed`.
@@ -81,7 +82,7 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   pages whose indexes follow each other, the pendant's uptime says whether sound is missing (`lostMillis`), since a clock
   set moves only their stamps. A missing index is measured by both, and a restart refuses (`pendant_restarted`).
 - An accepted wake loads the voice check's models at once, on the paired computer, while he still talks
-  (`warmVerifiedHeyLife`; `hey_life.warmed` says how long it took): idle ones would else load inside the 12 s his phone waits.
+  (`warmVoiceCheck`; `hey_life.warmed` says how long it took): idle ones would else load inside the 12 s his phone waits.
 - The voice check judges the packets up to the cut only (1 s more after quiet). The model never says whose words they are.
 - The request starts at the first greeting with Life's own name ("ey Life" counts) whose voice is his (`core/wake-words.ts`,
   `anchoredWakesOf`). "Hey Life" said again is part of it.

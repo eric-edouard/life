@@ -22,7 +22,7 @@ final class HeyLifeLiveActivity {
     private var outside = HeyLifeOutside()
     private var expiring: Task<Void, Never>?
     /// The newest ask as last followed: which wakes it holds.
-    private var followed: HeyLifeState?
+    private var followed: SpokenAskState?
 
     init(host: LifeActivityHost, isWorkRunning: @escaping @MainActor (Int?) -> Bool?) {
         (self.host, self.isWorkRunning) = (host, isWorkRunning)
@@ -31,12 +31,12 @@ final class HeyLifeLiveActivity {
         host.onEvent.append { [weak self] in self?.happened($0) }
     }
 
-    func follow(_ ask: HeyLifeState?) {
+    func follow(_ ask: SpokenAskState?) {
         followed = ask
         run(outside.follow(ask, sight: sight(of: ask), now: .now))
     }
 
-    private func sight(of ask: HeyLifeState?) -> HeyLifeOutside.Sight {
+    private func sight(of ask: SpokenAskState?) -> HeyLifeOutside.Sight {
         .init(
             isWorkRunning: ask?.entry == nil ? false : isWorkRunning(ask?.entry),
             isInFront: UIApplication.shared.applicationState == .active)
@@ -45,7 +45,7 @@ final class HeyLifeLiveActivity {
     /// Whether a live activity, of this run or an earlier one, still waits for an answer to the ask `wake` opened. One Life
     /// answered or ended meanwhile doesn't: its ask is never brought back.
     func isWaiting(for wake: Date) -> Bool {
-        let id = HeyLifeState.id(wakeStart: wake)
+        let id = SpokenAskState.id(wakeStart: wake)
         return host.live.contains {
             guard $0.id == id, case .heyLife(let ask) = $0.lead else { return false }
             return ask.isBeforeEntry && ask.sent == nil
@@ -109,7 +109,7 @@ final class HeyLifeLiveActivity {
         }
     }
 
-    private func start(_ ask: HeyLifeState) {
+    private func start(_ ask: SpokenAskState) {
         expiring?.cancel()
         // `HeyLifeCue` owns wake audio and main-thread haptics so ActivityKit never doubles with a system sound.
         switch host.start(ask.id, .heyLife(state: ask)) {

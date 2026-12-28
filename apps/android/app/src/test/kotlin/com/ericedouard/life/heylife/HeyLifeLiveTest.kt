@@ -1,5 +1,7 @@
 package com.ericedouard.life.heylife
 
+import com.ericedouard.life.spokenask.*
+
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,9 +56,9 @@ class HeyLifeLiveTest {
                 }
                 delay(100L)
                 when (action) {
-                    "silent" -> assertEquals(HeyLifeState.Phase.Ended(HeyLifeEnd.NoNews), coord.state.value?.phase)
-                    "answered" -> assertTrue(coord.state.value?.phase is HeyLifeState.Phase.Answered)
-                    else -> assertEquals(HeyLifeState.Phase.Listening, coord.state.value?.phase)
+                    "silent" -> assertEquals(SpokenAskState.Phase.Ended(HeyLifeEnd.NoNews), coord.state.value?.phase)
+                    "answered" -> assertTrue(coord.state.value?.phase is SpokenAskState.Phase.Answered)
+                    else -> assertEquals(SpokenAskState.Phase.Listening, coord.state.value?.phase)
                 }
             }
         } finally {
@@ -98,7 +100,7 @@ class HeyLifeLiveTest {
             assertFalse(coord.session.canEndOnSilence)
             delay(120L)
             assertEquals(0, verifyCalls)
-            assertEquals(HeyLifeState.Phase.Listening, coord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Listening, coord.state.value?.phase)
 
             // Cross MIN_SPOKEN_MS then send NO further frames -> clock fires with SPEECH_PADDING_MS.
             coord.onSpeechFrame(1_300L, isVoice = true, frameMs = 300L)
@@ -186,7 +188,7 @@ class HeyLifeLiveTest {
 
             // Speech arriving after a close must NOT reopen Listening.
             coord.onSpeechFrame(4_000L, isVoice = true, frameMs = 300L)
-            assertEquals(HeyLifeState.Phase.Transcribing, coord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Transcribing, coord.state.value?.phase)
         } finally {
             scope.cancel()
         }
@@ -226,7 +228,7 @@ class HeyLifeLiveTest {
             offCoord.onWake(2_000L, 2_300L)
             offCoord.onSpeechFrame(2_000L, isVoice = true, frameMs = 600L)
             delay(80L)
-            assertEquals(HeyLifeState.Phase.Ended(HeyLifeEnd.TranscriptionOff), offCoord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Ended(HeyLifeEnd.TranscriptionOff), offCoord.state.value?.phase)
             assertTrue(offCoord.state.value?.showsBanner == true)
             assertTrue(offCues.any { it == HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.FAILURE) })
 
@@ -250,7 +252,7 @@ class HeyLifeLiveTest {
             delay(80L)
             assertEquals(1, busyCalls)
             assertEquals(HeyLifeWait.Recording, busyCoord.state.value?.waitingOn)
-            assertEquals(HeyLifeState.Phase.Transcribing, busyCoord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Transcribing, busyCoord.state.value?.phase)
             assertFalse(busyCues.any { it == HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.FAILURE) })
         } finally {
             scope.cancel()
@@ -295,7 +297,7 @@ class HeyLifeLiveTest {
             delay(80L)
             // Follow-up speechStartMs is NOT clamped to wakeStartMs.
             assertEquals(5_500L, sentFollowUp?.speechStartMs)
-            assertEquals(HeyLifeState.Phase.Answered(42, "Done, set for 9."), answerCoord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Answered(42, "Done, set for 9."), answerCoord.state.value?.phase)
             assertFalse(answerCoord.state.value?.showsBanner == true)
             assertTrue(cues.any { it == HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.ANSWERED) })
 
@@ -314,14 +316,14 @@ class HeyLifeLiveTest {
             fallbackCoord.onWake(2_000L, 2_300L)
             fallbackCoord.onSpeechFrame(2_000L, isVoice = true, frameMs = 600L)
             delay(60L)
-            assertEquals(HeyLifeState.Phase.Transcribing, fallbackCoord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Transcribing, fallbackCoord.state.value?.phase)
             assertEquals(HeyLifeWait.MissedWake, fallbackCoord.state.value?.waitingOn)
             assertNull(fallbackCoord.state.value?.sent)
             fallbackCoord.onThreadEntries(
                 listOf(HeyLifeThreadUpdate(wakeStartMs = 2_100L, entry = 99, answer = null, error = "Couldn’t run.", canContinue = true, step = null)),
                 activePairingId = "p1",
             )
-            assertEquals(HeyLifeState.Phase.EntryEnded(99, "Couldn’t run.", canContinue = true), fallbackCoord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.EntryEnded(99, "Couldn’t run.", canContinue = true), fallbackCoord.state.value?.phase)
             assertTrue(fallbackCues.any { it == HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.FAILURE) })
         } finally {
             scope.cancel()
@@ -347,10 +349,10 @@ class HeyLifeLiveTest {
             coord.onWake(1_000L, 1_300L)
             coord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
             coord.onSpeechFrame(2_800L, isVoice = false, frameMs = 100L)
-            assertEquals(HeyLifeState.Phase.Transcribing, coord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Transcribing, coord.state.value?.phase)
 
             coord.onSpeechFrame(3_000L, isVoice = true, frameMs = 200L)
-            assertEquals(HeyLifeState.Phase.Listening, coord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Listening, coord.state.value?.phase)
             gate.complete(HeyLifeVerified(text = "Half sentence"))
             delay(30L)
             assertEquals(0, sentCount)
@@ -438,7 +440,7 @@ class HeyLifeLiveTest {
             coord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
             delay(150L)
             assertEquals(1, attempts)
-            assertEquals(HeyLifeState.Phase.Transcribing, coord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Transcribing, coord.state.value?.phase)
 
             coord.sync { onAnswering(ask.id, entry = 7, step = "Thinking", pairingId = "p1") }
             assertTrue(coord.stopAsk(ask.id))
@@ -512,7 +514,7 @@ class HeyLifeLiveTest {
             delay(160L)
 
             assertEquals(0, sentCount)
-            assertEquals(HeyLifeState.Phase.Ended(HeyLifeEnd.SpokenCancelled), coord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Ended(HeyLifeEnd.SpokenCancelled), coord.state.value?.phase)
             assertTrue(coord.state.value?.showsBanner == true)
             assertFalse(cues.any { it == HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.FAILURE) })
             assertEquals(listOf(Triple(1_000L, 2_500L, "spoken_cancelled")), cancelled)
@@ -536,7 +538,7 @@ class HeyLifeLiveTest {
             noReqCoord.onWake(5_000L, 5_300L)
             delay(100L)
             assertTrue(noReqPolls >= 2)
-            assertEquals(HeyLifeState.Phase.Listening, noReqCoord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Listening, noReqCoord.state.value?.phase)
         } finally {
             scope.cancel()
         }
@@ -668,10 +670,10 @@ class HeyLifeLiveTest {
             joinCoord.onWake(1_000L, 1_300L)
             joinCoord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
             joinCoord.onSpeechFrame(2_900L, isVoice = false, frameMs = 100L)
-            assertEquals(HeyLifeState.Phase.Transcribing, joinCoord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Transcribing, joinCoord.state.value?.phase)
             livePollsAfterJoin = 0
             joinCoord.onWake(4_000L, 4_300L)
-            assertEquals(HeyLifeState.Phase.Listening, joinCoord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Listening, joinCoord.state.value?.phase)
             delay(140L)
             assertTrue("in-flight verifyJob must be cancelled on joined wake", verifyCancelled)
             assertTrue("live word polling must resume after joined wake", livePollsAfterJoin >= 2)
@@ -709,7 +711,7 @@ class HeyLifeLiveTest {
             delay(80L)
             assertEquals("speculative verify must start before quietEndMs", 1, calls)
             assertEquals("must not send before full quietEndMs", 0, sent.size)
-            assertEquals(HeyLifeState.Phase.Listening, coord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Listening, coord.state.value?.phase)
             delay(80L)
             assertEquals("must adopt speculative result without a second server call", 1, calls)
             assertEquals(listOf("Check the weather"), sent.map { it.text })
@@ -835,7 +837,7 @@ class HeyLifeLiveTest {
             contCoord.onSpeechFrame(2_500L, isVoice = false, frameMs = 100L)
             delay(20L)
             assertEquals(1, contCalls)
-            assertEquals(HeyLifeState.Phase.Listening, contCoord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Listening, contCoord.state.value?.phase)
             // At 1.2 s silence, cutAndVerify adopts the completed speculative result with zero extra calls.
             contCoord.onSpeechFrame(2_700L, isVoice = false, frameMs = 100L)
             delay(20L)
@@ -866,7 +868,7 @@ class HeyLifeLiveTest {
             adoptedCoord.onWake(1_000L, 1_300L)
             adoptedCoord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
             delay(150L)
-            assertEquals(HeyLifeState.Phase.Transcribing, adoptedCoord.state.value?.phase)
+            assertEquals(SpokenAskState.Phase.Transcribing, adoptedCoord.state.value?.phase)
             adoptedCoord.onSpeechFrame(2_000L, isVoice = true, frameMs = 200L)
             delay(20L)
             assertTrue("cancelling verifyJob after adoption must cancel in-flight speculative job", adoptedCancelled)

@@ -58,7 +58,7 @@ final class SyncStore {
     /// loads, hot-swaps, updates its threshold, or releases its model.
     @ObservationIgnored var onHeyLifeSwitch: ((Bool, Float?, String?, ServerClient?) -> Void)?
     /// Uploads are failing, sent only before this instant, since the second: a "Hey Life" ask whose words are among
-    /// those not sent ends once that held a while (`HeyLifeAsks.uploadsFailing`). Told on every read while they fail.
+    /// those not sent ends once that held a while (`SpokenAsks.uploadsFailing`). Told on every read while they fail.
     @ObservationIgnored var onUploadsFailing: ((Date?, Date) -> Void)?
     /// Told on every read how far the uploads reached the computer (`UploadStatus.sentThrough`).
     @ObservationIgnored var onSentThrough: ((Date) -> Void)?
@@ -189,7 +189,7 @@ final class SyncStore {
         } else {
             run(preempting: true)
         }
-        // Uploads failing since about the wake are said once that held (`HeyLifeAsks.uploadsFailing`), with no page to
+        // Uploads failing since about the wake are said once that held (`SpokenAsks.uploadsFailing`), with no page to
         // start a run by then, unless iOS suspends the app first.
         Task {
             do {
