@@ -72,7 +72,7 @@ struct MacSettingsShell<StackView: View>: View {
     }
 
     private var showsOutOfReachCard: Bool {
-        life.isOutOfReach && !life.hostUpdates.isUpdatingComputer
+        life.isOutOfReach && !hostUpdates.isUpdatingComputer
     }
 
     private var updateNoticeTitle: String? {
