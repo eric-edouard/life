@@ -25,16 +25,16 @@ for (const scene of document.querySelectorAll<HTMLElement>(".scene")) {
       part.classList.toggle("off", Number(part.dataset.until) <= beat);
     }
   };
+  const isDone = () => scene.classList.contains("done");
   const label = () => {
-    const word =
-      beat === lines.length ? "Play again" : isPaused ? "Play" : "Pause";
+    const word = isDone() ? "Play again" : isPaused ? "Play" : "Pause";
     button.ariaLabel = word;
     button.dataset.does = word;
   };
   const play = () => {
     clearTimeout(timer);
     label();
-    if (isPaused || !isVisible) {
+    if (isPaused || !isVisible || isDone()) {
       return;
     }
     const words = lines[beat - 1]?.textContent.trim().split(/\s+/).length ?? 0;
@@ -43,6 +43,7 @@ for (const scene of document.querySelectorAll<HTMLElement>(".scene")) {
       () => {
         if (beat === lines.length) {
           scene.classList.add("done");
+          label();
           return;
         }
         show(beat + 1);
@@ -61,7 +62,7 @@ for (const scene of document.querySelectorAll<HTMLElement>(".scene")) {
   scene.classList.add("plays");
   button.type = "button";
   button.addEventListener("click", () => {
-    if (beat === lines.length) {
+    if (isDone()) {
       isPaused = false;
       show(0);
       if (scene.getBoundingClientRect().top < 0) {

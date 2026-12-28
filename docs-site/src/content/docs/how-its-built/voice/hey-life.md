@@ -31,7 +31,7 @@ The fast model reads only the first request, never a follow-up. After a close, n
 
 ## When the owner turns to someone else
 
-The owner can start talking to another person without a pause. The fast model therefore names the last line that is still meant for Life. When two answers in a row name the same line, the request closes there and the later lines are left out. For example, “when is dinner with Mia” is sent, and “Sam, did you feed the cat” is not.
+The owner can start talking to another person without a pause. The fast model therefore names the last line that is still meant for Life. When two answers in a row name the same line, with speech after it, the request closes there and the later lines are left out. For example, “when is dinner with Mia” is sent, and “Sam, did you feed the cat” is not.
 
 ## When the voice is not confirmed
 
