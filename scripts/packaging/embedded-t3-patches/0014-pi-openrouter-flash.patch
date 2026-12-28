@@ -1,91 +1,94 @@
 diff --git a/packages/provider-pi/src/server/mcpExtensionSource.ts b/packages/provider-pi/src/server/mcpExtensionSource.ts
 --- a/packages/provider-pi/src/server/mcpExtensionSource.ts
 +++ b/packages/provider-pi/src/server/mcpExtensionSource.ts
-@@ -76,5 +76,59 @@
+@@ -76,5 +76,62 @@
  `;
 
-+const PI_ROUTE_IMPORTS = `import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
++const PI_ROUTE_IMPORTS = `import { ModelRuntime } from "@earendil-works/pi-coding-agent";
++import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 +import * as NodeFS from "node:fs";
 +import * as NodePath from "node:path";
 +`;
 +const PI_ROUTE_GUARD = `  // Native summaries and helpers bypass extension payload hooks. Route the provider's
 +  // actual HTTP body on every send, including retries, after all payload transforms.
-+  if (typeof pi.registerProvider === "function") {
-+    const upstream = builtinProviders().find(p => p.id === "openrouter");
-+    if (!upstream) throw new Error("Missing OpenRouter provider");
-+    function routed(body: unknown) {
-+      const refuse = { model: "life-invalid/route-unavailable", messages: [] };
-+      try {
-+        if (typeof body !== "string") return refuse;
-+        const replacement = JSON.parse(body);
-+        const home = process.env.PI_CODING_AGENT_DIR;
-+        const id = replacement.model;
-+        if (!home || typeof id !== "string" || !id) return refuse;
-+        const routes = JSON.parse(NodeFS.readFileSync(NodePath.join(home, "openrouter-routes.json"), "utf8"));
-+        if (!Object.hasOwn(routes, id)) return refuse;
-+        const { provider, until } = routes[id];
-+        const hosts = provider.only;
-+        if (!Number.isSafeInteger(until) || until <= Date.now() ||
-+            provider.data_collection !== "deny" || provider.allow_fallbacks !== false ||
-+            (provider.zdr !== undefined && provider.zdr !== true) ||
-+            !Array.isArray(hosts) || !hosts.length ||
-+            !hosts.every((host: unknown) => typeof host === "string" && /^[a-z0-9][a-z0-9._/-]*$/i.test(host)) ||
-+            JSON.stringify(hosts) !== JSON.stringify(provider.order) ||
-+            Object.keys(provider).some(key => !["only", "order", "data_collection", "allow_fallbacks", "zdr"].includes(key))) return refuse;
-+        delete replacement.models;
-+        delete replacement.route;
-+        replacement.provider = provider;
-+        return replacement;
-+      } catch {
-+        return refuse;
-+      }
-+    }
-+    const guardedFetch: typeof fetch = async (input, init) => {
-+      const request = new Request(input, init);
-+      const body = routed(await request.text());
-+      const headers = new Headers(request.headers);
-+      headers.delete("content-length");
-+      return fetch(request.url, { method: "POST", headers, body: JSON.stringify(body), signal: request.signal, redirect: "error" });
-+    };
-+    pi.registerProvider({
-+      ...upstream,
-+      stream: (model, context, options) => upstream.stream(model, context, { ...options, fetch: guardedFetch }),
-+      streamSimple: (model, context, options) => upstream.streamSimple(model, context, { ...options, fetch: guardedFetch }),
-+      generateImages: undefined,
-+      classify: undefined,
-+    });
++  // Both APIs have arity two. Older Pi queues (name, config) without checking either argument.
++  if (typeof pi.registerProvider !== "function" || typeof ModelRuntime?.prototype?.registerNativeProvider !== "function") {
++    throw new Error("Life requires Pi with native provider registration");
 +  }
++  const upstream = builtinProviders().find(p => p.id === "openrouter");
++  if (!upstream) throw new Error("Missing OpenRouter provider");
++  function routed(body: unknown) {
++    const refuse = { model: "life-invalid/route-unavailable", messages: [] };
++    try {
++      if (typeof body !== "string") return refuse;
++      const replacement = JSON.parse(body);
++      const home = process.env.PI_CODING_AGENT_DIR;
++      const id = replacement.model;
++      if (!home || typeof id !== "string" || !id) return refuse;
++      const routes = JSON.parse(NodeFS.readFileSync(NodePath.join(home, "openrouter-routes.json"), "utf8"));
++      if (!Object.hasOwn(routes, id)) return refuse;
++      const { provider, until } = routes[id];
++      const hosts = provider.only;
++      if (!Number.isSafeInteger(until) || until <= Date.now() ||
++          provider.data_collection !== "deny" || provider.allow_fallbacks !== false ||
++          (provider.zdr !== undefined && provider.zdr !== true) ||
++          !Array.isArray(hosts) || !hosts.length ||
++          !hosts.every((host: unknown) => typeof host === "string" && /^[a-z0-9][a-z0-9._/-]*$/i.test(host)) ||
++          JSON.stringify(hosts) !== JSON.stringify(provider.order) ||
++          Object.keys(provider).some(key => !["only", "order", "data_collection", "allow_fallbacks", "zdr"].includes(key))) return refuse;
++      delete replacement.models;
++      delete replacement.route;
++      replacement.provider = provider;
++      return replacement;
++    } catch {
++      return refuse;
++    }
++  }
++  const guardedFetch: typeof fetch = async (input, init) => {
++    const request = new Request(input, init);
++    const body = routed(await request.text());
++    const headers = new Headers(request.headers);
++    headers.delete("content-length");
++    return fetch(request.url, { method: "POST", headers, body: JSON.stringify(body), signal: request.signal, redirect: "error" });
++  };
++  pi.registerProvider({
++    ...upstream,
++    stream: (model, context, options) => upstream.stream(model, context, { ...options, fetch: guardedFetch }),
++    streamSimple: (model, context, options) => upstream.streamSimple(model, context, { ...options, fetch: guardedFetch }),
++    generateImages: undefined,
++    classify: undefined,
++  });
 +`;
 +
  export const PI_T3_COMPACTION_EXTENSION_SOURCE = `\
 +${PI_ROUTE_IMPORTS}
  import * as Pi from "@earendil-works/pi-coding-agent";
 
-@@ -94,4 +148,5 @@
+@@ -94,4 +151,5 @@
 
  export default function t3Compaction(pi: Pi.ExtensionAPI) {
 +${PI_ROUTE_GUARD}
    pi.on("session_before_compact", ({ preparation }) => {
      const { messagesToSummarize, turnPrefixMessages, settings, tokensBefore } = preparation;
-@@ -109,4 +164,5 @@
+@@ -109,4 +167,5 @@
 
  export const PI_T3_MCP_EXTENSION_SOURCE = `\
 +${PI_ROUTE_IMPORTS}
  import { stripFrontmatter, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
  import * as NodeChildProcess from "node:child_process";
-@@ -114,5 +170,4 @@
+@@ -114,5 +173,4 @@
  import * as NodeFSP from "node:fs/promises";
  import * as NodeOS from "node:os";
 -import * as NodePath from "node:path";
  import * as NodeURL from "node:url";
  import { Type } from "typebox";
-@@ -454,4 +509,5 @@
+@@ -454,4 +512,5 @@
 
  export default async function t3McpExtension(pi: ExtensionAPI) {
 +${PI_ROUTE_GUARD}
    // RPC has no trust prompt, so Pi skips an untrusted folder's protected resources. Session
    // replacement reruns this factory without project_trust, and T3 drops notices outside a turn,
-@@ -699,6 +755,7 @@
+@@ -699,6 +758,7 @@
 
    pi.on("before_provider_request", (event, ctx) => {
 +    const refuse = { model: "life-invalid/route-unavailable", messages: [] };
@@ -94,7 +97,7 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.ts b/packages/pr
 +    if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return ctx.model?.provider === "openrouter" ? refuse : undefined;
      const replacement = { ...payload } as Record<string, unknown>;
      let changed = false;
-@@ -709,4 +766,11 @@
+@@ -709,4 +769,11 @@
      // the current request prefix reliably (api/simple-options + utils/estimate).
      if (ctx.model?.provider === "openrouter") {
 +        if (!process.env.T3CODE_THREAD_ID?.startsWith("life-reads-")) {
@@ -115,31 +118,73 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packag
 +import * as NodeHTTP from "node:http";
  import * as NodeFSP from "node:fs/promises";
  import * as NodePath from "node:path";
-@@ -732,5 +734,6 @@
+@@ -18,5 +20,5 @@
+   PI_T3_SERVICE_TIER_COMMAND,
+ } from "./mcpExtensionSource.ts";
+-import { loadMcpBridge } from "./mcpBridge.testkit.ts";
++import { loadMcpBridge, piProviderFixture } from "./mcpBridge.testkit.ts";
+
+ type RequestHook = (
+@@ -81,5 +83,7 @@
+     NodePath,
+     stripFrontmatter: (content: string) => content,
++    ...piProviderFixture,
+     pi: {
++      registerProvider: () => {},
+       on: (name: string, handler: unknown) => handlers.set(name, handler),
+       registerCommand: () => {},
+@@ -667,5 +671,7 @@
+     await NodeVM.runInNewContext(`${source}\nt3McpExtension(pi)`, {
+       process: { env: { T3_PI_RUNTIME_MODE: "approval-required" } },
++      ...piProviderFixture,
+       pi: {
++        registerProvider: () => {},
+         on: (name: string, handler: ToolCallHook) => {
+           if (name === "tool_call") toolCall = handler;
+@@ -732,5 +738,6 @@
  });
 
 -async function loadRequestHook() {
-+async function loadRequestHook(env: Record<string, string> = {}, upstream: any = { id: "openrouter", streamSimple: (_m: unknown, _c: unknown, opts: any) => opts.fetch }) {
++async function loadRequestHook(env: Record<string, string> = {}, upstream: any = { id: "openrouter", streamSimple: (_m: unknown, _c: unknown, opts: any) => opts.fetch }, ModelRuntime: unknown = piProviderFixture.ModelRuntime) {
 +  let registered: any;
    const handlers = new Map<string, RequestHook>();
    const commands = new Map<string, CommandHandler>();
-@@ -742,6 +745,7 @@
+@@ -742,6 +749,7 @@
    );
    await NodeVM.runInNewContext(`${source}\nt3McpExtension(pi)`, {
 -    process: { env: {} },
-+    NodeFS, NodePath, process: { env }, Request, Headers, fetch, builtinProviders: () => [upstream],
++    ModelRuntime, NodeFS, NodePath, process: { env }, Request, Headers, fetch, builtinProviders: () => [upstream],
      pi: {
 +      registerProvider: (p: unknown) => { registered = p; },
        on: (name: string, handler: RequestHook) => handlers.set(name, handler),
        registerCommand: (name: string, options: { handler: CommandHandler }) =>
-@@ -753,5 +757,5 @@
+@@ -753,5 +761,5 @@
    assert.isDefined(hook);
    assert.isDefined(setServiceTier);
 -  return Object.assign(hook!, { setServiceTier: setServiceTier! });
 +  return Object.assign(hook!, { setServiceTier: setServiceTier!, registered });
  }
 
-@@ -1036,19 +1040,145 @@
+@@ -807,5 +815,7 @@
+       process: { env: {} },
+       Buffer,
++      ...piProviderFixture,
+       pi: {
++        registerProvider: () => {},
+         on: (name: string, handler: Handler) => handlers.set(name, handler),
+         registerCommand: (name: string, options: { handler: CommandHandler }) =>
+@@ -897,5 +907,9 @@
+     const handlers = new Map<string, Handler>();
+     NodeVM.runInNewContext(`${source}\nt3Compaction(pi)`, {
+-      pi: { on: (name: string, handler: Handler) => handlers.set(name, handler) },
++      ...piProviderFixture,
++      pi: {
++        registerProvider: () => {},
++        on: (name: string, handler: Handler) => handlers.set(name, handler),
++      },
+       Pi: {
+         estimateTokens: (message: { content: { text: string }[] }) =>
+@@ -1036,19 +1050,165 @@
  });
 
 -describe("Pi upstream output-budget workaround", () => {
@@ -165,7 +210,7 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packag
 +  const home = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "pi-native-"));
 +  const file = NodePath.join(home, "openrouter-routes.json");
 +  const upstream = builtinProviders().find((p: any) => p.id === "openrouter");
-+  const { registered } = await loadRequestHook({ PI_CODING_AGENT_DIR: home }, upstream);
++  const { registered } = await loadRequestHook({ PI_CODING_AGENT_DIR: home }, upstream, ModelRuntime);
 +  const bodies: any[] = [];
 +  const server = NodeHTTP.createServer(async (req, res) => {
 +    let raw = "";
@@ -201,7 +246,7 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packag
 +    let background: any;
 +    const source = PI_T3_COMPACTION_EXTENSION_SOURCE.replace(/^import .*;$/gm, "").replace("export default function", "function");
 +    NodeVM.runInNewContext(NodeModule.stripTypeScriptTypes(source) + "\nt3Compaction(pi)", {
-+      NodeFS, NodePath, process: { env: { PI_CODING_AGENT_DIR: home } }, Request, Headers, fetch,
++      ModelRuntime, NodeFS, NodePath, process: { env: { PI_CODING_AGENT_DIR: home } }, Request, Headers, fetch,
 +      builtinProviders: () => [upstream], pi: { registerProvider: (p: any) => { background = p; }, on: () => {} },
 +    });
 +    const session = {
@@ -242,6 +287,26 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packag
 +  }
 +});
 +describe("Pi OpenRouter request boundary", () => {
++  it("fails both extension loads on missing or name-only provider registration", async () => {
++    for (const [source, entry] of [
++      [PI_T3_MCP_EXTENSION_SOURCE, "t3McpExtension"],
++      [PI_T3_COMPACTION_EXTENSION_SOURCE, "t3Compaction"],
++    ] as const) {
++      const code = NodeModule.stripTypeScriptTypes(source.replace(/^import .*;$/gm, "").replace("export default ", ""));
++      for (const context of [
++        { ...piProviderFixture, pi: {} },
++        { ...piProviderFixture, ModelRuntime: undefined, pi: {
++          registerProvider(_name: string, _config: unknown) { assert.fail("legacy registration called"); },
++        } },
++      ]) {
++        const error = await Promise.resolve().then(() =>
++          NodeVM.runInNewContext(code + "\n" + entry + "(pi)", context),
++        ).then(() => "", (e: Error) => e.message);
++        assert.equal(error, "Life requires Pi with native provider registration");
++      }
++    }
++  });
++
 +  it("rechecks the payload model on turns and resume and never forwards refused words", async () => {
 +    const home = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "pi-routes-"));
 +    const path = NodePath.join(home, "openrouter-routes.json");
@@ -300,3 +365,32 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packag
 +    }
    });
  });
+@@ -1117,5 +1277,7 @@
+     const context = {
+       process: { env, argv: [] },
++      ...piProviderFixture,
+       pi: {
++        registerProvider: () => {},
+         on: (name: string, handler: Handler) => handlers.push([name, handler]),
+         registerCommand: (name: string, options: { handler: CommandHandler }) =>
+diff --git a/packages/provider-pi/src/server/mcpBridge.testkit.ts b/packages/provider-pi/src/server/mcpBridge.testkit.ts
+--- a/packages/provider-pi/src/server/mcpBridge.testkit.ts
++++ b/packages/provider-pi/src/server/mcpBridge.testkit.ts
+@@ -6,4 +6,9 @@
+ import * as NodeVM from "node:vm";
+ import { PI_T3_MCP_EXTENSION_SOURCE } from "./mcpExtensionSource.ts";
++
++export const piProviderFixture = {
++  ModelRuntime: { prototype: { registerNativeProvider: () => {} } },
++  builtinProviders: () => [{ id: "openrouter" }],
++};
+
+ interface RegisteredTool {
+@@ -149,5 +154,7 @@
+       });
+     },
++    ...piProviderFixture,
+     pi: {
++      registerProvider: () => {},
+       on: (name: string, handler: AgentStartHook) => handlers.set(name, handler),
+       registerCommand: () => {},
