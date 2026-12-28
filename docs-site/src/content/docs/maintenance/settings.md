@@ -2,6 +2,7 @@
 title: Settings
 description: Reference for every setting area in the app, including computer sleep options.
 code:
+  - apps/server/src/core/settings-schema.ts
   - apps/server/src/wire/settings/**
   - apps/server/src/host/settings/**
   - apps/server/src/host/http/tools/setting-tools.ts
@@ -101,6 +102,7 @@ More controls live under **Agents and apps**.
 | **Appointment alarm** | Minutes before an event that reminders ring |
 | **Payment apps** | Apps offered when paying a bill |
 | **Payment tracker** | Source used to track payments |
+| **Background compaction** | Compacts long conversations ahead of time |
 
 ## AI usage
 

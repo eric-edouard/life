@@ -21,6 +21,7 @@ import {
   speakerRoutes,
   speechRoutes,
   spendingRoutes,
+  recordingChoiceRoutes,
   switchRoutes,
   syncRoutes,
   timelineRoutes,
@@ -138,6 +139,7 @@ export const LIFE = [
   // Teaching the owner's voice from the computer: one offered clip, never a whole block's audio.
   "GET /owner-voice",
   "GET /owner-voice/clip",
+  "GET /recording-choice",
   "GET /switches",
   "GET /turns/clip",
   "GET /vocabulary",
@@ -147,6 +149,8 @@ export const LIFE = [
   "POST /owner-voice/candidates",
   "POST /owner-voice/confirm",
   "PUT /notifications/live-activity-token",
+  // Only through Life's settings gate, which takes it from his paired phone alone.
+  "PUT /recording-choice",
   "PUT /switches",
   "PUT /vocabulary",
 ];
@@ -172,6 +176,7 @@ const UNSEARCHED = new Set([
   "/dictation/composer",
   "/dictation/hey-life",
   "/dictation/hey-life/verified",
+  "/recording-choice",
   // It sweeps itself when AI comes back on.
   "/switches",
 ]);
@@ -274,6 +279,7 @@ export function createApp(s: Services) {
     .route("/", placeRoutes(s))
     .route("/", searchRoutes(s))
     .route("/", switchRoutes(s))
+    .route("/", recordingChoiceRoutes(s))
     .route("/", spendingRoutes(s))
     .route("/", timelineRoutes(s))
     .route("/", wakeModelRoutes(config));
