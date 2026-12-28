@@ -62,15 +62,14 @@ import com.ericedouard.life.location.FixStore
 import com.ericedouard.life.location.LocationSwitch
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
-import com.ericedouard.life.messaging.ChatAct
-import com.ericedouard.life.messaging.ChatActEnd
 import com.ericedouard.life.messaging.ChatNoticeActions
 import com.ericedouard.life.messaging.ChatNotificationPayload
+import com.ericedouard.life.messaging.ReadReceipt
 import com.ericedouard.life.messaging.ReadTo
 import com.ericedouard.life.messaging.SystemChatNotices
-import com.ericedouard.life.messaging.actInChat
 import com.ericedouard.life.messaging.changeChatMarks
 import com.ericedouard.life.messaging.readChatNotification
+import com.ericedouard.life.messaging.sendReadReceipt
 import com.ericedouard.life.onboarding.PermissionRefusals
 import com.ericedouard.life.onboarding.SetupStore
 import com.ericedouard.life.pairing.Half
@@ -1058,7 +1057,13 @@ class Store(private val context: Context) {
     /** Reads a pushed incoming chat message (`read_chat_notification`) and routes to foreground toast or MessagingStyle shade. */
     suspend fun tellPushedChat(api: LifeAPI, push: Push): Boolean {
         val pushId = push.pushId ?: return false
-        val payload = attempt { api.readChatNotification(pushId = pushId) }.getOrNull() ?: return false
+        val payload = attempt { api.readChatNotification(pushId = pushId) }.getOrElse { error ->
+            if (error is LifeError.Refused) {
+                chatNotices.remove(setOf(pushId))
+                return true
+            }
+            return false
+        }
         if (pairing.load()?.pairingId != api.pairingId) return false
         if (onForegroundChat?.invoke(push, payload) == true) return true
         chatNotices.post(payload, level = push.level ?: PushLevel.ACTIVE)
@@ -1074,13 +1079,17 @@ class Store(private val context: Context) {
             sendReply = { card -> answers.askAndSendTyped(card, isReachable = { network.isThere }) },
             markRead = { chatRef, newest ->
                 val activeApi = api() ?: return@ChatNoticeActions false
-                if (newest != null) {
-                    activeApi.actInChat(ChatAct(chatRef, ChatAct.Act.READ, message = newest)) == ChatActEnd.Done
-                } else {
-                    attempt {
-                        activeApi.changeChatMarks(listOf(ReadTo(chatRef.description, null)), "markedUnread", JsonPrimitive(false))
-                    }.isSuccess
+                val markedInLife = attempt {
+                    activeApi.changeChatMarks(
+                        listOf(ReadTo(chatRef.description, newest?.description)),
+                        "markedUnread",
+                        JsonPrimitive(false),
+                    )
+                }.isSuccess
+                if (markedInLife && newest != null) {
+                    attempt { activeApi.sendReadReceipt(ReadReceipt(chatRef.description, newest.description)) }
                 }
+                markedInLife
             },
             setMutedUntil = { chatRef, until ->
                 val activeApi = api() ?: return@ChatNoticeActions false

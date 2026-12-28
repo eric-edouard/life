@@ -159,7 +159,7 @@ object ChatNotificationCopy {
             }
             "sticker" -> label.ifEmpty { "Sticker" }
             "file" -> label.ifEmpty { "File" }
-            "link" -> trimmed.ifEmpty { label.ifEmpty { "Link" } }
+            "link" -> label.ifEmpty { trimmed.ifEmpty { "Link" } }
             "location" -> "Location"
             "call" -> label.ifEmpty { "Call" }
             else -> trimmed.ifEmpty { label.ifEmpty { "New message" } }

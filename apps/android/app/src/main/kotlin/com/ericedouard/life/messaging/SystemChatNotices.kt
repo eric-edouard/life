@@ -178,6 +178,7 @@ class ChatNoticeActions(
                     delivery == DraftDelivery.Sent -> notices.appendSentReply(tap.pushId, text)
                     delivery == DraftDelivery.MayHaveGone || (state as? ActionState.Failed)?.failure?.mayHaveHappened == true -> {
                         val appLabel = tap.networkLabel?.takeIf { it.isNotBlank() } ?: "The app"
+                        notices.remove(setOf(tap.pushId))
                         notices.postResult(
                             tap.pushId,
                             tap.chatRef,
@@ -186,15 +187,19 @@ class ChatNoticeActions(
                             isActive = true,
                         )
                     }
-                    state is ActionState.Failed -> notices.postResult(
-                        tap.pushId,
-                        tap.chatRef,
-                        title = "Not sent",
-                        body = "${state.failure.reason}\nYou wrote: “$text”",
-                        isActive = true,
-                    )
+                    state is ActionState.Failed -> {
+                        notices.remove(setOf(tap.pushId))
+                        notices.postResult(
+                            tap.pushId,
+                            tap.chatRef,
+                            title = "Not sent",
+                            body = "${state.failure.reason}\nYou wrote: “$text”",
+                            isActive = true,
+                        )
+                    }
                     else -> {
                         val reason = state.result?.send?.reason?.takeIf { it.isNotBlank() } ?: "Open Life to check your reply."
+                        notices.remove(setOf(tap.pushId))
                         notices.postResult(
                             tap.pushId,
                             tap.chatRef,
@@ -205,20 +210,26 @@ class ChatNoticeActions(
                     }
                 }
             }
-            is ChatAnswerEnd.NotAsked -> notices.postResult(
-                tap.pushId,
-                tap.chatRef,
-                title = "Not sent",
-                body = "${outcome.reason}\nYou wrote: “$text”",
-                isActive = true,
-            )
-            ChatAnswerEnd.OutOfReach -> notices.postResult(
-                tap.pushId,
-                tap.chatRef,
-                title = "Not sent",
-                body = "Your computer isn’t answering.\nYou wrote: “$text”",
-                isActive = true,
-            )
+            is ChatAnswerEnd.NotAsked -> {
+                notices.remove(setOf(tap.pushId))
+                notices.postResult(
+                    tap.pushId,
+                    tap.chatRef,
+                    title = "Not sent",
+                    body = "${outcome.reason}\nYou wrote: “$text”",
+                    isActive = true,
+                )
+            }
+            ChatAnswerEnd.OutOfReach -> {
+                notices.remove(setOf(tap.pushId))
+                notices.postResult(
+                    tap.pushId,
+                    tap.chatRef,
+                    title = "Not sent",
+                    body = "Your computer isn’t answering.\nYou wrote: “$text”",
+                    isActive = true,
+                )
+            }
         }
     }
 
@@ -298,8 +309,18 @@ class SystemChatNotices(
     fun clock() = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(context))
 
     override fun post(payload: ChatNotificationPayload, level: PushLevel, silent: Boolean) {
+        postInternal(payload, level = level, silent = silent, subTextOverride = null, persist = true)
+    }
+
+    private fun postInternal(
+        payload: ChatNotificationPayload,
+        level: PushLevel,
+        silent: Boolean,
+        subTextOverride: String?,
+        persist: Boolean,
+    ) {
         val credentials = pairing() ?: return
-        payloads[payload.pushId] = payload
+        if (persist) payloads[payload.pushId] = payload
         val isQuiet = silent || payload.isAlreadyRead || level == PushLevel.PASSIVE
         val channelId = chatChannel(manager, isQuiet = isQuiet)
         val openIntent = chatIntent(payload.chatRef, credentials)
@@ -352,7 +373,7 @@ class SystemChatNotices(
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_mark)
             .setStyle(style)
-            .setSubText(ChatNotificationCopy.subtitle(payload).ifEmpty { null })
+            .setSubText((subTextOverride ?: ChatNotificationCopy.subtitle(payload)).ifEmpty { null })
             .setContentIntent(openPending)
             .setAutoCancel(true)
             .setLocalOnly(true)
@@ -444,7 +465,7 @@ class SystemChatNotices(
     override fun showSending(pushId: String, chatRef: String, replyText: String) {
         val held = payloads[pushId]
         if (held != null) {
-            post(held.copy(networkLabel = "Sending…", unreadNewCount = 0), PushLevel.PASSIVE, silent = true)
+            postInternal(held, level = PushLevel.PASSIVE, silent = true, subTextOverride = "Sending…", persist = false)
             return
         }
         val credentials = pairing() ?: return

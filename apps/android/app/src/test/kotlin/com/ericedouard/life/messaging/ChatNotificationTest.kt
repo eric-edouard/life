@@ -144,7 +144,7 @@ class ChatNotificationTest {
 
         assertEquals("😊 Sticker", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "sticker", mediaLabel = "😊 Sticker")))))
         assertEquals("File: Contract.pdf", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "file", mediaLabel = "File: Contract.pdf")))))
-        assertEquals("Link: Page title", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "link", mediaLabel = "Link: Page title")))))
+        assertEquals("Link: Page title", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "link", text = "https://example.com/article", mediaLabel = "Link: Page title")))))
         assertEquals("Location", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "location")))))
 
         assertEquals("Missed call", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "call", call = ChatNotificationCall(missed = true, video = false))))))
@@ -232,7 +232,9 @@ class ChatNotificationTest {
             clock = { HisClock(ZoneOffset.UTC, is24Hour = true) },
             pause = {},
         )
+        notices.active += "0123456789abcdef"
         actionsFailed.handle(tap, "Hello")
+        assertFalse("0123456789abcdef" in notices.active)
         val failResult = notices.results["0123456789abcdef"]
         assertNotNull(failResult)
         assertEquals("Not sent", failResult?.title)

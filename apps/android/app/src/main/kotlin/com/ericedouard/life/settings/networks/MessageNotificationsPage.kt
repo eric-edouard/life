@@ -140,7 +140,7 @@ internal fun MessageNotificationsBody(
                 isEnabled = canEdit,
             ) { next ->
                 if (msgSetting != null) {
-                    settingsModel.change(msgSetting, allAppsAtomicMap(reaches, msgShown, next))
+                    settingsModel.changePart(msgSetting) { allAppsAtomicMap(reaches, it, next) }
                 }
             }
         }
