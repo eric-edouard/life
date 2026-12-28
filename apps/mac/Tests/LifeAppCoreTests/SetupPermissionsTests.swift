@@ -24,8 +24,8 @@ internal struct SetupPermissionsTests {
             pageID: String? = nil,
             snapshot: PermissionsSnapshot,
             defaults: UserDefaults? = nil,
-            run: (@Sendable ([String], String?) async -> (Int32, String, String))? = nil,
-            onAsk: (@MainActor (Harness, PermissionID, PermissionState) -> Void)? = nil
+            onAsk: (@MainActor (Harness, PermissionID, PermissionState) -> Void)? = nil,
+            run: (@Sendable ([String], String?) async -> (Int32, String, String))? = nil
         ) throws {
             self.snapshot = snapshot
             let suite = "SetupPermissionsTests.\(UUID().uuidString)"
