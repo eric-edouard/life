@@ -259,7 +259,10 @@ describe("read_matter", () => {
         at: at(3),
         goal: "The roof is mended",
         id: HUGE,
-        steps: lines.map((l) => ({ ref: l.id, text: `Slate ${l.target}` })),
+        steps: lines.map((l) => ({
+          ref: l.id,
+          text: `Slate ${l.target} ${"y".repeat(145)}`,
+        })),
         title: "Mend the roof",
       },
     ]);

@@ -180,6 +180,8 @@ export function closeTurn(
   t: {
     assignmentId: string;
     at: string;
+    /** It counts as no try of the events it was handed, as a turn that never began. */
+    isUncounted?: boolean;
     maxHanded: number;
     outcome: TurnOutcome;
     refusedBeforeIso: string | null;
@@ -199,8 +201,8 @@ export function closeTurn(
   // A turn that never began read nothing it was handed at its claim: none of it counts as handed.
   runWrite(
     db,
-    "delete from turn_input where turn_id = ? and source = 'event' and (select begun_at from turn where id = turn_input.turn_id) is null",
-    [t.turnId]
+    "delete from turn_input where turn_id = ?1 and source = 'event' and (?2 or (select begun_at from turn where id = turn_input.turn_id) is null)",
+    [t.turnId, t.isUncounted === true ? 1 : 0]
   );
   runWrite(
     db,

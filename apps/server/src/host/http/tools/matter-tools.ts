@@ -66,6 +66,9 @@ const optionalFilter = z.string().optional();
 
 // The connector's matters: the running ones (`read_matters`) and one whole (`read_matter`).
 
+/** What `document` spends on its open steps' words in an agent's read: half its budget, their whole words being in `steps`. */
+const AGENT_OPEN_STEP_CHARS = 15_000;
+
 export const MATTER_TOOLS = [
   connectorTool({
     access: "read",
@@ -166,7 +169,10 @@ export const MATTER_TOOLS = [
         forMatters: true,
       });
       const [row] = matterRowsNowOf([matter], open);
-      const talk = readMatterTalk(matter.id);
+      const talk = readMatterTalk(
+        matter.id,
+        isBudgeted === true ? AGENT_OPEN_STEP_CHARS : undefined
+      );
       const [sources, steps, told, visibility] = await Promise.all([
         resolveVisibleMatterSourcesOf(readMatterById(matter.id)),
         filterVisibleMatterStepsOf(matter.steps),

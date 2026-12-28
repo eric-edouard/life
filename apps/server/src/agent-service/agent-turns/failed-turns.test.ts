@@ -252,15 +252,17 @@ const limitedMatter = async (hoursToReset: number) => {
     await wakeDue(agentService);
     return fake.said.length > before;
   };
-  const failLimited = async () => {
+  const fail = async (isLimited: boolean) => {
     const wasWoken = await isWoken();
     fake.exit(fake.said.at(-1)?.ref ?? "", false, {
       failure: "provider",
-      providerFailure: "usage_limit",
-      providerUsage: {
-        limit: { kind: "session", resetsAt, windowDurationMins: 300 },
-        provider: "Codex",
-      },
+      ...(isLimited && {
+        providerFailure: "usage_limit" as const,
+        providerUsage: {
+          limit: { kind: "session", resetsAt, windowDurationMins: 300 },
+          provider: "Codex",
+        },
+      }),
     });
     await Bun.sleep(5);
     return wasWoken;
@@ -268,11 +270,11 @@ const limitedMatter = async (hoursToReset: number) => {
   const woken: boolean[] = [];
   for (const wait of [0, 5 * MIN, 10 * MIN, 20 * MIN]) {
     advance(wait);
-    woken.push(await failLimited());
+    woken.push(await fail(true));
   }
   expect(woken).toEqual([true, true, true, true]);
   return {
-    failLimited,
+    fail,
     isOpen: () =>
       agentService.db
         .query<{ closed_at: string | null }, [string]>(
@@ -295,10 +297,13 @@ test("W11f: a known usage limit keeps a Matter's work and what woke it, tells hi
   expect(m.isOpen()).toBe(true);
   // Tried again while the limit holds: he is not told twice.
   advance(20 * MIN);
-  expect(await m.failLimited()).toBe(true);
+  expect(await m.fail(true)).toBe(true);
   expect(m.replies()).toHaveLength(1);
   expect(m.replies()[0]).toContain("Codex reached its 5-hour limit");
   advance(3 * HOUR);
+  // The limit spent none of its tries: one other failure after the reset is retried, never the end of it.
+  expect(await m.fail(false)).toBe(true);
+  advance(10 * MIN);
   expect(await m.isWoken()).toBe(true);
 });
 

@@ -261,12 +261,12 @@ export function closeTurnInTx(
   t: TurnRow,
   outcome: TurnOutcome,
   {
-    isKeepingHanded = false,
+    isUncounted = false,
     options,
     usage,
   }: {
-    /** What the turn was handed stays queued however often it was handed: a known usage limit ended it. */
-    isKeepingHanded?: boolean;
+    /** The turn counts as no try of what it was handed (`closeTurn`): a known usage limit ended it. */
+    isUncounted?: boolean;
     options?: SettleOptions;
     usage?: Usage;
   } = {}
@@ -278,9 +278,9 @@ export function closeTurnInTx(
     !closeTurn(db, {
       assignmentId: t.assignment_id,
       at,
+      isUncounted,
       // What one of his reminders waits for is never dropped unjudged.
       maxHanded:
-        !isKeepingHanded &&
         (assignmentOf(db, t.assignment_id)?.reminder_id ?? null) === null
           ? MAX_HANDED
           : Number.MAX_SAFE_INTEGER,
@@ -674,9 +674,8 @@ export async function settleAgentTurn(
     const isLimited = isStillLimited(end);
     closed = db.transaction(() => {
       const ok = closeTurnInTx(db, t, "failed", {
-        // Its Matter's work stays open (`afterFailure`): what woke it wakes it again.
-        isKeepingHanded:
-          isLimited && s.matter_id !== null && tellAsk === undefined,
+        // Its Matter's work stays open (`afterFailure`): what woke it wakes it again, its tries unspent.
+        isUncounted: isLimited && s.matter_id !== null && tellAsk === undefined,
         options,
         usage,
       });
