@@ -31,6 +31,7 @@ code:
   - apps/server/src/core/embedder.ts
   - apps/server/src/host/http/ask-files-routes.ts
   - apps/server/src/host/http/mcp-tool.ts
+  - apps/server/src/host/http/tools/agent-tools.ts
   - apps/server/src/host/http/tools/memory-read-tools.ts
   - apps/server/src/memory/reads/open-by-id.ts
   - apps/server/src/memory/refs/refs.ts
