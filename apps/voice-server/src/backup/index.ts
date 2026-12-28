@@ -4,6 +4,7 @@ export {
   backupStatus,
   keepRaw,
   MAX_BACKUP_BYTES,
+  MAX_SNAPSHOT_BYTES,
   type RawFile,
   rawPack,
   rawSnapshot,
