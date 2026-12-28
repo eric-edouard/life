@@ -7,7 +7,13 @@ import kotlinx.serialization.Serializable
 data class ButtonReport(val source: String, val at: Long)
 
 @Serializable
-data class AcceptedPress(val press: Press, val previousAt: Long?, val wakeStart: Long? = null)
+data class AcceptedPress(
+    val press: Press,
+    val previousAt: Long?,
+    val wakeStart: Long? = null,
+    val wakeEnd: Long? = null,
+    val marked: Boolean = false,
+)
 
 fun ButtonReport.accept(previousAt: Long?, wakeStart: Long?): AcceptedPress? {
     if (previousAt != null && at <= previousAt + 3_000) return null

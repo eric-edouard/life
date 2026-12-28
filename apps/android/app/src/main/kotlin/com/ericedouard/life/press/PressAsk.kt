@@ -18,7 +18,10 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
+import okio.BufferedSink
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
 
 @Serializable private data class Heard(val turns: List<PressTurn>)
 
@@ -50,11 +53,26 @@ internal suspend fun AcceptedPress.ask(
     }
 }
 
-internal suspend fun hearPress(pairing: Pairing, http: OkHttpClient, clip: HeyLifeAudioWindow): List<PressTurn> {
+internal suspend fun hearPress(
+    pairing: Pairing,
+    http: OkHttpClient,
+    clip: HeyLifeAudioWindow,
+    allowed: suspend () -> Boolean,
+): List<PressTurn> {
     val url = pairing.server.toHttpUrl().newBuilder().addPathSegments("dictation/press")
         .addQueryParameter("from", Instant.ofEpochMilli(clip.fromMs).toString())
         .addQueryParameter("to", Instant.ofEpochMilli(clip.toMs).toString()).build()
-    val request = Request.Builder().url(url).post(clip.ogg.toRequestBody("audio/ogg".toMediaType())).build()
+    // Obtaining a grant or connecting may take seconds. Check again where bytes actually leave.
+    val body = object : RequestBody() {
+        override fun contentType() = "audio/ogg".toMediaType()
+        override fun contentLength() = clip.ogg.size.toLong()
+        override fun isOneShot() = true
+        override fun writeTo(sink: BufferedSink) {
+            if (!runBlocking { allowed() }) throw IOException("Press audio unavailable")
+            sink.write(clip.ogg)
+        }
+    }
+    val request = Request.Builder().url(url).post(body).build()
     val client = http.newBuilder().callTimeout(12, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
     return runInterruptible {
         client.newCall(request).execute().use {

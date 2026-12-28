@@ -27,14 +27,15 @@ internal class PressCoordinator(
     private val recording: () -> Boolean,
     private val receipt: () -> Unit,
     private val hurry: () -> Unit,
+    private val clearReceipt: () -> Unit = {},
 ) {
     val pending = MutableStateFlow<List<Press>>(emptyList())
 
-    fun receive(report: ButtonReport, paused: Boolean, wakeStart: Long?, accepted: () -> Unit) {
+    fun receive(report: ButtonReport, paused: Boolean, wakeStart: Long?, wakeEnd: Long?, accepted: () -> Unit) {
         val pairing = pairingId()
-        val item = queue.receive(report, pairing, wakeStart) ?: return
+        val item = queue.receive(report, pairing, wakeStart, wakeEnd) ?: return
         accepted()
-        if (wakeStart == null) start(item, pairing, paused, screen())
+        if (wakeStart == null) start(item, pairing, paused, screen()) else hurry()
     }
 
     fun resolve(pairing: String, wakeStart: Long, falseWake: Boolean) {
@@ -51,12 +52,14 @@ internal class PressCoordinator(
             }
         }
         val seen = entries.mapNotNull { it.pressId }.toSet()
+        if (pending.value.lastOrNull()?.let { it.id in seen } == true) clearReceipt()
         pending.update { list -> list.filterNot { it.id in seen } }
     }
 
     fun forget() {
         queue.forgetPairing()
         pending.value = emptyList()
+        clearReceipt()
     }
 
     private fun start(item: AcceptedPress, pairing: String?, paused: Boolean, from: AskedFrom?) {
@@ -73,9 +76,10 @@ internal class PressCoordinator(
         val life = api() ?: return
         val epoch = audio.epoch
         scope.launch(Dispatchers.IO) {
+            fun current() = recording() && pairingId() == pairing && audio.epoch == epoch
             item.ask(audio, pairing, from,
-                stillRecording = { recording() && pairingId() == pairing && audio.epoch == epoch },
-                hear = { hearPress(target, http(target), it) },
+                stillRecording = ::current,
+                hear = { clip -> hearPress(target, http(target), clip) { audio.maySend(clip, pairing) && current() } },
                 send = { request, key -> life.askLife(request, key) },
             )
         }

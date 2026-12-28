@@ -186,7 +186,7 @@ class SyncService : Service() {
             rest = awake::release,
             upload = { UploadWorker.start(this, now = it) },
             onPress = { press -> pressed(store, press, isPaused = false) },
-            onLiveAudio = { batch -> store.onLiveOmiAudio(batch) },
+            onLiveAudio = { batch -> if (store.pendant.recorder == address) store.onLiveOmiAudio(batch) },
             afterDrain = {
                 readOutcome()
                 updates(hasCopied = true)
@@ -204,7 +204,7 @@ class SyncService : Service() {
             address, store.pendant, store.outbox, store.pendantAlerts,
             stayAwake = { awake.acquire(AWAKE_MILLIS) }, rest = awake::release, upload = { UploadWorker.start(this, now = it) },
             pressed = { press, isPaused -> pressed(store, press, isPaused) }, phoneFree = filesDir::getUsableSpace, watchedMillis = ::watchedMillis,
-            onLivePage = { page -> store.onLivePendantPage(page) },
+            onLivePage = { page -> if (store.pendant.recorder == address) store.onLivePendantPage(page) },
         ).serve(limitless, settled)
     }
 

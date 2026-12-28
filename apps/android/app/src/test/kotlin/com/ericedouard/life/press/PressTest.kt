@@ -1,6 +1,12 @@
 package com.ericedouard.life.press
 
 import com.ericedouard.life.FakePreferences
+import com.ericedouard.life.Pairing
+import com.ericedouard.life.connector.LifeOAuth
+import com.ericedouard.life.settings.SettingsArea
+import com.ericedouard.life.settings.SettingsMap
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
 import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.push.LiveNotificationSnapshot
 import com.ericedouard.life.spokenask.LiveOpusPacket
@@ -123,6 +129,46 @@ class PressTest {
             assertEquals(if (end == "noRequest") listOf(saved.press) else emptyList<Press>(), queue.waiting)
         }
         coroutineContext[kotlinx.coroutines.Job]!!.children.forEach { it.cancel() }
+    }
+
+    @Test fun liveAudioWaitsAtMostTwoSecondsAndNeverSendsStalePackets() = runBlocking {
+        append(35_000, 39_800)
+        kotlinx.coroutines.withTimeout(3_000) {
+            assertNull(audio.pressWindow(40_000, null, "p"))
+        }
+    }
+
+    @Test fun postedWakeNamesOnlyTheWakeAndItsEndAndSurvivesRestart() = runBlocking {
+        val prefs = FakePreferences()
+        val saved = Presses(prefs).receive(report, "p", 35_000, 36_500)!!
+        val queue = Presses(prefs)
+        assertEquals(listOf(saved), queue.unmarked("p"))
+        assertTrue(queue.unmarked("other").isEmpty())
+        val paths = mutableListOf<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            paths += exchange.requestURI.path
+            exchange.requestBody.readBytes()
+            val response = """{"accepted":true}""".toByteArray()
+            exchange.sendResponseHeaders(200, response.size.toLong())
+            exchange.responseBody.use { it.write(response) }
+        }
+        server.start()
+        try {
+            val pairing = Pairing("http://127.0.0.1:${server.address.port}/voice", "test")
+            assertTrue(saved.markWake(pairing, LifeOAuth.defaultHttp))
+            queue.marked("p", saved)
+            assertEquals(listOf("/voice/sources/test/wakes", "/voice/sources/test/wakes/speech-end"), paths)
+            assertTrue(Presses(prefs).unmarked("p").isEmpty())
+            assertTrue(queue.waiting.isEmpty())
+            assertEquals(saved.press, queue.resolve("p", 35_000, true).single().press)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test fun settingIsOnPendantPage() {
+        assertEquals(SettingsMap.Home.Page(SettingsArea.Pendant), SettingsMap.home("voice.pressInstruction", "pendant"))
     }
 
     @Test fun noHeardWordsInEitherNotificationAndEmptyPressStillHasCaption() {

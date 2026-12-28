@@ -52,6 +52,8 @@ class SystemPendantNotices(private val context: Context) : PendantNotices {
         manager.notify("pendant-press", 0, notification)
     }
 
+    fun clearPress() = manager.cancel("pendant-press", 0)
+
     override fun clear(alert: PendantAlert) = manager.cancel(tag(alert), 0)
 
     override fun schedule(alert: PendantAlert, delayMillis: Long) {

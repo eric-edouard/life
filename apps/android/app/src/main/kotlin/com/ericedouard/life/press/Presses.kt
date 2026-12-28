@@ -20,10 +20,10 @@ class Presses(private val prefs: SharedPreferences) {
         get() = prefs.getString(HELD, null)?.let { Json.decodeFromString<List<AcceptedPress>>(it) }.orEmpty()
 
     /** One disk transaction before a wake can close or an upload can see a press. */
-    @Synchronized fun receive(report: ButtonReport, pairing: String?, wakeStart: Long?): AcceptedPress? {
+    @Synchronized fun receive(report: ButtonReport, pairing: String?, wakeStart: Long?, wakeEnd: Long? = null): AcceptedPress? {
         val same = prefs.getString(PAIRING, null) == pairing
         val previous = prefs.getLong(LAST, 0).takeIf { same && it > 0 }
-        val accepted = report.accept(previous, wakeStart) ?: return null
+        val accepted = report.accept(previous, wakeStart)?.copy(wakeEnd = wakeEnd) ?: return null
         val edit = prefs.edit().putString(PAIRING, pairing).putLong(LAST, report.at)
         if (!same) edit.remove(HELD)
         if (wakeStart != null) {
@@ -34,6 +34,15 @@ class Presses(private val prefs: SharedPreferences) {
         if (!edit.commit()) return null
         lastAt = report.at
         return accepted
+    }
+
+    @Synchronized fun unmarked(pairing: String): List<AcceptedPress> =
+        if (prefs.getString(PAIRING, null) != pairing) emptyList() else held.filter { !it.marked && it.wakeEnd != null }
+
+    @Synchronized fun marked(pairing: String, item: AcceptedPress) {
+        if (prefs.getString(PAIRING, null) != pairing) return
+        val updated = held.map { if (it == item) it.copy(marked = true) else it }
+        prefs.edit(commit = true) { putString(HELD, Json.encodeToString(updated)) }
     }
 
     /** Move to the ordinary queue only on a definite false wake, with the original id and clock. */

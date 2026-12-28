@@ -118,11 +118,13 @@ class SpokenAskLiveAudio(
         val last = packets.lastOrNull() ?: return null
         if (at - last.startMs >= 2 * LIVE_PACKET_MS) return null
         var first = packets.lastIndex
-        while (first > 0) {
+        while (first > 0 && packets.size - first < 1_500) {
             val a = packets[first - 1]
             val b = packets[first]
-            if (b.startMs - a.startMs != LIVE_PACKET_MS || a.boot != b.boot ||
-                (a.uptimeMs != null && b.uptimeMs != null && b.uptimeMs - a.uptimeMs != LIVE_PACKET_MS)
+            // Omi timestamps each batch on receipt. Sub-packet jitter is normal, skipped batch numbers aren't.
+            if (a.boot != b.boot || b.pageIndex - a.pageIndex !in 0L..1L ||
+                b.startMs - a.startMs !in 1L until 2 * LIVE_PACKET_MS ||
+                (a.uptimeMs != null && b.uptimeMs != null && b.uptimeMs - a.uptimeMs !in 1L until 2 * LIVE_PACKET_MS)
             ) break
             first--
         }

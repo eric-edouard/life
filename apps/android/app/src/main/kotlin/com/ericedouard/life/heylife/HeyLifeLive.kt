@@ -552,10 +552,10 @@ class HeyLifeLiveCoordinator(
         val pairing = pairingId() ?: return
         if (!session.finishListening(askId, pairing, closed = true)) return
         closedThroughMs = at - com.ericedouard.life.spokenask.SpokenAskLiveAudio.LIVE_PACKET_MS
-        cutAndVerify(askId, pairing, closed = true, throughMs = closedThroughMs)
+        cutAndVerify(askId, pairing, closed = true, throughMs = closedThroughMs, byButton = true)
     }
 
-    private fun cutAndVerify(askId: String, activePairing: String, closed: Boolean, throughMs: Long?) {
+    private fun cutAndVerify(askId: String, activePairing: String, closed: Boolean, throughMs: Long?, byButton: Boolean = false) {
         silenceJob?.cancel(); silenceJob = null
         speculativeTimerJob?.cancel(); speculativeTimerJob = null
         liveJob?.cancel(); liveJob = null
@@ -680,7 +680,13 @@ class HeyLifeLiveCoordinator(
             val current = session.state ?: return@launch
             if (current.id != askId || current.phase != SpokenAskState.Phase.Transcribing || current.sent != null) return@launch
             if (isQuiet(snap.fromMs, snap.toMs)) return@launch
-            if (closed) onClosedWake(activePairing, current.wakeStartMs, verdict.why == "no_wake")
+            if (byButton && verdict.why == "no_wake" && !current.isContinuation) {
+                session.cancel()
+                publish(null)
+                onClosedWake(activePairing, current.wakeStartMs, true)
+                cancelJobs()
+                return@launch
+            }
             val sentWords = session.onVerdict(askId, verdict, activePairing)
             publish(session.state)
             if (sentWords == null) return@launch
@@ -699,6 +705,9 @@ class HeyLifeLiveCoordinator(
                 throw e
             } catch (_: Throwable) {
                 HeyLifeSendOutcome.Held("Waiting for a connection")
+            }
+            if (byButton && outcome !is HeyLifeSendOutcome.Held && outcome != HeyLifeSendOutcome.Rejected) {
+                onClosedWake(activePairing, current.wakeStartMs, false)
             }
             applySendOutcome(askId, activePairing, outcome)
         }

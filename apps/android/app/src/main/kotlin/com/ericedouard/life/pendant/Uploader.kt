@@ -1,5 +1,6 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.press.markWake
 import com.ericedouard.life.press.Presses
 import com.ericedouard.life.press.Press
 
@@ -65,6 +66,13 @@ class Uploader(
     suspend fun upload(): Boolean {
         var uploaded = false
         var rebands = 0
+        if (quietPairingId != null) {
+            for (item in presses.unmarked(quietPairingId)) {
+                if (attempt { item.markWake(quietPairing, quietHttp) }.getOrNull() == true) {
+                    presses.marked(quietPairingId, item)
+                }
+            }
+        }
         while (true) {
             // Before ANY audio page uploads (including each file in a backlog): flush persisted wake cancellations first.
             if (!flushWakeCancels()) {

@@ -29,6 +29,34 @@ import org.junit.Test
  * - Follow-up `speechStartMs` preserved without clamping to `wakeStartMs` & `showsBanner`
  */
 class HeyLifeLiveTest {
+    @Test fun buttonClosesListeningOnlyOnceAndReportsTheWakeDecision() = runBlocking {
+        for (missed in listOf(true, false)) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val decisions = mutableListOf<Boolean>()
+                val coordinator = HeyLifeLiveCoordinator(
+                    scope = scope, pairingId = { "p" }, nowMs = { 3_000L },
+                    audioWindow = { _, through ->
+                        assertEquals(2_980L, through)
+                        HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 3_000L)
+                    },
+                    fetchVerified = { if (missed) HeyLifeVerified(why = "no_wake") else HeyLifeVerified(text = "tea") },
+                    onClosedWake = { _, start, falseWake ->
+                        assertEquals(1_000L, start)
+                        decisions += falseWake
+                    },
+                )
+                val wake = coordinator.onWake(1_000, 1_600)!!
+                coordinator.finishAtButton(wake.id, 3_000)
+                coordinator.finishAtButton(wake.id, 3_000)
+                assertEquals(listOf(missed), decisions)
+                if (missed) assertNull(coordinator.state.value) else assertEquals("tea", coordinator.state.value?.sent)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     @Test fun anUnansweredRecordingExpiresWithoutClosingNewSpeechOrAnotherWake() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {

@@ -134,7 +134,7 @@ class FileQuietRangeOutbox(
     private val recent = mutableListOf<QuietRangeEntry>()
 
     suspend fun forPress(): List<QuietRangeEntry> = withContext(Dispatchers.IO) {
-        mutex.withLock { readLocked() + recent }
+        mutex.withLock { (readLocked() + recent).map { it.repaired() } }
     }
 
     private val json = Json { ignoreUnknownKeys = true }

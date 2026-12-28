@@ -695,15 +695,18 @@ class Store(private val context: Context) {
         PressCoordinator(scope, pendant.presses, liveAudio.liveAudio, ::currentVoicePairingId,
             { pairing.pairing }, ::voiceHttp, ::api, { readScreenInFront?.invoke() }, ::recordsLive,
             receipt = { SystemPendantNotices(context).pressed() },
-            hurry = { UploadWorker.start(context, now = true) })
+            hurry = { UploadWorker.start(context, now = true) },
+            clearReceipt = { SystemPendantNotices(context).clearPress() })
     }
 
     internal fun onButton(report: ButtonReport, paused: Boolean, hurryCopy: () -> Unit) {
+        val pairingAtPress = currentVoicePairingId()
         scope.launch {
+            if (currentVoicePairingId() != pairingAtPress) return@launch
             val wake = heyLife.state.value?.takeIf {
                 it.phase == com.ericedouard.life.spokenask.SpokenAskState.Phase.Listening
             }
-            presses.receive(report, paused, wake?.wakeStartMs) {
+            presses.receive(report, paused, wake?.wakeStartMs, wake?.firstWakeEndMs) {
                 if (wake != null) heyLife.finishAtButton(wake.id, report.at)
                 hurryCopy()
             }
@@ -1008,6 +1011,7 @@ class Store(private val context: Context) {
         val page = attempt { api.readLifeConversation(pushId = pushId) }.getOrNull() ?: return false
         if (pairing.load()?.pairingId != api.pairingId || page.entries.isEmpty()) return false
         val matched = page.matchedEntryId?.let { id -> page.entries.firstOrNull { it.id == id } } ?: page.entries.last()
+        presses.follow(page.entries)
         liveNotifications.publish(LiveNotificationSnapshot.fromEntry(api.pairingId, matched, System.currentTimeMillis()))
         return attempt { told.notifyPush(api.pairingId, push.kind.wire, page, alerts = push.level != PushLevel.PASSIVE) }.getOrDefault(false)
     }
