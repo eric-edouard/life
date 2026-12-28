@@ -133,7 +133,7 @@ extension SettingsPageView {
             SettingsPageScaffold(title: SettingsArea.computer.title, ask: .computer) {
                 ComputerRows(screenWindows: nil)
             }
-        case .area(.pendant), .more(.pendant), .phone(.phoneBackup), .phone(.permissions),
+        case .more(.pendant), .area(.pendant), .phone(.phoneBackup), .phone(.permissions),
             .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice:
             SettingsPageScaffold(title: "On your phone") {
                 Text("Open Life on your phone to change this setting.")
