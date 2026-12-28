@@ -53,7 +53,7 @@ The work is done every half hour during the day, and in a longer run once a day 
 
 6. **Quote check** (Computer): Code searches for the quote in the source. A fact whose words cannot be found is refused.
 
-   The comparison ignores accents, capital letters, spacing and the style of quotation marks. Nothing else may differ. What Life stores is the source's own text, not the model's copy of it. A quote has at least 8 characters.
+   The comparison ignores accents, capital letters, spacing and the style of quotation marks, dashes, ellipses and joined letters such as æ. Nothing else may differ. What Life stores is the source's own text, not the model's copy of it. A quote has at least 8 characters.
 
    If the model named the wrong conversation, code accepts the quote only when exactly one other conversation in the same call contains it. The speaker, the time and the message are then taken from the line that was found.
 

@@ -7,7 +7,7 @@ The iPhone writes every dictation itself first. The sound goes further only when
 
 <!-- visual: dictation-escalation -->
 
-The figure uses an iPhone set to English and the setting "on this computer and cloud". By default nothing goes to the cloud: the local words are used, marked as possibly wrong.
+The figure uses an iPhone set to English and the setting "on this computer and cloud". By default nothing goes to the cloud. Speech in another language can then give words marked as possibly wrong, or no words.
 
 ## What counts as doubt
 
@@ -18,7 +18,7 @@ Apple's model reports no error for a language it was not asked to hear. It write
 | None | 0.75 or more | 2 seconds or less | Not asked |
 | Mild | Under 0.75 | Over 2 seconds | 4 seconds, or 15 if it has answered a preview |
 | Strong | Under 0.5 | Over 3 seconds | 15 seconds |
-| Apple gave nothing | | | 90 seconds |
+| Apple failed, or heard a voice for 1 second or more but wrote no words | | | 90 seconds |
 
 One of the two values is enough. A word is sure from 0.6. After the wait, Apple's words go into the field, marked as possibly wrong, and are never sent automatically.
 
@@ -26,17 +26,19 @@ One of the two values is enough. A word is sure from 0.6. After the wait, Apple'
 
 While the owner speaks, the iPhone checks the last 4 seconds every 4 seconds. From the first doubtful stretch, it sends the recording so far to `POST /dictation/composer`. These previews never use the cloud and are not shown.
 
-After the stop, the computer hears the whole recording. It keeps the sound in memory only, and a finished text for 10 minutes, so a retry is not paid for twice. If a cloud part returns no words, the whole answer counts as failed.
+After the stop, the computer hears the whole recording if there is still a doubt. It keeps the sound in memory only. It also keeps a finished text in memory for 10 minutes, so a retry is not paid for twice. If a cloud part returns no words, the whole answer counts as failed.
+
+A part sent to the cloud goes with up to 100 spelling hints, such as names of people the owner knows.
 
 ## On Android
 
 The order is the same, with different rules:
 
 - Android's on-device recognizer writes first. Its words are used if every segment has a confidence of 0.8 or more.
-- Otherwise the paired computer hears the recording. The 4 and 15 second limits do not exist: the phone waits up to 120 seconds.
+- Otherwise the paired computer hears the recording. The 4 and 15 second limits do not exist: Android allows 120 seconds for its own recognizer and the computer together.
 - While the owner speaks, a paired phone sends the recording to the computer every 4 seconds, whether or not there is doubt.
 
-On both phones a recording ends after 10 minutes, and unfinished sound stays on the phone for a retry.
+On both phones a recording ends after 10 minutes. Unfinished sound stays on the phone for a retry. On iPhone, this applies to message fields only.
 
 ## In the code
 

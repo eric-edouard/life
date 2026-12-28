@@ -20,14 +20,14 @@ A unit points to the original words and does not copy them. A fact is called an 
 
 ## When it runs
 
-- **Every 30 minutes:** a day pass finds new facts and refreshes the short summaries of what is true now.
+- **Every 30 minutes:** Life checks whether a day pass can run. It needs a nightly run that succeeded and enough AI quota. It finds new facts and refreshes the short summaries of what is true now.
 - **From 05:00, once a day:** the nightly run does the same, then updates pages and writing styles, writes the report and commits the memory to its local Git repository.
 
-Both read the last 7 days, because a recording can arrive late. Units that have not changed are not sent again.
+Both read the last 7 days, because a recording can arrive late. The model that groups a day sees a unit that has not changed as one short line, not its full text.
 
 ## What code refuses
 
-- A quote it cannot find in the source. It ignores accents, capitals, spacing and quotation mark style, and nothing else.
+- A quote it cannot find in the source. It ignores accents, capitals, spacing and the style of quotation marks, dashes, ellipses and joined letters such as æ.
 - A page line that cites no known fact, repeats another line or has more than 45 words.
 - A commit when the memory's repository has a remote.
 

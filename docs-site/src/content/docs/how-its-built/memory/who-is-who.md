@@ -24,14 +24,14 @@ A guess is used from confidence 0.5. From 0.85, Life no longer asks about it. A 
 
 - Phones join when the last 9 digits are equal.
 - Email addresses join when they are equal, ignoring capital letters.
-- Any other account id must be exactly equal. A Telegram id never matches a phone number.
+- Any other account id must be equal, ignoring capital letters. A Telegram id never matches a phone number.
 - A contact card also joins the directory by full name, or by first name and birthday together.
 
 If a card's name points to one person and its number to another, it joins neither, and Life asks. A name shared by two people in the directory decides nothing.
 
 ## Same name, nothing shared
 
-A guess below 0.85 can have the same full name as someone else. Life asks about the pair only if a fact or an open matter depends on it. A surer guess stays apart without a question. The answer is one added line:
+A guess below 0.85 can have the same full name as someone else. Life asks about the pair only if a fact or an open matter depends on it. A surer guess stays apart without a question. The answer only adds lines:
 
 | Answer | Line in `corrections.jsonl` |
 | --- | --- |

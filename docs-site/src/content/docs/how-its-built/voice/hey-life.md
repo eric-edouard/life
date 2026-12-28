@@ -43,7 +43,7 @@ By default, only “Hey Life” must be in the owner's voice. Other people's wor
 
 ## What waits for Send
 
-A message to someone else can go at once when the owner asked for it. It waits for a tap on Send when:
+A message to someone else can go at once when the owner asked for it. The usual approval rules apply: for example, Life asks when it is not sure who the message is for. A spoken request also waits for a tap on Send when:
 
 - the request closed because the owner turned to someone else, so a “no, don't” said next was not heard
 - some words may be another person's

@@ -101,6 +101,6 @@ Recognition is on by default and runs on the computer. Voice measurements are ne
 
    When the owner turns on voice naming, the model reads the conversation and what surrounds it, and says how sure it is. It runs at night, and by day once an unnamed voice has said 150 words or the conversation has closed. There are at most 40 calls a night and 50 a day.
 
-   A guess stays a guess. It creates no person, changes no transcript and teaches no voice. It can only appear as the first suggestion in the question.
+   A guess stays a guess. It creates no person, changes no transcript and teaches no voice. It can appear as the first suggestion in the question. A sure guess also appears in search and reading as “named by Life”.
 
 Next: [How it works and maps](../how-it-works-and-maps.md).
