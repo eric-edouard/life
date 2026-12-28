@@ -54,13 +54,13 @@ export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
     const id = insertThreadEntryWithFiles(db, {
       askedAt,
       files: ask.files,
+      isPartlyUnconfirmed: ask.isPartlyUnconfirmed === true,
       isFromNotification: ask.fromNotification === true,
       key: ask.key ?? null,
       screen: ask.screen ? JSON.stringify(ask.screen) : null,
       ...(ask.wakeStart !== undefined && {
         wake: {
           isClosed: ask.closed === true,
-          isPartlyUnconfirmed: ask.isPartlyUnconfirmed === true,
           sentAt: ask.wroteAt ?? askedAt,
           ...(ask.speechStart !== undefined && {
             speechStart: ask.speechStart,

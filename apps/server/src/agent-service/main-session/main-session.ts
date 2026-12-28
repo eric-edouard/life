@@ -27,6 +27,7 @@ import {
 } from "../../core/paths";
 import { writePrivate } from "../../core/secret";
 import { settings } from "../../core/settings";
+import { askIdOf } from "../../host/acts/asks";
 import { readHeyLifeRequestEnd } from "../../host/status/hey-life-request-end";
 import type {
   HeyLifeIntent,
@@ -44,12 +45,14 @@ import {
   encodeStoredFailure,
   errorAnswerOf,
   hisOwnWordsOf,
+  ownerPressWordsOf,
   presentPrePromptRefusal,
   QUESTION_CLOSED,
   SPOKEN_CANCELLED,
   SPOKEN_NO_REQUEST,
   WAKE_ALREADY_ASKED,
 } from "../../wire/main-session-wire";
+import { settingDefinitionOf } from "../../wire/settings/setting-definitions";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readMainBrief } from "../assignments/agent-packet";
 import { standingAgentOf, standingPlaceOf } from "../assignments/role-agents";
@@ -78,6 +81,7 @@ import {
   markFromNotification,
   markRequestClosed,
   recordThreadEntryProgress,
+  replaceUnclaimedPress,
   unlinkThreadEntryTurn,
 } from "../store/thread-writes";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
@@ -411,9 +415,15 @@ export const sayOnAsk = (
 const wordsOf = (ask: Ask, entry: number): TurnState["words"][number] => ({
   ask: askScopeOfAsk(ask.key, entry),
   isSpoken: ask.spoken !== undefined,
-  isTap: ask.tap === true || isQuestionAskKey(ask.key ?? null),
+  isPress: ask.press !== undefined,
+  isTap:
+    (ask.press !== undefined && !ask.words) ||
+    ask.tap === true ||
+    isQuestionAskKey(ask.key ?? null),
   screen: screenKeyOf(ask.screen),
-  text: hisOwnWordsOf(ask),
+  text: ask.press
+    ? ask.words || ask.pressInstruction || ""
+    : hisOwnWordsOf(ask),
 });
 
 /** Still-open original ask and confirmed, unanswered, non-deleted steered entries of this turn, oldest first. */
@@ -655,7 +665,7 @@ async function runMainAsk(
       ask.inApp === true &&
       ask.spoken === undefined &&
       ask.fromNotification !== true,
-    isTap: ask.tap === true,
+    isTap: ask.tap === true || (ask.press !== undefined && !ask.words),
     say,
     words: [wordsOf(ask, entry)],
   };
@@ -1069,16 +1079,29 @@ const rememberHeardAsk = (
 /**
  * His words to the main session (`ask.words`), its lines heard by `hear` as they come; its answer. Each ask is one
  * thread entry. A retry under the same key (one of the last `ASKS_KEPT` that reached the session) replays the lines so
- * far and ends with the same answer: never asked twice; the key with other words is refused. An ask that never reached
+ * far and ends with the same answer: never asked twice; only a press can arrive with a different transcript. An ask that never reached
  * the session (busy, no place, a session that would not take it) is not kept, but a spoken one ends there, its error
  * his line. `left` says its hearer went (his phone disconnected): the ask runs on, and he is notified of its outcome.
  */
 export function askLife(
   agentService: AgentService,
-  ask: Ask,
+  input: Ask,
   hear: (l: MainSessionLine) => void,
   left?: AbortSignal
 ): Promise<MainSessionAnswer> {
+  const ask: Ask = input.press
+    ? {
+        ...input,
+        key: askIdOf(`press:${input.press.id}`),
+        words: ownerPressWordsOf(input.press.turns),
+        spoken: { ...input.spoken, trigger: "press" },
+        isPartlyUnconfirmed:
+          input.press.turns.length === 0 ||
+          input.press.turns.some((t) => t.who !== "owner")
+            ? true
+            : undefined,
+      }
+    : input;
   const byKey = asksOf.get(agentService.db) ?? new Map<string, Heard>();
   asksOf.set(agentService.db, byKey);
   const { key } = ask;
@@ -1188,6 +1211,19 @@ export function askLife(
     };
     let isAsked = false;
     const received = clock().getTime();
+    if (ask.press) {
+      ask.pressInstruction =
+        settings().voice?.pressInstruction ??
+        String(settingDefinitionOf("voice.pressInstruction")?.default);
+      if (existingEntry !== undefined) {
+        replaceUnclaimedPress(
+          agentService.db,
+          existingEntry,
+          ask.words ?? "",
+          ask.isPartlyUnconfirmed === true
+        );
+      }
+    }
     const entry = existingEntry ?? openEntry(agentService.db, ask);
     // His Live Activity moves to "Life is answering" at once, with the words he sent.
     trackLiveActivity(agentService.db, ask, entry);
