@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { connect, migrateDb } from "@voice/db";
 
+import { parseScriptArgs } from "../../../scripts/shared/script-cli";
 import { pendantOggOpus } from "../src/cut/audio";
 import { storeFragment } from "../src/cut/index";
 import { memoryAudioStore } from "../src/store/audio-store";
@@ -19,10 +20,14 @@ import {
 } from "../src/test-support/testing";
 import { jobWorker } from "../src/transcribe/index";
 
-const [jobs = 60_000, uploads = 300] = process.argv.slice(2).map(Number);
+const { positionals } = parseScriptArgs({
+  allowPositionals: true,
+  usage: "bench:unchanged-mode [jobs] [uploads]",
+});
+const [jobs = 60_000, uploads = 300] = positionals.map(Number);
 const DAY = Date.parse("2026-11-01T00:00:00Z");
 const MINUTE = 60_000;
-const SOURCE = "limitless-pendant-bench";
+const PENDANT_ID = "limitless-pendant-bench";
 const TURNS = 10;
 
 const dir = await mkdtemp(join(tmpdir(), "voice-bench-"));
@@ -38,7 +43,7 @@ try {
   migrateDb(db);
   const { $client } = db;
   $client.run(
-    `insert into sources (id, created_at, updated_at) values ('${SOURCE}', ${DAY}, ${DAY})`
+    `insert into sources (id, created_at, updated_at) values ('${PENDANT_ID}', ${DAY}, ${DAY})`
   );
   // A job a minute, ten pages and ten turns each, up to DAY.
   $client.run(`with recursive n(i) as (select 0 union all select i + 1 from n where i < ${jobs - 1})
@@ -46,7 +51,7 @@ try {
       created_at, map, object_key, pages, prepared_duration_seconds, settings, settings_hash, source_id, state, updated_at)
     select 'job-' || i, at, 'sha-' || i, 0, at, at + 50000, at, at,
       json_object('segments', json_array(json_array(at, at + 50000)), 'separatorMs', 0), 'blocks/' || i,
-      json_array(json_array(i * 10, i * 10 + 9)), 50, '{}', 'hash', '${SOURCE}', 'completed', at
+      json_array(json_array(i * 10, i * 10 + 9)), 50, '{}', 'hash', '${PENDANT_ID}', 'completed', at
     from (select i, ${DAY} - (${jobs} - i) * ${MINUTE} as at from n)`);
   $client.run(`insert into speech_fragments (id, audio_sha256, capture_start, capture_end, created_at, job_id, map, pages, source_id)
     select 'f-' || id, audio_sha256, capture_start, capture_end, created_at, id, map, pages, source_id from transcription_jobs`);
@@ -79,13 +84,13 @@ try {
       audioSha256: sha256Hex(bytes),
       map: { segments: [[start, start + 20_000]], separatorMs: 0 },
       pages: [[page, page + 9]],
-      sourceId: SOURCE,
+      sourceId: PENDANT_ID,
     } satisfies Parameters<typeof storeFragment>[2];
     const t0 = performance.now();
     await storeFragment(db, audio, upload, bytes);
     const t1 = performance.now();
     $client.run(
-      `update sources set heard_through = ${start + MINUTE}, sent_through = ${start + MINUTE} where id = '${SOURCE}'`
+      `update sources set heard_through = ${start + MINUTE}, sent_through = ${start + MINUTE} where id = '${PENDANT_ID}'`
     );
     const t2 = performance.now();
     await worker.work();
