@@ -16,6 +16,7 @@ const RECEIPT: MoveReceipt = {
 const NOTHING: MoveChecks = {
   address: undefined,
   apps: [],
+  hasOnePasswordTool: false,
   hasOpenRouterKey: false,
   isAddressWaiting: false,
   used: {
@@ -150,6 +151,21 @@ describe("what is left after a move", () => {
         isAddressWaiting: true,
       }).address
     ).toBe("unknown");
+  });
+
+  test("1Password ticks only with its sign-in and its tool", () => {
+    const receipt: MoveReceipt = {
+      ...RECEIPT,
+      used: { ...NOTHING.used, onePassword: true },
+    };
+    const used = { ...NOTHING.used, onePassword: true };
+    expect(statesOf(receipt, [], { used })).toEqual({ one_password: "todo" });
+    expect(statesOf(receipt, [], { hasOnePasswordTool: true, used })).toEqual({
+      one_password: "done",
+    });
+    expect(statesOf(receipt, [], { hasOnePasswordTool: true })).toEqual({
+      one_password: "todo",
+    });
   });
 
   test("what is signed in from the phone has no button here", () => {

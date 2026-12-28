@@ -60,7 +60,7 @@ Read receipts and typing indicators are off for each network until you turn them
 | GitHub, for iMessage reactions, edits and unsends | Your IP address, when the tool is downloaded | Off | Do not [unlock those actions](../messaging/imessage.md) |
 | Astral, PyPI, npm and Anthropic | Your IP address, when speech or agent programs are installed | Off until you use them | Do not install those features |
 | PostHog, in the EU | Your IP address, platform, errors, feature counts and setup steps, under random IDs | On | **Usage and diagnostics** in **Settings**, **Privacy**, **People and services**, or on the first setup screen |
-| Resend | Your email address and Life's full alert or report | Off | **Computer alerts** in **Settings**, **Interruptions**, **Alerts and wording** |
+| Google, for the nightly report by email | The full report, from your own Google account to itself | Off | **Computer alerts** in **Settings**, **Interruptions**, **Alerts and wording** |
 | Your cloud storage | Encrypted backup files | Off | **Backup** in **Settings**, **Computer** |
 | Google Fonts | Your IP address, when you open the page that connects an assistant | On | No setting |
 
