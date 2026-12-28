@@ -1,0 +1,42 @@
+---
+title: Notifications
+description: When does Life notify me, and who can read the text?
+---
+
+Life decides when to push a notification from your interruption level, deadlines, quiet rules and whether you are busy. Regular pushes send an opaque ID through Apple or Google; your phone fetches the text directly from your computer over an encrypted link.
+
+## Interruption levels
+
+Choose a level in **Settings**, **Interruptions**:
+
+| Level | What pushes |
+| --- | --- |
+| **Only what I ask** | Answers to your asks, follow-ups to what you just did, or rules set to interrupt |
+| **Urgent only** | Urgent items, answers to your asks, and items nearing their deadline |
+| **Life decides** | Default. Urgent items push first; others wait for a good moment |
+
+## Timing, holds and wording
+
+- Quiet rules hold pushes until the quiet period ends, even past a deadline.
+- Urgent items can also wait, for a busy moment or to be grouped. A busy moment holds a push for up to 12 hours, unless its deadline is near.
+- The deadline margin defaults to 3 hours. Change it in **Settings**, **Interruptions**, **Alerts and wording**, **Deadline margin**.
+- Sensitive subjects and expired deadlines stay silent. So do items you marked not useful and news Ask Life already gave you, unless you added a rule to be interrupted.
+- Customize preview text in **Settings**, **Interruptions**, **Alerts and wording**, **Notification wording**.
+- Computer issue emails are controlled in **Settings**, **Interruptions**, **Alerts and wording**, **Computer alerts**.
+
+## Who can read the text
+
+- Regular pushes (iPhone and Android): Life's push relay, Apple and Google see device tokens, priority, type and an ID. Your phone fetches text over an end-to-end encrypted link.
+- Live Activities (iPhone): Your question, progress step, first line of the answer and agent titles pass in plain text through Life's push relay and Apple.
+- Ongoing notifications (Android): Built locally on the phone from ID-only pushes.
+
+## Privacy and security
+
+- Reads: Open cards, deadlines, standing instructions, calendar and Focus state.
+- Stored: Preferences and delivery records stay on your computer. Shown notifications stay on your phone until cleared.
+- Leaves your computer: Tokens, types, priorities and IDs go to Life's push relay, Apple and Google. iPhone Live Activities leave in plain text. Computer alerts leave through Resend if enabled. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Who approves: You choose the interruption level and OS permissions. Code enforces delivery rules; the AI suggests urgency.
+- Turn it off: Pick **Only what I ask** in **Settings**, **Interruptions**, disable notifications in OS Settings, or turn off Live Activities for Life in iPhone Settings.
+- Limits: Anyone with your unlocked phone can read shown notifications. On Android, notification-listener apps can read text and tap actions.
+
+Next: [Agents](../agents-and-ai/agents.md).

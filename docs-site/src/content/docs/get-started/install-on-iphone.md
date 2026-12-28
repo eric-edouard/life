@@ -1,0 +1,43 @@
+---
+title: Install on iPhone
+description: How do I install the app with TestFlight and pair it?
+---
+
+Install the app through Apple's TestFlight, then scan the QR code on your computer. You need iOS 26.5 or newer.
+
+## Install and pair
+
+1. Install TestFlight from the App Store.
+2. Open your invite link and install Life.
+3. On your computer, choose **Pair an app** in Life's menu. Setup also shows the QR code at its last step.
+4. Open Life on your iPhone and scan the code within 5 minutes.
+
+The iPhone then connects to your computer over an encrypted link. Life also tries to register a web address for your computer. If Apple's check of the app fails, Life waits about a day before it tries again. The app works without it.
+
+## Permissions
+
+Life asks for some permissions during setup, and for others when you first use a feature.
+
+| Permission | Life uses it to |
+| --- | --- |
+| Camera | Scan the QR code, and take photos you send |
+| Local Network | Connect directly on the same Wi-Fi |
+| Notifications | Tell you about messages, drafts and answers |
+| Microphone, Speech Recognition | Dictate, and learn your voice |
+| Bluetooth | Connect a pendant |
+| Location | Record places every 5 minutes, and visits, while you use a pendant |
+| Apple Health | Read sleep and workouts. Life never writes there |
+| Photos | Show photos taken during a conversation |
+| Face ID | Check it is you before a saved login or unlocking your Mac |
+| Alarms, Focus | Ring reminders, and hold alerts during a Focus |
+
+## Privacy and security
+
+- Reads: What you allow above, and your memory from the computer.
+- Stored: Keys and passwords are in the iPhone's Keychain. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Leaves your computer: Traffic with your phone is end-to-end encrypted. Live Activities are the exception: their text passes through Life's push relay and Apple. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Who approves: You, by scanning the code and granting each permission.
+- Turn it off: Remove the iPhone in **Settings**, **Security**, **Connected apps**.
+- Limits: Anyone holding your unlocked iPhone can read your chats and approve drafts. If screen control is on, they can also use your computer. Keep the QR code private while it is shown.
+
+Next: [Platform differences](platform-differences.md).

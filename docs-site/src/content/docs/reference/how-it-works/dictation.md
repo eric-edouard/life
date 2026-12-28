@@ -1,0 +1,96 @@
+---
+title: "Dictation"
+description: "Speech becomes text in a field of the iPhone app: the iPhone hears it, and the paired computer helps when the iPhone is unsure."
+---
+
+Speech becomes text in a field of the iPhone app: the iPhone hears it, and the paired computer helps when the iPhone is unsure.
+
+The owner taps the microphone in a field of the iPhone app, speaks, and finds the words at the cursor. A tap starts and stops. Holding the button records while it is held, and sliding up sends the text when the words arrive.
+
+There is nothing to choose. The iPhone is fast, private and works without the computer, but it knows only the languages in its own settings. So it judges its own result, and only a doubtful recording goes to the paired computer, which knows more. No words show while the owner speaks.
+
+The words are inserted as the speech model wrote them. No AI model rewrites, shortens or formats them. Life only adds the needed spaces.
+
+This exists in the iPhone app only. The Android app has no microphone in its fields; the phone's own keyboard may offer one, outside Life. Life has no keyboard for other apps and no dictation into apps on the Mac or PC. “Ask Life” through Siri is separate: Apple turns that speech into text and Life receives the question.
+
+[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Adictation).
+
+## Steps
+
+1. **Microphone in a field** (You): The owner taps or holds the microphone in the Ask Life field, a chat, or another text field of the iPhone app.
+
+   Two kinds of field exist. The large message fields, for Ask Life, chats and drafts, also keep a saved copy of the sound after a failure. Other fields, such as goals, instructions and searches, do not.
+
+   A press shorter than 0.3 seconds starts a recording that goes on until the next tap. A longer press records while the button is held. Sliding up 56 points while holding sends the text once the words arrive. Password fields have no microphone; take care with secrets spoken into other fields.
+
+2. **Recording** (Phone): The iPhone records up to 10 minutes, and leaves marked dictation out of its pendant speech upload.
+
+   The pendant hears the owner dictate too. Before the microphone opens, the iPhone stores this time range, with 2 seconds added on each side, and leaves it out of the pendant speech it uploads. “Hey Life” is ignored during that time. The raw recording still keeps the sound, and the voice server does not exclude phone dictation again if speech gets through.
+
+   In the message fields the sound is also written to a file on the iPhone while the owner speaks. It is deleted when the words are in the field, when the owner discards it, or after 7 days. A crash or a lost connection therefore does not lose the speech. The file is not part of the iCloud backup.
+
+   A recording under half a second is dropped. A phone call or the time limit ends the recording, and the words so far are still used.
+
+3. **Apple speech on the iPhone** (Phone): Apple's local model transcribes the whole recording after the owner stops, in several languages at once.
+
+   Life uses Apple's newer on-device speech recognition, and Apple's dictation model where the first does not support the iPhone or the language. No sound goes to Apple. Apple may once download the model for a language to the iPhone.
+
+   The first three languages of the iPhone's language settings are heard, and the result Apple is surest of is used. A language only the older model knows, such as Thai, is tried when the others sound wrong, so it never slows them. So Life needs no language detector. No words show meanwhile, and the owner's list of names is not used.
+
+4. **Check of Apple's result** (Phone): Low confidence, or speech without words, makes the iPhone ask the paired computer.
+
+   When the owner speaks a language the iPhone does not listen for, Apple does not report an error. It writes similar-sounding words with low confidence, or leaves that part out and stays sure of the rest. So Life looks at two things: the average confidence, and how many seconds of voice have no sure word.
+
+   Sure words are used at once, and nothing leaves the iPhone. Doubtful ones wait for the computer: 4 seconds if the doubt is mild and the computer has not answered yet, 15 seconds otherwise, 90 if Apple gave nothing. Without an answer Apple's words are used, under a line that says some may be wrong, and nothing is sent by itself.
+
+5. **Final words from the computer** (Voice server): After the stop, Parakeet writes the complete text and a second model checks the language of each phrase.
+
+   Parakeet covers English, French, German, Spanish, Italian and Portuguese, and the owner can mix them. VoxLingua107, a language detector, checks phrase by phrase, because Parakeet writes wrong words or none for a language it does not know.
+
+   If every phrase is in another language and only local speech is allowed, the computer gives nothing and Apple's words are used. If only a part is, the local words are inserted, marked as possibly wrong. Speech in another language goes further only when the owner allowed the mixed setting, “on this computer and cloud”.
+
+   The computer keeps no sound. It remembers a finished text for 10 minutes in memory, so the same recording sent twice is not transcribed or paid for twice.
+
+6. **Words at the cursor** (Phone): The iPhone puts the text where the cursor was, with the needed spaces, and changes nothing else.
+
+   The words replace the selection or go to the cursor as it was when the recording started. If the field changed meanwhile, they go to the end, so no newer text is overwritten. Only after this is the saved sound deleted.
+
+   There is no clean-up of the text by an AI model: filler words and repetitions stay, if the speech model wrote them. Punctuation comes from the speech model too.
+
+   If the owner chose to send, the text is sent now. An empty result in a message field never sends the older draft.
+
+## Other paths
+
+- **Head start on the computer** (Voice server): While the owner still speaks, the first doubtful seconds start sending the recording to the computer.
+
+   Every 4 seconds the iPhone listens to the last 4 seconds. While they are clear, nothing is sent. From the first doubtful ones on, the recording so far goes to the computer until the owner stops, also if the owner then cancels.
+
+   Parakeet on the computer writes it as it comes. After about 20 seconds the speech service settles the older words at a pause and only listens to the newer part, so little is left to do at the end. These words are not shown and never use the cloud. The computer keeps the sound in memory only.
+
+- **Computer's transcription rule** (Voice server): What the computer may send on follows its own setting: local, mixed or cloud.
+
+   This is the same rule as for pendant recordings. Local: everything stays on the computer. Mixed: Parakeet writes the six languages, and only turns of at least one second in another recognised language go to the cloud. Cloud: the whole recording goes.
+
+   With the cloud setting, the whole recording goes there after the stop, and Parakeet writes nothing. With the mixed setting, only a dictation with another language in it reaches the cloud.
+
+   If a cloud part comes back without words, the whole answer counts as failed. Life does not insert a text with a missing piece. See [Transcription](transcription.md).
+
+- **Names and own terms** (Stored on your computer): The owner's word list and the names of known people help the cloud model spell them.
+
+   The voice server holds a list of terms from the owner and the names and other names of people. Up to 100 of them, the owner's list first, go with each recording sent to the cloud model. This means those names leave the computer together with the sound.
+
+   Neither Apple's recognition nor Parakeet receives this list. An unusual name is therefore more likely to be misspelled there, and no later step corrects it.
+
+- **Microsoft speech in the cloud** (Outside service): OpenRouter passes the sound to Microsoft's MAI Transcribe 2.5, with a demand to store nothing.
+
+   The iPhone never contacts the cloud itself: the paired computer sends the recording. Each request allows only Microsoft Azure, asks for zero data retention and forbids data collection. It is paid by use.
+
+   Only a doubtful dictation arrives here, and only if the computer's Speech to text setting allows the cloud. In the mixed setting, only the parts in another language arrive.
+
+- **Failure and another try** (Phone): If neither the iPhone nor the computer gives words, the message field keeps the recording and offers Try again or Discard.
+
+   The iPhone waits at most 120 seconds. Then it shows the problem, keeps the sound, and tries the same recording again when the owner taps Try again.
+
+   In message fields the sound also survives a restart of the app. It is offered again only in the same chat, and is never sent by itself. Small fields keep it only while they are open.
+
+Next: [How it works and maps](../how-it-works-and-maps.md).

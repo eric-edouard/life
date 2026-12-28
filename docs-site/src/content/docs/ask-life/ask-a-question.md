@@ -1,0 +1,36 @@
+---
+title: Ask a question
+description: What can I ask, attach, share and follow up on?
+---
+
+You talk to Life in one running conversation on your iPhone, Android phone or Mac. Ask about your memory, attach files or share from another app, add to a question while Life works, or stop it.
+
+## What you can ask
+
+- Questions about your messages, emails, notes, recordings, photos, people and plans.
+- Actions: draft a reply, save a fact to memory, add a to-do, set a reminder or start an agent.
+- Direct sends: tell Ask Life to send a message, and it can send without a second approval when the recipient is certain. See [Approve and send a message](../messaging/approve-and-send-a-message.md).
+
+## Attach files and share to Life
+
+- Attach photos, documents or other files, or send a file on its own.
+- Use the Share sheet on iPhone or Android to send text or files from another app into Life.
+
+## Follow up and stop
+
+- Send another message while Life is working to add to your question.
+- Tap **Stop** to end the answer.
+- Answers can include decision cards, a list of what Life changed, and visual summaries.
+
+Ask Life needs your computer awake and reachable.
+
+## Privacy and security
+
+- Reads: Your question, attached files, recent context, open matters and references to what is open on your screen.
+- Stored: The conversation and attachments stay on your computer. Deleting a turn removes its text. Its files go once no other turn, open work or card needs them.
+- Leaves your computer: Your AI provider receives the question, files and context needed to answer. On iPhone, a Live Activity sends your question and the answer's first line through Life's push relay and Apple. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Who approves: You ask from your paired phone or Mac app. An assistant you connected, such as ChatGPT or Claude, can also ask in your name.
+- Turn it off: Delete turns through Life, or remove a device in **Settings**, **Security**, **Connected apps**.
+- Limits: Life's secret filter does not check attached files. Agents started from Ask Life run programs as your computer user. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).
+
+Next: [Hey Life and dictation](hey-life-and-dictation.md).

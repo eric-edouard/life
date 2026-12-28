@@ -87,8 +87,7 @@ that safe.
    say, a minute or more later: nobody waits for it, and “It’s you” or “Life wasn’t sure it’s you” shows only once it did.
    After 20 seconds without hearing it the page says so. He can always go on.
    Off, Life still hears “Hey Life” once the recording syncs, and answers later. Three practice cues for future training stay
-   optional and separate. Android’s recorder explains delayed replies. When Android supports phone detection, use the same
-   choice in setup. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
+   optional and separate. Both iPhone and Android support on-device phone detection and use the same choice in setup. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
    thing to say about it, then the last things heard, live: at most a day, about 40 turns. Words show as soon as they
    exist; a voice not listened to yet, a guess and a voice nobody knows each look like what they are, and nothing unknown
    is said as fine. These few are the only fixed points; everything else Life brings up.
@@ -164,10 +163,10 @@ push has every iPhone ask again; one iOS doesn't wake, or that can't reach Life,
 does. With Life open on the thread and the computer off, a ring shows as its notification.
 
 One he asks to be woken by, or not to miss, rings as an alarm: the system's full screen, through silent mode and Focus,
-where Stop is Done and Later is ten minutes. iOS asks him once, at the first one, with Life open; refused, or repeating
-every minute, it rings as a notification and Life says so. Life calls it set only once his iPhone says it holds it.
+where Stop is Done and Later is ten minutes. iOS asks him once, at the first one, with Life open (Android uses the Alarms & reminders exact-alarm permission); refused, or repeating
+every minute, it rings as a notification and Life says so. Life calls it set only once his phone says it holds it.
 An alarm set for a clock time follows him to a new zone by itself once it is within a day. One further out keeps the old
-zone's moment if Life never runs on his iPhone after he travels. Crossing the date line with Life not running, an alarm
+zone's moment if Life never runs on his phone after he travels. Crossing the date line with Life not running, an alarm
 can ring on the wrong day until Life next runs.
 
 Under it stands the reminder's row, drawn as [approved](design/2026-12-23-reminders/README.md): its title and when.
@@ -213,7 +212,7 @@ by the phone itself while Life is in front, else by the Mac's push the moment hi
 later state to it, so it moves on with Life asleep. "Life is listening…" (after the owner's "Hey Life request heard"
 alert; the pendant's live level while Life is in front;
 "You can keep talking." only while Life would still join his speech, two minutes at most), then, once the phone
-hears his speech end (two seconds of quiet after it), only what is true: "Confirming it’s you…" while the phone's
+hears his speech end (1.2 seconds of quiet after it), only what is true: "Confirming it’s you…" while the phone's
 own check runs, "Sending it to your computer…" while the pendant's audio is still on its way, "Transcribing…" once
 the computer says it is writing it down or has the audio; the words cross-fade in place. Then Life is
 answering (as above), Life answered you (the answer's first line), or ended with the reason in
@@ -295,7 +294,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
   the thread's scroll kept.
 - "Open Life" is a control (Lock Screen, Control Center, Action button) and a circle under the Lock Screen's clock: one tap opens the app, nothing more. "Talk to Life" is a second control: it opens the main chat already listening.
-- The Home Screen widget (small, medium, large; `apps/ios/Widgets/HomeWidget.swift`, [design](design/2026-12-23-widgets/README.md))
+- The Home Screen widget (small, medium, large; `apps/ios/Widgets/HomeWidget.swift` on iPhone and `apps/android/app/src/main/kotlin/com/ericedouard/life/home/HomeWidget.kt` on Android, [design](design/2026-12-23-widgets/README.md))
   shows the one thing that needs him: the first card waiting, in Life's order. In its last hour, an event with a place
   leads instead, counting down. With neither, "Nothing’s waiting on you." and what comes next. Large adds two rows and "Ask Life".
   - It draws the copy the app keeps, refreshed when he uses the app, when a card comes or goes, and on the computer's

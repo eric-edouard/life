@@ -1,0 +1,120 @@
+---
+title: "AI accounts and models"
+description: "Which AI company reads what, on whose account, and what happens at a limit or a failure."
+---
+
+Which AI company reads what, on whose account, and what happens at a limit or a failure.
+
+Life has no AI account of its own. The owner chooses who builds the memory: Claude or ChatGPT with an existing subscription, or OpenRouter with the owner's own key. That company receives the text Life has to understand. Agents have a separate choice.
+
+Two things must not go wrong. The text of a message must not be able to make a model act, so memory calls have no tools. And background work must not use up the subscription that the owner needs for questions, so it pauses at 75%.
+
+Life never changes the provider by itself for memory work. If the chosen one fails, the work waits and the failure is recorded.
+
+The default is Claude at the lightest level. Memory work on a subscription adds no bill. OpenRouter is billed by use, and setup then sets a limit of 20 dollars a month. Some small models run on the computer itself and send nothing.
+
+[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Aai-models).
+
+## Steps
+
+1. **Choice of provider** (You): The owner chooses Claude, Codex or OpenRouter for the memory. Claude is the default.
+
+   Setup offers Claude, Codex, OpenRouter, or OpenRouter for the memory with Claude for the agents.Reading older history can use another provider than the daily work.
+
+   Changing the provider does not read everything again. Each stored result names the model and the instructions that made it, but the choice of the provider alone makes no result outdated.
+
+   The owner should know one difference. Claude and Codex use a subscription that is already paid. OpenRouter bill for each use.
+
+2. **Sign-in** (Computer): The owner signs in on the provider's own page in the browser. Life sees no password.
+
+   With Claude, Life uses the Claude Code program on the computer and its own sign-in. If the program is missing, setup runs Anthropic's installer from claude.ai. With Codex, Life installs a private copy from npm, checks the publisher's signature, and gives it a folder and a sign-in of its own. In both cases the program holds the sign-in and sends the requests.
+
+   With OpenRouter, the browser returns a one-time code to the computer. Life exchanges it for a key with a spending limit of 20 dollars and stores the key in a private file.
+
+3. **Check of the allowance** (Computer): Background work pauses when more than 75% of the subscription is used, so that questions still get an answer.
+
+   Life asks the provider's own program how much is used: Claude Code with its usage command, Codex through its local interface. This costs no model call. If there are several time windows, the fullest one counts. The 75% is a setting.
+
+   Above it, reading of older history, imports, the updates of the memory during the day and optional steps of the night wait until the window starts again. New messages are still checked, one group an hour, so that a deadline is not missed. The main steps of the nightly run continue.
+
+   If the usage cannot be read, reading of older history goes on in small parts. This check reserves an allowance but cannot promise one: the owner may use the same subscription elsewhere. OpenRouter has no such window. For them the monthly amount applies. See [Reading past months](history.md).
+
+4. **Model for each kind of work** (Computer): Code, not a model, fixes how strong a model each task gets. On a subscription the default is the lightest.
+
+   On a subscription, one setting covers almost all memory work. “Economy” is the default: Haiku with Claude, or GPT-6.1 Sol at low effort with Codex. “Balanced” means Sonnet or medium effort, “High” means Opus or high effort.
+
+   On OpenRouter, DeepSeek V4.1 Flash is the default and keeps nothing. The owner can pick any other model that reads images, can reason and has a large enough context. Models that may keep a copy are marked. Only the amount of reasoning changes by step: facts and episodes use little, because a test found about as many correct facts and only about half as many wrong ones as with much reasoning, and pages use much.1 Flash that is changed to refuse less.
+
+   One task cannot wait: finding the end of a “Hey Life” request. It always uses the fastest level. The model that grades Life's tests has its own fixed level, so that results stay comparable.
+
+5. **One question without tools** (Computer): A model gets fixed instructions and the material, and can only return text. It cannot open files or act.
+
+   The material is the owner's messages, notes, recorded words and the like, with names, and images from message files. Lines that look like passwords and codes, card numbers and bank account numbers are removed from source text first. That filter works by pattern and can miss one.
+
+   Claude Code and Codex are normally programs that read files and run commands. For memory calls Life starts them in a new empty folder, with tools, extensions and the owner's own settings turned off, and without Life's other keys. The folder is deleted afterwards. Codex must also pass a test on the computer that proves its tools are off; otherwise it is not used.
+
+   The question and the reply are usually kept on the computer, so that every result can be compared with what the model read. The programs themselves are told to keep no session. At most 4 such calls run at once, or 32 with a key. See [Security and privacy](security.md).
+
+6. **One host at a time** (Computer): With a key, Life names the exact host that may answer, and asks the next one only if the first fails.
+
+   OpenRouter runs no model itself. They pass a request to a company that does, called a host. Left alone, they could choose any host. Life allows one host for each request and forbids any other.
+
+   A host that sends nothing for 5 minutes, breaks off, is overloaded or returns an unusable reply gives way to the next in the list. Life does this itself, because the service changes hosts only before a reply has begun, and one host had failed in the middle of one. Payment or key problems are not tried elsewhere, since another host would not help.
+
+   The next host always belongs to the same service.
+
+7. **OpenRouter** (Outside service): openrouter.ai passes the call to one named host. With the default model, the host keeps nothing.
+
+   OpenRouter receives the instructions, the text and the images, and passes them to the host. Every request refuses the collection of data. If OpenRouter lists hosts of the model that keep nothing, Life uses only those and demands zero data retention. Life relies on that list; it cannot look inside a host.
+
+   A model without such a host may keep a copy. It receives nothing until the owner chooses it in the app, where it is marked. If a chosen model stops keeping nothing, Life pauses it and the owner keeps it or chooses another.
+
+   Life reads OpenRouter's public list again after one hour. Without the list, only the default model runs, on fixed hosts: DeepInfra and Morph, or Modal and Fireworks first for “Fastest”. Reading the list sends no key and no personal data.
+
+8. **Check of the reply** (Computer): A reply must be complete, readable data. With a key, it must also come from the host that was asked.
+
+   A refusal, an error, a reply that breaks off or one that is not in the expected form is not used. A reply from another host than the one named is refused too, even if it is good.
+
+   A failure is recorded with its kind, such as “timed out”, and never with the model's words, because these could repeat a private message. The material stays marked as unread, and a later run tries again. No other provider is asked instead.
+
+   Whether the content is true is a separate question. For facts, code compares each quote with the source. See [From a day to cited facts](facts.md).
+
+9. **Cost and monthly amount** (Stored on your computer): Billed dollars and the estimated value of subscription use are recorded apart. Only dollars count for the limit.
+
+   Every call records its tokens and which sources it read, as counts. OpenRouter reports the price of each reply. For a subscription, Life calculates what the same use would cost at list prices. This is a comparison, not a bill, so the two are never added. If a price is missing, the sum is marked as incomplete instead of guessed.
+
+   When the billed dollars reach the monthly amount, reading of older history and imports stop until the next month, or until the owner raises the amount. Agents' background work starts 60 minutes later than usual. The owner's own questions do not wait.
+
+   There is no limit unless the owner sets one. Choosing OpenRouter in setup sets 20 dollars. See [How Life decides what to do](attention.md).
+
+## Other paths
+
+- **Claude** (Outside service): Anthropic (api.anthropic.com) receives the calls through Claude Code, on the owner's subscription.
+
+   Anthropic receives the instructions, the text and the images of each call. Claude Code also sends its own usage statistics.
+
+   What Anthropic keeps, and for how long, follows from the owner's agreement with Anthropic. Life cannot set it for a subscription and makes no promise about it. This is a difference from OpenRouter, where a request can demand that nothing is kept when the model has a host that offers it.
+
+- **Codex** (Outside service): OpenAI (chatgpt.com) receives the calls through the Codex program, on the owner's ChatGPT subscription.
+
+   OpenAI receives the same as Anthropic would: instructions, text and images. Codex also sends its own usage statistics. Web search is turned off for these calls.
+
+   As with Claude, what OpenAI keeps follows from the owner's agreement with OpenAI, not from Life.
+
+- **Accounts of the agents** (Computer): Ask Life and the agents run on their own chosen account: Claude Code, Codex or Pi. They have tools.
+
+   An agent has to act, so it is not limited to one question without tools. Its provider receives the conversation, attached files and the results of the tools it used. With Claude Code that is Anthropic, with Codex it is OpenAI, and with Pi the provider of that account.
+
+   Changing the memory provider does not change the agents. In setup, choosing Claude or Codex also selects that subscription for agents. Choosing OpenRouter alone selects no account for them.
+
+   The owner can name a backup account for Ask Life. If the main account has reached a limit, the conversation, with its earlier turns, can then continue there. Without that choice nothing is moved. The memory has no backup account. See [How an agent works and waits](agent-work.md).
+
+- **Models on the computer** (Computer): Speech is written on the computer by default. On a Mac, photo descriptions and search by meaning are local too.
+
+   Parakeet writes the words of recordings. On a Mac, Qwen3.5-9B describes photos from the photo library, so the photos themselves never leave, and EmbeddingGemma-300M compares meaning for the search. The resulting words are then text like any other, and can go to the chosen provider.
+
+   The files of these two models come from Hugging Face, which sees only the download. Life compares each file with a fixed fingerprint before use.
+
+   Cloud speech is off by default. If the owner turns it on, the sound goes to Microsoft's MAI model on Azure through OpenRouter, with the demand to keep nothing. That can be only the parts in a language Parakeet does not know, or everything. See [Transcription](transcription.md).
+
+Next: [How it works and maps](../how-it-works-and-maps.md).

@@ -2,7 +2,7 @@
   "id": "releases",
   "label": "Signed, verifiable releases",
   "summary": "How a merged change becomes a tested, signed release, and how a user or the app can check it.",
-  "details": "Life's code is public, and the installed app should come from that code. A public release is built from a tagged commit on GitHub's computers. Files published by that workflow have a public record, called a provenance attestation, that names the commit and the workflow. Anyone can check it.\n\nThe Mac app is also signed with a developer certificate and checked by Apple. The app verifies an update before installing it, and the owner of the computer accepts each installation.\n\nThe limits: Windows packages are not signed. A Mac file can be published by hand when GitHub has no free Mac, and such a file has no attestation. The iPhone build is signed on the maintainer's Mac and has no attestation either. Life does not promise that a second build from the same code gives identical bytes. The attestation proves where a file was built, not that the code is free of errors.",
+  "details": "The installed app should come from the tagged commit that built it. A public release is built from a tagged commit on GitHub's computers. Files published by that workflow have a public record, called a provenance attestation, that names the commit and the workflow. Anyone can check it.\n\nThe Mac app is also signed with a developer certificate and checked by Apple. The app verifies an update before installing it, and the owner of the computer accepts each installation.\n\nThe limits: Windows packages are not signed. A Mac file can be published by hand when GitHub has no free Mac, and such a file has no attestation. The iPhone build is signed on the maintainer's Mac and has no attestation either. Life does not promise that a second build from the same code gives identical bytes. The attestation proves where a file was built, not that the code is free of errors.",
   "product": [
     "system.updates"
   ],
@@ -145,7 +145,7 @@
       "label": "Check by anyone",
       "runs": "owner",
       "summary": "One GitHub command compares a downloaded file with its public build record.",
-      "details": "With GitHub's command-line program installed, run: gh attestation verify <file> --repo eric-edouard/life. Success means that this exact file was built by a workflow in Life's repository.\n\nIf no attestation is found, the file was changed, came from elsewhere or was published by hand. The command cannot tell these cases apart. On a Mac, the developer signature and Apple's notarization can still be checked.",
+      "details": "With GitHub's command-line program installed, run: gh attestation verify <file> --repo <life-repo>. Success means that this exact file was built by a workflow in Life's repository.\n\nIf no attestation is found, the file was changed, came from elsewhere or was published by hand. The command cannot tell these cases apart. On a Mac, the developer signature and Apple's notarization can still be checked.",
       "code": [
         "docs/releasing.md",
         ".github/workflows/release.yml"

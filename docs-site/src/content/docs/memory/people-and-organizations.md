@@ -1,0 +1,40 @@
+---
+title: People and organizations
+description: How does Life match one person across apps?
+---
+
+Life matches phone numbers, emails, chat handles, names and voices to one person in a fixed trust order. Your corrections come first, then your directory, then your contacts, then Life's guesses.
+
+## How Life resolves a person
+
+| Order | Source | What Life uses |
+| --- | --- | --- |
+| 1 | Your corrections | Merges and handle assignments you gave Life |
+| 2 | Your directory | People and organizations you added |
+| 3 | Contacts | Apple Contacts on Mac, and Google Contacts when Gmail is on |
+| 4 | Life's guesses | Matches inferred from conversations |
+
+Phone numbers match by their last 9 digits, so country codes do not create duplicates. A shorter national number written two ways can miss a match.
+
+Life reads your address books to match people to names, phone numbers and emails. On Mac, Apple Contacts also adds birthdays and profile details. On Windows, Google Contacts supplies saved names, primary emails and primary phones while Gmail is connected.
+
+If a contact card points to two different people in your directory, Life leaves it unmerged for you to decide.
+
+## Organizations and closeness
+
+Organizations are kept separately from people in your directory.
+
+Life scores personal and work closeness separately. Code counts your 1:1 chats, emails, calls and recordings over the last 3 years, then your AI model picks a level from those counts. Your own correction overrides it. Closeness decides who gets a summary page.
+
+Tell Ask Life to merge duplicates, reassign a handle or dismiss a question about who someone is.
+
+## Privacy and security
+
+- Reads: Your directory, your address books, 1:1 interaction counts, calls and voice turns.
+- Stored: Matched names, handles, inferred matches and closeness levels stay on your computer. Deleting a contact from Contacts leaves its historical name in Life. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Leaves your computer: Interaction counts and directory context go to your AI provider to score closeness. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Who approves: You, in Life or through a connected assistant, when editing your directory or correcting matches.
+- Turn it off: Remove Contacts permission on Mac, or turn off Gmail to stop reading Google Contacts.
+- Limits: Life's guesses can split or merge people wrongly until corrected. Third-party spoken claims carry lower confidence.
+
+Next: [Areas, projects and add-ons](areas-projects-and-add-ons.md).

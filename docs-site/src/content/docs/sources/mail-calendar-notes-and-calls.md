@@ -1,0 +1,37 @@
+---
+title: Mail, calendar, notes and calls
+description: How does Life read each one, and when do I need my own Google client?
+---
+
+Life reads Apple Mail, Apple Notes and call history directly on Mac, and connects to Gmail, Google Calendar, Google Contacts and Google Tasks on Mac and Windows. Official releases include a Google sign-in client, so you need your own only if your build lacks one or your Google Workspace blocks it.
+
+## How Life reads each source
+
+| Source | Platform | How Life reads it |
+| --- | --- | --- |
+| Apple Mail | Mac | Reads Mail in place with **Full Disk Access**. Skips accounts already connected via Gmail |
+| Gmail | Mac, Windows | Polls signed-in accounts about once a minute into a local archive, including the last 31 days of Trash and Spam |
+| Google Calendar | Mac, Windows | Reads events on demand for answers, plans and speaker naming. Not stored as a memory source |
+| Apple Notes | Mac | Archives versions, checklist changes, deletions, restores and attachment details about every 5 seconds. Skips locked or undownloaded notes |
+| Phone and FaceTime calls | Mac | Archives call logs (who, when, duration, audio or video). No call audio |
+| Contacts | Mac, Windows | Reads Apple Contacts on Mac and Google Contacts while Gmail is connected |
+
+## When you need your own Google client
+
+When connecting Google, your browser opens for Gmail, Calendar, Tasks and Contacts. Tick every requested permission box; leaving one unticked causes Life to refuse the sign-in.
+
+You need your own Google client only when:
+
+- Your build of Life does not bundle a Google client (Life tells you when you try to connect).
+- Your Google Workspace admin blocks third-party clients with an organization policy error.
+
+## Privacy and security
+
+- Reads: Enabled mail, notes, call logs, calendar events and contacts. Locked Apple Notes are skipped.
+- Stored: Gmail, Apple Notes versions and call logs archive on your computer, not encrypted by Life. Google tokens stay in a local keyring on your computer, never with Life's maker.
+- Leaves your computer: Google requests go directly from your computer to Google. Selected text goes to your AI provider.
+- Who approves: You grant **Full Disk Access** on Mac and sign in to Google in your browser.
+- Turn it off: Turn off sources in **Settings**, **Privacy**, **Data sources**, revoke **Full Disk Access** or disconnect Google.
+- Limits: Messages deleted in Gmail or calls deleted in Phone stay in Life's archive once copied.
+
+Next: [Photos, health and places](photos-health-and-places.md).

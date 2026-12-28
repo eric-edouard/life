@@ -1,0 +1,34 @@
+---
+title: Website sign-in
+description: How does an agent use a site without seeing my password?
+---
+
+When an agent needs a signed-in website, Life asks you on a sign-in card. Life opens a clean browser on your computer and types your credentials directly over a private pipe, so the agent does not see your password or two-factor code.
+
+## How sign-in works
+
+1. An agent requests sign-in for one HTTPS site. This requires desktop Google Chrome on Mac or Windows, or Microsoft Edge on Windows.
+2. In your phone or Mac app, fill the form, pick from **Saved logins**, or pick a matching 1Password item.
+3. Life opens the browser in a fresh temporary profile, verifies the site's HTTPS address, and fills your credentials directly.
+4. If the site asks for a two-factor code, Life asks you and enters it the same way.
+5. Once signed in, the agent can read pages on that site, or click and type if you approved an interactive card. The session closes after up to 30 minutes, or sooner if you tap Undo.
+
+Declining a card blocks further sign-in cards for that site on that task.
+
+## Saved logins and 1Password
+
+Manage logins in **Settings**, **Security**, **Saved logins**:
+
+- Device saved logins stay on your phone (iPhone Keychain or Android Keystore) and require biometrics or your screen lock.
+- To use 1Password, connect a read-only service account token for one vault. This needs the 1Password CLI (version 2.18 or newer) on your computer. Disconnecting deletes the token and closes active 1Password sign-in sessions.
+
+## Privacy and security
+
+- Reads: The card's URL, credentials or code you submit, and same-site pages the agent reads.
+- Stored: Passwords are not saved on your computer, and the temporary browser profile is deleted on close. A 1Password token stays on your computer outside backups. Saved logins stay on your phone. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Leaves your computer: Life enters your credentials only on the site named on the card. If 1Password is connected, your computer contacts 1Password for that vault.
+- Who approves: You, in the Life app. Connected assistants cannot approve website sign-in.
+- Turn it off: Decline a card, tap Undo to close the browser, or remove logins and disconnect 1Password in **Settings**, **Security**, **Saved logins**.
+- Limits: The browser cannot open other sites, but the site's own scripts can still send information to other services in the background. Sign in only on sites you trust. Malware running as your user can access host processes.
+
+Next: [Publish a web page](publish-a-web-page.md).

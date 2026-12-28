@@ -1,0 +1,161 @@
+---
+title: Settings
+description: What does each setting do, including keeping the computer awake?
+---
+
+Settings are grouped into nine areas in the app. Most changes apply right away; settings that send data outside your computer ask you to confirm first.
+
+## Keeping your computer awake
+
+Open **Settings**, **Computer**, **Computer sleep** to choose when your computer may sleep:
+
+- **Never**: holds your computer awake, even with the lid closed, so your phone can reach Life. On Mac, this needs a one-time setup step. At 10% battery or less Life lets it sleep, until it has power or more than 20%. A Mac can also sleep while it is too hot.
+- **When no agent works**: keeps the computer awake while an agent is running.
+- **System default**: follows your computer's normal sleep settings.
+
+## Pendant
+
+Shown when a pendant is paired. More controls live under **Voice and alerts**.
+
+| Setting | What it changes |
+| --- | --- |
+| **Light brightness** | How bright the pendant's recording light glows (not used on Android yet) |
+| **Speech to text** | Transcribes recordings on your computer, in the cloud, or hybrid |
+| **“Hey Life” questions** | Where "Hey Life" clips are transcribed (not used on Android yet) |
+| **Transcribe audio** | Turns audio transcription on or off |
+| **Hey Life** | Listens for "Hey Life" spoken requests |
+| **Speaker names** | Turns speaker recognition on or off |
+| **Suggested speaker names** | Lets Life suggest names for unknown voices |
+| **Show suggested names** | Shows or hides speaker name suggestions |
+| **Custom words** | Words and names to help spelling during transcription |
+| **Pendant sync** | Background pendant sync on Android |
+| **Use without a pendant** | Hides pendant screens when you do not use one |
+
+## Phone
+
+More controls live under **Text and messaging**.
+
+| Setting | What it changes |
+| --- | --- |
+| **Appearance** | Light, dark, or match your phone |
+| **Haptics** | Tactile feedback taps in the app |
+| **Show chats by** | Groups the chat list by chat or person |
+| **Siri** | Lets Siri ask Life and read close contact names (iPhone only) |
+| **Prompt suggestions** | Shows suggested follow-up prompts |
+
+## Computer
+
+More controls live under **Connection and setup**.
+
+| Setting | What it changes |
+| --- | --- |
+| **Computer sleep** / **Never sleep** | Keeps your computer awake even with the lid closed |
+| **Keep awake while agents work** | Prevents sleep while an agent is running |
+| **Backup** | Sets the cloud folder for nightly encrypted backups |
+| **Updates** | Checks GitHub for Life updates (**Check for Life updates** on Android) |
+| **Agent program updates** | Auto-updates bundled agent programs |
+| **Remember the screen** | Reads and remembers words from your front window |
+| **Apps left out** | Apps excluded from **Remember the screen** |
+| **Speech to text** | Where voice recordings are transcribed |
+| **Other apps can connect** (**App connections** on Android) | Turns paired phone, connected Life and assistant connections on or off |
+| **Away from home** (**Remote access** on Android) | Turns your public web address on or off |
+| **Unlock from iPhone** (**Unlock from phone** on Android) | Lets your paired phone unlock your Mac with biometrics |
+| **Screen on your phone** | Lets your paired phone view and control your screen |
+| **Open at login** | Starts Life automatically when you log in |
+
+## Interruptions
+
+More controls live under **Alerts and wording**.
+
+| Setting | What it changes |
+| --- | --- |
+| **Interruptions** | Minimum importance needed for Life to notify you |
+| **Low battery alert** | Pendant battery percentage that triggers a warning |
+| **Full storage alert** | Pendant storage percentage that triggers a warning |
+| **Upload reminder** | Minutes before reminding you to open Life to upload (not used on Android yet) |
+| **Deadline margin** | Hours before a deadline that a card alerts you |
+| **Computer alerts** | Email address for nightly reports and computer alerts |
+| **Notification wording** | Controls how much detail appears in notifications |
+
+## Automation
+
+More controls live under **Agents and apps**.
+
+| Setting | What it changes |
+| --- | --- |
+| **Automatic work** | Lets agents start work on their own |
+| **Start only when I ask** | Limits agents to tasks you start (**Only when asked** on Android) |
+| **Draft replies** | Lets Life draft replies to incoming messages |
+| **New to-dos** | Automatically adds to-dos you mention |
+| **To-do list** | Which to-do app Life reads and writes |
+| **New appointments** | Calendar where Life adds new events |
+| **Past days calendar** | Calendar where Life logs past days |
+| **Appointment alarm** | Minutes before an event that reminders ring |
+| **Payment apps** | Apps offered when paying a bill |
+| **Payment tracker** | Source used to track payments |
+
+## AI usage
+
+More controls live under **Accounts and models**.
+
+| Setting | What it changes |
+| --- | --- |
+| **Memory AI** | Provider that builds your memory |
+| **Memory thinking effort** | How much reasoning effort memory jobs use |
+| **OpenRouter memory model** | Specific OpenRouter model used for memory |
+| **Speed** | OpenRouter speed preference |
+| **Agent AI** | Default provider and model for agents |
+| **Ask Life AI** | Provider and model for Ask Life |
+| **Spending limit** | Monthly amount in dollars after which Life slows or stops background work |
+| **Background work limit** | Subscription usage percentage where background work pauses |
+| **Task spending limit** | Percent of monthly budget before an agent task asks to continue |
+| **Important task limit** | Multiplier for important tasks before pausing to ask |
+| **Slowdown at the limit** | Wait minutes between wakes once past the monthly limit |
+| **Steps after the limit** | Extra agent steps allowed after a spending stop |
+| **Models and effort** | Default model and effort per AI account |
+| **AI by project** | Assigns specific AI accounts or models to projects |
+| **History AI** | Provider used for reading older history |
+| **Portrait AI** | Provider used for people portraits |
+| **Search by meaning** | Downloads and runs the local semantic search model |
+
+## Preferences
+
+| Setting | What it changes |
+| --- | --- |
+| **How Life responds** | Plain-text preferences for tone and formatting |
+| **Learned skills** | Skills Life saved from your feedback |
+| **Developer mode** | Reveals the **Developer** page under **Settings**, **Computer**, **Connection and setup** |
+
+## Privacy
+
+More controls live under **People and services**.
+
+| Setting | What it changes |
+| --- | --- |
+| **Data sources** | Sets each source to **In memory**, **Hidden from memory**, or **Off** |
+| **History** | How far back Life reads when importing history |
+| **Photo descriptions** | Date from which Life generates local photo descriptions |
+| **Device names** | Friendly names for your devices |
+| **Language** | Language Life writes memory entries in |
+| **Sensitive topics** | Whether Life writes notes about your views and health |
+| **What each person is like** | Whether Life writes personality notes about other people |
+| **You and people close to you** | Whether Life writes relationship notes |
+| **Monthly histories** | Whether Life generates monthly history summaries |
+| **Connected Lives** | Manages links and sharing rules with other people's Lives |
+| **Hidden** | Hides specific people, chats or matters from memory |
+| **Read receipts** | Sends read receipts on networks you choose |
+| **Typing** | Sends typing indicators on networks you choose |
+| **Error reports** | Sends error categories to PostHog, in the EU, under random IDs |
+| **Feature use** | Sends feature counts to PostHog, in the EU, under random IDs |
+| **Setup progress** | Sends setup step events to PostHog, in the EU, under random IDs |
+
+## Security
+
+| Setting | What it changes |
+| --- | --- |
+| **Whose voice counts** | Checks your voice on "Hey Life" only, or on every word |
+| **Unlock from iPhone** (**Unlock from phone** on Android) | Saves your Mac password on your phone behind biometrics |
+| **Saved logins** | Website passwords saved on your phone and 1Password connection |
+| **Connected apps** | Lists and revokes paired phones, Macs, satellites and assistants |
+
+Next: [Overview](../privacy-and-security/overview.md).

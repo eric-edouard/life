@@ -1,0 +1,159 @@
+[
+  {
+    "label": "Get started",
+    "collapsed": false,
+    "items": [
+      {
+        "label": "Introduction",
+        "link": "/"
+      },
+      "get-started/requirements-and-costs",
+      "get-started/install-on-mac",
+      "get-started/install-on-windows",
+      "get-started/install-on-iphone",
+      "get-started/install-on-android",
+      "get-started/platform-differences"
+    ]
+  },
+  {
+    "label": "Privacy and security",
+    "collapsed": false,
+    "items": [
+      "privacy-and-security/overview",
+      "privacy-and-security/what-leaves-your-computer",
+      "privacy-and-security/storage-and-encryption",
+      "privacy-and-security/agent-limits-and-approvals",
+      "privacy-and-security/remote-access-and-public-links",
+      "privacy-and-security/deletion-and-retention"
+    ]
+  },
+  {
+    "label": "Use Life",
+    "collapsed": false,
+    "items": [
+      {
+        "label": "Ask Life",
+        "collapsed": true,
+        "items": [
+          "ask-life/ask-a-question",
+          "ask-life/hey-life-and-dictation",
+          "ask-life/siri-widgets-and-live-activities"
+        ]
+      },
+      {
+        "label": "Messaging",
+        "collapsed": true,
+        "items": [
+          "messaging/connect-a-network",
+          "messaging/imessage",
+          "messaging/read-and-reply",
+          "messaging/chat-filters",
+          "messaging/approve-and-send-a-message",
+          "messaging/writing-style-and-translation",
+          "messaging/deleted-and-edited-messages"
+        ]
+      },
+      {
+        "label": "Voice and recordings",
+        "collapsed": true,
+        "items": [
+          "voice-and-recordings/set-up-a-pendant",
+          "voice-and-recordings/record-and-replay",
+          "voice-and-recordings/transcription-and-speakers"
+        ]
+      },
+      {
+        "label": "Sources",
+        "collapsed": true,
+        "items": [
+          "sources/choose-sources",
+          "sources/mail-calendar-notes-and-calls",
+          "sources/photos-health-and-places",
+          "sources/screen-time-and-screen-words",
+          "sources/history-and-imports"
+        ]
+      },
+      {
+        "label": "Memory",
+        "collapsed": true,
+        "items": [
+          "memory/search",
+          "memory/people-and-organizations",
+          "memory/areas-projects-and-add-ons",
+          "memory/correct-hide-or-delete"
+        ]
+      },
+      {
+        "label": "Matters and plans",
+        "collapsed": true,
+        "items": [
+          "matters-and-plans/matters",
+          "matters-and-plans/requests-and-undo",
+          "matters-and-plans/to-dos-reminders-and-calendar",
+          "matters-and-plans/notifications"
+        ]
+      },
+      {
+        "label": "Agents and AI",
+        "collapsed": true,
+        "items": [
+          "agents-and-ai/automation-level",
+          "agents-and-ai/standing-instructions",
+          "agents-and-ai/agents",
+          "agents-and-ai/ai-models-and-spending",
+          "agents-and-ai/website-sign-in",
+          "agents-and-ai/publish-a-web-page"
+        ]
+      },
+      {
+        "label": "Control your computer",
+        "collapsed": true,
+        "items": [
+          "control-your-computer/screen-and-clipboard",
+          "control-your-computer/unlock-your-mac",
+          "control-your-computer/run-as-administrator"
+        ]
+      }
+    ]
+  },
+  {
+    "label": "Run Life",
+    "collapsed": false,
+    "items": [
+      {
+        "label": "Devices and connections",
+        "collapsed": true,
+        "items": [
+          "devices-and-connections/pair-or-remove-a-device",
+          "devices-and-connections/connect-chatgpt-or-claude",
+          "devices-and-connections/connect-another-life",
+          "devices-and-connections/add-a-second-mac",
+          "devices-and-connections/install-a-plugin"
+        ]
+      },
+      {
+        "label": "Maintenance",
+        "collapsed": true,
+        "items": [
+          "maintenance/settings",
+          "maintenance/updates",
+          "maintenance/back-up-and-restore",
+          "maintenance/move-to-a-new-computer",
+          "maintenance/troubleshooting"
+        ]
+      }
+    ]
+  },
+  {
+    "label": "Reference",
+    "collapsed": false,
+    "items": [
+      "reference/how-it-works-and-maps",
+      "reference/mcp-tools",
+      "reference/plugin-api",
+      "reference/memory-files",
+      "reference/architecture",
+      "reference/contributing"
+    ]
+  }
+]

@@ -118,7 +118,7 @@
       "id": "collect",
       "label": "Material of the week",
       "runs": "computer",
-      "summary": "Cuts the week into days and makes it searchable. No model is needed, except a local one that hears voice notes.",
+      "summary": "Cuts the week into days and makes it searchable. Chat voice notes follow the Speech to text setting and can use the cloud.",
       "details": "The owner may have been in another country. Life finds the time zone of each past day from sent emails and photos. A day whose zone cannot be determined is left out, so that nothing is filed under a guessed date.\n\nPhotos and files are only mentioned by name here. Voice recordings of the voice server are not collected again.",
       "code": [
         "apps/server/src/memory/historical-collection.ts",

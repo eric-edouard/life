@@ -149,7 +149,7 @@
       "label": "Secrets hidden",
       "runs": "computer",
       "summary": "Hides lines that look like passwords, keys, card numbers or bank accounts each time the words are read.",
-      "details": "Code looks for words such as “password”, “PIN” or “API key”, in English and partly in French. It also looks for the shapes of card numbers, IBANs, key blocks and Amazon access keys. A single word below a label such as “Password” is hidden too. The stored lines and the backup keep the original.\n\nBoth systems draw the text of a password field as dots, so it is never read from the screen.\n\nThis filter works with patterns and can miss a secret. Examples are a token without a name beside it, or a recovery phrase of several words below its label.",
+      "details": "Code looks for words such as “password”, “PIN” or “API key”, in English and partly in French. It also looks for the shapes of card numbers, IBANs, key blocks and Amazon access keys. A single word below a label such as “Password” is hidden too. The stored lines and the backup keep the original.\n\nLife skips password fields it recognises. A password shown as ordinary text can still be captured and stored.\n\nThis filter works with patterns and can miss a secret. Examples are a token without a name beside it, or a recovery phrase of several words below its label.",
       "code": [
         "apps/server/src/core/redact.ts",
         "apps/server/src/memory/search/screen-words-read.ts",

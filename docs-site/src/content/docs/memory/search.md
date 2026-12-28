@@ -1,0 +1,32 @@
+---
+title: Search
+description: How do I find something, and does search leave my computer?
+---
+
+Ask Life a question, or search in the Life app or a connected assistant. The search itself runs on your computer. If you ask through Ask Life or a connected assistant, its AI provider receives your question and the results it reads.
+
+## How search works
+
+Life combines two local searches on your computer:
+
+- Matching words, across your memory, chats, mail and voice transcripts.
+- Search by meaning, using a small model that runs on your computer.
+
+Results show related summaries first, then matching facts, messages, emails and recordings. You can filter by date. Deleted items and hidden sources are left out.
+
+## When search by meaning is off or busy
+
+Search by meaning is on by default and downloads a 440 MB model once from Hugging Face. If you turn it off, or the local model is stopped or slow, Life falls back to matching words and says so.
+
+Turn it on or off in **Settings**, **AI usage**, **Accounts and models**, **Search by meaning**.
+
+## Privacy and security
+
+- Reads: Your memory, chats, mail and voice transcripts on your computer.
+- Stored: Search indexes stay on your computer unencrypted. Backups skip them, and Life rebuilds them if removed. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Leaves your computer: Nothing leaves for search itself. Downloading the model once sends your IP address to Hugging Face. Searching through Ask Life or a connected assistant sends the results it reads to your AI provider. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Who approves: You, in Life or through a connected assistant.
+- Turn it off: **Search by meaning** in **Settings**, **AI usage**, **Accounts and models** turns off meaning search. Hide a source in **Settings**, **Privacy**, **Data sources** to keep it out of search.
+- Limits: Very long texts are cut before indexing for meaning search. Deleted items and hidden sources stay in Life's archive and original apps.
+
+Next: [People and organizations](people-and-organizations.md).

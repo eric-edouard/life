@@ -21,9 +21,10 @@ secrets live, what an attacker could do with each piece, what Life does about it
 | Text sent for summaries                                                                                                                                                                                                               | Your ChatGPT or Claude account, through Codex or Claude Code                                                                                                                                                                                | Your subscription's consumer terms                                                                                                                                                                                                |
 | Audio for the speaker re-split (11 Nov 2026), once and only with the owner's OK; a one-off step since removed, so no code sends audio to Modal now                                                                                    | Modal's GPUs, in a container's memory for its call                                                                                                                                                                                          | Kept nowhere: no Volume, logs print counts only                                                                                                                                                                                   |
 
-The phone reads sleep and workouts from Apple Health
-only after the Settings permission request. It writes nothing to Health. Measurements go to the paired server,
-where the device token writes `/apple-health` and Life's scoped `life` token reads `GET /apple-health` only when its Apple Health source is enabled; reader and corrections tokens cannot read them.
+The phone reads sleep and workouts from Apple Health on iPhone, or Health Connect on Android (`apps/android/app/src/main/kotlin/com/ericedouard/life/health/HealthConnectReader.kt`),
+only after the Settings permission request. It writes nothing back. Measurements go to the paired server,
+where the device token writes `/apple-health` and Life's scoped `life` token reads `GET /apple-health` only when its health source is enabled; reader and corrections tokens cannot read them.
+Both iPhone and Android (`apps/android/app/src/main/kotlin/com/ericedouard/life/location/LocationRecorder.kt`) also upload location fixes to the paired voice server when location permission is granted.
 
 ## Where secrets live
 

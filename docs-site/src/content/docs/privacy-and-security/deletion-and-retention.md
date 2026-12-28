@@ -1,0 +1,50 @@
+---
+title: Deletion and retention
+description: What does deleting remove, and what remains?
+---
+
+Deleting something from Life's memory hides it everywhere Life reads memory. It does not erase the original, Life's archive, the version history or your backups.
+
+## Delete from memory
+
+Ask Life to delete something. It lists the records it found, and deletes them once that list is confirmed. If they changed in between, it lists them again. An assistant you connected can also ask for a deletion and confirm it in your name. A line you told Life directly can only be removed from your phone.
+
+After that:
+
+- Life no longer finds the item, or the summaries made from it.
+- Matching instructions are hidden, and matching lines in your conversation with Life are cleaned up shortly after.
+- Life tries to remove linked to-dos. If that fails, they stay in your to-do app.
+
+The list can miss a copy worded differently. Search for it again afterwards.
+
+## What remains
+
+| Copy | How to remove it |
+| --- | --- |
+| The original message, email, note or photo | Delete it in its own app |
+| Life's archive of messages and recordings on your computer | No option yet |
+| Older versions of the memory on your computer | No option yet |
+| Encrypted backups | They expire, or delete the backup folder |
+
+Life keeps 14 daily, 8 weekly and 24 monthly backups. Cleanup runs weekly. An interrupted backup, or one made for a computer move, can stay longer.
+
+## Messages deleted in another app
+
+Life copies messages from linked networks about every 5 seconds. If someone deletes a message in WhatsApp, Telegram, LINE, Instagram, Messenger or LinkedIn after that, your copy stays. A message deleted before Life copied it is lost.
+
+## Hide or turn off a source
+
+Open **Settings**, **Privacy**, **Data sources** and choose a source.
+
+| Choice | What happens |
+| --- | --- |
+| **In memory** | Life reads it and uses it |
+| **Hidden from memory** | Life still reads and processes it, but leaves it out of memory results |
+| **Off** | Life stops reading it. What it already knows stays, unless you also hide it |
+
+## Imports and temporary files
+
+- ChatGPT and Claude imports stay as conversation files on your computer. Your original `.zip` stays where you saved it.
+- Life removes attachment copies after a send. After a failed one, they can stay for 7 days.
+
+Next: [Back up and restore](../maintenance/back-up-and-restore.md).

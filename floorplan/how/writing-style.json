@@ -1,8 +1,8 @@
 {
   "id": "writing-style",
   "label": "Style and language of a message",
-  "summary": "Drafts follow the way the owner writes to that person, and the iPhone translates the owner's words into the language of the chat.",
-  "details": "A draft for a sister sounds different from a draft for a landlord. Life describes how the owner writes to each person, in short sentences with real examples, and gives this description to the agent that drafts. In a chat in another language, the owner can type in the owner's own language and review the translated message before sending.\n\nThe main danger is a loop. If Life learned from the drafts it wrote itself, its own habits would slowly replace the owner's. So text that Life sent is taken out before a model reads the messages. This works for chats. Emails sent from a draft are not recognised yet and can still count.\n\nFor outgoing messages, the iPhone detects the chat language on-device and skips words already in that language. When the translate toggle is on and the owner taps Send, the computer calls the Ask Life session's AI model with the owner's words, the chat's style and the last 10 messages, and stores nothing. For incoming messages in languages the owner does not read, the computer translates them in the background with the same AI model and the iPhone displays the translation in the chat.\n\nOutgoing translation review exists only in the iPhone app. It appears when the owner's languages are known and the chat is in another one. A style is a help for the agent, not a condition: a draft without one is accepted.",
+  "summary": "Drafts follow the way the owner writes to that person, and the phone translates the owner's words into the language of the chat.",
+  "details": "A draft for a sister sounds different from a draft for a landlord. Life describes how the owner writes to each person, in short sentences with real examples, and gives this description to the agent that drafts. In a chat in another language, the owner can type in the owner's own language and review the translated message before sending.\n\nThe main danger is a loop. If Life learned from the drafts it wrote itself, its own habits would slowly replace the owner's. So text that Life sent is taken out before a model reads the messages. This works for chats. Emails sent from a draft are not recognised yet and can still count.\n\nFor outgoing messages, iPhone detects the chat language on-device and skips words already in that language, while Android uses the chat's language from Life. When the translate toggle is on and the owner taps Send, the computer calls the Ask Life session's AI model with the owner's words, the chat's style and the last 10 messages, and stores nothing. For incoming messages in languages the owner does not read, the computer translates them in the background with the same AI model and the phone displays the translation in the chat.\n\nOutgoing translation review works in both the iPhone and Android apps. It appears when the owner's languages are known and the chat is in another one. A style is a help for the agent, not a condition: a draft without one is accepted.",
   "product": [
     "autonomy.replies",
     "messaging.translation"
@@ -124,8 +124,8 @@
       "id": "language",
       "label": "Language of the chat",
       "runs": "phone",
-      "summary": "Finds the most common language in the other side's last 30 messages on the iPhone, and skips messages already in it.",
-      "details": "Apple's language detection runs on the iPhone. A message shorter than 4 characters is ignored, because “ok” belongs to many languages. A result counts only with a certainty of 80% or more. If no message is clear, Life uses the language it knows for the chat.\n\nThe translate toggle appears only if this language is not one of the owner's. Words that the owner already typed in the language of the chat are skipped.",
+      "summary": "Finds the chat's language (on-device on iPhone, from Life on Android) so the composer knows when to offer translation.",
+      "details": "On iPhone, Apple's language detection runs on-device over the other side's last 30 messages. A message shorter than 4 characters is ignored, because “ok” belongs to many languages. A result counts only with a certainty of 80% or more. If no message is clear, Life uses the language it knows for the chat. Words that the owner already typed in the language of the chat are skipped.\n\nOn Android, the app uses the chat's language provided by Life directly without on-device language detection. In both apps, the translate toggle appears only if this language is not one of the owner's.",
       "code": [
         "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatLanguage.swift",
         "apps/ios/Life/Messaging/ChatComposer.swift",
@@ -137,7 +137,7 @@
       "label": "Translate toggle in composer",
       "runs": "phone",
       "summary": "Offers a translate toggle in the composer for chats in another language, and shows received translations in the chat.",
-      "details": "When the chat's language is not one the owner writes, the composer shows a translate toggle beside the microphone. Messages the owner already typed in the chat's language are skipped automatically.\n\nFor incoming messages in languages the owner does not read, the computer translates them in the background and the iPhone shows the translation in the chat.",
+      "details": "When the chat's language is not one the owner writes, the composer shows a translate toggle beside the microphone. On iPhone, messages the owner already typed in the chat's language are skipped automatically.\n\nFor incoming messages in languages the owner does not read, the computer translates them in the background and the phone shows the translation in the chat.",
       "code": [
         "apps/ios/Life/Messaging/ComposerTranslation.swift",
         "apps/ios/Life/Messaging/ChatComposer.swift",

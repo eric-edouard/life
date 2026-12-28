@@ -1,0 +1,33 @@
+---
+title: Deleted and edited messages
+description: Which deleted messages does Life keep, and which does it miss?
+---
+
+Life keeps edited and deleted messages from linked messaging networks once it copies them into its archive on your computer. It misses anything deleted before that copy runs, and does not archive iMessage or Apple Mail.
+
+## How Life keeps them
+
+- Life copies events from linked bridges about every 5 seconds, and faster when new chat activity wakes it.
+- Each edit or deletion is stored as a new version in Life's local archive, keeping earlier versions readable in Life.
+- Gmail is polled about once a minute; messages already copied stay in the archive even if later deleted in Gmail.
+
+## What Life misses
+
+| Case | Why |
+| --- | --- |
+| Deleted within seconds | Deleted before Life's copy ran |
+| Computer asleep or offline | Life cannot copy while asleep. On Windows, quitting Life stops bridges |
+| iMessage | Read directly from Messages, with no archive copy |
+| Apple Mail | Read in place, with no archive copy (unlike Gmail) |
+| View-once media and some group-admin deletions | The network or bridge does not deliver a copy Life can keep |
+
+## Privacy and security
+
+- Reads: Messages, edits and deletions from linked bridges and Gmail.
+- Stored: Every version, in archive files on your computer, not encrypted by Life. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Leaves your computer: Archiving sends nothing out. Later, memory processing sends redacted text to your AI provider.
+- Who approves: You choose which networks and accounts to connect.
+- Turn it off: Turn off a source in **Settings**, **Privacy**, **Data sources**, or remove the network. Existing archive copies stay on your computer.
+- Limits: Deleting something from memory hides it in Life. It stays in the archive. See [Deletion and retention](../privacy-and-security/deletion-and-retention.md).
+
+Next: [Set up a pendant](../voice-and-recordings/set-up-a-pendant.md).

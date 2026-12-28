@@ -1,0 +1,266 @@
+{
+  "search": {
+    "group": "Search and read",
+    "summary": "Search connected sources and memory by topic or date. An agent pairing cannot search screen words."
+  },
+  "fetch": {
+    "group": "Search and read",
+    "summary": "Open a cited item by reference within your pairing's access. An agent pairing cannot open screen words."
+  },
+  "read_day": {
+    "group": "Search and read",
+    "summary": "Read selected sections of a day, page by page."
+  },
+  "read_current_situation": {
+    "group": "Search and read",
+    "summary": "Read Life's current summary of where your life stands right now."
+  },
+  "read_people_and_organizations": {
+    "group": "Search and read",
+    "summary": "Look up who someone is to you, how you write to them and open matters."
+  },
+  "read_area_page_by_area_or_project": {
+    "group": "Search and read",
+    "summary": "Read Life's summary page and recent facts for one life area or project."
+  },
+  "read_places_visited": {
+    "group": "Search and read",
+    "summary": "Read where your phone recorded you visiting, with recordings from each stay."
+  },
+  "read_observation": {
+    "group": "Search and read",
+    "summary": "Inspect one stored fact with its source quote, status and corrections."
+  },
+  "read_people_and_organization_pictures": {
+    "group": "Search and read",
+    "summary": "Fetch contact and organization profile pictures by image reference."
+  },
+  "search_phone": {
+    "group": "Search and read",
+    "summary": "Search across matters, projects, mail, notes, photos, voice transcripts and screen words."
+  },
+  "read_payments": {
+    "group": "Search and read",
+    "summary": "Read recorded bank and wallet payments with totals by category, event and person."
+  },
+  "read_life_calendar_appointment": {
+    "group": "Search and read",
+    "summary": "Read details of one calendar appointment that Life added for you."
+  },
+  "read_next_calendar_event": {
+    "group": "Search and read",
+    "summary": "Read your next upcoming calendar event."
+  },
+  "read_events_since_cursor": {
+    "group": "Search and read",
+    "summary": "Poll for new messages, calls, payments, arrivals or card answers since your last cursor."
+  },
+  "correct_memory": {
+    "group": "Search and read",
+    "summary": "Correct facts or speaker names. Agent pairings cannot reopen, defer or dismiss a whole matter."
+  },
+  "delete_from_memory": {
+    "group": "Search and read",
+    "summary": "Preview and confirm a deletion; originals remain. Only your phone can remove a line you saved directly."
+  },
+  "save_owner_words_to_memory": {
+    "group": "Search and read",
+    "summary": "Append words you asked Life to remember; partly reversible, only hideable later."
+  },
+  "read_matters": {
+    "group": "Matters and to-dos",
+    "summary": "List your running matters in priority order, with status, goal and next step."
+  },
+  "read_matter": {
+    "group": "Matters and to-dos",
+    "summary": "Read one matter's timeline, open requests, linked people and agent activity."
+  },
+  "read_pending_owner_requests": {
+    "group": "Matters and to-dos",
+    "summary": "List cards currently waiting for your decision, reply or approval."
+  },
+  "answer_request_for_owner": {
+    "group": "Matters and to-dos",
+    "summary": "Answer a pending card. A connected assistant can approve ordinary drafts; Life-composed sends need a Life app and unlock needs your phone."
+  },
+  "submit_request_for_owner": {
+    "group": "Matters and to-dos",
+    "summary": "Create an approval card in your app; sends nothing until you answer it."
+  },
+  "read_open_todo_items": {
+    "group": "Matters and to-dos",
+    "summary": "List your open to-do items and sections from your linked to-do list."
+  },
+  "change_todo_item": {
+    "group": "Matters and to-dos",
+    "summary": "Change a linked to-do on your request. A paired agent can pass along your words; Life's own ordinary agents cannot."
+  },
+  "remove_or_restore_life_appointment": {
+    "group": "Matters and to-dos",
+    "summary": "Remove or restore a calendar appointment that Life added."
+  },
+  "read_chat_history": {
+    "group": "Messages",
+    "summary": "Read messages in order for one person or chat, including deleted messages."
+  },
+  "read_chat_list": {
+    "group": "Messages",
+    "summary": "List your chats across connected messaging networks."
+  },
+  "read_messaging_chat_page": {
+    "group": "Messages",
+    "summary": "Read one page of messages for a chat or merged across one person's chats."
+  },
+  "read_message_versions": {
+    "group": "Messages",
+    "summary": "Read previous versions of an edited chat message, oldest first."
+  },
+  "adapt_message_to_chat_language": {
+    "group": "Messages",
+    "summary": "Translate your draft into a chat's language in your writing style without sending."
+  },
+  "read_voice_note_transcript": {
+    "group": "Messages",
+    "summary": "Read or transcribe a voice note using your speech settings. Older notes may have no word times."
+  },
+  "search_chat_messages": {
+    "group": "Messages",
+    "summary": "Search text inside your chat messages."
+  },
+  "change_local_chat_state": {
+    "group": "Messages",
+    "summary": "Pin, mute, archive or hide a chat inside Life only."
+  },
+  "read_life_status": {
+    "group": "Settings and devices",
+    "summary": "Check whether Life is running, how fresh memory is and what runs next."
+  },
+  "read_processing_runs": {
+    "group": "Settings and devices",
+    "summary": "Read recent nightly and backfill processing runs and errors for troubleshooting."
+  },
+  "read_memory_changes": {
+    "group": "Settings and devices",
+    "summary": "Read recent memory changes since a cursor for troubleshooting."
+  },
+  "read_action_log": {
+    "group": "Settings and devices",
+    "summary": "Read the log of actions Life took on your word, newest first."
+  },
+  "read_integrations": {
+    "group": "Settings and devices",
+    "summary": "List available sources and integrations with their current setup state."
+  },
+  "read_hey_life_readiness": {
+    "group": "Settings and devices",
+    "summary": "Check Hey Life wake counts, voice reachability and missed wake turns."
+  },
+  "read_system_resource_samples": {
+    "group": "Settings and devices",
+    "summary": "Read the last hour of CPU, memory, power and thermal samples on your computer."
+  },
+  "read_screen_words_today": {
+    "group": "Settings and devices",
+    "summary": "List the apps and window titles Life read on your screen today, without page text."
+  },
+  "read_settings": {
+    "group": "Settings and devices",
+    "summary": "Read settings and defaults. Setup steps are unavailable to agent pairings."
+  },
+  "read_design_catalog": {
+    "group": "Settings and devices",
+    "summary": "Read current display settings for thread text, spacing and message bubbles."
+  },
+  "read_model_spending": {
+    "group": "Settings and devices",
+    "summary": "Read your AI usage and spending for a month by day, provider and matter."
+  },
+  "read_connected_lives": {
+    "group": "Settings and devices",
+    "summary": "Read other people's Life instances connected to yours and their exchanges."
+  },
+  "change_setting": {
+    "group": "Settings and devices",
+    "summary": "Change settings on your word. Changes requiring an app confirmation cannot be completed by a connected assistant alone."
+  },
+  "change_directory_entry": {
+    "group": "Settings and devices",
+    "summary": "Add, edit or remove a person, organization, project, area or goal in your directory."
+  },
+  "change_design": {
+    "group": "Settings and devices",
+    "summary": "Change, reset or undo display design settings."
+  },
+  "open_mac_setup_step": {
+    "group": "Settings and devices",
+    "summary": "Open a macOS setup or permission window on your Mac; changes no data itself."
+  },
+  "request_owner_face_id": {
+    "group": "Settings and devices",
+    "summary": "Create a request for an identity check and wait for its result."
+  },
+  "ask_owner_to_unlock_host": {
+    "group": "Settings and devices",
+    "summary": "Ask your phone to unlock your Mac with biometrics; unlocking is not undone by Life."
+  },
+  "revoke_paired_app": {
+    "group": "Life apps only",
+    "summary": "Revoke a paired app after confirmation in the Life phone or Mac app."
+  },
+  "read_life_conversation": {
+    "group": "Agents",
+    "summary": "Read your conversation thread with Ask Life and its open cards."
+  },
+  "read_registered_agents": {
+    "group": "Agents",
+    "summary": "List your registered agents, their status, model, spending and what they wait on."
+  },
+  "read_agent_work": {
+    "group": "Agents",
+    "summary": "Read what your background agents are working on right now."
+  },
+  "read_instructions": {
+    "group": "Agents",
+    "summary": "Read your active standing instructions for how Life and its agents behave."
+  },
+  "ask_life": {
+    "group": "Agents",
+    "summary": "Send a request to Ask Life; can start agents or send a message at once."
+  },
+  "change_registered_agent": {
+    "group": "Agents",
+    "summary": "Start, stop, resume, rename, change model or reassign one of your registered agents."
+  },
+  "apply_owner_instruction": {
+    "group": "Agents",
+    "summary": "Add, update or end a standing instruction for Life and its agents."
+  },
+  "read_hey_life_request_end": {
+    "group": "Life apps only",
+    "summary": "Check where a live Hey Life spoken request ends while your phone listens."
+  },
+  "act_in_chat": {
+    "group": "Life apps only",
+    "summary": "Unreact, unsend, mark read or send typing status in a chat from your app."
+  },
+  "reconnect_messaging_network": {
+    "group": "Life apps only",
+    "summary": "Reconnect a messaging network bridge from your phone or Mac app."
+  },
+  "mint_pairing_code": {
+    "group": "Life apps only",
+    "summary": "Create a one-use code for connecting an assistant. A phone needs the QR code on the computer."
+  },
+  "manage_connected_life": {
+    "group": "Life apps only",
+    "summary": "Connect, pause, unlink or send exchanges with another person's Life."
+  },
+  "sleep_host": {
+    "group": "Life apps only",
+    "summary": "Put your computer to sleep immediately from your phone or Mac app."
+  },
+  "change_ai_account": {
+    "group": "Life apps only",
+    "summary": "Update AI account usage access, saved limit resets or OpenRouter settings."
+  }
+}

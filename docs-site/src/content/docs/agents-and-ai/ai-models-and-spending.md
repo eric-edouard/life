@@ -1,0 +1,42 @@
+---
+title: AI models and spending
+description: Which AI reads my data, and how do I limit spending?
+---
+
+You choose which AI provider builds your memory and runs agents: Claude, ChatGPT or OpenRouter. You can set a monthly amount for pay-per-use spending, set per-task stops and reserve part of a subscription quota.
+
+## Choose your AI providers
+
+Pick your main AI in **Settings**, **AI usage**, or fine-tune roles in **Settings**, **AI usage**, **Accounts and models**:
+
+| Setting | What it controls |
+| --- | --- |
+| **Memory AI** | Daily memory, pages and situations |
+| **Agent AI** | Ask Life and background agents |
+| **Ask Life AI** | Optional override for Ask Life alone |
+| **History AI** | Older history backfill (defaults to **Memory AI**) |
+| **Portrait AI** | Optional add-on portraits (defaults to **Memory AI**) |
+| **AI by project** | Specific AI account or model for one project |
+| **Backup AI** | Fallback when your primary agent AI is unavailable |
+
+Photos library analysis runs locally on your computer without sending photos to a cloud AI provider.
+
+## Limit spending and quota use
+
+Spending limits apply to pay-per-use accounts such as OpenRouter. Claude and ChatGPT subscriptions use their own provider quotas.
+
+- **Spending limit** in **Settings**, **AI usage**: sets your monthly amount in dollars. Past it, Life stops some background work and slows the rest, so spending can continue. For a hard cap, set a limit with your provider. Signing in to OpenRouter through Life also requests a $20 monthly key cap on OpenRouter, which you can change there.
+- **Background work limit**: reserves subscription quota before background work pauses.
+- **Task spending limit**: defaults to 2% of your monthly limit per task, or 3 times that for important tasks (**Important task limit**). At the stop, Life asks on a card whether to continue, allowing up to 5 more tool calls (**Steps after the limit**) before halting.
+- **Slowdown at the limit**: delays non-urgent background wakes once the monthly limit is passed (default 60 minutes).
+
+## Privacy and security
+
+- Reads: Redacted text from your sources, memory, questions and files agents open.
+- Stored: Daily spending totals and API keys stay on your computer unencrypted. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Leaves your computer: Text and files go to your chosen AI provider. On OpenRouter, Life asks for hosts that keep nothing. If you accept a model marked **May keep a copy** or **Couldn’t check**, its host may keep your data. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Who approves: You choose providers, set limits and approve continuing past a task stop on a card.
+- Turn it off: Switch providers, lower **Spending limit**, or switch off **Automatic work** in **Settings**, **Automation**, **Agents and apps**.
+- Limits: Redaction strips payment card numbers, IBANs and labelled secrets, not general private text, images, PDFs or files an agent opens. Subscriptions do not count toward **Spending limit**.
+
+Next: [Website sign-in](website-sign-in.md).

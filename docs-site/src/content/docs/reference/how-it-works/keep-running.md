@@ -1,0 +1,122 @@
+---
+title: "How Life keeps running"
+description: "What happens when a program of Life crashes, the computer sleeps or the internet is gone."
+---
+
+What happens when a program of Life crashes, the computer sleeps or the internet is gone.
+
+Life is not one program. On the owner's computer, several programs run side by side: one copies messages, one answers the phone, one processes what is new, one runs the agents. The owner should not have to look after any of them.
+
+Four things can go wrong: a program stops, a program hangs, the computer sleeps, or the internet is gone. Life answers each differently. A stopped program is started again, with longer and longer waits. A job that hangs is reported but not cut off, because it may be writing. Sleep is prevented where the owner allows it. Without internet, most work waits and continues later from a stored position.
+
+The desktop app is the program that watches the others. It opens at login by default. No separate program reopens it after a crash. On Windows, the tray icon can restart it when it hangs.
+
+[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Akeep-running).
+
+## Steps
+
+1. **Desktop app opened** (Computer): The desktop app opens when the owner logs in to the computer. This is on by default.
+
+   On a Mac this is a login item, which macOS may ask the owner to approve. On Windows it is an entry in the list of programs that start with the owner's account. The setting “Open at login” removes it again.
+
+   The desktop app does little itself. Its main work is to start the other programs of Life and to watch them. Until setup is finished, it starts none of them for normal work.
+
+2. **List of programs** (Computer): The host says which programs must run on this computer, from the owner's settings and the system.
+
+   The archive copies messages, the gateway answers the phone and assistants, and the watcher processes what is new. These three always run. The agent service runs if agents are on.
+
+   A Mac adds a program that tells the phone about changed chats (`chat-sync`). A Windows PC adds `chat-sync` and the messaging bridges (`bridge run`) once bridges are set up, plus the voice server, its speech program, and the local embedder when they can run there.
+
+   The list exists once, in the host. The Mac app and the Windows app both ask for it, so neither has its own version that could become outdated.
+
+3. **Programs started** (Computer): The desktop app starts what is missing, stops what is no longer wanted, and compares again every minute.
+
+   The gateway starts first, in a small version, so that the paired phone can see what is happening. The others wait until the stored data has been checked.
+
+   The same comparison applies changes. If the owner turns agents on, the agent service starts within about a minute. If the settings for outside access change, only the gateway is stopped and started. The archive, the gateway and the watcher also end by themselves when the owner adds or removes a source, and the desktop app starts them with the new list.
+
+   The nightly run is different: it is not kept running, but started every 30 minutes to look whether something is due. A second one never starts while one is still running. See [Updates without losing data](updates.md).
+
+4. **One copy of each program** (Stored on your computer): Each main program takes a lock file with its process number. A second copy waits until the first has ended.
+
+   Two copies of the archive or of the agent service would do the same work twice and disturb each other. The lock is one per computer, so it also covers two installations of Life. A waiting copy looks again every minute.
+
+   A crash leaves the lock file behind. Life does not trust the file alone. The lock is void if its process no longer runs, if the file is older than the last start of the computer, or if the process with that number started after the file was written. The last case matters because systems give old numbers to new processes.
+
+   The file is written completely and then put in place in one operation. A crash can therefore not leave a half-written lock.
+
+5. **Restart after a crash** (Computer): A stopped program starts again after 5 seconds. Each further failure doubles the wait, up to 5 minutes.
+
+   The waits are 5, 10, 20, 40, 80 and 160 seconds, then 5 minutes each time. A short fault is over almost at once. A lasting one, such as a damaged file, does not keep the computer busy with useless starts.
+
+   A run of 30 seconds counts as healthy: after it, the next failure waits only 5 seconds again. Every program has its own count, so one that keeps failing does not delay the others.
+
+   The regular check every minute does not shorten a wait. Only the owner can, with “Try again”. While the Mac sleeps, waits are cancelled, and after waking everything is compared again.
+
+6. **Health of each job** (Computer): Each regular job records its last success, its failures in a row and whether it takes too long.
+
+   A program can run while one of its jobs fails. So each job, such as copying one network or reading the voice server, has its own record and its own time limit. Copying a source should take less than 5 minutes; the nightly run may take 8 hours.
+
+   Three failures in a row, or a run over its limit, turn the status red. A job never runs twice at once.
+
+   A job over its limit is reported, but it is not stopped and its place is not given to another. It may only be slow, and two writers at the same time would do more harm than a delay. If a run holds the memory for more than 3 hours, Life sends a report about it.
+
+7. **No internet** (Computer): Life asks whether the AI provider can be reached. If not, model work waits and does not count as failed.
+
+   The check asks the provider's address for any answer, for at most 5 seconds. It sends no key and no text.
+
+   The nightly run has only 3 tries a day. Without this check, one evening without internet could use all of them. So a run that finds no connection does nothing, and one that fails because the connection was lost does not lose a try.
+
+   New messages are not marked as read by the model, and are read when the provider answers again. What needs no internet continues, such as copying messages that are already on the computer.
+
+8. **Continue where it stopped** (Stored on your computer): Each reader stores how far it got, together with what it copied. After a stop it continues from there.
+
+   For most networks, the archive writes copied messages and its new position in one database transaction. For WhatsApp, the position is in a separate file, and after a crash Life first checks whether the last group was saved. No message is skipped, and none is stored twice.
+
+   The watcher keeps a position in the voice server's list of changes and asks again every 30 seconds after a failure. A “Hey Life” that waited in a recording is still answered if it is at most 7 days old. The nightly run keeps the finished parts and continues with the rest.
+
+   There is a limit. A bridge that was stopped asks its network for what it missed, up to 500 messages per chat. A message that was sent and deleted before Life could copy it is lost.
+
+## Other paths
+
+- **Programs outside the Mac app** (Computer): On a Mac, macOS itself keeps the messaging bridges and the voice server running, even if Life is closed.
+
+   These programs receive things that cannot be asked for again later, or that the phone is sending. They are registered with launchd, the part of macOS that runs background programs. It starts them at login and starts a stopped one again after 10 seconds.
+
+   Once a day, after the nightly run, Life restarts the bridges and checks that each one answers. This repairs a bridge that hangs while it still reports a working connection.
+
+   Windows is the opposite. All programs, including the messaging bridges and voice server, belong to one Windows job object. When the desktop app ends for any reason, Windows ends all of them too, so the next start never finds old copies.
+
+- **Repeated crashes** (Computer): After 5 failures in a row, the app says that Life keeps stopping. It continues to try.
+
+   One crash is usually repaired before anybody notices, so it needs no alarm. Five in a row mean that starting again does not help.
+
+   The host counts separately, from its own log. Five crashes within 30 minutes are a crash loop, also when they are spread over several programs. A loop that is over by the time of the next check is still reported once for that day.
+
+   Life does not give up after a number of tries. The cause may disappear by itself, for example when a disk has space again.
+
+- **Desktop app not responding** (Computer): On Windows, the tray icon notices when the app has been silent for 3 minutes and offers “Restart Life”.
+
+   A program that watches others can hang itself. On Windows, the icon next to the clock is a separate program. The desktop app writes to it every minute. After about three minutes without a word, the icon shows “Life isn't responding”.
+
+   The owner's click ends the app with everything it started and opens it again. The icon does not do this by itself. It counts only time in which the PC is awake, so waking from sleep does not look like a fault.
+
+   The Mac app has no such separate watcher.
+
+- **Sleep prevented** (Computer): “Never sleep” is on by default. It ends at 10% battery, or when a Mac is too hot.
+
+   The phone can reach Life only while the computer is awake. The watcher compares the setting with the state of the computer every minute. On a Mac, staying awake with a closed lid needs the owner's password once, for a rule that allows exactly two commands: sleep prevented, and sleep allowed. Without it, Life can only prevent sleep while the Mac is open and connected to power.
+
+   On Windows, Life changes the lid and sleep settings of the current power plan, and keeps the old values to put them back.
+
+   On battery, sleep is allowed at 10% and prevented again only above 20% or on power, so that it does not switch back and forth. The heat check exists on the Mac only. If the owner puts the Mac to sleep from the phone, Life leaves it asleep until somebody uses it. Quitting Life ends its hold. A setting made by the owner or another program is not touched.
+
+- **Problem shown to the owner** (You): The menu bar or tray names the problem and offers “Try again”. A red status is also reported once a day.
+
+   The report is checked at each half-hourly run. It covers what Life cannot run or read: a crash loop, a job that failed 3 times or takes too long, a source that cannot be read. A source that is only quiet is not a red problem.
+
+   Each problem is reported at most once a day, by email if the owner set an address, otherwise on the computer. Without internet, the report waits.
+
+   The computer cannot report that it is switched off itself. The phone does that. See [Private connection](private-connection.md).
+
+Next: [How it works and maps](../how-it-works-and-maps.md).

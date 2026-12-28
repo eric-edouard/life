@@ -1,0 +1,36 @@
+---
+title: Overview
+description: What does Life protect against, what does it not, and what do I do if I lose a phone or computer?
+---
+
+Life keeps your memory on your computer and encrypts traffic between your computer and your phone. It does not encrypt the files on your computer, and agents run there with your own access.
+
+## What Life protects against
+
+- A relay reading your traffic. Phone and web traffic is encrypted until it reaches your computer or phone. Live Activities on iPhone are the exception.
+- Your cloud storage reading your backups. If you turn on backup, Life encrypts it on your computer first.
+- An unknown sender starting work on your computer. An agent on that work can only read your memory. It cannot use the shell, your files or the web.
+- Duplicate sends. Life sends an approved draft once and does not repeat an unconfirmed send.
+
+## What Life does not protect against
+
+- Someone using your unlocked computer, or malware running as you. Your memory, archives and keys are readable files.
+- Someone using your unlocked phone. They can read your chats and approve drafts. If screen control is on, they can also use your computer.
+- A malicious text that reaches an agent with full access, through work you started or an assistant you connected.
+- An agent or plugin that misbehaves. Both run as your computer user. They can read your files and use other apps.
+- Your AI provider. It receives the text and files Life sends it.
+- An assistant you connect, such as ChatGPT or Claude. Life treats it as you: it can read your memory and chats, approve drafts and plugins, delete from memory and start agents with full access to your computer.
+
+## If you lose your phone
+
+1. On another paired device, open **Settings**, **Security**, **Connected apps** and remove the phone. Its access to Life ends, and any screen control stops. Notifications without your text can still reach it for a while.
+2. Lock or erase it with Find My or Find My Device. Notifications already shown on it stay until then.
+3. Change your Mac password if you saved it on the phone.
+
+## If you lose your computer
+
+1. Its disk is protected only if FileVault or BitLocker was on, and the computer was off or locked.
+2. Sign Life out from other devices: Google, each messaging network, your AI provider and 1Password.
+3. Restore your backup on a new computer with your recovery key. See [Back up and restore](../maintenance/back-up-and-restore.md).
+
+Next: [What leaves your computer](what-leaves-your-computer.md).

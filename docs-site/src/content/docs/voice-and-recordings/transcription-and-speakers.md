@@ -1,0 +1,39 @@
+---
+title: Transcription and speakers
+description: Where is speech transcribed, and how are speakers recognized?
+---
+
+By default, Life transcribes recordings and recognizes speakers on your computer. You can opt in to cloud transcription for other languages or all recordings.
+
+## Where speech is transcribed
+
+Open **Settings**, **Pendant**, **Speech to text** and choose a mode:
+
+| Mode | What runs where |
+| --- | --- |
+| **On your computer** (default) | All transcription runs locally. Supports English, French, German, Spanish, Italian and Portuguese |
+| **Cloud for some languages** | Local for those 6 languages; speech of at least 1 second in other languages goes to Microsoft through OpenRouter |
+| **Cloud** | Whole recordings go to Microsoft through OpenRouter |
+
+Life does not silently switch to cloud transcription if local setup or an API key is missing. Cloud transcription is billed per use on your OpenRouter account.
+
+Add hard-to-spell names under **Custom words** in **Settings**, **Pendant**, **Speech to text**.
+
+## How speakers are recognized
+
+Your computer builds local voiceprints to match speakers across recordings. It attempts a match once a speaker has at least 8 seconds of clean speech, and leaves ambiguous voices unnamed.
+
+1. Open **Settings**, **Pendant**, **Voice and alerts**, **Voice recognition** to enroll your voice with your phone's microphone or existing clips. On iPhone you can also choose **Record with your pendant**.
+2. Open **Speaker names** to name unknown voices. It is under **Voice and alerts** on iPhone and **Speech to text** on Android.
+3. Optional: tap **Practice “Hey Life”** to save three short clips for wake training.
+
+## Privacy and security
+
+- Reads: Recorded audio from your pendant and voice notes from chats.
+- Stored: Recordings, transcripts and voiceprints stay on your computer, not encrypted by Life. **Practice “Hey Life”** clips save only when you record them.
+- Leaves your computer: No audio leaves for transcription when both **Speech to text** and **“Hey Life” questions** are set to **On your computer**. They are separate settings. Cloud modes send audio and **Custom words** (which may name people) to Microsoft on Azure through OpenRouter with a no-retention request. Voiceprints stay on your computer.
+- Who approves: You choose the transcription mode, enroll your voice and confirm suggested speaker names.
+- Turn it off: Set **Speech to text** and **“Hey Life” questions** to **On your computer**.
+- Limits: Speaker recognition can misattribute a turn in noisy rooms or short clips. Voiceprints rely on disk encryption (FileVault or BitLocker).
+
+Next: [Choose sources](../sources/choose-sources.md).

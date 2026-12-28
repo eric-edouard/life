@@ -1,0 +1,51 @@
+---
+title: Agent limits and approvals
+description: What can agents do alone, and what needs my approval?
+---
+
+An agent can read your memory, search the web, write drafts and run programs on your computer without asking. It needs your approval to send a message through Life, unlock your Mac or sign in to a website.
+
+## Two levels of access
+
+| Work | Access |
+| --- | --- |
+| You started it, or it involves people you know | Full: programs, files and apps, as your computer user |
+| An unknown sender started it, another Life asked, or a reminder needs a check | Read only: your memory. No shell, files or web |
+
+Work you start keeps full access. For work Life starts itself, the level depends on the matter, on who wrote and on your standing instructions. A message from a stranger can limit that work to reading.
+
+## What Life blocks
+
+Before each tool call, Life checks what that agent may do. A background agent cannot:
+
+- send a message or email through Life
+- pair a device or enable a plugin
+- delete from your memory or change who people are
+
+Ask Life can change settings, delete from memory, correct who people are and send a message when you ask it to. It cannot pair a device.
+
+This check is not a sandbox. An agent with full access can still run a script that reads your files, or use another app to send.
+
+## What needs your approval
+
+| Action | Who can approve |
+| --- | --- |
+| Send a draft | You, in Life or through a connected assistant |
+| Send a message you typed in Life, or edit a sent one | You, in the Life app only |
+| Sign an agent in to a website | You, in the Life app only |
+| Unlock the Mac, or run a command as administrator | You, on your phone only, with biometrics. Android can use the screen lock for one approval |
+| Control the screen and clipboard | You, on your phone only |
+| Install a plugin, or let it act | You, on a card, or on the computer's command line. A connected assistant can answer the card |
+| Delete from memory | You, or a connected assistant. A line you told Life directly needs your phone |
+| Go past a task's spending limit | You, on a card. A connected assistant can answer it |
+
+If you tell Ask Life to send a message, that counts as approval. See [Approve and send a message](../messaging/approve-and-send-a-message.md).
+
+## Limits
+
+- Life treats a connected assistant, such as ChatGPT or Claude, as you. It can start agents with full access, approve drafts and plugins, change settings and delete from memory. Life cannot check that you asked for it. A malicious text in that chat could make the assistant do any of this.
+- When Life asks for Face ID, it trusts the app's report that the check passed.
+- When you sign an agent in to a website, Life keeps it on that site for up to 30 minutes. The site can still load content from other places.
+- If you saved your Mac password for unlocking, malware running as you could capture it at the next unlock.
+
+Next: [Remote access and public links](remote-access-and-public-links.md).
