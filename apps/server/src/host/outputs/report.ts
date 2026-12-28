@@ -29,7 +29,7 @@ import { enabledSources, listening } from "../../memory/units/sources";
 import { LIFE_MAIL } from "../../memory/units/units";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { entryLine } from "../../records/ledger-entry";
-import { mailNightlyReport } from "../../sources/mail/nightly-report-send";
+import { mailNightlyReport } from "../../sources/mail/mail-nightly-report-send";
 import type { Card } from "../health/card";
 import { isCrashLoopCard } from "../health/crash-card";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";

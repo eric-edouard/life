@@ -31,7 +31,7 @@ import { sourceByName, SOURCES } from "../../memory/units/sources";
 import { PROVIDERS } from "../../models/llm";
 import { preparePluginSettingChange } from "../../plugins/plugin-settings";
 import type { OwnerChangeFrom } from "../../records/owner-change";
-import { reportAccountProblemOf } from "../../sources/mail/nightly-report-send";
+import { reportAccountProblemOf } from "../../sources/mail/mail-nightly-report-send";
 import { writeVoiceServer } from "../../voice-server/voice-server-call";
 import type { AutomationUndo } from "../../wire/settings/automation-level";
 import {

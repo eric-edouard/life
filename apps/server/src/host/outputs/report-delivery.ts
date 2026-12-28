@@ -14,7 +14,7 @@ import {
 import {
   needsGoogleSignIn,
   reportAccountProblemOf,
-} from "../../sources/mail/nightly-report-send";
+} from "../../sources/mail/mail-nightly-report-send";
 import { hasPairedPhone } from "../connector/oauth-store";
 
 // How the nightly report's email stands: what Settings says of it, and what broken setup watches.

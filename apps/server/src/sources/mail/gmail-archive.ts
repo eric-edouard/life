@@ -33,7 +33,7 @@ import {
 import { GMAIL_CALL_MS } from "./gmail-copy";
 import { isToSelf, readOwnMailAddresses, recipientsFieldOf } from "./mail";
 import { mailWordsOf, mimePart } from "./mail-mime";
-import { isNightlyReportMail } from "./nightly-report-mail";
+import { isNightlyReportMail } from "./mail-nightly-report";
 
 // The Gmail reader: reads `archive/gmail.sqlite` (copied by `gmail-copy.ts`), never from Google (except on-demand file
 // bytes via `readGmailFileBytes`).

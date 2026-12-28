@@ -27,7 +27,7 @@ import {
   parseMailboxUrl,
 } from "./mail-lookup";
 import { emlxPath, parseEmlx } from "./mail-mime";
-import { isNightlyReportMail } from "./nightly-report-mail";
+import { isNightlyReportMail } from "./mail-nightly-report";
 
 // Apple Mail's local store, every account Mail.app syncs, opened read-only. Never written.
 

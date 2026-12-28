@@ -6,8 +6,11 @@ import { join } from "node:path";
 import { GMAIL_SCOPE, GMAIL_SEND_SCOPE } from "../../core/gog";
 import type { GoogleAccount } from "../../core/gog";
 import type { Run } from "./gmail-send";
-import { isNightlyReportMail } from "./nightly-report-mail";
-import { mailNightlyReport, needsGoogleSignIn } from "./nightly-report-send";
+import { isNightlyReportMail } from "./mail-nightly-report";
+import {
+  mailNightlyReport,
+  needsGoogleSignIn,
+} from "./mail-nightly-report-send";
 
 const ADA = "ada@example.com";
 const HELD: GoogleAccount[] = [

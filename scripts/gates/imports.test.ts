@@ -140,7 +140,7 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
   expect(running(GOG_GMAIL).sort()).toEqual([
     "apps/server/src/sources/mail/gmail-copy.ts",
     "apps/server/src/sources/mail/gmail-send.ts",
-    "apps/server/src/sources/mail/nightly-report-send.ts",
+    "apps/server/src/sources/mail/mail-nightly-report-send.ts",
   ]);
   // His sign-in and who is signed in: the one read in `core/gog.ts`, and the sign-in itself.
   expect(running(GOG_AUTH).sort()).toEqual([
@@ -236,7 +236,7 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
     "apps/server/src/sources/mail/mail-sources.ts",
   ]);
   // The report goes by email from the night's one delivery alone.
-  expect(importers(["mailNightlyReport"], "nightly-report-send")).toEqual([
+  expect(importers(["mailNightlyReport"], "mail-nightly-report-send")).toEqual([
     "apps/server/src/host/outputs/report.ts",
   ]);
   expect(importers(["messagesAppSend"], "imessage-app")).toEqual([

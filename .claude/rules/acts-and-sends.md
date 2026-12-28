@@ -216,7 +216,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   dropped), and a test where nothing passed leaves the proof as it was.
 - A file he approved leaves the Mac for its network (`SECURITY.md`). Notifications go to him alone.
 - Life's only other mail is the nightly report, from his own Google account to that same address (`mailNightlyReport`,
-  `sources/mail/nightly-report-send.ts`; his yes of 28 Dec 2026). `nightlyReportAccount` names an account, never a recipient; only his tap
+  `sources/mail/mail-nightly-report-send.ts`; his yes of 28 Dec 2026). `nightlyReportAccount` names an account, never a recipient; only his tap
   in a paired app sets it (`assertNightlyReportAccount`), anything else can only turn it off. The account is read afresh at each send,
   the report's day takes its one try on disk before Gmail has it (`reserveNightlyDelivery`), so no run, forced ones included, mails a day twice; an
   agent can't start a night (`OWNER_WRITES`). Its exact subject, from him to himself, keeps it out of

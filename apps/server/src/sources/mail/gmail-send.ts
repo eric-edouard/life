@@ -18,7 +18,7 @@ import { readGmailIdOfSent } from "./gmail-archive";
 import { readOwnMailAddressesNow } from "./mail";
 
 // Life's mail send: gog's Gmail does it, from an account gog holds (the only places Life names `gogCall("gmail"`,
-// `scripts/gates/imports.test.ts`: here, his nightly report to himself in `nightly-report-send.ts`, and the archive's copy,
+// `scripts/gates/imports.test.ts`: here, his nightly report to himself in `mail-nightly-report-send.ts`, and the archive's copy,
 // which reads, `--readonly`, in `gmail-archive.ts`). A new mail, or a reply in
 // the thread of one message of his; never reply-all, a quote, a signature or tracking: the mail is exactly what his card showed.
 
