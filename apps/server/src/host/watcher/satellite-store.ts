@@ -198,7 +198,7 @@ export function readFilesAccess(root = SATELLITE_ROOT): {
   const kept = readFilesSwitch(root);
   const cfg = readSatelliteConfig(root);
   const token = readSatelliteToken(root);
-  if (!(cfg && kept?.on) || token?.clientId !== kept.clientId) {
+  if (!cfg || kept?.on !== true || token?.clientId !== kept.clientId) {
     return { on: false };
   }
   if (cfg.paused === true) {
@@ -568,9 +568,9 @@ export async function ensureValidAccessToken({
   const key = `${root}\n${tok.refreshToken}`;
   const refreshing =
     refreshes.get(key) ??
-    refreshAccessToken({ cfg, fetchFn, nowMs, root, tok }).finally(() =>
-      refreshes.delete(key)
-    );
+    refreshAccessToken({ cfg, fetchFn, nowMs, root, tok }).finally(() => {
+      refreshes.delete(key);
+    });
   refreshes.set(key, refreshing);
   return await refreshing;
 }

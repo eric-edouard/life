@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { killGroup, sleepAbortable } from "../../core/proc";
+import { isAbortError, killGroup, sleepAbortable } from "../../core/proc";
 import { RESULT_HEADER, SecondMacCommands } from "../connector/second-mac";
 import { authedSatelliteFetch } from "./satellite-runner";
 import type { SatelliteFetch } from "./satellite-store";
@@ -252,7 +252,9 @@ export async function runSatelliteFiles(
           .catch((error: unknown) => {
             log("run.error", { ...errorOf(error), step: "satellite.files" });
           })
-          .finally(() => running.delete(c.id))
+          .finally(() => {
+            running.delete(c.id);
+          })
       );
     }
     return 0;
@@ -263,7 +265,11 @@ export async function runSatelliteFiles(
       return RETRY_MS;
     });
     if (waitMs > 0) {
-      await sleepAbortable(waitMs, signal).catch(() => undefined);
+      await sleepAbortable(waitMs, signal).catch((error: unknown) => {
+        if (!isAbortError(error)) {
+          throw error;
+        }
+      });
     }
   }
   await Promise.allSettled(running.values());

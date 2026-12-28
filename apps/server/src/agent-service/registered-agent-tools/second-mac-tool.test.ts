@@ -1,7 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 
-import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import {
+  agentOf,
+  assignmentOf,
+} from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import {
   SATELLITE_STATUS_FILE,
@@ -16,7 +19,9 @@ import {
   setupWorker,
   withMatters,
 } from "../test-support/test-agent-service";
+import { agentToolCallerOf } from "./agent-tool-caller";
 import { outsideWorkToolsOf } from "./outside-work-tools";
+import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 
 // Who may read his second Mac's files: a full-power turn alone, and only while a second Mac says Files is on there.
 
@@ -77,7 +82,23 @@ test("work a stranger started is refused at the call, whatever its turn was give
   await withMatters([matterView("mat_second_mac", ["obs_second_mac"])], () =>
     expect(
       (async () =>
-        await tool.run({ command: "true" }, s, undefined, {} as never))()
+        await tool.run(
+          { command: "true" },
+          s,
+          undefined,
+          agentToolCallerOf(
+            agentService,
+            agentOf(agentService.db, agent),
+            s,
+            undefined,
+            {
+              can: agentToolCapabilitiesOf(agentOf(agentService.db, agent)),
+              reader: { clientId: "test", kind: "app" },
+              report: () => undefined,
+              server: { mode: "connector" },
+            }
+          )
+        ))()
     ).rejects.toThrow("read-only")
   );
 });

@@ -93,11 +93,10 @@ const hostFor = (clientId: string): SatelliteFetch => {
   const app = new Hono<Admitted>()
     .use(async (c, next) => {
       c.set("auth", { clientId, scopes: [], token: "synthetic" });
-      await next();
+      return await next();
     })
     .route("/", secondMacRoutes());
-  return (async (input: string | URL | Request, init?: RequestInit) =>
-    await app.fetch(new Request(input, init))) as SatelliteFetch;
+  return async (input, init) => await app.fetch(new Request(input, init));
 };
 
 const run = async (command: string, stop?: string) =>
@@ -414,7 +413,7 @@ describe("the host's queue", () => {
       await ask;
       return "answered";
     } catch (e) {
-      return (e as Error).message;
+      return String(e);
     }
   };
 

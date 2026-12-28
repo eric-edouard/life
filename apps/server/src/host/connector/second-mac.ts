@@ -78,7 +78,10 @@ async function held(
   signal?: AbortSignal
 ): Promise<void> {
   const until = performance.now() + ms;
-  while (!isReady() && performance.now() < until && signal?.aborted !== true) {
+  while (!isReady() && performance.now() < until) {
+    if (signal?.aborted === true) {
+      return;
+    }
     await Bun.sleep(STEP_MS);
   }
 }
@@ -314,7 +317,7 @@ export async function callSecondMac(
     signal: AbortSignal.timeout(ANSWER_MS + 30 * SECOND),
   });
   const answer = SecondMacAnswer.safeParse(
-    await response.json().catch((): undefined => undefined)
+    await response.json().catch(() => null)
   );
   if (!answer.success) {
     throw new Error(`the gateway refused the ask (HTTP ${response.status}).`);
