@@ -1,6 +1,6 @@
 ---
 title: Move to a new computer
-description: How do I move Life, with or without the old computer?
+description: Move Life to another computer using an encrypted backup, with or without the old computer.
 ---
 
 Move Life between Macs, between Windows PCs, or from one to the other using your encrypted cloud backup and recovery key. With the old computer available, Life parks it first and carries over your web address and connected assistants; without it, restore from backup and sign in again.
@@ -33,6 +33,6 @@ The handoff snapshot lets the new computer reclaim your web address, non-phone c
 - Turn it off: Resume the old computer to cancel a planned move, or delete the backup folder after moving.
 - Limits: The encrypted handoff snapshot holds your web address voucher, non-phone assistant tokens, OpenRouter key and the names of services you used, and can stay in your backup folder after the move.
 
-How it works: [Backup and move](../how-its-built/privacy/backup-and-move.md).
+How it works: [Encrypted backup and computer move](../how-its-built/privacy/backup-and-move.md).
 
 Next: [Updates](updates.md).

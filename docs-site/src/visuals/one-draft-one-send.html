@@ -1,4 +1,4 @@
-<figure class="scene" id="one-draft-one-send" aria-label="One stored draft is shown on three screens. An approval names one version of it. The message then crosses from the computer to the network once, and how far it got decides the outcome. The example is a message to Mia, “See you at 8”.">
+<figure class="scene" id="one-draft-one-send" aria-label="One stored draft shown on three views with version digests, an append-only event log, and three send outcomes based on how far handoff progressed.">
 <style>
 #one-draft-one-send :is(.screens, .track) { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.375rem; }
 #one-draft-one-send .screens { padding-bottom: 1.5rem; }
@@ -37,35 +37,35 @@
 }
 </style>
 <div class="screens">
-  <div><p>Chat</p><div class="bubble"><span>See you at 8</span></div><p class="said"><span>Version <code>b21c…</code></span></p><i class="path trace" data-flow="-2 3 5"></i></div>
-  <div><p>Matter</p><div class="bubble"><span>See you at 8</span></div><p class="said"><span>Version <code>b21c…</code></span></p><i class="path trace" data-flow="-2 -3.5"></i></div>
-  <div><p>Another phone</p><div class="bubble old">See you at 7</div><p class="said">Version <code>3fa9…</code><br><span class="no" data-lit="4" style="--lit: var(--flag)">Send refused</span></p><i class="path" data-flow="-2 4" data-as="no"></i></div>
+  <div><p>Chat</p><div class="bubble"><span>Draft v2</span></div><p class="said"><span>Version <code>b21c…</code></span></p><i class="path trace" data-flow="-2 3 5"></i></div>
+  <div><p>Matter</p><div class="bubble"><span>Draft v2</span></div><p class="said"><span>Version <code>b21c…</code></span></p><i class="path trace" data-flow="-2 -3.5"></i></div>
+  <div><p>Another phone</p><div class="bubble old">Draft v1</div><p class="said">Version <code>3fa9…</code><br><span class="no" data-lit="4" style="--lit: var(--flag)">Send refused</span></p><i class="path" data-flow="-2 4" data-as="no"></i></div>
 </div>
 <div class="node record">
-  <b>The draft’s record</b>
-  <code data-lit="1">asked</code><span>The agent’s draft, <code>3fa9…</code></span>
-  <code data-lit="3">draft-edited</code><span>The owner’s change, <code>b21c…</code></span>
-  <code data-lit="5">answered</code><span>Send <code>b21c…</code>, <span class="yes">the stored version</span></span>
-  <code data-lit="6">send-started</code><span>Written before anything leaves</span>
-  <p class="checks"><span class="yes">Network ready</span><span class="yes">Files unchanged</span><span>No newer message, when that check applies</span></p>
+  <b>Draft event log</b>
+  <code data-lit="1">asked</code><span>Agent draft, <code>3fa9…</code></span>
+  <code data-lit="3">draft-edited</code><span>Owner edit, <code>b21c…</code></span>
+  <code data-lit="5">answered</code><span>Approve <code>b21c…</code>, <span class="yes">matches stored version</span></span>
+  <code data-lit="6">send-started</code><span>Written before handoff</span>
+  <p class="checks"><span class="yes">Network ready</span><span class="yes">Files unchanged</span><span>No newer message, when check applies</span></p>
   <i class="path trace" data-flow="7"></i>
 </div>
 <div class="track">
-  <div class="place" data-lit="7"><p>Computer</p><p class="end"><b>Not sent</b>Nothing left. The draft opens again, with Send.</p></div>
-  <div class="place"><p>Handed over</p><p class="end"><b class="no">Uncertain</b>It may have gone. Life does not send it again.</p></div>
-  <div class="place" data-lit="9" style="--lit: var(--ok)"><p>Confirmed</p><p class="end"><b class="yes">Sent</b>The draft is closed.</p></div>
-  <i class="path across" data-flow="8 9" data-carries="See you at 8"></i>
-  <div class="move"><div class="bubble">See you at 8</div></div>
+  <div class="place" data-lit="7"><p>Host</p><p class="end"><b>Not sent</b>Nothing left. Draft reopens for Send.</p></div>
+  <div class="place"><p>Handed over</p><p class="end"><b class="no">Uncertain</b>May have sent. Not retried.</p></div>
+  <div class="place" data-lit="9" style="--lit: var(--ok)"><p>Confirmed</p><p class="end"><b class="yes">Sent</b>Draft closed.</p></div>
+  <i class="path across" data-flow="8 9" data-carries="Draft v2"></i>
+  <div class="move"><div class="bubble">Draft v2</div></div>
 </div>
 <ol class="beats">
-<li>An agent’s draft is stored once, for one chat.</li>
-<li>Every screen shows the stored draft and names its version.</li>
-<li>The owner changes 7 to 8. Another phone can still show 7.</li>
-<li>Send on the other phone names the old version. Life refuses it.</li>
-<li>Send in the chat names the stored version. Life records the approval.</li>
-<li>Life records that the send has started, before it hands anything over.</li>
-<li>Then come the last checks. A failure here is certain: nothing has left.</li>
-<li>It is handed over once. Without confirmation, it may have gone.</li>
-<li>The network or app confirms it. Only a certain “not sent” can be sent again.</li>
+<li>An agent’s draft is stored once for a fixed target chat.</li>
+<li>Every view displays the stored draft and its version digest.</li>
+<li>The owner edits the draft from v1 to v2. Another device may still display v1.</li>
+<li>Approving from the stale view sends the old digest. Life refuses it.</li>
+<li>Approving from the current view matches the stored digest. Life logs the approval.</li>
+<li>Life logs send-started before handing the message to the network.</li>
+<li>Pre-send checks run next. Any failure here is recorded as not sent.</li>
+<li>The message is handed over once. Without confirmation, the outcome is uncertain.</li>
+<li>The network or Messages app confirms the send. Only a confirmed not-sent draft can be sent again.</li>
 </ol>
 </figure>

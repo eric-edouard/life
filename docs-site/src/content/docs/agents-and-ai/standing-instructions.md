@@ -1,13 +1,13 @@
 ---
 title: Standing instructions
-description: Which of my rules does code enforce, and which does the AI follow?
+description: Adding plain-language rules for Life, which effects code enforces, and which rely on the AI model.
 ---
 
 Standing instructions are plain-language rules for how Life behaves. Rules that map to a built-in effect are enforced by code; all other rules are followed by the AI model.
 
 ## Add, edit or end a rule
 
-Tell Ask Life a rule (for example, "Always ask before sending" or "Keep replies to Mia short"), or open **Settings**, **Automation**, **Instructions** and tap **Add instruction**. Past changes stay in earlier instructions so you can restore an older rule.
+Tell Ask Life a rule (for example, "Always ask before sending" or "Keep replies to one contact short"), or open **Settings**, **Automation**, **Instructions** and tap **Add instruction**. Past changes stay in earlier instructions so you can restore an older rule.
 
 Each rule applies to everything or to one person, project, matter or channel.
 

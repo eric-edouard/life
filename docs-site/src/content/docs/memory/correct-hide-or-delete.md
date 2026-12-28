@@ -1,6 +1,6 @@
 ---
 title: Correct, hide or delete
-description: How do I fix or remove something, and what stays on disk?
+description: Correcting facts, hiding sources or items, deleting records from memory, and what remains on disk.
 ---
 
 You can correct a fact, hide a source or person, or delete an item from memory. Corrections and deletions change what Life reads and shows, not original files on disk or in other apps.
@@ -37,6 +37,6 @@ Deleting from memory does not erase original messages, emails, notes or photos i
 - Turn it off: Unhide sources in **Settings**, **Privacy**, **Data sources**, or unhide items in **Settings**, **Privacy**, **Hidden**.
 - Limits: Deletion hides items rather than erasing them, and search can miss copies worded differently. Hiding a source does not stop capture or archiving.
 
-How it works: [Deleting a memory](../how-its-built/privacy/deleting-a-memory.md).
+How it works: [Memory deletion](../how-its-built/privacy/deleting-a-memory.md).
 
 Next: [Matters](../matters-and-plans/matters.md).

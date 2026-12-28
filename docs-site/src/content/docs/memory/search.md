@@ -1,6 +1,6 @@
 ---
 title: Search
-description: How do I find something, and does search leave my computer?
+description: How local word search and meaning search work on your computer, and when queries reach an AI provider.
 ---
 
 Ask Life a question, or search in the Life app or a connected assistant. The search itself runs on your computer. If you ask through Ask Life or a connected assistant, its AI provider receives your question and the results it reads.
@@ -29,6 +29,6 @@ Turn it on or off in **Settings**, **AI usage**, **Accounts and models**, **Sear
 - Turn it off: **Search by meaning** in **Settings**, **AI usage**, **Accounts and models** turns off meaning search. Hide a source in **Settings**, **Privacy**, **Data sources** to keep it out of search.
 - Limits: Very long texts are cut before indexing for meaning search. Deleted items and hidden sources stay in Life's archive and original apps.
 
-How it works: [Search by words and by meaning](../how-its-built/memory/search.md).
+How it works: [Hybrid search](../how-its-built/memory/search.md).
 
 Next: [People and organizations](people-and-organizations.md).

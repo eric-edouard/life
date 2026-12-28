@@ -1,27 +1,27 @@
 ---
-title: "How Life keeps running"
-description: "What happens when a program of Life crashes, the computer sleeps or the internet is gone."
+title: "Process supervision and recovery"
+description: "Supervises Life's background processes, restarts crashed services with backoff, manages sleep and resumes from saved positions."
 ---
 
-What happens when a program of Life crashes, the computer sleeps or the internet is gone.
+Supervises Life's background processes, restarts crashed services with backoff, manages sleep and resumes from saved positions.
 
-Life is not one program. On the owner's computer, several programs run side by side: one copies messages, one answers the phone, one processes what is new, one runs the agents. The owner should not have to look after any of them.
+Life runs several background processes on the owner's computer: message archiving, phone and assistant gateway, event watcher, and optionally agents and bridges. The desktop app starts and supervises them.
 
-Four things can go wrong: a program stops, a program hangs, the computer sleeps, or the internet is gone. Life answers each differently. A stopped program is started again, with longer and longer waits. A job that hangs is reported but not cut off, because it may be writing. Sleep is prevented where the owner allows it. Without internet, most work waits and continues later from a stored position.
+Life handles four failure modes separately. A crashed process restarts with exponential backoff. A hanging job is reported without being killed, to avoid corrupting writes. System sleep is prevented when enabled by the owner. Without internet, model jobs wait and resume from saved checkpoints.
 
-The desktop app is the program that watches the others. It opens at login by default. No separate program reopens it after a crash. On Windows, the tray icon can restart it when it hangs.
+The desktop app opens at login by default. No external supervisor restarts the desktop app after a crash; on Windows, the separate tray icon offers a manual restart when it stops responding.
 
 [Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Akeep-running).
 
 ## Steps
 
-1. **Desktop app opened** (Computer): The desktop app opens when the owner logs in to the computer. This is on by default.
+1. **Login startup** (Computer): Starts the desktop app automatically when the owner logs in, enabled by default.
 
    On a Mac this is a login item, which macOS may ask the owner to approve. On Windows it is an entry in the list of programs that start with the owner's account. The setting “Open at login” removes it again.
 
    The desktop app does little itself. Its main work is to start the other programs of Life and to watch them. Until setup is finished, it starts none of them for normal work.
 
-2. **List of programs** (Computer): The host says which programs must run on this computer, from the owner's settings and the system.
+2. **Supervised process list** (Computer): Determines which processes should run on this computer from the owner's settings and operating system.
 
    The archive copies messages, the gateway answers the phone and assistants, and the watcher processes what is new. These three always run. The agent service runs if agents are on.
 
@@ -29,15 +29,15 @@ The desktop app is the program that watches the others. It opens at login by def
 
    The list exists once, in the host. The Mac app and the Windows app both ask for it, so neither has its own version that could become outdated.
 
-3. **Programs started** (Computer): The desktop app starts what is missing, stops what is no longer wanted, and compares again every minute.
+3. **Process reconciliation** (Computer): Starts missing processes, stops disabled ones, and rechecks the running set every minute.
 
    The gateway starts first, in a small version, so that the paired phone can see what is happening. The others wait until the stored data has been checked.
 
    The same comparison applies changes. If the owner turns agents on, the agent service starts within about a minute. If the settings for outside access change, only the gateway is stopped and started. The archive, the gateway and the watcher also end by themselves when the owner adds or removes a source, and the desktop app starts them with the new list.
 
-   The nightly run is different: it is not kept running, but started every 30 minutes to look whether something is due. A second one never starts while one is still running. See [Updates without losing data](updates.md).
+   The nightly run is different: it is not kept running, but started every 30 minutes to look whether something is due. A second one never starts while one is still running. See [App updates](updates.md).
 
-4. **One copy of each program** (Stored on your computer): Each main program takes a lock file with its process number. A second copy waits until the first has ended.
+4. **Single-instance lock** (Stored on your computer): Acquires a per-computer lock file with process ID so only one copy of each main process runs at a time.
 
    Two copies of the archive or of the agent service would do the same work twice and disturb each other. The lock is one per computer, so it also covers two installations of Life. A waiting copy looks again every minute.
 
@@ -45,7 +45,7 @@ The desktop app is the program that watches the others. It opens at login by def
 
    The file is written completely and then put in place in one operation. A crash can therefore not leave a half-written lock.
 
-5. **Restart after a crash** (Computer): A stopped program starts again after 5 seconds. Each further failure doubles the wait, up to 5 minutes.
+5. **Crash backoff restart** (Computer): Restarts a stopped process after 5 seconds, doubling the delay on repeated failures up to 5 minutes.
 
    The waits are 5, 10, 20, 40, 80 and 160 seconds, then 5 minutes each time. A short fault is over almost at once. A lasting one, such as a damaged file, does not keep the computer busy with useless starts.
 
@@ -53,7 +53,7 @@ The desktop app is the program that watches the others. It opens at login by def
 
    The regular check every minute does not shorten a wait. Only the owner can, with “Try again”. While the Mac sleeps, waits are cancelled, and after waking everything is compared again.
 
-6. **Health of each job** (Computer): Each regular job records its last success, its failures in a row and whether it takes too long.
+6. **Job health tracking** (Computer): Tracks each recurring job's last success, consecutive failures and runtime against its time limit.
 
    A program can run while one of its jobs fails. So each job, such as copying one network or reading the voice server, has its own record and its own time limit. Copying a source should take less than 5 minutes; the nightly run may take 8 hours.
 
@@ -61,7 +61,7 @@ The desktop app is the program that watches the others. It opens at login by def
 
    A job over its limit is reported, but it is not stopped and its place is not given to another. It may only be slow, and two writers at the same time would do more harm than a delay. If a run holds the memory for more than 3 hours, Life sends a report about it.
 
-7. **No internet** (Computer): Life asks whether the AI provider can be reached. If not, model work waits and does not count as failed.
+7. **Offline detection** (Computer): Checks whether the AI provider is reachable before model runs so offline periods wait without counting as failures.
 
    The check asks the provider's address for any answer, for at most 5 seconds. It sends no key and no text.
 
@@ -69,7 +69,7 @@ The desktop app is the program that watches the others. It opens at login by def
 
    New messages are not marked as read by the model, and are read when the provider answers again. What needs no internet continues, such as copying messages that are already on the computer.
 
-8. **Continue where it stopped** (Stored on your computer): Each reader stores how far it got, together with what it copied. After a stop it continues from there.
+8. **Checkpoint resume** (Stored on your computer): Stores each reader's cursor alongside copied data so processes resume without skipping or duplicating items.
 
    For most networks, the archive writes copied messages and its new position in one database transaction. For WhatsApp, the position is in a separate file, and after a crash Life first checks whether the last group was saved. No message is skipped, and none is stored twice.
 
@@ -79,7 +79,7 @@ The desktop app is the program that watches the others. It opens at login by def
 
 ## Other paths
 
-- **Programs outside the Mac app** (Computer): On a Mac, macOS itself keeps the messaging bridges and the voice server running, even if Life is closed.
+- **OS-managed background jobs** (Computer): Keeps messaging bridges and the voice server running via launchd on macOS, even when Life is closed.
 
    These programs receive things that cannot be asked for again later, or that the phone is sending. They are registered with launchd, the part of macOS that runs background programs. It starts them at login and starts a stopped one again after 10 seconds.
 
@@ -87,7 +87,7 @@ The desktop app is the program that watches the others. It opens at login by def
 
    Windows is the opposite. All programs, including the messaging bridges and voice server, belong to one Windows job object. When the desktop app ends for any reason, Windows ends all of them too, so the next start never finds old copies.
 
-- **Repeated crashes** (Computer): After 5 failures in a row, the app says that Life keeps stopping. It continues to try.
+- **Crash loop detection** (Computer): Reports a crash loop after 5 consecutive failures while continuing restart attempts.
 
    One crash is usually repaired before anybody notices, so it needs no alarm. Five in a row mean that starting again does not help.
 
@@ -95,7 +95,7 @@ The desktop app is the program that watches the others. It opens at login by def
 
    Life does not give up after a number of tries. The cause may disappear by itself, for example when a disk has space again.
 
-- **Desktop app not responding** (Computer): On Windows, the tray icon notices when the app has been silent for 3 minutes and offers “Restart Life”.
+- **Windows freeze detection** (Computer): Detects on Windows when the desktop app has been silent for 3 minutes and offers “Restart Life” in the tray.
 
    A program that watches others can hang itself. On Windows, the icon next to the clock is a separate program. The desktop app writes to it every minute. After about three minutes without a word, the icon shows “Life isn't responding”.
 
@@ -103,7 +103,7 @@ The desktop app is the program that watches the others. It opens at login by def
 
    The Mac app has no such separate watcher.
 
-- **Sleep prevented** (Computer): Keep awake is off after a fresh desktop setup. It ends at 10% battery, or when a Mac is too hot.
+- **Sleep prevention** (Computer): Prevents sleep when enabled by the owner, pausing at 10% battery or when a Mac overheats.
 
    The phone can reach Life only while the computer is awake. The watcher compares the setting with the state of the computer every minute. On a Mac, staying awake with a closed lid needs the owner's password once, for a rule that allows exactly two commands: sleep prevented, and sleep allowed. Without it, Life can only prevent sleep while the Mac is open and connected to power.
 
@@ -111,13 +111,13 @@ The desktop app is the program that watches the others. It opens at login by def
 
    On battery, sleep is allowed at 10% and prevented again only above 20% or on power, so that it does not switch back and forth. The heat check exists on the Mac only. If the owner puts the Mac to sleep from the phone, Life leaves it asleep until somebody uses it. Quitting Life ends its hold. A setting made by the owner or another program is not touched.
 
-- **Problem shown to the owner** (You): The menu bar or tray names the problem and offers “Try again”. A lasting problem is also sent to the phone once.
+- **Health alerts** (You): Displays active problems in the menu bar or tray with “Try again” and sends lasting issues to the phone once.
 
    Life looks for problems every 5 minutes. It looks for what Life cannot run or read: a crash loop, a job that failed 3 times or takes too long, a source that cannot be read. A source that is only quiet is not a red problem.
 
    Each lasting problem is told once, by a notification on the phone. If no phone is paired or the notification cannot be sent, it shows once on the computer, and Life tries the phone again at the next look.
 
-   The computer cannot report that it is switched off itself. The phone does that. See [Private connection](private-connection.md).
+   The computer cannot report that it is switched off itself. The phone does that. See [Encrypted phone connection](private-connection.md).
 
 Privacy and security: [Install on Mac](../../get-started/install-on-mac.md#privacy-and-security).
 

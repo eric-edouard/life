@@ -1,11 +1,11 @@
 ---
 title: Mail, calendar, notes and calls
-description: How does Life read each one, and when do I need my own Google client?
+description: Syncing Apple Mail, Gmail, Google Calendar, Apple Notes, call logs and contacts, and when a custom Google client is needed.
 ---
 
 Life reads Apple Mail, Apple Notes and call history directly on Mac, and connects to Gmail, Google Calendar, Google Contacts and Google Tasks on Mac and Windows. Official releases include a Google sign-in client, so you need your own only if your build lacks one or your Google Workspace blocks it.
 
-## How Life reads each source
+## Sources and sync methods
 
 | Source | Platform | How Life reads it |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Life reads Apple Mail, Apple Notes and call history directly on Mac, and connect
 | Phone and FaceTime calls | Mac | Archives call logs (who, when, duration, audio or video). No call audio |
 | Contacts | Mac, Windows | Reads Apple Contacts on Mac and Google Contacts while Gmail is connected |
 
-## When you need your own Google client
+## Custom Google sign-in client
 
 When connecting Google, your browser opens for Gmail, Calendar, Tasks and Contacts. Tick every requested permission box; leaving one unticked causes Life to refuse the sign-in.
 

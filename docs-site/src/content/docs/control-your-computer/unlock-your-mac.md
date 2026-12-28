@@ -1,6 +1,6 @@
 ---
 title: Unlock your Mac
-description: How does unlocking from the phone work?
+description: Save your Mac password behind phone biometrics and unlock your Mac remotely.
 ---
 
 Your paired iPhone or Android phone keeps your Mac password behind biometrics and sends it to a helper on your Mac to type into the lock screen. Unlocking works on Mac, not Windows.
@@ -24,7 +24,7 @@ You can also tap **Unlock** from the screen viewer when your Mac is locked.
 ## What can go wrong
 
 - Wrong password: your Mac stays locked. Open **Unlock from iPhone** (**Unlock from phone** on Android) and tap **Change the password** (**Change password** on Android).
-- Biometrics changed: your phone forgets the saved password. Type it again.
+- Biometrics changed: your phone clears the saved password. Enter it again.
 - No biometrics on the phone: Unlock stays off until biometrics are enabled.
 - Another user at the lock screen or missing password field: the helper refuses to type and reports why.
 

@@ -1,6 +1,6 @@
 ---
 title: Notifications
-description: When does Life notify me, and who can read the text?
+description: Interruption levels, notification timing and holds, and which parties can read notification text.
 ---
 
 Life decides when to push a notification from your interruption level, deadlines, quiet rules and whether you are busy. Regular pushes send an opaque ID through Apple or Google; your phone fetches the text directly from your computer over an encrypted link.
@@ -25,7 +25,7 @@ Choose a level in **Settings**, **Interruptions**:
 - When something in Life breaks and Life cannot fix it, you get one notification on your phone. If your phone cannot be reached, it shows on your computer. No email account is needed.
 - The nightly report can also come by email, from your own Google account to itself. Turn it on in **Settings**, **Interruptions**, **Alerts and wording**, **Computer alerts**.
 
-## Who can read the text
+## Access by party
 
 - Regular pushes (iPhone and Android): Life's push relay, Apple and Google see device tokens, priority, type and an ID. Your phone fetches text over an end-to-end encrypted link.
 - Live Activities (iPhone): Your question, progress step, first line of the answer and agent titles pass in plain text through Life's push relay and Apple.
@@ -40,6 +40,6 @@ Choose a level in **Settings**, **Interruptions**:
 - Turn it off: Pick **Only what I ask** in **Settings**, **Interruptions**, disable notifications in OS Settings, or turn off Live Activities for Life in iPhone Settings.
 - Limits: Anyone with your unlocked phone can read shown notifications. On Android, notification-listener apps can read text and tap actions.
 
-How it works: [Private notifications](../how-its-built/privacy/private-notifications.md).
+How it works: [Notification privacy](../how-its-built/privacy/private-notifications.md).
 
 Next: [Agents](../agents-and-ai/agents.md).

@@ -1,11 +1,11 @@
 ---
 title: Choose sources
-description: What can Life read, and how do I turn a source off?
+description: Data sources Life can read on Mac and Windows, and how to hide or disable a source.
 ---
 
 Life reads the sources that are on in **Settings**, **Privacy**, **Data sources**. Ask Life and your agents' history start on. Setup can turn on voice, and connecting Google turns on Gmail. You can keep a source in memory, hide it from memory while still archiving it, or turn it off.
 
-## What Life can read
+## Available sources
 
 | Source | Mac | Windows | Stored copy |
 | --- | --- | --- | --- |

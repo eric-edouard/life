@@ -1,11 +1,11 @@
 ---
 title: Chat filters
-description: Why is a chat missing from my list, and how do I bring it back?
+description: How chat filters archive conversations in Life, why a chat may be missing and how to restore it.
 ---
 
 A chat can be missing because a chat filter moved it to Archived, or because you archived or hid it in Life. Chat filters run on your computer and affect Life only; they do not change chats in WhatsApp, iMessage or other apps.
 
-## Why a chat is missing
+## Reasons a chat is missing
 
 - Chat filters: Life asks your AI provider whether active chats match your plain-text filter rules. An advertising filter is on by default. Matching chats move to Archived in Life.
 - Hidden in Life: chats, people or matters you hid stay out of your list.

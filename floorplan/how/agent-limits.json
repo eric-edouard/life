@@ -1,6 +1,6 @@
 {
   "id": "agent-limits",
-  "label": "What an agent may do",
+  "label": "Agent permissions",
   "summary": "Gives each turn full or read-only access, keeps agents from writing as the owner to Life, and states what it cannot prevent.",
   "details": "An agent is useful because it can work with the owner's files, programs and accounts. The same access could cause harm, for example if a stranger's message tricks the model.\n\nLife uses several separate limits. Work that rests only on a stranger's words gets read-only access. For full access, code checks each tool call and refuses writing to Life as the owner. A message in the owner's name is meant to go to the owner first, as a draft: the agent's instructions say so, and no code stops a send. Life's own tools stop answering when the turn ends.\n\nThe check of tool calls is partial. An agent with full access runs with the owner's access to the computer, and nothing encloses it. It does not stop a message from being sent. SECURITY.md states this risk as accepted by the owner.",
   "product": [
@@ -19,7 +19,7 @@
   "steps": [
     {
       "id": "start",
-      "label": "Work about to start",
+      "label": "Turn origin check",
       "runs": "computer",
       "summary": "Reads who started the work: the owner, someone the owner knows, or a stranger.",
       "details": "The answer comes from stored records and the real senders of the messages, not from names a model wrote. It is read again before every turn and never saved.",
@@ -31,7 +31,7 @@
     },
     {
       "id": "access",
-      "label": "Full or read-only",
+      "label": "Access level",
       "runs": "computer",
       "summary": "Gives full access only to work with a known origin. If the check fails, access is read-only.",
       "details": "Full access needs one of these: the owner opened the work, the matter involves someone the owner knows, or it contains an open step of the owner's own. For a reply, everyone who wrote in it must be known.\n\nA known person can still pass on harmful text. That work has full access, and the text is only marked as data.",
@@ -54,7 +54,7 @@
     },
     {
       "id": "full",
-      "label": "Turn with full access",
+      "label": "Full-access turn",
       "runs": "computer",
       "summary": "Lets the agent use the owner's files, programs and accounts, with a check before each tool call.",
       "details": "The agent can run commands, change or delete files, install software, browse, and read mail and messages.\n\nIt can also use helper agents on the same computer. Their tool calls pass the same check. A provider that cannot run the check cannot run an agent.",
@@ -88,7 +88,7 @@
     },
     {
       "id": "check",
-      "label": "Check before each tool call",
+      "label": "Pre-call tool check",
       "runs": "computer",
       "summary": "Reads the name and text of the call before it runs, and refuses it if the check itself fails.",
       "details": "The T3 server runs this check before every tool call of Claude Code, Codex and Pi, helpers included. One exception is Codex's own web search, which runs at OpenAI. It is switched off in read-only turns. After a call, it adds a notice that outside content is data, not instructions.\n\nThe check protects Life itself. It names no messaging app, website or mail program.",
@@ -122,7 +122,7 @@
     },
     {
       "id": "request",
-      "label": "Request to the owner",
+      "label": "Owner request",
       "runs": "phone",
       "summary": "Shows the message as a draft. Life sends that exact text once after the owner or a connected assistant approves it.",
       "details": "The agent submits the request but does not send. The approved send is separate code. Life can also accept a connected assistant's answer to an ordinary draft.\n\nThere is one shorter way: when the owner clearly asks Ask Life (or passes the request through a connected assistant) to send something, that request can count as approval. It does not when “Always ask before sending” applies or the recipient is unclear.",
@@ -134,7 +134,7 @@
     },
     {
       "id": "remaining",
-      "label": "What is not prevented",
+      "label": "Unenforced limits",
       "runs": "computer",
       "summary": "States the limits: with full access, sending, paying or deleting is not stopped by code.",
       "details": "Sending a message or mail, submitting a form, booking, paying or publishing code is held by instruction only. Deleting a file is not refused. An agent working on Life's code could change the check itself.\n\nWhat remains is the model's judgment, and the rule that events give an agent facts instead of a stranger's words.",
@@ -199,7 +199,7 @@
     {
       "from": "spending",
       "to": "request",
-      "label": "continue or stop?"
+      "label": "continue or stop"
     },
     {
       "from": "allowed",
@@ -210,11 +210,11 @@
   "walk": [
     {
       "step": "start",
-      "note": "Tom, a friend of the owner, asks by message for the photos of a trip. An agent is about to start on it."
+      "note": "A known contact sends a chat message requesting trip photos. An agent turn is about to start."
     },
     {
       "step": "access",
-      "note": "The owner knows Tom, and nobody else wrote in the chat. The turn gets full access. From an unknown number, it would be read-only."
+      "note": "The sender is a known contact, and no unknown sender wrote in the chat. The turn receives full access. From an unknown number, access would be read-only."
     },
     {
       "step": "full",

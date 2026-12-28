@@ -1,6 +1,6 @@
 ---
 title: Website sign-in
-description: How does an agent use a site without seeing my password?
+description: Signing an agent in to an HTTPS website through a temporary browser without exposing your password or two-factor code.
 ---
 
 When an agent needs a signed-in website, Life asks you on a sign-in card. Life opens a clean browser on your computer and types your credentials directly over a private pipe, so the agent does not see your password or two-factor code.

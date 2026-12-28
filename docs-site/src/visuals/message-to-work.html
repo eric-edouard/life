@@ -1,4 +1,4 @@
-<figure class="scene" id="message-to-work" aria-label="One new message goes back and forth between a model, which judges, and code, which decides. At each step it can stop. The example is Mia asking which flight the owner is on.">
+<figure class="scene" id="message-to-work" aria-label="Processing flow of an incoming chat message alternating between model triage and code verification, with stop conditions at each stage.">
 <style>
 #message-to-work .row { display: grid; grid-template-columns: 28rem 1fr; gap: 0 1.25rem; align-items: center; }
 #message-to-work .lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2.5rem; }
@@ -40,49 +40,49 @@
   #message-to-work .stop.left { left: 0; }
 }
 </style>
-<div class="row heads"><div class="lanes"><b>A model judges</b><b>Code decides</b></div><b class="wide"></b></div>
+<div class="row heads"><div class="lanes"><b>Model</b><b>Code</b></div><b class="wide"></b></div>
 <div class="row">
-  <div class="lanes"><div class="node code" data-lit="1"><span class="inbox"><i></i><i></i><i class="trace"></i><i></i><i></i><i></i><i></i><i></i></span><b>New message</b><span class="trace">Mia: “Which flight?”</span></div></div>
+  <div class="lanes"><div class="node code" data-lit="1"><span class="inbox"><i></i><i></i><i class="trace"></i><i></i><i></i><i></i><i></i><i></i></span><b>Incoming message</b><span class="trace">Chat message: question</span></div></div>
 </div>
 <div class="row"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="2" d="M77 0C77 70 23 30 23 100"/></svg></div>
 <div class="row">
-  <div class="lanes"><div class="node model to" data-lit="2"><b>What does it mean?</b><span class="trace">Mia expects a reply</span></div></div>
-  <p class="stop right"><b>Stops</b> if there is nothing to follow. No agent starts.</p>
+  <div class="lanes"><div class="node model to" data-lit="2"><b>Triage</b><span class="trace">Reply needed</span></div></div>
+  <p class="stop right"><b>Stops</b> if classified as noise. No agent starts.</p>
 </div>
 <div class="row"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="3" d="M23 0C23 70 77 30 77 100"/></svg></div>
 <div class="row">
-  <div class="lanes"><div class="node code to" data-lit="3"><b>Is the proof there?</b><span class="ok">Quote found</span></div></div>
-  <p class="stop left"><b>Refused</b> without a source. The model answers once more.</p>
+  <div class="lanes"><div class="node code to" data-lit="3"><b>Source verification</b><span class="ok">Quote matched</span></div></div>
+  <p class="stop left"><b>Refused</b> without a matching source. Model retries once.</p>
 </div>
 <div class="row"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="4" d="M77 0V100"/></svg></div>
 <div class="row">
-  <div class="lanes"><div class="node code to" data-lit="4"><b>Matter stored</b><span class="trace">Tell Mia the flight</span><br>Project: Trip with Mia</div></div>
+  <div class="lanes"><div class="node code to" data-lit="4"><b>Matter stored</b><span class="trace">Reply owed</span><br>Project: Travel</div></div>
 </div>
 <div class="row"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="5" d="M77 0V100"/></svg></div>
 <div class="row">
-  <div class="lanes"><div class="node gates to" data-lit="5"><b>May an agent start?</b><span class="ok">Level: Asks first</span><span class="ok">Owner: not on it</span><span class="ok">Writer: known</span><span class="ok">Spending: under limit</span></div></div>
-  <p class="stop left"><b>Stops</b> at “Only when asked” without a standing instruction. Unknown writer: read-only at most. Over a limit: asks or waits.</p>
+  <div class="lanes"><div class="node gates to" data-lit="5"><b>Start checks</b><span class="ok">Level: Asks first</span><span class="ok">Owner: not handling</span><span class="ok">Sender: known</span><span class="ok">Spend: under limit</span></div></div>
+  <p class="stop left"><b>Stops</b> at “Only when asked” without a standing instruction. Unknown sender: read-only at most. Over limit: asks or delays.</p>
 </div>
 <div class="row"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="6" d="M77 0C77 70 23 30 23 100"/></svg></div>
 <div class="row">
   <div class="lanes">
-    <div class="node model to" data-lit="6 8.5"><b>Agent’s turn</b><span class="trace">Finds the booking</span><svg class="loop" viewBox="0 0 40 44" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="8" d="M0 10H37"/><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="8.5" d="M40 34H3"/><path class="wire trace" vector-effect="non-scaling-stroke" d="M31 4L37 10L31 16M9 28L3 34L9 40"/></svg></div>
-    <div class="node code" data-lit="8"><b>Wait</b>Until Mia writes, or a date. Code compares events</div>
+    <div class="node model to" data-lit="6 8.5"><b>Agent turn</b><span class="trace">Reads records</span><svg class="loop" viewBox="0 0 40 44" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="8" d="M0 10H37"/><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="8.5" d="M40 34H3"/><path class="wire trace" vector-effect="non-scaling-stroke" d="M31 4L37 10L31 16M9 28L3 34L9 40"/></svg></div>
+    <div class="node code" data-lit="8"><b>Wait</b>Sender reply or date. Checked in code</div>
   </div>
 </div>
 <div class="row"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" data-flow="7" d="M23 0V100"/></svg></div>
 <div class="row">
-  <div class="lanes"><div class="node draft trace to" data-lit="7"><b>Draft for the owner</b>“KL 2043, lands 18:40”</div></div>
-  <p class="stop other right"><b>Or</b> one question. Or nothing, when nothing is needed.</p>
+  <div class="lanes"><div class="node draft trace to" data-lit="7"><b>Draft for owner</b>Reply draft with details</div></div>
+  <p class="stop other right"><b>Or</b> one question. Or no output if nothing is needed.</p>
 </div>
 <ol class="beats">
-<li>Life reads a chat after 2 quiet minutes, or 10 at most.</li>
-<li>A model without tools says what it means. With nothing to follow, it stops here.</li>
-<li>Code looks for the quoted words in the message itself.</li>
-<li>Code opens a matter or updates one, under the project the model named.</li>
-<li>Four checks in code decide whether an agent may start.</li>
-<li>An agent takes a turn. It opens the messages and looks for the answer.</li>
-<li>It prepares one draft, or asks one question. It sends nothing.</li>
-<li>Code waits for the next event, without a model. Only a wait written as a meaning uses one.</li>
+<li>Life reads a chat after 2 quiet minutes, or after 10 minutes at most.</li>
+<li>A model without tools classifies the message. If there is nothing to follow, processing stops.</li>
+<li>Code verifies that any quoted text exists in the source message.</li>
+<li>Code creates or updates a matter under the project named in the proposal.</li>
+<li>Four checks in code determine whether an agent turn may start.</li>
+<li>The agent runs a turn, reads the message as data, and looks up the needed information.</li>
+<li>The agent outputs a draft or a question for the owner. It does not send messages.</li>
+<li>Code waits for the next matching event without a model, except for meaning-based waits.</li>
 </ol>
 </figure>

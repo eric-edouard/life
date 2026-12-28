@@ -21,13 +21,13 @@ Publishing needs the computer's web address and the connector to be on. The priv
 
    Asking for a page to share is also the approval to publish it: there is no second confirmation by default. A connected assistant can also ask to publish in the owner's name, and Life cannot tell who typed the words. If the page contains private details that the owner did not clearly mean to make public, the agent is told to show the preview and ask first. This is a judgment of the model, not a check in code.
 
-   The owner can also set defaults for all pages: Life's look or a neutral one, the footer, and a light and dark switch in the preview. See [From a question to an answer](answer.md).
+   The owner can also set defaults for all pages: Life's look or a neutral one, the footer, and a light and dark switch in the preview. See [Question answering](answer.md).
 
 2. **Agent writes the page** (Computer): An agent writes the page as Markdown for a report, or as HTML with scripts for a game or a tool.
 
    Making a page takes minutes, so Ask Life usually passes it to another agent. Before writing HTML, the agent is told to load a design skill, unless the owner asked for another look.
 
-   Everything must be inside the page: styles, scripts and pictures. The source can have 512 KB, with up to 16 pictures of 512 KB each, and 2 MB for the finished result. The page cannot remember anything between visits. See [How an agent works and waits](agent-work.md).
+   Everything must be inside the page: styles, scripts and pictures. The source can have 512 KB, with up to 16 pictures of 512 KB each, and 2 MB for the finished result. The page cannot store state between visits. See [Agent turns and waits](agent-work.md).
 
 3. **Check and assembly** (Computer): Code puts the pictures into the page, checks the sizes, and lists every file that will not load.
 
@@ -45,7 +45,7 @@ Publishing needs the computer's web address and the connector to be on. The priv
 
    Ask Life must quote words from the current request, and code compares the quote; a connected assistant can also send that request in the owner's name, and Life cannot tell who typed it. Another agent must name the request handed to it from the conversation. An agent with read-only access, which is what work started by a stranger's message gets at most, cannot publish.
 
-   The limit is stated in SECURITY.md: an agent with full access runs as the owner on the computer and could change the list of public pages without this tool. The check stops strangers' words and honest mistakes, not a hostile program. See [What an agent may do](agent-limits.md).
+   The limit is stated in SECURITY.md: an agent with full access runs as the owner on the computer and could change the list of public pages without this tool. The check stops strangers' words and honest mistakes, not a hostile program. See [Agent permissions](agent-limits.md).
 
 6. **List of public pages** (Stored on your computer): A small file connects each public link to one page and to the exact version it shows.
 
@@ -53,7 +53,7 @@ Publishing needs the computer's web address and the connector to be on. The priv
 
    The newest version is used unless the agent names an older one. If the list cannot be read, Life shows no page and refuses to overwrite the list.
 
-7. **Test of the link** (Computer): The computer opens the new public link once and compares the fingerprint, waiting at most 10 seconds.
+7. **Link reachability check** (Computer): The computer opens the new public link once and compares the fingerprint, waiting at most 10 seconds.
 
    The agent is told not to call the page live if the test fails. The page is published all the same, and can start to work when the connection returns.
 
@@ -73,7 +73,7 @@ Publishing needs the computer's web address and the connector to be on. The priv
 
    An unknown, wrong or removed link gets the same “not found” answer, so it reveals nothing. A damaged version does too. The browser is told not to keep a copy, so a new version or a removal takes effect at the next visit.
 
-11. **Isolation in the browser** (Outside service): The visitor's browser gives the page an identity of its own, without storage, cookies or network requests.
+11. **Browser isolation** (Outside service): The visitor's browser gives the page an identity of its own, without storage, cookies or network requests.
 
    The page shares a web address with Life's connector. The sandbox rule makes the browser treat it as a different site all the same. A script in the page can draw, play sound and calculate, but it cannot call Life or load anything.
 
@@ -85,9 +85,9 @@ Publishing needs the computer's web address and the connector to be on. The priv
 
    Only the owner's phone or Mac app may download a draft; assistants connected to Life are refused. The phone checks the fingerprint again before it opens the page.
 
-   The page runs in a separate web view that stores nothing and blocks all network requests. Scripts run only inside an inner frame, and links to other sites do not open. If a check or a barrier fails, the phone shows an error instead of the page. See [Private connection](private-connection.md).
+   The page runs in a separate web view that stores nothing and blocks all network requests. Scripts run only inside an inner frame, and links to other sites do not open. If a check or a barrier fails, the phone shows an error instead of the page. See [Encrypted phone connection](private-connection.md).
 
-- **Taking a page down** (You): The owner asks to take the page down. Its link stops at the next request and never works again.
+- **Page takedown** (You): The owner asks to take the page down. Its link stops at the next request and never works again.
 
    The same proof of the owner's words is needed. The entry is removed from the list, and the draft stays private on the computer. Publishing it again later creates a new link.
 

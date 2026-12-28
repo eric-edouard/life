@@ -1,7 +1,7 @@
 {
   "id": "assistant-access",
   "label": "Assistant access",
-  "summary": "Claude, ChatGPT and other assistants reach the owner’s computer at a public address, after the owner approves each one.",
+  "summary": "Exposes Life to approved external assistants (Claude, ChatGPT and others) over a public address with end-to-end TLS.",
   "details": "The owner can connect Life to an assistant such as Claude or ChatGPT. The assistant can then search the owner’s memory and act in Life on the owner’s words.\n\nThese assistants call from their makers’ servers, so they need a public web address. Life gives the computer an address under hostedbyme.app. A web relay passes the traffic on without opening it: the encryption ends on the owner’s computer, which alone holds the certificate’s key.\n\nA public address can be found by anyone, so the address gives no access. Each assistant must be approved with a code that lasts 5 minutes and works once, and the owner can revoke it at any time.\n\nThe address is created after a phone (iPhone or Android) is paired. New addresses are limited to 10 a week for all of Life. The connector is on by default, but no assistant is paired until the owner does it. What an assistant reads also goes to the company that runs it.",
   "product": [
     "remote.assistants"
@@ -15,7 +15,7 @@
   "steps": [
     {
       "id": "app-proof",
-      "label": "Proof from the phone app",
+      "label": "Phone app attestation",
       "runs": "phone",
       "summary": "The paired phone gets a hardware attestation from Apple or Android Keystore that a genuine app asks for this computer’s address.",
       "details": "The web relay first gives a challenge that is valid for one day and for one computer. On iPhone, Apple’s App Attest signs it together with the computer’s id. On Android, Android Keystore signs a hardware key attestation chain with the challenge. The proof names no person and no device.\n\nWithout this, anyone could take names in bulk. The phone does it silently after pairing and when the app opens, at most once a day.",
@@ -27,7 +27,7 @@
     },
     {
       "id": "name",
-      "label": "Name of the address",
+      "label": "Address reservation",
       "runs": "outside",
       "summary": "The web relay checks the proof and reserves a name: a random one, or one the owner chose.",
       "details": "Life’s developer runs the web relay, on Fly. It refuses names that look like a sign-in page or another company. A name stays reserved for its owner, who can move it to a new computer during a planned move. It allows 10 new names a week in total, and its operator can retire one.\n\nThe relay writes a DNS record that lets only this computer’s Let’s Encrypt account obtain a certificate for the name. It stores the name, the computer’s id, that account and dates, never an IP address.",
@@ -40,7 +40,7 @@
     },
     {
       "id": "certificate",
-      "label": "Certificate on the computer",
+      "label": "Host TLS certificate",
       "runs": "computer",
       "summary": "The host makes its own key and gets a certificate from Let’s Encrypt. The key never leaves the computer.",
       "details": "Let’s Encrypt asks the address for a one-time answer. The web relay passes that question to the host, which answers from memory. The host renews the certificate after two thirds of its life and tries again within minutes if the first one fails.\n\nThe name becomes public in the certificate logs. Once a day the host searches those logs through Cert Spotter for a certificate made with another key, because the owner of the domain could in theory obtain one.",
@@ -51,7 +51,7 @@
     },
     {
       "id": "origin",
-      "label": "Address in use",
+      "label": "Active address",
       "runs": "computer",
       "summary": "The new address becomes the one assistants use, unless the owner already set another address.",
       "details": "Life never replaces an address or a tunnel that the owner set. A random name can be replaced once by a chosen one. Both names then stay valid on the same certificate, so the old address still leads to the computer.\n\nThe host restarts its gateway after a change of address. Tokens name the address they were made for, so an app must renew its token, and some apps may ask the owner to sign in again.",
@@ -63,7 +63,7 @@
     },
     {
       "id": "add",
-      "label": "Adding Life to an assistant",
+      "label": "Assistant registration",
       "runs": "owner",
       "summary": "The owner copies the address from the phone or the computer into Claude, ChatGPT or another assistant.",
       "details": "MCP is the open protocol that these assistants use to call tools. The app finds the sign-in page by itself from the address.\n\nA registering app may only send its sign-in answer to Claude’s or ChatGPT’s own addresses, or to a program on the same computer as the browser. An assistant hosted on any other website is refused.",
@@ -75,7 +75,7 @@
     },
     {
       "id": "web-relay",
-      "label": "The web relay",
+      "label": "Web relay",
       "runs": "outside",
       "summary": "The relay reads only the name a visitor asks for, then passes the encrypted bytes to that computer.",
       "details": "The start of an encrypted web connection names the site it wants. The relay looks up that name and opens a stream to the computer over the same iroh network that the phone uses. It passes everything else unopened, and closes connections for unknown names.\n\nIt can see IP addresses, the requested name, times and amounts. If the computer is off, there is no copy elsewhere to answer, so the assistant cannot use Life.",
@@ -88,7 +88,7 @@
     },
     {
       "id": "tls-end",
-      "label": "Decryption on the computer",
+      "label": "Host TLS termination",
       "runs": "computer",
       "summary": "The host recognises the web relay by its fixed id, then decrypts the traffic with its own key.",
       "details": "The relay may use only two doors on the computer: this encrypted port and the certificate question. It cannot use the phone’s protocol.\n\nAfter decryption, the gateway handles the request like any other. The sign-in pages, the brand files and published pages are open to visitors. Everything else needs a token.",
@@ -134,7 +134,7 @@
     },
     {
       "id": "call-check",
-      "label": "Check on every call",
+      "label": "Per-call token check",
       "runs": "computer",
       "summary": "For each call, the host checks the signature, the end time, the address and that the app is still paired.",
       "details": "A call without a valid token gets a refusal that says where to sign in. No memory is read before this check.\n\nThe host also knows whether the token belongs to an ordinary app, to the owner’s phone, or to an app paired under an agent’s name. That decides which tools it may use.",
@@ -146,7 +146,7 @@
     },
     {
       "id": "tools",
-      "label": "What an assistant can use",
+      "label": "Assistant tool permissions",
       "runs": "computer",
       "summary": "It can search memory, chats and payments, and carry out the owner’s words. Phone-only actions are refused.",
       "details": "An ordinary paired assistant counts as the owner. It can change to-do items and settings, correct and delete memory, propose a draft, start agents with full access and record the owner’s answer to a request. Choosing the send option of a draft sends it exactly as shown. The tool’s instructions allow this only after the owner’s explicit answer in that chat, so the owner relies on the assistant to follow them.\n\nOnly the owner’s phone or Mac app can make pairing codes, act inside a chat, or confirm “Are you sure?”. Only the phone can show the screen or unlock a Mac.\n\nAn app paired under an agent’s name has less: tools reserved for the owner are refused, and its reads are cut to a fixed size.",
@@ -175,7 +175,7 @@
     {
       "from": "app-proof",
       "to": "name",
-      "label": "Apple’s statement"
+      "label": "app attestation"
     },
     {
       "from": "name",
@@ -241,43 +241,43 @@
   "walk": [
     {
       "step": "app-proof",
-      "note": "Tom pairs an iPhone. In the background, Apple confirms that the app is genuine."
+      "note": "The owner pairs a phone. In the background, Apple App Attest or Android Keystore attests that the app is genuine."
     },
     {
       "step": "name",
-      "note": "Tom kept a random name, and the web relay reserves it for Tom's Mac."
+      "note": "With a random name selected, the web relay reserves it for the host."
     },
     {
       "step": "certificate",
-      "note": "Tom’s Mac makes a key and receives a certificate for that name."
+      "note": "The host generates a private key and obtains a Let’s Encrypt certificate for that name."
     },
     {
       "step": "origin",
-      "note": "The address appears in Settings on Tom’s phone."
+      "note": "The HTTPS address appears in Settings on the phone."
     },
     {
       "step": "add",
-      "note": "Tom adds the address to Claude as a connector and presses Connect."
+      "note": "The owner copies the address into Claude as an MCP connector and starts sign-in."
     },
     {
       "step": "web-relay",
-      "note": "The relay reads the requested name and passes the encrypted bytes to Tom’s Mac."
+      "note": "The web relay reads the requested hostname and forwards the encrypted bytes to the host."
     },
     {
       "step": "tls-end",
-      "note": "The Mac decrypts the request and finds a new app that wants to sign in."
+      "note": "The host decrypts the request and identifies a new app requesting authorization."
     },
     {
       "step": "approval",
-      "note": "Tom types the code from the phone on Life’s page. The Mac approves Claude."
+      "note": "The owner enters the pairing code from the phone on Life’s approval page. The host approves Claude."
     },
     {
       "step": "tokens",
-      "note": "Claude receives a token for one hour and a renewal token."
+      "note": "Claude receives a one-hour access token and a 90-day renewal token."
     },
     {
       "step": "call-check",
-      "note": "Tom asks about the last meeting with Mia. The Mac checks Claude’s token before it searches."
+      "note": "The owner asks about a past meeting. The host verifies Claude’s token before searching memory."
     }
   ]
 }

@@ -1,6 +1,6 @@
 ---
 title: Publish a web page
-description: Who can open a page Life publishes, and how do I take it down?
+description: Previewing, publishing and taking down public web pages served from your computer, and their browser sandbox limits.
 ---
 
 Anyone with the link can open a published page without signing in. Your computer serves it at a long random address, and taking the page down ends that link permanently.

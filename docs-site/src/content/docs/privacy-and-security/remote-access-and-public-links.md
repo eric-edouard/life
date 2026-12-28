@@ -1,6 +1,6 @@
 ---
 title: Remote access and public links
-description: What can a relay, a paired app, another Life or anyone with a link see?
+description: Access boundaries for relays, paired apps, connected assistants, connected Lives and published web links.
 ---
 
 Life's relays carry encrypted traffic they cannot read, except Live Activities on iPhone. A paired app, another Life and a public link each get different access.

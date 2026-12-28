@@ -1,4 +1,4 @@
-<figure class="scene" id="deleting-a-memory" aria-label="Three columns: lines stored on the computer, the corrections log, and what a read returns. One deletion record hides a message from Mia, its fact and its summary at the read, while stored copies remain. The example is the message “Dinner is a surprise for Leo”.">
+<figure class="scene" id="deleting-a-memory" aria-label="Three columns: stored records on the host, the corrections log, and what reads return. One deletion record hides a chat message, its derived fact and its summary on read, while another message passes through and source copies remain.">
 <style>
 #deleting-a-memory .lanes { display: grid; grid-template-columns: 1fr 9.5rem 1fr; gap: 0.5rem 1.75rem; }
 #deleting-a-memory .lanes > .head { padding-bottom: 0.25rem; font-size: 0.8125rem; }
@@ -40,42 +40,42 @@
 </style>
 <div class="steps">
   <p><b>1. Preview</b>Message, fact, summary</p>
-  <p><b>2. Code of that list</b><code>7c1e…</code></p>
-  <p><b>3. Confirm</b><span class="same">Same code, <code>7c1e…</code></span></p>
+  <p><b>2. Preview digest</b><code>7c1e…</code></p>
+  <p><b>3. Confirm</b><span class="same">Matching digest, <code>7c1e…</code></span></p>
 </div>
 <div class="lanes">
-  <p class="head"><b>Stored</b>Files on the computer</p>
-  <p class="head read-head"><b>Read</b>What Life and agents get</p>
+  <p class="head"><b>Stored</b>Files on the host</p>
+  <p class="head read-head"><b>Read</b>Returned to Life and agents</p>
   <div class="node log" data-lit="4 5.1"><b>corrections.jsonl</b>
-    <p>One record:<br> ids, hashes<br> and a time.</p>
-    <p>No words.</p>
+    <p>One record:<br> ids, hashes<br> and a timestamp.</p>
+    <p>No text.</p>
   </div>
-  <div class="node trace stored" data-lit="1"><small>Message</small>Dinner is a surprise for Leo<i class="path trace" data-flow="5"></i></div>
-  <div class="node read gone" data-lit="5.2" style="--lit: var(--flag)"><small>Message</small><div class="swap"><span>Hidden</span></div></div>
-  <div class="node trace stored" data-lit="1"><small>Fact</small>Mia plans a surprise<i class="path trace" data-flow="5"></i></div>
+  <div class="node trace stored" data-lit="1"><small>Chat message</small>Plan details<i class="path trace" data-flow="5"></i></div>
+  <div class="node read gone" data-lit="5.2" style="--lit: var(--flag)"><small>Chat message</small><div class="swap"><span>Hidden</span></div></div>
+  <div class="node trace stored" data-lit="1"><small>Fact</small>Extracted choice<i class="path trace" data-flow="5"></i></div>
   <div class="node read gone" data-lit="5.2" style="--lit: var(--flag)"><small>Fact</small><div class="swap"><span>Hidden</span></div></div>
-  <div class="node stored made" data-lit="6"><small>Summary, <span class="again">generated again</span></small><div class="swap"><span>Planning a dinner</span></div><i class="path" data-flow="6" data-as="plain"></i></div>
-  <div class="node read gone redone" data-lit="6.1"><small>Summary</small><div class="swap"><span>Planning a dinner</span></div><i class="path" data-flow="6.1" data-as="plain"></i></div>
-  <div class="node stored" data-lit="1"><small>Another message</small>Bring the blue chairs<i class="path" data-flow="5.5" data-as="plain"></i></div>
-  <div class="node read" data-lit="5.6"><small>Another message</small>Bring the blue chairs<i class="path" data-flow="5.6" data-as="plain"></i></div>
+  <div class="node stored made" data-lit="6"><small>Summary, <span class="again">regenerated</span></small><div class="swap"><span>Updated day summary</span></div><i class="path" data-flow="6" data-as="plain"></i></div>
+  <div class="node read gone redone" data-lit="6.1"><small>Summary</small><div class="swap"><span>Updated day summary</span></div><i class="path" data-flow="6.1" data-as="plain"></i></div>
+  <div class="node stored" data-lit="1"><small>Other message</small>Unrelated to-do<i class="path" data-flow="5.5" data-as="plain"></i></div>
+  <div class="node read" data-lit="5.6"><small>Other message</small>Unrelated to-do<i class="path" data-flow="5.6" data-as="plain"></i></div>
 </div>
 <div class="remains">
-  <b>The words still exist here</b>
+  <b>Copies that remain</b>
   <div class="left">
     <div class="node" data-lit="7">Chat app</div>
     <div class="node" data-lit="7">Message archive</div>
-    <div class="node" data-lit="7">Recordings, if spoken</div>
-    <div class="node" data-lit="7">Data folder, its Git history</div>
+    <div class="node" data-lit="7">Voice recordings</div>
+    <div class="node" data-lit="7">Data folder and Git history</div>
     <div class="node" data-lit="7">Backups</div>
   </div>
 </div>
 <ol class="beats">
-<li>Life stores Mia’s message, then a fact and a summary made from it.</li>
-<li>The owner asks to delete the message. Life first lists what that reaches.</li>
-<li>The list has a code. If the list changes, the code changes too.</li>
-<li>Confirming with that code adds one record: ids, hashes and a time, no words.</li>
-<li>Every read applies the record. All three texts are hidden.</li>
-<li>Life reads that day again. A model writes a new summary without the deleted words.</li>
-<li>This is not an erasure. The words remain in these places.</li>
+<li>Life stores a chat message, an extracted fact and a day summary derived from it.</li>
+<li>The owner requests deletion. Life returns a preview listing every affected record.</li>
+<li>The preview includes a SHA-256 digest of that set. If the set changes, the digest changes.</li>
+<li>Confirming with that digest appends one record to corrections.jsonl: ids, hashes and a timestamp, with no text.</li>
+<li>Every read applies the record and hides the message, fact and old summary.</li>
+<li>Life re-reads that day and generates a new summary without the deleted content.</li>
+<li>Stored source copies are not erased and remain in these locations.</li>
 </ol>
 </figure>

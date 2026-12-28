@@ -1,6 +1,6 @@
 ---
 title: Overview
-description: What does Life protect against, what does it not, and what do I do if I lose a phone or computer?
+description: Security boundaries, risks Life does not block, and steps to take if a phone or computer is lost.
 ---
 
 Life keeps your memory on your computer and encrypts traffic between your computer and your phone. It does not encrypt the files on your computer, and agents run there with your own access.

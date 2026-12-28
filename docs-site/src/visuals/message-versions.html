@@ -1,4 +1,4 @@
-<figure class="scene" id="message-versions" aria-label="One line of time with three rows: the chat app, the local Matrix server and Life’s archive. In the app each text ends when the next one replaces it. In the archive every version stays. The example is Mia’s message “Dinner at 7”, edited to “Dinner at 8”, then deleted.">
+<figure class="scene" id="message-versions" aria-label="Timeline with three rows: the chat app, the local Matrix server and Life’s archive. The chat app replaces each version with the next. The archive keeps every received version: original plan message, edited plan message, and deletion event.">
 <style>
 #message-versions .time { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.375rem; }
 #message-versions .lane { padding-top: 1.5rem; }
@@ -39,16 +39,16 @@
 }
 </style>
 <div class="time hours">
-  <p><b>18:02</b><span>Mia writes</span></p>
-  <p><b>18:04</b><span>Mia edits</span></p>
-  <p><b>18:31</b><span>Mia deletes</span></p>
-  <p><b>22:10</b><span>Computer off</span></p>
+  <p><b>18:02</b><span>Message sent</span></p>
+  <p><b>18:04</b><span>Message edited</span></p>
+  <p><b>18:31</b><span>Message deleted</span></p>
+  <p><b>22:10</b><span>Host off</span></p>
 </div>
 <div class="lane">
-  <p><b>Chat app</b>One text at a time</p>
+  <p><b>Chat app</b>Latest state only</p>
   <div class="time">
-    <div class="node trace" data-lit="1">Dinner at&nbsp;7</div>
-    <div class="node trace" data-lit="4">Dinner at&nbsp;8</div>
+    <div class="node trace" data-lit="1">Plan: version&nbsp;1</div>
+    <div class="node trace" data-lit="4">Plan: version&nbsp;2</div>
     <div class="node" data-lit="6">Deleted</div>
     <div class="node" data-lit="9">Sent, then deleted</div>
   </div>
@@ -59,32 +59,32 @@
     <div class="node" data-lit="2"><code>4121</code> message<i class="path trace" data-flow="2"></i></div>
     <div class="node" data-lit="5"><code>4122</code> edit<i class="path trace" data-flow="5"></i></div>
     <div class="node" data-lit="7"><code>4125</code> deletion<i class="path" data-flow="7" data-as="plain"></i></div>
-    <div class="node none" data-lit="9">Received nothing</div>
+    <div class="node none" data-lit="9">Not received</div>
   </div>
-  <div class="time position"><div class="node">Copied to here</div></div>
+  <div class="time position"><div class="node">Saved position</div></div>
 </div>
 <div class="lane">
-  <p><b>Life’s archive</b>Every version stays</p>
+  <p><b>Life’s archive</b>Appends every version</p>
   <div class="time">
-    <div class="node trace s1 to-end" style="--spans: 4" data-lit="3"><i class="path trace" data-flow="3"></i>Dinner at&nbsp;7</div>
-    <div class="node trace s2 to-end" style="--spans: 3; --row: 1" data-lit="5.5"><i class="path trace" data-flow="5.5"></i>Dinner at&nbsp;8</div>
-    <div class="node s3 to-end" style="--spans: 2; --row: 2" data-lit="7.5"><i class="path" data-flow="7.5" data-as="plain"></i>Deleted, no text</div>
-    <div class="node none s4" data-lit="9">Nothing to keep</div>
+    <div class="node trace s1 to-end" style="--spans: 4" data-lit="3"><i class="path trace" data-flow="3"></i>Plan: version&nbsp;1</div>
+    <div class="node trace s2 to-end" style="--spans: 3; --row: 1" data-lit="5.5"><i class="path trace" data-flow="5.5"></i>Plan: version&nbsp;2</div>
+    <div class="node s3 to-end" style="--spans: 2; --row: 2" data-lit="7.5"><i class="path" data-flow="7.5" data-as="plain"></i>Deleted, empty text</div>
+    <div class="node none s4" data-lit="9">Not archived</div>
   </div>
 </div>
 <div class="lane">
-  <p><b>In Life</b>The last text, with a mark</p>
-  <div class="node shown" data-lit="8"><span class="trace">Dinner at 8</span><span>Deleted by the sender</span></div>
+  <p><b>In Life</b>Last non-deletion text</p>
+  <div class="node shown" data-lit="8"><span class="trace">Plan: version 2</span><span>Deleted by sender</span></div>
 </div>
 <ol class="beats">
-<li>Mia writes “Dinner at 7”. The chat app shows it.</li>
-<li>A bridge passes it to a Matrix server on the owner’s computer, as event 4121.</li>
+<li>The sender posts a plan message. The chat app shows version 1.</li>
+<li>A bridge forwards it to Synapse on the host as event 4121.</li>
 <li>Every 5 seconds, Life copies new events and saves its position.</li>
-<li>Mia changes 7 to 8. The chat app replaces the text.</li>
-<li>The edit is a new event, so the archive adds a second version.</li>
-<li>Mia deletes the message. The chat app drops its text.</li>
-<li>The archive adds an empty version. Both earlier texts stay.</li>
-<li>Life shows the last text and says that it deleted.</li>
-<li>A message deleted before the computer received it is never archived.</li>
+<li>The sender edits the message. The chat app replaces the text with version 2.</li>
+<li>The edit arrives as event 4122, so the archive appends a second version.</li>
+<li>The sender deletes the message. The chat app removes the text.</li>
+<li>The deletion arrives as event 4125. The archive appends an empty deleted row while keeping both earlier versions.</li>
+<li>Life displays the last non-deletion text with a deleted mark.</li>
+<li>A message deleted before the host receives it is never archived.</li>
 </ol>
 </figure>

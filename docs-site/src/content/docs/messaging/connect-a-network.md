@@ -1,6 +1,6 @@
 ---
 title: Connect a network
-description: How do I link WhatsApp, LINE, Instagram, Messenger, LinkedIn or Telegram, and what is the risk to my account?
+description: Linking WhatsApp, LINE, Instagram, Messenger, LinkedIn and Telegram through local bridges, and the account risks.
 ---
 
 Link WhatsApp, LINE, Instagram, Messenger, LinkedIn or Telegram in **Settings**, **Phone**, **Text and messaging**, **Messaging networks**. Life connects through bridges on your computer. Third-party bridges can violate a network's terms of service, so your account could be signed out or restricted.

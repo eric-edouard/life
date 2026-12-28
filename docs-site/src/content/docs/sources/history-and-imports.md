@@ -1,11 +1,11 @@
 ---
 title: History and imports
-description: How far back does Life read, how do I import exports, and what does it cost?
+description: Setting the history start date, importing ChatGPT and Claude exports and limiting AI usage.
 ---
 
 By default, Life reads the last 7 days of your enabled sources into memory. You can pick an earlier start date in **History**, import ChatGPT and Claude exports, and assign a cheaper AI model for older history.
 
-## How far back Life reads
+## History start date
 
 - Default: the last 7 days until you pick a start date.
 - Open **Settings**, **Privacy**, **Data sources** and open **History** to choose a date.
@@ -21,7 +21,7 @@ Conversations about your life become memory. Opening a matched conversation stil
 
 Chat attachments also enter memory: documents and PDFs extract text locally, chat photos and the first 4 pages of scanned PDFs are described once by your fast AI model, and chat voice notes follow **Speech to text**, so some or all of their audio can go to the cloud.
 
-## What history and imports cost
+## AI quota and spending limits
 
 Reading months or years of history uses significant AI quota.
 

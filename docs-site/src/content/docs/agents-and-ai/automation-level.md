@@ -1,6 +1,6 @@
 ---
 title: Automation level
-description: What does Life start by itself, and how do I make it wait until I ask?
+description: Automation presets and individual switches that control background work, reply drafts and automatic to-dos.
 ---
 
 Life defaults to **Asks first**: it watches incoming messages, drafts replies and suggests to-dos, waiting for your approval before sending or adding them. It can send at once when you ask it to. To make Life wait until you ask, choose **Only when asked** in **Settings**, **Automation**.

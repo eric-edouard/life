@@ -1,11 +1,11 @@
 ---
 title: iMessage
-description: What can Life read and do in iMessage?
+description: Reading and sending iMessage on Mac, and enabling reactions, replies, edits, unsends, receipts and typing.
 ---
 
 iMessage works on a Mac only. Life reads your Messages history without changing it, sends text and files through Apple's Messages app, and unlocks reactions, replies, edits, unsends, read receipts and typing after you run a live check.
 
-## What works by default
+## Default permissions and actions
 
 - Reading: Life reads Messages and SMS directly from your Mac's Messages store with **Full Disk Access**. Life does not copy iMessage into its own archive.
 - Sending: Life sends approved text and files through Messages with **Automation** permission. Sent files copy to a temporary folder in your Pictures folder and are removed after sending.

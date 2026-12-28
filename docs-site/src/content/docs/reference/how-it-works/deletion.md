@@ -17,43 +17,43 @@ Nothing is deleted without a preview first. The owner or a connected assistant c
 
 ## Steps
 
-1. **Request to delete** (You): The owner names what to remove: a conversation, a message, a fact, a file, a matter, or some words in a line.
+1. **Deletion request** (You): The owner names what to remove: a conversation, a message, a fact, a file, a matter, or some words in a line.
 
    The request is made in a conversation with Life. One request can name up to 200 records and 50 passages of words. If only a few words are private, such as an address, those words can be cut out while the rest of the message stays.
 
-2. **Preview of the effects** (Computer): Finds everything made from the chosen words, and lists what will disappear. Nothing is written yet.
+2. **Impact preview** (Computer): Finds everything made from the chosen words, and lists what will disappear. Nothing is written yet.
 
    From a message, Life follows the links to its facts, then to matters, owner requests, to-do items, situations and other texts written from them. It also finds later reactions that repeat the message.
 
    When only some words are cut, other records may merely contain the same words. Life lists them as staying, so that the owner can include them too.
 
-3. **Confirmation of that list** (Computer): The deletion must carry a code calculated from the exact list. If the list has changed, a new preview is needed.
+3. **Digest confirmation** (Computer): The deletion must carry a code calculated from the exact list. If the list has changed, a new preview is needed.
 
    New messages can arrive between the preview and the confirmation. The code makes sure that what is deleted is exactly what was shown. If it does not match, nothing is written.
 
-4. **One added record** (Stored on your computer): Adds one line that says what is deleted. For words that were cut, it stores their position and a fingerprint, not the words.
+4. **Deletion record** (Stored on your computer): Adds one line that says what is deleted. For words that were cut, it stores their position and a fingerprint, not the words.
 
    If the line contained the deleted words, the deletion itself would keep them in memory. The fingerprint is enough to check later that the text at that position is still the same.
 
    Asking twice for the same deletion adds nothing. Right after the line is written, open owner requests about the content are withdrawn, and Life tries to remove linked to-do items. A to-do can remain. A notification on the computer then says how many are left, and a saved report names them. If a saved line was removed on the phone, the phone says so too.
 
-5. **Applied at every reading** (Computer): Readers apply the deletion record to hide deleted items and blank cut words; generated files may be rebuilt.
+5. **Read-time filtering** (Computer): Readers apply the deletion record to hide deleted items and blank cut words; generated files may be rebuilt.
 
    Because the rule is applied when something is read, it takes effect across screens, tools and agents without editing logs, and generated files are replaced as Life rebuilds them.
 
    Words are blanked only if the text at that position still matches the fingerprint. An offline phone learns about the deletion when it reconnects.
 
-6. **Texts made from it** (Computer): Hides summaries that were written from the deleted words, until a new version is written without them.
+6. **Derived text invalidation** (Computer): Hides summaries that were written from the deleted words, until a new version is written without them.
 
    This covers situations, episode texts, writing styles, monthly histories and the record of a day. The deletion names each text that had been given the words, because code cannot tell which of its sentences came from them.
 
-   A page is made of separate lines with sources, so only the lines that rest on a deleted fact are left out. See [Pages and situations](pages.md).
+   A page is made of separate lines with sources, so only the lines that rest on a deleted fact are left out. See [Page and situation generation](pages.md).
 
-7. **Days read again** (Computer): Rebuilds the affected days and the search index without the deleted content.
+7. **Day and index rebuild** (Computer): Rebuilds the affected days and the search index without the deleted content.
 
    This normally starts right after the deletion. If another program is writing to memory, the owner is told that it will be done in the next nightly run. What is deleted is already hidden in the meantime.
 
-8. **Copies that remain** (Stored on your computer): The words stay in the source app, the archive, the recordings, the history of the data folder and the backups.
+8. **Retained copies** (Stored on your computer): The words stay in the source app, the archive, the recordings, the history of the data folder and the backups.
 
    Life keeps these copies so that an error, a lost disk or a mistaken deletion does not destroy the owner's past. They are on the owner's computer and in the backup place the owner chose.
 
@@ -61,11 +61,11 @@ Nothing is deleted without a preview first. The owner or a connected assistant c
 
 ## Other paths
 
-- **Correction of a fact** (You): The owner can say that a fact is wrong, unimportant or over, or that someone is another person.
+- **Fact correction** (You): The owner can say that a fact is wrong, unimportant or over, or that someone is another person.
 
    A wrong or unimportant fact is hidden. A fact that is over stays as history. When the owner says who someone is, all earlier facts follow without being read again.
 
-   The owner's words are stored with the correction. They are shown to the model that writes summaries, so that it does not repeat the mistake. See [Pages and situations](pages.md).
+   The owner's words are stored with the correction. They are shown to the model that writes summaries, so that it does not repeat the mistake. See [Page and situation generation](pages.md).
 
 - **Hidden source** (You): The owner can hide a whole source from memory. Life goes on collecting it, and showing it again takes effect at once.
 
@@ -73,7 +73,7 @@ Nothing is deleted without a preview first. The owner or a connected assistant c
 
    This is weaker than a deletion. A summary written earlier may still mention the source, and its chats and emails can still be opened directly.
 
-- **Deletion by the sender** (Outside service): Another person deletes or edits a message in a chat app. This is not a deletion in Life.
+- **Sender-side deletion** (Outside service): Another person deletes or edits a message in a chat app. This is not a deletion in Life.
 
    The app removes the text on the owner's devices. Life learns that the message was deleted, but keeps what it had already received.
 
@@ -81,7 +81,7 @@ Nothing is deleted without a preview first. The owner or a connected assistant c
 
    A message that its sender deleted keeps its text. An edited message shows its last version. On a Mac, earlier versions of Apple Notes are kept as well.
 
-   A message can be lost if it was deleted before it reached the computer, or if Life was off while more than 500 messages arrived in one chat. iMessage is not copied: Life reads it where Apple stores it. Life's code never deletes this archive. See [How messages arrive](messages-in.md).
+   A message can be lost if it was deleted before it reached the computer, or if Life was off while more than 500 messages arrived in one chat. iMessage is not copied: Life reads it where Apple stores it. Life's code never deletes this archive. See [Message collection](messages-in.md).
 
 Privacy and security: [Correct, hide or delete](../../memory/correct-hide-or-delete.md#privacy-and-security).
 

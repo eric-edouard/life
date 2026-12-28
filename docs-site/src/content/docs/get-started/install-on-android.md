@@ -1,6 +1,6 @@
 ---
 title: Install on Android
-description: How do I install the APK and pair the phone?
+description: Install the Android APK, pair your phone and review requested permissions.
 ---
 
 Download `Life.apk`, allow your browser to install it, then scan the QR code on your computer. You need Android 13 or newer.

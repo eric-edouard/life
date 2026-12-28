@@ -1,6 +1,6 @@
 ---
 title: Hey Life and dictation
-description: How do I ask by voice, and whose voice does Life accept?
+description: Asking Life hands-free with Hey Life, dictating in text fields and setting voice verification.
 ---
 
 Say "Hey Life" near a pendant to ask hands-free, or tap the microphone in a text field to dictate. Life verifies your voice before acting, and you choose whether it checks the wake phrase or every word.
@@ -12,9 +12,9 @@ Say "Hey Life" near a pendant to ask hands-free, or tap the microphone in a text
 1. Enroll your voice. See [Transcription and speakers](../voice-and-recordings/transcription-and-speakers.md).
 2. Turn on **Hey Life** in **Settings**, **Pendant**, **Hey Life**.
 
-Your iPhone or Android phone detects "Hey Life" on device and cuts the request after 1.2 seconds of quiet. Your computer then checks whether you finished, cancelled or triggered it by accident. If the phone misses the live wake, your computer can pick it up from the uploaded recording.
+Your iPhone or Android phone detects "Hey Life" on device and cuts the request after 1.2 seconds of quiet. Your computer then checks whether you finished, cancelled or triggered it by accident. If the phone misses the live wake, your computer can detect it in the uploaded recording.
 
-## Whose voice counts
+## Voice verification
 
 Open **Settings**, **Security** and choose under **Whose voice counts**:
 
@@ -42,6 +42,6 @@ On iPhone, **“Hey Life” questions** in **Settings**, **Pendant**, **Speech t
 - Turn it off: Turn off **Hey Life** in **Settings**, **Pendant**, **Hey Life**.
 - Limits: Under **Me saying “Hey Life”**, a few words from someone next to you can become part of your question. They cannot send a message without your **Send**. Your dictation can end up in a pendant recording.
 
-How it works: [Hey Life](../how-its-built/voice/hey-life.md) and [Dictation asks for help when unsure](../how-its-built/voice/dictation.md).
+How it works: [Hey Life voice requests](../how-its-built/voice/hey-life.md) and [Dictation and transcription fallback](../how-its-built/voice/dictation.md).
 
 Next: [Siri, widgets and Live Activities](siri-widgets-and-live-activities.md).

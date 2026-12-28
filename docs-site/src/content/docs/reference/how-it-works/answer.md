@@ -1,13 +1,13 @@
 ---
-title: "From a question to an answer"
-description: "A question typed or spoken on the phone becomes an answer with checked parts and links to its sources."
+title: "Question answering"
+description: "Processes a typed or spoken question on the phone into an answer with validated components and source links."
 ---
 
-A question typed or spoken on the phone becomes an answer with checked parts and links to its sources.
+Processes a typed or spoken question on the phone into an answer with validated components and source links.
 
 The owner types or says a question, and the answer appears piece by piece on the phone. It can hold text, a table, a timeline, a place, a photo, a playable recording or a small interactive picture. A link opens the message, recording or payment it came from.
 
-The main problem is trust. A model can misremember, or write a number that is in no source. So it searches the owner's memory instead of relying on what it knows, and code checks each component before the phone shows it. Sentences are not checked by code: for those, the links let the owner verify.
+The model searches the owner's memory rather than relying on prior context, and code validates structured components before the phone renders them. Plain sentences are not checked by code; source links let the owner verify them.
 
 The question, its context and what the model reads go to the AI provider the owner chose. Memory itself, its search and the conversation stay on the computer. Without the computer no answer is possible: the phone keeps the question and sends it later.
 
@@ -17,11 +17,11 @@ This page describes the iPhone app.
 
 ## Steps
 
-1. **Question on the phone** (Phone): The phone gives each question its own key, adds what is on the screen, and sends it to the computer.
+1. **Question submission** (Phone): The phone gives each question its own key, adds what is on the screen, and sends it to the computer.
 
    The question carries its files, the time it was written, and references to what is open on the screen, such as a matter. That is how “what does this mean?” can be understood. The references are ids, not a picture of the screen.
 
-   The key makes a retry safe. If the connection breaks, the phone sends the same key again, and the computer continues the same request instead of starting a second one. When the owner opens the app or starts to type, the phone also tells the computer to prepare the connection to the AI provider. See [Private connection](private-connection.md).
+   The key makes a retry safe. If the connection breaks, the phone sends the same key again, and the computer continues the same request instead of starting a second one. When the owner opens the app or starts to type, the phone also tells the computer to prepare the connection to the AI provider. See [Encrypted phone connection](private-connection.md).
 
 2. **Request record** (Stored on your computer): The computer stores the question as one entry of the conversation before any model works on it.
 
@@ -29,7 +29,7 @@ This page describes the iPhone app.
 
    The request continues even if the phone disconnects. If Life restarts before a model received the question, a retry runs it. If a model may already have received it, Life never runs it again by itself, because an action could happen twice. See [Hey Life](hey-life.md).
 
-3. **Context for the model** (Computer): Code adds the owner's current situation, the 20 most pressing matters and what happened since the last question.
+3. **Model context** (Computer): Code adds the owner's current situation, the 20 most pressing matters and what happened since the last question.
 
    One long session carries the conversation, and older parts are condensed by the agent program when they no longer fit. Life adds what the session cannot know: requests and results that appeared in the conversation, reactions, interrupted work, and known problems of Life itself.
 
@@ -51,9 +51,9 @@ This page describes the iPhone app.
 
    Most sections show at most 12 results. The model then opens the ones that matter in full. Other tools read a person, a day, payments or a whole chat. Deleted and hidden material is left out of the search.
 
-   The search itself sends nothing out, but the passages the model receives go to its provider. See [From a day to cited facts](facts.md).
+   The search itself sends nothing out, but the passages the model receives go to its provider. See [Fact extraction](facts.md).
 
-6. **Check of each part** (Computer): One catalogue defines the 11 kinds of parts. Code checks the shape, the links and certain values before showing one.
+6. **Component validation** (Computer): One catalogue defines the 11 kinds of parts. Code checks the shape, the links and certain values before showing one.
 
    The model writes a component as data, for example a table with its rows and its source. The catalogue holds the shape, the limits and an example for each: table, timeline, document, place, photos, phrase to show someone, open items, question, choice of a person, settings, and interactive picture. The same catalogue is used to write the model's instructions and to check its output.
 
@@ -61,13 +61,13 @@ This page describes the iPhone app.
 
    A link that opens nothing is removed from lists, timelines and pictures. The numbers inside an interactive picture and in plain sentences are not compared with a source.
 
-7. **Answer appears** (Phone): The phone shows each step, then the words as they are written, and each part once it passed its check.
+7. **Answer streaming** (Phone): The phone shows each step, then the words as they are written, and each part once it passed its check.
 
    While the model works, the phone shows short descriptions such as “Searching your messages”. Code writes them from the name of the tool, and never includes the search words. When the model looks something up after it began to write, the final answer starts again after that lookup.
 
    After a break in the connection, the computer repeats the pieces from the start and the phone skips those it already drew.
 
-8. **Sources that open** (Phone): A tap on a link opens the original: a message, a fact, a payment, or a recording that plays.
+8. **Source links** (Phone): A tap on a link opens the original: a message, a fact, a payment, or a recording that plays.
 
    The model is asked to link its evidence, but code does not force every sentence to have a link. The phone asks the computer for the linked item at the moment of the tap, so it shows its current state. A recording plays above its words.
 
@@ -75,37 +75,37 @@ This page describes the iPhone app.
 
 ## Other paths
 
-- **Waiting for a connection** (Phone): An offline phone keeps the question and sends it later. A silent computer is tried again, up to every 30 seconds.
+- **Offline queue and retry** (Phone): An offline phone keeps the question and sends it later. A silent computer is tried again, up to every 30 seconds.
 
    Offline, the question is marked as waiting, and the owner can remove it before it is sent. When the phone is online but the computer does not answer, the phone tries again after 1 second, then after twice as long each time, up to 30 seconds.
 
    The computer receives the time at which the words were written. If they arrive more than a minute late, the model is told both times, so that “tomorrow” can be read correctly.
 
-- **Added words or Stop** (You): The owner can correct, add a second question or stop while Life works. New words go into the running work.
+- **Mid-turn update or stop** (You): The owner can correct, add a second question or stop while Life works. New words go into the running work.
 
    New words do not wait behind the current answer. The model receives them during its work and decides: they either change the work or are a separate question, which can get its own answer at once. If the agent program cannot take them at that moment, Life offers them again after the next step.
 
    Stop ends the exact request it was tapped on, never a later one. If the agent program does not stop within 10 seconds, Life stops its whole session. Actions already completed are not undone.
 
-- **Work passed to an agent** (Computer): Work that would keep the owner waiting more than 15 to 20 seconds is given to another agent.
+- **Agent delegation** (Computer): Work that would keep the owner waiting more than 15 to 20 seconds is given to another agent.
 
    The number is an instruction to the model, not a timer. The agent receives the owner's exact words, not a summary, and the related matter if there is one. The conversation is free again at once.
 
-   The same words sent twice to the same agent count once. The result appears later in the same conversation, after the same checks as a direct answer. The owner can also ask how the work is going: the session asks the agent, waits 60 seconds by default, and otherwise answers from the stored progress. See [How an agent works and waits](agent-work.md).
+   The same words sent twice to the same agent count once. The result appears later in the same conversation, after the same checks as a direct answer. The owner can also ask how the work is going: the session asks the agent, waits 60 seconds by default, and otherwise answers from the stored progress. See [Agent turns and waits](agent-work.md).
 
-- **Interactive picture** (Phone): A small page written by the model runs inside the answer, without network access or stored data.
+- **Sandboxed interactive visual** (Phone): A small page written by the model runs inside the answer, without network access or stored data.
 
    For a chart or a comparison, the model writes the page itself, up to 64 KB with its own scripts. A separate web view shows it. Three barriers keep it offline: a rule list that blocks web addresses, a content policy in the page, and the removal of the browser functions for direct connections.
 
    Only two things leave the picture: its height, and a real tap on a link to something in Life. It cannot send or save anything. Each picture also comes with a plain text version, which the phone shows if the drawing fails.
 
-- **Notification of the result** (Phone): If the phone stopped listening, the computer sends a notification when the answer is ready or has failed.
+- **Result notification** (Phone): If the phone stopped listening, the computer sends a notification when the answer is ready or has failed.
 
    The notification service carries an id and the kind of event. The phone then reads the words from the computer. A failed delivery is tried again for up to a day.
 
-   The Live Activity on the Lock Screen is different: it shows the question and the first line of the answer, and these pass in plain text through Life's push relay and Apple. See [Private notifications](notification-privacy.md).
+   The Live Activity on the Lock Screen is different: it shows the question and the first line of the answer, and these pass in plain text through Life's push relay and Apple. See [Notification privacy](notification-privacy.md).
 
-- **Failure with a reason** (Computer): A failed request ends with a reason and a next step. Continue takes up the work without repeating it blindly.
+- **Error handling and resume** (Computer): A failed request ends with a reason and a next step. Continue takes up the work without repeating it blindly.
 
    Examples are a signed-out account, a reached usage limit, a lost connection to the provider, or a restart. The phone shows fixed sentences, while the technical reason stays in the computer's log.
 

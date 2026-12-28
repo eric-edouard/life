@@ -1,6 +1,6 @@
 ---
 title: Approve and send a message
-description: What happens between a draft and a sent message?
+description: Reviewing, approving and sending message drafts, send failure cases and direct sends.
 ---
 
 Life writes a draft for one chat or email thread. You approve the exact version on your screen. Life sends it once.
@@ -11,11 +11,11 @@ Life writes a draft for one chat or email thread. You approve the exact version 
 2. Check the recipient and the text. Tap the pencil to edit it, the sparkle to ask Life for a change, or the trash to discard it.
 3. Tap **Send**.
 
-## What happens after you tap Send
+## Send outcomes
 
 <!-- visual: send-cases -->
 
-1. Nothing changed: Life hands the message to the network once and shows what the network confirmed.
+1. Nothing changed: Life sends the message to the network once and shows what the network confirmed.
 2. Someone wrote after Life wrote the draft: Life does not send. It shows the new message with **Update draft** and **Send anyway**. Life skips this check when you wrote the text, or send from the chat itself on your phone.
 3. The message could not leave: Life shows the reason and **Try again**. If a message has several parts, some can leave and others fail.
 4. The network did not confirm: Life shows that the message may have gone. It does not send again, because that could create a duplicate. Check in the messaging app.
@@ -35,6 +35,6 @@ To stop this, tell Life: "Always ask before sending." An assistant you connected
 - Turn it off: **Draft replies** in **Settings**, **Automation**, **Agents and apps** stops drafts you did not ask for.
 - Limits: An agent with full access runs programs as your computer user. Life does not give it a send tool, but cannot stop it from sending through another app. Life can also miss a message that arrived a few seconds before you tapped Send.
 
-How it works: [Approve and send](../how-its-built/agents/approve-and-send.md).
+How it works: [Draft approval and sending](../how-its-built/agents/approve-and-send.md).
 
 Next: [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md), or [each step of a send](../reference/how-it-works-and-maps.md).

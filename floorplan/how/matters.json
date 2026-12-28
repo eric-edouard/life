@@ -1,8 +1,8 @@
 {
   "id": "matters",
-  "label": "How Life keeps a matter true",
-  "summary": "Records what is open for the owner, from the words that prove it, and corrects it until it ends.",
-  "details": "A matter is one outcome that can be recognised as finished: a deposit paid, a repair done, a reply given. It holds the reason Life follows it, its next steps, its people, and what it waits for. The owner sees it with the messages and recordings it rests on.\n\nThe main problem is that a model can misread a message, or read it before the end of the story is known. So the model only proposes. Code checks each proposal against the original words, and one part of the program writes it. Later, matters are compared with finished episodes during the day and looked at again at night.\n\nThe owner's word counts more than any reading by Life. A matter about money, legal affairs, health or a promise cannot be dropped by Life without evidence. Limits remain: code can confirm that a quote exists, not that the model understood it.",
+  "label": "Matter tracking",
+  "summary": "Tracks open outcomes for the owner from verified source quotes and updates or closes them until resolved.",
+  "details": "A matter represents an open outcome that can reach a clear finish (a deposit paid, a repair completed, a reply sent), along with its reason, next steps, people and waits.\n\nBecause an AI model can misread a message or evaluate it before an exchange ends, the model only proposes changes. Code verifies every quote and number against original sources, and a single writer applies accepted changes. Open matters are later checked against completed episodes during the day and reviewed at night.\n\nThe owner's controls override model readings. Matters involving money, legal affairs, health or promises are protected and cannot be dropped without new evidence. Quote verification confirms the cited text exists, not that the model interpreted it accurately.",
   "product": [
     "commitments.matters",
     "commitments.waits"
@@ -15,9 +15,9 @@
   "steps": [
     {
       "id": "new-words",
-      "label": "New words to read",
+      "label": "Incoming material",
       "runs": "computer",
-      "summary": "Collects new messages, emails and recordings, with the open matters they may concern.",
+      "summary": "Collects new messages, emails and recordings alongside open matters they may affect.",
       "details": "Code chooses when something is read and which open matters are shown beside it. The next step decides what the words mean.\n\nMessages and recordings are read soon after they arrive, often before the outcome is known. The comparison with episodes exists for this reason.",
       "code": [
         "apps/server/src/memory/observer/matter-arrival.ts",
@@ -27,9 +27,9 @@
     },
     {
       "id": "episodes",
-      "label": "Comparison with episodes",
+      "label": "Episode reconciliation",
       "runs": "computer",
-      "summary": "Compares open matters with newly finished episodes, about every half hour, and names those no longer correct.",
+      "summary": "Compares open matters against newly finished episodes every 30 minutes to flag outdated entries.",
       "details": "An episode tells a whole exchange, including how it ended. One call to a fast model compares up to 20 matters with the new episodes and names each matter that has a line no longer true.\n\nA named matter is not changed here. It is looked at again against the original words, because an episode is written by Life and is never accepted as evidence. This look can correct an existing matter, but cannot open a new one.\n\nDuring the day the comparison is skipped when the last nightly run did not succeed, the subscription's reserve is reached, or the provider cannot be reached. Unfinished comparisons are done in the next pass.",
       "code": [
         "apps/server/src/memory/observer/matter-episodes.ts",
@@ -42,7 +42,7 @@
       "id": "night",
       "label": "Nightly review",
       "runs": "computer",
-      "summary": "Looks again at matters whose date has come, and closes those that have been quiet for 7 days.",
+      "summary": "Reviews matters whose check date is due from 05:00 and closes unprotected matters quiet for 7 days.",
       "details": "The review can start from 05:00, with up to 3 attempts a day. It judges single steps left open and matters whose next look is due. Code also closes matters that rest only on mail the owner moved to junk or trash.\n\nA matter closes as quiet when it has no step to do, waits for nothing, and had no news for 7 days. This does not apply when it is protected, put off with Later, or handled by the owner.\n\nA matter judged unimportant for the first time cannot be dropped in the same look. Only a later look can drop it.",
       "code": [
         "apps/server/src/host/night/matter-night.ts",
@@ -52,9 +52,9 @@
     },
     {
       "id": "proposal",
-      "label": "Proposed change",
+      "label": "Model change proposal",
       "runs": "outside",
-      "summary": "A model without tools proposes to open, change or close a matter, with exact quotes from the sources.",
+      "summary": "Proposes opening, updating or closing a matter using a tool-free model with exact source quotes.",
       "details": "The model runs at the AI provider the owner chose. Each proposal names 1 to 6 sources and copies the words it rests on. It must also say what can move the matter forward: a step for the owner, or something to wait for.\n\nThe model cannot write anything itself. It returns text, and code decides what to do with it.",
       "code": [
         "prompts/memory-matter-observer.md",
@@ -64,9 +64,9 @@
     },
     {
       "id": "evidence",
-      "label": "Check of the evidence",
+      "label": "Evidence verification",
       "runs": "computer",
-      "summary": "Searches for each quote in the source itself, and refuses amounts or references the source does not contain.",
+      "summary": "Verifies each quote against the source and rejects numbers of 3 or more digits absent from the source.",
       "details": "Code reads the cited source and searches it for the quote. At least one source must be original: someone's words, or a record such as a payment. A summary written by Life is not enough on its own.\n\nA number of 3 digits or more, such as an amount, a year or a reference, must appear in the sources or already be in the matter. Shorter numbers, such as “two weeks”, are left to the model.\n\nRefused parts go back to the model once, with the cause. Accepted parts continue.",
       "code": [
         "apps/server/src/memory/matters/matter-support.ts",
@@ -77,9 +77,9 @@
     },
     {
       "id": "protected",
-      "label": "Check of protected matters",
+      "label": "Protected matter guard",
       "runs": "computer",
-      "summary": "Refuses to drop a matter about money, legal affairs, health or a promise without evidence.",
+      "summary": "Blocks dropping or downgrading matters about money, legal affairs, health or promises without new evidence.",
       "details": "A matter that was never judged is protected too. Life cannot drop a protected matter, close it as quiet, remove its last step, or give it a less serious reason just because it seems old.\n\nThe change needs the owner's word, or an original line other than the one that opened the matter. A to-do item the owner ticked or removed also counts. With evidence that it is done, the matter can close as done.\n\nThe check uses the matter as it was before the whole set of changes. A set cannot first lower the reason and then drop the matter.",
       "code": [
         "apps/server/src/memory/matters/matter-protection.ts",
@@ -88,9 +88,9 @@
     },
     {
       "id": "controls",
-      "label": "The owner's controls",
+      "label": "Owner controls",
       "runs": "owner",
-      "summary": "Lets the owner handle a matter, put it off with Later, correct a step, drop it, or reopen it.",
+      "summary": "Lets the owner take over, defer with Later, edit steps, drop or reopen a matter.",
       "details": "“I'm handling it” stops Life from starting work or notifying on that matter. Its agent then starts only on the owner's own words or answer. Writing in the draft's chat, or editing a draft by hand, has the same effect. “Let Life handle it” gives the matter back; time alone never does.\n\n“Later” takes a matter off the list until the chosen time. Without a time, it comes back when something changes, such as new evidence or an earlier deadline.",
       "code": [
         "apps/server/src/memory/matters/matter-controls.ts",
@@ -100,9 +100,9 @@
     },
     {
       "id": "writer",
-      "label": "Single writer",
+      "label": "Serialized matter writer",
       "runs": "computer",
-      "summary": "Writes accepted changes together, unless the matter changed after it was read.",
+      "summary": "Applies accepted changes atomically after checking the matter did not change while being read.",
       "details": "All changes go through the same code. They are first tried on a copy. If the matter changed while the model was reading, for example because the owner answered, the write is refused and the material is read again.\n\nEach change records who made it: the owner, a model or code. A field set by the owner stays as set until the owner changes it. After the owner reopens a matter, only evidence newer than the reopening can close it.",
       "code": [
         "apps/server/src/memory/matters/matter-writer.ts",
@@ -111,9 +111,9 @@
     },
     {
       "id": "log",
-      "label": "Log of changes",
+      "label": "Append-only matter log",
       "runs": "stored",
-      "summary": "Stores every change to every matter in order. A line is added, never edited.",
+      "summary": "Appends every matter change in order with its sources; existing lines are never edited.",
       "details": "The log on the computer is the original record. It holds each opening, step, correction, owner control and ending, with its sources. The current state of a matter is calculated from these lines, so a wrong change is corrected by another line and the history stays readable.",
       "code": [
         "apps/server/src/memory/matters/matter-events.ts",
@@ -123,9 +123,9 @@
     },
     {
       "id": "index",
-      "label": "Current matters",
+      "label": "Matter state index",
       "runs": "stored",
-      "summary": "Holds the current state of each matter, calculated from the log. It can be deleted and built again.",
+      "summary": "Stores the current state of each matter computed from the log, rebuildable at any time.",
       "details": "The app and the agents read this database, because reading the whole log each time would be slow. It normally adds only the log's new lines.\n\nIt is rebuilt completely when it is damaged, when its format changes, or when the owner deletes something a matter cites. After a deletion, changes that rest on the deleted words no longer count.",
       "code": [
         "apps/server/src/memory/matters/matter-index.ts",
@@ -136,9 +136,9 @@
     },
     {
       "id": "waits",
-      "label": "Waiting for an event",
+      "label": "Event wait matching",
       "runs": "computer",
-      "summary": "Compares new messages, payments and other events with what each matter waits for, without a model.",
+      "summary": "Matches incoming messages, payments and dates against matter waits every minute without a model.",
       "details": "A matter can wait for a message from a person, a payment within a range, or a date. Code checks this about once a minute.\n\nA precise match, such as a payment between two amounts, can close the matter directly, and one payment settles only one matter. Any other match only informs the agent: who, when and where, not the words.\n\nMessages that arrived while Life was disconnected are checked afterwards.",
       "code": [
         "apps/server/src/host/matters/matter-waits.ts",
@@ -148,9 +148,9 @@
     },
     {
       "id": "closing",
-      "label": "Probably finished",
+      "label": "Pending closure hold",
       "runs": "stored",
-      "summary": "Holds a matter that seems finished without direct evidence, and looks at it again later.",
+      "summary": "Holds matters with only indirect completion clues until stronger evidence arrives.",
       "details": "An indirect clue is not enough to close a matter. Life holds it quietly and looks for better evidence.\n\nThe owner is asked only when the matter is about money, legal affairs, health or a promise, and nothing else can settle it.",
       "code": [
         "apps/server/src/memory/observer/matter-observer-actions.ts",
@@ -159,9 +159,9 @@
     },
     {
       "id": "closed",
-      "label": "Matter closed",
+      "label": "Closed matter state",
       "runs": "stored",
-      "summary": "Stores the matter as done or dropped. The owner can reopen it.",
+      "summary": "Records a matter as done or dropped while keeping its full history and sources; reopenable by the owner.",
       "details": "A matter closes on evidence that it is done, on the owner's word, or when its last step to do ends. If all steps were dropped, the matter counts as dropped.\n\nTicking the linked item in the to-do list ends its step. A closed matter keeps its history and sources.",
       "code": [
         "apps/server/src/memory/matters/matter-events.ts",
@@ -245,39 +245,39 @@
   "walk": [
     {
       "step": "new-words",
-      "note": "Mia, the owner's landlord, writes that she will return the deposit of 850 euros this month. The message is read with the open matters."
+      "note": "A chat message from a landlord promises to return an 850-euro deposit this month. It is read alongside open matters."
     },
     {
       "step": "proposal",
-      "note": "The model proposes a matter, “Get the deposit back from Mia”, and quotes her sentence."
+      "note": "The model proposes opening a matter for the deposit refund and quotes the landlord's sentence."
     },
     {
       "step": "evidence",
-      "note": "Code finds the sentence and the number 850 in Mia's message. An amount of 580 would have been refused."
+      "note": "Code verifies the quote and the number 850 in the original message; a wrong amount such as 580 would be refused."
     },
     {
       "step": "protected",
-      "note": "The matter is about money, so it is protected from now on."
+      "note": "Because the matter involves money, code marks it as protected."
     },
     {
       "step": "writer",
-      "note": "The change is written once, marked as made by a model."
+      "note": "The single writer records the opening, attributed to the model."
     },
     {
       "step": "log",
-      "note": "The opening is added to the log with its source."
+      "note": "The opening event and its source reference are appended to the matter log."
     },
     {
       "step": "index",
-      "note": "The app shows the matter. It waits for a payment of about 850 euros."
+      "note": "The matter index updates to show the open matter waiting for an 850-euro payment."
     },
     {
       "step": "waits",
-      "note": "Two weeks pass. Nothing closes the matter as quiet, because it is protected and waits for something. Payment tracking is on, and a payment of 850 euros arrives."
+      "note": "Two weeks pass without closing the matter as quiet because it is protected and waiting. When payment tracking sees an 850-euro payment, it matches the wait."
     },
     {
       "step": "closed",
-      "note": "The payment is an exact match, so code closes the matter as done, without a model."
+      "note": "Code closes the matter as done on the exact payment match, without calling a model."
     }
   ]
 }

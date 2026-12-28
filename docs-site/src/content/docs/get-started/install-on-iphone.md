@@ -1,6 +1,6 @@
 ---
 title: Install on iPhone
-description: How do I install the app with TestFlight and pair it?
+description: Install the iPhone app with TestFlight, pair it and review requested permissions.
 ---
 
 Install the app through Apple's TestFlight, then scan the QR code on your computer. You need iOS 26.5 or newer.

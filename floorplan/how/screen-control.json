@@ -1,8 +1,8 @@
 {
   "id": "screen-control",
   "label": "Computer control",
-  "summary": "The owner sees and controls their Mac or PC from their phone, over the private link, while a sign on it says so.",
-  "details": "The owner opens the computer’s screen on their phone, taps to click, and types with the phone’s keyboard. This helps when something needs a person, such as a check that the visitor is human.\n\nThe view must be quick on a slow network, and it must never stay open unnoticed. The computer sends new pictures only as fast as the phone confirms them. A sign with Stop stays on the computer for the whole view, and the view closes when the phone goes quiet.\n\nThis is off by default. It gives full use of the computer, with no app hidden and no biometric check, so a person who holds the owner’s unlocked phone also has it. Only the paired phone app can open it, only over the private link. Agents and paired assistants cannot.\n\nIt works from iPhone or Android, on a Mac or a Windows PC with an HEVC video encoder. Pictures and typed words are not stored.",
+  "summary": "Streams the computer screen to a paired phone over the encrypted link and relays input while an indicator stays visible.",
+  "details": "The owner opens the computer’s screen on the paired phone, taps to click, and types with the phone’s keyboard. This is used when a step requires manual interaction, such as a human-verification check.\n\nThe computer sends new frames only as fast as the phone confirms them. An indicator with Stop stays on the computer for the entire session, and the session closes when the phone stops responding.\n\nThis is off by default. It gives full use of the computer, with no app hidden and no biometric check, so a person who holds the owner’s unlocked phone also has it. Only the paired phone app can open it, only over the private link. Agents and paired assistants cannot.\n\nIt works from iPhone or Android, on a Mac or a Windows PC with an HEVC video encoder. Pictures and typed words are not stored.",
   "product": [
     "remote.screen"
   ],
@@ -13,7 +13,7 @@
   "steps": [
     {
       "id": "turn-on",
-      "label": "Permission",
+      "label": "Screen control permission",
       "runs": "owner",
       "summary": "The owner turns on “Screen on your phone”. A Mac also asks for two system permissions.",
       "details": "On a Mac, Screen & System Audio Recording lets Life show the screen, and Accessibility lets it click and type. Without the second, the owner can look but not control, and the phone says how to change that.\n\nWindows asks for no such permission. Any ordinary program there may read the screen and send input, so Life’s own switch and checks are what limit it.",
@@ -27,7 +27,7 @@
       "id": "open",
       "label": "Opening the view",
       "runs": "phone",
-      "summary": "The owner opens the view from Settings, or from a card on which an agent asks for help.",
+      "summary": "The owner opens the view from Settings, or from an owner request card where an agent requests manual input.",
       "details": "The button on a card only opens the owner’s view. It gives the agent no picture and no control, and it does not answer the card.\n\nIf the view was refused or ended, the phone names the reason and offers the next action, such as “Turn it on” or “Try again”.",
       "code": [
         "apps/ios/Life/ComputerScreen/ComputerScreenPage.swift",
@@ -37,7 +37,7 @@
     },
     {
       "id": "caller-check",
-      "label": "Check of the caller",
+      "label": "Caller verification",
       "runs": "computer",
       "summary": "The host accepts only the owner’s phone app, and only when the request came over the private link.",
       "details": "The host remembers which local connections the link itself opened. A request from any other connection is refused, even with the phone’s own valid token.\n\nThis keeps the screen off the public web address. A stolen token alone is not enough: the caller also needs the paired phone’s key.",
@@ -50,7 +50,7 @@
     },
     {
       "id": "one-view",
-      "label": "One view at a time",
+      "label": "Single active session",
       "runs": "computer",
       "summary": "A new view closes the one before it. The host then checks the switch and the lock before it starts.",
       "details": "The earlier phone shows “Open on another phone”. The next view waits until the earlier helper program has gone, so two phones never control the computer together.\n\nA locked computer is never shown. If the system does not say whether it is locked, the host treats it as locked.",
@@ -71,9 +71,9 @@
     },
     {
       "id": "sign",
-      "label": "Sign with Stop",
+      "label": "Active indicator with Stop",
       "runs": "owner",
-      "summary": "A sign shows that the iPhone is watching: in the Mac’s menu bar, or near the clock on Windows.",
+      "summary": "Shows an indicator that the phone is viewing the screen: in the Mac’s menu bar, or near the clock on Windows.",
       "details": "Its menu has Stop, which ends the view at once. On Windows, the system also draws a border around the display. If the Windows helper cannot show its sign, it refuses to start the view.\n\nThe sign belongs to the same helper program that captures the screen, so it lasts exactly as long as the view.",
       "code": [
         "apps/mac/Sources/LifeScreen/ScreenView.swift",
@@ -96,10 +96,10 @@
     },
     {
       "id": "flow",
-      "label": "Speed control",
+      "label": "Frame rate control",
       "runs": "computer",
-      "summary": "The helper limits how much video is on its way, so a slow network shows fewer pictures, not old ones.",
-      "details": "The phone confirms the pictures it received. If confirmations arrive more than 0.3 seconds later than the network’s usual delay, the helper sends less. If they arrive quickly, it sends more, up to about 4 megabits a second.\n\nMost pictures contain only what changed. The phone asks for a complete one when it cannot continue from the last. A still screen sends a picture about once a second, which shows that the view is alive.",
+      "summary": "Limits in-flight video frames so a slow network reduces frame rate instead of queueing stale frames.",
+      "details": "The phone confirms the pictures it received. If confirmations arrive more than 0.3 seconds later than the network’s usual delay, the helper sends less. If they arrive quickly, it sends more, up to about 4 megabits a second.\n\nMost pictures contain only what changed. The phone asks for a complete one when it cannot continue from the last. A still screen sends a picture about once a second, which confirms the view is active.",
       "code": [
         "apps/mac/Sources/ScreenRules/PictureFlow.swift",
         "apps/windows-screen/src/rules.rs",
@@ -108,7 +108,7 @@
     },
     {
       "id": "draw",
-      "label": "Picture on the phone",
+      "label": "Phone video decode",
       "runs": "phone",
       "summary": "The iPhone decodes each picture and shows it at once. The owner can zoom without affecting the computer.",
       "details": "The phone stays awake while the view is open. It keeps no recording.\n\nIf the token expires during a view, the phone opens the view again with a new one. After any other end, it waits for the owner’s tap.",
@@ -120,7 +120,7 @@
     },
     {
       "id": "touches",
-      "label": "Touches and typing",
+      "label": "Touch and keyboard input",
       "runs": "phone",
       "summary": "The phone turns gestures and keys into numbered batches, and sends one batch at a time.",
       "details": "A tap is a click, two fingers right-click or scroll, and hold then move drags. Extra keys give Command, Control, Escape, Tab and the arrows.\n\nA tap’s place is sent as a fraction of the display, so the size of the picture does not matter. If an answer is lost, the phone sends the same number again, and the host does not carry it out twice. Without this, a weak signal could turn one click into two.",
@@ -132,7 +132,7 @@
     },
     {
       "id": "act",
-      "label": "Mouse and keyboard",
+      "label": "Host input injection",
       "runs": "computer",
       "summary": "The helper clicks, scrolls and types on the computer as its own mouse and keyboard would.",
       "details": "Input made for a display that is no longer shown is dropped, so it cannot land in the wrong place. The helper checks the lock again before it acts.\n\nWindows blocks this input for programs that run as administrator and for its own administrator prompt. Life does not work around that, and the phone says so.",
@@ -144,9 +144,9 @@
     },
     {
       "id": "end",
-      "label": "End of the view",
+      "label": "Session end",
       "runs": "computer",
-      "summary": "The view ends on Close, Stop, a lock, a revoked phone, or 10 seconds without a word from the phone.",
+      "summary": "Ends the session on Close, Stop, a lock, a revoked phone, or 10 seconds without a message from the phone.",
       "details": "Leaving the app also ends it. The host checks every second that the switch is on and that the phone is still paired.\n\nThe helper releases every mouse button it holds before it leaves. If it was stopped by force, the host starts it once more only to release them. Otherwise the computer could be left in the middle of a drag.",
       "code": [
         "apps/server/src/host/connector/computer-screen.ts",
@@ -156,7 +156,7 @@
     },
     {
       "id": "record",
-      "label": "Record of the view",
+      "label": "Session audit log",
       "runs": "stored",
       "summary": "The host writes one line: that the phone used the computer, for how long, and why it ended.",
       "details": "The line holds no picture, no typed word and no name of an app.\n\nOn both Mac and Windows, while awake and unlocked, Settings → Computer also shows a small still picture, renewed about every 5 seconds while that page is in front. It uses the same checks, but allows no input, shows no sign from Life and writes no line.",
@@ -242,43 +242,43 @@
   "walk": [
     {
       "step": "turn-on",
-      "note": "Mia turned on “Screen on your phone” and gave Life the two permissions on the Mac."
+      "note": "The owner turns on “Screen on your phone” and grants Screen Recording and Accessibility permissions on the Mac."
     },
     {
       "step": "open",
-      "note": "At a café, a card says that a website wants to check that a person is there. Mia taps “See my computer”."
+      "note": "A website requests human verification and an owner request card appears. The owner taps “See my computer” on the phone."
     },
     {
       "step": "caller-check",
-      "note": "The Mac sees Mia's paired phone on the private link and accepts."
+      "note": "The Mac verifies the paired phone on the encrypted phone connection and accepts the request."
     },
     {
       "step": "one-view",
-      "note": "No other view is open and the Mac is unlocked, so the helper starts."
+      "note": "No other session is open and the Mac is unlocked, so the helper starts."
     },
     {
       "step": "sign",
-      "note": "At home, the menu bar shows that an iPhone is watching. Tom could choose Stop there."
+      "note": "The Mac menu bar shows the active viewing indicator with a Stop option."
     },
     {
       "step": "capture",
-      "note": "The helper captures the display with the browser in front."
+      "note": "The helper captures the display with the browser window in front."
     },
     {
       "step": "flow",
-      "note": "The café’s Wi-Fi is slow, so the helper sends fewer pictures."
+      "note": "On a slow network, confirmations arrive late, so the helper lowers the frame rate."
     },
     {
       "step": "draw",
-      "note": "Mia sees the page and zooms in on the box to tick."
+      "note": "The phone decodes the frames and the owner zooms in on the verification checkbox."
     },
     {
       "step": "touches",
-      "note": "Mia taps the box. The phone sends the click as one numbered batch."
+      "note": "The owner taps the checkbox. The phone sends the click as one numbered batch."
     },
     {
       "step": "act",
-      "note": "The Mac clicks the box, and the website continues."
+      "note": "The Mac clicks the checkbox, and the website proceeds."
     }
   ]
 }

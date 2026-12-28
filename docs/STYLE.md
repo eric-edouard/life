@@ -23,4 +23,17 @@ The public site (`hostedbyme.app/docs`) is `docs-site/`: Markdown pages in `src/
 `bun scripts/generate-reference.ts` writes the reference pages from the code and the floorplan: edit those, not the pages.
 After a change lands on main, `docs-site/publish.sh` builds main and puts it online.
 
+## Wording on the public site
+
+The owner's rules of 28 December 2026, for every page, diagram and mechanism page (`floorplan/how/`):
+
+1. Straight to the point. Nothing written to sound smart: no wordplay, no teaser, no riddle, no story, no dramatic short line.
+2. A title names the feature or the process: "Speaker identification", not "Voices get names".
+3. A description is a plain statement of what the page covers, never a question.
+4. The first sentence says what goes in, what happens and what comes out.
+5. A label names a component, a step or a type of data: "Transcription fast track", not "Live path".
+6. Say what kind of data it is (request, plan, promise, information, noise) instead of following a made-up person's evening. An example
+   appears only where the rule is unclear without it: one line, no characters.
+7. A technical term is right when it is the most accurate word. Explain it once if a reader may not know it.
+
 Next: the [docs index](README.md).

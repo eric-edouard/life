@@ -1,4 +1,4 @@
-<figure class="scene" id="writing-style" aria-label="The owner’s messages with two people, Mia and Mr Berg, give two stored styles. The same request, “I will be 15 minutes late”, then becomes two different drafts.">
+<figure class="scene" id="writing-style" aria-label="Message samples with two contacts produce two stored style profiles after filtering out Life-written drafts and unverified examples. One request then produces two drafts matching each profile.">
 <style>
 #writing-style .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
 #writing-style .cap { position: relative; z-index: 1; width: fit-content; background: var(--blume-background) content-box; grid-column: 1 / -1; padding: 1.5rem 0 0.5rem; font-size: 0.8125rem; }
@@ -45,45 +45,45 @@
 }
 </style>
 <div class="pair">
-  <p class="who"><b>Mia</b>, a friend</p>
-  <p class="who"><b>Mr Berg</b>, the landlord</p>
+  <p class="who"><b>Contact A</b>, informal</p>
+  <p class="who"><b>Contact B</b>, formal</p>
   <div class="chat">
-    <p class="say" data-lit="1">did you find the pan??</p>
-    <p class="say own" data-lit="1">yesss got it, <mark>see u there</mark></p>
-    <p class="say life" data-lit="2" style="--lit: var(--flag)"><span>I look forward to seeing you.</span><em>Written by Life</em></p>
+    <p class="say" data-lit="1">Incoming chat message</p>
+    <p class="say own" data-lit="1">Owner reply, <mark>see u there</mark></p>
+    <p class="say life" data-lit="2" style="--lit: var(--flag)"><span>Sent draft from Life</span><em>Excluded: written by Life</em></p>
   </div>
   <div class="chat">
-    <p class="say" data-lit="1">Is the heating working?</p>
-    <p class="say own" data-lit="1"><mark>Hello Mr Berg</mark>, yes, it is. Thank you.</p>
-    <p class="say life" data-lit="2" style="--lit: var(--flag)"><span>All good now, cheers!</span><em>Written by Life</em></p>
+    <p class="say" data-lit="1">Incoming chat message</p>
+    <p class="say own" data-lit="1"><mark>Hello, thank you</mark> for the update.</p>
+    <p class="say life" data-lit="2" style="--lit: var(--flag)"><span>Sent draft from Life</span><em>Excluded: written by Life</em></p>
   </div>
-  <p class="cap">How the owner writes to each</p>
+  <p class="cap">Extracted style profiles</p>
   <div class="node" data-lit="3"><i class="path" data-flow="3"></i>
     <b>Short, lowercase, no greeting</b>
-    <p class="found"><q>see u there</q> <span class="result" data-lit="4">found</span></p>
-    <p class="lost"><q>later mate</q> <span class="result" data-lit="4">dropped</span></p>
-    <p class="file" data-lit="5"><code>mia.json</code></p>
+    <p class="found"><q>see u there</q> <span class="result" data-lit="4">verified</span></p>
+    <p class="lost"><q>unmatched phrase</q> <span class="result" data-lit="4">dropped</span></p>
+    <p class="file" data-lit="5"><code>contact-a.json</code></p>
   </div>
   <div class="node" data-lit="3"><i class="path" data-flow="3"></i>
-    <b>Full sentences, opens with the name</b>
-    <p class="found"><q>Hello Mr Berg</q> <span class="result" data-lit="4">found</span></p>
-    <p class="lost"><q>Kind regards</q> <span class="result" data-lit="4">dropped</span></p>
-    <p class="file" data-lit="5"><code>mr-berg.json</code></p>
+    <b>Full sentences, formal greeting</b>
+    <p class="found"><q>Hello, thank you</q> <span class="result" data-lit="4">verified</span></p>
+    <p class="lost"><q>unmatched phrase</q> <span class="result" data-lit="4">dropped</span></p>
+    <p class="file" data-lit="5"><code>contact-b.json</code></p>
   </div>
 </div>
-<p class="node trace ask" data-lit="6">Tell them both I will be 15 minutes late</p>
+<p class="node trace ask" data-lit="6">Owner ask: send 15 min delay notice to both</p>
 <svg class="fork" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" data-flow="7" d="M50 1C50 30 24 6 24 35"/><path class="wire trace" data-flow="7" d="M50 1C50 30 76 6 76 35"/></svg>
 <div class="pair">
-  <p class="draft trace" data-lit="7">gonna be 15 min late, sorry!!</p>
-  <p class="draft trace" data-lit="7">Hello Mr Berg, I will arrive 15 minutes late. I am sorry.</p>
+  <p class="draft trace" data-lit="7">Draft A: short, lowercase delay notice</p>
+  <p class="draft trace" data-lit="7">Draft B: formal delay notice with greeting</p>
 </div>
 <ol class="beats">
-<li>Life reads the newest messages with each person, from both sides.</li>
-<li>Chat messages that Life wrote are taken out, so they cannot shape the style.</li>
-<li>A model describes how the owner writes to each person, with examples.</li>
-<li>Code looks for each example in the owner’s own messages, and drops the others.</li>
-<li>Each person gets one stored style. Making it again replaces the whole file.</li>
-<li>Later, the owner wants to tell both people the same thing.</li>
-<li>The agent reads each style, then writes a different draft for each person.</li>
+<li>Life samples recent messages with each recipient from both sides.</li>
+<li>Chat messages matching drafts sent by Life are excluded from the sample.</li>
+<li>A model writes a style description and candidate examples for each recipient.</li>
+<li>Code verifies each example verbatim against the owner’s chat messages and drops unmatched ones.</li>
+<li>Each recipient gets one JSON profile file. Regeneration replaces the file.</li>
+<li>Later, the owner asks to send the same update to both recipients.</li>
+<li>The agent reads each profile and generates a draft matching that recipient’s register.</li>
 </ol>
 </figure>

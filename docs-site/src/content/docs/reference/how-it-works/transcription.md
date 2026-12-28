@@ -1,9 +1,9 @@
 ---
-title: "Transcription"
-description: "How sound recorded by the pendant becomes a stored conversation with words, times and speakers."
+title: "Recording transcription"
+description: "Transfers pendant audio to the phone, selects speech, transcribes locally or via cloud, and stores timed conversations with speakers."
 ---
 
-How sound recorded by the pendant becomes a stored conversation with words, times and speakers.
+Transfers pendant audio to the phone, selects speech, transcribes locally or via cloud, and stores timed conversations with speakers.
 
 The owner wears a pendant and later finds each conversation as text, with who spoke and the sound to play again.
 
@@ -29,7 +29,7 @@ No later step rewrites the words. A misheard word stays in the transcript, and t
 
    An unreadable page does not block the rest. If the app stops in the middle, the pendant still has what was not confirmed.
 
-   Exception: Omi firmware 3.0.21 to 3.0.23 erases sound as soon as Bluetooth delivers it, before the phone has stored it. With those versions, a crash during a copy can lose sound. See [Connection to the pendant](pendant-link.md).
+   Exception: Omi firmware 3.0.21 to 3.0.23 erases sound as soon as Bluetooth delivers it, before the phone has stored it. With those versions, a crash during a copy can lose sound. See [Pendant connection](pendant-link.md).
 
 3. **Speech selection** (Phone): Labels each second as speech or not, and keeps speech with one second of margin on both sides.
 
@@ -39,7 +39,7 @@ No later step rewrites the words. A misheard word stays in the transcript, and t
 
    The iPhone leaves marked dictation and playback out of its speech upload. The raw recording still contains them, and speech that gets through can be transcribed. For the Android app, the voice server does this selection itself.
 
-4. **Upload of speech** (Phone): Sends pieces of at most about 90 seconds of speech to the voice server, each ending at a pause if possible.
+4. **Speech upload** (Phone): Sends pieces of at most about 90 seconds of speech to the voice server, each ending at a pause if possible.
 
    A piece ends at the last pause. Without one, after 60 seconds it ends inside a second without speech, and at 90 seconds at the next page end.
 
@@ -47,13 +47,13 @@ No later step rewrites the words. A misheard word stays in the transcript, and t
 
    The untouched raw recording goes separately, on Wi-Fi or while charging, so it never delays new speech.
 
-5. **Block of speech** (Voice server): Joins pieces into one block, closed at 2 minutes of speech, at a pause, or 30 seconds after the last speech.
+5. **Speech block assembly** (Voice server): Joins pieces into one block, closed at 2 minutes of speech, at a pause, or 30 seconds after the last speech.
 
    Models work better on a longer stretch than on a few seconds, but a long wait delays the words. A block closes at 2 minutes of speech, at a 5-second pause once it holds a minute, or 30 seconds after its last speech. A Hey Life request closes sooner.
 
    The block becomes one transcription job, and its sound is saved first. A retry therefore never needs the phone. Quiet ranges are checked again here and before every send, because one can arrive late.
 
-6. **Choice of transcriber** (You): The owner's setting decides: on the computer (default), cloud for other languages, or cloud for everything.
+6. **Transcriber mode** (You): The owner's setting decides: on the computer (default), cloud for other languages, or cloud for everything.
 
    The two cloud modes each need three things to agree: the owner's choice, a permission the host gives for exactly that choice, and an OpenRouter key. If one is missing, the mode is “on the computer”. An existing key alone permits nothing.
 
@@ -67,7 +67,7 @@ No later step rewrites the words. A misheard word stays in the transcript, and t
 
    Blocks are heard one at a time and give way to dictation and Hey Life. Models unused for 5 minutes leave memory. A failed block is tried three times, then marked failed; its sound stays.
 
-8. **One timed transcript** (Voice server): Puts local and cloud words back in order, gives each a speaker, and converts them to clock time.
+8. **Timed transcript merge** (Voice server): Puts local and cloud words back in order, gives each a speaker, and converts them to clock time.
 
    Cloud words return with times inside the cut-out sound. They are moved back to their place in the block and replace the local words of those turns only. The speaker labels stay those of the local model.
 
@@ -75,27 +75,27 @@ No later step rewrites the words. A misheard word stays in the transcript, and t
 
    The transcript is saved once, in the same database transaction as its turns.
 
-9. **Conversations** (Voice server): Groups turns into conversations: 5 minutes without speech, or a pause of the recording, ends one.
+9. **Conversation grouping** (Voice server): Groups turns into conversations: 5 minutes without speech, or a pause of the recording, ends one.
 
    Blocks are a technical unit and can cut a talk in two. Conversations are made from the times of speech instead, across blocks.
 
    A conversation counts as closed once the pendant's sound is known to be complete for 5 minutes after it. Until then it can still grow. Late sound or a correction by the owner can reopen it, and it normally keeps its identity, so what cites it remains valid.
 
-10. **Reading into memory** (Computer): The host follows the voice server's changes, stores who spoke when, and fetches the words only to read them.
+10. **Memory unit sync** (Computer): The host follows the voice server's changes, stores who spoke when, and fetches the words only to read them.
 
    The host asks for changes and waits up to a minute for an answer, so new turns arrive soon after transcription. After an outage it continues from its last position.
 
    Its local copy holds conversations, speakers and times, but no words. For each conversation and day it makes one unit, the item from which facts are extracted. The words are fetched from the voice server when a step needs them.
 
-   If a turn or a name changes, the unit counts as changed and is read again. See [From a day to cited facts](facts.md).
+   If a turn or a name changes, the unit counts as changed and is read again. See [Fact extraction](facts.md).
 
 ## Other paths
 
-- **First words of a request** (Voice server): During a Hey Life request, shows provisional words from live sound. They are never the stored transcript.
+- **Transcription fast track** (Voice server): During a Hey Life request, produces provisional words from live audio. They are not the stored transcript.
 
    When the phone detects “Hey Life”, it sends the live sound to the computer in small parts. The local word model alone answers, without speaker or language detection, so the words can appear while the owner still speaks.
 
-   These words are only a preview. The stored words come later from the same sound through the normal path, where that part of the recording goes first. Detection on the phone is off by default. See [Hey Life](hey-life.md).
+   These words are only a preview. The stored transcript comes later from the same audio through full recording transcription, where that part of the recording goes first. Detection on the phone is off by default. See [Hey Life](hey-life.md).
 
 - **Cloud transcription** (Outside service): Microsoft's MAI Transcribe 2.5, reached through OpenRouter, hears selected turns or the whole block.
 
@@ -105,11 +105,11 @@ No later step rewrites the words. A misheard word stays in the transcript, and t
 
    It is billed by use. A send that may have been billed is never repeated: in the mixed mode, turns without an answer then stay without words.
 
-- **Names for the voices** (Voice server): Compares each speaker's voice with people the owner has named. This always runs on the computer.
+- **Speaker identification** (Voice server): Compares each speaker's voice with people the owner has named. This always runs on the computer.
 
-   The transcript only says “speaker 0” and “speaker 1”. Speaker recognition replaces these with a person when the voice is close enough and clearly closer than anyone else.
+   The transcript only says “speaker 0” and “speaker 1”. Speaker identification replaces these with a person when the voice is close enough and clearly closer than anyone else.
 
-   It is on by default and never uses the cloud, even when the words came from there. See [Speaker recognition](speakers.md).
+   It is on by default and never uses the cloud, even when the words came from there. See [Speaker identification](speakers.md).
 
 - **Storage and recompression** (Stored on your computer): Keeps every block's sound, and makes the files smaller after 30 and 90 days.
 

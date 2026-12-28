@@ -18,7 +18,7 @@
   "steps": [
     {
       "id": "ask",
-      "label": "Request to delete",
+      "label": "Deletion request",
       "runs": "owner",
       "summary": "The owner names what to remove: a conversation, a message, a fact, a file, a matter, or some words in a line.",
       "details": "The request is made in a conversation with Life. One request can name up to 200 records and 50 passages of words. If only a few words are private, such as an address, those words can be cut out while the rest of the message stays.",
@@ -29,7 +29,7 @@
     },
     {
       "id": "preview",
-      "label": "Preview of the effects",
+      "label": "Impact preview",
       "runs": "computer",
       "summary": "Finds everything made from the chosen words, and lists what will disappear. Nothing is written yet.",
       "details": "From a message, Life follows the links to its facts, then to matters, owner requests, to-do items, situations and other texts written from them. It also finds later reactions that repeat the message.\n\nWhen only some words are cut, other records may merely contain the same words. Life lists them as staying, so that the owner can include them too.",
@@ -40,7 +40,7 @@
     },
     {
       "id": "confirm",
-      "label": "Confirmation of that list",
+      "label": "Digest confirmation",
       "runs": "computer",
       "summary": "The deletion must carry a code calculated from the exact list. If the list has changed, a new preview is needed.",
       "details": "New messages can arrive between the preview and the confirmation. The code makes sure that what is deleted is exactly what was shown. If it does not match, nothing is written.",
@@ -51,7 +51,7 @@
     },
     {
       "id": "correct",
-      "label": "Correction of a fact",
+      "label": "Fact correction",
       "runs": "owner",
       "summary": "The owner can say that a fact is wrong, unimportant or over, or that someone is another person.",
       "details": "A wrong or unimportant fact is hidden. A fact that is over stays as history. When the owner says who someone is, all earlier facts follow without being read again.\n\nThe owner's words are stored with the correction. They are shown to the model that writes summaries, so that it does not repeat the mistake.",
@@ -64,7 +64,7 @@
     },
     {
       "id": "line",
-      "label": "One added record",
+      "label": "Deletion record",
       "runs": "stored",
       "summary": "Adds one line that says what is deleted. For words that were cut, it stores their position and a fingerprint, not the words.",
       "details": "If the line contained the deleted words, the deletion itself would keep them in memory. The fingerprint is enough to check later that the text at that position is still the same.\n\nAsking twice for the same deletion adds nothing. Right after the line is written, open owner requests about the content are withdrawn, and Life tries to remove linked to-do items. A to-do can remain. A notification on the computer then says how many are left, and a saved report names them. If a saved line was removed on the phone, the phone says so too.",
@@ -87,7 +87,7 @@
     },
     {
       "id": "sender",
-      "label": "Deletion by the sender",
+      "label": "Sender-side deletion",
       "runs": "outside",
       "summary": "Another person deletes or edits a message in a chat app. This is not a deletion in Life.",
       "details": "The app removes the text on the owner's devices. Life learns that the message was deleted, but keeps what it had already received.",
@@ -112,7 +112,7 @@
     },
     {
       "id": "reads",
-      "label": "Applied at every reading",
+      "label": "Read-time filtering",
       "runs": "computer",
       "summary": "Readers apply the deletion record to hide deleted items and blank cut words; generated files may be rebuilt.",
       "details": "Because the rule is applied when something is read, it takes effect across screens, tools and agents without editing logs, and generated files are replaced as Life rebuilds them.\n\nWords are blanked only if the text at that position still matches the fingerprint. An offline phone learns about the deletion when it reconnects.",
@@ -125,7 +125,7 @@
     },
     {
       "id": "derived",
-      "label": "Texts made from it",
+      "label": "Derived text invalidation",
       "runs": "computer",
       "summary": "Hides summaries that were written from the deleted words, until a new version is written without them.",
       "details": "This covers situations, episode texts, writing styles, monthly histories and the record of a day. The deletion names each text that had been given the words, because code cannot tell which of its sentences came from them.\n\nA page is made of separate lines with sources, so only the lines that rest on a deleted fact are left out.",
@@ -139,7 +139,7 @@
     },
     {
       "id": "rerun",
-      "label": "Days read again",
+      "label": "Day and index rebuild",
       "runs": "computer",
       "summary": "Rebuilds the affected days and the search index without the deleted content.",
       "details": "This normally starts right after the deletion. If another program is writing to memory, the owner is told that it will be done in the next nightly run. What is deleted is already hidden in the meantime.",
@@ -151,7 +151,7 @@
     },
     {
       "id": "remains",
-      "label": "Copies that remain",
+      "label": "Retained copies",
       "runs": "stored",
       "summary": "The words stay in the source app, the archive, the recordings, the history of the data folder and the backups.",
       "details": "Life keeps these copies so that an error, a lost disk or a mistaken deletion does not destroy the owner's past. They are on the owner's computer and in the backup place the owner chose.\n\nSomeone with access to those files could still find the words. To erase them completely, the owner must also delete them in the source app and in each of these places.",
@@ -223,35 +223,35 @@
   "walk": [
     {
       "step": "ask",
-      "note": "In a conversation the pendant records, Mia tells the owner something private about her health. Later the owner says: “Delete what Mia said about her health.”"
+      "note": "A pendant recording captures a private health remark about a known contact. Later the owner requests deleting that remark."
     },
     {
       "step": "preview",
-      "note": "Life finds the part of the conversation and two facts taken from it. The short situation of Mia was written from them. All are listed."
+      "note": "Life traces the transcript segment, two facts extracted from it, and the contact's situation summary written from them, and lists all affected items."
     },
     {
       "step": "confirm",
-      "note": "The owner agrees. Nothing changed since the preview, so the code matches."
+      "note": "The owner confirms the preview. Nothing changed in between, so the list digest matches."
     },
     {
       "step": "line",
-      "note": "One line is added to the corrections. It says which moments and facts are deleted, and does not contain what Mia said."
+      "note": "One deletion record is appended to corrections, naming the deleted moments and facts without storing the deleted text."
     },
     {
       "step": "reads",
-      "note": "From now on, search, the day's record and every agent read the conversation without this part."
+      "note": "Search, day records, and agents now read the transcript without the deleted segment."
     },
     {
       "step": "derived",
-      "note": "The situation of Mia is hidden, because it was written from the deleted words."
+      "note": "The contact's situation summary is hidden because it was generated from the deleted words."
     },
     {
       "step": "rerun",
-      "note": "The day is read again and the search index is rebuilt. A later pass writes a new situation without the topic."
+      "note": "The affected day is rebuilt and the search index is updated. A later pass generates a new situation summary without the deleted topic."
     },
     {
       "step": "remains",
-      "note": "The sound file, the earlier version of the data folder and last night's backup still contain the words. The owner is told that originals and backups stay."
+      "note": "The raw audio file, earlier git history of the data folder, and previous backups still contain the words. The owner is told that originals and backups remain."
     }
   ]
 }

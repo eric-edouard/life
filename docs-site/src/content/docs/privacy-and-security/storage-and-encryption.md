@@ -1,6 +1,6 @@
 ---
 title: Storage and encryption
-description: Where is each kind of data stored, and is it encrypted?
+description: Where Life stores data on your computer, phone and backups, and which items are encrypted.
 ---
 
 Life stores your memory, recordings and keys as ordinary files on your computer. It does not encrypt them. Backups are encrypted, and phones encrypt keys and passwords.

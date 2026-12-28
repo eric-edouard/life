@@ -1,4 +1,4 @@
-<figure class="scene" id="backup-and-move" aria-label="Two paths from an old computer to a new one. Every day, encrypted copies go into the cloud folder. The backup key goes through the owner and never enters that folder. For a move, one more record goes along, the old computer stops and the new one becomes active. The example is one memory, “Dinner with Mia”.">
+<figure class="scene" id="backup-and-move" aria-label="Two paths from an old host to a new host. Daily encrypted snapshots go into the cloud folder, while the backup key passes separately through the owner. During a move, a handoff snapshot is included, the old host stops, and the new host becomes active.">
 <style>
 #backup-and-move .trip { display: grid; grid-template-columns: minmax(0, 1fr) 2.25rem 11rem 2.25rem minmax(0, 1fr); grid-template-rows: auto repeat(5, 3rem) 1rem 3.5rem; align-items: center; }
 /* Places are fills behind the rows. What is between them is outside both computers. */
@@ -51,14 +51,14 @@
   <div class="place mid" style="grid-row: 1 / 7"></div>
   <div class="place mid" style="grid-row: 8" data-lit="4"></div>
   <div class="place new" style="grid-row: 1 / 9"></div>
-  <div class="old head" style="grid-row: 1"><p><b>Old computer</b><span class="state"><span data-lit="6" style="--lit: var(--flag)">Stopped</span></span></p></div>
-  <div class="mid head" style="grid-row: 1"><p><b>Cloud folder</b>Has no key</p></div>
-  <div class="new head" style="grid-row: 1"><p><b>New computer</b><span class="state"><span class="active" data-lit="9" style="--lit: var(--ok)">Active</span></span></p></div>
-  <p class="old trace" style="grid-row: 2">Memory<small>Dinner with Mia</small></p>
+  <div class="old head" style="grid-row: 1"><p><b>Old host</b><span class="state"><span data-lit="6" style="--lit: var(--flag)">Stopped</span></span></p></div>
+  <div class="mid head" style="grid-row: 1"><p><b>Cloud folder</b>No key</p></div>
+  <div class="new head" style="grid-row: 1"><p><b>New host</b><span class="state"><span class="active" data-lit="9" style="--lit: var(--ok)">Active</span></span></p></div>
+  <p class="old trace" style="grid-row: 2">Memory<small>Records</small></p>
   <i class="out way trace" style="grid-row: 2" data-flow="4" data-as="sealed"></i>
   <div class="mid parts trace" style="grid-row: 2"><i></i><i></i><i></i><i></i><i></i><i class="read" data-lit="5" style="--lit: var(--blume-foreground)"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <i class="in way trace" style="grid-row: 2" data-flow="8" data-as="sealed"></i>
-  <p class="new trace" style="grid-row: 2">Memory<small>Dinner with Mia</small></p>
+  <p class="new trace" style="grid-row: 2">Memory<small>Records</small></p>
   <p class="old" style="grid-row: 3">Chats, settings</p>
   <i class="out way" style="grid-row: 3" data-flow="4" data-as="sealed"></i>
   <div class="mid parts" style="grid-row: 3"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -74,11 +74,11 @@
   <div class="mid parts" style="grid-row: 5"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <i class="in way" style="grid-row: 5" data-flow="8" data-as="sealed"></i>
   <p class="new" style="grid-row: 5">Recordings</p>
-  <p class="old" style="grid-row: 6">Handoff<small>for a move only</small></p>
+  <p class="old" style="grid-row: 6">Move handoff<small>move only</small></p>
   <i class="out way" style="grid-row: 6" data-flow="6" data-as="sealed"></i>
   <div class="mid parts" style="grid-row: 6"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <i class="in way" style="grid-row: 6" data-flow="8" data-as="sealed"></i>
-  <p class="new" style="grid-row: 6">Handoff<small>for a move only</small></p>
+  <p class="new" style="grid-row: 6">Move handoff<small>move only</small></p>
   <p class="old hold" style="grid-row: 8"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Key</p>
   <i class="out way key" style="grid-row: 8" data-flow="4" data-as="key"></i>
   <p class="mid hold" style="grid-row: 8"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Owner’s copy</p>
@@ -86,19 +86,19 @@
   <p class="new hold" style="grid-row: 8"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Key</p>
 </div>
 <div class="notes">
-  <p><b>Not copied</b>Search indexes, most sign-ins</p>
-  <p><b class="good">5% of the folder read back</b>After each memory backup. On Sundays, after recordings</p>
-  <p><b class="good">Every file verified</b>A mismatch stops it. <span>Indexes rebuilt, sign in again</span></p>
+  <p><b>Excluded</b>Search indexes, most sign-ins</p>
+  <p><b class="good">5% repository check</b>After each life backup; Sundays after voice</p>
+  <p><b class="good">Every file verified</b>Mismatch aborts restore. <span>Indexes rebuilt, sign in again</span></p>
 </div>
 <ol class="beats">
-<li>Once a day, Life copies the memory, chats, settings, agent work and recordings.</li>
-<li>Search indexes, most sign-ins and the backup key stay out of the copy.</li>
-<li>The key encrypts the copy on the computer, before anything reaches the folder.</li>
-<li>The cloud folder receives encrypted parts. The key goes to the owner instead.</li>
-<li>Life reads back 5% of the folder after each memory backup, and on Sundays after recordings.</li>
-<li>For a move, the old computer stops, then makes a last backup with a handoff record.</li>
-<li>On the new computer, the owner supplies the key.</li>
-<li>Life decrypts the copy and verifies every file before it moves them into place.</li>
-<li>Life rebuilds the indexes, and the owner signs in again. A small readable file in the folder names the active computer.</li>
+<li>Once a day, Life snapshots memory, chats, settings, agent work and voice recordings.</li>
+<li>Search indexes, most sign-ins and the backup key are excluded from the snapshot.</li>
+<li>The key encrypts the snapshot on the host before anything is written to the cloud folder.</li>
+<li>The cloud folder stores encrypted chunks. The backup key stays with the owner.</li>
+<li>Life verifies 5% of the repository after each life backup, and on Sundays after voice backups.</li>
+<li>For a move, the old host stops its processes and writes a final backup with a move-handoff snapshot.</li>
+<li>On the new host, the owner supplies the backup key.</li>
+<li>Life decrypts the snapshot and verifies every file digest before moving files into place.</li>
+<li>Life rebuilds search indexes, the owner signs in again, and an unencrypted lease file in the folder marks the new host active.</li>
 </ol>
 </figure>

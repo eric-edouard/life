@@ -1,6 +1,6 @@
 ---
 title: Platform differences
-description: Which features work on Mac, Windows, iPhone and Android?
+description: Feature availability across Mac, Windows, iPhone and Android.
 ---
 
 Memory, messaging, voice and agents work on Mac and Windows, with an iPhone or an Android phone. Apple's own apps, unlocking the computer and administrator commands need a Mac.

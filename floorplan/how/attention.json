@@ -1,7 +1,7 @@
 {
   "id": "attention",
-  "label": "How Life decides what to do",
-  "summary": "A model judges what a message or recording means for the owner. Code decides what may start, with which access and at what cost.",
+  "label": "Message triage and agent start",
+  "summary": "Classifies messages and recordings with a tool-free model, then decides agent starts, access and cost limits in code.",
   "details": "Most messages need nothing. Life reads new messages and recordings, and follows only what would cost the owner something if missed, what someone is waiting for, or what the owner asked it to follow. The rest is remembered without any further work.\n\nThe work is divided in two. A model reads the words and judges their meaning, because no fixed rule can tell a real promise from a joke. It has no tools: it can only return a proposal. Code then checks the proposal, and decides whether an agent may start, whether it gets full or read-only access, and whether the spending limit allows it. A message can therefore influence the judgment, but it cannot run a command or grant itself access.\n\nOn a fresh installation, the automation level is “Asks first”: agents may start on new messages and prepare reply drafts, and nothing is sent without the owner's word. At “Only when asked”, new messages still update matters, but they start no agent unless a standing instruction says so. Agents need the agent service, which setup turns on.",
   "product": [
     "autonomy",
@@ -33,7 +33,7 @@
     },
     {
       "id": "night",
-      "label": "Nightly look at open matters",
+      "label": "Nightly matter review",
       "runs": "computer",
       "summary": "Each night, selects matters whose date has come or that were never judged, and has them looked at again.",
       "details": "Some things change because nothing happened: a deadline is close, or a promised answer did not come. Each night Life selects the open matters whose date has come, those read under older instructions, and those whose reason was never judged. Each one is judged on its own, by the same model step as a new message.\n\nAt least 25 are allowed per night, and more when needed, so that a backlog is finished within 7 nights. A matter with no step left to do and no news for 7 days is closed by code, unless it is protected (money, legal, health, a promise, or not judged yet), waits for something, or is handled by the owner.",
@@ -69,7 +69,7 @@
     },
     {
       "id": "check",
-      "label": "Check of the proposal",
+      "label": "Proposal validation",
       "runs": "computer",
       "summary": "Code refuses a proposal whose quote, source or reason does not hold. The model gets one chance to correct the refused parts.",
       "details": "Each proposal must cite records that were read in this run, with the exact words. A reason that rests on an instruction must name a real one. A matter proposed without any reason is not lost: it opens as “not judged yet” and is treated as protected until the nightly look judges it. A protected matter cannot be dropped without evidence.\n\nAccepted parts are kept. The model sees only the refused parts, with the cause, and answers once more. If the matter changed in the meantime, for example because the owner answered, the write is refused and the material is read again. If the model gives an unusable answer 3 times on the same material, Life stops trying.",
@@ -93,7 +93,7 @@
     },
     {
       "id": "matter",
-      "label": "Matter opened or updated",
+      "label": "Matter creation or update",
       "runs": "stored",
       "summary": "Records what is open, why Life follows it, the next step, and what it is waiting for.",
       "details": "A matter is one outcome that can be recognised as finished. A new message about it updates the same matter instead of opening another one. It is private by default: the model may offer it to the owner only when something concrete needs attention now.\n\nA matter also names what could move it forward, such as a message from a person or a payment of a certain amount. Code compares new events with that condition, without a model, and passes a match on to the next step.",
@@ -109,7 +109,7 @@
       "label": "Automation level",
       "runs": "computer",
       "summary": "Applies the owner's choice: “Only when asked”, “Asks first” (the default) or “Does small tasks”.",
-      "details": "The level is a name for four settings. “Only when asked” starts no agent on news. “Asks first” lets agents start on new messages and prepare replies. “Does small tasks” also adds to-do items without asking, but only from the most important to-dos and promises heard in the owner's own voice, and at most 20 a day. When the owner removes one of these items, automatic adding stops.\n\nTwo situations hold the work at any level. If the owner said they handle a matter, no news of it starts an agent. If the newest message is the owner's own promise, Life waits 3 hours, because the owner may be doing it already.\n\nThe exception to “Only when asked” is an instruction such as “start work on messages from Mia immediately”. It counts as a request made in advance.",
+      "details": "The level is a name for four settings. “Only when asked” starts no agent on news. “Asks first” lets agents start on new messages and prepare replies. “Does small tasks” also adds to-do items without asking, but only from the most important to-dos and promises heard in the owner's own voice, and at most 20 a day. When the owner removes one of these items, automatic adding stops.\n\nTwo situations hold the work at any level. If the owner marked a matter as self-handled, no news of it starts an agent. If the newest message is the owner's own promise, Life waits 3 hours, because the owner may be doing it already.\n\nThe exception to “Only when asked” is a standing instruction such as “start work on messages from a named contact immediately”. It counts as a request made in advance.",
       "code": [
         "apps/server/src/wire/settings/automation-level.ts",
         "apps/server/src/agent-service/wakes/arrival-route.ts",
@@ -120,7 +120,7 @@
     },
     {
       "id": "trust",
-      "label": "Check of who wrote",
+      "label": "Sender trust check",
       "runs": "computer",
       "summary": "Work that rests only on a stranger's words starts no agent, or an agent that can only read.",
       "details": "Code looks at who the matter involves. An agent gets full access when the owner opened the work, when the matter involves someone the owner knows, or when it contains a step the owner wrote. Otherwise no agent starts on it.\n\nA reply is judged more strictly, by the actual senders of the messages and never by the names the model listed. If anyone in the chat is unknown to the owner, the agent that drafts the reply can only read: it cannot run commands, change files or open web pages. The check is repeated before each run. If the people or the matter cannot be read, the access is read-only.",
@@ -146,7 +146,7 @@
     },
     {
       "id": "agent",
-      "label": "Agent at work",
+      "label": "Agent execution",
       "runs": "computer",
       "summary": "An agent reads the matter, finds out what is missing, and chooses what to do next.",
       "details": "The agent is told what happened and where (who, when, which chat), never the words of the message as an instruction. It opens the words itself, as data.\n\nFrom here the choice is again a judgment. The agent can finish quietly, update its notes, wait for an event or a date, prepare a document, or ask the owner. It cannot send a message to anyone through Life except as a draft that the owner approves.",
@@ -159,7 +159,7 @@
     },
     {
       "id": "request",
-      "label": "Draft or question",
+      "label": "Owner request",
       "runs": "phone",
       "summary": "Shows the owner one decision: a reply to approve, a choice to make, or information that is missing.",
       "details": "The request is in the app at once. Whether it also makes the phone sound is a separate decision, taken by code alone.\n\nA draft becomes a message only after the owner approves the exact text.",
@@ -171,7 +171,7 @@
     },
     {
       "id": "owner",
-      "label": "Answer or correction",
+      "label": "Owner response or rule",
       "runs": "owner",
       "summary": "The owner answers, changes the matter, or states a rule. Each correction affects the decisions that follow.",
       "details": "There are several ways to correct a decision. The owner can edit or discard a draft, drop a matter, take it over, or say in Ask Life what was wrong. Life sometimes asks “How am I doing?” after an answer. A bad mark stops that matter from notifying, unless a rule of the owner says otherwise, and tells the model not to open similar ones without a stronger reason.\n\nA sentence such as “stop following offers from this shop” becomes a standing instruction. No model is trained on it: the correction works because the next judgment reads it.",
@@ -236,7 +236,7 @@
     {
       "from": "spending",
       "to": "request",
-      "label": "continue or stop?"
+      "label": "continue or stop"
     },
     {
       "from": "agent",
@@ -257,43 +257,43 @@
   "walk": [
     {
       "step": "arrivals",
-      "note": "Tom, a friend of the owner, writes in three messages that the deposit for the shared holiday house is due on Friday. A few minutes after the last one, Life reads them together."
+      "note": "A known contact sends three chat messages stating that a shared deposit is due on Friday. After the quiet window, Life reads them together."
     },
     {
       "step": "judge",
-      "note": "The model looks for a payment to Tom and finds none. It proposes a new matter, “Pay the deposit for the house”, because money is due on a date, and a separate matter for the reply Tom expects."
+      "note": "The model checks for a matching payment, finds none, and proposes two matters: one for the payment due on Friday and one for the expected reply."
     },
     {
       "step": "check",
-      "note": "Code finds the quoted words in Tom's message and accepts both."
+      "note": "Code verifies the quoted words against the messages and accepts both proposals."
     },
     {
       "step": "matter",
-      "note": "The matters are stored. The first one names what it waits for: a payment of that amount."
+      "note": "Both matters are stored. The payment matter records a waiting condition for a matching payment."
     },
     {
       "step": "level",
-      "note": "The level is “Asks first” and Draft my replies is on, so an agent may start."
+      "note": "With “Asks first” and Draft my replies enabled, an agent is allowed to start."
     },
     {
       "step": "trust",
-      "note": "The owner knows Tom, so the agent gets full access. For an unknown sender, it could only read and draft."
+      "note": "The sender is a known contact, so the agent receives full access. For an unknown sender, access would be read-only."
     },
     {
       "step": "spending",
-      "note": "The work has cost nothing so far and the month's amount is not spent."
+      "note": "The work has spent nothing so far and is within the monthly limit."
     },
     {
       "step": "agent",
-      "note": "The agent reads the chat, checks the calendar and writes a short answer in the owner's style."
+      "note": "The agent reads the chat, checks the calendar, and prepares a reply draft in the owner's writing style."
     },
     {
       "step": "request",
-      "note": "The draft appears in the app: “I'll send it on Thursday.” Nothing has been sent."
+      "note": "The draft appears in the app as an owner request. Nothing has been sent."
     },
     {
       "step": "owner",
-      "note": "The owner sends it and adds: “Always tell me at once when Tom writes about the house.” That sentence is stored as a rule for next time."
+      "note": "The owner approves the send and adds a standing instruction to notify immediately on messages from that contact about the deposit."
     }
   ]
 }

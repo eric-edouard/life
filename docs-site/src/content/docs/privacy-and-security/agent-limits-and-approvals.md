@@ -1,6 +1,6 @@
 ---
 title: Agent limits and approvals
-description: What can agents do alone, and what needs my approval?
+description: What agents can run automatically, what Life blocks, and which actions require approval.
 ---
 
 An agent can read your memory, search the web, write drafts and run programs on your computer without asking. It needs your approval to send a message through Life, unlock your Mac or sign in to a website.

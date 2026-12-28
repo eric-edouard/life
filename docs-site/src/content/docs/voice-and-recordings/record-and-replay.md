@@ -1,6 +1,6 @@
 ---
 title: Record and replay
-description: How do I pause, handle consent and play a recording again?
+description: Pausing and resuming a Limitless Pendant, handling recording consent and replaying recorded audio.
 ---
 
 Pause a Limitless Pendant from Life, from iPhone Control Center or Shortcuts, or by holding the pendant button. Life does not ask others for recording consent; following local laws is up to you.
@@ -32,6 +32,6 @@ While your phone plays a clip out loud, Life marks that time, so the pendant's c
 - Turn it off: Pause recording on the pendant or on its status screen in Life, or unpair the pendant.
 - Limits: Dictation, and some playback, can still end up in a transcript. Deleting a recording from memory hides it; the audio stays on your computer.
 
-How it works: [A day becomes memory](../how-its-built/memory/a-day-becomes-memory.md).
+How it works: [Memory processing pipeline](../how-its-built/memory/a-day-becomes-memory.md).
 
 Next: [Transcription and speakers](transcription-and-speakers.md).

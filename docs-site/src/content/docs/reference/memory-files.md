@@ -1,6 +1,6 @@
 ---
 title: Memory files
-description: What are the files and their formats?
+description: Files, formats and fields in the data folder.
 ---
 
 Life separates your durable data from host state. `LIFE_OWNER_DATA_DIR` chooses the data folder (in a checkout it defaults to a folder named `Life` in your home directory), kept in a local Git repository with no remote. Host state lives in `LIFE_STATE_DIR`.

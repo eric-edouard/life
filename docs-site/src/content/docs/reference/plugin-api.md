@@ -1,6 +1,6 @@
 ---
 title: Plugin API
-description: How do I build a plugin, and what can it declare and call? Generated from code.
+description: Plugin manifest, declarations and API calls. Generated from code.
 ---
 
 A Life plugin is a local folder under `$LIFE_STATE_DIR/plugins/<id>/` with a `plugin.json` manifest and either an in-process ES module (`entry`) or an out-of-process JSON-RPC 2.0 stdio command (`command`). Life loads enabled plugins at startup and never fetches plugins over the network.

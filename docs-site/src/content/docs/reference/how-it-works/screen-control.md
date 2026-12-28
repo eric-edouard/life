@@ -1,13 +1,13 @@
 ---
 title: "Computer control"
-description: "The owner sees and controls their Mac or PC from their phone, over the private link, while a sign on it says so."
+description: "Streams the computer screen to a paired phone over the encrypted link and relays input while an indicator stays visible."
 ---
 
-The owner sees and controls their Mac or PC from their phone, over the private link, while a sign on it says so.
+Streams the computer screen to a paired phone over the encrypted link and relays input while an indicator stays visible.
 
-The owner opens the computer’s screen on their phone, taps to click, and types with the phone’s keyboard. This helps when something needs a person, such as a check that the visitor is human.
+The owner opens the computer’s screen on the paired phone, taps to click, and types with the phone’s keyboard. This is used when a step requires manual interaction, such as a human-verification check.
 
-The view must be quick on a slow network, and it must never stay open unnoticed. The computer sends new pictures only as fast as the phone confirms them. A sign with Stop stays on the computer for the whole view, and the view closes when the phone goes quiet.
+The computer sends new frames only as fast as the phone confirms them. An indicator with Stop stays on the computer for the entire session, and the session closes when the phone stops responding.
 
 This is off by default. It gives full use of the computer, with no app hidden and no biometric check, so a person who holds the owner’s unlocked phone also has it. Only the paired phone app can open it, only over the private link. Agents and paired assistants cannot.
 
@@ -17,31 +17,31 @@ It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video enc
 
 ## Steps
 
-1. **Permission** (You): The owner turns on “Screen on your phone”. A Mac also asks for two system permissions.
+1. **Screen control permission** (You): The owner turns on “Screen on your phone”. A Mac also asks for two system permissions.
 
    On a Mac, Screen & System Audio Recording lets Life show the screen, and Accessibility lets it click and type. Without the second, the owner can look but not control, and the phone says how to change that.
 
    Windows asks for no such permission. Any ordinary program there may read the screen and send input, so Life’s own switch and checks are what limit it.
 
-2. **Opening the view** (Phone): The owner opens the view from Settings, or from a card on which an agent asks for help.
+2. **Opening the view** (Phone): The owner opens the view from Settings, or from an owner request card where an agent requests manual input.
 
    The button on a card only opens the owner’s view. It gives the agent no picture and no control, and it does not answer the card.
 
    If the view was refused or ended, the phone names the reason and offers the next action, such as “Turn it on” or “Try again”.
 
-3. **Check of the caller** (Computer): The host accepts only the owner’s phone app, and only when the request came over the private link.
+3. **Caller verification** (Computer): The host accepts only the owner’s phone app, and only when the request came over the private link.
 
    The host remembers which local connections the link itself opened. A request from any other connection is refused, even with the phone’s own valid token.
 
-   This keeps the screen off the public web address. A stolen token alone is not enough: the caller also needs the paired phone’s key. See [Private connection](private-connection.md).
+   This keeps the screen off the public web address. A stolen token alone is not enough: the caller also needs the paired phone’s key. See [Encrypted phone connection](private-connection.md).
 
-4. **One view at a time** (Computer): A new view closes the one before it. The host then checks the switch and the lock before it starts.
+4. **Single active session** (Computer): A new view closes the one before it. The host then checks the switch and the lock before it starts.
 
    The earlier phone shows “Open on another phone”. The next view waits until the earlier helper program has gone, so two phones never control the computer together.
 
    A locked computer is never shown. If the system does not say whether it is locked, the host treats it as locked.
 
-5. **Sign with Stop** (You): A sign shows that the iPhone is watching: in the Mac’s menu bar, or near the clock on Windows.
+5. **Active indicator with Stop** (You): Shows an indicator that the phone is viewing the screen: in the Mac’s menu bar, or near the clock on Windows.
 
    Its menu has Stop, which ends the view at once. On Windows, the system also draws a border around the display. If the Windows helper cannot show its sign, it refuses to start the view.
 
@@ -53,25 +53,25 @@ It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video enc
 
    A Mac encodes with its hardware. Windows uses the graphics card first, then a software encoder if one is installed. A PC without either says that it cannot show its screen.
 
-7. **Speed control** (Computer): The helper limits how much video is on its way, so a slow network shows fewer pictures, not old ones.
+7. **Frame rate control** (Computer): Limits in-flight video frames so a slow network reduces frame rate instead of queueing stale frames.
 
    The phone confirms the pictures it received. If confirmations arrive more than 0.3 seconds later than the network’s usual delay, the helper sends less. If they arrive quickly, it sends more, up to about 4 megabits a second.
 
-   Most pictures contain only what changed. The phone asks for a complete one when it cannot continue from the last. A still screen sends a picture about once a second, which shows that the view is alive.
+   Most pictures contain only what changed. The phone asks for a complete one when it cannot continue from the last. A still screen sends a picture about once a second, which confirms the view is active.
 
-8. **Picture on the phone** (Phone): The iPhone decodes each picture and shows it at once. The owner can zoom without affecting the computer.
+8. **Phone video decode** (Phone): The iPhone decodes each picture and shows it at once. The owner can zoom without affecting the computer.
 
    The phone stays awake while the view is open. It keeps no recording.
 
    If the token expires during a view, the phone opens the view again with a new one. After any other end, it waits for the owner’s tap.
 
-9. **Touches and typing** (Phone): The phone turns gestures and keys into numbered batches, and sends one batch at a time.
+9. **Touch and keyboard input** (Phone): The phone turns gestures and keys into numbered batches, and sends one batch at a time.
 
    A tap is a click, two fingers right-click or scroll, and hold then move drags. Extra keys give Command, Control, Escape, Tab and the arrows.
 
    A tap’s place is sent as a fraction of the display, so the size of the picture does not matter. If an answer is lost, the phone sends the same number again, and the host does not carry it out twice. Without this, a weak signal could turn one click into two.
 
-10. **Mouse and keyboard** (Computer): The helper clicks, scrolls and types on the computer as its own mouse and keyboard would.
+10. **Host input injection** (Computer): The helper clicks, scrolls and types on the computer as its own mouse and keyboard would.
 
    Input made for a display that is no longer shown is dropped, so it cannot land in the wrong place. The helper checks the lock again before it acts.
 
@@ -85,13 +85,13 @@ It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video enc
 
    A Windows PC can only be unlocked at the PC.
 
-- **End of the view** (Computer): The view ends on Close, Stop, a lock, a revoked phone, or 10 seconds without a word from the phone.
+- **Session end** (Computer): Ends the session on Close, Stop, a lock, a revoked phone, or 10 seconds without a message from the phone.
 
    Leaving the app also ends it. The host checks every second that the switch is on and that the phone is still paired.
 
    The helper releases every mouse button it holds before it leaves. If it was stopped by force, the host starts it once more only to release them. Otherwise the computer could be left in the middle of a drag.
 
-- **Record of the view** (Stored on your computer): The host writes one line: that the phone used the computer, for how long, and why it ended.
+- **Session audit log** (Stored on your computer): The host writes one line: that the phone used the computer, for how long, and why it ended.
 
    The line holds no picture, no typed word and no name of an app.
 

@@ -1,9 +1,9 @@
 ---
 title: "Assistant access"
-description: "Claude, ChatGPT and other assistants reach the owner’s computer at a public address, after the owner approves each one."
+description: "Exposes Life to approved external assistants (Claude, ChatGPT and others) over a public address with end-to-end TLS."
 ---
 
-Claude, ChatGPT and other assistants reach the owner’s computer at a public address, after the owner approves each one.
+Exposes Life to approved external assistants (Claude, ChatGPT and others) over a public address with end-to-end TLS.
 
 The owner can connect Life to an assistant such as Claude or ChatGPT. The assistant can then search the owner’s memory and act in Life on the owner’s words.
 
@@ -17,43 +17,43 @@ The address is created after a phone (iPhone or Android) is paired. New addresse
 
 ## Steps
 
-1. **Proof from the phone app** (Phone): The paired phone gets a hardware attestation from Apple or Android Keystore that a genuine app asks for this computer’s address.
+1. **Phone app attestation** (Phone): The paired phone gets a hardware attestation from Apple or Android Keystore that a genuine app asks for this computer’s address.
 
    The web relay first gives a challenge that is valid for one day and for one computer. On iPhone, Apple’s App Attest signs it together with the computer’s id. On Android, Android Keystore signs a hardware key attestation chain with the challenge. The proof names no person and no device.
 
    Without this, anyone could take names in bulk. The phone does it silently after pairing and when the app opens, at most once a day.
 
-2. **Name of the address** (Outside service): The web relay checks the proof and reserves a name: a random one, or one the owner chose.
+2. **Address reservation** (Outside service): The web relay checks the proof and reserves a name: a random one, or one the owner chose.
 
    Life’s developer runs the web relay, on Fly. It refuses names that look like a sign-in page or another company. A name stays reserved for its owner, who can move it to a new computer during a planned move. It allows 10 new names a week in total, and its operator can retire one.
 
    The relay writes a DNS record that lets only this computer’s Let’s Encrypt account obtain a certificate for the name. It stores the name, the computer’s id, that account and dates, never an IP address.
 
-3. **Certificate on the computer** (Computer): The host makes its own key and gets a certificate from Let’s Encrypt. The key never leaves the computer.
+3. **Host TLS certificate** (Computer): The host makes its own key and gets a certificate from Let’s Encrypt. The key never leaves the computer.
 
    Let’s Encrypt asks the address for a one-time answer. The web relay passes that question to the host, which answers from memory. The host renews the certificate after two thirds of its life and tries again within minutes if the first one fails.
 
    The name becomes public in the certificate logs. Once a day the host searches those logs through Cert Spotter for a certificate made with another key, because the owner of the domain could in theory obtain one.
 
-4. **Address in use** (Computer): The new address becomes the one assistants use, unless the owner already set another address.
+4. **Active address** (Computer): The new address becomes the one assistants use, unless the owner already set another address.
 
    Life never replaces an address or a tunnel that the owner set. A random name can be replaced once by a chosen one. Both names then stay valid on the same certificate, so the old address still leads to the computer.
 
    The host restarts its gateway after a change of address. Tokens name the address they were made for, so an app must renew its token, and some apps may ask the owner to sign in again.
 
-5. **Adding Life to an assistant** (You): The owner copies the address from the phone or the computer into Claude, ChatGPT or another assistant.
+5. **Assistant registration** (You): The owner copies the address from the phone or the computer into Claude, ChatGPT or another assistant.
 
    MCP is the open protocol that these assistants use to call tools. The app finds the sign-in page by itself from the address.
 
    A registering app may only send its sign-in answer to Claude’s or ChatGPT’s own addresses, or to a program on the same computer as the browser. An assistant hosted on any other website is refused.
 
-6. **The web relay** (Outside service): The relay reads only the name a visitor asks for, then passes the encrypted bytes to that computer.
+6. **Web relay** (Outside service): The relay reads only the name a visitor asks for, then passes the encrypted bytes to that computer.
 
    The start of an encrypted web connection names the site it wants. The relay looks up that name and opens a stream to the computer over the same iroh network that the phone uses. It passes everything else unopened, and closes connections for unknown names.
 
-   It can see IP addresses, the requested name, times and amounts. If the computer is off, there is no copy elsewhere to answer, so the assistant cannot use Life. See [Private connection](private-connection.md).
+   It can see IP addresses, the requested name, times and amounts. If the computer is off, there is no copy elsewhere to answer, so the assistant cannot use Life. See [Encrypted phone connection](private-connection.md).
 
-7. **Decryption on the computer** (Computer): The host recognises the web relay by its fixed id, then decrypts the traffic with its own key.
+7. **Host TLS termination** (Computer): The host recognises the web relay by its fixed id, then decrypts the traffic with its own key.
 
    The relay may use only two doors on the computer: this encrypted port and the certificate question. It cannot use the phone’s protocol.
 
@@ -71,7 +71,7 @@ The address is created after a phone (iPhone or Android) is paired. New addresse
 
    Life is the only issuer of these tokens. Each token names one address and one app, so a token from another service is refused.
 
-10. **Check on every call** (Computer): For each call, the host checks the signature, the end time, the address and that the app is still paired.
+10. **Per-call token check** (Computer): For each call, the host checks the signature, the end time, the address and that the app is still paired.
 
    A call without a valid token gets a refusal that says where to sign in. No memory is read before this check.
 
@@ -85,13 +85,13 @@ The address is created after a phone (iPhone or Android) is paired. New addresse
 
    A typed code approves an ordinary app. It can never give the rights of the owner’s phone, which need the secret inside the QR code.
 
-- **What an assistant can use** (Computer): It can search memory, chats and payments, and carry out the owner’s words. Phone-only actions are refused.
+- **Assistant tool permissions** (Computer): It can search memory, chats and payments, and carry out the owner’s words. Phone-only actions are refused.
 
    An ordinary paired assistant counts as the owner. It can change to-do items and settings, correct and delete memory, propose a draft, start agents with full access and record the owner’s answer to a request. Choosing the send option of a draft sends it exactly as shown. The tool’s instructions allow this only after the owner’s explicit answer in that chat, so the owner relies on the assistant to follow them.
 
    Only the owner’s phone or Mac app can make pairing codes, act inside a chat, or confirm “Are you sure?”. Only the phone can show the screen or unlock a Mac.
 
-   An app paired under an agent’s name has less: tools reserved for the owner are refused, and its reads are cut to a fixed size. See [Draft, approval and one send](approved-send.md).
+   An app paired under an agent’s name has less: tools reserved for the owner are refused, and its reads are cut to a fixed size. See [Draft approval and sending](approved-send.md).
 
 - **Revocation** (You): The owner revokes one app on the phone. Its tokens stop working from its next call.
 

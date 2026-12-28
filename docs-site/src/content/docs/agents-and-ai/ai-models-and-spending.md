@@ -1,6 +1,6 @@
 ---
 title: AI models and spending
-description: Which AI reads my data, and how do I limit spending?
+description: Choosing AI providers by role, setting pay-per-use spending limits, and reserving subscription quota.
 ---
 
 You choose which AI provider builds your memory and runs agents: Claude, ChatGPT or OpenRouter. You can set a monthly amount for pay-per-use spending, set per-task stops and reserve part of a subscription quota.
@@ -39,6 +39,6 @@ Spending limits apply to pay-per-use accounts such as OpenRouter. Claude and Cha
 - Turn it off: Switch providers, lower **Spending limit**, or switch off **Automatic work** in **Settings**, **Automation**, **Agents and apps**.
 - Limits: Redaction strips payment card numbers, IBANs and labelled secrets, not general private text, images, PDFs or files an agent opens. Subscriptions do not count toward **Spending limit**.
 
-How it works: [One layer, any provider](../how-its-built/agents/one-layer-any-provider.md).
+How it works: [Switching AI providers](../how-its-built/agents/one-layer-any-provider.md).
 
 Next: [Website sign-in](website-sign-in.md).

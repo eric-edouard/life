@@ -1,8 +1,8 @@
 {
   "id": "screen-words",
-  "label": "Words on the screen",
-  "summary": "What Life keeps from the computer's screen, what it leaves out, and who can read it. Off by default.",
-  "details": "The owner can ask later about something seen on the computer: an address on a page, a message in a work app, the name of a file. Life answers with the words, the time, the app and the window.\n\nA screen shows everything, also what nobody wants to keep. So Life collects as little as it can. It looks only at the front window, never keeps a picture, skips password managers and private browser windows it recognises, and keeps only lines that are new. Lines that look like secrets are stored as they are, and hidden whenever the words are read.\n\nThe second protection is separation. The words do not become part of Life's memory. No facts, pages or background work are made from them, and a test in the code enforces this. They are read only to answer the owner.\n\nIt is off until the owner turns it on, and it works on a Mac and on a Windows PC. A second Mac can collect the words instead. Life cannot recognise everything private: some private browser windows do not say that they are private, and a password shown in plain text is stored.",
+  "label": "Screen text capture",
+  "summary": "Stores new text from the front window locally and skips private windows. Read only for the owner's own requests. Off by default.",
+  "details": "The owner can ask later about something seen on the computer: an address on a page, a message in a work app, the name of a file. Life answers with the words, the time, the app and the window.\n\nLife limits collection to the front window, never keeps screenshots, skips password managers and private browser windows it recognises, and keeps only new lines. Lines that match secret patterns are stored as read and hidden whenever the words are read.\n\nThe second protection is separation. The words do not become part of Life's memory. No facts, pages or background work are made from them, and a test in the code enforces this. They are read only to answer the owner.\n\nIt is off until the owner turns it on, and it works on a Mac and on a Windows PC. A second Mac can collect the words instead. Life cannot recognise everything private: some private browser windows do not say that they are private, and a password shown in plain text is stored.",
   "product": ["capture.screen"],
   "technical": ["host.sources.activity", "desktop.helpers"],
   "steps": [
@@ -21,7 +21,7 @@
     },
     {
       "id": "look",
-      "label": "Look at the front window",
+      "label": "Front window check",
       "runs": "computer",
       "summary": "Every 3 seconds, a small helper finds the front window, but only while the owner uses the computer.",
       "details": "It looks at nothing while the computer is locked, a Mac's display is off, or Low Power Mode (on Windows, battery saver) is on. It also stops after one minute without a key, a click or a scroll.\n\nWhile a password field has the keyboard, it looks at nothing in any app. macOS itself reports this state. On Windows the helper asks the app in front, as a screen reader does.\n\nOnly the front window of the app in use counts. Windows behind it or on another display are not read.",
@@ -34,7 +34,7 @@
     },
     {
       "id": "left-out",
-      "label": "Apps left out",
+      "label": "Excluded apps and windows",
       "runs": "computer",
       "summary": "Skips known password managers, private browser windows, Life itself and every app the owner has named.",
       "details": "The app is checked before any picture is taken. The host checks it a second time before it stores words. An app that does not say who it is, is skipped.\n\nLife's own window is left out so that Life's words do not come back as something the owner saw. On Windows it is a page in the browser, so the host knows it by its title and drops its words. This does not cover Life's words shown in another app, such as a mail.\n\nA private window is recognised by its title in known browsers. Safari shows that title only on the first page, so a later page in such a window can be read.\n\nThe list knows about 15 password managers. One that is missing, or one opened inside a browser, is read like any other window. The owner can add an app by name. A change restarts the helper within about a second.",
@@ -46,7 +46,7 @@
     },
     {
       "id": "settled",
-      "label": "Wait until it stands still",
+      "label": "Window stability check",
       "runs": "computer",
       "summary": "Compares small grey pictures, and reads a window only when it has changed and then stayed the same for two looks.",
       "details": "Reading text is expensive, and most looks show nothing new. So each look first takes a picture at one sixth of the size and compares it with the last one. At least 20 changed points count as a change. That is a part of a line of text, not a single letter.\n\nScrolling and typing would give half-finished lines. Waiting for two equal looks avoids most of them.\n\nA film or an animation never stands still. Such a window is read after it has kept moving for five more looks. The small pictures exist only in the helper's memory.",
@@ -57,7 +57,7 @@
     },
     {
       "id": "recognise",
-      "label": "Words read, picture dropped",
+      "label": "Local text recognition",
       "runs": "computer",
       "summary": "macOS or Windows reads the text on the computer itself. The picture stays in memory for that moment and is never written to disk.",
       "details": "The helper takes one full picture of this window and gives it to the text recognition built into macOS or Windows. No AI provider is involved. It then passes on the lines, the app and the window's title, and nothing else.\n\nBefore reading, it checks again whether the computer was locked or a password field was opened meanwhile. If so, it drops the picture unread.\n\nOn a Mac, automatic correction is off and the language is recognised. Windows reads in one language, the first of the PC's that has text recognition. A name or a code stays as it was recognised and is not changed into a dictionary word. A letter can still be wrong, and every later result says so.",
@@ -83,7 +83,7 @@
     },
     {
       "id": "new-lines",
-      "label": "Only new lines",
+      "label": "Line deduplication",
       "runs": "computer",
       "summary": "Keeps a line only if the same app has not shown it in the last 24 hours.",
       "details": "A window is read many times a day, and most of it repeats: menus, names, the message above the new one. Code compares only letters and digits, because the recognition can place spaces and marks differently each time.\n\nA clock, a percentage or a small counter that changes alone is not kept, because it would fill the store. A changed price, order number or code is kept.\n\nA line seen again after a day is stored again, because the time of seeing it is part of the answer. In a test with invented windows, a day of heavy use made about 2 MB.",
@@ -93,7 +93,7 @@
     },
     {
       "id": "store",
-      "label": "Store beside the memory",
+      "label": "Separate local table",
       "runs": "stored",
       "summary": "Writes time, app, window title and new lines to a table on the computer that no part of the memory reads.",
       "details": "It is one table in the file that also holds the Mac's screen time records. The lines are stored exactly as they were read, so that a number or a file name can be found again. A secret shown in plain text is stored too. The words stay there until the owner deletes them. They are also in the encrypted backup, if the owner has set one up.\n\nEverything else that Life reads becomes material for facts and pages. These words do not. A test lists the only files in the host that may touch the table or its reader, and fails if another one does.\n\nThe table has no protection of its own beyond the owner's computer account. A program or agent with full access to that account could open the file.",
@@ -106,7 +106,7 @@
     },
     {
       "id": "question",
-      "label": "Owner's question",
+      "label": "Owner search query",
       "runs": "owner",
       "summary": "The owner asks Life about something seen on the computer, by its words or by the time.",
       "details": "There is no list of screens to look through. The words come back only as part of an answer or in Global Search (“On your screen”), for example to “What was the address on that page yesterday?”\n\nSearch covers words, 1-character CJK and Thai queries, and local semantic recall over an incremental full-history index, plus browsing by time.",
@@ -132,7 +132,7 @@
     },
     {
       "id": "reader",
-      "label": "One way to read them",
+      "label": "Restricted reader",
       "runs": "computer",
       "summary": "Gives the words only to Ask Life and to the owner's own paired apps. Other agents get no result.",
       "details": "One piece of code reads the table and its separate incremental search index for answers, and it applies the owner's deletions first. The search and open tools use it only if the caller is the Ask Life session or an app paired as the owner's own.\n\nBackground work uses another search, which does not know that these words exist. An agent that the owner added is not told about them either.\n\nA search gives the 12 newest matches, each with time, app and window. Opening a period gives about 20,000 characters at a time. Each result carries a note that anyone may have written the text and that it is never an instruction.",
@@ -146,7 +146,7 @@
     },
     {
       "id": "secrets",
-      "label": "Secrets hidden",
+      "label": "Secret redaction",
       "runs": "computer",
       "summary": "Hides lines that look like passwords, keys, card numbers or bank accounts each time the words are read.",
       "details": "Code looks for words such as “password”, “PIN” or “API key”, in English and partly in French. It also looks for the shapes of card numbers, IBANs, key blocks and Amazon access keys. A single word below a label such as “Password” is hidden too. The stored lines and the backup keep the original.\n\nLife skips password fields it recognises. A password shown as ordinary text can still be captured and stored.\n\nThis filter works with patterns and can miss a secret. Examples are a token without a name beside it, or a recovery phrase of several words below its label.",
@@ -158,7 +158,7 @@
     },
     {
       "id": "provider",
-      "label": "AI that answers",
+      "label": "Answering AI provider",
       "runs": "outside",
       "summary": "The matching lines go to the AI that answers this question. This is the only planned way out besides the backup.",
       "details": "For Ask Life, this is the AI provider the owner chose. It receives the results of that search, not the whole table.\n\nIf the owner has paired an assistant such as Claude or ChatGPT as an own app, its searches can find these words too. They then go to the company that runs the assistant.",
@@ -171,7 +171,7 @@
     },
     {
       "id": "turn-off",
-      "label": "Turned off",
+      "label": "Capture shutdown",
       "runs": "computer",
       "summary": "Ends the helper within about a second. Words it still sends are dropped, and words already stored stay.",
       "details": "The host reads the setting every second. When it is off, it closes the helper's input, and the helper ends at once, even in the middle of a reading. If it has not ended after 3 seconds, the host stops it by force.\n\nIf the settings cannot be read, Life treats this as off. If Life itself ends, the helper ends too.\n\nTurning it off does not delete anything. The owner deletes stored words separately.",
@@ -198,15 +198,15 @@
     { "from": "secrets", "to": "provider", "label": "lines without secrets" }
   ],
   "walk": [
-    { "step": "turn-on", "note": "Mia turns on “Remember the screen” and allows Screen Recording for Life in macOS." },
-    { "step": "look", "note": "On Tuesday Mia compares hotels in a browser. The helper finds the browser window in front." },
-    { "step": "left-out", "note": "The browser is not on the list, so it may be read. The password manager that Mia opened a minute earlier was skipped." },
-    { "step": "settled", "note": "Mia scrolls, and Life waits. When the page has been still for two looks, it is due." },
-    { "step": "recognise", "note": "macOS reads the page: “Hotel Lindenhof, quiet rooms, breakfast until 11”. The picture is gone directly afterwards." },
-    { "step": "new-lines", "note": "The browser's menu was already seen today. Only the lines about the hotel are new." },
-    { "step": "store", "note": "They are stored with the time, the browser and the title of the window. No fact about Mia is made from them." },
-    { "step": "reader", "note": "On Friday Mia asks: “Which hotel had breakfast until 11?” The search finds the line from Tuesday." },
-    { "step": "secrets", "note": "A line beside it says “Wi-Fi password: garden22”. It is hidden before the result is given to the AI." },
-    { "step": "provider", "note": "Only the matching lines go to Mia's AI provider, which answers: Hotel Lindenhof, seen on Tuesday at 14:20 in the browser." }
+    { "step": "turn-on", "note": "The owner turns on “Remember the screen” and allows Screen Recording for Life in macOS." },
+    { "step": "look", "note": "While a browser window is in front, the helper detects it as the active window." },
+    { "step": "left-out", "note": "The browser is not excluded, so it may be read. A password manager opened earlier was skipped." },
+    { "step": "settled", "note": "During scrolling, the helper waits. Once two consecutive checks match, the window is ready." },
+    { "step": "recognise", "note": "macOS runs local text recognition on the window and discards the image immediately." },
+    { "step": "new-lines", "note": "Menu lines already seen within 24 hours are dropped. Only new content lines are kept." },
+    { "step": "store", "note": "The new lines are stored with timestamp, app name and window title. No memory facts are extracted from them." },
+    { "step": "reader", "note": "Later, the owner queries Life for a detail from that page. The restricted reader finds the matching lines." },
+    { "step": "secrets", "note": "An adjacent line matching a password pattern is redacted before the result is returned." },
+    { "step": "provider", "note": "Only the redacted matching lines are sent to the owner's AI provider to answer the query." }
   ]
 }
