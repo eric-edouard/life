@@ -27,11 +27,26 @@ class SyncDecisionsTest {
     }
 
     @Test fun anUploadGoesOnlyWhileSyncIsOnAndWaitsForAPairingItCannotRead() {
-        fun turn(isSyncOn: Boolean = true, isPaired: Boolean = false, isUnread: Boolean = false) = UploadWorker.turn(isSyncOn, isPaired, isUnread)
+        fun turn(
+            isSyncOn: Boolean = true,
+            isPaired: Boolean = false,
+            isUnread: Boolean = false,
+            hasPendant: Boolean = true,
+            hasWaiting: Boolean = false,
+            uploadAfterForget: Boolean = false,
+        ) = UploadWorker.turn(
+            isSyncOn, isPaired, isUnread,
+            hasPendant = hasPendant, hasWaiting = hasWaiting, uploadAfterForget = uploadAfterForget,
+        )
         assertEquals(UploadWorker.Turn.Send, turn(isPaired = true))
-        assertEquals("sync went off since", UploadWorker.Turn.Nothing, turn(isSyncOn = false, isPaired = true))
+        assertEquals("sync went off since", UploadWorker.Turn.Nothing, turn(isSyncOn = false, isPaired = true, hasWaiting = true, uploadAfterForget = true))
         assertEquals(UploadWorker.Turn.Later, turn(isUnread = true))
         assertEquals("pairing starts one", UploadWorker.Turn.Nothing, turn())
+        // Forgotten pendant: uploads only if sync was on at Forget; held when sync was off or no record exists.
+        assertEquals(UploadWorker.Turn.Send, turn(isSyncOn = false, isPaired = true, hasPendant = false, hasWaiting = true, uploadAfterForget = true))
+        assertEquals(UploadWorker.Turn.Later, turn(isSyncOn = false, isUnread = true, hasPendant = false, hasWaiting = true, uploadAfterForget = true))
+        assertEquals("sync was off at Forget or no record", UploadWorker.Turn.Nothing, turn(isSyncOn = false, isPaired = true, hasPendant = false, hasWaiting = true, uploadAfterForget = false))
+        assertEquals(UploadWorker.Turn.Nothing, turn(isSyncOn = false, isPaired = true, hasPendant = false, hasWaiting = false, uploadAfterForget = true))
     }
 
     @Test fun onlyAPendantThatIsHereStartsSync() {

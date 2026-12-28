@@ -130,6 +130,16 @@ public struct DerivedAudioDirectory: Sendable {
     }
 
     /// The device's playback sidecars by file name, each with when it was last written.
+    /// Sidecar file names on disk for `deviceID` without reading per-file attributes.
+    public func sidecarNames(deviceID: String) throws -> [String] {
+        let directory = directory(deviceID)
+        guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(atPath: directory.path).filter {
+            $0.hasSuffix(".segment.json")
+        }
+    }
+
+    /// Sidecar files on disk for `deviceID`, with when each was written.
     public func sidecarFiles(deviceID: String) throws -> [(name: String, modified: Date)] {
         let directory = directory(deviceID)
         guard FileManager.default.fileExists(atPath: directory.path) else { return [] }

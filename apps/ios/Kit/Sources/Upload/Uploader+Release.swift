@@ -9,9 +9,6 @@ import Timeline
 extension Uploader {
     /// How long a page stays here at least: if the computer breaks before it wrote the words down, they can be sent again.
     static let keptBeforeLettingGo: TimeInterval = 86_400
-    /// How long a page of a pendant replaced since stays, sent or not: nothing sends its speech any more, and pairing another
-    /// computer forgets how far it had come.
-    static let keptOfAReplacedPendant: TimeInterval = 7 * 86_400
     /// How long the bytes of a damaged page stay, for a repair.
     static let evidenceKept: TimeInterval = 7 * 86_400
     /// A choice also counts for what was captured this close to it, as on the server (`store/recording-choices.ts`).
@@ -46,18 +43,16 @@ extension Uploader {
         guard !pages.isEmpty else { return }
         let sent = try state(of: device)?.nextPage ?? 0
         let before = now.addingTimeInterval(-Self.keptBeforeLettingGo)
-        let beforeUnsent = now.addingTimeInterval(-Self.keptOfAReplacedPendant)
-        let due = pages.filter {
-            ($0.index < sent && $0.receivedAt < before) || (device != deviceID && $0.receivedAt < beforeUnsent)
-        }.map(\.index)
+        // Only pages that were already sent may be released, whether the pendant is currently paired or forgotten.
+        let due = pages.filter { $0.index < sent && $0.receivedAt < before }.map(\.index)
         if !due.isEmpty {
             try await scanner.dropPlayback(deviceID: device, of: IndexSet(due.map(Int.init)))
             // A pendant replaced since anchors no page after its last one.
             let anchors =
-                try await scanner.anchorPages(deviceID: device) + (device == deviceID ? [] : [UInt64(Int64.max)])
+                try await scanner.anchorPages(deviceID: device) + (device == activeDeviceID ? [] : [UInt64(Int64.max)])
             try await source.release(deviceID: device, pages: due, anchors: anchors)
             // The pages not to send are read again: these are among them now.
-            held = nil
+            deviceState[device]?.held = nil
             event("audio.let_go", ["pages": "\(due.count)"])
         }
         let gone = try await source.releasedPages(deviceID: device)

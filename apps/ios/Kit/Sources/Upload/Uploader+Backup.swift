@@ -71,10 +71,11 @@ extension Uploader {
             "SELECT 1 FROM backup WHERE kind = 'snapshot' AND name = ?1 AND outcome IN ('sent','held')",
             [.text(today)]
         ) { $0.int(0) }.isEmpty
+        let backupDevice = try await backupSource()
         if snapshot || !packs.isEmpty {
             // A pack that opens from here on seals after the look below, so what it seals waits for the next round.
             let open = try packIDs().last ?? 0
-            let held = try await client.backup(source: deviceID)
+            let held = try await client.backup(source: backupDevice)
             hashes = Dictionary(grouping: held.packs, by: \.name).mapValues { Set($0.map(\.sha256)) }
             keptLess = held.keptLess.map(Self.stretches) ?? []
             try await letGo(keptLess)
@@ -91,7 +92,10 @@ extension Uploader {
         if snapshot && !packsFirst {
             guard canRunHeavyWork(), meter.admit() else { return skipped }
             givePacksNextRound = true
-            guard try await attempt("snapshot", today, &skipped, { try await sendSnapshot(today, keptLess: keptLess) })
+            guard
+                try await attempt(
+                    "snapshot", today, &skipped,
+                    { try await sendSnapshot(today, source: backupDevice, keptLess: keptLess) })
             else {
                 return skipped
             }
@@ -101,10 +105,17 @@ extension Uploader {
             guard canRunHeavyWork(), meter.admit(bytes: pack.bytes) else { return skipped }
             guard
                 try await attempt(
-                    "pack", pack.name, &skipped, { try await sendPack(pack, held: hashes[pack.name] ?? []) })
+                    "pack", pack.name, &skipped,
+                    { try await sendPack(pack, source: backupDevice, held: hashes[pack.name] ?? []) })
             else { return skipped }
         }
         return skipped
+    }
+
+    private func backupSource() async throws -> String {
+        if let activeDeviceID { return activeDeviceID }
+        if let backupDeviceID { return backupDeviceID }
+        return try await source.devices().max() ?? deviceID
     }
 
     // MARK: Items
@@ -149,7 +160,7 @@ extension Uploader {
         }
     }
 
-    private func sendPack(_ pack: SealedPack, held: Set<String>) async throws {
+    private func sendPack(_ pack: SealedPack, source backupDevice: String, held: Set<String>) async throws {
         // Mapped, not read, then sent from the file: 64 MB stays on disk.
         let (sha, bytes) = try await paced {
             let body = try Data(contentsOf: pack.url, options: .alwaysMapped)
@@ -159,13 +170,15 @@ extension Uploader {
             try record("pack", pack.name, bytes: bytes, sha256: sha, "held")
             return
         }
-        try await client.putPack(source: deviceID, name: pack.name, file: pack.url, sha256: sha)
+        try await client.putPack(source: backupDevice, name: pack.name, file: pack.url, sha256: sha)
         try record("pack", pack.name, bytes: bytes, sha256: sha, "sent")
     }
 
     /// `VACUUM INTO` from a connection of its own: a read of the receipts as they are, which capture keeps writing
     /// meanwhile (`Export.Backup` does the same).
-    private func sendSnapshot(_ date: String, keptLess: [ClosedRange<CaptureInstant>]) async throws {
+    private func sendSnapshot(
+        _ date: String, source backupDevice: String, keptLess: [ClosedRange<CaptureInstant>]
+    ) async throws {
         let file = prepared.appending(path: "source-\(date).sqlite")
         try? FileManager.default.removeItem(at: file)
         defer { try? FileManager.default.removeItem(at: file) }
@@ -181,7 +194,7 @@ extension Uploader {
             let body = try Data(contentsOf: file, options: .alwaysMapped)
             return (sha256Hex(body), Int64(body.count))
         }
-        try await client.putSourceDB(source: deviceID, file: file, sha256: sha)
+        try await client.putSourceDB(source: backupDevice, file: file, sha256: sha)
         try record("snapshot", date, bytes: bytes, sha256: sha, "sent")
     }
 

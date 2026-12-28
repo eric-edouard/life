@@ -88,6 +88,8 @@ final class SyncStore {
     @ObservationIgnored private var driver: Driver?
     /// The capture slot `driver` reads (`CaptureStore.deviceID`).
     @ObservationIgnored private var driverDeviceID: String?
+    /// Whether `driver` was built with a paired pendant (`CaptureStore.pairedPeripheral != nil`).
+    @ObservationIgnored private var driverHasActivePendant = false
     /// The paired server identity `driver` is pinned to (`PinnedPairing.serverID`).
     @ObservationIgnored private var driverServerID: String?
     /// Whether `driver` was built with a capture half (`capture.sourceStore != nil`).
@@ -507,6 +509,7 @@ final class SyncStore {
         lastWakeHeardAt = nil
         driver = nil
         driverDeviceID = nil
+        driverHasActivePendant = false
         driverServerID = nil
         driverHasCapture = false
         refreshPairing()
@@ -699,8 +702,10 @@ final class SyncStore {
     /// feed still sync, and it rebuilds with capture once a source store opens.
     private func setUp() -> Driver? {
         guard !changingPairing else { return nil }
-        // Pairing another kind of pendant (an Omi), another Voice server, or opening the source store rebuilds the driver.
+        // Pairing another kind of pendant (an Omi), another Voice server, forgetting a pendant, or opening the source
+        // store rebuilds the driver.
         let deviceID = CaptureStore.deviceID
+        let hasActivePendant = CaptureStore.pairedPeripheral != nil
         let pinned = DeviceToken.app.pinned
         let serverID = pinned?.serverID
         let source = capture.sourceStore
@@ -710,7 +715,9 @@ final class SyncStore {
         #else
             wantsCapture = source != nil
         #endif
-        if let driver, driverDeviceID == deviceID, driverServerID == serverID, driverHasCapture == wantsCapture {
+        if let driver, driverDeviceID == deviceID, driverHasActivePendant == hasActivePendant,
+            driverServerID == serverID, driverHasCapture == wantsCapture
+        {
             return driver
         }
         guard let library else { return nil }
@@ -731,6 +738,7 @@ final class SyncStore {
                 library: library, client: client, capture: nil, event: appEvent,
                 onPushTokenNeeded: refreshPushToken)
             driverDeviceID = deviceID
+            driverHasActivePendant = hasActivePendant
             driverServerID = serverID
             driverHasCapture = false
             return driver
@@ -745,6 +753,7 @@ final class SyncStore {
             let uploader = try Uploader(
                 source: source, scanner: scanner, client: client,
                 directory: support.appending(path: "upload", directoryHint: .isDirectory),
+                isActive: hasActivePendant, backupDeviceID: CaptureStore.lastDeviceID,
                 inBackground: { Self.inBackground.withLock { $0 } }, event: appEvent)
             let worker = DerivedAudioWorker(
                 store: source, output: derived,
@@ -756,6 +765,7 @@ final class SyncStore {
                 library: library, client: client, capture: .init(worker: worker, uploader: uploader), event: appEvent,
                 onPushTokenNeeded: refreshPushToken)
             driverDeviceID = deviceID
+            driverHasActivePendant = hasActivePendant
             driverServerID = serverID
             driverHasCapture = true
             return driver

@@ -20,7 +20,6 @@ final class TimelineStore {
         try db.execute("PRAGMA busy_timeout = 5000;")
         try db.migrate(
             Self.migrations, tooNew: TimelineStoreError.unknownSchemaVersion,
-            steps: [Self.listingDropped: { try self.indexUnlisted(derived, deviceID: deviceID) }],
             flushes: flushes)
         if let prior = DeviceKind(deviceID: deviceID)?.deviceID, prior != deviceID {
             try Self.migrateSingleDeviceID(db, from: prior, to: deviceID)
@@ -45,17 +44,43 @@ final class TimelineStore {
         }
     }
 
-    /// Oct 15: the scanner stopped listing the derived directory; the worker hands it each sidecar instead. A sidecar an
-    /// older build wrote but its scanner never listed (a run cut between the two) has a finished job, so nothing would
-    /// hand it: the migration that drops the listing's date mark lists the directory once and indexes what is missing.
-    /// An unreadable sidecar is left out, as its job left it.
-    private func indexUnlisted(_ derived: DerivedAudioDirectory, deviceID: String) throws {
+    func isSidecarsIndexed(deviceID: String) throws -> Bool {
+        try scanState(deviceID: deviceID).sidecarsIndexed == true
+    }
+
+    /// Once per stored device, atomically indexes any finished analysis sidecars already on disk that `sidecars` lacks
+    /// (for example, recordings of a forgotten or replaced pendant analysed on an older build whose scanner dropped
+    /// them). Skips sidecars whose jobs are still queued, lists names without per-file attributes, and commits rows
+    /// and `sidecarsIndexed = true` in one transaction.
+    @discardableResult
+    func indexUnlistedIfNeeded(
+        _ derived: DerivedAudioDirectory, deviceID: String,
+        queuedJobs: [ClosedRange<UInt64>] = [],
+        beforeMarkIndexed: () throws -> Void = {}
+    ) throws -> Int {
+        guard try scanState(deviceID: deviceID).sidecarsIndexed != true else { return 0 }
         let known = Set(
             try db.query("SELECT name FROM sidecars WHERE device_id = ?1", [.text(deviceID)]) { $0.text(0) })
-        let missing = try derived.sidecarFiles(deviceID: deviceID).map(\.name).filter { !known.contains($0) }
-        try indexRows(
-            missing.compactMap { name in (try? derived.segment(deviceID: deviceID, named: name)).map { (name, $0) } },
-            deviceID: deviceID)
+        let missing = try derived.sidecarNames(deviceID: deviceID).filter { name in
+            guard !known.contains(name) else { return false }
+            if let pages = DerivedAudioDirectory.pages(ofSidecar: name),
+                queuedJobs.contains(where: { $0.overlaps(pages) })
+            {
+                return false
+            }
+            return true
+        }
+        let loaded = missing.compactMap { name in
+            (try? derived.segment(deviceID: deviceID, named: name)).map { (name, $0) }
+        }
+        try db.transaction {
+            if !loaded.isEmpty { try indexRows(loaded, deviceID: deviceID) }
+            try beforeMarkIndexed()
+            var state = try scanState(deviceID: deviceID)
+            state.sidecarsIndexed = true
+            try setScanState(state, deviceID: deviceID)
+        }
+        return loaded.count
     }
 
     // MARK: Scan
@@ -505,6 +530,8 @@ struct ScanState: Codable, Equatable {
     /// Indices the device reported unreadable (`SourceStore.gaps`).
     var gaps: [UInt64] = []
     var pauses = Mark()
+    /// Whether existing sidecars on disk for this device have been checked against the index (`indexUnlistedIfNeeded`).
+    var sidecarsIndexed: Bool?
 
     /// How many rows an append-mostly input held, and its latest key.
     struct Mark: Codable, Equatable {

@@ -48,7 +48,9 @@ private func syntheticOpusCycle() throws -> [Data] {
 
 /// The seconds in `range` of a speech-like signal (harmonic voice, 3 s on, 1 s off), one Pendant page each.
 /// Pages of one second each, stamped `shift` seconds after their index.
-func persistPages(_ range: Range<Int>, in store: SourceStore, shift: Int64 = 0) async throws {
+func persistPages(
+    _ range: Range<Int>, in store: SourceStore, shift: Int64 = 0, deviceID: String = "limitless-pendant"
+) async throws {
     let packets: [Data] = try syntheticOpusCycle()
     let packetsPerSecond: Int = 50
     let cycleCount: Int = kSyntheticCycleSeconds * packetsPerSecond
@@ -69,7 +71,7 @@ func persistPages(_ range: Range<Int>, in store: SourceStore, shift: Int64 = 0) 
         }
         _ = try await store.persist(
             RawPage(
-                key: PageKey(deviceID: "limitless-pendant", index: UInt64(index)), session: 7, deviceTimeMillis: stamp,
+                key: PageKey(deviceID: deviceID, index: UInt64(index)), session: 7, deviceTimeMillis: stamp,
                 payload: buffer.data, receivedAt: .now))
     }
 }
