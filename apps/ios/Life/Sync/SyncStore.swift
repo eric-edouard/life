@@ -31,8 +31,10 @@ import Upload
 @Observable
 final class SyncStore {
     /// The one in Info.plist (`$(PHONE_BUNDLE_ID).processing`, project.yml).
-    static let backgroundTaskID = !PhoneServices.usesBackgroundTasks ? "" :
-        (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])?.first ?? ""
+    static let backgroundTaskID =
+        !PhoneServices.usesBackgroundTasks
+        ? ""
+        : (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])?.first ?? ""
 
     /// The phone's network path, shared with Life's store.
     let path: NetworkPath

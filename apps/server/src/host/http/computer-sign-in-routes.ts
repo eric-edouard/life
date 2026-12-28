@@ -4,11 +4,11 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
 import { HEADERS, text } from "../connector/connector-http";
-import { isOverMacLink } from "../connector/mac-link";
 import type { PhoneSignIn } from "../setup/phone-sign-in";
 import { createPhoneSignIn } from "../setup/phone-sign-in";
 import type { Admitted } from "./auth";
-import { isOwnersApp, signInJsonOf, signInRefusalOf } from "./sign-in-routes";
+import { requireOwnerRoute } from "./auth";
+import { signInJsonOf, signInRefusalOf } from "./sign-in-routes";
 
 // The computer's own AI and Google sign-ins finished on his phone (his "Yes, to all" of 23 Dec 2026, power 5):
 // `GET /computer-sign-in`, `POST /computer-sign-in/start`, `/finish` and `/cancel`, his phone or Mac app only and over the
@@ -16,7 +16,6 @@ import { isOwnersApp, signInJsonOf, signInRefusalOf } from "./sign-in-routes";
 // or put in an error.
 
 const BAD_REQUEST = 400;
-const FORBIDDEN = 403;
 const TOO_LARGE = 413;
 /** Google's redirect carries its long `scope`; the callback itself is capped where it is checked. */
 const BODY_BYTES = 32_768;
@@ -37,23 +36,10 @@ const FinishBody = z.strictObject({
 });
 const CancelBody = z.strictObject({ flow: z.string().min(1).max(64) });
 
-const refusalOf = (c: Context<Admitted>): Response | undefined => {
-  if (!isOwnersApp(c)) {
-    return text("his phone or Mac app only", FORBIDDEN);
-  }
-  return isOverMacLink(c.env, c.req.raw)
-    ? undefined
-    : text("over the Mac link only", FORBIDDEN);
-};
-
 /** One POST of this file's: refused for anyone else, its body checked, what it did or Life's own words why not. */
 const post =
   <T>(schema: z.ZodType<T>, run: (body: T) => Promise<object>) =>
   async (c: Context<Admitted>): Promise<Response> => {
-    const refused = refusalOf(c);
-    if (refused) {
-      return refused;
-    }
     const body = schema.safeParse(await signInJsonOf(c));
     if (!body.success) {
       return text("not a sign-in", BAD_REQUEST);
@@ -72,12 +58,9 @@ export const computerSignInRoutes = (
     maxSize: BODY_BYTES,
     onError: (): Response => text("too large", TOO_LARGE),
   });
+  const ownersOnly = requireOwnerRoute("phoneOrMac", { macLink: true });
   return new Hono<Admitted>()
-    .get("/computer-sign-in", async (c) => {
-      const refused = refusalOf(c);
-      if (refused) {
-        return refused;
-      }
+    .get("/computer-sign-in", ownersOnly, async () => {
       try {
         return Response.json(await signIn.offer(), { headers: HEADERS });
       } catch (error: unknown) {
@@ -86,11 +69,13 @@ export const computerSignInRoutes = (
     })
     .post(
       "/computer-sign-in/start",
+      ownersOnly,
       limit,
       post(StartBody, (body) => signIn.start(body))
     )
     .post(
       "/computer-sign-in/finish",
+      ownersOnly,
       limit,
       post(FinishBody, async ({ callback, flow }) => {
         await signIn.finish(flow, callback);
@@ -99,6 +84,7 @@ export const computerSignInRoutes = (
     )
     .post(
       "/computer-sign-in/cancel",
+      ownersOnly,
       limit,
       post(CancelBody, async ({ flow }) => {
         await signIn.cancel(flow);

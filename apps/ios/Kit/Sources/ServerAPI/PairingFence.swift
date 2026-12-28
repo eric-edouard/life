@@ -23,6 +23,7 @@ public final class PairingFence: Sendable {
         guard let pairing else { return nil }
         let current = generation.withLock { $0 }
         return .pinned(
-            pairing, session: session, life: life, isCurrent: { [self] in generation.withLock { $0 } == current }, heard: heard)
+            pairing, session: session, life: life, isCurrent: { [self] in generation.withLock { $0 } == current },
+            heard: heard)
     }
 }

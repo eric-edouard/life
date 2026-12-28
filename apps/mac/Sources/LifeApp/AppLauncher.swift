@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import MacRecovery
 
 enum MacRole {
     case host, parked, helper
@@ -36,14 +37,16 @@ struct AppLauncher {
         host: URL = Bundle.main.bundleURL,
         system: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
     ) {
-        client = host.appending(path: "Contents/Helpers/Life.app", directoryHint: .isDirectory)
+        client = host.appending(path: LifeProcesses.embeddedClientRelativePath, directoryHint: .isDirectory)
         supported = system.majorVersion > 26 || (system.majorVersion == 26 && system.minorVersion >= 5)
     }
 
     static func appLinks(_ urls: [URL]) -> [URL] { urls.filter { $0.scheme?.lowercased() == "life" } }
 
+    var canUseClient: Bool { supported && FileManager.default.fileExists(atPath: client.path) }
+
     func openOrFocusApp(links: [URL] = [], role: MacRole, updates: UpdateSession?) async -> Bool {
-        guard supported, role != .parked, FileManager.default.fileExists(atPath: client.path),
+        guard canUseClient, role != .parked,
             updates?.needsRecoveryWindow(role: role) != true
         else { return false }
         do {

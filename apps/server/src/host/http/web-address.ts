@@ -24,6 +24,7 @@ import { recordOwnerChange } from "../health/owner-changes";
 import { writeConnectorOriginPolicy } from "../health/update-checks-policy";
 import { isBeforeWriteBoundary } from "../updates/recovery-handshake";
 import type { Admitted } from "./auth";
+import { isHisPhone } from "./sign-in-routes";
 import type { ParsedRelayAnswer, WebAddressState } from "./web-address-rules";
 import {
   aliasRefusalOf,
@@ -857,8 +858,13 @@ export function webAddressRoutes() {
     "/web-address/proof",
     bodyLimit({ maxSize: 32 * 1024, onError: () => text("too large", 413) }),
     async (c) => {
-      if (c.get("auth").extra?.macApp === true) {
-        return text("a Mac app cannot prove a phone install", 403);
+      if (!isHisPhone(c)) {
+        return text(
+          c.get("auth").extra?.macApp === true
+            ? "a Mac app cannot prove a phone install"
+            : "his phone's app only",
+          403
+        );
       }
       const body = await c.req.text();
       let proof: Proof | undefined;

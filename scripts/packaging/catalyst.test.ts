@@ -43,15 +43,21 @@ const makeProfileXml = ({
 
 describe("Mac Catalyst packaging contract", () => {
   it("matches AppLauncher.swift and apps/ios/project.yml constants", async () => {
-    const [launcher, projectYml, catalystEntitlements] = await Promise.all([
-      readFile(
-        join(ROOT, "apps/mac/Sources/LifeApp/AppLauncher.swift"),
-        "utf8"
-      ),
-      readFile(join(ROOT, "apps/ios/project.yml"), "utf8"),
-      readFile(join(ROOT, CATALYST_ENTITLEMENTS_REL), "utf8"),
-    ]);
-    expect(launcher).toContain(`"${CATALYST_EMBED_REL}"`);
+    const [launcher, processes, projectYml, catalystEntitlements] =
+      await Promise.all([
+        readFile(
+          join(ROOT, "apps/mac/Sources/LifeApp/AppLauncher.swift"),
+          "utf8"
+        ),
+        readFile(
+          join(ROOT, "apps/mac/Sources/MacRecovery/LifeProcesses.swift"),
+          "utf8"
+        ),
+        readFile(join(ROOT, "apps/ios/project.yml"), "utf8"),
+        readFile(join(ROOT, CATALYST_ENTITLEMENTS_REL), "utf8"),
+      ]);
+    expect(processes).toContain(`"${CATALYST_EMBED_REL}"`);
+    expect(launcher).toContain("LifeProcesses.embeddedClientRelativePath");
     expect(launcher).toContain(
       "system.majorVersion == 26 && system.minorVersion >= 5"
     );

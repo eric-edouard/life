@@ -25,8 +25,7 @@ function flowNodeOf({
   };
 }
 
-export function liveFlowRoute() {
-  const readOverview = createOverview(webAddressStatus);
+export function liveFlowRoute(readOverview = createOverview(webAddressStatus)) {
   return new Hono<Admitted>().get("/live-flow", async (c) => {
     if (!isOwnersApp(c)) {
       return text("paired phone or Mac app only", 403);

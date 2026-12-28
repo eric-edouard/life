@@ -22,13 +22,13 @@ import Testing
     let held = credentials(host: host, expiresIn: 0)
     let endpoint = held.endpoint
     let grant = LifeSession(
-            store: MemoryStore(
-                LifeCredentials(
-                    endpoint: LifeEndpoint(
-                        origin: endpoint.origin, clientID: endpoint.clientID, tokenEndpoint: endpoint.tokenEndpoint,
-                        resource: endpoint.resource, macLink: lifeMac),
-                    tokens: held.tokens)),
-            oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+        store: MemoryStore(
+            LifeCredentials(
+                endpoint: LifeEndpoint(
+                    origin: endpoint.origin, clientID: endpoint.clientID, tokenEndpoint: endpoint.tokenEndpoint,
+                    resource: endpoint.resource, macLink: lifeMac),
+                tokens: held.tokens)),
+        oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
     let life = MCPClient(session: grant, urlSession: session)
     let server = testURL("https://\(host)/voice")
     let other = ServerClient.pinned(.init(server: server, macLink: voiceMac), session: session, life: grant)

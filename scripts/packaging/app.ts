@@ -1,13 +1,5 @@
 import { existsSync } from "node:fs";
-import {
-  cp,
-  mkdir,
-  open,
-  readdir,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
@@ -34,10 +26,11 @@ import {
   bundleGog,
   bundleSynapse,
   checkAppMacOSMinimum,
-  MACOS_MINIMUM,
+  isMachOFile,
 } from "./bundled-tools";
 import {
   buildAndEmbedCatalystApp,
+  OUTER_MACOS_MINIMUM,
   verifyEmbeddedCatalystLayout,
 } from "./catalyst";
 import {
@@ -149,7 +142,7 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${version}</string>
   <key>CFBundleVersion</key><string>${version}</string>
-  <key>LSMinimumSystemVersion</key><string>${MACOS_MINIMUM}</string>
+  <key>LSMinimumSystemVersion</key><string>${OUTER_MACOS_MINIMUM}</string>
   <key>CFBundleURLTypes</key><array><dict>
     <key>CFBundleURLName</key><string>app.life.mac.setup</string>
     <key>CFBundleURLSchemes</key><array><string>life-setup</string></array>
@@ -366,26 +359,6 @@ const copyResources = async (): Promise<void> => {
   ]);
 };
 
-/** Mach-O's magic numbers, either byte order, and a universal binary's. */
-const MACH_O = new Set([
-  "feedface",
-  "feedfacf",
-  "cefaedfe",
-  "cffaedfe",
-  "cafebabe",
-  "bebafeca",
-]);
-const isMachO = async (file: string) => {
-  const f = await open(file, "r");
-  try {
-    const head = Buffer.alloc(4);
-    const { bytesRead } = await f.read(head, 0, 4, 0);
-    return bytesRead === 4 && MACH_O.has(head.toString("hex"));
-  } finally {
-    await f.close();
-  }
-};
-
 /**
  * The embedded T3 server in Resources/t3: built from its pin once per pin, build script and chip into `BUILD_CACHE`
  * (outside Life's tree, which the build refuses), copied in, then every Mach-O inside signed (its native modules, their
@@ -422,7 +395,7 @@ const bundleEmbeddedT3 = async (): Promise<void> => {
   const machOs: string[] = [];
   for (let i = 0; i < files.length; i += 128) {
     const batch = files.slice(i, i + 128);
-    const matches = await Promise.all(batch.map(isMachO));
+    const matches = await Promise.all(batch.map(isMachOFile));
     machOs.push(...batch.filter((_, index) => matches[index] === true));
   }
   await Promise.all(machOs.map(sign));

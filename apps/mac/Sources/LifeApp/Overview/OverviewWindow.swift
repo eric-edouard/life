@@ -55,7 +55,6 @@ enum OverviewWebPolicy {
 struct OverviewNativeActions {
     var showSetup: @MainActor (String) -> Void
     var openExternal: @MainActor (URL) -> Void
-    var runHelper: @MainActor ([String]) async -> Helper.CommandResult
     var signIn: @MainActor (String, String, Bool, @escaping @MainActor () -> Void) -> Void
     var chooseRecordings: @MainActor () async -> URL?
     var importRecordings: @MainActor (URL) async -> Void
@@ -77,9 +76,6 @@ struct OverviewNativeActions {
                     UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
                 }
                 NSWorkspace.shared.open(url)
-            },
-            runHelper: { args in
-                await Helper.run(args)
             },
             signIn: { network, title, isDownloadingServer, done in
                 NetworkSignInWindow.show(

@@ -7,7 +7,9 @@ import { jwtVerify } from "jose";
 
 import { log } from "../../core/log";
 import { connector, text } from "../connector/connector-http";
+import { isOverMacLink } from "../connector/mac-link";
 import { SCOPE } from "../connector/oauth";
+import { hasSingleKind } from "../connector/oauth-store";
 
 // The owner's sign-in, for the connector (/mcp, a Bearer token): Life's own issuer
 // (`../connector/oauth.ts`) issues the tokens for Life's resource; this checks them.
@@ -75,13 +77,64 @@ export function ownerTokens({
 export type Verify = ReturnType<typeof ownerTokens>;
 
 function hasConflictingClaims(payload: JWTPayload): boolean {
-  const hasAgent = typeof payload.agent === "string" && payload.agent !== "";
-  const hasPhone = payload.phone === true;
-  const hasSatellite = payload.satellite === true;
-  return (
-    [hasSatellite, hasPhone, hasAgent, payload.macApp === true].filter(Boolean)
-      .length > 1
+  return !hasSingleKind(
+    payload.satellite,
+    payload.phone,
+    payload.agent,
+    payload.macApp
   );
+}
+
+export type AppKind = "phone" | "macApp" | "other";
+
+/** One authenticated audience for discovery and execution. Only the connector accepts owner device claims. */
+export function appKindOfAuth(auth?: AuthInfo): AppKind {
+  const extra = auth?.extra;
+  const agent =
+    typeof extra?.agent === "string" && extra.agent !== ""
+      ? extra.agent
+      : undefined;
+  if (
+    agent !== undefined ||
+    extra?.satellite === true ||
+    !hasSingleKind(agent, extra?.phone, extra?.macApp, extra?.satellite)
+  ) {
+    return "other";
+  }
+  if (extra?.phone === true) {
+    return "phone";
+  }
+  return extra?.macApp === true ? "macApp" : "other";
+}
+
+/** Route middleware requiring a paired phone (or phone/Mac owner app) token, and optionally the Mac link. */
+export function requireOwnerRoute(
+  tier: "phone" | "phoneOrMac",
+  options: {
+    appMessage?: string;
+    macLink?: boolean;
+    macLinkMessage?: string;
+  } = {}
+): MiddlewareHandler<Admitted> {
+  const {
+    appMessage = tier === "phone"
+      ? "his phone's app only"
+      : "his phone or Mac app only",
+    macLink = false,
+    macLinkMessage = "over the Mac link only",
+  } = options;
+  return createMiddleware<Admitted>(async (c, next) => {
+    const kind = appKindOfAuth(c.get("auth"));
+    const allowed = tier === "phone" ? kind === "phone" : kind !== "other";
+    if (!allowed) {
+      return text(appMessage, 403);
+    }
+    if (macLink && !isOverMacLink(c.env, c.req.raw)) {
+      return text(macLinkMessage, 403);
+    }
+    await next();
+    return undefined;
+  });
 }
 
 /**
@@ -299,6 +352,5 @@ const admitted = (
       return text("his app's token only", 403);
     }
     c.set("auth", { ...auth, token });
-    await next();
-    return undefined;
+    return next().then(() => undefined);
   });

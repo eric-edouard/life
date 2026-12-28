@@ -3,6 +3,7 @@ import Foundation
 import LifeAppWire
 import LifeWire
 import Testing
+import Wire
 
 @testable import LifeAppCore
 
@@ -621,7 +622,7 @@ func farKeepsCapturedNextStep() async throws {
     ai["howFarBack"] = far
     let whatsapp = try fixtureIntegration(
         "network:telegram", ["id": "network:whatsapp", "state": "working", "bridgeLinked": true, "requirements": []])
-    let aiRow = try JSONDecoder.life().decode(Integration.self, from: JSONSerialization.data(withJSONObject: ai))
+    let aiRow = try JSONDecoder.wire.decode(Integration.self, from: JSONSerialization.data(withJSONObject: ai))
     replay.integrations = [aiRow, whatsapp]
     await replay.supervisor.refresh()
 
@@ -657,7 +658,7 @@ func farKeepsCapturedNextStep() async throws {
         var changed = ai
         changed["howFarBack"] = picked
         do {
-            let updatedAI = try JSONDecoder.life().decode(
+            let updatedAI = try JSONDecoder.wire.decode(
                 Integration.self, from: JSONSerialization.data(withJSONObject: changed))
             replay.integrations = [updatedAI, whatsapp]
         } catch { Issue.record("invalid made-up integration fixture") }
@@ -1363,7 +1364,7 @@ internal func codexUpdateRemoveAndModels() async throws {
     let rows: [[String: Any]] = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]] ?? []
     var row: [String: Any] = try #require(rows.first { $0["id"] as? String == id })
     row.merge(changes) { _, new in new }
-    return try JSONDecoder.life().decode([Integration].self, from: JSONSerialization.data(withJSONObject: [row]))[0]
+    return try JSONDecoder.wire.decode([Integration].self, from: JSONSerialization.data(withJSONObject: [row]))[0]
 }
 
 @MainActor
@@ -2013,14 +2014,14 @@ internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
 @Test("wp4-far-save-lock: Back and duplicate submits are blocked while FarStep awaits backfillFrom save")
 func farSaveBlocksBackAndDuplicateSubmits() async throws {
     let replay = try Replay(started: true, paired: true)
-    let ai = try JSONDecoder.life().decode(
+    let ai = try JSONDecoder.wire.decode(
         Integration.self,
         from: Data(
             """
             {"id":"ai","group":"ai","name":"Claude","icon":"claude","privacy":"Local","state":"working","requirements":[],\
             "howFarBack":{"choices":[{"label":"Last month","from":"2026-11-22","hours":3,"pick":true}]}}
             """.utf8))
-    let notes = try JSONDecoder.life().decode(
+    let notes = try JSONDecoder.wire.decode(
         Integration.self,
         from: Data(
             #"{"id":"source:notes","group":"sources","name":"Notes","icon":"notes","privacy":"Local","state":"working","requirements":[]}"#

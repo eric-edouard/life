@@ -146,12 +146,15 @@ public struct ServerClient: Sendable {
         return try Self.check(data, response)
     }
 
-    func authorized(_ request: URLRequest, transfer: (URLRequest) async throws -> (Data, URLResponse)) async throws -> (Data, URLResponse) {
+    func authorized(_ request: URLRequest, transfer: (URLRequest) async throws -> (Data, URLResponse)) async throws -> (
+        Data, URLResponse
+    ) {
         guard isCurrent() else { throw CancellationError() }
         guard let life else { return try await transfer(request) }
         let endpoint = try await life.pairing()
         guard endpoint.origin.appending(path: "voice").absoluteString == server()?.absoluteString,
-            endpoint.macLink == macLink() else { throw ClientError.notPaired }
+            endpoint.macLink == macLink()
+        else { throw ClientError.notPaired }
         var bearer = try await life.bearer(of: endpoint)
         for attempt in 0...1 {
             guard isCurrent(), try await life.pairing() == endpoint else { throw CancellationError() }
@@ -179,7 +182,7 @@ public struct ServerClient: Sendable {
             }
         }
         guard isCurrent() else { throw CancellationError() }
-        return (data,response)
+        return (data, response)
     }
 
     /// The body of a 2xx; the server's error otherwise.

@@ -1,4 +1,3 @@
-import type { Context } from "hono";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
@@ -8,9 +7,10 @@ import {
   ScreenClipboardWrite,
 } from "../connector/computer-screen";
 import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
-import { directOverMacLink, isOverMacLink } from "../connector/mac-link";
+import { directOverMacLink } from "../connector/mac-link";
 import type { Admitted } from "./auth";
-import { isHisPhone, signInJsonOf } from "./sign-in-routes";
+import { requireOwnerRoute } from "./auth";
+import { signInJsonOf } from "./sign-in-routes";
 
 // His computer on his phone (his "full on, full permission" of 22 Dec 2026): `GET /computer-screen` streams it and
 // `POST /computer-screen/input` carries his hands; `GET /computer-screen/still` is one small picture for Settings >
@@ -18,31 +18,19 @@ import { isHisPhone, signInJsonOf } from "./sign-in-routes";
 // his phone's own token through the tunnel is refused. Never a connector tool, never an agent.
 
 const BAD_REQUEST = 400;
-const FORBIDDEN = 403;
 const CONFLICT = 409;
 const TOO_LARGE = 413;
 const INPUT_BYTES = 64 * 1024;
 /** Allows JSON escaping overhead around a 64 KB UTF-8 clipboard string; exact 64 KB UTF-8 cap is enforced after parse. */
 const CLIPBOARD_BODY_BYTES = 128 * 1024;
 
-/** Why a call is refused, or undefined for his phone over the Mac link. Asked before anything reads the body. */
-const refusalOf = (c: Context<Admitted>) =>
-  !isHisPhone(c)
-    ? text("his phone's app only", FORBIDDEN)
-    : isOverMacLink(c.env, c.req.raw)
-      ? undefined
-      : text("over the Mac link only", FORBIDDEN);
-
 /** `GET /computer-screen`, `GET /computer-screen/still`, `POST /computer-screen/input`, and `/computer-screen/clipboard`. */
 export const computerScreenRoutes = (
   screen = createComputerScreen()
-): Hono<Admitted> =>
-  new Hono<Admitted>()
-    .get("/computer-screen", (c) => {
-      const refused = refusalOf(c);
-      if (refused) {
-        return refused;
-      }
+): Hono<Admitted> => {
+  const phoneOnly = requireOwnerRoute("phone", { macLink: true });
+  return new Hono<Admitted>()
+    .get("/computer-screen", phoneOnly, (c) => {
       // A still screen says little: the view has its own end, never the port's idle limit.
       liftIdleLimit(c);
       const { clientId, expiresAt } = c.get("auth");
@@ -63,11 +51,7 @@ export const computerScreenRoutes = (
         },
       });
     })
-    .get("/computer-screen/still", async (c) => {
-      const refused = refusalOf(c);
-      if (refused) {
-        return refused;
-      }
+    .get("/computer-screen/still", phoneOnly, async (c) => {
       const { clientId, expiresAt } = c.get("auth");
       const still = await screen.still({ clientId, expiresAt });
       return typeof still === "string"
@@ -78,7 +62,7 @@ export const computerScreenRoutes = (
     })
     .post(
       "/computer-screen/input",
-      async (c, next) => refusalOf(c) ?? (await next()),
+      phoneOnly,
       bodyLimit({
         maxSize: INPUT_BYTES,
         onError: (): Response => text("too large", TOO_LARGE),
@@ -94,11 +78,7 @@ export const computerScreenRoutes = (
           : text(taken, CONFLICT);
       }
     )
-    .get("/computer-screen/clipboard", async (c) => {
-      const refused = refusalOf(c);
-      if (refused) {
-        return refused;
-      }
+    .get("/computer-screen/clipboard", phoneOnly, async (c) => {
       const view = c.req.query("view");
       if (view === undefined || view.length === 0 || view.length > 64) {
         return text("missing view", BAD_REQUEST);
@@ -111,7 +91,7 @@ export const computerScreenRoutes = (
     })
     .post(
       "/computer-screen/clipboard",
-      async (c, next) => refusalOf(c) ?? (await next()),
+      phoneOnly,
       bodyLimit({
         maxSize: CLIPBOARD_BODY_BYTES,
         onError: (): Response => text("too-large", TOO_LARGE),
@@ -139,3 +119,4 @@ export const computerScreenRoutes = (
         return text(outcome, CONFLICT);
       }
     );
+};

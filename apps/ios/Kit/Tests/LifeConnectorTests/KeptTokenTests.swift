@@ -12,13 +12,16 @@ private final class FakeKeychain: Sendable {
     let available = Mutex(true)
 
     func store(_ defaults: UserDefaults) -> LifeToken {
-        LifeToken(defaults: defaults, readKeychain: { [self] _ in
-            loads.withLock { $0 += 1 }
-            return available.withLock { $0 } ? value.withLock { $0 } : nil
-        }, saveKeychain: { [self] token, _ in
-            value.withLock { $0 = token }
-            return true
-        }, deleteKeychain: { [self] _ in value.withLock { $0 = nil } }, destination: .phone)
+        LifeToken(
+            defaults: defaults,
+            readKeychain: { [self] _ in
+                loads.withLock { $0 += 1 }
+                return available.withLock { $0 } ? value.withLock { $0 } : nil
+            },
+            saveKeychain: { [self] token, _ in
+                value.withLock { $0 = token }
+                return true
+            }, deleteKeychain: { [self] _ in value.withLock { $0 = nil } }, destination: .phone)
     }
 }
 

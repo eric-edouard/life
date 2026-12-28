@@ -4,6 +4,7 @@ import LifeAppWire
 
 /// What runs from the installed Life.app: its launchd jobs, its processes, and the installer replacing it.
 public enum LifeProcesses {
+    public static let embeddedClientRelativePath = "Contents/Helpers/Life.app"
     private static let jobPrefix = "com.ericedouard.life."
     private static let agents = FileManager.default.homeDirectoryForCurrentUser
         .appending(path: "Library/LaunchAgents", directoryHint: .isDirectory)
@@ -35,7 +36,7 @@ public enum LifeProcesses {
 
     /// The embedded Mac Catalyst client inside Life.app (`AppLauncher.client`).
     static func isEmbeddedClient(executable: String, app: URL = Files.app) -> Bool {
-        executable.hasPrefix(app.path + "/Contents/Helpers/Life.app/")
+        executable.hasPrefix(app.path + "/\(embeddedClientRelativePath)/")
     }
 
     /// The Node that Life lends to agents' tools (what an agent left running on it is no command of Life's), and the

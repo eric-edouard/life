@@ -1,4 +1,3 @@
-import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -11,11 +10,9 @@ import {
   startBackup,
 } from "../backups/backup";
 import { HEADERS, text } from "../connector/connector-http";
-import { isOverMacLink } from "../connector/mac-link";
 import type { Admitted } from "./auth";
+import { requireOwnerRoute } from "./auth";
 import {
-  isHisPhone,
-  isOwnersApp,
   signInBodyLimit,
   signInJsonOf,
   signInRefusalOf,
@@ -27,18 +24,8 @@ import {
 // has it.
 
 const BAD_REQUEST = 400;
-const FORBIDDEN = 403;
 
 const StartBody = z.object({ folder: z.string().min(1).max(4096) }).strict();
-
-const refusalOf = (c: Context<Admitted>): Response | undefined => {
-  if (!(c.req.method === "GET" ? isOwnersApp(c) : isHisPhone(c))) {
-    return text("his phone's app only", FORBIDDEN);
-  }
-  return isOverMacLink(c.env, c.req.raw)
-    ? undefined
-    : text("over the Mac link only", FORBIDDEN);
-};
 
 /**
  * Starts the backup in one of the cloud folders this computer offers, and answers its key. Asked again after a lost
@@ -61,22 +48,21 @@ export const backupRoutes = (
   readFolders: () => ReturnType<typeof cloudFoldersOf> = cloudFoldersOf
 ): Hono<Admitted> => {
   const limit = signInBodyLimit();
+  const phoneOnly = requireOwnerRoute("phone", { macLink: true });
   return new Hono<Admitted>()
-    .get("/backup", (c) => {
-      const refused = refusalOf(c);
-      if (refused) {
-        return refused;
-      }
-      return Response.json(
-        { folders: foldersToOffer(readFolders()) },
-        { headers: HEADERS }
-      );
-    })
-    .post("/backup/start", limit, async (c) => {
-      const refused = refusalOf(c);
-      if (refused) {
-        return refused;
-      }
+    .get(
+      "/backup",
+      requireOwnerRoute("phoneOrMac", {
+        appMessage: "his phone's app only",
+        macLink: true,
+      }),
+      () =>
+        Response.json(
+          { folders: foldersToOffer(readFolders()) },
+          { headers: HEADERS }
+        )
+    )
+    .post("/backup/start", phoneOnly, limit, async (c) => {
       const body = StartBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
         return text("not a folder", BAD_REQUEST);
@@ -91,11 +77,7 @@ export const backupRoutes = (
         return signInRefusalOf(error);
       }
     })
-    .post("/backup/key-saved", limit, (c) => {
-      const refused = refusalOf(c);
-      if (refused) {
-        return refused;
-      }
+    .post("/backup/key-saved", phoneOnly, limit, () => {
       saidKeySaved();
       return Response.json({ isKeyUnsaved: false }, { headers: HEADERS });
     });

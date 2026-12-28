@@ -195,7 +195,8 @@ import Wire
     let item = Mutex<String?>(nil)
     let writable = Mutex(true)
     func store() -> LifeToken {
-        LifeToken(defaults: defaults, readKeychain: { _ in item.withLock { $0 } },
+        LifeToken(
+            defaults: defaults, readKeychain: { _ in item.withLock { $0 } },
             saveKeychain: { value, _ in
                 guard writable.withLock({ $0 }) else { return false }
                 item.withLock { $0 = value }

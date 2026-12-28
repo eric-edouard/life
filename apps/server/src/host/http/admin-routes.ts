@@ -5,10 +5,9 @@ import { z } from "zod";
 import type { AdminOptions } from "../acts/admin-by-his-word";
 import { runAdminByHisWord } from "../acts/admin-by-his-word";
 import { HEADERS, text } from "../connector/connector-http";
-import { isOverMacLink } from "../connector/mac-link";
 import type { Admitted } from "./auth";
+import { requireOwnerRoute } from "./auth";
 import {
-  isHisPhone,
   signInBodyLimit,
   signInJsonOf,
   signInRefusalOf,
@@ -19,7 +18,6 @@ import {
 // his phone here and goes to sudo alone (`host/acts/run-admin-command.ts`): never logged, echoed or stored.
 
 const BAD_REQUEST = 400;
-const FORBIDDEN = 403;
 const MAX_FIELD = 512;
 
 const Body = z
@@ -34,15 +32,10 @@ const Body = z
 export const adminRoutes = (options: AdminOptions = {}): Hono<Admitted> =>
   new Hono<Admitted>().post(
     "/admin/run",
-    async (c: Context<Admitted>, next) => {
-      if (!isHisPhone(c)) {
-        return text("his phone's app only", FORBIDDEN);
-      }
-      if (!isOverMacLink(c.env, c.req.raw)) {
-        return text("only over the link to your computer", FORBIDDEN);
-      }
-      return await next();
-    },
+    requireOwnerRoute("phone", {
+      macLink: true,
+      macLinkMessage: "only over the link to your computer",
+    }),
     signInBodyLimit(),
     async (c: Context<Admitted>) => {
       const body = Body.safeParse(await signInJsonOf(c));

@@ -64,7 +64,10 @@ private struct VoiceTestStore: TokenStore {
     let host: String
     func load() -> LifeCredentials? {
         let origin = URL(string: "https://\(host)")!
-        return LifeCredentials(endpoint: LifeEndpoint(origin: origin, clientID: "test", tokenEndpoint: origin.appending(path: "token"), resource: origin.absoluteString + "/mcp"),
+        return LifeCredentials(
+            endpoint: LifeEndpoint(
+                origin: origin, clientID: "test", tokenEndpoint: origin.appending(path: "token"),
+                resource: origin.absoluteString + "/mcp"),
             tokens: LifeTokens(access: "access", refresh: "refresh", expiresAt: .distantFuture))
     }
     func save(_ credentials: LifeCredentials) -> Bool { true }
@@ -90,7 +93,8 @@ private final class VoiceAdmission: URLProtocol {
         let reply = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: reply, cacheStoragePolicy: .notAllowed)
         if refresh {
-            client?.urlProtocol(self, didLoad: Data(#"{"access_token":"new","refresh_token":"rotated","expires_in":3600}"#.utf8))
+            client?.urlProtocol(
+                self, didLoad: Data(#"{"access_token":"new","refresh_token":"rotated","expires_in":3600}"#.utf8))
         }
         client?.urlProtocolDidFinishLoading(self)
     }
@@ -108,7 +112,8 @@ private final class VoiceAdmission: URLProtocol {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: saved) }
     func store() -> LifeToken {
-        LifeToken(defaults: defaults, readKeychain: { _ in try? String(contentsOf: saved, encoding: .utf8) },
+        LifeToken(
+            defaults: defaults, readKeychain: { _ in try? String(contentsOf: saved, encoding: .utf8) },
             saveKeychain: { value, _ in
                 do { try Data(value.utf8).write(to: saved, options: .atomic); return true } catch { return false }
             }, deleteKeychain: { _ in try? FileManager.default.removeItem(at: saved) }, destination: .phone)
@@ -120,7 +125,8 @@ private final class VoiceAdmission: URLProtocol {
     try pages.write(to: file)
     let life = LifeSession(store: held, lockURL: lock, oauth: LifeOAuth(session: session))
     let peer = LifeSession(store: store(), lockURL: lock, oauth: LifeOAuth(session: session))
-    let client = ServerClient.pinned(.init(server: URL(string: "https://phone.example/voice")!), session: session, life: life)
+    let client = ServerClient.pinned(
+        .init(server: URL(string: "https://phone.example/voice")!), session: session, life: life)
     VoiceAdmission.requests.withLock { $0 = [] }
     try await client.putPack(source: "pendant", name: "1", file: file, sha256: "fixture")
     #expect(VoiceAdmission.requests.withLock { $0 } == ["Bearer access", "refresh", "Bearer new"])
@@ -137,7 +143,7 @@ private final class VoiceAdmission: URLProtocol {
     #expect(held.save(original))
     async let a = life.refreshed(rejecting: "access")
     async let b = peer.refreshed(rejecting: "access")
-    let answers = try await [a,b]
-    #expect(answers == ["new","new"])
+    let answers = try await [a, b]
+    #expect(answers == ["new", "new"])
     #expect(VoiceAdmission.requests.withLock { $0.filter { $0 == "refresh" }.count } == 2)
 }

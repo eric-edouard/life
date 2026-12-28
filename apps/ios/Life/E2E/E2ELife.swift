@@ -490,7 +490,11 @@ import SwiftUI
                 let isOffline = steps.last(where: { $0.up != nil })?.offline ?? false
                 return Reply(failure: isOffline ? .notConnectedToInternet : .cannotConnectToHost)
             }
-            if url.path().hasPrefix("/voice/"), let local = URL(string: String(url.absoluteString.replacingOccurrences(of: "/voice/", with: "/"))) { return Self.voiceReply(to: local, held: held, log: log) }
+            if url.path().hasPrefix("/voice/"),
+                let local = URL(string: String(url.absoluteString.replacingOccurrences(of: "/voice/", with: "/")))
+            {
+                return Self.voiceReply(to: local, held: held, log: log)
+            }
             let origin = "https://\(host)"
             switch url.path() {
             case "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource":

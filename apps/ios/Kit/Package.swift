@@ -144,7 +144,10 @@ let package = Package(
         // The server's API, for every store that talks to it: one file per domain, as in `apps/server/src/routes`.
         .target(
             name: "ServerAPI",
-            dependencies: ["Glance", "Library", "LifeTransport", "MacLink", "Timeline", .product(name: "Wire", package: "LifeWire")],
+            dependencies: [
+                "Glance", "Library", "LifeTransport", "MacLink", "Timeline",
+                .product(name: "Wire", package: "LifeWire"),
+            ],
             swiftSettings: kSettings),
         .target(
             name: "FieldDictation",

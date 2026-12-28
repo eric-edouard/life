@@ -17,8 +17,10 @@ public actor LifeSession {
     /// The refresh under way, with the pairing it is for: a caller for another pairing never waits on it.
     private var refreshing: (pairing: LifeEndpoint, task: Task<LifeTokens, any Error>)?
 
-    public init(store: any TokenStore, lockURL: URL? = nil, oauth: LifeOAuth = LifeOAuth(), now: @escaping @Sendable () -> Date = { Date() })
-    {
+    public init(
+        store: any TokenStore, lockURL: URL? = nil, oauth: LifeOAuth = LifeOAuth(),
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
         self.lockURL = lockURL
         self.store = store
         self.oauth = oauth
