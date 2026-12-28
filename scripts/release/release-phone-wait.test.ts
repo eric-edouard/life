@@ -61,6 +61,16 @@ describe("release-phone-wait", () => {
       true,
     ],
     ["that failed, not out of time", "echo PHONE_COMPILE_SET; exit 1", true],
+    [
+      "whose 1 MB launch check died (exit 65)",
+      "echo PHONE_COMPILE_SET; exit 65",
+      true,
+    ],
+    [
+      "that could not check because simulator was unavailable (exit 75)",
+      'echo "PHONE_NO_MAC no available iOS Simulator runtime with iPhone-Duo"; exit 75',
+      false,
+    ],
   ])(
     "a phone build %s ends as it should (%#)",
     async (_, phoneBuild, isFailed) => {

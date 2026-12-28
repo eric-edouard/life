@@ -19,6 +19,7 @@ import {
   NoPhoneArchive,
   runCompileCommand,
 } from "./phone-ci-archive";
+import { LAUNCH_FAILED_EXIT, LaunchCheckFailed } from "./phone-launch-check";
 
 // The owner's compile command (LIFE_PHONE_COMPILE): made-up commands and a made-up GitHub, never a real compile.
 
@@ -109,7 +110,13 @@ const pack = async (
 
 /** GitHub as `gh` shows it: the run ends as `ends` says; a download brings nothing unless `tar` is given. */
 const github = (
-  ends: "no Mac" | "success" | "Archive failed" | "another step" | "unreadable",
+  ends:
+    | "no Mac"
+    | "success"
+    | "Archive failed"
+    | "Simulator unavailable"
+    | "another step"
+    | "unreadable",
   tar?: string
 ) => {
   const calls: string[] = [];
@@ -335,8 +342,23 @@ await runCompileCommand([${JSON.stringify(command)}], ${JSON.stringify(dir)});
     });
   });
 
+  it("a command whose 1 MB launch check failed (exit 65) fails the commit and never falls back to GitHub", async () => {
+    await withScratchDir("life-launch-fail-", async (dir) => {
+      const command = await script(
+        join(dir, "launch-fail"),
+        `#!/bin/sh\nexit ${LAUNCH_FAILED_EXIT}\n`
+      );
+      const hub = github("success");
+      await expect(away(dir, command, hub).run()).rejects.toThrow(
+        LaunchCheckFailed
+      );
+      expect(hub.calls).toStrictEqual([]);
+    });
+  });
+
   it.each([
     ["Archive failed", ArchiveStepFailed],
+    ["Simulator unavailable", NoPhoneArchive],
     ["another step", NoPhoneArchive],
     ["unreadable", NoPhoneArchive],
   ] as const)(
@@ -399,9 +421,11 @@ console.log("waits", error instanceof NoPhoneArchive);
 
   it("GitHub's blame looks at a step the workflow has", () => {
     const { jobs } = Workflow.parse(workflow);
-    expect(
-      Object.values(jobs).flatMap((job) => job.steps.map((step) => step.name))
-    ).toContain("Archive");
+    const steps = Object.values(jobs).flatMap((job) =>
+      job.steps.map((step) => step.name)
+    );
+    expect(steps).toContain("Archive");
+    expect(steps).toContain("Simulator unavailable");
   });
 
   // codesign and plutil are Apple's.

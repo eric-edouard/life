@@ -13,6 +13,7 @@ import {
   withScratchDir,
 } from "../shared/script-cli";
 import type { OtaTargetSpec } from "./ota-signing";
+import { LAUNCH_FAILED_EXIT, LaunchCheckFailed } from "./phone-launch-check";
 
 // The iPhone app compiled on GitHub (.github/workflows/phone-build.yml) and signed here: the certificate never leaves
 // this Mac. Xcode's export reads a bundle's entitlements from the archive's signature and an unsigned archive has none,
@@ -303,7 +304,11 @@ const archiveWithFallback = async (
   try {
     return await onGitHub();
   } catch (error) {
-    if (error instanceof ReleaseLaneError) {
+    if (
+      error instanceof ReleaseLaneError ||
+      error instanceof ArchiveStepFailed ||
+      error instanceof LaunchCheckFailed
+    ) {
       throw error;
     }
     if (isReleaseChild) {
@@ -469,8 +474,16 @@ const runCompileCommand = async (
   }
   try {
     const code = await child.exited;
-    if (state.isLate || code !== 0) {
-      throw new Error(`the command exited ${state.isLate ? 124 : code}`);
+    if (state.isLate) {
+      throw new Error("the command exited 124");
+    }
+    if (code === LAUNCH_FAILED_EXIT) {
+      throw new LaunchCheckFailed(
+        `the command's 1 MB launch check failed (exit ${code})`
+      );
+    }
+    if (code !== 0) {
+      throw new Error(`the command exited ${code}`);
     }
   } finally {
     clearTimeout(timer);
@@ -510,6 +523,9 @@ const archiveByCommandThenGitHub = async (
     await opts.onStep("remote");
     return { build: await archiveByCommand(opts), compiled: "by the command" };
   } catch (error) {
+    if (error instanceof LaunchCheckFailed) {
+      throw error;
+    }
     refused = reasonOf(error);
     process.stdout.write(`The command gave no archive: ${refused}\n`);
   }

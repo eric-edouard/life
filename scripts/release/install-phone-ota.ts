@@ -48,6 +48,7 @@ import {
   signAdHoc,
   verifyExportedEntitlements,
 } from "./phone-ci-archive";
+import { LaunchCheckUnavailable } from "./phone-launch-check";
 
 //   bun run install:phone --delivery ota [--notes "what changed"] [--port 8445] [--debug] [--refresh-profile] [--no-serve]
 //     [--compile-on github]
@@ -712,10 +713,19 @@ async function main() {
     opts.compileOnGitHub
       ? archiveWithFallback(archiveOnGitHub, archivePinnedLocally)
       : archiveLocally();
-  const build =
-    command === undefined
-      ? await archiveElsewhereOrHere()
-      : await archiveAway(command);
+  let build: string;
+  try {
+    build =
+      command === undefined
+        ? await archiveElsewhereOrHere()
+        : await archiveAway(command);
+  } catch (error) {
+    if (!(error instanceof LaunchCheckUnavailable)) {
+      throw error;
+    }
+    process.stdout.write(`PHONE_NO_MAC ${error.message}\n`);
+    process.exit(WAIT_EXIT);
+  }
   if (opts.configuration === "Release") {
     await timedStep("dsyms", () =>
       archiveDsyms(join(archivePath, "dSYMs"), "*.dSYM", commit)

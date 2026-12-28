@@ -20,6 +20,7 @@ import {
   phoneArchiveCommand,
 } from "./phone-archive";
 import {
+  ArchiveStepFailed,
   archivePhoneOnGitHub,
   archiveWithFallback,
   declaredEntitlements,
@@ -28,6 +29,7 @@ import {
   runIdOf,
   signedBundlesOf,
 } from "./phone-ci-archive";
+import { LaunchCheckFailed } from "./phone-launch-check";
 
 const FULL_SHA = 40;
 
@@ -251,6 +253,27 @@ describe("phone build when GitHub fails", () => {
       )
     ).toBe("mac");
     expect(macBuilds).toBe(1);
+  });
+
+  it("never falls back to this Mac when GitHub's Archive or 1 MB launch check failed", async () => {
+    let macBuilds = 0;
+    const onMac = (): Promise<string> => {
+      macBuilds += 1;
+      return Promise.resolve("mac");
+    };
+    await expect(
+      archiveWithFallback(
+        () => Promise.reject(new ArchiveStepFailed("Archive failed")),
+        onMac
+      )
+    ).rejects.toThrow(ArchiveStepFailed);
+    await expect(
+      archiveWithFallback(
+        () => Promise.reject(new LaunchCheckFailed("died under 1024K stack")),
+        onMac
+      )
+    ).rejects.toThrow(LaunchCheckFailed);
+    expect(macBuilds).toBe(0);
   });
 
   it("a run that fails or times out is cancelled, and stays a failure", async () => {

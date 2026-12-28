@@ -10,6 +10,14 @@ import {
   timedStep,
   withScratchDir,
 } from "../shared/script-cli";
+import {
+  LAUNCH_FAILED_EXIT,
+  LAUNCH_UNAVAILABLE_EXIT,
+  LaunchCheckFailed,
+  LaunchCheckUnavailable,
+  resolveLaunchRuntime,
+  verifyPhoneLaunch,
+} from "./phone-launch-check";
 
 //   bun scripts/release/phone-archive.ts --out <folder>
 // The one way the iPhone app becomes an archive: always unsigned (`CODE_SIGNING_ALLOWED=NO`), on GitHub and on this
@@ -63,6 +71,7 @@ const phoneArchiveCommand = (archive: PhoneArchive): string[] => [
 ];
 
 const archivePhone = async (archive: PhoneArchive): Promise<void> => {
+  await resolveLaunchRuntime();
   await timedStep("xcodegen", () =>
     execOk(["xcodegen", "generate", "--use-cache", "--quiet"], {
       cwd: archive.ios,
@@ -70,20 +79,34 @@ const archivePhone = async (archive: PhoneArchive): Promise<void> => {
   );
   await mkdir(archive.derived, { recursive: true });
   await rm(archive.archivePath, { force: true, recursive: true });
-  await timedStep(
-    `archive (${PHONE_SCHEME}, ${archive.configuration})`,
-    async () => {
-      const r = await exec(phoneArchiveCommand(archive), {
-        cwd: archive.ios,
-        timeout: ARCHIVE_LIMIT,
-      });
-      if (r.code !== 0) {
-        throw new (r.timedOut ? TimedOut : Error)(
-          archiveFailureOf(r.stdout, r.stderr)
-        );
+  try {
+    await timedStep(
+      `archive (${PHONE_SCHEME}, ${archive.configuration})`,
+      async () => {
+        const r = await exec(phoneArchiveCommand(archive), {
+          cwd: archive.ios,
+          timeout: ARCHIVE_LIMIT,
+        });
+        if (r.code !== 0) {
+          throw new (r.timedOut ? TimedOut : Error)(
+            archiveFailureOf(r.stdout, r.stderr)
+          );
+        }
       }
-    }
-  );
+    );
+    await timedStep("launch gate (1 MB stack)", () =>
+      verifyPhoneLaunch({
+        derived: archive.derived,
+        ios: archive.ios,
+        packages: archive.packages,
+      })
+    );
+  } catch (error) {
+    await rm(archive.archivePath, { force: true, recursive: true }).catch(
+      (): undefined => undefined
+    );
+    throw error;
+  }
 };
 
 /** Why an archive failed: xcodebuild -quiet prints the compiler's errors on stdout, under a stderr tail of noise. */
@@ -133,14 +156,26 @@ if (import.meta.main) {
     throw new Error("--out <folder> is required");
   }
   const build = buildNumber();
-  await archivePhone({
-    archivePath: join(values.out, `${PHONE_SCHEME}.xcarchive`),
-    build,
-    configuration: "Release",
-    derived: join(values.out, "derived"),
-    ios: IOS,
-    packages: join(values.out, "packages"),
-  });
+  try {
+    await archivePhone({
+      archivePath: join(values.out, `${PHONE_SCHEME}.xcarchive`),
+      build,
+      configuration: "Release",
+      derived: join(values.out, "derived"),
+      ios: IOS,
+      packages: join(values.out, "packages"),
+    });
+  } catch (error) {
+    if (error instanceof LaunchCheckFailed) {
+      process.stderr.write(`${error.message}\n`);
+      process.exit(LAUNCH_FAILED_EXIT);
+    }
+    if (error instanceof LaunchCheckUnavailable) {
+      process.stderr.write(`${error.message}\n`);
+      process.exit(LAUNCH_UNAVAILABLE_EXIT);
+    }
+    throw error;
+  }
   process.stdout.write(`Archived ${PHONE_SCHEME} ${build}, unsigned\n`);
 }
 
