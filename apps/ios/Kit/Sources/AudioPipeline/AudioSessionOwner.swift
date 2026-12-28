@@ -9,7 +9,7 @@ import Foundation
 /// the microphone a dictation opened after it.
 @MainActor
 public final class AudioSessionOwner {
-    public enum Use: Sendable { case playback, recording }
+    public enum Use: Sendable { case playback, recording, speaking }
 
     public struct Lease: Equatable, Sendable {
         let id: Int
@@ -111,6 +111,11 @@ public final class AudioSessionOwner {
                 switch use {
                 // `.playback` plays through the ring/silent switch, which mutes the default `.soloAmbient`.
                 case .playback?: try session.setCategory(.playback, mode: .spokenAudio)
+                // Music dips and a podcast pauses while Life talks over them.
+                case .speaking?:
+                    try session.setCategory(
+                        .playback, mode: .voicePrompt,
+                        options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
                 case .recording?:
                     try session.setCategory(.record, mode: .measurement)
                     // iOS mutes every haptic while the microphone is open unless asked not to: the tap that stops a

@@ -437,6 +437,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private func heyLifeChanged(_ ask: SpokenAskState?) {
         heyLifeOutside.follow(ask)
         HeyLifeCue.follow(ask, isOnMainThread: capture.notifier.isOnMainThread)
+        HeadphoneVoiceTest.shared.follow(ask)
         heyLifeRun.follow(ask)
     }
 
