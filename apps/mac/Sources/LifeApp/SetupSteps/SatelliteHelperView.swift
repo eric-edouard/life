@@ -38,10 +38,10 @@ struct SatelliteHelperView: View {
 
     var body: some View {
         Group {
-            if let status, status.paired {
-                pairedView(status)
-            } else if let pendingKey {
+            if let pendingKey {
                 confirmView(pendingKey)
+            } else if let status, status.paired {
+                pairedView(status)
             } else {
                 unpairedView
             }
@@ -53,7 +53,9 @@ struct SatelliteHelperView: View {
             Button("Cancel", role: .cancel) {}
             Button("Disconnect", role: .destructive, action: startDisconnect)
         } message: {
-            Text("Its photos and screen stop sending. What \(hostDisplayName(status)) already has stays.")
+            Text(
+                "This Mac stops sending photos and screen words, and can run Life by itself again. What \(hostDisplayName(status)) already has stays."
+            )
         }
     }
 
@@ -82,7 +84,7 @@ struct SatelliteHelperView: View {
                     .buttonStyle(CreamButton())
                     .disabled(busy != nil)
                     QuietChip(words: "Back") {
-                        if setup.supervisor.info?.moveParked == true {
+                        if setup.supervisor.currentRole == .parked || setup.supervisor.info?.moveParked == true {
                             setup.openMove(mode: .resting)
                         } else {
                             setup.openMove(mode: .choose)
@@ -272,7 +274,13 @@ struct SatelliteHelperView: View {
             }
             Part(at: 4) {
                 HStack(spacing: Brand.Spacing.s) {
-                    if st.paused {
+                    if st.tokenStatus == "reauth_required" {
+                        Button(busy ?? "Paste key") {
+                            pasteKeyFromClipboard()
+                        }
+                        .buttonStyle(CreamButton())
+                        .disabled(busy != nil)
+                    } else if st.paused {
                         Button(busy ?? "Resume") {
                             Task { await setPaused(false) }
                         }
@@ -399,7 +407,7 @@ struct SatelliteHelperView: View {
         if res.code == 0 {
             pendingKey = nil
             needsAgentInstallRetry = false
-        } else if status?.paired == true {
+        } else if status?.paired == true, status?.tokenStatus == "ok" {
             pendingKey = nil
             needsAgentInstallRetry = true
             errorText = "Connected, but background sync didn’t start. Click Retry background sync."

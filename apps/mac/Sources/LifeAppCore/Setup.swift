@@ -452,6 +452,7 @@ public final class Setup {
 
     /// The window opened: what this Mac is, the helper's answers, the settings, and a read every 3 seconds after.
     public func start() async {
+        guard supervisor.currentRole != .helper else { return }
         poll()
         if mac == nil {
             switch await host.computer() {

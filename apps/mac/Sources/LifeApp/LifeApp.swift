@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var role: MacRole { MacRole.at(Helper.support) }
     /// The window opened before the helper said whether setup is finished: the first answer corrects it.
     private var isGuessing = false
+    /// Whether host callbacks, updater and sleep observers have been wired for this process.
+    internal private(set) var isHostWired = false
     /// This is the one Life that runs (`OneLife`). Until then nothing opens, and links wait.
     private var isRunning = false
     private var links: [URL] = []
@@ -48,10 +50,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.removeObject(forKey: Setup.returningPermissionRow)
             supervisor.stop()
         },
-        lift: { _ = await Helper.run(["settings", "never-sleep", "lift"]) }, terminate: { NSApp.terminate(nil) })
+        lift: {
+            guard MacRole.at(Helper.support) == .host else { return }
+            _ = await Helper.run(["settings", "never-sleep", "lift"])
+        }, terminate: { NSApp.terminate(nil) })
 
     override init() {
         supervisor = Supervisor(
+            role: { MacRole.at(Helper.support) },
             admitStartup: { await Helper.runCancellable(["admit"], timeout: .seconds(60)).code },
             startGatewayBeforeAdmission: true,
             readInfo: { await Helper.info() }, process: Helper.supervisedProcess,
@@ -101,10 +107,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if ask.showsLife { self?.showLife() }
         }
         SetupWindow.openAfterSetup = { [weak self] in await self?.openOrFocusApp() == true }
+        supervisor.onBecomingHost = { [weak self] in self?.activateHostWiring() }
         role.start(
             host: { runHost(origin) },
             manualUpdates: {
-                if role == .parked { updates?.apply(automatic: false, hostHeartbeat: false) }
+                if role == .parked {
+                    updates?.apply(automatic: false, hostHeartbeat: false)
+                    applyLoginSetting(false)
+                    applyUnlockDaemonSetting(false)
+                }
+                if role == .helper {
+                    updates?.helper = helperUpdates
+                    applyUnlockDaemonSetting(false)
+                }
                 if origin == .person && links.isEmpty { showLife() }
                 observeHelperSleep()
             })
@@ -139,27 +154,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Paired from setup's window while Life ran as the host, or a helper from the start.
     private func becomeHelper() -> Bool {
+        isHostWired = false
         supervisor.stop()
+        applyLoginSetting(false)
+        applyUnlockDaemonSetting(false)
         guard updates?.retire() != false else { return false }
         observeHelperSleep()
         updates?.helper = helperUpdates
         return true
     }
 
-    private func runHost(_ origin: LaunchOrigin) {
-        UsageReporter.shared.configure { args in _ = await Helper.run(args) }
-        if NSApp.isActive { UsageReporter.shared.beginSession(startKind: "cold") }
-        // Apply launch settings after the first successful read, including a retry.
-        if Bundle.main.bundleURL.path == Files.app.path {
-            healing = Task { await Self.healUpdate() }
+    /// Single host wiring path: called on host launch and when a parked/helper Mac becomes host in a running app.
+    internal func activateHostWiring() {
+        guard !isHostWired else { return }
+        isHostWired = true
+        UsageReporter.shared.configure { args in
+            guard MacRole.at(Helper.support) == .host else { return }
+            _ = await Helper.run(args)
         }
+        updates?.helper = nil
         updates?.supervisor = supervisor
         supervisor.onOpenAtLogin = { [weak self] on in self?.applyLoginSetting(on) }
         supervisor.onUnlockFromPhone = { [weak self] on in self?.applyUnlockDaemonSetting(on) }
         supervisor.onOpenLoginItems = { SMAppService.openSystemSettingsLoginItems() }
         supervisor.onUpdateChecks = { [weak self] on in self?.updates?.apply(automatic: on) }
-        let isReturning = UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
-        if !isReturning { UserDefaults.standard.removeObject(forKey: Setup.keptScreenUse) }
         supervisor.onFirstInfo = { [weak self] info in
             UiFailureReporter.shared.clear("host_start")
             self?.correctGuess(info)
@@ -167,14 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         supervisor.onFailureRetry = { _ in
             UiFailureReporter.shared.record("host_start", action: "retry") { _ = await Helper.run($0) }
         }
-        if origin == .person && links.isEmpty {
-            if isReturning {
-                SetupWindow.show(supervisor: supervisor)
-            } else {
-                showLife()
-            }
-        }
         let center = NSWorkspace.shared.notificationCenter
+        workspaceObservers.forEach(center.removeObserver)
         workspaceObservers = [
             SetupHost.countSystemSettingsVisits(),
             center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
@@ -188,6 +200,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Task { @MainActor in await self?.supervisor.didWake() }
             },
         ]
+    }
+
+    private func runHost(_ origin: LaunchOrigin) {
+        activateHostWiring()
+        if NSApp.isActive { UsageReporter.shared.beginSession(startKind: "cold") }
+        // Apply launch settings after the first successful read, including a retry.
+        if Bundle.main.bundleURL.path == Files.app.path {
+            healing = Task { await Self.healUpdate() }
+        }
+        let isReturning = UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
+        if !isReturning { UserDefaults.standard.removeObject(forKey: Setup.keptScreenUse) }
+        if origin == .person && links.isEmpty {
+            if isReturning {
+                SetupWindow.show(supervisor: supervisor)
+            } else {
+                showLife()
+            }
+        }
         Task {
             await healing?.value
             await supervisor.start()
@@ -232,12 +262,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showNativeWindow() {
         syncActivationPolicy(showsNativeWindow: true)
-        if role != .host {
+        switch role {
+        case .helper:
             SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .helper)
-        } else if needsSetup {
-            showSetup()
-        } else {
-            OverviewWindow.show(supervisor: supervisor)
+        case .parked:
+            SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .resting)
+        case .host:
+            if needsSetup {
+                showSetup()
+            } else {
+                OverviewWindow.show(supervisor: supervisor)
+            }
         }
     }
 
@@ -299,11 +334,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    internal static func shouldApplyHostSetting(_ on: Bool, role: MacRole, desired: Bool?) -> Bool {
+        if on { return role == .host && desired == true }
+        return role != .host || desired != true
+    }
+
     private func applyLoginSetting(_ on: Bool) {
         let previous = loginChange
         loginChange = Task {
             await previous?.value
-            guard supervisor.info?.openAtLogin == on else { return }
+            guard Self.shouldApplyHostSetting(on, role: role, desired: supervisor.info?.openAtLogin) else { return }
             let needsApproval = await Self.syncLoginItem(
                 enabled: on,
                 status: { SMAppService.mainApp.status },
@@ -317,7 +357,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let previous = unlockDaemonChange
         unlockDaemonChange = Task {
             await previous?.value
-            guard (supervisor.info?.unlockFromPhone ?? false) == on else { return }
+            guard Self.shouldApplyHostSetting(on, role: role, desired: supervisor.info?.unlockFromPhone) else {
+                return
+            }
             let previousDaemon = SMAppService.daemon(plistName: Self.supersededUnlockDaemonPlist)
             if previousDaemon.status != .notRegistered && previousDaemon.status != .notFound {
                 do {
