@@ -2,7 +2,7 @@
 
 Created: 2026-12-28
 Updated: 2026-12-28
-Branch: `t3/recording-privacy-settings`
+Branch: `t3/recording-privacy-choice`
 PRs: #6273 (D01, D02a), #6290 (D02b), #6305 (D02c, first half), #6331 (D02d), #6333 (D03), #6340 (D04), #6348 (D05), all merged
 Design: [picked mockup](../design/2026-12-28-recording-privacy/README.md)
 
