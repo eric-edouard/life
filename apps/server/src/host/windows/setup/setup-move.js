@@ -230,15 +230,20 @@ function moveLeadOf({ brought, lines }) {
     return brought;
   }
   if (isMoveDone({ brought, lines })) {
-    return `${brought} Everything is reconnected.`;
+    return `${brought} Everything ${lines.some(isNeverKnown) ? "Life can check " : ""}is reconnected.`;
   }
   const count = COUNT_WORDS[lines.length] ?? String(lines.length);
   return `${brought} ${count} ${lines.length === 1 ? "thing" : "things"} to reconnect.`;
 }
 
-/** Whether everything the old computer used works here. @param {MoveSummary | null | undefined} summary */
+/** What a backup without the old computer's list can never tell: said, and never waited for. @param {MoveLine} line */
+const isNeverKnown = (line) => line.id === "others";
+
+/** Whether everything Life can check of what the old computer used works here. @param {MoveSummary | null | undefined} summary */
 export const isMoveDone = (summary) =>
-  summary?.lines.every((line) => line.state === "done") === true;
+  summary?.lines.every(
+    (line) => line.state === "done" || isNeverKnown(line)
+  ) === true;
 
 /** @param {MoveLine} line */
 function moveRowHtml(line) {
@@ -246,7 +251,7 @@ function moveRowHtml(line) {
     line.state === "failed"
       ? '<small class="flag">It didn’t come over</small>'
       : line.state === "unknown"
-        ? "<small>Life can’t tell yet</small>"
+        ? `<small>${isNeverKnown(line) ? "Life can’t tell. If you used them: Settings on your phone, Terminal for plugin keys" : "Life can’t tell yet"}</small>`
         : line.state === "todo" && line.act === undefined
           ? // A plugin's keys have no page: only its owner's own command sets them (docs/use/plugins.md).
             `<small>${line.id === "plugins" ? "Add their keys again in Terminal" : "In Settings on your phone"}</small>`

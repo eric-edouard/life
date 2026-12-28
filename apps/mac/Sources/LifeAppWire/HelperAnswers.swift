@@ -116,6 +116,8 @@ public struct MoveLine: Decodable, Equatable, Identifiable, Sendable {
     /// Its button's words, and the setup page it opens. None: it is done on the phone, or in Terminal for plugins.
     public let act: String?
     public let step: String?
+    /// What a backup without the old computer's list can never tell: said, and never waited for.
+    public var isNeverKnown: Bool { id == "others" }
 
     public init(id: String, name: String, state: State, act: String? = nil, step: String? = nil) {
         self.id = id

@@ -248,10 +248,10 @@ extension Setup {
             }
     }
 
-    /// Whether everything the old computer used works here. Which permissions count is known only once his settings were
+    /// Whether everything Life can check of what the old computer used works here. Which permissions count is known only once his settings were
     /// read.
     public var isMoveDone: Bool {
-        hasReadSettings && moveLines?.allSatisfy { $0.state == .done } == true
+        hasReadSettings && moveLines?.allSatisfy { $0.state == .done || $0.isNeverKnown } == true
     }
 
     /// Reads the list again while it shows: what he reconnected ticks by itself.

@@ -140,6 +140,7 @@ function usedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
     return [
       phone,
       {
+        // Never known here, so it doesn't hold "Done" back (`isMoveDone`, on Mac and Windows).
         id: "others",
         name: "1Password, plugins and Connected Lives",
         state: "unknown",
