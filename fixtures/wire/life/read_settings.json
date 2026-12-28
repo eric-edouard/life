@@ -1269,24 +1269,6 @@
       "value": null
     },
     {
-      "control": {
-        "kind": "switch"
-      },
-      "default": false,
-      "info": {
-        "default": "Off, so Life reads no bank or spending history until you connect one.",
-        "effect": "When set, Life can confirm when a bill or transfer clears and match spending to your matters.",
-        "note": "Read locally on your Mac.",
-        "title": "Payments source",
-        "what": "Connects Life to your local payment tracker so it can see booked transactions."
-      },
-      "isChanged": false,
-      "key": "payments.backend",
-      "label": "Payments source",
-      "section": "payments",
-      "value": false
-    },
-    {
       "caption": "Sends when the pendant connects",
       "choices": [
         {

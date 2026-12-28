@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { forgetCached } from "../core/cached";
 import { PluginId } from "../core/plugin-id";
-import { settings } from "../core/settings";
 import { IntegrationTermsSchema } from "../wire/integration";
 import type { PaymentsBackend } from "./contract";
 import { Payment, PaymentsSync } from "./contract";
@@ -31,6 +31,7 @@ export function registerPaymentsBackend(
     );
   }
   const integration = IntegrationTermsSchema.parse(backend.integration);
+  forgetCached("payments sync");
   backends.set(validId, {
     backend: {
       between: async (from, to, o) =>
@@ -44,17 +45,13 @@ export function registerPaymentsBackend(
 
 /** Removes a registered payments backend (for tests and plugin teardown). */
 export function unregisterPaymentsBackend(id: string): void {
-  backends.delete(id);
+  if (backends.delete(id)) forgetCached("payments sync");
 }
 
-/** The active backend, or undefined while payments are off or the configured id is not registered. */
-export const payments = (): PaymentsBackend | undefined => {
-  const id = settings().payments?.backend;
-  return id === undefined ? undefined : backends.get(id)?.backend;
-};
-
-/** Display name of the active payments plugin (e.g. "Money"), or undefined when none is active. */
-export const paymentsBackendName = (): string | undefined => {
-  const id = settings().payments?.backend;
-  return id === undefined ? undefined : backends.get(id)?.name;
-};
+const soleProvider = () =>
+  backends.size === 1 ? backends.values().next().value : undefined;
+export const payments = (): PaymentsBackend | undefined =>
+  soleProvider()?.backend;
+export const paymentsBackendName = (): string | undefined =>
+  soleProvider()?.name;
+export const hasPaymentsConflict = () => backends.size > 1;

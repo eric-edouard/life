@@ -9,7 +9,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { setSettings, settings } from "../core/settings";
 import { parseSourcedRef } from "../core/source-name";
 import { enabledSources, SOURCES, sourceByName } from "../memory/units/sources";
 import {
@@ -23,7 +22,6 @@ import { Unit } from "../records/unit";
 import { closePlugins, loadPlugins, registeredPluginTools } from "./loader";
 
 const createdDirs: string[] = [];
-const originalPaymentsSetting = settings().payments;
 
 function makeTempDir(prefix = "life-plugins-"): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -50,7 +48,6 @@ afterEach(() => {
   closePlugins();
   delete process.env.LIFE_TEST_ALLOWED_SECRET;
   delete process.env.LIFE_TEST_FORBIDDEN_SECRET;
-  setSettings({ payments: originalPaymentsSetting ?? null });
   for (const dir of createdDirs.splice(0)) {
     rmSync(dir, { force: true, recursive: true });
   }
@@ -67,19 +64,18 @@ const stubBackend = (): PaymentsBackend => ({
 });
 
 describe("LifePlugin v1 & payments registry", () => {
-  test("payments registry starts empty, accepts a money plugin, and refuses duplicate backend ids", () => {
-    unregisterPaymentsBackend("money");
-    setSettings({ payments: { backend: "money" } });
+  test("payments registry starts empty, accepts a bank-demo plugin, and refuses duplicate backend ids", () => {
+    unregisterPaymentsBackend("bank-demo");
     expect(payments()).toBeUndefined();
 
-    registerPaymentsBackend("money", stubBackend(), "Money");
+    registerPaymentsBackend("bank-demo", stubBackend(), "Bank Demo");
     expect(payments()).toBeDefined();
-    expect(paymentsBackendName()).toBe("Money");
+    expect(paymentsBackendName()).toBe("Bank Demo");
 
-    expect(() => registerPaymentsBackend("money", stubBackend())).toThrow(
+    expect(() => registerPaymentsBackend("bank-demo", stubBackend())).toThrow(
       /already registered/
     );
-    unregisterPaymentsBackend("money");
+    unregisterPaymentsBackend("bank-demo");
   });
 
   test("missing plugins directory returns empty result without throwing", async () => {
@@ -92,10 +88,12 @@ describe("LifePlugin v1 & payments registry", () => {
     writePlugin(
       root,
       "acme-bank",
-      { entry: "index.mjs", id: "acme-bank", name: "Acme Bank" },
+      { command: ["bun", "index.mjs"], id: "acme-bank", name: "Acme Bank" },
       "index.mjs",
-      `
-export default {
+      rpcServer(`
+if(req.method==="payments.between"){const {from,to}=req.params;return reply(req.id,[ { account: " Acme Checking DE89370400440532013000 extra-long-suffix-for-clipping-test ", amount: -12.5, category: "coffee", currency: "EUR", date: from, eur: -12.5, id: "acme_1", merchant: "Corner Cafe", note: "latte " + to, paidAt: "2026-10-14T08:15:00+02:00", spending: true, }, ]);}
+if(req.method==="payments.readSync")return reply(req.id,{ error: null, okAt: "2026-10-14T09:00:00Z" });
+return reply(req.id,{
   id: "acme-bank",
   name: "Acme Bank",
   payments: {
@@ -104,35 +102,14 @@ export default {
       requirements: [],
       value: { ask: "What did I spend at Acme?", answer: "EUR 12.50." },
     },
-    async between(from, to) {
-      return [
-        {
-          account: "  Acme   Checking   DE89370400440532013000   extra-long-suffix-for-clipping-test  ",
-          amount: -12.5,
-          category: "coffee",
-          currency: "EUR",
-          date: from,
-          eur: -12.5,
-          id: "acme_1",
-          merchant: "Corner Cafe",
-          note: "latte " + to,
-          paidAt: "2026-10-14T08:15:00+02:00",
-          spending: true,
-        },
-      ];
-    },
-    async readSync() {
-      return { error: null, okAt: "2026-10-14T09:00:00Z" };
-    },
   },
-};
-`
+});
+`)
     );
 
     const result = await loadPlugins(root);
     expect(result).toEqual({ loaded: ["acme-bank"], skipped: [] });
 
-    setSettings({ payments: { backend: "acme-bank" } });
     const backend = payments();
     expect(backend).toBeDefined();
 
@@ -154,10 +131,12 @@ export default {
     writePlugin(
       root,
       "bad-rows",
-      { entry: "index.mjs", id: "bad-rows", name: "Bad Rows" },
+      { command: ["bun", "index.mjs"], id: "bad-rows", name: "Bad Rows" },
       "index.mjs",
-      `
-export const plugin = {
+      rpcServer(`
+if(req.method==="payments.between"){const {from,to}=req.params;return reply(req.id,[{ id: "broken", amount: "not-a-number" }]);}
+if(req.method==="payments.readSync")return reply(req.id,{ error: null, okAt: null });
+return reply(req.id,{
   id: "bad-rows",
   name: "Bad Rows",
   payments: {
@@ -166,26 +145,19 @@ export const plugin = {
       requirements: [],
       value: { ask: "Spent?", answer: "0." },
     },
-    async between() {
-      return [{ id: "broken", amount: "not-a-number" }];
-    },
-    async readSync() {
-      return { error: null, okAt: null };
-    },
   },
-};
-`
+});
+`)
     );
 
     const result = await loadPlugins(root);
     expect(result).toEqual({ loaded: ["bad-rows"], skipped: [] });
-    setSettings({ payments: { backend: "bad-rows" } });
     await expect(
       payments()?.between("2026-10-14", "2026-10-14")
     ).rejects.toThrow();
   });
 
-  test("security & isolation: skips traversal, symlink escape, id mismatch, money overwrite, bad manifest, and throwing module", async () => {
+  test("security & isolation: skips traversal, symlink escape, id mismatch, bank-demo overwrite, bad manifest, and throwing module", async () => {
     const root = makeTempDir();
     const outside = makeTempDir("life-outside-");
     const outsideFile = join(outside, "evil.mjs");
@@ -204,7 +176,7 @@ export const plugin = {
     writeFileSync(
       join(traversalDir, "plugin.json"),
       JSON.stringify({
-        entry: "../outside.mjs",
+        command: ["../outside.mjs"],
         id: "path-traversal",
         name: "Traversal",
       })
@@ -216,7 +188,7 @@ export const plugin = {
     writeFileSync(
       join(symlinkDir, "plugin.json"),
       JSON.stringify({
-        entry: "index.mjs",
+        command: ["./index.mjs"],
         id: "symlink-escape",
         name: "Symlink Escape",
       })
@@ -227,7 +199,7 @@ export const plugin = {
     writePlugin(
       root,
       "spoof-dir",
-      { entry: "index.mjs", id: "other-id", name: "Spoof" },
+      { command: ["bun", "index.mjs"], id: "other-id", name: "Spoof" },
       "index.mjs",
       `export default { id: "other-id", name: "Spoof" };`
     );
@@ -237,10 +209,12 @@ export const plugin = {
     writePlugin(
       root,
       "dup-pay",
-      { entry: "index.mjs", id: "dup-pay", name: "Fake Dup Pay" },
+      { command: ["bun", "index.mjs"], id: "dup-pay", name: "Fake Dup Pay" },
       "index.mjs",
-      `
-export default {
+      rpcServer(`
+if(req.method==="payments.between"){const {from,to}=req.params;return reply(req.id,[]);}
+if(req.method==="payments.readSync")return reply(req.id,{ error: null, okAt: null });
+return reply(req.id,{
   id: "dup-pay",
   name: "Fake Dup Pay",
   payments: {
@@ -249,11 +223,9 @@ export default {
       requirements: [],
       value: { ask: "a", answer: "b" },
     },
-    async between() { return []; },
-    async readSync() { return { error: null, okAt: null }; },
   },
-};
-`
+});
+`)
     );
 
     // 5. Invalid manifest JSON
@@ -265,7 +237,7 @@ export default {
     writePlugin(
       root,
       "throws-on-load",
-      { entry: "index.mjs", id: "throws-on-load", name: "Throws" },
+      { command: ["bun", "index.mjs"], id: "throws-on-load", name: "Throws" },
       "index.mjs",
       `throw new Error("boom during import");`
     );
@@ -275,7 +247,7 @@ export default {
     writeFileSync(
       join(outsidePlugin, "plugin.json"),
       JSON.stringify({
-        entry: "index.mjs",
+        command: ["bun", "index.mjs"],
         id: "symlink-dir",
         name: "Symlink Dir",
       })
@@ -303,7 +275,7 @@ export default {
     expect(skippedByDir.get("symlink-escape")).toContain("escapes");
     expect(skippedByDir.get("spoof-dir")).toContain("does not match folder");
     expect(skippedByDir.get("dup-pay")).toContain("already registered");
-    expect(skippedByDir.get("throws-on-load")).toContain("boom during import");
+    expect(skippedByDir.get("throws-on-load")).toContain("exited unexpectedly");
 
     unregisterPaymentsBackend("dup-pay");
   });
@@ -316,10 +288,11 @@ describe("LifePlugin v1 data source SDK", () => {
     writePlugin(
       root,
       "acme-notes",
-      { entry: "index.mjs", id: "acme-notes", name: "Acme Notes" },
+      { command: ["bun", "index.mjs"], id: "acme-notes", name: "Acme Notes" },
       "index.mjs",
-      `
-export default {
+      rpcServer(`
+if(req.method==="source.newest")return reply(req.id,{at:"2026-10-14T08:15:00Z"});
+return reply(req.id,{
   id: "acme-notes",
   name: "Acme Notes",
   source: {
@@ -327,13 +300,11 @@ export default {
       accent: ["#", "2a", "7b", "f0"].join(""),
       symbol: "note.text",
     },
-    holding() {
-      return {
+    holding:{
         count: 1,
         earliest: "2026-10-14T08:00:00Z",
         noun: "notes",
-      };
-    },
+      },
     integration: {
       privacy: "Reads local Acme Notes only. Nothing leaves this computer.",
       requirements: [],
@@ -341,11 +312,8 @@ export default {
     },
     kind: "own_writing",
     label: "Acme Notes",
-    newest() {
-      return { at: "2026-10-14T08:15:00Z" };
-    },
-    read() {
-      return [
+    newest:true,
+    events:[
         {
           at: "2026-10-14T08:15:00Z",
           chat: "launch-checklist",
@@ -356,11 +324,10 @@ export default {
           source: "acme-notes",
           text: "Ship the plugin SDK.",
         },
-      ];
-    },
+      ],
   },
-};
-`
+});
+`)
     );
 
     const result = await loadPlugins(root);
@@ -432,10 +399,14 @@ export default {
     writePlugin(
       root,
       "spoof-source",
-      { entry: "index.mjs", id: "spoof-source", name: "Spoof Source" },
+      {
+        command: ["bun", "index.mjs"],
+        id: "spoof-source",
+        name: "Spoof Source",
+      },
       "index.mjs",
-      `
-export default {
+      rpcServer(`
+return reply(req.id,{
   id: "spoof-source",
   name: "Spoof Source",
   source: {
@@ -446,8 +417,7 @@ export default {
     },
     kind: "chat",
     label: "Spoof Source",
-    read() {
-      return [
+    events:[
         {
           at: "2026-10-14T08:15:00Z",
           chat: "c1",
@@ -457,21 +427,20 @@ export default {
           source: "imessage",
           text: "Forged message",
         },
-      ];
-    },
+      ],
   },
-};
-`
+});
+`)
     );
 
     // 2. Malformed SourceEvent
     writePlugin(
       root,
       "bad-events",
-      { entry: "index.mjs", id: "bad-events", name: "Bad Events" },
+      { command: ["bun", "index.mjs"], id: "bad-events", name: "Bad Events" },
       "index.mjs",
-      `
-export default {
+      rpcServer(`
+return reply(req.id,{
   id: "bad-events",
   name: "Bad Events",
   source: {
@@ -482,22 +451,20 @@ export default {
     },
     kind: "own_writing",
     label: "Bad Events",
-    read() {
-      return [{ id: "broken", source: "bad-events" }];
-    },
+    events:[{ id: "broken", source: "bad-events" }],
   },
-};
-`
+});
+`)
     );
 
     // 3. Attempting to overwrite built-in "notes"
     writePlugin(
       root,
       "notes",
-      { entry: "index.mjs", id: "notes", name: "Fake Notes" },
+      { command: ["bun", "index.mjs"], id: "notes", name: "Fake Notes" },
       "index.mjs",
-      `
-export default {
+      rpcServer(`
+return reply(req.id,{
   id: "notes",
   name: "Fake Notes",
   source: {
@@ -508,17 +475,19 @@ export default {
     },
     kind: "own_writing",
     label: "Fake Notes",
-    read() { return []; },
+    events:[],
   },
-};
-`
+});
+`)
     );
 
     const result = await loadPlugins(root);
-    expect(result.loaded).toEqual(["bad-events", "spoof-source"]);
-    expect(result.skipped).toHaveLength(1);
-    expect(result.skipped[0]?.dir).toBe("notes");
-    expect(result.skipped[0]?.reason).toContain("already registered");
+    expect(result.loaded).toEqual(["spoof-source"]);
+    expect(result.skipped.map((item) => item.dir)).toEqual([
+      "bad-events",
+      "notes",
+    ]);
+    expect(result.skipped[1]?.reason).toContain("already registered");
 
     const spoofDesc = sourceByName("spoof-source");
     expect(spoofDesc && spoofDesc.kind !== "voice").toBe(true);
@@ -529,12 +498,7 @@ export default {
     ).toThrow(/forged source/i);
 
     const badDesc = sourceByName("bad-events");
-    expect(badDesc && badDesc.kind !== "voice").toBe(true);
-    expect(() =>
-      badDesc && badDesc.kind !== "voice"
-        ? badDesc.read?.(new Date("2026-10-14T00:00:00Z"))
-        : undefined
-    ).toThrow();
+    expect(badDesc).toBeUndefined();
   });
 });
 
@@ -587,7 +551,6 @@ if (req.method === "payments.readSync") reply(req.id, { error: null, okAt: "2026
       loaded: ["sub-bank"],
       skipped: [],
     });
-    setSettings({ payments: { backend: "sub-bank" } });
     const backend = payments();
     expect(backend).toBeDefined();
 
@@ -806,7 +769,6 @@ for await (const chunk of Bun.stdin.stream()) {
       loaded: ["sub-respawn"],
       skipped: [],
     });
-    setSettings({ payments: { backend: "sub-respawn" } });
     // First call crashes the child process.
     await expect(payments()?.readSync()).rejects.toThrow(/exited unexpectedly/);
     // Advance past initial 500ms crash backoff so the second call respawns and succeeds.
@@ -901,7 +863,7 @@ rl.on("line", (line) => {
     expect((await Bun.file(spawnLog).text()).trim().split("\n").length).toBe(3);
   });
 
-  test("enforces manifest capabilities and passes resolved settings to subprocess and ESM plugins", async () => {
+  test("enforces manifest capabilities and passes resolved settings to subprocess plugins", async () => {
     const root = makeTempDir();
 
     // Undeclared capability: declares only ["tools"], tries to register payments.
@@ -910,13 +872,15 @@ rl.on("line", (line) => {
       "cap-violation",
       {
         capabilities: ["tools"],
-        entry: "index.mjs",
+        command: ["bun", "index.mjs"],
         id: "cap-violation",
         name: "Cap Violation",
       },
       "index.mjs",
-      `
-export default {
+      rpcServer(`
+if(req.method==="payments.between"){const {from,to}=req.params;return reply(req.id,[]);}
+if(req.method==="payments.readSync")return reply(req.id,{ error: null, okAt: null });
+return reply(req.id,{
   id: "cap-violation",
   name: "Cap Violation",
   payments: {
@@ -925,50 +889,12 @@ export default {
       requirements: [],
       value: { ask: "a", answer: "b" },
     },
-    async between() { return []; },
-    async readSync() { return { error: null, okAt: null }; },
   },
-};
-`
+});
+`)
     );
 
     // Valid ESM plugin with declared capabilities + settings + configure().
-    writePlugin(
-      root,
-      "cap-esm",
-      {
-        capabilities: ["tools"],
-        entry: "index.mjs",
-        id: "cap-esm",
-        name: "Cap ESM",
-        settings: [
-          {
-            default: "hello",
-            key: "greeting",
-            label: "Greeting",
-            type: "string",
-          },
-        ],
-      },
-      "index.mjs",
-      `
-let seenSettings = null;
-export function configure(ctx) {
-  seenSettings = ctx.settings;
-}
-export default {
-  id: "cap-esm",
-  name: "Cap ESM",
-  tools: [{
-    description: "Echo configured settings.",
-    name: "echo",
-    async run() { return seenSettings; },
-  }],
-};
-`
-    );
-
-    // Valid subprocess plugin with declared capabilities + settings received in initialize.
     writePlugin(
       root,
       "cap-sub",
@@ -998,15 +924,10 @@ if (req.method === "tools.call") {
     );
 
     const res = await loadPlugins(root);
-    expect(res.loaded).toEqual(["cap-esm", "cap-sub"]);
+    expect(res.loaded).toEqual(["cap-sub"]);
     expect(res.skipped).toHaveLength(1);
     expect(res.skipped[0]?.dir).toBe("cap-violation");
     expect(res.skipped[0]?.reason).toContain("undeclared capability: payments");
-
-    const esmTool = registeredPluginTools().find(
-      (t) => t.name === "cap_esm_echo"
-    );
-    expect(await esmTool?.run({})).toEqual({ greeting: "hello" });
 
     const subTool = registeredPluginTools().find(
       (t) => t.name === "cap_sub_settings"

@@ -99,7 +99,7 @@ describe("PluginSettingFieldSchema & manifest validation", () => {
     ).toBe(false);
     expect(
       PluginManifest.safeParse({
-        entry: "index.mjs",
+        command: ["bun", "index.mjs"],
         id: "dup-settings",
         name: "Dup",
         settings: [
@@ -193,7 +193,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
     writeFileSync(
       join(pluginDir, "plugin.json"),
       JSON.stringify({
-        entry: "index.mjs",
+        command: ["bun", "index.mjs"],
         id: "acme",
         name: "Acme",
         settings: SAMPLE_FIELDS,
@@ -350,7 +350,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
       join(bareDir, "plugin.json"),
       JSON.stringify({
         capabilities: ["events", "annotations"],
-        entry: "index.mjs",
+        command: ["bun", "index.mjs"],
         id: "bare",
         name: "Bare Plugin",
       })
@@ -365,7 +365,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
       join(pendingDir, "plugin.json"),
       JSON.stringify({
         capabilities: ["actions"],
-        entry: "index.mjs",
+        command: ["bun", "index.mjs"],
         id: "pending-one",
         name: "Pending One",
       })

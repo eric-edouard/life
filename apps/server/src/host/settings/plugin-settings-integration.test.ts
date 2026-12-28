@@ -19,7 +19,7 @@ function installFixturePlugin(): void {
   writeFileSync(
     join(pluginDir, "plugin.json"),
     JSON.stringify({
-      entry: "index.mjs",
+      command: ["bun", "index.mjs"],
       id: TEST_PLUGIN_ID,
       name: "Wire Test",
       settings: [

@@ -204,7 +204,6 @@ describe("examples/plugins/github E2E", () => {
     expect(info).toMatchObject({
       capabilities: ["source", "tools", "actions"],
       id: "github-example",
-      mode: "subprocess",
       permissions: {
         dataDir: true,
         network: ["api.github.com"],
@@ -338,6 +337,7 @@ describe("examples/plugins/github E2E", () => {
         actionName: deniedProposal.actionName,
         payload: deniedProposal.payload,
         pluginId: deniedProposal.pluginId,
+        installId: deniedProposal.installId,
         requestedAt: "2026-12-25T12:00:00.000Z",
       },
       pluginsDir
@@ -368,6 +368,7 @@ describe("examples/plugins/github E2E", () => {
         actionName: allowedProposal.actionName,
         payload: allowedProposal.payload,
         pluginId: allowedProposal.pluginId,
+        installId: allowedProposal.installId,
         requestedAt: "2026-12-25T12:01:00.000Z",
       },
       pluginsDir

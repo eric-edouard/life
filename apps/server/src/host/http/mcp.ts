@@ -178,6 +178,7 @@ export function buildServer(
           if (result.payload !== undefined && pa.execute !== undefined) {
             const proposalId = mintPluginActionProposal({
               actionName: pa.actionName,
+              installId: pa.installId,
               payload: result.payload,
               pluginId: pa.pluginId,
               proposal: result,

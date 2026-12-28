@@ -5,13 +5,13 @@ code:
   - apps/server/src/plugins/**
 ---
 
-Plugins add data sources, read-only tools, card actions, annotations, event listeners or payment trackers from a local folder on your computer. Life does not download plugins over the network. Plugins installed or enabled with the CLI stay disabled until you approve them, though a valid folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next start without a card.
+Local plugins are separate from the Life plugin for Claude. They add data sources, read-only tools, card actions, annotations, event listeners or payment trackers from a local folder on your computer. Life does not download plugins over the network. Plugins installed or enabled with the CLI stay disabled until you approve them, though a valid folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next start without a card.
 
 ## Review a plugin first
 
 Before installing, read the plugin's `plugin.json` manifest and code:
 
-- Mode: runs inside Life's process (`entry`) or as a separate subprocess (`command`) on your computer.
+- Command: what Life starts as a separate process on your computer.
 - Capabilities: which features it adds (sources, tools, actions, events, annotations or payments).
 - Permissions: which memory scopes it asks to read, whether it uses a data folder, which secrets it asks for and which network hosts it declares. Declared network hosts are informational; the OS does not block other hosts.
 
@@ -25,7 +25,7 @@ bun life plugin status
 ```
 
 1. Installing without `--yes` leaves the plugin disabled in pending approval and sends a 24-hour approval card to your phone. Tap **Allow** to approve it, or pass `--yes` to enable it from the terminal without a phone card.
-2. Restart Life so it loads the approved plugin.
+2. Life starts the approved plugin automatically.
 
 To replace an installed plugin that has the same id, add `--force`.
 
@@ -33,7 +33,7 @@ When a plugin proposes an action, Life sends a card to your phone. Code runs the
 
 ## Manage secrets
 
-Subprocess plugins only receive environment variables listed in `permissions.secrets`. Store secrets per plugin using the CLI:
+Life passes a small set of basic environment variables and the secrets listed in `permissions.secrets`. Store secrets per plugin using the CLI:
 
 ```bash
 printf '%s' "$MY_TOKEN" | bun life plugin secret set <id> <KEY> --stdin
@@ -65,10 +65,9 @@ You can also disable or re-enable an approved plugin from **Settings**, **Comput
 
 ## When changes take effect
 
-Life loads plugins only when it starts.
+Life checks every three seconds for installs, approvals, settings and secrets. Turning a plugin off or replacing it blocks its next call immediately. Life cannot undo work already done outside Life. An approval or action card for a previous installation cannot authorize its replacement.
 
-- Requires restarting Life: installing, approving or enabling a plugin; unloading a disabled or removed plugin's process, tools, actions, source, payments backend or event listener; changing a plugin's custom manifest settings; setting or unsetting plugin secrets. One-shot CLI runs and the next nightly run pick up changes on their next start.
-- Takes effect right away: changing **Allowed chats** (`plugin.<id>._chats`). Disabling or removing a plugin also hides its annotations and blocks its 1-tap annotation actions right away, and removing a plugin cancels any pending action cards for it.
+Leave just one payments plugin on to read transactions. If several are on, Life reads none. You can still choose the apps you pay with independently.
 
 ## Privacy and security
 
@@ -76,8 +75,8 @@ Life loads plugins only when it starts.
 - Stored: Plugin code lives in `$LIFE_STATE_DIR/plugins/<id>/`; plugin data, settings and annotations live in `$LIFE_STATE_DIR/plugin-data/<id>/`; plugin secrets live in `$LIFE_STATE_DIR/plugin-secrets/<id>.json` and are excluded from backups and exports.
 - Leaves your computer: Life does not fetch plugins, but plugin code can contact any network host.
 - Who approves: You, on the command line, on the approval card, and on each action card (a folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next start without a card). A connected assistant with owner access can answer these cards in your name.
-- Turn it off: Disable in **Settings**, **Computer**, **Connection and setup**, **Plugins**, or run `bun life plugin disable <id>` or `bun life plugin remove <id> --purge-data`, then restart Life.
-- Limits: Plugins are not sandboxed. Both in-process and subprocess plugins run as your computer user and can read files or contact the network beyond what the manifest declares.
+- Turn it off: Disable in **Settings**, **Computer**, **Connection and setup**, **Plugins**, or run `bun life plugin disable <id>` or `bun life plugin remove <id> --purge-data`.
+- Limits: Plugins are not sandboxed. Plugins run as your computer user and can read files or contact the network beyond what the manifest declares.
 
 How it works: [Plugin system](../how-its-built/agents/plugins.md). Build a plugin: [Plugin API](../reference/plugin-api.md).
 

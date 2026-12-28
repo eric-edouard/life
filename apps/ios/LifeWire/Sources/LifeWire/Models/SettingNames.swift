@@ -36,7 +36,6 @@ enum SettingNames {
         "autoAdd": ("New to-dos", ["To-dos I mention"]),
         "appointmentsCalendar": ("New appointments", ["Calendar"]),
         "payments.payWith": ("Payment apps", []),
-        "payments.backend": ("Payment tracker", []),
         "phone.pendantLight": ("Light brightness", ["How bright should it glow?"]),
         "phone.noPendant": ("Use without a pendant", []),
         "vocabulary": ("Custom words", ["Words to spell right"]),

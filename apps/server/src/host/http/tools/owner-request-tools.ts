@@ -20,6 +20,7 @@ import {
   PLUGIN_ACTION_PROPOSAL_ID_RE,
   registerPendingPluginAction,
 } from "../../../plugins/plugin-actions";
+import { assertPluginAuthority } from "../../../plugins/plugin-authority";
 import { isoDateTime } from "../../../records/fields";
 import { isOwnersApp } from "../../connector/tool-call";
 import { agentPageOf } from "../../life-thread/agent-page";
@@ -143,6 +144,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       );
     }
     const consumed = consumePluginActionProposal(pluginActionProposalId);
+    assertPluginAuthority(consumed.pluginId, consumed.installId);
     const submitted = await caller.submitRequestForOwner(
       request,
       acknowledgeRecentMail
@@ -150,6 +152,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
     if (typeof submitted.id === "string" && submitted.id.length > 0) {
       registerPendingPluginAction(submitted.id, {
         actionName: consumed.actionName,
+        installId: consumed.installId,
         payload: consumed.payload,
         pluginId: consumed.pluginId,
         requestedAt: clock().toISOString(),

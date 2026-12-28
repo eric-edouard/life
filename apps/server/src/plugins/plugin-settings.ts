@@ -233,7 +233,7 @@ export function listPluginSettingRows(
 ): PluginSettingRow[] {
   const rows: PluginSettingRow[] = [];
   for (const plugin of listInstalledPlugins(pluginsDir)) {
-    if (plugin.mode === "invalid" || plugin.id === undefined) {
+    if (plugin.error !== undefined || plugin.id === undefined) {
       continue;
     }
     const pluginLabel = plugin.name ?? plugin.id;
@@ -343,7 +343,7 @@ export function preparePluginSettingChange(
     throw notDone(`no setting \`${key}\`.`);
   }
   const plugin = listInstalledPlugins(pluginsDir).find(
-    (p) => p.mode !== "invalid" && p.id === rawId
+    (p) => p.error === undefined && p.id === rawId
   );
   if (plugin?.id === undefined) {
     throw notDone(`no setting \`${key}\`.`);
@@ -364,7 +364,7 @@ export function preparePluginSettingChange(
     const wasEnabled = plugin.enabled;
     return {
       commit: () => {
-        setPluginEnabled(pluginId, nextEnabled, pluginsDir);
+        setPluginEnabled(pluginId, nextEnabled, pluginsDir, plugin);
         return {
           after: nextEnabled,
           before: wasEnabled,

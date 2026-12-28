@@ -72,7 +72,6 @@ function approvalContextOf(info: InstalledPluginInfo): string {
   const perms = info.permissions;
   const lines = [
     `Plugin: ${info.name ?? id} (${id})`,
-    `Mode: ${info.mode}`,
     `Capabilities: ${caps}`,
     `Permissions: ${formatPermissions(perms)}`,
   ];
@@ -100,7 +99,7 @@ export function pluginApprovalAskOf(
       { icon: "drop" as const, id: "deny", label: "Deny" },
     ],
     push: "now" as const,
-    question: `${clipOneLine(`Allow plugin "${label}" (${pluginId}) to run on this Mac`, 119)}?`,
+    question: `${clipOneLine(`Allow plugin "${label}" (${pluginId}) to run on this computer`, 119)}?`,
     recommended: "allow",
     title: clipOneLine(`Allow plugin ${label}`, 80),
   };
@@ -112,12 +111,20 @@ async function requestPluginApproval(
 ): Promise<string> {
   const pluginId = PluginId.parse(info.id ?? info.dir);
   const now = clock();
+  if (verb === "enable" && info.enabled)
+    setPluginEnabled(pluginId, false, undefined, info);
   const submitted = await submitOwnerRequest(
     OWNER_ASKER,
     pluginApprovalAskOf(info, verb, now),
     now
   );
-  setPluginPendingApproval(pluginId, submitted.id, now.toISOString());
+  setPluginPendingApproval(
+    pluginId,
+    submitted.id,
+    now.toISOString(),
+    undefined,
+    info.installId
+  );
   return submitted.id;
 }
 
@@ -134,13 +141,13 @@ function printPluginList(): number {
         : plugin.enabled
           ? "enabled"
           : "disabled";
-    if (plugin.mode === "invalid") {
+    if (plugin.error !== undefined) {
       writeLine(
         `${plugin.dir}  invalid  ${state}  error: ${plugin.error ?? "unknown"}`
       );
     } else {
       writeLine(
-        `${plugin.id ?? plugin.dir}  ${plugin.mode}  ${state}${formatCapabilities(plugin.capabilities)}  permissions: ${formatPermissions(plugin.permissions)}`
+        `${plugin.id ?? plugin.dir}  ${state}${formatCapabilities(plugin.capabilities)}  permissions: ${formatPermissions(plugin.permissions)}`
       );
     }
   }
@@ -165,13 +172,13 @@ export function buildPluginCommand(slot: ExitSlot): Command {
         });
         if (directApprove) {
           writeLine(
-            `installed ${info.id ?? info.dir} (${info.mode})${formatCapabilities(info.capabilities)}  permissions: ${formatPermissions(info.permissions)}`
+            `installed ${info.id ?? info.dir}${formatCapabilities(info.capabilities)}  permissions: ${formatPermissions(info.permissions)}`
           );
           return 0;
         }
         const requestId = await requestPluginApproval(info, "install");
         writeLine(
-          `installed ${info.id ?? info.dir} (${info.mode}) — pending approval (request ${requestId}) — tap Allow on your phone, or re-run with --yes`
+          `installed ${info.id ?? info.dir} — pending approval (request ${requestId}) — tap Allow on your phone, or re-run with --yes`
         );
         return 0;
       }),
@@ -195,7 +202,7 @@ export function buildPluginCommand(slot: ExitSlot): Command {
         if (info === undefined) {
           throw new Error(`plugin "${pluginId}" is not installed`);
         }
-        if (info.mode === "invalid") {
+        if (info.error !== undefined) {
           throw new Error(
             `plugin "${pluginId}" is invalid: ${info.error ?? "unknown"}`
           );

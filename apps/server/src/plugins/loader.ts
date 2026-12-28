@@ -1,23 +1,24 @@
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import {
+  lstatSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+} from "node:fs";
+import { join } from "node:path";
 
 import { z } from "zod";
 
 import { log } from "../core/log";
-import { pathInside } from "../core/path-inside";
 import { LIFE_STATE_DIR } from "../core/paths";
 import type { PluginId } from "../core/plugin-id";
-import { isObject } from "../core/settings-schema";
 import { registerSource } from "../memory/units/sources";
-import { registerPaymentsBackend } from "../payments/backend";
-import type { PaymentsBackend } from "../payments/contract";
+import {
+  registerPaymentsBackend,
+  unregisterPaymentsBackend,
+} from "../payments/backend";
 import { SourceEvent } from "../records/source";
 import type { Descriptor, Holding, Newest } from "../sources/shared/contract";
-import {
-  IntegrationAppearanceSchema,
-  IntegrationTermsSchema,
-} from "../wire/integration";
 import type {
   LifePlugin,
   PluginAction,
@@ -26,17 +27,13 @@ import type {
   PluginDomainEvent,
   PluginDomainEventType,
   PluginSource,
-  PluginSourceKind,
   PluginTool,
   PluginToolAnswer,
 } from "./contract";
 import {
   HoldingSchema,
   NewestSchema,
-  PluginActionProposalSchema,
   PluginManifest,
-  PluginSourceKindSchema,
-  PluginToolMetaSchema,
   parsePluginToolAnswer,
 } from "./contract";
 import {
@@ -48,6 +45,7 @@ import {
   setPluginActionExecutor,
 } from "./plugin-actions";
 import { createSubprocessPlugin } from "./plugin-process";
+import { readPluginSecrets } from "./plugin-secrets";
 import { readPluginAllowedChats, readPluginSettings } from "./plugin-settings";
 import { readPluginState } from "./plugin-state";
 
@@ -60,6 +58,7 @@ export interface RegisteredPluginTool {
 }
 
 export interface RegisteredPluginAction {
+  installId?: string;
   actionName: string;
   description: string;
   execute?: (payload: Record<string, unknown>) => Promise<PluginToolAnswer>;
@@ -70,24 +69,31 @@ export interface RegisteredPluginAction {
 }
 
 interface RegisteredPluginEventListener {
-  dataRoot?: string;
   events: ReadonlySet<PluginDomainEventType>;
   onEvent: (event: PluginDomainEvent) => Promise<void>;
   pluginId: PluginId;
 }
 
 const EMPTY_TOOL_INPUT = z.object({}).strict();
-const activeSubprocesses = new Set<{ close: () => void }>();
+interface LoadedPlugin {
+  inputs: string;
+  close: () => void;
+  isClosed: () => boolean;
+}
+const active = new Map<string, LoadedPlugin>();
+const failures = new Map<string, string>();
+let timer: ReturnType<typeof setInterval> | undefined;
+let generation = 0;
+let running: Promise<PluginLoadResult> | undefined;
+let startupFolders: Set<string> | undefined;
 const pluginTools = new Map<string, RegisteredPluginTool>();
 const pluginActions = new Map<string, RegisteredPluginAction>();
 const pluginEventListeners = new Map<PluginId, RegisteredPluginEventListener>();
-const loadedPluginIds = new Set<string>();
+
 let exitHookRegistered = false;
 
 /** The plugins that started in this process. */
-export const readLoadedPluginIds = (): readonly string[] => [
-  ...loadedPluginIds,
-];
+export const readLoadedPluginIds = (): readonly string[] => [...active.keys()];
 
 /** Registered read-only MCP tools contributed by loaded plugins. */
 export const registeredPluginTools = (): readonly RegisteredPluginTool[] => [
@@ -102,11 +108,13 @@ export const registeredPluginActions =
 export async function executeRegisteredPluginAction(
   pluginId: PluginId,
   actionName: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  installId?: string
 ): Promise<PluginToolAnswer> {
   const action = [...pluginActions.values()].find(
     (entry) =>
       entry.pluginId === pluginId &&
+      entry.installId === installId &&
       (entry.actionName === actionName || entry.name === actionName)
   );
   if (action === undefined) {
@@ -142,10 +150,7 @@ export async function notifyPluginEvent(
       return false;
     }
     if (event.type === "message.received") {
-      const allowed = readPluginAllowedChats(
-        listener.pluginId,
-        opts?.dataRoot ?? listener.dataRoot
-      );
+      const allowed = readPluginAllowedChats(listener.pluginId, opts?.dataRoot);
       if (allowed !== null) {
         const chat = event.meta?.chat;
         if (typeof chat !== "string" || !allowed.includes(chat)) {
@@ -179,14 +184,14 @@ export async function notifyPluginEvent(
 
 /** Cleanly terminates all spawned out-of-process plugin child processes and clears registered plugin tools, actions, and event listeners. */
 export function closePlugins(): void {
-  for (const handle of activeSubprocesses) {
-    handle.close();
-  }
-  activeSubprocesses.clear();
-  loadedPluginIds.clear();
-  pluginTools.clear();
-  pluginActions.clear();
-  pluginEventListeners.clear();
+  generation++;
+  clearInterval(timer);
+  timer = undefined;
+  startupFolders = undefined;
+  running = undefined;
+  for (const plugin of active.values()) plugin.close();
+  active.clear();
+  failures.clear();
   clearPluginActionProposals();
   clearPluginSubmitCardRateLimits();
 }
@@ -198,44 +203,6 @@ interface PluginLoadResult {
 
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
-
-const isPaymentsBackendShape = (value: unknown): value is PaymentsBackend =>
-  isObject(value) &&
-  typeof value.between === "function" &&
-  typeof value.readSync === "function" &&
-  isObject(value.integration);
-
-const isPluginSourceShape = (value: unknown): value is PluginSource =>
-  isObject(value) &&
-  typeof value.read === "function" &&
-  (value.holding === undefined || typeof value.holding === "function") &&
-  (value.newest === undefined || typeof value.newest === "function") &&
-  (value.sync === undefined || typeof value.sync === "function");
-
-function parsePluginSource(raw: unknown): PluginSource {
-  if (!isPluginSourceShape(raw)) {
-    throw new TypeError(
-      "plugin source must be an object with read() and optional holding()/newest()/sync() functions"
-    );
-  }
-  const label = z.string().min(1).max(80).parse(raw.label);
-  const kind: PluginSourceKind = PluginSourceKindSchema.parse(raw.kind);
-  const integration = IntegrationTermsSchema.parse(raw.integration);
-  const appearance =
-    raw.appearance === undefined
-      ? undefined
-      : IntegrationAppearanceSchema.parse(raw.appearance);
-  return {
-    ...(appearance ? { appearance } : {}),
-    ...(raw.holding ? { holding: raw.holding } : {}),
-    integration,
-    kind,
-    label,
-    ...(raw.newest ? { newest: raw.newest } : {}),
-    read: raw.read,
-    ...(raw.sync ? { sync: raw.sync } : {}),
-  };
-}
 
 function descriptorOf(id: string, source: PluginSource): Descriptor {
   const { appearance, integration, kind, label } = source;
@@ -273,94 +240,6 @@ function descriptorOf(id: string, source: PluginSource): Descriptor {
     silentAfter: Number.POSITIVE_INFINITY,
     ...(rawSync ? { sync: rawSync } : {}),
   };
-}
-
-const isPluginToolShape = (
-  value: unknown
-): value is {
-  description?: unknown;
-  input?: unknown;
-  name?: unknown;
-  run: (args: Record<string, unknown>) => unknown;
-} => isObject(value) && typeof value.run === "function";
-
-function parsePluginTools(raw: unknown): PluginTool[] {
-  if (!Array.isArray(raw)) {
-    throw new TypeError("plugin tools must be an array");
-  }
-  return raw.map((item) => {
-    if (!isPluginToolShape(item)) {
-      throw new TypeError(
-        "each plugin tool must be an object with a run() function"
-      );
-    }
-    const meta = PluginToolMetaSchema.parse({
-      description: item.description,
-      ...(item.input === undefined ? {} : { input: item.input }),
-      name: item.name,
-    });
-    const rawRun = item.run;
-    return {
-      description: meta.description,
-      ...(meta.input === undefined ? {} : { input: meta.input }),
-      name: meta.name,
-      run: async (args) => parsePluginToolAnswer(meta.name, await rawRun(args)),
-    };
-  });
-}
-
-const isExecuteFn = (
-  value: unknown
-): value is (payload: Record<string, unknown>) => unknown =>
-  typeof value === "function";
-
-const isPluginActionShape = (
-  value: unknown
-): value is {
-  description?: unknown;
-  execute?: unknown;
-  input?: unknown;
-  name?: unknown;
-  propose: (args: Record<string, unknown>) => unknown;
-} => isObject(value) && typeof value.propose === "function";
-
-function parsePluginActions(raw: unknown): PluginAction[] {
-  if (!Array.isArray(raw)) {
-    throw new TypeError("plugin actions must be an array");
-  }
-  if (raw.length > 20) {
-    throw new Error("plugin may declare at most 20 actions");
-  }
-  return raw.map((item) => {
-    if (!isPluginActionShape(item)) {
-      throw new TypeError(
-        "each plugin action must be an object with a propose() function"
-      );
-    }
-    if (item.execute !== undefined && !isExecuteFn(item.execute)) {
-      throw new TypeError("plugin action execute must be a function");
-    }
-    const meta = PluginToolMetaSchema.parse({
-      description: item.description,
-      ...(item.input === undefined ? {} : { input: item.input }),
-      name: item.name,
-    });
-    const rawPropose = item.propose;
-    const rawExecute = isExecuteFn(item.execute) ? item.execute : undefined;
-    return {
-      description: meta.description,
-      ...(rawExecute === undefined
-        ? {}
-        : {
-            execute: async (payload: Record<string, unknown>) =>
-              parsePluginToolAnswer(meta.name, await rawExecute(payload)),
-          }),
-      ...(meta.input === undefined ? {} : { input: meta.input }),
-      name: meta.name,
-      propose: async (args) =>
-        PluginActionProposalSchema.parse(await rawPropose(args)),
-    };
-  });
 }
 
 function compileToolInput(input: PluginTool["input"]): z.ZodObject {
@@ -440,56 +319,6 @@ function preparePluginActions(
   return prepared;
 }
 
-const isEventHandler = (
-  value: unknown
-): value is NonNullable<LifePlugin["onEvent"]> => typeof value === "function";
-
-function asLifePlugin(raw: unknown, expectedId: string): LifePlugin {
-  if (!isObject(raw)) {
-    throw new Error("plugin module must export an object");
-  }
-  if (raw.id !== expectedId) {
-    throw new Error(
-      `exported id "${String(raw.id)}" does not match manifest id "${expectedId}"`
-    );
-  }
-  if (typeof raw.name !== "string" || raw.name.length === 0) {
-    throw new TypeError("plugin name must be a non-empty string");
-  }
-  if (raw.payments !== undefined && !isPaymentsBackendShape(raw.payments)) {
-    throw new Error(
-      "plugin payments must provide between, readSync and integration"
-    );
-  }
-  if (raw.onEvent !== undefined && !isEventHandler(raw.onEvent)) {
-    throw new TypeError("plugin onEvent must be a function");
-  }
-  const onEvent = isEventHandler(raw.onEvent) ? raw.onEvent : undefined;
-  const actions =
-    raw.actions === undefined ? undefined : parsePluginActions(raw.actions);
-  const source =
-    raw.source === undefined ? undefined : parsePluginSource(raw.source);
-  const tools =
-    raw.tools === undefined ? undefined : parsePluginTools(raw.tools);
-  return {
-    ...(actions === undefined ? {} : { actions }),
-    id: expectedId,
-    name: raw.name,
-    ...(onEvent === undefined ? {} : { onEvent }),
-    ...(raw.payments === undefined ? {} : { payments: raw.payments }),
-    ...(source === undefined ? {} : { source }),
-    ...(tools === undefined ? {} : { tools }),
-  };
-}
-
-type PluginConfigureFn = (ctx: {
-  dataDir: string;
-  settings: Record<string, unknown>;
-}) => void;
-
-const isConfigureFn = (value: unknown): value is PluginConfigureFn =>
-  typeof value === "function";
-
 function assertDeclaredCapabilities(
   manifest: PluginManifest,
   plugin: LifePlugin
@@ -517,22 +346,31 @@ function assertDeclaredCapabilities(
 function registerLoadedPlugin(
   manifest: PluginManifest,
   plugin: LifePlugin,
-  preparedTools: readonly RegisteredPluginTool[],
-  preparedActions: readonly RegisteredPluginAction[],
-  handle: { close: () => void } | undefined,
-  dataRoot: string
+  installId: string | undefined,
+  undo: Array<() => void>
 ): void {
+  assertDeclaredCapabilities(manifest, plugin);
+  const seen = new Set<string>();
+  const preparedTools = preparePluginTools(plugin.id, plugin.tools ?? [], seen);
+  const preparedActions = preparePluginActions(
+    plugin.id,
+    plugin.actions ?? [],
+    seen
+  );
   if (plugin.payments !== undefined) {
     registerPaymentsBackend(plugin.id, plugin.payments, plugin.name);
+    undo.push(() => unregisterPaymentsBackend(plugin.id));
   }
   if (plugin.source !== undefined) {
-    registerSource(descriptorOf(plugin.id, plugin.source));
+    undo.push(registerSource(descriptorOf(plugin.id, plugin.source)));
   }
   for (const tool of preparedTools) {
     pluginTools.set(tool.name, tool);
+    undo.push(() => pluginTools.delete(tool.name));
   }
   for (const action of preparedActions) {
-    pluginActions.set(action.name, action);
+    pluginActions.set(action.name, { ...action, installId });
+    undo.push(() => pluginActions.delete(action.name));
   }
   if (
     plugin.onEvent !== undefined &&
@@ -540,150 +378,145 @@ function registerLoadedPlugin(
     manifest.events.length > 0
   ) {
     pluginEventListeners.set(plugin.id, {
-      dataRoot,
       events: new Set(manifest.events),
       onEvent: plugin.onEvent,
       pluginId: plugin.id,
     });
   }
-  if (handle !== undefined) {
-    activeSubprocesses.add(handle);
-    if (!exitHookRegistered) {
-      exitHookRegistered = true;
-      process.once("exit", closePlugins);
-    }
-  }
-}
-
-async function loadOnePlugin(dir: string, dirName: string): Promise<string> {
-  const pluginDir = join(dir, dirName);
-  const manifest = PluginManifest.parse(
-    JSON.parse(readFileSync(join(pluginDir, "plugin.json"), "utf-8"))
+  undo.push(
+    () => pluginEventListeners.delete(plugin.id),
+    () => clearPluginActionProposals(plugin.id)
   );
-  if (manifest.id !== dirName) {
-    throw new Error(
-      `manifest id "${manifest.id}" does not match folder "${dirName}"`
-    );
-  }
-  const realPluginDir = realpathSync(pluginDir);
-  const dataDir = join(LIFE_STATE_DIR, "plugin-data", manifest.id);
-  const resolvedSettings = manifest.settings
-    ? readPluginSettings(manifest.id, manifest.settings)
-    : {};
-  let handle: { close: () => void } | undefined;
-  let raw: unknown;
-  let configureFn: PluginConfigureFn | undefined;
-  if (manifest.command !== undefined) {
-    const created = await createSubprocessPlugin(
-      manifest,
-      realPluginDir,
-      dataDir,
-      resolvedSettings
-    );
-    handle = created.handle;
-    raw = created.plugin;
-  } else if (manifest.entry !== undefined) {
-    const realEntry = realpathSync(resolve(realPluginDir, manifest.entry));
-    const rel = pathInside(realPluginDir, realEntry);
-    if (rel === null || rel === "") {
-      throw new Error(`entry "${manifest.entry}" escapes plugin folder`);
-    }
-    const mod: unknown = await import(pathToFileURL(realEntry).href);
-    raw = isObject(mod) ? (mod.default ?? mod.plugin) : undefined;
-    if (isObject(mod) && isConfigureFn(mod.configure)) {
-      configureFn = mod.configure;
-    }
-  }
-  try {
-    const plugin = asLifePlugin(raw, manifest.id);
-    assertDeclaredCapabilities(manifest, plugin);
-    const seenNames = new Set<string>();
-    const preparedTools =
-      plugin.tools === undefined
-        ? []
-        : preparePluginTools(plugin.id, plugin.tools, seenNames);
-    const preparedActions =
-      plugin.actions === undefined
-        ? []
-        : preparePluginActions(plugin.id, plugin.actions, seenNames);
-    configureFn?.({ dataDir, settings: resolvedSettings });
-    registerLoadedPlugin(
-      manifest,
-      plugin,
-      preparedTools,
-      preparedActions,
-      handle,
-      dirname(dataDir)
-    );
-    return plugin.id;
-  } catch (error) {
-    handle?.close();
-    throw error;
-  }
 }
 
-/**
- * Loads owner-installed local plugins from `dir` (default: `$LIFE_STATE_DIR/plugins`).
- * Never throws: any invalid, escaped or failing plugin is logged and skipped.
- */
-export async function loadPlugins(
-  dir = join(LIFE_STATE_DIR, "plugins")
+const defaultDir = join(LIFE_STATE_DIR, "plugins");
+
+async function reconcile(
+  dir: string,
+  epoch: number
 ): Promise<PluginLoadResult> {
-  const loaded: string[] = [];
-  const skipped: { dir: string; reason: string }[] = [];
-  if (!existsSync(dir)) {
-    return { loaded, skipped };
-  }
-
-  let dirs: string[];
-  let disabled: Set<string>;
-  let pendingApproval: Set<string>;
+  const result: PluginLoadResult = { loaded: [], skipped: [] };
+  const skip = (id: string, reason: string, inputs: string) => {
+    result.skipped.push({ dir: id, reason });
+    if (failures.get(id) !== inputs) log("plugins.skip", { dir: id, reason });
+    failures.set(id, inputs);
+  };
+  const drop = (id: string) => {
+    active.get(id)?.close();
+    active.delete(id);
+  };
+  let state: ReturnType<typeof readPluginState>;
+  let folders: string[];
   try {
-    const state = readPluginState(dir);
-    disabled = new Set(state.disabled);
-    pendingApproval = new Set(Object.keys(state.pendingApproval ?? {}));
-    const entries = readdirSync(dir, { withFileTypes: true }).toSorted((a, b) =>
-      a.name.localeCompare(b.name)
-    );
-    dirs = [];
-    for (const entry of entries) {
-      if (entry.isSymbolicLink()) {
-        const reason = "symlinked plugin folder is not allowed";
-        log("plugins.skip", { dir: entry.name, reason });
-        skipped.push({ dir: entry.name, reason });
-      } else if (entry.isDirectory()) {
-        dirs.push(entry.name);
-      }
-    }
+    state = readPluginState(dir);
+    folders = existsSync(dir)
+      ? readdirSync(dir, { withFileTypes: true })
+          .filter((e) => e.isDirectory() || e.isSymbolicLink())
+          .map((e) => e.name)
+          .sort()
+      : [];
+    failures.delete(dir);
   } catch (error) {
-    const reason = reasonOf(error);
-    log("plugins.skip", { dir, reason });
-    return { loaded, skipped: [{ dir, reason }] };
+    for (const id of active.keys()) drop(id);
+    skip(dir, reasonOf(error), "unreadable");
+    return result;
   }
-
-  for (const dirName of dirs) {
-    if (pendingApproval.has(dirName)) {
-      const reason = "pending approval";
-      log("plugins.skip", { dir: dirName, reason });
-      skipped.push({ dir: dirName, reason });
+  startupFolders ??= new Set(folders.filter((id) => !state.installs?.[id]));
+  for (const id of [...active.keys(), ...failures.keys()]) {
+    if (!folders.includes(id)) {
+      drop(id);
+      failures.delete(id);
+      startupFolders.delete(id);
+    }
+  }
+  for (const id of folders) {
+    const installId = state.installs?.[id];
+    if (installId) startupFolders?.delete(id);
+    if (!installId && !startupFolders?.has(id)) {
+      drop(id);
       continue;
     }
-    if (disabled.has(dirName)) {
-      const reason = "disabled";
-      log("plugins.skip", { dir: dirName, reason });
-      skipped.push({ dir: dirName, reason });
+    if (state.pendingApproval?.[id] || state.disabled.includes(id)) {
+      drop(id);
+      const reason = state.pendingApproval?.[id]
+        ? "pending approval"
+        : "disabled";
+      skip(id, reason, reason);
       continue;
     }
+    let inputs = JSON.stringify([installId]);
+    const undo: Array<() => void> = [];
+    const close = () => {
+      for (const remove of undo.reverse()) remove();
+      undo.length = 0;
+    };
     try {
-      const id = await loadOnePlugin(dir, dirName);
-      loadedPluginIds.add(id);
-      loaded.push(id);
+      const path = join(dir, id);
+      if (lstatSync(path).isSymbolicLink())
+        throw new Error("symlinked plugin folder is not allowed");
+      const manifest = PluginManifest.parse(
+        JSON.parse(readFileSync(join(path, "plugin.json"), "utf8"))
+      );
+      if (manifest.id !== id)
+        throw new Error(
+          'manifest id "' + manifest.id + '" does not match folder "' + id + '"'
+        );
+      const settings = readPluginSettings(id, manifest.settings ?? []);
+      const secrets = readPluginSecrets(id);
+      inputs = JSON.stringify([installId, settings, secrets]);
+      const prior = active.get(id);
+      if (prior?.inputs === inputs && !prior.isClosed()) {
+        result.loaded.push(id);
+        continue;
+      }
+      drop(id);
+      if (failures.get(id) === inputs) continue;
+      const { handle, plugin } = await createSubprocessPlugin(
+        manifest,
+        realpathSync(path),
+        join(LIFE_STATE_DIR, "plugin-data", id),
+        settings,
+        installId,
+        secrets
+      );
+      undo.push(() => handle.close());
+      if (epoch !== generation) {
+        close();
+        break;
+      }
+      handle.checkAuthority();
+      registerLoadedPlugin(manifest, plugin, installId, undo);
+      active.set(id, { inputs, close, isClosed: () => handle.isClosed() });
+      failures.delete(id);
+      result.loaded.push(id);
     } catch (error) {
-      const reason = reasonOf(error);
-      log("plugins.skip", { dir: dirName, reason });
-      skipped.push({ dir: dirName, reason });
+      close();
+      if (epoch !== generation) break;
+      drop(id);
+      skip(id, reasonOf(error), inputs);
     }
   }
+  return result;
+}
 
-  return { loaded, skipped };
+export function reconcilePlugins(dir = defaultDir): Promise<PluginLoadResult> {
+  if (!running) {
+    const epoch = generation;
+    running = reconcile(dir, epoch).finally(() => {
+      if (epoch === generation) running = undefined;
+    });
+  }
+  return running;
+}
+
+/** Start the same refresh loop in the host and each search worker. */
+export function loadPlugins(dir = defaultDir): Promise<PluginLoadResult> {
+  if (!exitHookRegistered) {
+    exitHookRegistered = true;
+    process.once("exit", closePlugins);
+  }
+  timer ??= setInterval(() => {
+    void reconcilePlugins(dir);
+  }, 3000).unref();
+  return reconcilePlugins(dir);
 }
