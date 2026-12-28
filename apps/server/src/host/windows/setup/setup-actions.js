@@ -117,6 +117,8 @@ const FOLDERS_AGAIN_MS = 5000;
  * `SetupSources.swift`).
  * @param {string} said */
 export function googleSignInWhy(said) {
+  if (said.includes("This build has no Google client"))
+    return "Google sign-in isn’t available in this build. Skip for now and connect Google after installing a build that supports it.";
   if (
     /Your Google Workspace admin blocked Life|admin_policy_enforced|org_internal|not authorized to access Google Workspace/i.test(
       said
@@ -282,7 +284,7 @@ export function createSetupActions(rawCtx) {
   /** Signs in one more Google account after the first is connected, or retries an incomplete Google sign-in.
    * @param {AbortSignal | undefined} signal */
   async function connectAnotherGoogle(signal) {
-    const address = (S.extraGoogle.trim() || S.email.trim());
+    const address = S.extraGoogle.trim();
     if (!address.includes("@")) {
       S.rowWhy.google = "Enter a Google email address to connect.";
       draw();
@@ -901,6 +903,7 @@ export function createSetupActions(rawCtx) {
   /** He picked how Life thinks: DeepSeek discloses memory-only behavior & costs before activation; Claude/ChatGPT start directly.
    * @param {string} choice */
   function pickAi(choice) {
+    if (S.busy) return;
     const picks = /** @type {{ id: string }[]} */ (
       /** @type {unknown} */ (aiPicks())
     );
@@ -1175,7 +1178,12 @@ export function createSetupActions(rawCtx) {
       )
         return;
       S.saveWhy = await saveAiPick(true);
-      if (S.saveWhy === "" && S.app?.started) go(1);
+      if (S.saveWhy === "") {
+        if (S.app?.started === true) go(1);
+        else
+          S.saveWhy =
+            "Life couldn’t confirm setup. Check your connection and try again.";
+      }
     },
     pickAi,
     readBackupCheck,

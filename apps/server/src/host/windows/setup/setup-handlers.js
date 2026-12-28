@@ -709,6 +709,8 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (data.addGoogle !== undefined) {
+      const field = body.querySelector("#extra-google");
+      if (field instanceof HTMLInputElement) S.extraGoogle = field.value;
       void busy(
         "Finish signing in to Google in your browser…",
         actions.connectAnotherGoogle,

@@ -41,8 +41,8 @@ Welcome and restore → Mac access where applicable → identity → AI now or l
 
 Keep Welcome unchanged and the guided Mac permission layout. Identity shows optional email immediately, phone under disclosure. Preserve real provider marks, costs, privacy, Edit details and QR layout. Use phone-neutral pairing, normal skip, and direct AI, Pair, Connect apps and Backup actions after Pair later. Retain all other functions. Google keeps permissions, logo and accurate recovery. Messaging keeps all marks, short methods and import, with privacy before connection. Backup keeps destination checks and recovery key, shows named services and only actionable buttons. Voice offers a direct route to transcription and back. Approved HTML lives outside git. Historical installer and unrelated permission overhaul are audit items only.
 
-- [ ] Both hosts use existing components, shared data and actual marks. Verify each affected page and deferred finish.
-- [ ] Explicit fresh init deferral only, rejecting missing, invalid, duplicate or conflicting provider flags. Check engine defaults and automatic workers before enabling. Test no incidental account use, provider setup later and configured users. If unconfigured runtime cannot be safe without a migration, separate provider activation from the surface work and flag that dependency.
+- [x] Both hosts use existing components, shared data and actual marks. Verify each affected page and deferred finish.
+- [x] Explicit fresh init deferral only, rejecting missing, invalid, duplicate or conflicting provider flags. Check engine defaults and automatic workers before enabling. Test no incidental account use, provider setup later and configured users. If unconfigured runtime cannot be safe without a migration, separate provider activation from the surface work and flag that dependency.
 - [ ] Focused render, navigation and command tests, review, static checks, land and verify.
 
 ### V2a AI safety

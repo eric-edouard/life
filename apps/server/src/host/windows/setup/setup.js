@@ -3,6 +3,7 @@
 // helper commands through the supervisor (`POST /run`, allowlisted there): a step whose answer is known is skipped, and every
 // answer is one command, one settings write or one page in his browser.
 
+import { iconOf } from "../../status/overview/overview-draw.js";
 import pageNow from "../page-clock.js";
 import { createSetupActions } from "./setup-actions.js";
 import { fillWebStatus, isWebAddressSettling } from "./setup-address.js";
@@ -670,6 +671,9 @@ function draw() {
     move.syncPoll();
   }
   patch(body, STEPS_UI[step]() + speechStatusOf(S.app?.speechJob), entering);
+  for (const slot of body.querySelectorAll("[data-glyph]:empty")) {
+    slot.append(iconOf(slot.getAttribute("data-glyph") ?? "", 22));
+  }
   whatsapp.wire(body);
   messaging.refill(body);
   handlers.fillProgress();

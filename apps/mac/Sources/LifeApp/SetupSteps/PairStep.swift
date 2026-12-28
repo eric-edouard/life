@@ -152,10 +152,7 @@ struct PairStep: View {
             Sentence("•  Life is open on your phone and you scanned this code from it")
             Sentence("•  The app says it’s connected to this Mac")
             Sentence("•  The code is less than 5 minutes old")
-            HStack(spacing: Brand.Spacing.s) {
-                Chip(words: "New code") { setup.showCode() }
-                Chip(words: "Skip, pair later from the menu bar") { setup.pairLater() }
-            }
+            Chip(words: "New code") { setup.showCode() }
         }
     }
 

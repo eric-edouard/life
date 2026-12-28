@@ -2137,6 +2137,9 @@ h3.grp small {
   font-weight: 550;
 }
 
+.done-actions .move-row > div {
+  flex: 1;
+}
 .done-actions {
   gap: 12px;
 }

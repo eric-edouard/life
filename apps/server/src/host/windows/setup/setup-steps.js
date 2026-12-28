@@ -474,11 +474,11 @@ export function flowLines(S, id) {
 const PROVIDER_MARKS = {
   both: [
     { name: "claude", tone: "flag" },
-    { name: "deepseek", tone: "ai" },
+    { name: "openrouter", tone: "ai" },
   ],
   claude: [{ name: "claude", tone: "flag" }],
   codex: [{ name: "openai", tone: "fg" }],
-  openrouter: [{ name: "deepseek", tone: "ai" }],
+  openrouter: [{ name: "openrouter", tone: "ai" }],
 };
 
 /** @param {string} providerId */
@@ -1041,7 +1041,7 @@ export function createStepsUI(ctx) {
         return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your phone. Any other app takes the connector address, then the pairing code.</p>${connectorBlock}${scan}`;
       }
       const installHelp =
-        '<details class="more-opts"><summary>Need the phone app?</summary><div class="say">Install Life on your iPhone or Android phone using the link or invite from the person who gave you Life, then open Life and scan the code above.</div></details>';
+        '<details class="more-opts"><summary>Need the phone app?</summary><div class="say">Choose iPhone or Android for installation instructions.</div><details><summary>iPhone</summary><div class="say">Install Life from TestFlight using your invite. Then open Life and scan the code above.</div></details><details><summary>Android</summary><div class="say">Install Life using your download link or invite. Then open Life and scan the code above.</div></details></details>';
       return `${mark()}<h2 class="q">Now your phone</h2><p class="lead">Open Life on your phone and scan this code.</p>${scan}${originWhy ? "" : waiting}${installHelp}`;
     },
     done() {
@@ -1189,7 +1189,7 @@ export function createStepsUI(ctx) {
         readiness.agents.kind !== "ready";
       const deferredActions = isPaired
         ? ""
-        : `<div class="tile done-actions"><div class="move-row"><div><b>AI account</b><small>${aiNeedsSetup ? "Memory and Ask Life need an account." : "Connected and ready."}</small></div><button type="button" class="chip sm" data-accounts>${aiNeedsSetup ? "Set up" : "Manage"}</button></div><div class="move-row"><div><b>Connect apps</b><small>${readHasEnabledSources() ? "Sources connected." : "Choose what Life can read."}</small></div><button type="button" class="chip sm" data-open-step="sources">Choose</button></div><div class="move-row"><div><b>Backup</b><small>${state.hasBackup === true ? "Encrypted nightly backup is on." : "No backup yet."}</small></div><button type="button" class="chip sm" data-open-step="backup">${state.hasBackup === true ? "Manage" : "Set up"}</button></div><div class="move-row"><div><b>Phone</b><small>Pair when you’re ready.</small></div><button type="button" class="chip sm" data-open-step="pair">Pair</button></div></div>`;
+        : `<div class="tile done-actions"><div class="move-row"><span data-glyph="agents"></span><div><b>AI account</b><small>${aiNeedsSetup ? "Memory and Ask Life need an account." : "Connected and ready."}</small></div><button type="button" class="chip sm" data-accounts>${aiNeedsSetup ? "Set up" : "Manage"}</button></div><div class="move-row"><span data-glyph="memory"></span><div><b>Connect apps</b><small>${readHasEnabledSources() ? "Sources connected." : "Choose what Life can read."}</small></div><button type="button" class="chip sm" data-open-step="sources">Choose</button></div><div class="move-row"><span data-glyph="drive"></span><div><b>Backup</b><small>${state.hasBackup === true ? "Encrypted nightly backup is on." : "No backup yet."}</small></div><button type="button" class="chip sm" data-open-step="backup">${state.hasBackup === true ? "Manage" : "Set up"}</button></div><div class="move-row"><span data-glyph="iphone"></span><div><b>Phone</b><small>Pair when you’re ready.</small></div><button type="button" class="chip sm" data-open-step="pair">Pair</button></div></div>`;
       const nextTile =
         nextAction !== null
           ? `<div class="tile"><div class="kv"><b>${esc(nextAction.title)}</b><button type="button" class="chip sm" data-open-step="${esc(nextAction.step)}">${esc(nextAction.actionLabel)}</button></div><div class="say">${esc(nextAction.detail)}</div></div>`
@@ -1200,7 +1200,7 @@ export function createStepsUI(ctx) {
           : "";
       const featuredStep = nextAction?.step;
       const sourcesChip =
-        featuredStep === "sources"
+        !isPaired || featuredStep === "sources"
           ? ""
           : '<button type="button" class="chip sm quiet" data-open-step="sources">Sources</button>';
       const langsChip =
@@ -1208,11 +1208,11 @@ export function createStepsUI(ctx) {
           ? ""
           : '<button type="button" class="chip sm quiet" data-open-step="langs">Voice &amp; languages</button>';
       const backupChip =
-        featuredStep === "backup"
+        !isPaired || featuredStep === "backup"
           ? ""
           : '<button type="button" class="chip sm quiet" data-open-step="backup">Backup</button>';
       const accountsChip =
-        featuredStep === "agents"
+        !isPaired || featuredStep === "agents"
           ? ""
           : '<button type="button" class="chip sm quiet" data-accounts>AI accounts</button>';
       const addressChip =

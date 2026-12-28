@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { createSetupActions } from "./setup/setup-actions.js";
+import { createSetupActions, googleSignInWhy } from "./setup/setup-actions.js";
 import { createAddressActions } from "./setup/setup-address.js";
 import { AGENTS } from "./setup/setup-agents.js";
 import {
@@ -215,7 +215,7 @@ describe("windows-setup-closing", () => {
     expect(deferredHtml).not.toContain("You’re connected");
     expect(deferredHtml).not.toContain("Almost ready");
     expect(deferredHtml).toContain("Not paired yet");
-    expect(deferredHtml).toContain('data-accounts>Set up');
+    expect(deferredHtml).toContain("data-accounts>Set up");
     expect(deferredHtml).toContain('data-open-step="sources">Choose');
     expect(deferredHtml).toContain('data-open-step="backup">Set up');
     expect(deferredHtml).toContain('data-open-step="pair">Pair');
@@ -731,14 +731,14 @@ describe("Windows onboarding V2 surfaces", () => {
     const html = createStepsUI({ S }).identity();
     expect(html).toContain('<label for="email">Email (optional)</label>');
     expect(html).toContain("<summary>Add phone number (optional)</summary>");
-    expect(html).not.toContain("<details class=\"more-opts\" open>");
+    expect(html).not.toContain('<details class="more-opts" open>');
     expect(html).toContain(
       "Life uses your name, email and phone to know which messages and mail are yours."
     );
     // Privacy line sits outside <details>.
-    expect(html.indexOf("Life uses your name, email and phone")).toBeGreaterThan(
-      html.indexOf("</details>")
-    );
+    expect(
+      html.indexOf("Life uses your name, email and phone")
+    ).toBeGreaterThan(html.indexOf("</details>"));
   });
 
   test("backup empty state shows cloud logos, Check again, and skip-only footer", () => {
@@ -755,7 +755,9 @@ describe("Windows onboarding V2 surfaces", () => {
     expect(html).toContain("/marks/networks/onedrive.svg");
     expect(html).toContain("/marks/networks/google-drive.svg");
     expect(html).toContain("data-refresh-folders");
-    expect(html).toContain("You’ll save a recovery key before the first backup.");
+    expect(html).toContain(
+      "You’ll save a recovery key before the first backup."
+    );
     expect(stepAnswerOf("backup", { S, sources: () => [] })).toBeNull();
 
     // Once a folder exists, the primary action returns.
@@ -831,6 +833,11 @@ describe("Windows onboarding V2 surfaces", () => {
     });
     await actions.connectAll();
     expect(S.rowWhy.google).toContain("Sign-in didn’t finish.");
+    await actions.connectAnotherGoogle(undefined);
+    expect(S.rowWhy.google).toContain("Enter a Google email");
+    expect(googleSignInWhy("This build has no Google client")).toContain(
+      "isn’t available in this build"
+    );
   });
 
   test("AI provider marks stay intact and pair instructions are phone-neutral", () => {
@@ -854,7 +861,7 @@ describe("Windows onboarding V2 surfaces", () => {
     const aiHtml = ui.ai();
     expect(aiHtml).toContain("/marks/providers/claude.svg");
     expect(aiHtml).toContain("/marks/providers/openai.svg");
-    expect(aiHtml).toContain("/marks/providers/deepseek.svg");
+    expect(aiHtml).toContain("/marks/providers/openrouter.svg");
 
     const pairHtml = ui.pair();
     expect(pairHtml).toContain("Open Life on your phone and scan this code.");

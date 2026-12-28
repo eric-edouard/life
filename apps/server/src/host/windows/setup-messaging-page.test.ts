@@ -283,7 +283,9 @@ inChrome(
     expect(await textOf("whatsapp")).toEndWith(WORDS.states.connect);
     // Shared privacy disclosure appears once below the rows.
     await page
-      .getByText("Chats come to this PC. What Life reads goes to your chosen AI.")
+      .getByText(
+        "Chats come to this PC. What Life reads goes to your chosen AI."
+      )
       .waitFor();
     // Expanding Connect previews full method instructions and privacy before calling the gateway.
     await row("telegram").getByRole("button").click();

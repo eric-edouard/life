@@ -542,7 +542,9 @@ try {
     await tab.click('[data-src="google"]');
     await answer(tab, "Connect Google");
     await tab
-      .locator(".irow .why", { hasText: "Sign-in wasn’t finished" })
+      .locator(".irow .why", {
+        hasText: "Google sign-in isn’t available in this build",
+      })
       .waitFor({ state: "visible", timeout: STEP_MS });
     await settle(tab, "6-sources-google");
     // Refused, Google stays ticked and asked for: Skip is what leaves, back to the closing screen.

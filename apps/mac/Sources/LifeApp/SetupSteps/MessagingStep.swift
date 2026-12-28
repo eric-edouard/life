@@ -83,7 +83,10 @@ private struct MessagingRows: View {
     }
 
     @ViewBuilder private func messagingRow(_ integration: Integration) -> some View {
-        let isExpanded = integration.state == .off && expandedNetworkID == integration.id
+        let canConnect =
+            integration.state == .off
+            || (integration.needsSignIn == true && [.broken, .waitingOnUser, .unknown].contains(integration.state))
+        let isExpanded = canConnect && expandedNetworkID == integration.id
         VStack(alignment: .leading, spacing: Brand.Spacing.s) {
             HStack(alignment: .top, spacing: Brand.Spacing.content) {
                 Integration.icon(integration.icon, size: Brand.Size.integrationIcon)
@@ -130,7 +133,9 @@ private struct MessagingRows: View {
             Text(words.states.connecting).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
         case .broken, .waitingOnUser, .unknown:
             if integration.needsSignIn == true {
-                Chip(words: words.states.signBackIn, small: true) { setup.openNetworkSignIn(integration) }
+                Chip(words: isExpanded ? words.signIn.close : words.states.signBackIn, small: true) {
+                    expandedNetworkID = isExpanded ? nil : integration.id
+                }
             } else {
                 Chip(
                     words: setup.restartingBridge == integration.id ? words.states.restarting : words.states.restart,

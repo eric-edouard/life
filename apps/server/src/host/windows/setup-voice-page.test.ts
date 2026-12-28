@@ -344,7 +344,9 @@ inChrome(
     }
     life.turns.notice = { id: "not_set_up" };
     await title(WORDS.notices.not_set_up.title);
-    await page.getByText("You’ll come back here to teach Life your voice.").waitFor();
+    await page
+      .getByText("You’ll come back here to teach Life your voice.")
+      .waitFor();
     await page.locator("[data-voice-setup]").click();
     await title("Which languages are spoken around you?");
     // Backing out of transcription returns directly to voice setup.
