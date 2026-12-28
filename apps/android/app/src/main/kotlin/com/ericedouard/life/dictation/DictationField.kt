@@ -19,12 +19,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -45,7 +44,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
@@ -103,18 +105,33 @@ fun DictationMicKey(
     val isActive = state.phase == Dictation.Phase.Starting || state.phase == Dictation.Phase.Listening
     val isWriting = state.phase == Dictation.Phase.Writing
     val brand = Brand.current
-    FilledIconButton(
-        onClick = {
-            if (!isWriting) apply(if (isActive) DictationPress.Act.Stop else DictationPress.Act.Start)
-        },
-        enabled = !isWriting,
-        colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = if (isActive) brand.ink else brand.card,
-            contentColor = if (isActive) brand.page else brand.ink,
-        ),
+    val containerColor = when {
+        isWriting -> brand.card.copy(alpha = 0.38f)
+        isActive -> brand.ink
+        else -> brand.card
+    }
+    val contentColor = when {
+        isWriting -> brand.muted.copy(alpha = 0.38f)
+        isActive -> brand.page
+        else -> brand.ink
+    }
+    // Single touch owner (`pointerInput`): `FilledIconButton`'s inner `clickable` runs before outer `pointerInput` on
+    // `Main` pass, which fired `onClick` on release of a short tap and stopped the dictation started on down.
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .padding(vertical = 2.dp)
-            .semantics { contentDescription = if (isActive) "Stop dictation" else "Dictate" }
+            .size(48.dp)
+            .semantics {
+                role = Role.Button
+                contentDescription = if (isActive) "Stop dictation" else "Dictate"
+                if (!isWriting) {
+                    onClick {
+                        apply(if (isActive) DictationPress.Act.Stop else DictationPress.Act.Start)
+                        true
+                    }
+                }
+            }
             .then(
                 if (isWriting) Modifier else Modifier.pointerInput(dictation) {
                     awaitEachGesture {
@@ -153,7 +170,19 @@ fun DictationMicKey(
                 },
             ),
     ) {
-        Icon(painterResource(if (isActive) R.drawable.ic_stop else R.drawable.ic_mic), contentDescription = null)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(containerColor),
+        ) {
+            Icon(
+                painterResource(if (isActive) R.drawable.ic_stop else R.drawable.ic_mic),
+                contentDescription = null,
+                tint = contentColor,
+            )
+        }
     }
 }
 

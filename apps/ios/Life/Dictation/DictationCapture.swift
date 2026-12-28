@@ -39,7 +39,9 @@ final class DictationCapture {
             (library, sync, mic, start, opened, ended)
     }
 
-    private static func ms(from start: Date, to end: Date = .now) -> Int { Int(end.timeIntervalSince(start) * 1000) }
+    nonisolated private static func ms(from start: Date, to end: Date = .now) -> Int {
+        Int(end.timeIntervalSince(start) * 1000)
+    }
 
     /// Closes the dictations a crash left open, once per launch, before any of this launch opens.
     static func recover(library: LibraryStore?) async {
@@ -66,32 +68,82 @@ final class DictationCapture {
         atLimit: (@MainActor () -> Void)? = nil, ended: @escaping @MainActor () -> Void
     ) async throws -> DictationCapture {
         let tapped = Date.now
+        var stepAt = tapped
         if let preflight { try await preflight() }
-        guard await AVAudioApplication.requestRecordPermission() else { throw Failure.denied }
+        let preflightMs = Self.ms(from: stepAt)
+        stepAt = .now
+        if AVAudioApplication.shared.recordPermission != .granted {
+            guard await AVAudioApplication.requestRecordPermission() else { throw Failure.denied }
+        }
+        let permMs = Self.ms(from: stepAt)
+        stepAt = .now
         // Taken once he allowed it: the time the permission sheet stays up is never left out.
         let (start, opened) = (CaptureInstant(.now), ContinuousClock.now)
         guard let library else { throw Failure.noLibrary }
         try Task.checkCancellation()
         await recover(library: library)
+        let recoverMs = Self.ms(from: stepAt)
         let cap = Duration.milliseconds(capMillis)
         let capture = DictationCapture(
             library: library, sync: sync,
             mic: try MicCapture(encoding: encoding, journalURL: journalURL, capMillis: capMillis),
             start: start,
             opened: opened, cap: cap, ended: ended)
-        try await library.setQuiet(
-            .dictation, capture.stretch(until: start.advanced(by: capMillis)), open: true)
-        sync?.dictation = ObjectIdentifier(capture)
-        do {
-            try Task.checkCancellation()
-            guard ContinuousClock.now < opened + cap else { throw Failure.tooLate }
-            capture.lease = try await AudioSessionOwner.shared.takeAsync(.recording) { [weak capture] in
+        // Overlap the quiet-stretch write (#802) with AVAudioSession activation; both finish before the mic opens.
+        let overlapAt = Date.now
+        async let quietWrite: Int = {
+            try await library.setQuiet(
+                .dictation, capture.stretch(until: start.advanced(by: capMillis)), open: true)
+            return Self.ms(from: overlapAt)
+        }()
+        async let audioLease: (AudioSessionOwner.Lease, Int) = {
+            let lease = try await AudioSessionOwner.shared.takeAsync(.recording) { [weak capture] in
                 capture?.stopOnItsOwn()
             }
+            return (lease, Self.ms(from: overlapAt))
+        }()
+        let quietMs: Int
+        let sessionMs: Int
+        let engineMs: Int
+        do {
+            let quietResult: Result<Int, any Error>
+            do {
+                quietResult = .success(try await quietWrite)
+            } catch {
+                quietResult = .failure(error)
+            }
+            let leaseResult: Result<(AudioSessionOwner.Lease, Int), any Error>
+            do {
+                leaseResult = .success(try await audioLease)
+            } catch {
+                leaseResult = .failure(error)
+            }
+            switch (quietResult, leaseResult) {
+            case (.failure(let error), .success((let lease, _))):
+                await AudioSessionOwner.shared.releaseAsync(lease)
+                throw error
+            case (.failure(let error), .failure):
+                throw error
+            case (.success, .failure(let error)):
+                sync?.dictation = ObjectIdentifier(capture)
+                do { _ = try await capture.finish() } catch { /* surface the session error */  }
+                throw error
+            case (.success(let qMs), .success((let lease, let sMs))):
+                quietMs = qMs
+                sessionMs = sMs
+                capture.lease = lease
+                sync?.dictation = ObjectIdentifier(capture)
+            }
+            try Task.checkCancellation()
+            guard ContinuousClock.now < opened + cap else { throw Failure.tooLate }
+            stepAt = .now
             try await capture.mic.startAsync { [weak capture] in capture?.stopOnItsOwn() }
+            engineMs = Self.ms(from: stepAt)
         } catch {
-            do { _ = try await capture.finish() } catch {
-                // The start's own error is the one worth throwing.
+            if capture.lease != nil || sync?.dictation == ObjectIdentifier(capture) {
+                do { _ = try await capture.finish() } catch {
+                    // The start's own error is the one worth throwing.
+                }
             }
             throw error
         }
@@ -99,7 +151,17 @@ final class DictationCapture {
             do { try await Task.sleep(until: opened + cap, clock: .continuous) } catch { return }
             if !Task.isCancelled { capture?.stopOnItsOwn(notify: atLimit) }
         }
-        appEvent("dictation.opened", ["ms": "\(Self.ms(from: tapped))"])
+        appEvent(
+            "dictation.opened",
+            [
+                "ms": "\(Self.ms(from: tapped))",
+                "preflightMs": "\(preflightMs)",
+                "permMs": "\(permMs)",
+                "recoverMs": "\(recoverMs)",
+                "quietMs": "\(quietMs)",
+                "sessionMs": "\(sessionMs)",
+                "engineMs": "\(engineMs)",
+            ])
         return capture
     }
 

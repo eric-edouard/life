@@ -23,9 +23,14 @@ struct Dictating: ViewModifier {
     var isSharedRun = false
 
     @Environment(\.library) private var library
+    @Environment(\.isTopLayer) private var isTopLayer
     @Environment(LifeReachability.self) private var reachability: LifeReachability?
     @Environment(LifeThread.self) private var thread: LifeThread?
     @Environment(SyncStore.self) private var sync
+
+    /// Only the active top-layer composer owns a shared `FieldDictationRun`, so a root composer hidden under a
+    /// pushed Request/Matter/Profile page never duplicates configure/suspend/land side effects.
+    private var ownsRun: Bool { !isSharedRun || isTopLayer }
 
     /// Whose computer hears a doubtful recording: another one starts afresh, so none is ever sent across a pairing.
     private var routingKey: String {
@@ -53,20 +58,29 @@ struct Dictating: ViewModifier {
             }
             .haptic(.error, trigger: dictation.problem) { _, new in new != nil && new != .unsure }
             .onAppear {
+                guard ownsRun else { return }
                 let isContinuing = isSharedRun && run.dictation.phase != .rest
                 configure(suspending: !isContinuing)
                 if !isContinuing { restorePendingIfComposer() }
                 if listens { run.start(text: text, focused: focused) }
             }
+            .onChange(of: ownsRun) { _, active in
+                guard active else { return }
+                let isContinuing = isSharedRun && run.dictation.phase != .rest
+                configure(suspending: !isContinuing)
+                if !isContinuing { restorePendingIfComposer() }
+            }
             .onDisappear {
                 if !isSharedRun { run.suspend(clearProblem: false) }
             }
             .onChange(of: resetKey) {
+                guard ownsRun else { return }
                 run.suspend(clearProblem: true)
                 configure(suspending: false)
                 restorePendingIfComposer()
             }
             .onChange(of: recoveryTarget) {
+                guard ownsRun else { return }
                 run.dictation.recoveryStore = recoveryTargetKey != nil ? .shared : nil
                 run.dictation.recoveryTarget = recoveryTargetKey
                 if run.dictation.phase == .rest {
@@ -74,19 +88,19 @@ struct Dictating: ViewModifier {
                 }
             }
             .onChange(of: routingKey) {
+                guard ownsRun else { return }
                 run.suspend(clearProblem: true)
                 configure(suspending: false)
                 restorePendingIfComposer()
             }
-            .onChange(of: dictation.phase) { _, now in if now == .rest { run.keepUnsure(text) } }
-            .onChange(of: text) { _, now in run.textChanged(to: now) }
+            .onChange(of: dictation.phase) { _, now in if ownsRun, now == .rest { run.keepUnsure(text) } }
+            .onChange(of: text) { _, now in if ownsRun { run.textChanged(to: now) } }
             .onChange(of: dictation.landed) { _, landed in
-                if let landed {
-                    let asked = thread?.asksSent
-                    if run.land(landed, in: $text, target: target, send: send) {
-                        // Words sent to Life as they land are felt as the ask they became (`RootView`).
-                        if thread?.asksSent == asked { Haptics.play(.success) }
-                    }
+                guard ownsRun, let landed else { return }
+                let asked = thread?.asksSent
+                if run.land(landed, in: $text, target: target, send: send) {
+                    // Words sent to Life as they land are felt as the ask they became (`RootView`).
+                    if thread?.asksSent == asked { Haptics.play(.success) }
                 }
             }
     }
@@ -132,8 +146,10 @@ struct Dictating: ViewModifier {
         run.dictation.configure(
             for: target,
             begin: { ended in
-                await heard.begin()
-                return try await capture(ended)
+                async let resetHeard: Void = heard.begin()
+                let active = try await capture(ended)
+                await resetHeard
+                return active
             },
             words: { pcm in
                 let start = ContinuousClock.now

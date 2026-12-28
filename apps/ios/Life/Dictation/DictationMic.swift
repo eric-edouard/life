@@ -38,8 +38,17 @@ struct DictationMic: View {
             // ending it, which read as taken away and dropped the run a tap had just started.
             .gesture(
                 MicPress(
-                    down: pressed, up: { act(press.release(at: Self.now)) },
-                    takenAway: { act(press.takenAway()) })
+                    down: pressed,
+                    up: { act(press.release(at: Self.now)) },
+                    takenAway: {
+                        let phaseBefore = dictation.phase
+                        let a = press.takenAway()
+                        appEvent(
+                            "dictation.press_cancelled",
+                            ["phase": "\(phaseBefore)", "act": a.map { "\($0)" } ?? "nil"]
+                        )
+                        act(a)
+                    })
             )
             .accessibilityElement()
             .accessibilityLabel(isRunning ? "Stop dictating" : dictation.phase == .writing ? "Transcribing" : "Dictate")

@@ -68,8 +68,15 @@ struct AskComposer<Plus: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isTopLayer) private var isTopLayer
     @State private var ownRun = FieldDictationRun()
+    @FocusState private var inactiveFocus: Bool
     private var run: FieldDictationRun { heldRun ?? ownRun }
+    /// Only the active top-layer composer binds a shared `@FocusState`, so hidden pushed-under composers never
+    /// fight over the same focus binding.
+    private var activeFocus: FocusState<Bool>.Binding {
+        heldRun != nil && !isTopLayer ? $inactiveFocus : focused
+    }
 
     private var offeredSuggestion: String? {
         Composer.offeredPromptSuggestion(promptSuggestion, text: text, canOffer: !isDictationShown)
@@ -143,7 +150,7 @@ struct AskComposer<Plus: View>: View {
                     .accessibilityLabel(
                         offeredSuggestion.map { "\($0), Space to use" } ?? spokenPrompt ?? prompt
                     )
-                    .focused(focused)
+                    .focused(activeFocus)
                     .lineLimit(
                         isStacked
                             ? Composer.stackedLineRange

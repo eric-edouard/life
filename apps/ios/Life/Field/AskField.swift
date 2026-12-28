@@ -268,11 +268,14 @@ struct AskField: View {
         .task(id: isTakingShares) { await takeShares() }
         .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
         .onChange(of: owner) { old, new in
+            guard isTopLayer else { return }
             if old.disarmsPendingSend(into: new) {
                 dictationRun?.dictation.disarmSend()
             }
             if !old.continuesComposer(into: new) {
-                let hadState = draftEdit != nil || !text.isEmpty || !attachments.isEmpty
+                let hadState =
+                    draftEdit != nil || !text.isEmpty || !attachments.isEmpty
+                    || dictationRun?.dictation.phase != .rest
                 if draftEdit == nil, !text.isEmpty { text = "" }
                 if !attachments.isEmpty {
                     attachments.forEach { life.uploads.remove($0.upload) }
