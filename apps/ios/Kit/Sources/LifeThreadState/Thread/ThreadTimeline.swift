@@ -34,7 +34,7 @@ public struct ThreadTimeline {
         /// answer to the questions right above unless it waits or failed.
         public var hasQuestion: Bool {
             origin == nil && !(isAnsweredAbove && entry.phase != .waiting && entry.phase != .failed)
-                && entry.tap != true && !(entry.words.isEmpty && (entry.files ?? []).isEmpty)
+                && entry.tap != true && !(entry.questionWords.isEmpty && (entry.files ?? []).isEmpty)
         }
     }
 

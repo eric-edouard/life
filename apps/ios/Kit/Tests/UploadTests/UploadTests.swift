@@ -221,6 +221,8 @@ final class RebuildServer: URLProtocol {
             answer = feed
         } else if method == "GET", path.hasPrefix("/backup/") {
             answer = backup
+        } else if method == "POST", path == "/dictation/press" {
+            answer = #"{"turns":[{"who":"other","text":"Lunch?"},{"who":"unsure","text":"Noon."}]}"#
         } else if method == "POST", path == "/dictation/hey-life" {
             answer = heyLifeWords
         } else if method == "POST", path == "/dictation/hey-life/verified" {

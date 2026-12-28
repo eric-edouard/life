@@ -226,7 +226,7 @@ timing notes.
 
 | Gesture                                             | Effect                                                                                                                                                                                                                                          |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Quick press                                         | Submits the preceding spoken request to Life without a wake phrase: accelerates the covering page, posts `POST /sources/{sourceId}/presses`, and ends the trailing verified owner turn(s). Never pauses or resumes recording, even while paused |
+| Quick press                                         | Submits the preceding spoken request to Life without a wake phrase: accelerates the covering page, posts `POST /sources/{sourceId}/presses`, and asks about the preceding speech by speaker. Never pauses or resumes recording, even while paused |
 | Hold ~2 s                                           | Recording on/off. The Pendant does this itself; the app only reflects it, never reverses it                                                                                                                                                     |
 | Hold until red, release                             | Recovery mode; hold again until off to leave                                                                                                                                                                                                    |
 | Hold until red, release, hold until off, then press | 🟢 Restart: keeps every page; red ×3 until the phone sets the clock. A Pendant that stopped advertising after a link timeout came back at once. The "Pendant not answering" notice gives these steps                                            |
@@ -257,8 +257,14 @@ intake then trims any words spoken after the press (`captureTiming.words`), dedu
 spoken "Hey Life" wake, and runs the same main-session spoken-ask path (never typed-ask authority and never the cut
 `POST /quick-transcriptions` shortcut). The firmware's `double` event (raw 3) does nothing.
 
-The iPhone immediately acknowledges a live short press locally when alerts are allowed. This confirms only the press.
-A press is about what was just heard, whoever said it: the uninterrupted speech ending up to 15 seconds before it, from the
+On iPhone, a press within three seconds of the last accepted one has no new id. During a listening wake the
+iPhone saves the press under the wake before ending speech there. Only a missed greeting releases the press.
+After a restart it waits for the thread’s `markedWakeEnd` of `noRequest` or evidence that the wake took the press.
+Otherwise the iPhone shows “On it” at once and waits up to two seconds for live audio. The last 30 seconds stop
+at the press and start no earlier than the previous one. A packet crossing the press stays out. If the check or
+ask fails, the recording still carries the same id.
+
+A press is about what was just heard, whoever said it. The recording uses uninterrupted speech ending up to 15 seconds before it, from the
 previous press on that device. Each press opens one entry, keyed by its own id, and always reaches the main session with
 `voice.pressInstruction` ("When I press the button") and the turns by speaker, as data; in silence, with the
 instruction alone. Only turns confirmed as his are his words. Unless every turn is, a message waits for his Send, and the

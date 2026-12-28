@@ -250,9 +250,10 @@ struct ThreadView: View, Equatable {
         let actions = blockActions(of: turn, at: index, in: timeline, isLatest: isLatest)
         return VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
             if turn.hasQuestion {
-                let isAcceptedVoice = entry.spoken != nil || entry.wakeStart != nil
+                let isAcceptedVoice = entry.spoken != nil || entry.wakeStart != nil || entry.pressId != nil
                 ThreadTurnQuestion(
-                    words: entry.words, spoken: entry.spoken, isFromPendant: entry.wakeStart != nil,
+                    words: entry.questionWords, spoken: entry.spoken, isFromPendant: isAcceptedVoice,
+                    isPressLabel: entry.pressId != nil && entry.words.isEmpty,
                     files: entry.files ?? [],
                     answers: thread.questionAnswered(by: entry).map { AnswerPart.plainText(of: [.markdown($0)]) },
                     state: entry.phase == .waiting

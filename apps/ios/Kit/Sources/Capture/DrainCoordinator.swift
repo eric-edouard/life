@@ -126,6 +126,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     let shortPressContinuation: AsyncStream<ShortPress>.Continuation
     var connection = ConnectionMachine()
     private var recording = RecordingControl()
+    var pressSequence = PressSequence()
     private var pressGate: PressGate = .init()
     var session: Session?
     var drainCounter: UInt64 = 0
@@ -427,6 +428,8 @@ public actor DrainCoordinator: OmiUpdateDrain {
     /// Replaces the Pendant: drops saved state and scans for any model again.
     public func forget(scanning kind: DeviceKind? = nil) async {
         scanKind = kind
+        pressSequence = PressSequence()
+        pressGate = PressGate()
         recording = RecordingControl()
         await apply(connection.handle(.forget))
         var fresh = CaptureStatus()
@@ -640,10 +643,8 @@ public actor DrainCoordinator: OmiUpdateDrain {
             session?.shortPresses = button.shortPressesSinceBoot
             // Short press submits the preceding spoken request and NEVER toggles recording, even while paused.
             // Long press alone toggles recording via firmware.
-            if let acceptedAt {
-                let isPaused: Bool = if case .paused = recording.state { true } else { false }
-                let press: ShortPress = .init(
-                    id: UUID().uuidString.lowercased(), at: acceptedAt, isPausedAtPress: isPaused)
+            let isPaused: Bool = if case .paused = recording.state { true } else { false }
+            if let acceptedAt, let press = pressSequence.take(at: acceptedAt, paused: isPaused) {
                 shortPressContinuation.yield(press)
                 event("capture.short_press", ["id": press.id, "paused": isPaused ? "1" : "0"])
                 await catchUp(generation)

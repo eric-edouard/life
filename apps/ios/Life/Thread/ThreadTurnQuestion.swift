@@ -13,6 +13,7 @@ struct ThreadTurnQuestion: View {
     var spoken: ThreadWireEntry.Spoken?
     /// True when the ask originated from the pendant (either batch `spoken` or fast verified `wakeStart`).
     var isFromPendant = false
+    var isPressLabel = false
     /// The photos and files that went with his words, over them.
     var files: [ThreadFile] = []
     /// Life's question these words answer, over the bubble when it stands further up.
@@ -123,7 +124,7 @@ struct ThreadTurnQuestion: View {
         .contentShape(.contextMenuPreview, .rect(cornerRadius: Metrics.Radius.block))
         .contextMenu {
             // A live Hey Life bubble has no entry yet: its words are still coming, nothing to copy or ask again.
-            if heyLife == nil {
+            if heyLife == nil && !isPressLabel {
                 Button(GlanceCopy.copy) { UIPasteboard.general.string = words }
                 if let fillAsk {
                     Button("Edit and ask again") { fillAsk(words) }

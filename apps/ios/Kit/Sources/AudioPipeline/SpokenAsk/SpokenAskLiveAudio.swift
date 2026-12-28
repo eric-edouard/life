@@ -87,7 +87,6 @@ public struct SpokenAskLiveAudio: Sendable {
 
     static let packetSeconds = Double(DeviceKind.packetMillis) / 1000.0
     private static let maxPreRollMillis = Int64(maxPreRollSeconds * 1000)
-    private static let maxPreRollPackets = Int(maxPreRollMillis / DeviceKind.packetMillis)
 
     private(set) var preRoll: [TimedPacket] = []
     private(set) var preRollSeenPages: Set<PageStamp> = []
@@ -101,10 +100,10 @@ public struct SpokenAskLiveAudio: Sendable {
         preRollSeenPages.removeAll()
     }
 
-    mutating func appendToPreRoll(_ timed: [TimedPacket], pageStamp: PageStamp?, isFreshForPreRoll: Bool) {
+    mutating func appendToPreRoll(_ timed: [TimedPacket], pageStamp: PageStamp?, isFreshForPreRoll: Bool, keeping millis: Int64 = maxPreRollMillis) {
         guard !timed.isEmpty, isFreshForPreRoll else { return }
         _ = Self.merge(timed, pageStamp: pageStamp, into: &preRoll, seenPages: &preRollSeenPages)
-        Self.trimPreRoll(&preRoll, seenPages: &preRollSeenPages)
+        Self.trimPreRoll(&preRoll, seenPages: &preRollSeenPages, keeping: millis)
     }
 
     func preRollPackets(afterCutoffSeconds cutoffSeconds: TimeInterval, guard quiet: QuietGuard?) -> [TimedPacket] {
@@ -316,7 +315,10 @@ public struct SpokenAskLiveAudio: Sendable {
         return low
     }
 
-    static func trimPreRoll(_ preRoll: inout [TimedPacket], seenPages: inout Set<PageStamp>) {
+    static func trimPreRoll(
+        _ preRoll: inout [TimedPacket], seenPages: inout Set<PageStamp>, keeping maxPreRollMillis: Int64 = maxPreRollMillis
+    ) {
+        let maxPreRollPackets = Int(maxPreRollMillis / DeviceKind.packetMillis)
         guard let newestEndMs = preRoll.last?.endMs else {
             seenPages.removeAll()
             return
