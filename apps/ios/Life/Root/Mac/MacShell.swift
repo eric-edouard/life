@@ -208,6 +208,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                     }
                     .frame(width: layout.availableWidth, alignment: .leading)
                     .frame(maxHeight: .infinity)
+                    .coordinateSpace(name: "macContent")
                     .clipped()
                 }
 
@@ -215,6 +216,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                     sidebarResizeEdge(windowWidth: windowWidth, mode: activeMode, layout: layout)
                 }
             }
+            .coordinateSpace(name: "macShell")
             .onChange(of: layout.collapseState) { _, newState in
                 collapseState = newState
             }
@@ -241,7 +243,7 @@ private struct MacShell<Root: View, Detail: View>: View {
         return ColumnResizeEdge(
             label: "Resize sidebar",
             accessibilityValue: value,
-            currentWidth: layout.sidebarWidth,
+            coordinateSpace: "macShell",
             onDragStart: {
                 sidebarDragStartedCollapsed = layout.isSidebarCompact
             },
@@ -312,7 +314,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                 }
             }
         )
-        .offset(x: layout.sidebarWidth - ColumnResizeEdge.hitWidth / 2)
+        .padding(.leading, max(0, layout.sidebarWidth - ColumnResizeEdge.hitWidth / 2))
     }
 
     private func listResizeEdge(
@@ -327,7 +329,7 @@ private struct MacShell<Root: View, Detail: View>: View {
         return ColumnResizeEdge(
             label: label,
             accessibilityValue: "\(Int(currentWidth.rounded())) points",
-            currentWidth: currentWidth,
+            coordinateSpace: "macContent",
             onDragStart: {},
             onDragChanged: { raw in
                 onChanged(min(maxFit, MacColumnLayout.clampList(raw)))
@@ -342,7 +344,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                 }
             }
         )
-        .offset(x: currentWidth - ColumnResizeEdge.hitWidth / 2)
+        .padding(.leading, max(0, currentWidth - ColumnResizeEdge.hitWidth / 2))
     }
 
     @ViewBuilder private func detailArea(layout: MacColumnLayout.Result, besideList: Bool) -> some View {

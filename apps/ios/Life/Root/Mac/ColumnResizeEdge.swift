@@ -15,7 +15,7 @@ struct ColumnResizeEdge: View {
 
     let label: String
     let accessibilityValue: String
-    let currentWidth: Double
+    let coordinateSpace: String
     let onDragStart: () -> Void
     let onDragChanged: (Double) -> Void
     let onDragEnded: (Double) -> Void
@@ -26,7 +26,6 @@ struct ColumnResizeEdge: View {
     @State private var isHovering = false
     @State private var showHoverGrip = false
     @State private var isDragging = false
-    @State private var dragStartWidth: Double?
     @State private var hoverTask: Task<Void, Never>?
     @State private var cursor = ResizeCursor()
 
@@ -38,7 +37,7 @@ struct ColumnResizeEdge: View {
 
     var body: some View {
         ZStack {
-            Color.clear
+            Palette.bg.opacity(0.001)
             Capsule()
                 .fill(Palette.fg.opacity(gripOpacity))
                 .frame(width: Self.gripWidth, height: Self.gripHeight)
@@ -68,23 +67,19 @@ struct ColumnResizeEdge: View {
             cursor.setActive(false)
         }
         .gesture(
-            DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            DragGesture(minimumDistance: 1, coordinateSpace: .named(coordinateSpace))
                 .onChanged { value in
-                    if dragStartWidth == nil {
-                        dragStartWidth = currentWidth
+                    if !isDragging {
                         isDragging = true
                         cursor.setActive(true)
                         onDragStart()
                     }
-                    let start = dragStartWidth ?? currentWidth
-                    onDragChanged(start + value.translation.width)
+                    onDragChanged(Double(value.location.x))
                 }
                 .onEnded { value in
-                    let start = dragStartWidth ?? currentWidth
-                    dragStartWidth = nil
                     isDragging = false
                     cursor.setActive(isHovering)
-                    onDragEnded(start + value.translation.width)
+                    onDragEnded(Double(value.location.x))
                 }
         )
         .onTapGesture(count: 2) {
