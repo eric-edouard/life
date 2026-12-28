@@ -85,7 +85,7 @@
       "description": "Sends one image to the vision model on this computer only."
     },
     "apps/server/src/models/providers/openrouter-catalog.ts": {
-      "name": "Zero-retention host discovery",
+      "name": "OpenRouter model and host discovery",
       "description": "Reads OpenRouter's public model list, marks models that may keep a copy and picks the allowed hosts."
     },
     "apps/server/src/models/runtime-auth.ts": {
@@ -94,7 +94,7 @@
     },
     "apps/server/src/models/voice-model-call.ts": {
       "name": "Voice identification model call",
-      "description": "Runs the voice server's one model call on the owner's Claude or Codex subscription without tools."
+      "description": "Runs the voice server's one model call on Claude, Codex or OpenRouter, without tools."
     }
   }
 }
