@@ -1212,11 +1212,11 @@ describe("D3 simplified YouStep and always-on power choice", () => {
       "false",
     ]);
 
-    const hasYouStep = (ui: unknown): ui is { you: () => string } =>
+    const hasYouStep = (ui: unknown): ui is { identity: () => string } =>
       typeof ui === "object" &&
       ui !== null &&
-      "you" in ui &&
-      typeof ui.you === "function";
+      "identity" in ui &&
+      typeof ui.identity === "function";
     const ui: unknown = createStepsUI({ S });
     expect(hasYouStep(ui)).toBe(true);
     if (!hasYouStep(ui)) {
@@ -1224,7 +1224,7 @@ describe("D3 simplified YouStep and always-on power choice", () => {
     }
     S.keepsAwake = true;
     S.computer = { suggestedName: "Sam Rivera" };
-    const withSuggestion = ui.you();
+    const withSuggestion = ui.identity();
     expect(withSuggestion).toContain("We found this name on your PC.");
     expect(withSuggestion).toContain("Add email or phone (optional)");
     expect(withSuggestion).toContain("Keep this PC always on");
@@ -1233,13 +1233,13 @@ describe("D3 simplified YouStep and always-on power choice", () => {
     expect(withSuggestion).not.toContain("—");
 
     S.keepsAwake = false;
-    const withOff = ui.you();
+    const withOff = ui.identity();
     expect(withOff).toContain("usual sleep settings");
     expect(withOff).not.toContain("10% battery");
     S.keepsAwake = true;
 
     S.computer = {};
-    expect(ui.you()).not.toContain("We found this name on your PC.");
+    expect(ui.identity()).not.toContain("We found this name on your PC.");
   });
 });
 
@@ -1502,6 +1502,9 @@ describe("move-life post-restore screen handoff and welcome fork UX", () => {
     S.screenUnread = "fr-FR";
     expect(isKnown("computer_screen")).toBe(false);
     expect(live()).toContain("computer_screen");
+    S.current = "computer_screen";
+    expect(nextStep()).toBe("ai");
+    S.current = "computer";
 
     S.screenUnread = "";
     expect(isKnown("computer_screen")).toBe(true);

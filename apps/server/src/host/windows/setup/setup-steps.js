@@ -335,7 +335,7 @@ const STEP_ANSWERS = {
   far: farAnswerOf,
   langs: ({ S }) => langsAnswerOf(S),
   sources: ({ S, sources }) => sourcesStepAnswerOf(S, sources),
-  you: () => "That’s me",
+  identity: () => "That’s me",
 };
 
 /** The one cream answer at the foot for `id`, or null while the step has nothing to answer. */
@@ -1229,7 +1229,7 @@ export function createStepsUI(ctx) {
         : "";
       return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${whyLine(S.saveWhy)}${skip}`;
     },
-    you() {
+    identity() {
       const { computer, email, keepsAwake, name, phone, youReviewNotice } =
         /** @type {{ computer?: { suggestedName?: string } | false | null, email?: string, keepsAwake?: boolean, name?: string, phone?: string, youReviewNotice?: string }} */ (
           /** @type {unknown} */ (S)

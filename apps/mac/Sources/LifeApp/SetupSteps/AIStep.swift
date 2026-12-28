@@ -11,23 +11,23 @@ struct AIStep: View {
     var body: some View {
         SetupPage(
             setup: setup,
-            answer: setup.aiAnswer,
+            answer: setup.needsIdentityConfirmation ? "That’s me" : setup.aiAnswer,
+            isAnswerOn: !setup.needsIdentityConfirmation || setup.canConfirmYou,
             act: act
         ) {
-            Part(at: 0) { Question("Which AI should Life use?") }
-            Part(at: 1) {
-                Lead(
-                    "It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked."
-                )
-            }
-            Part(at: Self.controlsPartIndex) { AIMemoryControls(setup: setup, isAccountsPage: false) }
-            if let note = setup.neverSleepNote {
-                Part(at: Self.controlsPartIndex + 1) {
-                    Text(note)
-                        .font(Brand.sans(Brand.FontSize.small))
-                        .foregroundStyle(Brand.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+            if setup.needsIdentityConfirmation {
+                IdentityFields(setup: setup)
+            } else {
+                if setup.supervisor.info?.started == false && !setup.isAIRunning {
+                    QuietChip(words: "Edit details") { setup.editIdentity() }
                 }
+                Part(at: 0) { Question("Which AI should Life use?") }
+                Part(at: 1) {
+                    Lead(
+                        "It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked."
+                    )
+                }
+                Part(at: Self.controlsPartIndex) { AIMemoryControls(setup: setup, isAccountsPage: false) }
             }
         }
         .task {
@@ -36,7 +36,9 @@ struct AIStep: View {
     }
 
     private func act() {
-        if setup.confirmingDeepSeek {
+        if setup.needsIdentityConfirmation {
+            setup.confirmYou()
+        } else if setup.confirmingDeepSeek {
             setup.confirmingDeepSeek = false
             Task { await setup.pick(.openrouter) }
         } else {

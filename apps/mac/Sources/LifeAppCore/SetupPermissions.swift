@@ -55,7 +55,7 @@ public enum PermissionID: String, CaseIterable, Identifiable, Sendable {
 
     public var subtitle: String {
         switch self {
-        case .fullDiskAccess: "Messages, Apple Notes, Apple Mail and cloud backups"
+        case .fullDiskAccess: "App and website activity, calls and older WhatsApp chats"
         case .screenRecording: "See this Mac"
         case .accessibility: "Agents and your phone can click here"
         case .loginItems: "Life starts when your Mac does"
@@ -69,7 +69,7 @@ public enum PermissionID: String, CaseIterable, Identifiable, Sendable {
 
     public var deniedLine: String {
         switch self {
-        case .fullDiskAccess: "Life can’t read Messages, Apple Notes or Apple Mail yet"
+        case .fullDiskAccess: "Life can’t read protected Mac data yet"
         case .screenRecording: "Life can’t see this Mac yet"
         case .accessibility: "Agents and your phone can’t click yet"
         case .loginItems: "Switched off in System Settings"
@@ -79,7 +79,8 @@ public enum PermissionID: String, CaseIterable, Identifiable, Sendable {
 
     public var why: String {
         switch self {
-        case .fullDiskAccess: "Your Mac keeps these apps closed to everyone until you say yes."
+        case .fullDiskAccess:
+            "Turn on Life in Full Disk Access. Approve the change if asked, then choose Quit & Reopen. Life will check again when it opens."
         case .screenRecording: "Lets Life see this screen. It can’t click or type."
         case .accessibility: "Lets Life’s agents click and type on this Mac, and lets your phone control it."
         case .loginItems: "After a restart, Life is back before you are."
@@ -96,7 +97,7 @@ public enum PermissionID: String, CaseIterable, Identifiable, Sendable {
         case .fullDiskAccess:
             [
                 "Find anything in Messages, Apple Notes and Apple Mail",
-                "Read what other apps keep on this Mac",
+                "Remember app and website activity, calls and older WhatsApp chats",
                 "Find a Life backup in your cloud folders",
             ]
         case .screenRecording:
@@ -216,7 +217,7 @@ public struct PermissionsSnapshot: Equatable, Sendable {
 }
 
 extension Setup {
-    /// Persisted once the user explicitly presses Continue or Skip on `.permissions`. Never set automatically on grant.
+    /// Persisted after Continue, Skip or a verified grant from this first-run request.
     public static let permissionsCompleted = "setupPermissionsCompleted"
     /// Persisted while post-move Permissions is in progress so Quit & Reopen keeps `.move` mode instead of `.settings`.
     public static let movePermissionsPending = "setupMovePermissionsPending"
@@ -239,7 +240,7 @@ extension Setup {
         case .photos, .contacts:
             return false
         case .fullDiskAccess:
-            if sources.isEmpty { return true }
+            if sources.isEmpty || todoListBackend == "reminders" { return true }
             let localFdaSources: Set<String> = ["imessage", "mail", "notes", "phone", "screen"]
             return sources.contains {
                 localFdaSources.contains($0) || ($0 == "photos" && photosSource != "satellite")
@@ -263,11 +264,13 @@ extension Setup {
     }
 
     public var applicablePermissions: [PermissionID] {
-        PermissionID.allCases.filter(isPermissionNeededForFeatures)
+        applicableSystemPermissions + applicableQuickPermissions
     }
 
     public var applicableSystemPermissions: [PermissionID] {
-        PermissionID.systemSettings.filter(isPermissionNeededForFeatures)
+        PermissionID.systemSettings.filter {
+            isPermissionNeededForFeatures($0) || (permissionsMode == .settings && expandedPermission == $0)
+        }
     }
 
     public var applicableQuickPermissions: [PermissionID] {
@@ -319,10 +322,10 @@ extension Setup {
     public var permissionsLead: String {
         let chose = hasOptedOutPermissions ? " you chose" : ""
         if permissionsMode == .settings {
-            return isPowerUserReady ? "Every permission\(chose) is on." : permissionsGapSummary
+            return isPowerUserReady ? "All listed permissions\(chose) are on." : permissionsGapSummary
         }
         if isPowerUserReady {
-            return "Every permission\(chose) is on. Life sets up the rest."
+            return "All listed permissions\(chose) are on. Life sets up the rest."
         }
         if permissionsMode == .move {
             let anyOn = PermissionID.allCases.contains { permissionState($0).isOn }
@@ -330,7 +333,7 @@ extension Setup {
                 ? "Your memory is here. What this Mac already allowed is still on."
                 : "Your memory is here. Permissions stay with each Mac, so turn them on once more."
         }
-        return "Everything your Mac needs to allow, in one place. Then Life sets up the rest."
+        return "Full Disk Access gives Life broad access to this Mac. You choose which sources to use."
     }
 
     /// Honest gap summary for Settings mode: names off rows and unchecked/failed rows separately.
@@ -390,7 +393,7 @@ extension Setup {
             return nil
         }
         if !fda.isOn {
-            return "Without Full Disk Access, Life can’t read Messages, Apple Notes or Apple Mail."
+            return "You can skip this and still connect Google and WhatsApp for new chats."
         }
         return "Anything you leave off waits in Settings, under Permissions."
     }
@@ -412,16 +415,20 @@ extension Setup {
 
     /// Called when `PermissionsStep` appears: determines mode, opens any focused/denied row, and runs one live read.
     public func enterPermissions() async {
-        await readSettings(refreshVoice: false)
         if explicit == .permissions, permissionsMode != .move, supervisor.info?.started == true {
             permissionsMode = .settings
         }
         let returnedRow = host.defaults.string(forKey: Self.returningPermissionRow).flatMap(
             PermissionID.init(wireName:))
-        if returnedRow != nil {
-            host.defaults.removeObject(forKey: Self.returningPermissionRow)
-        }
         await refreshPermissions(returnedRow: returnedRow)
+        guard step == .permissions else { return }
+        if permissionsMode != .first {
+            await readSettings(refreshVoice: false)
+            guard step == .permissions else { return }
+            await refreshPermissions()
+        } else if permissionState(.fullDiskAccess) == .off {
+            expandedPermission = .fullDiskAccess
+        }
         if let focus = pendingPermissionRow {
             pendingPermissionRow = nil
             expandedPermission = focus
@@ -441,18 +448,40 @@ extension Setup {
 
     /// Reads all ten permissions from Life's own runtime and reconciles transient states.
     public func refreshPermissions(returnedRow: PermissionID? = nil, becameActive: Bool = false) async {
-        guard !isReadingPermissions else { return }
+        pendingActivation = pendingActivation || becameActive
+        guard !isReadingPermissions else {
+            pendingPermissionRefresh = true
+            return
+        }
         isReadingPermissions = true
         defer { isReadingPermissions = false }
+        repeat {
+            pendingPermissionRefresh = false
+            let active = pendingActivation
+            pendingActivation = false
+            let needsQuick = !applicableQuickPermissions.isEmpty
+            if needsQuick {
+                let fast = await host.readPermissions(false)
+                guard !Task.isCancelled else { return }
+                await applyPermissions(fast, returnedRow: returnedRow, becameActive: active, systemOnly: true)
+                guard step == .permissions else { return }
+            }
+            let snapshot = await host.readPermissions(needsQuick)
+            guard !Task.isCancelled else { return }
+            await applyPermissions(snapshot, returnedRow: returnedRow, becameActive: active)
+        } while pendingPermissionRefresh && step == .permissions
+    }
 
-        let snapshot = await host.readPermissions()
+    private func applyPermissions(
+        _ snapshot: PermissionsSnapshot, returnedRow: PermissionID?, becameActive: Bool, systemOnly: Bool = false
+    ) async {
         isMacLockedForPermissions = snapshot.isMacLocked
         permissionsMailNeverOpened = snapshot.mailNeverOpened
 
         var newlyReverified: [PermissionID] = []
         var unlockedToOpen: PermissionID?
 
-        for id in PermissionID.allCases {
+        for id in PermissionID.allCases where !systemOnly || !id.isQuick {
             let current = permissionStates[id] ?? .checking
             if optedOutPermissions.contains(id) {
                 permissionStates[id] = .optedOut
@@ -487,7 +516,9 @@ extension Setup {
             // Still not granted: preserve active waiting/opening/restart states while still `off`,
             // but leave `waiting` immediately when macOS reports `denied` or `restricted`.
             if current == .waiting {
-                if live == .denied || live == .restricted {
+                if live == .denied || live == .restricted || live == .fail {
+                    permissionStates[id] = live
+                } else if becameActive && !id.needsReopen {
                     permissionStates[id] = live
                 } else if becameActive && id.needsReopen && live == .off {
                     // User came back from System Settings without Quit & Reopen: offer one-click reopen banner.
@@ -520,7 +551,7 @@ extension Setup {
         }
 
         // After Full Disk Access is granted on a fresh install, quietly discover cloud backups (moved off Welcome).
-        if permissionState(.fullDiskAccess).isOn, supervisor.info?.started != true, !moveSourcesLoaded {
+        if permissionState(.fullDiskAccess).isOn, supervisor.info?.started == false, !moveSourcesLoaded {
             Task { @MainActor [weak self] in
                 await self?.discoverMoveSources()
             }
@@ -528,6 +559,14 @@ extension Setup {
 
         updatePermissionPolling()
 
+        if step == .permissions, permissionsMode == .first, !isPermissionsCompleted,
+            supervisor.info?.started == false, catalog != nil, permissionState(.fullDiskAccess).isOn,
+            host.defaults.bool(forKey: Self.returningFromSettings),
+            host.defaults.string(forKey: Self.returningPermissionRow) == PermissionID.fullDiskAccess.rawValue
+        {
+            completePermissions()
+            return
+        }
         if let unlockedToOpen {
             await actOnPermission(unlockedToOpen)
         }
@@ -537,7 +576,7 @@ extension Setup {
     public func actOnPermission(_ id: PermissionID) async {
         guard !isAskingPermission else { return }
         let state = permissionState(id)
-        if state == .restricted { return }
+        if state == .restricted || state.isOn || state == .checking { return }
         if state == .fail {
             permissionStates[id] = .checking
             await refreshPermissions()
@@ -608,7 +647,12 @@ extension Setup {
     }
 
     /// Persists return state and relaunches Life.app so macOS activates switched-on FDA / Screen Recording grants.
+    public func reportReopenFailure() {
+        saveWhy = "Life couldn’t reopen. Choose Reopen Life to try again."
+    }
+
     public func reopenLifeForPermissions() {
+        saveWhy = nil
         keep(.permissions)
         host.defaults.set(true, forKey: Self.returningFromSettings)
         if let row = PermissionID.allCases.first(where: {
@@ -619,8 +663,9 @@ extension Setup {
         host.reopenApp()
     }
 
-    /// Explicit Continue / Skip for now / Done tap: the ONLY way the Permissions page ever leaves.
+    /// Continue, skip, close Settings or finish a newly verified first-run disk request.
     public func completePermissions() {
+        host.defaults.removeObject(forKey: Self.returningFromSettings)
         stopPermissionPolling()
         host.defaults.removeObject(forKey: Self.returningPermissionRow)
         if permissionsMode == .settings {

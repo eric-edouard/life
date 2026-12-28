@@ -9,7 +9,7 @@ import { cleanPhone, E164, invalidPhone, isBackupSet } from "./setup-steps.js";
 /** The Mac's pages Windows has none of, each with why: any other page of the catalog must be here too. */
 export const MAC_ONLY = new Map([
   ["permissions", "macOS permission panes don't exist on Windows."],
-  ["power", "On Windows, Always on is on the About you page."],
+  ["power", "Windows offers Always on when confirming identity."],
   ["unlock", "Unlock from iPhone works with a Mac only."],
 ]);
 
@@ -269,9 +269,6 @@ export function isKnown(id) {
     case "computer_screen": {
       return started() && !hasMissingScreenPermission();
     }
-    case "you": {
-      return started();
-    }
     default: {
       return false;
     }
@@ -279,7 +276,11 @@ export function isKnown(id) {
 }
 
 /** Older tabs kept the pairing page under its former name. */
-export const savedStepOf = (id) => (id === "phone" ? "pair" : id);
+export const savedStepOf = (id) =>
+  id === "you" ? "ai" : id === "phone" ? "pair" : id;
+
+export const needsIdentity = () =>
+  stepNow() === "ai" && !started() && !isYouConfirmed();
 
 export const live = () => {
   const { explicitStep } = /** @type {{ explicitStep: string }} */ (
@@ -289,6 +290,9 @@ export const live = () => {
   const steps = FIRST_RUN_STEPS.filter(
     (id) => id === explicitStep || !isKnown(id)
   );
+  if (started() && hasMissingScreenPermission()) {
+    steps.splice(1, 0, "computer_screen");
+  }
   if (
     explicitStep !== "" &&
     (OUTSIDE_STEPS.some((id) => id === explicitStep) ||
@@ -311,6 +315,9 @@ export function nextStep() {
   if (current === "messaging" && hasEnabledSources() && !isKnown("far")) {
     return "far";
   }
+  if (current === "computer_screen" && started() && S.explicitStep === "") {
+    return live().find((id) => id === "ai" || id === "pair") ?? null;
+  }
   const at = FIRST_RUN_STEPS.indexOf(current);
   if (at === -1) {
     return null;
@@ -319,7 +326,7 @@ export function nextStep() {
 }
 
 /** The step shown: an explicitly opened outside page stays active; otherwise the reached first-run step or next unanswered.
- * Before initialization (`started === false`), AI cannot be reached before YouStep has disclosed Always On power. */
+ * The AI page confirms identity and discloses Always on before initialization. */
 export function stepNow() {
   const all = live();
   /** @type {string} */
@@ -333,9 +340,6 @@ export function stepNow() {
   } else {
     const at = all.indexOf(S.current);
     candidate = at !== -1 ? S.current : (all[0] ?? "pair");
-  }
-  if (!started() && !isYouConfirmed() && candidate === "ai") {
-    return "you";
   }
   return candidate;
 }
@@ -362,7 +366,7 @@ export function isAnswerOff() {
           /** @type {unknown} */ (S)
         )
       )) ||
-    (stepNow() === "you" && (name.trim() === "" || invalidPhone(phone)))
+    (needsIdentity() && (name.trim() === "" || invalidPhone(phone)))
   );
 }
 

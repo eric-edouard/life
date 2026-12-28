@@ -4,16 +4,17 @@ requires:
 vars:
   FIRST_QUESTION: "What is on my schedule with Nora Vance today?"
 steps:
-  - echo: "Golden Flow 2: Windows 5-step browser setup UI, loopback phone pair, ask first question"
+  - echo: "Golden Flow 2: Windows browser setup, loopback phone pair, ask first question"
   - launch:
       chromium: "http://127.0.0.1:4173/setup"
   - await: { visible: { text: "Life" } }
   - await: { idle: true }
-  - echo: "Walk through the 5-step Windows setup wizard"
-  - when: { visible: { id: go } }
-    steps:
-      - tap: { id: go }
-      - await: { idle: true }
+  - tap: { id: go }
+  - await: { visible: { text: "Is this you?" } }
+  - assert: { exists: { text: "Keep this PC always on" } }
+  - tap: { id: go }
+  - await: { visible: { text: "Which AI should Life use?" } }
+  - echo: "Complete sign-in with the test account and proceed to pairing"
   - echo: "Verify QR code and loopback phone pairing step"
   - await: { visible: { id: qr } }
   - assert: { exists: { id: qr } }

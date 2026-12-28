@@ -26,18 +26,16 @@ public final class Setup {
         case pairLater
     }
 
-    /// Confirmed identity & power snapshot frozen at `"That’s me"` so late discovery or edits never silently alter `init`.
+    /// Confirmed identity snapshot frozen at `"That’s me"` so late discovery or edits never silently alter `init`.
     public struct ConfirmedIdentity: Equatable, Sendable {
         public let name: String
         public let email: String
         public let phone: String
-        public let keepsAwake: Bool
 
-        public init(name: String, email: String, phone: String, keepsAwake: Bool) {
+        public init(name: String, email: String, phone: String) {
             self.name = name
             self.email = email
             self.phone = phone
-            self.keepsAwake = keepsAwake
         }
     }
 
@@ -72,13 +70,13 @@ public final class Setup {
     public internal(set) var mac: Computer?
     public internal(set) var macReadFailed = false
     public internal(set) var checkingComputer = false
-    // Step 2: him.
+    // Confirmed after the Mac access step.
     public var name = NSFullUserName()
     public var email = ""
     public var phone = ""
     /// Suggested iCloud address discovered on this Mac; kept separate from `email` until explicitly accepted.
     public internal(set) var suggestedEmail: String?
-    /// Identity & Always On values explicitly confirmed via `"That’s me"`, invalidated on any edit.
+    /// Identity values explicitly confirmed via `"That’s me"`, invalidated on any edit.
     public internal(set) var confirmedIdentity: ConfirmedIdentity?
     // "Let your computer reach you": his answers in the settings, what macOS allows, the uses the page walks through and
     // where it is, then the parts asked for that one on this visit.
@@ -167,7 +165,7 @@ public final class Setup {
     /// Never sleep: his answer once given (`host.neverSleep` in the settings), and whether the pick shows on.
     /// Persisted in defaults prior to `init` so Quit & Reopen between You and AI keeps an explicit OFF choice.
     public internal(set) var neverSleepAnswered: Bool?
-    public var keepsAwake = true {
+    public var keepsAwake = false {
         didSet {
             if supervisor.info?.started != true {
                 host.defaults.set(keepsAwake, forKey: Self.keptNeverSleep)
@@ -176,7 +174,6 @@ public final class Setup {
     }
     public internal(set) var grantingNeverSleep = false
     /// Non-blocking note shown when the one-time macOS password prompt for Always on was declined after `init`.
-    public internal(set) var neverSleepNote: String?
     /// Step to return to when `AgentsStep` was opened inline from onboarding (e.g. from `AIStep`).
     public var returnFromAgents: SetupStep?
     /// Whether the pre-activation DeepSeek memory-only & cost disclosure is currently shown on `AIStep`.
@@ -262,6 +259,8 @@ public final class Setup {
     var optedOutPermissions: Set<PermissionID> = []
     var pendingPermissionRow: PermissionID?
     var isReadingPermissions = false
+    var pendingPermissionRefresh = false
+    var pendingActivation = false
     var isAskingPermission = false
     var isMacLockedForPermissions = false
     var permissionPollingTask: Task<Void, Never>?
@@ -294,8 +293,10 @@ public final class Setup {
         address = WebAddressPicker(supervisor: supervisor, progress: host.progress, gateway: gateway)
         let saved = host.defaults.string(forKey: Self.keptStep)
         let keptStep =
-            saved == "phone"
-            ? .pair : saved == "full_disk_access" ? .permissions : saved.flatMap(SetupStep.init(rawValue:))
+            saved == "you"
+            ? .ai
+            : saved == "phone"
+                ? .pair : saved == "full_disk_access" ? .permissions : saved.flatMap(SetupStep.init(rawValue:))
         current = step ?? keptStep ?? .computer
         if step == nil, host.defaults.bool(forKey: Self.returningFromSettings),
             let keptStep, [.permissions, .sources, .messaging, .computerScreen, .unlock].contains(keptStep)
@@ -396,7 +397,7 @@ public final class Setup {
                     closingState = nil
                     explicit = nil
                     inSourceFlow = false
-                    keep(.you)
+                    keep(.ai)
                 } else {
                     jump(to: target)
                 }
@@ -587,7 +588,11 @@ public final class Setup {
 
     /// The steps whose answer he still has to give, in order: one whose answer is known is skipped.
     public var live: [SetupStep] {
-        SetupStep.live(firstRun: catalog.map(SetupStep.firstRun) ?? [], explicit: explicit, isKnown: isKnown)
+        var pages = catalog.map(SetupStep.firstRun) ?? []
+        if supervisor.info?.started == true, let index = pages.firstIndex(of: .ai) {
+            pages.insert(contentsOf: [.computerScreen, .unlock], at: index)
+        }
+        return SetupStep.live(firstRun: pages, explicit: explicit, isKnown: isKnown)
     }
 
     /// Progress dots shown in the footer: first-run steps during initial setup, the deferred source chain
@@ -608,12 +613,12 @@ public final class Setup {
     /// The step shown: an explicitly opened outside page stays active; otherwise the reached first-run step, or once
     /// its answer is known, the next first-run step still unanswered.
     public var step: SetupStep {
-        let candidate = SetupStep.shown(
+        SetupStep.shown(
             reached: current, firstRun: catalog.map(SetupStep.firstRun) ?? [], explicit: explicit, live: live)
-        if supervisor.info?.started != true, candidate == .ai, !isAIRunning, !hasMatchingIdentityConfirmation {
-            return .you
-        }
-        return candidate
+    }
+
+    public var needsIdentityConfirmation: Bool {
+        supervisor.info?.started != true && !isAIRunning && !hasMatchingIdentityConfirmation
     }
 
     /// Whether he has a step to go back to.
@@ -649,13 +654,10 @@ public final class Setup {
     }
 
     /// The answer's tap: the next step, kept, so a Quit & Reopen comes back to it.
-    /// Required Full Disk Access blocks advancing until granted. Deferred source setup chains
+    /// After access is granted or skipped, deferred source setup chains
     /// `sources -> messaging -> far` (when sources are enabled and no range is picked yet), then finishes cleanly.
     public func advance() {
-        if step == .you {
-            guard canConfirmYou else { return }
-            confirmedIdentity = currentIdentityDraft
-        }
+        if step == .ai && needsIdentityConfirmation { return }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
         if step == .sources, !firstRun.contains(.sources) {
             inSourceFlow = true
@@ -671,6 +673,11 @@ public final class Setup {
             }
             inSourceFlow = false
             end()
+            return
+        }
+        if (step == .computerScreen || step == .unlock), supervisor.info?.started == false {
+            explicit = nil
+            keep(.ai)
             return
         }
         if step == live.last {
@@ -729,6 +736,10 @@ public final class Setup {
     }
 
     func keep(_ step: SetupStep) {
+        if step != .permissions {
+            host.defaults.removeObject(forKey: Self.returningPermissionRow)
+            stopPermissionPolling()
+        }
         host.defaults.removeObject(forKey: Self.returningFromSettings)
         if step == .messaging { askedFullDiskAccess = false }
         current = step
@@ -739,19 +750,8 @@ public final class Setup {
     private func isKnown(_ step: SetupStep) -> Bool {
         switch step {
         case .permissions: return isPermissionsCompleted || supervisor.info?.started == true
-        case .computerScreen:
-            if supervisor.info?.started == true { return !hasMissingScreenPermission }
-            // Only skip fresh-install Screen step if Screen Recording was actually requested on Permissions and left off.
-            return isPermissionsCompleted && isPermissionNeededForFeatures(.screenRecording)
-                && permissionState(.screenRecording) != .checking
-                && !permissionState(.screenRecording).isOn
-        case .unlock:
-            if supervisor.info?.started == true { return !hasMissingUnlockPermission }
-            // Only skip fresh-install Unlock step if Accessibility was actually requested on Permissions and left off.
-            return isPermissionsCompleted && isPermissionNeededForFeatures(.accessibility)
-                && permissionState(.accessibility) != .checking
-                && !permissionState(.accessibility).isOn
-        case .you: return supervisor.info?.started == true
+        case .computerScreen: return !hasMissingScreenPermission
+        case .unlock: return !hasMissingUnlockPermission
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
         case .far: return aiIntegration?.howFarBack?.picked != nil
         case .backup: return hasBackup && backupKey == nil

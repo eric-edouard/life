@@ -39,6 +39,8 @@ import {
   isInSourceFlow,
   keepAfterSources,
   isYouConfirmed,
+  invalidateYouConfirmation,
+  needsIdentity,
   LANGS,
   creditsDone,
   live,
@@ -305,13 +307,13 @@ function go(by) {
   let keepExplicit = "";
   const from = stepNow();
   if (by === 1) {
-    if (from === "you") {
+    if (needsIdentity()) {
       if (!S.name.trim() || invalidPhone(S.phone)) {
         return;
       }
-      S.current = "you";
-      S.explicitStep = "";
       confirmYouDraft();
+      draw();
+      return;
     }
     const next = nextStep();
     if (next === null) {
@@ -323,6 +325,15 @@ function go(by) {
       keepExplicit = next;
       keepAfterSources(true);
     }
+  } else if (
+    by === -1 &&
+    from === "ai" &&
+    S.app?.started === false &&
+    isYouConfirmed()
+  ) {
+    invalidateYouConfirmation();
+    draw();
+    return;
   } else if (by === -1 && from === "move") {
     move.leaveArrive();
     return;
@@ -380,7 +391,8 @@ const stepContext = {
   sources,
 };
 /** The page shown: the closing screen once setup is done, else the step he is on. */
-const shownStep = () => (S.done ? "done" : stepNow());
+const shownStep = () =>
+  S.done ? "done" : needsIdentity() ? "identity" : stepNow();
 /** @type {ReturnType<typeof voiceStep>} */
 const voice = voiceStep({
   busy,
