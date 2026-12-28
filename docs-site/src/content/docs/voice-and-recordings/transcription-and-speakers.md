@@ -1,6 +1,16 @@
 ---
 title: Transcription and speakers
 description: Local and cloud speech-to-text modes, custom words and local speaker voiceprint recognition.
+code:
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/phone/PendantPages.kt
+  - apps/ios/Life/Settings/Areas/PendantMorePage.swift
+  - apps/voice-server/src/naming/naming-queue.ts
+  - apps/voice-server/src/routes/owner-voice.ts
+  - apps/voice-server/src/speakers/recognition.ts
+  - apps/voice-server/src/store/vocabulary.ts
+  - apps/voice-server/src/transcribe/config.ts
+  - apps/voice-server/src/transcribe/mai.ts
+  - apps/voice-server/src/transcribe/route-turns.ts
 ---
 
 By default, Life transcribes recordings and recognizes speakers on your computer. You can opt in to cloud transcription for other languages or all recordings.

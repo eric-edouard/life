@@ -1,6 +1,39 @@
 ---
 title: "Message triage and agent start"
 description: "Classifies messages and recordings with a tool-free model, then decides agent starts, access and cost limits in code."
+code:
+  - apps/server/src/agent-service-reads/assignment-power.ts
+  - apps/server/src/agent-service/assignments/agent-packet.ts
+  - apps/server/src/agent-service/contracts/wake-rule.ts
+  - apps/server/src/agent-service/owner-requests/gate.ts
+  - apps/server/src/agent-service/owner-requests/spending-stop.ts
+  - apps/server/src/agent-service/runtimes/tool-guard.ts
+  - apps/server/src/agent-service/wakes/arrival-route.ts
+  - apps/server/src/agent-service/wakes/wake-due.ts
+  - apps/server/src/core/preferences.ts
+  - apps/server/src/host/acts/change-todo-item.ts
+  - apps/server/src/host/health/spending.ts
+  - apps/server/src/host/matters/exact-alerts.ts
+  - apps/server/src/host/matters/matter-waits.ts
+  - apps/server/src/host/night/matter-night.ts
+  - apps/server/src/host/watcher/watch.ts
+  - apps/server/src/memory/intake/arrival-gate.ts
+  - apps/server/src/memory/matters/apply-instruction.ts
+  - apps/server/src/memory/matters/instructions.ts
+  - apps/server/src/memory/matters/matter-attention.ts
+  - apps/server/src/memory/matters/matter-direct.ts
+  - apps/server/src/memory/matters/matter-subject.ts
+  - apps/server/src/memory/matters/matter-writer.ts
+  - apps/server/src/memory/needs-owner/submit-owner-request.ts
+  - apps/server/src/memory/observer/matter-arrival.ts
+  - apps/server/src/memory/observer/matter-observer-actions.ts
+  - apps/server/src/memory/observer/matter-observer-readers.ts
+  - apps/server/src/memory/observer/matter-observer.ts
+  - apps/server/src/memory/observer/matter-sweep.ts
+  - apps/server/src/memory/owner-requests/owner-request-after-answer.ts
+  - apps/server/src/memory/runs/schedule.ts
+  - apps/server/src/wire/settings/automation-level.ts
+  - prompts/memory-matter-observer.v*.md
 ---
 
 Classifies messages and recordings with a tool-free model, then decides agent starts, access and cost limits in code.
@@ -10,8 +43,6 @@ Most messages need nothing. Life reads new messages and recordings, and follows 
 The work is divided in two. A model reads the words and judges their meaning, because no fixed rule can tell a real promise from a joke. It has no tools: it can only return a proposal. Code then checks the proposal, and decides whether an agent may start, whether it gets full or read-only access, and whether the spending limit allows it. A message can therefore influence the judgment, but it cannot run a command or grant itself access.
 
 On a fresh installation, the automation level is “Asks first”: agents may start on new messages and prepare reply drafts, and nothing is sent without the owner's word. At “Only when asked”, new messages still update matters, but they start no agent unless a standing instruction says so. Agents need the agent service, which setup turns on.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Aattention).
 
 ## Steps
 
@@ -103,4 +134,4 @@ On a fresh installation, the automation level is “Asks first”: agents may st
 
 Privacy and security: [Matters](../../matters-and-plans/matters.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

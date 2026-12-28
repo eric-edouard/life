@@ -1,6 +1,8 @@
 ---
 title: Install a plugin
 description: Review a plugin's manifest, install it from a local folder, set its secrets and settings, and remove it.
+code:
+  - apps/server/src/plugins/**
 ---
 
 Plugins add data sources, read-only tools, card actions, annotations, event listeners or payment trackers from a local folder on your computer. Life does not download plugins over the network. Plugins installed or enabled with the CLI stay disabled until you approve them, though a valid folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next start without a card.

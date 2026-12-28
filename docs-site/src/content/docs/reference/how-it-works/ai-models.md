@@ -1,6 +1,39 @@
 ---
 title: "AI accounts and models"
 description: "Routes model calls to the owner's chosen AI provider, enforces spending and usage limits, and handles provider failures."
+code:
+  - SECURITY.md
+  - apps/server/src/agent-service/runtimes/t3/t3-provider-setup.ts
+  - apps/server/src/agent-service/runtimes/t3/t3-runtime.ts
+  - apps/server/src/agent-service/wakes/wake-due.ts
+  - apps/server/src/core/cli-env.ts
+  - apps/server/src/core/embedder.ts
+  - apps/server/src/core/engine.ts
+  - apps/server/src/core/prices.ts
+  - apps/server/src/core/redact.ts
+  - apps/server/src/host/health/spending.ts
+  - apps/server/src/host/night/nightly.ts
+  - apps/server/src/host/settings/settings-gate.ts
+  - apps/server/src/host/setup/init.ts
+  - apps/server/src/host/setup/provider-sign-in.ts
+  - apps/server/src/host/watcher/watch.ts
+  - apps/server/src/memory/runs/schedule.ts
+  - apps/server/src/memory/runs/spends.ts
+  - apps/server/src/models/contract/model-call.ts
+  - apps/server/src/models/describer.ts
+  - apps/server/src/models/llm.ts
+  - apps/server/src/models/providers/api-engines.ts
+  - apps/server/src/models/providers/api-routes.ts
+  - apps/server/src/models/providers/claude.ts
+  - apps/server/src/models/providers/cli-engines.ts
+  - apps/server/src/models/providers/codex/codex-component.ts
+  - apps/server/src/models/providers/codex/codex-sign-in.ts
+  - apps/server/src/models/providers/codex/codex-verify.ts
+  - apps/server/src/models/providers/codex/codex.ts
+  - apps/server/src/models/providers/openrouter-catalog.ts
+  - apps/server/src/wire/settings/setting-rows.json
+  - apps/voice-server/src/transcribe/hear-routed.ts
+  - apps/voice-server/src/transcribe/mai.ts
 ---
 
 Routes model calls to the owner's chosen AI provider, enforces spending and usage limits, and handles provider failures.
@@ -12,8 +45,6 @@ Memory calls run without tools so message text cannot trigger actions. Backgroun
 Life never changes the provider by itself for memory work. If the chosen one fails, the work waits and the failure is recorded.
 
 The default is Claude at the lightest level. Memory work on a subscription adds no bill. OpenRouter is billed by use, and setup then sets a limit of 20 dollars a month. Some small models run on the computer itself and send nothing.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Aai-models).
 
 ## Steps
 
@@ -119,4 +150,4 @@ The default is Claude at the lightest level. Memory work on a subscription adds 
 
 Privacy and security: [AI models and spending](../../agents-and-ai/ai-models-and-spending.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

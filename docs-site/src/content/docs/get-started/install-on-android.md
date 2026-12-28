@@ -1,6 +1,13 @@
 ---
 title: Install on Android
 description: Install the Android APK, pair your phone and review requested permissions.
+code:
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/**
+  - apps/android/app/src/main/AndroidManifest.xml
+  - apps/android/app/build.gradle.kts
+  - apps/server/src/host/connector/oauth.ts
+  - prompts/setup-interview.v*.md
 ---
 
 Download `Life.apk`, allow your browser to install it, then scan the QR code on your computer. You need Android 13 or newer.
@@ -14,6 +21,8 @@ Download `Life.apk`, allow your browser to install it, then scan the QR code on 
 5. Open Life on your phone and scan the code within 5 minutes.
 
 The phone then connects to your computer over an encrypted link. Life also tries to register a web address for your computer. Pairing works even if that registration fails.
+
+After setup, the empty conversation asks who matters most to you right now, what you are working on and one thing you want off your plate. Answer it, or tap **Later**. Life adds the people you name, and saves a goal only after you tap yes.
 
 ## Permissions
 

@@ -1,6 +1,12 @@
 ---
 title: Encrypted phone connection
 description: How a paired phone connects to the host over iroh, what the connection relay sees, and how requests and revocations are enforced.
+code:
+  - apps/server/src/host/connector/mac-link.ts
+  - apps/server/src/host/connector/link-admission.ts
+  - apps/server/src/host/connector/oauth.ts
+  - apps/ios/Kit/Sources/MacLink/*.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/maclink/*.kt
 ---
 
 The phone connects to the host by the host's iroh public key over an encrypted tunnel. The host verifies that the caller's endpoint id is paired, then forwards each HTTP request to its local server, which verifies the access token.

@@ -1,6 +1,12 @@
 ---
 title: Install on Windows
 description: Install Life on Windows and handle the unsigned installer SmartScreen warning.
+code:
+  - apps/server/src/host/windows/setup-server.ts
+  - apps/server/src/host/windows/setup/**
+  - apps/server/src/host/windows/supervise.ts
+  - apps/server/src/host/windows/tray.ps1
+  - scripts/packaging/windows.ts
 ---
 
 Download the Windows installer, run it, and finish setup in your browser. The installer is not signed yet, so Windows may warn you.

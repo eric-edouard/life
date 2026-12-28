@@ -24,7 +24,7 @@ One record per behavior, one primary home, several ways to find it. For example,
 
 [First experiment](#one-question-three-outcomes) · [Domains](#the-missing-ways-into-life) · [Installation](#from-install-to-first-use) · [Privacy](#what-can-i-run-myself) · [Customization](#how-do-i-make-life-work-my-way) · [Harness work](#order-of-work-for-matters-and-agents) · [Change review](#first-review-after-publication) · [Refresh proposal](#how-to-keep-the-map-honest)
 
-**Scope.** Reviewed `89387027c..2047118ed` on main and looked across the existing product at `2047118ed`. The [published map plan](2026-12-14-floorplan-product-view.md), [behavior records](../scripts/gen/product-view/behaviors.json), [journeys](../openspec/paths.md) and [glossary](../docs/glossary.md) remain authoritative for their own purposes. J numbers below mean LIFE-J numbers. A nearby journey gives a starting point. It does not prove the new case.
+**Scope.** Reviewed `89387027c..2047118ed` on main and looked across the existing product at `2047118ed`. The [behavior records](../scripts/gen/product-view/behaviors.json), [journeys](../openspec/paths.md) and [glossary](../docs/glossary.md) remain authoritative for their own purposes. J numbers below mean LIFE-J numbers. A nearby journey gives a starting point. It does not prove the new case.
 
 ## One question, three outcomes
 
@@ -102,7 +102,7 @@ Define success as “I can check one thing Life learned, ask about it, and contr
 
 ## Order of work for Matters and agents
 
-These are proposed next steps. The audit can start from the first row now. It does not depend on rebuilding Floorplan or finishing every domain.
+These are proposed next steps. The audit can start from the first row now. It does not depend on rebuilding the map or finishing every domain.
 
 | Order | Work and decision | Enough evidence to proceed |
 | --- | --- | --- |
@@ -192,6 +192,6 @@ A subsequent check of `3017f0710` found only contributor check reporting and its
 
 **Review on demand.** Compare the last reviewed commit with a pinned head, preserving both revisions. Read each first-parent change, including evidence-only corrections. Combine OpenSpec path matches with [behavior links](../scripts/gen/product-view/behaviors.json), [the promise trace](../scripts/gen/product-view/promise.json), settings, prompts, new entry points, platform code, deleted paths, renamed files and tests. Check function bodies even when public exports are stable. Follow unlinked changes to their callers and visible results. File overlap supplies candidates. A reviewer decides whether the promise changed, the proof changed, something is absent or the change is irrelevant.
 
-**Acceptance for a future refresh.** Replay this interval. Catch both new reply files even though only the existing suggestion path was linked in that part of the flow, the bare Matter link, Keychain recovery and the withdrawn pilot result. Ignore contributor-only changes. Add a body-only edit, rename, broken link and a no-change rerun. Report misses and false alarms separately. Check a fresh worktree and an existing map, preserve hand-authored wording and local work, and verify the [Life build](../scripts/gen/product-view/build.mjs) retains the product view alongside native Floorplan. A failed build must leave the working preview intact. Do not automate amendments, gate publication, change the launcher or restart either schedule.
+**Acceptance for a future refresh.** Replay this interval. Catch both new reply files even though only the existing suggestion path was linked in that part of the flow, the bare Matter link, Keychain recovery and the withdrawn pilot result. Ignore contributor-only changes. Add a body-only edit, rename, broken link and a no-change rerun. Report misses and false alarms separately. Check a fresh worktree and an existing map, preserve hand-authored wording and local work, and verify the [Life build](../scripts/gen/product-view/build.mjs) retains the product view alongside native map. A failed build must leave the working preview intact. Do not automate amendments, gate publication, change the launcher or restart either schedule.
 
-**Decisions for the next conversation.** Settle whether asking for status preserves work by default, which actions may follow fresh evidence under each mode, and which features must remain usable with no remote inference. Those decisions determine the next tests and the right level of detail in Floorplan. The harness audit can gather evidence for all three without changing policy.
+**Decisions for the next conversation.** Settle whether asking for status preserves work by default, which actions may follow fresh evidence under each mode, and which features must remain usable with no remote inference. Those decisions determine the next tests and the right level of detail in the map. The harness audit can gather evidence for all three without changing policy.

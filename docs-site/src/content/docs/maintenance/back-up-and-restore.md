@@ -1,6 +1,15 @@
 ---
 title: Back up and restore
 description: Configure nightly encrypted cloud backups, see what is included and restore from a backup.
+code:
+  - apps/server/src/host/backups/backup.ts
+  - apps/server/src/host/backups/export.ts
+  - apps/server/src/host/backups/restore.ts
+  - apps/server/src/host/commands/backup-command.ts
+  - apps/server/src/host/platform/backup-mac.ts
+  - apps/server/src/host/platform/backup-windows.ts
+  - apps/mac/Sources/LifeApp/SetupSteps/BackupStep.swift
+  - apps/voice-server/src/backup/**
 ---
 
 Life runs a nightly encrypted backup of your memory, message archive, voice data and settings into a cloud folder you choose. Sign-in secrets, AI keys and caches stay out of regular backups.
@@ -30,7 +39,7 @@ Life has no export to other apps. Your memory is stored as text files on your co
 
 ## Restore
 
-Install Life, choose your backup folder and enter your recovery key. After restoring, sign back in to your AI provider, messaging networks, Google, 1Password and paired devices. To move to a new computer, see [Move to a new computer](move-to-a-new-computer.md).
+Install Life, choose your backup folder and enter your recovery key. On a Mac, setup can take the key from iCloud Keychain. Setup restores the newest complete backup. Restoring an older one needs the command line. After restoring, sign back in to your AI provider, messaging networks, Google, 1Password and paired devices. To move to a new computer, see [Move to a new computer](move-to-a-new-computer.md).
 
 ## Privacy and security
 

@@ -1,6 +1,57 @@
 ---
 title: "Recording transcription"
 description: "Transfers pendant audio to the phone, selects speech, transcribes locally or via cloud, and stores timed conversations with speakers."
+code:
+  - apps/ios/Kit/Sources/AudioPipeline/ActivityAnalysis.swift
+  - apps/ios/Kit/Sources/AudioPipeline/DerivedAudioWorker.swift
+  - apps/ios/Kit/Sources/AudioPipeline/HeyLifeLiveWords.swift
+  - apps/ios/Kit/Sources/AudioPipeline/SileroDetector.swift
+  - apps/ios/Kit/Sources/Capture/DrainCoordinator+Drain.swift
+  - apps/ios/Kit/Sources/PendantProtocol/Message.swift
+  - apps/ios/Kit/Sources/PendantProtocol/Omi.swift
+  - apps/ios/Kit/Sources/ServerAPI/ServerClient+Upload.swift
+  - apps/ios/Kit/Sources/SourceStore/PageSink.swift
+  - apps/ios/Kit/Sources/SourceStore/SourceStore.swift
+  - apps/ios/Kit/Sources/Timeline/Activity.swift
+  - apps/ios/Kit/Sources/Upload/SpeechFragment.swift
+  - apps/ios/Kit/Sources/Upload/Uploader+Backup.swift
+  - apps/ios/Kit/Sources/Upload/Uploader.swift
+  - apps/server/src/core/local-speech-languages.ts
+  - apps/server/src/core/quiet.ts
+  - apps/server/src/host/platform/computer-facts.ts
+  - apps/server/src/host/processes/voice.ts
+  - apps/server/src/host/watcher/watch.ts
+  - apps/server/src/memory/units/unit-words.ts
+  - apps/server/src/memory/units/voice-units.ts
+  - apps/server/src/voice-server/voice-server-feed.ts
+  - apps/server/src/voice-server/voice-store.ts
+  - apps/voice-identity/app.py
+  - apps/voice-server/src/backup/tiering.ts
+  - apps/voice-server/src/cut/audio.ts
+  - apps/voice-server/src/cut/cutter.ts
+  - apps/voice-server/src/cut/grouping.ts
+  - apps/voice-server/src/naming/excerpts.ts
+  - apps/voice-server/src/routes/field-dictation.ts
+  - apps/voice-server/src/speakers/recognize.ts
+  - apps/voice-server/src/store/audio-store.ts
+  - apps/voice-server/src/store/backups.ts
+  - apps/voice-server/src/store/grouping.ts
+  - apps/voice-server/src/store/jobs.ts
+  - apps/voice-server/src/store/quiet-ranges.ts
+  - apps/voice-server/src/store/tiering.ts
+  - apps/voice-server/src/store/vocabulary.ts
+  - apps/voice-server/src/transcribe/config.ts
+  - apps/voice-server/src/transcribe/field-dictation.ts
+  - apps/voice-server/src/transcribe/hear-routed.ts
+  - apps/voice-server/src/transcribe/job-results.ts
+  - apps/voice-server/src/transcribe/job-sends.ts
+  - apps/voice-server/src/transcribe/jobs.ts
+  - apps/voice-server/src/transcribe/mai-slots.ts
+  - apps/voice-server/src/transcribe/mai.ts
+  - apps/voice-server/src/transcribe/route-turns.ts
+  - apps/voice-server/src/transcribe/speech-service.ts
+  - apps/voice-server/src/transcribe/transcript.ts
+  - apps/voice-server/src/transcribe/turns.ts
 ---
 
 Transfers pendant audio to the phone, selects speech, transcribes locally or via cloud, and stores timed conversations with speakers.
@@ -12,8 +63,6 @@ Three problems shape the design. The pendant erases what the phone confirms, so 
 The default is on the computer. That needs a Mac with Apple silicon, macOS 14 and 16 GB of memory, or a Windows PC with a local speech model installed. A failure of the local models never sends sound to the cloud.
 
 No later step rewrites the words. A misheard word stays in the transcript, and the AI that extracts facts is told that transcripts contain such errors.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Atranscription).
 
 ## Steps
 
@@ -119,4 +168,4 @@ No later step rewrites the words. A misheard word stays in the transcript, and t
 
 Privacy and security: [Transcription and speakers](../../voice-and-recordings/transcription-and-speakers.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

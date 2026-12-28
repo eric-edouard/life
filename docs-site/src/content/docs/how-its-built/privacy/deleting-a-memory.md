@@ -1,6 +1,13 @@
 ---
 title: Memory deletion
 description: How Life records a memory deletion, filters it on read, and leaves source copies unchanged.
+code:
+  - apps/server/src/host/acts/deletion-door.ts
+  - apps/server/src/host/http/tools/memory-correction-tools.ts
+  - apps/server/src/memory/corrections/deletions.ts
+  - apps/server/src/memory/delete-from-memory.ts
+  - apps/server/src/memory/deletion-targets.ts
+  - apps/server/src/records/correction.ts
 ---
 
 A deletion request appends one record to Life's memory corrections log instead of modifying stored files. Every memory read filters out the deleted records, while the original text remains in source apps, archives and backups.
@@ -13,7 +20,7 @@ A deletion request appends one record to Life's memory corrections log instead o
 
 The digest is the first 16 hexadecimal characters of a SHA-256 hash over that exact set. The confirming call recomputes the set; if the digest differs, it returns a new preview.
 
-Only the owner's apps and the main session, acting on the owner's request, can call it. Registered agents are rejected. A line saved directly in Life can only be deleted from the owner's phone.
+The owner's apps, a connected assistant and the main session, acting on the owner's request, can call it. Registered and paired agents are rejected. A line saved directly in Life can only be deleted from the owner's phone.
 
 ## Deletion record
 

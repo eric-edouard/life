@@ -1,6 +1,16 @@
 ---
 title: Hey Life voice requests
 description: How voice requests are detected, transcribed, matched and sent.
+code:
+  - apps/ios/Kit/Sources/HeyLife/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/heylife/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/wake/**
+  - apps/server/src/host/status/hey-life-request-end.ts
+  - apps/server/src/agent-service/main-session/thread-entries.ts
+  - apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts
+  - apps/voice-server/src/naming/hey-life*.ts
+  - apps/voice-server/src/wake/**
+  - prompts/hey-life-request-end.v*.md
 ---
 
 Life transcribes each voice request twice. The transcription fast track transcribes live audio and sends the request within seconds. The full recording transcription runs later and fills in anything the fast track missed. Life matches the two by start time, so a request runs once.

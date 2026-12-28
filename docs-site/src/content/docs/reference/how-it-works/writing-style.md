@@ -1,6 +1,38 @@
 ---
 title: "Writing style profiles"
 description: "Builds per-person and per-chat writing style profiles for drafts, and translates outgoing and incoming messages in other languages."
+code:
+  - apps/ios/Kit/Sources/LifeMessaging/Messaging/ComposerStore.swift
+  - apps/ios/Life/Messaging/ChatComposer.swift
+  - apps/ios/Life/Messaging/ChatTranslation.swift
+  - apps/ios/Life/Messaging/ComposerTranslation.swift
+  - apps/ios/Life/Messaging/TranslationReview.swift
+  - apps/ios/LifeWire/Sources/LifeWire/ComposerBubble.swift
+  - apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatLanguage.swift
+  - apps/server/src/agent-service/assignments/agent-packet.ts
+  - apps/server/src/host/messaging/translate-text.ts
+  - apps/server/src/host/watcher/message-translator.ts
+  - apps/server/src/host/watcher/style-refresh.ts
+  - apps/server/src/memory/communication-styles/communication-style-read.ts
+  - apps/server/src/memory/communication-styles/communication-styles.ts
+  - apps/server/src/memory/communication-styles/night-style-samples.ts
+  - apps/server/src/memory/communication-styles/record-style-wants.ts
+  - apps/server/src/memory/communication-styles/style-samples.ts
+  - apps/server/src/memory/communication-styles/style-targets.ts
+  - apps/server/src/memory/communication-styles/style-wants.ts
+  - apps/server/src/memory/identity/languages.ts
+  - apps/server/src/memory/lookups/words.ts
+  - apps/server/src/memory/needs-owner/submit-owner-request.ts
+  - apps/server/src/memory/owner-requests/sent-drafts.ts
+  - apps/server/src/memory/owner-requests/submitted-requests.ts
+  - apps/server/src/memory/units/quote-check.ts
+  - apps/server/src/records/communication-style.ts
+  - prompts/memory-chat-style.v*.md
+  - prompts/memory-communication-style.v*.md
+  - prompts/messaging-translate-received.v*.md
+  - prompts/messaging-translate.v*.md
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatTranslation.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/TranslationReviewOverlay.kt
 ---
 
 Builds per-person and per-chat writing style profiles for drafts, and translates outgoing and incoming messages in other languages.
@@ -12,8 +44,6 @@ The main danger is a loop. If Life learned from the drafts it wrote itself, its 
 For outgoing messages, iPhone detects the chat language on-device and skips words already in that language, while Android uses the chat's language from Life. When the translate toggle is on and the owner taps Send, the computer calls the Ask Life session's AI model with the owner's words, the chat's style and the last 10 messages, and stores nothing. For incoming messages in languages the owner does not read, the computer translates them in the background with the same AI model and the phone displays the translation in the chat.
 
 Outgoing translation review works in both the iPhone and Android apps. It appears when the owner's languages are known and the chat is in another one. A style is a help for the agent, not a condition: a draft without one is accepted.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Awriting-style).
 
 ## Steps
 
@@ -103,4 +133,4 @@ Outgoing translation review works in both the iPhone and Android apps. It appear
 
 Privacy and security: [Writing style and translation](../../messaging/writing-style-and-translation.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

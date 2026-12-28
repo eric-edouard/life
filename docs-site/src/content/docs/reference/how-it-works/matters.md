@@ -1,6 +1,36 @@
 ---
 title: "Matter tracking"
 description: "Tracks open outcomes for the owner from verified source quotes and updates or closes them until resolved."
+code:
+  - apps/ios/Life/Items/MatterFullScreenView.swift
+  - apps/server/src/events/event-channels.ts
+  - apps/server/src/events/wait-filters.ts
+  - apps/server/src/host/matters/correct-matter.ts
+  - apps/server/src/host/matters/matter-waits-replay.ts
+  - apps/server/src/host/matters/matter-waits.ts
+  - apps/server/src/host/night/matter-night.ts
+  - apps/server/src/host/night/processing-steps.ts
+  - apps/server/src/memory/matters/matter-candidates.ts
+  - apps/server/src/memory/matters/matter-controls.ts
+  - apps/server/src/memory/matters/matter-events.ts
+  - apps/server/src/memory/matters/matter-hidden-sources.ts
+  - apps/server/src/memory/matters/matter-index-reads.ts
+  - apps/server/src/memory/matters/matter-index.ts
+  - apps/server/src/memory/matters/matter-look.ts
+  - apps/server/src/memory/matters/matter-protection.ts
+  - apps/server/src/memory/matters/matter-steps.ts
+  - apps/server/src/memory/matters/matter-support.ts
+  - apps/server/src/memory/matters/matter-writer.ts
+  - apps/server/src/memory/observer/matter-arrival.ts
+  - apps/server/src/memory/observer/matter-episodes.ts
+  - apps/server/src/memory/observer/matter-observer-actions.ts
+  - apps/server/src/memory/observer/matter-observer.ts
+  - apps/server/src/memory/observer/matter-reread.ts
+  - apps/server/src/memory/observer/matter-sweep.ts
+  - apps/server/src/memory/units/quote-check.ts
+  - apps/server/src/records/matter-event.ts
+  - prompts/memory-matter-observer.v*.md
+  - prompts/memory-matters-behind.v*.md
 ---
 
 Tracks open outcomes for the owner from verified source quotes and updates or closes them until resolved.
@@ -10,8 +40,6 @@ A matter represents an open outcome that can reach a clear finish (a deposit pai
 Because an AI model can misread a message or evaluate it before an exchange ends, the model only proposes changes. Code verifies every quote and number against original sources, and a single writer applies accepted changes. Open matters are later checked against completed episodes during the day and reviewed at night.
 
 The owner's controls override model readings. Matters involving money, legal affairs, health or promises are protected and cannot be dropped without new evidence. Quote verification confirms the cited text exists, not that the model interpreted it accurately.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Amatters).
 
 ## Steps
 
@@ -61,7 +89,7 @@ The owner's controls override model readings. Matters involving money, legal aff
 
 8. **Event wait matching** (Computer): Matches incoming messages, payments and dates against matter waits every minute without a model.
 
-   A matter can wait for a message from a person, a payment within a range, or a date. Code checks this about once a minute.
+   A matter can wait for a message from a person, a payment within a range, an ended call, a recorded conversation, the owner's arrival at a place (from one building up to a city), or a date. Code checks this about once a minute.
 
    A precise match, such as a payment between two amounts, can close the matter directly, and one payment settles only one matter. Any other match only informs the agent: who, when and where, not the words.
 
@@ -105,4 +133,4 @@ The owner's controls override model readings. Matters involving money, legal aff
 
 Privacy and security: [Matters](../../matters-and-plans/matters.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

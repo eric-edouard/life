@@ -1,6 +1,34 @@
 ---
 title: "Chat file processing"
 description: "Extracts searchable text from chat photos, documents and voice notes once per file and attaches it to the message."
+code:
+  - apps/ios/Kit/Sources/LifeMessaging/Messaging/MessagingStore.swift
+  - apps/ios/Life/Playback/ReadAlongWords.swift
+  - apps/server/src/events/events.ts
+  - apps/server/src/host/http/tools/messaging-tools.ts
+  - apps/server/src/host/watcher/describe-photos.ts
+  - apps/server/src/host/watcher/watch.ts
+  - apps/server/src/memory/observer/matter-arrival.ts
+  - apps/server/src/memory/units/build-units.ts
+  - apps/server/src/memory/units/file-byte-readers.ts
+  - apps/server/src/memory/units/gather.ts
+  - apps/server/src/memory/units/message-files.ts
+  - apps/server/src/memory/units/read-files.ts
+  - apps/server/src/memory/units/record-files.ts
+  - apps/server/src/models/describer.ts
+  - apps/server/src/models/llm.ts
+  - apps/server/src/records/file-entry.ts
+  - apps/server/src/sources/bridges/bridged-reads.ts
+  - apps/server/src/sources/imessage/imessage.ts
+  - apps/server/src/sources/mail/gmail-archive.ts
+  - apps/server/src/sources/photos/photos-descriptions.ts
+  - apps/server/src/sources/photos/photos.ts
+  - apps/server/src/voice-server/voice-notes.ts
+  - apps/voice-server/src/routes/voice-notes.ts
+  - apps/voice-server/src/transcribe/hear-routed.ts
+  - apps/voice-server/src/transcribe/voice-notes.ts
+  - prompts/message-file-description.v*.md
+  - prompts/photo-description.v*.md
 ---
 
 Extracts searchable text from chat photos, documents and voice notes once per file and attaches it to the message.
@@ -12,8 +40,6 @@ The cheapest way that works comes first. Programs on the computer read the text 
 Every later step uses the same line: search, facts, matters and the conditions that agents wait for. None of them opens the file again.
 
 Life reads the files of recent messages by itself: today's when they arrive, and those of the last 7 days at night. Videos are not read. Reading photos and Word documents needs programs of macOS and works only on a Mac. PDFs are read with Poppler, a free program that is not part of macOS. Without it, the AI model on a Mac sees only the first page as an image. The owner's own photo library is a separate case and is described by a model on the Mac.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Achat-files).
 
 ## Steps
 
@@ -101,4 +127,4 @@ Life reads the files of recent messages by itself: today's when they arrive, and
 
 Privacy and security: [Read and reply](../../messaging/read-and-reply.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

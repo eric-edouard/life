@@ -1,6 +1,14 @@
 ---
 title: Storage and encryption
 description: Where Life stores data on your computer, phone and backups, and which items are encrypted.
+code:
+  - apps/server/src/core/paths.ts
+  - apps/server/src/core/secret.ts
+  - apps/server/src/core/restic.ts
+  - apps/server/src/host/backups/*.ts
+  - apps/server/src/memory/store/commit-memory.ts
+  - apps/ios/Kit/Sources/MacLink/Keychain.swift
+  - apps/ios/Kit/Sources/MacLink/SavedLogins.swift
 ---
 
 Life stores your memory, recordings and keys as ordinary files on your computer. It does not encrypt them. Backups are encrypted, and phones encrypt keys and passwords.

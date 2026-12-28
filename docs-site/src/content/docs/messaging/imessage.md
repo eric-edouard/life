@@ -1,6 +1,8 @@
 ---
 title: iMessage
 description: Reading and sending iMessage on Mac, and enabling reactions, replies, edits, unsends, receipts and typing.
+code:
+  - apps/server/src/sources/imessage/*.ts
 ---
 
 iMessage works on a Mac only. Life reads your Messages history without changing it, sends text and files through Apple's Messages app, and unlocks reactions, replies, edits, unsends, read receipts and typing after you run a live check.

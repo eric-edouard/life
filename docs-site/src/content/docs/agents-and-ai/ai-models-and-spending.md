@@ -1,6 +1,15 @@
 ---
 title: AI models and spending
 description: Choosing AI providers by role, setting pay-per-use spending limits, and reserving subscription quota.
+code:
+  - apps/server/src/wire/settings/setting-rows.json
+  - apps/server/src/agent-service/owner-requests/spending-stop.ts
+  - apps/server/src/host/health/spending.ts
+  - apps/server/src/memory/matters/matter-scope.ts
+  - apps/server/src/models/providers/openrouter-catalog.ts
+  - apps/server/src/host/setup/init.ts
+  - apps/ios/Kit/Sources/LifeNavigation/Navigation/BackupAI.swift
+  - apps/ios/Life/Settings/Areas/AI*.swift
 ---
 
 You choose which AI provider builds your memory and runs agents: Claude, ChatGPT or OpenRouter. You can set a monthly amount for pay-per-use spending, set per-task stops and reserve part of a subscription quota.
@@ -16,14 +25,16 @@ Pick your main AI in **Settings**, **AI usage**, or fine-tune roles in **Setting
 | **Ask Life AI** | Optional override for Ask Life alone |
 | **History AI** | Older history backfill (defaults to **Memory AI**) |
 | **Portrait AI** | Optional add-on portraits (defaults to **Memory AI**) |
-| **AI by project** | Specific AI account or model for one project |
-| **Backup AI** | Fallback when your primary agent AI is unavailable |
+| **AI by project** | Which AI account and model a life area or project starts on, and which accounts may be handed its work |
+| **Backup AI** | Account Ask Life can continue on when its usual account reaches its usage limit; chosen on the computer |
+
+With OpenRouter, you can also pick another model for the memory from the list of models that fit.
 
 Photos library analysis runs locally on your computer without sending photos to a cloud AI provider.
 
 ## Limit spending and quota use
 
-Spending limits apply to pay-per-use accounts such as OpenRouter. Claude and ChatGPT subscriptions use their own provider quotas.
+Spending limits apply to pay-per-use accounts such as OpenRouter. Claude and ChatGPT subscriptions use their own provider quotas. No spending limit applies until you set a monthly amount or a budget instruction; choosing OpenRouter in setup sets $20 a month. Turns started by your own words or your answer to a card do not stop at the task limit.
 
 - **Spending limit** in **Settings**, **AI usage**: sets your monthly amount in dollars. Past it, Life stops some background work and slows the rest, so spending can continue. For a hard cap, set a limit with your provider. Signing in to OpenRouter through Life also requests a $20 monthly key cap on OpenRouter, which you can change there.
 - **Background work limit**: reserves subscription quota before background work pauses.

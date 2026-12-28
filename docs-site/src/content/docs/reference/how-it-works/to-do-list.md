@@ -1,6 +1,24 @@
 ---
 title: "To-do list"
 description: "Syncs to-do items with Apple Reminders or Google Tasks and attributes each change to Life or the owner."
+code:
+  - apps/server/src/core/file-trigger.ts
+  - apps/server/src/core/proc.ts
+  - apps/server/src/host/acts/change-todo-item.ts
+  - apps/server/src/host/http/tools/todo-list-tools.ts
+  - apps/server/src/host/matters/correct-matter.ts
+  - apps/server/src/host/watcher/todo-list-changes.ts
+  - apps/server/src/host/watcher/todo-list-read.ts
+  - apps/server/src/memory/identity/unit-names.ts
+  - apps/server/src/memory/matters/matter-controls.ts
+  - apps/server/src/records/ledger-entry.ts
+  - apps/server/src/todo-list/README.md
+  - apps/server/src/todo-list/apple-reminders.ts
+  - apps/server/src/todo-list/backend.ts
+  - apps/server/src/todo-list/contract.ts
+  - apps/server/src/todo-list/google.ts
+  - apps/server/src/todo-list/todo-items-from-ledger.ts
+  - scripts/gates/todo-list-writers.test.ts
 ---
 
 Syncs to-do items with Apple Reminders or Google Tasks and attributes each change to Life or the owner.
@@ -12,8 +30,6 @@ The hard part is to know who changed what. A list app shows only the current sta
 The to-do list is off until the owner chooses an app. Connecting a Google account in setup chooses Google Tasks if nothing was chosen before. Apple Reminders works only on a Mac, through Life.app's bundled EventKit helper and Reminders' local store. Life uses one of the two at a time.
 
 Life changes the list only on the owner's words or tap. Automatic adding is a separate permission and is off by default.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Ato-do-list).
 
 ## Steps
 
@@ -103,4 +119,4 @@ Life changes the list only on the owner's words or tap. Automatic adding is a se
 
 Privacy and security: [To-dos, reminders and calendar](../../matters-and-plans/to-dos-reminders-and-calendar.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

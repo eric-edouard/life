@@ -1,6 +1,12 @@
 ---
 title: Remote access and public links
 description: Access boundaries for relays, paired apps, connected assistants, connected Lives and published web links.
+code:
+  - apps/server/src/host/http/auth.ts
+  - apps/server/src/host/http/web-address*.ts
+  - apps/server/src/host/artifacts/*.ts
+  - apps/web-relay/*.ts
+  - apps/server/src/host/connector/peer-*.ts
 ---
 
 Life's relays carry encrypted traffic they cannot read, except Live Activities on iPhone. A paired app, another Life and a public link each get different access.

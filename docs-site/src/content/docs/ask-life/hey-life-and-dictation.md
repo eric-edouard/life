@@ -1,18 +1,31 @@
 ---
 title: Hey Life and dictation
 description: Asking Life hands-free with Hey Life, dictating in text fields and setting voice verification.
+code:
+  - apps/ios/Life/HeyLife/**
+  - apps/ios/Kit/Sources/HeyLife/**
+  - apps/ios/Life/Dictation/**
+  - apps/ios/Kit/Sources/FieldDictation/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/heylife/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/dictation/**
+  - apps/server/src/host/watcher/hear-*.ts
+  - apps/voice-server/src/naming/hey-life*.ts
+  - apps/voice-server/src/transcribe/field-dictation.ts
+  - apps/server/src/wire/settings/setting-rows.json
 ---
 
 Say "Hey Life" near a pendant to ask hands-free, or tap the microphone in a text field to dictate. Life verifies your voice before acting, and you choose whether it checks the wake phrase or every word.
 
 ## Turn on Hey Life
 
-**Hey Life** is off by default.
+Detection on the phone is off by default. Your computer finds "Hey Life" in uploaded recordings either way.
 
 1. Enroll your voice. See [Transcription and speakers](../voice-and-recordings/transcription-and-speakers.md).
 2. Turn on **Hey Life** in **Settings**, **Pendant**, **Hey Life**.
 
-Your iPhone or Android phone detects "Hey Life" on device and cuts the request after 1.2 seconds of quiet. Your computer then checks whether you finished, cancelled or triggered it by accident. If the phone misses the live wake, your computer can detect it in the uploaded recording.
+Your iPhone or Android phone detects "Hey Life" on device and cuts the request after 1.2 seconds of quiet. Your computer then checks whether you finished, cancelled or triggered it by accident. If the phone misses the live wake, or the switch is off, your computer finds "Hey Life" in the uploaded recording and answers later.
+
+You can also press the pendant button just after speaking: a short press on a Limitless pendant, or one tap on an Omi that streams live. Life then takes what you just said as the request.
 
 ## Voice verification
 
@@ -39,7 +52,7 @@ On iPhone, **“Hey Life” questions** in **Settings**, **Pendant**, **Speech t
 - Stored: Unfinished dictation audio stays on your phone up to 7 days, excluded from cloud backup. Pendant recordings stay on your computer.
 - Leaves your computer: No audio leaves for transcription when both **Speech to text** and **“Hey Life” questions** are set to **On your computer**. Cloud transcription sends audio and up to 100 spelling hints, including names of people Life knows, to Microsoft through OpenRouter. Your AI provider receives the question.
 - Who approves: Code checks your voiceprint before acting on a question. Outgoing messages wait for **Send** if any word is unconfirmed.
-- Turn it off: Turn off **Hey Life** in **Settings**, **Pendant**, **Hey Life**.
+- Turn it off: The **Hey Life** switch in **Settings**, **Pendant**, **Hey Life** stops detection on the phone only. Your computer still answers "Hey Life" requests it finds in uploaded recordings. To stop new requests from the pendant, pause recording.
 - Limits: Under **Me saying “Hey Life”**, a few words from someone next to you can become part of your question. They cannot send a message without your **Send**. Your dictation can end up in a pendant recording.
 
 How it works: [Hey Life voice requests](../how-its-built/voice/hey-life.md) and [Dictation and transcription fallback](../how-its-built/voice/dictation.md).

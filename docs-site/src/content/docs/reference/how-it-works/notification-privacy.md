@@ -1,6 +1,30 @@
 ---
 title: "Notification privacy"
 description: "Sends only opaque IDs in standard pushes so the phone fetches text over an encrypted link; iPhone Live Activities send plain text."
+code:
+  - apps/ios/Kit/Sources/ServerAPI/PushToken.swift
+  - apps/ios/Life/Connector/LifeStore.swift
+  - apps/ios/LifeWire/Sources/LifeWire/Models/NotificationRoute.swift
+  - apps/ios/LifeWire/Sources/LifeWire/Models/NotificationWording.swift
+  - apps/ios/LifeWire/Sources/LifeWire/Models/OwnerRequestNotification.swift
+  - apps/ios/NotificationService/NotificationService.swift
+  - apps/ios/Widgets/LifeActivityWidget.swift
+  - apps/push-relay/WIRE.md
+  - apps/push-relay/apns-request.ts
+  - apps/push-relay/push.ts
+  - apps/push-relay/relay.ts
+  - apps/server/src/agent-service/main-session/live-activities.ts
+  - apps/server/src/agent-service/main-session/thread-pushes.ts
+  - apps/server/src/agent-service/store/thread-push-queue.ts
+  - apps/server/src/core/push-id.ts
+  - apps/server/src/host/http/tools/owner-request-tools.ts
+  - apps/server/src/host/open-requests/open-requests.ts
+  - apps/server/src/host/owner-requests/owner-request-push.ts
+  - apps/server/src/phone-push/voice-server-push.ts
+  - apps/voice-server/src/push/apns.ts
+  - apps/voice-server/src/push/life-activity.ts
+  - apps/voice-server/src/routes/health.ts
+  - apps/voice-server/src/store/push-tokens.ts
 ---
 
 Sends only opaque IDs in standard pushes so the phone fetches text over an encrypted link; iPhone Live Activities send plain text.
@@ -8,8 +32,6 @@ Sends only opaque IDs in standard pushes so the phone fetches text over an encry
 Standard push notifications for iPhone and Android pass through Apple or Google and Life's push relay, so they carry no message text: only a device token, notification type, priority level and an opaque 16-character ID. The phone fetches the actual text directly from the owner's computer over an end-to-end encrypted link. If the computer is unreachable, the phone shows a generic fallback string.
 
 One exception applies on iPhone: Live Activities for requests the owner started via “Hey Life” or typed in the app send readable status text through the push relay and Apple, including active agent task titles, steps and providers. Turning off Live Activities hides them on the iPhone, though updates may still leave the computer for a while.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Anotification-privacy).
 
 ## Steps
 
@@ -83,4 +105,4 @@ One exception applies on iPhone: Live Activities for requests the owner started 
 
 Privacy and security: [Notifications](../../matters-and-plans/notifications.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

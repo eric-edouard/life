@@ -1,6 +1,37 @@
 ---
 title: "Pendant connection"
 description: "Connects the iPhone to a Limitless or Omi pendant over Bluetooth, drains stored audio safely, and recovers stalled links."
+code:
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/LimitlessLink.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/OmiLiveSession.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/SyncService.kt
+  - apps/ios/Kit/Sources/BackgroundWork/BackgroundBudget.swift
+  - apps/ios/Kit/Sources/Capture/ConnectionMachine.swift
+  - apps/ios/Kit/Sources/Capture/CoreBluetoothTransport.swift
+  - apps/ios/Kit/Sources/Capture/DeviceCodec.swift
+  - apps/ios/Kit/Sources/Capture/DrainCoordinator+Drain.swift
+  - apps/ios/Kit/Sources/Capture/DrainCoordinator+OmiLive.swift
+  - apps/ios/Kit/Sources/Capture/DrainCoordinator.swift
+  - apps/ios/Kit/Sources/Capture/FreezeWatch.swift
+  - apps/ios/Kit/Sources/Capture/OmiFirmwareUpdater.swift
+  - apps/ios/Kit/Sources/Capture/RecordingControl.swift
+  - apps/ios/Kit/Sources/Capture/SoundActivity.swift
+  - apps/ios/Kit/Sources/CaptureTypes/CaptureConfiguration.swift
+  - apps/ios/Kit/Sources/Incidents/CaptureCondition.swift
+  - apps/ios/Kit/Sources/Incidents/IncidentReducer.swift
+  - apps/ios/Kit/Sources/Incidents/PendantChanges.swift
+  - apps/ios/Kit/Sources/Incidents/PendantPairing.swift
+  - apps/ios/Kit/Sources/PendantProtocol/DeviceTraits.swift
+  - apps/ios/Kit/Sources/PendantProtocol/Message.swift
+  - apps/ios/Kit/Sources/PendantProtocol/Omi.swift
+  - apps/ios/Kit/Sources/PendantProtocol/OmiFirmwareUpdate.swift
+  - apps/ios/Kit/Sources/SourceStore/PageSink.swift
+  - apps/ios/Kit/Sources/SourceStore/SourceStore.swift
+  - apps/ios/Kit/Sources/SourceStore/StorageIncident.swift
+  - apps/ios/Life/Pendant/CaptureCondition+Copy.swift
+  - apps/ios/Life/Pendant/CaptureStore.swift
+  - apps/ios/Life/Pendant/IncidentNotifier.swift
+  - apps/ios/Life/Pendant/Phone/OmiFirmwareUpdater.swift
 ---
 
 Connects the iPhone to a Limitless or Omi pendant over Bluetooth, drains stored audio safely, and recovers stalled links.
@@ -11,9 +42,7 @@ Three constraints shape the protocol: iOS suspends background apps, so Life dele
 
 Recording does not depend on an active connection. Disconnections delay transfer rather than losing audio, except when pendant storage fills up or on Omi firmware 3.0.21 to 3.0.23, which erases audio immediately upon Bluetooth delivery.
 
-This page describes the iPhone app. The Android app uses separate connection code, supports Omi only and has no live audio streaming.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Apendant-link).
+This page describes the iPhone app. The Android app uses separate connection code for the same two pendants.
 
 ## Steps
 
@@ -133,4 +162,4 @@ This page describes the iPhone app. The Android app uses separate connection cod
 
 Privacy and security: [Set up a pendant](../../voice-and-recordings/set-up-a-pendant.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).
