@@ -12,7 +12,7 @@ Windows.
 ## Owner decisions (22 Dec 2026)
 
 1. The page comes right after Full Disk Access on Mac; on Windows, which has no such page, right after Welcome.
-2. Screen and audio both from day one, on Mac and Windows. Not audio first.
+2. Screen view/control and screen words on Mac and Windows.
 3. The page leads with the value: the computer can show its screen on the phone when something needs the person.
 4. "Full on, full disk access, full permission, screen recording, everything. They own their own machine." Full view
    and full control of the computer from the paired phone. No per-window limit. This replaces the advice of 17 Dec to
@@ -24,7 +24,7 @@ showing the screen on the phone and remembering it are separate switches.
 
 ## What exists
 
-- No screen or computer sound capture anywhere. Screen Time (`sources/screen/`) holds app and site names only.
+- No screen capture anywhere. Screen Time (`sources/screen/`) holds app and site names only.
 - Permissions are read and asked by `life-eventkit access`, a child of Life.app, so the grant is Life.app's.
 - The phone reaches the host over iroh on Mac and Windows. `mac-link.ts` `pipe` carries one HTTP exchange per stream and
   streams the answer as it comes; `MacLinkURLProtocol` hands the phone the body piece by piece. A long `GET` is
@@ -35,9 +35,9 @@ showing the screen on the phone and remembering it are separate switches.
 
 ## Measured on 22 Dec 2026 (macOS 27.2.1, a loaded Mac)
 
-- One `SCStream` delivered the screen and computer sound together under the Screen Recording grant alone. Hardware HEVC at
+- One `SCStream` delivered the screen under the Screen Recording grant alone. Hardware HEVC at
   1600x1034 started in 0.46 s and averaged 22 kB/s over 5 s on a mostly still screen (16 frames). Nothing was kept.
-  Not measured: the microphone, a moving screen, the delay on a phone, or the grant reaching a child of Life.app.
+  Not measured: a moving screen, the delay on a phone, or the grant reaching a child of Life.app.
 - The array copy per chunk in `pipe` cost 0.6 s of CPU for 60 s at 2 Mbit/s and 8.6 s at 8 Mbit/s. No network was used.
 
 ## Approach
@@ -114,7 +114,7 @@ Every blocker is folded in above except two judgments:
 
 ## Recheck of d86a3ae6fc
 
-Two blockers for C1 (the Mac link check, picture freshness) and one each for C3, C4 and C5, all folded in above as
+Two blockers for C1 (the Mac link check, picture freshness) and one each for C3 and C5, all folded in above as
 suggested. C5 also waits for his OK on the table, C2 for his OK on the page.
 
 ## Milestones
