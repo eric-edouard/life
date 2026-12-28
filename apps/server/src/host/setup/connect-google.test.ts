@@ -5,11 +5,13 @@ import { join } from "node:path";
 
 import { MIN } from "../../core/clock";
 import {
+  gogClient,
   gogKeyringPassword,
   readAccountsShortOfGrant,
   readGoogleConsentRevision,
 } from "../../core/gog";
 import { SECRETS } from "../../core/secret";
+import * as schedule from "../../memory/runs/schedule";
 import {
   applyGoogleConnectDefaults,
   connectGoogle,
@@ -207,6 +209,21 @@ test("a sign-in he didn't finish in the browser reads as plain words, not gog's"
     expect(signInWhyOf(wsWords)).toBe(SIGN_IN_WORKSPACE_BLOCKED);
   }
   expect(SIGN_IN_NOT_FINISHED).toContain("Google Workspace");
+});
+
+test("nightly-report-by-email: a sign-in stands when the report's own record can't be changed", async () => {
+  const settling = spyOn(
+    schedule,
+    "forgetNightlyDeliveryFailure"
+  ).mockImplementation(() => {
+    throw new Error("lock held");
+  });
+  try {
+    await connectGoogle(ANA, { run: gog([gogClient()]).run });
+    expect(settling).toHaveBeenCalledTimes(1);
+  } finally {
+    settling.mockRestore();
+  }
 });
 
 test("an address that isn't one is refused before gog runs", async () => {

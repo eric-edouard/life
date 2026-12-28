@@ -96,10 +96,10 @@ private fun ComputerAlerts(app: App, setting: Setting, report: NightlyReport) {
     fun closeSignIn() {
         isSigningIn = false
         isAtComputer = false
-        if (!waitingTap.isWaiting) return
+        val tap = waitingTap.held ?: return
         scope.launch {
-            val ready = model.refresh()?.nightlyReport
-            if (!isSigningIn && !isAtComputer) waitingTap.take(ready)?.let(::turnOn)
+            val read = model.refresh()?.nightlyReport
+            waitingTap.take(tap, read)?.let(::turnOn)
         }
     }
 
@@ -169,35 +169,36 @@ private fun AlertsPicture(report: NightlyReport, isEmailed: Boolean) {
         Modifier.inset.fillMaxWidth().padding(bottom = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Each drawing is centred in its half, over its words.
         Canvas(Modifier.widthIn(max = 280.dp).fillMaxWidth().aspectRatio(200f / 104f)) {
             val unit = size.width / 200f
             fun block(x: Float, y: Float, w: Float, h: Float, r: Float, color: Color) =
                 drawRoundRect(color, Offset(x * unit, y * unit), Size(w * unit, h * unit), CornerRadius(r * unit))
-            block(22f, 10f, 46f, 88f, 11f, brand.card)
-            block(28f, 28f, 34f, 17f, 5f, brand.flag)
-            block(32f, 33f, 20f, 2.5f, 1.25f, brand.page)
-            block(32f, 38f, 13f, 2.5f, 1.25f, brand.page)
+            block(27f, 10f, 46f, 88f, 11f, brand.card)
+            block(33f, 28f, 34f, 17f, 5f, brand.flag)
+            block(37f, 33f, 20f, 2.5f, 1.25f, brand.page)
+            block(37f, 38f, 13f, 2.5f, 1.25f, brand.page)
             // The report out of its envelope; faded while no email goes.
             val shown = if (isEmailed) 1f else 0.5f
-            block(98f, 24f, 82f, 60f, 9f, brand.card.copy(alpha = shown))
-            block(108f, 8f, 62f, 56f, 4f, Color.White.copy(alpha = shown))
-            block(115f, 16f, 30f, 4f, 2f, Color(0xFF0D0E11).copy(alpha = shown))
+            block(109f, 24f, 82f, 60f, 9f, brand.card.copy(alpha = shown))
+            block(119f, 8f, 62f, 56f, 4f, Color.White.copy(alpha = shown))
+            block(126f, 16f, 30f, 4f, 2f, Color(0xFF0D0E11).copy(alpha = shown))
             listOf(48f, 42f, 46f).forEachIndexed { index, width ->
-                block(115f, 26f + index * 6f, width, 2.5f, 1.25f, Color(0xFF57544F).copy(alpha = shown))
+                block(126f, 26f + index * 6f, width, 2.5f, 1.25f, Color(0xFF57544F).copy(alpha = shown))
             }
             val front = Path().apply {
-                moveTo(98f * unit, 46f * unit)
-                lineTo(139f * unit, 69f * unit)
-                lineTo(180f * unit, 46f * unit)
-                lineTo(180f * unit, 75f * unit)
-                quadraticTo(180f * unit, 84f * unit, 171f * unit, 84f * unit)
-                lineTo(107f * unit, 84f * unit)
-                quadraticTo(98f * unit, 84f * unit, 98f * unit, 75f * unit)
+                moveTo(109f * unit, 46f * unit)
+                lineTo(150f * unit, 69f * unit)
+                lineTo(191f * unit, 46f * unit)
+                lineTo(191f * unit, 75f * unit)
+                quadraticTo(191f * unit, 84f * unit, 182f * unit, 84f * unit)
+                lineTo(118f * unit, 84f * unit)
+                quadraticTo(109f * unit, 84f * unit, 109f * unit, 75f * unit)
                 close()
             }
             drawPath(front, brand.muted.copy(alpha = shown))
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.widthIn(max = 280.dp).fillMaxWidth()) {
             Place("Alerts", if (report.alertsOn == "phone") "On your phone" else "On your computer", Modifier.weight(1f))
             Place("Nightly report", if (isEmailed) "By email" else "On your computer", Modifier.weight(1f))
         }

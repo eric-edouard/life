@@ -94,21 +94,24 @@ data class NightlyReport(
 
     /** His tap on a choice that needs a sign-in first, held until that sign-in closes; anything he taps since drops it. */
     class WaitingTap {
-        private var tapped: Pair<Choice, List<Account>>? = null
+        class Tap(val choice: Choice, val before: List<Account>)
 
-        val isWaiting get() = tapped != null
+        /** The tap now held; null with none. */
+        var held: Tap? = null
+            private set
+
         fun hold(choice: Choice, over: NightlyReport) {
-            tapped = choice to over.accounts.orEmpty()
+            held = Tap(choice, over.accounts.orEmpty())
         }
         fun drop() {
-            tapped = null
+            held = null
         }
 
-        /** The account to turn on, asked once, after the read that follows the sign-in; null when none became ready. */
-        fun take(report: NightlyReport?): String? {
-            val (choice, before) = tapped ?: return null
-            tapped = null
-            return report?.newlyReady(choice, before)
+        /** The account to turn on for `tap`, asked once, after the read that follows its sign-in; null when none became ready. A tap held since is left for its own read. */
+        fun take(tap: Tap?, report: NightlyReport?): String? {
+            if (tap == null || tap !== held) return null
+            held = null
+            return report?.newlyReady(tap.choice, tap.before)
         }
     }
 }

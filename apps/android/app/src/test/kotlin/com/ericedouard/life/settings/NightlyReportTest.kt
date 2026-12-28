@@ -55,15 +55,21 @@ class NightlyReportTest {
         val connect = none.choices(null).single()
         val tap = NightlyReport.WaitingTap()
         tap.hold(connect, none)
+        val dropped = tap.held
         tap.drop()
-        assertNull(tap.take(signedIn))
+        assertNull(tap.take(dropped, signedIn))
         tap.hold(connect, none)
-        assertEquals(ada, tap.take(signedIn))
-        assertNull(tap.take(signedIn))
-        // Closed without signing in: over, whoever signs in later.
+        val first = tap.held
+        assertEquals(ada, tap.take(first, signedIn))
+        assertNull(tap.take(first, signedIn))
+        // Closed without signing in, then a second sign-in before the first read is back: the second waits for its own.
         tap.hold(connect, none)
-        assertNull(tap.take(none))
-        assertNull(tap.take(signedIn))
+        val closed = tap.held
+        tap.hold(connect, none)
+        val second = tap.held
+        assertNull(tap.take(closed, none))
+        assertEquals(ada, tap.take(second, signedIn))
+        assertNull(tap.held)
     }
 
     @Test fun theLastEmailIsSaidAsItWent() {

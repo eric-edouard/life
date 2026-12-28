@@ -49,14 +49,21 @@ private typealias Account = NightlyReport.Account
     let connect = try #require(none.choices(chosen: nil).first)
     var tap = NightlyReport.WaitingTap()
     tap.hold(connect, over: none)
+    let dropped = tap.id
     tap.drop()
-    #expect(tap.take(signedIn) == nil)
+    #expect(tap.take(dropped, signedIn) == nil)
     tap.hold(connect, over: none)
-    #expect(tap.take(signedIn) == ada)
-    #expect(tap.take(signedIn) == nil)
-    // Closed without signing in: over, whoever signs in later.
+    let first = tap.id
+    #expect(tap.take(first, signedIn) == ada)
+    #expect(tap.take(first, signedIn) == nil)
+    // Closed without signing in, then a second sign-in before the first read is back: the second waits for its own.
     tap.hold(connect, over: none)
-    #expect(tap.take(none) == nil && tap.take(signedIn) == nil)
+    let closed = tap.id
+    tap.hold(connect, over: none)
+    let second = tap.id
+    #expect(tap.take(closed, none) == nil)
+    #expect(tap.take(second, signedIn) == ada)
+    #expect(tap.id == nil)
 }
 
 @Test func nightlyReportStanding() throws {

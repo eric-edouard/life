@@ -119,20 +119,23 @@ public struct NightlyReport: Decodable, Sendable, Equatable {
 
     /// His tap on a choice that needs a sign-in first, held until that sign-in closes; anything he taps since drops it.
     public struct WaitingTap: Sendable {
-        private var tapped: (choice: Choice, before: [Account])?
+        private var tapped: (id: UUID, choice: Choice, before: [Account])?
 
         public init() {}
 
-        public var isWaiting: Bool { tapped != nil }
+        /// The tap now held; nil with none.
+        public var id: UUID? { tapped?.id }
         public mutating func hold(_ choice: Choice, over report: NightlyReport?) {
-            tapped = (choice, report?.accounts ?? [])
+            tapped = (UUID(), choice, report?.accounts ?? [])
         }
         public mutating func drop() { tapped = nil }
 
-        /// The account to turn on, asked once, after the read that follows the sign-in; nil when none became ready.
-        public mutating func take(_ report: NightlyReport?) -> String? {
-            defer { tapped = nil }
-            return tapped.flatMap { report?.newlyReady(for: $0.choice, since: $0.before) }
+        /// The account to turn on for the tap `id`, asked once, after the read that follows its sign-in; nil when none became
+        /// ready. A tap held since is left for its own read.
+        public mutating func take(_ id: UUID?, _ report: NightlyReport?) -> String? {
+            guard let held = tapped, held.id == id else { return nil }
+            tapped = nil
+            return report?.newlyReady(for: held.choice, since: held.before)
         }
     }
 }

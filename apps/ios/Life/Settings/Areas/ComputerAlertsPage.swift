@@ -62,7 +62,7 @@ struct ComputerAlertsPage: View {
         }
         .task { await settingsActions.refreshSettings() }
         .onChange(of: isSigningIn) { _, isSigningIn in
-            if !isSigningIn, waitingTap.isWaiting { finishTurningOn() }
+            if !isSigningIn, waitingTap.id != nil { finishTurningOn() }
         }
     }
 
@@ -79,9 +79,10 @@ struct ComputerAlertsPage: View {
 
     /// The sign-in closed: done, his tap is carried out for the account it made ready, unless he tapped anything since.
     private func finishTurningOn() {
+        let tap = waitingTap.id
         Task {
             await settingsActions.refreshSettings()
-            guard !isSigningIn, let address = waitingTap.take(settings.value?.nightlyReport), let setting
+            guard let address = waitingTap.take(tap, settings.value?.nightlyReport), let setting
             else { return }
             save(.string(address), as: address, setting)
         }
@@ -112,13 +113,14 @@ private struct AlertsPicture: View {
                 Self.letter(in: context, isEmailed: isEmailed)
             }
             .aspectRatio(200 / 104, contentMode: .fit)
-            .frame(maxWidth: Metrics.Settings.finishLaptop)
             .accessibilityHidden(true)
-            HStack(alignment: .top, spacing: Metrics.Spacing.s) {
+            HStack(alignment: .top, spacing: Metrics.Spacing.zero) {
                 place("Alerts", report.alertsOn == .phone ? "On your phone" : "On your computer")
                 place("Nightly report", isEmailed ? "By email" : "On your computer")
             }
         }
+        // Each drawing is centred in its half, over its words.
+        .frame(maxWidth: Metrics.Settings.finishLaptop)
         .frame(maxWidth: .infinity)
         .motion(Motion.standard, value: isEmailed)
     }
@@ -134,6 +136,8 @@ private struct AlertsPicture: View {
     }
 
     private static func phone(in context: GraphicsContext) {
+        var context = context
+        context.translateBy(x: 5, y: 0)
         context.block(CGRect(x: 22, y: 10, width: 46, height: 88), radius: 11, Palette.tile)
         context.block(CGRect(x: 28, y: 28, width: 34, height: 17), radius: 5, Palette.flag)
         context.block(CGRect(x: 32, y: 33, width: 20, height: 2.5), radius: 1.25, Palette.on)
@@ -143,6 +147,7 @@ private struct AlertsPicture: View {
     /// The report out of its envelope; faded while no email goes.
     private static func letter(in context: GraphicsContext, isEmailed: Bool) {
         var context = context
+        context.translateBy(x: 11, y: 0)
         context.opacity = isEmailed ? 1 : Metrics.Opacity.notSent
         context.block(CGRect(x: 98, y: 24, width: 82, height: 60), radius: 9, Palette.tile)
         context.block(CGRect(x: 108, y: 8, width: 62, height: 56), radius: 4, Palette.paper)
