@@ -60,19 +60,8 @@ struct ItemRow: View {
 
     /// Long press on any row: Later (with its server-chosen return time when `askAgainAt` is present; works online and
     /// offline) or Copy title. Done and Drop live only on the card, where their closure scope shows first (Group 1 Home).
-    @ViewBuilder private var menu: some View {
-        if let laterEffect = ask.rowLongPressLaterEffect(isQueued: cards.isQueued(ask.ref), now: life.now()) {
-            Button {
-                let target = life.pairedLife
-                Task { await life.later(ask.ref, for: target) }
-            } label: {
-                Text(UICopy.later)
-                Text(laterEffect)
-            }
-        }
-        Button(PhoneCopy.copyTitle) {
-            UIPasteboard.general.string = title
-        }
+    private var menu: some View {
+        RequestRowMenu(ask: ask, copyTitle: title)
     }
 
     var body: some View {

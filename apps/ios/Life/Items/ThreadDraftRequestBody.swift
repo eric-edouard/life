@@ -179,18 +179,7 @@ struct ThreadDraftRequestBody: View {
         }
     }
 
-    @ViewBuilder private var menu: some View {
-        if let laterEffect = ask.rowLongPressLaterEffect(isQueued: cards.isQueued(ask.ref), now: life.now()) {
-            Button {
-                let target = life.pairedLife
-                Task { await life.later(ask.ref, for: target) }
-            } label: {
-                Text(UICopy.later)
-                Text(laterEffect)
-            }
-        }
-        Button(PhoneCopy.copyTitle) {
-            UIPasteboard.general.string = info.title.isEmpty ? info.recipientName : info.title
-        }
+    private var menu: some View {
+        RequestRowMenu(ask: ask, copyTitle: info.title.isEmpty ? info.recipientName : info.title)
     }
 }

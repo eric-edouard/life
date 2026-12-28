@@ -15,12 +15,6 @@ struct GroupedThreadActionRow: View {
     var onDismiss: (() -> Void)?
 
     @Environment(LifeStore.self) private var life
-    @Environment(ThreadRequests.self) private var cards
-    @Environment(\.isInThread) private var isInThread
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
-    @State private var row = UUID()
-    @State private var rowState = ThreadRequestRowState()
     @State private var words = ""
     @State private var tapped: String?
     @State private var isConfirmingUndo = false
@@ -57,101 +51,45 @@ struct GroupedThreadActionRow: View {
         !words.isEmpty || inProgress.ticked != nil || tapped != nil || isConfirmingUndo
     }
 
-    private var isOnCard: Bool { isInThread && !isOnTheirMatter }
-
     var body: some View {
-        let activity = ThreadRequestRowActivity(
-            ask: ask, liveAsk: ask, cards: cards, life: life, messaging: nil)
-        let isExpanded = rowState.isExpanded(
-            plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: hasLocalState)
-        let showsCompactHeader = rowState.showsCompactHeader(
-            plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: hasLocalState)
-        let requiresExpandGate = rowState.requiresExpandGate(
-            plannedMode: plannedMode, defaultGate: info.needsExpansionBeforeApproval)
-
-        VStack(alignment: .leading, spacing: isOnCard ? 0 : Metrics.Spacing.s) {
-            if showsCompactHeader {
-                ThreadRequestCompactHeader(
-                    ref: ask.ref,
-                    face: shownFace,
-                    faceSize: faceSize,
-                    heading: heading,
-                    subtitle: subtitle,
-                    verb: isOnTheirMatter
-                        ? nil : ThreadRequestPresentation.verb(for: ask, presentation: .inlineAction(info)),
-                    isPrimaryVerb: isSoloOpen,
-                    isExpanded: isExpanded,
-                    isToggleDisabled: isExpanded && activity.isBusy,
-                    isOnTheirMatter: isOnTheirMatter,
-                    isOnCard: isOnCard,
-                    onToggle: {
-                        Motion.animate(Motion.standard) {
-                            _ = rowState.toggleCompact(
-                                plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: hasLocalState)
-                        }
-                    },
-                    onDismiss: onDismiss,
-                    menu: { menu }
-                )
-            }
-
-            if isExpanded {
+        GroupedThreadRowShell(
+            ask: ask,
+            card: card,
+            plannedMode: plannedMode,
+            defaultExpandGate: info.needsExpansionBeforeApproval,
+            isOnTheirMatter: isOnTheirMatter,
+            isSoloOpen: isSoloOpen,
+            face: shownFace,
+            heading: heading,
+            subtitle: subtitle,
+            verb: isOnTheirMatter ? nil : ThreadRequestPresentation.verb(for: ask, presentation: .inlineAction(info)),
+            hasLocalState: hasLocalState,
+            onDismiss: onDismiss,
+            onCardVersionChanged: {
+                words = ""
+                tapped = nil
+                isConfirmingUndo = false
+                inProgress = AskInProgressState()
+            },
+            expandedBody: { context in
                 ThreadActionRequestBody(
                     ask: ask,
                     card: card,
                     info: info,
-                    rowID: row,
-                    requiresExpandGate: requiresExpandGate,
-                    isBusy: activity.isBusy,
-                    rowState: $rowState,
+                    rowID: context.rowID,
+                    requiresExpandGate: context.requiresExpandGate,
+                    isBusy: context.isBusy,
+                    rowState: context.rowState,
                     words: $words,
                     tapped: $tapped,
                     isConfirmingUndo: $isConfirmingUndo,
                     inProgress: $inProgress,
                     isOnTheirMatter: isOnTheirMatter,
-                    hidesTitle: showsCompactHeader,
-                    requestButtonID: showsCompactHeader ? nil : AID.askRow(ask.ref),
-                    onDismiss: showsCompactHeader ? nil : onDismiss
+                    hidesTitle: context.showsCompactHeader,
+                    requestButtonID: context.showsCompactHeader ? nil : AID.askRow(ask.ref),
+                    onDismiss: context.showsCompactHeader ? nil : onDismiss
                 )
-                .padding(.top, showsCompactHeader || !isOnCard ? 0 : Metrics.Spacing.m)
-                .padding(isOnCard ? [.horizontal, .bottom] : [], Metrics.Spacing.l)
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
-        }
-        .threadRequestCard(isOnCard)
-        .motion(Motion.standard, value: isExpanded)
-        .onChange(of: plannedMode) { _, newMode in
-            rowState.syncLocalPin(plannedMode: newMode, isBusy: activity.isBusy, hasLocalState: hasLocalState)
-        }
-        .onChange(of: activity.isBusy || hasLocalState || rowState.isFullContentExpanded) { _, _ in
-            rowState.syncLocalPin(plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: hasLocalState)
-        }
-        .onChange(of: card.cardVersion) { _, _ in
-            words = ""
-            tapped = nil
-            isConfirmingUndo = false
-            inProgress = AskInProgressState()
-            rowState.onCardVersionChanged()
-        }
-        .trackThreadCardVisibility(ask.ref, row: row, isInThread: isInThread, cards: cards)
-        .id(ask.ref)
-    }
-
-    @ViewBuilder private var menu: some View {
-        if let onDismiss {
-            Button(PhoneCopy.hideFromThread, action: onDismiss)
-        }
-        if let laterEffect = ask.rowLongPressLaterEffect(isQueued: cards.isQueued(ask.ref), now: life.now()) {
-            Button {
-                let target = life.pairedLife
-                Task { await life.later(ask.ref, for: target) }
-            } label: {
-                Text(UICopy.later)
-                Text(laterEffect)
-            }
-        }
-        Button(PhoneCopy.copyTitle) {
-            UIPasteboard.general.string = heading
-        }
+        )
     }
 }
