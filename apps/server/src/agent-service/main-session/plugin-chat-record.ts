@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { writePrivate } from "../../core/secret";
 import type { ChatPlugin } from "../contracts/contract";
-import { chatHome, ChatModel } from "../runtimes/t3/t3-plugin-chat";
+import { chatHome, ChatModel } from "../runtimes/plugin-chat-home";
 import { NO_TOOLS_THREAD, PLUGIN_READS_THREAD } from "../runtimes/tool-guard";
 import { ToldSituation } from "./main-session-situation";
 

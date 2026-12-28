@@ -4,18 +4,12 @@ import { z } from "zod";
 
 import { cliEnv } from "../../../core/cli-env";
 import { clock } from "../../../core/clock";
-import { LIFE_STATE_DIR } from "../../../core/paths";
 import { writePrivate } from "../../../core/secret";
+import { chatHome, chatInstance } from "../plugin-chat-home";
+import type { ChatModel } from "../plugin-chat-home";
 import { requireT3Selection } from "./t3-catalog";
 import type { T3Client } from "./t3-client";
 
-export const chatHome = join(LIFE_STATE_DIR, "plugin-chat");
-export const chatInstance = "plugin-chat";
-export const ChatModel = z.object({
-  id: z.string().trim().min(1),
-  name: z.string(),
-});
-export type ChatModel = z.infer<typeof ChatModel>;
 const Settings = z.object({
   settings: z.object({
     providerInstances: z.record(

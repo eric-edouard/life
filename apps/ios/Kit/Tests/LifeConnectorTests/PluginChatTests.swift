@@ -295,7 +295,7 @@ struct PluginChatTests {
 }
 
 /// Minimal local HTTP/1.1 + chunked NDJSON server speaking decision 7 for real-session tests.
-private final class Decision7Server: @unchecked Sendable {
+private final class Decision7Server: Sendable {
     enum DeleteMode: Sendable { case immediate, retrying, gone204, alreadyEmpty }
 
     private struct State: Sendable {
@@ -318,7 +318,9 @@ private final class Decision7Server: @unchecked Sendable {
     private let queue = DispatchQueue(label: "plugin-chat-test-server")
     private let state = Mutex(State())
     private let streams = Mutex<[ObjectIdentifier: NWConnection]>([:])
-    private(set) var port: UInt16 = 0
+    private let boundPort = Mutex<UInt16>(0)
+
+    var port: UInt16 { boundPort.withLock { $0 } }
 
     var streamCount: Int { state.withLock { $0.streamCount } }
 
@@ -353,7 +355,7 @@ private final class Decision7Server: @unchecked Sendable {
             }
             listener.start(queue: server.queue)
         }
-        server.port = port
+        server.boundPort.withLock { $0 = port }
         return server
     }
 

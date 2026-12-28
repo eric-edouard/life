@@ -1,7 +1,4 @@
-import { z } from "zod";
-
-import { T3Message, T3Run, t3RowsOf } from "../runtimes/t3/t3-wire";
-import type { T3Projection } from "../runtimes/t3/t3-wire";
+import type { ChatThread } from "../runtimes/plugin-chat-runtime";
 import type { ChatRecord } from "./plugin-chat-record";
 import { chatFailureOf } from "./plugin-chat-turn";
 
@@ -12,14 +9,11 @@ const ownerText = (text: string) => {
   const marker = /^\[Life context (\d+)\]\n/u.exec(text);
   return marker ? text.slice(marker[0].length + Number(marker[1])) : text;
 };
-const Message = T3Message.extend({ createdAt: z.string() });
 export function messagesOf(
   record: Pick<ChatRecord, "ids" | "failure" | "finished">,
-  projection: T3Projection,
+  { runs, messages: rows }: ChatThread,
   running?: string
 ) {
-  const runs = t3RowsOf(T3Run, projection.runs);
-  const rows = t3RowsOf(Message, projection.messages);
   const messages = [];
   for (const run of runs.toSorted((a, b) => a.ordinal - b.ordinal)) {
     if (!record.ids.includes(run.userMessageId)) continue;

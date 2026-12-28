@@ -40,6 +40,7 @@ import {
 } from "../../test-support/t3-tool-hooks-harness";
 import { setup } from "../../test-support/test-agent-service";
 import * as connector from "../connector-reads";
+import { chatHome } from "../plugin-chat-home";
 import { guardToolHooksOf } from "../send-guard-env";
 import { delegationRefusalOf } from "../tool-guard";
 import {
@@ -47,7 +48,6 @@ import {
   readT3Catalog,
   requireT3Selection,
 } from "./t3-catalog";
-import { chatHome } from "./t3-plugin-chat";
 import {
   T3_RUNTIMES,
   t3RuntimesOf,

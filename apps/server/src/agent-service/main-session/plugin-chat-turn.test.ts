@@ -8,6 +8,7 @@ import { localKey } from "../../host/connector/local-key";
 import { openAgentService } from "../agent-service";
 import * as agentToolPort from "../agent-tool-port";
 import { readsServerOf } from "../registered-agent-tools/agent-tool-mcp";
+import * as chatRuntime from "../runtimes/plugin-chat-runtime";
 import { T3CallFailed } from "../runtimes/t3/t3-client";
 import * as t3PluginChat from "../runtimes/t3/t3-plugin-chat";
 import { T3_RUNTIMES } from "../runtimes/t3/t3-runtime";
@@ -269,6 +270,70 @@ test("stop and delete work during a send's own dispatch instead of returning 409
     expect(send3Res.status).toBe(409);
     expect((await send3Res.text()).trim().length).toBeGreaterThan(0);
     expect(prepareAborted).toBe(true);
+  } finally {
+    records.finishDelete();
+    mock.restore();
+  }
+});
+
+test("a reply that finishes while the chat is being read is done, though T3 already calls its run interrupted", async () => {
+  const { agentService: s } = setup();
+  setSystemTime();
+  const id = randomUUID();
+  const model = { id: "example-large", name: "Example Large" };
+  const chat = {
+    deletion: null,
+    ids: [id],
+    installId: randomUUID(),
+    model,
+    name: "Side chat",
+    switches: {
+      accessToLife: false,
+      continueConversation: false,
+      knowsSituation: false,
+    },
+    threadId: chatPrefix(false) + randomUUID(),
+  };
+  const at = "2026-12-28T10:00:00Z";
+  s.chatPlugins = { readKey: () => "synthetic", readPlugin: () => undefined };
+  try {
+    records.saveChat(chat);
+    spyOn(chatRuntime, "readChatThread").mockImplementation((threadId) => {
+      records.saveChat({ ...chat, finished: [id] });
+      return Promise.resolve({
+        messages: [
+          { createdAt: at, id, role: "user", text: "Hi" },
+          {
+            createdAt: at,
+            id: "m1",
+            role: "assistant",
+            runId: "r1",
+            text: "Hello",
+          },
+        ],
+        runs: [
+          {
+            activeAttemptId: null,
+            id: "r1",
+            ordinal: 1,
+            startedAt: at,
+            status: "interrupted" as const,
+            threadId,
+            userMessageId: id,
+          },
+        ],
+      });
+    });
+    const answer = await pluginChatFetch(
+      s,
+      new Request("http://127.0.0.1/plugin-chat?op=state", {
+        headers: { authorization: `Bearer ${localKey()}` },
+        method: "POST",
+      })
+    );
+    expect(await answer.json()).toMatchObject({
+      messages: [{ ended: "done" }, { ended: "done", text: "Hello" }],
+    });
   } finally {
     records.finishDelete();
     mock.restore();
