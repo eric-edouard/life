@@ -244,8 +244,12 @@ describe("cross-platform deterministic version alignment", () => {
       "marketingVersion: releaseVersionOf(verified.version).full"
     );
     const testflight = await read("scripts/release/testflight.ts");
-    expect(testflight).toMatch(
-      /--xcodebuild-flag=MARKETING_VERSION=\$\{marketingVersion\}/u
+    expect(testflight).toMatch(/"--marketing",\s+marketingVersion,/u);
+    expect(await read("scripts/release/testflight-ipa.ts")).toContain(
+      "marketingVersion: marketing,"
+    );
+    expect(await read("scripts/release/phone-archive.ts")).toMatch(
+      /`MARKETING_VERSION=\$\{archive\.marketingVersion\}`/u
     );
     expect(testflight).toContain(
       "await verifyArchiveMarketingVersion(archivePath, marketingVersion);"

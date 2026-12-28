@@ -324,7 +324,8 @@ const isPackagedJob: ((name: string) => boolean)[] = [
 ];
 /** The jobs a healthy full run skips (portable.yml, windows-codex.yml). A run cancelled early skips others too. */
 const SKIPPED_BY_DESIGN = new Set([
-  "Base / ${{ matrix.label }}",
+  // GitHub leaves a skipped matrix job its template for a name.
+  ["Base / $", "{{ matrix.label }}"].join(""),
   "Compare failed checks",
   "Prune Swift build caches",
   "Windows install & Codex proof / Download the public Windows installer",
