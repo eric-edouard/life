@@ -52,7 +52,6 @@ const NAMED_JOB_TIMEOUTS = {
   "watch.host-update": undefined,
   "watch.card-visuals": HOUR / 2,
   "watch.icons": undefined,
-  "watch.lock": undefined,
   // The first pass writes every open matter's briefing, two calls at a time.
   "watch.matter-briefing": HOUR,
   "watch.matter-waits": undefined,

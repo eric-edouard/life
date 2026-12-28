@@ -5,7 +5,7 @@ import { firstOf } from "./card";
 
 // The status card "Crashes": Life's helpers crashing (`main`'s catch, host/cli.ts, logs each as a `run.error` of step
 // `crash`), and an agent service tick's step failing (logged once per failure, of step `agent-service.tick.<name>`). Red on a crash loop now ("looping"), amber after one earlier in the day ("looped") or any crash. The tick's
-// alert (`redCards`) takes either, keyed to the loop's own day (`alertKeyOf`), so a loop between two ticks is mailed once.
+// alert takes either: one going on is broken setup (`redCards`), one that ended is told once, keyed to its own day (`pastCards`, `alertKeyOf`).
 
 type ErrorLine = Pick<LogEvent, "at" | "kind" | "step"> & {
   command?: unknown;
@@ -42,7 +42,7 @@ function latestLoopOf<T extends ErrorLine>(crashes: T[]): T[] {
   return crashes.slice(from, to);
 }
 
-/** The crash card after a crash loop in the day, now or over: the alert mails it (`redCards`). */
+/** The crash card after a crash loop in the day, now or over: he is told either way (`redCards`, `pastCards`). */
 export const isCrashLoopCard = (c: Card) =>
   c.id === "crashes" && (c.word === LOOPING || c.word === LOOPED);
 

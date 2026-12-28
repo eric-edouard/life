@@ -550,6 +550,7 @@ export function turnedOffSetupOf(): string[] {
     ),
     ...(on.some(needsAccess) ? [] : ["fix:broken/access"]),
     ...(isOn("backup") ? [] : ["fix:broken/backup"]),
+    ...(isOn("todoList") ? [] : ["fix:broken/todo-list"]),
     ...(isGoogleSet(new Set(on.map((d) => d.name)))
       ? []
       : ["fix:broken/google"]),

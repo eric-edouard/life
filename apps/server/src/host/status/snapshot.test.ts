@@ -5,7 +5,7 @@ import { WINDOWS } from "../../core/platform";
 import { voiceServer } from "../../test-data/store-fixtures";
 import { crashCard } from "../health/crash-card";
 import { quietestAt, toneOf } from "../integrations/integration-health";
-import { alertKeyOf, redCards } from "../outputs/report";
+import { alertKeyOf, pastCards, redCards } from "../outputs/report";
 import * as macAccess from "../platform/mac-access";
 import { snapshot } from "./snapshot";
 
@@ -169,7 +169,8 @@ test("a crash loop that fell between two ticks is still in the alert", () => {
     tone: "warn",
     word: "looped",
   });
-  expect(redCards([later])).toEqual([later]);
+  expect(redCards([later])).toEqual([]);
+  expect(pastCards([later])).toEqual([later]);
   // Mailed under its own day, the same key red or over, never the next day's.
   const key = alertKeyOf(later, new Date("2026-11-21T09:00:00.000Z"));
   expect(key).toBe(alertKeyOf(crashCard(crashes, at("10:32")), new Date()));

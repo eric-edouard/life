@@ -5,8 +5,7 @@ import { digest } from "../../core/hash";
 import { count } from "../../core/lists";
 import { log, logFileOf, recentEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { LIFE_STATE_DIR, TEST } from "../../core/paths";
-import { execOk } from "../../core/proc";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { settings } from "../../core/settings";
 import { draftWords } from "../../memory/asks/draft";
@@ -29,7 +28,7 @@ import { entryLine } from "../../records/ledger-entry";
 import type { Card } from "../health/card";
 import { isCrashLoopCard } from "../health/crash-card";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
-import { notifyArgs } from "../platform/notify";
+import { notifyHere } from "../platform/notify";
 import type { Digest, Section } from "./report-mail";
 import { renderHtml } from "./report-mail";
 
@@ -322,22 +321,6 @@ function alert(
   return compose(subject, { date, label, weekday, ...rest });
 }
 
-/** The watcher's alert (`mailStuckLock`): a run has held the lock over 3 hours, so no night or backfill can start. */
-export const lockReport = (since: string) =>
-  alert(since, "Life nightly", {
-    failure: {
-      error: "a run has held the lock for over 3 hours",
-      step: "the lock",
-    },
-    notes: [
-      "No night or backfill starts while it holds it. Details: derived/log, and the pid in ~/Life/.nightly.lock (or .nightly.lock.night.lock during a night)",
-    ],
-    preheader: `A run has held the lock since ${time(since)}.`,
-    stats: [{ label: "held since", value: time(since) }],
-    subject: "a run is stuck holding the lock",
-    verdict: "STUCK",
-  });
-
 /** The alert for an action that failed: his words are in it, so he can do the thing by hand. */
 export const actFailedReport = (a: LedgerEntry) =>
   alert(a.at, "Life action", {
@@ -371,36 +354,36 @@ export const todosLeftReport = (
   });
 };
 
-/**
- * The cards in red, something of Life's broken now: the alert mails them (`redReport`); amber and idle don't. A crash
- * loop earlier in the day counts too, so one between two ticks is still mailed.
- */
-export const redCards = (cards: Card[]) =>
-  cards.filter((c) => isCrashLoopCard(c) || c.tone === "bad");
+/** What happened, and isn't broken now: a crash loop that ended, a spoken request that got no answer. Told once, on the computer. */
+const isPast = (c: Card) =>
+  (isCrashLoopCard(c) && c.tone !== "bad") ||
+  (c.tone === "bad" && c.id.startsWith("spoken-"));
+export const pastCards = (cards: readonly Card[]) => cards.filter(isPast);
 
-/** A red card's alert key: one mail a day per problem; a crash loop's, on the day of its last crash. */
+/** The cards in red, something of Life's broken now: broken setup tells them (`recordRedCards`); amber and idle don't. */
+export const redCards = (cards: readonly Card[]) =>
+  cards.filter((c) => c.tone === "bad" && !isPast(c));
+
+/** A past card's alert key: one a day per problem; a crash loop's, on the day of its last crash. */
 export const alertKeyOf = (c: Card, now: Date) =>
   isCrashLoopCard(c) && c.at
     ? `alert/${c.id}/loop/${localDate(c.at)}`
     : `alert/${c.id}/${c.word}/${dayNow(now)}`;
 
-/** The alert for the cards in red (`redCards`): what is broken, each in its card's words. */
-export const redReport = (
+/** The alert for what happened (`pastCards`), each in its card's words. */
+export const pastReport = (
   at: string,
-  red: { headline: string; name: string; word: string }[]
+  past: { headline: string; name: string; word: string }[]
 ) =>
   alert(at, "Life health", {
     failure: {
-      error: red.map((c) => `${c.name}: ${c.headline}`).join("; "),
+      error: past.map((c) => `${c.name}: ${c.headline}`).join("; "),
       step: "its status",
     },
-    notes: [
-      "A source Life can't read holds its days back: no episodes or observations for them until it reads again.",
-      "Details: the menu bar's rows, derived/log",
-    ],
-    preheader: `Broken now: ${red.map((c) => c.name).join(", ")}.`,
-    stats: red.map((c) => ({ label: c.name, value: c.word })),
-    subject: red.map((c) => `${c.name} ${c.word}`).join(", "),
+    notes: ["Details: the menu bar's rows, derived/log"],
+    preheader: `What happened: ${past.map((c) => c.name).join(", ")}.`,
+    stats: past.map((c) => ({ label: c.name, value: c.word })),
+    subject: past.map((c) => `${c.name} ${c.word}`).join(", "),
     verdict: "FAILING",
   });
 export type Mail = ReturnType<typeof compose> & {
@@ -426,8 +409,9 @@ export const mailedTo = () => settings().mail?.to;
 export const reportKey = (run: string) => `nightly/${run}`;
 
 /**
- * Delivers a report once per key (`<kind>/<run or incident>`; the kind names the step in the log): by mail when the
- * `mail` setting is there, else on the Mac (`onMac`). Skipped when every key went out already (`unsent`), one
+ * Delivers a report once per key (`<kind>/<run or incident>`; the kind names the step in the log): the nightly by mail when
+ * the `mail` setting is there; every alert, and the nightly without it, on the computer (`onMac`): a mail that can't leave
+ * must never take an alert with it (28 Dec 2026). Skipped when every key went out already (`unsent`), one
  * `email.sent` line per new key, whichever way it went. A failed delivery is logged and returns null: it never changes
  * how the night ended, and the caller may try again.
  */
@@ -442,7 +426,7 @@ export async function sendReport(
   }
   try {
     refuseOutwardInCopy("a report");
-    const to = mailedTo();
+    const to = keys[0]?.startsWith(reportKey("")) ? mailedTo() : undefined;
     const sentAs = await (to ? byMail(keys, mail, to) : onMac(keys, mail));
     for (const k of keys) {
       log("email.sent", { id: sentAs, key: k });
@@ -463,14 +447,17 @@ export async function sendReport(
 /** Where reports kept on the Mac go: one page each, the app's to open. */
 export const REPORTS = join(LIFE_STATE_DIR, "reports");
 
-/** A report kept as a page in the state's reports/ (the app shows it) and announced by a notification: no account, no address. Its id is its file. */
-async function onMac(keys: string[], mail: Mail) {
-  const file = join(REPORTS, `${keys[0]?.replaceAll("/", "-")}.html`);
+/** Keeps a report as a page in the state's reports/ (the app shows it), saying nothing: what it tells has its own way to him. Its id is its file. */
+export async function keepReport(id: string, mail: Mail) {
+  const file = join(REPORTS, `${id.replaceAll("/", "-")}.html`);
   await Bun.write(file, mail.html);
-  // A test run never reaches his real notification centre (19 Dec: a suite's lock report showed him "STUCK").
-  if (!TEST) {
-    await execOk(notifyArgs(mail.subject, mail.text.split("\n")[0] ?? ""));
-  }
+  return file;
+}
+
+/** A report kept as a page and announced by a notification: no account, no address. */
+async function onMac(keys: string[], mail: Mail) {
+  const file = await keepReport(keys[0] ?? "report", mail);
+  await notifyHere(mail.subject, mail.text.split("\n")[0] ?? "");
   return file;
 }
 

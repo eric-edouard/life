@@ -88,8 +88,10 @@ import type { Mail } from "../outputs/report";
 import {
   alertKeyOf,
   failureReport,
+  keepReport,
+  pastCards,
+  pastReport,
   redCards,
-  redReport,
   reportKey,
   sendReport,
   successReport,
@@ -189,25 +191,33 @@ export async function archiveLine(since: string) {
   return `Archive: ${listed.length > 0 ? `FAILED: ${listed.join("; ")}` : "no failure"}`;
 }
 
-/** Every card in red on the status snapshot, the one judge of Life's health: debounced across ticks so transient
- * single-tick reads never spam "Life health" emails, while confirmed problems email once a day and surface broken
- * sources in-app (`readBrokenSources`). After the turn, so no run waits on it; a failure only logs. */
-const alertRedCards = async (
-  isMailed?: (card: Card) => boolean
-): Promise<void> => {
+/** Every card on the status snapshot, the one judge of Life's health: the red ones are kept for broken setup, which tells
+ * them once past `RED_CARD_DEBOUNCE_MS` (`readConfirmedRed`); what happened and is over is told here, once. After the turn,
+ * so no run waits on it; a failure only logs. */
+const alertCards = async (): Promise<void> => {
   try {
     const now = clock();
-    const allRed = redCards(await snapshot());
-    // Narrow pre-night checks (e.g. background-tasks repeated failure) alert immediately without touching source debounce state.
-    const confirmed = isMailed
-      ? allRed.filter(isMailed)
-      : recordRedCards(allRed, now.getTime());
-    if (confirmed.length > 0) {
+    const cards = await snapshot();
+    recordRedCards(redCards(cards), now.getTime());
+    const past = pastCards(cards);
+    if (past.length > 0) {
       await sendReport(
-        confirmed.map((c) => alertKeyOf(c, now)),
-        redReport(now.toISOString(), confirmed)
+        past.map((c) => alertKeyOf(c, now)),
+        pastReport(now.toISOString(), past)
       );
     }
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "alert" });
+  }
+};
+
+/** Before a due night: jobs that keep stopping are kept as broken at once, every other card untouched. */
+const alertStoppingJobs = async (): Promise<void> => {
+  try {
+    const failing = redCards(await snapshot()).filter(
+      (c) => c.id === "background-tasks" && c.word === "failed"
+    );
+    recordRedCards(failing, clock().getTime(), undefined, 0, false);
   } catch (error) {
     log("run.error", { ...errorOf(error), step: "alert" });
   }
@@ -273,9 +283,7 @@ export async function memoryTurn(
   if (isNight && !force) {
     // A night each restart cuts short never reaches the alert after it (23 Dec 2026: 21 starts, no mail). Only this card:
     // Life may still be starting, and the others would read as down.
-    await alertRedCards(
-      (c) => c.id === "background-tasks" && c.word === "failed"
-    );
+    await alertStoppingJobs();
   }
   if (!force) {
     await dayPass(days, tick);
@@ -360,7 +368,7 @@ async function runNightly(
     );
     recordState(tick, healed, "bridges");
   }
-  await alertRedCards();
+  await alertCards();
   if (!force && afterNightDue(tick, night, readState(tick, "backup"))) {
     // Recorded even when it throws, so a day never tries more than 3 times.
     let backedUp = 1;
@@ -606,7 +614,12 @@ export async function runNight(
     spending,
     ...(failure ?? { outcome: "ok" }),
   });
-  if (!failure || force || isOutOfTries(attempts)) {
+  if (failure) {
+    // Broken setup tells it once the night is out of tries (`nightCheckOf`): the page keeps the details.
+    if (force || isOutOfTries(attempts)) {
+      emit({ id: await keepReport(reportKey(rec.run), mail), kind: "report" });
+    }
+  } else {
     let deliveryError: string | undefined;
     const id = await sendReport(reportKey(rec.run), mail, (err) => {
       deliveryError = err;

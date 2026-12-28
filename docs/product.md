@@ -695,9 +695,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   | An update, setup left to finish, what only works with less | Settings |
 
   The app's badge counts agents' questions and broken setup, never his own steps.
-- Broken setup (the owner, 23 Dec 2026): when the AI, Full Disk Access, voice, Life's checking, a messaging network, Google
-  or the backup worked and stopped, and Life's own repair did not bring it back within 10 minutes, he gets one
-  notification ("WhatsApp is signed out"; the backup's only after a day) and one line at the top of the chat until it works.
+- Broken setup (the owner, 23 Dec 2026): when the AI, Full Disk Access, voice, Life's checking, a messaging network, Google,
+  a source, the to-do list, last night's work or the backup worked and stopped, and Life's own repair did not bring it back within 10 minutes, he gets one
+  notification ("WhatsApp is signed out"; the backup's only after a day; on his computer when no phone can be told) and one line at the top of the chat until it works.
   A tap opens the fix. Several are one line, "2 things need you", which opens Settings. Fixed, the line says so with a tick
   and goes. No Later. Only a clear "it is broken" raises it and only a clear "it works", or turning it off, clears it: a
   read that failed, or one made offline, changes nothing. Never set up is not broken; what worked before Life first looked

@@ -11,9 +11,7 @@ import {
   embedderNow,
   readSearchedTexts,
 } from "../../memory/search/index-writer";
-import { processingSince } from "../../memory/store/memory-lock";
 import { readySources, SOURCES } from "../../memory/units/sources";
-import { isModelProviderReachable } from "../../models/llm";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { voiceServerMissing } from "../../voice-server/voice-server-call";
 import { afterLinked } from "../bridges/bridges";
@@ -29,7 +27,7 @@ import {
 import { lookForMatterWaits } from "../matters/matter-waits";
 import { chatFoldReader } from "../messaging/chat-fold";
 import { syncAppointments } from "../outputs/appointments-calendar";
-import { lockReport, sendReport } from "../outputs/report";
+import { sendReport } from "../outputs/report";
 import {
   lookForAccessDone,
   lookForPaymentsDone,
@@ -169,22 +167,6 @@ async function describeNew() {
     return;
   }
   await describePhotos(from);
-}
-
-const STUCK_MS = 3 * HOUR;
-/** A run going over 3 hours (a night, its unlocked sweep included: `processingSince`), mailed from here: a hung night blocks every tick that could tell. Online only. */
-export async function mailStuckLock() {
-  const held = processingSince();
-  if (
-    held &&
-    clock().getTime() - held.getTime() > STUCK_MS &&
-    (await isModelProviderReachable())
-  ) {
-    await sendReport(
-      `lock/${held.toISOString()}`,
-      lockReport(held.toISOString())
-    );
-  }
 }
 
 /** How often the appointments are brought in line. */
@@ -339,7 +321,6 @@ const WATCH_JOB_DEFINITIONS: {
     run: () => syncMeasurements(),
   },
   { every: MIN, name: "watch.todo-list", run: readTodoListEachMinute },
-  { every: MIN, name: "watch.lock", run: mailStuckLock },
   { every: MIN, name: "watch.done-seen", run: lookForPaymentsDone },
   { every: MIN, name: "watch.access-seen", run: lookForAccessDone },
   { every: MIN, name: "watch.exact-alerts", run: () => runExactAlertsJob() },

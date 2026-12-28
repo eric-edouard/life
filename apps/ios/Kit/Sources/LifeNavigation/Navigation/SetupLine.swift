@@ -20,6 +20,7 @@ public enum SetupFix: Hashable, Sendable {
         case "fix:broken/ai": self = .page(.ai(.memory))
         case "fix:broken/backup": self = .backup
         case "fix:broken/voice", "fix:broken/watcher": self = .card
+        case let ref where ref.hasPrefix("fix:broken/computer/"): self = .card
         case let ref where ref.hasPrefix("fix:phone-push/"): self = .page(.phone(.permissions))
         default: self = .page(.computerSetup)
         }

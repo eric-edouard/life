@@ -673,9 +673,9 @@ describe("dayPass", (): void => {
     }
   });
 
-  it("night-cut-short-is-mailed: jobs that keep stopping are mailed before a due night starts, no other card", async (): Promise<void> => {
+  it("night-cut-short-is-told: jobs that keep stopping are broken setup before a due night starts, no other card", async (): Promise<void> => {
     const dawn = scheduleAt(new Date("2026-11-06T06:00:00Z"), "UTC");
-    const report = await import("../outputs/report");
+    const { readConfirmedRed } = await import("../health/broken-setup");
     const card = {
       group: "capture",
       headline: "",
@@ -692,23 +692,20 @@ describe("dayPass", (): void => {
         "isModelProviderReachable"
       ).mockResolvedValue(false),
     ];
-    let startedAfterMail = false;
-    const sent = spyOn(report, "sendReport").mockResolvedValue(null);
+    let atStart: string[] = [];
     try {
       await passed(
         {
           units: () => {
-            startedAfterMail = sent.mock.calls.length === 1;
+            atStart = readConfirmedRed().map((c) => c.id);
             return Promise.resolve();
           },
         },
         () => memoryTurn(7, dawn, false)
       );
-      expect(startedAfterMail).toBe(true);
-      expect(sent.mock.calls[0]?.[0]).toHaveLength(1);
-      expect(String(sent.mock.calls[0]?.[0])).toContain("background-tasks");
+      expect(atStart).toStrictEqual(["background-tasks"]);
     } finally {
-      for (const spy of [...spies, sent]) {
+      for (const spy of spies) {
         spy.mockRestore();
       }
     }
