@@ -22,9 +22,7 @@ struct ChatPageHeading: ViewModifier {
         let party = page.read.value?.chat.personNotify?.person ?? target.person
         let source = zoomID(zoomScope, "chatHead")
         let tap: () -> Void = {
-            guard let party else { return door.open(.chatInfo(target), zoom: .from(source)) }
-            let known = page.read.value?.chat.name ?? messaging.heldRow(target)?.name ?? name
-            door.open(.profile(ProfilePresentation(ref: party, name: known, chat: target)), zoom: .from(source))
+            door.open(messaging.chatHeaderDestination(for: target, fallbackName: name), zoom: .from(source))
         }
         guard let chat = page.read.value?.chat else {
             guard let row = messaging.heldRow(target) else {
@@ -40,5 +38,17 @@ struct ChatPageHeading: ViewModifier {
             subline: chat.subline, memberNames: chat.memberNames ?? [],
             isTyping: !page.typing.isEmpty, typingNames: page.typing, opens: chat.networkOpens,
             hasPage: party != nil, tap: tap)
+    }
+}
+
+extension MessagingStore {
+    /// The profile or chat-info route for a chat header tap or desktop context pane.
+    func chatHeaderDestination(for target: ChatPageTarget, fallbackName: String?) -> OutsideThread {
+        let chat = page(target).read.value?.chat
+        guard let party = chat?.personNotify?.person ?? target.person else {
+            return .chatInfo(target)
+        }
+        let known = chat?.name ?? heldRow(target)?.name ?? fallbackName
+        return .profile(ProfilePresentation(ref: party, name: known, chat: target))
     }
 }

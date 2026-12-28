@@ -104,6 +104,11 @@ extension LifeStore {
         return await picture { try await self.api.readYesterdayNotifications() }
     }
 
+    /// Live source/host/Life flow for the Mac Settings overview map; nil when unreachable or unpaired.
+    func readLiveFlow(for target: PairingTarget) async -> LiveFlow? {
+        try? await api.readLiveFlow(for: target)
+    }
+
     /// What is left on each AI account Life runs on; nil when it can't be read.
     func readAccountShares() async -> [AccountShare]? {
         guard whyOutOfReach == nil else { return nil }

@@ -786,6 +786,6 @@ extension MCPClient {
 extension MCPLifeAPI {
     public func readLiveFlow(for target: PairingTarget) async throws -> LiveFlow {
         let data = try await client.files(method: "GET", path: "live-flow", body: nil, type: nil, for: target)
-        return try JSONDecoder().decode(LiveFlow.self, from: data)
+        return try JSONDecoder.wire.decode(LiveFlow.self, from: data)
     }
 }

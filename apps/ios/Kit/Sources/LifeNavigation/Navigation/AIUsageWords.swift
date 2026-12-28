@@ -233,24 +233,19 @@ extension SettingsView {
         case .memory:
             let currentId = setting(SettingsMap.openRouterModel)?.value.text
             if let currentId, !currentId.isEmpty {
-                return catalog.first { $0.id == currentId }?.retention ?? .unknown
+                return OpenRouterPickerCatalog.memoryModels(from: catalog, currentId: currentId)
+                    .first { $0.savedId == currentId }?.retention ?? .unknown
             }
             return catalog.first(where: \.isRecommended)?.retention ?? .unknown
         case .agents:
             let choices = setting(SettingsMap.agentAI)?.choices ?? []
             let piOptions = choices.compactMap(\.agent).filter { $0.instanceId == AIAccountChangeRequest.openRouter }
             let chosenId = setting(SettingsMap.agentAI).flatMap { AISelection($0.value) }?.model
-            let option =
-                chosenId.flatMap { id in piOptions.first { $0.modelId == id } }
-                ?? (chosenId == nil ? piOptions.first : nil)
-            if let option {
-                if option.retention != .unknown { return option.retention }
-                if let orId = option.openRouterModel, let match = catalog.first(where: { $0.id == orId }) {
-                    return match.retention
-                }
-                return catalog.first { $0.id == option.modelId }?.retention ?? .unknown
-            }
-            return .unknown
+            let models = OpenRouterPickerCatalog.agentModels(from: piOptions, catalog: catalog, currentId: chosenId)
+            let chosen =
+                chosenId.flatMap { id in models.first { $0.savedId == id } }
+                ?? (chosenId == nil ? models.first : nil)
+            return chosen?.retention ?? .unknown
         case .unknown:
             return .unknown
         }

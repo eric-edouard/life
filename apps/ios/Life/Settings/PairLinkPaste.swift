@@ -12,8 +12,9 @@ struct PairLinkPaste: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        let button = PasteButton(payloadType: String.self) { pasted in
-            guard let text = pasted.first?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+        PasteKey(isLarge: isLarge) { raw in
+            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return }
             if let url = URL(string: text), PairOffer(link: url) != nil {
                 refusal = nil
                 onAccepted()
@@ -21,13 +22,6 @@ struct PairLinkPaste: View {
             } else {
                 refusal = PairOffer.pairingRefusal ?? "That isn’t a pairing link."
             }
-        }
-        .buttonBorderShape(.capsule)
-
-        if isLarge {
-            button.labelStyle(.titleAndIcon).controlSize(.large)
-        } else {
-            button.labelStyle(.titleOnly)
         }
     }
 }

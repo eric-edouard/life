@@ -28,6 +28,8 @@ public protocol LifeAPI: Sendable {
     func readIntegrations() async throws -> VersionedReadResponse<IntegrationList>
     /// His computer's processor, memory and disk as they are loaded now (`read_system_resource_samples`, `computer`).
     func readComputerLoad() async throws -> VersionedReadResponse<ComputerLoad>
+    /// Live source/host/Life activity flow (`GET /live-flow`) for the Mac Settings overview map.
+    func readLiveFlow(for target: PairingTarget) async throws -> LiveFlow
     /// What Life read on his computer's screen today, titles and times (`read_screen_words_today`): his token's alone.
     func readScreenWordsToday() async throws -> VersionedReadResponse<ScreenToday>
     /// Hey Life readiness counts and 30-day missed wake turns (`read_hey_life_readiness`), local and deterministic.

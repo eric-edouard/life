@@ -13,15 +13,25 @@ function flowNodeOf({
   collectedOn,
   group,
   health,
+  hostComputer,
+  icon,
+  id,
+  line,
   name,
+  status,
 }: OverviewNode) {
   return {
     arrived,
     collectedOn,
     group,
     health,
+    ...(hostComputer !== undefined ? { hostComputer } : {}),
     hostOnly: collectedOn === undefined,
+    icon,
+    id,
+    line,
     name,
+    status,
   };
 }
 
@@ -41,7 +51,16 @@ export function liveFlowRoute() {
         computer: flowNodeOf(computer),
         life: life.map(flowNodeOf),
         satellite: satellite
-          ? { health: satellite.health, name: satellite.name }
+          ? {
+              health: satellite.health,
+              ...(satellite.hostComputer !== undefined
+                ? { hostComputer: satellite.hostComputer }
+                : {}),
+              line: satellite.line,
+              name: satellite.name,
+              state: satellite.state,
+              status: satellite.status,
+            }
           : null,
         sources: sources.map(flowNodeOf),
       },
