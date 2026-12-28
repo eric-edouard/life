@@ -2,6 +2,7 @@ import CaptureTypes
 import Capture
 import Foundation
 import PendantProtocol
+import Synchronization
 import Testing
 
 @testable import Health
@@ -111,6 +112,77 @@ private func keys(_ value: some Encodable) throws -> Set<String> {
     resting.connection = .resting(pendantID)
     resting.charging = Observed(.charging, at: now.addingTimeInterval(-10))
     #expect(beat(resting).pendant.charging == nil, "disconnected charging is omitted")
+}
+
+@Test func heartbeatCarriesPendantIsLinked() throws {
+    let linked = Heartbeat(
+        reason: .periodic, at: now, build: build, status: CaptureStatus(), connectionSince: now, lastContact: nil,
+        phone: .init(batteryLevel: nil, charging: nil, freeBytes: nil, lowPowerMode: false), wakeLog: WakeLog(),
+        isLinked: true)
+    let linkedObj = try JSONSerialization.jsonObject(with: try HealthOutbox.encode(linked)) as? [String: Any]
+    let linkedPendant = try #require(linkedObj?["pendant"] as? [String: Any])
+    #expect(linkedPendant["isLinked"] as? Bool == true)
+
+    let unlinked = Heartbeat(
+        reason: .disconnect, at: now, build: build, status: CaptureStatus(), connectionSince: now, lastContact: nil,
+        phone: .init(batteryLevel: nil, charging: nil, freeBytes: nil, lowPowerMode: false), wakeLog: WakeLog(),
+        isLinked: false)
+    let unlinkedObj = try JSONSerialization.jsonObject(with: try HealthOutbox.encode(unlinked)) as? [String: Any]
+    let unlinkedPendant = try #require(unlinkedObj?["pendant"] as? [String: Any])
+    #expect(unlinkedPendant["isLinked"] as? Bool == false)
+}
+
+@Test func pairingTriggersImmediateHeartbeatReport() async throws {
+    // Behavioural check: an urgent post-pairing heartbeat is retried while unpaired and delivered immediately once
+    // voice pairing supplies a client, carrying `pendant.isLinked` and `reason: "periodic"`.
+    let dir = FileManager.default.temporaryDirectory.appending(path: "health-pair-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let outbox = HealthOutbox(directory: dir)
+    let beat = Heartbeat(
+        reason: .periodic, at: now, build: build, status: CaptureStatus(), connectionSince: now, lastContact: nil,
+        phone: .init(batteryLevel: nil, charging: nil, freeBytes: nil, lowPowerMode: false), wakeLog: WakeLog(),
+        isLinked: true)
+    try await outbox.enqueue(beat, path: "health/heartbeat", urgent: true, now: now)
+
+    let delivered = Mutex<[(String, Data)]>([])
+    await outbox.flush(lowPowerMode: false, now: now) { _, _ in .retry }
+    #expect(
+        delivered.withLock { $0.isEmpty }, "before voice pairing completes, nothing is delivered and the report waits")
+
+    await outbox.flush(lowPowerMode: false, now: now.addingTimeInterval(61)) { path, body in
+        delivered.withLock { $0.append((path, body)) }
+        return .delivered
+    }
+    let sent = delivered.withLock { $0 }
+    #expect(sent.count == 1)
+    #expect(sent.first?.0 == "health/heartbeat")
+    let obj = try JSONSerialization.jsonObject(with: try #require(sent.first?.1)) as? [String: Any]
+    let pendant = try #require(obj?["pendant"] as? [String: Any])
+    #expect(pendant["isLinked"] as? Bool == true)
+
+    // Wiring check scoped to the exact function bodies: SyncStore.pair runs after voice pairing is stored, and
+    // CaptureStore.reportHealthNow() itself delegates to health.sendNow(...).
+    let ios = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+    let syncStore = try String(contentsOf: ios.appending(path: "Life/Sync/SyncStore.swift"), encoding: .utf8)
+    let captureStore = try String(contentsOf: ios.appending(path: "Life/Pendant/CaptureStore.swift"), encoding: .utf8)
+    let pairBody = try #require(
+        syncStore.range(of: "func pair(_ pairing: Pairing").flatMap { start in
+            syncStore.range(of: "func forgetPairing()", range: start.upperBound..<syncStore.endIndex).map { end in
+                String(syncStore[start.lowerBound..<end.lowerBound])
+            }
+        })
+    #expect(pairBody.contains("capture.reportHealthNow()"), "SyncStore.pair must emit a heartbeat after voice pairing")
+    let reportNowBody = try #require(
+        captureStore.range(of: "func reportHealthNow()").flatMap { start in
+            captureStore.range(of: "private func logWake(", range: start.upperBound..<captureStore.endIndex).map {
+                end in
+                String(captureStore[start.lowerBound..<end.lowerBound])
+            }
+        })
+    #expect(
+        reportNowBody.contains("health.sendNow("),
+        "CaptureStore.reportHealthNow() must send immediately via health.sendNow")
 }
 
 private struct TestFrame: StackFrame {

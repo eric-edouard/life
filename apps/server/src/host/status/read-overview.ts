@@ -69,6 +69,7 @@ import {
   holdingCacheOf,
   integrationsNow,
   isPendantPaired,
+  pendantChoiceOf,
   readEngineCheckFor,
 } from "../integrations/integrations";
 import type { Integration } from "../integrations/integrations";
@@ -903,11 +904,19 @@ export function createOverview(
     const remote = origin && web && remoteOf(origin.at, web, now);
     const ai = integrations?.find((i) => i.id === "ai");
     const pendantIntegration = integrations?.find((i) => i.id === "pendant");
+    const hasPendant =
+      pendantIntegration !== undefined
+        ? isPendantPaired(pendantIntegration)
+        : undefined;
+    const pendantChoice = pendantChoiceOf({
+      hasPendant,
+      noPendant: saved.phone?.noPendant,
+    });
     const isPendantPairedNow =
-      saved.phone?.noPendant === true
-        ? false
-        : pendantIntegration !== undefined
-          ? isPendantPaired(pendantIntegration)
+      pendantChoice === "held"
+        ? true
+        : pendantChoice === "none" || hasPendant === false
+          ? false
           : undefined;
     const agentAI =
       accounts?.agents.hasNoAccount === true
