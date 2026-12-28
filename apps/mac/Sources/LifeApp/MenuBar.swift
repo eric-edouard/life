@@ -334,6 +334,13 @@ struct MenuBar: View {
                 .buttonStyle(.plain)
                 .menuRow()
             }
+            if supervisor.info?.moveUnfinished == true {
+                Button("Finish setup…") {
+                    SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .restored)
+                }
+                .buttonStyle(.plain)
+                .menuRow()
+            }
             if supervisor.info?.started == true || supervisor.info?.moveParked == true {
                 setupButton(
                     supervisor.info?.moveParked == true ? "Life is ready to move…" : "Move to another computer…",

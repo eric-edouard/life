@@ -434,7 +434,7 @@ internal struct SetupPermissionsTests {
         #expect(!h.setup.live.contains(.unlock))
 
         h.setup.completePermissions()
-        #expect(h.setup.step == .ai)
+        #expect(h.setup.step == .move && h.setup.effectiveMoveMode == .restored)
     }
 
     @Test("Returning from System Settings without a green read uses honest question copy and keeps Open again working")

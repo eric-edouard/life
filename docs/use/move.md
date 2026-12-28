@@ -20,8 +20,8 @@ If you change your mind before activating another computer, click **Resume on th
 2. If your synced backup folder is already on disk, Welcome offers **Move your existing Life here** alongside **Start a new Life**. Otherwise click **I already have a Life** at the bottom of Welcome.
 3. Choose the backup folder (or pick an external drive). If the old computer is still running, park it first; the screen refreshes automatically once it finishes, or click **Check again**. If the old computer is gone, choose **My old computer is gone**.
 4. Enter your backup recovery key (on Mac, Life can fill it from iCloud Keychain when available) and click **Move Life here**.
-5. Once restore finishes, Life shows a short summary of what carried over (memory, archive, voice recordings, settings, web address and authorized apps) and what still needs to be reconnected on this computer (messaging bridges, Google accounts, AI provider sign-ins and macOS permissions), then walks you through only those remaining steps.
-6. If you still work on your old Mac, click **Add a computer** on that summary (or in the **L** menu) to copy a one-time key, then click **Connect to your main Mac** on your old Mac to keep sending its photos and screen words.
+5. Once restore finishes, Life lists what is left to reconnect: only what you used, such as Google, each messaging app, your AI, your phone and, on a Mac, its permissions. Each line opens its own page and ticks once it works here. A line says so when something didn't come over, or when Life can't tell. Click **Finish later** to stop: the list stays under **Finish setup** (the **L** menu on Mac, the setup page on Windows) until everything on it works and you click **Done**.
+6. If you still work on your old Mac, click **Add a computer** under that list (or in the **L** menu) to copy a one-time key, then click **Connect to your main Mac** on your old Mac to keep sending its photos and screen words.
 
 A message deleted for everyone while neither computer's Life is running cannot be kept, so keep the gap between the two short.
 
@@ -32,4 +32,5 @@ The same flow is available from the CLI:
 - `bun life move prepare` saves the final encrypted snapshots and parks this computer.
 - `bun life move resume` unparks this computer if another computer has not taken over.
 - `bun life move discover [folders...]` lists detected backup repositories and whether another computer is active or parked.
+- `bun life move summary` lists what is left to reconnect after a move, and `bun life move finish` ends that list.
 - `bun life move restore <folder> --key-stdin` restores from a backup folder onto a fresh or parked install (pass `--takeover` if the old computer is gone).

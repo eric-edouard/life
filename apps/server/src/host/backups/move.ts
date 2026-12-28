@@ -650,23 +650,21 @@ export async function prepareMove(
     const handoff = collectMoveHandoff({
       ...(deps.stateDir !== undefined ? { stateDir: deps.stateDir } : {}),
     });
-    if (handoff !== null) {
-      emitMoveProgress(deps, 2, "saving_handoff", "Saving move handoff");
-      try {
-        await snapshotMoveHandoff({
-          env: resticEnv,
-          payload: handoff,
-          resticBin,
-          runExec: deps.exec ?? exec,
-        });
-      } catch (error) {
-        throw new MoveError(
-          "backup_failed",
-          error instanceof Error
-            ? error.message
-            : "Failed to save encrypted move handoff snapshot."
-        );
-      }
+    emitMoveProgress(deps, 2, "saving_handoff", "Saving move handoff");
+    try {
+      await snapshotMoveHandoff({
+        env: resticEnv,
+        payload: handoff,
+        resticBin,
+        runExec: deps.exec ?? exec,
+      });
+    } catch (error) {
+      throw new MoveError(
+        "backup_failed",
+        error instanceof Error
+          ? error.message
+          : "Failed to save encrypted move handoff snapshot."
+      );
     }
     emitMoveProgress(deps, 3, "parking", "Parking this computer");
     const parkedAt = clock().toISOString();

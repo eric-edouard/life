@@ -10,6 +10,7 @@ import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { isBackupKeyUnsaved } from "../backups/backup";
 import { isMoveInProgress, isMoveParked } from "../backups/move-lease";
+import { readMoveReceipt } from "../backups/move-receipt";
 import { HOMESERVER_YAML } from "../bridges/bridges";
 import {
   connectorAddressOf,
@@ -158,6 +159,8 @@ export function appAnswer() {
     ),
     importRunning: runningImport() !== null,
     moveParked,
+    // A move's list is still open (`move-summary.ts`): what "Finish setup" opens.
+    moveUnfinished: readMoveReceipt() !== null,
     nightlyCommand: [...NIGHTLY_COMMAND],
     nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
     openAtLogin: moveParked ? false : current.openAtLogin !== false,

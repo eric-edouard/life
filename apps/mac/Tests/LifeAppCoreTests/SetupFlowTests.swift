@@ -2125,9 +2125,9 @@ func farSaveBlocksBackAndDuplicateSubmits() async throws {
 
 @MainActor
 @Test(
-    "move-restore-permissions-handoff: restoreMove persists pending move permissions, shows summary, and opens Permissions in move mode even when FDA is already on"
+    "after a move, one list: what the helper read and this Mac's permissions, each opening its page and coming back"
 )
-func restoreMoveHandsOffToPermissionsEvenWhenFDAIsOn() async throws {
+func moveListOpensEachPageAndComesBack() async throws {
     let replay = try Replay(started: false, paired: false, fullDiskAccess: false)
     replay.replies["settings"] = (0, #"{"engine":"claude","sources":["notes"]}"#, "")
     replay.replies["backup check"] = (0, #"{"ready":true}"#, "")
@@ -2144,6 +2144,8 @@ func restoreMoveHandsOffToPermissionsEvenWhenFDAIsOn() async throws {
     replay.holdRun = { args in
         if args.prefix(2) == ["move", "restore"] {
             replay.info = try! answer(started: true, paired: false, wanted: [], fullDiskAccess: false)
+            // The read right after the restore fails: what this Mac had before never stands for it.
+            replay.replies["settings"] = (1, "", "")
         }
     }
 
@@ -2156,46 +2158,63 @@ func restoreMoveHandsOffToPermissionsEvenWhenFDAIsOn() async throws {
     let ok = await setup.restoreMove(key: "recovery-key-123")
     #expect(ok)
     #expect(setup.moveMode == .restored)
-    #expect(setup.moveRestoreSummary == MoveRestoreSummary(lifeFiles: 15, voiceRestored: true))
     #expect(setup.moveStage == 4)
-    #expect(replay.defaults.bool(forKey: Setup.movePermissionsPending))
-    #expect(!replay.defaults.bool(forKey: Setup.permissionsCompleted))
+    #expect(setup.effectiveMoveMode == .restored)
+    #expect(setup.moveLines == nil, "nothing is said before it was read")
+    setup.moveSummary = MoveSummary(brought: "Memory came with it.", lines: [])
+    setup.movePermissions = Dictionary(uniqueKeysWithValues: setup.applicablePermissions.map { ($0, .on) })
+    #expect(!setup.isMoveDone, "which permissions count isn't known yet")
+    setup.moveSummary = nil
+    replay.replies["settings"] = (0, #"{"engine":"claude","sources":["notes"]}"#, "")
 
-    setup.continueAfterRestore()
-    #expect(setup.moveMode == nil)
-    #expect(setup.step == .permissions)
-    #expect(setup.permissionsMode == .move)
-
-    // Even if Full Disk Access turns on, Permissions does not auto-advance until explicit Continue.
-    replay.info = try answer(started: true, paired: false, wanted: [], fullDiskAccess: true)
+    // The list: what the helper read, then this Mac's own permissions.
+    replay.replies["move summary"] = (
+        0,
+        """
+        {"brought":"Memory and messages came with it.","lines":[
+        {"id":"google","name":"Google","state":"todo","act":"Sign in","step":"sources"},
+        {"id":"apps","name":"Paired apps","state":"failed","act":"Pair","step":"pair"}]}
+        """, ""
+    )
     await setup.refresh()
-    #expect(setup.step == .permissions)
+    #expect(setup.hasReadSettings, "a failed read is tried again")
+    let lines = try #require(setup.moveLines)
+    #expect(lines.prefix(2).map(\.id) == ["google", "apps"])
+    #expect(lines[1].state == .failed)
+    #expect(lines.contains { $0.id == "full_disk_access" && $0.step == "permissions" })
+    #expect(!setup.isMoveDone)
+
+    // Life kept nothing of the move, or a permission wasn't read: neither is done.
+    replay.replies["move summary"] = (0, "null", "")
+    await setup.refresh()
+    #expect(setup.moveLines?.first?.state == .unknown)
+    #expect(!setup.isMoveDone)
+    replay.replies["move summary"] = (0, #"{"brought":"Memory came with it.","lines":[]}"#, "")
+    await setup.refresh()
+    setup.movePermissions = [:]
+    #expect(setup.moveLines?.isEmpty == false && !setup.isMoveDone)
+
+    // Each line opens its page, and that page's end or Back returns to the list.
+    setup.openMoveLine(lines[0])
+    #expect(setup.step == .sources && setup.canGoBack)
+    setup.advance()
+    #expect(setup.step == .move && setup.effectiveMoveMode == .restored)
+    setup.openMoveLine(lines[1])
+    #expect(setup.step == .pair)
+    setup.back()
+    #expect(setup.step == .move && setup.effectiveMoveMode == .restored)
+    let disk = try #require(lines.first { $0.id == "full_disk_access" })
+    setup.openMoveLine(disk)
+    #expect(setup.step == .permissions && setup.permissionsMode == .move)
+    #expect(replay.defaults.bool(forKey: Setup.movePermissionsPending), "a Quit & Reopen comes back to the list")
     setup.completePermissions()
-    #expect(setup.step == .ai)
+    #expect(setup.step == .move && setup.effectiveMoveMode == .restored)
+    #expect(!replay.defaults.bool(forKey: Setup.movePermissionsPending))
 
-    // When Full Disk Access is already granted on restore, continueAfterRestore still opens Permissions in move mode.
-    let replayGranted = try Replay(started: false, paired: false, fullDiskAccess: true)
-    replayGranted.replies["settings"] = (0, #"{"engine":"claude","sources":["notes"]}"#, "")
-    replayGranted.replies["backup check"] = (0, #"{"ready":true}"#, "")
-    replayGranted.replies["move restore /tmp/backup --key-stdin --progress"] = (0, #"{"ok":true}"#, "")
-    replayGranted.holdRun = { args in
-        if args.prefix(2) == ["move", "restore"] {
-            replayGranted.info = try! answer(started: true, paired: false, wanted: [], fullDiskAccess: true)
-        }
-    }
-    let setupGranted = replayGranted.setup(step: .move)
-    defer { replayGranted.supervisor.stop(); setupGranted.pause() }
-    await setupGranted.refresh()
-    setupGranted.moveMode = .arrive
-    setupGranted.moveFolder = "/tmp/backup"
-
-    let okGranted = await setupGranted.restoreMove(key: "recovery-key-123")
-    #expect(okGranted)
-    #expect(setupGranted.moveMode == .restored)
-    #expect(replayGranted.defaults.bool(forKey: Setup.movePermissionsPending))
-    setupGranted.continueAfterRestore()
-    #expect(setupGranted.step == .permissions)
-    #expect(setupGranted.permissionsMode == .move)
+    // "Finish later" ends setup and leaves the move open.
+    await setup.leaveMoveList()
+    #expect(setup.closingState != nil)
+    #expect(!replay.ran.contains(["move", "finish"]))
 }
 
 @MainActor

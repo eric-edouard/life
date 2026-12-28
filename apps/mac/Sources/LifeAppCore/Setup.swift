@@ -198,7 +198,12 @@ public final class Setup {
     public internal(set) var moveBusy: MoveBusyState?
     public internal(set) var moveStage = 0
     public internal(set) var moveStageDetail: String?
-    public internal(set) var moveRestoreSummary: MoveRestoreSummary?
+    public internal(set) var moveSummary: MoveSummary?
+    /// Whether his settings were read since setup opened or a Life was restored: which permissions count rests on them.
+    var hasReadSettings = false
+    var movePermissions: [PermissionID: PermissionState] = [:]
+    /// The page shown was opened from the move's list: its end, or Back, returns there.
+    var returnsToMoveList = false
     public internal(set) var moveError: String?
     public internal(set) var moveErrorCode: String?
     public internal(set) var savingOpenRouterKey = false
@@ -377,11 +382,16 @@ public final class Setup {
     }
 
     public func openPage(_ id: String?, permissionRow: String? = nil) {
+        returnsToMoveList = false
         pendingPageID = id
         pendingPermissionRow = permissionRow.flatMap(PermissionID.init(wireName:))
         afterKey = nil
         if id != nil {
             resolvePage()
+            return
+        }
+        if supervisor.info?.moveUnfinished == true {
+            showMoveList()
             return
         }
         // Nothing left to set up: he goes through the first-run pages again, from the first.
@@ -495,6 +505,7 @@ public final class Setup {
         if step == .computerScreen { await readScreenAccess() }
         if step == .unlock { await readUnlockAccess() }
         watchPhone()
+        await readMoveList()
     }
 
     private func poll() {
@@ -518,6 +529,7 @@ public final class Setup {
         let becameReady = ready && !hasBackup
         hasBackup = ready
         backupRepository = read.backup?.repository
+        hasReadSettings = true
         configuredEngine = read.engine
         sources = read.sources ?? []
         screenOnPhone = read.host?.screenOnPhone
@@ -641,6 +653,7 @@ public final class Setup {
     /// Whether he has a step to go back to.
     public var canGoBack: Bool {
         guard closingState == nil, !(step == .pair && paired) else { return false }
+        if returnsToMoveList { return true }
         if step == .move {
             return effectiveMoveMode == .arrive && moveBusy == nil
         }
@@ -681,6 +694,10 @@ public final class Setup {
     /// `sources -> messaging -> far` (when sources are enabled and no range is picked yet), then finishes cleanly.
     public func advance() {
         if step == .ai && needsIdentityConfirmation { return }
+        if returnsToMoveList {
+            showMoveList()
+            return
+        }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
         if step == .sources, !firstRun.contains(.sources) {
             inSourceFlow = true
@@ -715,6 +732,10 @@ public final class Setup {
 
     /// The one way setup ends: never over a recovery key he has not saved, read yet or not.
     func end(_ state: ClosingState) {
+        if returnsToMoveList {
+            showMoveList()
+            return
+        }
         guard backupKey == nil, !isKeyUnread else {
             jump(to: .backup)
             return
@@ -724,6 +745,14 @@ public final class Setup {
 
     public func back() {
         guard !savingFar else { return }
+        if returnsToMoveList {
+            if step == .permissions {
+                completePermissions()
+            } else {
+                showMoveList()
+            }
+            return
+        }
         if step == .move {
             leaveMoveArrive()
             return

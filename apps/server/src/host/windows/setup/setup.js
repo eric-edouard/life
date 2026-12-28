@@ -302,6 +302,18 @@ function takeApp(app) {
   syncContact();
 }
 
+/** A page opened from the move's list goes back to it. */
+function returnToMoveList() {
+  if (S.returnStep !== "move") {
+    return false;
+  }
+  S.returnStep = "";
+  abortStreamsOutside("move");
+  actions.hideCode(false);
+  move.showList();
+  return true;
+}
+
 function go(by) {
   let keepExplicit = "";
   const from = stepNow();
@@ -314,6 +326,9 @@ function go(by) {
       draw();
       return;
     }
+    if (returnToMoveList()) {
+      return;
+    }
     const next = nextStep();
     if (next === null) {
       finish();
@@ -324,6 +339,8 @@ function go(by) {
       keepExplicit = next;
       keepAfterSources(true);
     }
+  } else if (by === -1 && returnToMoveList()) {
+    return;
   } else if (
     by === -1 &&
     from === "ai" &&
@@ -431,7 +448,7 @@ const messaging = messagingStep({
 const move = createMoveActions({
   command,
   draw,
-  nextStepAfterRestore: () => live().find((id) => id !== "computer") ?? "pair",
+  finish,
   readApp,
   readScreen: () => computerScreen.read(),
   readState,
@@ -537,6 +554,7 @@ function syncFooter() {
     (S.moveBusy ?? "") === "";
   back.hidden =
     !canBackOnMove &&
+    (S.returnStep !== "move" || Boolean(S.busy) || S.done) &&
     ((shownStep() !== "voice" &&
       !isInSourceFlow() &&
       !(shownStep() === "computer_screen" && S.screenAt > 0) &&
@@ -1019,6 +1037,9 @@ function watchPhone() {
 
 /** Setup is over (his phone paired, or he chose to pair later): the closing screen, reported as the `done` step. */
 function finish() {
+  if (returnToMoveList()) {
+    return;
+  }
   abortStreamsOutside("done");
   actions.hideCode();
   S.done = true;

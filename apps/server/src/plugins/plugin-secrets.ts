@@ -2,14 +2,12 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { pathInside } from "../core/path-inside";
-import { PluginId } from "../core/plugin-id";
+import { PLUGIN_SECRET_KEY_PATTERN, PluginId } from "../core/plugin-id";
 import { SECRET_DIRS, writePrivate } from "../core/secret";
 import { isObject } from "../core/settings-schema";
 
-export const PLUGIN_SECRET_KEY_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
-
 function assertSecretKey(key: string): string {
-  if (!PLUGIN_SECRET_KEY_RE.test(key)) {
+  if (!PLUGIN_SECRET_KEY_PATTERN.test(key)) {
     throw new Error(
       `invalid plugin secret key "${key}" (expected /^[A-Z][A-Z0-9_]{0,63}$/)`
     );
@@ -49,7 +47,7 @@ export function readPluginSecrets(
     }
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(raw)) {
-      if (PLUGIN_SECRET_KEY_RE.test(k) && typeof v === "string") {
+      if (PLUGIN_SECRET_KEY_PATTERN.test(k) && typeof v === "string") {
         out[k] = v;
       }
     }

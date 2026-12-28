@@ -35,6 +35,8 @@ import {
   applyMoveHandoff,
   cancelRelayTransferBestEffort,
   collectMoveHandoff,
+  readMoveUsed,
+  readPairedAppIds,
   snapshotMoveHandoff,
   unpackMoveHandoffFromRepo,
 } from "./move-handoff";
@@ -124,10 +126,6 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
     );
 
     const payload = collectMoveHandoff({ now, stateDir: srcState });
-    expect(payload).not.toBeNull();
-    if (payload === null) {
-      throw new Error("expected move handoff payload");
-    }
     expect(payload.openRouterKey).toBe(fakeOpenRouterKey);
     expect(payload.relayTransfer?.name).toBe("garden");
     expect(payload.relayTransfer?.epoch).toBe(2);
@@ -213,10 +211,10 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
       resticBin: "restic",
       runExec: fakeExec,
     });
-    expect(unpacked).toEqual(payload);
-    if (unpacked === null) {
+    if (unpacked.state !== "read") {
       throw new Error("expected unpacked handoff payload");
     }
+    expect(unpacked.payload).toEqual(payload);
 
     // Destination host already has its own signing key and paired phone.
     writePrivate(
@@ -236,12 +234,13 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
       })
     );
 
-    const applied = applyMoveHandoff(unpacked, {
+    const applied = applyMoveHandoff(unpacked.payload, {
       now,
       stateDir: dstState,
       syncPi: false,
     });
     expect(applied).toEqual({
+      failed: [],
       oauthClientsMerged: 1,
       oauthRefreshMerged: 1,
       openRouterKeyRestored: true,
@@ -289,6 +288,116 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
     );
   });
 
+  test("a part that can't be applied is named and never keeps the others back", () => {
+    const dir = mkdtempSync(join(tmpdir(), "life-handoff-part-"));
+    try {
+      // A folder where the paired apps' file goes: that part alone can't be written.
+      mkdirSync(join(dir, "oauth", "state.json"), { recursive: true });
+      const applied = applyMoveHandoff(
+        {
+          oauth: {
+            clients: {
+              app: { name: "App", redirects: ["https://example.com/cb"] },
+            },
+            refresh: {},
+          },
+          openRouterKey: "sk-or-made-up",
+          version: 1,
+        },
+        { stateDir: dir, syncPi: false }
+      );
+      expect(applied.failed).toEqual(["apps"]);
+      expect(applied.openRouterKeyRestored).toBe(true);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  test("an emptied or broken sign-in counts as none", () => {
+    const dir = makeTemp("life-used-");
+    writePrivate(
+      join(dir, "1password.json"),
+      JSON.stringify({ token: "made-up", vaultId: "v" })
+    );
+    writePrivate(join(dir, "plugin-secrets", "empty.json"), "{}");
+    writePrivate(join(dir, "plugin-secrets", "broken.json"), "not json");
+    writePrivate(
+      join(dir, "plugin-secrets", "wrong.json"),
+      JSON.stringify({ TOKEN: " ", "not a key": "made-up" })
+    );
+    expect(readMoveUsed(dir)).toMatchObject({
+      onePassword: false,
+      plugins: [],
+    });
+    writePrivate(
+      join(dir, "1password.json"),
+      JSON.stringify({ token: "made-up", vaultId: "v", vaultName: "Agents" })
+    );
+    writePrivate(
+      join(dir, "plugin-secrets", "github.json"),
+      JSON.stringify({ TOKEN: "made-up" })
+    );
+    expect(readMoveUsed(dir)).toMatchObject({
+      onePassword: true,
+      plugins: ["github"],
+    });
+  });
+
+  test("the same app paired again is a new pairing", () => {
+    const dir = makeTemp("life-paired-");
+    const app = "https://example.com/app.json";
+    const pair = (pairingId: string, agentPairing?: string) =>
+      writePrivate(
+        join(dir, "oauth", "state.json"),
+        JSON.stringify({
+          clients: {},
+          refresh: {
+            [pairingId]: {
+              client: app,
+              expires: Date.now() + 60_000,
+              pairingId,
+            },
+            ...(agentPairing !== undefined && {
+              [agentPairing]: {
+                agent: "helper",
+                client: app,
+                expires: Date.now() + 60_000,
+                pairingId: agentPairing,
+              },
+            }),
+          },
+        })
+      );
+    pair("first");
+    expect(readPairedAppIds(dir)).toEqual(["first"]);
+    // An agent paired under the same client brings no app back.
+    pair("first", "agent");
+    expect(readPairedAppIds(dir)).toEqual(["first"]);
+    pair("second");
+    expect(readPairedAppIds(dir)).toEqual(["second"]);
+  });
+
+  test("a handoff that was never made and one that can't be read are told apart", async () => {
+    const readAs = async (code: number, stdout: string) => {
+      const read = await unpackMoveHandoffFromRepo({
+        env: {},
+        resticBin: "restic",
+        runExec: () =>
+          Promise.resolve({
+            code,
+            killed: null,
+            stderr: "",
+            stdout,
+            timedOut: false,
+          }),
+      });
+      return read.state;
+    };
+    expect(await readAs(0, "[]")).toBe("none");
+    expect(await readAs(1, "")).toBe("unreadable");
+    expect(await readAs(0, "not json")).toBe("unreadable");
+  });
+
   test("applyMoveHandoff stages pendingTransfer on move-back even when destination already has an address", () => {
     const srcState = makeTemp("life-moveback-src-");
     const dstState = makeTemp("life-moveback-dst-");
@@ -309,10 +418,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
       JSON.stringify({ address: "garden.hostedbyme.app", transferEpoch: 0 })
     );
     const payload = collectMoveHandoff({ stateDir: srcState });
-    expect(payload?.relayTransfer).toBeDefined();
-    if (!payload) {
-      throw new Error("expected handoff payload");
-    }
+    expect(payload.relayTransfer).toBeDefined();
     const applied = applyMoveHandoff(payload, {
       stateDir: dstState,
       syncPi: false,
@@ -348,7 +454,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
     expect(epoch).toBe(3);
     expect(seen).toEqual([{ op: "transfer-cancel" }]);
     const next = collectMoveHandoff({ stateDir });
-    expect(next?.relayTransfer?.epoch).toBe(3);
+    expect(next.relayTransfer?.epoch).toBe(3);
   });
 });
 
