@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { clock } from "@life/server/src/core/clock";
 import { exec, execOk } from "@life/server/src/core/proc";
 import { z } from "zod";
 
@@ -27,7 +28,7 @@ import {
   setAppearance,
   showSoftwareKeyboard,
   uninstall,
-} from "../e2e/simulator";
+} from "../simulator";
 
 // Captures screenshots and the built iPhone `.app` from two git revisions on the same simulator.
 // Every subprocess has an explicit timeout and AbortSignal; simulators, worktrees and locks are always released via CleanupStack.
@@ -39,7 +40,7 @@ const TEST_TIMEOUT_MS = 900_000;
 const VISUAL_TEST_REL = "apps/ios/LifeE2E/VisualBaselineTests.swift";
 const VISUAL_TEST_CLASS = "LifeE2E/VisualBaselineTests";
 
-export const REPO_ROOT = resolve(import.meta.dir, "../..");
+export const REPO_ROOT = resolve(import.meta.dir, "../../..");
 
 export const CATALOG_ROUTES = [
   "values",
@@ -539,7 +540,7 @@ export const captureTwoCommits = async (
   const duoType =
     options.skipDuo === true ? undefined : await findDeviceType("iPhone-Duo");
 
-  const runId = `${process.pid}-${Date.now()}`;
+  const runId = `${process.pid}-${clock().getTime()}`;
   // Always use a uniquely owned temp work directory in os.tmpdir() so we never delete anything pre-existing inside outDir.
   const workRoot = mkdtempSync(join(tmpdir(), "life-ios-regression-work-"));
   cleanup.add("temp work root", () => {
