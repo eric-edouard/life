@@ -351,6 +351,8 @@ export function fakeSpeechService() {
     priorities: string[];
     /** Whether each `/transcribe` block asked for VoxLingua107 language scoring (`X-Languages` not `"0"`). */
     languages: boolean[];
+    /** Told of every call as sent, before it is answered. */
+    onSent?: (path: string, headers: Headers, audio: Uint8Array) => void;
     rangePriorities: string[];
     ranges: [number, number][][];
     /** The calls to load its models (`/warm`), answered as `/transcribe` is. */
@@ -379,6 +381,10 @@ export function fakeSpeechService() {
   };
   const server = Bun.serve({
     fetch: async (req) => {
+      if (fake.onSent) {
+        const { pathname } = new URL(req.url);
+        fake.onSent(pathname, req.headers, await req.clone().bytes());
+      }
       if (fake.busy) {
         return new Response("busy", {
           headers: { "Retry-After": "7" },

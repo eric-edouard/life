@@ -38,10 +38,10 @@ export const joinTouching = (pages: PageRanges) =>
     }
     return joined;
   }, []);
-const pageRanges = (name: string) => json<PageRanges>(name);
+export const pageRanges = (name: string) => json<PageRanges>(name);
 // The first and last page `pages` holds, derived (never written): the paid-once guard
 // (cutter.ts `holderOf`) seeks by them instead of reading a source's whole history.
-const pageBounds = () => ({
+export const pageBounds = () => ({
   firstPage: integer("first_page").generatedAlwaysAs(sql`pages ->> '$[0][0]'`, {
     mode: "virtual",
   }),
@@ -106,6 +106,8 @@ export const transcriptionJobs = sqliteTable(
   "transcription_jobs",
   {
     admittedAt: instant("admitted_at").notNull().$defaultFn(clock),
+    // Its fragments' `approvalId`.
+    approvalId: uuid("approval_id"),
     // Sends that bought nothing and went again (the backoff, and which send a webhook answers).
     attempts: integer("attempts").notNull().default(0),
     audioSha256: text("audio_sha256").notNull(),
@@ -204,6 +206,9 @@ export interface JobMap {
 export const speechFragments = sqliteTable(
   "speech_fragments",
   {
+    // The `voice_approvals` row that let this voice in; null for the owner's own, whole conversations and every
+    // recording kept as it came. Approvals are never deleted, so no foreign key guards it.
+    approvalId: uuid("approval_id"),
     audioSha256: text("audio_sha256").notNull(),
     // `captureRange` of its map, so a conversation finds its fragments (`touchesJob`).
     captureEnd: instant("capture_end").notNull(),

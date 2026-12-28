@@ -117,4 +117,6 @@ No later step rewrites the words. A misheard word stays in the transcript, and t
 
    Raw recordings more than 30 days old are removed from the computer only after a separate backup copy of them succeeded. Without a backup folder they all stay. See [Encrypted backups and restore](backups.md).
 
+Privacy and security: [Transcription and speakers](../../voice-and-recordings/transcription-and-speakers.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

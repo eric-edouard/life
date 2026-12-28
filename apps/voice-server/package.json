@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build:server": "bun scripts/build-server.ts",
+    "bench:unchanged-mode": "bun scripts/bench-unchanged-mode.ts",
     "check:archive": "bun scripts/check-archive.ts",
     "dev": "bun --watch src/index.ts",
     "diagnostics:recent": "bun scripts/diagnostics-recent.ts",

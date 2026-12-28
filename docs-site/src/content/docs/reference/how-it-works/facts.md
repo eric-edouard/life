@@ -93,4 +93,6 @@ The work is done every half hour during the day, and in a longer run once a day 
 
    The refusals are kept with the record of the run, so that a repeated mistake of the model can be seen and corrected.
 
+Privacy and security: [A day becomes memory](../../how-its-built/memory/a-day-becomes-memory.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

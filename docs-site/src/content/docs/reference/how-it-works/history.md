@@ -81,4 +81,6 @@ Exports from ChatGPT, Claude, WhatsApp and Instagram can be added too. They rema
 
    An export that Life recognizes but cannot read is kept, and is tried again after an update. Any other unreadable file is refused and not kept. See [Updates without losing data](updates.md).
 
+Privacy and security: [History and imports](../../sources/history-and-imports.md#privacy-and-security).
+
 Next: [How it works and maps](../how-it-works-and-maps.md).

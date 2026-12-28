@@ -164,7 +164,10 @@ function extraOf(payload: JWTPayload) {
 
 /** What a route behind `admittedPort` reads: the token's `AuthInfo` (`c.get("auth")`), its own policy decided from it. */
 export interface Admitted {
-  Variables: { auth: AuthInfo };
+  Variables: {
+    auth: AuthInfo;
+    macVoiceRead?: "/status/live" | "/turns/latest";
+  };
 }
 
 /** A refused token's answer on his app's routes: 403 for someone else's, else 401. */
@@ -336,8 +339,18 @@ const admitted = (
     if ("refusal" in auth) {
       return deny({ ...auth, token });
     }
-    if (tier === "phone" && auth.extra?.phone !== true)
-      return text("paired phone only", 403);
+    if (tier === "phone" && auth.extra?.phone !== true) {
+      // Hono decodes escapes in req.path. Match Bun's URL including any query,
+      // and hand the proxy only the fixed destination that passed admission.
+      const url = new URL(c.req.url);
+      if (auth.extra?.macApp !== true || c.req.method !== "GET")
+        return text("paired phone only", 403);
+      if (url.href === `${url.origin}/voice/status/live`)
+        c.set("macVoiceRead", "/status/live");
+      else if (url.href === `${url.origin}/voice/turns/latest`)
+        c.set("macVoiceRead", "/turns/latest");
+      else return text("paired phone only", 403);
+    }
     const isSatellite = auth.extra?.satellite === true;
     if (tier === "satellite" && !isSatellite) {
       return text("satellite token only", 403);

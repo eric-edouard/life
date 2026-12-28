@@ -878,6 +878,7 @@ const wakeCoverJob = (
 ): typeof transcriptionJobs.$inferSelect =>
   ({
     admittedAt: new Date(0),
+    approvalId: null,
     attempts: 0,
     audioSha256: "a".repeat(64),
     audioTier: 0,
