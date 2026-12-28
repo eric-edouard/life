@@ -8,15 +8,8 @@ import SwiftUI
 struct SatelliteHelperView: View {
     let setup: Setup
 
-    private struct ParsedPairKey: Equatable {
-        let raw: String
-        let origin: String
-        let host: String
-        let name: String
-    }
-
     @State private var status: SatelliteStatus?
-    @State private var pendingKey: ParsedPairKey?
+    @State private var pendingKey: SatellitePairKey?
     @State private var connectPhotos = true
     @State private var connectScreen = true
     @State private var busy: String?
@@ -39,31 +32,6 @@ struct SatelliteHelperView: View {
             return "desktopcomputer"
         }
         return "laptopcomputer"
-    }
-
-    private static func parsePairKey(_ raw: String) -> ParsedPairKey? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasPrefix("LIFE1-") else { return nil }
-        let b64url = String(trimmed.dropFirst("LIFE1-".count))
-        var b64 = b64url.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        let rem = b64.count % 4
-        if rem != 0 { b64 += String(repeating: "=", count: 4 - rem) }
-        guard let data = Data(base64Encoded: b64),
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let origin = json["o"] as? String,
-            let code = json["c"] as? String, !code.isEmpty,
-            let proof = json["p"] as? String, !proof.isEmpty,
-            let url = URL(string: origin),
-            url.scheme?.lowercased() == "https",
-            let host = url.host, !host.isEmpty
-        else { return nil }
-        let name = (json["n"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ParsedPairKey(
-            raw: trimmed,
-            origin: origin,
-            host: host,
-            name: (name?.isEmpty == false ? name! : host)
-        )
     }
 
     var body: some View {
@@ -140,7 +108,7 @@ struct SatelliteHelperView: View {
 
     // MARK: - Single confirmation before connecting
 
-    private func confirmView(_ key: ParsedPairKey) -> some View {
+    private func confirmView(_ key: SatellitePairKey) -> some View {
         SetupPage(setup: setup, answer: nil, act: {}) {
             Part(at: 0) { Mark() }
             Part(at: 1) { Question("Connect to \(key.name)?") }
@@ -398,13 +366,14 @@ struct SatelliteHelperView: View {
         errorText = nil
         notice = nil
         let raw = NSPasteboard.general.string(forType: .string) ?? ""
-        guard let parsed = Self.parsePairKey(raw) else {
+        do {
+            let parsed = try SatellitePairKey.parse(raw)
+            connectPhotos = true
+            connectScreen = true
+            pendingKey = parsed
+        } catch {
             errorText = "There’s no key to paste yet. Click Copy key on your main Mac first."
-            return
         }
-        connectPhotos = true
-        connectScreen = true
-        pendingKey = parsed
     }
 
     private func refreshStatus() async {
@@ -414,7 +383,7 @@ struct SatelliteHelperView: View {
         }
     }
 
-    private func pairWithKey(_ key: ParsedPairKey) async {
+    private func pairWithKey(_ key: SatellitePairKey) async {
         busy = "Connecting…"
         errorText = nil
         notice = nil
