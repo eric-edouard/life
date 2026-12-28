@@ -7,7 +7,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn, off } from "../../core/outputs";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
-import { isOwnLife } from "../../core/platform";
+import { APP_MACHINE_DIR, isOwnLife } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { MAX_POLL_WAIT_MS } from "../../events/events";
 import { VOICE_URL } from "../../voice-server/voice-server-call";
@@ -18,7 +18,7 @@ import {
   PUBLIC_PORT,
   WEB_PORT,
 } from "../connector/connector-http";
-import { keyRefusal } from "../connector/local-key";
+import { keyRefusal, localKey } from "../connector/local-key";
 import { startMacLinkOnceKeyed } from "../connector/mac-link";
 import type { IssuerState } from "../connector/oauth";
 import { createIssuer, createIssuerState } from "../connector/oauth";
@@ -44,6 +44,7 @@ import { watchHolds } from "./gateway-holds";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 import { liveActivityRoutes } from "./live-activity-routes";
 import { liveFlowRoute } from "./live-flow-route";
+import { serveMacPairing } from "./mac-pairing-socket";
 import { createMcp } from "./mcp";
 import {
   ANY_BODY,
@@ -119,9 +120,10 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
 
   // The app's port taken (a transient restart clash or another install's gateway) only leaves the app without its
   // status until a retry binds it; the public port never waits on it.
+  const reads = createStatusReads(keyRefusal(), localPort).notFound(notFound);
   const local = listenWithRetry(
     localPort,
-    createStatusReads(keyRefusal(), localPort).notFound(notFound),
+    reads,
     // Disable Bun's 10 s default idle timeout: `/network/sign-in` holds display-and-wait polls (25 s) and first-time Synapse setup.
     { idleTimeout: 0, maxRequestBodySize: BODY }
   );
@@ -159,8 +161,26 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
 
   let web: ReturnType<typeof Bun.serve> | undefined;
   let watcher: ReturnType<typeof watchServingConnector> | undefined;
+  let stopPairing: (() => void) | undefined;
   let stopHolds: (() => void) | undefined;
   if (background) {
+    if (hostPlatform.supportsLocalMacPairing && isOwnLife()) {
+      try {
+        stopPairing = serveMacPairing(
+          join(APP_MACHINE_DIR, "pairing"),
+          async () =>
+            await reads.request(
+              `http://127.0.0.1:${localPort}/mac-app/pair-link`,
+              {
+                headers: { authorization: `Bearer ${localKey()}` },
+                method: "POST",
+              }
+            )
+        );
+      } catch {
+        // A missing private socket leaves paste available and must never hold gateway startup.
+      }
+    }
     stopHolds = watchHolds();
     watcher = watchServingConnector(gw.port ?? publicPort);
     startMacLinkOnceKeyed();
@@ -273,6 +293,7 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
     stop() {
       stopped = true;
       stopRetryTimer();
+      stopPairing?.();
       stopHolds?.();
       if (watcher) {
         clearInterval(watcher);

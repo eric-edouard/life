@@ -33,8 +33,7 @@ import SwiftUI
     var life: LifePairing? { link.life }
 
     static var pairingRefusal: String? {
-        guard !PhoneServices.pairingDestination.acceptsPhoneLinks else { return nil }
-        return "Open this pairing link on your iPhone. Pairing isn’t available here yet."
+        PairingDevice.refusal
     }
 
     init?(link: URL) {
@@ -67,7 +66,7 @@ import SwiftUI
         ].compactMap(\.self)
         guard !now.isEmpty else { return nil }
         return
-            "This replaces the pairing this phone has now: \(now.joined(separator: " and ")). Pair only if it moved to the address above."
+            "This replaces the pairing \(PairingDevice.name) has now: \(now.joined(separator: " and ")). Pair only if it moved to the address above."
     }
 
     func checkLines(for connection: Connection) -> [CheckLine] {
@@ -77,11 +76,14 @@ import SwiftUI
         let subject = "Your \(host)"
         var words =
             connection == .life
-            ? [GlanceCopy.theLinkIsValid, "\(subject) accepts this phone", "Your thread is ready"]
-            : [GlanceCopy.theLinkIsValid, "\(subject) accepts this phone"]
+            ? [GlanceCopy.theLinkIsValid, "\(subject) accepts \(PairingDevice.name)", "Your thread is ready"]
+            : [GlanceCopy.theLinkIsValid, "\(subject) accepts \(PairingDevice.name)"]
         if let failed = run.failedAt, words.indices.contains(failed) {
             words[failed] =
-                ["The link did not work", "Your \(host) did not accept this phone", "Your thread did not read"][
+                [
+                    "The link did not work", "Your \(host) did not accept \(PairingDevice.name)",
+                    "Your thread did not read",
+                ][
                     failed]
         }
         return CheckLine.lines(
@@ -119,7 +121,7 @@ import SwiftUI
         let proof: Result<Bool, any Error>
         if attempt.needsProof(for: link) {
             do {
-                let ok = try await provesThisPhone()
+                let ok = try await provesThisDevice()
                 if ok { attempt.hasProved = true }
                 proof = .success(ok)
             } catch {
@@ -158,7 +160,7 @@ import SwiftUI
                     checkFirstRead(life: life)
                     // Setup begins with a first pairing, and again with another computer. A phone from before setup
                     // existed is never sent through it.
-                    if !hadLife || onboarding.record.isBegun { onboarding.begin() }
+                    if PhoneServices.needsPhoneSetup, !hadLife || onboarding.record.isBegun { onboarding.begin() }
                 } else if life.isPaired {
                     Task { await life.refreshSettings() }
                 }
@@ -177,12 +179,12 @@ import SwiftUI
 
     /// Whether this phone proved the link's code to the Mac (`life/pair/1`): true when the offer names no Mac link, or
     /// no Life half whose code it could prove. Throws when the proof could not be made (unreachable, no secret yet).
-    private func provesThisPhone() async throws -> Bool {
+    private func provesThisDevice() async throws -> Bool {
         guard let macLink = life?.macLink ?? server?.macLink, let code = life?.code else {
             return true
         }
-        guard let phoneProof = life?.phoneProof else { return false }
-        return try await MacLinkDialer.shared.prove(code: code, phoneProof: phoneProof, to: macLink)
+        guard let proof = life?.transportProof else { return false }
+        return try await MacLinkDialer.shared.prove(code: code, proof: proof, to: macLink)
     }
 
     /// Paired, but a read is the first proof: if it did not read, its line fails with why.
@@ -234,6 +236,7 @@ struct PairingCard: View {
                             Button("Scan QR code") { scan() }.buttonStyle(.pill(.filled))
                         }
                     }
+                    LocalPairButton(life: life, refusal: $refusal)
                     PairLinkPaste(refusal: $refusal)
                     if let refusal { Text(refusal).font(.line).foregroundStyle(Palette.muted) }
                     PairingPrivacyPolicyLink()
@@ -279,7 +282,7 @@ struct PairingCard: View {
     @ViewBuilder private func buttons(_ offer: PairOffer) -> some View {
         switch phase {
         case .confirming:
-            Button(PhoneCopy.pairThisPhone) { offer.start(life: life, sync: sync, onboarding: onboarding) }
+            Button(PairingDevice.confirm) { offer.start(life: life, sync: sync, onboarding: onboarding) }
                 .buttonStyle(.pill(.filled))
                 .accessibilityIdentifier(AID.pairConfirm)
             Button(PhoneCopy.cancel) { life.pairOffer = nil }.buttonStyle(.pill(.quiet))
@@ -330,9 +333,10 @@ struct PairingPage: View {
                     }
                     .buttonStyle(.pill(.quiet))
                 } else {
-                    PairComputerPicture(shape: settings?.value?.hostComputer?.computerShape ?? .laptop)
-                        .padding(.top, Metrics.Spacing.s)
+                    LocalPairButton(life: life, refusal: $refusal)
                     if InlineQRPreview.isAvailable {
+                        PairComputerPicture(shape: settings?.value?.hostComputer?.computerShape ?? .laptop)
+                            .padding(.top, Metrics.Spacing.s)
                         Text("Open Life there and point this iPhone at the square.")
                             .font(.titleLight).foregroundStyle(Palette.muted)
                             .multilineTextAlignment(.center)
@@ -399,7 +403,7 @@ struct PairingPage: View {
     @ViewBuilder private func buttons(_ offer: PairOffer) -> some View {
         switch phase {
         case .confirming:
-            Button(PhoneCopy.pairThisPhone) { offer.start(life: life, sync: sync, onboarding: onboarding) }
+            Button(PairingDevice.confirm) { offer.start(life: life, sync: sync, onboarding: onboarding) }
                 .buttonStyle(.pill(.filled))
                 .accessibilityIdentifier(AID.pairConfirm)
             Button(PhoneCopy.cancel) { life.pairOffer = nil }.buttonStyle(.pill(.quiet))

@@ -16,15 +16,19 @@ public final class LifeToken: TokenStore {
     private let readKeychain: @Sendable (String) -> String?
     private let saveKeychain: @Sendable (String, String) -> Bool
     private let deleteKeychain: @Sendable (String) -> Void
+    private let onClear: @Sendable () -> Void
     private let cached = Mutex<LifeCredentials?>(nil)
 
     /// `defaults`: the app group's, which the notification extension reads too.
-    public convenience init(defaults: UserDefaults, keychain: Keychain = .app) {
+    public convenience init(
+        defaults: UserDefaults, keychain: Keychain = .app, destination: PairLink.Destination = .phone
+    ) {
         self.init(
             defaults: defaults,
             readKeychain: { keychain.read($0) },
             saveKeychain: { keychain.save($0, account: $1) },
-            deleteKeychain: { keychain.delete($0) }
+            deleteKeychain: { keychain.delete($0) },
+            onClear: { if destination == .mac { MacLinkSecret.forgetDesktopIdentity() } }
         )
     }
 
@@ -32,12 +36,13 @@ public final class LifeToken: TokenStore {
         defaults: UserDefaults,
         readKeychain: @escaping @Sendable (String) -> String?,
         saveKeychain: @escaping @Sendable (String, String) -> Bool,
-        deleteKeychain: @escaping @Sendable (String) -> Void
+        deleteKeychain: @escaping @Sendable (String) -> Void, onClear: @escaping @Sendable () -> Void = {}
     ) {
         self.defaults = defaults
         self.readKeychain = readKeychain
         self.saveKeychain = saveKeychain
         self.deleteKeychain = deleteKeychain
+        self.onClear = onClear
     }
 
     public func load() -> LifeCredentials? {
@@ -73,6 +78,7 @@ public final class LifeToken: TokenStore {
     }
 
     public func clear() {
+        if defaults.data(forKey: Self.endpointKey) != nil { onClear() }
         deleteKeychain(Self.account)
         defaults.removeObject(forKey: Self.endpointKey)
         cached.withLock { $0 = nil }

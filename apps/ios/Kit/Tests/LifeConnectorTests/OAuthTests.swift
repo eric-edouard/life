@@ -132,3 +132,49 @@ private func life(host: String, code: String = "ABC234") -> @Sendable (Seen) -> 
         newRequest: URLRequest(url: URL(string: "http://127.0.0.1/x")!))
     #expect(followed == nil)
 }
+
+@Test func macApprovalAndRevocationNeverRequestAnotherLink() async throws {
+    let host = newHost()
+    let proof = String(repeating: "m", count: 43)
+    let raw =
+        "life://pair?life=https://\(host)&code=ABC234&mac=\(proof)&relay=https://relay.example&macAppProof=\(proof)"
+    let url = try #require(URL(string: raw))
+    let pairing = try #require(PairLink(link: url, destination: .mac)?.life)
+    let calls = Mutex<[Seen]>([])
+    let handler = life(host: host)
+    let session = Stub.session(host: host) { request in
+        calls.withLock { $0.append(request) }
+        if request.url.path == "/mcp" { return Reply(status: 401) }
+        if request.form["grant_type"] == "refresh_token" {
+            return .json(#"{"error":"invalid_grant"}"#, status: 400)
+        }
+        return handler(request)
+    }
+    let oauth = LifeOAuth(session: session, now: { epoch })
+    let paired = try await oauth.pair(pairing)
+    let posts = calls.withLock { $0 }
+    #expect(posts.first { $0.url.path.hasSuffix("/register") }?.json["client_name"] as? String == "Life Desktop")
+    let approval = try #require(posts.first { $0.url.path.hasSuffix("/authorize") })
+    #expect(approval.form["macAppProof"] == proof)
+    #expect(approval.form["phoneProof"] == nil)
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let saved = Mutex<String?>(nil)
+    let hasIdentity = Mutex(true)
+    let store = LifeToken(
+        defaults: defaults, readKeychain: { _ in saved.withLock { $0 } },
+        saveKeychain: { value, _ in
+            saved.withLock { $0 = value }; return true
+        },
+        deleteKeychain: { _ in saved.withLock { $0 = nil } }, onClear: { hasIdentity.withLock { $0 = false } })
+    #expect(store.save(paired))
+    let client = MCPClient(session: LifeSession(store: store, oauth: oauth, now: { epoch }), urlSession: session)
+    for _ in 0..<2 {
+        await #expect(throws: MCPError.notPaired) { try await client.call("read_thread") }
+    }
+    #expect(store.reload() == nil)
+    #expect(saved.withLock { $0 } == nil)
+    #expect(!hasIdentity.withLock { $0 })
+    #expect(calls.withLock { $0.dropFirst(posts.count).map { $0.url.path } } == ["/mcp", "/auth/oauth2/token"])
+}

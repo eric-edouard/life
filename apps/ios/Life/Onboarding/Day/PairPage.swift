@@ -15,7 +15,8 @@ struct PairPage: View {
     @Environment(\.dayPresence) private var presence
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
-    @State private var camera = InlineQRPreview.isAvailable ? AVCaptureDevice.authorizationStatus(for: .video) : .restricted
+    @State private var camera =
+        InlineQRPreview.isAvailable ? AVCaptureDevice.authorizationStatus(for: .video) : .restricted
     @State private var scanError: String?
     @State private var zoomScope = UUID()
 
@@ -28,14 +29,23 @@ struct PairPage: View {
                 if InlineQRPreview.isAvailable {
                     scan
                 } else {
-                    DayPage(title: "Pairing isn’t available here yet", lead: "Open the pairing link on your iPhone.") {
-                        EmptyView()
-                    } foot: { EmptyView() }
+                    DayPage(
+                        title: "Connect Life",
+                        lead: "On another computer? Paste a pairing link from your main computer."
+                    ) {
+                        LinkPicture(state: .apart)
+                    } foot: {
+                        LocalPairButton(life: life, refusal: $scanError)
+                        PairLinkPaste(refusal: $scanError, isLarge: true)
+                        if let scanError { Text(scanError).font(.line).foregroundStyle(Palette.muted) }
+                    }
                 }
             }
         }
         .onChange(of: scenePhase) {
-            if scenePhase == .active { camera = InlineQRPreview.isAvailable ? AVCaptureDevice.authorizationStatus(for: .video) : .restricted }
+            if scenePhase == .active {
+                camera = InlineQRPreview.isAvailable ? AVCaptureDevice.authorizationStatus(for: .video) : .restricted
+            }
         }
     }
 
@@ -132,7 +142,7 @@ struct PairPage: View {
             lead: !isDone
                 ? "To \(addresses(of: offer))"
                 : offer.isAllKept
-                    ? "Your computer and this iPhone now talk\nto each other, wherever you are."
+                    ? PairingDevice.connected
                     : offer.runs.values.compactMap(\.reason).first ?? "Wake your computer, then try again."
         ) {
             LinkPicture(state: !isDone ? .going : offer.isAllKept ? .together : .apart)
@@ -146,7 +156,7 @@ struct PairPage: View {
             } else {
                 Button(PhoneCopy.tryAgain) { start(offer) }.buttonStyle(.pill(.filled))
                     .accessibilityIdentifier(AID.pairRetry)
-                QuietChip(title: "Scan again") { life.pairOffer = nil }.accessibilityIdentifier(AID.pairCancel)
+                QuietChip(title: PairingDevice.retry) { life.pairOffer = nil }.accessibilityIdentifier(AID.pairCancel)
             }
         }
     }
@@ -155,7 +165,7 @@ struct PairPage: View {
         offer.start(life: life, sync: sync, onboarding: onboarding)
         Task {
             await offer.task?.value
-            guard offer.isAllKept else { return }
+            guard PhoneServices.needsPhoneSetup, offer.isAllKept else { return }
             async let phone: Void = onboarding.refresh()
             async let computer: Void = onboarding.rereadComputer()
             _ = await (phone, computer)

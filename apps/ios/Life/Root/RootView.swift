@@ -1439,11 +1439,11 @@ struct RootView: View {
     /// Handles a `life://` URL from `.onOpenURL`, pasted links or E2E launch arguments. `isInApp`: he tapped it in the
     /// app, so a place in Settings opens over where he is, and back returns there.
     private func openAppURL(_ url: URL, isInApp: Bool = false) {
-        if url.scheme == "life", url.host() == "pair", let refusal = PairOffer.pairingRefusal {
+        let offer: PairOffer? = PairOffer(link: url)
+        if offer == nil, url.scheme == "life", url.host() == "pair", let refusal = PairOffer.pairingRefusal {
             toasts.post(Toast(mark: .mac, title: refusal), about: .notice("phonePairing"), stay: .seconds(5))
             return
         }
-        let offer: PairOffer? = PairOffer(link: url)
         let isTalkTap = TalkToLifeIntent.isOpening
         TalkToLifeIntent.isOpening = false
         switch LinkAction(url: url, isPairLink: offer != nil, isPairing: life.pairOffer?.phase == .pairing) {
