@@ -234,7 +234,7 @@ extension Setup {
 
     /// Shown under the Google address before he connects: exact OAuth scopes, defaults, and Workspace admin guidance.
     public static let googleUnverifiedNote =
-        "Life reads Gmail and requests permission to send mail, plus Google Calendar, Tasks and Contacts. It uses Google Calendar and Tasks if you haven’t chosen others. Connecting sends nothing. If you use Google Workspace, your admin may need to allow Life."
+        "Life reads Gmail and requests permission to send mail, plus Google Calendar, Tasks and Contacts. You approve each send. It uses Google Calendar and Tasks if you haven’t chosen others. Connecting sends nothing. If you use Google Workspace, your admin may need to allow Life."
 
     /// Shown while `connect-google` waits on his browser, which can take minutes.
     public var googleSignInNote: String? {
@@ -265,6 +265,10 @@ extension Setup {
     /// The helper's words for a sign-in that failed (it already turns gog's timeout, cancel and `access_denied` into
     /// plain words, `connect-google.ts`); nothing said, as when the helper itself was stopped, reads the same way.
     internal static func googleSignInWhy(_ err: String) -> String {
+        if err.contains("This build has no Google client") {
+            return
+                "Google sign-in isn’t available in this build. Skip for now and connect Google after installing a build that supports it."
+        }
         if err.contains("Your Google Workspace admin blocked Life")
             || err.localizedCaseInsensitiveContains("admin_policy_enforced")
             || err.localizedCaseInsensitiveContains("org_internal")

@@ -461,12 +461,16 @@ export function picked() {
 }
 
 /** The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name and email. */
-export function aiCommand() {
+export function aiCommand(defer = false) {
   const state =
     /** @type {{ ai: string | null, confirmedDraft: { email: string, name: string, phone: string } | null }} */ (
       /** @type {unknown} */ (S)
     );
-  if (state.ai === null || state.ai === "") {
+  if (
+    defer
+      ? started() || state.ai !== null
+      : state.ai === null || state.ai === ""
+  ) {
     return null;
   }
   if (started()) {
@@ -485,7 +489,7 @@ export function aiCommand() {
     "--name",
     name,
     "--engine",
-    state.ai,
+    defer ? "later" : state.ai,
     "--language",
     memoryLanguage(),
     "--never-sleep",

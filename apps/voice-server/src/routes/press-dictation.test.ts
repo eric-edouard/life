@@ -208,17 +208,20 @@ describe("POST /dictation/press", (): void => {
     });
   });
 
-  it("drops disallowed turns when a recording choice keeps others out", async (): Promise<void> => {
+  it("keeps the whole conversation he is in under my_conversations", async (): Promise<void> => {
     await world(async (env, _, services): Promise<void> => {
       enrolHim(env);
       env.db.$client.run(
-        "insert into recording_choices (revision, at, voices, audio) values (1, 0, 'people_who_agreed', 'audio_and_words')"
+        "insert into recording_choices (revision, at, voices, audio) values (1, 0, 'my_conversations', 'audio_and_words')"
       );
       loadRecordingChoices(env.db);
       const res = await postPress(services);
       expect(res.status).toBe(200);
       expect(await res.json()).toStrictEqual({
-        turns: [{ text: "book dinner", who: "owner" }],
+        turns: [
+          { text: "book dinner", who: "owner" },
+          { text: "at eight", who: "other" },
+        ],
       });
     });
   });

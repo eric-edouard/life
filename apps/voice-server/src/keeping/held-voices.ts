@@ -32,7 +32,6 @@ import {
   heldAudio,
   heldBlocks,
   heldSince,
-  keepsOnlyAgreed,
   markHeldChecked,
   modelKey,
   ownerHeardAt,
@@ -418,7 +417,6 @@ export function heldVoices(
         : null;
     };
     return waiting.map((recording) => {
-      const range = rangeOf([recording]);
       const places = placesOf(recording);
       const verdicts = new Map(
         places.map((p) => [p.id, verdictOf(recording.sourceId, p)])
@@ -436,10 +434,7 @@ export function heldVoices(
       );
       const isDecided =
         [...verdicts.values()].every((v) => v !== null) || (isUnheard && isOld);
-      // Of a recording for people who agreed only each voice may enter, never a conversation: it waits.
-      const canEnter =
-        kept.length === 0 ||
-        (!keepsOnlyAgreed(range) && isGrouped([recording]));
+      const canEnter = kept.length === 0 || isGrouped([recording]);
       return {
         isOld,
         kept:

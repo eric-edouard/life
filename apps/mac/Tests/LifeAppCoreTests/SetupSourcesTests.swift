@@ -62,6 +62,7 @@ import Testing
 
     @Test("A refused Google stays ticked with its address, holds back no other source, and retries or is skipped")
     func googleReturn() async throws {
+        #expect(Setup.googleSignInWhy("This build has no Google client").contains("isn’t available in this build"))
         let r = try Replay()
         r.integrations = [
             try fixtureIntegration("source:notes", ["id": "google"]),

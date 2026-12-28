@@ -221,6 +221,7 @@ test("setup runs these commands and no others", () => {
     ["sign-in", "codex", "models"],
     ["sign-in", "codex", "model", "gpt-6.1-sol"],
     ["init", "--name", "Sam", "--engine", "codex"],
+    ["init", "--name", "Sam", "--engine", "later"],
     ["sign-in", "claude", "install"],
     ["sign-in", "claude"],
     ["sign-in", "openrouter"],
@@ -261,6 +262,8 @@ test("setup runs these commands and no others", () => {
     ["settings"],
     ["init"],
     ["init", "--name"],
+    ["init", "--name", "Sam"],
+    ["init", "--name", "Sam", "--engine", "later", "--engine", "codex"],
     ["init", "--name", "Sam", "--engine", "gpt"],
     ["ai", "deepseek"],
     ["sign-in", "openai"],
@@ -425,6 +428,7 @@ test("setup serves local provider and network marks without remote requests", as
   const marks: [string, string][] = [
     ["/marks/providers/claude.svg", "image/svg+xml"],
     ["/marks/providers/openai.svg", "image/svg+xml"],
+    ["/marks/providers/openrouter.svg", "image/svg+xml"],
     ["/marks/providers/deepseek.svg", "image/svg+xml"],
     ["/marks/networks/google.svg", "image/svg+xml"],
     ["/marks/networks/google-drive.svg", "image/svg+xml"],
@@ -655,7 +659,7 @@ describe("setup POST /run cancellation", (): void => {
 
 describe("setup commands that change something", (): void => {
   it.each([
-    ["init", "--name", "Sample"],
+    ["init", "--name", "Sample", "--engine", "later"],
     ["ai", "codex"],
   ])("a hung %s %s ends, and the next try runs", async (...args) => {
     const asked: number[] = [];
@@ -707,7 +711,7 @@ describe("setup commands that change something", (): void => {
   });
 
   it.each([
-    ["init", "--name", "Sample"],
+    ["init", "--name", "Sample", "--engine", "later"],
     ["backup", "start", "C:\\OneDrive"],
     ["settings", "set", "sources", "[]", "--setup"],
     ["voice", "owner-confirm", "{}"],
@@ -925,7 +929,7 @@ test("Windows setup flow sets flow.done on completion and unlocks AI Continue, v
   expect(stepAnswerOf("far", { ...ctx(), hasEnabledSources: () => true })).toBe(
     "Read the last year"
   );
-  expect(stepAnswerOf("backup", ctx())).toBe("Back up here");
+  expect(stepAnswerOf("backup", ctx())).toBeNull();
   expect(
     stepAnswerOf(
       "backup",

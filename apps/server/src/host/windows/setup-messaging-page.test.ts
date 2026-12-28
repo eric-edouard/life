@@ -234,12 +234,19 @@ async function open(
   const press = (name: string) =>
     page.getByRole("button", { exact: true, name }).click();
   const row = (network: string) => page.locator(`[data-row="${network}"]`);
-  const connect = (network: string) => row(network).getByRole("button").click();
+  const detail = (network: string) =>
+    page.locator(`[data-detail="${network}"]`);
+  const connect = async (network: string) => {
+    await row(network).getByRole("button").click();
+    await detail(network)
+      .getByRole("button", { exact: true, name: SIGN_IN.next })
+      .click();
+  };
   const see = (words: string) =>
     page.getByText(words, { exact: true }).waitFor();
   const seeRows = () =>
     page.locator("h2.q", { hasText: WORDS.title }).waitFor();
-  return { connect, errors, life, page, press, ran, row, see, seeRows };
+  return { connect, detail, errors, life, page, press, ran, row, see, seeRows };
 }
 
 const inChrome = (name: string, run: (b: Browser) => Promise<void>) =>
@@ -255,28 +262,51 @@ const inChrome = (name: string, run: (b: Browser) => Promise<void>) =>
   );
 
 inChrome(
-  "messaging-rows: each network shows how it signs in, its state and the one thing to do, as on the Mac",
+  "messaging-rows: each network shows concise method, shared privacy, and pre-connection instructions before sign-in",
   async (b) => {
-    const { errors, page, row, seeRows } = await open(b);
+    const { detail, errors, page, row, seeRows } = await open(b);
     await seeRows();
     const textOf = async (network: string) =>
       (await row(network).innerText()).replaceAll(/\n+/gu, " | ");
     await row("telegram").waitFor();
-    expect(await textOf("telegram")).toContain(WORDS.methods.telegram);
+    expect(await textOf("telegram")).toContain("QR code or phone number");
     expect(await textOf("telegram")).toEndWith(WORDS.states.connect);
     expect(await textOf("line")).toContain("LINE signed out.");
     expect(await textOf("line")).toEndWith(WORDS.states.signBackIn);
     expect(await textOf("instagram")).toContain("Copying older messages.");
     expect(await textOf("instagram")).toEndWith(WORDS.states.connecting);
-    expect(await textOf("messenger")).toContain(
-      wordsOf(WORDS.methods.messenger)
-    );
+    expect(await textOf("messenger")).toContain("Private sign-in window");
     expect(await textOf("messenger")).toEndWith(WORDS.states.restart);
     expect(await textOf("linkedin")).toContain("120 messages");
     expect(await textOf("linkedin")).toEndWith(WORDS.states.ready);
-    expect(await textOf("whatsapp")).toContain(WORDS.methods.whatsapp);
+    expect(await textOf("whatsapp")).toContain("QR code or phone number");
     expect(await textOf("whatsapp")).toEndWith(WORDS.states.connect);
-    await page.getByRole("button", { name: "Import chat" }).waitFor();
+    // Shared privacy disclosure appears once below the rows.
+    await page
+      .getByText(
+        "Chats come to this PC. What Life reads goes to your chosen AI."
+      )
+      .waitFor();
+    // Expanding Connect previews full method instructions and privacy before calling the gateway.
+    await row("telegram").getByRole("button").click();
+    await detail("telegram").waitFor();
+    expect(await detail("telegram").innerText()).toContain(
+      WORDS.methods.telegram
+    );
+    expect(await detail("telegram").innerText()).toContain(
+      "Telegram messages are copied to this PC."
+    );
+    expect(asked).toEqual([]);
+    await row("telegram")
+      .getByRole("button", { exact: true, name: SIGN_IN.close })
+      .click();
+    await detail("telegram").waitFor({ state: "detached" });
+    // Older WhatsApp import expands export instructions before file picker.
+    await page.getByRole("button", { name: "Import chat" }).click();
+    await page.getByRole("button", { name: "Choose .txt file" }).waitFor();
+    expect(await page.locator("#whatsapp").innerText()).toContain(
+      "Export a chat without media in WhatsApp"
+    );
     expect(await page.locator("#go").innerText()).toBe("Continue");
     expect(await page.locator("#body").innerText()).not.toMatch(
       /\{\w+\}|undefined|Mac/u

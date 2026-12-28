@@ -200,7 +200,7 @@ describe("press-check: candidate selection and turn labeling", () => {
     expect(pressTurnsOf(silent.turns, sampled, [], voices("him"))).toEqual([]);
   });
 
-  it("applies recording choices: drops disallowed turns instead of returning unsure", () => {
+  it("keeps a clip under my_conversations only when his confirmed voice is in it", () => {
     const mixed = heardOf(
       [turn("0", 0, 3), turn("1", 3.5, 6.5), turn("2", 7, 8)],
       [
@@ -211,25 +211,14 @@ describe("press-check: candidate selection and turn labeling", () => {
     );
     const sampledMixed = pressCandidatesOf(mixed);
 
-    // People who agreed (keepsOnlyAgreed): only confirmed owner turns remain
+    // My conversations: keeps conversation when owner speaks
     expect(
       pressTurnsOf(
         mixed.turns,
         sampledMixed,
         [embedding(HIS), embedding(CLARA)],
         voices("him and clara"),
-        { keepsOnlyAgreed: true, keepsOnlySomeVoices: true }
-      )
-    ).toEqual([{ text: "my part", who: "owner" }]);
-
-    // My conversations (keepsOnlySomeVoices, !keepsOnlyAgreed): keeps conversation when owner speaks
-    expect(
-      pressTurnsOf(
-        mixed.turns,
-        sampledMixed,
-        [embedding(HIS), embedding(CLARA)],
-        voices("him and clara"),
-        { keepsOnlyAgreed: false, keepsOnlySomeVoices: true }
+        true
       )
     ).toEqual([
       { text: "my part", who: "owner" },
@@ -246,7 +235,7 @@ describe("press-check: candidate selection and turn labeling", () => {
         sampledOther,
         [embedding(CLARA)],
         voices("him and clara"),
-        { keepsOnlyAgreed: false, keepsOnlySomeVoices: true }
+        true
       )
     ).toEqual([]);
   });
@@ -375,20 +364,20 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
     }
   });
 
-  it("drops disallowed turns when a recording choice keeps others out", async () => {
+  it("gives nothing of a conversation he is not in, under my_conversations", async () => {
     const env = testDb();
     env.db.$client.run(
-      "insert into recording_choices (revision, at, voices, audio) values (1, 0, 'people_who_agreed', 'audio_and_words')"
+      "insert into recording_choices (revision, at, voices, audio) values (1, 0, 'my_conversations', 'audio_and_words')"
     );
     loadRecordingChoices(env.db);
     const speech = fakeSpeechService();
     speech.heard = heardOf(
       [turn("0", 0, 3), turn("1", 3.5, 6.5)],
-      [...said(0.2, "my words"), ...said(3.7, "other words")]
+      [...said(0.2, "their words"), ...said(3.7, "other words")]
     );
     speech.cut = ([start, end]) => ({
       durationSeconds: end - start,
-      embedding: start < 3.5 ? HIS : CLARA,
+      embedding: start < 3.5 ? STRANGER : CLARA,
     });
     try {
       const config = testConfig("http://127.0.0.1:1", {
@@ -402,9 +391,7 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
         undefined,
         () => voices("him and clara")
       );
-      expect(result).toEqual({
-        turns: [{ text: "my words", who: "owner" }],
-      });
+      expect(result).toEqual({ turns: [] });
     } finally {
       env.db.$client.run("delete from recording_choices");
       loadRecordingChoices(env.db);

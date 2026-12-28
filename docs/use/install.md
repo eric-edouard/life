@@ -16,8 +16,8 @@ Then continue [on your iPhone](#on-your-iphone) or [on your Android phone](#on-y
    turn on **Life** under **Full Disk Access**, approve the change and choose **Quit & Reopen**. Life checks access when
    it returns. If the window doesn't return, open Life from Applications. You can also choose **Skip for now**.
    Google and new chats from linked WhatsApp work without this permission.
-4. Confirm your name, choose your AI and pair your phone or choose **Pair later**. Connect accounts and set up backup
-   afterwards. Your Mac sleeps as usual unless you change it in the **L** menu.
+4. Confirm your name. Email and phone are optional. Choose your AI or **Set up later**. Memory and Ask Life
+   wait for an AI account. Scan the code or choose **Pair later** to open AI accounts, connect apps or set up backup. Your Mac sleeps as usual unless you change it in the **L** menu.
    Choose **Keep Mac awake…** → **Awake while plugged in** to prevent idle sleep without an administrator
    password. On a laptop, keeping it awake with the lid closed may need administrator approval.
    **Unlock from phone…** and **Screen and remote control…** are separate, optional choices.

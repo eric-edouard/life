@@ -3788,6 +3788,41 @@
         },
         "required": ["terms"]
       },
+      "RecordingChoiceNow": {
+        "type": "object",
+        "properties": {
+          "choice": {
+            "$ref": "#/components/schemas/RecordingChoice"
+          }
+        },
+        "required": ["choice"]
+      },
+      "RecordingChoice": {
+        "type": ["object", "null"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When he chose it: it counts for what is recorded from then on"
+          },
+          "audio": {
+            "type": "string",
+            "enum": ["audio_and_words", "words"],
+            "description": "`audio_and_words`, or `words`: the audio goes once its words are written"
+          },
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Life's number for the choice, newer than every one before"
+          },
+          "voices": {
+            "type": "string",
+            "enum": ["everyone", "my_conversations"],
+            "description": "`everyone`, or `my_conversations`: only conversations the owner speaks in, the rest deleted"
+          }
+        },
+        "required": ["at", "audio", "revision", "voices"]
+      },
       "Spending": {
         "type": "object",
         "properties": {
@@ -7480,6 +7515,59 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Vocabulary"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "life"
+      }
+    },
+    "/recording-choice": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The choice in force; null while he never made one: everyone's voice, audio and words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingChoiceNow"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "life"
+      },
+      "put": {
+        "description": "Stores his choice for what is recorded from `at` on. Refused when it isn't newer than the last, so a late retry never undoes a newer one; the same one again changes nothing.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordingChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The choice in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingChoiceNow"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A newer choice is in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

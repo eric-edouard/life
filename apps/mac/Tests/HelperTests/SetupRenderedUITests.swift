@@ -253,6 +253,11 @@ internal struct SetupRenderedUITests {
             RenderedSetupHarness.findButton(named: "Connect", in: hosting))
         #expect(connectButton.accessibilityPerformPress?() == true)
         await RenderedSetupHarness.pump(hosting)
+        let expandedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(expandedText.contains("QR code or phone number"))
+        #expect(expandedText.contains("Chats come to this Mac. What Life reads goes to your chosen AI."))
+        #expect(RenderedSetupHarness.findButton(named: "Close", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Continue", in: hosting) != nil)
         #expect(!ranCommands.contains { $0.starts(with: ["settings", "set"]) })
     }
 
@@ -354,7 +359,11 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
 
         let waitingText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(waitingText.contains("Scan this code with Life on your phone."))
         #expect(waitingText.contains("Waiting for your phone"))
+        #expect(waitingText.contains("Need the phone app?"))
+        #expect(!waitingText.contains("Need the iPhone app?"))
+        #expect(RenderedSetupHarness.findButton(named: "Pair later", in: hosting) != nil)
         let checkAgain: AnyObject = try #require(
             RenderedSetupHarness.findButton(named: "Check again", in: hosting))
         #expect(checkAgain.accessibilityPerformPress?() == true)
@@ -731,7 +740,10 @@ internal struct SetupRenderedUITests {
 
         let initialText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(initialText.contains("Is this you?"))
-        #expect(initialText.contains("Add email or phone (optional)"))
+        #expect(initialText.contains("Email (optional)"))
+        #expect(initialText.contains("Add phone number (optional)"))
+        #expect(!initialText.contains("Phone (optional)"))
+        #expect(initialText.contains("Your email helps Life recognize which messages and mail are yours."))
         #expect(!initialText.contains("Keep this Mac always on"))
         #expect(!initialText.contains("10% battery"))
         #expect(!initialText.contains("Open Login Items"))
@@ -1320,6 +1332,101 @@ internal struct SetupRenderedUITests {
         #expect(setup.backupWhy == nil)
         let keyText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(keyText.contains("LIFE-RECOVERY-KEY-LATE-1234"))
+    }
+
+    @Test("rendered-messaging-preconnect-disclosure-and-pair-later")
+    internal func renderedMessagingPreConnectDisclosureAndPairLater() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let suiteName: String = "test.rendered.v2.\(UUID().uuidString)"
+        let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: false)
+        let whatsapp: Integration = try RenderedSetupHarness.makeIntegration(
+            id: "network:whatsapp", name: "WhatsApp", state: "off",
+            overrides: [
+                "group": "messaging",
+                "sourceName": "whatsapp",
+                "privacy": "WhatsApp chats stay on this Mac until read by your AI.",
+                "requirements": [["with": "network", "kind": "sign_in", "done": false]],
+            ])
+        let line: Integration = try RenderedSetupHarness.makeIntegration(
+            id: "network:line", name: "LINE", state: "off",
+            overrides: [
+                "group": "messaging",
+                "sourceName": "line",
+                "privacy": "LINE chats stay on this Mac until read by your AI.",
+                "requirements": [["with": "network", "kind": "sign_in", "done": false]],
+            ])
+        let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [whatsapp, line])
+        defer { supervisor.stop() }
+
+        let signInNetworks: OSAllocatedUnfairLock<[String]> = .init(initialState: [])
+        let host: SetupHost = SetupHost(
+            progress: SetupProgress { _ in (0, "", "") },
+            run: { args, _ in
+                if args == ["pair", "--link"] { return (0, "life://pair?code=V2CODE", "") }
+                return (0, "{}", "")
+            },
+            stream: { _, _ in 0 },
+            computer: { .failure(.unreachable) },
+            languageMode: { _, _ in .failure(.unreachable) },
+            icloudAccounts: { "" },
+            open: { _ in },
+            activate: {},
+            closeWindow: {},
+            signIn: { network, _, _, _ in
+                signInNetworks.withLock { $0.append(network) }
+            },
+            qrImage: { QR.image($0) },
+            defaults: defaults,
+            sleep: { try await Task.sleep(for: $0) }
+        )
+        let setup: Setup = .init(
+            supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } }, pageID: "messaging")
+        defer { setup.pause() }
+        await setup.refresh()
+
+        let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        await RenderedSetupHarness.pump(hosting)
+
+        let initialText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(initialText.contains("QR code or phone number"))
+        #expect(initialText.contains("Email, password and phone PIN"))
+        #expect(initialText.contains("Chats come to this Mac. What Life reads goes to your chosen AI."))
+        #expect(!initialText.contains("WhatsApp chats stay on this Mac until read by your AI."))
+
+        // Tapping Connect reveals detailed method + per-app privacy + Continue without launching sign-in yet.
+        let connectButton: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Connect", in: hosting))
+        #expect(connectButton.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+        #expect(signInNetworks.withLock { $0 }.isEmpty)
+        let expandedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(expandedText.contains("WhatsApp chats stay on this Mac until read by your AI."))
+        #expect(RenderedSetupHarness.findButton(named: "Close", in: hosting) != nil)
+
+        // Tapping Continue inside the disclosure launches the real network sign-in window.
+        let continueButton: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Continue", in: hosting))
+        #expect(continueButton.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+        #expect(signInNetworks.withLock { $0 } == ["whatsapp"])
+
+        // Pair step shows Pair later in the footer and defers pairing cleanly.
+        setup.openPage("pair")
+        await RenderedSetupHarness.pump(hosting)
+        let pairLater: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Pair later", in: hosting))
+        #expect(pairLater.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+        #expect(setup.closingState == .pairLater)
     }
 }
 

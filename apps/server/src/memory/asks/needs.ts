@@ -223,7 +223,7 @@ const KINDS: {
   [K in Kind]: { about: string; line: (n: Of<K>) => string; page: string };
 } = {
   access: {
-    about: "Mac steps he grants",
+    about: "Mac steps to grant",
     line: (n) => accessLineOf(n.steps),
     page: briefText("ask-access-page.v3", [], { owner: "{{owner}}" }),
   },

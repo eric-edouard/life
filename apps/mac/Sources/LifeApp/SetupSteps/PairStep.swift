@@ -6,11 +6,20 @@ import SwiftUI
 /// reopened from `Pair an app…`, the QR and pairing code for a phone or any app he connects.
 struct PairStep: View {
     let setup: Setup
+    @State private var installPlatform: PhonePlatform?
+
+    private enum PhonePlatform { case iphone, android }
 
     private var mode: Setup.PairMode { setup.pairMode }
 
     var body: some View {
-        SetupPage(setup: setup, answer: nil, act: {}) {
+        SetupPage(
+            setup: setup,
+            answer: mode == .firstPhone ? "Pair later" : nil,
+            isAnswerOn: !setup.checkingPair,
+            isAnswerCream: false,
+            act: { setup.pairLater() }
+        ) {
             Part(at: 0) { Question(mode.title) }
             Part(at: 1) { Lead(mode.lead) }
             Part(at: 2) {
@@ -53,14 +62,43 @@ struct PairStep: View {
 
     /// Where the phone app comes from, tucked below the QR so scanning stays centered and immediate.
     private var install: some View {
-        DisclosureGroup("Need the iPhone app?") {
-            Sentence(
-                "Install Life on your iPhone from TestFlight using the link or invite from the person who gave you Life, then open Life and scan the code above."
-            )
+        DisclosureGroup("Need the phone app?") {
+            VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+                Sentence("Choose your device for installation instructions.")
+                HStack(spacing: Brand.Spacing.s) {
+                    platformButton("iPhone", platform: .iphone)
+                    platformButton("Android", platform: .android)
+                }
+                if let installPlatform {
+                    Sentence(
+                        installPlatform == .iphone
+                            ? "Install Life on your iPhone from TestFlight using the link or invite from the person who gave you Life, then open Life and scan the code above."
+                            : "Install Life on your Android phone using the download link or invite from the person who gave you Life, then open Life and scan the code above."
+                    )
+                }
+            }
             .padding(.top, Brand.Spacing.xs)
         }
         .font(Brand.sans(Brand.TextSize.line))
         .foregroundStyle(Brand.muted)
+    }
+
+    private func platformButton(_ title: String, platform: PhonePlatform) -> some View {
+        let selected = installPlatform == platform
+        return Button {
+            installPlatform = platform
+        } label: {
+            Text(title)
+                .font(Brand.sans(Brand.FontSize.small, Brand.Weight.semibold))
+                .foregroundStyle(selected ? Brand.on : Brand.fg)
+                .padding(.horizontal, Brand.Spacing.m)
+                .frame(height: Brand.Size.compactControlHeight)
+                .background(selected ? Brand.fg : Brand.tint, in: Brand.pill)
+                .padding(.vertical, Brand.Spacing.xs)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// The QR the phone scans (auto-shown for 5 minutes) and the pairing code any app asks for; on first setup, also
@@ -92,20 +130,13 @@ struct PairStep: View {
                             Brand.muted)
                         Spacer(minLength: Brand.Spacing.s)
                         Chip(words: "Check again") { Task { await setup.checkPhone() } }.disabled(setup.checkingPair)
-                        QuietChip(words: "Pair later") { setup.pairLater() }.disabled(setup.checkingPair)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Sentence(
                         setup.pairCheckNote
-                            ?? "Open Life on your iPhone and scan this code. Once paired, Life sets up your web address in the background."
+                            ?? "Once paired, Life sets up your web address in the background."
                     )
                     if setup.isPairLate { late }
-                } else if mode == .firstPhone {
-                    HStack {
-                        Spacer()
-                        QuietChip(words: "Pair later") { setup.pairLater() }
-                        Spacer()
-                    }
                 }
             }
         }
@@ -118,13 +149,10 @@ struct PairStep: View {
             Sentence(
                 Text("Not paired yet.").font(Brand.sans(Brand.TextSize.body, Brand.Weight.bold))
                     + Text(" Check that:"))
-            Sentence("•  Life is open on your iPhone and you scanned this code from it")
+            Sentence("•  Life is open on your phone and you scanned this code from it")
             Sentence("•  The app says it’s connected to this Mac")
             Sentence("•  The code is less than 5 minutes old")
-            HStack(spacing: Brand.Spacing.s) {
-                Chip(words: "New code") { setup.showCode() }
-                Chip(words: "Skip, pair later from the menu bar") { setup.pairLater() }
-            }
+            Chip(words: "New code") { setup.showCode() }
         }
     }
 
@@ -178,7 +206,7 @@ private extension Setup.PairMode {
 
     var lead: String {
         switch self {
-        case .firstPhone: "Everything else happens on your phone, with Life."
+        case .firstPhone: "Scan this code with Life on your phone."
         case .app: "Scan with Life on your phone. Any other app takes the connector address, then the pairing code."
         case .paired: "Life goes on from there."
         }

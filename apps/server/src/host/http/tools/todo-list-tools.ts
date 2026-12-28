@@ -30,7 +30,7 @@ import { sharedWrite } from "./shared-write";
 
 const ChangeTodoItemArgs = Change.extend({
   obs: ObservationId.optional().describe(
-    "Instead of `said`, for an add only (his auto-add permission): the obs_ id of his own spoken to-do or promise. Life checks it and quotes it; at most 20 a day, off once he undoes one."
+    "Instead of `said`, for an add only ({{owner}}'s auto-add permission): the obs_ id of {{owner}}'s own spoken to-do or promise. Life checks it and quotes it; at most 20 a day, off once {{owner}} undoes one."
   ),
   said: AskedChange.shape.said.optional(),
 });
@@ -93,8 +93,8 @@ export const CHANGE_TODO_ITEM = sharedWrite({
   },
   get says(): readonly [string, string] {
     return [
-      `Change his to-do list on explicit ask (\`said\`); except add, \`target\` from \`read_open_todo_items\`. ${reminderChoices().list}`,
-      `Change the owner's to-do list on explicit request (\`said\`). Add, edit, done, undone, remove or restore into \`list\`. Except add, use \`target\` from \`read_open_todo_items\`. Connector adds may cite \`obs\` under auto-add permission. Google Tasks also lacks restore, sections and urgent. \`due\` is YYYY-MM-DD or YYYY-MM-DD HH:mm in the computer's zone (\`read_settings\` key \`todoList\`). Never drop the time. Check \`result\` and \`line\`. Duplicate means same title only, nothing changed. ${Object.values(reminderChoices()).join(" ")} "Remind me" alone never goes here: Life keeps and rings it itself (\`change_reminder\`, on his words in Life's app). An item only when he names that app, or says "my list". A saved alert does not prove delivery.`,
+      `Change {{owner}}'s to-do list on explicit ask (\`said\`); except add, \`target\` from \`read_open_todo_items\`. ${reminderChoices().list}`,
+      `Change the owner's to-do list on explicit request (\`said\`). Add, edit, done, undone, remove or restore into \`list\`. Except add, use \`target\` from \`read_open_todo_items\`. Connector adds may cite \`obs\` under auto-add permission. Google Tasks also lacks restore, sections and urgent. \`due\` is YYYY-MM-DD or YYYY-MM-DD HH:mm in the computer's zone (\`read_settings\` key \`todoList\`). Never drop the time. Check \`result\` and \`line\`. Duplicate means same title only, nothing changed. ${Object.values(reminderChoices()).join(" ")} "Remind me" alone never goes here: Life keeps and rings it itself (\`change_reminder\`, on {{owner}}'s words in Life's app). An item only when {{owner}} names that app, or says "my list". A saved alert does not prove delivery.`,
     ];
   },
 });
@@ -118,7 +118,7 @@ export const TODO_LIST_TOOLS = [
         ...(next === undefined ? {} : { next }),
       };
     },
-    says: "His open to-do items (JSON), when he asks what is on his list (due on a day: `read_day`), of one list or all: each one's id (what `change_todo_item` takes), title, notes, due, list and section, and every list's sections (none in Google Tasks), empty ones too.",
+    says: "{{owner}}'s open to-do items (JSON), when {{owner}} asks what is on {{owner}}'s list (due on a day: `read_day`), of one list or all: each one's id (what `change_todo_item` takes), title, notes, due, list and section, and every list's sections (none in Google Tasks), empty ones too.",
     surfaces: ["connector", "reads"],
   }),
 ];

@@ -5,12 +5,7 @@ import type { Db } from "@voice/db";
 
 import type { ProfilesByModel } from "../../speakers/index";
 import { readProfiles } from "../../speakers/index";
-import {
-  keepsOnlyAgreed,
-  keepsOnlySomeVoices,
-  quietIn,
-  record,
-} from "../../store/index";
+import { keepsOnlySomeVoices, quietIn, record } from "../../store/index";
 import type {
   Embedding,
   Heard,
@@ -47,11 +42,6 @@ export interface PressCandidates {
   candidates: CandidateSample[];
   owners: (number | null)[];
   words: Heard["words"];
-}
-
-export interface PressPrivacy {
-  keepsOnlyAgreed: boolean;
-  keepsOnlySomeVoices: boolean;
 }
 
 export type PressHeard =
@@ -99,15 +89,15 @@ export function pressCandidatesOf(
 }
 
 /**
- * Labels each word's speaker (`owner`, `other` or `unsure`), drops turns disallowed by the clip's recording choice,
- * and joins neighbouring words with the same `who`. Pure.
+ * Labels each word's speaker (`owner`, `other` or `unsure`) and joins neighbouring words with the same `who`. Where his
+ * recording choice keeps only his conversations (`onlySome`), a clip without his confirmed voice gives nothing. Pure.
  */
 export function pressTurnsOf(
   turns: Pick<Heard, "turns">["turns"],
   sampled: PressCandidates,
   embeddings: readonly (Embedding | null)[],
   profiles: ProfilesByModel,
-  privacy: PressPrivacy = { keepsOnlyAgreed: false, keepsOnlySomeVoices: false }
+  onlySome = false
 ): PressTurn[] {
   if (sampled.words.length === 0) {
     return [];
@@ -136,17 +126,12 @@ export function pressTurnsOf(
       ? "unsure"
       : (speakerWho.get(speaker) ?? "unsure");
   });
-  const hasOwner = wordWhos.includes("owner");
-  const isAllowed = (who: PressWho) =>
-    privacy.keepsOnlyAgreed
-      ? who === "owner"
-      : privacy.keepsOnlySomeVoices
-        ? hasOwner
-        : true;
+  if (onlySome && !wordWhos.includes("owner")) {
+    return [];
+  }
   const out: PressTurn[] = [];
   for (const [i, w] of sampled.words.entries()) {
     const who = wordWhos[i] ?? "unsure";
-    if (!isAllowed(who)) continue;
     const token = w.text.trim();
     if (token === "") continue;
     const last = out.at(-1);
@@ -174,7 +159,6 @@ export async function hearPress(
   const isHeld = () => quietIn(db, [from - QUIET_SLACK_MS, to]).length > 0;
   const range = { end: to, start: from };
   const onlySome = keepsOnlySomeVoices(range);
-  const onlyAgreed = keepsOnlyAgreed(range);
   const told = (
     answer: PressHeard,
     extra: { embedMs?: number; hearingMs?: number } = {}
@@ -268,7 +252,7 @@ export async function hearPress(
     sampled,
     embeddings,
     profilesOf(db),
-    { keepsOnlyAgreed: onlyAgreed, keepsOnlySomeVoices: onlySome }
+    onlySome
   );
   return told({ turns }, { embedMs, hearingMs });
 }

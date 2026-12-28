@@ -699,6 +699,7 @@ const MEMORY_AIS = ["openrouter", "claude", "codex"] as const;
  * this: its key goes there only while it is his engine (SECURITY.md, "What leaves the Mac").
  */
 export const readReadyEngines = async (): Promise<Engine[]> => {
+  if (readSettings().aiDeferred) return [];
   const ready = await Promise.all(
     MEMORY_AIS.map(async (engine) => {
       if (PROVIDERS[engine].isPrepaid) {

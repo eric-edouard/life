@@ -360,9 +360,9 @@ export function clearUiFailure(surface) {
 export function endNoticeFor(kind, current) {
   if (kind === "pairLater") {
     return {
-      detail: "Life is running on this Mac, and your iPhone isn’t paired yet.",
+      detail: "You can pair your phone anytime.",
       showLife: true,
-      title: "Almost ready",
+      title: "Life is running",
     };
   }
   if (!current) {
@@ -391,7 +391,7 @@ export function endNoticeFor(kind, current) {
     };
   }
   return {
-    detail: "Life is running on this Mac. Go on with your iPhone.",
+    detail: "Life is running on this Mac. Go on with your phone.",
     showLife: true,
     title: "You’re connected",
   };

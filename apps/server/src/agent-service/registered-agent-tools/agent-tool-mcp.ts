@@ -40,7 +40,7 @@ import { workToolsOf } from "./work-tools";
 
 /** His words, as the agent tool server finds them in his ask: the main session's `said`. */
 const HIS_WORDS =
-  "on his words (`said`, his own words from this or a recent ask)";
+  "on {{owner}}'s words (`said`, {{owner}}'s own words from this or a recent ask)";
 
 /**
  * A shared write's first line through the agent tool server of an agent in `role`, by the roles whose agent tool server
@@ -69,6 +69,8 @@ const NARROW_ROLE_EXCLUDED_READS = [
   "read_processing_runs",
   "read_memory_changes",
   "read_system_resource_samples",
+  "read_calendar",
+  "search_chat_messages",
 ] as const;
 
 /**
@@ -81,14 +83,13 @@ export function readsServerOf(
   grant?: TurnCredentialGrant
 ) {
   const role = agentToolRoleOf(agentOf(agentService.db, id), grant?.power);
-  const server = buildServer(
-    "reads",
-    role === "reminders" || role === "peers" || role === "host_update"
+  const server = buildServer("reads", {
+    ...(role === "main" ? { isMainSession: true } : {}),
+    ...(role === "reminders" || role === "peers" || role === "host_update"
       ? { excludeTools: NARROW_ROLE_EXCLUDED_READS }
-      : undefined
-  );
+      : {}),
+  });
   if (role === "main") {
-    server.isMainSession = true;
     server.spokenEvidence = (conversation, refs) =>
       readSpokenEvidence(agentService.db, conversation, refs);
     server.pages.set(

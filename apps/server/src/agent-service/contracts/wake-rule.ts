@@ -78,7 +78,7 @@ export const AgentWaitAsk = AgentWait.extend({
     .literal(true)
     .optional()
     .describe(
-      "Drop every standing filter not named again in `events`: he lifted a standing watch"
+      "Drop every standing filter not named again in `events`: {{owner}} lifted a standing watch"
     ),
   expectedRevision: z
     .int()

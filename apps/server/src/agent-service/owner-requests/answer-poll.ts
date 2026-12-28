@@ -58,7 +58,7 @@ const claimMatterCardWorker = (
   const claimed = claimStandingWorkerForMatter(agentService.db, matterId, {
     openedBy: "owner",
     scope: readScopeOfMatter(matterId),
-    workerBrief: () => briefText("worker-brief.v1"),
+    workerBrief: () => briefText("worker-brief.v2"),
   });
   if (claimed === undefined) {
     opts.onPendingWorker?.();

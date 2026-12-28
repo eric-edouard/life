@@ -93,12 +93,13 @@ test("desktop first run shares the same decisions and leaves power out of identi
       "You",
       [
         "Is this you?",
-        "Add email or phone (optional)",
+        "Email (optional)",
+        "Add phone number (optional)",
         "Life uses your name, email and phone to know which messages and mail are yours.",
       ],
     ],
-    ["AI", ["Which AI should Life use?", "Edit details"]],
-    ["Pair", ["Now your phone", "Pair later"]],
+    ["AI", ["Which AI should Life use?", "Edit details", "Set up later"]],
+    ["Pair", ["Now your phone", "Pair later", "Need the phone app?"]],
   ] as const) {
     const mac = source(`mac/Sources/LifeApp/SetupSteps/${view}Step.swift`);
     for (const word of words) {

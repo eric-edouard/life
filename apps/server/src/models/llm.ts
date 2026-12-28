@@ -361,13 +361,15 @@ export function callCharsOf(llm: Llm) {
  * 5 s. Offline (travelling, a VPN down) nothing Life schedules can work. The request carries no key and no text.
  */
 export const isModelProviderReachable = (engine = llmFor("main").engine) =>
-  fetch(`https://${requireProvider(engine).host}`, {
-    method: "HEAD",
-    signal: AbortSignal.timeout(5000),
-  }).then(
-    () => true,
-    () => false
-  );
+  settings().aiDeferred
+    ? Promise.resolve(false)
+    : fetch(`https://${requireProvider(engine).host}`, {
+        method: "HEAD",
+        signal: AbortSignal.timeout(5000),
+      }).then(
+        () => true,
+        () => false
+      );
 
 /**
  * What the AI integration's requirements read, once for the integration read. It checks that the Claude Code program is
@@ -378,7 +380,10 @@ export const isModelProviderReachable = (engine = llmFor("main").engine) =>
 export async function readEngineCheck(engine = readEngine()) {
   const p = requireProvider(engine);
   const { check, host } = p;
-  const met = await check?.();
+  const met: Awaited<ReturnType<NonNullable<typeof check>>> | undefined =
+    settings().aiDeferred
+      ? { installed: false, signedIn: false }
+      : await check?.();
   return {
     credits: met?.credits ?? null,
     host,
@@ -406,6 +411,7 @@ export const engineKeys = () =>
  * Codex plan); `quota` and `metered` read one only then. The others count only tokens.
  */
 export const hasQuota = (engine?: Engine) =>
+  !settings().aiDeferred &&
   requireProvider(llmFor("main", engine).engine).quota !== undefined;
 
 /**
@@ -514,6 +520,8 @@ export async function askOnce(
       mockUrl === null ? askLocalPhoto(opts) : askMockPhoto(mockUrl, opts)
     );
   }
+  if (settings().aiDeferred)
+    throw new Error("Choose an AI account in Life first.");
   const { llm, reads } = opts;
   const dir = opts.ephemeral === true ? undefined : opts.dir;
   if (!Object.values(reads).some((n) => (n ?? 0) > 0)) {

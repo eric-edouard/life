@@ -91,18 +91,34 @@ struct SourcesStep: View {
             .foregroundStyle(Brand.muted)
         } else if setup.needsGoogleReconnect {
             Tile {
+                Sentence("Sign-in didn’t finish. Try again with this account or choose another.")
                 Field(label: "Reconnect Google", text: $setup.extraGoogle)
                     .disabled(setup.sourceProgress != nil)
                 Lead(Setup.googleUnverifiedNote)
-                Chip(words: "Connect account") { connectAnotherGoogle() }
-                    .disabled(setup.sourceProgress != nil)
-                    .opacity(setup.sourceProgress != nil ? Brand.Opacity.disabled : Brand.Opacity.opaque)
+                Chip(words: "Try again") { connectAnotherGoogle() }
+                    .disabled(setup.isSigningInToGoogle || setup.sourceProgress != nil)
+                    .opacity(
+                        setup.isSigningInToGoogle || setup.sourceProgress != nil
+                            ? Brand.Opacity.disabled : Brand.Opacity.opaque)
+            }
+            .onAppear {
+                if setup.extraGoogle.trimmed.isEmpty {
+                    let known = setup.googleEmail.trimmed.isEmpty ? setup.email.trimmed : setup.googleEmail.trimmed
+                    if !known.isEmpty { setup.extraGoogle = known }
+                }
             }
         } else if setup.ticked.contains("google") {
             Tile {
                 Field(label: "Google email address", text: $setup.googleEmail)
                     .disabled(setup.sourceProgress != nil)
                 Lead(Setup.googleUnverifiedNote)
+                if setup.rowWhy["google"] != nil {
+                    Chip(words: "Try again") { connectOrAdvance() }
+                        .disabled(setup.isSigningInToGoogle || setup.sourceProgress != nil)
+                        .opacity(
+                            setup.isSigningInToGoogle || setup.sourceProgress != nil
+                                ? Brand.Opacity.disabled : Brand.Opacity.opaque)
+                }
             }
         }
     }

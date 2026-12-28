@@ -1,5 +1,7 @@
 import { describe, expect, it, setSystemTime, test } from "bun:test";
 
+import { z } from "zod";
+
 import { parseChatFileToken } from "../../../core/chat-file-token";
 import { NO_DELETIONS } from "../../../memory/corrections/deletions";
 import { chatRefOf } from "../../../memory/refs/refs";
@@ -183,6 +185,49 @@ test("search_chat_messages never answers his hidden messages; change_local_chat_
   expect(
     after.hits.map((h: { message: { id: string } }) => h.message.id)
   ).toEqual([`msg:whatsapp|${id("1")}`]);
+});
+
+// search-cursor-names-only-shown: "there is more" never points at, or hints at, a message he hid or deleted.
+test("search_chat_messages pages over hidden and deleted messages without naming one", async () => {
+  indexChatsOnce(sources, NO_DELETIONS);
+  const Page = z.object({
+    earlier: z.string().nullable(),
+    hits: z.array(z.object({ message: z.object({ id: z.string() }) })),
+  });
+  const page = async (more: object) => {
+    const { earlier, hits } = Page.parse(
+      await toolAnswerOf("search_chat_messages", {
+        limit: 1,
+        q: "dinner",
+        ...more,
+      })
+    );
+    return { earlier, ids: hits.map((h) => h.message.id) };
+  };
+  const older = `msg:whatsapp|${id("1")}`;
+  const newer = `msg:whatsapp|${id("2")}`;
+  const first = await page({});
+  expect(first.ids).toEqual([newer]);
+  expect(first.earlier).toBeString();
+  expect(await page({ before: first.earlier })).toEqual({
+    earlier: null,
+    ids: [older],
+  });
+  // The older one deleted, still in the index: the newer one is the last.
+  set.deletions({ ...NO_DELETIONS, refs: new Set([older]) });
+  expect(await page({})).toEqual({ earlier: null, ids: [newer] });
+  set.deletions(NO_DELETIONS);
+  const hide = (ref: string) =>
+    toolAnswerOf("change_local_chat_state", {
+      chats: [{ chat: chatRefOf("whatsapp", BEN) }],
+      hide: [ref],
+    });
+  // The newer one hidden: the older one fills the page.
+  await hide(newer);
+  expect(await page({})).toEqual({ earlier: null, ids: [older] });
+  // Both hidden: nothing, and no sign that something matched.
+  await hide(older);
+  expect(await page({})).toEqual({ earlier: null, ids: [] });
 });
 
 // The chat wire as Kit decodes it: merged rows, archived rows, a person's page, a page around a message, every kind of

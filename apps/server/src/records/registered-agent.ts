@@ -39,7 +39,7 @@ export const EventFilter = z
       .max(320)
       .optional()
       .describe(
-        "Only mail that reached this account of his: any of its addresses, aliases included (an unknown one is refused with his accounts)"
+        "Only mail that reached this account of {{owner}}'s: any of its addresses, aliases included (an unknown one is refused with {{owner}}'s accounts)"
       ),
     after: z.iso
       .datetime()
@@ -60,7 +60,7 @@ export const EventFilter = z
       "Only this chat: its key, as `read_chat_history` gives it"
     ),
     from_me: optionalFlag.describe(
-      "Only his own messages (true) or only others' (false); omit for both"
+      "Only {{owner}}'s own messages (true) or only others' (false); omit for both"
     ),
     is_group: optionalFlag.describe(
       "Only group chats (true) or only 1:1 chats (false); mail and the apps that can't tell (LINE, Instagram, Messenger, LinkedIn, Telegram) match neither"
@@ -87,7 +87,7 @@ export const EventFilter = z
         "What is said in any wording or language (may take a few minutes; not with `payments`, `places`, `quantity`, coordinates, `is_group` or `account`). Combined with `person`, `chat`, `channels`, `from_me` or `text_matches`, both must hold"
       ),
     person: optionalText.describe(
-      "Who: a name, handle or person id. Matches who wrote it; on his own messages, the other side of a 1:1 chat or a mail's recipients"
+      "Who: a name, handle or person id. Matches who wrote it; on {{owner}}'s own messages, the other side of a 1:1 chat or a mail's recipients"
     ),
     quantity: optionalText.describe(
       "The name of a quantity the event holds, compared with `above` and `below`"
@@ -97,7 +97,7 @@ export const EventFilter = z
       .positive()
       .optional()
       .describe(
-        "With `latitude` and `longitude`: how near, in meters (100 by default, as `read_places_visited`'s `radiusM`), sized to the place and to how he arrives: a building or a door ~100; a neighbourhood or a station on foot 500 to 1,000; a city by car or train its whole area (tens of km); by plane its airport, or the whole region. Check where he is now and how he travels first (`read_places_visited`, his calendar, bookings)"
+        "With `latitude` and `longitude`: how near, in meters (100 by default, as `read_places_visited`'s `radiusM`), sized to the place and to how {{owner}} arrives: a building or a door ~100; a neighbourhood or a station on foot 500 to 1,000; a city by car or train its whole area (tens of km); by plane its airport, or the whole region. Check where {{owner}} is now and how {{owner}} travels first (`read_places_visited`, {{owner}}'s calendar, bookings)"
       ),
     text_matches: z
       .string()
@@ -132,13 +132,13 @@ export const WaitFilter = EventFilter.extend({
     .max(1200)
     .optional()
     .describe(
-      "How long events must be quiet before they wake you, in seconds (at most 20 minutes): longer for a chatty person or matter; the longest your wait names holds for all of it, else his default"
+      "How long events must be quiet before they wake you, in seconds (at most 20 minutes): longer for a chatty person or matter; the longest your wait names holds for all of it, else {{owner}}'s default"
     ),
   standing: z
     .literal(true)
     .optional()
     .describe(
-      'Keep this filter in every later wait until he lifts it (`end_standing`): his "watch this whole chat"'
+      'Keep this filter in every later wait until {{owner}} lifts it (`end_standing`): {{owner}}\'s "watch this whole chat"'
     ),
 }).strict();
 export type WaitFilter = z.infer<typeof WaitFilter>;
@@ -181,7 +181,7 @@ export const QuietLine = z.object({
     )
     .optional()
     .describe(
-      "What you are doing now, in a few plain words he reads on his phone (`Sorting 2023`); replaces your last line with `eta`"
+      "What you are doing now, in a few plain words {{owner}} reads on {{owner}}'s phone (`Sorting 2023`); replaces your last line with `eta`"
     ),
   eta: z.iso
     .datetime()

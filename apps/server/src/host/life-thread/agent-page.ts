@@ -31,19 +31,19 @@ const isPast = (i: Item) =>
   i.kind === "entry" ||
   (i.isOpen !== true && i.ref?.startsWith("dec_") === true);
 
-/** `page` held to `AGENT_PAGE_CHARS`. Pure. */
+/** `page` held to about `chars`. Pure. */
 export function agentPageOf<
   P extends {
     earlier: string | null;
     items: readonly Item[];
     nextEntries?: unknown;
   },
->(page: P) {
+>(page: P, chars = AGENT_PAGE_CHARS) {
   const open = page.items.filter((i) => i.isOpen === true).toReversed();
-  const shownOpen = fitting(open, AGENT_PAGE_CHARS / 2);
+  const shownOpen = fitting(open, chars / 2);
   const past = page.items.filter(isPast).toReversed();
   const newest = past[0];
-  let { kept } = fitting(past, AGENT_PAGE_CHARS - shownOpen.used);
+  let { kept } = fitting(past, chars - shownOpen.used);
   if (kept.length === 0 && newest) {
     kept = [newest];
   }
@@ -65,4 +65,40 @@ export function agentPageOf<
     ),
     ...(openRequestsLeftOut > 0 ? { openRequestsLeftOut } : {}),
   };
+}
+
+/** Every text inside `value` longer than `max` cut there, in place. */
+function clipTexts(value: object, max: number) {
+  for (const key of Object.keys(value)) {
+    const v: unknown = Reflect.get(value, key);
+    if (typeof v === "string" && v.length > max) {
+      Reflect.set(value, key, `${v.slice(0, max)} [cut]`);
+    } else if (typeof v === "object" && v !== null) {
+      clipTexts(v, max);
+    }
+  }
+}
+
+/**
+ * `agentPageOf` whole within `budget` characters, so no later cut drops its newest items while `earlier` skips them.
+ * One item alone over it keeps the head of its long texts. Pure.
+ * shortcut: about 100 entries sharing one millisecond would still be cut, and the answer's `cut` says so; split an
+ * instant in the cursor if that ever happens.
+ */
+export function agentPageWithin<P extends Parameters<typeof agentPageOf>[0]>(
+  page: P,
+  budget: number
+) {
+  let chars = budget;
+  let shown = agentPageOf(page, chars);
+  const isOver = (p: unknown) => JSON.stringify(p).length > budget;
+  while (isOver(shown) && chars > 1000) {
+    chars /= 2;
+    shown = agentPageOf(page, chars);
+  }
+  for (let most = 8000; isOver(shown) && most >= 125; most /= 2) {
+    shown = structuredClone(shown);
+    clipTexts(shown, most);
+  }
+  return shown;
 }

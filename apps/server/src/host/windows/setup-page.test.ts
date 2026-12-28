@@ -817,22 +817,12 @@ for (const [id, name] of [
         await later.click();
         await page.locator("h2.q", { hasText: "Now your phone" }).waitFor();
         await page.locator("[data-pair-later]:visible").first().click();
-        await page.locator("h2.q", { hasText: "Almost ready" }).waitFor();
+        await page.locator("h2.q", { hasText: "Life is running" }).waitFor();
         await page
           .locator(".kv", { hasText: "Memory" })
           .getByText(waiting)
           .waitFor();
-        // A link and a button side by side hold their words on one line.
-        const [show, pair] = await Promise.all(
-          ["Show Life", "Pair now"].map((words) =>
-            page.getByText(words, { exact: true }).evaluate((el) => {
-              const range = document.createRange();
-              range.selectNodeContents(el);
-              return range.getBoundingClientRect().top;
-            })
-          )
-        );
-        expect(Math.abs((show ?? 0) - (pair ?? 99))).toBeLessThan(1);
+        await page.locator('[data-open-step="pair"]').waitFor();
         await captureOf(page, `windows-f4-${id}-finished`);
         // Paid or signed in since: the same page says so by itself.
         state = "working";
@@ -1100,9 +1090,8 @@ test.skipIf(!browser)(
       await page.locator("[data-refresh-folders]").waitFor();
       const go = page.locator("#go");
       const skip = page.getByRole("button", { name: "Skip for now" });
-      expect(await go.textContent()).toBe("Back up here");
-      expect(await go.isEnabled()).toBe(false);
-      const before = [await skip.boundingBox(), await go.boundingBox()];
+      expect(await go.isVisible()).toBe(false);
+      expect(await skip.isVisible()).toBe(true);
       await captureOf(page, "windows-5-no-folder");
 
       folders = [
@@ -1112,9 +1101,9 @@ test.skipIf(!browser)(
       await page.locator("[data-refresh-folders]").click();
       const cards = page.locator('[data-bk][role="radio"]');
       await cards.first().waitFor();
-      expect([await skip.boundingBox(), await go.boundingBox()]).toEqual(
-        before
-      );
+      expect(await go.isVisible()).toBe(true);
+      expect(await go.textContent()).toBe("Back up here");
+      expect(await go.isEnabled()).toBe(false);
       expect(await page.locator('[data-bk][aria-checked="true"]').count()).toBe(
         0
       );
@@ -1554,7 +1543,7 @@ test.skipIf(!browser)(
       );
       await page.locator("[data-skip-sources]").click();
       await passMessaging(page);
-      await page.locator("h2.q", { hasText: "Almost ready" }).waitFor();
+      await page.locator("h2.q", { hasText: "Life is running" }).waitFor();
       expect(googleStarts).toEqual([]);
 
       // 4. Backup step: loading state -> failed error -> Check again finds OneDrive -> empty rescan clears stale selection so Skip does not run backup start.
@@ -1588,7 +1577,7 @@ test.skipIf(!browser)(
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
       await page.locator('[data-open-step="backup"]').click();
       await page.locator("[data-refresh-folders]").waitFor();
-      await page.locator("#go:disabled", { hasText: "Back up here" }).waitFor();
+      expect(await page.locator("#go").isVisible()).toBe(false);
       await page.locator("#skip").click();
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
       expect(backupStarts).toEqual([]);
@@ -2309,9 +2298,9 @@ test.skipIf(!browser)(
         });
       }
 
-      // 2. Pair later -> Almost ready (never claims You're connected; respects deferral with Close for now primary).
+      // 2. Pair later -> Life is running (neutral, exposes AI, Connect apps, Backup and Pair directly, Close for now primary).
       await page.locator("[data-pair-later]").first().click();
-      await page.locator("h2.q", { hasText: "Almost ready" }).waitFor();
+      await page.locator("h2.q", { hasText: "Life is running" }).waitFor();
       expect(await page.locator("body").innerText()).not.toContain(
         "You’re connected"
       );
@@ -2324,9 +2313,9 @@ test.skipIf(!browser)(
         });
       }
 
-      // 3. Click secondary Pair now -> mints exactly ONE new code (never 2 competing codes) -> pairing confirms -> You're connected.
+      // 3. Click Pair -> mints exactly ONE new code (never 2 competing codes) -> pairing confirms -> You're connected.
       expect(pairMints).toBe(1);
-      await page.getByRole("button", { name: "Pair now", exact: true }).click();
+      await page.getByRole("button", { name: "Pair", exact: true }).click();
       await page.locator("h2.q", { hasText: "Now your phone" }).waitFor();
       await page.locator("#qr svg").waitFor();
       expect(pairMints).toBe(2);
@@ -2908,7 +2897,7 @@ test.skipIf(!browser)(
       }
     );
     try {
-      await page.getByText("Life will check again automatically.").waitFor();
+      await page.getByText("Life checks again automatically.").waitFor();
       await captureOf(page, "windows-p2-backup-none");
       folders.push(DRIVE);
       const card = page.locator('[data-bk][role="radio"]');
@@ -4186,4 +4175,48 @@ test.skipIf(!browser)(
     }
   },
   20_000
+);
+
+test.skipIf(!browser)(
+  "AI later reaches pairing without installing or signing in",
+  async () => {
+    if (!browser) return;
+    const page = await newSetupPage(browser);
+    const calls: string[][] = [];
+    let started = false;
+    try {
+      page.setDefaultTimeout(4500);
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { started, phonePaired: false } })
+      );
+      await page.route("**/settings", (route) => route.fulfill({ json: {} }));
+      await page.route("**/integrations", (route) =>
+        route.fulfill({ json: [] })
+      );
+      await page.route("**/run", (route) => {
+        const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
+        calls.push(args);
+        if (args[0] === "init") started = true;
+        return route.fulfill({ body: "{}\nexit: 0" });
+      });
+      await page.goto(setup.url);
+      await page.locator("#go", { hasText: "Start" }).click();
+      await page.locator("#name").fill("Sample Owner");
+      await page.locator("#go", { hasText: "That’s me" }).click();
+      await page.locator("[data-defer-ai]").click();
+      await page.locator("[data-pair-later]").waitFor();
+      expect(calls.filter((a) => a[0] === "init")).toHaveLength(1);
+      expect(calls.find((a) => a[0] === "init")).toContain("later");
+      expect(
+        calls.some((a) =>
+          ["ai", "sign-in", "install-claude", "install-codex"].includes(
+            a[0] ?? ""
+          )
+        )
+      ).toBe(false);
+    } finally {
+      await page.close();
+    }
+  },
+  15000
 );

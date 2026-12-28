@@ -707,7 +707,7 @@ export {
   screenWordsFoundWithMeaning,
   searchScreenWordsForPhone,
 } from "./screen-words-read";
-export type { IndexedSource } from "./chat-search-index";
+export type { ChatSearchHit, IndexedSource } from "./chat-search-index";
 export {
   ChatSearchCursor,
   chatsNamedOf,

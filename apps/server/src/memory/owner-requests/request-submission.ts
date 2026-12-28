@@ -296,7 +296,7 @@ export const Ask = z
       .max(100)
       .optional()
       .describe(
-        "The `ask.told` id of his ask this card answers, when he asked to be told this or asked for this work. Checked: a false one is refused. It lets the card push under his Only what I ask."
+        "The `ask.told` id of {{owner}}'s ask this card answers, when {{owner}} asked to be told this or asked for this work. Checked: a false one is refused. It lets the card push under {{owner}}'s Only what I ask."
       ),
     /** The short imperative line he reads first ("Pick a clinic for the scan"); required of a new card (`askFieldsProblemOf`), absent on cards asked before it. */
     ask: oneLine(80).optional(),

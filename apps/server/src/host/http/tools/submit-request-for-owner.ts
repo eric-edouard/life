@@ -49,7 +49,7 @@ export const TypedPart = z
   })
   .strict()
   .describe(
-    "His phone or Mac app only: his own message from its composer, as `{draft, seenUpTo, sameSecond}`, alone. Life fills the card and asks it silently."
+    "{{owner}}'s phone or Mac app only: {{owner}}'s own message from its composer, as `{draft, seenUpTo, sameSecond}`, alone. Life fills the card and asks it silently."
   );
 
 /** A card as `submit_request_for_owner` takes it: an asker's, or his own typed card (`typed`, the connector's alone). */

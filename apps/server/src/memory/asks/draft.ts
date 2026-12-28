@@ -77,7 +77,9 @@ export const MessageDraft = z
     subject: oneLine(200).optional(),
     text: z.string().min(1).max(4000).optional(),
     /** A chat key on `channel`, or a person with one 1:1 chat there; stored as the chat's name. */
-    to: oneLine(400),
+    to: oneLine(400).describe(
+      "A chat's key as `read_chat_history` gives it (never a `chat:` ref), a person with one 1:1 chat on `channel`, or mail addresses"
+    ),
     /** Plain translation of `text` into the owner's memory language when `text` is in another language he reads with effort; shown beneath the draft, never sent. */
     translation: z.string().min(1).max(4000).optional(),
     /** `translation` for `bubbles`: one per bubble, in its order. */
