@@ -8,6 +8,7 @@ code:
   - apps/ios/Share/**
   - apps/ios/Kit/Sources/Sharing/**
   - apps/android/app/src/main/kotlin/com/ericedouard/life/thread/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/spokenask/HeyLifeAskTransport.kt
   - apps/android/app/src/main/kotlin/com/ericedouard/life/share/**
   - apps/server/src/wire/answer-blocks.ts
   - apps/server/src/agent-service/main-session/main-session.ts

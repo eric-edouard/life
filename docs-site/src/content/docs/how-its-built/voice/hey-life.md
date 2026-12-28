@@ -4,11 +4,13 @@ description: How voice requests are detected, transcribed, matched and sent.
 code:
   - apps/ios/Kit/Sources/HeyLife/**
   - apps/android/app/src/main/kotlin/com/ericedouard/life/heylife/**
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/spokenask/**
   - apps/android/app/src/main/kotlin/com/ericedouard/life/wake/**
   - apps/server/src/host/status/hey-life-request-end.ts
   - apps/server/src/agent-service/main-session/thread-entries.ts
   - apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts
   - apps/voice-server/src/naming/hey-life/*.ts
+  - apps/voice-server/src/naming/spoken-ask/*.ts
   - apps/voice-server/src/wake/**
   - prompts/hey-life-request-end.v*.md
 ---

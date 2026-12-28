@@ -5,6 +5,7 @@ code:
   - apps/ios/Kit/Sources/AudioPipeline/ActivityAnalysis.swift
   - apps/ios/Kit/Sources/AudioPipeline/DerivedAudioWorker.swift
   - apps/ios/Kit/Sources/AudioPipeline/HeyLife/HeyLifeLiveWords.swift
+  - apps/ios/Kit/Sources/AudioPipeline/SpokenAsk/SpokenAskLiveAudio.swift
   - apps/ios/Kit/Sources/AudioPipeline/SileroDetector.swift
   - apps/ios/Kit/Sources/Capture/DrainCoordinator+Drain.swift
   - apps/ios/Kit/Sources/PendantProtocol/Message.swift
