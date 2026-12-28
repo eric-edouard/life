@@ -479,6 +479,8 @@ import Timeline
     let dir = FileManager.default.temporaryDirectory.appending(path: "scale-sidecars-\(UUID().uuidString)")
     let derived = DerivedAudioDirectory(url: dir.appending(path: "derived"))
     let pendantA = DeviceKind.limitless.deviceID(for: UUID(uuidString: "99999999-9999-9999-9999-999999999999"))
+    try FileManager.default.createDirectory(
+        at: dir.appending(path: "derived/\(pendantA)"), withIntermediateDirectories: true)
     for i in 0..<3000 {
         let start = at(Double(i * 10))
         let end = at(Double(i * 10 + 10))

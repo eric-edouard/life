@@ -20,7 +20,6 @@ final class TimelineStore {
         try db.execute("PRAGMA busy_timeout = 5000;")
         try db.migrate(
             Self.migrations, tooNew: TimelineStoreError.unknownSchemaVersion,
-            steps: [Self.listingDropped: { try self.indexUnlisted(derived, deviceID: deviceID) }],
             flushes: flushes)
         if let prior = DeviceKind(deviceID: deviceID)?.deviceID, prior != deviceID {
             try Self.migrateSingleDeviceID(db, from: prior, to: deviceID)
@@ -82,19 +81,6 @@ final class TimelineStore {
             try setScanState(state, deviceID: deviceID)
         }
         return loaded.count
-    }
-
-    /// Oct 15: the scanner stopped listing the derived directory; the worker hands it each sidecar instead. A sidecar an
-    /// older build wrote but its scanner never listed (a run cut between the two) has a finished job, so nothing would
-    /// hand it: the migration that drops the listing's date mark lists the directory once and indexes what is missing.
-    /// An unreadable sidecar is left out, as its job left it.
-    private func indexUnlisted(_ derived: DerivedAudioDirectory, deviceID: String) throws {
-        let known = Set(
-            try db.query("SELECT name FROM sidecars WHERE device_id = ?1", [.text(deviceID)]) { $0.text(0) })
-        let missing = try derived.sidecarNames(deviceID: deviceID).filter { !known.contains($0) }
-        try indexRows(
-            missing.compactMap { name in (try? derived.segment(deviceID: deviceID, named: name)).map { (name, $0) } },
-            deviceID: deviceID)
     }
 
     // MARK: Scan
