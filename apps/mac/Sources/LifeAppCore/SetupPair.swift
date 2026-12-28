@@ -114,7 +114,6 @@ extension Setup {
     func forgetPlace() {
         host.defaults.removeObject(forKey: Self.keptStep)
         host.defaults.removeObject(forKey: Self.keptTicked)
-        host.defaults.removeObject(forKey: Self.keptNeverSleep)
         host.defaults.removeObject(forKey: Self.returningFromSettings)
         Task { await host.progress.finish() }
     }

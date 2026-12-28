@@ -9,6 +9,7 @@ import {
   writeSettings,
 } from "../../core/settings";
 import { OWNER_CHANGES } from "../health/owner-changes";
+import { hostPlatform } from "../platform/host-platform";
 import { runCommander } from "./cli-output";
 import { buildSettingsCommand } from "./settings-command";
 
@@ -279,4 +280,46 @@ describe("bun life settings report-usage", (): void => {
       send.mockRestore();
     }
   });
+});
+
+it("Mac sleep asks only for explicit laptop lid access and preserves the choice on refusal", async () => {
+  const now = {
+    battery: null,
+    hasBattery: false,
+    idleSeconds: 0,
+    isGranted: false,
+    isHeld: false,
+    isHot: false,
+    isOnBattery: false,
+  };
+  const read = spyOn(hostPlatform.power, "read").mockResolvedValue(now);
+  const grant = spyOn(hostPlatform.power, "grant").mockResolvedValue(false);
+  try {
+    await withQuietCli(undefined, async (run) => {
+      const choose = (mode: string) => run(["never-sleep", mode]);
+      expect(await choose("plugged-in")).toBe(CLI_OK);
+      expect(readSettings().host).toMatchObject({
+        neverSleep: true,
+        pluggedInOnly: true,
+      });
+      await choose("closed-lid");
+      expect(grant).not.toHaveBeenCalled();
+      now.hasBattery = true;
+      await choose("closed-lid");
+      expect(grant).toHaveBeenCalledTimes(1);
+      expect(readSettings().host?.pluggedInOnly).toBe(true);
+      grant.mockResolvedValue(true);
+      await choose("closed-lid");
+      expect(readSettings().host?.pluggedInOnly).toBe(false);
+      now.isGranted = true;
+      await choose("closed-lid");
+      await choose("status");
+      await choose("off");
+      expect(readSettings().host?.neverSleep).toBe(false);
+      expect(grant).toHaveBeenCalledTimes(2);
+    });
+  } finally {
+    read.mockRestore();
+    grant.mockRestore();
+  }
 });

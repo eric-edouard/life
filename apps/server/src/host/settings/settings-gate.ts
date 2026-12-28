@@ -591,6 +591,22 @@ function oneAiFor(
   };
 }
 
+/** One Mac tap saves both the power switch and its scope under the same settings lock. */
+export async function changeMacSleep(
+  mode: "plugged-in" | "closed-lid" | "off"
+) {
+  await changePartsOf(
+    [{ key: "host.neverSleep", value: mode !== "off" }],
+    mode,
+    "setup",
+    { by: "tap" },
+    undefined,
+    undefined,
+    undefined,
+    mode !== "closed-lid"
+  );
+}
+
 /** `restored`: `agentService` as an automation level's Undo puts it back, in place of its switches' own setters. */
 async function changePartsOf(
   changes: readonly SettingChange[],
@@ -599,7 +615,8 @@ async function changePartsOf(
   confirmed?: SettingConfirmed,
   setupChoice?: EngineChoice,
   restored?: AutomationUndo["agentService"],
-  acceptsRetention?: string
+  acceptsRetention?: string,
+  pluggedInOnly?: boolean
 ): Promise<ChangedSetting[]> {
   if (changes.length === 0 && acceptsRetention === undefined) {
     throw new Error("Not done: name a setting to change.");
@@ -751,6 +768,9 @@ async function changePartsOf(
     try {
       setSettings((now) => {
         const next = nextOf(now);
+        if (pluggedInOnly !== undefined && isObject(next.host)) {
+          next.host = { ...next.host, pluggedInOnly };
+        }
         if (acceptsRetention !== undefined) {
           const selected = SettingsSchema.parse(next);
           if (

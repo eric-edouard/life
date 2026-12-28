@@ -9,8 +9,8 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import { settings } from "../../core/settings";
 import { hostPlatform } from "../platform/host-platform";
-import { liftNeverSleep } from "../platform/never-sleep";
-import { changeSetting } from "../settings/settings-gate";
+import { liftNeverSleep, readHostPower } from "../platform/never-sleep";
+import { changeMacSleep, changeSetting } from "../settings/settings-gate";
 import { SETUP_SETTINGS } from "../settings/setup-settings";
 import { openMacSetupStep } from "../setup/mac-steps";
 import { readSettingsView, SettingsQuery } from "../setup/settings-view";
@@ -117,23 +117,42 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
   addSub(cmd, "mac-step <step>", slot, (step: string) =>
     refusingCommand(async () => printJson(await openMacSetupStep(step)))
   );
-  // Setup's never sleep step: `grant` asks for his password once on the Mac (macOS' sudoers rule); `revoke` lifts never
+  // Only the closed-lid choice may request administrator approval. `revoke` lifts never
   // sleep and removes the rule. Never under an agent (`OWNER_WRITES`).
-  addSub(cmd, "never-sleep <grant|lift|revoke>", slot, (act: string) =>
-    refusingCommand(async () => {
-      if (act === "grant") {
-        return printJson({ granted: await hostPlatform.power.grant() });
-      }
-      if (act === "lift") {
-        // His Quit: Life's own hold goes before the watcher that guards it stops.
-        return printJson({ lifted: await liftNeverSleep() });
-      }
-      if (act === "revoke") {
-        await hostPlatform.power.revoke();
-        return printJson({ revoked: true });
-      }
-      throw notDone("never-sleep takes grant, lift or revoke.");
-    })
+  addSub(
+    cmd,
+    "never-sleep <status|plugged-in|closed-lid|off|lift|revoke>",
+    slot,
+    (act: string) =>
+      refusingCommand(async () => {
+        if (act === "status") {
+          return printJson(await readHostPower());
+        }
+        if (act === "plugged-in" || act === "closed-lid" || act === "off") {
+          if (act === "closed-lid") {
+            const now = await hostPlatform.power.read();
+            if (
+              now.hasBattery !== true ||
+              (!now.isGranted && !(await hostPlatform.power.grant()))
+            ) {
+              return printJson({ granted: false });
+            }
+          }
+          await changeMacSleep(act);
+          return printJson({ granted: true });
+        }
+        if (act === "lift") {
+          // His Quit: Life's own hold goes before the watcher that guards it stops.
+          return printJson({ lifted: await liftNeverSleep() });
+        }
+        if (act === "revoke") {
+          await hostPlatform.power.revoke();
+          return printJson({ revoked: true });
+        }
+        throw notDone(
+          "never-sleep takes status, plugged-in, closed-lid, off, lift or revoke."
+        );
+      })
   );
   // One choice of a panel's control in Life's window, by the ids its answer gave; `--confirmed` once he said yes there.
   addSub(

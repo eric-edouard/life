@@ -11,7 +11,12 @@ internal struct SetupUnlockTests {
     @MainActor
     private final class Rig {
         var settings: [String: [String: Bool]] = [:]
-        var access: [String: String] = ["accessibility": "needed", "screen_recording": "done"]
+        var access: PermissionState? = .off
+        var paired = true
+        var failsRead = false
+        var failsWrite = false
+        var failsRegistration = false
+        var unregisterCount = 0
         var daemonStatus: UnlockDaemonStatus = .notRegistered
         var registeredCount = 0
         var openedLoginItems = 0
@@ -33,10 +38,20 @@ internal struct SetupUnlockTests {
                 JSONSerialization.jsonObject(with: Data(contentsOf: fixtureURL)) as? [String: Any])
             object["started"] = started
             object["fullDiskAccess"] = true
-            object["phonePaired"] = false
+            weak var rigBox: Rig?
+            object["phonePaired"] = true
             let info = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: object))
             supervisor = Supervisor(
-                readInfo: { .success(info) },
+                readInfo: {
+                    guard let rig = rigBox else { return .success(info) }
+                    if rig.failsRead { return .failure(.unreachable) }
+                    object["phonePaired"] = rig.paired
+                    object["unlockFromPhone"] = rig.settings["host"]?["unlockFromPhone"] == true
+                    guard let data = try? JSONSerialization.data(withJSONObject: object),
+                        let loaded = try? JSONDecoder().decode(Info.self, from: data)
+                    else { return .failure(.decode) }
+                    return .success(loaded)
+                },
                 process: { _ in
                     let p = Process()
                     p.executableURL = URL(filePath: "/usr/bin/true")
@@ -44,7 +59,6 @@ internal struct SetupUnlockTests {
                 },
                 refreshVoice: { 0 },
                 readIntegrations: { _ in .success([]) })
-            var rigBox: Rig?
             let host = SetupHost(
                 run: { args, _ in rigBox?.run(args) ?? (0, "{}", "") },
                 stream: { _, _ in 0 },
@@ -61,19 +75,34 @@ internal struct SetupUnlockTests {
                 unlockDaemonStatus: { rigBox?.daemonStatus ?? .notRegistered },
                 registerUnlockDaemon: {
                     rigBox?.registeredCount += 1
-                    if rigBox?.daemonStatus == .notRegistered {
+                    if rigBox?.daemonStatus == .notRegistered, rigBox?.failsRegistration == false {
                         rigBox?.daemonStatus = .requiresApproval
                     }
                     return rigBox?.daemonStatus ?? .notRegistered
                 },
-                openLoginItems: { rigBox?.openedLoginItems += 1 })
+                openLoginItems: { rigBox?.openedLoginItems += 1 },
+                readPermissions: { _ in
+                    var snapshot = PermissionsSnapshot()
+                    snapshot.states[.accessibility] = rigBox?.access
+                    return snapshot
+                },
+                askPermission: { id, _ in
+                    #expect(id == .accessibility)
+                    rigBox?.askedAccessibility += 1
+                })
             setup = Setup(supervisor: supervisor, step: step, host: host)
             rigBox = self
+            supervisor.onUnlockFromPhone = { [weak self] enabled in
+                guard !enabled, let self, daemonStatus == .enabled || daemonStatus == .requiresApproval else { return }
+                unregisterCount += 1
+                daemonStatus = .notRegistered
+            }
         }
 
         private func run(_ args: [String]) -> SetupHost.Ran {
             if args.starts(with: ["settings", "set"]), args.count > 3 {
                 writes.append((args[2], args[3]))
+                if failsWrite { return (1, "", "refused") }
                 let parts = args[2].split(separator: ".").map(String.init)
                 if parts.count == 2 { settings[parts[0], default: [:]][parts[1]] = args[3] == "true" }
                 return (0, "{}", "")
@@ -82,72 +111,153 @@ internal struct SetupUnlockTests {
                 let data = (try? JSONEncoder().encode(settings)) ?? Data("{}".utf8)
                 return (0, String(bytes: data, encoding: .utf8) ?? "{}", "")
             }
-            if args == ["computer-screen", "status"] {
-                let data = (try? JSONEncoder().encode(access)) ?? Data("{}".utf8)
-                return (0, String(bytes: data, encoding: .utf8) ?? "{}", "")
-            }
-            if args == ["computer-screen", "ask", "accessibility"] {
-                askedAccessibility += 1
-                return (0, "{}", "")
-            }
             return (0, "{}", "")
         }
     }
 
-    @Test("unlock-onboarding: turns on unlock, registers daemon, guides Login Items then Accessibility, then advances")
-    internal func guidesThroughDaemonApprovalAndAccessibility() async throws {
-        let rig = try Rig(started: false)
+    @Test("Switch stays off through registration, background approval and Accessibility")
+    func guidesThroughDaemonApprovalAndAccessibility() async throws {
+        let rig = try Rig(started: true)
         await rig.supervisor.refresh()
         await rig.setup.enterUnlock()
-
-        #expect(rig.setup.step == .unlock)
-        #expect(rig.setup.unlockAnswer == "Turn it on")
-        #expect(rig.setup.canLeaveUnlockOff)
-
+        #expect(rig.registeredCount == 0)
+        #expect(rig.setup.unlockAction == .register)
         await rig.setup.answerUnlock()
-        #expect(rig.writes.contains { $0.0 == "host.unlockFromPhone" && $0.1 == "true" })
         #expect(rig.registeredCount == 1)
-        #expect(rig.openedLoginItems == 1)
-        #expect(rig.setup.unlockNeedsLoginItemsApproval)
-        #expect(rig.supervisor.unlockDaemonNeedsApproval)
         #expect(rig.setup.unlockAnswer == "Open Login Items")
-
-        // User approves Life in Login Items; Accessibility is handled on PermissionsStep so Continue is ready at once.
+        #expect(!rig.supervisor.unlockDaemonNeedsApproval)
+        await rig.setup.answerUnlock()
+        #expect(rig.openedLoginItems == 1)
         rig.daemonStatus = .enabled
         await rig.setup.readUnlockAccess()
-        #expect(!rig.setup.unlockNeedsLoginItemsApproval)
-        #expect(!rig.supervisor.unlockDaemonNeedsApproval)
-        #expect(rig.setup.unlockAnswer == "Continue")
-        #expect(!rig.setup.canLeaveUnlockOff)
-        #expect(rig.askedAccessibility == 0)
-
+        #expect(rig.setup.unlockAction == .accessibility)
+        #expect(rig.setup.canLeaveUnlockOff)
         await rig.setup.answerUnlock()
-        #expect(rig.setup.step == .ai)
+        #expect(rig.askedAccessibility == 1)
+        #expect(rig.writes.isEmpty)
+        rig.access = .on
+        await rig.setup.readUnlockAccess()
+        #expect(rig.setup.unlockAnswer == "Turn it on")
+        await rig.setup.answerUnlock()
+        #expect(rig.writes.count == 1)
+        #expect(rig.writes.first?.0 == "host.unlockFromPhone")
+        #expect(rig.writes.first?.1 == "true")
+        #expect(rig.setup.unlockAction == .finish)
+        await rig.setup.answerUnlock()
+        #expect(rig.setup.closingState == .connected)
+        #expect(rig.unregisterCount == 0)
     }
 
-    @Test("unlock-onboarding-skip: Not now leaves unlock off and advances cleanly")
-    internal func notNowSkipsCleanly() async throws {
+    @Test("Pair before any registration, even when a phone disappears between reading and tapping")
+    func requiresPhone() async throws {
+        let rig = try Rig(started: true)
+        await rig.supervisor.refresh()
+        await rig.setup.enterUnlock()
+        rig.paired = false
+        await rig.setup.answerUnlock()
+        #expect(rig.setup.unlockAction == .pair)
+        await rig.setup.answerUnlock()
+        #expect(rig.setup.step == .pair)
+        #expect(rig.registeredCount == 0 && rig.writes.isEmpty)
+    }
+
+    @Test("Not now before opt-in changes nothing and first run advances cleanly")
+    func notNowSkipsCleanly() async throws {
         let rig = try Rig(started: false)
         await rig.supervisor.refresh()
         await rig.setup.enterUnlock()
-
         await rig.setup.leaveUnlockOff()
-        #expect(rig.writes.contains { $0.0 == "host.unlockFromPhone" && $0.1 == "false" })
+        #expect(rig.writes.isEmpty && rig.registeredCount == 0)
         #expect(rig.setup.step == .ai)
     }
 
-    @Test("unlock-onboarding-alone: opened after setup shows Done when ready and closes cleanly")
-    internal func openedAloneClosesWhenReady() async throws {
+    @Test("Closing or declining a partial visit drops only its helper and does not resume it on restart")
+    func cancelPartial() async throws {
+        for close in [true, false] {
+            let rig = try Rig(started: true)
+            await rig.supervisor.refresh()
+            rig.setup.jump(to: .unlock)
+            await rig.setup.enterUnlock()
+            await rig.setup.answerUnlock()
+            rig.defaults.set(true, forKey: Setup.returningFromSettings)
+            if close {
+                rig.setup.pause()
+            } else {
+                rig.daemonStatus = .enabled
+                await rig.setup.readUnlockAccess()
+                await rig.setup.leaveUnlockOff()
+            }
+            #expect(rig.unregisterCount == 1 && rig.writes.isEmpty)
+            #expect(!rig.defaults.bool(forKey: Setup.returningFromSettings))
+            let reopened = Setup(supervisor: rig.supervisor, host: rig.setup.host)
+            #expect(reopened.step != .unlock)
+            #expect(!reopened.live.contains(.unlock))
+        }
+    }
+
+    @Test("Repeated activation reads never register again and unpairing releases a staged helper")
+    func unpairDuringApproval() async throws {
         let rig = try Rig(started: true)
-        rig.settings = ["host": ["unlockFromPhone": true]]
-        rig.daemonStatus = .enabled
-        rig.access["accessibility"] = "done"
         await rig.supervisor.refresh()
         await rig.setup.enterUnlock()
+        await rig.setup.answerUnlock()
+        await rig.setup.refresh()
+        await rig.setup.refresh()
+        #expect(rig.registeredCount == 1 && rig.openedLoginItems == 0)
+        rig.paired = false
+        await rig.setup.refresh()
+        #expect(rig.setup.unlockAction == .pair)
+        #expect(rig.unregisterCount == 1 && rig.writes.isEmpty)
+    }
 
+    @Test("Missing helper, registration failure, unknown access and a failed save never advance")
+    func failedPrerequisites() async throws {
+        let rig = try Rig(started: true)
+        await rig.supervisor.refresh()
+        rig.daemonStatus = .notFound
+        await rig.setup.enterUnlock()
+        #expect(rig.setup.unlockAction == .retry)
+        rig.daemonStatus = .notRegistered
+        rig.failsRegistration = true
+        await rig.setup.answerUnlock()
+        await rig.setup.answerUnlock()
+        #expect(rig.registeredCount == 1)
+        #expect(rig.setup.saveWhy != nil)
+        rig.daemonStatus = .enabled
+        rig.access = nil
+        await rig.setup.readUnlockAccess()
+        #expect(rig.setup.unlockAction == .retry)
+        #expect(rig.writes.isEmpty)
+        rig.access = .on
+        await rig.setup.readUnlockAccess()
+        rig.failsWrite = true
+        await rig.setup.answerUnlock()
+        #expect(rig.setup.saveWhy != nil)
+        #expect(rig.setup.unlockAction == .enable)
+        #expect(rig.setup.closingState == nil)
+    }
+
+    @Test("A configured Mac hands off to the phone only while the host and grants are confirmed")
+    func openedAloneClosesWhenReady() async throws {
+        let rig = try Rig(started: true)
+        rig.settings = ["host": ["unlockFromPhone": true]]
+        await rig.supervisor.refresh()
+        await rig.setup.enterUnlock()
+        #expect(rig.registeredCount == 0)
+        rig.daemonStatus = .enabled
+        rig.access = .on
+        await rig.setup.readUnlockAccess()
         #expect(rig.setup.unlockAnswer == "Done")
         #expect(!rig.setup.canLeaveUnlockOff)
+        rig.access = .off
         await rig.setup.answerUnlock()
+        #expect(rig.setup.unlockAction == .accessibility)
+        #expect(rig.setup.closingState == nil)
+        rig.failsRead = true
+        await rig.setup.answerUnlock()
+        #expect(rig.setup.unlockAction == .retry)
+        await rig.setup.leaveUnlockOff()
+        #expect(rig.writes.isEmpty && rig.unregisterCount == 0)
         #expect(rig.setup.closingState != nil)
     }
 }

@@ -13,7 +13,10 @@ import Wire
     let host = view.macSteps(in: "host")
     #expect(host.contains { $0.status == .broken })
     #expect(view.needsMac("host"))
-    #expect(view.hostPower == .init(state: "on", isHeld: true, isOnBattery: false, battery: 80))
+    #expect(
+        view.hostPower
+            == .init(
+                state: "on", isHeld: true, isOnBattery: false, battery: 80, isPluggedInOnly: nil, hasBattery: nil))
     #expect(view.macSteps(in: "messaging").contains { $0.status.needsHim })
     #expect(!view.needsMac("messaging"))
     #expect(!view.needsMac("general"))
