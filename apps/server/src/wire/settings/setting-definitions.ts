@@ -330,6 +330,8 @@ export const storedAt = (settings: unknown, key: string) =>
 
 /** A setting's value as he reads it from what settings.json holds. Pure. */
 export function settingValueOf(def: SettingDefinition, settings: unknown) {
+  if (def.key === "engine" && storedAt(settings, "aiDeferred") === true)
+    return null;
   const stored = storedAt(settings, def.key);
   if (def.kept) {
     return def.kept.isOn(stored);

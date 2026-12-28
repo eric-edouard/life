@@ -31,7 +31,11 @@ struct SourceRow: View {
                     Text("“\(value.ask)” ").font(Brand.sans(Brand.TextSize.line))
                         + Text(value.answer).font(Brand.sans(Brand.TextSize.line)).foregroundColor(Brand.muted)
                 }
-                if let told = why ?? (integration.state == .broken ? integration.why : nil) {
+                if let told = why
+                    ?? ((integration.state == .broken
+                        || (integration.id == "google" && integration.state == .waitingOnUser))
+                        ? integration.why : nil)
+                {
                     HStack(alignment: .top, spacing: Brand.Spacing.row) {
                         Text(told).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                         if integration.requiresFullDiskAccess {

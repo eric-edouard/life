@@ -18,6 +18,10 @@ struct AIStep: View {
         ) {
             if setup.needsIdentityConfirmation {
                 IdentityFields(setup: setup)
+            } else if setup.deferringAI {
+                HStack {
+                    Spinner(); Sentence("Setting up Life…")
+                }
             } else if setup.checkingForMove {
                 HStack {
                     Spinner(); Sentence("Looking for a Life backup…")
@@ -36,11 +40,20 @@ struct AIStep: View {
                     )
                 }
                 Part(at: Self.controlsPartIndex) { AIMemoryControls(setup: setup, isAccountsPage: false) }
+                if let why = setup.deferAIWhy { Sentence(why) }
+                if setup.canStartWithoutAI {
+                    Sentence("You can pair your phone now. Memory and Ask Life wait until you connect AI.")
+                    QuietChip(words: "Set up later") { startWithoutAI() }
+                }
             }
         }
         .task {
             if setup.supervisor.info?.started == true { await setup.readAgents() }
         }
+    }
+
+    private func startWithoutAI() {
+        Task { await setup.startWithoutAI() }
     }
 
     private func act() {

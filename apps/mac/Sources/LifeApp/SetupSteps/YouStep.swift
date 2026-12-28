@@ -5,11 +5,10 @@ import SwiftUI
 /// Identity confirmation inside the AI step, after any macOS restart.
 struct IdentityFields: View {
     @Bindable var setup: Setup
-    @State private var showContactDetails = false
+    @State private var showPhone = false
 
-    private var detailsExpanded: Bool {
-        showContactDetails
-            || !setup.email.trimmed.isEmpty
+    private var phoneExpanded: Bool {
+        showPhone
             || !setup.phone.trimmed.isEmpty
             || setup.hasInvalidPhone
     }
@@ -25,27 +24,26 @@ struct IdentityFields: View {
                         HStack(spacing: Brand.Spacing.s) {
                             Chip(words: "Use \(suggested)", small: true) {
                                 setup.acceptSuggestedEmail()
-                                showContactDetails = true
                             }
                         }
                     }
+                    Field(label: "Email (optional)", text: $setup.email)
                     Button {
-                        showContactDetails.toggle()
+                        showPhone.toggle()
                     } label: {
                         HStack(spacing: Brand.Spacing.xs) {
-                            Image(systemName: detailsExpanded ? "chevron.down" : "chevron.right")
+                            Image(systemName: phoneExpanded ? "chevron.down" : "chevron.right")
                                 .font(Brand.sans(Brand.FontSize.caption, Brand.Weight.semibold))
                                 .accessibilityHidden(true)
-                            Text("Add email or phone (optional)")
+                            Text("Add phone number (optional)")
                                 .font(Brand.sans(Brand.TextSize.line, Brand.Weight.medium))
                         }
                         .foregroundStyle(Brand.muted)
                     }
                     .buttonStyle(.plain)
 
-                    if detailsExpanded {
+                    if phoneExpanded {
                         VStack(alignment: .leading, spacing: Brand.Spacing.row) {
-                            Field(label: "Email (optional)", text: $setup.email)
                             Field(label: "Phone (optional)", text: $setup.phone, placeholder: "+33612345678")
                             if setup.hasInvalidPhone {
                                 HStack(spacing: Brand.Spacing.row) {
@@ -56,11 +54,14 @@ struct IdentityFields: View {
                                     QuietChip(words: "Clear phone") { setup.clearPhone() }
                                 }
                             }
-                            PrivacyLine(
-                                "Life uses your name, email and phone to know which messages and mail are yours."
-                            )
                         }
                     }
+
+                    PrivacyLine(
+                        phoneExpanded
+                            ? "Life uses your name, email and phone to know which messages and mail are yours."
+                            : "Your email helps Life recognize which messages and mail are yours."
+                    )
                 }
             }
         }
