@@ -89,8 +89,8 @@ struct SettingsAskComposer: View {
         .padding(.trailing, Metrics.Spacing.s)
         .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
         .accessibilityIdentifier(AID.settingsAsk)
-        .readingWidth()
         .padding(.horizontal, Metrics.Spacing.l)
         .padding(.vertical, Metrics.Spacing.s)
+        .readingWidth()
     }
 }

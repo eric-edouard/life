@@ -81,9 +81,9 @@ struct SettingsAskScreen: View {
         .padding(.vertical, Metrics.Spacing.compact)
         .frame(minHeight: Metrics.Settings.askPill)
         .glassEffect(.control, in: .rect(cornerRadius: Metrics.Settings.askPill / 2))
-        .readingWidth()
         .padding(.horizontal, Metrics.Spacing.l)
         .padding(.vertical, Metrics.Spacing.s)
+        .readingWidth()
     }
 
     private func open(_ path: SettingsPath) {
