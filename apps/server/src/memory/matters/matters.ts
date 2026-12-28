@@ -344,10 +344,17 @@ export const readMatterBook = async (
 ): Promise<MatterView[]> =>
   (await readMatterBookAndTodoItems(people, today)).book;
 
-/** Read the next step, substituting a derived `wait_owner_request` while an unanswered request names one of its steps. */
+/** Read the next step, substituting a derived `wait_owner_request` while an unanswered request was asked on this matter, else names one of its steps (another matter can share a step). */
 export function nextStepNow(
-  v: Pick<MatterView, "nextStep"> & { steps: readonly { ref: string }[] },
-  openRequestsForOwner: readonly { question: string; subject?: string }[]
+  v: Pick<MatterView, "nextStep"> & {
+    id?: string;
+    steps: readonly { ref: string }[];
+  },
+  openRequestsForOwner: readonly {
+    matter?: string;
+    question: string;
+    subject?: string;
+  }[]
 ):
   | (Omit<NextStep, "kind"> & {
       by?: "life";
@@ -355,7 +362,10 @@ export function nextStepNow(
     })
   | undefined {
   const refs = new Set(v.steps.map((s) => s.ref));
-  const d = openRequestsForOwner.find((x) => x.subject && refs.has(x.subject));
+  const d =
+    openRequestsForOwner.find(
+      (x) => x.matter !== undefined && x.matter === v.id
+    ) ?? openRequestsForOwner.find((x) => x.subject && refs.has(x.subject));
   return d
     ? {
         kind: "wait_owner_request" as const,

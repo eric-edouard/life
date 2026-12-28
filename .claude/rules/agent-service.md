@@ -183,6 +183,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   redraft's wake lists every change he asked of its drafts and his hand-edited card (`hisDraftChangesOf`).
 - His "Change something…" on a card (a revision) is his answer to it: `requestForOwner.revision_asked` wakes the
   card's own assignment first, on a matter he holds too; its agent answers with a card that `revises` it.
+- An agent may replace its own open card when the work moved on (`revisedOf`: no message draft, or one with review files he didn't edit). He sees the new one at once, and the gate decides its push (`revisionDeliveryOf`, 28 Dec 2026); a change he asked for never pushes.
 - Cards never block one another: an agent may keep any number of pending cards, on one matter or across matters, and sees them in its context (the owner's decision of 19 Dec 2026 after the limits inventory).
 - His silence on a card, or its withdrawal, refuses no later card: they are facts the agent weighs from its context
   (`earlierCardsOf`; [Attention and follow-up](../../docs/agent-harness.md#attention-and-follow-up)). So is what else of Life's is on
