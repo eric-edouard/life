@@ -112,6 +112,25 @@ test("a recording follows the strictest choice in force while it was captured; a
   expect(audio.objects.size).toBe(3);
 });
 
+test("the same pages sent at once with two times, one of them stricter, never enter the archive beside the holding store", async () => {
+  choose(1, 10, "my_conversations");
+  const put = audio.put.bind(audio);
+  const held: Awaited<ReturnType<typeof send>>[] = [];
+  let isFirst = true;
+  audio.put = async (...file) => {
+    if (isFirst) {
+      isFirst = false;
+      held.push(await send(1, 11));
+    }
+    await put(...file);
+  };
+  const answer = await send(1, 1);
+  expect([answer]).toEqual(held);
+  expect(fragments()).toEqual([]);
+  expect(ledger()).toHaveLength(1);
+  expect(audio.objects.size).toBe(0);
+});
+
 test("the ledger answers a repeated upload, before and after its audio went", async () => {
   choose(1, 0, "my_conversations");
   const first = await send(1, 1);

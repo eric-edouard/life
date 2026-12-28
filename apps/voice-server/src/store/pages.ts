@@ -1,3 +1,4 @@
+import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import {
   hasRawPages,
@@ -19,6 +20,7 @@ import {
   lte,
   max,
   min,
+  ne,
   sql,
 } from "drizzle-orm";
 
@@ -33,7 +35,13 @@ export function ingestState(db: Pick<Db, "select">, sourceId: string) {
   const highest = db
     .select({ index: max(rawPages.pageIndex) })
     .from(rawPages)
-    .where(eq(rawPages.sourceId, sourceId))
+    .where(
+      and(
+        eq(rawPages.sourceId, sourceId),
+        // A phone goes on after this one: lost pages are asked for again.
+        ne(rawPages.objectKey, RAW_PAGE_LOST)
+      )
+    )
     .get()?.index;
   return {
     highestPage: highest ?? null,
@@ -142,7 +150,8 @@ function restoreLostPages(
   for (const { index, key, offset } of pages) {
     const restored = tx
       .update(rawPages)
-      .set({ objectKey: key, offset })
+      // The 7 days a part of a piece waits for the rest (`doneFilesSql`) run from now.
+      .set({ objectKey: key, offset, receivedAt: clock() })
       .where(
         and(
           eq(rawPages.sourceId, sourceId),
@@ -207,7 +216,8 @@ export const allLabeled = (db: Db, sourceId: string) =>
 
 export const unlabeled = and(
   inArray(rawPages.codec, PROCESSED_CODECS),
-  eq(rawPages.labeled, false)
+  eq(rawPages.labeled, false),
+  ne(rawPages.objectKey, RAW_PAGE_LOST)
 );
 
 export function lastPagePiece(db: Db, sourceId: string) {

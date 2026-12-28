@@ -75,19 +75,15 @@ export async function deleteHeldRaw(db: Db, audio: AudioStore, key: string) {
   });
 }
 
-// Pages whose file is gone without being processed. One never labeled is forgotten, so it is new when its phone sends it
-// again. One in a piece keeps its row: the cut passes over that piece until its bytes come again (`commitPages`).
+// Pages whose file is gone without being processed. Their rows say they were held, so their bytes come back to the holding
+// store alone (`restoreLostPages`). Until then labeling and the cut pass over them.
 export function forgetLostRawPages(db: Db, keys: string[]) {
-  if (keys.length === 0) {
-    return;
-  }
-  db.transaction((tx) => {
-    const lost = and(isHeldKey, inArray(rawPages.objectKey, keys));
-    tx.delete(rawPages)
-      .where(and(lost, eq(rawPages.labeled, false)))
+  if (keys.length > 0) {
+    db.update(rawPages)
+      .set({ objectKey: RAW_PAGE_LOST })
+      .where(and(isHeldKey, inArray(rawPages.objectKey, keys)))
       .run();
-    tx.update(rawPages).set({ objectKey: RAW_PAGE_LOST }).where(lost).run();
-  });
+  }
 }
 
 /** Some pages' bytes, back to back, and where each is in them. */

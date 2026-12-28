@@ -13,6 +13,7 @@ import { readReferencedAudioKeys } from "../store/archive";
 import { doneFilesSql, letGoOfRawPages } from "../store/held-raw-pages";
 import { withHeldPages } from "../store/held-recordings";
 import { recoverHolding, settleHeld } from "../store/holding";
+import { ingestState } from "../store/pages";
 import { loadRecordingChoices } from "../store/recording-choices";
 import { pageProcessingBench } from "../test-support/page-processing-bench";
 import { pageBytes } from "./page-labels";
@@ -172,7 +173,7 @@ test("one upload across a return to everyone's voice is split: only the pages fr
   );
 });
 
-test("a start keeps held pages, deletes files no row names, and forgets pages whose file is lost", async () => {
+test("a start keeps held pages, deletes files no row names, and takes pages whose file is lost again", async () => {
   choose(1, FIRST - DAY, "my_conversations");
   const { audio, pages } = setup();
   await store(audio, 0, 100);
@@ -184,8 +185,10 @@ test("a start keeps held pages, deletes files no row names, and forgets pages wh
   rmSync(join(holding, "pages", SOURCE, lost));
   await recoverHolding(db);
   expect(rawFiles()).toEqual([kept]);
-  // Never read, so the phone may send them again.
-  expect(db.select().from(rawPages).all()).toHaveLength(100);
+  // Never read: the phone goes on from the last page kept, and labeling passes over them until then.
+  expect(ingestState(db, SOURCE).highestPage).toBe(99);
+  await pages.run();
+  expect(rows().filter((r) => r.labeled)).toHaveLength(100);
   expect(await store(audio, 100)).toMatchObject({ highestPage: 335 });
   await pages.run();
   expect(pieces().length).toBeGreaterThan(0);
@@ -278,6 +281,7 @@ test("labeled pages whose bytes were lost before the cut are passed over, and cu
   // As an archive restored without its holding store, copied before the cut.
   db.run("delete from held_pages");
   db.run("update sources set pages_cut_from = 0");
+  db.run("update raw_pages set received_at = 1");
   rmSync(holding, { recursive: true });
   await recoverHolding(db);
   expect(keys()).toEqual(["lost"]);
@@ -317,14 +321,18 @@ test("bytes lost from the holding store go back there, whatever time a retry say
       },
       bytes
     );
-  await send(FIRST);
-  db.run("update raw_pages set labeled = 1");
-  rmSync(holding, { recursive: true });
-  await recoverHolding(db);
-  expect(keys()).toEqual(["lost"]);
-  await send(FIRST + 3 * DAY);
-  expect(keys()).toEqual(["holding"]);
-  expect([...audio.objects.keys()]).toEqual([]);
+  for (const labeled of [0, 1]) {
+    bench.reset();
+    await send(FIRST);
+    db.run(`update raw_pages set labeled = ${labeled}`);
+    rmSync(holding, { recursive: true });
+    await recoverHolding(db);
+    expect(keys()).toEqual(["lost"]);
+    await send(FIRST + 3 * DAY);
+    expect(keys()).toEqual(["holding"]);
+    expect(rows()[0]?.startAt?.getTime()).toBe(FIRST);
+    expect([...audio.objects.keys()]).toEqual([]);
+  }
 });
 
 test("held audio never outlives a write or a deletion that failed", async () => {

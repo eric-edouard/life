@@ -554,7 +554,10 @@ export const storeFragment = async (
   const range = captureRange(upload.map) ?? { end: 0, start: 0 };
   try {
     return inTransaction(db, (tx) => {
-      const holder = holding(tx, upload);
+      // The same pages may have come under a stricter time while these were written.
+      const holder =
+        holding(tx, upload) ??
+        (everKeptOnlySomeVoices() ? heldAlready(tx, upload) : null);
       if (holder !== null) {
         return holder;
       }
