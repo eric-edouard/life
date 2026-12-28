@@ -1,0 +1,2 @@
+// Public keeping surface; other zones import only this entry. Workers use their narrow leaves.
+export { type HeldVoices, heldVoices } from "./held-voices";

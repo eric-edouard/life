@@ -127,6 +127,7 @@ export {
   clearSourceDirty,
   closeAndClassify,
   conversationsBefore,
+  conversationsOver,
   dirtySources,
   groupingConversations,
   groupingSource,
@@ -148,11 +149,19 @@ export {
 } from "./heartbeats";
 export { heldAlready } from "./held-pages";
 export {
+  closeHeldBlock,
+  type HeldBlock,
   heldAudio,
+  heldBlocks,
+  type HeldRecording,
   heldRecordings,
+  heldSince,
+  type HeldVoice,
   hold,
   recoverHolding,
+  saveHeldVoices,
   settleHeld,
+  withdrawHeld,
   withHeldPages,
 } from "./holding";
 export {

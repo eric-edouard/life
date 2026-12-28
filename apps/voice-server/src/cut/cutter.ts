@@ -74,7 +74,7 @@ export interface Span {
   start: number;
 }
 
-const spanOf = (map: JobMap): Span => ({
+export const spanOf = (map: JobMap): Span => ({
   ...(captureRange(map) ?? { end: 0, start: 0 }),
   kept: map.segments.reduce((sum, [from, to]) => sum + to - from, 0),
 });

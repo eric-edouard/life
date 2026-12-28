@@ -12,8 +12,8 @@ export {
   type Said,
 } from "./field-dictation";
 export { type JobWorker, jobWorker } from "./jobs";
-export { safeJson, textOf } from "./provider-transcript";
-export { routeIn } from "./route-turns";
+export { parseTranscript, safeJson, textOf } from "./provider-transcript";
+export { routeIn, transcriptOf } from "./route-turns";
 export {
   type Embedding,
   embedRanges,

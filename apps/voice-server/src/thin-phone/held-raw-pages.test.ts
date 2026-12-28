@@ -99,7 +99,7 @@ test("held pages never enter AUDIO_DIR or an export's list, wait for their recor
   expect(rawFiles()).toHaveLength(1);
 
   for (const { id } of ledger()) {
-    await settleHeld(db, id, "deleted");
+    await settleHeld(db, [id], "deleted");
   }
   await pages.run();
   expect(rawFiles()).toEqual([]);
@@ -119,7 +119,7 @@ test("something older taking the cut back passes over deleted pages instead of s
   const cut = source()?.pagesCutFrom;
   const held = ledger();
   for (const { id } of held) {
-    await settleHeld(db, id, "deleted");
+    await settleHeld(db, [id], "deleted");
   }
   await pages.run();
   db.run(`update sources set pages_cut_from = 0 where id = '${SOURCE}'`);

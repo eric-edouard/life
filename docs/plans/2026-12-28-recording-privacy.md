@@ -91,13 +91,13 @@ After landing, read the live install once: no choice stored, no holding store, t
   late is judged by when it recorded. A looser choice never rescues what already waits. Unknown capture time counts as the
   strictest choice ever made since the pendant's last known time, never as "Everyone".
 - **D3, the holding store decides, by block.** Blocks close by the cutter's own rule. Quiet ranges are checked before anything is
-  heard, and one that comes late deletes what it touches here. `transcribeBlock` and `embedRanges` then run on the computer. The
+  heard. One that comes late takes back the recording it touches and what was heard of its block, and the pages may come again without the range, as in the archive. `transcribeBlock` and `embedRanges` then run on the computer; only what each turn sounds like is kept, never its words. The
   result per voice is one of: **match** (a direct match to the owner or an approval, ahead of every other known voice, approved or
   not, by today's rules and thresholds), **no match**, **too little speech**, or **not checked** (service down, no positive result,
   owner's voice not taught, audio unreadable). Nearby guesses never count.
   - *Everyone* with *Words only*: no wait and no voice check; straight to the door.
-  - *My conversations*: conversations come from the existing pure `segment()`, fed the source's own timeline, pauses included, and
-    the held words. One match to the owner sends the whole conversation on, and later blocks of it as they come. A block
+  - *My conversations*: conversations are the archive's own, which it already groups from the source's timeline, pauses included;
+    a held word always lies inside speech that timeline has, so held words would add nothing. One match to the owner sends the whole conversation on, and later blocks of it as they come. A block
     wholly inside it goes byte for byte. One that spans a boundary, such as a 10 second pause of the pendant, is first cut there with `cutOggOpus`,
     so the owner's words before a pause never let in strangers after it.
   - *People who agreed*: `cutOggOpus` makes a new file with only the 20 ms packets of that voice's spans, and the map comes from that file.
@@ -283,7 +283,7 @@ doesn't have; D07 adds the settings, onboarding and the choice route in one land
 - [ ] Holding store and page ledger: blocks, decision, deletion and crash recovery, for iPhone fragments and thin-phone pages (D2 to D5, D11, D12), driven by choices only tests can make · D02b
   - [x] Store and ledger: the fragment door, repeated uploads, deletion, recovery at start (`store/holding.ts`, `store/held-pages.ts`)
   - [x] A thin phone's raw pages in `holding/`, let go once processed (`store/held-raw-pages.ts`)
-  - [ ] Blocks, voice check and decision, deletion at 24 hours and 7 days, late quiet ranges
+  - [x] Blocks, voice check and decision, deletion at 24 hours and 7 days, late quiet ranges (`keeping/held-voices.ts`)
   - [ ] "Sent through", button presses, wakes and completion read unsettled rows as unfinished; Hey Life's stricter check (D12); D11
 - [ ] Releases: frozen decisions, cutter separation, the shared page and retries, and real-speaker measurement of the cut (D3) · D02c
 - [ ] Moving to another computer, interrupted pauses included (D5) · D02d

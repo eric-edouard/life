@@ -12,7 +12,7 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { JobMap } from "@voice/db/schema";
 import { heldPages } from "@voice/db/schema";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import type { AudioStore } from "./audio-store";
 import { diskAudioStore, storeAudio } from "./audio-store";
@@ -20,11 +20,13 @@ import { heldAlready } from "./held-pages";
 import { HELD, heldRawKeys, forgetLostRawPages } from "./held-raw-pages";
 import type { BlockIdentity } from "./jobs";
 import { holderOf, withdrawRows } from "./jobs";
+import type { Sample } from "./samples";
 
 type Outcome = "deleted" | "released";
 
 export interface HeldRecording {
   audioSha256: string;
+  blockId: string | null;
   id: string;
   map: JobMap;
   pages: [number, number][];
@@ -32,10 +34,36 @@ export interface HeldRecording {
 }
 interface HeldRow {
   audio_sha256: string;
+  block_id: string | null;
   id: string;
   map: string;
   pages: string;
   source_id: string;
+}
+
+/** What one turn of a block sounds like: enough to say whose voice it is, and none of its words. */
+export type HeldVoice = Pick<
+  Sample,
+  | "durationSeconds"
+  | "embedding"
+  | "modelId"
+  | "modelRevision"
+  | "speakerLabel"
+  | "turnIndex"
+>;
+/** Recordings heard together, as the cutter would close them. `voices` is null until the speech service heard it. */
+export interface HeldBlock {
+  checkedAt: Date | null;
+  id: string;
+  /** When the speech service last refused its audio. */
+  refusedAt: Date | null;
+  voices: HeldVoice[] | null;
+}
+interface BlockRow {
+  checked_at: number | null;
+  id: string;
+  refused_at: number | null;
+  voices: string | null;
 }
 
 const besideArchive = (db: Db, name: string) => {
@@ -71,7 +99,9 @@ function withHolding<T>(db: Db, read: (client: Database) => T): T {
         client.run(`pragma application_id = ${archiveIdOf(db)}`);
         client.run(`create table recordings (
           id text primary key not null, source_id text not null, pages text not null, map text not null,
-          audio_sha256 text not null)`);
+          audio_sha256 text not null, block_id text)`);
+        client.run(`create table blocks (
+          id text primary key not null, checked_at integer, refused_at integer, voices text)`);
       })();
     }
     const out = read(client);
@@ -115,7 +145,7 @@ export async function hold(
   }
   withHolding(db, (client) =>
     client
-      .query("insert into recordings values (?, ?, ?, ?, ?)")
+      .query("insert into recordings values (?, ?, ?, ?, ?, null)")
       .run(
         id,
         sourceId,
@@ -137,16 +167,35 @@ export async function hold(
     return holder;
   });
   if (known) {
-    await erase(db, id);
+    await erase(db, [id]);
     return known;
   }
   return { id, jobId: null, pages };
 }
 
-async function erase(db: Db, id: string) {
-  await audioOf(db).delete(keyOf(id));
+// Its block goes with it: what it sounded like was heard from all its recordings together. Any left are blocked again.
+async function erase(db: Db, ids: string[]) {
+  for (const id of ids) {
+    await audioOf(db).delete(keyOf(id));
+  }
   withHolding(db, (client) =>
-    client.query("delete from recordings where id = ?").run(id)
+    client.transaction(() => {
+      const gone = JSON.stringify(ids);
+      client
+        .query(
+          `delete from blocks where id in (select block_id from recordings
+            where id in (select value from json_each(?)))`
+        )
+        .run(gone);
+      client
+        .query(
+          "delete from recordings where id in (select value from json_each(?))"
+        )
+        .run(gone);
+      client.run(
+        "update recordings set block_id = null where block_id not in (select id from blocks)"
+      );
+    })()
   );
 }
 
@@ -158,6 +207,7 @@ export const heldRecordings = (db: Db): HeldRecording[] =>
           .all()
           .map((row) => ({
             audioSha256: row.audio_sha256,
+            blockId: row.block_id,
             id: row.id,
             map: JSON.parse(row.map),
             pages: JSON.parse(row.pages),
@@ -168,14 +218,91 @@ export const heldRecordings = (db: Db): HeldRecording[] =>
 
 export const heldAudio = (db: Db, id: string) => audioOf(db).get(keyOf(id));
 
-// The ledger first, then the audio: cut off between the two, it reads as settled and `recoverHolding` ends it.
-export async function settleHeld(db: Db, id: string, outcome: Outcome) {
+export const heldBlocks = (db: Db): HeldBlock[] =>
+  existsSync(fileOf(db))
+    ? withHolding(db, (client) =>
+        client
+          .query<BlockRow, []>("select * from blocks order by id")
+          .all()
+          .map((row) => ({
+            checkedAt:
+              row.checked_at === null ? null : new Date(row.checked_at),
+            id: row.id,
+            refusedAt:
+              row.refused_at === null ? null : new Date(row.refused_at),
+            voices: row.voices === null ? null : JSON.parse(row.voices),
+          }))
+      )
+    : [];
+
+export const closeHeldBlock = (db: Db, recordingIds: string[]) =>
+  withHolding(db, (client) =>
+    client.transaction(() => {
+      const id = randomUUID();
+      client.query("insert into blocks (id) values (?)").run(id);
+      client
+        .query(
+          "update recordings set block_id = ? where id in (select value from json_each(?))"
+        )
+        .run(id, JSON.stringify(recordingIds));
+    })()
+  );
+
+/** What the speech service said of a block: its voices, or null when it refused the audio. */
+export const saveHeldVoices = (
+  db: Db,
+  blockId: string,
+  voices: HeldVoice[] | null
+) =>
+  withHolding(db, (client) =>
+    client
+      .query(
+        voices
+          ? "update blocks set checked_at = ?, voices = ? where id = ?"
+          : "update blocks set refused_at = ?, voices = ? where id = ?"
+      )
+      .run(clock().getTime(), voices && JSON.stringify(voices), blockId)
+  );
+
+// The ledger first, all of them at once, then the audio: cut off between the two, they read as settled and
+// `recoverHolding` ends it.
+export async function settleHeld(db: Db, ids: string[], outcome: Outcome) {
   db.update(heldPages)
     .set({ outcome, settledAt: clock() })
-    .where(and(eq(heldPages.id, id), isNull(heldPages.settledAt)))
+    .where(and(inArray(heldPages.id, ids), isNull(heldPages.settledAt)))
     .run();
-  await erase(db, id);
+  await erase(db, ids);
 }
+
+// The ledger lets a recording's pages go, so whoever still has them sends them again.
+const loseHeld = (
+  db: Db,
+  { id, pages, sourceId }: Pick<HeldRecording, "id" | "pages" | "sourceId">
+) =>
+  withdrawRows(db, audioOf(db), (tx) => {
+    tx.update(heldPages)
+      .set({ outcome: "lost", settledAt: clock() })
+      .where(eq(heldPages.id, id))
+      .run();
+    return { ids: [id], key: null, pages, sourceId };
+  });
+
+/** A recording that must not be heard as it is (a quiet range came over it): its pages may come again without the range. */
+export async function withdrawHeld(db: Db, recording: HeldRecording) {
+  await loseHeld(db, recording);
+  await erase(db, [recording.id]);
+}
+
+/** When each recording still waiting came in, by its id. */
+export const heldSince = (db: Db) =>
+  new Map(
+    db
+      .select({ at: heldPages.receivedAt, id: heldPages.id })
+      .from(heldPages)
+      .where(isNull(heldPages.settledAt))
+      .all()
+      .map(({ at, id }) => [id, at])
+  );
 
 // At start, before any upload: a recording the ledger settled or never named goes, and so does audio no row names. One the ledger still
 // waits for with nothing behind it is lost, and its phone is asked for the pages again.
@@ -220,24 +347,12 @@ export async function recoverHolding(db: Db) {
     )
   );
   for (const row of waiting.filter(({ id }) => !kept.has(id))) {
-    await withdrawRows(db, audioOf(db), (tx) => {
-      tx.update(heldPages)
-        .set({ outcome: "lost", settledAt: clock() })
-        .where(eq(heldPages.id, row.id))
-        .run();
-      return {
-        ids: [row.id],
-        key: null,
-        pages: row.pages,
-        sourceId: row.sourceId,
-      };
-    });
+    await loseHeld(db, row);
   }
-  for (const id of rows) {
-    if (!kept.has(id)) {
-      await erase(db, id);
-    }
-  }
+  await erase(
+    db,
+    [...rows].filter((id) => !kept.has(id))
+  );
   const named = new Set([...[...kept].map(keyOf), ...rawKeys]);
   for (const file of files) {
     if (!named.has(file)) {

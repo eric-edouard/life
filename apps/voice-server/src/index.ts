@@ -206,6 +206,8 @@ setInterval(() => {
   stagger(30_000, () => {
     // A thin phone's pages not labeled or cut yet (a pass after each stored batch does most).
     s.pages.poke();
+    // Recordings that wait until Life knows whose voices they are: what is due to be heard, or to go.
+    s.held.poke();
     // Sources a regroup failed to cover, then the voices still to read.
     logged(db, "regroup", () => {
       regroupDirty(db);

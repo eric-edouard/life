@@ -290,8 +290,21 @@ export async function transcribeBlock(
   ogg: Uint8Array,
   signal?: AbortSignal,
   priority: SpeechPriority = "ordinary",
-  { languages = true }: { languages?: boolean } = {}
+  {
+    isHeld = false,
+    languages = true,
+  }: {
+    /** A recording his choice holds back: it goes to this computer's own speech service or nowhere. */
+    isHeld?: boolean;
+    languages?: boolean;
+  } = {}
 ): Promise<{ heard: Heard } | Unanswered> {
+  if (isHeld && !isLocalSpeechService(config)) {
+    return {
+      error: "identity_unavailable",
+      message: "No local speech service",
+    };
+  }
   if (priority === "ordinary" && isDictationPriorityActive()) {
     return { error: "identity_busy", retryAfter: "2" };
   }
@@ -302,6 +315,7 @@ export async function transcribeBlock(
       ...(priority === "early" && { "X-Early": "1" }),
       ...(!languages && { "X-Languages": "0" }),
     },
+    ...(isHeld && { proxy: false as const, redirect: "error" as const }),
     signal,
   });
   return "answer" in said ? { heard: said.answer } : said;

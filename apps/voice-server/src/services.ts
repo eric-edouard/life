@@ -9,6 +9,8 @@ import type { AudioTiering, HealthWatch, Restic } from "./backup/index";
 import { audioTiering, healthWatch, resticFor } from "./backup/index";
 import type { Rolling } from "./intelligence/index";
 import { rollingVoices } from "./intelligence/index";
+import type { HeldVoices } from "./keeping/index";
+import { heldVoices } from "./keeping/index";
 import type { MacModel, ModelCalls, RunModelCall } from "./mac/index";
 import { macProvider, modelCalls } from "./mac/index";
 import type { ExcerptSampler, QueueCache } from "./naming/index";
@@ -101,12 +103,15 @@ export function services(
     pages = pageProcessor(db, audio, worker, {
       vad,
     }),
+    // The recordings that wait until Life knows whose voices they are.
+    held = heldVoices(db, config, { onSettled: () => pages.poke() }),
   }: {
     apns?: Pusher;
     audio?: AudioStore;
     calls?: ModelCalls;
     excerpts?: ExcerptSampler;
     health?: HealthWatch;
+    held?: HeldVoices;
     heyLife?: HeyLifeActivities;
     intelligence?: MacModel | null;
     vad?: VadWorker;
@@ -145,6 +150,7 @@ export function services(
   worker.onWakeHeard((job, predicted, isWake) => {
     excerpts.ahead(job.id, predicted, isWake).catch(log("excerpts"));
   });
+  worker.onPoked(held.poke);
   worker.onWakeSending((mark) => {
     heyLife.transcribing(mark.start).catch(log("heyLife"));
   });
@@ -162,6 +168,7 @@ export function services(
     db,
     excerpts,
     health,
+    held,
     heyLife,
     intelligence,
     notice,

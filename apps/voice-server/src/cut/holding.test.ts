@@ -113,7 +113,7 @@ test("the ledger answers a repeated upload, before and after its audio went", as
   expect(waitingFiles()).toEqual([`${id}.ogg`]);
   expect(sourcePages(env.db, PENDANT).blocks).toEqual([{ pages: [[1, 10]] }]);
 
-  await settleHeld(env.db, id, "deleted");
+  await settleHeld(env.db, [id], "deleted");
   expect(ledger()).toMatchObject([{ id, outcome: "deleted" }]);
   expect(await send(1, 1)).toEqual(first);
   expect(waitingFiles()).toEqual([]);
@@ -135,7 +135,7 @@ test("the same upload twice at once waits once", async () => {
 test("what is deleted leaves no word behind in the holding store's files", async () => {
   choose(1, 0, "my_conversations");
   const id = idOf(await send(1, 1));
-  await settleHeld(env.db, id, "deleted");
+  await settleHeld(env.db, [id], "deleted");
   const left = readdirSync(folder()).filter((f) => f.startsWith("holding."));
   expect(left.length).toBeGreaterThan(0);
   for (const file of left) {

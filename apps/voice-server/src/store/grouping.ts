@@ -45,6 +45,26 @@ export function conversationsBefore(tx: Db, sourceId: string, from: number) {
     .all();
 }
 
+/** The live conversations of a source that [start, end] touches. */
+export const conversationsOver = (
+  db: Db,
+  sourceId: string,
+  { end, start }: { end: number; start: number }
+) =>
+  db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(
+      and(
+        eq(conversations.sourceId, sourceId),
+        isNull(conversations.retiredAt),
+        lte(conversations.captureStartedAt, new Date(end)),
+        gt(conversations.captureEndedAt, new Date(start))
+      )
+    )
+    .all()
+    .map(({ id }) => id);
+
 export function nextClosedConversation(tx: Db, sourceId: string, to: number) {
   return tx
     .select({ start: conversations.captureStartedAt })

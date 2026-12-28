@@ -6,6 +6,6 @@ export {
   oggOpusSeconds,
   pendantOggOpus,
 } from "./audio";
-export { cut, storeFragment } from "./cutter";
+export { blockFrom, cut, spanOf, storeFragment } from "./cutter";
 export { regroupAfterCommit, regroupDirty } from "./grouping";
 export { measureUpload } from "./upload";

@@ -1,0 +1,300 @@
+// Whose voices the recordings waiting in the holding store are (docs/plans/2026-12-28-recording-privacy.md, D3 and D4). They
+// close into blocks by the cutter's own rule, the speech service on this computer hears each block once, and only what
+// each turn sounds like is kept, never its words. Whether the owner is among them is judged again from that every time,
+// against today's profiles. A conversation without the owner goes 24 hours after it was heard, a recording nobody could
+// hear or judge after 7 days, and a conversation with the owner in it stays.
+import { clock } from "@life/server/src/core/clock";
+import type { Db } from "@voice/db";
+
+import { blockFrom, joinOggOpus, spanOf } from "../cut/index";
+import { captureRange, singleFlight } from "../shared/index";
+import {
+  match,
+  type ProfilesByModel,
+  readProfiles,
+  sampleRange,
+} from "../speakers/index";
+import type { HeldBlock, HeldRecording, HeldVoice } from "../store/index";
+import {
+  closeHeldBlock,
+  conversationsOver,
+  everKeptOnlySomeVoices,
+  groupingSource,
+  heldAudio,
+  heldBlocks,
+  heldRecordings,
+  heldSince,
+  modelKey,
+  record,
+  reportError,
+  saveHeldVoices,
+  settleHeld,
+  touchesQuiet,
+  withdrawHeld,
+} from "../store/index";
+import type { TranscriptionConfig, Unanswered } from "../transcribe/index";
+import {
+  embedRanges,
+  parseTranscript,
+  transcribeBlock,
+  transcriptOf,
+} from "../transcribe/index";
+
+const HOUR_MS = 3_600_000;
+const HEARD_MS = 24 * HOUR_MS;
+const UNHEARD_MS = 7 * 24 * HOUR_MS;
+
+type KeepingConfig = TranscriptionConfig & {
+  IDENTITY_RECOGNITION?: "off" | "on";
+};
+type Answer = "no" | "not checked" | "yes";
+
+/** Whether the owner speaks among a block's voices, by the rules and thresholds that name any voice (never a nearby guess). */
+export function hasOwner(
+  voices: HeldVoice[],
+  profiles: ProfilesByModel
+): Answer {
+  const ownerIn = (model: string) =>
+    profiles.get(model)?.people.find((p) => p.isOwner)?.personId;
+  const models =
+    voices.length > 0 ? voices.map(modelKey) : [...profiles.keys()];
+  const known = models.filter((model) => ownerIn(model) !== undefined);
+  // Not taught yet, or by another version of the model: nobody can say it isn't the owner.
+  if (
+    known.length === 0 ||
+    (voices.length > 0 && known.length < voices.length)
+  ) {
+    return "not checked";
+  }
+  const isOwner = [...Map.groupBy(voices, (v) => v.speakerLabel).values()].some(
+    (samples) => {
+      const { personId, turns } = match(samples, profiles);
+      const owner = ownerIn(
+        modelKey(samples[0] ?? { modelId: "", modelRevision: "" })
+      );
+      return (
+        personId === owner || turns.some((turn) => turn.personId === owner)
+      );
+    }
+  );
+  return isOwner ? "yes" : "no";
+}
+
+// Busy or not running: every block waits. Any other answer is about this audio, which steps aside for the next.
+const refusalOf = (said: Unanswered | null) =>
+  said === null || said.error === "identity_busy" || "unreached" in said
+    ? null
+    : ("refused" as const);
+
+const rangeOf = (recordings: HeldRecording[]) => {
+  const ranges = recordings.flatMap(({ map }) => captureRange(map) ?? []);
+  return {
+    end: Math.max(...ranges.map((r) => r.end)),
+    start: Math.min(...ranges.map((r) => r.start)),
+  };
+};
+
+export function heldVoices(
+  db: Db,
+  config: KeepingConfig,
+  { onSettled }: { onSettled: () => void }
+) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const isQuiet = (r: HeldRecording) => touchesQuiet(db, r.map, r.sourceId);
+
+  // A quiet range that came late: nothing of what it touches is heard, or stays heard.
+  async function withdrawQuiet() {
+    const touched = heldRecordings(db).filter(isQuiet);
+    for (const recording of touched) {
+      await withdrawHeld(db, recording);
+      record(db, "held.withdrawn", { recording: recording.id });
+    }
+    if (touched.length > 0) {
+      onSettled();
+    }
+  }
+
+  // Closes what is due, and says when the clock may close the next.
+  function closeBlocks(now: number) {
+    const wakeAts: number[] = [];
+    const open = heldRecordings(db).filter((r) => r.blockId === null);
+    for (const [sourceId, own] of Map.groupBy(open, (r) => r.sourceId)) {
+      const source = groupingSource(db, sourceId);
+      let rest = own.toSorted(
+        (a, b) => rangeOf([a]).start - rangeOf([b]).start
+      );
+      while (rest.length > 0) {
+        const { last, wakeAt } = blockFrom(
+          rest.map((r) => spanOf(r.map)),
+          0,
+          source?.sentThrough?.getTime() ?? null,
+          source?.heardThrough?.getTime() ?? null,
+          now
+        );
+        if (last === null) {
+          wakeAts.push(...(wakeAt === null ? [] : [wakeAt]));
+          break;
+        }
+        closeHeldBlock(
+          db,
+          rest.slice(0, last + 1).map((r) => r.id)
+        );
+        rest = rest.slice(last + 1);
+      }
+    }
+    return wakeAts.length > 0 ? Math.min(...wakeAts) : null;
+  }
+
+  // What each clean turn of a block sounds like. "refused": this audio can't be heard; null: not now.
+  async function hear(
+    recordings: HeldRecording[]
+  ): Promise<HeldVoice[] | "refused" | null> {
+    const parts = await Promise.all(
+      recordings.map(async ({ id, map }) => ({
+        audio: (await heldAudio(db, id)) ?? new Uint8Array(),
+        map,
+      }))
+    );
+    const joined = joinOggOpus(parts);
+    if (!joined) {
+      return "refused";
+    }
+    const isHeldBack = () => recordings.some(isQuiet);
+    if (isHeldBack()) {
+      return null;
+    }
+    const said = await transcribeBlock(
+      config,
+      joined.audio,
+      undefined,
+      "ordinary",
+      { isHeld: true, languages: false }
+    );
+    if ("error" in said) {
+      return refusalOf(said);
+    }
+    const { transcript } = parseTranscript(transcriptOf(said.heard, [], null));
+    const wanted = transcript.turns.flatMap(({ speakerId }, turnIndex) => {
+      const range = sampleRange(transcript, turnIndex);
+      return range && speakerId
+        ? [{ range, speakerLabel: speakerId, turnIndex }]
+        : [];
+    });
+    const result = await embedRanges(
+      config,
+      joined.audio,
+      wanted.map(({ range }) => range),
+      isHeldBack
+    );
+    if (!(result && "embeddings" in result)) {
+      return refusalOf(result);
+    }
+    return wanted.flatMap(({ range, ...turn }, i) => {
+      const e = result.embeddings[i];
+      return e
+        ? [
+            {
+              ...turn,
+              ...e,
+              durationSeconds: Math.min(e.durationSeconds, range[1] - range[0]),
+            },
+          ]
+        : [];
+    });
+  }
+
+  // Each block not heard yet, one at a time. One that was refused is tried again each hour.
+  async function hearBlocks() {
+    if (config.IDENTITY_RECOGNITION === "off") {
+      return;
+    }
+    const recordings = Map.groupBy(heldRecordings(db), (r) => r.blockId);
+    for (const { id, refusedAt, voices } of heldBlocks(db)) {
+      if (
+        voices ||
+        (refusedAt && clock().getTime() - refusedAt.getTime() < HOUR_MS)
+      ) {
+        continue;
+      }
+      const said = await hear(recordings.get(id) ?? []);
+      if (said === null) {
+        return;
+      }
+      saveHeldVoices(db, id, said === "refused" ? null : said);
+      record(db, said === "refused" ? "held.refused" : "held.heard", {
+        block: id,
+      });
+    }
+  }
+
+  // The recordings to delete now. A block may lie over two conversations: it stays while either has the owner in it, or
+  // may still turn out to.
+  function dueForDeletion(now: number) {
+    const profiles = readProfiles(db);
+    const since = heldSince(db);
+    const blocks = new Map(heldBlocks(db).map((b) => [b.id, b]));
+    const answerOf = (block: HeldBlock | undefined): Answer =>
+      block?.voices ? hasOwner(block.voices, profiles) : "not checked";
+    const items = [
+      ...Map.groupBy(heldRecordings(db), (r) => r.blockId ?? r.id),
+    ].map(([key, recordings]) => {
+      const sourceId = recordings[0]?.sourceId ?? "";
+      const over = conversationsOver(db, sourceId, rangeOf(recordings));
+      return {
+        answer: answerOf(blocks.get(key)),
+        checkedAt: blocks.get(key)?.checkedAt?.getTime() ?? null,
+        conversations: over.length > 0 ? over : [key],
+        ids: recordings.map((r) => r.id),
+        since: Math.max(
+          ...recordings.map((r) => since.get(r.id)?.getTime() ?? now)
+        ),
+      };
+    });
+    const together = (item: (typeof items)[number]) =>
+      items.filter((other) =>
+        other.conversations.some((c) => item.conversations.includes(c))
+      );
+    return items.flatMap((item) => {
+      const all = together(item);
+      if (all.some((other) => other.answer === "yes")) {
+        return [];
+      }
+      const isOver =
+        item.answer === "no" &&
+        all.every(
+          (other) =>
+            other.answer === "no" && now - (other.checkedAt ?? now) >= HEARD_MS
+        );
+      return isOver || now - item.since >= UNHEARD_MS ? item.ids : [];
+    });
+  }
+
+  const pass = singleFlight(async () => {
+    if (!everKeptOnlySomeVoices()) {
+      return;
+    }
+    await withdrawQuiet();
+    const wakeAt = closeBlocks(clock().getTime());
+    clearTimeout(timer);
+    if (wakeAt !== null) {
+      timer = setTimeout(poke, wakeAt - clock().getTime());
+      timer.unref();
+    }
+    await hearBlocks();
+    const due = dueForDeletion(clock().getTime());
+    if (due.length > 0) {
+      await settleHeld(db, due, "deleted");
+      record(db, "held.deleted", { recordings: due.length });
+      onSettled();
+    }
+  });
+  function poke() {
+    pass().catch((error: unknown) => reportError(db, "held voices", error));
+  }
+  return {
+    pass,
+    poke,
+    stop: () => pass.idle().then(() => clearTimeout(timer)),
+  };
+}
+export type HeldVoices = ReturnType<typeof heldVoices>;
