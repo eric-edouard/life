@@ -1,9 +1,9 @@
 {
-  "codeSha256": "17294d8b95cfa28a7d4f0a6289cd852f89a724b772d3f8377e7171ba7e1a3eb0",
-  "engine": "claude",
+  "codeSha256": "b40e5811881ba606e9e38758b424c08d0e942254eb0ed3237839d5f90b3e17a0",
+  "engine": "openrouter",
   "file": "owner-request-rules.v7.md",
   "mode": "live",
-  "model": "haiku",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high",
   "outcomes": [
     {
       "id": "q4-owner-request-rules-required-fields",
@@ -21,7 +21,8 @@
     }
   ],
   "outputs": "prompts/rechecks/owner-request-rules.calls.json",
-  "outputsSha256": "8d346934be725784f186598df3a25a8bfdab8eeb3d15325d16a2fe716d962e3c",
+  "outputsSha256": "237b07b5400aeb6e2e35bc3d067898a133581338d639714298ee04104ab8e04c",
   "promptSha256": "c23ec6704558e1b88e1887f6b07e7c656d1ab140d93fd9d217162b05efe78eb5",
-  "realCalls": 2
+  "realCalls": 2,
+  "routes": ["openrouter:Pareto Inference"]
 }
