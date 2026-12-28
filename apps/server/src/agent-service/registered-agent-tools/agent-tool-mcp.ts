@@ -69,6 +69,8 @@ const NARROW_ROLE_EXCLUDED_READS = [
   "read_processing_runs",
   "read_memory_changes",
   "read_system_resource_samples",
+  "read_calendar",
+  "search_chat_messages",
 ] as const;
 
 /**
@@ -83,9 +85,15 @@ export function readsServerOf(
   const role = agentToolRoleOf(agentOf(agentService.db, id), grant?.power);
   const server = buildServer(
     "reads",
-    role === "reminders" || role === "peers" || role === "host_update"
-      ? { excludeTools: NARROW_ROLE_EXCLUDED_READS }
-      : undefined
+    {
+      excludeTools: [
+        // His conversation with Life is the main session's own.
+        ...(role === "main" ? [] : ["read_life_conversation"]),
+        ...(role === "reminders" || role === "peers" || role === "host_update"
+          ? NARROW_ROLE_EXCLUDED_READS
+          : []),
+      ],
+    }
   );
   if (role === "main") {
     server.isMainSession = true;

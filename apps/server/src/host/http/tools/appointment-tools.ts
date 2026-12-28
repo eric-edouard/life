@@ -2,6 +2,7 @@ import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 
 import { Refused } from "../../../core/refused";
+import { settings } from "../../../core/settings";
 import { openAppointment, readsOnce } from "../../../memory/lookups/find-refs";
 import { deepLinkOf } from "../../../memory/refs/refs";
 import { AppointmentId } from "../../../records/appointment";
@@ -11,11 +12,15 @@ import {
   restoreAppointment,
 } from "../../outputs/appointments-calendar";
 import { readNextCalendarEvent } from "../../outputs/next-calendar-event";
+import {
+  CALENDAR_DAYS_MAX,
+  readCalendar,
+} from "../../outputs/read-calendar";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 
 // The appointments Life added to his calendar: `read_life_calendar_appointment` (the event sheet) and his Remove or Undo.
-// And the next event of that calendar, whoever added it (`read_next_calendar_event`).
+// And that calendar itself, whoever added an event: an agent's read (`read_calendar`), the widget's (`read_next_calendar_event`).
 
 // His Remove or Undo of one, on his own tap or words.
 export const REMOVE_OR_RESTORE_LIFE_APPOINTMENT = sharedWrite({
@@ -52,6 +57,25 @@ export const REMOVE_OR_RESTORE_LIFE_APPOINTMENT = sharedWrite({
 });
 
 export const APPOINTMENT_TOOLS = [
+  // An agent's read of the calendar; his apps have the widget's own below.
+  connectorTool({
+    access: "read",
+    input: z.object({
+      from: z.iso.date().optional().describe("First day; default today"),
+      to: z.iso
+        .date()
+        .optional()
+        .describe(
+          `Last day, included; default a week on, at most ${CALENDAR_DAYS_MAX} days`
+        ),
+    }),
+    isOffered: () => Boolean(settings().appointmentsCalendar),
+    name: "read_calendar",
+    paged: "events",
+    run: (range) => readCalendar(range),
+    says: "{{owner}}'s Google Calendar, read now, past or future: every event from day `from` to day `to`, earliest first, whoever added it: `title`, `startsAt` and `endsAt` (days when `allDay`, the end exclusive), `where`, `notes`, `people` with their answers, `declined` when {{owner}} said no. Appointments made in chats may not be in it yet: `read_day`, `read_matters`.",
+    surfaces: ["reads"],
+  }),
   connectorTool({
     access: "read",
     input: z.object({

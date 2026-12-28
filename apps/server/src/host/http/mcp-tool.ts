@@ -31,6 +31,7 @@ import type { Reader } from "../../memory/corrections/corrections";
 import type { FetchOptions } from "../../memory/lookups/words";
 import { dayNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
+import { readOwnerName } from "../../models/prompt-parts";
 import type { Caller, CallerCapabilities } from "../connector/tool-call";
 import { answerVersionOf, unchangedOf } from "../open-requests/open-requests";
 import { appKindOfAuth } from "./auth";
@@ -453,8 +454,16 @@ const standardSchemaOf = (s: z.ZodObject): StandardSchemaWithJSON => {
     io: "input" | "output",
     options: Options
   ): Record<string, unknown> => {
-    const key = `${io} ${options.target}`;
-    const known = made.get(key) ?? std.jsonSchema[io](options);
+    const owner = readOwnerName();
+    const key = `${io} ${options.target} ${owner}`;
+    const known =
+      made.get(key) ??
+      (JSON.parse(
+        JSON.stringify(std.jsonSchema[io](options)).replaceAll(
+          "{{owner}}",
+          () => JSON.stringify(owner).slice(1, -1)
+        )
+      ) as Record<string, unknown>);
     made.set(key, known);
     return known;
   };
@@ -471,6 +480,9 @@ const standardSchemaOf = (s: z.ZodObject): StandardSchemaWithJSON => {
     },
   };
 };
+
+const namesOf = (names: readonly string[]) =>
+  names.map((n) => `\`${n}\``).join(", ");
 
 /** JSON schema metadata cached by the original input and its transport fields. */
 const COMPILED = new WeakMap<
@@ -508,11 +520,15 @@ export const compiledToolOf = <S extends z.ZodObject>({
     const own = Object.fromEntries(
       Object.entries(value).filter(([name]) => !transport.has(name))
     );
-    if (Object.keys(own).some((name) => !Object.hasOwn(input.shape, name))) {
+    const unknown = Object.keys(own).filter(
+      (name) => !Object.hasOwn(input.shape, name)
+    );
+    if (unknown.length > 0) {
+      const takes = [...Object.keys(input.shape), ...transport];
       ctx.issues.push({
         code: "custom",
         input: value,
-        message: "Unknown argument",
+        message: `Unknown argument ${namesOf(unknown)}. ${takes.length > 0 ? `It takes ${namesOf(takes)}.` : "It takes none."}`,
       });
     }
     return own;
@@ -560,13 +576,23 @@ export const capabilitiesAtConnector = (
   writesQuietLine: false,
 });
 
+/** Tool text `text` as a reader sees it: `{{owner}}` his name now, never a pronoun (`agent-tool-server-roles.test.ts`). */
+export const namingOwner = (text: string) =>
+  text.replaceAll("{{owner}}", () => readOwnerName());
+
+/** A tool page this short is said in the description: opening it would cost its reader more than reading it. */
+const INLINE_PAGE_CHARS = 300;
+
 /** A tool's `says` as its short line and its tool page (none for a tool whose line is whole), the page made now. */
 export const saysOf = (says: ToolDefinition<z.ZodObject>["says"]) => {
   if (typeof says === "string") {
     return [says, undefined] as const;
   }
-  const [line, page] = says;
-  return [line, typeof page === "string" ? page : page()] as const;
+  const [line, given] = says;
+  const page = typeof given === "string" ? given : given();
+  return page.length <= INLINE_PAGE_CHARS
+    ? ([`${line} ${page}`, undefined] as const)
+    : ([line, page] as const);
 };
 
 /**
@@ -665,7 +691,14 @@ export function tool<S extends z.ZodObject>(
     name,
     {
       annotations,
-      description: descriptionOf(name, line, page !== undefined, isHisOnly),
+      description: namingOwner(
+        descriptionOf(
+          name,
+          line,
+          page !== undefined,
+          server.mode === "connector" ? isHisOnly : undefined
+        )
+      ),
       inputSchema: schema,
     },
     async (args, ctx) => {

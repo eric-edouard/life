@@ -11,7 +11,10 @@ import {
   OwnerRequestSubmission,
   TYPED_ANSWER_REFUSAL,
 } from "../../../memory/owner-requests/request-submission";
-import { readRequestRules } from "../../../memory/owner-requests/requests-for-owner";
+import {
+  readAskPage,
+  readRequestRules,
+} from "../../../memory/owner-requests/owner-request-pages";
 import { isOwnerComposedMessage } from "../../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";
@@ -21,8 +24,8 @@ import {
   registerPendingPluginAction,
 } from "../../../plugins/plugin-actions";
 import { isoDateTime } from "../../../records/fields";
-import { isOwnersApp } from "../../connector/tool-call";
-import { agentPageOf } from "../../life-thread/agent-page";
+import { isOwnersApp, refuseHiddenToAgent } from "../../connector/tool-call";
+import { agentPageOf, agentPageWithin } from "../../life-thread/agent-page";
 import { readLifeConversation } from "../../life-thread/life-thread";
 import { readPendingOwnerRequests } from "../../open-requests/open-requests";
 import {
@@ -34,6 +37,7 @@ import { AFTER_ANSWER, afterAnswer } from "../../owner-requests/answer-undo";
 import { ConnectorDraft } from "../../owner-requests/draft-files";
 import { requestOwnerFaceId } from "../../owner-requests/face-id-check";
 import { askOwnerToUnlockHost } from "../../owner-requests/unlock-host-ask";
+import { ANSWER_ICONS, isLifeActIcon } from "../../../wire/answer-icon";
 import { connectorTool, IfNot } from "../mcp-tool";
 import {
   REQUESTS_FACE_ID,
@@ -59,6 +63,9 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   agentTool: { omit: ["typed"] },
   allowedAgentRoles: ["main", "reader", "worker"],
   input: OwnerRequestSubmission.extend({
+    options: OwnerRequestSubmission.shape.options.describe(
+      `2 or 3 \`{id, label, icon?}\`. \`icon\`: ${ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(", ")}; none on an option Life acts on. At most one mark each, for what the pick does: \`outgoing: true\` (sends the draft, or you act outside Life), \`ends: "step"\` or \`"matter"\`, \`looks: true\`, \`adds: true\`, \`takes: "note"\`, \`showsComputer: true\`.`
+    ),
     acknowledgeRecentMail: z
       .boolean()
       .optional()
@@ -158,7 +165,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
     return submitted;
   },
   says: [
-    "Ask the owner, as a card in his app, what only he can decide or do: a choice, an exact draft to approve, a payment, computer access, a calendar event, a worker's sign-in. His tap or words wake the asking worker (a paired app: follow `cursor`). Nothing outward happens before he picks it. If it matters only once something happens (he is home), wait for that first (fallback `until`): his words alone hold no card. Needs `title`, `ask`, `question`, 2-3 `options`, `recommended`, `deadline`, `context`, an agent's `push`; returns `shown`. Rules:",
+    "Ask the owner, as a card in his app, what only he can decide or do: a choice, an exact draft to approve, a payment, computer access, a calendar event, a worker's sign-in. His tap or words wake the asking worker (a paired app: follow `cursor`). Nothing outward happens before he picks it. If it matters only once something happens (he is home), wait for that first (fallback `until`): his words alone hold no card. Needs `title`, `ask`, `question`, 2-3 `options`, `recommended`, `deadline`, `context`, an agent's `push`; returns `shown`.",
     () =>
       [
         "To propose editing his own sent text, use draft.replacesMessage (bare message id from read_chat_history) with channel, to and replacement text. Always wait for his approval on the phone, even on an explicit ask. Never send a new message as a fallback.",
@@ -167,6 +174,8 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
         "Send withdraws it. Behind a card he asked the main session for, yours waits until that one settles or passes its deadline. The main session's card waits on none: other askers' drafts there are withdrawn for it (not one he edited by hand), its own other open cards stay (`alsoOpen`), and the same draft again in one turn returns the first card with its outcome (`alreadyAsked`). Another card waiting on yours: yield (`withdraw` yours), merge (one card for both: `merges` its id; yours is withdrawn and its asker hears his answer too) or keep (`keep` its id, with `why`: it waits until yours settles, and its asker reads why). A worker only: `draft.contested` wakes it to read that card first (`read_contested_request`); `draft.kept` (the holder kept its card against yours) wakes it to read why (`read_contested_request` yours), then withdraw yours or let it wait. Returns its id and `shown` (what his phone",
         "actually renders, hidden buttons and footers included); at the connector also `deepLink` (`life://open?…`, opens this card in the Life app) and, to a paired agent, a `cursor`: poll `read_events_since_cursor` from it for `requestForOwner.answered` (his answer) and `requestForOwner.lapsed` (no answer by the deadline: take `onSilence`). A registered agent's card: his answer wakes it. His card also shows in the nightly report.",
         'Stuck on his computer where only his hands can go on (a CAPTCHA, a sign-in, an approval)? Give one option `showsComputer: true` ("See my computer", optionally with `computerFocus: { x, y, width, height }` in 0..1 screen fractions to zoom straight onto the widget): it opens that screen on his phone and answers nothing, so another option says he is done (or `withdraw` the card with a short `why` once it clears).',
+        // The two pages every card led to: said here, so asking one takes one lookup.
+        `The pages \`options\` and \`draft\` are below, whole.\n\n## options\n${readAskPage("ask/options") ?? ""}\n\n## draft\n${readAskPage("ask/draft") ?? ""}`,
       ].join(" "),
   ],
   turnRules: SUBMITS_OWNER_REQUEST,
@@ -303,6 +312,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
     isHisOnly: true,
     name: "read_life_conversation",
     run: async ({ beforeId, before, ifNot, includeHidden, pushId }, call) => {
+      refuseHiddenToAgent(call, includeHidden);
       const page = await readLifeConversation({
         beforeId,
         before,
@@ -313,19 +323,22 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         pushId,
       });
       // One pushed exchange is read whole: cut, it could lose the entry it names.
-      return isOwnersApp(call) || pushId !== undefined || !("items" in page)
-        ? page
-        : agentPageOf(page);
+      if (isOwnersApp(call) || pushId !== undefined || !("items" in page)) {
+        return page;
+      }
+      return call.wordsBudget === undefined
+        ? agentPageOf(page)
+        : agentPageWithin(page, call.wordsBudget);
     },
     says: [
       "His thread with Life, a page of 3 days, oldest first (JSON `items`: his asks with Life's answers and the work handed on, and cards with their state); `earlier` as `before` pages back; the first page also has every open request of Life's own.",
       [
         "His thread with Life, a page of 3 days, oldest first (JSON): `items`, each `kind` `entry` (his ask to Life: `id`, `at`, `words`, Life's `answer` (Markdown with Life's blocks) or `error` (one with neither past ten minutes reads as ended unanswered), `refs` it cites, `reactions`, `answeredAt`, and `handed`, work handed on: `kind`, `since`, `estimateMs` (from `since`: its agent's eta when it gave one), `doing` (its agent's quiet line, else null), `provider` (its agent's T3 provider kind; absent when unknown), `matter` (the matter its work is",
         "on, else null), `running` (whether it still runs)) or `ask` (a card or Life's own check: `ref`, `at`, `state`, `isOpen` (whether `card` is an open one), `later` (until when his Later holds it, else null) and `card`: an open one as `read_pending_owner_requests` gives it, its `matter` and `onMatters` each with its `icon` key when it has one; a closed one the card as he was asked it (an agent's card as `read_pending_owner_requests` gives it: its `draft`, `context`, `options`…, no `matter`), with his `answer`,",
-        "`sent`, `withdrawn` (`why`, `replacedBy`: the card that took its place) and `undo` (null: none; `line`, what the other side will see when it deletes a sent message, else null)). `state`: `needs_you`, `later`, `under_way`, `waiting_on_someone`, `settled` or `outdated`. A held card is no item yet; an entry citing what he deleted is not shown. `earlier`: pass it as `before` for the page before (null: none). The first page also has every open request of Life's own, as now, and the steps of his he ended while he can undo them. For any caller but his phone or Mac app a page is held to about 80,000 characters: `earlier` then starts just before the oldest thing shown, and `openRequestsLeftOut` counts the open requests not shown (`read_pending_owner_requests` lists them).",
+        "`sent`, `withdrawn` (`why`, `replacedBy`: the card that took its place) and `undo` (null: none; `line`, what the other side will see when it deletes a sent message, else null)). `state`: `needs_you`, `later`, `under_way`, `waiting_on_someone`, `settled` or `outdated`. A held card is no item yet; an entry citing what he deleted is not shown. `earlier`: pass it as `before` for the page before (null: none). The first page also has every open request of Life's own, as now, and the steps of his he ended while he can undo them. For any caller but his phone or Mac app a page is held to a size: `earlier` then starts just before the oldest thing shown, and `openRequestsLeftOut` counts the open requests not shown (`read_pending_owner_requests` lists them).",
       ].join(" "),
     ],
-    surfaces: ["connector"],
+    surfaces: ["connector", "reads"],
   }),
   connectorTool({
     access: "write",

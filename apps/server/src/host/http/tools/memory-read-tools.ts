@@ -83,7 +83,7 @@ import { searchPhone } from "../../search/phone-search";
 import { searchInWorker } from "../../search/search-in-worker";
 import { SCREEN_HINT_FILE } from "../../search/search-worker";
 import type { LifeServer } from "../mcp-tool";
-import { Day, connectorTool } from "../mcp-tool";
+import { Day, connectorTool, namingOwner } from "../mcp-tool";
 
 // The connector's reads of his memory: search, open by id, a day, people and organizations, an area, chats, places,
 // one observation, and the pictures people show. People's pictures leave the Mac for any app he paired, never for a
@@ -387,7 +387,8 @@ const openFetched = async (
       until,
       waitSeconds,
     },
-    server.pages
+    // A page names him as he is called now (`namingOwner`).
+    new Map([...server.pages].map(([name, page]) => [name, namingOwner(page)]))
   );
   return caller.isHisPhone === true && isPersonNow(id)
     ? await withPhoneParts(opened)

@@ -12,7 +12,8 @@ interface NextCalendarEvent {
   title: string;
 }
 
-const isDeclined = (event: CalendarEvent) =>
+/** Whether he said no to `event`. */
+export const isDeclined = (event: CalendarEvent) =>
   event.attendees?.find((a) => a.self === true)?.responseStatus === "declined";
 
 /** The first event of the next 24 hours that has yet to start; all-day ones and those he declined are left out. */

@@ -28,7 +28,7 @@ import {
   PhoneNetworkReconnect,
   reconnectMessagingNetwork,
 } from "../../bridges/network-sign-in";
-import { isOwnersApp } from "../../connector/tool-call";
+import { isOwnersApp, refuseHiddenToAgent } from "../../connector/tool-call";
 import { actInChatByHisWord, ChatAct } from "../../messaging/chat-acts";
 import type { ChatReadDeps } from "../../messaging/chat-fold";
 import { chatFoldReader, chatReadDepsNow } from "../../messaging/chat-fold";
@@ -353,6 +353,7 @@ export function messagingToolsOf(
         { before, chat, includeHidden, limit, q, sources },
         caller
       ) => {
+        refuseHiddenToAgent(caller, includeHidden);
         const started = clock().getTime();
         const fold = await readFold();
         const hidden = includeHidden === true ? NO_HIDDEN : fold.hidden;
@@ -435,11 +436,9 @@ export function messagingToolsOf(
           }),
         };
       },
-      says: [
-        "Searches his chat messages.",
-        "His chat messages holding every word of `q`, newest first, each with its chat and a snippet (matches between \\u0002 and \\u0003), and up to 5 chats named like `q`. Narrow by `sources` or one `chat`; page by `earlier`.",
-      ],
-      surfaces: ["connector"],
+      says:
+        "Find chat messages by their exact words, across every chat: those holding every word of `q`, newest first, each with its chat and a snippet (matches between \\u0002 and \\u0003), and up to 5 chats named like `q`. Narrow by `sources` or one `chat` (`{source, chat}`); `earlier` as `before` pages back. By meaning: `search`; what was said around one: `read_chat_history`.",
+      surfaces: ["connector", "reads"],
     }),
     connectorTool({
       access: "write",
