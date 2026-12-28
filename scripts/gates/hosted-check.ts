@@ -29,6 +29,9 @@ const APPLE_LINT_STEPS = new Set([
   "swift ast fixtures",
 ]);
 const APPLE_INDEX_STEPS = new Set(["periphery"]);
+const LINUX_SWIFT_STATIC_STEPS = new Set(
+  Object.keys(swiftGateStepsOf([], true, "linux"))
+);
 const SWIFT_CONTRACT_TESTS: string[] = [
   ...new Set([
     ...WIRE_STATIC_TESTS,
@@ -61,6 +64,9 @@ const hostedGroups = {
     "openapi",
     "py compile",
     "what leaves",
+    "swiftlint",
+    "swift ast",
+    "swift ast fixtures",
   ],
   voice: ["voice test"],
 };
@@ -152,15 +158,22 @@ const scopedHostedSteps = async (
     const hasSwift = changed.some((file: string): boolean =>
       SWIFT_DIR.test(file)
     );
+    const neededSwift = new Set(
+      Object.keys(swiftGateStepsOf(changed, hasSwift, platform))
+    );
+    const filtered = baseSteps.filter(
+      (step: HostedStep): boolean =>
+        !LINUX_SWIFT_STATIC_STEPS.has(step.name) || neededSwift.has(step.name)
+    );
     return hasSwift
       ? [
-          ...baseSteps,
+          ...filtered,
           {
             command: testStep(SWIFT_CONTRACT_TESTS, "static"),
             name: "swift contract tests",
           },
         ]
-      : baseSteps;
+      : filtered;
   }
   const scope = scopeOf(changed);
   if (!scope) {
@@ -299,6 +312,9 @@ const runApplePhases = async (
       }
     })
   );
+  if (failed.length > 0) {
+    return;
+  }
   // SwiftPM/Xcode spawn long-lived daemons (SWBBuildService) that can inherit piped stdout/stderr FDs
   // and block EOF forever. Keep builds and index scans on inherited stdio for streaming and reliability.
   const buildFailed: string[] = [];

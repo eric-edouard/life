@@ -61,7 +61,12 @@ it("swift gates run on Swift/config changes and full checks, never plain TS push
     "swift ast fixtures",
     "periphery",
   ]);
-  expect(swiftGateStepsOf([], true, "linux")).toStrictEqual({});
+  expect(Object.keys(swiftGateStepsOf([], true, "linux"))).toStrictEqual([
+    "swiftlint",
+    "swift ast",
+    "swift ast fixtures",
+  ]);
+  expect(swiftGateStepsOf([], true, "win32")).toStrictEqual({});
   expect(Object.keys(swiftGateStepsOf([], true, "darwin"))).toHaveLength(4);
   expect(
     Object.keys(swiftGateStepsOf([".swiftlint.yml"], false, "darwin"))
