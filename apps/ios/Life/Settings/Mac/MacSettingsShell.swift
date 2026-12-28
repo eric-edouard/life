@@ -268,7 +268,7 @@ struct MacSettingsShell<StackView: View>: View {
     }
 
     private func askLifeFromSearch(_ words: String) {
-        guard SettingsAskSend.send(words, input: .text, ask: activeAsk, thread: thread, door: door) else { return }
+        guard SettingsAskSend.send(words, input: .typed, ask: activeAsk, thread: thread, door: door) else { return }
         search.clearIfActive()
     }
 
