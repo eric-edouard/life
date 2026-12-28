@@ -65,19 +65,24 @@ enum SetupWindow {
         gateway: (@MainActor @Sendable () -> (any WebAddressGateway)?)? = nil,
         moveMode: MoveMode? = nil
     ) {
+        let isHelper = supervisor.currentRole == .helper
+        let effectiveStep = isHelper ? SetupStep.move.rawValue : step
+        let effectiveMoveMode = isHelper ? MoveMode.helper : moveMode
         if !isOpen {
             isFirstRun =
-                supervisor.info.map { Setup.needsSetup($0) } ?? !UserDefaults.standard.bool(forKey: Setup.reachedEnd)
+                !isHelper
+                && (supervisor.info.map { Setup.needsSetup($0) }
+                    ?? !UserDefaults.standard.bool(forKey: Setup.reachedEnd))
         }
         isOpen = true
         let setup: Setup
         if let kept = self.setup {
-            kept.openPage(step, permissionRow: permissionRow)
+            kept.openPage(effectiveStep, permissionRow: isHelper ? nil : permissionRow)
             setup = kept
         } else {
             setup = Setup(
-                supervisor: supervisor, host: host ?? .mac(supervisor: supervisor), gateway: gateway, pageID: step,
-                permissionRow: permissionRow)
+                supervisor: supervisor, host: host ?? .mac(supervisor: supervisor), gateway: gateway,
+                pageID: effectiveStep, permissionRow: isHelper ? nil : permissionRow)
             setup.onEnd = { ended($0, supervisor: supervisor) }
             setup.onBackupKey = {
                 if let key = setup.backupKey {
@@ -89,16 +94,16 @@ enum SetupWindow {
                 Keychain.backfillSyncedBackupKey()
             }
             self.setup = setup
-            if step == nil, !UserDefaults.standard.bool(forKey: Setup.returningFromSettings) {
+            if effectiveStep == nil, !UserDefaults.standard.bool(forKey: Setup.returningFromSettings) {
                 setup.openPage(nil)
             }
         }
-        if let moveMode { setup.openMove(mode: moveMode) }
-        let window = self.window ?? makeWindow(for: setup)
+        if let effectiveMoveMode { setup.openMove(mode: effectiveMoveMode) }
+        let window = self.window ?? makeWindow(setup)
         self.window = window
         front(window)
         UsageReporter.shared.enterSurface("onboarding")
-        if moveMode != .helper {
+        if effectiveMoveMode != .helper {
             Task { await setup.start() }
         }
     }
@@ -111,8 +116,10 @@ enum SetupWindow {
         return true
     }
 
+    @MainActor internal static var makeWindow: @MainActor (Setup) -> NSWindow = defaultMakeWindow
+
     @MainActor
-    private static func makeWindow(for setup: Setup) -> NSWindow {
+    private static func defaultMakeWindow(for setup: Setup) -> NSWindow {
         let window = NSWindow.life(NSSize(width: Brand.Size.setupWidth, height: Brand.Size.setupHeight))
         window.contentView = NSHostingView(rootView: SetupView(setup: setup))
         window.center()

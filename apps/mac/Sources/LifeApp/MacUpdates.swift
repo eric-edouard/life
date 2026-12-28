@@ -52,7 +52,9 @@ import SwiftUI
     var isInstalledBundleCheck: () -> Bool = { Bundle.main.bundleURL.path == Files.app.path }
     var drainedAttemptId: UUID?
     var lastDownloadBeatAt: Int64 = 0
+    var startUpdater: (() throws -> Void)?
     private var started = false
+    private var isUpdaterRunning = false
     @Published private(set) var canCheck = true
     @Published private(set) var hasUpdate = false
 
@@ -75,11 +77,16 @@ import SwiftUI
         // Sparkle should never start a download on its own.
         updater.automaticallyDownloadsUpdates = false
         updater.automaticallyChecksForUpdates = automatic
-        guard !started else { return }
-        started = true
-        do { try updater.start() } catch { canCheck = false; return }
-        updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
-        guard hostHeartbeat else { return }
+        if !started {
+            started = true
+            do { if let startUpdater { try startUpdater() } else { try updater.start() } } catch {
+                canCheck = false; return
+            }
+            isUpdaterRunning = true
+            updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
+        }
+        // A Mac that opened parked, or was a helper, becomes the host here without opening again.
+        guard hostHeartbeat, helper == nil, isUpdaterRunning, heartbeat == nil else { return }
         heartbeat = Task { [weak self] in
             while self != nil, !Task.isCancelled {
                 self?.tick()

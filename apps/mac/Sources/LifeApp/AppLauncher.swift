@@ -1,20 +1,7 @@
 import AppKit
 import Foundation
+import LifeAppCore
 import MacRecovery
-
-enum MacRole {
-    case host, parked, helper
-
-    static func at(_ support: URL) -> Self {
-        let files = FileManager.default
-        if files.fileExists(atPath: support.appending(path: "satellite/config.json").path) { return .helper }
-        return files.fileExists(atPath: support.appending(path: "move-parked.json").path) ? .parked : .host
-    }
-
-    @MainActor func start(host: () -> Void, manualUpdates: () -> Void) {
-        if self == .host { host() } else { manualUpdates() }
-    }
-}
 
 /// Launch Services reopens the existing instance, or starts a new one after a crash.
 /// Pairing stays between the client and the authenticated host. No launch arguments.
