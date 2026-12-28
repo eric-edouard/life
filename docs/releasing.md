@@ -87,9 +87,10 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
    `<command> <candidate>` in a clean checkout of that commit: it runs `bun scripts/gates/hosted-check.ts apple` whole,
    under an account holding none of the owner's data or credentials, and prints `xcodebuild -version` first. A worker
    beside the steps (`scripts/doors/promotion-swift.ts`) writes `<candidate>-swift.json` in the promoter's directory,
-   `passed` only on exit 0 with every step of the group named in the output. That pass counts for that commit alone
-   while Swift is the run's one unpassed job. Anything else, or no answer within 60 minutes, and GitHub is asked again
-   as above. A Swift job GitHub started always decides itself. It is never a GitHub runner: this repository is public,
+   `passed` only on exit 0, within the hour, with every step of the group named in the output. That pass counts for that
+   commit alone while Swift is the run's one unpassed job and no other job was skipped that a healthy run runs. Anything
+   else, or no answer within 60 minutes, and GitHub is asked again as above. A Swift job GitHub started, in any attempt
+   of the run, always decides itself. It is never a GitHub runner: this repository is public,
    and a runner would run strangers' code. README's badge stays red for such a promotion, as GitHub's run is not green.
 5. Runs `bun scripts/gates/check.ts --promotion` on C in a separate checkout without GitHub or Git credentials: every
    full step except those the hosted groups proved on C, its preflight included. Private and live steps always run.

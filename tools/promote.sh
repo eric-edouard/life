@@ -70,7 +70,8 @@ take_worker_lock() {
   return 1
 }
 
-# Start a worker detached, so signing or compiling never blocks promotion or uses a moving checkout.
+# Start a worker detached, so signing or compiling never blocks promotion or uses a moving checkout. launchd kills what
+# is left of a step's process group when the step ends, so the worker is in a session of its own before this returns.
 kick_worker() {
   local runner=$ST/promote.sh
   [[ -f "$runner" ]] || return 0
@@ -80,7 +81,8 @@ kick_worker() {
     cd "$ST" 2>/dev/null || true
     unset LIFE_PROMOTION_ROOT
     trap '' HUP
-    /bin/zsh "$runner" $1 </dev/null >>"$log" 2>&1 &!
+    /usr/bin/perl -MPOSIX -e 'pipe R, W; if (fork) { close W; <R>; exit } POSIX::setsid(); close R; close W; exec @ARGV' \
+      /bin/zsh "$runner" $1 </dev/null >>"$log" 2>&1
   ) </dev/null >/dev/null 2>&1 || true
   return 0
 }
@@ -118,7 +120,7 @@ step|now)
   fi
   cd $TRUSTED && bun scripts/doors/promotion.ts step ${${1:#step}:+--now}
   result=$?
-  bun scripts/doors/promotion-swift.ts needs-worker >/dev/null 2>&1 && kick_worker swift
+  [[ ! -f $COMMON/life-promotion-paused ]] && bun scripts/doors/promotion-swift.ts needs-worker >/dev/null 2>&1 && kick_worker swift
   # Release the promotion lock before waiting. Keep launchd from reaping the worker on exit.
   release_lock
   [[ -z $pilot_pid ]] || wait "$pilot_pid" || true

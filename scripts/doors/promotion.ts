@@ -54,7 +54,7 @@ import {
   readJobs,
   readRun,
   scopedGroupOf,
-  settleStarvedSwift,
+  settledByOwnMac,
   STATIC_JOB_LABEL,
   startRunOn,
   verifyRunOf,
@@ -667,12 +667,14 @@ const followHostedRun = async (
       runUrl,
     });
   }
-  const receipt = await readSwiftReceipt(io.common, state.candidate ?? "");
-  const settled = settleStarvedSwift(
-    runData,
+  const settled = await settledByOwnMac(io, io.common, {
+    isFullRun: state.scopedGroup === undefined,
     jobs,
-    receipt?.outcome === "passed"
-  );
+    run: runData,
+  });
+  if (settled === undefined) {
+    return waitOnUnreadable(io, state, run);
+  }
   const verdict =
     state.scopedGroup === undefined
       ? verifyRunOf(settled.run, settled.jobs, {
@@ -689,7 +691,7 @@ const followHostedRun = async (
   await writeRunEvidence(io.common, state, {
     jobs,
     run: runData,
-    swift: receipt,
+    swift: settled.receipt,
     verdict:
       state.scopedGroup === undefined
         ? verdict
@@ -715,12 +717,10 @@ const followHostedRun = async (
   }
   // Passed jobs are kept, so a starved Mac costs only its own job.
   if (verdict.isUnstarted) {
-    // With another job starved too, GitHub is asked again at once; the own Mac's answer still counts for Swift.
-    if (jobs.filter(isUnpassed).length === 1) {
-      const asked = await askOwnMacForSwift(io, state, jobs);
-      if (asked.isWaiting) {
-        return asked.state;
-      }
+    // With another job starved too, GitHub is asked again at once, while the own Mac's answer can still count for Swift.
+    const asked = await askOwnMacForSwift(io, state, jobs);
+    if (asked.isWaiting && jobs.filter(isUnpassed).length === 1) {
+      return asked.state;
     }
     const reruns = (state.reruns ?? 0) + 1;
     if (reruns > MAX_RERUNS) {
@@ -734,7 +734,7 @@ const followHostedRun = async (
     await io.log(
       `run ${run}: rerunning the jobs that never started (${reruns} of ${MAX_RERUNS})`
     );
-    return save(io, { ...state, reruns });
+    return save(io, { ...asked.state, reruns });
   }
   return fail(
     io,

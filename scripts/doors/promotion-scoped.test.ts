@@ -37,6 +37,7 @@ const baseRun: RunRecord = {
   id: 101,
   path: ".github/workflows/portable.yml",
   repository: { full_name: "owner/life" },
+  run_attempt: 1,
   status: "completed",
 };
 

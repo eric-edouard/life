@@ -67,30 +67,41 @@ const hasEveryStep = (log: string): boolean => {
   return hostedGroups.apple.every((step: string): boolean => passed.has(step));
 };
 
-const isCleanAt = (dir: string, candidate: string): boolean =>
-  commandOf(["git", "rev-parse", "HEAD"], dir).stdout.trim() === candidate &&
-  commandOf(["git", "status", "--porcelain"], dir).stdout.trim() === "";
+/** Exactly `candidate`, unmodified. A Git that can't answer is a no. */
+const isCleanAt = (dir: string, candidate: string): boolean => {
+  const head = commandOf(["git", "rev-parse", "HEAD"], dir);
+  const status = commandOf(["git", "status", "--porcelain"], dir);
+  return (
+    head.code === 0 &&
+    head.stdout.trim() === candidate &&
+    status.code === 0 &&
+    status.stdout.trim() === ""
+  );
+};
 
-/** The candidate still waiting for the own Mac: asked for within the hour and not answered yet. */
-const candidateOwed = async (
+/** The candidate still waiting for the own Mac, asked for within the hour and not answered yet, and that hour's end. */
+const swiftOwed = async (
   common: string,
   state: PromotionState,
   now: number
-): Promise<string | undefined> => {
+): Promise<{ candidate: string; deadline: number } | undefined> => {
   const { candidate, phase, swift } = state;
   return phase === "hosted" &&
     candidate !== undefined &&
     swift?.candidate === candidate &&
     now - swift.requestedAt < SWIFT_WAIT_MS &&
     (await readSwiftReceipt(common, candidate)) === undefined
-    ? candidate
+    ? { candidate, deadline: swift.requestedAt + SWIFT_WAIT_MS }
     : undefined;
 };
 
-/** Runs the private command on a clean checkout of `candidate` and writes its receipt, whole or not at all. */
+/**
+ * Runs the private command on a clean checkout of `candidate` and writes its receipt, whole or not at all. A pass that
+ * comes after `deadline` is no answer: the promoter has asked GitHub again by then.
+ */
 const answerFor = async (
   common: string,
-  candidate: string,
+  { candidate, deadline }: { candidate: string; deadline: number },
   command: string
 ): Promise<SwiftReceipt> => {
   const evidence = evidenceDirOf(common);
@@ -103,24 +114,38 @@ const answerFor = async (
     await rm(dir, { force: true, recursive: true });
   };
   await removeTree();
-  commandOf(["git", "worktree", "add", "--quiet", "--detach", dir, candidate]);
+  const added = commandOf([
+    "git",
+    "worktree",
+    "add",
+    "--quiet",
+    "--detach",
+    dir,
+    candidate,
+  ]);
   try {
-    const isExact = isCleanAt(dir, candidate);
+    const left = Math.min(RUN_LIMIT_MS, deadline - clock().getTime());
+    const isExact = added.code === 0 && left > 0 && isCleanAt(dir, candidate);
     const run = isExact
       ? commandOf(
           ["sh", "-c", `${command} "$@"`, "promotion-swift", candidate],
           dir,
           candidateEnvOf(dir, ["apple"]),
-          RUN_LIMIT_MS
+          left
         )
-      : { code: 1, stderr: `not a clean checkout of ${candidate}`, stdout: "" };
+      : {
+          code: 1,
+          stderr: `no clean checkout of ${candidate}, or no time left`,
+          stdout: "",
+        };
     await writeFile(log, `${run.stdout}\n${run.stderr}`);
     const xcode = XCODE.exec(run.stdout)?.groups?.version;
     const isPassed =
       run.code === 0 &&
       xcode !== undefined &&
       hasEveryStep(run.stdout) &&
-      isCleanAt(dir, candidate);
+      isCleanAt(dir, candidate) &&
+      clock().getTime() < deadline;
     const receipt: SwiftReceipt = {
       candidate,
       finishedAt: clock().toISOString(),
@@ -150,15 +175,15 @@ if (import.meta.main) {
   });
   const common = readCommonDir();
   const command = Bun.env.LIFE_PROMOTION_SWIFT ?? "";
-  const candidate =
+  const owed =
     command === ""
       ? undefined
-      : await candidateOwed(common, await readState(common), clock().getTime());
+      : await swiftOwed(common, await readState(common), clock().getTime());
   if (action === "needs-worker") {
-    process.exitCode = candidate === undefined ? 1 : 0;
+    process.exitCode = owed === undefined ? 1 : 0;
   } else if (action === "run") {
-    if (candidate !== undefined) {
-      const receipt = await answerFor(common, candidate, command);
+    if (owed !== undefined) {
+      const receipt = await answerFor(common, owed, command);
       process.stdout.write(`${JSON.stringify(receipt)}\n`);
     }
   } else {
@@ -166,4 +191,5 @@ if (import.meta.main) {
   }
 }
 
-export { answerFor, candidateOwed, readSwiftReceipt, SWIFT_WAIT_MS };
+export type { SwiftReceipt };
+export { answerFor, readSwiftReceipt, SWIFT_WAIT_MS, swiftOwed };

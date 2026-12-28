@@ -11,6 +11,7 @@ import { parseScriptArgs } from "../shared/script-cli";
 import { commandOf } from "./promotion-io";
 import type { ScopedGroup } from "./promotion-state";
 import { evidenceDirOf } from "./promotion-state";
+import type { SwiftReceipt } from "./promotion-swift";
 import { readSwiftReceipt } from "./promotion-swift";
 
 /** A promotion run's title names its version and size (promotion-version.ts); filtered and scoped runs never match. */
@@ -31,6 +32,7 @@ const CREATED_AT = "created_at";
 /** A run created this long before the recorded dispatch is an earlier dispatch's (clock skew allowance). */
 const DISPATCH_SKEW_MS = 60_000;
 const RUNNER_NAME = "runner_name";
+const RUN_ATTEMPT = "run_attempt";
 const RUNNER_FAULTS = ["cancelled", "timed_out", "startup_failure"];
 const PASSED = ["success", "skipped"];
 
@@ -43,6 +45,7 @@ const runSchema = z.object({
   id: z.number(),
   path: z.string(),
   repository: z.object({ [FULL_NAME]: z.string() }),
+  [RUN_ATTEMPT]: z.number().int().positive().default(1),
   status: z.string(),
 });
 /** GitHub's jobs as the hosted proof reads them, with each job's id: an early repair reads a failed job's own log. */
@@ -153,12 +156,16 @@ const readRun = (io: GhReader, run: number): RunRecord | undefined =>
   );
 
 /** The run's jobs, or undefined when GitHub could not be read (infrastructure, never a passing or failing run). */
-const readJobs = (io: GhReader, run: number): JobRecord[] | undefined =>
+const readJobs = (
+  io: GhReader,
+  run: number,
+  attempt?: number
+): JobRecord[] | undefined =>
   ghParsed(
     io,
     [
       "api",
-      `repos/${io.repository}/actions/runs/${run}/jobs?per_page=${JOBS_PAGE}`,
+      `repos/${io.repository}/actions/runs/${run}${attempt === undefined ? "" : `/attempts/${attempt}`}/jobs?per_page=${JOBS_PAGE}`,
     ],
     promotionJobsSchema
   )?.jobs;
@@ -309,28 +316,92 @@ const isSwiftStarved = (jobs: JobRecord[]): boolean =>
     (j: JobRecord): boolean => j.name === SWIFT_JOB_LABEL && isNeverStarted(j)
   );
 
+/** The jobs a full run always runs beside the four groups. */
+const isPackagedJob: ((name: string) => boolean)[] = [
+  (name) => name === "Mac packaged onboarding & Codex proof",
+  (name) => name === "Android Kotlin compile (Linux)",
+  (name) => name.startsWith("Windows install & Codex proof / "),
+];
+/** The jobs a healthy full run skips (portable.yml, windows-codex.yml). A run cancelled early skips others too. */
+const SKIPPED_BY_DESIGN = new Set([
+  "Base / ${{ matrix.label }}",
+  "Compare failed checks",
+  "Prune Swift build caches",
+  "Windows install & Codex proof / Download the public Windows installer",
+  "Windows install & Codex proof / Windows T3 / Prepare Windows x64 runtime on macOS",
+  "failed",
+]);
+
+/** Every other job of a full run really ran and passed: the run's own conclusion no longer says so. */
+const isRestProven = (rest: JobRecord[]): boolean =>
+  rest.every(
+    ({ conclusion, name }: JobRecord): boolean =>
+      conclusion === "success" || SKIPPED_BY_DESIGN.has(name)
+  ) &&
+  isPackagedJob.every((isIt) =>
+    rest.some((j) => isIt(j.name) && j.conclusion === "success")
+  );
+
 /**
  * The run as it counts once the owner's own Mac passed this candidate's Swift checks: its one unpassed job, Swift, which
  * GitHub never started, and the run's own conclusion, cancelled or failed for that job alone, both succeed. Anything
- * else unpassed, or a Swift job that ever had a runner or a step, changes nothing.
+ * else unpassed or skipped in a full run, or a Swift job that ever had a runner or a step, changes nothing. Pure.
  */
 const settleStarvedSwift = (
   run: RunRecord,
   jobs: JobRecord[],
-  isPassedOnOwnMac: boolean
-): { jobs: JobRecord[]; run: RunRecord } =>
-  isPassedOnOwnMac &&
-  run.status === "completed" &&
-  ["cancelled", "failure"].includes(run.conclusion ?? "") &&
-  isSwiftStarved(jobs) &&
-  jobs.filter(isUnpassed).length === 1
+  own: {
+    isPassed: boolean;
+    /** False for a scoped recheck, which skips every other group and never proves a promotion. */
+    isFullRun: boolean;
+    /** The jobs of the run's earlier attempts: a rerun hides a Swift job that did run. */
+    past: JobRecord[];
+  }
+): { jobs: JobRecord[]; run: RunRecord } => {
+  const isSwift = (j: JobRecord): boolean => j.name === SWIFT_JOB_LABEL;
+  const rest = jobs.filter((j) => !isSwift(j));
+  return own.isPassed &&
+    run.status === "completed" &&
+    ["cancelled", "failure"].includes(run.conclusion ?? "") &&
+    jobs.length - rest.length === 1 &&
+    [...jobs, ...own.past].filter(isSwift).every(isNeverStarted) &&
+    !rest.some(isUnpassed) &&
+    (!own.isFullRun || isRestProven(rest))
     ? {
         jobs: jobs.map((j: JobRecord) =>
-          isUnpassed(j) ? { ...j, conclusion: "success" } : j
+          isSwift(j) ? { ...j, conclusion: "success" } : j
         ),
         run: { ...run, conclusion: "success" },
       }
     : { jobs, run };
+};
+
+/** `settleStarvedSwift` with the own Mac's receipt and GitHub's earlier attempts; undefined when GitHub can't be read. */
+const settledByOwnMac = async (
+  io: GhReader,
+  common: string,
+  hosted: { isFullRun: boolean; jobs: JobRecord[]; run: RunRecord }
+): Promise<
+  { jobs: JobRecord[]; receipt?: SwiftReceipt; run: RunRecord } | undefined
+> => {
+  const { isFullRun, jobs, run } = hosted;
+  const receipt = await readSwiftReceipt(common, run[HEAD_SHA]);
+  if (receipt?.outcome !== "passed" || !isSwiftStarved(jobs)) {
+    return { jobs, receipt, run };
+  }
+  const past: JobRecord[] = [];
+  for (let attempt = 1; attempt < run[RUN_ATTEMPT]; attempt += 1) {
+    const earlier = readJobs(io, run.id, attempt);
+    if (earlier === undefined) {
+      return undefined;
+    }
+    past.push(...earlier);
+  }
+  return {
+    ...settleStarvedSwift(run, jobs, { isFullRun, isPassed: true, past }),
+    receipt,
+  };
+};
 
 const isRunnerEnded = (j: JobRecord): boolean =>
   RUNNER_FAULTS.includes(j.conclusion ?? "") || isNeverStarted(j);
@@ -495,12 +566,15 @@ const verifyFromGitHub = async (args: string[]): Promise<0 | 1> => {
     process.stderr.write(`run ${runArg} could not be read from GitHub\n`);
     return 1;
   }
-  const receipt = await readSwiftReceipt(common, candidate);
-  const settled = settleStarvedSwift(
-    record,
+  const settled = await settledByOwnMac(io, common, {
+    isFullRun: true,
     jobs,
-    receipt?.outcome === "passed"
-  );
+    run: record,
+  });
+  if (settled === undefined) {
+    process.stderr.write(`run ${runArg}'s attempts could not be read\n`);
+    return 1;
+  }
   const { problems } = verifyRunOf(settled.run, settled.jobs, {
     branch,
     candidate,
@@ -537,6 +611,7 @@ export {
   readJobs,
   readRun,
   scopedGroupOf,
+  settledByOwnMac,
   settleStarvedSwift,
   STATIC_JOB_LABEL,
   startRunOn,

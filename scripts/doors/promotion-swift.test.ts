@@ -22,15 +22,17 @@ import type { PromotionState } from "./promotion-state";
 import { readState } from "./promotion-state";
 import {
   answerFor,
-  candidateOwed,
   readSwiftReceipt,
   SWIFT_WAIT_MS,
+  swiftOwed,
 } from "./promotion-swift";
 
 setDefaultTimeout(CASE_TIMEOUT_MS);
 
 const SWIFT = "iOS & macOS Swift checks (macOS)";
 const VOICE = "Voice tests (Linux)";
+const WINDOWS =
+  "Windows install & Codex proof / Build the Windows installer on Windows";
 const COMMIT = "a".repeat(40);
 
 /** What the own Mac wrote, or whatever `raw` says it wrote. */
@@ -76,13 +78,15 @@ describe("own Mac answers for Swift checks GitHub never started", () => {
       swift: { candidate: asked.candidate },
     });
     expect(asked.reruns).toBeUndefined();
-    expect(await candidateOwed(r.common, asked, r.clock)).toBe(asked.candidate);
+    expect((await swiftOwed(r.common, asked, r.clock))?.candidate).toBe(
+      asked.candidate
+    );
     advance(r, 30);
     expect((await step(r)).swift).toEqual(asked.swift);
     expect(r.runs).toHaveLength(1);
 
     await answer(r.common, asked.candidate ?? "");
-    expect(await candidateOwed(r.common, asked, r.clock)).toBeUndefined();
+    expect(await swiftOwed(r.common, asked, r.clock)).toBeUndefined();
     await step(r);
     expect(tip(r, "production")).toBe(asked.candidate ?? "");
     expect(r.runs[0]?.conclusion).toBe("cancelled");
@@ -125,8 +129,41 @@ describe("own Mac answers for Swift checks GitHub never started", () => {
     advance(r, SWIFT_WAIT_MS / 60_000 - 1);
     expect((await step(r)).reruns).toBeUndefined();
     advance(r, 1);
-    expect(await candidateOwed(r.common, asked, r.clock)).toBeUndefined();
+    expect(await swiftOwed(r.common, asked, r.clock)).toBeUndefined();
     expect((await step(r)).reruns).toBe(1);
+  });
+
+  it("counts an answer that came while GitHub was asked again, unless Swift ran in an earlier attempt", async () => {
+    for (const isRanBefore of [false, true]) {
+      // eslint-disable-next-line no-await-in-loop -- one rehearsal after the other
+      await using r = await rehearsalOf();
+      // eslint-disable-next-line no-await-in-loop -- one rehearsal after the other
+      const asked = await starvedBatch(r);
+      advance(r, SWIFT_WAIT_MS / 60_000);
+      // eslint-disable-next-line no-await-in-loop -- one rehearsal after the other
+      expect((await step(r)).reruns).toBe(1);
+      const run = r.runs[0];
+      if (isRanBefore && run?.attempts !== undefined) {
+        run.attempts = run.attempts.map((jobs) =>
+          jobs.replace('"steps":[]', '"steps":[{"name":"Run"}]')
+        );
+      }
+      starveJob(r, SWIFT);
+      // eslint-disable-next-line no-await-in-loop -- one rehearsal after the other
+      await answer(r.common, asked.candidate ?? "");
+      // eslint-disable-next-line no-await-in-loop -- one rehearsal after the other
+      await step(r);
+      expect(tip(r, "production") === asked.candidate).toBe(!isRanBefore);
+    }
+  });
+
+  it("promotes nothing when the cancelled run also skipped its Windows job", async () => {
+    await using r = await rehearsalOf();
+    const asked = await starvedBatch(r);
+    Object.assign(r.runs[0] ?? {}, { skipped: [WINDOWS] });
+    await answer(r.common, asked.candidate ?? "");
+    expect(await step(r)).toMatchObject({ phase: "hosted", reruns: 1 });
+    expect(tip(r, "production")).not.toBe(asked.candidate ?? "");
   });
 
   it("without an own Mac, asks GitHub again at once", async () => {
@@ -160,27 +197,61 @@ describe("own Mac answers for Swift checks GitHub never started", () => {
       id: 101,
       path: ".github/workflows/portable.yml",
       repository: { full_name: "owner/life" },
+      run_attempt: 1,
       status: "completed",
     };
-    const jobs = [job(VOICE), job(SWIFT, starved)];
-    expect(settleStarvedSwift(run, jobs, true)).toEqual({
-      jobs: [job(VOICE), job(SWIFT, { ...starved, conclusion: "success" })],
-      run: { ...run, conclusion: "success" },
-    });
-    const refused: [RunRecord, JobRecord[], boolean][] = [
-      [run, jobs, false],
-      [{ ...run, status: "in_progress" }, jobs, true],
-      [{ ...run, conclusion: "timed_out" }, jobs, true],
-      [run, [job(VOICE, starved), job(SWIFT, starved)], true],
-      [run, [job(VOICE, { conclusion: "failure" }), job(SWIFT, starved)], true],
-      [run, [job(VOICE), job(SWIFT, { conclusion: "cancelled" })], true],
-      [run, [job(VOICE), job(SWIFT, { ...starved, steps: [{}] })], true],
+    const rest = [
+      job(VOICE),
+      job(WINDOWS),
+      job("Mac packaged onboarding & Codex proof"),
+      job("Android Kotlin compile (Linux)"),
+      job("Compare failed checks", { conclusion: "skipped" }),
     ];
-    for (const [aRun, someJobs, isPassed] of refused) {
-      expect(settleStarvedSwift(aRun, someJobs, isPassed)).toEqual({
-        jobs: someJobs,
-        run: aRun,
-      });
+    const jobs = [...rest, job(SWIFT, starved)];
+    const own = {
+      isFullRun: true,
+      isPassed: true,
+      past: [] as JobRecord[],
+    };
+    const settled = {
+      jobs: [...rest, job(SWIFT, { ...starved, conclusion: "success" })],
+      run: { ...run, conclusion: "success" },
+    };
+    expect(settleStarvedSwift(run, jobs, own)).toEqual(settled);
+    expect(
+      settleStarvedSwift(run, jobs, { ...own, past: [job(SWIFT, starved)] })
+    ).toEqual(settled);
+    // A scoped recheck of the Swift group skips the rest.
+    const scoped = [job("Plan checks"), job(SWIFT, starved)];
+    expect(
+      settleStarvedSwift(run, scoped, { ...own, isFullRun: false }).run
+        .conclusion
+    ).toBe("success");
+    const swift = job(SWIFT, starved);
+    const without = (name: string): JobRecord[] =>
+      jobs.filter((j) => j.name !== name);
+    const refused: [RunRecord, JobRecord[], Partial<typeof own>][] = [
+      [run, jobs, { isPassed: false }],
+      [{ ...run, status: "in_progress" }, jobs, {}],
+      [{ ...run, conclusion: "timed_out" }, jobs, {}],
+      [run, [...without(VOICE), job(VOICE, starved)], {}],
+      [run, [...without(VOICE), job(VOICE, { conclusion: "failure" })], {}],
+      [run, [...without(VOICE), job(VOICE, { conclusion: "skipped" })], {}],
+      [run, without(WINDOWS), {}],
+      [run, scoped, {}],
+      [run, [...rest, job(SWIFT, { conclusion: "cancelled" })], {}],
+      [run, [...rest, job(SWIFT, { ...starved, steps: [{}] })], {}],
+      [run, [...jobs, job(SWIFT)], {}],
+      [run, [...jobs, swift], {}],
+      [run, jobs, { past: [job(SWIFT, { conclusion: "failure" })] }],
+    ];
+    for (const [aRun, someJobs, change] of refused) {
+      expect(settleStarvedSwift(aRun, someJobs, { ...own, ...change })).toEqual(
+        {
+          jobs: someJobs,
+          run: aRun,
+        }
+      );
     }
   });
 });
@@ -198,6 +269,12 @@ describe("promotion-swift worker", () => {
     ["skips a step", `grep -v periphery "$LOG"`, "unproven"],
     ["names no Xcode", `grep -v Xcode "$LOG"`, "unproven"],
     ["changes the checkout", `cat "$LOG"; echo x > stray`, "unproven"],
+    ["breaks the checkout", `cat "$LOG"; rm .git`, "unproven"],
+    [
+      "answers through a terminal",
+      `sed "s/$/$(printf '\\r')/" "$LOG"`,
+      "passed",
+    ],
     ["does nothing", "true", "unproven"],
   ] as const)(
     "a command that %s: %p gives %s",
@@ -214,7 +291,12 @@ describe("promotion-swift worker", () => {
         `#!/bin/sh\nLOG=${log}\n[ "$1" = "$(git rev-parse HEAD)" ] && [ -z "$GH_TOKEN$SSH_AUTH_SOCK" ] || exit 9\n${body}\n`
       );
       await chmod(command, 0o755);
-      const receipt = await answerFor(ws.path, head, command);
+      const deadline = Date.now() + SWIFT_WAIT_MS;
+      const receipt = await answerFor(
+        ws.path,
+        { candidate: head, deadline },
+        command
+      );
       expect(receipt).toMatchObject({ candidate: head, outcome });
       expect(await readSwiftReceipt(ws.path, head)).toEqual(receipt);
       expect(
@@ -222,4 +304,19 @@ describe("promotion-swift worker", () => {
       ).toBe(false);
     }
   );
+
+  it("is no answer once the hour is over", async () => {
+    using ws = testWorkspace();
+    const head = execSyncResult(["git", "rev-parse", "HEAD"], {
+      cwd: import.meta.dir,
+    }).stdout.trim();
+    const log = join(ws.path, "log");
+    await writeFile(log, `Xcode 27.2\n${everyStep}\n`);
+    const late = await answerFor(
+      ws.path,
+      { candidate: head, deadline: Date.now() - 1 },
+      `cat ${log} #`
+    );
+    expect(late.outcome).toBe("unproven");
+  });
 });
