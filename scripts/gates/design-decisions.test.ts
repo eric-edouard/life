@@ -366,7 +366,7 @@ const checks: Record<string, () => void> = {
     }
     const rootView = app("Root/RootView");
     const bar = rootView.slice(
-      rootView.indexOf("private func bottomBar"),
+      rootView.indexOf("func bottomBar"),
       rootView.indexOf("private var askField")
     );
     expect(bar).toContain("askField");
