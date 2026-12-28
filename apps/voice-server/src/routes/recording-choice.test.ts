@@ -101,13 +101,24 @@ test("a late retry never undoes a newer choice, and the same one twice is one", 
   expect(rows()).toHaveLength(1);
 });
 
-test("a clock that ran ahead or back never puts choices out of order or in the future", async () => {
-  const before = Date.now();
-  await put(1, "my_conversations", "words", before + 3_600_000);
-  const first = rows()[0]?.at.getTime() ?? 0;
-  expect(first).toBeLessThanOrEqual(Date.now());
-  await put(2, "everyone", "words", T0);
-  expect(rows()[1]?.at.getTime()).toBe(first);
+test("a choice is never stamped in the future", async () => {
+  await put(1, "my_conversations", "words", Date.now() + 3_600_000);
+  expect(rows()[0]?.at.getTime()).toBeLessThanOrEqual(Date.now());
+});
+
+test("a choice made once a clock that ran ahead is set right counts at once", async () => {
+  const hour = 3_600_000;
+  const during = (at: number) => ({ end: at + 20_000, start: at + 10_000 });
+  // The first is stamped an hour late.
+  await put(1, "everyone", "words", T0 + hour);
+  await put(2, "my_conversations", "audio_and_words", T0);
+  expect(keepsOnlySomeVoices(during(T0))).toBe(true);
+  expect(keepsOnlySomeVoices(during(T0 + 2 * hour))).toBe(true);
+  expect(stretchesKeptLess()).toEqual([[T0, null]]);
+
+  await put(3, "everyone", "audio_and_words", T0 + 3 * hour);
+  expect(keepsLess(during(T0 + 4 * hour))).toBe(false);
+  expect(stretchesKeptLess()).toEqual([[T0, T0 + 3 * hour]]);
 });
 
 test("the phone's own token never sets it: only Life's settings gate does", async () => {

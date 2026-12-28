@@ -53,11 +53,9 @@ export function chooseRecording(db: Db, choice: Choice): boolean {
       choice.audio === last.audio
     );
   }
-  // In order and never ahead of now, whatever the clock that stamped it said: each is in force until the next.
-  const at = Math.max(
-    Math.min(choice.at.getTime(), clock().getTime()),
-    last?.at.getTime() ?? 0
-  );
+  // Never ahead of now, whatever the clock that stamped it said. It may be earlier than the last one's, made while the clock
+  // was ahead: it counts from its own time all the same.
+  const at = Math.min(choice.at.getTime(), clock().getTime());
   db.insert(recordingChoices)
     .values({ ...choice, at: new Date(at) })
     .run();
@@ -108,6 +106,10 @@ export function stretchesKeptLess() {
     }
     const from = at.getTime();
     const to = current[i + 1]?.at.getTime() ?? null;
+    // Made while the clock was ahead, and replaced once it was right.
+    if (to !== null && to < from) {
+      continue;
+    }
     const last = out.at(-1);
     if (last?.[1] === from) {
       last[1] = to;
