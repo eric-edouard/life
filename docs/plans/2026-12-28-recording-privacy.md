@@ -80,7 +80,7 @@ After landing, read the live install once: no choice stored, no holding store, t
   also takes agents and spoken words today, so both keys are `typed` and refused unless `isHisPhone` with no `said`: `isOwnersApp` would let the Mac app in. The
   Mac app shows them where it shows every pendant setting now: "Open Life on your phone".
   - **Simpler, 28 Dec 2026 (building):** Life hands the voice server its whole choice (`PUT /recording-choice`), not only a revision, and again at each start before any upload is taken. The newer of the two wins on both sides,
-    so nothing has to wait for them to agree. This replaces the next point, except for a backup in which neither has the choice.
+    so nothing has to wait for them to agree. This replaces the next point and the phone's own copy of the revision; a backup in which neither has the choice is under "Stored data".
     - The voice server's is the one the settings show; Life keeps a copy (`voice.recordingChoice`), written after the voice server took it, and starts the voice server with it (`LIFE_RECORDING_CHOICE`).
       While the voice server doesn't answer, a tap is refused and the setting reads "Unknown", so there is no "not applied yet".
     - `GET /recording-choice` also says what the computer lacks for "My conversations" (`myConversationsNeeds`: `nothing`, `local_speech`, `owner_voice`), and `read_settings` passes it on (D11).
@@ -199,9 +199,10 @@ After landing, read the live install once: no choice stored, no holding store, t
   already makes new. Beside an archive with another one it is deleted, and unsettled ledger rows with nothing behind them read "lost", so a phone that
   still has the pages sends them again. With the same one, a block no ledger row names is deleted too. iPhone `receipts` gains `released`.
 - **Rollback:** an older version would treat every recording as "Everyone". `rollback-shape.ts` hashes the archive's schema and
-  migrations. The stored choice's enum has only "Everyone" and "Audio and words" until D07, which adds the rest there, so D07's shape differs from
-  every earlier release, the ones between included. Before D07 lands, prove on macOS and Windows that a computer on it refuses each of them, and
-  that restoring a backup from before the choice holds new recordings until the owner confirms (D1).
+  migrations and Life's settings schema, which holds the choice since D07, so D07's shape differs from every earlier release (checked against 1.4.0, 1.5.0 and main on
+  28 Dec 2026). Both hosts refuse to go back over a changed shape (`Observation.swift` and `UpdateSessionTests.swift`, `recover-update.ps1` and `windows-recovery.test.ts`).
+- **Restoring from before the choice:** when neither backup has it, the restored computer keeps everything, as it did on that day, and the setting shows it. The owner chooses again.
+  Holding every recording until then would put a wait on each restore for a backup at most a day old.
 
 ## Checks that would expose a wrong result
 
