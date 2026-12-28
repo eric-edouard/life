@@ -114,6 +114,28 @@ struct SettingsColumnRowTests {
         // Cross-source after window runs normally.
         let laterOther = dedup.shouldHandle(source: .shortcut, at: 10.25)
         #expect(laterOther)
+
+        // Search field Escape + window cancel shortcut in the same press performs one step.
+        var fieldDedup = SettingsEscapeDeduplicator()
+        let fieldPress = fieldDedup.shouldHandle(source: .searchField, at: 20.0)
+        #expect(fieldPress)
+        let windowEcho = fieldDedup.shouldHandle(source: .shortcut, at: 20.005)
+        #expect(!windowEcho)
+        // A second real Escape press from the search field performs the second step.
+        let secondFieldPress = fieldDedup.shouldHandle(source: .searchField, at: 20.05)
+        #expect(secondFieldPress)
+    }
+
+    @Test func macSettingsAvailabilityExcludesPhoneOnlyRoutesAndUnlockFromPhone() {
+        #expect(!MacSettingsAvailability.isSettingAvailable(SettingsMap.unlockFromPhone))
+        #expect(MacSettingsAvailability.isSettingAvailable("host.neverSleep"))
+        #expect(!MacSettingsAvailability.isPathAvailable(.area(.pendant)))
+        #expect(!MacSettingsAvailability.isPathAvailable(.more(.pendant)))
+        #expect(!MacSettingsAvailability.isPathAvailable(.phone(.phoneBackup)))
+        #expect(!MacSettingsAvailability.isPathAvailable(.phone(.permissions)))
+        #expect(!MacSettingsAvailability.isPathAvailable(.ownerVoice))
+        #expect(MacSettingsAvailability.isPathAvailable(.area(.computer)))
+        #expect(MacSettingsAvailability.isPathAvailable(.computerSleep))
     }
 
     @Test func settingsNeedsMarkedAreasIncludesEveryAlert() {

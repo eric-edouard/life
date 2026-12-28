@@ -17,22 +17,15 @@ extension View {
 }
 
 extension SettingsFind {
-    /// Excludes phone-only pages (Add a pendant, See my computer, and routes that render `PhoneOnlyPage`) from Mac
-    /// Settings search.
+    /// Excludes phone-only pages and settings (`MacSettingsAvailability`) from Mac Settings search.
     static func isAvailableOnPlatform(_ target: Target) -> Bool {
         switch target {
         case .pairPendant, .computerScreen:
             return false
         case .path(let path):
-            switch path {
-            case .area(.pendant), .more(.pendant), .phone(.phoneBackup), .phone(.permissions),
-                .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice:
-                return false
-            default:
-                return true
-            }
-        case .setting:
-            return true
+            return MacSettingsAvailability.isPathAvailable(path)
+        case .setting(let key):
+            return MacSettingsAvailability.isSettingAvailable(key)
         }
     }
 }

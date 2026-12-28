@@ -16,7 +16,7 @@ struct SettingsColumn: View {
     let updateNoticeTitle: String?
     let isUpdateFlagged: Bool
     let topInset: CGFloat
-    @Binding var search: SettingsSearchSelection
+    @Binding var search: SettingsSearchSelection<SettingsFind.Target>
     let searchMatches: [SettingsFind]
     let onSelect: (SettingsColumnRow) -> Void
     let onOpenPath: (SettingsPath) -> Void
@@ -28,10 +28,17 @@ struct SettingsColumn: View {
     @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var selectionSpace
-    @FocusState private var isSearchFocused: Bool
 
     private var sections: [[SettingsColumnRow]] {
         SettingsColumnRow.macSections(showsDeveloper: showsDeveloper)
+    }
+
+    private var matchIDs: [SettingsFind.Target] {
+        searchMatches.map(\.target)
+    }
+
+    private var resolvedSelection: SettingsSearchSelection<SettingsFind.Target>.Selection {
+        search.resolved(in: matchIDs)
     }
 
     var body: some View {
@@ -41,26 +48,32 @@ struct SettingsColumn: View {
                 .padding(.top, topInset)
                 .padding(.bottom, Metrics.Spacing.m)
 
-            ScrollView {
-                if search.isActive {
-                    searchResultsList
-                        .padding(.horizontal, Metrics.Spacing.s)
-                        .padding(.bottom, Metrics.Spacing.m)
-                } else {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                        ForEach(Array(sections.enumerated()), id: \.offset) { _, rows in
-                            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                                ForEach(rows) { row in
-                                    rowButton(row)
+            ScrollViewReader { scrollProxy in
+                ScrollView {
+                    if search.isActive {
+                        searchResultsList
+                            .padding(.horizontal, Metrics.Spacing.s)
+                            .padding(.bottom, Metrics.Spacing.m)
+                    } else {
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                            ForEach(Array(sections.enumerated()), id: \.offset) { _, rows in
+                                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                                    ForEach(rows) { row in
+                                        rowButton(row)
+                                    }
                                 }
                             }
                         }
+                        .padding(.horizontal, Metrics.Spacing.s)
+                        .padding(.bottom, Metrics.Spacing.m)
                     }
-                    .padding(.horizontal, Metrics.Spacing.s)
-                    .padding(.bottom, Metrics.Spacing.m)
+                }
+                .scrollIndicators(.hidden)
+                .onChange(of: resolvedSelection) { _, next in
+                    guard next != .unselected else { return }
+                    scrollProxy.scrollTo(next, anchor: .center)
                 }
             }
-            .scrollIndicators(.hidden)
 
             if !fixes.isEmpty || updateNoticeTitle != nil || needs.setup != nil {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
@@ -87,17 +100,17 @@ struct SettingsColumn: View {
                 .font(.line)
                 .foregroundStyle(Palette.fg)
                 .textFieldStyle(.plain)
-                .focused($isSearchFocused)
                 .submitLabel(.go)
-                .onSubmit { activateSelectedSearchRow() }
+                .onSubmit { activateSelectedSearchRow(isRepeat: false) }
+                .onKeyPress(keys: [.return], phases: [.repeat]) { _ in .handled }
                 .onKeyPress(.upArrow) {
                     guard search.isActive else { return .ignored }
-                    search.move(-1, matchCount: searchMatches.count)
+                    search.move(-1, in: matchIDs)
                     return .handled
                 }
                 .onKeyPress(.downArrow) {
                     guard search.isActive else { return .ignored }
-                    search.move(1, matchCount: searchMatches.count)
+                    search.move(1, in: matchIDs)
                     return .handled
                 }
                 .onKeyPress(.escape) {
@@ -125,11 +138,12 @@ struct SettingsColumn: View {
     }
 
     private var searchResultsList: some View {
-        let activeIndex = search.clampedIndex(matchCount: searchMatches.count)
+        let active = resolvedSelection
         let queryText = search.trimmedQuery
         return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             ForEach(Array(searchMatches.enumerated()), id: \.element.id) { index, item in
-                let isHighlighted = index == activeIndex
+                let rowSelection = SettingsSearchSelection<SettingsFind.Target>.Selection.result(item.target)
+                let isHighlighted = active == rowSelection
                 Button {
                     onSelectSearchResult(item)
                 } label: {
@@ -157,9 +171,11 @@ struct SettingsColumn: View {
                 .hoverEffect(.highlight)
                 .accessibilityAddTraits(isHighlighted ? .isSelected : [])
                 .accessibilityIdentifier(item.accessibilityID ?? "settings.search.result.\(index)")
+                .id(rowSelection)
             }
 
-            let isAskHighlighted = activeIndex == searchMatches.count
+            let askSelection = SettingsSearchSelection<SettingsFind.Target>.Selection.askLife
+            let isAskHighlighted = active == askSelection
             Button {
                 onAskLife(queryText)
             } label: {
@@ -190,18 +206,20 @@ struct SettingsColumn: View {
             .hoverEffect(.highlight)
             .accessibilityAddTraits(isAskHighlighted ? .isSelected : [])
             .accessibilityIdentifier("settings.search.askLife")
+            .id(askSelection)
         }
     }
 
-    private func activateSelectedSearchRow() {
-        guard search.isActive else { return }
-        if search.isAskRowSelected(matchCount: searchMatches.count) {
-            onAskLife(search.trimmedQuery)
+    private func activateSelectedSearchRow(isRepeat: Bool) {
+        switch search.submit(in: matchIDs, isRepeat: isRepeat) {
+        case .ignore, .selectAskLife:
             return
+        case .open(let target):
+            guard let item = searchMatches.first(where: { $0.target == target }) else { return }
+            onSelectSearchResult(item)
+        case .sendAskLife:
+            onAskLife(search.trimmedQuery)
         }
-        let index = search.clampedIndex(matchCount: searchMatches.count)
-        guard searchMatches.indices.contains(index) else { return }
-        onSelectSearchResult(searchMatches[index])
     }
 
     private func rowButton(_ row: SettingsColumnRow) -> some View {

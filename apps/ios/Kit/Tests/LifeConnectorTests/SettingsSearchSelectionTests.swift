@@ -2,52 +2,87 @@ import LifeNavigation
 import Testing
 
 struct SettingsSearchSelectionTests {
-    @Test func resultOrderPutsMatchesFirstAndAskLifeLast() {
-        var state = SettingsSearchSelection()
+    @Test func defaultsToFirstMatchAndRequiresExplicitSelectionForAskLife() {
+        var state = SettingsSearchSelection<String>()
         #expect(!state.isActive)
-        #expect(state.rowCount(matchCount: 3) == 0)
+        #expect(state.resolved(in: ["a", "b"]) == .unselected)
 
         state.updateQuery("sleep")
         #expect(state.isActive)
-        #expect(state.rowCount(matchCount: 3) == 4)
-        #expect(state.clampedIndex(matchCount: 3) == 0)
-        #expect(!state.isAskRowSelected(matchCount: 3))
+        // With matches, first match is selected by default; Return opens it (never sends).
+        #expect(state.resolved(in: ["a", "b"]) == .result("a"))
+        let openFirst = state.submit(in: ["a", "b"])
+        #expect(openFirst == .open("a"))
 
-        // Down moves through matches to the trailing Ask Life row, and clamps there.
-        state.move(1, matchCount: 3)
-        #expect(state.clampedIndex(matchCount: 3) == 1)
-        #expect(!state.isAskRowSelected(matchCount: 3))
+        // Down moves through matches to Ask Life and clamps there.
+        state.move(1, in: ["a", "b"])
+        #expect(state.resolved(in: ["a", "b"]) == .result("b"))
+        state.move(1, in: ["a", "b"])
+        #expect(state.resolved(in: ["a", "b"]) == .askLife)
+        state.move(1, in: ["a", "b"])
+        #expect(state.resolved(in: ["a", "b"]) == .askLife)
 
-        state.move(2, matchCount: 3)
-        #expect(state.clampedIndex(matchCount: 3) == 3)
-        #expect(state.isAskRowSelected(matchCount: 3))
+        // Up moves back into matches and clamps at first match.
+        state.move(-5, in: ["a", "b"])
+        #expect(state.resolved(in: ["a", "b"]) == .result("a"))
 
-        state.move(1, matchCount: 3)
-        #expect(state.clampedIndex(matchCount: 3) == 3)
-
-        // Up moves back into matches and clamps at 0.
-        state.move(-10, matchCount: 3)
-        #expect(state.clampedIndex(matchCount: 3) == 0)
-        #expect(!state.isAskRowSelected(matchCount: 3))
-
-        // Typing a new query resets selection to 0 (nothing auto-sends).
-        state.move(3, matchCount: 3)
-        #expect(state.isAskRowSelected(matchCount: 3))
+        // Typing resets selection back to default.
+        state.move(2, in: ["a", "b"])
+        #expect(state.resolved(in: ["a", "b"]) == .askLife)
         state.updateQuery("sleep now")
-        #expect(state.clampedIndex(matchCount: 2) == 0)
-        #expect(!state.isAskRowSelected(matchCount: 2))
+        #expect(state.resolved(in: ["a", "b"]) == .result("a"))
     }
 
-    @Test func noMatchShowsOnlyAskLifeRow() {
-        var state = SettingsSearchSelection()
-        state.updateQuery("zzzz-no-such-setting")
-        #expect(state.rowCount(matchCount: 0) == 1)
-        #expect(state.clampedIndex(matchCount: 0) == 0)
-        #expect(state.isAskRowSelected(matchCount: 0))
+    @Test func noMatchesRequiresTwoNonRepeatReturnsToSend() {
+        var state = SettingsSearchSelection<String>()
+        state.updateQuery("zzzz-no-match")
+        // Ask Life is never selected by default.
+        #expect(state.resolved(in: []) == .unselected)
+
+        // First Return selects and highlights Ask Life without sending.
+        let first = state.submit(in: [])
+        #expect(first == .selectAskLife)
+        #expect(state.resolved(in: []) == .askLife)
+
+        // Held/repeating Return must not send.
+        let repeatKey = state.submit(in: [], isRepeat: true)
+        #expect(repeatKey == .ignore)
+
+        // Second deliberate Return sends.
+        let second = state.submit(in: [])
+        #expect(second == .sendAskLife)
+
+        // Arrow Down or Up from .none also selects Ask Life.
+        state.updateQuery("still-none")
+        state.move(1, in: [])
+        #expect(state.resolved(in: []) == .askLife)
+        state.updateQuery("still-none-2")
+        state.move(-1, in: [])
+        #expect(state.resolved(in: []) == .askLife)
+    }
+
+    @Test func dynamicMatchChangesNeverAccidentallySelectOrLeaveAskLife() {
+        var state = SettingsSearchSelection<String>()
+        state.updateQuery("sleep")
+        state.move(1, in: ["a", "b"])
+        #expect(state.resolved(in: ["a", "b"]) == .result("b"))
+
+        // Selected match disappears, another remains -> falls back to first remaining match, never Ask Life.
+        #expect(state.resolved(in: ["a", "c"]) == .result("a"))
+
+        // All matches disappear (e.g. refresh shrinks list to empty) -> falls back to .unselected, NEVER Ask Life.
+        #expect(state.resolved(in: []) == .unselected)
+        let afterShrink = state.submit(in: [])
+        #expect(afterShrink == .selectAskLife)
+
+        // Once Ask Life is explicitly selected, growing the list keeps Ask Life selected (never jumps to a setting).
+        #expect(state.resolved(in: ["a", "b", "c"]) == .askLife)
+        let sendAfterGrow = state.submit(in: ["a", "b", "c"])
+        #expect(sendAfterGrow == .sendAskLife)
     }
 
     @Test func escapeClearsSearchFirstAndSkipsHiddenPanelWhenOutOfReach() {
-        var state = SettingsSearchSelection(query: "sleep", selectedIndex: 2)
+        var state = SettingsSearchSelection<String>(query: "sleep", selection: .askLife)
         #expect(
             SettingsEscapeAction.next(
                 hasSearchText: !state.query.isEmpty, isFloatingColumnOpen: true, hasPushedPages: false,
@@ -55,29 +90,22 @@ struct SettingsSearchSelectionTests {
         let didClear = state.clearIfActive()
         #expect(didClear)
         #expect(state.query.isEmpty)
-        #expect(state.selectedIndex == 0)
+        #expect(state.selection == .unselected)
         let didClearAgain = state.clearIfActive()
         #expect(!didClearAgain)
 
-        // After search clears: floating column closes next.
         #expect(
             SettingsEscapeAction.next(
                 hasSearchText: false, isFloatingColumnOpen: true, hasPushedPages: false,
                 showsOutOfReachCard: false, overviewHasOpenOverlay: true) == .closeFloatingColumn)
-
-        // Overview overlay closes when overview is visible and not covered by the out-of-reach card.
         #expect(
             SettingsEscapeAction.next(
                 hasSearchText: false, isFloatingColumnOpen: false, hasPushedPages: false,
                 showsOutOfReachCard: false, overviewHasOpenOverlay: true) == .closeOverviewOverlay)
-
-        // While the out-of-reach card covers the overview, Escape skips the hidden panel step and leaves Settings.
         #expect(
             SettingsEscapeAction.next(
                 hasSearchText: false, isFloatingColumnOpen: false, hasPushedPages: false,
                 showsOutOfReachCard: true, overviewHasOpenOverlay: true) == .leaveSettings)
-
-        // With pushed pages, Escape pops one page back.
         #expect(
             SettingsEscapeAction.next(
                 hasSearchText: false, isFloatingColumnOpen: false, hasPushedPages: true,

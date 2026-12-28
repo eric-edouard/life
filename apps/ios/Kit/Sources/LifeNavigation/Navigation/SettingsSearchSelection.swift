@@ -1,14 +1,28 @@
 import Foundation
 
 /// Pure selection, keyboard navigation, and Escape ordering for the Mac Settings column's "Search or ask" field.
-/// Matching setting rows occupy indices `0..<matchCount`; the "Ask Life" row is always last at index `matchCount`.
-public struct SettingsSearchSelection: Equatable, Sendable {
-    public var query: String
-    public var selectedIndex: Int
+/// Stores what is selected (`.none`, `.result(id)`, or `.askLife`) instead of a raw index, so dynamic match updates
+/// never silently select "Ask Life" or jump off "Ask Life" onto a setting.
+public struct SettingsSearchSelection<ID: Hashable>: Equatable {
+    public enum Selection: Hashable {
+        case unselected
+        case result(ID)
+        case askLife
+    }
 
-    public init(query: String = "", selectedIndex: Int = 0) {
+    public enum ReturnAction: Equatable {
+        case ignore
+        case open(ID)
+        case selectAskLife
+        case sendAskLife
+    }
+
+    public var query: String
+    public var selection: Selection
+
+    public init(query: String = "", selection: Selection = .unselected) {
         self.query = query
-        self.selectedIndex = selectedIndex
+        self.selection = selection
     }
 
     public var trimmedQuery: String {
@@ -19,32 +33,56 @@ public struct SettingsSearchSelection: Equatable, Sendable {
         !trimmedQuery.isEmpty
     }
 
-    /// Total rows shown when searching: `matchCount` matches plus the trailing "Ask Life" row.
-    public func rowCount(matchCount: Int) -> Int {
-        isActive ? max(0, matchCount) + 1 : 0
+    /// Resolves the active highlight against the current match IDs:
+    /// - With matches: defaults to the first match; if a selected match disappears, falls back to the first remaining
+    ///   match (never falls through to `.askLife`).
+    /// - With no matches: defaults to `.none` (`.askLife` is never selected by default).
+    /// - If `.askLife` was explicitly chosen, it stays selected even if matches appear or change.
+    public func resolved(in ids: [ID]) -> Selection {
+        guard isActive else { return .unselected }
+        switch selection {
+        case .askLife:
+            return .askLife
+        case .result(let id):
+            if ids.contains(id) { return .result(id) }
+            return ids.first.map(Selection.result) ?? .unselected
+        case .unselected:
+            return ids.first.map(Selection.result) ?? .unselected
+        }
     }
 
-    /// Clamps `selectedIndex` into `0...matchCount` (when `matchCount == 0`, index `0` is the "Ask Life" row).
-    public func clampedIndex(matchCount: Int) -> Int {
-        guard isActive else { return 0 }
-        return min(max(0, selectedIndex), max(0, matchCount))
-    }
-
-    /// Whether the trailing "Ask Life" row is currently selected.
-    public func isAskRowSelected(matchCount: Int) -> Bool {
-        isActive && clampedIndex(matchCount: matchCount) == max(0, matchCount)
-    }
-
-    public mutating func move(_ delta: Int, matchCount: Int) {
-        guard isActive else { return }
-        let maxIndex = max(0, matchCount)
-        selectedIndex = min(maxIndex, max(0, clampedIndex(matchCount: matchCount) + delta))
+    public mutating func move(_ delta: Int, in ids: [ID]) {
+        guard isActive, delta != 0 else { return }
+        let current = resolved(in: ids)
+        let slots: [Selection] = ids.map(Selection.result) + [.askLife]
+        guard let currentIndex = slots.firstIndex(of: current) else {
+            // Only reachable when `ids` is empty and `current == .unselected`: Up or Down selects Ask Life.
+            selection = .askLife
+            return
+        }
+        let nextIndex = min(slots.count - 1, max(0, currentIndex + delta))
+        selection = slots[nextIndex]
     }
 
     public mutating func updateQuery(_ next: String) {
         guard next != query else { return }
         query = next
-        selectedIndex = 0
+        selection = .unselected
+    }
+
+    /// Handles Return on the search field. A held/repeating Return (`isRepeat == true`) never acts.
+    /// With no matches, the first Return only selects and highlights Ask Life; a second non-repeat Return sends.
+    public mutating func submit(in ids: [ID], isRepeat: Bool = false) -> ReturnAction {
+        guard isActive, !isRepeat else { return .ignore }
+        switch resolved(in: ids) {
+        case .result(let id):
+            return .open(id)
+        case .askLife:
+            return .sendAskLife
+        case .unselected:
+            selection = .askLife
+            return .selectAskLife
+        }
     }
 
     /// Clears the search query if non-empty. Returns `true` when Escape was consumed by clearing search.
@@ -52,10 +90,14 @@ public struct SettingsSearchSelection: Equatable, Sendable {
     public mutating func clearIfActive() -> Bool {
         guard !query.isEmpty else { return false }
         query = ""
-        selectedIndex = 0
+        selection = .unselected
         return true
     }
 }
+
+extension SettingsSearchSelection: Sendable where ID: Sendable {}
+extension SettingsSearchSelection.Selection: Sendable where ID: Sendable {}
+extension SettingsSearchSelection.ReturnAction: Sendable where ID: Sendable {}
 
 /// Pure single-owner Escape decision for Mac Settings.
 public enum SettingsEscapeAction: Equatable, Sendable {

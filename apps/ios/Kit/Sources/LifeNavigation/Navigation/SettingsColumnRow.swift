@@ -152,10 +152,31 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
     }
 }
 
-/// Prevents one Escape keypress inside `WKWebView` from acting twice if both JS `keydown` and SwiftUI's
-/// `.cancelAction` shortcut deliver it in the same keystroke window.
+/// Routes and setting keys that are phone-only on Mac (single source of truth for Mac search filtering and
+/// `PhoneOnlyPage`).
+public enum MacSettingsAvailability {
+    public static let phoneOnlyPaths: Set<SettingsPath> = [
+        .area(.pendant), .more(.pendant), .phone(.phoneBackup), .phone(.permissions),
+        .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice,
+    ]
+
+    public static let phoneOnlySettingKeys: Set<String> = [
+        SettingsMap.unlockFromPhone
+    ]
+
+    public static func isPathAvailable(_ path: SettingsPath) -> Bool {
+        !phoneOnlyPaths.contains(path)
+    }
+
+    public static func isSettingAvailable(_ key: String) -> Bool {
+        !phoneOnlySettingKeys.contains(key)
+    }
+}
+
+/// Prevents one Escape keypress inside `WKWebView` or the search `TextField` from acting twice if both its handler
+/// and SwiftUI's `.cancelAction` shortcut deliver it in the same keystroke window.
 public struct SettingsEscapeDeduplicator: Sendable, Equatable {
-    public enum Source: Sendable, Equatable { case webView, shortcut }
+    public enum Source: Sendable, Equatable { case webView, searchField, shortcut }
 
     public static let dualDeliveryWindow: TimeInterval = 0.15
     private var lastSource: Source?

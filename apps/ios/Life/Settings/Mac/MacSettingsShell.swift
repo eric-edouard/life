@@ -37,7 +37,7 @@ struct MacSettingsShell<StackView: View>: View {
     @State private var overviewHasOpenOverlay = false
     @State private var closeOverlayTrigger = 0
     @State private var escapeDedup = SettingsEscapeDeduplicator()
-    @State private var search = SettingsSearchSelection()
+    @State private var search = SettingsSearchSelection<SettingsFind.Target>()
 
     private static var floatingColumnWidth: CGFloat { 240 }
     private static var floatingInset: CGFloat { Metrics.Spacing.s }
@@ -109,8 +109,8 @@ struct MacSettingsShell<StackView: View>: View {
                         onSelect: selectRow,
                         onOpenPath: openColumnPath,
                         onSelectSearchResult: openSearchResult,
-                        onAskLife: askLifeFromSearch,
-                        onEscape: { handleEscape(source: .shortcut) }
+                        onAskLife: { askLifeFromSearch($0, fromFloatingColumn: false) },
+                        onEscape: { handleEscape(source: .searchField) }
                     )
                     .frame(width: layout.settingsColumnWidth)
                     .background(Palette.bg)
@@ -165,10 +165,9 @@ struct MacSettingsShell<StackView: View>: View {
                         openSearchResult(item)
                     },
                     onAskLife: { words in
-                        closeFloatingColumn()
-                        askLifeFromSearch(words)
+                        askLifeFromSearch(words, fromFloatingColumn: true)
                     },
-                    onEscape: { handleEscape(source: .shortcut) }
+                    onEscape: { handleEscape(source: .searchField) }
                 )
                 .frame(width: Self.floatingColumnWidth)
                 .glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.sheet))
@@ -257,6 +256,7 @@ struct MacSettingsShell<StackView: View>: View {
     }
 
     private func closeFloatingColumn() {
+        search.clearIfActive()
         isFloatingColumnOpen = false
     }
 
@@ -267,9 +267,10 @@ struct MacSettingsShell<StackView: View>: View {
         }
     }
 
-    private func askLifeFromSearch(_ words: String) {
+    private func askLifeFromSearch(_ words: String, fromFloatingColumn: Bool) {
         guard SettingsAskSend.send(words, input: .typed, ask: activeAsk, thread: thread, door: door) else { return }
         search.clearIfActive()
+        if fromFloatingColumn { isFloatingColumnOpen = false }
     }
 
     /// Single owner of Escape order inside Settings:

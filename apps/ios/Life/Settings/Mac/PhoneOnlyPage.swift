@@ -30,12 +30,15 @@ struct PhoneOnlyPage: View {
 
 extension SettingsPageView {
     @ViewBuilder func destinationContent<Content: View>(@ViewBuilder shared: () -> Content) -> some View {
-        switch page {
-        case .more(.pendant), .area(.pendant), .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice:
-            PhoneOnlyPage(title: "Pendant", message: "Open Life on your phone to change pendant settings.")
-        case .phone(.phoneBackup), .phone(.permissions):
-            PhoneOnlyPage()
-        default: shared()
+        if MacSettingsAvailability.phoneOnlyPaths.contains(page) {
+            switch page {
+            case .more(.pendant), .area(.pendant), .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice:
+                PhoneOnlyPage(title: "Pendant", message: "Open Life on your phone to change pendant settings.")
+            default:
+                PhoneOnlyPage()
+            }
+        } else {
+            shared()
         }
     }
 }
