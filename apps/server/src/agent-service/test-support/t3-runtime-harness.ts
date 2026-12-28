@@ -308,6 +308,7 @@ export function fakeT3Runtime(
     });
   return {
     calls,
+    client,
     deps,
     exited,
     instructionsSet,

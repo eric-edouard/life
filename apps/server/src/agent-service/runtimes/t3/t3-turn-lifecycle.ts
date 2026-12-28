@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { agentToolUrlsOf } from "../../../core/agent-tool-wire";
 import { clock } from "../../../core/clock";
@@ -248,7 +248,7 @@ export async function prepareT3TurnHost(
 
 /** A move or restore carries files, not empty folders: an agent's own folder is made again, or T3 refuses its every turn. */
 function ensureAgentFolder(folder: string): void {
-  if (pathInside(AGENT_SERVICE_AGENT_FOLDERS, folder)) {
+  if (dirname(folder) === AGENT_SERVICE_AGENT_FOLDERS) {
     mkdirSync(folder, { recursive: true });
   }
 }
