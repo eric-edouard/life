@@ -78,7 +78,7 @@ internal class PressCoordinator(
     }
 
     fun forget() {
-        queue.forgetPairing()
+        queue.disconnect()
         shared.clear()
         expiry.values.forEach { it.cancel() }
         expiry.clear()

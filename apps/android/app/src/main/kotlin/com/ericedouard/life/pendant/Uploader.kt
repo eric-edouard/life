@@ -81,7 +81,7 @@ class Uploader(
                 throw IOException("Pending wake cancellations still waiting; audio upload deferred")
             }
             // Before each file: one he made while a backlog goes doesn't wait for its end.
-            for (press in presses.waiting) {
+            for (press in presses.waitingFor(quietPairingId)) {
                 if (attempt { runInterruptible { if (send(press)) presses.remove(press) } }.isFailure) break
             }
             val file = outbox.files().firstOrNull { !clock.holdsBack(it) } ?: return uploaded

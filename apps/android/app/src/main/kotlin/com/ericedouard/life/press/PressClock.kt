@@ -27,7 +27,7 @@ data class AcceptedPress(
 internal fun ButtonReport.accept(previous: PressClock?, wakeStart: Long?): AcceptedPress? {
     if (previous != null) {
         if (event != null && previous.event == event) return null
-        if (elapsedMs - previous.elapsedMs in 0L..3_000L) return null
+        if (elapsedMs - previous.elapsedMs in 0L until 1_000L) return null
     }
     val boundary = previous?.at?.takeIf { it < at }
     return AcceptedPress(Press(UUID.randomUUID().toString(), source, at), boundary, wakeStart)

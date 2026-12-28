@@ -39,9 +39,9 @@ class PressTest {
         { packets -> afterCut(); ByteArray(packets.size) { packets[it].first() } },
     )
     private val report = ButtonReport("test", 40_000, elapsedMs = 10_000)
-    private val item = report.accept(null, null)!!
-    private fun append(from: Long, until: Long) {
-        audio.append((from until until step 20L).map { LiveOpusPacket(it, 1, 1, null, byteArrayOf(1)) }, until)
+    private val item = report.accept(null, null)!!.copy(previousAt = 39_000)
+    private fun append(from: Long, until: Long, page: Long = 1, boot: Long = 1) {
+        audio.append((from until until step 20L).map { LiveOpusPacket(it, boot, page, null, byteArrayOf(1)) }, until)
     }
 
     @Test fun contiguousSuffixExcludesCrossingPacketAndStopsAtPreviousPressOrGap() = runBlocking {
@@ -50,13 +50,48 @@ class PressTest {
         assertEquals(35_020L, audio.pressWindow(40_005, 35_001, "p")!!.fromMs)
         assertEquals(40_000L, audio.pressWindow(40_005, null, "p")!!.toMs)
         append(41_000, 42_000)
-        assertEquals(41_000L, audio.pressWindow(42_000, null, "p")!!.fromMs)
+        assertNull(audio.pressWindow(42_000, null, "p"))
         ranges += QuietInterval("p", 41_500, 41_611)
         assertEquals(41_620L, audio.pressWindow(42_000, null, "p")!!.fromMs)
         val old = audio.epoch
         audio.clear()
         assertNotEquals(old, audio.epoch)
         assertNull(audio.encodeWindow(0, null, false))
+    }
+
+    @Test fun onlyConsecutivePagesProveAMinuteOfSilence() = runBlocking {
+        append(1_000, 2_000)
+        append(62_000, 67_000, page = 2)
+        assertEquals(62_000L, audio.pressWindow(67_000, null, "p")!!.fromMs)
+        for ((page, boot) in listOf(3L to 1L, 2L to 2L)) {
+            audio.clear()
+            append(1_000, 2_000)
+            append(62_000, 67_000, page, boot)
+            assertNull(audio.pressWindow(67_000, null, "p"))
+        }
+        audio.clear()
+        append(62_000, 67_000)
+        assertNull(audio.pressWindow(67_000, null, "p"))
+        assertEquals(62_000L, audio.pressWindow(67_000, 62_000, "p")!!.fromMs)
+    }
+
+    @Test fun wakeAudioSurvivesFirstAndRepeatedSettingsReadsButOffAudioCannotEnterAPress() = runBlocking {
+        append(1_000, 2_000)
+        val epoch = audio.epoch
+        audio.transcription(null)
+        assertNotNull(audio.encodeWindow(1_000, null, false))
+        audio.transcription(true)
+        audio.transcription(true)
+        assertEquals(epoch, audio.epoch)
+        audio.transcription(false)
+        assertNull(audio.encodeWindow(1_000, null, false))
+        append(2_000, 3_000)
+        audio.transcription(false)
+        assertNotNull(audio.encodeWindow(2_000, null, false))
+        audio.transcription(true, 3_000)
+        assertNull(audio.encodeWindow(2_000, null, false))
+        append(2_980, 4_000)
+        assertEquals(3_000L, audio.pressWindow(4_000, 2_980, "p")!!.fromMs)
     }
 
     @Test fun waitsForCoverageAndSendsOnlyPressAndScreen() = runBlocking {
@@ -107,17 +142,17 @@ class PressTest {
         val first = Presses(prefs, now = { 50_000L }).receive(report, "p", null)!!
         assertEquals(first.press.id, UUID.fromString(first.press.id).toString())
         val queue = Presses(prefs, now = { 50_000L })
-        assertNull(queue.receive(report.copy(at = 43_000, elapsedMs = 13_000), "p", null))
-        assertEquals(40_000L, queue.receive(report.copy(at = 43_001, elapsedMs = 13_001), "p", null)!!.previousAt)
+        assertNull(queue.receive(report.copy(at = 40_999, elapsedMs = 10_999), "p", null))
+        assertEquals(40_000L, queue.receive(report.copy(at = 41_000, elapsedMs = 11_000), "p", null)!!.previousAt)
         assertEquals(2, queue.waiting.size)
-        queue.forgetPairing()
+        queue.reconnect("different")
         assertTrue(Presses(prefs, now = { 50_000L }).waiting.isEmpty())
     }
 
     @Test fun monotonicRuleIgnoresWallClockJumpsAndDropsFutureBoundary() {
         val queue = Presses(FakePreferences(), now = { 50_000L })
         queue.receive(report, "p", null)!!
-        assertNull(queue.receive(report.copy(at = 90_000, elapsedMs = 12_500), "p", null))
+        assertNull(queue.receive(report.copy(at = 90_000, elapsedMs = 10_500), "p", null))
         val moved = queue.receive(report.copy(at = 30_000, elapsedMs = 13_100), "p", null)!!
         assertNull(moved.previousAt)
         assertEquals(2, queue.waiting.size)
@@ -127,7 +162,7 @@ class PressTest {
         val prefs = FakePreferences()
         val queue = Presses(prefs, now = { 50_000L })
         queue.receive(report.copy(event = "1:40000"), "p", null)!!
-        val repeat = report.copy(at = 41_000, event = "2:41000", elapsedMs = 11_000)
+        val repeat = report.copy(at = 41_000, event = "2:41000", elapsedMs = 10_999)
         assertNull(queue.receive(repeat, "p", null))
         val restarted = Presses(prefs, now = { 50_000L })
         assertNull(restarted.receive(repeat.copy(elapsedMs = 18_000), "p", null))
@@ -219,7 +254,7 @@ class PressTest {
         assertTrue(queue.waiting.isEmpty())
     }
 
-    @Test fun restartWaitsForWakeAndUnpairErasesIt() = runBlocking {
+    @Test fun restartWaitsForWakeAndChangingComputersErasesIt() = runBlocking {
         for (end in listOf("noRequest", "notYou", "voiceUnknown", "wordsFailed", "asked", "unpaired")) {
             val prefs = FakePreferences()
             val saved = Presses(prefs, now = { 50_000L }).receive(report, "p", 35_000, 36_500)!!
@@ -232,7 +267,7 @@ class PressTest {
             coordinator.follow(listOf(entry))
             assertTrue(queue.waiting.isEmpty())
             assertTrue(queue.resolve("other", 35_000, true).isEmpty())
-            if (end == "unpaired") coordinator.forget()
+            if (end == "unpaired") { coordinator.forget(); queue.reconnect("other") }
             coordinator.follow(listOf(if (end == "asked") entry.copy(words = "tea") else
                 entry.copy(markedWakeEnd = if (end == "unpaired") "noRequest" else end)))
             coordinator.follow(listOf(entry.copy(markedWakeEnd = "noRequest")))

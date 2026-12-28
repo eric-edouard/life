@@ -80,6 +80,26 @@ class SpokenAskLiveAudio(
 ) {
     private val liveOpusPackets = ArrayDeque<LiveOpusPacket>()
 
+    @Volatile var transcriptionOn: Boolean? = null
+        private set
+    private var enabledAt = Long.MIN_VALUE
+
+    fun resetTranscription() {
+        transcriptionOn = null
+        enabledAt = Long.MIN_VALUE
+    }
+
+    /** Settings may arrive after wake detection starts. Only a known transition invalidates live audio. */
+    fun transcription(enabled: Boolean?, now: Long = System.currentTimeMillis()) {
+        val old = transcriptionOn
+        if (enabled == null || enabled == old) return
+        if (old != null) {
+            clear()
+            if (enabled) enabledAt = now
+        }
+        transcriptionOn = enabled
+    }
+
     private val covered = MutableStateFlow(0L)
     @Volatile var epoch = 0L
         private set
@@ -112,21 +132,29 @@ class SpokenAskLiveAudio(
     internal suspend fun contiguousWindow(cutoff: Long, at: Long, pairing: String): HeyLifeAudioWindow? {
         if (isDictating() || isPlaybackHeard()) return null
         val quiet = pressIntervals().filter { it.pairingId == pairing && it.startMs < at }
-        val from = maxOf(cutoff, quiet.maxOfOrNull { it.endMs } ?: cutoff)
+        val from = maxOf(cutoff, enabledAt, quiet.maxOfOrNull { it.endMs } ?: cutoff)
         val packets = synchronized(liveOpusPackets) {
-            liveOpusPackets.filter { it.startMs >= from && it.startMs + LIVE_PACKET_MS <= at }
+            liveOpusPackets.filter { it.startMs + LIVE_PACKET_MS <= at }
         }
         val last = packets.lastOrNull() ?: return null
-        if (at - last.startMs >= 2 * LIVE_PACKET_MS) return null
+        if (last.startMs < from || at - last.startMs >= 2 * LIVE_PACKET_MS) return null
         var first = packets.lastIndex
-        while (first > 0 && packets.size - first < (at - cutoff) / LIVE_PACKET_MS) {
-            val a = packets[first - 1]
+        while (packets.size - first < (at - cutoff) / LIVE_PACKET_MS) {
             val b = packets[first]
-            // Omi timestamps each batch on receipt. Sub-packet jitter is normal, skipped batch numbers aren't.
-            if (a.boot != b.boot || b.pageIndex - a.pageIndex !in 0L..1L ||
-                b.startMs - a.startMs !in 1L until 2 * LIVE_PACKET_MS ||
-                (a.uptimeMs != null && b.uptimeMs != null && b.uptimeMs - a.uptimeMs !in 1L until 2 * LIVE_PACKET_MS)
-            ) break
+            if (b.startMs - cutoff < LIVE_PACKET_MS) break
+            // Inspect the predecessor even outside the clip. Consecutive pages prove a silent gap.
+            val a = packets.getOrNull(first - 1) ?: return null
+            if (quiet.any { a.startMs < it.endMs && a.startMs + LIVE_PACKET_MS > it.startMs }) break
+            val pages = b.pageIndex - a.pageIndex
+            if (a.boot != b.boot || pages !in 0L..1L) return null
+            val delta = b.startMs - a.startMs
+            val uptime = if (a.uptimeMs != null && b.uptimeMs != null) b.uptimeMs - a.uptimeMs else delta
+            if (delta <= 0 || uptime <= 0) return null
+            if (delta >= 2 * LIVE_PACKET_MS || uptime >= 2 * LIVE_PACKET_MS) {
+                if (pages != 1L) return null
+                break
+            }
+            if (a.startMs < from) break
             first--
         }
         val ogg = encodeOggOpus(packets.subList(first, packets.size).map { it.data }) ?: return null

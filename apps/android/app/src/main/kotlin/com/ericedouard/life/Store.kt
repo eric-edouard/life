@@ -265,7 +265,7 @@ class Store(private val context: Context) {
     val voicePairingIdFlow: StateFlow<String?> = _voicePairingId.asStateFlow()
 
     val pairing: PairingStore = PairingStore(prefs, KeystoreSeal("pairing"), paired = {
-        syncVoicePairingId()
+        syncVoicePairingId(newGrant = true)
         scope.launch(Dispatchers.IO) { clipAudioOrNull?.clearOthers(currentVoicePairingId()) }
         UploadWorker.start(context, now = true, hasPaired = true)
         if (healthStore.isEnabled.value) HealthSyncWorker.schedule(context)
@@ -432,8 +432,11 @@ class Store(private val context: Context) {
             }.distinctUntilChanged().collect { watchRelay.updateRecording(it) }
         }
         scope.launch(Dispatchers.Default) {
+            var paused = false
             pendant.status.collect { status ->
-                if (status.recording is RecordingState.Paused) liveAudio.liveAudio.clear()
+                val nowPaused = status.recording is RecordingState.Paused
+                if (nowPaused && !paused) liveAudio.liveAudio.clear()
+                paused = nowPaused
                 liveAudio.onPendantLinkChanged(status.link.isUp)
             }
         }
@@ -473,10 +476,7 @@ class Store(private val context: Context) {
                 if (diagnosticsOn || analyticsOn) scope.launch(Dispatchers.IO) { flushReports() }
                 syncHeyLifeSettings(view)
             },
-            onTranscriptionOff = {
-                transcriptionOn = false
-                liveAudio.liveAudio.clear()
-            },
+            onTranscriptionOff = { liveAudio.liveAudio.transcription(false) },
             beforeRead = { unlockStore.beginRead() },
             afterRead = { view, token -> unlockStore.read(view, token as? UnlockStore.ReadToken) },
         )
@@ -683,13 +683,11 @@ class Store(private val context: Context) {
 
     internal fun clearHeyLife() {
         presses.forget()
-        transcriptionOn = false
+        liveAudio.liveAudio.resetTranscription()
         liveAudio.clearHeyLife()
     }
 
-    @Volatile private var transcriptionOn = false
-
-    private fun recordsLive() = transcriptionOn && pendant.isSyncOn && pendant.recorder != null &&
+    private fun recordsLive() = liveAudio.liveAudio.transcriptionOn == true && pendant.isSyncOn && pendant.recorder != null &&
         pendant.status.value.recording !is RecordingState.Paused
 
     internal val presses: PressCoordinator by lazy {
@@ -716,8 +714,7 @@ class Store(private val context: Context) {
     }
 
     private fun syncHeyLifeSettings(view: com.ericedouard.life.settings.SettingsView) {
-        transcriptionOn = (view.setting("transcription")?.let(settingsModel::shown) as? JsonPrimitive)?.booleanOrNull == true
-        if (!transcriptionOn) liveAudio.liveAudio.clear()
+        liveAudio.liveAudio.transcription((view.setting("transcription")?.let(settingsModel::shown) as? JsonPrimitive)?.booleanOrNull)
         val enabled = (view.setting(SettingsMap.HEY_LIFE)?.let(settingsModel::shown) as? JsonPrimitive)?.booleanOrNull == true
         val threshold = (view.setting("voice.heyLifeThreshold")?.let(settingsModel::shown) as? JsonPrimitive)?.floatOrNull
         val checkRaw = (view.setting(SettingsMap.HEY_LIFE_CHECK)?.let(settingsModel::shown) as? JsonPrimitive)?.contentOrNull
@@ -780,8 +777,10 @@ class Store(private val context: Context) {
     /** Live identity of the **voice server** pairing (distinct from Life's connector pairing); null when unpaired. */
     internal fun currentVoicePairingId(): String? = pairing.pairing?.let(::voicePairingId)
 
-    private fun syncVoicePairingId() {
-        _voicePairingId.value = currentVoicePairingId()
+    private fun syncVoicePairingId(newGrant: Boolean = false) {
+        val id = currentVoicePairingId()
+        if (id != null) pendant.presses.reconnect(id, newGrant)
+        _voicePairingId.value = id
     }
 
     @Volatile private var playbackOrNull: PlaybackStore? = null
@@ -834,7 +833,6 @@ class Store(private val context: Context) {
 
     /** Non-blocking hook for live Limitless pages: caches recent Opus packets, runs wake detection, and drives speech end. */
     internal fun onLivePendantPage(page: LimitlessPage) {
-        if (!recordsLive()) return liveAudio.liveAudio.clear()
         val chunks = page.audioChunks()
         if (chunks.isEmpty()) return
         if (currentVoicePairingId() == null) return
@@ -865,7 +863,6 @@ class Store(private val context: Context) {
 
     /** Non-blocking hook for live Omi audio batches (`OmiLiveSession`, C24/C25): feeds Hey Life without blocking BLE or disk. */
     internal fun onLiveOmiAudio(batch: OmiLiveAudioBatch) {
-        if (!recordsLive()) return liveAudio.liveAudio.clear()
         if (batch.packets.isEmpty()) return
         if (currentVoicePairingId() == null) return
         var packetMs = batch.startMillis
@@ -1181,9 +1178,11 @@ class Store(private val context: Context) {
     // After `pushToken`, `ownerPrompt`, `macPassword` and `unlockStore`: it runs at once.
     init {
         scope.launch {
+            var previous = pendant.chosen.value to pendant.syncOn.value
             combine(pendant.chosen, pendant.syncOn) { recorder, sync -> recorder to sync }
                 .distinctUntilChanged().collect { (recorder, sync) ->
-                    liveAudio.liveAudio.clear()
+                    if (previous.first != recorder || (previous.second && !sync)) liveAudio.liveAudio.clear()
+                    previous = recorder to sync
                     if (recorder != null && sync && settingsModel.view == null) settingsModel.refresh()
                 }
         }

@@ -32,7 +32,7 @@ class Presses(private val prefs: SharedPreferences, private val now: () -> Long 
     /** One disk transaction before a wake can close or an upload can see a press. */
     @Synchronized fun receive(report: ButtonReport, pairing: String?, wakeStart: Long?, wakeEnd: Long? = null,
         expectedGeneration: Long = generation): AcceptedPress? {
-        if (generation != expectedGeneration) return null
+        if (generation != expectedGeneration || pairing == null) return null
         val same = prefs.getString(PAIRING, null) == pairing
         val key = LAST + report.device
         val previous = if (same) prefs.getString(key, null)?.let { Json.decodeFromString<PressClock>(it) } else null
@@ -46,14 +46,14 @@ class Presses(private val prefs: SharedPreferences, private val now: () -> Long 
         }
         val edit = prefs.edit().putString(PAIRING, pairing)
         if (!same) {
-            edit.remove(HELD)
+            edit.remove(HELD).remove(KEY)
             prefs.all.keys.filter { it.startsWith(LAST) }.forEach { edit.remove(it) }
         }
         edit.putString(key, Json.encodeToString(PressClock(report.at, report.elapsedMs, report.event)))
         if (wakeStart != null) {
             edit.putString(HELD, Json.encodeToString((if (same) held else emptyList()) + accepted))
         } else {
-            edit.putString(KEY, Json.encodeToString(waiting + accepted.press))
+            edit.putString(KEY, Json.encodeToString((if (same) waiting else emptyList()) + accepted.press))
         }
         save(edit)
         lastAt = report.at
@@ -97,14 +97,30 @@ class Presses(private val prefs: SharedPreferences, private val now: () -> Long 
         return if (isFalseWake) matched else emptyList()
     }
 
-    @Synchronized fun forgetPairing() {
+    @Synchronized fun disconnect() {
         generation++
+        lastAt = 0
+    }
+
+    /** The voice key is server|computer public key|local grant. Only a proved computer can inherit a queue. */
+    @Synchronized fun reconnect(pairing: String, newGrant: Boolean = false) {
+        val old = prefs.getString(PAIRING, null)
+        if (old == pairing && !newGrant) return
+        if (old == null && !prefs.contains(KEY) && !prefs.contains(HELD)) return
+        disconnect()
+        val computer = pairing.substringBeforeLast('|')
+        if (computer.substringAfter('|', "").isNotBlank() && old?.substringBeforeLast('|') == computer) {
+            if (old != pairing) save(prefs.edit().putString(PAIRING, pairing))
+            return
+        }
         prefs.edit(commit = true) {
             remove(PAIRING); remove(HELD); remove(KEY)
             prefs.all.keys.filter { it.startsWith(LAST) }.forEach { remove(it) }
         }
-        lastAt = 0
     }
+
+    @Synchronized fun waitingFor(pairing: String?): List<Press> =
+        if (prefs.getString(PAIRING, null) == pairing) waiting else emptyList()
 
     @Synchronized fun add(press: Press) {
         prefs.edit(commit = true) { putString(KEY, Json.encodeToString(waiting + press)) }

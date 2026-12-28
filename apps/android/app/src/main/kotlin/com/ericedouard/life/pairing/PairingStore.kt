@@ -140,7 +140,14 @@ class PairingStore(
 
     private fun write(credentials: LifeCredentials?) {
         put(LIFE, credentials?.let { Json.encodeToString(it) }) {
-            prefs.all.keys.filter { name -> OF_PAIRING.any(name::startsWith) }.forEach(::remove)
+            // Life can change before the voice half is replaced. Never expose a hold to another thread.
+            val endpoint = credentials?.endpoint
+            val mac = endpoint?.macLink?.mac
+            val same = endpoint == null || (!mac.isNullOrBlank() &&
+                prefs.getString("pendantPressPairing", null)?.substringBeforeLast('|') == "${endpoint.origin.trimEnd('/')}/voice|$mac")
+            prefs.all.keys.filter { name ->
+                OF_PAIRING.any(name::startsWith) || (!same && OF_COMPUTER.any(name::startsWith))
+            }.forEach(::remove)
         }
         // First: `left` asks where the pairing stands.
         look()
@@ -172,8 +179,8 @@ class PairingStore(
         private val PLAIN = mapOf(VOICE to listOf("server", "token", "mac", "relay"), LIFE to listOf("lifeCredentials"))
 
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
+        val OF_COMPUTER = listOf("pendantPresses", "pendantWakePresses", "pendantLastPress.", "pendantPressPairing")
         val OF_PAIRING = listOf(
-            "pendantPresses", "pendantWakePresses", "pendantLastPress.", "pendantPressPairing",
             AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, HostMoveState.NAME, SettingsStore.REMINDERS, HostUpdates.NAME,
             NotificationWordingStore.KEY, ReplyStore.KEY, SetupWalkCursor.KEY,
             ReminderRingerStore.PLAN_KEY, ReminderRingerStore.PAST_KEY, ReminderRingerStore.ALARMS_KEY,
