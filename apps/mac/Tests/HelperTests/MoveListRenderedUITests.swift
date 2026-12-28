@@ -19,7 +19,8 @@ internal struct MoveListRenderedUITests {
                     {"id":"network:whatsapp","name":"WhatsApp","state":"todo","act":"Link","step":"messaging"},
                     {"id":"ai","name":"Claude","state":"todo","act":"Sign in","step":"ai"},
                     {"id":"apps","name":"Paired apps","state":"failed","act":"Pair","step":"pair"},
-                    {"id":"one_password","name":"1Password","state":"todo"}]}
+                    {"id":"one_password","name":"1Password","state":"todo"},
+                    {"id":"plugins","name":"Plugins","state":"todo"}]}
                     """, ""
                 )
             })
@@ -31,6 +32,7 @@ internal struct MoveListRenderedUITests {
         #expect(page.button("Sign in, Google") == nil, "what works has no button")
         #expect(page.says("It didn’t come over"))
         #expect(page.says("In Settings on your phone"))
+        #expect(page.says("Add their keys again in Terminal"))
         try await page.capture("move-list")
     }
 }

@@ -12,6 +12,7 @@ import type {
 import { readMoveReceipt } from "../backups/move-receipt";
 import type { Integration } from "../integrations/integrations";
 import { integrationsNow } from "../integrations/integrations";
+import { readOnePasswordStatus } from "../site-sign-in/one-password-vault";
 
 // What a move brought here and what is left to reconnect, read each time it is shown, for the Mac's and Windows' setup
 // alike: a line ticks only when its thing works here now. The Mac adds its own permissions, which only Life.app can read.
@@ -21,7 +22,7 @@ export type MoveLineState = "done" | "failed" | "todo" | "unknown";
 
 /** One thing the person used on the old computer. */
 export interface MoveLine {
-  /** What its button says, with the setup page (`step`) that does it. None: it is done on the phone. */
+  /** What its button says, with the setup page (`step`) that does it. None: it is done on the phone, or in Terminal for plugins. */
   act?: string;
   id: string;
   name: string;
@@ -40,6 +41,8 @@ export interface MoveChecks {
   address: string | undefined;
   /** The apps paired here, each by its pairing. */
   apps: readonly string[];
+  /** 1Password's own tool, without which its sign-in does nothing. */
+  hasOnePasswordTool: boolean;
   hasOpenRouterKey: boolean;
   isAddressWaiting: boolean;
   /** What this computer is signed in to, read as the old one's was. */
@@ -122,7 +125,7 @@ function carriedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
   return lines;
 }
 
-/** What only the old computer could tell was used. Signed in again from the phone, but for the phone itself. */
+/** What only the old computer could tell was used. Signed in again from the phone, but for the phone itself and plugins, whose keys only a command sets. */
 function usedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
   const { used } = receipt;
   const isDone = (is: boolean): MoveLineState => (is ? "done" : "todo");
@@ -150,7 +153,7 @@ function usedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
           {
             id: "one_password",
             name: "1Password",
-            state: isDone(now.used.onePassword),
+            state: isDone(now.used.onePassword && now.hasOnePasswordTool),
           },
         ]
       : []),
@@ -200,11 +203,15 @@ export async function readMoveSummary(): Promise<MoveSummary | null> {
     return null;
   }
   const held = readHeldAddress();
+  const used = readMoveUsed();
   return moveSummaryOf(receipt, await integrationsNow(), {
     address: held.address,
     apps: readPairedAppIds(),
+    // The tool alone, on this computer: asking 1Password at each read would use up its daily limit.
+    hasOnePasswordTool:
+      used.onePassword && (await readOnePasswordStatus()).opSupported,
     hasOpenRouterKey: readOpenRouterKey() !== undefined,
     isAddressWaiting: held.isWaiting,
-    used: readMoveUsed(),
+    used,
   });
 }

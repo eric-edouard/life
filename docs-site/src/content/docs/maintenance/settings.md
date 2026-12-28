@@ -74,7 +74,7 @@ More controls live under **Alerts and wording**.
 | **Full storage alert** | Pendant storage percentage that triggers a warning |
 | **Upload reminder** | Minutes before reminding you to open Life to upload (not used on Android yet) |
 | **Deadline margin** | Hours before a deadline that a card alerts you |
-| **Computer alerts** | Email address for nightly reports and computer alerts |
+| **Computer alerts** | Shows how Life tells you when something breaks, and sends the nightly report by email from your own Google account |
 | **Notification wording** | Controls how much detail appears in notifications |
 
 ## Automation

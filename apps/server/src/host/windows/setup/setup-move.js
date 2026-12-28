@@ -248,7 +248,8 @@ function moveRowHtml(line) {
       : line.state === "unknown"
         ? "<small>Life can’t tell yet</small>"
         : line.state === "todo" && line.act === undefined
-          ? "<small>In Settings on your phone</small>"
+          ? // A plugin's keys have no page: only its owner's own command sets them (docs/use/plugins.md).
+            `<small>${line.id === "plugins" ? "Add their keys again in Terminal" : "In Settings on your phone"}</small>`
           : "";
   const end =
     line.state === "done"
