@@ -599,37 +599,40 @@ struct RootView: View {
                         .allowsHitTesting(false)
                 }
         } else {
-            PageRouter(path: Bindable(door).lifePath.rootStack) {
-                lifeContent
-                    .navigationBarTitleDisplayMode(.inline)
-                    .stationaryNavigationBar()
-                    .modifier(
-                        PhoneControls(
-                            scope: Self.lifeScope, isRailOnly: isSessionPillExpanded, centerY: $settingsCenterY)
-                    )
-                    .toolbar {
-                        if sideBar != nil {
-                            // On Duo's vertical rail all buttons move to the side; a principal item keeps the top navigation
-                            // bar present so iOS renders the native `.soft` top scroll-edge blur behind the session pill.
-                            ToolbarItem(placement: .principal) {
-                                Color.clear
-                                    .frame(width: 1, height: Metrics.tapTarget)
-                                    .allowsHitTesting(false)
-                                    .accessibilityHidden(true)
-                            }
+            phoneLifeStack
+        }
+    }
+
+    private var phoneLifeStack: some View {
+        PageRouter(path: Bindable(door).lifePath.rootStack) {
+            lifeContent
+                .navigationBarTitleDisplayMode(.inline)
+                .stationaryNavigationBar()
+                .modifier(
+                    PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded, centerY: $settingsCenterY)
+                )
+                .toolbar {
+                    if sideBar != nil {
+                        // On Duo's vertical rail all buttons move to the side; a principal item keeps the top navigation
+                        // bar present so iOS renders the native `.soft` top scroll-edge blur behind the session pill.
+                        ToolbarItem(placement: .principal) {
+                            Color.clear
+                                .frame(width: 1, height: Metrics.tapTarget)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
                         }
                     }
-                    .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
-                        // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
-                        // Field pages keep AskField (without bottom tabs when `hidesTabs` is true).
-                        if page.what.isFieldPage {
-                            OverlayPage(door: door, page: page)
-                                .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page) }
-                        } else {
-                            OverlayPage(door: door, page: page)
-                        }
+                }
+                .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
+                    // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
+                    // Field pages keep AskField (without bottom tabs when `hidesTabs` is true).
+                    if page.what.isFieldPage {
+                        OverlayPage(door: door, page: page)
+                            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page) }
+                    } else {
+                        OverlayPage(door: door, page: page)
                     }
-            }
+                }
         }
     }
 
