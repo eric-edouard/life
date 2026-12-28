@@ -259,7 +259,7 @@ class App(application: Application) : AndroidViewModel(application) {
         val wakeUpdates = page.entries.mapNotNull { entry ->
             val ws = entry.wakeStart ?: return@mapNotNull null
             val step = entry.progress?.let { listOf(it.verb, it.what).filter(String::isNotBlank).joinToString(" ").ifEmpty { null } }
-            com.ericedouard.life.heylife.HeyLifeThreadUpdate(
+            com.ericedouard.life.spokenask.HeyLifeThreadUpdate(
                 wakeStartMs = ws.toEpochMilli(),
                 entry = entry.id,
                 answer = entry.answer,

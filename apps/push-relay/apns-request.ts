@@ -541,7 +541,7 @@ export const apnsRequestOf = (
 const REFERENCE_EPOCH_S = 978_307_200;
 /** The longest words a state carries (`push.ts`): a longer one is cut at a word, with an ellipsis. */
 const MAX_WORDS = 300;
-/** How long after its join window an ask with no entry turns stale (the phone's `HeyLifeState.noNewsAfter`). */
+/** How long after its join window an ask with no entry turns stale (the phone's `SpokenAskState.noNewsAfter`). */
 export const NO_NEWS_AFTER_MS = 180_000;
 /** Life posts what it is doing at least this often while an activity lives, so its phone can tell a quiet computer. */
 export const ACTIVITY_HEARTBEAT_MS = 300_000;

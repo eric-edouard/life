@@ -39,7 +39,7 @@
   "evidence": ["blocks", "connector", "shell", "ui", "voice"],
   "files": ["answers", "connector", "shell", "toasts", "ui"],
   "health": ["onboarding", "settings", "ui"],
-  "heylife": ["connector", "ui"],
+  "heylife": ["connector", "spokenask"],
   "home": ["answers", "connector", "settings", "shell", "thread"],
   "location": ["onboarding", "pendant", "ui"],
   "matters": [
@@ -126,11 +126,11 @@
     "answers",
     "cards",
     "connector",
-    "heylife",
     "pairing",
     "pendant",
     "settings",
     "shell",
+    "spokenask",
     "thread"
   ],
   "root": [
@@ -161,6 +161,7 @@
     "share",
     "shell",
     "signin",
+    "spokenask",
     "thread",
     "toasts",
     "ui",
@@ -239,6 +240,7 @@
     "update"
   ],
   "signin": ["answers", "connector", "settings", "shell", "toasts", "ui"],
+  "spokenask": ["connector", "pendant", "thread", "ui"],
   "thread": [
     "answers",
     "blocks",
@@ -247,7 +249,6 @@
     "connector",
     "dictation",
     "files",
-    "heylife",
     "onboarding",
     "pairing",
     "pendant",
@@ -255,6 +256,7 @@
     "screen",
     "settings",
     "shell",
+    "spokenask",
     "toasts",
     "ui",
     "update",
@@ -271,6 +273,7 @@
     "messaging",
     "settings",
     "shell",
+    "spokenask",
     "thread",
     "ui",
     "wake"

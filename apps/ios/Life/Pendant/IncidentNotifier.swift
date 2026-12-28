@@ -613,7 +613,7 @@ enum HeyLifeLocalFeedback {
     nonisolated static let id = ThreadNotification.localWakeId
     private static var clearing: Task<Void, Never>?
 
-    static func show(_ ask: HeyLifeState, isFirst: Bool) {
+    static func show(_ ask: SpokenAskState, isFirst: Bool) {
         switch ask.phase {
         case .answered, .entryEnded:
             clear()
@@ -675,7 +675,7 @@ enum HeyLifeCue {
             settings.authorizationStatus != .denied && settings.soundSetting != .disabled
     }
 
-    static func shouldAttachWakeSound(for ask: HeyLifeState, isFirst: Bool) -> Bool {
+    static func shouldAttachWakeSound(for ask: SpokenAskState, isFirst: Bool) -> Bool {
         router.shouldAttachWakeSound(
             for: ask,
             isFirst: isFirst,
@@ -684,7 +684,7 @@ enum HeyLifeCue {
         )
     }
 
-    static func follow(_ ask: HeyLifeState?, isOnMainThread: Bool) {
+    static func follow(_ ask: SpokenAskState?, isOnMainThread: Bool) {
         switch router.follow(ask, context: currentContext(isOnMainThread: isOnMainThread)) {
         case .silent:
             return

@@ -1,5 +1,7 @@
 package com.ericedouard.life.heylife
 
+import com.ericedouard.life.spokenask.*
+
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeError
@@ -113,7 +115,7 @@ class HeyLifeCoreTest {
         assertEquals(HeyLifeCheckMode.WAKE, session.checkMode)
 
         val first = session.onWake("pair-birch", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinGapMs = 15_000L)!!
-        assertEquals(HeyLifeState.idOf(1_000L), first.id)
+        assertEquals(SpokenAskState.idOf(1_000L), first.id)
         // Duplicate wake within 500 ms returns the exact same ask.
         val dup = session.onWake("pair-birch", wakeStartMs = 1_400L, wakeEndMs = 1_800L)!!
         assertEquals(first.id, dup.id)
@@ -130,7 +132,7 @@ class HeyLifeCoreTest {
         assertFalse(session.onSpeechFrame(nowMs = 3_500L, isVoice = false, frameMs = 100L))
         // Frame end: (3_600 + 100) - 2_500 = 1_200 ms >= 1_200 ms -> ends turn into Transcribing.
         assertTrue(session.onSpeechFrame(nowMs = 3_600L, isVoice = false, frameMs = 100L))
-        assertEquals(HeyLifeState.Phase.Transcribing, session.state!!.phase)
+        assertEquals(SpokenAskState.Phase.Transcribing, session.state!!.phase)
 
         // Unsent asks cannot be stopped via beginStop; cancel clears state completely.
         assertFalse(session.beginStop(first.id, "pair-birch"))
@@ -139,8 +141,8 @@ class HeyLifeCoreTest {
 
         // 120 s listening cap forces Transcribing and closes continuation window.
         val capped = session.onWake("pair-birch", wakeStartMs = 10_000L, wakeEndMs = 10_500L)!!
-        assertTrue(session.onSpeechFrame(nowMs = 10_000L + HeyLifeState.LONGEST_LISTENING_MS, isVoice = true, frameMs = 100L))
-        assertEquals(HeyLifeState.Phase.Transcribing, session.state!!.phase)
+        assertTrue(session.onSpeechFrame(nowMs = 10_000L + SpokenAskState.LONGEST_LISTENING_MS, isVoice = true, frameMs = 100L))
+        assertEquals(SpokenAskState.Phase.Transcribing, session.state!!.phase)
         assertFalse(session.state!!.acceptsContinuation)
 
         // Pairing change immediately clears active state and stop progress.
@@ -161,7 +163,7 @@ class HeyLifeCoreTest {
 
         // Unverified / null verdict skips auto-send and leaves ask in Transcribing (NOT WakeRefused).
         assertNull(session.onVerdict(first.id, HeyLifeVerified(text = null, why = "short_greeting"), "pair-maple"))
-        assertEquals(HeyLifeState.Phase.Transcribing, session.state!!.phase)
+        assertEquals(SpokenAskState.Phase.Transcribing, session.state!!.phase)
 
         assertEquals(HeyLifeWait.Recording, session.state?.waitingOn)
         assertTrue(session.resumeListening(first.id, 11_000L, 200L, "pair-maple"))
@@ -181,18 +183,18 @@ class HeyLifeCoreTest {
         session.onSendHeld(first.id, "stale hold", "pair-maple")
         assertNull(session.state!!.sendHeld)
         session.onAnswering(first.id, entry = 7, step = "Stale", pairingId = "pair-maple")
-        assertEquals(HeyLifeState.Phase.Listening, session.state!!.phase)
+        assertEquals(SpokenAskState.Phase.Listening, session.state!!.phase)
         session.onAnswered(first.id, entry = 7, firstLine = "Stale", pairingId = "pair-maple")
-        assertEquals(HeyLifeState.Phase.Listening, session.state!!.phase)
+        assertEquals(SpokenAskState.Phase.Listening, session.state!!.phase)
         session.onEntryEnded(first.id, entry = 7, line = "Stale", pairingId = "pair-maple")
-        assertEquals(HeyLifeState.Phase.Listening, session.state!!.phase)
+        assertEquals(SpokenAskState.Phase.Listening, session.state!!.phase)
         session.onEnded(first.id, HeyLifeEnd.NoNews, pairingId = "pair-maple")
-        assertEquals(HeyLifeState.Phase.Listening, session.state!!.phase)
+        assertEquals(SpokenAskState.Phase.Listening, session.state!!.phase)
 
         // Final ask rejects subsequent mutations even with the matching askId.
         session.onAnswered(second.id, entry = 8, firstLine = "Done", pairingId = "pair-maple")
         session.onEnded(second.id, HeyLifeEnd.TranscriptionOff, pairingId = "pair-maple")
-        assertEquals(HeyLifeState.Phase.Answered(8, "Done"), session.state!!.phase)
+        assertEquals(SpokenAskState.Phase.Answered(8, "Done"), session.state!!.phase)
     }
 
     @Test fun stopAcceptedRequestTracksProgressFailureAndServerStopped() {
@@ -218,7 +220,7 @@ class HeyLifeCoreTest {
 
     @Test fun cueRouterCoversFourCuesRecordingSendHeldMainSilenceAndAllSilentRefusals() {
         val router = HeyLifeCueRouter()
-        val base = HeyLifeState(id = "ask-1", wakeStartMs = 0L, wakeEndMs = 500L, joinsUntilMs = 15_500L)
+        val base = SpokenAskState(id = "ask-1", wakeStartMs = 0L, wakeEndMs = 500L, joinsUntilMs = 15_500L)
         val bg = HeyLifeCueRouter.Context(isOnMainScreen = false)
 
         // Four distinct cues, each played once per (askId, kind).
@@ -226,15 +228,15 @@ class HeyLifeCoreTest {
         assertEquals(HeyLifeCueRouter.Output.Silent, router.follow(base, bg))
         assertEquals(
             HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.SENT),
-            router.follow(base.copy(phase = HeyLifeState.Phase.Answering(1)), bg),
+            router.follow(base.copy(phase = SpokenAskState.Phase.Answering(1)), bg),
         )
         assertEquals(
             HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.ANSWERED),
-            router.follow(base.copy(phase = HeyLifeState.Phase.Answered(1, "Done")), bg),
+            router.follow(base.copy(phase = SpokenAskState.Phase.Answered(1, "Done")), bg),
         )
         assertEquals(
             HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.FAILURE),
-            router.follow(base.copy(phase = HeyLifeState.Phase.Ended(HeyLifeEnd.TranscriptionOff)), bg),
+            router.follow(base.copy(phase = SpokenAskState.Phase.Ended(HeyLifeEnd.TranscriptionOff)), bg),
         )
 
         // Recording mode suppresses both background sound and fallback notification wake sound.
@@ -244,7 +246,7 @@ class HeyLifeCoreTest {
 
         // sendHeld waiting/stopped lines stay silent; real send errors emit FAILURE.
         assertNull(HeyLifeCueRouter.kindFor(base.copy(sent = "hi", sendHeld = "Waiting for a connection")))
-        assertNull(HeyLifeCueRouter.kindFor(base.copy(phase = HeyLifeState.Phase.Transcribing, sent = "hi", sendHeld = "Stopped")))
+        assertNull(HeyLifeCueRouter.kindFor(base.copy(phase = SpokenAskState.Phase.Transcribing, sent = "hi", sendHeld = "Stopped")))
         assertEquals(
             HeyLifeCueRouter.Kind.FAILURE,
             HeyLifeCueRouter.kindFor(base.copy(sent = "hi", sendHeld = "Your computer refused that.")),
@@ -262,11 +264,11 @@ class HeyLifeCoreTest {
         assertEquals(HeyLifeCueRouter.Output.PlayHaptic(HeyLifeCueRouter.Haptic.LIGHT), HeyLifeCueRouter().follow(base, main))
         assertEquals(
             HeyLifeCueRouter.Output.Silent,
-            HeyLifeCueRouter().follow(base.copy(phase = HeyLifeState.Phase.Answered(2)), main),
+            HeyLifeCueRouter().follow(base.copy(phase = SpokenAskState.Phase.Answered(2)), main),
         )
         assertEquals(
             HeyLifeCueRouter.Output.PlayHaptic(HeyLifeCueRouter.Haptic.ERROR),
-            HeyLifeCueRouter().follow(base.copy(phase = HeyLifeState.Phase.Ended(HeyLifeEnd.NoNews)), main),
+            HeyLifeCueRouter().follow(base.copy(phase = SpokenAskState.Phase.Ended(HeyLifeEnd.NoNews)), main),
         )
         assertEquals(
             HeyLifeCueRouter.Output.Silent,
@@ -276,20 +278,20 @@ class HeyLifeCoreTest {
         // All 8 #5494 refusal lines, 2 stop lines, and 2 calm wake-dismissal lines stay silent; real failures play FAILURE.
         assertEquals(12, HeyLifeCueRouter.nonFailureEntryLines.size)
         for (line in HeyLifeCueRouter.nonFailureEntryLines) {
-            val ended = base.copy(phase = HeyLifeState.Phase.EntryEnded(9, line, canContinue = false))
+            val ended = base.copy(phase = SpokenAskState.Phase.EntryEnded(9, line, canContinue = false))
             assertNull("Must stay silent: $line", HeyLifeCueRouter.kindFor(ended))
         }
-        assertNull(HeyLifeCueRouter.kindFor(base.copy(phase = HeyLifeState.Phase.Ended(HeyLifeEnd.SpokenCancelled))))
+        assertNull(HeyLifeCueRouter.kindFor(base.copy(phase = SpokenAskState.Phase.Ended(HeyLifeEnd.SpokenCancelled))))
         val smartQuoteVariant = base.copy(
-            phase = HeyLifeState.Phase.EntryEnded(9, "That wasn't your voice, so Life did nothing.", canContinue = false),
+            phase = SpokenAskState.Phase.EntryEnded(9, "That wasn't your voice, so Life did nothing.", canContinue = false),
         )
         assertNull(HeyLifeCueRouter.kindFor(smartQuoteVariant))
         assertEquals(
             HeyLifeCueRouter.Kind.FAILURE,
-            HeyLifeCueRouter.kindFor(base.copy(phase = HeyLifeState.Phase.EntryEnded(9, "Something broke.", canContinue = true))),
+            HeyLifeCueRouter.kindFor(base.copy(phase = SpokenAskState.Phase.EntryEnded(9, "Something broke.", canContinue = true))),
         )
-        assertNotNull(HeyLifeCueRouter.kindFor(base.copy(phase = HeyLifeState.Phase.Ended(HeyLifeEnd.TranscriptionOff))))
-        assertNull(HeyLifeCueRouter.kindFor(base.copy(phase = HeyLifeState.Phase.Ended(HeyLifeEnd.Offline))))
+        assertNotNull(HeyLifeCueRouter.kindFor(base.copy(phase = SpokenAskState.Phase.Ended(HeyLifeEnd.TranscriptionOff))))
+        assertNull(HeyLifeCueRouter.kindFor(base.copy(phase = SpokenAskState.Phase.Ended(HeyLifeEnd.Offline))))
     }
 
     private companion object {

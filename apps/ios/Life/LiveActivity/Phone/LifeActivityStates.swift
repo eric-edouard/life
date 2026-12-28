@@ -38,9 +38,9 @@
         }
 
         private static func heard(
-            _ phase: HeyLifeState.Phase, level: Double? = nil, words: String? = nil, isSent: Bool = false
+            _ phase: SpokenAskState.Phase, level: Double? = nil, words: String? = nil, isSent: Bool = false
         ) -> LifeActivityState {
-            var ask = HeyLifeState(
+            var ask = SpokenAskState(
                 id: id, wakes: [.init(start: start, end: start.addingTimeInterval(1))], phase: phase,
                 joinsUntil: start.addingTimeInterval(600), level: level, words: words)
             if isSent { ask.sent = words }

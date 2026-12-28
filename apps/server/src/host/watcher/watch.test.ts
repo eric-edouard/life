@@ -34,10 +34,18 @@ import { readJobStatuses } from "../health/job-status";
 import type { WatcherHealth } from "../health/watcher-health";
 import { readWatcherHealth, WATCHER_HEALTH } from "../health/watcher-health";
 import * as runningCode from "../processes/running-code";
-import { hearPress, recordTranscriptUnavailablePress } from "./hear-press";
-import { hear } from "./hear-wake-words";
-import type { Pending } from "./hearing-queue";
-import { hearings, holdFor, readHearingOutage, resumed } from "./hearing-queue";
+import type { Pending } from "./spoken-ask/hearing-queue";
+import {
+  hearings,
+  holdFor,
+  readHearingOutage,
+  resumed,
+} from "./spoken-ask/hearing-queue";
+import {
+  hearPress,
+  recordTranscriptUnavailablePress,
+} from "./spoken-ask/press/hear-press";
+import { hear } from "./spoken-ask/wake/hear-wake-words";
 import * as todoListChanges from "./todo-list-changes";
 import { startTodoListRead } from "./todo-list-read";
 import {

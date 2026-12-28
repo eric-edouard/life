@@ -4101,7 +4101,7 @@
       "count": 3
     }
   },
-  "apps/server/src/host/watcher/hear-press-guards.test.ts": {
+  "apps/server/src/host/watcher/spoken-ask/press/hear-press-guards.test.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 2
     }

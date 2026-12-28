@@ -36,7 +36,7 @@ import {
 
 /** An ask's rows are kept this long after its first wake: past it, nothing of it is pushed any more. */
 export const ASK_KEPT_MS = 24 * 60 * 60 * 1000;
-/** Longest an ask listens past its first wake's start, however many wakes join it (matches iOS `HeyLifeState.longestListening`). */
+/** Longest an ask listens past its first wake's start, however many wakes join it (matches iOS `SpokenAskState.longestListening`). */
 export const HEY_LIFE_LONGEST_LISTENING_MS = 120 * 1000;
 /** Bounded upper limit for holding an answered Live Activity nonterminal while follow-up speech may arrive. */
 export const HEY_LIFE_MAX_FOLLOW_UP_HOLD_MS =

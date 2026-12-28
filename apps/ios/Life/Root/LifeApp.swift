@@ -434,7 +434,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     /// The newest "Hey Life" ask moved: outside Life it follows, and its run (Kit's `HeyLifeRun`) hears it on.
-    private func heyLifeChanged(_ ask: HeyLifeState?) {
+    private func heyLifeChanged(_ ask: SpokenAskState?) {
         heyLifeOutside.follow(ask)
         HeyLifeCue.follow(ask, isOnMainThread: capture.notifier.isOnMainThread)
         heyLifeRun.follow(ask)
@@ -589,7 +589,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         await life.refreshItems()
     }
 
-    private static func isSettled(_ ask: HeyLifeState) -> Bool {
+    private static func isSettled(_ ask: SpokenAskState) -> Bool {
         switch ask.phase {
         case .answered, .entryEnded: true
         case .listening, .transcribing, .answering, .ended: false

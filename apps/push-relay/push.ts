@@ -72,7 +72,7 @@ const entryPhases = [
 export const EntryPhase = z.union(entryPhases);
 export type EntryPhase = z.infer<typeof EntryPhase>;
 
-/** The phases of the phone's `HeyLifeState.Phase` the Mac pushes: an ask by voice is heard before Life takes it. */
+/** The phases of the phone's `SpokenAskState.Phase` the Mac pushes: an ask by voice is heard before Life takes it. */
 export const HeyLifePhase = z.union([
   z.object({ listening: bare }).strict(),
   z.object({ transcribing: bare }).strict(),
@@ -80,7 +80,7 @@ export const HeyLifePhase = z.union([
 ]);
 export type HeyLifePhase = z.infer<typeof HeyLifePhase>;
 
-/** A "Hey Life" ask: the phone's `HeyLifeState`. */
+/** A "Hey Life" ask: the phone's `SpokenAskState`. */
 const HeyLifeLead = z
   .object({
     asked: ActivityWords.optional(),
