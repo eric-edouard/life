@@ -533,7 +533,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   `docker compose down -v`. Nothing runs unless a developer starts `scripts/evals/replay.ts --run` with such an agent.
 - OpenRouter memory is optional. Life discovers eligible Zero Data Retention models dynamically via OpenRouter's
   `/api/v1/models` and `/api/v1/endpoints/zdr` catalog (defaulting to DeepSeek Flash). Requests require zero data
-  retention and deny collection. Its memory calls never use a host OpenRouter marks as keeping prompts for abuse checks (`safety_retention`). Life may try another eligible host of the chosen model. A refusal or credit error
+  retention and deny collection. When it picks hosts from that catalog, Life takes only those OpenRouter marks as not keeping prompts for abuse checks (`safety_retention: false`). Its fixed DeepSeek Flash hosts, used by default or when the catalog can't be read, are not rechecked on each call; all were marked so on 28 Dec 2026. Life may try another eligible host of the chosen model. A refusal or credit error
   never forwards the request to allmodels. The separate allmodels engine requires its own selection and key.
   OpenRouter OAuth (PKCE) returns a code on a loopback port once. Life exchanges it at `openrouter.ai` for a
   spending-limited key ($20 by default). Choose another engine to stop using this route.

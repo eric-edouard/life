@@ -239,8 +239,8 @@ const addZdrRow = (
     isNonEmptyString(modelId) &&
     isNonEmptyString(tag) &&
     VALID_HOST.test(tag) &&
-    // OpenRouter lists hosts that may keep prompts for abuse checks here too.
-    row.safety_retention !== true &&
+    // OpenRouter lists hosts that may keep prompts for abuse checks here too: only an explicit no passes.
+    row.safety_retention === false &&
     !isExcludedZdrHost(tag)
   ) {
     const set = zdrByModel.get(modelId) ?? new Set<string>();
@@ -425,18 +425,18 @@ const openRouterHostsOf = (
       };
     }
   }
-  if (model === FLASH_MODEL) {
-    return {
-      concreteModel: model,
-      hosts: [
-        ...(isFastPreferred || speed === "fastest"
-          ? STATIC_FLASH_FAST_HOSTS
-          : STATIC_FLASH_CHEAP_HOSTS),
-      ],
-      isStaticFallback: true,
-    };
-  }
-  return undefined;
+  if (model !== FLASH_MODEL) return undefined;
+  // A loaded catalog that no longer lists a fixed host as keeping nothing overrules it.
+  const hosts = [
+    ...(isFastPreferred || speed === "fastest"
+      ? STATIC_FLASH_FAST_HOSTS
+      : STATIC_FLASH_CHEAP_HOSTS),
+  ].filter(
+    (host) => !catalog || catalog.zdrByModel.get(model)?.has(host) === true
+  );
+  return hosts.length > 0
+    ? { concreteModel: model, hosts, isStaticFallback: true }
+    : undefined;
 };
 
 /** Asynchronously resolve ZDR hosts (warming the 1h catalog cache if cold). */

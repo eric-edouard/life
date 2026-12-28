@@ -131,6 +131,8 @@ describe("openrouter catalog discovery", (): void => {
                   Promise.resolve({
                     data: [
                       { ...row, tag: "google-vertex/global" },
+                      { ...row, tag: "deepinfra/fp8" },
+                      { model_id: model, tag: "morph/fp8" },
                       { ...row, safety_retention: false, tag: "modal/fast" },
                     ],
                   }),
@@ -141,6 +143,10 @@ describe("openrouter catalog discovery", (): void => {
       expect([...(catalog?.zdrByModel.get(model) ?? [])]).toStrictEqual([
         "modal/fast",
       ]);
+      // No endpoints loaded: the fixed hosts must not bring an excluded one back.
+      expect(
+        openRouterHostsOf(model, "cheapest", false, catalog)
+      ).toBeUndefined();
     });
   });
 
