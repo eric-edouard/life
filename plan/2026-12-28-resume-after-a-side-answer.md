@@ -87,6 +87,7 @@ After landing, repeat the count above on new turns and read each silent one.
 - [x] Replacement cards: help and delivery · M02
 - [x] Brief version: dropped, no effect measured · M03
 - [x] Next step shows the Matter's own card · M04
-- [ ] Reviewed, on main, counted live · M05
+- [x] Reviewed, on main (#6383) · M05
+- [ ] Counted live, on new turns once the owner's Mac runs it · M06
 
 Rule text to update with it: `.claude/rules/agent-service.md` and `acts-and-sends.md` on replacing a card.
