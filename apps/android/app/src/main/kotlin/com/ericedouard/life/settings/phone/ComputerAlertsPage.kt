@@ -84,21 +84,23 @@ private fun ComputerAlerts(app: App, setting: Setting, report: NightlyReport) {
     val chosen = model.shown(setting)?.text
     val isBusy = model.isBusy(setting.key)
     val scope = rememberCoroutineScope()
-    /** The choice he tapped while Google was missing, and the accounts then. */
-    var awaiting by remember { mutableStateOf<Pair<NightlyReport.Choice, List<NightlyReport.Account>>?>(null) }
+    /** His tap while Google was missing, carried out once that sign-in is done. */
+    val waitingTap = remember { NightlyReport.WaitingTap() }
     var isSigningIn by remember { mutableStateOf(false) }
     var isAtComputer by remember { mutableStateOf(false) }
 
     // The tile names the address it goes to: his tap is his yes.
     fun turnOn(address: String) = model.change(setting, JsonPrimitive(address), isConfirmed = true)
 
-    /** The sign-in closed: done, his tap is carried out for the account it made ready; else it is over. */
+    /** The sign-in closed: done, his tap is carried out for the account it made ready, unless he tapped anything since. */
     fun closeSignIn() {
         isSigningIn = false
         isAtComputer = false
-        val (choice, before) = awaiting ?: return
-        awaiting = null
-        scope.launch { model.refresh()?.nightlyReport?.newlyReady(choice, before)?.let(::turnOn) }
+        if (!waitingTap.isWaiting) return
+        scope.launch {
+            val ready = model.refresh()?.nightlyReport
+            if (!isSigningIn && !isAtComputer) waitingTap.take(ready)?.let(::turnOn)
+        }
     }
 
     AlertsPicture(report, isEmailed = chosen != null)
@@ -110,10 +112,11 @@ private fun ComputerAlerts(app: App, setting: Setting, report: NightlyReport) {
                 // Google unread, and email off: there is no account to turn on.
                 isEnabled = !isBusy && (choice.act != NightlyReport.Act.Nothing || choice.isChosen),
             ) {
+                waitingTap.drop()
                 when (val act = choice.act) {
                     is NightlyReport.Act.TurnOn -> turnOn(act.address)
                     NightlyReport.Act.SignIn -> {
-                        awaiting = (choice to report.accounts.orEmpty()).takeUnless { choice.isChosen }
+                        if (!choice.isChosen) waitingTap.hold(choice, report)
                         isSigningIn = true
                     }
                     NightlyReport.Act.Nothing -> {}
@@ -121,7 +124,7 @@ private fun ComputerAlerts(app: App, setting: Setting, report: NightlyReport) {
             }
         }
         ChoiceTile("Off", "It stays on your computer", chosen == null, isEnabled = !isBusy) {
-            awaiting = null
+            waitingTap.drop()
             if (chosen != null) model.change(setting, JsonNull, isConfirmed = true)
         }
     }

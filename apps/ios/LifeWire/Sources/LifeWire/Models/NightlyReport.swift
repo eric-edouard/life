@@ -82,7 +82,7 @@ public struct NightlyReport: Decodable, Sendable, Equatable {
 
     /// The account a sign-in just made ready for the choice he tapped: one that could not send in `before`, the one he named if
     /// he named one. Nil when it can't be told which, so nothing is turned on that he did not sign in.
-    public func newlyReady(for choice: Choice, since before: [Account]) -> String? {
+    func newlyReady(for choice: Choice, since before: [Account]) -> String? {
         let ready = (accounts ?? []).filter { account in
             account.canSend && (choice.id.isEmpty || choice.id == account.address)
                 && !before.contains { $0.address == account.address && $0.canSend }
@@ -115,5 +115,24 @@ public struct NightlyReport: Decodable, Sendable, Equatable {
         ).day
         let words = days == 0 ? "today" : days == 1 ? "yesterday" : at.formatted(day)
         return "\(words), \(at.formatted(time))"
+    }
+
+    /// His tap on a choice that needs a sign-in first, held until that sign-in closes; anything he taps since drops it.
+    public struct WaitingTap: Sendable {
+        private var tapped: (choice: Choice, before: [Account])?
+
+        public init() {}
+
+        public var isWaiting: Bool { tapped != nil }
+        public mutating func hold(_ choice: Choice, over report: NightlyReport?) {
+            tapped = (choice, report?.accounts ?? [])
+        }
+        public mutating func drop() { tapped = nil }
+
+        /// The account to turn on, asked once, after the read that follows the sign-in; nil when none became ready.
+        public mutating func take(_ report: NightlyReport?) -> String? {
+            defer { tapped = nil }
+            return tapped.flatMap { report?.newlyReady(for: $0.choice, since: $0.before) }
+        }
     }
 }

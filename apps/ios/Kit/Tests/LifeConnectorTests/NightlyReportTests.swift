@@ -42,6 +42,23 @@ private typealias Account = NightlyReport.Account
     #expect(NightlyReport(accounts: after).newlyReady(for: connect, since: []) == nil)
 }
 
+/// Regression case `nightly-report-by-email`: "Off" tapped while the read after a sign-in is still going wins over the tap before it.
+@Test func aLaterTapDropsTheWaitingOne() throws {
+    let none = NightlyReport(accounts: [])
+    let signedIn = NightlyReport(accounts: [Account(address: ada, canSend: true)])
+    let connect = try #require(none.choices(chosen: nil).first)
+    var tap = NightlyReport.WaitingTap()
+    tap.hold(connect, over: none)
+    tap.drop()
+    #expect(tap.take(signedIn) == nil)
+    tap.hold(connect, over: none)
+    #expect(tap.take(signedIn) == ada)
+    #expect(tap.take(signedIn) == nil)
+    // Closed without signing in: over, whoever signs in later.
+    tap.hold(connect, over: none)
+    #expect(tap.take(none) == nil && tap.take(signedIn) == nil)
+}
+
 @Test func nightlyReportStanding() throws {
     let now = try Date("2026-12-28T09:00:00Z", strategy: .iso8601)
     var calendar = Calendar(identifier: .gregorian)

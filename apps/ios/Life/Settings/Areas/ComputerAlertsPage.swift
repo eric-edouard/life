@@ -13,9 +13,8 @@ struct ComputerAlertsPage: View {
     /// The choice being saved.
     @State private var saving: String?
     @State private var failure: String?
-    /// The choice he tapped while Google was missing, and the accounts then: that sign-in done, his tap is carried out;
-    /// closed without one, it is over.
-    @State private var awaiting: (choice: NightlyReport.Choice, before: [NightlyReport.Account])?
+    /// His tap while Google was missing, carried out once that sign-in is done.
+    @State private var waitingTap = NightlyReport.WaitingTap()
 
     private static let offID = "off"
 
@@ -53,7 +52,7 @@ struct ComputerAlertsPage: View {
                         title: "Off", detail: "It stays on your computer", isChosen: chosen == nil,
                         isSaving: saving == Self.offID
                     ) {
-                        awaiting = nil
+                        waitingTap.drop()
                         if chosen != nil { save(.null, as: Self.offID, setting) }
                     }
                 }
@@ -63,27 +62,26 @@ struct ComputerAlertsPage: View {
         }
         .task { await settingsActions.refreshSettings() }
         .onChange(of: isSigningIn) { _, isSigningIn in
-            if !isSigningIn, awaiting != nil { finishTurningOn() }
+            if !isSigningIn, waitingTap.isWaiting { finishTurningOn() }
         }
     }
 
     private func take(_ choice: NightlyReport.Choice, _ setting: Setting) {
+        waitingTap.drop()
         switch choice.act {
         case .turnOn(let address): save(.string(address), as: choice.id, setting)
         case .signIn(let again):
-            awaiting = choice.isChosen ? nil : (choice, settings.value?.nightlyReport?.accounts ?? [])
+            if !choice.isChosen { waitingTap.hold(choice, over: settings.value?.nightlyReport) }
             door.open(.setupStep(.init(id: "google", asksAgain: again)), zoom: .system)
         case .nothing: break
         }
     }
 
-    /// The sign-in closed: done, his tap is carried out for the account it made ready.
+    /// The sign-in closed: done, his tap is carried out for the account it made ready, unless he tapped anything since.
     private func finishTurningOn() {
-        guard let (choice, before) = awaiting else { return }
-        awaiting = nil
         Task {
             await settingsActions.refreshSettings()
-            guard let setting, let address = settings.value?.nightlyReport?.newlyReady(for: choice, since: before)
+            guard !isSigningIn, let address = waitingTap.take(settings.value?.nightlyReport), let setting
             else { return }
             save(.string(address), as: address, setting)
         }

@@ -91,4 +91,24 @@ data class NightlyReport(
         }
         return "$day, ${sent.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))}"
     }
+
+    /** His tap on a choice that needs a sign-in first, held until that sign-in closes; anything he taps since drops it. */
+    class WaitingTap {
+        private var tapped: Pair<Choice, List<Account>>? = null
+
+        val isWaiting get() = tapped != null
+        fun hold(choice: Choice, over: NightlyReport) {
+            tapped = choice to over.accounts.orEmpty()
+        }
+        fun drop() {
+            tapped = null
+        }
+
+        /** The account to turn on, asked once, after the read that follows the sign-in; null when none became ready. */
+        fun take(report: NightlyReport?): String? {
+            val (choice, before) = tapped ?: return null
+            tapped = null
+            return report?.newlyReady(choice, before)
+        }
+    }
 }

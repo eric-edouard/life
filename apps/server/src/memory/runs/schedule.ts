@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { clock, daysBefore, HOUR, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { readJson, writeJson } from "../../core/files";
+import { withSyncLock } from "../../core/lock";
 import { systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
 import type { Quota } from "../../models/contract/model-call";
@@ -272,6 +273,9 @@ export function weeksFrom(since: string, today: string) {
 /** A scheduled job's state (`nightly`, `backup`, `bridges`). */
 type Job = "nightly" | "backup" | "bridges";
 const stateFile = (job: Job) => join(OUT, `${job}.json`);
+/** Reads and writes a job's state in one turn across processes: a sign-in and the night both change the nightly's. */
+const inStateTurn = <T>(job: Job, run: () => T) =>
+  withSyncLock(`${stateFile(job)}.lock`, run);
 
 /** The date from the attempt instant also reads old state dated in the owner's zone. */
 export function readState(
@@ -296,6 +300,10 @@ export function recordState(
   ok: boolean,
   job: Job = "nightly"
 ) {
+  return inStateTurn(job, () => writeOutcome(tick, ok, job));
+}
+
+function writeOutcome(tick: ScheduleTime, ok: boolean, job: Job) {
   const prev = readState(tick, job);
   const attempts = prev?.date === tick.date ? prev.attempts : 0;
   const state: JobState = {
@@ -328,17 +336,19 @@ function changeNightlyDelivery(
   tick: ScheduleTime,
   change: (prev: JobState) => Partial<JobState> | undefined
 ) {
-  const prev = readState(tick, "nightly");
-  const next = prev && change(prev);
-  if (next === undefined) {
-    return false;
-  }
-  writeJson(stateFile("nightly"), { ...prev, ...next });
-  return true;
+  return inStateTurn("nightly", () => {
+    const prev = readState(tick, "nightly");
+    const next = prev && change(prev);
+    if (next === undefined) {
+      return false;
+    }
+    writeJson(stateFile("nightly"), { ...prev, ...next });
+    return true;
+  });
 }
 
 /**
- * Takes the one try the report of `day` has, before the mail is handed over; false when it was taken. It reads as "may
+ * Takes the one try the report of `day` has, before the mail is handed over; false when it, or a later day's, was taken. It reads as "may
  * have gone" until `recordNightlyDelivery` says how it went, so a crash in between never says it went, nor tries again.
  */
 export const reserveNightlyDelivery = (
@@ -347,7 +357,8 @@ export const reserveNightlyDelivery = (
   to: string
 ) =>
   changeNightlyDelivery(tick, (prev) =>
-    prev.deliveryTriedFor === day
+    // The computer's date can go back: a day before the last one tried is over too.
+    prev.deliveryTriedFor !== undefined && prev.deliveryTriedFor >= day
       ? undefined
       : {
           // What went to another account says nothing of this one.

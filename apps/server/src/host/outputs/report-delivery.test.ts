@@ -79,4 +79,7 @@ test("nightly-report-by-email: one try a day, unsure until it is answered, and o
   expect(last()).toBeUndefined();
   expect(reserveNightlyDelivery(tick, "2026-12-27", ADA)).toBe(false);
   expect(reserveNightlyDelivery(tick, "2026-12-28", ADA)).toBe(true);
+  // The computer's date went back, then forward again.
+  expect(reserveNightlyDelivery(tick, "2026-12-27", ADA)).toBe(false);
+  expect(reserveNightlyDelivery(tick, "2026-12-28", ADA)).toBe(false);
 });

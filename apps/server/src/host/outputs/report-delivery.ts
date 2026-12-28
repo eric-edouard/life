@@ -1,6 +1,8 @@
 import { clock } from "../../core/clock";
 import type { GoogleAccount } from "../../core/gog";
 import { readGoogleAccounts, wasLastAccountsReadFailed } from "../../core/gog";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { refusalOfWords } from "../../core/refused";
 import { settings } from "../../core/settings";
 import type { JobState } from "../../memory/runs/schedule";
@@ -50,12 +52,18 @@ export function reportDeliveryOf(
 }
 
 /** He signed `address` in to Google with every permission: a report refused for its sign-in no longer waits on him. */
-export const settleReportSignIn = (address: string) =>
-  forgetNightlyDeliveryFailure(
-    scheduleAt(clock()),
-    ({ error, to }) =>
-      to.toLowerCase() === address.toLowerCase() && needsGoogleSignIn(error)
-  );
+export function settleReportSignIn(address: string) {
+  try {
+    forgetNightlyDeliveryFailure(
+      scheduleAt(clock()),
+      ({ error, to }) =>
+        to.toLowerCase() === address.toLowerCase() && needsGoogleSignIn(error)
+    );
+  } catch (e) {
+    // The sign-in itself went: the next night's email clears it instead.
+    log("run.error", { ...errorOf(e), step: "report-sign-in" });
+  }
+}
 
 /** The last email as it stands (`reportDeliveryOf`), with `night` read by the caller, or here. */
 export const readReportDelivery = (

@@ -48,6 +48,24 @@ class NightlyReportTest {
         assertEquals(listOf(Act.SignIn), refused.choices(ada).map { it.act })
     }
 
+    /** "Off" tapped while the read after a sign-in is still going wins over the tap before it. */
+    @Test fun aLaterTapDropsTheWaitingOne() {
+        val none = report()
+        val signedIn = report(Account(ada, true))
+        val connect = none.choices(null).single()
+        val tap = NightlyReport.WaitingTap()
+        tap.hold(connect, none)
+        tap.drop()
+        assertNull(tap.take(signedIn))
+        tap.hold(connect, none)
+        assertEquals(ada, tap.take(signedIn))
+        assertNull(tap.take(signedIn))
+        // Closed without signing in: over, whoever signs in later.
+        tap.hold(connect, none)
+        assertNull(tap.take(none))
+        assertNull(tap.take(signedIn))
+    }
+
     @Test fun theLastEmailIsSaidAsItWent() {
         val now = Instant.parse("2026-12-28T09:00:00Z")
         fun standing(last: Last?, canSend: Boolean = true) =
