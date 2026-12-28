@@ -263,7 +263,8 @@ export function agentToolCallerOf(
     askLifeRefOf: (tool, detail) =>
       askLifeRefOf(agentService, turn?.id, tool, detail),
     byOf: (said) => ({
-      from: isSpoken(said ?? "") ? "spoken" : "typed",
+      from:
+        word === "agent" ? "agent" : isSpoken(said ?? "") ? "spoken" : "typed",
       said: hisWords(said),
     }),
     hisWordsEntryOf: (words) =>

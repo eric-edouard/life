@@ -17,8 +17,9 @@
     "connector": "10a0d336a5985bd4"
   },
   "change_local_chat_state": {
-    "agentTool": "e378eab2aceeeef7",
-    "connector": "e3e4563495c23806"
+    "agentTool": "f6d177468bebce3e",
+    "connector": "9d3e30fcf5d27411",
+    "worker": "a879eb2cb0064a82"
   },
   "change_registered_agent": {
     "agentTool": "0fd164d6108c9249",

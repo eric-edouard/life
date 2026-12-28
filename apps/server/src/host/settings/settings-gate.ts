@@ -147,7 +147,9 @@ function checkedOf({ key, value }: SettingChange) {
     }
   }
   if (
-    (key === "messaging.readReceipts" || key === "messaging.typing") &&
+    (key === "messaging.messageNotifications" ||
+      key === "messaging.readReceipts" ||
+      key === "messaging.typing") &&
     isObject(parsed.data)
   ) {
     const unknown = Object.keys(parsed.data).filter(

@@ -5,6 +5,7 @@ import { chatFileTokenOf } from "../../../core/chat-file-token";
 import { clock } from "../../../core/clock";
 import { reportToDeveloper } from "../../../core/developer-reporting";
 import { CHAT_LEASES, LIFE_STATE_DIR } from "../../../core/paths";
+import { redact } from "../../../core/redact";
 import { notDone, Refused } from "../../../core/refused";
 import { secretIn } from "../../../core/secret";
 import {
@@ -109,9 +110,69 @@ function sealedOf(m: PageMessage, key?: string) {
   };
 }
 
+const AGENT_LIST_DEFAULT = 25;
+const AGENT_LIST_MAX = 30;
+
+/** Refuses worker chat-mark writes outside notification/triage marks (`notify`, `mutedUntil`, `archived`, `filter`). */
+function assertWorkerChatMarksAllowed(change: ChatMarksChange) {
+  const hasReadThrough = change.chats?.some(
+    (c) => c.readInLifeThrough !== undefined
+  );
+  if (
+    change.pinned !== undefined ||
+    change.markedUnread !== undefined ||
+    change.hide !== undefined ||
+    change.unhide !== undefined ||
+    change.hiddenInLife !== undefined ||
+    change.matter !== undefined ||
+    hasReadThrough === true
+  ) {
+    throw notDone(
+      "workers may only change notify, mutedUntil, archived, or chat filters (never pin, unread, hide, matter, or read position)."
+    );
+  }
+}
+
 /**
- * His Life-only chat marks through their one writer (`changeLocalChatState`): his tap in his app at the connector, or his
- * words of this ask at Ask Life's agent tool server (`said`); `bun life chat-marks` is the terminal's agent tool server.
+ * Redacts previews/filter reasons and strips UI-only fields on a fresh copy so `/reads` callers stay within
+ * `READ_BUDGET` and never receive unredacted message text or mutate `chatListReader`'s cached owner answer.
+ */
+function budgetedChatListOf(
+  answer: Awaited<ReturnType<ReturnType<typeof chatListReader>>>
+) {
+  if ("unchanged" in answer) {
+    return answer;
+  }
+  return {
+    ...answer,
+    chats: answer.chats.map(
+      ({
+        open: _open,
+        picture: _picture,
+        signals: _signals,
+        takes: _takes,
+        ...row
+      }) => ({
+        ...row,
+        caught: row.caught.map((c) => ({ ...c, why: redact(c.why) })),
+        draft: row.draft
+          ? { ...row.draft, preview: redact(row.draft.preview) }
+          : null,
+        last: { ...row.last, preview: redact(row.last.preview) },
+        merged:
+          row.merged?.map(({ signals: _s, takes: _t, ...m }) => m) ?? null,
+      })
+    ),
+    networkReach: answer.networkReach.map(
+      ({ signals: _s, takes: _t, ...reach }) => reach
+    ),
+  };
+}
+
+/**
+ * His Life-only chat marks through their one writer (`changeLocalChatState`): his tap in his app at the connector, his
+ * words of this ask at Ask Life's agent tool server (`said`), or a registered worker quoting his assignment's words
+ * (scoped to `notify`, `mutedUntil`, `archived`, and `filter`); `bun life chat-marks` is the terminal's door.
  */
 const changeLocalChatStateOf = (
   messagingOf: MessagingOf,
@@ -125,7 +186,7 @@ const changeLocalChatStateOf = (
       fields: { said: z.string().min(1).max(2000) },
       omit: ["hiddenInLife", "matter"],
     },
-    allowedAgentRoles: ["main"],
+    allowedAgentRoles: ["main", "worker"],
     input: ChatMarksChange.extend({
       said: z
         .string()
@@ -138,9 +199,13 @@ const changeLocalChatStateOf = (
     isOffered,
     name: "change_local_chat_state",
     run: async ({ said, ...change }, caller) => {
+      const by = caller.byOf(said);
+      if ("from" in by && by.from === "agent") {
+        assertWorkerChatMarksAllowed(change);
+      }
       const { changed, ...done } = await changeLocalChatState(
         change,
-        caller.byOf(said),
+        by,
         messagingOf
       );
       if (changed) {
@@ -149,8 +214,8 @@ const changeLocalChatStateOf = (
       return done;
     },
     says: [
-      "Life-only chat marks: pin, mute, archive, hide.",
-      "On {{owner}}'s tap, or (Ask Life only) on {{owner}}'s words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default); `filter` alone changes one of {{owner}}'s chat filters, {{owner}}'s words for what to keep out of {{owner}}'s list: `words` adds one; with its `id`, new `words`, `on` or `remove`. A chat {{owner}} unarchives stays listed whatever they say. Exactly one scope. Each is one action log line naming the app or {{owner}}'s words.",
+      "Life-only chat marks: notify, mute, archive, filter.",
+      "On {{owner}}'s tap, Ask Life on {{owner}}'s words, or a worker quoting {{owner}}'s assignment words (workers: only `notify`, `mutedUntil`, `archived`, and `filter`). Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) notify, mute until, archive (Ask Life/app also pin, marked unread, hide or unhide messages, read in Life through); for a `person` or a `source` only `notify` (`null`: back to the default); `filter` alone changes one of {{owner}}'s chat filters, {{owner}}'s words for what to keep out of {{owner}}'s list: `words` adds one; with its `id`, new `words`, `on` or `remove`. A chat {{owner}} unarchives stays listed whatever they say. Exactly one scope. Each is one action log line naming the app or {{owner}}'s words.",
     ],
   });
 
@@ -206,12 +271,19 @@ export function messagingToolsOf(
       }),
       isHisOnly: true,
       name: "read_chat_list",
-      run: (a, caller) => readList(a, isOwnersApp(caller)),
+      run: async (a, caller) => {
+        refuseHiddenToAgent(caller, a.includeHidden);
+        if (caller.isBudgeted !== true) {
+          return await readList(a, isOwnersApp(caller));
+        }
+        const limit = Math.min(a.limit ?? AGENT_LIST_DEFAULT, AGENT_LIST_MAX);
+        return budgetedChatListOf(await readList({ ...a, limit }, false));
+      },
       says: [
         "{{owner}}'s chats on every app but mail, as Messaging lists them.",
         "{{owner}}'s chats on every messaging app but mail, newest first (pinned first), as the Messaging tab lists them: each row's last message, unread, marks and open draft, and `reaction`, the newest someone put on a message of {{owner}}'s since; `networkReach` per app; `filters`, what {{owner}} wants kept out of the list in {{owner}}'s own words, with how many each keeps out (`caught`) and has still to read (`toRead`); `filter`, an id, lists those, each with `why`. `merged`: one row per person. Paged by `earlier`. With no messaging source on: no chats.",
       ],
-      surfaces: ["connector"],
+      surfaces: ["connector", "reads"],
     }),
     connectorTool({
       access: "read",

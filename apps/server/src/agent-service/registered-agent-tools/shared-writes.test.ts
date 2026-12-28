@@ -669,3 +669,52 @@ test("a deletion asks for his words as consent, which an answer he only tapped n
     DELETE_FROM_MEMORY.run({ refs: ["thread:1"], said: "Yes" }, caller)
   ).rejects.toThrow("asked for consent");
 });
+
+test("worker-chat-marks-scoped: a worker muting spam logs from=agent and is refused non-notification marks", async () => {
+  const spamChat = "chat:whatsapp|spam1@s.whatsapp.net";
+  const workerCaller: WriteCaller = {
+    ...callerForRole("worker"),
+    byOf: (said?: string) => ({
+      from: "agent" as const,
+      said: said ?? "",
+    }),
+    hisWords: (said?: string) => said ?? "",
+  };
+  try {
+    // Allowed: batch notify off, mutedUntil, archived, filter.
+    await CHANGE_LOCAL_CHAT_STATE.run(
+      {
+        chats: [{ chat: spamChat }],
+        notify: "off",
+        said: "Disable notifications for spam contacts",
+      },
+      workerCaller
+    );
+    expect(readChatMarks().chats[spamChat]).toEqual({ notify: "off" });
+    expect(
+      rowsOf(OWNER_CHANGES, OwnerChange)
+        .filter((c) => c.act === "chat-marks")
+        .map((c) => [c.allowedBy, c.from, c.ref])
+    ).toEqual([["Disable notifications for spam contacts", "agent", spamChat]]);
+
+    // Refused for workers: pinned, markedUnread, hide, unhide, readInLifeThrough.
+    for (const forbidden of [
+      { chats: [{ chat: spamChat }], pinned: 1 },
+      { chats: [{ chat: spamChat }], markedUnread: true },
+      { chats: [{ chat: spamChat }], hide: ["msg:whatsapp|m1"] },
+      { chats: [{ chat: spamChat }], unhide: ["msg:whatsapp|m1"] },
+      { chats: [{ chat: spamChat, readInLifeThrough: "msg:whatsapp|m1" }] },
+    ]) {
+      await expect(
+        CHANGE_LOCAL_CHAT_STATE.run(
+          { ...forbidden, said: "Disable notifications for spam contacts" },
+          workerCaller
+        )
+      ).rejects.toThrow("workers may only change notify");
+    }
+  } finally {
+    for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, OWNER_CHANGES]) {
+      rmSync(f, { force: true });
+    }
+  }
+});

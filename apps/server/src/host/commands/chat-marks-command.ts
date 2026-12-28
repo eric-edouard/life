@@ -1,24 +1,41 @@
 import { Command } from "commander";
 
-import { ChatMarksChange, changeLocalChatState } from "../messaging/chat-marks";
+import { chatFiltersOf } from "../messaging/chat-filter-change";
+import {
+  ChatMarksChange,
+  changeLocalChatState,
+  readChatMarks,
+} from "../messaging/chat-marks";
 import type { ExitSlot } from "./cli-output";
 import { printJson, refusingCommand, setExit } from "./cli-output";
 
-// `bun life chat-marks '<change>' --said '…'`: his Life-only chat marks from a shell, run by his own sessions on his
-// words, never by a registered agent (`host/cli.ts` refuses it under the agents' mark (`UNDER_AGENT_ENV`), and the send guard does in an agent's
-// shell: `OWNER_WRITES`). The same writer as his tap and Ask Life (`changeLocalChatState`), the change as
-// `change_local_chat_state` takes it.
+// `bun life chat-marks show`: prints current Life-only chat marks, notify levels, mutes, and filters.
+// `bun life chat-marks '<change>' --said '…'`: changes Life-only chat marks on his words, run by his own sessions,
+// never by a registered agent (`OWNER_WRITES`). The same writer as his tap and Ask Life (`changeLocalChatState`).
 
 /** Builds the `chat-marks` Commander leaf command. */
 export function buildChatMarksCommand(slot: ExitSlot): Command {
   return new Command("chat-marks")
-    .description("Change Life-only chat marks on his words")
-    .argument("<change>", "JSON matching change_local_chat_state")
-    .requiredOption("--said <words>", "his words")
+    .description("Read (`show`) or change Life-only chat marks on his words")
+    .argument("<change>", '"show", or JSON matching change_local_chat_state')
+    .option("--said <words>", "his words (required for changes)")
     .action(
-      setExit(slot, (json: string, opts: { said: string }) =>
+      setExit(slot, (arg: string, opts: { said?: string }, cmd: Command) =>
         refusingCommand(async () => {
-          const change = ChatMarksChange.parse(JSON.parse(json));
+          if (arg === "show") {
+            const marks = readChatMarks();
+            return printJson({
+              chats: marks.chats,
+              filters: chatFiltersOf(marks),
+              people: marks.people,
+              sources: marks.sources,
+            });
+          }
+          if (opts.said === undefined || opts.said === "") {
+            cmd.outputHelp({ error: true });
+            return 2;
+          }
+          const change = ChatMarksChange.parse(JSON.parse(arg));
           return printJson(
             await changeLocalChatState(change, {
               from: "terminal",
