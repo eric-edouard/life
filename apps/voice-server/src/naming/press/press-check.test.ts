@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { events } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 import type { ProfilesByModel } from "../../speakers/index";
 import { addQuietRange, loadRecordingChoices } from "../../store/index";
@@ -58,7 +59,7 @@ const voices = (who: "him" | "him and clara" | "none"): ProfilesByModel =>
             },
           ],
         ]
-  ) as ProfilesByModel;
+  );
 
 const turn = (speaker: string, start: number, end: number) => ({
   end,
@@ -299,16 +300,18 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
         .all();
       expect(logged).toHaveLength(1);
       expect(logged[0]?.fields).toMatchObject({
-        embedMs: expect.any(Number),
         from: FROM,
-        hearingMs: expect.any(Number),
-        ms: expect.any(Number),
         other: 1,
         owner: 1,
         to: TO,
         turns: 2,
         unsure: 0,
       });
+      z.object({
+        embedMs: z.number(),
+        hearingMs: z.number(),
+        ms: z.number(),
+      }).parse(logged[0]?.fields);
       const raw = JSON.stringify(logged);
       expect(raw).not.toContain("secret");
       expect(raw).not.toContain("alpha");
