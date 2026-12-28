@@ -52,6 +52,7 @@ import {
   clearMoveGate,
   clearParkedState,
   currentLeasePlatform,
+  hasParkedMarker,
   isLeaseOwnedElsewhere,
   isOtherHostActive,
   readActiveHostLease,
@@ -78,6 +79,7 @@ export type MoveErrorCode =
   | "no_backup"
   | "no_snapshot"
   | "not_parked"
+  | "parked_damaged"
   | "restore_failed"
   | "voice_backup_failed";
 
@@ -174,6 +176,7 @@ export interface MoveDeps {
   notifyPhoneHostMoving?: () => Promise<boolean>;
   onProgress?: (event: MoveProgressEvent) => void;
   platform?: LeasePlatform;
+  readBackupRepository?: () => string | undefined;
   readBackupTarget?: typeof readBackupTarget;
   restartHelpers?: () => Promise<void>;
   resticBin?: string;
@@ -791,15 +794,39 @@ export async function resumeMove(
   const machineDir = deps.machineDir ?? MACHINE_DIR;
   const hostId = readOrCreateHostId(machineDir);
   const platform = deps.platform ?? currentLeasePlatform();
-  const parked = readParkedState(machineDir);
+  const rawParked = readParkedState(machineDir);
+  let parked = rawParked;
   if (!parked) {
-    throw new MoveError(
-      "not_parked",
-      "This computer is not parked for a move."
-    );
+    if (!hasParkedMarker(machineDir)) {
+      throw new MoveError(
+        "not_parked",
+        "This computer is not parked for a move."
+      );
+    }
+    const repo = (() => {
+      try {
+        return deps.readBackupRepository
+          ? deps.readBackupRepository()
+          : settings().backup?.repository;
+      } catch {
+        return undefined;
+      }
+    })();
+    if (repo === undefined || repo.length === 0) {
+      throw new MoveError(
+        "parked_damaged",
+        "This Mac’s move file is damaged. Use Move Life back here to restore from your backup."
+      );
+    }
+    parked = {
+      hostId,
+      parkedAt: "",
+      repository: resolve(expand(repo)),
+      version: 1,
+    };
   }
   const lease = readActiveHostLease(parked.repository);
-  if (isLeaseOwnedElsewhere(lease, hostId, parked.parkedAt)) {
+  if (isLeaseOwnedElsewhere(lease, hostId, rawParked?.parkedAt)) {
     throw new MoveError(
       "active_elsewhere",
       "Your Life was already moved to another computer. Restore from backup instead of resuming this older copy.",

@@ -51,7 +51,8 @@ export interface WriteCaller extends Caller {
   submitFaceIdRequest: FaceIdCaller["submitFaceIdRequest"];
   submitRequestForOwner: (
     ask: OwnerRequestCard,
-    isRecentMailAcknowledged?: boolean
+    isRecentMailAcknowledged?: boolean,
+    requestId?: string
   ) => Promise<Record<string, unknown>>;
   /** The main session's alone (`agentToolCallerOf`): asks its card and sends it at once on his words of this turn (`sendCardOnHisAsk`); absent for every other caller. */
   sendOnHisAsk?: (
@@ -206,8 +207,8 @@ export const connectorCallerOf = (call: Caller): WriteCaller => ({
     );
     return { deepLink: askDeepLinkOf(id), id };
   },
-  submitRequestForOwner: (ask, isRecentMailAcknowledged) =>
-    submitRequestAtConnector(call, ask, isRecentMailAcknowledged),
+  submitRequestForOwner: (ask, isRecentMailAcknowledged, requestId) =>
+    submitRequestAtConnector(call, ask, isRecentMailAcknowledged, requestId),
   askedVia: { via: "connector", why: "asked in a chat" },
   askLifeRefOf: () => undefined,
   byOf: () => ({

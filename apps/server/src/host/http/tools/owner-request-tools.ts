@@ -21,7 +21,7 @@ import { MAX_PAGE } from "../../../memory/store/page-cursor";
 import {
   consumePluginActionProposal,
   PLUGIN_ACTION_PROPOSAL_ID_RE,
-  registerPendingPluginAction,
+  submitPluginAction,
 } from "../../../plugins/plugin-actions";
 import { isoDateTime } from "../../../records/fields";
 import { ANSWER_ICONS, isLifeActIcon } from "../../../wire/answer-icon";
@@ -150,19 +150,16 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       );
     }
     const consumed = consumePluginActionProposal(pluginActionProposalId);
-    const submitted = await caller.submitRequestForOwner(
-      request,
-      acknowledgeRecentMail
-    );
-    if (typeof submitted.id === "string" && submitted.id.length > 0) {
-      registerPendingPluginAction(submitted.id, {
+    return await submitPluginAction(
+      {
         actionName: consumed.actionName,
+        installId: consumed.installId,
         payload: consumed.payload,
         pluginId: consumed.pluginId,
         requestedAt: clock().toISOString(),
-      });
-    }
-    return submitted;
+      },
+      (id) => caller.submitRequestForOwner(request, acknowledgeRecentMail, id)
+    );
   },
   says: [
     "Ask the owner, as a card in {{owner}}'s app, what only {{owner}} can decide or do: a choice, an exact draft to approve, a payment, computer access, a calendar event, a worker's sign-in. {{owner}}'s tap or words wake the asking worker (a paired app: follow `cursor`). Nothing outward happens before {{owner}} picks it. If it matters only once something happens ({{owner}} is home), wait for that first (fallback `until`): {{owner}}'s words alone hold no card. Needs `title`, `ask`, `question`, 2-3 `options`, `recommended`, `deadline`, `context`, an agent's `push`; returns `shown`.",

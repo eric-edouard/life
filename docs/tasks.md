@@ -344,8 +344,8 @@ reads the rest of its settings. How the report and the alerts go out:
   daily triage reads them.
 - Every send goes out once per key (`sendReport` skips one whose keys are all in the last 8 days of `email.sent`).
 - A registered voice ask gets a `thread.heard` receipt and a separate `thread.answered` or `thread.failed` outcome
-  with distinct opaque push IDs. A [Pendant press](voice/pendant.md) gets local feedback first. An empty press gets
-  only a timed status from Life, without starting an agent. The push payload never carries his words. Voice asks come only from the voice server, so without it there is none to push.
+  with distinct opaque push IDs. A [Pendant press](voice/pendant.md) gets local feedback first. A press always
+  starts a turn, in silence too. The push payload never carries his words. Voice asks come only from the voice server, so without it there is none to push.
 - Each agent's card the gate delivers: its own push, `requestForOwner.new` with its `pushId` (`pushNewRequestsForOwner`, `host/owner-requests/owner-request-push.ts`);
   Life's own requests push nothing, except a broken setup's one push (`lookForBrokenSetup`). Each kind's level is his `notifications` setting (off sends
   nothing), and no push carries a badge: the app counts what waits on him itself. The first run pushes nothing. Never a title,

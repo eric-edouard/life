@@ -151,7 +151,7 @@ public enum SettingsMap {
                 entries: [
                     .one("todoList"), .several("Calendars", ["appointmentsCalendar", "pastCalendar"]),
                     .one("preferences.calendarReminderMinutes"),
-                    .several("Payment apps", ["payments.payWith", "payments.backend"]),
+                    .several("Payment apps", ["payments.payWith"]),
                 ]),
         ],
         .computer: [

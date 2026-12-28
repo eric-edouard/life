@@ -602,3 +602,257 @@ describe("the page's script", () => {
     );
   });
 });
+
+describe("host compatibility and silent phones", () => {
+  const QUIET_NIGHT_HOURS = 7;
+  const SILENT_HOURS = 13;
+
+  it("blocks primary install when the main Mac host is too old and shows a quiet escape hatch", () => {
+    const viewWithNeeded = installViewOf(
+      statusWith({
+        host: {
+          currentVersion: "1.5.0",
+          neededVersion: "1.6.0",
+          state: "too_old",
+        },
+        phones: [phoneOn("20261215.0900")],
+      }),
+      0,
+      NOW
+    );
+    expect(viewWithNeeded).toMatchObject({
+      action: {
+        href: latest.installUrl,
+        label: "Install anyway",
+        primary: false,
+      },
+      isLive: false,
+      title: "Waiting for your Mac",
+      tone: "flag",
+    });
+    expect(viewWithNeeded.detail).toContain("Life 1.5.0");
+    expect(viewWithNeeded.detail).toContain("Life 1.6.0 or newer");
+    expect(viewWithNeeded.detail).toContain(
+      "your recordings wait on your iPhone"
+    );
+    expect(viewWithNeeded.detail).toContain("You don't need to do anything");
+
+    const viewUnknownNeeded = installViewOf(
+      statusWith({
+        host: { currentVersion: "1.5.0", state: "too_old" },
+        phones: [phoneOn("20261215.0900")],
+      }),
+      0,
+      NOW
+    );
+    expect(viewUnknownNeeded.title).toBe("Waiting for your Mac");
+    expect(viewUnknownNeeded.detail).toContain("Life 1.5.0");
+    expect(viewUnknownNeeded.detail).not.toContain("undefined");
+    expect(viewUnknownNeeded.action?.primary).toBe(false);
+  });
+
+  it("does not offer Install anyway when the phone already reports or downloaded the newest build", () => {
+    const alreadyRunning = installViewOf(
+      statusWith({
+        host: {
+          currentVersion: "1.5.0",
+          neededVersion: "1.6.0",
+          state: "too_old",
+        },
+        phones: [phoneOn(latest.build, 2, 2, "iPhone18,3")],
+      }),
+      0,
+      NOW,
+      "iPhone18,3",
+      "iPhone18,3"
+    );
+    expect(alreadyRunning).toMatchObject({
+      isLive: false,
+      title: "Waiting for your Mac",
+      tone: "flag",
+    });
+    expect(alreadyRunning.action).toBeUndefined();
+    expect(alreadyRunning.detail).toContain("already has this build");
+    expect(alreadyRunning.detail).toContain("Life 1.6.0 or newer");
+    expect(alreadyRunning.detail).toContain("recordings wait on your iPhone");
+
+    // Phone's own recorded download was the newest build, even though its last report is older.
+    const alreadyDownloaded = installViewOf(
+      statusWith({
+        host: {
+          currentVersion: "1.5.0",
+          neededVersion: "1.6.0",
+          state: "too_old",
+        },
+        lastDownload: {
+          at: ago(MINUTES_AGO_FAR),
+          build: latest.build,
+          model: "iPhone18,3",
+        },
+        phones: [phoneOn("20261215.0900", 50, 50, "iPhone18,3")],
+      }),
+      0,
+      NOW,
+      "iPhone18,3",
+      "iPhone18,3"
+    );
+    expect(alreadyDownloaded.title).toBe("Waiting for your Mac");
+    expect(alreadyDownloaded.action).toBeUndefined();
+    expect(alreadyDownloaded.detail).toContain("already has this build");
+    expect(alreadyDownloaded.detail).toContain("Life 1.6.0 or newer");
+
+    // It reported its old build after that download: the install failed, so it does not have the new one.
+    const installFailed = installViewOf(
+      statusWith({
+        host: { currentVersion: "1.5.0", state: "too_old" },
+        lastDownload: {
+          at: ago(MINUTES_AGO_FAR),
+          build: latest.build,
+          model: "iPhone18,3",
+        },
+        phones: [phoneOn("20261215.0900", 5, 5, "iPhone18,3")],
+      }),
+      0,
+      NOW,
+      "iPhone18,3",
+      "iPhone18,3"
+    );
+    expect(installFailed.detail).not.toContain("already has this build");
+    expect(installFailed.action?.label).toBe("Install anyway");
+  });
+
+  it("says when the host version could not be checked without claiming match or too old", () => {
+    const view = installViewOf(
+      statusWith({
+        host: { state: "unknown" },
+        phones: [phoneOn("20261215.0900")],
+      }),
+      0,
+      NOW
+    );
+    expect(view).toMatchObject({
+      action: { label: "Install anyway", primary: false },
+      title: "Couldn't check your Mac",
+      tone: "flag",
+    });
+    expect(view.detail).toContain(
+      "can't tell which version of Life your Mac has"
+    );
+    expect(view.detail).toContain("If it's too old");
+  });
+
+  it("returns to normal when the host is compatible", () => {
+    const view = installViewOf(
+      statusWith({
+        host: { currentVersion: "1.6.0", state: "compatible" },
+        phones: [phoneOn("20261215.0900")],
+      }),
+      0,
+      NOW
+    );
+    expect(view).toMatchObject({
+      action: { label: "Update", primary: true },
+      title: "Update ready",
+    });
+  });
+
+  it("keeps a phone seen 7 h ago known, and marks one past 12 h or older than its own download unknown", () => {
+    const quietNightPhone = phoneOn(
+      "20261215.0900",
+      QUIET_NIGHT_HOURS * MINUTES_PER_HOUR,
+      QUIET_NIGHT_HOURS * MINUTES_PER_HOUR,
+      "iPhone18,3"
+    );
+    expect(phoneRowsOf(latest, [quietNightPhone], NOW)).toEqual([
+      {
+        build: buildLabelOf("20261215.0900"),
+        model: "iPhone18,3",
+        name: "iPhone 17",
+        note: "Behind · seen 7 h ago",
+        tone: "flag",
+      },
+    ]);
+
+    const silentPhone = phoneOn(
+      "20261215.0900",
+      SILENT_HOURS * MINUTES_PER_HOUR,
+      SILENT_HOURS * MINUTES_PER_HOUR,
+      "iPhone18,3"
+    );
+    const silentView = installViewOf(
+      statusWith({ phones: [silentPhone] }),
+      0,
+      NOW,
+      "iPhone18,3",
+      "iPhone18,3"
+    );
+    expect(silentView).toMatchObject({
+      action: { label: "Install on iPhone 17", primary: true },
+      title: "Current build unknown",
+      tone: "quiet",
+    });
+    expect(silentView.detail).toContain("13 h ago");
+    expect(silentView.detail).not.toContain("20261215");
+
+    const silentRows = phoneRowsOf(latest, [silentPhone], NOW);
+    expect(silentRows).toEqual([
+      {
+        build: "Build unknown",
+        model: "iPhone18,3",
+        name: "iPhone 17",
+        note: "Last reported 13 h ago",
+        tone: "quiet",
+      },
+    ]);
+
+    // A phone whose last report is older than its own recorded download is also unknown.
+    const olderThanDownload = phoneOn("20261215.0900", 50, 50, "iPhone18,3");
+    const recordedDownload = {
+      at: ago(MINUTES_AGO_FAR),
+      build: latest.build,
+      model: "iPhone18,3",
+    };
+    const staleRows = phoneRowsOf(
+      latest,
+      [olderThanDownload],
+      NOW,
+      undefined,
+      undefined,
+      recordedDownload
+    );
+    expect(staleRows[0]).toMatchObject({
+      build: "Build unknown",
+      note: "Last reported 50 min ago",
+      tone: "quiet",
+    });
+
+    // An unattributed download (no model) is never tied to a phone.
+    const unattributedRows = phoneRowsOf(
+      latest,
+      [olderThanDownload],
+      NOW,
+      undefined,
+      undefined,
+      { at: ago(MINUTES_AGO_FAR), build: latest.build }
+    );
+    expect(unattributedRows[0]).toMatchObject({
+      build: buildLabelOf("20261215.0900"),
+      note: "Behind · seen 50 min ago",
+      tone: "flag",
+    });
+  });
+
+  it("embeds host compatibility and silent-phone logic cleanly in the page script", () => {
+    const html = otaLandingHtml({ title: "Life" });
+    const script = html.split("<script>")[1]?.split("</script>")[0] ?? "";
+    const status = statusWith({
+      host: { currentVersion: "1.5.0", state: "too_old" },
+    });
+    const phones = [phoneOn("20261215.0900", SILENT_HOURS * MINUTES_PER_HOUR)];
+    const shown: unknown = runInNewContext(
+      `${script.split("const $ =")[0]}\n;[installViewOf(${JSON.stringify(status)}, 0, ${NOW}).title, phoneRowsOf(${JSON.stringify(latest)}, ${JSON.stringify(phones)}, ${NOW})[0].build].join(" | ")`,
+      {}
+    );
+    expect(shown).toBe("Waiting for your Mac | Build unknown");
+  });
+});

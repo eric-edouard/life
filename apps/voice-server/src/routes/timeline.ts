@@ -15,6 +15,7 @@ import {
   reportError,
   saveTimeline,
   settlePendingPresses,
+  switches,
 } from "../store/index";
 import { ActivityAskId, json, router, SourceId, sizeLimit } from "./common";
 
@@ -308,6 +309,11 @@ export function timelineRoutes({
         record(db, "press.received", { id: row.id, sourceId });
         settlePendingPresses(db);
         worker.poke();
+        if (switches().transcription) {
+          warmVoiceCheck({ config, db }).catch((error: unknown) =>
+            reportError(db, "press", error)
+          );
+        }
         return c.json(
           {
             id: row.id,

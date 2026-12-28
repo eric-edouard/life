@@ -37,9 +37,14 @@ export const wakeOf = (t: Turn): Confidence | undefined => {
   return undefined;
 };
 
+/** Each wake in `text`, and where it is. */
+export const wakesIn = (text: string): RegExpExecArray[] => [
+  ...text.matchAll(new RegExp(wakes().wake, "gi")),
+];
+
 /** The wake words in a turn: Life's name or a misheard one. */
 export const wakeWords = (t: Turn): string[] =>
-  [...t.text.matchAll(new RegExp(wakes().wake, "gi"))].flatMap((m) =>
+  wakesIn(t.text).flatMap((m) =>
     m[1] !== undefined && m[1] !== "" ? [m[1]] : []
   );
 

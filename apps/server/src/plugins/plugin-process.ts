@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
+import { parentPort, type Worker } from "node:worker_threads";
 
 import { z } from "zod";
 
@@ -7,7 +8,12 @@ import { MODEL_ENV } from "../core/cli-env";
 import { clock } from "../core/clock";
 import { log } from "../core/log";
 import { pathInside } from "../core/path-inside";
-import { allowlistEnv, killProcess } from "../core/proc";
+import {
+  allowlistEnv,
+  forceStopGroup,
+  spawnGroupedChild,
+  stopGroupedChild,
+} from "../core/proc";
 import { isObject } from "../core/settings-schema";
 import type { PaymentsBackend } from "../payments/contract";
 import { Payment, PaymentsSync } from "../payments/contract";
@@ -35,7 +41,39 @@ import {
   parsePluginToolAnswer,
 } from "./contract";
 import { dispatchPluginHostCall, PluginHostRpcError } from "./host-rpc";
+import { assertPluginAuthority } from "./plugin-authority";
 import { readPluginSecrets } from "./plugin-secrets";
+
+// Include children still initializing and groups whose leader closed stdout.
+const groupedChildren = new Map<number, Worker | undefined>();
+function forgetChild(pid: number) {
+  if (groupedChildren.delete(pid))
+    parentPort?.postMessage({ groupedChild: pid, started: false }, []);
+}
+function forceStop(pid: number) {
+  forceStopGroup(pid);
+  forgetChild(pid);
+}
+process.once("exit", () => {
+  for (const pid of groupedChildren.keys()) forceStop(pid);
+});
+
+// Worker teardown can skip its exit hook and any pending kill timer.
+export function trackWorkerChildren(worker: Worker) {
+  worker.on(
+    "message",
+    (message: { groupedChild?: number; started?: boolean }) => {
+      const pid = message.groupedChild;
+      if (pid === undefined) return;
+      if (message.started === true) groupedChildren.set(pid, worker);
+      else if (groupedChildren.get(pid) === worker) forgetChild(pid);
+    }
+  );
+  worker.once("exit", () => {
+    for (const [pid, owner] of groupedChildren)
+      if (owner === worker) forceStop(pid);
+  });
+}
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -46,6 +84,8 @@ interface PendingCall {
 }
 
 interface SubprocessHandle {
+  isClosed: () => boolean;
+  checkAuthority: () => void;
   close: () => void;
 }
 
@@ -93,7 +133,8 @@ function resolveCommand(
 
 function buildPluginEnv(
   manifest: PluginManifest,
-  dataDir: string
+  dataDir: string,
+  storedSecrets: Record<string, string>
 ): Record<string, string | undefined> {
   const declaredSecrets = manifest.permissions?.secrets ?? [];
   const overrides: Record<string, string> = {
@@ -103,7 +144,6 @@ function buildPluginEnv(
       : { LIFE_PLUGIN_DATA_DIR: dataDir }),
   };
   if (declaredSecrets.length > 0) {
-    const storedSecrets = readPluginSecrets(manifest.id);
     for (const key of declaredSecrets) {
       if (
         process.env[key] === undefined &&
@@ -139,6 +179,7 @@ class PluginProcess implements SubprocessHandle {
   private readonly defaultTimeoutMs: number;
   private readonly env: Record<string, string | undefined>;
   private readonly id: string;
+  private readonly installId?: string;
   private inFlightHostCalls = 0;
   private readonly initParams: unknown;
   private initPromise: Promise<unknown> | null = null;
@@ -158,9 +199,11 @@ class PluginProcess implements SubprocessHandle {
     initParams: unknown,
     permissions: PluginPermissions | undefined,
     capabilities: readonly PluginCapability[] | undefined,
-    dataRoot: string
+    dataRoot: string,
+    installId?: string
   ) {
     this.id = id;
+    this.installId = installId;
     this.cmd = cmd;
     this.cwd = cwd;
     this.env = env;
@@ -183,10 +226,24 @@ class PluginProcess implements SubprocessHandle {
     this.backoffUntilMs = clock().getTime() + delay;
   }
 
-  private ensureStarted(): Bun.Subprocess<"pipe", "pipe", "ignore"> {
+  isClosed() {
+    return this.closed;
+  }
+
+  checkAuthority(): void {
     if (this.closed) {
       throw new Error(`plugin "${this.id}" is closed`);
     }
+    try {
+      assertPluginAuthority(this.id, this.installId, dirname(this.cwd));
+    } catch (error) {
+      this.close();
+      throw error;
+    }
+  }
+
+  private ensureStarted(): Bun.Subprocess<"pipe", "pipe", "ignore"> {
+    this.checkAuthority();
     if (this.proc !== null && this.proc.exitCode === null) {
       return this.proc;
     }
@@ -196,7 +253,7 @@ class PluginProcess implements SubprocessHandle {
         `plugin "${this.id}" backing off for ${remaining}ms after ${this.crashCount} crash(es)`
       );
     }
-    const proc = Bun.spawn(this.cmd, {
+    const proc = spawnGroupedChild(this.cmd, {
       cwd: this.cwd,
       env: this.env,
       stderr: "ignore",
@@ -204,8 +261,14 @@ class PluginProcess implements SubprocessHandle {
       stdout: "pipe",
       windowsHide: true,
     });
+    groupedChildren.set(proc.pid, undefined);
+    parentPort?.postMessage({ groupedChild: proc.pid, started: true }, []);
     this.proc = proc;
     this.inFlightHostCalls = 0;
+    void proc.exited.then(() => {
+      if (this.proc === proc)
+        this.killCurrent(`plugin "${this.id}" exited unexpectedly`);
+    });
     void this.readLoop(proc);
     return proc;
   }
@@ -218,6 +281,7 @@ class PluginProcess implements SubprocessHandle {
       if (this.proc !== proc || this.closed) {
         return;
       }
+      this.checkAuthority();
       await proc.stdin.write(payload);
       await proc.stdin.flush();
     };
@@ -273,7 +337,8 @@ class PluginProcess implements SubprocessHandle {
         method,
         params,
         this.capabilities,
-        this.dataRoot
+        this.dataRoot,
+        this.installId
       );
       reply({ result });
     } catch (error) {
@@ -311,6 +376,8 @@ class PluginProcess implements SubprocessHandle {
     if (!isObject(parsed)) {
       return;
     }
+    if (this.proc !== proc || this.closed) return;
+    this.checkAuthority();
     // Check incoming host requests before pending replies to avoid ID collisions.
     if (
       typeof parsed.method === "string" &&
@@ -377,10 +444,7 @@ class PluginProcess implements SubprocessHandle {
       // Stream closed or terminated.
     } finally {
       if (this.proc === proc) {
-        this.proc = null;
-        this.initPromise = null;
-        this.recordCrash();
-        this.rejectAll(new Error(`plugin "${this.id}" exited unexpectedly`));
+        this.killCurrent(`plugin "${this.id}" exited unexpectedly`);
       }
     }
   }
@@ -403,7 +467,8 @@ class PluginProcess implements SubprocessHandle {
     }
     this.rejectAll(new Error(reason));
     if (proc !== null) {
-      killProcess(proc);
+      if (groupedChildren.has(proc.pid))
+        stopGroupedChild(proc, () => forgetChild(proc.pid));
     }
   }
 
@@ -498,6 +563,7 @@ function buildSubprocessSource(
   const hasNewest = parsed.newest !== undefined && parsed.newest !== false;
 
   const read = (since: Date, before?: Date): SourceEvent[] => {
+    proc.checkAuthority();
     const sinceMs = since.getTime();
     const beforeMs = before?.getTime();
     return cachedEvents.filter((event) => {
@@ -524,7 +590,14 @@ function buildSubprocessSource(
     ...(parsed.appearance === undefined
       ? {}
       : { appearance: parsed.appearance }),
-    ...(hasHolding ? { holding: () => cachedHolding } : {}),
+    ...(hasHolding
+      ? {
+          holding: () => {
+            proc.checkAuthority();
+            return cachedHolding;
+          },
+        }
+      : {}),
     integration: parsed.integration,
     kind: parsed.kind,
     label: parsed.label,
@@ -585,13 +658,12 @@ export async function createSubprocessPlugin(
   manifest: PluginManifest,
   realPluginDir: string,
   dataDir: string,
-  settings: Record<string, unknown> = {}
+  settings: Record<string, unknown> = {},
+  installId?: string,
+  secrets = readPluginSecrets(manifest.id)
 ): Promise<{ handle: SubprocessHandle; plugin: LifePlugin }> {
-  if (manifest.command === undefined) {
-    throw new Error(`plugin "${manifest.id}" has no command`);
-  }
   const cmd = resolveCommand(manifest.command, realPluginDir);
-  const env = buildPluginEnv(manifest, dataDir);
+  const env = buildPluginEnv(manifest, dataDir, secrets);
   const proc = new PluginProcess(
     manifest.id,
     cmd,
@@ -605,7 +677,8 @@ export async function createSubprocessPlugin(
     },
     manifest.permissions,
     manifest.capabilities,
-    dirname(dataDir)
+    dirname(dataDir),
+    installId
   );
 
   try {

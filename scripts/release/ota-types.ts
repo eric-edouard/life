@@ -2,6 +2,24 @@
 
 export type InstallTone = "busy" | "flag" | "ok" | "quiet";
 
+export type HostCompatibilityState = "compatible" | "too_old" | "unknown";
+
+/** Whether the Life host currently running on the main Mac is new enough for the offered phone build. */
+export interface HostCompatibility {
+  /** The host version currently running on the main Mac, when known (e.g. "1.5.0" or "dev (abc1234)"). */
+  currentVersion?: string;
+  /** The oldest public Life release that contains the required commit, when one exists (e.g. "1.6.0"). */
+  neededVersion?: string;
+  state: HostCompatibilityState;
+}
+
+/** Read-only locations the OTA server uses to check the host running on the main Mac. */
+export interface OtaHostConfig {
+  infoPlistPath: string;
+  repoDir: string;
+  swappedPath?: string;
+}
+
 export interface InstallAction {
   href: string;
   label: string;
@@ -58,6 +76,8 @@ export interface PageBuild {
   earlier?: PastNotes[];
   installUrl: string;
   notes?: string;
+  /** Oldest host commit this phone build requires, declared in `scripts/release/ota-host.ts`. */
+  requiredHostCommit?: string;
   /** How long this build took to make. */
   tookMs?: number;
 }
@@ -80,6 +100,8 @@ export interface PageMaking {
 }
 
 export interface PageStatus {
+  /** Whether the host currently running on the main Mac satisfies `latest.requiredHostCommit`. */
+  host?: HostCompatibility;
   lastDownload?: {
     at: string;
     build: string;

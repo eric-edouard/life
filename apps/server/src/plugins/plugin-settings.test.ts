@@ -99,7 +99,7 @@ describe("PluginSettingFieldSchema & manifest validation", () => {
     ).toBe(false);
     expect(
       PluginManifest.safeParse({
-        entry: "index.mjs",
+        command: ["bun", "index.mjs"],
         id: "dup-settings",
         name: "Dup",
         settings: [
@@ -185,7 +185,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
     });
   });
 
-  test("listPluginSettingRows emits wire-compatible rows and changePluginSetting updates them", () => {
+  test("listPluginSettingRows emits wire-compatible rows and changePluginSetting updates them", async () => {
     const pluginsDir = makeTempDir();
     const dataRoot = makeTempDir();
     const pluginDir = join(pluginsDir, "acme");
@@ -193,7 +193,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
     writeFileSync(
       join(pluginDir, "plugin.json"),
       JSON.stringify({
-        entry: "index.mjs",
+        command: ["bun", "index.mjs"],
         id: "acme",
         name: "Acme",
         settings: SAMPLE_FIELDS,
@@ -310,7 +310,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
     ]);
 
     expect(
-      preparePluginSettingChange(
+      await preparePluginSettingChange(
         "plugin.acme.mode",
         "thorough",
         pluginsDir,
@@ -339,7 +339,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
     ).toThrow(/no setting/);
   });
 
-  test("includes disabled and settings-less plugins, manages _enabled/_chats, and refuses enabling while pendingApproval", () => {
+  test("includes disabled and settings-less plugins, manages _enabled/_chats, and refuses enabling while pendingApproval", async () => {
     const pluginsDir = makeTempDir();
     const dataRoot = makeTempDir();
 
@@ -350,13 +350,13 @@ describe("plugin-settings read/write/reset & row projection", () => {
       join(bareDir, "plugin.json"),
       JSON.stringify({
         capabilities: ["events", "annotations"],
-        entry: "index.mjs",
+        command: ["bun", "index.mjs"],
         id: "bare",
         name: "Bare Plugin",
       })
     );
     writeFileSync(join(bareDir, "index.mjs"), "export default {};\n");
-    setPluginEnabled("bare", false, pluginsDir);
+    await setPluginEnabled("bare", false, pluginsDir);
 
     // Plugin pending approval.
     const pendingDir = join(pluginsDir, "pending-one");
@@ -365,7 +365,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
       join(pendingDir, "plugin.json"),
       JSON.stringify({
         capabilities: ["actions"],
-        entry: "index.mjs",
+        command: ["bun", "index.mjs"],
         id: "pending-one",
         name: "Pending One",
       })
@@ -392,7 +392,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
 
     // Disabled plugin can update _chats and be re-enabled via _enabled.
     expect(
-      preparePluginSettingChange(
+      await preparePluginSettingChange(
         "plugin.bare._chats",
         " wa:1 , tg:2, wa:1 ",
         pluginsDir,
@@ -413,7 +413,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
 
     // Clearing _chats via blank string or null restores unrestricted (null).
     expect(
-      preparePluginSettingChange(
+      await preparePluginSettingChange(
         "plugin.bare._chats",
         "   ",
         pluginsDir,
@@ -429,7 +429,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
 
     // Enabling a normal disabled plugin succeeds.
     expect(
-      preparePluginSettingChange(
+      await preparePluginSettingChange(
         "plugin.bare._enabled",
         true,
         pluginsDir,

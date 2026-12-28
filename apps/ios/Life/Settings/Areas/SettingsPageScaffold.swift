@@ -84,12 +84,11 @@ struct SettingsPageScaffold<Content: View>: View {
             }
         }
         .onChange(of: askWords) { resultsDismissed = false }
-        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-            if let ask, !isTypingElsewhere {
-                SettingsAskComposer(ask: ask, words: $askWords, isFocused: $isAsking) { words, input in
-                    send(words, input: input, ask: ask)
-                }
-            }
+        .settingsPageFoot(
+            ask: ask, words: $askWords, isFocused: $isAsking, isTypingElsewhere: isTypingElsewhere
+        ) { words, input in
+            guard let ask else { return }
+            send(words, input: input, ask: ask)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notice in
             let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
@@ -166,11 +165,8 @@ struct SettingsPageScaffold<Content: View>: View {
     }
 
     private func send(_ words: String, input: MainSessionRequest.Input, ask: SettingsAsk) {
-        let screen = MainSessionScreen(open: ask.screen, tab: "settings")
-        guard thread?.ask(words, screen: screen, input: input) != nil else { return }
+        guard SettingsAskSend.send(words, input: input, ask: ask, thread: thread, door: door) else { return }
         dismissAsk()
-        thread?.scroll.go(.bottom)
-        door?.closeAll(in: .life)
     }
 
     private func dismissAsk() {
@@ -181,5 +177,25 @@ struct SettingsPageScaffold<Content: View>: View {
     private func setTypingElsewhere(_ isTyping: Bool) {
         guard isTyping != isTypingElsewhere else { return }
         Motion.animate(Motion.keyboard) { isTypingElsewhere = isTyping }
+    }
+}
+
+/// Shared send path used by both the phone's `SettingsAskComposer` and the Mac Settings column's "Ask Life" row.
+enum SettingsAskSend {
+    @MainActor @discardableResult
+    static func send(
+        _ words: String,
+        input: MainSessionRequest.Input,
+        ask: SettingsAsk,
+        thread: LifeThread?,
+        door: OutsideThreadDoor?
+    ) -> Bool {
+        let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let screen = MainSessionScreen(open: ask.screen, tab: "settings")
+        guard thread?.ask(trimmed, screen: screen, input: input) != nil else { return false }
+        thread?.scroll.go(.bottom)
+        door?.closeAll(in: .life)
+        return true
     }
 }

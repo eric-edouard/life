@@ -1,9 +1,21 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, spyOn } from "bun:test";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
+import * as requests from "../../memory/needs-owner/submit-owner-request";
 import { requestSubmissionProblemsOf } from "../../memory/owner-requests/owner-request-problems";
 import { Ask } from "../../memory/owner-requests/request-submission";
-import { pluginProactiveCardAskOf } from "../cli";
-import { pluginApprovalAskOf } from "./plugin-command";
+import { settlePluginAction } from "../../plugins/plugin-actions";
+import {
+  installPluginFromDir,
+  removeInstalledPlugin,
+  settlePluginApproval,
+  readPluginState,
+} from "../../plugins/plugin-state";
+import { pluginProactiveCardAskOf, pluginCardSubmitter } from "../cli";
+import { runCommander } from "./cli-output";
+import { pluginApprovalAskOf, buildPluginCommand } from "./plugin-command";
 
 describe("pluginApprovalAskOf", () => {
   const now = new Date("2026-12-25T12:00:00.000Z");
@@ -15,7 +27,6 @@ describe("pluginApprovalAskOf", () => {
         dir: "github",
         enabled: false,
         id: "github",
-        mode: "subprocess",
         name: "GitHub",
         permissions: {
           dataDir: true,
@@ -38,11 +49,10 @@ describe("pluginApprovalAskOf", () => {
     const longName = "Very Long Plugin Name ".repeat(4).trim().slice(0, 80);
     const raw = pluginApprovalAskOf(
       {
-        capabilities: ["actions", "payments", "source", "todoList", "tools"],
+        capabilities: ["actions", "payments", "source", "tools"],
         dir: longId,
         enabled: false,
         id: longId,
-        mode: "subprocess",
         name: longName,
         permissions: {
           dataDir: true,
@@ -102,3 +112,63 @@ describe("pluginProactiveCardAskOf", () => {
     ).toBe(false);
   });
 });
+
+test.each(["install", "enable", "action"])(
+  "%s submission cannot bind to a replacement",
+  async (kind) => {
+    const folder = mkdtempSync(join(tmpdir(), "plugin-card-"));
+    const id = "card-demo";
+    writeFileSync(
+      join(folder, "plugin.json"),
+      JSON.stringify({ id, name: "Example", command: ["bun", "server.mjs"] })
+    );
+    const pending = Promise.withResolvers<{ id: string }>();
+    const entered = Promise.withResolvers<void>();
+    const submit = spyOn(requests, "submitOwnerRequest").mockImplementation(
+      () => {
+        entered.resolve();
+        return pending.promise;
+      }
+    );
+    try {
+      const first = installPluginFromDir(folder);
+      const attempt =
+        kind === "action"
+          ? pluginCardSubmitter.submit({
+              action: "act",
+              installId: first.installId,
+              params: {},
+              pluginId: id,
+              title: "Act",
+            })
+          : runCommander(
+              buildPluginCommand,
+              kind === "enable"
+                ? ["enable", id]
+                : ["install", folder, "--force"]
+            );
+      await entered.promise;
+      const replacement = installPluginFromDir(folder, {
+        force: true,
+        enabled: false,
+      });
+      pending.resolve({ id: "dec_example00001" });
+      const result = await attempt.catch(String);
+      expect(typeof result === "object" ? result.id : String(result)).toMatch(
+        kind === "action" ? /disabled|replaced/ : /^2$/
+      );
+      expect(readPluginState().installs?.[id]).toBe(replacement.installId);
+      expect(
+        await settlePluginApproval("dec_example00001", ["allow"])
+      ).toBeNull();
+      expect(
+        await settlePluginAction("dec_example00001", ["allow"])
+      ).toBeNull();
+      expect(readPluginState().disabled).toContain(id);
+    } finally {
+      submit.mockRestore();
+      removeInstalledPlugin(id);
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }
+);

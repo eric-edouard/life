@@ -33,7 +33,7 @@ const filesKeyOf = (files: AskFile[] | undefined) =>
 export function storedAnswerOf(
   db: AgentService["db"],
   key: string,
-  ask: Pick<Ask, "files" | "words">
+  ask: Pick<Ask, "files" | "words" | "press">
 ): MainSessionAnswer | { entry: number; kind?: never } | undefined {
   const e = askEntryOf(db, key);
   if (!e) {
@@ -51,7 +51,7 @@ export function storedAnswerOf(
     return errorAnswerOf(e.id, e.error, "wake_dismissed");
   }
   if (
-    e.words !== (ask.words ?? "") ||
+    (ask.press === undefined && e.words !== (ask.words ?? "")) ||
     filesKeyOf(askFilesOf(db, e.id)) !== filesKeyOf(ask.files)
   ) {
     return { kind: "error", what: "Not done: this key asked other words." };

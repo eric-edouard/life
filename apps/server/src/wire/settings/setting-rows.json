@@ -405,21 +405,6 @@
     }
   },
   {
-    "key": "payments.backend",
-    "label": "Payments source",
-    "section": "payments",
-    "info": {
-      "title": "Payments source",
-      "what": "Connects Life to your local payment tracker so it can see booked transactions.",
-      "effect": "When set, Life can confirm when a bill or transfer clears and match spending to your matters.",
-      "default": "Off, so Life reads no bank or spending history until you connect one.",
-      "note": "Read locally on your Mac."
-    },
-    "kept": {
-      "presence": "money"
-    }
-  },
-  {
     "key": "phone.pendantLight",
     "label": "Pendant light",
     "section": "pendant",
@@ -521,6 +506,19 @@
       "isBefore": false,
       "word": "words"
     }
+  },
+  {
+    "key": "voice.pressInstruction",
+    "label": "When I press the button",
+    "section": "pendant",
+    "default": "Get on it: answer or act on what was just heard.",
+    "info": {
+      "title": "When I press the button",
+      "what": "Tell Life what to do when you press your pendant once.",
+      "effect": "Your next press uses these instructions, even in silence. If Life hears another voice or is unsure who spoke, messages wait for your Send.",
+      "default": "Life answers or acts on what it just heard."
+    },
+    "needs": "pendant"
   },
   {
     "key": "voice.keptVoices",

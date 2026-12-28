@@ -1,6 +1,7 @@
 // What the install page says, decided here and only here: where each of his iPhones stands against the newest build, how an
 // install goes, the next build on its way and what is new. Pure and tested; `ota-page.ts` draws it.
 import type {
+  HostCompatibility,
   InstallAction,
   InstallTone,
   InstallView,
@@ -24,6 +25,8 @@ const MEGABYTE = 1_048_576;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_DAY = 86_400;
+/** A phone that has not reported for this long has gone silent (matches server `PHONE_SILENT_MS` = 12 h). */
+const SILENT_MS = 12 * SECONDS_PER_HOUR * SECOND_MS;
 const ASKING_DETAIL = "Tap Install on the alert if your iPhone shows one.";
 
 /** When a build was made (`YYYYMMDD.HHMM`, UTC), in ms; 0 for any other build. */
@@ -67,6 +70,97 @@ const changesSinceOf = (latest: PageBuild, build: string): string => {
 /** An event's instant in ms, 0 for none. */
 const instantOf = (iso: string | undefined): number =>
   iso === undefined || iso === "" ? 0 : Date.parse(iso);
+
+/** Whether a phone's last report is too old to trust as its current build: older than its own recorded download, or
+ * silent past `SILENT_MS`. A download without a recorded `model` is never tied to a phone. */
+const isPhoneStale = (
+  phone: PhoneReport,
+  lastDownload: PageStatus["lastDownload"],
+  now: number
+): boolean => {
+  const seenAt = instantOf(phone.seenAt);
+  if (seenAt === 0 || Number.isNaN(seenAt)) {
+    return true;
+  }
+  const downloadAt =
+    lastDownload !== null &&
+    lastDownload !== undefined &&
+    lastDownload.model === phone.model
+      ? instantOf(lastDownload.at)
+      : 0;
+  return (downloadAt > 0 && seenAt < downloadAt) || now - seenAt >= SILENT_MS;
+};
+
+/** Whether a phone already reports `latest.build` or downloaded it since its last report (a later report of an
+ * older build means that install failed). */
+const phoneHasBuild = (
+  latest: PageBuild,
+  phone: PhoneReport | undefined,
+  lastDownload: PageStatus["lastDownload"]
+): boolean =>
+  phone !== undefined &&
+  (phone.build === latest.build ||
+    (lastDownload !== null &&
+      lastDownload !== undefined &&
+      lastDownload.model === phone.model &&
+      lastDownload.build === latest.build &&
+      instantOf(phone.seenAt) < instantOf(lastDownload.at)));
+
+/** Stage view when the running Mac host is too old or could not be checked: plain words, quiet escape hatch only. */
+const hostBlockedViewOf = (
+  latest: PageBuild,
+  host: HostCompatibility,
+  isInspectingOther: boolean,
+  hasBuild: boolean
+): InstallView | undefined => {
+  if (host.state === "compatible") {
+    return undefined;
+  }
+  const action =
+    isInspectingOther || hasBuild
+      ? undefined
+      : installActionOf(latest, "Install anyway", false);
+  if (host.state === "too_old") {
+    const hasCurrent =
+      host.currentVersion !== undefined && host.currentVersion !== "";
+    const hasNeeded =
+      host.neededVersion !== undefined && host.neededVersion !== "";
+    if (hasBuild) {
+      const need = hasNeeded
+        ? `Life ${host.neededVersion} or newer`
+        : "a newer version of Life";
+      const detail = hasCurrent
+        ? `Your iPhone already has this build, but your Mac runs Life ${host.currentVersion}. Your recordings wait on your iPhone until your Mac has ${need}.`
+        : `Your iPhone already has this build. Your recordings wait on your iPhone until your Mac has ${need}.`;
+      return quietViewOf("Waiting for your Mac", detail, "flag");
+    }
+    const lead = hasNeeded
+      ? hasCurrent
+        ? `Your Mac runs Life ${host.currentVersion}, and this build needs Life ${host.neededVersion} or newer.`
+        : `This build needs Life ${host.neededVersion} or newer on your Mac.`
+      : hasCurrent
+        ? `Your Mac runs Life ${host.currentVersion}, which is too old for this build.`
+        : "Life on your Mac is too old for this build.";
+    return {
+      ...quietViewOf(
+        "Waiting for your Mac",
+        `${lead} Install it now and your recordings wait on your iPhone. You don't need to do anything: the update shows here once your Mac is ready.`,
+        "flag"
+      ),
+      ...(action === undefined ? {} : { action }),
+    };
+  }
+  return {
+    ...quietViewOf(
+      "Couldn't check your Mac",
+      hasBuild
+        ? "Your iPhone already has this build, and this page can't tell which version of Life your Mac has. If it's too old for this build, your recordings wait on your iPhone until your Mac updates."
+        : "This page can't tell which version of Life your Mac has. If it's too old for this build, your recordings wait on your iPhone until your Mac updates.",
+      "flag"
+    ),
+    ...(action === undefined ? {} : { action }),
+  };
+};
 
 const installActionOf = (
   latest: PageBuild,
@@ -249,9 +343,31 @@ const phoneByModelOf = (
 const focusedPhoneViewOf = (
   latest: PageBuild,
   focused: PhoneReport,
-  isInspectingOther: boolean
+  isInspectingOther: boolean,
+  lastDownload: PageStatus["lastDownload"],
+  now: number
 ): InstallView => {
   const name = phoneNameOf(focused.model);
+  if (isPhoneStale(focused, lastDownload, now)) {
+    const seenAt = instantOf(focused.seenAt);
+    const downloadAt =
+      lastDownload !== null &&
+      lastDownload !== undefined &&
+      lastDownload.model === focused.model
+        ? instantOf(lastDownload.at)
+        : 0;
+    const seenText = agoOf(focused.seenAt, now);
+    const detail =
+      downloadAt > 0 && seenAt < downloadAt
+        ? `${name} last reported ${seenText}, before its last download. Open Life on ${name} to confirm what it runs.`
+        : `${name} last reported ${seenText}, so this page can't tell which build it runs now.`;
+    return {
+      ...quietViewOf("Current build unknown", detail),
+      ...(isInspectingOther
+        ? {}
+        : { action: installActionOf(latest, `Install on ${name}`, true) }),
+    };
+  }
   if (focused.build === latest.build) {
     return {
       ...quietViewOf("Up to date", `${name} runs the newest build.`, "ok"),
@@ -293,10 +409,51 @@ const focusedPhoneViewOf = (
 
 const oldestPhoneViewOf = (
   latest: PageBuild,
-  phones: PhoneReport[]
+  phones: PhoneReport[],
+  lastDownload: PageStatus["lastDownload"],
+  now: number
 ): InstallView => {
-  const oldest = oldestPhoneOf(phones);
+  const fresh = phones.filter((p) => !isPhoneStale(p, lastDownload, now));
+  const stale = phones.filter((p) => isPhoneStale(p, lastDownload, now));
+  if (fresh.length === 0) {
+    const oldest = oldestPhoneOf(phones);
+    const who = phones.length === 1 ? "Your iPhone" : phoneNameOf(oldest.model);
+    return {
+      ...quietViewOf(
+        "Current build unknown",
+        `${who} last reported ${agoOf(oldest.seenAt, now)}, so this page can't tell which build it runs now.`
+      ),
+      action: installActionOf(latest, "Install", true),
+    };
+  }
+  const oldest = oldestPhoneOf(fresh);
   const isOne = phones.length === 1;
+  if (oldest.build < latest.build) {
+    const changes = changesSinceOf(latest, oldest.build);
+    const whose = isOne ? "your iPhone's" : `${phoneNameOf(oldest.model)}'s`;
+    return {
+      ...quietViewOf(
+        "Update ready",
+        changes === ""
+          ? `Newer than ${whose} build.`
+          : `${changes} since ${whose} build.`
+      ),
+      action: installActionOf(latest, "Update", true),
+    };
+  }
+  if (stale.length > 0) {
+    const firstStale = stale[0];
+    const who =
+      firstStale === undefined ? "Your iPhone" : phoneNameOf(firstStale.model);
+    const seen = firstStale === undefined ? "" : agoOf(firstStale.seenAt, now);
+    return {
+      ...quietViewOf(
+        "Current build unknown",
+        `${who} last reported ${seen}, so this page can't tell which build it runs now.`
+      ),
+      action: installActionOf(latest, "Install", true),
+    };
+  }
   if (oldest.build === latest.build) {
     return {
       ...quietViewOf(
@@ -309,27 +466,14 @@ const oldestPhoneViewOf = (
       action: installActionOf(latest, "Reinstall", false),
     };
   }
-  if (oldest.build > latest.build) {
-    return {
-      ...quietViewOf(
-        "Ahead of this page",
-        isOne
-          ? "Your iPhone runs a newer build than this page offers."
-          : "Your iPhones run newer builds than this page offers."
-      ),
-      action: installActionOf(latest, "Install this build", false),
-    };
-  }
-  const changes = changesSinceOf(latest, oldest.build);
-  const whose = isOne ? "your iPhone's" : `${phoneNameOf(oldest.model)}'s`;
   return {
     ...quietViewOf(
-      "Update ready",
-      changes === ""
-        ? `Newer than ${whose} build.`
-        : `${changes} since ${whose} build.`
+      "Ahead of this page",
+      isOne
+        ? "Your iPhone runs a newer build than this page offers."
+        : "Your iPhones run newer builds than this page offers."
     ),
-    action: installActionOf(latest, "Update", true),
+    action: installActionOf(latest, "Install this build", false),
   };
 };
 
@@ -338,6 +482,8 @@ const oldestPhoneViewOf = (
 const phoneViewOf = (
   latest: PageBuild,
   phones: PageStatus["phones"],
+  lastDownload: PageStatus["lastDownload"],
+  now: number,
   currentModel?: string,
   selectedModel?: string
 ): InstallView => {
@@ -360,9 +506,15 @@ const phoneViewOf = (
   if (focused !== undefined) {
     const isInspectingOther =
       currentModel !== undefined && focused.model !== currentModel;
-    return focusedPhoneViewOf(latest, focused, isInspectingOther);
+    return focusedPhoneViewOf(
+      latest,
+      focused,
+      isInspectingOther,
+      lastDownload,
+      now
+    );
   }
-  return oldestPhoneViewOf(latest, phones);
+  return oldestPhoneViewOf(latest, phones, lastDownload, now);
 };
 
 /** The phone furthest behind: the oldest build, ties to the one heard from first in the list. */
@@ -456,16 +608,17 @@ const detectPhoneModelOf = (
   return undefined;
 };
 
-/** The page's list: each iPhone, the build it runs and whether that is the newest. Behind is flagged. */
+/** The page's list: each iPhone, the build it runs and whether that is the newest. Behind is flagged; silent or
+ * older-than-download phones are never claimed to still run their old build. */
 const phoneRowsOf = (
   latest: PageBuild | null | undefined,
   phones: PhoneReport[],
   now: number,
   currentModel?: string,
-  selectedModel?: string
+  selectedModel?: string,
+  lastDownload?: PageStatus["lastDownload"]
 ): PhoneRow[] =>
   phones.map((p): PhoneRow => {
-    const seen = `seen ${agoOf(p.seenAt, now)}`;
     const isThisPhone = currentModel !== undefined && p.model === currentModel;
     const isSelected = selectedModel !== undefined && p.model === selectedModel;
     const meta = {
@@ -473,6 +626,16 @@ const phoneRowsOf = (
       ...(isThisPhone ? { isThisPhone: true } : {}),
       model: p.model,
     };
+    if (isPhoneStale(p, lastDownload, now)) {
+      return {
+        ...meta,
+        build: "Build unknown",
+        name: phoneNameOf(p.model),
+        note: `Last reported ${agoOf(p.seenAt, now)}`,
+        tone: "quiet",
+      };
+    }
+    const seen = `seen ${agoOf(p.seenAt, now)}`;
     if (!latest || p.build === latest.build) {
       return {
         ...meta,
@@ -529,7 +692,7 @@ const installViewOf = (
   }
   const isAsking = tappedAt !== 0 && now - tappedAt < NO_START_MS;
   const focusModel = selectedModel ?? currentModel;
-  return (
+  const active =
     eventViewOf(status, latest, tappedAt, now, currentModel, focusModel) ??
     downloadedViewOf(status, latest, now, currentModel, focusModel) ??
     (isAsking
@@ -541,7 +704,35 @@ const installViewOf = (
           0,
           0
         )
-      : phoneViewOf(latest, status.phones, currentModel, selectedModel))
+      : undefined);
+  if (active !== undefined) {
+    return active;
+  }
+  const isInspectingOther =
+    currentModel !== undefined &&
+    selectedModel !== undefined &&
+    selectedModel !== currentModel;
+  const phones = status.phones ?? [];
+  const focused = phoneByModelOf(phones, focusModel);
+  const hasBuild =
+    focused !== undefined
+      ? phoneHasBuild(latest, focused, status.lastDownload)
+      : phones.length > 0 &&
+        phones.every((p) => phoneHasBuild(latest, p, status.lastDownload));
+  const blocked =
+    status.host === undefined
+      ? undefined
+      : hostBlockedViewOf(latest, status.host, isInspectingOther, hasBuild);
+  if (blocked !== undefined) {
+    return blocked;
+  }
+  return phoneViewOf(
+    latest,
+    status.phones,
+    status.lastDownload,
+    now,
+    currentModel,
+    selectedModel
   );
 };
 
@@ -646,6 +837,7 @@ const EMBEDDED_CONSTANTS: [string, number | string][] = [
   ["SECONDS_PER_DAY", SECONDS_PER_DAY],
   ["SECONDS_PER_HOUR", SECONDS_PER_HOUR],
   ["SECONDS_PER_MINUTE", SECONDS_PER_MINUTE],
+  ["SILENT_MS", SILENT_MS],
 ];
 const EMBEDDED_FUNCTIONS: [string, (...args: never[]) => unknown][] = [
   ["agoOf", agoOf],
@@ -658,17 +850,20 @@ const EMBEDDED_FUNCTIONS: [string, (...args: never[]) => unknown][] = [
   ["downloadingViewOf", downloadingViewOf],
   ["eventViewOf", eventViewOf],
   ["focusedPhoneViewOf", focusedPhoneViewOf],
+  ["hostBlockedViewOf", hostBlockedViewOf],
   ["improvementsOf", improvementsOf],
   ["installActionOf", installActionOf],
   ["installViewOf", installViewOf],
   ["instantOf", instantOf],
   ["isFoldableDuoDisplay", isFoldableDuoDisplay],
+  ["isPhoneStale", isPhoneStale],
   ["megabytesOf", megabytesOf],
   ["minutesOf", minutesOf],
   ["makingViewOf", makingViewOf],
   ["oldestPhoneOf", oldestPhoneOf],
   ["oldestPhoneViewOf", oldestPhoneViewOf],
   ["phoneByModelOf", phoneByModelOf],
+  ["phoneHasBuild", phoneHasBuild],
   ["phoneNameOf", phoneNameOf],
   ["phoneRowsOf", phoneRowsOf],
   ["phoneViewOf", phoneViewOf],
@@ -688,8 +883,11 @@ const EMBEDDED_SCRIPT = [
 ].join("\n");
 
 export type {
+  HostCompatibility,
+  HostCompatibilityState,
   InstallView,
   MakingStep,
+  OtaHostConfig,
   PageBuild,
   PageMaking,
   PageStatus,
@@ -706,6 +904,7 @@ export {
   EMBEDDED_SCRIPT,
   improvementsOf,
   installViewOf,
+  isPhoneStale,
   makingViewOf,
   oldestPhoneOf,
   phoneByModelOf,

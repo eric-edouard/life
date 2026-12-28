@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   chmodSync,
   copyFileSync,
@@ -13,40 +14,24 @@ import {
 } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
-import { z } from "zod";
-
-import { readJsonIfThere, writeJson } from "../core/files";
+import { writeJson } from "../core/files";
+import { withSyncLock } from "../core/lock";
 import { pathInside } from "../core/path-inside";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { PluginId } from "../core/plugin-id";
 import { SOURCE_NAMES } from "../core/source-name";
 import { PluginManifest } from "./contract";
 import { purgePendingPluginActions } from "./plugin-actions";
+import {
+  withPluginLock,
+  PendingApprovalSchema,
+  readPluginState,
+  type PluginState,
+  type PendingPluginApproval,
+} from "./plugin-authority";
 import { removePluginSecrets } from "./plugin-secrets";
 
-const PendingApprovalSchema = z
-  .object({
-    requestedAt: z.string().min(1),
-    requestId: z.string().min(1),
-  })
-  .strict();
-
-const PluginStateSchema = z
-  .object({
-    disabled: z.array(PluginId),
-    pendingApproval: z.record(PluginId, PendingApprovalSchema).optional(),
-  })
-  .strict();
-
-export interface PendingPluginApproval {
-  requestedAt: string;
-  requestId: string;
-}
-
-interface PluginState {
-  disabled: string[];
-  pendingApproval?: Record<string, PendingPluginApproval>;
-}
+export { readPluginState } from "./plugin-authority";
 
 export interface InstalledPluginInfo {
   capabilities?: PluginManifest["capabilities"];
@@ -54,7 +39,7 @@ export interface InstalledPluginInfo {
   enabled: boolean;
   error?: string;
   id?: string;
-  mode: "esm" | "invalid" | "subprocess";
+  installId?: string;
   name?: string;
   pendingApproval?: boolean;
   permissions?: PluginManifest["permissions"];
@@ -117,110 +102,104 @@ function copyConfinedDir(
   }
 }
 
-function writePluginState(
-  dir: string,
-  disabledSet: ReadonlySet<string>,
-  pending: Readonly<Record<string, PendingPluginApproval>>
-): void {
-  const disabled = [...disabledSet].toSorted((a, b) => a.localeCompare(b));
-  const pendingEntries = Object.entries(pending).toSorted(([a], [b]) =>
-    a.localeCompare(b)
-  );
-  const next: PluginState =
-    pendingEntries.length > 0
-      ? { disabled, pendingApproval: Object.fromEntries(pendingEntries) }
-      : { disabled };
-  writeJson(statePathOf(dir), next);
+function writeState(dir: string, state: PluginState) {
+  state.disabled.sort();
+  if (!Object.keys(state.pendingApproval ?? {}).length)
+    delete state.pendingApproval;
+  if (!Object.keys(state.installs ?? {}).length) delete state.installs;
+  writeJson(statePathOf(dir), state);
 }
 
-/** Reads persisted plugin enable/disable/approval state from `<dir>/state.json`. */
-export function readPluginState(dir = defaultPluginsDir()): PluginState {
-  const raw = readJsonIfThere<unknown>(statePathOf(dir));
-  if (raw === undefined) {
-    return { disabled: [] };
-  }
-  const parsed = PluginStateSchema.parse(raw);
-  const pending = parsed.pendingApproval;
-  return {
-    disabled: [...parsed.disabled],
-    ...(pending && Object.keys(pending).length > 0
-      ? { pendingApproval: { ...pending } }
-      : {}),
-  };
+function changeEnabled(state: PluginState, id: string, enabled: boolean) {
+  state.disabled = state.disabled.filter((key) => key !== id);
+  if (!enabled) state.disabled.push(id);
+  delete state.pendingApproval?.[id];
 }
 
-const withoutPendingKey = (
-  pending: Readonly<Record<string, PendingPluginApproval>> | undefined,
-  pluginId: string
-): Record<string, PendingPluginApproval> =>
-  Object.fromEntries(
-    Object.entries(pending ?? {}).filter(([k]) => k !== pluginId)
-  );
+const locked = <T>(dir: string, run: () => T) =>
+  withSyncLock(join(dir, "state.lock"), run);
 
-/** Enables or disables a plugin in `<dir>/state.json` atomically, clearing its own pending approval while preserving others. */
 export function setPluginEnabled(
   id: string,
   enabled: boolean,
-  dir = defaultPluginsDir()
-): void {
-  const pluginId = PluginId.parse(id);
-  const state = readPluginState(dir);
-  const disabled = new Set(state.disabled);
-  if (enabled) {
-    disabled.delete(pluginId);
-  } else {
-    disabled.add(pluginId);
-  }
-  writePluginState(
-    dir,
-    disabled,
-    withoutPendingKey(state.pendingApproval, pluginId)
-  );
+  dir = defaultPluginsDir(),
+  expected?: Pick<InstalledPluginInfo, "installId">,
+  requestingApproval = false
+) {
+  const key = PluginId.parse(id);
+  return withPluginLock(dir, () => {
+    const state = readPluginState(dir);
+    if (
+      expected &&
+      (state.installs?.[key] !== expected.installId ||
+        state.pendingApproval?.[key])
+    )
+      throw new Error("plugin changed during approval");
+    if (
+      (enabled || requestingApproval) &&
+      state.installs?.[key] === undefined &&
+      existsSync(join(dir, key))
+    ) {
+      state.installs = { ...state.installs, [key]: randomUUID() };
+    }
+    changeEnabled(state, key, enabled);
+    writeState(dir, state);
+    return state.installs?.[key];
+  });
 }
 
-/** Marks a plugin as pending phone approval (fail-closed in `disabled` until settled). */
 export function setPluginPendingApproval(
   id: string,
   requestId: string,
   requestedAt: string,
-  dir = defaultPluginsDir()
+  dir = defaultPluginsDir(),
+  installId?: string
 ): void {
-  const pluginId = PluginId.parse(id);
-  const entry = PendingApprovalSchema.parse({ requestedAt, requestId });
-  const state = readPluginState(dir);
-  const disabled = new Set([...state.disabled, pluginId]);
-  const pending = { ...state.pendingApproval, [pluginId]: entry };
-  writePluginState(dir, disabled, pending);
+  const key = PluginId.parse(id);
+  locked(dir, () => {
+    const state = readPluginState(dir);
+    if (state.installs?.[key] !== installId || !existsSync(join(dir, key)))
+      throw new Error("plugin changed during approval");
+    changeEnabled(state, key, false);
+    state.pendingApproval = {
+      ...state.pendingApproval,
+      [key]: PendingApprovalSchema.parse({ installId, requestedAt, requestId }),
+    };
+    writeState(dir, state);
+  });
 }
 
-/** Settles a pending plugin approval when its owner request card is answered; fast-path no-op for unrelated requests. */
 export function settlePluginApproval(
   requestId: string,
   chosenOptions: readonly string[],
   dir = defaultPluginsDir()
-): { approved: boolean; id: PluginId } | null {
-  const state = readPluginState(dir);
-  const pending = state.pendingApproval;
-  if (pending === undefined) {
-    return null;
-  }
-  const match = Object.entries(pending).find(
-    ([, entry]) => entry.requestId === requestId
-  );
-  if (match === undefined) {
-    return null;
-  }
-  const [id] = match;
-  const pluginId = PluginId.parse(id);
-  const approved = chosenOptions.includes("allow");
-  const disabled = new Set(state.disabled);
-  if (approved) {
-    disabled.delete(pluginId);
-  } else {
-    disabled.add(pluginId);
-  }
-  writePluginState(dir, disabled, withoutPendingKey(pending, pluginId));
-  return { approved, id: pluginId };
+) {
+  const find = (state: PluginState) =>
+    Object.entries(state.pendingApproval ?? {}).find(
+      ([, entry]) => entry.requestId === requestId
+    );
+  if (!find(readPluginState(dir))) return Promise.resolve(null);
+  return withPluginLock(dir, () => {
+    const state = readPluginState(dir);
+    const match = find(state);
+    if (!match) return null;
+    const [id, entry] = match;
+    delete state.pendingApproval?.[id];
+    if (
+      entry.installId === undefined ||
+      entry.installId !== state.installs?.[id]
+    ) {
+      if (state.installs?.[id] === undefined) changeEnabled(state, id, false);
+      writeState(dir, state);
+      throw new Error(
+        "This approval has no matching plugin installation. Enable the plugin again."
+      );
+    }
+    const approved = chosenOptions.includes("allow");
+    changeEnabled(state, id, approved);
+    writeState(dir, state);
+    return { approved, id };
+  });
 }
 
 function inspectPluginEntry(
@@ -228,7 +207,8 @@ function inspectPluginEntry(
   entryName: string,
   isSymlink: boolean,
   disabled: ReadonlySet<string>,
-  pendingApproval: Readonly<Record<string, PendingPluginApproval>>
+  pendingApproval: Readonly<Record<string, PendingPluginApproval>>,
+  installId?: string
 ): InstalledPluginInfo {
   const pendingByDir = pendingApproval[entryName];
   const pendingFields = pendingByDir
@@ -239,7 +219,6 @@ function inspectPluginEntry(
       dir: entryName,
       enabled: !disabled.has(entryName) && pendingByDir === undefined,
       error: "symlinked plugin folder is not allowed",
-      mode: "invalid",
       ...pendingFields,
     };
   }
@@ -259,7 +238,7 @@ function inspectPluginEntry(
       dir: entryName,
       enabled: !disabled.has(manifest.id) && pending === undefined,
       id: manifest.id,
-      mode: manifest.command !== undefined ? "subprocess" : "esm",
+      installId,
       name: manifest.name,
       ...(pending
         ? { pendingApproval: true, requestId: pending.requestId }
@@ -272,7 +251,6 @@ function inspectPluginEntry(
       dir: entryName,
       enabled: !disabled.has(entryName) && pendingByDir === undefined,
       error: reasonOf(error),
-      mode: "invalid",
       ...pendingFields,
     };
   }
@@ -293,6 +271,7 @@ export function listInstalledPlugins(
   );
   const results: InstalledPluginInfo[] = [];
   for (const entry of entries) {
+    if (entry.name.startsWith(".")) continue;
     if (entry.isSymbolicLink() || entry.isDirectory()) {
       results.push(
         inspectPluginEntry(
@@ -300,7 +279,8 @@ export function listInstalledPlugins(
           entry.name,
           entry.isSymbolicLink(),
           disabled,
-          pendingApproval
+          pendingApproval,
+          state.installs?.[entry.name]
         )
       );
     }
@@ -322,14 +302,9 @@ function validateInstallSource(sourceDir: string): {
   if (BUILTIN_IDS.has(manifest.id)) {
     throw new Error(`cannot install plugin with built-in id "${manifest.id}"`);
   }
-  if (manifest.entry !== undefined) {
-    assertConfinedTarget(realSource, manifest.entry, "entry");
-  }
-  if (manifest.command !== undefined) {
-    const cmd0 = manifest.command[0];
-    if (cmd0 !== undefined && (isAbsolute(cmd0) || /[/\\:]/.test(cmd0))) {
-      assertConfinedTarget(realSource, cmd0, "command");
-    }
+  const cmd0 = manifest.command[0];
+  if (cmd0 !== undefined && (isAbsolute(cmd0) || /[/\\:]/.test(cmd0))) {
+    assertConfinedTarget(realSource, cmd0, "command");
   }
   return { manifest, realSource };
 }
@@ -354,42 +329,59 @@ export function installPluginFromDir(
   if (realSource === targetDir) {
     throw new Error(`plugin "${manifest.id}" is already at "${targetDir}"`);
   }
-  const alreadyInstalled =
-    lstatSync(targetDir, { throwIfNoEntry: false }) !== undefined;
-  if (alreadyInstalled && opts?.force !== true) {
-    throw new Error(
-      `plugin "${manifest.id}" is already installed (use --force to overwrite)`
-    );
-  }
-
-  const stagingDir = join(
-    realPluginsDir,
-    `.installing-${manifest.id}-${process.pid}`
-  );
-  rmSync(stagingDir, { force: true, recursive: true });
+  const installId = randomUUID();
+  const stagingDir = join(realPluginsDir, `.installing-${installId}`);
+  const previousDir = join(realPluginsDir, `.replacing-${installId}`);
   try {
-    copyConfinedDir(realSource, realSource, stagingDir);
-    if (alreadyInstalled) {
-      rmSync(targetDir, { force: true, recursive: true });
+    let copyError: Error | undefined;
+    try {
+      copyConfinedDir(realSource, realSource, stagingDir);
+    } catch (error) {
+      copyError = error instanceof Error ? error : new Error(String(error));
     }
-    renameSync(stagingDir, targetDir);
-  } catch (error) {
+    const installed = locked(realPluginsDir, () => {
+      const alreadyInstalled =
+        lstatSync(targetDir, { throwIfNoEntry: false }) !== undefined;
+      if (alreadyInstalled && opts?.force !== true)
+        throw new Error(
+          `plugin "${manifest.id}" is already installed (use --force to overwrite)`
+        );
+      const state = readPluginState(realPluginsDir);
+      state.installs = { ...state.installs, [manifest.id]: installId };
+      changeEnabled(state, manifest.id, false);
+      writeState(realPluginsDir, state);
+      purgePendingPluginActions(manifest.id, realPluginsDir);
+      if (copyError !== undefined) throw copyError;
+      if (alreadyInstalled) renameSync(targetDir, previousDir);
+      try {
+        renameSync(stagingDir, targetDir);
+      } catch (error) {
+        if (alreadyInstalled) renameSync(previousDir, targetDir);
+        throw error;
+      }
+      const enabled = opts?.enabled ?? true;
+      if (enabled) {
+        changeEnabled(state, manifest.id, true);
+        writeState(realPluginsDir, state);
+      }
+      return {
+        ...(manifest.capabilities
+          ? { capabilities: manifest.capabilities }
+          : {}),
+        dir: manifest.id,
+        enabled,
+        id: manifest.id,
+        installId,
+        name: manifest.name,
+        ...(manifest.permissions ? { permissions: manifest.permissions } : {}),
+        ...(manifest.settings ? { settings: manifest.settings } : {}),
+      };
+    });
+    rmSync(previousDir, { force: true, recursive: true });
+    return installed;
+  } finally {
     rmSync(stagingDir, { force: true, recursive: true });
-    throw error;
   }
-
-  const enabled = opts?.enabled ?? true;
-  setPluginEnabled(manifest.id, enabled, realPluginsDir);
-  return {
-    ...(manifest.capabilities ? { capabilities: manifest.capabilities } : {}),
-    dir: manifest.id,
-    enabled,
-    id: manifest.id,
-    mode: manifest.command !== undefined ? "subprocess" : "esm",
-    name: manifest.name,
-    ...(manifest.permissions ? { permissions: manifest.permissions } : {}),
-    ...(manifest.settings ? { settings: manifest.settings } : {}),
-  };
 }
 
 /** Removes an installed plugin folder, clears its disabled, pending-approval and secret entries, and optionally purges its data dir. */
@@ -411,30 +403,29 @@ export function removeInstalledPlugin(
       `target path for plugin "${pluginId}" escapes plugins folder`
     );
   }
-  const existed = lstatSync(targetDir, { throwIfNoEntry: false }) !== undefined;
-  if (existed) {
-    rmSync(targetDir, { force: true, recursive: true });
-  }
-  const state = readPluginState(pluginsDir);
-  if (
-    existed ||
-    state.disabled.includes(pluginId) ||
-    state.pendingApproval?.[pluginId] !== undefined
-  ) {
-    setPluginEnabled(pluginId, true, pluginsDir);
-  }
-  purgePendingPluginActions(pluginId, pluginsDir);
-  removePluginSecrets(pluginId, opts?.secretsDir);
-  if (opts?.purgeData === true) {
-    const dataRoot = opts.dataDir ?? join(LIFE_STATE_DIR, "plugin-data");
-    const pluginDataDir = join(dataRoot, pluginId);
-    const dataRel = pathInside(dataRoot, pluginDataDir);
-    if (dataRel === null || dataRel === "") {
-      throw new Error(
-        `data path for plugin "${pluginId}" escapes plugin-data folder`
-      );
+  return locked(pluginsDir, () => {
+    const existed =
+      lstatSync(targetDir, { throwIfNoEntry: false }) !== undefined;
+    const state = readPluginState(pluginsDir);
+    changeEnabled(state, pluginId, false);
+    writeState(pluginsDir, state);
+    if (existed) rmSync(targetDir, { force: true, recursive: true });
+    delete state.installs?.[pluginId];
+    changeEnabled(state, pluginId, true);
+    writeState(pluginsDir, state);
+    purgePendingPluginActions(pluginId, pluginsDir);
+    removePluginSecrets(pluginId, opts?.secretsDir);
+    if (opts?.purgeData === true) {
+      const dataRoot = opts.dataDir ?? join(LIFE_STATE_DIR, "plugin-data");
+      const pluginDataDir = join(dataRoot, pluginId);
+      const dataRel = pathInside(dataRoot, pluginDataDir);
+      if (dataRel === null || dataRel === "") {
+        throw new Error(
+          `data path for plugin "${pluginId}" escapes plugin-data folder`
+        );
+      }
+      rmSync(pluginDataDir, { force: true, recursive: true });
     }
-    rmSync(pluginDataDir, { force: true, recursive: true });
-  }
-  return existed;
+    return existed;
+  });
 }

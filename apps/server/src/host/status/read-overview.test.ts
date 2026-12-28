@@ -873,7 +873,7 @@ test("unreadyAgentOf attributes only the unready provider and distinguishes miss
   });
 });
 
-test("paymentsHelperOf emits No money only when the money helper is unavailable, never for bank consent/sync errors", () => {
+test("paymentsHelperOf keeps provider and bank errors", () => {
   const paymentsBase: Integration = {
     group: "sources",
     icon: "payments",
@@ -885,18 +885,9 @@ test("paymentsHelperOf emits No money only when the money helper is unavailable,
     value: { answer: "", ask: "" },
   };
 
-  // Missing/unrunnable money binary -> helper: "money" -> line "No money".
-  const missingMoney = paymentsHelperOf({
-    ...paymentsBase,
-    isHelperUnavailable: true,
-    why: "money: not found",
-  });
-  expect(missingMoney).toEqual({ helper: "money", state: "broken" });
-  const [missingNode] = helperNodesOf({ payments: missingMoney });
-  expect(missingNode?.line).toBe("No money");
-  expect(missingNode?.status).toContain("money helper");
-
-  // Working money binary with bank consent expired -> keeps real why, never "No money".
+  expect(
+    paymentsHelperOf({ ...paymentsBase, why: "Provider unavailable" })
+  ).toEqual({ state: "broken", why: "Provider unavailable" });
   const consentExpired = paymentsHelperOf({
     ...paymentsBase,
     why: "Last bank sync 13 hours ago; the bank read fails: consent expired",

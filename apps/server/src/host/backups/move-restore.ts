@@ -53,6 +53,7 @@ import {
   clearMoveGate,
   clearParkedState,
   currentLeasePlatform,
+  hasParkedMarker,
   isOtherHostActive,
   readActiveHostLease,
   readOrCreateHostId,
@@ -334,7 +335,8 @@ export async function restoreFromMove(
   };
   const voicePaths = deps.voicePaths ?? voicePathsHere();
   const repository = repositoryPathOf(options.folder);
-  const parked = readParkedState(machineDir);
+  const parked =
+    readParkedState(machineDir) !== undefined || hasParkedMarker(machineDir);
   if ((deps.isSetUp ?? isSetUp)() && !parked) {
     throw new MoveError(
       "already_active",

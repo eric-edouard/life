@@ -101,8 +101,9 @@ that safe.
    builder's view instead of the person's (a "more details" button, a full view of everything, a toggle just in case)
    is said to be one before it is built (his ask of 23 Nov 2026).
 10. Every ask gets a reply (his "Yes, always reply" of 27 Nov 2026). When Life registers a spoken request,
-    the thread shows it as heard. It ends with an answer, a card or a reason. A short Pendant press submits
-    the preceding request. Its immediate acknowledgement confirms only the press. A greeting from a voice not
+    the thread shows it as heard. It ends with an answer, a card or a reason. A short Pendant press hands
+    Life what was just heard, whoever said it, with his button instruction (`voice.pressInstruction`), even in silence.
+    Its immediate acknowledgement confirms only the press. A greeting from a voice not
     named yet runs at once (his ruling of 19 Dec 2026); one named as someone else starts nothing.
     On the notification, Reply opens Life with his typed follow-up about that exchange. Stop is offered while
     the request is running. Both require unlock and a fresh match from the same paired Life. If Life cannot

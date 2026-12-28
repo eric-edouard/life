@@ -16,17 +16,13 @@ import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { parseLedgerEntry } from "../../memory/ledger/read-ledger";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { LEDGER } from "../../memory/store/memory-paths";
-import {
-  dayNow,
-  localDate,
-  localTime,
-  time,
-} from "../../memory/time/zone-store";
+import { localTime } from "../../memory/time/zone-store";
 import type { LedgerEntry, MarkedWakeEnd } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import { hasHeardOwner } from "../../voice-server/voice-server-speakers";
 import { hasRequestClosedBetween } from "../../voice-server/voice-server-speech";
 import { parseTurnRef } from "../../voice-server/voice-turns";
+import { PressTurns } from "../../wire/main-session-wire";
 import { roleAssignmentOf, roleStartBlockOf } from "../assignments/role-agents";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -44,7 +40,6 @@ import { moveHandedWork } from "../store/handed-results";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { askLife, isAsking, wakeDismissalLineOf } from "./main-session";
 import {
-  answerEntry,
   askEntryOf,
   endEntryWith,
   openEntry,
@@ -291,18 +286,6 @@ const TOO_OLD = "That request was too old. Say it again if you still want it.";
 /** What he sees on words heard with low confidence (his misheard wake): no turn runs on them. */
 export const NOT_SURE = "Life wasn't sure that was for it. Say it again.";
 
-/** What he sees when another speaker was talking right before a short button press. */
-export const BYSTANDER_SPEECH =
-  "Someone else was talking when you pressed. Say it again if you meant Life.";
-
-/** What he sees when an untimed turn overlaps a short button press so pre- and post-press speech cannot be separated safely. */
-export const AMBIGUOUS_TIMING =
-  "Life couldn't tell what you said before the press. Say it again.";
-
-/** What he sees when transcript retrieval fails permanently for a short button press. */
-export const TRANSCRIPT_UNAVAILABLE =
-  "The recording didn't come through. Say it again.";
-
 /** What he sees when a "Hey Life" was not known to be his. The iPhone's own line is the same (`OwnerVoiceRecovery.refusalMessage`). */
 export const VOICE_UNVERIFIED =
   "Life didn’t recognize your voice. Say “Hey Life” to try again.";
@@ -339,12 +322,6 @@ const MARKED_WAKE_LINES = new Map<unknown, string>(
   Object.entries(MARKED_WAKE_ENDS)
 );
 
-const SPOKEN_REJECTIONS: readonly [string, string][] = [
-  ["transcriptUnavailable", TRANSCRIPT_UNAVAILABLE],
-  ["ambiguousTiming", AMBIGUOUS_TIMING],
-  ["bystanderSpeech", BYSTANDER_SPEECH],
-];
-
 /** Why spoken ask `a` should end without starting a turn, or undefined when ready for the main session. */
 const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
   const ended = MARKED_WAKE_LINES.get(a.after.markedWakeEnd);
@@ -352,11 +329,6 @@ const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
     return ended === MARKED_WAKE_ENDS.voiceUnknown && !hasHeardOwner()
       ? VOICE_NOT_SET_UP
       : ended;
-  }
-  for (const [flag, message] of SPOKEN_REJECTIONS) {
-    if (a.after[flag] === true) {
-      return message;
-    }
   }
   const said = Date.parse(a.instruction?.at ?? a.at);
   const since = ownerWorkSince();
@@ -377,10 +349,21 @@ function dispatchSpokenAsk(
   left: ReturnType<typeof turnsLeftOf>
 ) {
   const { db } = agentService;
+  const instruction = a.instruction;
+  const press =
+    a.after.trigger === "press" &&
+    instruction?.ref.startsWith("press:") === true
+      ? {
+          at: instruction.at,
+          id: instruction.ref.slice("press:".length),
+          turns: PressTurns.parse(a.after.pressTurns ?? []),
+        }
+      : undefined;
   const answered = askLife(
     agentService,
     {
       key: a.id,
+      press,
       spoken:
         left?.isLater === true
           ? { ...spokenOf(a), at: localTime(left.at), trigger: "continuation" }
@@ -421,36 +404,23 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
     return;
   }
   const before = askEntryOf(db, a.id);
-  const isEmptyPress =
-    a.after.noFreshSpeech === true &&
-    a.after.ambiguousTiming !== true &&
-    a.after.transcriptUnavailable !== true;
-  const why = isEmptyPress ? undefined : spokenRejectionOf(a);
-  if (isEmptyPress || why !== undefined) {
+  const why = a.after.trigger === "press" ? undefined : spokenRejectionOf(a);
+  if (why !== undefined) {
     const asked = { key: a.id, words: a.instruction?.quote };
     const id = before?.id ?? openEntry(db, asked);
     trackLiveActivity(db, asked, id);
-    const isQuiet = why !== undefined && isFalseWake(a, why);
-    // A refusal or empty press goes straight to its outcome, with no receipt due; a quiet one owes no push at all.
+    const isQuiet = isFalseWake(a, why);
+    // A refusal goes straight to its outcome, with no receipt due; a quiet one owes no push at all.
     log("spoken.direct", { askId: a.id, entryId: id, isQuiet });
-    if (why === undefined) {
-      const at = a.instruction?.at ?? a.at;
-      const when = localDate(at) === dayNow() ? time(at) : localTime(at);
-      answerEntry(db, id, {
-        refs: [],
-        text: `I couldn’t find a new request just before your Pendant press at ${when}.`,
-      });
-    } else {
-      endEntryWith(db, id, why, true, isQuiet);
-      // Privacy: fixed failure only to PostHog EU under Share error reports. No speech or speaker data.
-      const failure = wakeFailures.get(why);
-      if (failure !== undefined) {
-        reportToDeveloper(
-          LIFE_STATE_DIR,
-          failure,
-          Date.parse(a.instruction?.at ?? a.at)
-        );
-      }
+    endEntryWith(db, id, why, true, isQuiet);
+    // Privacy: fixed failure only to PostHog EU under Share error reports. No speech or speaker data.
+    const failure = wakeFailures.get(why);
+    if (failure !== undefined) {
+      reportToDeveloper(
+        LIFE_STATE_DIR,
+        failure,
+        Date.parse(a.instruction?.at ?? a.at)
+      );
     }
     startThreadPushRetries(db, id);
     void postLiveActivities(db);

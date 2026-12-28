@@ -294,6 +294,10 @@ reverse it, change its entry here in the same commit.
   minutes before it says so.
 - **The Pendant's button asks no AI.** PR 595 cut the press that sent the last minute to Claude or ChatGPT. The server
   has no code for it.
+  Replaced on 28 Dec 2026: a press asks Life, never another assistant.
+- **One press asks Life about what was just heard (the owner, 28 Dec 2026).** Single press only; holding stays the
+  pendant's own. Other people's words count too, marked by speaker. What a press does is one setting in his words.
+  A Hey Life request keeps its own rules.
 
 - **Chat voice notes follow the same routing as blocks (14 Dec 2026).** The endpoint and the worker share
   `hearRouted`. The endpoint keeps no audio and makes no job. Its paid send is claimed by the file's hash

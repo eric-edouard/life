@@ -1,5 +1,3 @@
-import { readAgentServiceStore } from "../../../../agent-service-reads/agent-service-read";
-import { wasAwaitingAnswer } from "../../../../agent-service-reads/thread-reads";
 import { clock } from "../../../../core/clock";
 import { AGENT_SERVICE_ID } from "../../../../core/life-names";
 import { ASK_JOIN_GAP_MS } from "../../../../core/quiet";
@@ -14,8 +12,8 @@ import {
   readEach,
   readRequiredTranscript,
 } from "../../../../memory/units/unit-words";
+import type { LedgerEntry } from "../../../../records/ledger-entry";
 import {
-  handledPressesBetween,
   markPressHandled,
   previousHandledPressAt,
 } from "../../../../voice-server/voice-server-feed";
@@ -26,12 +24,15 @@ import {
 import type { TranscriptTurn } from "../../../../voice-server/voice-server-transcript";
 import type { Store } from "../../../../voice-server/voice-store";
 import {
+  parseTurnRef,
   turnsBetween,
   turnRef,
+  twinTurnRefs,
   whose,
   writeMarks,
 } from "../../../../voice-server/voice-turns";
-import { ask, readAskForRef, readLatestSpokenAsk } from "../../../acts/asks";
+import { ownerPressWordsOf } from "../../../../wire/main-session-wire";
+import { ask, readAskForRef, readAsksForRefs } from "../../../acts/asks";
 import type { Turn } from "../heard-turn";
 import { wakeOf, wakeWords } from "../heard-turn";
 import type { Pending } from "../hearing-queue";
@@ -40,9 +41,6 @@ import type { Pending } from "../hearing-queue";
 const PRESS_WORD_GRACE_MS = 500;
 /** How far back to scan turns in the conversation holding a press for continuations/corrections. */
 const PRESS_CONTEXT_LOOKBACK_MS = 120_000;
-/** Duplicate/bounced press window with zero fresh speech after a handled press on the same source. */
-const DUPLICATE_PRESS_WINDOW_MS = 3000;
-
 interface BoundedTurnSlice {
   ambiguous: boolean;
   endMs: number;
@@ -264,7 +262,7 @@ const readPressSlices = async (
         seen: t.seen ?? t.at,
         text: slice.text,
         trimmedStart: slice.trimmedStart,
-        who: whose(t),
+        who: t.basis === "owner" ? "unknown" : whose(t),
       };
     });
 };
@@ -303,7 +301,6 @@ const pressSpanOf = (
     const curr = bounded[startIdx];
     if (
       !(prev && curr) ||
-      prev.who !== curr.who ||
       prev.text === "" ||
       prev.boundedEndMs <= prevPressMs ||
       curr.trimmedStart ||
@@ -320,34 +317,74 @@ const pressSpanOf = (
   return start === -1 ? span : span.slice(start);
 };
 
-/** Keep a registered wake's key only when it already covers the press.
- * Uninterrupted turns beyond its last spoken turn belong to the new press,
+/** Whether an ask took its words: a refused wake asked nothing and covers nothing. */
+const hasAsked = (asked: LedgerEntry | undefined): asked is LedgerEntry =>
+  asked !== undefined &&
+  !(
+    asked.after.confidence === "low" && (asked.instruction?.quote ?? "") === ""
+  );
+
+/**
+ * The newest turn of `span` an ask already took its words from (`index`), and until when. Found by what was registered,
+ * never by the words, so a wake in any shape (a split "Hey" and "Life", a marked name) covers its turns, and so does the
+ * same speech asked from another source's recording.
+ */
+const askedIn = (
+  store: Store,
+  conversation: string,
+  span: readonly BoundedTurn[]
+) => {
+  for (const t of span.toReversed()) {
+    const asked = readAskForRef(t.ref);
+    const ended = Date.parse(asked?.timing?.ended ?? "");
+    if (
+      hasAsked(asked) &&
+      asked.after.conversation === conversation &&
+      Number.isFinite(ended)
+    ) {
+      return { ended, index: t.index, trigger: asked.after.trigger };
+    }
+    const turn = parseTurnRef(t.ref);
+    const twins = turn
+      ? readAsksForRefs(twinTurnRefs(store, turn.jobId, turn.turnIndex))
+      : [];
+    const until = Math.max(
+      ...twins.filter(hasAsked).map((a) => Date.parse(a.timing?.ended ?? a.at))
+    );
+    // Two sources cut the same words a little apart: a turn mostly before the twin's end was asked whole.
+    const covered = span.filter(
+      (s) =>
+        s.index >= t.index &&
+        (Date.parse(s.at) + Date.parse(s.end)) / 2 <= until
+    );
+    if (covered.length > 0) {
+      return {
+        ended: Math.max(...covered.map((s) => Date.parse(s.end))),
+        index: t.index,
+        trigger: undefined,
+      };
+    }
+  }
+  return undefined;
+};
+
+/** Uninterrupted turns beyond an asked wake's last spoken turn belong to the new press,
  * even when transcription registered the wake in the middle of those words. */
 const freshPressSpan = (
-  conversation: string,
+  asked: ReturnType<typeof askedIn>,
   span: BoundedTurn[]
 ): BoundedTurn[] => {
-  const [first] = span;
-  if (!first || first.trimmedStart || !wakeOf(first)) {
-    return span;
-  }
-  const registered = readAskForRef(first.ref);
-  const registeredEnded = registered?.timing?.ended ?? "";
-  if (
-    registered?.after.conversation !== conversation ||
-    registeredEnded === ""
-  ) {
+  if (!asked) {
     return span;
   }
   // A press may have ended mid-turn. On retry the rest of that turn
   // has a later feed end, but its start still belongs to the saved ask.
-  const ended = Date.parse(registeredEnded);
   const uncovered = span.findIndex(
     (t) =>
-      t !== first &&
-      (registered.after.trigger === "press"
-        ? Date.parse(t.at) >= ended && t.boundedEndMs > ended
-        : Date.parse(t.end) > ended)
+      t.index > asked.index &&
+      (asked.trigger === "press"
+        ? Date.parse(t.at) >= asked.ended && t.boundedEndMs > asked.ended
+        : Date.parse(t.end) > asked.ended)
   );
   return uncovered === -1 ? span : span.slice(uncovered);
 };
@@ -365,31 +402,7 @@ const latestSeenOf = (
   return latest;
 };
 
-/** His press right after someone else's speech: refused, nothing of theirs is asked. */
-const submitBystanderPress = (
-  store: Store,
-  press: PressEvent,
-  conversation: string,
-  now: number
-): { heard: boolean; marked: boolean } => {
-  ask(
-    { at: press.pressedAt, quote: "", ref: `press:${press.id}` },
-    {
-      agent: AGENT_SERVICE_ID,
-      bystanderSpeech: true,
-      confidence: "low",
-      conversation,
-      trigger: "press",
-    },
-    "watch",
-    "pendant press after another speaker",
-    now
-  );
-  markPressHandled(store, press.id, new Date(now).toISOString(), press);
-  return { heard: true, marked: false };
-};
-
-const submitOwnerPress = (
+const submitPress = (
   store: Store,
   press: PressEvent,
   conversation: string,
@@ -398,13 +411,24 @@ const submitOwnerPress = (
   now: number
 ): { heard: boolean; marked: boolean } => {
   const first = span[0] ?? tail;
-  const quote = span.map((s) => s.text).join(" ");
-  const askRef = first.trimmedStart ? `press:${press.id}` : first.ref;
+  const pressTurns = span.map(({ who, text }) => ({
+    who:
+      who === "me"
+        ? ("owner" as const)
+        : who === "other"
+          ? ("other" as const)
+          : ("unsure" as const),
+    text,
+  }));
+  const quote = ownerPressWordsOf(pressTurns);
+  const askRef = `press:${press.id}`;
   ask(
-    { at: first.at, quote, ref: askRef },
+    { at: press.pressedAt, quote, ref: askRef },
     {
       agent: AGENT_SERVICE_ID,
-      confidence: "high",
+      confidence: pressTurns.every((t) => t.who === "owner") ? "high" : "low",
+      pressTurns,
+      pressRefs: span.map((t) => t.ref),
       conversation,
       trigger: "press",
       turns: span.map((s) => s.index),
@@ -425,70 +449,11 @@ const submitOwnerPress = (
       conversation,
       first.at,
       [span.map((s) => s.ref)],
-      [askRef]
+      [first.ref]
     );
     markPressHandled(store, press.id, new Date(now).toISOString(), press);
     return { heard: true, marked };
   });
-};
-
-/** Look across press boundaries only to find an existing request. A single
- * timed turn can contain several asks, each with its own press identity. */
-const matchPress = (
-  store: Store,
-  press: PressEvent,
-  conversation: string,
-  context: readonly BoundedTurn[],
-  speech: "empty" | "fresh" | "stale",
-  pending?: Pending
-): "matched" | "pending" | "unmatched" => {
-  const start = Number.NEGATIVE_INFINITY;
-  const index = findPressTailIndex(context, Date.parse(press.pressedAt), start);
-  const last = context[index];
-  if (!last || last.who === "other") {
-    return "unmatched";
-  }
-  const span = pressSpanOf(context, index, start);
-  const first = span[0] ?? last;
-  const cuts = handledPressesBetween(
-    store,
-    press.sourceId,
-    first.at,
-    press.pressedAt
-  );
-  const registered = readLatestSpokenAsk(
-    [...span.map((turn) => turn.ref), ...cuts.map(({ id }) => `press:${id}`)],
-    conversation,
-    last,
-    speech !== "empty"
-  );
-  if (!registered) {
-    const queued = pending?.get(conversation);
-    return speech !== "fresh" &&
-      hasPossibleWake(first) &&
-      queued &&
-      Date.parse(queued.from) <= Date.parse(first.at)
-      ? "pending"
-      : "unmatched";
-  }
-  // Fresh speech is already clipped at the previous handled press. Only
-  // a wake can cover it independently. A press ask here is our own retry:
-  // let the normal idempotent submission finish its local writes.
-  if (speech === "fresh") {
-    return registered.after.trigger === "press" ? "unmatched" : "matched";
-  }
-  if (
-    Date.parse(press.pressedAt) - Date.parse(registered.at) <=
-    ASK_JOIN_GAP_MS
-  ) {
-    return "matched";
-  }
-  const read = readAgentServiceStore(
-    (db) => wasAwaitingAnswer(db, registered.id, press.pressedAt),
-    true,
-    true
-  );
-  return read.state === "ok" && read.value ? "matched" : "unmatched";
 };
 
 const previousPressMsOf = (store: Store, press: PressEvent): number => {
@@ -503,11 +468,7 @@ const previousPressMsOf = (store: Store, press: PressEvent): number => {
     : Number.NEGATIVE_INFINITY;
 };
 
-/**
- * Hears one settled short button press: extracts the trailing coherent verified owner request
- * on `press.sourceId` ending at/just before `pressedAt` (including continuations and corrections
- * separated by <= ASK_JOIN_GAP_MS since the prior handled press on that source).
- */
+/** Each accepted press owns its key. Only speech since the previous press can be part of it. */
 export const hearPress = async (
   store: Store,
   press: PressEvent,
@@ -537,35 +498,32 @@ export const hearPress = async (
   const endIdx = findPressTailIndex(bounded, pressedMs, prevPressMs);
   const tail = bounded[endIdx];
   const age = tail ? pressedMs - tail.boundedEndMs : Number.POSITIVE_INFINITY;
-  const status = age <= ASK_JOIN_GAP_MS ? "fresh" : "stale";
-  const speech = tail ? status : "empty";
-  if (speech !== "fresh" || Number.isFinite(prevPressMs)) {
-    const context = Number.isFinite(prevPressMs)
-      ? slices(Number.NEGATIVE_INFINITY)
-      : bounded;
-    const isBounce =
-      !tail && pressedMs - prevPressMs <= DUPLICATE_PRESS_WINDOW_MS;
-    const match = isBounce
-      ? "matched"
-      : matchPress(store, press, conversation, context, speech, pending);
-    if (match === "matched") {
-      markPressHandled(store, press.id, new Date(now).toISOString(), press);
-      return { heard: true, marked: false };
-    }
-    if (match === "pending") {
-      return { heard: false, marked: false };
-    }
-  }
-  if (speech !== "fresh" || !tail) {
+  if (!tail || age > ASK_JOIN_GAP_MS) {
     return recordNoFreshSpeechPress(store, press, now);
   }
-  // Only the slice after the previous press can authorize a new instruction.
-  const span = freshPressSpan(
-    conversation,
-    pressSpanOf(bounded, endIdx, prevPressMs)
-  );
-  // His press over a voice not named yet is his (the owner's ruling of 19 Dec 2026); only someone else's speech is refused.
-  return tail.who === "other"
-    ? submitBystanderPress(store, press, conversation, now)
-    : submitOwnerPress(store, press, conversation, span, tail, now);
+  // Older phones can also queue a wake. Let that wake claim its own words first.
+  const full = Number.isFinite(prevPressMs)
+    ? slices(Number.NEGATIVE_INFINITY)
+    : bounded;
+  const whole = pressSpanOf(full, endIdx, Number.NEGATIVE_INFINITY);
+  const asked = askedIn(store, conversation, whole);
+  if (asked && asked.ended >= tail.boundedEndMs) {
+    return recordNoFreshSpeechPress(store, press, now);
+  }
+  const [first] = whole;
+  const queued = pending?.get(conversation);
+  if (
+    first &&
+    !asked &&
+    !readAskForRef(first.ref) &&
+    hasPossibleWake(first) &&
+    queued &&
+    Date.parse(queued.from) <= Date.parse(first.at)
+  ) {
+    return { heard: false, marked: false };
+  }
+  // Only the slice after the previous press can authorize a new instruction. What an ask covered is read on the whole
+  // speech: its wake may stand before that press.
+  const span = freshPressSpan(asked, pressSpanOf(bounded, endIdx, prevPressMs));
+  return submitPress(store, press, conversation, span, tail, now);
 };

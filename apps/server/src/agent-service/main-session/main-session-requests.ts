@@ -46,7 +46,10 @@ export async function mainSessionFetch(
     return text("POST only", 405);
   }
   const ask = MainSessionAsk.safeParse(await req.json().catch(() => null));
-  if (!ask.success) {
+  if (
+    !ask.success ||
+    (ask.data.press && req.headers.get(IN_APP_HEADER) !== "1")
+  ) {
     return text("not an ask", 400);
   }
   if (!isAskOf(ask.data)) {

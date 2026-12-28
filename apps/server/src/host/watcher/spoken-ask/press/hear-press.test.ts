@@ -141,7 +141,12 @@ describe("hearPress: trailing coherent request", (): void => {
       );
       expect(tasks[0]?.ask.after.trigger).toBe("press");
       expect(tasks[0]?.ask.after.conversation).toBe("c1");
-      expect(tasks[0]?.ask.after.turns).toStrictEqual([1, 2]);
+      expect(tasks[0]?.ask.after.turns).toStrictEqual([0, 1, 2]);
+      expect(tasks[0]?.ask.after.pressTurns).toMatchObject([
+        { who: "other" },
+        { who: "owner" },
+        { who: "owner" },
+      ]);
     } finally {
       server.close();
       await rm(LEDGER, { force: true });
@@ -177,7 +182,7 @@ const seedWakeAndDupPressFixture = () => {
 };
 
 describe("hearPress: wake and duplicate press dedup", (): void => {
-  test("hearPress deduplicates simultaneous spoken wake and duplicate press, while allowing two distinct identical asks", async (): Promise<void> => {
+  test("a registered wake keeps its words and every press id gets an outcome", async (): Promise<void> => {
     const { server, store } = seedWakeAndDupPressFixture();
     const now = Date.parse("2026-10-19T10:02:10.000Z");
     try {
@@ -204,7 +209,9 @@ describe("hearPress: wake and duplicate press dedup", (): void => {
       );
       expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
         "Hey Life, what time is it?",
+        "",
         "What time is it?",
+        "",
         "What time is it?",
       ]);
     } finally {
@@ -217,7 +224,7 @@ describe("hearPress: wake and duplicate press dedup", (): void => {
 // late-press-wake: the owner pressed while waiting for the normal wake to register.
 describe("late press on a spoken wake", (): void => {
   for (const wakeFirst of [false, true]) {
-    test(`one request across both routes and replay (wake first: ${wakeFirst})`, async (): Promise<void> => {
+    test(`one wake and two distinct presses across replay (wake first: ${wakeFirst})`, async (): Promise<void> => {
       const { server, store } = seedWakeAndDupPressFixture();
       const press = pressAt("p-late", "2026-10-19T10:00:21.582Z");
       const again = pressAt("p-again", "2026-10-19T10:00:26.000Z");
@@ -228,22 +235,24 @@ describe("late press on a spoken wake", (): void => {
           await hear(store, "c1", "", now);
         }
         const result = await hearPress(store, press, now, pending);
-        expect(result.heard).toBe(wakeFirst);
-        expect((await hearPress(store, again, now, pending)).heard).toBe(
-          wakeFirst
-        );
-        expect(readTasks()).toHaveLength(Number(wakeFirst));
+        expect(result.heard).toBe(true);
+        expect((await hearPress(store, again, now, pending)).heard).toBe(true);
+        expect(readTasks()).toHaveLength(2 + Number(wakeFirst));
         await hear(store, "c1", "", now);
         expect((await hearPress(store, press, now)).heard).toBe(true);
         expect((await hearPress(store, again, now)).heard).toBe(true);
         await hear(store, "c1", "", now);
         await hearPress(store, press, now);
         const tasks = readTasks();
-        expect(tasks).toHaveLength(1);
-        expect(tasks[0]?.ask.instruction.quote).toBe(
-          "Hey Life, what time is it?"
-        );
-        expect(tasks[0]?.ask.after.trigger).toBeUndefined();
+        expect(tasks).toHaveLength(3);
+        expect(tasks.map((t) => t.ask.instruction.quote).sort()).toEqual([
+          "",
+          "",
+          "Hey Life, what time is it?",
+        ]);
+        expect(
+          tasks.filter((t) => t.ask.after.trigger === undefined)
+        ).toHaveLength(1);
       } finally {
         server.close();
         await rm(LEDGER, { force: true });
@@ -260,6 +269,7 @@ describe("late press on a spoken wake", (): void => {
       await hear(store, "c1", "", now);
       expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
         "Hey Life, what time is it?",
+        "",
       ]);
     } finally {
       server.close();
@@ -302,15 +312,13 @@ describe("press attribution while the speaker is unknown", (): void => {
       const press = pressAt("split", pressedAt);
       const now = Date.parse("2026-10-19T10:00:25Z");
       const pending = new Map([["c1", { at: now, from: iso(0), tries: 0 }]]);
-      const expectNotYetHeard = (heard: boolean): void => {
-        expect(heard).toBe(false);
-        expect(readTasks()).toHaveLength(0);
-      };
       try {
         // A fresh press authorizes its own bounded span. A stale press cannot authorize an unknown wake.
         const first = await hearPress(store, press, now, pending);
+        expect(first.heard).toBe(
+          !pending.has("c1") || Date.parse(pressedAt) === AT + 22600
+        );
         if (named) {
-          expectNotYetHeard(first.heard);
           for (const t of turns) {
             t.speaker.isOwner = true;
           }
@@ -323,14 +331,17 @@ describe("press attribution while the speaker is unknown", (): void => {
         await hearPress(store, press, settled, pending);
         await hear(store, "c1", "", settled);
         expect((await hearPress(store, press, settled)).heard).toBe(true);
-        expect(readTasks().map((t) => t.ask.after.confidence)).toStrictEqual([
-          named || Date.parse(pressedAt) === AT + 22600 ? "low" : "high",
-        ]);
-        expect(readTasks()[0]?.ask.instruction.quote).toBe(
-          !named && Date.parse(pressedAt) === AT + 22600
-            ? ""
-            : `${greeting} ${question}`
+        const presses = readTasks().filter(
+          (t) => t.ask.after.trigger === "press"
         );
+        expect(presses).toHaveLength(1);
+        expect(presses[0]?.ask.instruction).toMatchObject({
+          ref: "press:split",
+          quote: "",
+        });
+        expect(
+          readTasks().filter((t) => t.ask.after.trigger !== "press")
+        ).toHaveLength(1);
       } finally {
         server.close();
         await rm(LEDGER, { force: true });
@@ -351,23 +362,26 @@ describe("independent presses", (): void => {
       const key = readTasks()[0]?.ask.id ?? "";
       const follow = pressAt("waiting", "2026-10-19T10:00:28Z");
       await hearPress(store, follow, now);
-      expect(readTasks()).toHaveLength(1);
+      expect(readTasks()).toHaveLength(2);
       db.run("insert into thread_entry (ask_key, asked_at) values (?, ?)", [
         key,
         iso(0),
       ]);
       await hearPress(store, pressAt("running", "2026-10-19T10:00:33Z"), now);
-      expect(readTasks()).toHaveLength(1);
+      expect(readTasks()).toHaveLength(3);
       db.run("update thread_entry set answered_at = ? where ask_key = ?", [
         "2026-10-19T10:00:42Z",
         key,
       ]);
       await hearPress(store, pressAt("delayed", "2026-10-19T10:00:39Z"), now);
-      expect(readTasks()).toHaveLength(1);
+      expect(readTasks()).toHaveLength(4);
       await hearPress(store, pressAt("p-empty", "2026-10-19T10:00:50Z"), now);
       await hearPress(store, pressAt("p-new", "2026-10-19T10:01:23Z"), now);
       expect(readTasks().map((t) => t.ask.after.noFreshSpeech)).toStrictEqual([
         undefined,
+        true,
+        true,
+        true,
         true,
         true,
       ]);
@@ -408,7 +422,7 @@ const seedTruthfulPressFixture = () => {
 };
 
 describe("hearPress: silence, bystander, and an unnamed voice", (): void => {
-  test("hearPress handles no fresh speech and bystander speech truthfully, and asks his press over an unnamed voice at once, high", async (): Promise<void> => {
+  test("hearPress handles no fresh speech and bystander speech truthfully, and asks his press over an unnamed voice without attributing that voice to him", async (): Promise<void> => {
     const { server, store } = seedTruthfulPressFixture();
     const tNow = Date.parse("2026-10-19T10:02:10.000Z");
     try {
@@ -436,11 +450,15 @@ describe("hearPress: silence, bystander, and an unnamed voice", (): void => {
       expect(tasks).toHaveLength(THREE_TASKS);
       expect(tasks[0]?.ask.after.noFreshSpeech).toBe(true);
       expect(tasks[0]?.ask.instruction.quote).toBe("");
-      expect(tasks[1]?.ask.after.bystanderSpeech).toBe(true);
+      expect(tasks[1]?.ask.after.pressTurns).toEqual([
+        { who: "other", text: "Send five hundred dollars to Bob" },
+      ]);
       expect(tasks[1]?.ask.after.confidence).toBe("low");
       expect(tasks[1]?.ask.instruction.quote).toBe("");
-      expect(tasks[2]?.ask.after.confidence).toBe("high");
-      expect(tasks[2]?.ask.instruction.quote).toBe("Remind me about the call");
+      expect(tasks[2]?.ask.after.pressTurns).toEqual([
+        { who: "unsure", text: "Remind me about the call" },
+      ]);
+      expect(tasks[2]?.ask.instruction.quote).toBe("");
     } finally {
       server.close();
       await rm(LEDGER, { force: true });

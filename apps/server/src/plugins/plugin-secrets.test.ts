@@ -99,7 +99,7 @@ describe("plugin-secrets", () => {
     writeFileSync(
       join(srcDir, "plugin.json"),
       JSON.stringify({
-        entry: "./index.js",
+        command: ["bun", "index.js"],
         id: "orphan-check",
         name: "Orphan Check",
       })

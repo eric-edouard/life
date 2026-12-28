@@ -13,12 +13,12 @@ import { notDone } from "../../../core/refused";
 import { BLOCKS } from "../../../wire/answer-blocks";
 import type {
   MainSessionAnswer,
-  MainSessionAsk,
   MainSessionLine,
 } from "../../../wire/main-session-wire";
 import {
   IN_APP_HEADER,
   isAskOf,
+  MainSessionAsk,
   MainSessionAskFields,
 } from "../../../wire/main-session-wire";
 import { readAgentWork } from "../../agents/agent-work";
@@ -256,6 +256,16 @@ export const AGENT_TOOLS = [
     isHisOnly: true,
     name: "ask_life",
     run: async (ask, call) => {
+      if (ask.press !== undefined) {
+        if (call.isHisPhone !== true) {
+          throw notDone("only his paired phone can ask by pendant press.");
+        }
+        if (
+          !MainSessionAsk.safeParse({ ...ask, key: call.answerKey }).success
+        ) {
+          throw notDone("a press needs a key and goes only with screen.");
+        }
+      }
       if (ask.siri === true && call.isHisPhone !== true) {
         throw notDone("only his phone hands over what he asked Siri.");
       }
@@ -323,7 +333,7 @@ export const AGENT_TOOLS = [
     says: [
       "Talk to Life's main session as the owner: {{owner}}'s `words` (with any `files`, `screen`, `catalog`), and it answers, acting where {{owner}} asks (agents, cards, a Matter, a correction). Anything outward is a card {{owner}} taps, except a message {{owner}} explicitly asks it to send, which Life may send at once unless Always ask before sending is on there. A new ask while one runs steers it. Streams JSON lines; returns `reply` or `error`. Without `words`: `stop` the ask its `life/answerKey` names, or `react` to one of Life's answers.",
       [
-        "Ask Life. {{owner}}'s `words` (as {{owner}} sent them, verbatim) to Life's main session, and `files`, the files {{owner}} attached (in {{owner}}'s order: each `id` as `POST /files` answered it, its `name` and `type`; with {{owner}}'s words or alone), with `screen`, the refs on {{owner}}'s screen (`tab`, `open`: the ref open, `visible`: up to 20 refs in view; never text), and `catalog`, the version of Life's blocks {{owner}}'s phone draws. With `words` only:",
+        "Ask Life. {{owner}}'s paired phone alone may send `press` (id, at, turns by speaker), with a key and optional `screen` alone. {{owner}}'s `words` (as {{owner}} sent them, verbatim) to Life's main session, and `files`, the files {{owner}} attached (in {{owner}}'s order: each `id` as `POST /files` answered it, its `name` and `type`; with {{owner}}'s words or alone), with `screen`, the refs on {{owner}}'s screen (`tab`, `open`: the ref open, `visible`: up to 20 refs in view; never text), and `catalog`, the version of Life's blocks {{owner}}'s phone draws. With `words` only:",
         "`phoneChanges`, what changed on {{owner}}'s phone since {{owner}}'s last ask (`at`, `key`, `value`, from closed lists; data for the prompt, never {{owner}}'s words), and `wroteAt`, when {{owner}} wrote them (words sent late). With `words`, `matter` identifies the open matter; `wakeStart`, {{owner}}'s phone only, the start of the \"Hey Life\" wake whose live words {{owner}} sent by {{owner}}'s tap in its bubble (with optional `speechStart` carrying the captured audio start independently of wake identity, and `closed` true when that request ended because {{owner}} turned to something else: a message it asks for then waits for {{owner}}'s Send): asked once per wake (an error, its entry named, when that wake is already an entry), and the pendant’s asks of what {{owner}} said from that wake to {{owner}}'s tap then open none. That refusal’s error has `code` `wake_already_asked`. `fromNotification`, with words and a key: {{owner}} tapped an answer to Life’s question in a notification, so its ending is always pushed, and a question no longer open refuses it (`code` `question_closed`). With `words` and a key alone, `siri` true: Siri handed them over, {{owner}}'s ask like any, refused while {{owner}}'s `phone.siri` setting is off. An ask during a turn steers it unless the runtime refuses, in which case it waits.",
         `Its progress notifications stream what it does as it goes, each a JSON line: \`thinking\` (on acceptance, \`entry\` and, for a steer, \`replyEntry\` holding the shared answer); \`step\` (\`verb\`, \`what\`: what it does now); \`words\` (\`text\`, a chunk of its Markdown); \`block\` (\`type\`, \`block\`: one of Life's components, once checked: ${BLOCK_KINDS}); \`reaction\` (\`with\`: Life's reaction to {{owner}}'s words). A \`step\` after words starts the words and blocks again. Returns its answer (JSON): \`reply\` (\`entry\`, its thread`,
         "entry; `text`, its Markdown with its checked blocks fenced as ```life:<type>; `refs`, the `life:` refs it cites; `acts`, what it did, in order: `done`, `agent`, `requestForOwner`, `fix`, `setting` (`key`, `value`: a phone setting to set now); `reaction`) or `error` (`what`; {{owner}}'s words stay {{owner}}'s to send again). Without `words`: `stop` true stops the ask its tap's `life/answerKey` names (refused without one), or with `handed` (`{ entry, kind }`) stops that entry's handed work of that kind (`{ done, outcome, why }`); `react` (`entry`, `with`) puts {{owner}}'s reaction",

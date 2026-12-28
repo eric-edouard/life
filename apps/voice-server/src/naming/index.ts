@@ -15,6 +15,7 @@ export {
   ownerVoiceCandidates,
   ownerVoiceClip,
 } from "./owner-voice-recovery";
+export { hearPress, PRESS_WHO, type PressTurn } from "./press/press-check";
 export { warmVoiceCheck } from "./spoken-ask/turn-voices";
 export { readSpeakerVoices } from "./sounds-like";
 export { VOICE_SCOPES } from "./voice-map";

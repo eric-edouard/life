@@ -110,7 +110,7 @@ struct SettingsPageView: View {
 
 extension SettingsPath {
     /// What "Ask for any change" is about on this page.
-    fileprivate var ask: SettingsAsk {
+    var ask: SettingsAsk {
         switch self {
         case .area(let area), .defaults(let area): area.ask
         case .more(let area): area.ask

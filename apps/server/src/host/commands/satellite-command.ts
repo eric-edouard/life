@@ -25,13 +25,13 @@ import {
 } from "../watcher/satellite-runner";
 import type { PendingCollect } from "../watcher/satellite-store";
 import {
-  purgeSatelliteAuthAndSpool,
   purgeScreenSpool,
   readSatelliteConfig,
   readSatelliteToken,
   readScreenSpool,
   SATELLITE_ROOT,
   satellitePaths,
+  unpairSatelliteLocal,
   writeHelperUpdateState,
   writeSatelliteConfig,
   writeSatelliteToken,
@@ -416,6 +416,7 @@ export async function runSatelliteCli(
     case "status": {
       const cfg = readSatelliteConfig(root);
       const tok = readSatelliteToken(root);
+      const hasConfig = existsSync(satellitePaths(root).config);
       const name = await detectFriendlyComputerName();
       const missingPermissions = cfg
         ? await detectSatelliteMissingPermissions(cfg.collectors)
@@ -428,7 +429,7 @@ export async function runSatelliteCli(
             missingPermissions,
             name,
             origin: cfg?.origin ?? null,
-            paired: tok !== undefined,
+            paired: tok !== undefined || hasConfig,
             paused: cfg?.paused === true,
             photosTotal: cfg?.photosTotal ?? null,
             root,
@@ -437,7 +438,7 @@ export async function runSatelliteCli(
               root,
               cfg?.photosSinceIso
             ),
-            tokenStatus: tok?.status ?? null,
+            tokenStatus: tok?.status ?? (hasConfig ? "reauth_required" : null),
             updateTo: satelliteUpdateTo({ root }) ?? null,
           },
           null,
@@ -572,7 +573,7 @@ export async function runSatelliteCli(
       if (root === SATELLITE_ROOT) {
         uninstallLaunchAgent();
       }
-      purgeSatelliteAuthAndSpool(root);
+      unpairSatelliteLocal(root);
       out(
         JSON.stringify({
           localPurged: true,

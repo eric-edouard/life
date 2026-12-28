@@ -52,7 +52,6 @@ internal object SettingNames {
         "autoAdd" to Name("New to-dos", listOf("To-dos I mention")),
         "appointmentsCalendar" to Name("New appointments", listOf("Calendar")),
         "payments.payWith" to Name("Payment apps"),
-        "payments.backend" to Name("Payment tracker"),
         "phone.pendantLight" to Name("Light brightness", listOf("How bright should it glow?")),
         "phone.noPendant" to Name("Use without a pendant"),
         "vocabulary" to Name("Custom words", listOf("Words to spell right")),

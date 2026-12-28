@@ -143,7 +143,7 @@ object SettingsMap {
                 "Default apps",
                 one("todoList") + several("Calendars", "appointmentsCalendar", "pastCalendar") +
                     one("preferences.calendarReminderMinutes") +
-                    several("Payment apps", "payments.payWith", "payments.backend"),
+                    several("Payment apps", "payments.payWith"),
             ),
         ),
         SettingsArea.Computer to listOf(Group("", one(UNLOCK_FROM_PHONE, "openAtLogin"))),

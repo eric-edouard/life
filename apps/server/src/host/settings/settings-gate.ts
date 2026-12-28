@@ -719,10 +719,10 @@ async function changePartsOf(
     change,
     prepared: preparePluginSettingChange(change.key, change.value),
   }));
-  const applyPluginChanges = (): ChangedSetting[] => {
+  const applyPluginChanges = async (): Promise<ChangedSetting[]> => {
     const results: ChangedSetting[] = [];
     for (const { change, prepared } of preparedPluginChanges) {
-      const updated = prepared.commit();
+      const updated = await prepared.commit();
       recordOwnerChange({
         act: "setting",
         allowedBy,
@@ -743,7 +743,7 @@ async function changePartsOf(
     return results;
   };
   if (builtInChanges.length === 0 && acceptsRetention === undefined) {
-    const results = applyPluginChanges();
+    const results = await applyPluginChanges();
     clearDisplayProbes();
     return results;
   }
@@ -950,7 +950,7 @@ async function changePartsOf(
     });
     reportSettingToggle(def.key, before[i], after[i]);
   }
-  const pluginResults = applyPluginChanges();
+  const pluginResults = await applyPluginChanges();
   clearDisplayProbes();
   if (failed) {
     throw failed.error;

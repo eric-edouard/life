@@ -242,6 +242,14 @@ function convertMail(raw: unknown) {
   return true;
 }
 
+function dropPaymentsBackend(raw: unknown) {
+  if (!isObject(raw) || !isObject(raw.payments) || !("backend" in raw.payments))
+    return false;
+  delete raw.payments.backend;
+  if (!Object.keys(raw.payments).length) delete raw.payments;
+  return true;
+}
+
 const convertSettings = (raw: unknown) =>
   // Each runs, whatever the others changed.
   [
@@ -254,6 +262,7 @@ const convertSettings = (raw: unknown) =>
     dropRetiredVoiceTranscriber,
     dropVoiceListensToCalls,
     convertMail,
+    dropPaymentsBackend,
   ]
     .map((convert) => convert(raw))
     .includes(true);

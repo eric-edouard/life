@@ -12,6 +12,7 @@ import {
 } from "../../memory/reads/phone-memory-hits";
 import type { SearchPhases } from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
+import { trackWorkerChildren } from "../../plugins/plugin-process";
 
 type Reply =
   | { id: number; phases?: SearchPhases; result: string; workerMs?: number }
@@ -45,6 +46,7 @@ function spawnSlot(): Slot {
       ? "./host/search/search-worker.ts"
       : "./search-worker.ts";
   const worker = new Worker(new URL(path, import.meta.url));
+  trackWorkerChildren(worker);
   worker.unref();
   const slot: Slot = { pending: new Map(), worker };
   worker.on("message", (data: Reply) => {

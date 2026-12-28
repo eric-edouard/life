@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import LifeAppCore
 import LifeAppWire
 import Sparkle
 import Testing
@@ -181,6 +182,30 @@ import Testing
             install(.install)
             #expect(replies == [.skip])
         }
+    }
+
+    @Test("parked-then-host-heartbeat: a Mac that opened parked, or was a helper, watches for updates once it hosts")
+    func heartbeatStartsWhenItBecomesTheHost() throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let host = MacUpdates(session: UpdateSession(root: root))
+        var starts = 0
+        host.startUpdater = { starts += 1 }
+
+        host.apply(automatic: false, hostHeartbeat: false)
+        #expect(host.heartbeat == nil)
+
+        host.apply(automatic: false)
+        #expect(host.heartbeat != nil)
+
+        _ = host.retire()
+        #expect(host.heartbeat == nil)
+
+        host.apply(automatic: false)
+        #expect(host.heartbeat != nil)
+        #expect(starts == 1)
+        _ = host.retire()
     }
 
     @Test("helper-alert-left-open: an alert nobody closes ends Sparkle's session first and holds nothing else in Life")

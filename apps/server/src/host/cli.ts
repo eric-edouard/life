@@ -41,7 +41,7 @@ import {
   registerPluginHostReader,
 } from "../plugins/host-rpc";
 import { closePlugins, loadPlugins } from "../plugins/loader";
-import { registerPendingPluginAction } from "../plugins/plugin-actions";
+import { submitPluginAction } from "../plugins/plugin-actions";
 import { entryLine } from "../records/ledger-entry";
 import { checks } from "../todo-list/backend";
 import type { SettingChange } from "../wire/settings/setting-definitions";
@@ -91,6 +91,8 @@ import {
 import { macLinkAddress } from "./connector/mac-link";
 import { pair } from "./connector/oauth";
 import { gateway } from "./gateway";
+import type { NonHostRole } from "./host-role";
+import { nonHostRole } from "./host-role";
 import { waitForEvents } from "./http/event-poll";
 import { askLifeMainSession } from "./http/tools/agent-tools";
 import { createPluginMessagingReader } from "./messaging/plugin-messaging-read";
@@ -290,6 +292,27 @@ class UpdateStartingError extends Error {
   }
 }
 
+/** Long-running host services that must never start on a parked or helper Mac. */
+const HOST_SERVICES = new Set([
+  "agent-service",
+  "agent-service run",
+  "archive",
+  "archive run",
+  "chat-sync",
+  "chat-sync run",
+  "gateway",
+  "watch",
+  "watch run",
+]);
+
+class NonHostRefusedError extends Error {
+  constructor(role: NonHostRole) {
+    super(
+      `refused: this Mac is ${role === "helper" ? "a helper" : "parked"}, so host services must not run here`
+    );
+  }
+}
+
 /** Command builders mounted onto the root `life` CLI from a higher layer (the agent service: `agent-service/life-entry.ts`). */
 export type ExtraCommandBuilder = (slot: ExitSlot) => Command;
 
@@ -299,7 +322,8 @@ export type ExtraCommandBuilder = (slot: ExitSlot) => Command;
  */
 export function buildProgram(
   extra: readonly ExtraCommandBuilder[] = [],
-  slot: ExitSlot = { code: 0 }
+  slot: ExitSlot = { code: 0 },
+  machineDir?: string
 ): Command {
   const program = new Command("life");
   program.hook("preAction", (_thisCommand, actionCommand) => {
@@ -317,10 +341,14 @@ export function buildProgram(
     ) {
       throw new OwnerWriteRefusedError();
     }
-    if (
-      !BEFORE_WRITE_BOUNDARY.has(chain.join(" ")) &&
-      isBeforeWriteBoundary()
-    ) {
+    const joined = chain.join(" ");
+    if (HOST_SERVICES.has(joined)) {
+      const blocked = nonHostRole(machineDir);
+      if (blocked !== undefined) {
+        throw new NonHostRefusedError(blocked);
+      }
+    }
+    if (!BEFORE_WRITE_BOUNDARY.has(joined) && isBeforeWriteBoundary()) {
       throw new UpdateStartingError();
     }
   });
@@ -703,7 +731,8 @@ export function buildProgram(
  */
 export async function runCli(
   userArgs: readonly string[],
-  extra: readonly ExtraCommandBuilder[] = []
+  extra: readonly ExtraCommandBuilder[] = [],
+  machineDir?: string
 ): Promise<number> {
   const command = userArgs.find((a) => !a.startsWith("-"));
   setLogProcess(command);
@@ -715,13 +744,14 @@ export async function runCli(
 
   try {
     return await runCommander(
-      (slot) => buildProgram(extra, slot),
+      (slot) => buildProgram(extra, slot, machineDir),
       [...userArgs]
     );
   } catch (error) {
     if (
       error instanceof OwnerWriteRefusedError ||
-      error instanceof UpdateStartingError
+      error instanceof UpdateStartingError ||
+      error instanceof NonHostRefusedError
     ) {
       console.error(error.message);
       return 2;
@@ -777,20 +807,26 @@ export function pluginProactiveCardAskOf(
   };
 }
 
-const pluginCardSubmitter: PluginCardSubmitter = {
+export const pluginCardSubmitter: PluginCardSubmitter = {
   async submit(card: PluginCardSubmission): Promise<{ id: string }> {
     const now = clock();
-    const submitted = await submitOwnerRequest(
-      `plugin:${card.pluginId}`,
-      pluginProactiveCardAskOf(card, now),
-      now
+    const submitted = await submitPluginAction(
+      {
+        actionName: card.action,
+        installId: card.installId,
+        payload: card.params,
+        pluginId: card.pluginId,
+        requestedAt: now.toISOString(),
+      },
+      (requestId) =>
+        submitOwnerRequest(
+          `plugin:${card.pluginId}`,
+          pluginProactiveCardAskOf(card, now),
+          now,
+          undefined,
+          { requestId }
+        )
     );
-    registerPendingPluginAction(submitted.id, {
-      actionName: card.action,
-      payload: card.params,
-      pluginId: card.pluginId,
-      requestedAt: now.toISOString(),
-    });
     return { id: submitted.id };
   },
 };
@@ -933,7 +969,7 @@ export async function main(
   registerPluginHostReader(pluginHostReader);
   registerPluginCardSubmitter(pluginCardSubmitter);
   // Owner-installed local plugins (`$LIFE_STATE_DIR/plugins/`): errors are logged and skipped, never fatal.
-  await loadPlugins();
+  if (rawArgs[0] !== "plugin") await loadPlugins();
   // On Windows no command is the host itself: Life.app's Swift supervisor has no Windows twin, so `life.exe` is it.
   const userArgs = hostPlatform.defaultArgs(rawArgs);
 

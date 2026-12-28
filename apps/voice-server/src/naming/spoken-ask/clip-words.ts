@@ -3,9 +3,10 @@
 import { LOCAL_SPEECH_LANGUAGES } from "@life/server/src/core/local-speech-languages";
 import type { ParsedTranscript } from "@voice/db/schema";
 
-import { RECOGNITION } from "../../speakers/index";
+import { cleanClipRange, RECOGNITION } from "../../speakers/index";
 import { routeIn } from "../../transcribe/index";
 import type { Heard } from "../../transcribe/index";
+import { MIN_CLEAN_SAMPLES } from "./turn-voices";
 
 /**
  * Maximum gap (seconds) between a word's span and the nearest turn, or two turns of one speaker, to absorb ASR
@@ -191,3 +192,23 @@ export const turnsOnlyOf = (
     speakerId: null,
   })),
 });
+
+/** Clean ECAPA sample range per turn (expanded for boundary-slack words without crossing other speakers). */
+export function cleanRangesOf(
+  heard: Pick<Heard, "turns" | "words">,
+  words: readonly { end: number; start: number }[],
+  owners: readonly (number | null)[],
+  minSamples = MIN_CLEAN_SAMPLES
+): Map<number, [number, number]> {
+  const parsed = turnsOnlyOf(heard);
+  const ranges = new Map<number, [number, number]>();
+  for (const [i] of heard.turns.entries()) {
+    const base = cleanClipRange(parsed, i, minSamples);
+    if (base === null) continue;
+    const expanded = expandedSampleRange(heard, words, owners, i, base);
+    if (expanded !== null) {
+      ranges.set(i, expanded);
+    }
+  }
+  return ranges;
+}

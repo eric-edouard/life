@@ -548,14 +548,17 @@ describe("hearPress after a registered wake", (): void => {
           expect(asks.map((a) => a.instruction.quote)).toStrictEqual([
             owner ? (covered ? `${wake} ${context}` : wake) : "",
             // No pause or speaker change separates the uncovered context from the request.
-            [
-              ...(covered ? [] : [context]),
-              next,
-              ...(correction ? [edit] : []),
-            ].join(" "),
+            owner
+              ? [
+                  ...(covered ? [] : [context]),
+                  next,
+                  ...(correction ? [edit] : []),
+                ].join(" ")
+              : "",
           ]);
           expect(asks[0]?.after.confidence).toBe(owner ? "high" : "low");
-          expect(asks[1]?.after.confidence).toBe("high");
+          expect(asks[1]?.after.confidence).toBe(owner ? "high" : "low");
+          expect(JSON.stringify(asks[1]?.after.pressTurns)).toContain(next);
         } finally {
           server.close();
           await rm(LEDGER, { force: true });
@@ -619,8 +622,8 @@ describe("retry after writing a press ask", (): void => {
         await drainPendingPresses(store, pending, [], NONE);
         expect(pending.size).toBe(0);
         expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
-          `${wake} Find a seat`,
-          "near the window.",
+          isOwner ? `${wake} Find a seat` : "",
+          isOwner ? "near the window." : "",
         ]);
       } finally {
         server.close();
@@ -632,7 +635,7 @@ describe("retry after writing a press ask", (): void => {
 
 describe("press without a wake", (): void => {
   for (const isOwner of [true, false]) {
-    test(`repeated presses keep one request with its correction, owner: ${isOwner}`, async (): Promise<void> => {
+    test(`press four seconds later gets its own entry without reusing the correction, owner: ${isOwner}`, async (): Promise<void> => {
       const request = "Remind me to call the bank.";
       const edit = "Actually make it tomorrow.";
       const server = voiceServer({
@@ -664,19 +667,368 @@ describe("press without a wake", (): void => {
           store,
           {
             id: "repeat",
-            pressedAt: "2026-10-19T10:00:09.000Z",
+            pressedAt: "2026-10-19T10:00:08.000Z",
             sourceId: "pendant-1",
           },
           NOW
         );
         const asks = readTasks();
-        expect(asks).toHaveLength(1);
-        expect(asks[0]?.ask.instruction.quote).toBe(`${request} ${edit}`);
-        expect(asks[0]?.ask.after.confidence).toBe("high");
+        expect(asks.map((t) => t.ask.instruction.quote)).toEqual([
+          isOwner ? `${request} ${edit}` : "",
+          "",
+        ]);
+        expect(asks.map((t) => t.ask.instruction.ref)).toEqual([
+          "press:edit",
+          "press:repeat",
+        ]);
+        expect(asks[0]?.ask.after.confidence).toBe(isOwner ? "high" : "low");
       } finally {
         server.close();
         await rm(LEDGER, { force: true });
       }
     });
   }
+});
+
+const pressOf = (id: string, pressedAt: string) => ({
+  id,
+  pressedAt,
+  sourceId: "pendant-1",
+});
+
+describe("a press beside a wake of another shape", (): void => {
+  for (const wakeFirst of [true, false]) {
+    test(`a split wake and a press ask its words once, wake first: ${wakeFirst}`, async (): Promise<void> => {
+      const server = voiceServer({
+        "/transcription-jobs/job-1/transcript": () => ({
+          turns: [{ text: "Hey." }, { text: "Life, send Ana the plan." }],
+        }),
+      });
+      const store = seedStore(
+        "c1",
+        "job-1",
+        "pendant-1",
+        "2026-10-19T10:00:05.000Z",
+        [
+          {
+            ...fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE, "c1", true),
+            endAt: "2026-10-19T10:00:01.000Z",
+          },
+          {
+            ...fed(1, "2026-10-19T10:00:01.500Z", NONE, NONE, "c1", true),
+            endAt: "2026-10-19T10:00:04.000Z",
+          },
+        ]
+      );
+      const press = () =>
+        hearPress(store, pressOf("split", "2026-10-19T10:00:05.000Z"), NOW);
+      try {
+        if (wakeFirst) await hear(store, "c1", "", NOW);
+        await press();
+        await hear(store, "c1", "", NOW);
+        await press();
+        const quotes = readTasks().map((t) => t.ask.instruction.quote);
+        expect(quotes.filter((q) => q.includes("send Ana"))).toHaveLength(1);
+        expect(quotes).toHaveLength(wakeFirst ? 2 : 1);
+      } finally {
+        server.close();
+        await rm(LEDGER, { force: true });
+      }
+    });
+  }
+
+  for (const next of ["Hey Life, what time is it?", "and then we left."]) {
+    test(`a press mid-turn takes only the words before it, then: ${next}`, async (): Promise<void> => {
+      const before = "Send Ana the plan. ";
+      const text = `${before}${next}`;
+      const server = voiceServer({
+        "/transcription-jobs/job-1/transcript": () => ({
+          turns: [
+            {
+              captureTiming: {
+                at: "2026-10-19T10:00:00.000Z",
+                text,
+                words: uniformWords(text),
+              },
+              text,
+            },
+          ],
+        }),
+      });
+      const store = seedStore(
+        "c1",
+        "job-1",
+        "pendant-1",
+        "2026-10-19T10:00:06.000Z",
+        [
+          {
+            ...fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE, "c1", true),
+            endAt: "2026-10-19T10:00:04.000Z",
+          },
+        ]
+      );
+      try {
+        // Four words of 350 ms end at 1.4 s, where the fifth starts.
+        await hearPress(store, pressOf("mid", "2026-10-19T10:00:01.390Z"), NOW);
+        await hear(store, "c1", "", NOW);
+        await hear(store, "c1", "", NOW);
+        expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
+          before.trim(),
+          ...(next.startsWith("Hey Life") ? [next] : []),
+        ]);
+      } finally {
+        server.close();
+        await rm(LEDGER, { force: true });
+      }
+    });
+  }
+
+  test("a refused wake leaves its words to the press", async (): Promise<void> => {
+    const text = "Hey Life, send Ana the plan.";
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": () => ({ turns: [{ text }] }),
+    });
+    const store = seedStore(
+      "c1",
+      "job-1",
+      "pendant-1",
+      "2026-10-19T10:00:05.000Z",
+      [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE, "c1", false),
+          endAt: "2026-10-19T10:00:04.000Z",
+        },
+      ]
+    );
+    try {
+      await hear(store, "c1", "", NOW);
+      await hearPress(store, pressOf("retry", "2026-10-19T10:00:05.000Z"), NOW);
+      const asks = readTasks().map((t) => t.ask);
+      expect(asks.map((a) => a.instruction.quote)).toStrictEqual(["", ""]);
+      expect(asks[1]?.after.pressTurns).toMatchObject([
+        { text, who: "unsure" },
+      ]);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+
+  test("a second press never repeats a wake's words from before the first press", async (): Promise<void> => {
+    const turns = [
+      { text: "Hey Life, send Ana the plan." },
+      { text: "And copy Ben." },
+      { text: "Also book a table." },
+    ];
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": () => ({ turns }),
+    });
+    const at = (s: number) => `2026-10-19T10:00:0${s}.000Z`;
+    const seed = (n: number) =>
+      [
+        [0, 2],
+        [3, 5],
+        [7, 8],
+      ]
+        .slice(0, n)
+        .map(([from = 0, to = 0], i) => ({
+          ...fed(i, at(from), NONE, NONE, "c1", true),
+          endAt: at(to),
+        }));
+    const store = seedStore("c1", "job-1", "pendant-1", at(5), seed(2));
+    try {
+      await hear(store, "c1", "", NOW);
+      await hearPress(store, pressOf("first", at(2)), NOW);
+      apply(store, pageFixture({ turns: seed(3) }), at(9));
+      await hearPress(store, pressOf("second", at(9)), NOW);
+      expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
+        "Hey Life, send Ana the plan. And copy Ben.",
+        "",
+        "Also book a table.",
+      ]);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+
+  for (const wakeFirst of [true, false]) {
+    test(`the same words recorded by two sources are asked once, wake first: ${wakeFirst}`, async (): Promise<void> => {
+      const text = "Hey Life, send Ana the plan.";
+      const server = voiceServer({
+        "/transcription-jobs/job-1/transcript": () => ({ turns: [{ text }] }),
+        "/transcription-jobs/job-mac/transcript": () => ({ turns: [{ text }] }),
+      });
+      const end = "2026-10-19T10:00:05.000Z";
+      const store = voiceStore();
+      apply(
+        store,
+        pageFixture({
+          conversations: [conversation("c1"), conversation("c-mac")],
+          jobs: [
+            jobRow("job-1", "pendant-1", end),
+            jobRow("job-mac", "mac-1", end),
+          ],
+          turns: [
+            {
+              ...fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE, "c1", true),
+              endAt: "2026-10-19T10:00:04.000Z",
+            },
+            {
+              ...fed(0, "2026-10-19T10:00:00.300Z", NONE, NONE, "c-mac", true),
+              endAt: "2026-10-19T10:00:03.800Z",
+              jobId: "job-mac",
+            },
+          ],
+        }),
+        end
+      );
+      try {
+        if (wakeFirst) await hear(store, "c-mac", "", NOW);
+        await hearPress(store, pressOf("twin", end), NOW);
+        await hear(store, "c-mac", "", NOW);
+        await hear(store, "c1", "", NOW);
+        expect(
+          readTasks()
+            .map((t) => t.ask.instruction.quote)
+            .filter(Boolean)
+        ).toStrictEqual([text]);
+      } finally {
+        server.close();
+        await rm(LEDGER, { force: true });
+      }
+    });
+  }
+
+  test("a wake after the press is still asked once the words before it changed", async (): Promise<void> => {
+    const before = "Send Ana the plan. ";
+    const wake = "Hey Life, what time is it?";
+    let text = `${before}${wake}`;
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": () => ({
+        turns: [
+          {
+            captureTiming: {
+              at: "2026-10-19T10:00:00.000Z",
+              text,
+              words: uniformWords(text),
+            },
+            text,
+          },
+        ],
+      }),
+    });
+    const store = seedStore(
+      "c1",
+      "job-1",
+      "pendant-1",
+      "2026-10-19T10:00:06.000Z",
+      [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE, "c1", true),
+          endAt: "2026-10-19T10:00:04.000Z",
+        },
+      ]
+    );
+    try {
+      await hearPress(store, pressOf("cut", "2026-10-19T10:00:01.390Z"), NOW);
+      text = `Send the plan. ${wake}`;
+      await hear(store, "c1", "", NOW);
+      expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
+        before.trim(),
+        wake,
+      ]);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+
+  /** The pendant's turns, then the computer's of the same speech, each `[from s, to s, text]`. */
+  const recordedTwice = (
+    pendant: readonly [number, number, string][],
+    mac: readonly [number, number, string][]
+  ) => {
+    const end = "2026-10-19T10:00:09.000Z";
+    const iso = (s: number) =>
+      new Date(Date.parse("2026-10-19T10:00:00.000Z") + s * 1000).toISOString();
+    const words = (of: typeof mac) => () => ({
+      turns: of.map((t) => ({ text: t[2] })),
+    });
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": words(pendant),
+      "/transcription-jobs/job-mac/transcript": words(mac),
+    });
+    const turnsOf = (of: typeof mac, conversationId: string, jobId: string) =>
+      of.map(([from, to], i) => ({
+        ...fed(i, iso(from), NONE, NONE, conversationId, true),
+        endAt: iso(to),
+        jobId,
+      }));
+    const store = voiceStore();
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c1"), conversation("c-mac")],
+        jobs: [
+          jobRow("job-1", "pendant-1", end),
+          jobRow("job-mac", "mac-1", end),
+        ],
+        turns: [
+          ...turnsOf(pendant, "c1", "job-1"),
+          ...turnsOf(mac, "c-mac", "job-mac"),
+        ],
+      }),
+      end
+    );
+    return { server, store };
+  };
+  const quotesOf = () =>
+    readTasks()
+      .map((t) => t.ask.instruction.quote)
+      .filter((q) => q !== "");
+
+  test("a request of two turns the computer asked is not asked again by the press", async (): Promise<void> => {
+    const { server, store } = recordedTwice(
+      [
+        [0, 2, "Hey Life, I'm hungry."],
+        [5, 7.1, "Book the table."],
+      ],
+      [
+        [0, 2, "Hey Life, I'm hungry."],
+        [5, 7, "Book the table."],
+      ]
+    );
+    try {
+      await hear(store, "c-mac", "", NOW);
+      await hearPress(store, pressOf("two", "2026-10-19T10:00:08.000Z"), NOW);
+      expect(quotesOf()).toStrictEqual([
+        "Hey Life, I'm hungry. Book the table.",
+      ]);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+
+  test("a wake only the computer heard, just after a press, is asked", async (): Promise<void> => {
+    const { server, store } = recordedTwice(
+      [[0, 4, "Send Ana the plan."]],
+      [
+        [0.2, 3.9, "Send Ana the plan."],
+        [5, 7, "Hey Life, what time is it?"],
+      ]
+    );
+    try {
+      await hearPress(store, pressOf("near", "2026-10-19T10:00:04.500Z"), NOW);
+      await hear(store, "c-mac", "", NOW);
+      expect(quotesOf()).toStrictEqual([
+        "Send Ana the plan.",
+        "Hey Life, what time is it?",
+      ]);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
 });

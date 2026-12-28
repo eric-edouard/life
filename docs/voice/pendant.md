@@ -258,14 +258,15 @@ spoken "Hey Life" wake, and runs the same main-session spoken-ask path (never ty
 `POST /quick-transcriptions` shortcut). The firmware's `double` event (raw 3) does nothing.
 
 The iPhone immediately acknowledges a live short press locally when alerts are allowed. This confirms only the press.
-A press alone can submit speech ending up to 15 seconds earlier. If a wake already covers part of that speech,
-the press keeps the remaining uninterrupted turns together, including corrections. The boundary is the wake’s last
-spoken turn, even if Life saved it during the next request. Within the two-minute lookback, a repeat press with no
-new speech follows the same device’s last uninterrupted request, whether it began with “Hey Life” or a press, while
-it awaits an answer or for 15 seconds after registration. Life checks completion at the instant of the press, even if
-the answer arrived during sync. A pending wake waits for speaker identification. Presses on one device wait for
-earlier presses to finish so a retry cannot lose words between presses. This never submits older speech. An unmatched
-empty press gets one status with the original press time.
+A press is about what was just heard, whoever said it: the uninterrupted speech ending up to 15 seconds before it, from the
+previous press on that device. Each press opens one entry, keyed by its own id, and always reaches the main session with
+`voice.pressInstruction` ("When I press the button") and the turns by speaker, as data; in silence, with the
+instruction alone. Only turns confirmed as his are his words. Unless every turn is, a message waits for his Send, and the
+instruction itself approves no send and no deletion. Words a "Hey Life" already asked are not asked again: the press then goes with no
+turns. A "Hey Life" Life refused asked nothing, so its words go with the press. A "Hey Life" said after the press is its own ask. A press waits while that wake is still being heard, and for earlier presses on its device.
+
+`POST /dictation/press` hears a press's last 30 seconds from live audio, on this computer alone, for the phone to send as
+`ask_life`'s `press`. It shares the entry with the recording's press: whichever comes first is answered, once.
 
 ⚠️ LED brightness: revived in Settings (`phone.pendantLight`: Dim 10, Low 35, Medium 65, Bright 100; Limitless only, no
 Off; applied when the Pendant is connected or on next connect unless it matches the last level sent,

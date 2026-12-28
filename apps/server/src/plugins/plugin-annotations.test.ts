@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 describe("plugin annotations store", () => {
-  test("set, batch read, update, delete, and excludes disabled plugins", () => {
+  test("set, batch read, update, delete, and excludes disabled plugins", async () => {
     const pluginsDir = makeTempDir("life-plugins-");
     const dataRoot = makeTempDir("life-plugin-data-");
 
@@ -121,7 +121,7 @@ describe("plugin annotations store", () => {
     expect(both.has("msg:whatsapp:3")).toBe(false);
 
     // Disable beta -> beta's annotations must disappear at read time.
-    setPluginEnabled("beta", false, pluginsDir);
+    await setPluginEnabled("beta", false, pluginsDir);
     const afterDisable = annotationsForEntities(
       "message",
       ["msg:whatsapp:1"],
