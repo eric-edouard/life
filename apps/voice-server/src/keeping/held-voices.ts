@@ -448,7 +448,6 @@ export function heldVoices(
               ? ("all" as const)
               : kept.map((part) => part.range)
             : null,
-        places,
         recording,
       };
     });
@@ -456,7 +455,7 @@ export function heldVoices(
 
   // Whether something of it entered.
   async function release(
-    { isOld, places, recording }: ReturnType<typeof decide>[number],
+    { isOld, recording }: ReturnType<typeof decide>[number],
     kept: Interval[] | "all"
   ) {
     const bytes = await heldAudio(db, recording);
@@ -473,17 +472,15 @@ export function heldVoices(
       await settleHeld(db, [recording.id], "deleted");
       return false;
     }
-    // A quiet range or a regroup may come while its audio is read and written: the next round decides again.
-    const isIn = await releaseHeld(
-      db,
-      audio,
-      recording,
-      part,
-      () =>
-        quietened().length === 0 &&
-        isGrouped([recording]) &&
-        JSON.stringify(placesOf(recording)) === JSON.stringify(places)
-    );
+    // Anything may come while its audio is read and written (a quiet range, a regroup): it enters only if it still would.
+    const isStillKept = () =>
+      quietened().length === 0 &&
+      Bun.deepEquals(
+        decide(clock().getTime()).find((d) => d.recording.id === recording.id)
+          ?.kept,
+        kept
+      );
+    const isIn = await releaseHeld(db, audio, recording, part, isStillKept);
     if (isIn) {
       record(db, "held.released", { recording: recording.id });
     }

@@ -133,3 +133,14 @@ test("identitySampleCount and cleanClipRange match Python 16 kHz truncation and 
     )
   ).toEqual([1.031, 4.081]);
 });
+
+test("a word with no length at the very start still counts, and a part of the turn bounds the sample", () => {
+  const heard = parsed(
+    [turn(0, 5)],
+    [word(0, 0), word(0.5, 1.6), word(1.6, 5)]
+  );
+  expect(sampleRange(heard, 0)).toEqual([0, 1.6]);
+  expect(sampleRange(parsed([turn(0, 20)], []), 0, undefined, [9, 12])).toEqual(
+    [9, 12]
+  );
+});

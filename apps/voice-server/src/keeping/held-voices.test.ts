@@ -528,6 +528,24 @@ test("the owner's voice was only played, known while it enters: nobody else ente
   expect(outcomes()[stranger]).toBeNull();
 });
 
+test("the owner's voice was only played, known while somebody enters for it later: they don't", async () => {
+  talk("1", 0, 10);
+  voice = 0;
+  await send(1, 1);
+  await s.held.pass();
+  voice = 3;
+  const stranger = await send(20, 6);
+  const put = s.audio.put.bind(s.audio);
+  const writing = spyOn(s.audio, "put").mockImplementation(async (...file) => {
+    writing.mockRestore();
+    await put(...file);
+    played();
+  });
+  await s.held.pass();
+  await s.held.pass();
+  expect(outcomes()[stranger]).toBeNull();
+});
+
 test("the owner's voice was only played, known after it entered: nobody enters later for it", async () => {
   talk("1", 0, 10);
   voice = 0;

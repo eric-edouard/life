@@ -44,7 +44,10 @@ export function sampleRange(
   parsed: ParsedTranscript,
   index: number,
   minSeconds: number = RECOGNITION.minTurnSeconds,
-  [from, to]: [number, number] = [0, Number.POSITIVE_INFINITY]
+  [from, to]: [number, number] = [
+    Number.NEGATIVE_INFINITY,
+    Number.POSITIVE_INFINITY,
+  ]
 ): [number, number] | null {
   const { turns, words } = parsed;
   const turn = turns[index];
