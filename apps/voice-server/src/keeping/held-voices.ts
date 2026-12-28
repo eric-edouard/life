@@ -13,7 +13,6 @@ import { captureRange, singleFlight, startsOf } from "../shared/index";
 import {
   match,
   type ProfilesByModel,
-  RECOGNITION,
   readProfiles,
   sampleRange,
 } from "../speakers/index";
@@ -38,6 +37,7 @@ import {
   modelKey,
   ownerHeardAt,
   pendingPressesForSource,
+  quietOf,
   record,
   releaseHeld,
   reportError,
@@ -170,6 +170,11 @@ export function heldVoices(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const isQuiet = (r: HeldRecording) => touchesQuiet(db, r.map, r.sourceId);
 
+  // Whether the owner was heard in it before, but for what a later quiet range covers: a voice note played, say.
+  const isOwnerIn = (sourceId: string, place: Place) =>
+    ownerHeardAt(db, sourceId, place).some(
+      (at) => quietOf(db, sourceId, [at, at + 1]).length === 0
+    );
   const quietened = () => waitingRecordings(db).filter(isQuiet);
   // A quiet range that came late: nothing of what it touches is heard, or stays heard.
   async function withdrawQuiet() {
@@ -271,20 +276,14 @@ export function heldVoices(
       ]
     );
     const wanted = transcript.turns
-      .flatMap(({ speakerId }, i) => {
-        const whole = sampleRange(transcript, i);
-        return whole && speakerId !== null
-          ? talks.flatMap(([from, to]) => {
-              const range: Interval = [
-                Math.max(whole[0], from),
-                Math.min(whole[1], to),
-              ];
-              return range[1] - range[0] >= RECOGNITION.minTurnSeconds
-                ? [{ range, speakerLabel: speakerId }]
-                : [];
-            })
-          : [];
-      })
+      .flatMap(({ speakerId }, i) =>
+        talks.flatMap((talk) => {
+          const range = sampleRange(transcript, i, undefined, talk);
+          return range && speakerId !== null
+            ? [{ range, speakerLabel: speakerId }]
+            : [];
+        })
+      )
       .map((turn, turnIndex) => ({ ...turn, turnIndex }));
     const result = await embedRanges(
       config,
@@ -407,7 +406,7 @@ export function heldVoices(
       const all = byPlace.get(place.id) ?? [];
       if (
         all.some(({ answer }) => answer === "yes") ||
-        ownerHeardAt(db, sourceId, place)
+        isOwnerIn(sourceId, place)
       ) {
         return "kept";
       }
@@ -481,7 +480,7 @@ export function heldVoices(
       recording,
       part,
       () =>
-        !isQuiet(recording) &&
+        quietened().length === 0 &&
         isGrouped([recording]) &&
         JSON.stringify(placesOf(recording)) === JSON.stringify(places)
     );

@@ -478,6 +478,68 @@ test("the owner speaking on across a split is heard on both sides of it: nothing
   expect(db.select().from(speechFragments).all()[0]?.map).toEqual(mapOf(0, 20));
 });
 
+test("a drawn-out word across the split: the owner is still heard on both sides", async () => {
+  pauseWorker();
+  talk("1", 0, 10);
+  splitAt(9 / 60);
+  voice = 0;
+  speech.heard = {
+    ...speech.heard,
+    words: [
+      ...Array.from({ length: 7 }, (_, i) => spokenWord(i, "early")),
+      { ...spokenWord(7, "long"), end: 11 },
+      ...Array.from({ length: 8 }, (_, i) => spokenWord(i + 11.5, "late")),
+    ],
+  };
+  const id = await send(1, 0);
+  await s.held.pass();
+  expect(speech.ranges.at(-1)).toHaveLength(2);
+  expect(outcomes()).toEqual({ [id]: "released" });
+  expect(db.select().from(speechFragments).all()[0]?.map).toEqual(mapOf(0, 20));
+});
+
+// What sounded like the owner at minute 1 was a voice note being played.
+const played = () =>
+  db
+    .insert(quietRanges)
+    .values({
+      endedAt: at(2),
+      id: "played",
+      source: "playback",
+      startedAt: at(1),
+    })
+    .run();
+
+test("the owner's voice was only played, known while it enters: nobody else enters for it", async () => {
+  talk("1", 0, 10);
+  voice = 3;
+  const stranger = await send(20, 6);
+  await s.held.pass();
+  voice = 0;
+  await send(1, 1);
+  const put = s.audio.put.bind(s.audio);
+  const writing = spyOn(s.audio, "put").mockImplementation(async (...file) => {
+    writing.mockRestore();
+    await put(...file);
+    played();
+  });
+  await s.held.pass();
+  await s.held.pass();
+  expect(outcomes()[stranger]).toBeNull();
+});
+
+test("the owner's voice was only played, known after it entered: nobody enters later for it", async () => {
+  talk("1", 0, 10);
+  voice = 0;
+  await send(1, 1);
+  await s.held.pass();
+  played();
+  voice = 3;
+  const stranger = await send(20, 6);
+  await s.held.pass();
+  expect(outcomes()[stranger]).toBeNull();
+});
+
 test("where conversations part isn't known yet: the owner's recording waits for it", async () => {
   voice = 0;
   setSystemTime(at(2));

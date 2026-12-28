@@ -271,19 +271,19 @@ export const saveOwnerHeard = (db: Db, sourceId: string, at: number[]) =>
       .run(sourceId, JSON.stringify(at.map(Math.round)))
   );
 
+/** When the owner was heard in that time. */
 export const ownerHeardAt = (
   db: Db,
   sourceId: string,
   { end, start }: { end: number; start: number }
 ) =>
-  withHolding(
-    db,
-    (client) =>
-      client
-        .query(
-          "select 1 from owner_heard where source_id = ? and at between ? and ? limit 1"
-        )
-        .get(sourceId, start, end) !== null
+  withHolding(db, (client) =>
+    client
+      .query<{ at: number }, [string, number, number]>(
+        "select at from owner_heard where source_id = ? and at between ? and ?"
+      )
+      .all(sourceId, start, end)
+      .map(({ at }) => at)
   );
 
 /** The first time a block's voices could be told from the owner's. */
