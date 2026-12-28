@@ -165,8 +165,6 @@ const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
       return "search_worker_failed";
     case "naming-queue":
       return "voice_naming_failed";
-    case "call-sound":
-      return "voice_speech_failed";
     case "codex.update":
       return "host_update_failed";
     case "imessage-automation.check":
@@ -329,7 +327,7 @@ type DiagnosticContext = z.infer<typeof DiagnosticContext>;
 const DurationBucket = z.enum(["<2s", "2-10s", "10-60s", "60-300s", "300s+"]);
 type DurationBucket = z.infer<typeof DurationBucket>;
 const durationBucketOf = (ms: number): DurationBucket =>
-  ms < 2_000
+  ms < 2000
     ? "<2s"
     : ms < 10_000
       ? "2-10s"
@@ -442,7 +440,6 @@ const SettingToggledEvent = z.strictObject({
     "screenOnPhone",
     "unlockFromPhone",
     "voice_speakers",
-    "voice_listensToCalls",
     "voice_transcriber",
     "phone_siri",
     "phone_androidSyncOn",

@@ -341,13 +341,6 @@
         "apps/server/src/host/status/overview/overview-page.test.ts",
         "apps/server/src/host/setup/mac-steps.test.ts"
       ]
-    },
-    "mac-step:permission:microphone": {
-      "status": "covered",
-      "tests": [
-        "apps/mac/Tests/HelperTests/SetupComputerScreenRenderedUITests.swift",
-        "apps/server/src/host/setup/mac-steps.test.ts"
-      ]
     }
   },
   "features": {

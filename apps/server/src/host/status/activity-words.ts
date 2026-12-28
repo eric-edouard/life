@@ -326,6 +326,8 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   ),
   "agent-service.turn": turnOf,
   "calendar.write": () => "Updated your Life calendar",
+  "call-sound.spool.failed": () => "Couldn’t move old call recordings aside",
+  "call-sound.spool.retired": upkeep("Moved old call recordings aside"),
   // His own tap in a chat: no news to him.
   "chat.act": upkeep("You did something in a chat"),
   "draft.send": sentOf,

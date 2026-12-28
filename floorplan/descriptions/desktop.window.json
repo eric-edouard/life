@@ -6,7 +6,7 @@
     },
     "apps/mac/Sources/LifeApp/SetupSteps/ComputerScreenStep.swift": {
       "name": "Computer reach setup page",
-      "description": "Asks for the three Mac permissions that show the screen on the phone and support calls."
+      "description": "Asks for the Mac permissions that remember the screen and show it on the phone."
     },
     "apps/mac/Sources/LifeApp/SetupSteps/PermissionsStep.swift": {
       "name": "Mac permissions screen",

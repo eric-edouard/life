@@ -47,19 +47,16 @@ test("a host keeps the archive, the gateway and the watcher always, the messagin
   ]);
 });
 
-test("both hosts listen to calls only while told to", () => {
+test("neither host ever supervises call-sound", () => {
   for (const windows of [false, true]) {
-    for (const isListening of [false, true]) {
-      const commands = supervisedOf({
-        agentService: false,
-        callSound: isListening,
-        canRunVoiceServer: false,
-        windows,
-      });
-      expect(commands.some(([name]) => name === "call-sound")).toBe(
-        isListening
-      );
-    }
+    const commands = supervisedOf({
+      agentService: false,
+      canRunVoiceServer: false,
+      windows,
+    });
+    expect(commands.some(([name]) => (name as string) === "call-sound")).toBe(
+      false
+    );
   }
 });
 

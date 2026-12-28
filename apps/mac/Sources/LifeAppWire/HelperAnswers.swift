@@ -53,7 +53,7 @@ public struct Info: Decodable, Sendable {
     public let fullDiskAccess: Bool?
     /// Server-verified transcription setup readiness (`transcriptionStepStatus`: `"done"` or `"needed"`).
     public let transcriptionStatus: String?
-    /// Whether "Teach Life your voice…" is offered (a pendant is paired or computer calls are on).
+    /// Whether "Teach Life your voice…" is offered outside a paired pendant (currently false).
     public let showTeachVoice: Bool?
     /// Whether "Export recordings…" is offered (recordings exist on this Mac).
     public let showExportRecordings: Bool?

@@ -782,7 +782,6 @@ export async function superviseCommand(): Promise<number> {
         undefined,
         readEmbedderModelStatus(),
         {
-          listensToCalls: settings().voice?.listensToCalls === true,
           showExportRecordings: hasExportableRecordings(),
         }
       ),

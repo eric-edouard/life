@@ -35,7 +35,7 @@ enum class FinishStep(val id: String, val setting: String) {
 /** What his screen is for, in the order the Mac asks: its window is about the first one that is on, else the first one of all
  * (the iPhone's `ScreenUse`). */
 enum class ScreenUse(private val setting: String) {
-    Find(SettingsMap.REMEMBERS_SCREEN), Calls("voice.listensToCalls"), Phone(SettingsMap.SCREEN_ON_PHONE);
+    Find(SettingsMap.REMEMBERS_SCREEN), Phone(SettingsMap.SCREEN_ON_PHONE);
 
     companion object {
         fun of(view: SettingsView?): ScreenUse = entries.firstOrNull { view?.setting(it.setting)?.value?.isOn == true } ?: Find
@@ -56,7 +56,6 @@ data class FinishWindow(val title: String, val button: String, val tab: String? 
                 else FinishWindow("Where should Life keep a copy?", "Back up here")
             FinishStep.Screen -> when (use) {
                 ScreenUse.Find -> FinishWindow("Find anything you saw", "Turn it on")
-                ScreenUse.Calls -> FinishWindow("Remember your calls", "Turn it on")
                 ScreenUse.Phone -> FinishWindow("Use this computer from your phone", "Turn it on")
             }
         }

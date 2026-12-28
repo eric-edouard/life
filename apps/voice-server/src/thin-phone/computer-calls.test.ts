@@ -1,4 +1,6 @@
-// A computer's calls (`computer:` sources): one made-up call, both sides in one track, from the upload to the feed.
+// Historical computer call recordings (`computer:` sources, capture retired):
+// already-accepted `raw_pages` drain cleanly through labeling/cutting/grouping and stay isolated from Pendant turns,
+// while every HTTP write route rejects new `computer:` uploads.
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 
@@ -7,6 +9,7 @@ import type { JobMap } from "@voice/db/schema";
 import {
   conversations,
   quietRanges,
+  rawPages,
   sources,
   speechFragments,
   transcriptionJobs,
@@ -20,7 +23,7 @@ import { groupSource } from "../cut/grouping";
 import { feed } from "../reads/feed";
 import { services } from "../services";
 import { memoryAudioStore } from "../store/audio-store";
-import { bought } from "../store/jobs";
+import { bought, pagesKey, storeAudio } from "../store/index";
 import { turn } from "../test-support/recognize-fixture";
 import {
   mapJob,
@@ -99,6 +102,39 @@ function setup(until: number) {
   return { app: createApp(s), at, audio, pages };
 }
 type World = ReturnType<typeof setup>;
+
+/** Seeds already-accepted `raw_pages` (`codec = 'computer'`), simulating audio uploaded just before upgrade. */
+async function seedStoredPages(
+  { audio }: World,
+  first: number,
+  seconds: number,
+  { from = T + first * SECOND, source = MAC } = {}
+) {
+  const all = Array.from({ length: seconds }, (_, i) => pageOf(first + i));
+  const bytes = new Uint8Array(Buffer.concat(all));
+  const sha = sha256Hex(bytes);
+  const key = pagesKey(source, first, sha);
+  expect(await storeAudio(audio, key, bytes, sha)).toBe(true);
+  env.db.insert(sources).values({ id: source }).onConflictDoNothing().run();
+  let offset = 0;
+  for (const [i, p] of all.entries()) {
+    env.db
+      .insert(rawPages)
+      .values({
+        codec: "computer",
+        length: p.length,
+        objectKey: key,
+        offset,
+        pageIndex: first + i,
+        sha256: sha256Hex(p),
+        sourceId: source,
+        startAt: new Date(from + i * SECOND),
+      })
+      .onConflictDoNothing()
+      .run();
+    offset += p.length;
+  }
+}
 
 async function upload(
   { app }: World,
@@ -199,12 +235,11 @@ const mapOf = (from: number, to: number): JobMap => ({
   separatorMs: 400,
 });
 
-test("a two-sided call is one conversation, both sides once, placed to the millisecond, and it closes by itself", async () => {
+test("already-accepted computer raw_pages drain cleanly after upgrade, placed to the millisecond, and close by itself", async () => {
   const world = setup(T + 40 * SECOND);
-  expect(await upload(world, 0, 25)).toBe(200);
-  // The upload cut off and sent again, as after a crash: nothing twice.
-  expect(await upload(world, 0, 25)).toBe(200);
-  expect(await upload(world, 25, 35)).toBe(200);
+  await seedStoredPages(world, 0, 25);
+  await seedStoredPages(world, 0, 25);
+  await seedStoredPages(world, 25, 35);
   world.at.now = T + 2 * MINUTE;
   await transcribe(world);
   expect(live()).toHaveLength(1);
@@ -223,6 +258,13 @@ test("a two-sided call is one conversation, both sides once, placed to the milli
   );
   expect(turns[0]?.startAt).toBe(new Date(T + SECOND).toISOString());
 
+  // Historical ingest read stays readable.
+  const ingest = await world.app.request(`/sources/${MAC}/ingest`, {
+    headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+    method: "GET",
+  });
+  expect(ingest.status).toBe(200);
+
   // Nothing more ever comes for it: ten quiet minutes close it.
   world.at.now = Date.now() + 11 * MINUTE;
   await world.pages.run();
@@ -234,7 +276,7 @@ test("the Pendant hearing it too: each turn stays in its own source's conversati
   const pendant = pendantHeard(T, T + 60 * SECOND, [
     "I will send Nora the plan.",
   ]);
-  await upload(world, 0, 60);
+  await seedStoredPages(world, 0, 60);
   world.at.now = T + 2 * MINUTE;
   await transcribe(world);
   const mac = live().find((c) => c.sourceId === MAC);
@@ -251,7 +293,7 @@ test("a computer's audio and the Pendant's never cover each other, whichever is 
   pendantHeard(T, T + 60 * SECOND, ["I will send Nora the plan."]);
   expect(bought(env.db, mapOf(T, T + 40 * SECOND), MAC)).toBe(false);
   env.reset();
-  await upload(world, 0, 60);
+  await seedStoredPages(world, 0, 60);
   world.at.now = T + 2 * MINUTE;
   await transcribe(world);
   expect(jobsOf(MAC)).toHaveLength(1);
@@ -272,7 +314,7 @@ test("the phone's quiet range takes nothing out of a call", async () => {
       })
       .run();
   }
-  await upload(world, 0, 60);
+  await seedStoredPages(world, 0, 60);
   world.at.now = T + 2 * MINUTE;
   await transcribe(world);
   expect(live().map((c) => c.kind)).toEqual(["conversation"]);
@@ -284,8 +326,8 @@ test("the phone's quiet range takes nothing out of a call", async () => {
 
 test("two calls apart are two conversations, and a page that can't be read is a break, never a guess", async () => {
   const world = setup(Number.POSITIVE_INFINITY);
-  await upload(world, 0, 30);
-  await upload(world, 30, 30, { from: T + 20 * MINUTE });
+  await seedStoredPages(world, 0, 30);
+  await seedStoredPages(world, 30, 30, { from: T + 20 * MINUTE });
   world.at.now = T + 25 * MINUTE;
   await world.pages.run();
   groupSource(env.db, MAC);
@@ -302,22 +344,94 @@ test("two calls apart are two conversations, and a page that can't be read is a 
   }
 });
 
-test("Life's token uploads a computer's sound alone", async () => {
+test("every write route refuses computer:* sources and Life token cannot upload pages", async () => {
   const world = setup(0);
+  const deviceHeaders = { Authorization: `Bearer ${OWNER_TOKEN}` };
+  const lifeHeaders = { Authorization: `Bearer ${LIFE}` };
   const refused = [
-    await upload(world, 0, 1, { source: PENDANT }),
-    await upload(world, 0, 1, { codec: "omi", source: PENDANT }),
-    await upload(world, 0, 1, { codec: "omi" }),
-    await upload(world, 0, 1, { withStart: false }),
-    await upload(world, 0, 1, { source: PENDANT, token: OWNER_TOKEN }),
+    await upload(world, 0, 1, { codec: "computer", source: MAC, token: LIFE }),
+    await upload(world, 0, 1, {
+      codec: "computer",
+      source: MAC,
+      token: OWNER_TOKEN,
+    }),
+    await upload(world, 0, 1, {
+      codec: "omi",
+      source: MAC,
+      token: OWNER_TOKEN,
+    }),
+    await upload(world, 0, 1, {
+      codec: "limitless",
+      source: MAC,
+      token: OWNER_TOKEN,
+    }),
+    await upload(world, 0, 1, {
+      codec: "computer",
+      source: PENDANT,
+      token: OWNER_TOKEN,
+    }),
+    await upload(world, 0, 1, { codec: "omi", source: PENDANT, token: LIFE }),
   ];
-  expect(refused).toEqual([403, 403, 400, 400, 400]);
-  expect(env.db.select().from(sources).all()).toEqual([]);
-  expect(env.db.select().from(speechFragments).all()).toEqual([]);
-  expect(await upload(world, 0, 1)).toBe(200);
-  const timeline = await world.app.request(`/sources/${MAC}/timeline`, {
-    headers: { Authorization: `Bearer ${LIFE}` },
+  expect(refused).toEqual([403, 400, 400, 400, 400, 403]);
+
+  const jsonReq = (path: string, method: "POST" | "PUT", body: unknown) =>
+    world.app.request(path, {
+      body: JSON.stringify(body),
+      headers: { ...deviceHeaders, "Content-Type": "application/json" },
+      method,
+    });
+  const speechForm = new FormData();
+  speechForm.append("audio", new File([new Uint8Array([1, 2, 3])], "a.ogg"));
+  speechForm.append("metadata", "{}");
+  const speech = await world.app.request(`/sources/${MAC}/speech/0`, {
+    body: speechForm,
+    headers: deviceHeaders,
     method: "PUT",
   });
-  expect(timeline.status).toBe(403);
+  const timeline = await jsonReq(`/sources/${MAC}/timeline`, "PUT", {
+    heardThrough: new Date(T).toISOString(),
+    sentThrough: new Date(T).toISOString(),
+    spans: [],
+  });
+  const wake = await jsonReq(`/sources/${MAC}/wakes`, "POST", {
+    end: new Date(T + SECOND).toISOString(),
+    start: new Date(T).toISOString(),
+  });
+  const wakeEnd = await jsonReq(`/sources/${MAC}/wakes/speech-end`, "POST", {
+    speechEnd: new Date(T + 2 * SECOND).toISOString(),
+    start: new Date(T).toISOString(),
+  });
+  const press = await jsonReq(`/sources/${MAC}/presses`, "POST", {
+    id: randomUUID(),
+    pressedAt: new Date(T).toISOString(),
+  });
+  const packBytes = new Uint8Array([1, 2, 3]);
+  const pack = await world.app.request(`/backup/packs/${MAC}/p1.pack`, {
+    body: packBytes,
+    headers: {
+      ...deviceHeaders,
+      "X-Content-Sha256": sha256Hex(packBytes),
+    },
+    method: "PUT",
+  });
+  const sourceDb = await world.app.request(`/backup/source-db/${MAC}`, {
+    body: packBytes,
+    headers: {
+      ...deviceHeaders,
+      "X-Content-Sha256": sha256Hex(packBytes),
+    },
+    method: "PUT",
+  });
+  const lifeTimeline = await world.app.request(`/sources/${MAC}/timeline`, {
+    headers: lifeHeaders,
+    method: "PUT",
+  });
+
+  expect(
+    [speech, timeline, wake, wakeEnd, press, pack, sourceDb, lifeTimeline].map(
+      (r) => r.status
+    )
+  ).toEqual([400, 400, 400, 400, 400, 400, 400, 403]);
+  expect(env.db.select().from(sources).all()).toEqual([]);
+  expect(env.db.select().from(speechFragments).all()).toEqual([]);
 });

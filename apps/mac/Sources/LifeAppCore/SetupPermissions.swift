@@ -11,7 +11,6 @@ public enum PermissionID: String, CaseIterable, Identifiable, Sendable {
     case calendars = "calendars"
     case reminders = "reminders"
     case photos = "photos"
-    case microphone = "microphone"
     case messages = "automation"
 
     public var id: String { rawValue }
@@ -21,9 +20,9 @@ public enum PermissionID: String, CaseIterable, Identifiable, Sendable {
         .fullDiskAccess, .screenRecording, .accessibility, .loginItems,
     ]
 
-    /// The six one-press Allow dialogs grouped under the expandable Quick permissions row.
+    /// The five one-press Allow dialogs grouped under the expandable Quick permissions row.
     public static let quick: [PermissionID] = [
-        .contacts, .calendars, .reminders, .photos, .microphone, .messages,
+        .contacts, .calendars, .reminders, .photos, .messages,
     ]
 
     public var isQuick: Bool { Self.quick.contains(self) }
@@ -43,14 +42,13 @@ public enum PermissionID: String, CaseIterable, Identifiable, Sendable {
     public func title(macOSMajor: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion) -> String {
         switch self {
         case .fullDiskAccess: "Full Disk Access"
-        case .screenRecording: "Screen & System Audio Recording"
+        case .screenRecording: "Screen Recording"
         case .accessibility: Self.accessibilityTitle(macOSMajor: macOSMajor)
         case .loginItems: "Login Items"
         case .contacts: "Contacts"
         case .calendars: "Calendars"
         case .reminders: "Reminders"
         case .photos: "Photos"
-        case .microphone: "Microphone"
         case .messages: "Messages"
         }
     }
@@ -58,14 +56,13 @@ public enum PermissionID: String, CaseIterable, Identifiable, Sendable {
     public var subtitle: String {
         switch self {
         case .fullDiskAccess: "Messages, Apple Notes, Apple Mail and cloud backups"
-        case .screenRecording: "See and hear this Mac"
+        case .screenRecording: "See this Mac"
         case .accessibility: "Agents and your phone can click here"
         case .loginItems: "Life starts when your Mac does"
         case .contacts: "Names instead of numbers"
         case .calendars: "Your schedule, and events you approve"
         case .reminders: "The to-dos you already keep"
         case .photos: "Find a photo or a receipt by asking"
-        case .microphone: "Your side of a call"
         case .messages: "React, reply, edit and unsend"
         }
     }
@@ -73,7 +70,7 @@ public enum PermissionID: String, CaseIterable, Identifiable, Sendable {
     public var deniedLine: String {
         switch self {
         case .fullDiskAccess: "Life can’t read Messages, Apple Notes or Apple Mail yet"
-        case .screenRecording: "Life can’t see or hear this Mac yet"
+        case .screenRecording: "Life can’t see this Mac yet"
         case .accessibility: "Agents and your phone can’t click yet"
         case .loginItems: "Switched off in System Settings"
         default: "You said no when your Mac asked"
@@ -83,14 +80,13 @@ public enum PermissionID: String, CaseIterable, Identifiable, Sendable {
     public var why: String {
         switch self {
         case .fullDiskAccess: "Your Mac keeps these apps closed to everyone until you say yes."
-        case .screenRecording: "Lets Life see this screen and hear what it plays. It can’t click or type."
+        case .screenRecording: "Lets Life see this screen. It can’t click or type."
         case .accessibility: "Lets Life’s agents click and type on this Mac, and lets your phone control it."
         case .loginItems: "After a restart, Life is back before you are."
         case .contacts: "Matches names, numbers and emails, so Life knows who you’re talking to."
         case .calendars: "Reads your schedule, and adds the events you approve."
         case .reminders: "Reads your Apple Reminders, and adds or ticks off the ones you ask for."
         case .photos: "Finds photos, receipts and screenshots when you ask."
-        case .microphone: "Hears your side of calls on this Mac, so Life remembers both."
         case .messages: "Lets Life react, reply, edit and unsend in Messages, when you tap."
         }
     }
@@ -106,7 +102,6 @@ public enum PermissionID: String, CaseIterable, Identifiable, Sendable {
         case .screenRecording:
             [
                 "Remember the words on your screen",
-                "Remember calls and what this Mac plays",
                 "See this Mac from your phone",
             ]
         case .accessibility:
@@ -144,7 +139,6 @@ public enum PermissionID: String, CaseIterable, Identifiable, Sendable {
             case .calendars: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"
             case .reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders"
             case .photos: "x-apple.systempreferences:com.apple.preference.security?Privacy_Photos"
-            case .microphone: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
             case .messages: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
             }
         return raw.flatMap(URL.init(string:))
@@ -252,7 +246,6 @@ extension Setup {
             }
         case .screenRecording:
             return screenOnPhone == true
-                || listensToCalls == true
                 || (remembersWords == true && screenSource != "satellite")
         case .accessibility:
             return screenOnPhone == true
@@ -260,8 +253,6 @@ extension Setup {
                 || sources.contains("imessage")
         case .loginItems:
             return openAtLogin != false
-        case .microphone:
-            return listensToCalls == true
         case .calendars:
             return sources.contains("calendar") || hasApplePastCalendar
         case .reminders:
@@ -513,10 +504,9 @@ extension Setup {
             }
         }
 
-        // Sync Screen Recording / Accessibility / Microphone into `screenAccess` so other views stay accurate.
+        // Sync Screen Recording / Accessibility into `screenAccess` so other views stay accurate.
         screenAccess["screen_recording"] = permissionState(.screenRecording).isOn ? "done" : "missing"
         screenAccess["accessibility"] = permissionState(.accessibility).isOn ? "done" : "missing"
-        screenAccess["microphone"] = permissionState(.microphone).isOn ? "done" : "missing"
 
         if !newlyReverified.isEmpty {
             let settleIDs = newlyReverified

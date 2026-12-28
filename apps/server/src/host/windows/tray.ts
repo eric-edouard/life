@@ -60,7 +60,7 @@ export interface TrayMenu {
   rows: TrayRow[];
   /** Whether Export recordings… should be offered (recordings exist). */
   showExportRecordings: boolean;
-  /** Whether Teach Life your voice… should be offered (pendant paired or listening to calls). */
+  /** Whether Teach Life your voice… should be offered (pendant paired). */
   showTeachVoice: boolean;
   /** Life is set up: the tray offers "Move to another computer…". */
   started?: boolean;
@@ -191,7 +191,7 @@ export function trayMenuOf(
   handoffs: readonly ComputerHandoff[] = [],
   update?: TrayUpdate,
   embedder?: EmbedderModelStatus,
-  options?: { listensToCalls?: boolean; showExportRecordings?: boolean }
+  options?: { showExportRecordings?: boolean }
 ): TrayMenu {
   const pendant = integrations.find((i) => i.id === "pendant");
   const isPaired = pendant !== undefined && isPendantPaired(pendant);
@@ -200,7 +200,7 @@ export function trayMenuOf(
       handoffs.length > 0 || integrations.some((i) => i.state === "broken"),
     rows: trayRowsOf(integrations, handoffs, embedder),
     showExportRecordings: options?.showExportRecordings === true,
-    showTeachVoice: isPaired || options?.listensToCalls === true,
+    showTeachVoice: isPaired,
     ...(update === undefined ? {} : { update }),
   };
 }

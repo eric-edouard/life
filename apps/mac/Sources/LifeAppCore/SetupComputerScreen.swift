@@ -4,13 +4,11 @@ import LifeAppWire
 /// What macOS keeps from Life until he allows it (`life computer-screen`): the raw values are the helper's checks.
 public enum ScreenPart: String, CaseIterable, Sendable {
     case screen = "screen_recording"
-    case microphone
     case control = "accessibility"
 
     var answer: String {
         switch self {
         case .screen: "Turn it on"
-        case .microphone: "Allow microphone"
         case .control: "Allow control"
         }
     }
@@ -18,21 +16,19 @@ public enum ScreenPart: String, CaseIterable, Sendable {
 
 /// What his screen is for, one at a time (his pick of 25 Dec 2026): each use is one setting, over what macOS must allow.
 public enum ScreenUse: String, CaseIterable, Sendable {
-    case find, calls, phone
+    case find, phone
 
     var setting: String {
         switch self {
         case .find: "screen.remembersWords"
-        case .calls: "voice.listensToCalls"
         case .phone: "host.screenOnPhone"
         }
     }
 
-    /// The screen first: without it none of them works. Any other one missing leaves the use on with less.
+    /// The screen first: without it neither works. Any other one missing leaves the use on with less.
     var parts: [ScreenPart] {
         switch self {
         case .find: [.screen]
-        case .calls: [.screen, .microphone]
         case .phone: [.screen, .control]
         }
     }
@@ -64,7 +60,6 @@ extension Setup {
         for part in screenUse.parts where !isAllowed(part) {
             switch part {
             case .screen: return .screenRecording
-            case .microphone: return .microphone
             case .control: return .accessibility
             }
         }
@@ -90,14 +85,13 @@ extension Setup {
     func isOn(_ use: ScreenUse) -> Bool {
         switch use {
         case .find: remembersWords == true && screenSource != "satellite"
-        case .calls: listensToCalls == true
         case .phone: screenOnPhone == true
         }
     }
 
     /// Screen uses collected locally on this Mac (excluding Screen Words when offloaded to a satellite).
     private var localScreenUses: [ScreenUse] {
-        screenSource == "satellite" ? [.calls, .phone] : ScreenUse.allCases
+        screenSource == "satellite" ? [.phone] : ScreenUse.allCases
     }
 
     /// Whether any enabled screen use is missing its required OS permission on this Mac.
@@ -130,9 +124,6 @@ extension Setup {
         screenAccess = access
         if let screen = access[ScreenPart.screen.rawValue] {
             UsageReporter.shared.recordPermission("screen_recording", state: screen == "done" ? "granted" : "denied")
-        }
-        if let mic = access[ScreenPart.microphone.rawValue] {
-            UsageReporter.shared.recordPermission("microphone", state: mic == "done" ? "granted" : "denied")
         }
     }
 

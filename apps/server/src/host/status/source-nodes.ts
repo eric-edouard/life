@@ -27,11 +27,7 @@ type UnfinishedImportNow = NonNullable<ReturnType<typeof assistantImportNow>>;
 /** What the map asks of the computer it runs on. */
 export type OverviewHost = Pick<
   HostPlatform,
-  | "asksFullDiskAccess"
-  | "callListener"
-  | "computerWord"
-  | "importsRecordings"
-  | "keepsVoice"
+  "asksFullDiskAccess" | "computerWord" | "importsRecordings" | "keepsVoice"
 > & {
   readHostComputer?: HostPlatform["readHostComputer"];
 };
@@ -72,8 +68,6 @@ export interface SourcesRead {
   isVoiceRead?: boolean;
   /** Whether a pendant is currently paired (`Paired` in the 3-state model). */
   isPendantPaired?: boolean;
-  /** Whether computer calls are being listened to (`voice.listensToCalls`). */
-  listensToCalls?: boolean;
   /** The sources whose count failed: whether Life holds anything of them is not known. */
   uncounted?: readonly string[];
   transcriber: "hybrid" | "local" | "mai";
@@ -647,28 +641,18 @@ export function sourceNodesOf(
 ): OverviewNode[] {
   const speech = r.integrations?.find((i) => i.id === "voice");
   return MAP_SOURCES.flatMap((s) => {
-    if (
-      s.kind === "voice" &&
-      r.isPendantPaired === false &&
-      r.listensToCalls !== true
-    ) {
+    if (s.kind === "voice" && r.isPendantPaired === false) {
       return [];
     }
     const i = integrationOf(r, s.id);
     if (!i && (r.integrations !== undefined || !listed.has(s.id))) {
       return [];
     }
-    const isCallsOnly = s.kind === "voice" && r.isPendantPaired === false;
-    const about = isCallsOnly
-      ? "Your computer calls, turned into text."
-      : s.kind === "voice"
+    const about =
+      s.kind === "voice"
         ? "What your pendant records, turned into text."
         : s.about;
-    const name = isCallsOnly
-      ? "Calls"
-      : s.kind === "voice"
-        ? "Pendant"
-        : s.name;
+    const name = s.kind === "voice" ? "Pendant" : s.name;
     const { group, icon, id } = s;
     const base = { about, group, icon, id, name, privacy: privacyOf(r, s) };
     if (!i) {

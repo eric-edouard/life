@@ -32,7 +32,6 @@ public struct SetupSettings: Decodable, Sendable {
     public let host: Host?
     /// Where the encrypted copy goes, once a backup is set.
     public let backup: Backup?
-    public let voice: Voice?
     public let screen: Screen?
     public let photos: Photos?
     public let pastCalendar: PastCalendar?
@@ -59,11 +58,6 @@ public struct SetupSettings: Decodable, Sendable {
         public let remembersWords: Bool?
         /// Where screen words are collected (`"local"` or `"satellite"`).
         public let source: String?
-    }
-
-    public struct Voice: Decodable, Sendable {
-        /// Listens to calls, once he answered.
-        public let listensToCalls: Bool?
     }
 
     public struct Backup: Decodable, Sendable {

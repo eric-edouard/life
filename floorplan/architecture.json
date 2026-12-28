@@ -464,11 +464,10 @@
       "parent": "host.sources",
       "label": "Voice recordings",
       "kind": "feature",
-      "summary": "Reads conversations from the voice server, and sends it the sound of calls on the computer.",
+      "summary": "Reads conversations from the voice server.",
       "paths": [
         "apps/server/src/voice-server/**",
-        "apps/server/src/sources/voice/**",
-        "apps/server/src/host/processes/call-sound*.ts"
+        "apps/server/src/sources/voice/**"
       ]
     },
     {
@@ -1314,9 +1313,9 @@
       "parent": "desktop",
       "label": "Mac system helpers",
       "kind": "service",
-      "summary": "Give the host access to the screen, call sound, calendar, reminders and lock screen.",
+      "summary": "Give the host access to the screen, calendar, reminders and lock screen.",
       "paths": [
-        "apps/mac/Sources/{LifeListen,ListenRules,LifeEventKit,LifeReminderKit,LifeScreen,ScreenRules}/**"
+        "apps/mac/Sources/{LifeEventKit,LifeReminderKit,LifeScreen,ScreenRules}/**"
       ]
     },
     {
@@ -1334,7 +1333,7 @@
       "parent": "desktop",
       "label": "Windows system helpers",
       "kind": "service",
-      "summary": "Give the host access to the Windows screen and to call sound.",
+      "summary": "Give the host access to the Windows screen.",
       "paths": [
         "apps/windows-screen/**"
       ]
@@ -1927,24 +1926,6 @@
       "label": "rules every source follows"
     },
     {
-      "from": "host.sources.voice",
-      "to": "desktop.helpers",
-      "kind": "call",
-      "label": "captures call sound"
-    },
-    {
-      "from": "host.sources.voice",
-      "to": "desktop.windows",
-      "kind": "call",
-      "label": "captures call sound"
-    },
-    {
-      "from": "host.sources.voice",
-      "to": "voice.api",
-      "kind": "http",
-      "label": "recorded calls"
-    },
-    {
       "from": "host.sources.chats",
       "to": "host.sources.archive",
       "kind": "data",
@@ -2296,7 +2277,7 @@
       "from": "host.operations.commands",
       "to": "host.operations.processes",
       "kind": "call",
-      "label": "runs the voice server and call recording"
+      "label": "runs the voice server"
     },
     {
       "from": "host.foundations.models",

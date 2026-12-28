@@ -83,7 +83,6 @@ public final class Setup {
     // "Let your computer reach you": his answers in the settings, what macOS allows, the uses the page walks through and
     // where it is, then the parts asked for that one on this visit.
     public internal(set) var screenOnPhone: Bool?
-    public internal(set) var listensToCalls: Bool?
     public internal(set) var remembersWords: Bool?
     public internal(set) var screenSource: String?
     public internal(set) var photosSource: String?
@@ -505,7 +504,6 @@ public final class Setup {
         neverSleepAnswered = read.host?.neverSleep
         screenOnPhone = read.host?.screenOnPhone
         unlockFromPhone = read.host?.unlockFromPhone
-        listensToCalls = read.voice?.listensToCalls
         remembersWords = read.screen?.remembersWords
         screenSource = read.screen?.source
         photosSource = read.photos?.source

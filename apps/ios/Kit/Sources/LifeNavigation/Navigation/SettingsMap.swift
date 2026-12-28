@@ -69,7 +69,7 @@ public enum SettingsMap {
     /// Whether See my computer may open.
     public static let screenOnPhone = "host.screenOnPhone"
     /// What the computer's screen permission serves.
-    static let computerScreen = [screenOnPhone, remembersScreen, "voice.listensToCalls"]
+    static let computerScreen = [screenOnPhone, remembersScreen]
     /// Remember the screen, and the apps it leaves out: on its own page.
     public static let remembersScreen = "screen.remembersWords"
     public static let excludedApps = "screen.excludedApps"
@@ -155,7 +155,7 @@ public enum SettingsMap {
         .computer: [
             Group(
                 title: "",
-                entries: [unlockFromPhone, screenOnPhone, "voice.listensToCalls", "openAtLogin"].map(Entry.one))
+                entries: [unlockFromPhone, screenOnPhone, "openAtLogin"].map(Entry.one))
         ],
     ]
 

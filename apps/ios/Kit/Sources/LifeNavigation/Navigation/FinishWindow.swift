@@ -6,11 +6,11 @@ public enum ComputerSystem: Hashable, Sendable, CaseIterable { case mac, windows
 /// What his screen is for, in the order the Mac asks: its window is about the first one that is on and not allowed yet,
 /// else the first one of all.
 public enum ScreenUse: Hashable, Sendable, CaseIterable {
-    case find, calls, phone
+    case find, phone
 
     init(_ view: SettingsView?) {
         let settings = zip(
-            Self.allCases, [SettingsMap.remembersScreen, "voice.listensToCalls", SettingsMap.screenOnPhone])
+            Self.allCases, [SettingsMap.remembersScreen, SettingsMap.screenOnPhone])
         self = settings.first { view?.setting($0.1)?.value.isOn == true }?.0 ?? .find
     }
 }
@@ -34,7 +34,6 @@ public struct FinishWindow: Hashable, Sendable {
         case .backup where isRepair: FinishWindow(title: "Life already keeps a copy", button: "Continue")
         case .backup: FinishWindow(title: "Where should Life keep a copy?", button: "Back up here")
         case .screen where use == .find: FinishWindow(title: "Find anything you saw", button: "Turn it on")
-        case .screen where use == .calls: FinishWindow(title: "Remember your calls", button: "Turn it on")
         case .screen: FinishWindow(title: "Use this computer from your phone", button: "Turn it on")
         }
     }

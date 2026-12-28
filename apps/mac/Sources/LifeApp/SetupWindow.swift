@@ -346,7 +346,7 @@ extension SetupHost {
             if SMAppService.mainApp.status != .enabled {
                 SMAppService.openSystemSettingsLoginItems()
             }
-        case .contacts, .calendars, .reminders, .photos, .microphone, .messages:
+        case .contacts, .calendars, .reminders, .photos, .messages:
             if currentState == .denied {
                 if let url = id.settingsPaneURL { Browser.open(url) }
                 return

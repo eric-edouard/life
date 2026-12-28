@@ -55,8 +55,6 @@ const PANES: Record<AccessCheck, string> = {
   disk_free: "x-apple.systempreferences:com.apple.settings.Storage",
   full_disk_access:
     "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
-  microphone:
-    "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
   photos:
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Photos",
   reminders:
@@ -71,7 +69,6 @@ const HelperStatuses = z
     automation: AccessStatus,
     calendars: AccessStatus,
     contacts: AccessStatus,
-    microphone: AccessStatus,
     photos: AccessStatus,
     reminders: AccessStatus.optional(),
     screen_recording: AccessStatus,

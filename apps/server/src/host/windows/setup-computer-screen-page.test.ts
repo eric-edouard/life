@@ -9,7 +9,7 @@ import { createSetupReporter } from "../setup/setup-reporting";
 import { isSetupCommand, serveSetup } from "./setup-server";
 
 // "Let your computer reach you" in headless Chrome over a made-up Life, one use at a time: what each tap writes and asks,
-// a language or a microphone Windows keeps, "Not now", a reload in the middle, and the page opened on a PC already set up.
+// a language Windows keeps, "Not now", and the page opened on a PC already set up.
 
 const Asked = z.object({ args: z.array(z.string()) });
 const setup = serveSetup(
@@ -30,17 +30,14 @@ afterAll(async () => {
   setup.close();
 }, 30_000);
 
-/** The page over a made-up PC: `isMicOff` is Windows' own switch, which only the PC's Settings turns on, `unread` the
- * language it can't read, and `install` what adding it answers. */
+/** The page over a made-up PC: `unread` is the language it can't read, and `install` what adding it answers. */
 async function open({
   install,
-  isMicOff = false,
   isStarted = false,
   settings = {},
   unread = "",
 }: {
   install?: { code?: number; status?: string };
-  isMicOff?: boolean;
   isStarted?: boolean;
   settings?: Record<string, Record<string, unknown>>;
   unread?: string;
@@ -49,7 +46,6 @@ async function open({
     throw new Error("Chrome was checked before opening the page");
   }
   const pc = {
-    isMicOff,
     ran: [] as string[],
     settings,
     unread,
@@ -76,7 +72,6 @@ async function open({
     if (line === "computer-screen status") {
       out = JSON.stringify({
         accessibility: "done",
-        microphone: pc.isMicOff ? "refused" : "done",
         screen_recording: "done",
       });
     } else if (line === "computer-screen ocr-status") {
@@ -126,7 +121,6 @@ const title = (page: Page, words: string) =>
 const left = (page: Page) =>
   page.locator("h2.reach-title").waitFor({ state: "detached" });
 const FIND = "Find anything you saw";
-const CALLS = "Remember your calls";
 const PHONE = "Use this computer from your phone";
 
 test.skipIf(!browser)(
@@ -136,17 +130,13 @@ test.skipIf(!browser)(
     await title(page, FIND);
     await shot(page, "1-find");
     await go(page, "Turn it on").click();
-    await title(page, CALLS);
-    expect(pc.ran).toEqual(["settings set screen.remembersWords true --setup"]);
-    await shot(page, "2-calls");
-    await go(page, "Turn it on").click();
     await title(page, PHONE);
+    expect(pc.ran).toEqual(["settings set screen.remembersWords true --setup"]);
     await shot(page, "3-phone");
     await go(page, "Turn it on").click();
     await left(page);
     expect(pc.ran).toEqual([
       "settings set screen.remembersWords true --setup",
-      "settings set voice.listensToCalls true --setup",
       "settings set host.screenOnPhone true --setup",
     ]);
   },
@@ -165,7 +155,7 @@ test.skipIf(!browser)(
     expect(pc.ran).toEqual(["computer-screen install-ocr fr-FR"]);
     await shot(page, "5-french-adding");
     await go(page, "Continue").click();
-    await title(page, CALLS);
+    await title(page, PHONE);
     expect(pc.ran.at(-1)).toBe(
       "settings set screen.remembersWords true --setup"
     );
@@ -197,34 +187,10 @@ test.skipIf(!browser)(
     await go(page, "Try again").waitFor();
     await shot(page, "6-french-failed");
     await skip(page).click();
-    await title(page, CALLS);
+    await title(page, PHONE);
     expect(pc.ran.at(-1)).toBe(
       "settings set screen.remembersWords false --setup"
     );
-  },
-  30_000
-);
-
-test.skipIf(!browser)(
-  "a microphone Windows keeps is asked once; a reload comes back to the use he was on",
-  async () => {
-    const { page, pc } = await open({ isMicOff: true });
-    await skip(page).click();
-    await title(page, CALLS);
-    await go(page, "Allow microphone").click();
-    await page.getByText("No calls are remembered").waitFor();
-    expect(pc.ran.at(-1)).toBe("computer-screen ask microphone");
-    expect(await skip(page).isHidden()).toBe(true);
-    await shot(page, "7-microphone-off");
-    await page.reload();
-    await title(page, CALLS);
-    await go(page, "Allow microphone").click();
-    await page.locator("[data-screen-ask=microphone]").waitFor();
-    pc.isMicOff = false;
-    await page.getByText("Telling them is up to you.").waitFor();
-    await go(page, "Turn it on").click();
-    await title(page, PHONE);
-    expect(pc.settings.voice?.listensToCalls).toBe(true);
   },
   30_000
 );
@@ -234,19 +200,16 @@ test.skipIf(!browser)(
   async () => {
     const { page, pc } = await open();
     await skip(page).click();
-    await title(page, CALLS);
+    await title(page, PHONE);
     await page.locator("#back").click();
     await title(page, FIND);
     await skip(page).click();
-    await title(page, CALLS);
-    await go(page, "Turn it on").click();
     await title(page, PHONE);
     await skip(page).click();
     await left(page);
     expect(pc.settings).toEqual({
       host: { screenOnPhone: false },
       screen: { remembersWords: false },
-      voice: { listensToCalls: true },
     });
   },
   30_000
@@ -258,7 +221,6 @@ test.skipIf(!browser)(
     const isOn = {
       host: { screenOnPhone: true },
       screen: { remembersWords: true },
-      voice: { listensToCalls: true },
     };
     const broken = await open({
       isStarted: true,
@@ -275,13 +237,13 @@ test.skipIf(!browser)(
 
     const off = await open({
       isStarted: true,
-      settings: { ...isOn, voice: { listensToCalls: false } },
+      settings: { ...isOn, host: { screenOnPhone: false } },
     });
-    await title(off.page, CALLS);
+    await title(off.page, PHONE);
     await go(off.page, "Turn it on").click();
     await left(off.page);
     expect(off.pc.ran).toEqual([
-      "settings set voice.listensToCalls true --setup",
+      "settings set host.screenOnPhone true --setup",
     ]);
     await off.page.close();
 

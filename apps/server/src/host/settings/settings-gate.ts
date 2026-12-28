@@ -4,8 +4,8 @@ import { clock, MIN, SECOND } from "../../core/clock";
 import {
   countBucketOf,
   reportToDeveloper,
-  type SettingToggledKey,
 } from "../../core/developer-reporting";
+import type { SettingToggledKey } from "../../core/developer-reporting";
 import type { EngineChoice } from "../../core/engine";
 import { isOn, off } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
@@ -169,7 +169,6 @@ const SETTING_TOGGLE_KEYS: Record<string, SettingToggledKey> = {
   "host.screenOnPhone": "screenOnPhone",
   "host.unlockFromPhone": "unlockFromPhone",
   "voice.speakers": "voice_speakers",
-  "voice.listensToCalls": "voice_listensToCalls",
   "voice.transcriber": "voice_transcriber",
   "phone.siri": "phone_siri",
   "phone.androidSyncOn": "phone_androidSyncOn",

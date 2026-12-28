@@ -341,7 +341,7 @@ export async function stageLocalSpeech(app: string, root = ROOT) {
   );
 }
 
-/** `life-screen.exe`, `life-listen.exe`, and `life-window.exe` beside `life.exe`, from their pinned toolchain and
+/** `life-screen.exe` and `life-window.exe` beside `life.exe`, from their pinned toolchain and
  * `Cargo.lock` (apps/windows-screen). They build on Windows alone: a package made elsewhere has none, and Life says so. */
 async function stageScreen(app: string) {
   const cwd = join(ROOT, "apps", "windows-screen");
@@ -349,11 +349,7 @@ async function stageScreen(app: string) {
     cwd,
     timeout: 900_000,
   });
-  for (const name of [
-    "life-listen.exe",
-    "life-screen.exe",
-    "life-window.exe",
-  ]) {
+  for (const name of ["life-screen.exe", "life-window.exe"]) {
     await copyFile(join(cwd, "target", "release", name), join(app, name));
   }
   await copyFile(ICON, join(app, "tray.ico"));
@@ -416,7 +412,7 @@ async function compileLifeExe(version: string) {
   );
   if (!isWindows) {
     console.log(
-      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), no life-screen.exe, no life-listen.exe and no messaging server: a phone can't see this computer's screen, no call is heard, and no messaging network can be added"
+      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), no life-screen.exe and no messaging server: a phone can't see this computer's screen and no messaging network can be added"
     );
   }
   if (feed === undefined) {
