@@ -4,7 +4,7 @@
 // for good which pages came here. Two databases can't share a transaction, so the order is the guard: audio, its row
 // here, then the ledger when it comes in; the ledger, then audio and row when it goes. `recoverHolding` finishes either.
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
@@ -43,12 +43,16 @@ import { everKeptOnlySomeVoices } from "./recording-choices";
 
 type Outcome = "deleted" | "released";
 
-const removeHolding = (db: Db) => {
-  for (const suffix of ["", "-wal", "-shm"]) {
-    rmSync(`${fileOf(db)}${suffix}`, { force: true });
-  }
-  rmSync(folderOf(db), { force: true, recursive: true });
-};
+// The store of another archive (one was put back or moved in) becomes this one's, empty, at once: a start that stops here
+// goes on next time, and its files go as any no row names.
+const emptyHolding = (db: Db) =>
+  withHolding(db, (client) =>
+    client.transaction(() => {
+      client.run("delete from recordings");
+      client.run("delete from blocks");
+      client.run(`pragma application_id = ${archiveIdOf(db)}`);
+    })()
+  );
 
 // Takes a recording in, or says what holds its pages. Answered only once all three are written.
 export async function hold(
@@ -193,7 +197,7 @@ export async function recoverHolding(db: Db) {
     return;
   }
   if (existsSync(fileOf(db)) && withHolding(db, heldFor) !== archiveIdOf(db)) {
-    removeHolding(db);
+    emptyHolding(db);
   }
   const waiting = db
     .select()

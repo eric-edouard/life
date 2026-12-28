@@ -1,7 +1,8 @@
 // A thin phone's raw pages under a choice that keeps only some voices (store/held-raw-pages.ts): out of AUDIO_DIR from the
 // start, deleted once processed, and never in the way of what comes after.
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   readdirSync,
   readFileSync,
@@ -440,6 +441,35 @@ test("a file that goes missing while Life runs holds back nothing after it", asy
   expect(new Set(rows().slice(0, 100).map(key))).toEqual(new Set(["lost"]));
   expect(new Set(rows().slice(100).map(key))).toEqual(new Set(["holding"]));
   expect(ledger().length).toBeGreaterThan(0);
+});
+
+test("a held file that can't be read is tried again for an hour, then holds back nothing after it", async () => {
+  for (const isBack of [true, false]) {
+    bench.reset();
+    db.run("delete from recording_choices");
+    choose(1, FIRST - DAY, "my_conversations");
+    const { at, audio, pages } = setup();
+    await store(audio, 0, 100);
+    await store(audio, 100, 336);
+    at.clock += 11 * 60_000;
+    const file = join(dirname(archive), rows()[0]?.objectKey ?? "");
+    chmodSync(file, 0);
+    await pages.run();
+    expect(keys()).toEqual(["holding"]);
+    expect(ledger()).toEqual([]);
+    if (isBack) {
+      chmodSync(file, 0o600);
+    }
+    setSystemTime(new Date(Date.now() + 61 * 60_000));
+    await pages.run();
+    await pages.run();
+    setSystemTime();
+    expect(rows()[0]?.objectKey.split("/")[0]).toBe(
+      isBack ? "holding" : "lost"
+    );
+    expect(existsSync(file)).toBe(isBack);
+    expect(ledger().length).toBeGreaterThan(0);
+  }
 });
 
 test("a page moved by the loss of the one before it stays held near a choice", async () => {

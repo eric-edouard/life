@@ -302,12 +302,14 @@ export function heldVoices(
         ),
       };
     });
-    const together = (item: (typeof items)[number]) =>
-      items.filter((other) =>
-        other.conversations.some((c) => item.conversations.includes(c))
-      );
+    const over = Map.groupBy(
+      items.flatMap((item) => item.conversations.map((id) => ({ id, item }))),
+      ({ id }) => id
+    );
     return items.flatMap((item) => {
-      const all = together(item);
+      const all = item.conversations.flatMap((id) =>
+        (over.get(id) ?? []).map((other) => other.item)
+      );
       if (all.some((other) => other.answer === "yes")) {
         return [];
       }

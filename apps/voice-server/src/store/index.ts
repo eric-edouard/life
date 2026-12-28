@@ -179,6 +179,7 @@ export {
   keepHeldRaw,
   keepPlacedPages,
   letGoOfRawPages,
+  readRawFile,
   partOf,
   PLAIN,
 } from "./held-raw-pages";

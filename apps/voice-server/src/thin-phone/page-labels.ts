@@ -18,6 +18,7 @@ import {
   highestLabeledPage,
   lastPagePiece,
   quietOf,
+  readRawFile,
   spansOf as readSpanGroups,
   readUnlabeledPages,
   record,
@@ -56,7 +57,10 @@ type Row = typeof rawPages.$inferSelect;
 export async function pageBytes(db: Db, audio: AudioStore, rows: Row[]) {
   const out = new Map<number, Uint8Array>();
   for (const [key, group] of Map.groupBy(rows, (r) => r.objectKey)) {
-    const bytes = await audio.get(key);
+    const bytes = await readRawFile(db, audio, key);
+    if (bytes === "later") {
+      return null;
+    }
     if (!bytes) {
       if (everKeptOnlySomeVoices()) {
         continue;

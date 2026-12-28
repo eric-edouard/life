@@ -3,6 +3,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -104,6 +105,24 @@ test("with no choice stored a start leaves a folder Life didn't make alone", asy
   expect(readdirSync(theirs)).toEqual(["notes.txt"]);
   expect(existsSync(join(folder(), "holding.sqlite"))).toBe(false);
   rmSync(theirs, { recursive: true });
+});
+
+test("a start stopped while it empties another archive's store goes on at the next, chosen or not", async () => {
+  choose(1, 0, "my_conversations");
+  await send(1, 1);
+  const [file] = waitingFiles();
+  // An older archive put back, with no choice in it, while another program reads the audio.
+  env.db.$client.run("pragma application_id = 77");
+  env.db.run("delete from held_pages");
+  env.db.run("delete from recording_choices");
+  loadRecordingChoices(env.db);
+  chmodSync(join(folder(), "holding"), 0o500);
+  await recoverHolding(env.db);
+  expect(waitingFiles()).toEqual([file ?? ""]);
+  expect(heldRecordings(env.db)).toEqual([]);
+  chmodSync(join(folder(), "holding"), 0o700);
+  await recoverHolding(env.db);
+  expect(waitingFiles()).toEqual([]);
 });
 
 test("audio left by another archive's store goes at a start, chosen or not", async () => {

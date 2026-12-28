@@ -58,6 +58,33 @@ const isNamed = (db: Db, key: string) =>
 // remembered only until then.
 const undeleted = new Set<string>();
 
+// Files under `holding/` a read failed on, and since when. Another program holds one for a moment (Windows); what still
+// can't be read an hour later won't be.
+const unread = new Map<string, number>();
+const UNREAD_MS = 3_600_000;
+
+/** A file of raw pages. Null when there is none, or a held one stayed unreadable; "later" while that may still pass. */
+export async function readRawFile(db: Db, audio: AudioStore, key: string) {
+  if (!key.startsWith(`${HELD}/`)) {
+    return await audio.get(key);
+  }
+  try {
+    const bytes = await audio.get(key);
+    unread.delete(key);
+    return bytes;
+  } catch (error) {
+    reportError(db, "held raw pages read", error);
+    const now = clock().getTime();
+    const since = unread.get(key) ?? now;
+    unread.set(key, since);
+    if (now - since < UNREAD_MS) {
+      return "later" as const;
+    }
+    unread.delete(key);
+    return null;
+  }
+}
+
 /** A file about to be written again: no pass deletes it now. */
 export const keepHeldRaw = (key: string) => {
   undeleted.delete(key);
