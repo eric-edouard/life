@@ -997,14 +997,14 @@ describe("promotion rehearsal: hunk-scoped picks", () => {
     const bundled = await landReviewed(r, "a.txt", "1a\n2\n3a\n");
     git(r.trusted, "fetch", "-q", "origin", "main");
 
-    // Schema rejections on report: empty hunks map, unsafe int, overlapping paths+hunks.
+    // Schema rejections on report: empty hunks map, unsafe int, overlapping paths+hunks (same claimant so claimRepair passes).
     await expect(
       coordinate(r, "thread-bad-1", "repaired", [
         { hunks: {}, id: "c1", landed: [bundled], status: "fixed" },
       ])
-    ).rejects.toThrow();
+    ).rejects.toThrow("Causes must be");
     await expect(
-      coordinate(r, "thread-bad-2", "repaired", [
+      coordinate(r, "thread-bad-1", "repaired", [
         {
           hunks: { "a.txt": [Number.MAX_SAFE_INTEGER + 1] },
           id: "c1",
@@ -1012,9 +1012,9 @@ describe("promotion rehearsal: hunk-scoped picks", () => {
           status: "fixed",
         },
       ])
-    ).rejects.toThrow();
+    ).rejects.toThrow("Causes must be");
     await expect(
-      coordinate(r, "thread-bad-3", "repaired", [
+      coordinate(r, "thread-bad-1", "repaired", [
         {
           hunks: { "a.txt": [1] },
           id: "c1",
@@ -1023,7 +1023,7 @@ describe("promotion rehearsal: hunk-scoped picks", () => {
           status: "fixed",
         },
       ])
-    ).rejects.toThrow();
+    ).rejects.toThrow("Causes must be");
 
     // Infrastructure failure during update-index propagates as kind: "infra" (never consumes repair attempt).
     const baseIo = ioOf(r);
