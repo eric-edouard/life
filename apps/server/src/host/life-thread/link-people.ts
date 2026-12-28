@@ -15,7 +15,8 @@ const KEPT_AS_IS = new RegExp(
     /(?<![^\n])(?: {4}| {0,3}\t)[^\n]*/u, // indented code
     /(?<![^\n])[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?>[^\n]*/u, // someone's words, quoted as a block
     /(?<!`)(?<ticks>`+)(?!`)(?:(?!\n\n)[\s\S])*?(?<!`)\k<ticks>(?!`)/u, // code
-    /!?\[(?:[^[\]]|\[[^[\]]*\])*\](?:\([^)\n]*\)|\[[^\]\n]*\])?/u, // links and images
+    // Atomic runs inside [...] keep unclosed brackets from backtracking across the rest of the answer.
+    /!?\[(?:(?=(?<l1>[^[\]]+))\k<l1>|\[(?=(?<l2>[^[\]]*))\k<l2>\])*\](?:\([^)\n]*\)|\[[^\]\n]*\])?/u, // links and images
     /<[^<>\n]*>/u, // tags
     /(?<!\S)\S*(?::\/\/|@)\S*/u, // URLs and addresses
     /“[^“”]*”|„[^„“”]*[“”]|«[^«»]*»|"(?:[^"\n]|\n(?!\s*\n))*"/u, // someone's words, quoted over as many lines as they take
