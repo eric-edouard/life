@@ -19,11 +19,27 @@ const PICK_PATHS_TRAILER = "Picked-paths";
 const PICK_HUNKS_TRAILER = "Picked-hunks";
 
 const INVALID_PICK_PATH = /^(?:\/)|(?:\/$)|(?:\/\/)|[,\r\n\t\0\\]/u;
-const POSITIVE_INT_TOKEN = /^[1-9]\d*$/u;
+const POSITIVE_INT_TOKEN = /^[1-9][0-9]*$/u;
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u;
 const REGULAR_FILE_MODES = new Set(["100644", "100755"]);
 const MAX_RAW_GIT_BYTES = 64 * 1024 * 1024;
 const NEWLINE_BYTE = 0x0a;
+const MAX_ASCII_CONTROL = 0x1f;
+const ASCII_DEL = 0x7f;
+const UTF_BOM = 0xfeff;
+
+const hasInvalidTrailerChar = (value: string): boolean => {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= MAX_ASCII_CONTROL || code === ASCII_DEL || code === UTF_BOM) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const stripAsciiSpaces = (value: string): string =>
+  value.replaceAll(/^ +| +$/gu, "");
 
 /** Pinned diff flags so hunk numbering is identical across TS/Python regardless of local `.gitconfig` or `.gitattributes`. */
 const HUNK_DIFF_ARGS = [
@@ -85,22 +101,18 @@ const parsePickPaths = (rawTrailer: string): string[] | false | undefined => {
   if (rawTrailer === "") {
     return undefined;
   }
-  if (
-    rawTrailer.includes("\u001F") ||
-    rawTrailer.includes("\n") ||
-    rawTrailer.includes("\r")
-  ) {
+  if (hasInvalidTrailerChar(rawTrailer)) {
     return false;
   }
   const prefix = `${PICK_PATHS_TRAILER.toLowerCase()}:`;
   if (!rawTrailer.toLowerCase().startsWith(prefix)) {
     return false;
   }
-  const value = rawTrailer.slice(prefix.length).trim();
+  const value = stripAsciiSpaces(rawTrailer.slice(prefix.length));
   if (value === "") {
     return false;
   }
-  const paths = value.split(",").map((p: string): string => p.trim());
+  const paths = value.split(",").map(stripAsciiSpaces);
   if (
     paths.length === 0 ||
     paths.some((p: string): boolean => !isValidPickPath(p))
@@ -123,24 +135,20 @@ const parsePickHunks = (
   if (rawTrailer === "") {
     return undefined;
   }
-  if (
-    rawTrailer.includes("\u001F") ||
-    rawTrailer.includes("\n") ||
-    rawTrailer.includes("\r")
-  ) {
+  if (hasInvalidTrailerChar(rawTrailer)) {
     return false;
   }
   const prefix = `${PICK_HUNKS_TRAILER.toLowerCase()}:`;
   if (!rawTrailer.toLowerCase().startsWith(prefix)) {
     return false;
   }
-  const value = rawTrailer.slice(prefix.length).trim();
+  const value = stripAsciiSpaces(rawTrailer.slice(prefix.length));
   if (value === "") {
     return false;
   }
   const entries: [string, number[]][] = [];
   for (const part of value.split(",")) {
-    const trimmed = part.trim();
+    const trimmed = stripAsciiSpaces(part);
     const hash = trimmed.lastIndexOf("#");
     if (hash <= 0 || hash === trimmed.length - 1) {
       return false;
@@ -295,12 +303,22 @@ const spliceSelectedHunks = (
   return Buffer.concat(out);
 };
 
+const diffEnvOf = (): Record<string, string | undefined> => {
+  const {
+    GIT_DIFF_OPTS: _diffOpts,
+    GIT_EXTERNAL_DIFF: _extDiff,
+    ...rest
+  } = Bun.env;
+  return rest;
+};
+
 const gitRaw = (
   gitDir: string,
   args: string[],
   input?: Buffer
 ): { code: number; stderr: string; stdout: Buffer } => {
   const res = spawnSync("git", ["--git-dir", gitDir, ...args], {
+    env: diffEnvOf(),
     input,
     maxBuffer: MAX_RAW_GIT_BYTES,
   });
@@ -641,21 +659,17 @@ const scopedTreeOf = (
         throw new Error(`git hash-object: ${hashed.stderr}`);
       }
       const blobOid = hashed.stdout.toString("utf8").trim();
-      try {
-        io.git(
-          [
-            "update-index",
-            "--add",
-            "--cacheinfo",
-            `${inParent.mode},${blobOid},${path}`,
-          ],
-          undefined,
-          undefined,
-          env
-        );
-      } catch (error) {
-        throw new PickConflictError(String(error));
-      }
+      io.git(
+        [
+          "update-index",
+          "--add",
+          "--cacheinfo",
+          `${inParent.mode},${blobOid},${path}`,
+        ],
+        undefined,
+        undefined,
+        env
+      );
     }
     return io.git(["write-tree"], undefined, undefined, env);
   } finally {

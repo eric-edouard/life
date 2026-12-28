@@ -139,8 +139,14 @@ const gitRawIn = (
   args: string[],
   input?: Buffer
 ): { code: number; stdout: Buffer } => {
+  const {
+    GIT_DIFF_OPTS: _diffOpts,
+    GIT_EXTERNAL_DIFF: _extDiff,
+    ...env
+  } = Bun.env;
   const res = spawnSync("git", args, {
     cwd: dir,
+    env,
     input,
     maxBuffer: MAX_RAW_GIT_BYTES,
   });

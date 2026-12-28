@@ -904,17 +904,18 @@ class Admission(Fixture):
         bundled = turn.git("rev-parse", "HEAD")
         turn.git("push", "-q", "origin", "HEAD:main")
 
-        # 1. Valid hunk-only pick (hunk 2 of data.txt) passes verification and preserves CRLF / no final LF.
-        scoped = turn.scoped_tree_of(pin, bundled, (), (("data.txt", [2]),))
-        self.assertIsNotNone(scoped)
-        expected_blob = b"dup\r\ndup\r\nkeep\r\nold-a\r\nmid\r\nfixed-b"
-        actual_blob = subprocess.run(["git", "cat-file", "blob", f"{scoped}:data.txt"], capture_output=True).stdout
-        self.assertEqual(actual_blob, expected_blob)
-        valid_pick = turn.git(
-            "commit-tree", scoped, "-p", pin, "-m",
-            f"Fix\n\n{turn.PICK_TRAILER}: {bundled}\n{turn.PICK_HUNKS_TRAILER}: data.txt#2",
-        )
-        self.assertTrue(turn.is_verified_pick(valid_pick, bundled))
+        # 1. Valid hunk-only pick (hunk 2 of data.txt) passes verification even under GIT_DIFF_OPTS=-u3 and preserves CRLF / no final LF.
+        with patch.dict(os.environ, {"GIT_DIFF_OPTS": "-u3"}):
+            scoped = turn.scoped_tree_of(pin, bundled, (), (("data.txt", [2]),))
+            self.assertIsNotNone(scoped)
+            expected_blob = b"dup\r\ndup\r\nkeep\r\nold-a\r\nmid\r\nfixed-b"
+            actual_blob = subprocess.run(["git", "cat-file", "blob", f"{scoped}:data.txt"], capture_output=True).stdout
+            self.assertEqual(actual_blob, expected_blob)
+            valid_pick = turn.git(
+                "commit-tree", scoped, "-p", pin, "-m",
+                f"Fix\n\n{turn.PICK_TRAILER}: {bundled}\n{turn.PICK_HUNKS_TRAILER}: data.txt#2",
+            )
+            self.assertTrue(turn.is_verified_pick(valid_pick, bundled))
 
         # 2. Valid disjoint Picked-paths + Picked-hunks passes verification.
         combined = turn.scoped_tree_of(pin, bundled, ("other.txt",), (("data.txt", [2]),))
@@ -939,9 +940,14 @@ class Admission(Fixture):
         )
         self.assertFalse(turn.is_verified_pick(overlap_pick, bundled))
 
-        # 5. Trailing \x1f control char and malformed trailers are rejected (raw trailer preserved, not .strip()ped).
+        # 5. Trailing \x1f, \x1e, \ufeff, non-ASCII digits, and malformed trailers are rejected identically to TS.
         self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: data.txt#2\x1f"), False)
+        self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: data.txt#2\x1e"), False)
+        self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: data.txt#2\ufeff"), False)
+        self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: data.txt#1\u0662"), False)
         self.assertIs(turn.parse_pick_paths(f"{turn.PICK_PATHS_TRAILER}: data.txt\x1f"), False)
+        self.assertIs(turn.parse_pick_paths(f"{turn.PICK_PATHS_TRAILER}: data.txt\x1e"), False)
+        self.assertIs(turn.parse_pick_paths(f"{turn.PICK_PATHS_TRAILER}: data.txt\ufeff"), False)
         self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: data.txt#02"), False)
         self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: data.txt#9007199254740992"), False)
         self.assertIs(turn.parse_pick_hunks(f"{turn.PICK_HUNKS_TRAILER}: data.txt#2+1"), False)

@@ -7,10 +7,13 @@ import { stepPromotion } from "./promotion";
 import { approve } from "./promotion-approval";
 import {
   heldCaseFixesOf,
+  parsePickHunks,
+  parsePickPaths,
   PICK_HUNKS_TRAILER,
   PICK_PATHS_TRAILER,
   PICK_TRAILER,
   PICKED_REF,
+  promotionRecheckOf,
   spliceSelectedHunks,
 } from "./promotion-candidate";
 import type { Rehearsal } from "./promotion-rehearsal-fixture";
@@ -834,16 +837,28 @@ describe("promotion rehearsal: hunk-scoped picks", () => {
     ].join("\n");
     const bundled = await landReviewed(r, "setup.swift", bundledText);
 
-    // Even when parent === onto (batch is directly bundled^), scoped hunks must NOT take the whole commit as-is.
-    await coordinate(r, "thread-1", "repaired", [
-      {
-        hunks: { "setup.swift": [2] },
-        id: "setup-line-test",
-        landed: [bundled],
-        status: "fixed",
-      },
-    ]);
-    const recheck = await step(r);
+    // Even when parent === onto (batch is directly bundled^), scoped hunks must NOT take the whole commit as-is,
+    // and GIT_DIFF_OPTS=-u3 in the environment must NOT collapse the two hunks into one.
+    const prevDiffOpts = Bun.env.GIT_DIFF_OPTS;
+    Bun.env.GIT_DIFF_OPTS = "-u3";
+    let recheck: Awaited<ReturnType<typeof step>>;
+    try {
+      await coordinate(r, "thread-1", "repaired", [
+        {
+          hunks: { "setup.swift": [2] },
+          id: "setup-line-test",
+          landed: [bundled],
+          status: "fixed",
+        },
+      ]);
+      recheck = await step(r);
+    } finally {
+      if (prevDiffOpts === undefined) {
+        delete Bun.env.GIT_DIFF_OPTS;
+      } else {
+        Bun.env.GIT_DIFF_OPTS = prevDiffOpts;
+      }
+    }
     const picked = recheck.candidate ?? "";
     expect(recheck).toMatchObject({ phase: "hosted", pinned: batch });
     const pickedContent = git(r.trusted, "show", `${picked}:setup.swift`);
@@ -959,12 +974,138 @@ describe("promotion rehearsal: hunk-scoped picks", () => {
     expect(msg).toContain(`${PICK_HUNKS_TRAILER}: b.txt#2`);
   });
 
-  it("rejects binary NUL blobs in spliceSelectedHunks", () => {
+  it("rejects binary NUL blobs, enforces cross-language malformed trailer parity, honors whole-commit precedence, and classifies update-index errors as infra", async () => {
     const parentBuf = Buffer.from([0x61, 0x00, 0x0a]);
     const fixBuf = Buffer.from([0x62, 0x00, 0x0a]);
     const diffBuf = Buffer.from("--- a/f\n+++ b/f\n@@ -1 +1 @@\n-a\n+b\n");
     expect(
       spliceSelectedHunks(parentBuf, fixBuf, diffBuf, [1])
     ).toBeUndefined();
+
+    // Cross-language malformed trailer parity with publication.py.
+    expect(parsePickHunks(`${PICK_HUNKS_TRAILER}: a.txt#1\u0662`)).toBe(false);
+    expect(parsePickHunks(`${PICK_HUNKS_TRAILER}: a.txt#1\u001E`)).toBe(false);
+    expect(parsePickHunks(`${PICK_HUNKS_TRAILER}: a.txt#1\uFEFF`)).toBe(false);
+    expect(parsePickPaths(`${PICK_PATHS_TRAILER}: a.txt\u001E`)).toBe(false);
+    expect(parsePickPaths(`${PICK_PATHS_TRAILER}: a.txt\uFEFF`)).toBe(false);
+
+    // Whole-commit precedence + update-index infra failure classification + schema rejection.
+    await using r = await rehearsalOf();
+    await landReviewed(r, "a.txt", "1\n2\n3\n");
+    await landReviewed(r, "b.txt", "x\ny\nz\n");
+    const batch = (await failNextBatch(r)).candidate ?? "";
+    const bundled = await landReviewed(r, "a.txt", "1a\n2\n3a\n");
+    git(r.trusted, "fetch", "-q", "origin", "main");
+
+    // Schema rejections on report: empty hunks map, unsafe int, overlapping paths+hunks.
+    await expect(
+      coordinate(r, "thread-bad-1", "repaired", [
+        { hunks: {}, id: "c1", landed: [bundled], status: "fixed" },
+      ])
+    ).rejects.toThrow();
+    await expect(
+      coordinate(r, "thread-bad-2", "repaired", [
+        {
+          hunks: { "a.txt": [Number.MAX_SAFE_INTEGER + 1] },
+          id: "c1",
+          landed: [bundled],
+          status: "fixed",
+        },
+      ])
+    ).rejects.toThrow();
+    await expect(
+      coordinate(r, "thread-bad-3", "repaired", [
+        {
+          hunks: { "a.txt": [1] },
+          id: "c1",
+          landed: [bundled],
+          paths: ["a.txt"],
+          status: "fixed",
+        },
+      ])
+    ).rejects.toThrow();
+
+    // Infrastructure failure during update-index propagates as kind: "infra" (never consumes repair attempt).
+    const baseIo = ioOf(r);
+    const failingIo = {
+      ...baseIo,
+      git: (
+        args: string[],
+        cwd?: string,
+        timeoutMs?: number,
+        env?: Record<string, string | undefined>
+      ): string => {
+        if (args[0] === "update-index") {
+          throw new Error("simulated index write EIO");
+        }
+        return baseIo.git(args, cwd, timeoutMs, env);
+      },
+    };
+    const infraRes = promotionRecheckOf(
+      failingIo,
+      {
+        base: tip(r, "production"),
+        phase: "idle",
+        pinned: batch,
+        recheck: bundled,
+        repair: {
+          batch,
+          causes: [
+            {
+              attempts: 1,
+              failed: 0,
+              hunks: { "a.txt": [1] },
+              id: "c1",
+              landed: [bundled],
+              status: "fixed",
+            },
+          ],
+          evidence: "",
+          launchedAt: 0,
+          launches: 0,
+          rounds: 1,
+        },
+      },
+      { main: tip(r, "main"), production: tip(r, "production") }
+    );
+    expect(infraRes.pickFailure?.kind).toBe("infra");
+    expect(infraRes.pickFailure?.detail).toContain("simulated index write EIO");
+
+    // Whole-commit cause + hunk-scoped cause on same SHA -> whole commit wins (takes bundled as-is when parent === batch).
+    const wholeRes = promotionRecheckOf(
+      baseIo,
+      {
+        base: tip(r, "production"),
+        phase: "idle",
+        pinned: batch,
+        recheck: bundled,
+        repair: {
+          batch,
+          causes: [
+            {
+              attempts: 1,
+              failed: 0,
+              hunks: { "a.txt": [1] },
+              id: "c-hunk",
+              landed: [bundled],
+              status: "fixed",
+            },
+            {
+              attempts: 1,
+              failed: 0,
+              id: "c-whole",
+              landed: [bundled],
+              status: "fixed",
+            },
+          ],
+          evidence: "",
+          launchedAt: 0,
+          launches: 0,
+          rounds: 1,
+        },
+      },
+      { main: tip(r, "main"), production: tip(r, "production") }
+    );
+    expect(wholeRes.main).toBe(bundled);
   });
 });

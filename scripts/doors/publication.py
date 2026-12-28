@@ -406,7 +406,8 @@ PICK_PATHS_TRAILER = "Picked-paths"
 PICK_HUNKS_TRAILER = "Picked-hunks"
 SHA = re.compile(r"[0-9a-f]{40}")
 INVALID_PICK_PATH = re.compile(r"^(?:\/)|(?:\/$)|(?:\/\/)|[,\r\n\t\0\\]")
-POSITIVE_INT_TOKEN = re.compile(r"^[1-9]\d*$")
+INVALID_TRAILER_CHAR = re.compile(r"[\x00-\x1f\x7f\ufeff]")
+POSITIVE_INT_TOKEN = re.compile(r"^[1-9][0-9]*$", re.ASCII)
 HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 REGULAR_FILE_MODES = frozenset(("100644", "100755"))
 MAX_SAFE_INT = (1 << 53) - 1
@@ -460,15 +461,15 @@ def is_valid_hunk_pick_path(path):
 def parse_pick_paths(raw_trailer):
     if not raw_trailer:
         return None
-    if "\x1f" in raw_trailer or "\n" in raw_trailer or "\r" in raw_trailer:
+    if INVALID_TRAILER_CHAR.search(raw_trailer) is not None:
         return False
     prefix = f"{PICK_PATHS_TRAILER.lower()}:"
     if not raw_trailer.lower().startswith(prefix):
         return False
-    value = raw_trailer[len(prefix):].strip()
+    value = raw_trailer[len(prefix):].strip(" ")
     if not value:
         return False
-    paths = [p.strip() for p in value.split(",")]
+    paths = [p.strip(" ") for p in value.split(",")]
     if not paths or any(not is_valid_pick_path(p) for p in paths):
         return False
     if paths != sorted(set(paths), key=lambda p: p.encode("utf-8")):
@@ -479,17 +480,17 @@ def parse_pick_paths(raw_trailer):
 def parse_pick_hunks(raw_trailer):
     if not raw_trailer:
         return None
-    if "\x1f" in raw_trailer or "\n" in raw_trailer or "\r" in raw_trailer:
+    if INVALID_TRAILER_CHAR.search(raw_trailer) is not None:
         return False
     prefix = f"{PICK_HUNKS_TRAILER.lower()}:"
     if not raw_trailer.lower().startswith(prefix):
         return False
-    value = raw_trailer[len(prefix):].strip()
+    value = raw_trailer[len(prefix):].strip(" ")
     if not value:
         return False
     entries = []
     for part in value.split(","):
-        trimmed = part.strip()
+        trimmed = part.strip(" ")
         hash_idx = trimmed.rfind("#")
         if hash_idx <= 0 or hash_idx == len(trimmed) - 1:
             return False
@@ -628,9 +629,10 @@ def scoped_tree_of(source_parent, source, paths, hunks=()):
             if (in_fix is None or in_parent is None or in_fix[1] != "blob" or in_parent[1] != "blob"
                     or in_fix[0] != in_parent[0] or in_parent[0] not in REGULAR_FILE_MODES):
                 return None
+            diff_env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIFF_OPTS", "GIT_EXTERNAL_DIFF")}
             parent_blob = subprocess.run(["git", "cat-file", "blob", in_parent[2]], capture_output=True)
             fix_blob = subprocess.run(["git", "cat-file", "blob", in_fix[2]], capture_output=True)
-            diff = subprocess.run(["git", *HUNK_DIFF_ARGS, source_parent, source, "--", path], capture_output=True)
+            diff = subprocess.run(["git", *HUNK_DIFF_ARGS, source_parent, source, "--", path], capture_output=True, env=diff_env)
             if parent_blob.returncode != 0 or fix_blob.returncode != 0 or diff.returncode != 0:
                 return None
             spliced = splice_selected_hunks(parent_blob.stdout, fix_blob.stdout, diff.stdout, selected)
