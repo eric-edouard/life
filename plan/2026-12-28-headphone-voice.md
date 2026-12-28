@@ -56,8 +56,8 @@ Life's tools. Live audio input can be added to the same capability later if text
   that release is sent and answered.
   Corrected 28 Dec: this line first said asks had stopped being answered since 26 Dec. The recordings show otherwise: of 14
   wakes, 11 were false (French and Thai talk nearby), 2 have no recording to judge, and the one real ask was sent.
-- [x] Speech quality on made-up answers · D02. Passed 28 Dec, `gemini-live-1`, 35 made-up answers in English and French, each
-  run twice, results below.
+- [x] Speech quality on made-up answers · D02. Passed 28 Dec, `gemini-live-1`, 32 different made-up answers in English and French,
+  70 readings in all, results below.
 - [ ] The `voice` capability, route and Gemini plugin · D03
 - [ ] iPhone and Android playback, with the setting · D04. The control's look is his pick.
 - [ ] His ten real asks · D05
@@ -74,7 +74,8 @@ D01 and D02 are independent. D03 waits for D02, D04 for D03's contract.
 - **The model never invents the first line.** Asked to, it once said "je lui transmets" when nothing would be sent. The
   first line is one of a few fixed ones, recorded once in the same voice and language. It plays at once, and his request
   never has to go to the provider: only step lines and the answer do.
-- The transcript is the model's own account of its sound. D05 checks the sound by ear.
+- That transcript is the model's own account of its sound, so Whisper transcribed the sound of 12 answers separately: every
+  figure, time, code and "not" was right. D05 checks it by ear.
 
 The instruction that passed, with each answer sent inside `<answer>` tags after "READ ALOUD TO THE USER. Life's answer:":
 
