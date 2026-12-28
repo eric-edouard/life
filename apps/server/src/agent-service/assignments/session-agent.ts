@@ -1,3 +1,7 @@
+import {
+  shortMatterTitleOf,
+  withSinceOf,
+} from "../../agent-service-reads/agent-label";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import {
   assignmentOf,
@@ -10,7 +14,6 @@ import {
   type AgentRole,
   ROLE_NAMES,
 } from "../../core/agent-role";
-import { sliceWellFormedOf } from "../../core/clip-words";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOwnLife } from "../../core/platform";
@@ -48,27 +51,19 @@ const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
 // Single session-agent builder for every agent service runtime call (`wakeDue`, `tryRemind`, `main-session`):
 // resolves standing rules (`rulesOf`, including `main`) in one place.
 
-/** The longest matter title a worker's session title carries, in characters: past it, cut with "…". */
-const MATTER_TITLE_MAX = 60;
-
 /**
- * A session's title (the runtime tags it as Life's): a standing role's name, else the worker's name (or "Worker"),
- * followed for a worker by `matterTitle`, the title of the matter its turn works on, trimmed to `MATTER_TITLE_MAX`. Pure.
+ * A session's title (the runtime tags it as Life's): a standing role's name; for a worker its name and `matterTitle`, the title of
+ * the matter its turn works on, whichever it has, else "Worker", then the day it was created (`withSinceOf`).
  */
 export function sessionTitleOf(
-  a: Pick<AgentRow, "name" | "role">,
+  a: Pick<AgentRow, "created_at" | "name" | "role">,
   matterTitle?: string
 ): string {
-  const base = a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? "Worker";
-  const matter = matterTitle?.replaceAll(/\s+/g, " ").trim();
-  if (a.role !== null || matter === undefined || matter === "") {
-    return base;
+  if (a.role !== null) {
+    return a.name ?? ROLE_NAMES[a.role];
   }
-  const cut =
-    matter.length > MATTER_TITLE_MAX
-      ? `${sliceWellFormedOf(matter, MATTER_TITLE_MAX - 1).trimEnd()}…`
-      : matter;
-  return `${base} · ${cut}`;
+  const parts = [a.name, shortMatterTitleOf(matterTitle)].filter(Boolean);
+  return withSinceOf(parts.join(" · ") || "Worker", a);
 }
 
 /** Matter `id`'s current title in Life's matter record, its merges followed; none when absent. */

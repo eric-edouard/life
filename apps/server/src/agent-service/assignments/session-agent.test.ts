@@ -7,20 +7,26 @@ import { readAssignmentMatterTitle, sessionTitleOf } from "./session-agent";
 // A session's title in the owner's T3 app (the runtime adds "Life · "): a worker's names the matter its turn is on.
 // Made-up agents and matters.
 
-test("a worker's title names its turn's matter, else the worker alone; the main session keeps its own", () => {
-  const worker = { name: null, role: null };
-  expect(sessionTitleOf(worker)).toBe("Worker");
+test("a worker's title names its turn's matter and its day; the main session keeps its own", () => {
+  const worker = {
+    created_at: "2026-12-10T10:00:00.000Z",
+    name: null,
+    role: null,
+  };
+  const named = { ...worker, name: "Test coder" };
+  expect(sessionTitleOf(worker)).toBe("Worker · since 10 Dec");
   expect(sessionTitleOf(worker, "Book a  table\nfor two")).toBe(
-    "Worker · Book a table for two"
+    "Book a table for two · since 10 Dec"
   );
-  expect(sessionTitleOf({ name: "Test coder", role: null })).toBe("Test coder");
-  expect(
-    sessionTitleOf({ name: "Test coder", role: null }, "Fix the sink")
-  ).toBe("Test coder · Fix the sink");
-  expect(sessionTitleOf(worker, "   ")).toBe("Worker");
-  const long = sessionTitleOf(worker, "x".repeat(200));
-  expect(long).toBe(`Worker · ${"x".repeat(59)}…`);
-  expect(sessionTitleOf({ name: null, role: "main" }, "Fix the sink")).toBe(
+  expect(sessionTitleOf(named)).toBe("Test coder · since 10 Dec");
+  expect(sessionTitleOf(named, "Fix the sink")).toBe(
+    "Test coder · Fix the sink · since 10 Dec"
+  );
+  expect(sessionTitleOf(worker, "   ")).toBe("Worker · since 10 Dec");
+  expect(sessionTitleOf(worker, "x".repeat(200))).toBe(
+    `${"x".repeat(59)}… · since 10 Dec`
+  );
+  expect(sessionTitleOf({ ...worker, role: "main" }, "Fix the sink")).toBe(
     "Ask Life"
   );
 });
