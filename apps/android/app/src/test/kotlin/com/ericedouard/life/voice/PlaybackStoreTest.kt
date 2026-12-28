@@ -959,6 +959,8 @@ class PlaybackStoreTest {
             assertFalse(r1.await())
             assertFalse(r2.await())
             assertFalse("failed quiet save must block both resumes: $events", "start" in events)
+            assertEquals(1, events.count { it == "release" })
+            assertNull(store.playingID)
             assertFalse(store.isPlaying)
         } finally {
             store.close()

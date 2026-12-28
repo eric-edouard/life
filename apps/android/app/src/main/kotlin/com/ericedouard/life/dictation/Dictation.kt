@@ -443,7 +443,7 @@ class Dictation(
 
     private fun land(written: Written, audio: ByteArray, isRetry: Boolean) {
         if (target == Target.Composer && written.text.trim().isEmpty()) {
-            if (!isRetry && audio.size < QUIETLY_DROPPED_BYTES) {
+            if (!isRetry && audio.size < QUIETLY_DROPPED_BYTES && recoveryStore?.isIncomplete(_state.value.activeRecoveryId) != true) {
                 _state.value.activeRecoveryId?.let { recoveryStore?.delete(it) }
                 sendDestination = null
                 _state.update { it.copy(phase = Phase.Rest, isSending = false, activeRecoveryId = null) }
@@ -476,6 +476,9 @@ class Dictation(
         sendDestination = null
         _state.update { it.copy(phase = Phase.Rest, problem = problem, isSending = false) }
     }
+
+    internal fun localPcm(audio: ByteArray): ByteArray? =
+        if (DictationCapture.isOggAudio(audio)) loadActiveRecoveryPcm() else audio.takeIf { it.isNotEmpty() }
 
     private fun loadActiveRecoveryPcm(): ByteArray? {
         val id = _state.value.activeRecoveryId ?: return null

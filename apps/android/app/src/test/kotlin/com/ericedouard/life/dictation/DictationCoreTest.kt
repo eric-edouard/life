@@ -224,6 +224,48 @@ class DictationCoreTest {
         }
     }
 
+    @Test fun partialRecoveryCannotReplaceCompleteAudioOrDisappearBeforeInsertion() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val recovery = DictationRecoveryStore(temp.newFolder("partial"))
+            val clip = recovery.begin("thread", System.currentTimeMillis())
+            val id = clip.recording.id
+            val prefix = ByteArray(3 * 16_000 * 2) { 1 }
+            val encoded = "OggS complete sentence".toByteArray()
+            var attempts = 0
+            lateinit var engine: Dictation
+            engine = Dictation(
+                scope = scope,
+                begin = {
+                    recovery.writePcm(id) { clip.pcmFile.writeBytes(prefix) }
+                    recovery.writePcm(id) { throw IOException("disk full") }
+                    recovery.writePcm(id) { clip.pcmFile.appendBytes(byteArrayOf(2)) }
+                    DictationRun(level = { 0f }, recoveryId = id) { encoded }
+                },
+                transcribe = { audio ->
+                    if (engine.localPcm(audio) != null) Dictation.Written("first few words")
+                    else {
+                        assertArrayEquals(encoded, audio)
+                        Dictation.Written(if (++attempts == 1) "" else "first few words and the rest", isFromHost = true)
+                    }
+                },
+                isPermissionRefused = { false },
+                recoveryStore = recovery,
+            )
+            engine.configure(Dictation.Target.Composer, suspending = false)
+            engine.start()
+            engine.pause()
+            assertEquals(Dictation.Problem.NotWrittenRetry(encoded), engine.state.value.problem)
+            assertTrue(clip.pcmFile.exists())
+            engine.fix { error("unexpected settings") }
+            val landed = engine.state.value.landed!!
+            assertEquals("first few words and the rest", landed.words)
+            assertEquals(prefix.size + 1L, clip.pcmFile.length())
+            engine.confirmLanded(landed.recoveryId)
+            assertFalse(clip.pcmFile.exists())
+        } finally { scope.cancel() }
+    }
+
     @Test fun dictationStateMachineGuardsUnsureSendRecoveryAndPairingReset() = runBlocking {
         val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {

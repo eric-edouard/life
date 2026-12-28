@@ -1,7 +1,9 @@
 package com.ericedouard.life.dictation
 
 import java.io.File
+import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -50,12 +52,28 @@ class DictationRecoveryStore(private val directory: File) {
     fun latestPending(target: String, nowMs: Long = System.currentTimeMillis()): PendingRecording? =
         pending(target = target, nowMs = nowMs).firstOrNull()
 
-    fun loadPcm(id: String): ByteArray = pcmFile(id).readBytes()
+    // Keep the recovery file until insertion, but never prefer a failed copy to the full in-memory audio.
+    private val incomplete = ConcurrentHashMap.newKeySet<String>()
+
+    internal fun writePcm(id: String, write: () -> Unit) {
+        try {
+            write()
+        } catch (_: IOException) {
+            markIncomplete(id)
+        }
+    }
+
+    internal fun markIncomplete(id: String) { incomplete.add(id) }
+
+    internal fun isIncomplete(id: String?): Boolean = id != null && id in incomplete
+
+    fun loadPcm(id: String): ByteArray = if (isIncomplete(id)) byteArrayOf() else pcmFile(id).readBytes()
 
     /** Deletes `.pcm` and `.json` for `id`. Call ONLY after confirmed draft insertion, expiry or discard. */
     @Synchronized
     fun delete(id: String) {
         pcmFile(id).delete()
+        incomplete.remove(id)
         metaFile(id).delete()
         File(directory, "$id.json.tmp").delete()
     }

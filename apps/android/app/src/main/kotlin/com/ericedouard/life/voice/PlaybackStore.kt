@@ -239,7 +239,10 @@ class PlaybackStore(
         val mine = generation
         val currentPairing = pairingId()
         val outLoud = PlaybackQuiet.isOutLoud(currentOutputs())
-        if (outLoud && !ensureQuietConfirmed(mine, currentPairing)) return false
+        if (outLoud && !ensureQuietConfirmed(mine, currentPairing)) {
+            if (mine == generation) stop()
+            return false
+        }
         if (mine != generation || playingID != id) return false
         if (currentPairing != null && pairingId() != currentPairing) {
             forget()

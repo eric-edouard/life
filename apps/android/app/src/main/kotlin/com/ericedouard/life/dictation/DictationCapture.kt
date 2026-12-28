@@ -152,13 +152,13 @@ class DictationCapture(
                     if (read > 0) {
                         latestRms.set(rmsOf(chunk, read))
                         synchronized(pcmBuffer) { pcmBuffer.write(chunk, 0, read) }
-                        runCatching { fileOut.write(chunk, 0, read) }
+                        recoveryStore.writePcm(started.recording.id) { fileOut.write(chunk, 0, read) }
                     } else if (read < 0) break
                 }
             } finally {
                 val endedByReader = running.getAndSet(false)
                 runCatching { awake?.release() }
-                runCatching { fileOut.use { it.flush(); it.fd.sync() } }
+                recoveryStore.writePcm(started.recording.id) { fileOut.use { it.flush(); it.fd.sync() } }
                 if (endedByReader) onEnded()
             }
         }, "life-dictation-pcm")
@@ -230,6 +230,7 @@ class DictationCapture(
                         renewJob?.cancelAndJoin()
                         runCatching { record.stop() }
                         runCatching { reader.join(1_500L) }
+                        if (reader.isAlive) recoveryStore.markIncomplete(started.recording.id)
                         runCatching { record.release() }
                         quiet?.mark(finalized = true)
                     } finally {
