@@ -1045,6 +1045,19 @@ describe("promotion rehearsal: full proof on repair and flake retry", () => {
       })
     ).rejects.toThrow("at least one unfixed cause");
 
+    // Rejects duplicate cause IDs (e.g. unfixed then fixed for the same id).
+    await expect(
+      reportRepair(r.common, {
+        batch,
+        by: "coord-esc-1",
+        causes: JSON.stringify([
+          { id: "dup-cause", status: "unfixed" },
+          { id: "dup-cause", landed: [partialFix], status: "fixed" },
+        ]),
+        outcome: "escalate",
+      })
+    ).rejects.toThrow("Duplicate cause id(s) in report: dup-cause");
+
     // Still enforces refuseFixesNotOnMain for any partial fixed cause alongside an unfixed cause.
     await expect(
       reportRepair(r.common, {

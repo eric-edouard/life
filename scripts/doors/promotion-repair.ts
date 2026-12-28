@@ -952,6 +952,15 @@ const reportRepair = async (
       'Causes must be [{"id","status":"fixed|unfixed","landed"?,"workers"?}]'
     );
   }
+  const ids = parsed.data.map((cause): string => cause.id);
+  const duplicates = [
+    ...new Set(ids.filter((id, index): boolean => ids.indexOf(id) !== index)),
+  ];
+  if (duplicates.length > 0) {
+    throw new Error(
+      `Duplicate cause id(s) in report: ${duplicates.join(", ")}`
+    );
+  }
   if (
     report.outcome === "escalate" &&
     !parsed.data.some((cause): boolean => cause.status === "unfixed")
