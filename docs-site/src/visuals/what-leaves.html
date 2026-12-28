@@ -1,8 +1,76 @@
-<div class="visual reach" role="img" aria-label="Your memory stays on your computer. On by default: GitHub, Hugging Face, PostHog (EU) and Google Fonts. Off until chosen or used: AI provider, Microsoft transcription through OpenRouter, messaging networks, Google, 1Password, Astral, PyPI, npm, Anthropic and cloud backups. On iPhone, Siri is on and Apple Maps is on with location recording. iroh, Life’s web relay, Let’s Encrypt, public certificate logs, Life’s DNS provider and the notification relays cannot read your content. Life’s push relay and Apple can read Live Activities.">
-  <div class="computer"><b>Your computer</b>Your memory stays here</div>
-  <div><b>On by default</b>GitHub, Hugging Face, PostHog (EU) and Google Fonts</div>
-  <div><b>Off until you choose or use them</b>AI provider, Microsoft transcription through OpenRouter, messaging networks, Google, 1Password, Astral, PyPI, npm, Anthropic and cloud backups</div>
-  <div><b>From your iPhone</b>Siri is on. Apple Maps is on with location recording.</div>
-  <div><b>Cannot read your content</b>iroh, Life’s web relay, Let’s Encrypt, public certificate logs, Life’s DNS provider and, for notifications, Life’s push relay, Apple and Google</div>
-  <div><b>Can read Live Activities</b>Life’s push relay and Apple</div>
+<figure class="scene" id="what-leaves" aria-label="What leaves your computer, and who gets it. Your memory stays. Can read what they receive: your AI provider, an assistant you connect, Microsoft through OpenRouter for transcription, messaging networks, Google, which also carries your nightly report if you want it by email, and 1Password, all off until you use them; and, for Live Activities on iPhone, Life’s push relay and Apple. Cannot read your content: iroh, Life’s web relay, your cloud storage, and for notifications Life’s push relay, Apple and Google. Get no personal text, though most see your IP address: GitHub for updates, Hugging Face for search, PostHog in the EU, and Google Fonts, on by default; Hugging Face for photo models, only if Photos is a source; Hugging Face and GitHub for speech models, on if your Mac can run them, else when you set up speech; Astral, PyPI, npm, Anthropic and GitHub for installs; Let’s Encrypt, public certificate logs and Life’s DNS provider for your web address name; Cloudflare, Google and Quad9 for lookups. From your iPhone, Siri gets questions and answers, and Apple Maps gets coordinates. Agents, plugins and websites can contact others.">
+<style>
+/* The left column is the computer. Each line leaves it and arrives at one receiver. */
+#what-leaves .part { position: relative; display: grid; grid-template-columns: 13.5rem 5rem minmax(0, 1fr); }
+#what-leaves .part + .part { margin-top: 0.75rem; }
+#what-leaves .part::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 13.5rem; border-radius: var(--panel); background: var(--tile); }
+#what-leaves .part > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; position: relative; align-items: center; min-height: 3rem; }
+#what-leaves .part > div > :first-child { padding: 0 1rem 0 1.125rem; }
+#what-leaves .part > div > :last-child:not(:first-child) { padding-left: 0.875rem; }
+#what-leaves .top { min-height: 3.25rem; }
+#what-leaves .kind { min-height: 3.5rem; align-items: end; padding-bottom: 0.375rem; }
+#what-leaves .part > .kind > * { grid-column: 3; padding: 0 0 0 0.875rem; }
+#what-leaves .top .reads-too { grid-column: 3; color: var(--blume-accent); }
+#what-leaves .note { padding-top: 0.75rem; font-size: 0.8125rem; }
+#what-leaves .goes { color: var(--blume-foreground); }
+#what-leaves small { display: block; font-size: 0.8125rem; color: var(--blume-muted-foreground); }
+#what-leaves b { display: block; }
+#what-leaves .on { color: var(--flag); }
+/* The line shows what the receiver gets: words, sealed blocks, or no content. */
+#what-leaves i { position: relative; height: 0.5rem; }
+#what-leaves i::before { content: ""; position: absolute; inset: calc(50% - 1.25px) 0 auto; height: 2.5px; border-radius: 2px; background: var(--line); }
+#what-leaves i::after { content: ""; position: absolute; right: 0; top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--dot); }
+#what-leaves .reads { --line: var(--blume-accent); --dot: var(--blume-accent); }
+#what-leaves .sealed { --line: repeating-linear-gradient(to right, var(--blume-muted-foreground) 0 0.625rem, transparent 0.625rem 0.8125rem); --dot: var(--blume-muted-foreground); }
+#what-leaves .sealed i::before { inset: 0 0.75rem 0 0; height: 0.5rem; }
+#what-leaves .none { --line: var(--wire); --dot: var(--wire); }
+#what-leaves .kind.reads b { color: var(--blume-accent); }
+#what-leaves .kind.none { align-items: start; padding-top: 0.75rem; }
+#what-leaves .part > .foot { min-height: 0; padding: 0 0 0.75rem; }
+@media (max-width: 640px) {
+  #what-leaves .part { grid-template-columns: 8.5rem 2.25rem minmax(0, 1fr); }
+  #what-leaves { font-size: 0.8125rem; line-height: 1.3; }
+  #what-leaves .part::before { width: 8.5rem; }
+  #what-leaves .part > div { min-height: 3.125rem; padding-block: 0.3125rem; }
+  #what-leaves .part > div > :first-child { padding: 0 0.5rem 0 0.75rem; }
+  #what-leaves .part > div > :last-child:not(:first-child) { padding-left: 0.5rem; }
+  #what-leaves .part > .kind > * { padding-left: 0.5rem; }
+  #what-leaves small { font-size: 0.75rem; }
+  #what-leaves .sealed { --line: repeating-linear-gradient(to right, var(--blume-muted-foreground) 0 0.375rem, transparent 0.375rem 0.5rem); }
+}
+</style>
+<div class="part">
+<div class="top"><p><b>Your computer</b></p></div>
+<div><p class="goes">Your memory<small>stays here</small></p></div>
+<div class="kind reads"><b>Can read what it gets</b></div>
+<div class="reads"><p class="goes">Text from your sources<small>questions, files, what agents read</small></p><i></i><p><b>Your AI provider</b>Off until you choose one</p></div>
+<div class="reads"><p class="goes">Memory, chats, files<small>what it asks for</small></p><i></i><p><b>An assistant you connect</b>Off until you connect it</p></div>
+<div class="reads"><p class="goes">Recordings<small>up to 100 names and words as hints</small></p><i></i><p><b>Microsoft, through OpenRouter</b>Off</p></div>
+<div class="reads"><p class="goes">Messages you approve<small>your sign-in, reactions, edits</small></p><i></i><p><b>Messaging networks</b>Off until you link one</p></div>
+<div class="reads"><p class="goes">Mail and events you approve<small>requests for what you connect</small></p><i></i><p><b>Google</b>Off until you connect it</p></div>
+<div class="reads"><p class="goes">Requests for logins<small>in one vault</small></p><i></i><p><b>1Password</b>Off until you connect it</p></div>
+<div class="reads"><p class="goes">Your nightly report<small>from your own account to itself</small></p><i></i><p><b>Google, by email</b>Off</p></div>
+<div class="reads"><p class="goes">Live Activity<small>question, step, first line, agent tasks</small></p><i></i><p><b>Life’s push relay, Apple</b>On iPhone only</p></div>
+<div class="kind sealed"><b>Cannot read your content</b></div>
+<div class="sealed"><p class="goes">Traffic with your phone</p><i></i><p><b>iroh, Life’s web relay</b>See addresses and volume</p></div>
+<div class="sealed"><p class="goes">Notifications</p><i></i><p><b>Life’s push relay, Apple, Google</b>Get the push token, type and ids</p></div>
+<div class="sealed"><p class="goes">Backup files</p><i></i><p><b>Your cloud storage</b>Off. Never gets the key</p></div>
+<div class="kind none"><b>Gets no personal text</b><span>Most see your IP address</span></div>
+<div class="none"><p class="goes">Update checks</p><i></i><p><b>GitHub</b><span class="on">On</span></p></div>
+<div class="none"><p class="goes">Search and photo models<small>downloads</small></p><i></i><p><b>Hugging Face</b><span class="on">On</span>. Photo model only if Photos is a source</p></div>
+<div class="none"><p class="goes">Speech models<small>downloads</small></p><i></i><p><b>Hugging Face, GitHub</b><span class="on">On</span> if your Mac can run them, else when you set up speech</p></div>
+<div class="none"><p class="goes">Errors, feature counts<small>platform, setup steps</small></p><i></i><p><b>PostHog, in the EU</b><span class="on">On</span>, under random ids</p></div>
+<div class="none"><p class="goes">A font request</p><i></i><p><b>Google Fonts</b><span class="on">On</span>, when you open the page that connects an assistant</p></div>
+<div class="none"><p class="goes">Program installs</p><i></i><p><b>Astral, PyPI, npm, Anthropic, GitHub</b>Off until you use them</p></div>
+<div class="none"><p class="goes">Your web address name</p><i></i><p><b>Let’s Encrypt, certificate logs, Life’s DNS provider</b>The name becomes public</p></div>
+<div class="none"><p class="goes">Relay address lookup</p><i></i><p><b>Cloudflare, Google, Quad9</b>Only if your network’s own servers don’t answer</p></div>
+<div class="foot"></div>
 </div>
+<div class="part">
+<div class="top"><p><b>Your iPhone</b></p><b class="reads-too">Can read what it gets</b></div>
+<div class="reads"><p class="goes">Your question<small>answer, close contacts’ names</small></p><i></i><p><b>Siri</b><span class="on">On</span></p></div>
+<div class="reads"><p class="goes">Coordinates<small>to find a place’s name</small></p><i></i><p><b>Apple Maps</b><span class="on">On</span> with location recording</p></div>
+<div class="foot"></div>
+</div>
+<p class="note">These are Life’s own requests. Agents with full access, plugins and websites you let agents use can contact others.</p>
+</figure>
