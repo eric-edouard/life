@@ -507,11 +507,57 @@ test("kept pages that can't be written keep their file, however old", async () =
   audio.down = true;
   await pages.run();
   expect(keys()).toEqual(["holding"]);
-  expect(rawFiles()).toHaveLength(1);
   audio.down = false;
   await pages.run();
   expect(keys()).toEqual(["pages"]);
   expect(rawFiles()).toEqual([]);
+});
+
+test("while kept pages can't be written, they wait alone and the rest of their file goes", async () => {
+  choose(1, FIRST + 15_000, "my_conversations");
+  const { at, audio, pages } = setup();
+  await store(audio);
+  at.clock += 11 * 60_000;
+  await pages.run();
+  await settleAll();
+  audio.down = true;
+  await pages.run();
+  const waiting = rows().filter((r) => r.objectKey.startsWith("holding/"));
+  expect(Math.abs(waiting.length - (15_000 - NEAR) / 100)).toBeLessThan(15);
+  expect(rows()[waiting.length]?.objectKey).toBe("");
+  // Nothing else is left of the file they came in, and they stay however long it takes.
+  expect(rawFiles()).toEqual([]);
+  db.run(`update raw_pages set received_at = ${Date.now() - 8 * DAY}`);
+  await pages.run();
+  expect(
+    rows().filter((r) => r.objectKey.startsWith("holding/kept/"))
+  ).toHaveLength(waiting.length);
+  await recoverHolding(db);
+  audio.down = false;
+  await pages.run();
+  expect(rawFiles()).toEqual([]);
+  const kept = rows().filter((r) => r.objectKey.startsWith("pages/"));
+  expect(kept).toHaveLength(waiting.length);
+  expect((await pageBytes(db, audio, kept))?.size).toBe(kept.length);
+});
+
+test("files missing together hold back what comes after them for one hour, not one each", async () => {
+  choose(1, FIRST - DAY, "my_conversations");
+  const { at, audio, pages } = setup();
+  await store(audio);
+  for (const n of [0, 1, 2, 3]) {
+    db.run(
+      `update raw_pages set object_key = 'pages/away${n}' where page_index / 25 = ${n}`
+    );
+  }
+  at.clock += 11 * 60_000;
+  await pages.run().catch(() => undefined);
+  setSystemTime(new Date(Date.now() + 61 * 60_000));
+  await pages.run().catch(() => undefined);
+  await pages.run();
+  setSystemTime();
+  expect(rows().filter((r) => r.objectKey === "lost")).toHaveLength(100);
+  expect(ledger().length).toBeGreaterThan(0);
 });
 
 test("labeled pages whose bytes were lost before the cut are passed over, and cut once they come again", async () => {

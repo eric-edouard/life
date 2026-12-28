@@ -56,22 +56,24 @@ type Row = typeof rawPages.$inferSelect;
 // only some voices, it then counts as lost.
 export async function pageBytes(db: Db, audio: AudioStore, rows: Row[]) {
   const out = new Map<number, Uint8Array>();
+  // Every file is asked for, so each one's hour runs at once.
+  const settled: Row[] = [];
   for (const [key, group] of Map.groupBy(rows, (r) => r.objectKey)) {
     const bytes = await readRawFile(db, audio, key);
-    if (bytes === "later") {
+    if (bytes === null && !everKeptOnlySomeVoices()) {
       return null;
     }
-    if (!bytes) {
-      if (everKeptOnlySomeVoices()) {
-        continue;
-      }
-      return null;
+    if (bytes !== "later") {
+      settled.push(...group);
+    }
+    if (bytes === "later" || bytes === null) {
+      continue;
     }
     for (const r of group) {
       out.set(r.pageIndex, bytes.subarray(r.offset, r.offset + r.length));
     }
   }
-  const isLost = await forgetLostPages(db, audio, rows, out);
+  const isLost = await forgetLostPages(db, audio, settled, out);
   return isLost || out.size < rows.length ? null : out;
 }
 

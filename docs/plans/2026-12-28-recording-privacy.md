@@ -214,7 +214,7 @@ After landing, read the live install once: no choice stored, no holding store, t
   - **Thin phone pages** go to `holding/`. A stamp says when a page began at the earliest, and a slow clock puts it later, so at the door
     every choice from its stamp on applies: an upload is split, and only pages surely under "Everyone" go to `pages/`. An object is done when every page in it is processed
     and nothing over the pieces it is in may still be taken back. Only then is each page's place final: those of an "Everyone" time, placed by the saved
-    pieces as the cut placed them, move to `pages/`, and the object goes. One that can't be read as it came is tried again for 7 days, then goes, and holds back nothing else. A page whose bytes are gone or don't match its hash counts as lost. A pendant's time is known to about a second, and one missing page moves the next, so a choice also counts for what was captured up to 2 seconds from it.
+    pieces as the cut placed them, move to `pages/`, and the object goes. While `pages/` can't be written they wait in a held file of their own. One that can't be read as it came is tried again for 7 days, then goes, and holds back nothing else. A page whose bytes are gone or don't match its hash counts as lost. A pendant's time is known to about a second, and one missing page moves the next, so a choice also counts for what was captured up to 2 seconds from it.
     A file no read works on for an hour counts as lost
     too. When no pass of a source goes through for an hour, whatever the fault, its held pages go at 7 days. A file
     in `holding/` that no row names is deleted, tried every 10 minutes until none is left, whatever is chosen now.

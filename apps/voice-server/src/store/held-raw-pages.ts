@@ -7,6 +7,7 @@ import type { Db } from "@voice/db";
 import { pagePieces, rawPages } from "@voice/db/schema";
 import {
   and,
+  asc,
   eq,
   getTableColumns,
   gte,
@@ -26,6 +27,7 @@ import {
   keepsOnlySomeVoices,
 } from "./recording-choices";
 
+const ASIDE = `${HELD}/kept`;
 /** The key of a raw page whose bytes were deleted. */
 export const RAW_PAGE_GONE = "";
 /** The key of a raw page whose bytes were lost before they were processed (a restored archive): they may come again. */
@@ -144,26 +146,49 @@ export function partOf<P extends { length: number }>(
   return { bytes, pages: placed, sha256: sha256Hex(bytes) };
 }
 
-/** Held pages placed in a time everyone's voice was kept go to AUDIO_DIR. False when they couldn't be written. */
-export async function keepPlacedPages(
+type PageWithBytes = {
+  bytes: Uint8Array;
+  row: typeof rawPages.$inferSelect;
+};
+
+/** Held pages placed in a time everyone's voice was kept go to AUDIO_DIR. False while their file must stay for them. */
+export const keepPlacedPages = (
   db: Db,
   audio: AudioStore,
-  pages: {
-    at: { end: number; start: number };
-    bytes: Uint8Array;
-    row: typeof rawPages.$inferSelect;
-  }[]
-) {
-  const free = pages.filter(
-    ({ at, row }) =>
-      row.objectKey.startsWith(`${HELD}/`) && !keepsOnlySomeVoices(at)
+  pages: (PageWithBytes & { at: { end: number; start: number } })[]
+) =>
+  keepRawPages(
+    db,
+    audio,
+    pages.filter(
+      ({ at, row }) =>
+        row.objectKey.startsWith(`${HELD}/`) && !keepsOnlySomeVoices(at)
+    )
   );
-  const [first] = free;
+
+/** Whether a file has only pages to keep, which wait for AUDIO_DIR: they were placed for the last time. */
+export const isKeptAside = (key: string) => key.startsWith(`${ASIDE}/`);
+
+export const pagesInFile = (db: Db, key: string) =>
+  db
+    .select()
+    .from(rawPages)
+    .where(and(isHeldKey, eq(rawPages.objectKey, key)))
+    .orderBy(asc(rawPages.pageIndex))
+    .all();
+
+/** Moves held pages to AUDIO_DIR. While it can't be written they wait in a file of their own, so the rest of theirs goes. */
+export async function keepRawPages(
+  db: Db,
+  audio: AudioStore,
+  pages: PageWithBytes[]
+) {
+  const [first] = pages;
   if (!first) {
     return true;
   }
   const part = partOf(
-    free.map(({ bytes, row }) => ({
+    pages.map(({ bytes, row }) => ({
       bytes,
       index: row.pageIndex,
       length: row.length,
@@ -171,9 +196,16 @@ export async function keepPlacedPages(
     ({ bytes }) => bytes
   );
   const { pageIndex, sourceId } = first.row;
-  const key = pagesKey(sourceId, pageIndex, part.sha256);
+  let key = pagesKey(sourceId, pageIndex, part.sha256);
   if (!(await storeAudio(audio, key, part.bytes, part.sha256))) {
-    return false;
+    if (pages.every(({ row }) => isKeptAside(row.objectKey))) {
+      return false;
+    }
+    key = `${ASIDE}/${sourceId}/${pageIndex}-${part.sha256}.bin`;
+    if (!(await storeAudio(audio, key, part.bytes, part.sha256))) {
+      sweepLater(db);
+      return false;
+    }
   }
   db.transaction((tx) => {
     for (const { index, offset } of part.pages) {
@@ -185,7 +217,7 @@ export async function keepPlacedPages(
         .run();
     }
   });
-  for (const old of new Set(free.map(({ row }) => row.objectKey))) {
+  for (const old of new Set(pages.map(({ row }) => row.objectKey))) {
     await deleteHeldRaw(db, audio, old);
   }
   return true;
@@ -259,7 +291,7 @@ export const doneRawFiles = (db: Db, sourceId: string) =>
   }));
 
 /**
- * Lets go of every held page of a source that came over 7 days ago, for the caller to call once its passes keep failing: a
+ * Lets go of every held page of a source that came over 7 days ago, but those to keep, for the caller to call once its passes keep failing: a
  * fault never keeps voices for good.
  */
 export async function letGoOfStuckPages(
@@ -270,6 +302,7 @@ export async function letGoOfStuckPages(
   const old = and(
     eq(rawPages.sourceId, sourceId),
     isHeldKey,
+    sql`${rawPages.objectKey} not like ${`${ASIDE}/%`}`,
     lt(rawPages.receivedAt, new Date(clock().getTime() - UNCUT_MS))
   );
   const keys = db
