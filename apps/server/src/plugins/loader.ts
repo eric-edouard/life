@@ -81,7 +81,13 @@ const activeSubprocesses = new Set<{ close: () => void }>();
 const pluginTools = new Map<string, RegisteredPluginTool>();
 const pluginActions = new Map<string, RegisteredPluginAction>();
 const pluginEventListeners = new Map<PluginId, RegisteredPluginEventListener>();
+const loadedPluginIds = new Set<string>();
 let exitHookRegistered = false;
+
+/** The plugins that started in this process. */
+export const readLoadedPluginIds = (): readonly string[] => [
+  ...loadedPluginIds,
+];
 
 /** Registered read-only MCP tools contributed by loaded plugins. */
 export const registeredPluginTools = (): readonly RegisteredPluginTool[] => [
@@ -177,6 +183,7 @@ export function closePlugins(): void {
     handle.close();
   }
   activeSubprocesses.clear();
+  loadedPluginIds.clear();
   pluginTools.clear();
   pluginActions.clear();
   pluginEventListeners.clear();
@@ -668,7 +675,9 @@ export async function loadPlugins(
       continue;
     }
     try {
-      loaded.push(await loadOnePlugin(dir, dirName));
+      const id = await loadOnePlugin(dir, dirName);
+      loadedPluginIds.add(id);
+      loaded.push(id);
     } catch (error) {
       const reason = reasonOf(error);
       log("plugins.skip", { dir: dirName, reason });

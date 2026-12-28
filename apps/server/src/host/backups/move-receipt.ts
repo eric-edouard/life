@@ -54,6 +54,33 @@ export const writeMoveReceipt = (
   machineDir = MACHINE_DIR
 ): void => writeJson(receiptIn(machineDir), receipt);
 
+/** What a service answered to the sign-in saved here; `unknown`: it couldn't be asked. */
+const SignInAnswer = z.enum(["refused", "unknown", "works"]);
+export type SignInAnswer = z.infer<typeof SignInAnswer>;
+
+/** 1Password's last answer while the list shows, for the sign-in saved at `savedAt`: each asking counts against its daily limit. */
+const OnePasswordAnswer = z.object({
+  askedAt: z.number(),
+  savedAt: z.number(),
+  state: SignInAnswer,
+});
+export type OnePasswordAnswer = z.infer<typeof OnePasswordAnswer>;
+
+const onePasswordAnswerIn = (machineDir: string) =>
+  join(machineDir, "move-one-password.json");
+
+export const readOnePasswordAnswer = (
+  machineDir = MACHINE_DIR
+): OnePasswordAnswer | undefined =>
+  OnePasswordAnswer.safeParse(readJson(onePasswordAnswerIn(machineDir))).data;
+
+export const writeOnePasswordAnswer = (
+  answer: OnePasswordAnswer,
+  machineDir = MACHINE_DIR
+): void => writeJson(onePasswordAnswerIn(machineDir), answer);
+
 /** The list is finished: nothing of the move is left to say. */
-export const removeMoveReceipt = (machineDir = MACHINE_DIR): void =>
+export const removeMoveReceipt = (machineDir = MACHINE_DIR): void => {
   rmSync(receiptIn(machineDir), { force: true });
+  rmSync(onePasswordAnswerIn(machineDir), { force: true });
+};

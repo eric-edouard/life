@@ -1,4 +1,8 @@
-import { readOpenRouterKey } from "../../core/secret";
+import { statSync } from "node:fs";
+
+import { clock, HOUR, MIN } from "../../core/clock";
+import { readOpenRouterKey, SECRETS } from "../../core/secret";
+import { readCredits } from "../../models/providers/api-engines";
 import {
   readHeldAddress,
   readMoveUsed,
@@ -8,11 +12,20 @@ import type {
   HandoffPart,
   MoveReceipt,
   MoveUsed,
+  OnePasswordAnswer,
+  SignInAnswer,
 } from "../backups/move-receipt";
-import { readMoveReceipt } from "../backups/move-receipt";
+import {
+  readMoveReceipt,
+  readOnePasswordAnswer,
+  writeOnePasswordAnswer,
+} from "../backups/move-receipt";
 import type { Integration } from "../integrations/integrations";
 import { integrationsNow } from "../integrations/integrations";
-import { readOnePasswordStatus } from "../site-sign-in/one-password-vault";
+import {
+  checkOnePasswordSignIn,
+  readOnePasswordStatus,
+} from "../site-sign-in/one-password-vault";
 
 // What a move brought here and what is left to reconnect, read each time it is shown, for the Mac's and Windows' setup
 // alike: a line ticks only when its thing works here now. The Mac adds its own permissions, which only Life.app can read.
@@ -43,10 +56,13 @@ export interface MoveChecks {
   address: string | undefined;
   /** The apps paired here, each by its pairing. */
   apps: readonly string[];
-  /** 1Password's own tool, without which its sign-in does nothing. */
-  hasOnePasswordTool: boolean;
-  hasOpenRouterKey: boolean;
   isAddressWaiting: boolean;
+  /** The plugins that start here. */
+  loadedPlugins: readonly string[];
+  /** What 1Password answered to the sign-in saved here; refused without one, or without its tool. */
+  onePassword: SignInAnswer;
+  /** What OpenRouter answered to the key saved here; refused without one. */
+  openRouter: SignInAnswer;
   /** What this computer is signed in to, read as the old one's was. */
   used: MoveUsed;
 }
@@ -127,7 +143,10 @@ function carriedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
       act: "Sign in",
       id: "openrouter",
       name: "OpenRouter",
-      state: stateOf(now.hasOpenRouterKey),
+      state:
+        now.openRouter === "unknown"
+          ? "unknown"
+          : stateOf(now.openRouter === "works"),
       step: "agents",
     });
   }
@@ -163,7 +182,10 @@ function usedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
           {
             id: "one_password",
             name: "1Password",
-            state: isDone(now.used.onePassword && now.hasOnePasswordTool),
+            state:
+              now.onePassword === "unknown"
+                ? ("unknown" as const)
+                : isDone(now.onePassword === "works"),
           },
         ]
       : []),
@@ -172,8 +194,13 @@ function usedLinesOf(receipt: MoveReceipt, now: MoveChecks): MoveLine[] {
           {
             id: "plugins",
             name: "Plugins",
+            // Only the plugin itself can try its keys: held here, and it starts.
             state: isDone(
-              used.plugins.every((id) => now.used.plugins.includes(id))
+              used.plugins.every(
+                (id) =>
+                  now.used.plugins.includes(id) &&
+                  now.loadedPlugins.includes(id)
+              )
             ),
           },
         ]
@@ -206,22 +233,70 @@ export const moveSummaryOf = (
   ],
 });
 
-/** The move's list as it stands; null when no move is left to finish. */
-export async function readMoveSummary(): Promise<MoveSummary | null> {
+/** Whether 1Password's answer still stands: for the same sign-in, an hour, or 5 minutes when it wasn't a yes. Pure. */
+export const isAnswerFresh = (
+  answer: OnePasswordAnswer | undefined,
+  savedAt: number,
+  now: number
+): answer is OnePasswordAnswer =>
+  answer !== undefined &&
+  answer.savedAt === savedAt &&
+  now - answer.askedAt < (answer.state === "works" ? HOUR : 5 * MIN);
+
+/** 1Password asked once an hour at most while it works: the list is read every few seconds, each time by a new process. */
+async function askOnePassword(): Promise<SignInAnswer> {
+  if (!(await readOnePasswordStatus()).opSupported) {
+    return "refused";
+  }
+  const savedAt = statSync(SECRETS.onePassword).mtimeMs;
+  const now = clock().getTime();
+  const last = readOnePasswordAnswer();
+  if (isAnswerFresh(last, savedAt, now)) {
+    return last.state;
+  }
+  const state = await checkOnePasswordSignIn();
+  writeOnePasswordAnswer({ askedAt: now, savedAt, state });
+  return state;
+}
+
+/** Privacy: the key alone goes to OpenRouter (SECURITY.md, "What leaves the Mac"), only while the list shows its line. */
+async function askOpenRouter(): Promise<SignInAnswer> {
+  const key = readOpenRouterKey();
+  if (key === undefined) {
+    return "refused";
+  }
+  const answer = await readCredits(key);
+  return answer.isKeyRefused === true
+    ? "refused"
+    : answer.isUnread === true
+      ? "unknown"
+      : "works";
+}
+
+/** The move's list as it stands, with the plugins that started here; null when no move is left to finish. */
+export async function readMoveSummary(
+  loadedPlugins: readonly string[]
+): Promise<MoveSummary | null> {
   const receipt = readMoveReceipt();
   if (receipt === null) {
     return null;
   }
   const held = readHeldAddress();
   const used = readMoveUsed();
-  return moveSummaryOf(receipt, await integrationsNow(), {
+  const [rows, onePassword, openRouter] = await Promise.all([
+    integrationsNow(),
+    receipt.used?.onePassword === true && used.onePassword
+      ? askOnePassword()
+      : "refused",
+    receipt.failed.includes("openrouter") ? askOpenRouter() : "refused",
+  ]);
+  return moveSummaryOf(receipt, rows, {
     address: held.address,
     apps: readPairedAppIds(),
-    // The tool alone, on this computer: asking 1Password at each read would use up its daily limit.
-    hasOnePasswordTool:
-      used.onePassword && (await readOnePasswordStatus()).opSupported,
-    hasOpenRouterKey: readOpenRouterKey() !== undefined,
     isAddressWaiting: held.isWaiting,
+    loadedPlugins,
+    onePassword,
+    openRouter,
     used,
   });
 }

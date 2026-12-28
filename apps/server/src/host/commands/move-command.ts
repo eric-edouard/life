@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { Command } from "commander";
 
+import { readLoadedPluginIds } from "../../plugins/loader";
 import type { MoveProgressEvent } from "../backups/move";
 import {
   discoverMoveSources,
@@ -89,7 +90,9 @@ export const buildMoveCommand = (
     return 0;
   });
 
-  addSub(cmd, "summary", slot, async () => printJson(await readMoveSummary()));
+  addSub(cmd, "summary", slot, async () =>
+    printJson(await readMoveSummary(readLoadedPluginIds()))
+  );
 
   addSub(cmd, "finish", slot, () => {
     removeMoveReceipt();
