@@ -21,9 +21,7 @@ struct ThreadDraftRequestBody: View {
     var requestButtonID: String?
     var onDismiss: (() -> Void)?
 
-    @Environment(LifeStore.self) private var life
     @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
-    @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
     private var showsFullDraft: Bool { !requiresExpandGate }
@@ -179,18 +177,7 @@ struct ThreadDraftRequestBody: View {
         }
     }
 
-    @ViewBuilder private var menu: some View {
-        if let laterEffect = ask.rowLongPressLaterEffect(isQueued: cards.isQueued(ask.ref), now: life.now()) {
-            Button {
-                let target = life.pairedLife
-                Task { await life.later(ask.ref, for: target) }
-            } label: {
-                Text(UICopy.later)
-                Text(laterEffect)
-            }
-        }
-        Button(PhoneCopy.copyTitle) {
-            UIPasteboard.general.string = info.title.isEmpty ? info.recipientName : info.title
-        }
+    private var menu: some View {
+        RequestRowMenu(ask: ask, copyTitle: info.title.isEmpty ? info.recipientName : info.title)
     }
 }

@@ -18,11 +18,6 @@ struct GroupedThreadDraftRow: View {
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(MessagingStore.self) private var messaging: MessagingStore?
-    @Environment(\.isInThread) private var isInThread
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
-    @State private var row = UUID()
-    @State private var rowState = ThreadRequestRowState()
 
     private var heading: String {
         info.title.isEmpty ? info.recipientName : info.title
@@ -47,97 +42,43 @@ struct GroupedThreadDraftRow: View {
         return isOnTheirMatter ? nil : .mark(.bubble)
     }
 
-    private var isOnCard: Bool { isInThread && !isOnTheirMatter }
-
     var body: some View {
-        let activity = ThreadRequestRowActivity(
-            ask: ask, liveAsk: ask, cards: cards, life: life, messaging: messaging)
         let isEditing = cards.isEditingDraft(card.ref)
-        let isExpanded = rowState.isExpanded(
-            plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: isEditing)
-        let showsCompactHeader = rowState.showsCompactHeader(
-            plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: isEditing)
-        let requiresExpandGate = rowState.requiresExpandGate(
-            plannedMode: plannedMode, defaultGate: info.needsExpansionBeforeApproval)
-
-        VStack(alignment: .leading, spacing: isOnCard ? 0 : Metrics.Spacing.s) {
-            if showsCompactHeader {
-                ThreadRequestCompactHeader(
-                    ref: ask.ref,
-                    face: shownFace,
-                    faceSize: faceSize,
-                    heading: heading,
-                    subtitle: subtitle,
-                    verb: isOnTheirMatter ? nil : .review,
-                    isPrimaryVerb: isSoloOpen,
-                    isExpanded: isExpanded,
-                    isToggleDisabled: isExpanded && activity.isBusy,
-                    isOnTheirMatter: isOnTheirMatter,
-                    isOnCard: isOnCard,
-                    onToggle: {
-                        if isExpanded, !activity.isBusy, isEditing {
-                            cards.setAsideDraftEdit(card.ref)
-                        }
-                        Motion.animate(Motion.standard) {
-                            _ = rowState.toggleCompact(
-                                plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: isEditing)
-                        }
-                    },
-                    onDismiss: onDismiss,
-                    menu: { menu }
-                )
-            }
-
-            if isExpanded {
+        GroupedThreadRowShell(
+            ask: ask,
+            card: card,
+            plannedMode: plannedMode,
+            defaultExpandGate: info.needsExpansionBeforeApproval,
+            isOnTheirMatter: isOnTheirMatter,
+            isSoloOpen: isSoloOpen,
+            face: shownFace,
+            heading: heading,
+            subtitle: subtitle,
+            verb: isOnTheirMatter ? nil : .review,
+            hasLocalState: isEditing,
+            messaging: messaging,
+            onDismiss: onDismiss,
+            onBeforeToggle: { isExpanded, isBusy in
+                if isExpanded, !isBusy, isEditing {
+                    cards.setAsideDraftEdit(card.ref)
+                }
+            },
+            expandedBody: { context in
                 ThreadDraftRequestBody(
                     ask: ask,
                     card: card,
                     info: info,
-                    rowID: row,
-                    requiresExpandGate: requiresExpandGate,
-                    isBusy: activity.isBusy,
+                    rowID: context.rowID,
+                    requiresExpandGate: context.requiresExpandGate,
+                    isBusy: context.isBusy,
                     isEditing: isEditing,
-                    rowState: $rowState,
+                    rowState: context.rowState,
                     isOnTheirMatter: isOnTheirMatter,
-                    hidesTitle: showsCompactHeader,
-                    requestButtonID: showsCompactHeader ? nil : AID.askRow(ask.ref),
-                    onDismiss: showsCompactHeader ? nil : onDismiss
+                    hidesTitle: context.showsCompactHeader,
+                    requestButtonID: context.showsCompactHeader ? nil : AID.askRow(ask.ref),
+                    onDismiss: context.showsCompactHeader ? nil : onDismiss
                 )
-                .padding(.top, showsCompactHeader || !isOnCard ? 0 : Metrics.Spacing.m)
-                .padding(isOnCard ? [.horizontal, .bottom] : [], Metrics.Spacing.l)
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
-        }
-        .threadRequestCard(isOnCard)
-        .motion(Motion.standard, value: isExpanded)
-        .onChange(of: plannedMode) { _, newMode in
-            rowState.syncLocalPin(plannedMode: newMode, isBusy: activity.isBusy, hasLocalState: isEditing)
-        }
-        .onChange(of: activity.isBusy || isEditing || rowState.isFullContentExpanded) { _, _ in
-            rowState.syncLocalPin(plannedMode: plannedMode, isBusy: activity.isBusy, hasLocalState: isEditing)
-        }
-        .onChange(of: card.cardVersion) { _, _ in
-            rowState.onCardVersionChanged()
-        }
-        .trackThreadCardVisibility(ask.ref, row: row, isInThread: isInThread, cards: cards)
-        .id(ask.ref)
-    }
-
-    @ViewBuilder private var menu: some View {
-        if let onDismiss {
-            Button(PhoneCopy.hideFromThread, action: onDismiss)
-        }
-        if let laterEffect = ask.rowLongPressLaterEffect(isQueued: cards.isQueued(ask.ref), now: life.now()) {
-            Button {
-                let target = life.pairedLife
-                Task { await life.later(ask.ref, for: target) }
-            } label: {
-                Text(UICopy.later)
-                Text(laterEffect)
-            }
-        }
-        Button(PhoneCopy.copyTitle) {
-            UIPasteboard.general.string = heading
-        }
+        )
     }
 }
