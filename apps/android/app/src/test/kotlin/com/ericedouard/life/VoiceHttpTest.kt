@@ -27,9 +27,9 @@ class VoiceHttpTest {
     private class DiskStore(private val file: File) : TokenStore {
         override fun load(): LifeCredentials? = if (file.exists()) Json.decodeFromString<LifeCredentials>(file.readText()) else null
         override fun save(credentials: LifeCredentials) = file.writeText(Json.encodeToString(credentials))
-        override fun swap(pairingId: String, credentials: LifeCredentials?): Boolean {
+        override fun swap(pairingId: String, credentials: LifeCredentials): Boolean {
             if (load()?.pairingId != pairingId) return false
-            if (credentials == null) file.delete() else save(credentials)
+            save(credentials)
             return true
         }
     }
@@ -56,6 +56,35 @@ class VoiceHttpTest {
                 assertArrayEquals(bytes, file.readBytes())
             } finally { file.delete() }
         }
+    }
+
+    @Test fun pressChecksAtWriteAndNeverReplaysTheClipAfterRefusal() = FakeLife().use { life ->
+        val held = life.pair()
+        val target = Pairing(life.origin + "/voice", "phone")
+        val bytes = okio.Buffer()
+        var attempts = 0
+        val transport = OkHttpClient.Builder().addInterceptor {
+            attempts++
+            val request = it.request()
+            assertEquals("Bearer access-1", request.header("Authorization"))
+            assertEquals("/voice/dictation/press", request.url.encodedPath)
+            assertEquals("1970-01-01T00:00:01Z", request.url.queryParameter("from"))
+            assertEquals("1970-01-01T00:00:02Z", request.url.queryParameter("to"))
+            request.body!!.writeTo(bytes)
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(401)
+                .message("refused").body("".toResponseBody()).build()
+        }.build()
+        val client = MCPClient(FakeLife.Memory(held)).voiceHttp(target, held, transport)
+        val clip = com.ericedouard.life.spokenask.HeyLifeAudioWindow(byteArrayOf(1, 2), 1_000, 2_000)
+        fun upload(allowed: Boolean) = kotlinx.coroutines.runBlocking {
+            com.ericedouard.life.press.hearPress(target, client, clip) { allowed }
+        }
+        assertThrows(IOException::class.java) { upload(false) }
+        assertEquals(0L, bytes.size)
+        assertThrows(IllegalStateException::class.java) { upload(true) }
+        assertArrayEquals(clip.ogg, bytes.readByteArray())
+        assertEquals(2, attempts)
+        assertEquals(0, life.refreshes)
     }
 
     @Test fun oneRefreshThenStopAndNeverSendToAnotherHost() = FakeLife().use { life ->

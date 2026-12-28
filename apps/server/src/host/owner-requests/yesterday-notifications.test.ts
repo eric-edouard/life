@@ -67,6 +67,14 @@ describe("yesterday's notifications", () => {
       result: "silent",
       title: card.title,
     });
+    // An agent's own replacement: a hold over as it is written held nothing.
+    const at = "2026-12-21T09:00:00.000Z";
+    expect(
+      rowOf([
+        line(at, { rules: ["revision"], until: at, verdict: "hold" }),
+        line("2026-12-21T09:00:05.000Z", { verdict: "deliver" }),
+      ])
+    ).not.toHaveProperty("heldUntil");
     expect(
       rowOf([
         line("2026-12-21T09:00:00.000Z", {

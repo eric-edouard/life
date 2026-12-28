@@ -32,6 +32,9 @@ const val THREAD_TAB = "thread"
  * a permission's state or a page he opened. It goes with his next words, as data, never as his words. */
 @Serializable data class PhoneChange(val at: WireInstant, val key: String, val value: String)
 
+@Serializable data class PressTurn(val who: String, val text: String)
+@Serializable data class PressAsk(val id: String, val at: String, val turns: List<PressTurn>)
+
 /** One call to `ask_life` (`MainSessionWire.swift`): his words, his Stop, that he opened the app on the thread, or, with
  * nothing in it, that he is here. */
 @Serializable
@@ -62,6 +65,7 @@ data class AskRequest(
     val ringing: PhoneRinging? = null,
     /** His reaction to one of Life's entries, alone (A078). */
     val react: Reaction? = null,
+    val press: PressAsk? = null,
 ) {
     @Serializable data class Reaction(val entry: Int, val with: String)
     @Serializable data class HandedStop(val entry: Int, val kind: String)
@@ -290,6 +294,7 @@ sealed interface AskResult {
         val text: String,
         val reaction: String? = null,
         val acts: List<MainSessionAct> = emptyList(),
+        val replyEntry: Int? = null,
     ) : AskResult
     data object Working : AskResult
     /** `code` and `action` are the server's words (`AskCode`, `FailureAction`); `entry` null: no turn of Life's holds it. */
@@ -306,7 +311,7 @@ sealed interface AskResult {
                     val acts = (o["acts"] as? kotlinx.serialization.json.JsonArray)
                         ?.mapNotNull { (it as? kotlinx.serialization.json.JsonObject)?.let(MainSessionAct::parse) }
                         .orEmpty()
-                    Reply(entry, field("text").orEmpty(), field("reaction")?.takeIf { it.isNotEmpty() }, acts)
+                    Reply(entry, field("text").orEmpty(), field("reaction")?.takeIf { it.isNotEmpty() }, acts, field("replyEntry")?.toIntOrNull())
                 }
                 else -> Error(field("what") ?: "Life did not say why.", entry, field("code"), field("action"))
             }

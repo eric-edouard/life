@@ -1,5 +1,9 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.press.markWake
+import com.ericedouard.life.press.Presses
+import com.ericedouard.life.press.Press
+
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.api.apis.DefaultApi
 import com.ericedouard.life.api.infrastructure.ClientError
@@ -46,6 +50,7 @@ class Uploader(
     private val sessionId: String = FileQuietRangeOutbox.PROCESS_SESSION_ID,
     /** Flushes persisted Hey Life wake cancellations BEFORE each pendant audio file uploads; false defers upload. */
     private val flushWakeCancels: suspend () -> Boolean = { true },
+    private val refreshWakeHistory: suspend (com.ericedouard.life.press.AcceptedPress) -> Unit = {},
     /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). Kept last for trailing lambdas. */
     private val rebandFrom: (Long) -> Long,
 ) {
@@ -62,13 +67,23 @@ class Uploader(
     suspend fun upload(): Boolean {
         var uploaded = false
         var rebands = 0
+        if (quietPairingId != null) {
+            for (item in presses.unmarked(quietPairingId)) {
+                attempt {
+                    if (item.markWake(quietPairing, quietHttp)) presses.marked(quietPairingId, item)
+                    else refreshWakeHistory(item)
+                }
+            }
+        }
         while (true) {
             // Before ANY audio page uploads (including each file in a backlog): flush persisted wake cancellations first.
             if (!flushWakeCancels()) {
                 throw IOException("Pending wake cancellations still waiting; audio upload deferred")
             }
             // Before each file: one he made while a backlog goes doesn't wait for its end.
-            for (press in presses.waiting) if (attempt { runInterruptible { if (send(press)) presses.remove(press) } }.isFailure) break
+            for (press in presses.waitingFor(quietPairingId)) {
+                if (attempt { runInterruptible { if (send(press)) presses.remove(press) } }.isFailure) break
+            }
             val file = outbox.files().firstOrNull { !clock.holdsBack(it) } ?: return uploaded
             // Before ANY audio page uploads: flush finalized or crashed/abandoned quiet ranges and defer while live playback holds a reservation.
             if (quietOutbox != null && quietPairingId != null) {
@@ -134,7 +149,7 @@ class Uploader(
             val conflict = json.decodeFromString<ServerConflict>(response.body as String)
             if (conflict.error == ServerConflict.Error.page_conflict && batch.any { it.first == conflict.page }) throw PageConflict(conflict.page)
         }
-        check(response.statusCode != 401) { "Your computer does not know this phone any more. Pair again." }
+        check(response.statusCode != 401) { "Your computer doesn’t know this phone right now." }
         check(response.statusCode == 200 && response is Success &&
             (response.data?.highestPage ?: -1L) >= batch.last().first) { "Pages unconfirmed (HTTP ${response.statusCode})" }
     }

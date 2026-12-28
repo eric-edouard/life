@@ -99,24 +99,22 @@ class PairingStore(
             if (value != null) paired()
         }
 
-    /** Life's connector: its endpoint, tokens and pairing id; null once Life no longer knows the phone. */
+    /** Life's connector: its endpoint, tokens and pairing id; null only before pairing or after Forget. */
     override fun load(): LifeCredentials? = read<LifeCredentials>(LIFE) { it.endpoint.origin }
 
     /** A new pairing: what belonged to the last one goes with it (`OF_PAIRING`). */
     override fun save(credentials: LifeCredentials) = synchronized(prefs) { write(credentials) }
 
-    override fun swap(pairingId: String, credentials: LifeCredentials?): Boolean = synchronized(prefs) {
+    override fun swap(pairingId: String, credentials: LifeCredentials): Boolean = synchronized(prefs) {
         val durable = load()?.takeIf { it.pairingId == pairingId } ?: return false
-        val value = credentials?.let { Json.encodeToString(it) }
+        val value = Json.encodeToString(credentials)
         try {
-            if (credentials == null) write(null) else put(LIFE, value)
+            put(LIFE, value)
         } catch (_: Kept.NotKept) {
             // Spending an unsaved successor would strand the only refresh token a restart can read.
             // Keep the new access and expiry, but recover that same successor on the next renewal.
-            if (credentials != null) {
-                val usable = credentials.tokens.copy(refresh = durable.tokens.refresh)
-                kept.hold(LIFE, Json.encodeToString(credentials.copy(tokens = usable)))
-            }
+            val usable = credentials.tokens.copy(refresh = durable.tokens.refresh)
+            kept.hold(LIFE, Json.encodeToString(credentials.copy(tokens = usable)))
         }
         true
     }
@@ -140,7 +138,14 @@ class PairingStore(
 
     private fun write(credentials: LifeCredentials?) {
         put(LIFE, credentials?.let { Json.encodeToString(it) }) {
-            prefs.all.keys.filter { name -> OF_PAIRING.any(name::startsWith) }.forEach(::remove)
+            // Life can change before the voice half is replaced. Never expose a hold to another thread.
+            val endpoint = credentials?.endpoint
+            val mac = endpoint?.macLink?.mac
+            val same = endpoint == null || (!mac.isNullOrBlank() &&
+                prefs.getString("pendantPressPairing", null)?.substringBeforeLast('|') == "${endpoint.origin.trimEnd('/')}/voice|$mac")
+            prefs.all.keys.filter { name ->
+                OF_PAIRING.any(name::startsWith) || (!same && OF_COMPUTER.any(name::startsWith))
+            }.forEach(::remove)
         }
         // First: `left` asks where the pairing stands.
         look()
@@ -172,6 +177,7 @@ class PairingStore(
         private val PLAIN = mapOf(VOICE to listOf("server", "token", "mac", "relay"), LIFE to listOf("lifeCredentials"))
 
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
+        val OF_COMPUTER = listOf("pendantPresses", "pendantWakePresses", "pendantLastPress.", "pendantPressPairing")
         val OF_PAIRING = listOf(
             AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, HostMoveState.NAME, SettingsStore.REMINDERS, HostUpdates.NAME,
             NotificationWordingStore.KEY, ReplyStore.KEY, SetupWalkCursor.KEY,

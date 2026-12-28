@@ -271,10 +271,10 @@ final class IncidentNotifier: NSObject {
     }
 
     /// A local receipt only. Never wait for sync or imply that a request was heard.
-    internal func receivedPress(at date: Date) {
+    internal func receivedPress() {
         let content: UNMutableNotificationContent = .init()
         content.title = PhoneCopy.IncidentNotification.pressTitle
-        content.body = PhoneCopy.IncidentNotification.pressReceived(date.formatted(date: .omitted, time: .shortened))
+        content.body = PhoneCopy.IncidentNotification.pressReceived
         content.userInfo["route"] = NotificationRoute.pendantRoute
         Task {
             await add(UNNotificationRequest(identifier: "pendantPress", content: content, trigger: nil))

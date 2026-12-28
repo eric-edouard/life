@@ -1,5 +1,8 @@
 package com.ericedouard.life.answers
 
+import com.ericedouard.life.connector.OutOfReachReason
+import com.ericedouard.life.connector.LifeError
+
 import com.ericedouard.life.messaging.OwnerComposedMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +52,7 @@ class Answers(
     /** The cards whose tap has not reached Life yet: his check may still be up. */
     private val leaving = mutableSetOf<String>()
     private val outOfReach = MutableStateFlow(false)
+    private val outOfReachReasonFlow = MutableStateFlow<OutOfReachReason?>(null)
     private val ended = MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Each card's answer as it stands, by the card's ref. */
@@ -58,6 +62,7 @@ class Answers(
     val caughtUp: StateFlow<AnswerQueue.Catchup?> get() = queue.caughtUp
     val savingRefs: StateFlow<Set<String>> get() = queue.savingRefs
     val isOutOfReach: StateFlow<Boolean> get() = outOfReach
+    val outOfReachReason: StateFlow<OutOfReachReason?> get() = outOfReachReasonFlow
     val unsureSends: StateFlow<Map<String, UnsureSend>> get() = unsure
     /** A card's answer ended: Life's read is due. */
     val settled: SharedFlow<String> get() = ended
@@ -114,7 +119,11 @@ class Answers(
                         pairing() != target -> return@leave null
                         outcome is OwnerCheck.Outcome.NotPassed -> outcome.why
                         cardNow()?.cardVersion != card.cardVersion -> "This changed while you confirmed. Nothing was sent from this phone."
-                        outOfReach.value -> "Your computer stopped answering while you confirmed. Nothing was sent."
+                        outOfReach.value -> if (outOfReachReasonFlow.value == OutOfReachReason.UnknownPhone) {
+                            "${LifeError.UnknownPhone.reason} Nothing was sent."
+                        } else {
+                            "Your computer stopped answering while you confirmed. Nothing was sent."
+                        }
                         else -> null
                     }
                     if (outcome is OwnerCheck.Outcome.Passed && why == null) request.copy(ownerVerified = OwnerProof.from(outcome))
@@ -223,7 +232,8 @@ class Answers(
             return ActionState.Failed(ActionFailure("That edit couldn’t be sent.", isRetryAllowed = false, kind = CallError.UNSENT))
         }
         if (outOfReach.value) {
-            return ActionState.Failed(ActionFailure("Your computer isn’t answering right now.", isRetryAllowed = true, kind = CallError.UNSENT))
+            val why = (outOfReachReasonFlow.value ?: OutOfReachReason.NotAnswering).shortLine
+            return ActionState.Failed(ActionFailure(why, isRetryAllowed = true, kind = CallError.UNSENT))
         }
         if (runs[request.ref]?.isRunning == true) return ActionState.anotherAnswerRunning
         val target = pairing() ?: return ActionState.notPaired
@@ -233,10 +243,14 @@ class Answers(
     fun saidCaughtUp() = queue.saidCaughtUp()
 
     /** Life could not be reached: acts outside are off, his word about himself waits. */
-    fun lost() { outOfReach.value = true }
+    fun lost(reason: OutOfReachReason = OutOfReachReason.NotAnswering) {
+        outOfReachReasonFlow.value = reason
+        outOfReach.value = true
+    }
 
     /** Life answered: what waited goes, in order, each once under its own tap's key. */
     fun reached(): Job {
+        outOfReachReasonFlow.value = null
         outOfReach.value = false
         follow()
         return scope.launch {

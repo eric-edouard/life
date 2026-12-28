@@ -67,8 +67,9 @@
                 .init(
                     name: "agents",
                     state: asked(.answered(entry: 7, firstLine: "On it."), agents: agents, agentsLead: true)),
-                .init(name: "waiting", state: asked(.waiting(count: 1, isOffline: false))),
-                .init(name: "waitingOffline", state: asked(.waiting(count: 2, isOffline: true))),
+                .init(name: "waiting", state: asked(.waiting(count: 1, reach: .computerNotAnswering))),
+                .init(name: "waitingOffline", state: asked(.waiting(count: 2, reach: .offline))),
+                .init(name: "waitingUnknownPhone", state: asked(.waiting(count: 1, reach: .unknownPhone))),
                 .init(name: "quiet", state: asked(step), isStale: true),
                 .init(
                     name: "error",

@@ -60,7 +60,7 @@ public struct SiriLife: Sendable {
             return first
         }
         switch answer {
-        case .reply(_, let text, _, _, _):
+        case .reply(_, _, let text, _, _, _):
             if text.isEmpty { return Self.answeredInLife }  // a steered ask: the turn it joined answers in Life
             return await isHeard() ? Self.answeredInLife : text
         case .error(let what, _, _, _): return what
@@ -103,7 +103,8 @@ public struct SiriLife: Sendable {
         } catch {
             switch MCPError.of(error) {
             // Nothing ran. Anything else may have: never sent twice.
-            case .offline, .notPaired, .refused, .invalidArguments, .alreadyRemoved: return MCPError.of(error).reason
+            case .offline, .notPaired, .unknownPhone, .refused, .invalidArguments, .alreadyRemoved:
+                return MCPError.of(error).reason
             default: return Self.unsure
             }
         }

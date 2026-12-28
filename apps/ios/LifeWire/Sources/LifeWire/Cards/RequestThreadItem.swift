@@ -387,6 +387,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var memoryReceipt: MemoryReceipt?
     public var replyEntry: Int?
     public var askKey: String?
+    public var pressId: String?
+    public var markedWakeEnd: String?
     /// Interrupted while Life worked on it: the phone offers Continue.
     public var canContinue: Bool?
     /// Interrupted by an active provider limit with no alternative: hide immediate Continue and never raw-resend.

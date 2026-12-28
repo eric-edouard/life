@@ -352,7 +352,7 @@ struct CatalogView: View {
                 NoticeBlock(title: "Back online", isSettled: true, mark: .tick)
                 section("In Messaging, where nothing waits to go") {
                     ForEach([true, false], id: \.self) { isOffline in
-                        let notice = OutOfReachNotice.of(isOffline: isOffline)
+                        let notice = OutOfReachNotice.of(isOffline ? .offline : .computerNotAnswering)
                         NoticeBlock(
                             title: notice.title, message: "Since 10:42. \(notice.messagingWords)",
                             mark: notice.mark)

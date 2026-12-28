@@ -21,8 +21,8 @@ When two goals pull apart, the higher one wins.
 or inherited, never holds a landing on main: name it in the proof and land. Only an invariant gate, the door, a
 required review or a change that doesn't deliver holds it.
 
-Main is the dev branch, and it is allowed to be red. A failing gate on main is normal traffic: the promoter finds it in
-its next batch and repairs it through main. What main must never do is ship a broken app to the owner's devices, and
+Main is the dev branch, and it is allowed to be red. A failing gate on main is normal traffic: the tests lane finds it
+within about 20 minutes, else the promoter in its next batch, and a repair lands through main. What main must never do is ship a broken app to the owner's devices, and
 the release job guards that separately (release checks, swap health, rollback).
 
 ## The whole path
@@ -42,6 +42,8 @@ flowchart LR
   PROMO -->|"all checks green"| PROD[("production<br/>verified snapshots<br/>tag vX.Y.Z")]
   PROMO -->|"a check failed"| REP["Repair<br/>fixes land through main"]
   REP --> MAIN
+  MAIN -->|"Linux tests all day,<br/>one run at a time"| WATCH["Tests lane<br/>release-main.sh tick tests"]
+  WATCH -->|"red"| REP
   PROD -->|"only on the owner's word:<br/>release"| PUB["Public release<br/>vX.Y.0, signed, attested"]
   EMERG["Emergency PR<br/>to production"] -. "full landing check" .-> PROD
   PROD -. "folds back" .-> MAIN
@@ -131,7 +133,7 @@ stateDiagram-v2
   Escalated --> Idle: the owner runs tools/promote.sh resume promotion
 ```
 
-Main stages the Windows T3 when its inputs change (`windows-t3-stage.yml`), so a promotion finds it built.
+Main stages the Windows T3 on Linux when its inputs change (`windows-t3-stage.yml`), so a promotion finds it built.
 A healthy batch costs no model call except the verifier approval. Swift checks GitHub gave no Mac may be answered by the owner's own build Mac ([Promotion](releasing.md#promotion)); other
 jobs that never got a runner rerun alone, up to six times,
 then mail. A hung job or a failed dispatch retries the same snapshot without a model, twice at most, then mails. A failed batch stops tracking main: its recheck takes its own
@@ -141,13 +143,23 @@ whose test landed on main after the snapshot is picked the same way without a mo
 
 Two consequences to check before answering "what is blocking the release?":
 
-- **While a batch is being repaired, nothing automatic runs the slow suites on newer main.** The next batch meets all of that
-  breakage at once.
+- **While a batch is being repaired, only Linux tests watch newer main** ([below](#mains-tests-run-all-day)). A Swift or
+  Windows breakage that lands meanwhile waits for the next batch.
 - **This page describes main's promoter; the live one runs production's code.** A promoter change listed below works
   only once a promotion has carried it. Compare with `git show origin/production:scripts/doors/promotion.ts`.
 
 The target is one hour from main to a public release (`plan/2026-12-28-one-hour-releases.md`). The state is in
 `<git common dir>/life-promotion.json`, the history in `life-promotion.log` beside it.
+
+## Main's tests run all day
+
+Beside the promoter, the tests lane of `tools/release-main.sh` (`tick tests`, its own LaunchAgent, every 2 minutes) keeps
+main's static, voice and server tests running on hosted Linux: one run at a time, always on the newest commit, titled
+`Main Linux watch`. No merge waits for it, it proves nothing for a promotion, and it goes on while a batch is frozen.
+
+A red run starts one repair coordinator, whose job ends at the first green run holding its fixes, not at a merged PR.
+Still red after 2 hours, another starts and is told of the first. `tools/release-main.sh status` shows green or red and
+the thread on it.
 
 ## When something goes red
 
@@ -156,6 +168,8 @@ Nobody waits on the owner, and nobody hand-patches production. Each kind of red 
 ```mermaid
 flowchart TD
   F{"What is red?"}
+  F -->|"main's Linux tests<br/>(the tests lane)"| W1["One coordinator until they are green,<br/>beside any batch in repair"]
+  W1 --> W2["Its fixes land through main's door"]
   F -->|"a gate or test on main"| P1["The promoter's next batch catches it"]
   P1 --> P2["Deterministic autofix first<br/>(bun fmt, swift format)"]
   P2 --> P3["ONE repair coordinator per batch<br/>groups failures by root cause"]
@@ -236,7 +250,14 @@ in its final message, and the thread settles.
 | 26 Dec | The owner: gate `main` merges on the fast ~90s `Static checks (Linux)` (`scripts/doors/static-gate.ts`) for non-direct PRs, while slow Mac/Windows/Voice/Server suites still never block `main`. Direct-only PRs skip CI; red-`main` repair PRs can pass `Static-check-inherited: <reason>` only when `main` itself is proven red. | `scripts/doors/static-gate.ts`, `AGENTS.md` |
 | 28 Dec | Reverse #5872 scoped repair prechecks (repaired candidates run full 4-group proof immediately), split promotion Mac slots into `mac-slot-promote-apple` (`xcode-27`) and `mac-slot-promote-packaged` (`macos-26`), lower batch cadence to 10m with 60s active polling (idle fast-exit), let release-owned pause hold only `production` pushes while checks keep running, and add coordinator flake `retry` (1 per candidate SHA) plus `repair-history.md`. | `scripts/doors/promotion*.ts`, `scripts/gates/hosted-plan.ts`, `tools/promote.sh` |
 | 28 Dec | Speculative sign & notarize during proof (`promote.sh ship`): once a verifier-approved candidate enters `hosted`, run privacy audit + canonical notes + `vX.Y.0-rc.<short8>` signing/attestation in parallel with proof, then reuse on `vX.Y.0` only after cryptographic producer attestation + manifest + SHA-256 verification (clean `fresh` fallback on any mismatch or repair). | `scripts/release/speculative-manifest.ts`, `scripts/release/release-{cut,run,ship,notes}.ts`, `.github/workflows/release.yml` |
-| 28 Dec | The owner approved server tests running on main continuously, the newest commit winning, with automatic repair and no wait for a merge. **Not built yet:** #6258 shipped only the 10-minute cadence, which stops while a batch is being repaired. | the owner, in the one-hour release thread |
+| 28 Dec | The owner: main's Linux tests run all day in the background, red ones are repaired, no merge waits. He refused a gate on each merge: 7 minutes is too slow at 270 merges a day. One run at a time, never cancelled: at a merge every 5 minutes a cancelled run would never finish. | `tools/release-main.sh` `watch_tests`, `plan/2026-12-28-main-tests-watch.md` |
+
+## Approved, not built yet
+
+Check here before telling the owner something is in place. Delete a line when it is live.
+
+- **The packaged Mac checks as their own run** (28 Dec): a job GitHub gave no Mac can be rerun only once its whole run
+  ends, which cost 1.6.0 about 50 minutes.
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.

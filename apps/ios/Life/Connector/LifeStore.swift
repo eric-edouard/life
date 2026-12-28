@@ -371,11 +371,15 @@ final class LifeStore {
     /// Dates the first sight of Life out of reach, for a path that is gone; clears it once Life is back.
     func noteReach() {
         reachability.noteReach()
-        thread.reach = !isOutOfReach ? .here : isOffline ? .offline : .computerNotAnswering
+        thread.reach = reach
         reportNetworkState(!isOutOfReach ? "online" : isOffline ? "offline" : "host_unreachable")
     }
     /// Out of reach because the phone has no way out (not because the Mac does not answer).
     var isOffline: Bool { reachability.isOffline }
+    /// Out of reach because the computer refused this phone's pairing.
+    var isUnknownPhone: Bool { reachability.isUnknownPhone }
+    /// The one shared out-of-reach reason read by every surface.
+    var reach: AskedAsk.Reach { reachability.reach }
     /// Whether Life answers: its thread read, the one every screen starts from.
     var link: LinkState { outcome.link(hasRead: cards.read.value != nil) }
 
@@ -832,7 +836,6 @@ final class LifeStore {
                     }
                 }
             }
-            if case .failed(.notPaired) = event { forgetPairing() }
         }
     }
 
@@ -865,7 +868,6 @@ final class LifeStore {
                 // With the page, never after: its rows draw from these.
                 if let matter = value as? Matter { cards.keep(matterChecks: matter.requestsForOwner, of: key) }
             }
-            if case .failed(.notPaired) = event, isCurrentPairing(target) { forgetPairing() }
         }
     }
 
@@ -935,7 +937,7 @@ final class LifeStore {
     /// (`LifeConnection.note`), an answer, a cancel or a 5xx says nothing of that; nor does it of a newer wake.
     func wakeNotPosted(_ error: any Error, start: Date) {
         switch MCPError.of(error) {
-        case .unreachable, .offline: tellAskOutOfReach(triedAt: start)
+        case .unreachable, .offline, .unknownPhone: tellAskOutOfReach(triedAt: start)
         default: return
         }
     }
@@ -944,7 +946,7 @@ final class LifeStore {
     /// Life is back. `triedAt`: the newest try; no network path is known without one.
     private func tellAskOutOfReach(triedAt: Date) {
         guard isOutOfReach, let since = outOfReachSince else { return }
-        thread.outOfReach(isOffline: isOffline, since: since, triedAt: hasPath ? triedAt : now())
+        thread.outOfReach(reach: reach, since: since, triedAt: hasPath ? triedAt : now())
     }
 
     /// The count of cards waiting on him (never counting hidden subjects), once a read says it.
@@ -968,7 +970,7 @@ final class LifeStore {
         target.admits(origin: pairedOrigin, clientID: pairedClientID)
     }
 
-    /// Life no longer knows this phone (a read says so): nothing of it stays.
+    /// The owner forgot this computer: clear the pairing and everything kept for it.
     func forgetPairing() {
         tokens.clear()
         macPassword.sweep(keeping: nil)

@@ -1,5 +1,7 @@
 package com.ericedouard.life
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import androidx.compose.runtime.snapshots.Snapshot
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CallError
@@ -202,13 +204,13 @@ class ThreadModelTest {
             hasNetwork = false
             model.lostNetwork()
             assertNotNull(model.outOfReachSince)
-            assertTrue(model.isOffline && model.answers.isOutOfReach.value)
+            assertTrue(model.outOfReachReason == OutOfReachReason.Offline && model.answers.isOutOfReach.value)
             // A network again, and the computer silent.
             hasNetwork = true
             store.held = held.copy(endpoint = held.endpoint.copy(origin = "http://127.0.0.1:1", resource = "http://127.0.0.1:1/mcp"))
             val since = model.outOfReachSince
             model.refresh()
-            assertFalse(model.isOffline)
+            assertEquals(OutOfReachReason.NotAnswering, model.outOfReachReason)
             assertEquals(since, model.outOfReachSince)
             store.held = held
             assertTrue(model.refresh())
@@ -226,9 +228,9 @@ class ThreadModelTest {
             val model = ThreadModel(api, answers(this), this, records, hasNetwork = { true })
             model.lostNetwork()
             val since = model.outOfReachSince
-            assertTrue(model.isOffline && since != null)
+            assertTrue(model.outOfReachReason == OutOfReachReason.Offline && since != null)
             assertFalse(model.refresh())
-            assertFalse(model.isOffline)
+            assertEquals(OutOfReachReason.NotAnswering, model.outOfReachReason)
             assertEquals(since, model.outOfReachSince)
         }
     }
@@ -259,7 +261,7 @@ class ThreadModelTest {
         }
     }
 
-    /** The computer answers, but not this phone: the outage is over and what waited still waits. */
+    /** The computer refuses this phone: it stays out of reach with UnknownPhone, and nothing leaves. */
     @Test fun aComputerThatForgotThisPhoneEndsTheOutageAndSendsNothing() = runBlocking {
         var refusal: IOException = IOException("silent")
         val http = LifeOAuth.defaultHttp.newBuilder().addInterceptor { throw refusal }.build()
@@ -269,7 +271,8 @@ class ThreadModelTest {
         assertNotNull(model.outOfReachSince)
         refusal = MacLinkNotPaired()
         model.refresh()
-        assertNull(model.outOfReachSince)
+        assertNotNull(model.outOfReachSince)
+        assertEquals(OutOfReachReason.UnknownPhone, model.outOfReachReason)
         assertTrue("nothing leaves", model.answers.isOutOfReach.value)
     }
 

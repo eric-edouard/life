@@ -42,14 +42,23 @@ import Wire
     #expect(refreshes.withLock { $0 } == 1)
 }
 
-@Test func lifeRefusingTheRefreshTokenEndsThePairing() async throws {
+@Test func lifeRefusingTheRefreshTokenKeepsThePairingAndRecovers() async throws {
     let host = newHost()
-    let session = Stub.session(host: host) { _ in .json(#"{"error":"invalid_grant"}"#, status: 400) }
-    let store = MemoryStore(credentials(host: host, expiresIn: 0))
+    let refused = Mutex(true)
+    let session = Stub.session(host: host) { _ in
+        refused.withLock { $0 }
+            ? .json(#"{"error":"invalid_grant"}"#, status: 400)
+            : tokenReply(access: "access-2", refresh: "refresh-2")
+    }
+    let initial = credentials(host: host, expiresIn: 0)
+    let store = MemoryStore(initial)
     let life = LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
-    await #expect(throws: MCPError.notPaired) { try await life.bearer() }
-    #expect(store.load() == nil)
-    await #expect(throws: MCPError.notPaired) { try await life.bearer() }
+    await #expect(throws: MCPError.unknownPhone) { try await life.bearer() }
+    #expect(store.load() == initial)
+    refused.withLock { $0 = false }
+    #expect(try await life.bearer() == "access-2")
+    #expect(store.load()?.tokens.refresh == "refresh-2")
+    #expect(store.load()?.endpoint == initial.endpoint)
 }
 
 @Test func aRefusedRefreshKeepsThePairingWhenAnotherProcessSavedNewerTokens() async throws {

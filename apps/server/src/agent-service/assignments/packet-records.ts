@@ -277,6 +277,7 @@ export function readPendingTiming(
       id: d.id,
       asked: d.at,
       question: d.question,
+      ...(isFullPower && d.context ? { context: d.context } : {}),
       deadline: d.deadline,
       ...(d.state === "waiting" ? { state: d.state } : {}),
       laterUntil:

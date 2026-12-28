@@ -19,6 +19,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var timeZone: String?
     public let words: String
     public var spoken: ThreadWireEntry.Spoken?
+    public var pressId: String?
     public var files: [ThreadFile]?
     /// The key that makes a retry ask once.
     public var key: String
@@ -67,7 +68,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     /// Interrupted during an active provider block with no alternative: never raw-retried as a fresh ask.
     public var isBlocked: Bool { phase == .failed && code == .blocked && entry != nil }
     /// Whether tapping a failed question bubble may re-send its raw words as a brand-new ask.
-    public var canAskAgain: Bool { !isInterrupted && !isBlocked }
+    public var canAskAgain: Bool { pressId == nil && !isInterrupted && !isBlocked }
     /// Screen at submission, preserved for retries and the setup tab.
     public var screen: MainSessionScreen?
     public var failure: String {
@@ -274,16 +275,21 @@ public final class LifeThread {
     private func asked(_ key: String) -> AskedAsk? {
         guard let id = UUID(uuidString: key) else { return nil }
         let row = pending.first { $0.key == key }
-        let saved = wire.last { record in row.map { Self.isSameAsk($0, record) } ?? (record.askKey == key) }
-        guard let words = row?.words ?? saved?.words else { return nil }
+        let saved = wire.last { record in
+            record.pressId == key || (row.map { Self.isSameAsk($0, record) } ?? (record.askKey == key))
+        }
+        let isPress = row?.pressId != nil || saved?.pressId != nil
+        guard let words = isPress ? ThreadEntry.pressLabel : row?.words ?? saved?.words else { return nil }
         // Life's own record says the most: whether it settled, and what it handed over. One sharing an earlier ask's
         // answer has an empty one of its own.
         if let saved {
-            let isSettled = saved.error != nil || saved.answer?.isEmpty == false
+            let reply = saved.replyEntry.flatMap { number in wire.first { $0.id == number } } ?? saved
+            let isSettled = saved.error != nil || reply.error != nil || reply.answer?.isEmpty == false
+            // Work it started hangs on its own entry, not on the one whose answer it shares.
+            let isWorkRunning = [saved.id, reply.id].contains { self.isWorkRunning(on: $0) == true }
             return AskedAsk(
                 id: id, words: words,
-                standing: isSettled
-                    ? .settled(isWorkRunning: isWorkRunning(on: saved.id) ?? false) : .taken(entry: saved.id))
+                standing: isSettled ? .settled(isWorkRunning: isWorkRunning) : .taken(entry: saved.id))
         }
         guard let row else { return nil }
         let standing: AskedAsk.Standing =
@@ -291,9 +297,10 @@ public final class LifeThread {
             case (.stopped, _), (.failed, .some): .settled(isWorkRunning: false)
             case (.failed, nil): .notSent(line: row.failure)
             case (_, let entry?): .taken(entry: entry)
-            case (.waiting, nil): .waiting(count: unsentCount, isOffline: reach != .computerNotAnswering)
+            case (.waiting, nil):
+                .waiting(count: unsentCount, reach: reach == .here ? .offline : reach)
             case (_, nil):
-                reach == .here ? .sending : .waiting(count: unsentCount, isOffline: reach == .offline)
+                reach == .here ? .sending : .waiting(count: unsentCount, reach: reach)
             }
         return AskedAsk(id: id, words: words, standing: standing)
     }
@@ -417,7 +424,8 @@ public final class LifeThread {
     /// Whether `record` holds this very ask. Two phones may give one reply number other words: those are the other
     /// phone's answer. A record with no words was deleted.
     private static func isSameAsk(_ ask: ThreadEntry, _ record: ThreadWireEntry) -> Bool {
-        record.askKey == ask.key
+        if ask.pressId != nil || record.pressId != nil { return ask.pressId == record.pressId }
+        return record.askKey == ask.key
             && (!QuestionReply.isTap(ask.key) || record.words?.isEmpty != false || record.words == ask.words)
     }
 
@@ -754,6 +762,12 @@ public final class LifeThread {
             tellAsked()
         }
     }
+    @ObservationIgnored public var onPressReset: (() -> Void)?
+    @ObservationIgnored public var onPressHistory: (([ThreadWireEntry]) -> Void)? {
+        didSet { onPressHistory?(wire) }
+    }
+    public func reconcilePresses() { onPressHistory?(wire) }
+
     /// Retained history, reconciled by entry id.
     private var wire: [ThreadWireEntry] {
         didSet {
@@ -764,6 +778,7 @@ public final class LifeThread {
             invalidateTimeline()
             traceUnmatchedSpokenEntries(new: wire, old: oldValue)
             heyLife.received(wire)
+            onPressHistory?(wire)
             tellAsked()
         }
     }
@@ -848,6 +863,7 @@ public final class LifeThread {
         deletedIDs.removeAll()
         deletedKeys.removeAll()
         pendingWakeCancels.removeAll()
+        onPressReset?()
         stopStates.removeAll()
         awaitedWake = nil
         heyLifeScreen = nil
@@ -1298,7 +1314,7 @@ public final class LifeThread {
             }
         return ThreadEntry(
             id: stableRowID(for: w.id), at: w.at,
-            timeZone: w.timeZone, words: w.words ?? "", spoken: w.spoken, files: w.files, key: "",
+            timeZone: w.timeZone, words: w.words ?? "", spoken: w.spoken, pressId: w.pressId, files: w.files, key: "",
             phase: phase,
             entry: w.id, replyEntry: w.replyEntry, answer: w.answer, answeredAt: w.answeredAt,
             memoryReceipt: w.memoryReceipt, refs: w.refs,
@@ -1358,7 +1374,9 @@ public final class LifeThread {
     private static func ownerReaction(_ w: ThreadWireEntry) -> String? { w.reactions.last { $0.by == "owner" }?.with }
 
     private func isTheAsk(_ e: ThreadEntry, _ w: ThreadWireEntry) -> Bool {
-        if w.askKey != nil { return e.entry == nil && Self.isSameAsk(e, w) }
+        if w.askKey != nil || w.pressId != nil || e.pressId != nil {
+            return e.entry == nil && Self.isSameAsk(e, w)
+        }
         if e.wakeStart != nil { return false }
         return e.entry == nil && (w.words ?? "") == e.words && (w.files ?? []).map(\.id) == (e.files ?? []).map(\.id)
             && abs(w.at.timeIntervalSince(e.at)) < 60
@@ -1376,7 +1394,7 @@ public final class LifeThread {
     /// Exact stoppable `askKey` for a specific row, or nil if that row is already settled or has no server key.
     private func stoppableKey(for id: UUID) -> String? {
         if let row = pending.first(where: { $0.id == id }) {
-            return row.phase == .sending && !row.key.isEmpty ? row.key : nil
+            return row.pressId == nil && row.phase == .sending && !row.key.isEmpty ? row.key : nil
         }
         return wire.first(where: { stableRowID(for: $0.id) == id && isStoppableWireEntry($0) })?.askKey
     }
@@ -1403,7 +1421,9 @@ public final class LifeThread {
 
     /// Whether the active turn has a stoppable key (`pending` or the latest running `wire` turn carrying an `askKey`).
     public var canStop: Bool {
-        pending.contains { $0.phase == .sending && !stopped.contains($0.id) && stopStates[$0.id] != .stopping }
+        pending.contains {
+            $0.pressId == nil && $0.phase == .sending && !stopped.contains($0.id) && stopStates[$0.id] != .stopping
+        }
             || stoppableWireKey != nil
     }
 
@@ -1490,8 +1510,8 @@ public final class LifeThread {
     public func heyLifeEndWasToasted(_ id: UUID) { heyLifeEndToasted = id }
 
     /// Life out of reach since `since`, last tried at `triedAt` (`SpokenAsks.outOfReach`).
-    public func outOfReach(isOffline: Bool, since: Date, triedAt: Date, now: Date = .now) {
-        heyLife.outOfReach(isOffline: isOffline, since: since, triedAt: triedAt, now: now)
+    public func outOfReach(reach: AskedAsk.Reach, since: Date, triedAt: Date, now: Date = .now) {
+        heyLife.outOfReach(reach: reach, since: since, triedAt: triedAt, now: now)
     }
 
     /// What carried his words stopped while the newest ask listened (`SpokenAsks.interrupted`).
@@ -1658,6 +1678,36 @@ public final class LifeThread {
     private func movedRow(of ring: Int) -> ThreadEntry? {
         guard let id = movedRings[ring] else { return nil }
         return entries.last { $0.reminder?.id == id || $0.reminders?.contains { $0.id == id } == true }
+    }
+
+    /// Only the recording retries a button. Its pending display carries neither audio nor heard words.
+    public func showPress(id: String, at: Date) {
+        guard let uuid = UUID(uuidString: id), !wire.contains(where: { $0.pressId == id }),
+            !pending.contains(where: { $0.pressId == id })
+        else { return }
+        askedKey = id
+        pending.append(ThreadEntry(id: uuid, at: at, words: "", pressId: id, key: id, phase: .sending))
+        scroll.go(.pin(uuid))
+        Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(SpokenAskState.noNewsAfter)) } catch { return }
+            self?.expirePress(id)
+        }
+    }
+
+    func expirePress(_ id: String) {
+        guard let row = pending.first(where: { $0.pressId == id && $0.phase == .sending }) else { return }
+        if let record = wire.first(where: { $0.pressId == id }) {
+            rowIDs[record.id] = row.id
+        } else if askedKey == id {
+            (askedKey, toldAsked) = (nil, nil)
+            onAskedChange?(nil)
+        }
+        pending.removeAll { $0.id == row.id }
+    }
+
+    public func sendPress(_ press: MainSessionRequest.Press, screen: MainSessionScreen) async {
+        guard let row = pending.first(where: { $0.pressId == press.id }) else { return }
+        await deliver(row.id, screen: screen, in: currentPairing, press: press)
     }
 
     /// Submit words or files and preserve the screen for retries.
@@ -2135,7 +2185,7 @@ public final class LifeThread {
     public func stop() async {
         stopSayingStillListening()
         if let running = pending.first(where: {
-            $0.phase == .sending && !stopped.contains($0.id) && stopStates[$0.id] != .stopping
+            $0.pressId == nil && $0.phase == .sending && !stopped.contains($0.id) && stopStates[$0.id] != .stopping
         }) {
             await stop(running.id)
             return
@@ -2341,9 +2391,12 @@ public final class LifeThread {
         }
     }
 
-    private func deliver(_ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int), delay: Int = 1) async {
+    private func deliver(
+        _ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int), delay: Int = 1,
+        press: MainSessionRequest.Press? = nil
+    ) async {
         guard pairing == currentPairing, stopStates[id] != .stopping, let e = pending.first(where: { $0.id == id }),
-            e.phase == .sending || e.phase == .waiting, flying.insert(id).inserted
+            e.pressId == press?.id, e.phase == .sending || e.phase == .waiting, flying.insert(id).inserted
         else {
             // An attempt already on its way ends the wait itself.
             if !flying.contains(id) { endTappedWaits(id) }
@@ -2384,20 +2437,21 @@ public final class LifeThread {
             }
         }
         // His screen when he wrote them: the setup interview's words stay the interview's, whatever screen sends them.
-        let sent = changes
+        let sent = press == nil ? changes : []
         let hadMaybeLeft = e.mayHaveGone == true
         update(id) { $0.mayHaveGone = true }
         save()
         let outcome: Result<MainSessionResult, MCPError>
         do {
             let text = try await api.askLife(
-                .ask(
-                    e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true,
-                    input: e.input, wroteAt: e.at,
-                    phoneChanges: sent, matter: e.matter, continues: e.continues, wakeStart: e.wakeStart,
-                    speechStart: e.speechStart, closed: e.closed == true,
-                    isPartlyUnconfirmed: e.isPartlyUnconfirmed == true,
-                    fromNotification: e.isFromNotification),
+                press.map { MainSessionRequest.press($0, screen: screen) }
+                    ?? .ask(
+                        e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true,
+                        input: e.input, wroteAt: e.at,
+                        phoneChanges: sent, matter: e.matter, continues: e.continues, wakeStart: e.wakeStart,
+                        speechStart: e.speechStart, closed: e.closed == true,
+                        isPartlyUnconfirmed: e.isPartlyUnconfirmed == true,
+                        fromNotification: e.isFromNotification),
                 answerKey: e.key
             ) { feed.yield($0) }
             outcome = .success(MainSessionResult(text))
@@ -2408,13 +2462,23 @@ public final class LifeThread {
         await drawing.value
         // Another Life paired while this ask ran: apply zero acts, mutate nothing, and never overwrite the new cache.
         guard pairing == currentPairing, live[id] === answer else { return }
+        if press != nil {
+            guard case .success(.reply) = outcome else {
+                live[id] = nil
+                endTrace(e.key, .failed)
+                flying.remove(id)
+                holdsFlight = false
+                await refreshConversation?()
+                return
+            }
+        }
         let wasStopped = stopped.remove(id) != nil
         let mayHaveLeft = hadMaybeLeft || answer.lineCount > 0
         var closedTap: ThreadNotification.TappedAnswer?
         switch outcome {
-        case let .success(.reply(number, text, refs, reaction, acts)):
+        case let .success(.reply(number, replyEntry, text, refs, reaction, acts)):
             // A follow-up answered on its own keeps its answer; one answered with the earlier ask shares that one.
-            if !text.isEmpty { update(id) { $0.replyEntry = nil } }
+            if !text.isEmpty || replyEntry != nil { update(id) { $0.replyEntry = text.isEmpty ? replyEntry : nil } }
             if !text.isEmpty { answerBegan(answer, id: id) }
             if pending.first(where: { $0.id == id })?.replyEntry == nil {
                 latestLandedAnswer = id
@@ -2431,7 +2495,7 @@ public final class LifeThread {
                 item.mayHaveGone = nil
                 item.isStopping = nil
             }
-            if refs.contains(where: { $0.hasPrefix("dec_") }) || text.contains("life:dec_") {
+            if press != nil || refs.contains(where: { $0.hasPrefix("dec_") }) || text.contains("life:dec_") {
                 Task { [weak self] in await self?.refreshConversation?() }
             }
             if let wake = e.wakeStart {
@@ -2687,7 +2751,8 @@ public final class LifeThread {
         let keptRowInputs: [Int: MainSessionRequest.Input] = rowInputs.filter { held.contains($0.key) }
         guard let cache else { return }
         let kept = Kept(
-            pending: pending, wire: keptWire, changes: changes, known: known, read: keptRead?.text,
+            pending: pending.filter { $0.pressId == nil }, wire: keptWire, changes: changes, known: known,
+            read: keptRead?.text,
             readAt: keptRead?.at, rowIDs: keptRowIDs, rowInputs: keptRowInputs, deletedIDs: deletedIDs.sorted(),
             deletedKeys: deletedKeys.sorted(),
             pendingWakeCancels: pendingWakeCancels.isEmpty

@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-import { MIN } from "./clock";
+import { MIN, SECOND } from "./clock";
 import { sha256Of } from "./hash";
 import { execOk } from "./proc";
 
@@ -210,7 +210,14 @@ export async function bundleLlama(
 
 /** A download that gives no bytes for this long is cut and tried again from where it stopped. */
 const STALL = 2 * MIN;
-const ATTEMPTS = 3;
+const ATTEMPTS = 4;
+/**
+ * The wait before each new try when the server says it is busy (429 or 5xx). 28 Dec 2026: GitHub's 429 on one source
+ * archive failed at once and cost 1.6.0's checks a rerun.
+ */
+const BUSY_WAITS = [5 * SECOND, 20 * SECOND, MIN];
+
+class BusyError extends Error {}
 
 /** One try: the bytes from where `part` stops, appended to it. */
 async function fetchPart(pin: Pin, part: string) {
@@ -232,7 +239,10 @@ async function fetchPart(pin: Pin, part: string) {
       return;
     }
     if (!(res.ok && res.body)) {
-      throw new Error(`${pin.url}: ${res.status}`);
+      const why = `${pin.url}: ${res.status}`;
+      throw res.status === 429 || res.status >= 500
+        ? new BusyError(why)
+        : new Error(why);
     }
     await pipeline(
       Readable.from(res.body),
@@ -251,11 +261,15 @@ async function fetchPart(pin: Pin, part: string) {
 
 /**
  * `pin` as `file`, downloaded once. The bytes go to `file.part` (a cut or stalled download resumes from there, up to
- * three tries), and `file` exists only once they match the pin's sha256. An existing file is hashed again and fetched
+ * four tries, after a wait when the server is busy), and `file` exists only once they match the pin's sha256. An existing file is hashed again and fetched
  * anew when it differs: a build cache restored from GitHub is trusted for its bytes, never its path. Streamed: a
  * multi-gigabyte model is never in memory.
  */
-export async function download(pin: Pin, file: string) {
+export async function download(
+  pin: Pin,
+  file: string,
+  busyWaits: number[] = BUSY_WAITS
+) {
   if (existsSync(file)) {
     if ((await sha256Of(file)) === pin.sha256) {
       return file;
@@ -271,6 +285,9 @@ export async function download(pin: Pin, file: string) {
     } catch (e) {
       if (attempt === ATTEMPTS) {
         throw e;
+      }
+      if (e instanceof BusyError) {
+        await Bun.sleep(busyWaits[attempt - 1] ?? 0);
       }
     }
   }

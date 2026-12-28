@@ -325,7 +325,7 @@ fun RequestCard(
                 draft,
                 shownCard,
                 clock,
-                deliveryOf(ask, state, given, unsure),
+                deliveryOf(ask, state, given, unsure, isTapMayBeLost = given?.let(answers::isTapMayBeLost) == true),
                 editingBubble = activeEdit?.bubble,
                 editedWords = overlayWords,
                 onTapBubble = if (editableCard == null || draftEdits == null) null else { index ->
@@ -490,7 +490,8 @@ fun RequestCard(
             )
             return@Column
         }
-        fun label(option: Option): String = card.buttonLabel(option, state, given)
+        fun label(option: Option): String =
+            card.buttonLabel(option, state, given, isTapMayBeLost = given?.let(answers::isTapMayBeLost) == true)
         val isAnyBusy = state?.isRunning == true && activeTappedId != null
         val isAnyConfirmed = doneTick != null && activeTappedId != null
         fun busyStatusFor(option: Option): String? = when {

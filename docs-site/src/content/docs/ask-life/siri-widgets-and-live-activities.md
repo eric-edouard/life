@@ -44,7 +44,7 @@ Widgets show what the app last read. Tapping opens Life; no widget tap sends a m
 ## Privacy and security
 
 - Reads: Siri reads your question, Life's answer, close contacts' names and details of a person you ask about. Widgets read cached request titles and upcoming items.
-- Stored: Widget cache stays on your phone, excluded from cloud backup, and clears when you unpair.
+- Stored: Widget cache stays on your phone, excluded from cloud backup, and clears when you tap Forget or pair again.
 - Leaves your computer: Siri sends your question, answer and requested person details to Apple. iPhone Live Activities send your question, step, the answer's first line, and your agents' task titles, steps and AI providers in plain text through Life's push relay and Apple. Android uses ID-only pushes and fetches text over the encrypted link.
 - Who approves: You, by unlocking your iPhone to ask Life through Siri, or by adding widgets.
 - Turn it off: Turn off **Siri** in **Settings**, **Phone**, **Text and messaging**, **Siri**, disable Live Activities in iPhone Settings, or remove widgets.

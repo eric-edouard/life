@@ -49,7 +49,7 @@ class ComputerReachTest {
 
     @Test fun anyAnswerOfTheComputerBreaksTheSilence() {
         // Its refusal is an answer too.
-        for ((turn, answer) in listOf(null, LifeError.Refused("No."), LifeError.UnknownPhone).withIndex()) {
+        for ((turn, answer) in listOf(null, LifeError.Refused("No.")).withIndex()) {
             val start = turn * 1_000L
             hear(LifeError.Unreachable, start)
             hear(answer, start + 90)
@@ -57,6 +57,13 @@ class ComputerReachTest {
             hear(null, start + 130)
         }
         assertTrue(posted.isEmpty())
+    }
+
+    @Test fun unknownPhoneNeverCountsAsBackOrDown() {
+        for (seconds in listOf(0L, 120)) hear(LifeError.Unreachable, seconds)
+        assertEquals(listOf(Change.Down), posted)
+        for (seconds in listOf(130L, 300)) hear(LifeError.UnknownPhone, seconds)
+        assertEquals(listOf(Change.Down), posted)
     }
 
     @Test fun thePhoneOfflineBreaksTheSilenceAndNeverCounts() {

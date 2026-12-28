@@ -73,9 +73,7 @@ extension PhoneCopy {
         public static let openToAnswer: String = "Open it to answer."
 
         /// Confirmation of the physical press only.
-        public static func pressReceived(_ time: String) -> String {
-            "Checking for speech before \(time)."
-        }
+        public static let pressReceived = "On it"
 
         /// Reconnected catch-up naming a page count.
         public static func catchUpPages(_ pages: UInt64) -> String { "Catching up \(pages) pages." }

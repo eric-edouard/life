@@ -112,6 +112,7 @@ private struct PendantPageContent: View {
                     id: AID.settingsRow(SettingsMap.heyLife),
                     zooming: { door.openSettings(.ownerVoice, zoom: .from($0)) }
                 )
+                AreaSettingLine(key: SettingsMap.pressInstruction)
                 NamedPlaceRow(area: .pendant)
             }
         }

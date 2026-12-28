@@ -288,7 +288,7 @@ struct CardFullScreenView: View {
             isLoading: isLoading,
             hasActions: ask != nil,
             hasTrailing: !moreItems.isEmpty,
-            revealsWaitingDraft: !isEvidencePresentation,
+            showsDraftPill: !isEvidencePresentation,
             stackSpacing: cardForSpacing?.draft == nil ? Metrics.Spacing.xl : Metrics.Spacing.l,
             trailing: { CardMoreMenu(items: moreItems) },
             content: { if let ask { askContextPane(ask) } else { paneWithoutAsk } },

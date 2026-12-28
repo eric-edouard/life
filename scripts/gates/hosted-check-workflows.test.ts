@@ -325,7 +325,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       expect(group).not.toContain(MAC_PROMOTE_APPLE_SLOT_GROUP);
       expect(group).not.toContain(MAC_PROMOTE_PACKAGED_SLOT_GROUP);
     }
-    // Off main, the Windows stages take the next free Mac: in main's group a branch run held main's only place (23 Dec 2026).
+    // Off main, the T3 live checks take the next free Mac: in main's group a branch run held main's only place (23 Dec 2026).
     const windowsStageGroup = expr(
       "github.ref == 'refs/heads/main' && 'mac-slot-main' || format('unbounded-{0}-windows-t3', github.run_id)"
     );
@@ -333,8 +333,8 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       (group) => group !== windowsStageGroup
     );
     audit.nonPromoteMacGroups.delete(windowsStageGroup);
-    expect(audit.staticLiteralGroups).toHaveLength(11);
-    expect(literalGroups).toHaveLength(9);
+    expect(audit.staticLiteralGroups).toHaveLength(8);
+    expect(literalGroups).toHaveLength(7);
     for (const group of literalGroups) {
       expect(group).not.toContain("${{");
     }
@@ -347,25 +347,39 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       "portable.yml:check",
       "portable.yml:mac-packaged",
       "release-cache.yml:warm-mac",
-      "release-cache.yml:warm-windows-t3",
       "release.yml:rehearse-recovery",
       "release.yml:release",
-      "release.yml:stage",
-      "windows-t3-isolation.yml:stage",
-      "windows-t3-stage.yml:t3-stage",
+      "windows-t3-isolation.yml:mac",
     ]);
-    // Branches have no group: groups by run id left Macs unused while several runs waited in one (23 Dec 2026). Only a release's Windows stage and its warm-up may use this group.
-    const RELEASE_STAGE_GROUP = "mac-slot-release-stage";
-    const stageGroupJobs = [...parsedWorkflows].flatMap(([file, workflow]) =>
-      Object.entries(workflow.jobs)
-        .filter(([, job]) => job.concurrency?.group === RELEASE_STAGE_GROUP)
-        .map(([jobId]) => `${file}:${jobId}`)
+    // Regression case: windows-t3-staged-on-linux (28 Dec 2026: 1.6.0's checks and its release both waited for a hosted
+    // Mac to build the Windows T3). Every job that stages it runs on Linux.
+    const rawJobs = z.object({
+      jobs: z.record(
+        z.string(),
+        z.looseObject({ "runs-on": z.unknown().optional() })
+      ),
+    });
+    const sources = await Promise.all(
+      files.map(async (file) => ({
+        file,
+        jobs: rawJobs.parse(
+          YAML.parse(await Bun.file(join(workflowDir, file)).text())
+        ).jobs,
+      }))
     );
-    expect(stageGroupJobs.sort(compare)).toStrictEqual([
-      "release-cache.yml:warm-windows-t3",
-      "release.yml:stage",
+    const stagers = sources.flatMap(({ file, jobs }) =>
+      Object.entries(jobs)
+        .filter(([, job]) =>
+          JSON.stringify(job).includes("scripts/packaging/windows-t3.ts --from")
+        )
+        .map(([jobId, job]) => `${file}:${jobId} ${String(job["runs-on"])}`)
+    );
+    expect(stagers.sort(compare)).toStrictEqual([
+      "release-cache.yml:warm-windows-t3 ubuntu-24.04",
+      "release.yml:stage ubuntu-24.04",
+      "windows-t3-isolation.yml:stage ubuntu-24.04",
+      "windows-t3-stage.yml:t3-stage ubuntu-24.04",
     ]);
-    audit.nonPromoteMacGroups.delete(RELEASE_STAGE_GROUP);
     expect([...audit.nonPromoteMacGroups].sort(compare)).toStrictEqual([
       "mac-slot-main",
       "mac-slot-phone",

@@ -238,6 +238,7 @@ final class CaptureStore {
 
     /// Asks the Pendant to pause. The outcome shows in `status.recording`: pending, then confirmed or failed.
     func pause() async {
+        pressAudio.setEnabled(false)
         heyLifeLiveWords.reset()
         await send(.pause)
     }
@@ -310,6 +311,7 @@ final class CaptureStore {
     func syncNow() async { await coordinator?.syncNow() }
 
     func beginExercise(_ exercise: VoiceExercise) async -> Bool {
+        pressAudio.setEnabled(false)
         heyLifeLiveWords.reset()
         return await coordinator?.beginExercise(exercise) == true
     }
@@ -337,6 +339,7 @@ final class CaptureStore {
         kind: DeviceKind? = nil, skippingTried: Bool = false, retrying id: UUID? = nil, beforeScan: () -> Void = {}
     ) async {
         guard isLive, !omiUpdate.holdsPairing else { return }
+        pressAudio.setEnabled(false)
         heyLifeLiveWords.reset()
         isPairing = true
         await askBluetooth()
@@ -367,6 +370,7 @@ final class CaptureStore {
 
     /// His pick among several pendants heard while pairing (`ConnectionState.choosing`).
     func choosePendant(_ id: UUID) async {
+        pressAudio.setEnabled(false)
         heyLifeLiveWords.reset()
         await coordinator?.choose(id)
     }
@@ -397,7 +401,9 @@ final class CaptureStore {
     /// Forgets the pendant on this phone at once (Replace's "Replace now"): never its own pairing or its audio.
     func forgetPendant() async {
         guard isLive else { return }
+        pressAudio.setEnabled(false)
         heyLifeLiveWords.reset()
+        do { try wakePresses.clear() } catch { _ = report(error) }
         // Forget first: a buffered `.ready(old)` must not save the old pendant again. The kind stays until a pendant of
         // another model actually pairs (its slot moves then, not now).
         isPairing = true
@@ -417,7 +423,8 @@ final class CaptureStore {
         // The light sent last was the old Pendant's: the next one gets Life's when it connects.
         Settings.shared.lightBrightnessLevel = nil
         health.sendNow(
-            status, connectionSince: .now, lastContact: nil, phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog)
+            status, connectionSince: .now, lastContact: nil, phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog,
+            isLinked: false)
         snapshots.publish(status, isPaired: false)
         onPendantForgotten?()
     }
@@ -456,6 +463,7 @@ final class CaptureStore {
             let isSimulated = false
         #endif
         if isLive, !isSimulated, CBManager.authorization != .allowedAlways {
+            pressAudio.setEnabled(false)
             heyLifeLiveWords.reset()
         }
         refreshPhoneFreeSpace()
@@ -493,6 +501,7 @@ final class CaptureStore {
     // MARK: Wiring
 
     private func boot(_ transport: any PendantTransport, directory: URL, knownDevice: UUID?) {
+        pressAudio.setEnabled(false)
         heyLifeLiveWords.reset()
         let store: SourceStore
         do {
@@ -513,9 +522,12 @@ final class CaptureStore {
             },
             configuration: CaptureConfiguration(ackPolicy: .acknowledge),
             event: appEvent,
-            onLiveAudioPage: { [heyLifeDetector, heyLifeLiveWords] page in
+            onLiveAudioPage: { [heyLifeDetector, heyLifeLiveWords, pressAudio] page in
                 heyLifeDetector.observe(page)
                 heyLifeLiveWords.observe(
+                    packets: page.packets, deviceTimeMillis: page.deviceTimeMillis, receivedAt: page.receivedAt,
+                    pageIndex: page.pageIndex, boot: page.boot, uptimeMillis: page.uptimeMillis)
+                pressAudio.observe(
                     packets: page.packets, deviceTimeMillis: page.deviceTimeMillis, receivedAt: page.receivedAt,
                     pageIndex: page.pageIndex, boot: page.boot, uptimeMillis: page.uptimeMillis)
             })
@@ -551,10 +563,23 @@ final class CaptureStore {
     /// Called when a pendant is forgotten so `OnboardingStore` transitions widgets/controls to `Undecided`.
     @ObservationIgnored var onPendantForgotten: (() -> Void)?
     /// Called on every accepted live short press so sync accelerates audio and submits the press immediately.
-    @ObservationIgnored var onShortPress: ((ShortPress) -> Void)?
+    @ObservationIgnored var onShortPress: ((PressEvent) -> Void)?
     /// What carries his live words stopped: the pendant's link dropped (`pendantDropped`), or the Omi's live audio
     /// ended on a link still up (`liveLost`). A "Hey Life" ask still listening then ends (`SpokenAsks.interrupted`).
     @ObservationIgnored var onLiveWordsLost: ((HeyLifeEnd) -> Void)?
+    @ObservationIgnored let pressAudio = PressAudio()
+    @ObservationIgnored let wakePresses = WakePresses(
+        file: URL.applicationSupportDirectory.appending(path: "lifelog/wake-presses.plist"),
+        onWriteError: { _ = report($0) })
+    @ObservationIgnored var transcribesPresses = false {
+        didSet { updatePressAudio() }
+    }
+
+    private func updatePressAudio() {
+        let recording = if case .recording = status.recording { true } else { status.isOmiLive }
+        pressAudio.setEnabled(transcribesPresses && recording && !omiUpdate.state.isRunning)
+    }
+
     @ObservationIgnored let heyLifeDetector = HeyLifeDetector()
     @ObservationIgnored let heyLifeLiveWords = HeyLifeLiveWords(enabled: false)
     @ObservationIgnored private var serverClient: (@Sendable () -> ServerClient?)?
@@ -574,6 +599,7 @@ final class CaptureStore {
         }
         if let lost = new.liveWordsLost(after: old) { onLiveWordsLost?(lost) }
         resetLiveWordsIfNeeded(old: old, new: new)
+        updatePressAudio()
         if new.connection != old.connection || new.isOmiLive != old.isOmiLive {
             heyLifeDetector.setConnection(
                 new.connection, kind: new.deviceKind, isOmiLive: new.isOmiLive, client: serverClient?())
@@ -651,6 +677,7 @@ final class CaptureStore {
         if new.connection != old.connection || new.deviceKind != old.deviceKind || new.isOmiLive != old.isOmiLive
             || omiUpdate.state.isRunning
         {
+            pressAudio.setEnabled(false)
             heyLifeLiveWords.reset()
             return
         }
@@ -687,7 +714,15 @@ final class CaptureStore {
         guard isLive else { return }
         health.update(
             status, connectionSince: connectionSince, lastContact: status.lastContact ?? previousContact,
-            phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog)
+            phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog, isLinked: hasKnownPendant)
+    }
+
+    /// Sends one heartbeat immediately right after pairing, so the server records this phone's id and linked state.
+    func reportHealthNow() {
+        guard isLive else { return }
+        health.sendNow(
+            status, connectionSince: connectionSince, lastContact: status.lastContact ?? previousContact,
+            phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog, isLinked: hasKnownPendant, reason: .periodic)
     }
 
     /// Written when a wake opens and whenever a sync settles in it, so a wake cut short by suspension still shows.
@@ -810,6 +845,7 @@ final class CaptureStore {
 
         /// Swaps in a fresh simulated Pendant with its own throwaway source store.
         func use(_ scenario: FakeScenario) {
+            pressAudio.setEnabled(false)
             heyLifeLiveWords.reset()
             run?.cancel()
             self.scenario = scenario

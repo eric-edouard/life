@@ -58,7 +58,7 @@ public struct ReadState<Value: Sendable>: Sendable {
             value = new
             loadedAt = asked
             phase = .loaded
-        case .failed(.unreachable), .failed(.offline): phase = .unreachable
+        case .failed(.unreachable), .failed(.offline), .failed(.unknownPhone): phase = .unreachable
         case .failed(.notPaired): phase = .notPaired
         case .failed(let error): phase = .failed(error.readReason)
         }

@@ -262,8 +262,8 @@ val RequestForOwner.chatAddress: String?
     get() = networkIdentity?.openUrl?.takeIf { draft != null && !isRecipientGuessed && it.startsWith("https://", ignoreCase = true) }
 
 /** `liveLine`, after what it no longer says once he answered something else: his send of this same card may have gone. */
-fun openLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?, unsureSends: Map<String, UnsureSend>, clock: HisClock): CardLine? {
-    val line = liveLine(state, given, card, clock)
+fun openLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?, unsureSends: Map<String, UnsureSend>, clock: HisClock, isTapMayBeLost: Boolean = false): CardLine? {
+    val line = liveLine(state, given, card, clock, isTapMayBeLost = isTapMayBeLost)
     val sent = card?.let { unsureSends[it.ref] }?.takeIf { it.cardVersion == card.cardVersion }
     if (card == null || sent == null || state?.isRunning == true || (given != null && card.isSend(given))) return line
     val chat = card.draft?.channel?.let(NetworkName::of) ?: "the chat"
@@ -271,15 +271,15 @@ fun openLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?,
 }
 
 /** What his answer `given` says as it stands on the card he can still answer; null with nothing to say. */
-fun liveLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?, clock: HisClock): CardLine? {
+fun liveLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?, clock: HisClock, isTapMayBeLost: Boolean = false): CardLine? {
     if (state == null || state == ActionState.Idle) return null
     val outcome = AnswerOutcome.of(state, given?.let { card?.picked(it) }?.firstOrNull(), card?.needs.orEmpty(), card?.doneSeenBy, clock = clock)
     if (outcome != null) return CardLine(outcome.line)
     val isSend = card != null && given != null && card.isSend(given)
     if (state.isRunning) return CardLine(if (isSend) "Sending…" else "Confirming…")
     if (!isSend) return state.heldAnswerWords("Done", clock)?.takeIf { !it.isDone }?.let { CardLine(it.words, isProblem = true) }
-    val said = state.sendOutcome(card.draft?.to, card.title, card.draft?.channel)
-    return when (DraftDelivery.of(state)) {
+    val said = state.sendOutcome(card.draft?.to, card.title, card.draft?.channel, isTapMayBeLost = isTapMayBeLost)
+    return when (DraftDelivery.of(state, isTapMayBeLost = isTapMayBeLost)) {
         DraftDelivery.Sent -> CardLine(said.line)
         // Its reason already says that nothing went.
         DraftDelivery.NotSent, is DraftDelivery.Handed -> CardLine(said.line, isProblem = true)
@@ -290,12 +290,12 @@ fun liveLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?,
 
 /** Where the draft on `ask` stands: Life's record, else this phone's own send of the very words drawn. That its last try
  * here sent nothing never covers a doubt since: he may have sent it from another device. */
-fun deliveryOf(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): DraftDelivery {
+fun deliveryOf(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>, isTapMayBeLost: Boolean = false): DraftDelivery {
     if (ask.closed?.sent != null) return DraftDelivery.Sent
     val card = ask.card ?: ask.asked ?: return DraftDelivery.NotSent
     val isOfThese = given != null && given.cardVersion == card.cardVersion && card.isSend(given)
     val send = state.takeIf { isOfThese }
-    val own = send?.let { DraftDelivery.of(it) } ?: DraftDelivery.NotSent
+    val own = send?.let { DraftDelivery.of(it, isTapMayBeLost = isTapMayBeLost) } ?: DraftDelivery.NotSent
     val isDoubted = ask.isSendUnconfirmed || unsureSends[ask.ref]?.cardVersion == card.cardVersion
     return if (own == DraftDelivery.NotSent && send?.isRunning != true && isDoubted) DraftDelivery.MayHaveGone() else own
 }
@@ -328,10 +328,10 @@ fun RequestForOwner.sendBlock(state: ActionState?, given: AnswerRequest?): SendB
 
 /** The word on the button of `option`: a send that someone's message stopped goes anyway, one whose last try surely sent
  * nothing is tried again. */
-fun RequestForOwner.buttonLabel(option: Option, state: ActionState?, given: AnswerRequest?): String = when {
+fun RequestForOwner.buttonLabel(option: Option, state: ActionState?, given: AnswerRequest?, isTapMayBeLost: Boolean = false): String = when {
     !option.outgoing -> option.label
     sendBlock(state, given) != null -> "Send anyway"
-    state is ActionState.Failed && given != null && given.cardVersion == cardVersion && isSend(given) && DraftDelivery.of(state) == DraftDelivery.NotSent -> "Try again"
+    state is ActionState.Failed && given != null && given.cardVersion == cardVersion && isSend(given) && DraftDelivery.of(state, isTapMayBeLost = isTapMayBeLost) == DraftDelivery.NotSent -> "Try again"
     draft?.replacesMessage != null -> "Approve edit"
     else -> option.label
 }

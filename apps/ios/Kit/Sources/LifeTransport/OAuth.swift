@@ -61,7 +61,7 @@ public struct LifeOAuth: Sendable {
         return LifeCredentials(endpoint: endpoint, tokens: tokens)
     }
 
-    /// New tokens for the refresh token held. Life refuses it for good (`invalid_grant`): `.notPaired`.
+    /// New tokens for the refresh token held. Life refuses it (`invalid_grant`): `.unknownPhone`.
     public func refresh(_ credentials: LifeCredentials) async throws -> LifeTokens {
         let endpoint = credentials.endpoint
         let form = [
@@ -75,9 +75,11 @@ public struct LifeOAuth: Sendable {
                 return try await tokens(at: endpoint.tokenEndpoint, over: endpoint.macLink, form: form)
             } catch MCPError.refused(let why) {
                 throw MCPError.refused(why)
+            } catch MCPError.unknownPhone {
+                throw MCPError.unknownPhone
             } catch {}
             return try await tokens(at: endpoint.tokenEndpoint, over: endpoint.macLink, form: form)
-        } catch MCPError.refused(_) { throw MCPError.notPaired }
+        } catch MCPError.refused(_) { throw MCPError.unknownPhone }
     }
 
     // MARK: The steps

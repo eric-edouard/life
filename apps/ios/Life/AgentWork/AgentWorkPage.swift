@@ -76,7 +76,10 @@ struct AgentWorkPage: View {
                 failure = why
                 life.reportUiFailure("activity", action: "shown")
             case .unreachable, .notPaired:
-                failure = GlanceCopy.canTReachYourComputer
+                failure =
+                    life.isUnknownPhone
+                    ? "Your computer doesn’t know this \(DestinationCopy.phone) right now."
+                    : GlanceCopy.canTReachYourComputer
                 life.reportUiFailure("activity", action: "shown")
             case .loaded:
                 failure = nil

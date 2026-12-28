@@ -411,7 +411,7 @@ const checks: Record<string, () => void> = {
     // never a turn in the thread nor an inline mark atop a Messaging screen; a sheet, which covers it, repeats it inline.
     const connection = app("Root/ConnectionToast");
     for (const part of [
-      "OutOfReachNotice.of(isOffline: reachability.isOffline)",
+      "OutOfReachNotice.of(reachability.reach)",
       "accessibilityID: AID.noticeOutOfReach",
       "accessibilityID: AID.noticeBack",
       "stay: .seconds(4)",

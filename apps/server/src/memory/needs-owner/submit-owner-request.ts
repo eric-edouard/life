@@ -716,7 +716,11 @@ async function submitRequestForOwner(
           ? [silentDeliveryOf(id, at)]
           : verifiesOwner && !isAgentsUnderOnlyAsked
             ? [faceIdDeliveryOf(id, at, faceIdHeldUntil)]
-            : revisionDeliveryOf(revised, id, now)),
+            : revisionDeliveryOf(
+                revised,
+                { agent: ask.agent, draft, id },
+                now
+              )),
       ]);
     claim(subject, matter?.id, id, claims, write);
     if (version !== undefined) {

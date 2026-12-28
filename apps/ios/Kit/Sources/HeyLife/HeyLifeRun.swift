@@ -187,13 +187,21 @@ public final class HeyLifeRun {
     private var turnLogged: Date?
 
     /// The wake whose speech is heard now: the newest, or the one what is left unsent starts at.
-    private static func activeWake(of ask: SpokenAskState) -> SpokenAskState.Wake? {
+    public static func activeWake(of ask: SpokenAskState) -> SpokenAskState.Wake? {
         if ask.speechCutoff != nil, let activeStart = ask.activeWakeStart,
             let matched = ask.wakes.first(where: { SpokenAskState.Wake.isSame($0.start, activeStart) })
         {
             return matched
         }
         return ask.wakes.last
+    }
+
+    /// End the listening interval at an explicit boundary, through the same check as silence.
+    public func finishListening(at end: Date) {
+        guard let ask = needs.shown(), ask.phase == .listening, ask.sent == nil,
+            let wake = Self.activeWake(of: ask)
+        else { return }
+        cut(ask: ask.id, wake: wake, at: end, isContinuation: ask.isContinuation == true, pad: false)
     }
 
     /// Seeds `HeyLifeSpeechEnd` and `HeyLifeTurnRecord` once per wake from the deduplicated retained tail
@@ -490,19 +498,20 @@ public final class HeyLifeRun {
     /// owner-voice verification for both initial wakes and continuations. `request`: its words when he turned to
     /// something else there, so nothing he says later joins it; nil after a quiet, when a follow-up still may.
     private func cut(
-        ask: UUID, wake: SpokenAskState.Wake, at end: Date, isContinuation: Bool, request: String? = nil
+        ask: UUID, wake: SpokenAskState.Wake, at end: Date, isContinuation: Bool, request: String? = nil,
+        pad: Bool = true
     ) {
         silenceWatchdog?.cancel()
         silenceWatchdog = nil
         speculativeTimer?.cancel()
         speculativeTimer = nil
         verifyingTask?.cancel()
-        let fullThrough = request == nil ? end.addingTimeInterval(Self.speechPadding) : end
+        let fullThrough = pad && request == nil ? end.addingTimeInterval(Self.speechPadding) : end
         let candidate = speculativeCheck
         speculativeCheck = nil
         let isHeld = needs.isDictating() || (fullThrough > wake.start && needs.isQuiet(wake.start..<fullThrough))
         let adopted: SpeculativeCheck?
-        if !isHeld, let candidate, request == nil,
+        if pad, !isHeld, let candidate, request == nil,
             candidate.ask == ask, candidate.wake == wake, candidate.speechEnd == end,
             candidate.isContinuation == isContinuation,
             candidate.through >= fullThrough || !candidate.sawAudioPastThrough || !candidate.sawSoftEnergyPastThrough
