@@ -86,6 +86,42 @@ export function forgetLostRawPages(db: Db, keys: string[]) {
   }
 }
 
+/**
+ * Pages whose bytes are not as they came: one would be placed wrong, and those after it with it. They count as lost, and
+ * the file goes once no other page is in it. True when there are some. Nothing is checked while everyone's voice is kept.
+ */
+export async function forgetDamagedPages(
+  db: Db,
+  audio: AudioStore,
+  rows: (typeof rawPages.$inferSelect)[],
+  bytes: Map<number, Uint8Array>
+) {
+  if (!everKeptOnlySomeVoices()) {
+    return false;
+  }
+  const damaged = rows.filter(
+    (r) => sha256Hex(bytes.get(r.pageIndex) ?? "") !== r.sha256
+  );
+  for (const { objectKey, pageIndex, sourceId } of damaged) {
+    db.update(rawPages)
+      .set({ objectKey: RAW_PAGE_LOST })
+      .where(
+        and(
+          eq(rawPages.sourceId, sourceId),
+          eq(rawPages.pageIndex, pageIndex),
+          eq(rawPages.objectKey, objectKey)
+        )
+      )
+      .run();
+  }
+  for (const key of new Set(damaged.map((r) => r.objectKey))) {
+    if (key.startsWith(`${HELD}/`)) {
+      await deleteHeldRaw(db, audio, key);
+    }
+  }
+  return damaged.length > 0;
+}
+
 /** Some pages' bytes, back to back, and where each is in them. */
 export function partOf<P extends { length: number }>(
   pages: P[],

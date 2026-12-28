@@ -25,6 +25,7 @@ import {
   allLabeled,
   doneRawFiles,
   everKeptOnlySomeVoices,
+  forgetDamagedPages,
   firstPieceFrom,
   heldWindowPages,
   isRawGone,
@@ -133,8 +134,8 @@ export function pageProcessor(
     }
     const rows = pagesForPiece(db, piece);
     const bytes = await pageBytes(audio, rows);
-    if (!bytes) {
-      throw new Error(`pages of piece ${key} are not in the audio store`);
+    if (!bytes || (await forgetDamagedPages(db, audio, rows, bytes))) {
+      throw new Error(`pages of piece ${key} can't be read as they came`);
     }
     const read = records(rows, bytes);
     const runs = placePages(read, {
@@ -392,36 +393,30 @@ export function pageProcessor(
 
   // Raw pages the holding store is done with: each is placed by its saved piece, as the cut placed it, and only what is not
   // of a time everyone's voice was kept is deleted. A piece with pages gone was placed when they went. A file whose pages
-  // can't be read as they came is tried again for 7 days, and holds back no other.
+  // can't be read as they came is tried again for 7 days, one whose kept pages can't be written until they are, and neither
+  // holds back another.
   async function letGo(sourceId: string) {
     const files: string[] = [];
     for (const { isOld, key, pieces } of doneRawFiles(db, sourceId)) {
-      const isSorted = await sortPages(pieces).catch((error: unknown) => {
+      const placed = await placedIn(pieces).catch((error: unknown) => {
         reportError(db, "held raw pages read", error);
-        return false;
+        return null;
       });
-      if (isSorted || isOld) {
+      if (placed ? await keepPlacedPages(db, audio, placed) : isOld) {
         files.push(key);
       }
     }
     await letGoOfRawPages(db, audio, sourceId, files);
   }
-  async function sortPages(pieces: PieceRow[]) {
+  async function placedIn(pieces: PieceRow[]) {
     const placed: Awaited<ReturnType<typeof placedPages>>[] = [];
     for (const piece of pieces.filter((p) => !isGone(p))) {
       placed.push(await placedPages(piece));
     }
-    return await keepPlacedPages(db, audio, placed.flat());
+    return placed.flat();
   }
   async function placedPages(piece: PieceRow) {
     const { bytes, rows, runs } = await readPieceRuns(piece, new Map());
-    // One damaged page would place those after it elsewhere.
-    const damaged = rows.find(
-      (r) => sha256Hex(bytes.get(r.pageIndex) ?? "") !== r.sha256
-    );
-    if (damaged) {
-      throw new Error(`page ${damaged.pageIndex} is not as it came`);
-    }
     const byPage = Map.groupBy(runs, (r) => r.page);
     return rows.flatMap((row) => {
       const own = byPage.get(row.pageIndex);

@@ -13,6 +13,7 @@ import type { Interval, SpanFacts } from "../shared/index";
 import { subtracting, unioned } from "../shared/index";
 import type { AudioStore } from "../store/index";
 import {
+  forgetDamagedPages,
   highestLabeledPage,
   lastPagePiece,
   quietOf,
@@ -352,10 +353,10 @@ export function pageLabeler(
     save(sourceId, row ? [row] : [], [piece.first, piece.last], false);
   }
 
-  // A batch's pages read and placed. Null when their bytes can't be read.
+  // A batch's pages read and placed. Null when their bytes can't be read as they came.
   async function place(sourceId: string, batch: Batch) {
     const bytes = await pageBytes(audio, batch.take);
-    if (!bytes) {
+    if (!bytes || (await forgetDamagedPages(db, audio, batch.take, bytes))) {
       const page = batch.take[0].pageIndex;
       record(db, "pages.unreadable", { page, source: sourceId });
       return null;

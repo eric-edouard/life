@@ -18,7 +18,11 @@ import { logChange } from "./change-log";
 import { reportError } from "./error-reporting";
 import { conversationsOver } from "./grouping";
 import { heldAlready } from "./held-pages";
-import { forgetLostRawPages, heldRawKeys } from "./held-raw-pages";
+import {
+  deleteHeldRaw,
+  forgetLostRawPages,
+  heldRawKeys,
+} from "./held-raw-pages";
 import type { HeldRecording } from "./held-recordings";
 import {
   archiveIdOf,
@@ -235,7 +239,8 @@ export async function recoverHolding(db: Db) {
   const named = new Set([...[...kept].map(keyOf), ...rawKeys]);
   for (const file of files) {
     if (!named.has(file)) {
-      rmSync(besideArchive(db, file), { force: true });
+      // One another program reads (Windows) is no reason not to start.
+      await deleteHeldRaw(db, audioOf(db), file);
     }
   }
 }

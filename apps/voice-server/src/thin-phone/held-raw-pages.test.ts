@@ -365,6 +365,7 @@ test("a page damaged on disk places no other, and holds back no other file, for 
   const damaged = join(dirname(archive), rows()[0]?.objectKey ?? "");
   const whole = readFileSync(damaged);
   writeFileSync(damaged, whole.subarray(0, -1));
+  expect(rows()[99]?.objectKey).not.toBe("lost");
   // What nobody can read, which a pass finds after it.
   await store(audio, 2000, 2100, new Uint8Array(2100 * 444));
   db.run(
@@ -374,10 +375,71 @@ test("a page damaged on disk places no other, and holds back no other file, for 
   expect(rows().some((r) => r.objectKey.startsWith("pages/"))).toBe(false);
   expect(rows().at(-1)?.objectKey).toBe("");
   expect(rawFiles()).toHaveLength(2);
+  // It counts as lost, so the rest of its piece waits for it to come again.
+  expect(rows().filter((r) => r.objectKey === "lost")).toHaveLength(1);
   db.run(`update raw_pages set received_at = ${Date.now() - 8 * DAY}`);
   await pages.run();
   expect(rawFiles()).toEqual([]);
   expect(rows().some((r) => r.objectKey.startsWith("pages/"))).toBe(false);
+});
+
+test("a page damaged before labeling or before the cut never moves the pages after it into a fragment", async () => {
+  for (const isLabeled of [false, true]) {
+    bench.reset();
+    db.run("delete from recording_choices");
+    choose(1, FIRST - DAY, "my_conversations");
+    const { at, audio, pages } = setup();
+    await store(audio);
+    at.clock += 11 * 60_000;
+    if (isLabeled) {
+      await pages.run();
+      // As if the cut had not come this far.
+      db.run("delete from held_pages");
+      db.run("update sources set pages_cut_from = 0");
+    }
+    const file = join(dirname(archive), rows()[0]?.objectKey ?? "");
+    const bytes = readFileSync(file);
+    bytes[100 * 444 + 200] = (bytes[100 * 444 + 200] ?? 0) + 1;
+    writeFileSync(file, bytes);
+    const page = rows()[100]?.pageIndex ?? 0;
+    await pages.run().catch(() => undefined);
+    expect(rows()[100]?.objectKey).toBe("lost");
+    expect(ledger()).toEqual([]);
+    await pages.run();
+    expect(
+      ledger()
+        .flatMap((r) => r.pages)
+        .some(([a, z]) => a <= page && page <= z)
+    ).toBe(false);
+    // It comes again, and all of it is cut.
+    await store(audio, 100, 101);
+    expect(rows()[100]?.objectKey).toStartWith("holding/");
+    at.clock += 11 * 60_000;
+    await pages.run();
+    await pages.run();
+    expect(ledger().length).toBeGreaterThan(0);
+  }
+});
+
+test("kept pages that can't be written keep their file, however old", async () => {
+  choose(1, FIRST - DAY, "my_conversations");
+  choose(2, FIRST - DAY + 1, "everyone");
+  choose(3, LAST + DAY, "my_conversations");
+  const { at, audio, pages } = setup();
+  await store(audio);
+  expect(keys()).toEqual(["holding"]);
+  at.clock += 11 * 60_000;
+  await pages.run();
+  await settleAll();
+  db.run(`update raw_pages set received_at = ${Date.now() - 8 * DAY}`);
+  audio.down = true;
+  await pages.run();
+  expect(keys()).toEqual(["holding"]);
+  expect(rawFiles()).toHaveLength(1);
+  audio.down = false;
+  await pages.run();
+  expect(keys()).toEqual(["pages"]);
+  expect(rawFiles()).toEqual([]);
 });
 
 test("labeled pages whose bytes were lost before the cut are passed over, and cut once they come again", async () => {
