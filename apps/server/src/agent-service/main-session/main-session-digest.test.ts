@@ -77,7 +77,12 @@ beforeEach(() => {
 afterAll(() => setSettings({ agentService: null }));
 
 const ENDED: RunEnd = { ok: true };
-const EMPTY_LATEST: LatestMessages = { chats: [], more: 0, seen: {} };
+const EMPTY_LATEST: LatestMessages = {
+  calls: [],
+  chats: [],
+  more: 0,
+  seen: {},
+};
 
 /** One message of session `session` over `rows`: what it was told, its run ended as given. */
 const told = async (
@@ -399,6 +404,17 @@ it("restores full wording after compaction, backup or a new session and contains
 
 it("latest messages: told whole once, then delta, whole after compaction, and late/failed reads carry over", async () => {
   const sample: LatestMessages = {
+    calls: [
+      {
+        app: "Phone & FaceTime",
+        at: "2026-10-12 18:20",
+        fromMe: true,
+        ref: "msg:phone:+33500000001/1",
+        seconds: 98,
+        video: false,
+        who: "+33500000001",
+      },
+    ],
     chats: [
       {
         app: "WhatsApp",
@@ -447,6 +463,9 @@ it("latest messages: told whole once, then delta, whole after compaction, and la
   expect(first.text).toContain("judge whether it is, and if so say it briefly");
   expect(first.text).toContain("standing instructions on this win");
   expect(first.text).toContain("See you soon");
+  // Case ask-blind-to-phone-call (29 Dec 2026): he had just called, and Life said "if you haven't got through yet".
+  expect(first.text).toContain("Phone calls of the last 24 hours");
+  expect(first.text).toContain('"seconds":98');
   expect(seenKnown[0]).toBeUndefined();
   expect((await call("s1", () => Promise.resolve(EMPTY_LATEST))).text).toBe("");
   expect(seenKnown[1]).toEqual({ "chat:whatsapp|sam": "m1" });
@@ -467,6 +486,7 @@ it("latest messages: told whole once, then delta, whole after compaction, and la
     })
   );
   expect(seenKnown[3]).toEqual({});
+  expect(delta.text).toContain("Phone calls since last told");
   expect(delta.text).toContain("Latest chat messages since last told");
   expect(delta.text).toContain("2 more changed chats not shown");
   // Now restore m1 in known, fail once, and verify m1 stays preserved.

@@ -1,19 +1,25 @@
 import { sliceWellFormedOf } from "../../core/clip-words";
-import { clock } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { redact } from "../../core/redact";
 import {
   chatMessagesShownOf,
   isChatMessageCut,
 } from "../../memory/corrections/chat-deletions";
+import { messageRefOf } from "../../memory/corrections/deletions";
 import {
   hiddenSourcesNow,
   isSourceHidden,
 } from "../../memory/corrections/hidden-sources";
 import { localTime } from "../../memory/time/zone-store";
 import { messageWordsOf } from "../../memory/units/read-files";
+import { deletedReadOf, readySources } from "../../memory/units/sources";
+import type { Descriptor } from "../../sources/shared/contract";
 import type { ChatMessage } from "../../wire/chat-message";
 import { voiceNoteOf } from "../../wire/chat-message";
 import type {
+  LatestCall,
   LatestChat,
   LatestMessage,
   LatestMessages,
@@ -31,6 +37,7 @@ import { chatRowsOf } from "./chat-list";
 // is clipped before redaction and skips hidden messages.
 
 export {
+  LatestCall,
   LatestChat,
   LatestMessage,
   LatestMessages,
@@ -38,6 +45,7 @@ export {
 } from "../../wire/latest-messages-wire";
 
 export const LATEST_CHAT_MAX = 10;
+export const LATEST_CALL_MAX = 10;
 export const LATEST_MSG_MAX = 3;
 export const LATEST_TEXT_MAX = 120;
 export const LATEST_NAME_MAX = 80;
@@ -146,6 +154,74 @@ const seenTokenOf = (
   return edited ? `${r.last.id}:e${edited.versions}` : r.last.id;
 };
 
+type LatestCallSource = Pick<
+  Descriptor,
+  "callsWith" | "label" | "name" | "read"
+>;
+
+/**
+ * The last day's calls of the sources that hold only calls (`callsWith`: Phone & FaceTime), newest first; the other
+ * apps' calls are in their chats. A source that can't be read gives none.
+ */
+export function latestCallsOf(
+  known: Readonly<Record<string, string>> = {},
+  {
+    hidden = hiddenSourcesNow(),
+    now = clock(),
+    sources = readySources(),
+  }: {
+    hidden?: readonly string[];
+    now?: Date;
+    sources?: readonly LatestCallSource[];
+  } = {}
+): Pick<LatestMessages, "calls" | "seen"> {
+  const recent = sources
+    .flatMap((s) => {
+      if (!(s.callsWith && s.read) || isSourceHidden(s.name, hidden)) {
+        return [];
+      }
+      try {
+        return deletedReadOf(s.name, s.read)(
+          new Date(now.getTime() - DAY),
+          now
+        ).map((e) => ({ e, label: s.label, name: s.name }));
+      } catch (error) {
+        log("source.read", {
+          ...errorOf(error),
+          ok: false,
+          source: s.name,
+          what: "latest calls",
+        });
+        return [];
+      }
+    })
+    .toSorted((a, b) => Date.parse(b.e.at) - Date.parse(a.e.at))
+    .slice(0, LATEST_CALL_MAX)
+    .map(({ e, label, name }) => ({
+      call: {
+        app: label,
+        at: localTime(e.at),
+        fromMe: e.fromMe,
+        ref: messageRefOf(name, e.id),
+        ...(e.phoneCall?.seconds === undefined
+          ? {}
+          : { seconds: e.phoneCall.seconds }),
+        video: e.phoneCall?.video === true,
+        who: clipAfterRedact(e.chatName ?? e.sender, LATEST_NAME_MAX),
+      } satisfies LatestCall,
+      // Its length comes once it ends: told again then.
+      token: String(e.phoneCall?.seconds ?? "open"),
+    }));
+  return {
+    calls: recent
+      .filter(({ call, token }) => known[call.ref] !== token)
+      .map(({ call }) => call),
+    seen: Object.fromEntries(
+      recent.map(({ call, token }) => [call.ref, token])
+    ),
+  };
+}
+
 /**
  * Picks eligible chats (within `FILTERED_FOR`) from `chatRowsOf(fold, false)`, reads each chosen chat's newest messages
  * from its source, drops deleted and hidden messages, redacts, then clips. With `known`, only chats whose seen token
@@ -158,7 +234,7 @@ export function latestMessagesOf(
     known?: Readonly<Record<string, string>>;
     now?: Date;
   } = {}
-): LatestMessages {
+): Omit<LatestMessages, "calls"> {
   const now = options.now ?? clock();
   const hiddenSources = options.hidden ?? hiddenSourcesNow();
   const onFilters = fold.filtering.filters.filter((f) => f.on);
