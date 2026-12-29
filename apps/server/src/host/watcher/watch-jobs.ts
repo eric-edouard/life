@@ -15,7 +15,12 @@ import {
 import { readySources, SOURCES } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { voiceServerMissing } from "../../voice-server/voice-server-call";
-import { afterLinked, bringBackBridges, stopBridges } from "../bridges/bridges";
+import {
+  afterLinked,
+  applyPortalJoins,
+  bringBackBridges,
+  stopBridges,
+} from "../bridges/bridges";
 import { hasPairedPhone } from "../connector/oauth-store";
 import type { JobName } from "../health/job-status";
 import { supervisedJob } from "../health/job-status";
@@ -344,6 +349,7 @@ const WATCH_JOB_DEFINITIONS: {
     name: "watch.bridges",
     run: async () => {
       await bringBackBridges();
+      await applyPortalJoins();
     },
   },
   {

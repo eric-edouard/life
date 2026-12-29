@@ -1,7 +1,10 @@
 import { Command } from "commander";
 
 import { clock } from "../../core/clock";
+import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { hold } from "../../core/lock";
+import { LIFE_STATE_DIR } from "../../core/paths";
+import { APP_FOLDERS, isAppState } from "../../core/platform";
 import { SourceName } from "../../core/source-name";
 import { healBridges } from "../bridges/bridges";
 import type { PortalJoinChange } from "../bridges/portal-joins";
@@ -11,19 +14,32 @@ import {
   chatSyncDepsNow,
   startChatSync,
 } from "../messaging/chat-sync";
+import { hostPlatform } from "../platform/host-platform";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
 
+/** On a Mac only Life.app restarts the bridges: it reads the gate in its own state, no other. */
+const isAppliedByLife = (): boolean => hostPlatform.keepsVoice === "launchd";
+
+/** Whether the gate this process would change is one no running Life reads: said, before any join or write. */
+function isOtherLifesGate(): boolean {
+  if (!isAppliedByLife() || IS_COMPILED_HELPER || isAppState(LIFE_STATE_DIR)) {
+    return false;
+  }
+  process.stderr.write(
+    `Nothing changed: Life never reads this checkout's state. Set LIFE_STATE_DIR="${APP_FOLDERS.state}".\n`
+  );
+  return true;
+}
+
 async function recordAndHeal(c: PortalJoinChange): Promise<number> {
   console.log(JSON.stringify(recordPortalJoinProof(c)));
-  try {
-    await healBridges();
-  } catch (error) {
-    // Recorded all the same, so joins follow it at once: only the bridges are still to take it.
-    process.stderr.write(
-      `Recorded. The bridges take it at their next daily restart: ${error instanceof Error ? error.message : String(error)}\n`
+  if (isAppliedByLife()) {
+    process.stdout.write(
+      "Recorded. Life gives it to the bridges within seconds while it is open.\n"
     );
-    return 1;
+  } else {
+    await healBridges();
   }
   return 0;
 }
@@ -57,6 +73,9 @@ export function buildChatSyncCommand(slot: ExitSlot): Command {
         sub.outputHelp({ error: true });
         return 2;
       }
+      if (isOtherLifesGate()) {
+        return 1;
+      }
       if (room) {
         if (!account()) {
           console.error("No homeserver account: set up the bridges first.");
@@ -86,6 +105,9 @@ export function buildChatSyncCommand(slot: ExitSlot): Command {
       if (!network.success) {
         sub.outputHelp({ error: true });
         return 2;
+      }
+      if (isOtherLifesGate()) {
+        return 1;
       }
       return recordAndHeal({
         kind: "double-puppet",

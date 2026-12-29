@@ -14,8 +14,8 @@ import { join } from "node:path";
 import { stringify } from "yaml";
 
 import { forgetCached } from "../../core/cached";
-import { MIN } from "../../core/clock";
-import { onceReleased } from "../../core/files";
+import { clock, MIN } from "../../core/clock";
+import { onceReleased, readJson, writeJson } from "../../core/files";
 import { checkHostTakeover } from "../../core/host-lease";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
@@ -57,7 +57,11 @@ import {
 } from "./bridge-programs";
 import { logInstallRefusal } from "./homeserver-install-refusal";
 import type { PortalJoins } from "./portal-joins";
-import { isPortalJoinGateOpen, readPortalJoins } from "./portal-joins";
+import {
+  doublePuppetedOf,
+  isPortalJoinGateOpen,
+  readPortalJoins,
+} from "./portal-joins";
 
 const {
   BRIDGES,
@@ -402,6 +406,44 @@ export async function bringBackBridges({
   });
 }
 
+/** The networks double puppeting was on for when `healBridges` last restarted the bridges. */
+const DOUBLE_PUPPET_APPLIED = join(BRIDGES, "double-puppet-applied.json");
+/** How long a heal that failed waits before the next try: each restarts the bridges. */
+const APPLY_AGAIN_AFTER = 5 * MIN;
+let applyAgainAt = 0;
+
+/**
+ * Gives the bridges a portal joins gate changed by hand since they last started (`--fail`, `--pass`, `double-puppet`):
+ * a checkout's command records it and may not restart them. No record yet counts as nothing on, so a first sign-in is
+ * never cut by a restart. Returns whether it healed them.
+ */
+export async function applyPortalJoins({
+  applied = () => readJson(DOUBLE_PUPPET_APPLIED),
+  gate = readPortalJoins,
+  heal = healBridges,
+  isHost = isBridgeHost,
+  isServed = () => existsSync(HOMESERVER_YAML),
+  now = () => clock().getTime(),
+}: {
+  applied?: () => unknown;
+  gate?: () => PortalJoins;
+  heal?: (isWanted: () => boolean) => Promise<void>;
+  isHost?: () => boolean;
+  isServed?: () => boolean;
+  now?: () => number;
+} = {}): Promise<boolean> {
+  const isOwed = () =>
+    isHost() && !Bun.deepEquals(applied() ?? [], doublePuppetedOf(gate()));
+  if (!isServed() || now() < applyAgainAt || !isOwed()) {
+    return false;
+  }
+  applyAgainAt = now() + APPLY_AGAIN_AFTER;
+  // Looked at again in turn: another heal may have given it to them meanwhile.
+  await heal(isOwed);
+  applyAgainAt = 0;
+  return true;
+}
+
 /**
  * Puts `built` at `bin` atomically when `bin` is missing or its bytes differ: a running bridge keeps its old file until
  * the job restarts it. Returns whether `bin` was updated.
@@ -437,12 +479,15 @@ export const placeBridge = (
  * anew, so one that hung while saying CONNECTED (LINE, 5 Nov 2026) is running again or shows why not on the status
  * snapshot.
  */
-export async function healBridges(): Promise<void> {
+export async function healBridges(isWanted = () => true): Promise<void> {
   if (!existsSync(HOMESERVER_YAML)) {
     return;
   }
   refuseJobChange();
   await inBridgeTurn(async () => {
+    if (!isWanted()) {
+      return;
+    }
     liftUploadLimit();
     const gate = readPortalJoins();
     const asToken = doublePuppetTokenOf(gate);
@@ -458,6 +503,7 @@ export async function healBridges(): Promise<void> {
       }
     }
     await restartBridges();
+    writeJson(DOUBLE_PUPPET_APPLIED, doublePuppetedOf(gate));
     await Promise.all(
       NETWORKS.filter(isAdded).map(
         async (n) =>

@@ -27,6 +27,7 @@ import { hostPlatformFor } from "../platform/host-platform";
 import { carriedAppKeys, pendingKeysOf } from "./app-keys";
 import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
 import {
+  applyPortalJoins,
   BRIDGES_JOB,
   bridgeConfigOf,
   bringBackBridges,
@@ -930,5 +931,65 @@ describe("bridges-never-brought-back", () => {
         rmSync(HOMESERVER_YAML, { force: true });
       }
     }
+  });
+});
+
+describe("double-puppet-stays-on-after-fail: the app gives the bridges a gate changed by hand", () => {
+  const OPEN: PortalJoins = {
+    doublePuppet: ["whatsapp", "linkedin"],
+    failedWhy: null,
+    passedAt: "2026-12-29T10:00:00.000Z",
+    proofRooms: [],
+  };
+  const FAILED: PortalJoins = {
+    ...OPEN,
+    doublePuppet: [],
+    failedWhy: "made up",
+    passedAt: null,
+  };
+  const pass = async (
+    applied: unknown,
+    gate: PortalJoins,
+    { isHost = true, isWorking = true, now = 0 } = {}
+  ) => {
+    const heals: boolean[] = [];
+    const isHealed = await applyPortalJoins({
+      applied: () => applied,
+      gate: () => gate,
+      heal: (isWanted) => {
+        heals.push(isWanted());
+        return isWorking
+          ? Promise.resolve()
+          : Promise.reject(new Error("made-up restart failure"));
+      },
+      isHost: () => isHost,
+      isServed: () => true,
+      now: () => now,
+    }).catch(() => "failed");
+    return { heals, isHealed };
+  };
+  const healed = { heals: [true], isHealed: true };
+  const left = { heals: [], isHealed: false };
+
+  it("a --fail, or a network turned on, reaches them at once", async () => {
+    expect(await pass(["linkedin", "whatsapp"], FAILED)).toEqual(healed);
+    expect(await pass(["linkedin"], OPEN)).toEqual(healed);
+  });
+
+  it("nothing new, a first set up or a Mac that is not the host restarts nothing", async () => {
+    expect(await pass(["linkedin", "whatsapp"], OPEN)).toEqual(left);
+    expect(await pass(undefined, FAILED)).toEqual(left);
+    expect(await pass(["linkedin"], FAILED, { isHost: false })).toEqual(left);
+  });
+
+  it("a restart that failed is tried again, five minutes later", async () => {
+    const at = (now: number, isWorking: boolean) =>
+      pass(["linkedin"], FAILED, { isWorking, now });
+    expect(await at(1000, false)).toEqual({
+      heals: [true],
+      isHealed: "failed",
+    });
+    expect(await at(11_000, true)).toEqual(left);
+    expect(await at(301_000, true)).toEqual(healed);
   });
 });
