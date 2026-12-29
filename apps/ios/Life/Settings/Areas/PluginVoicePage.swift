@@ -520,8 +520,11 @@ private final class VoiceSamplePlayer: NSObject, AVAudioPlayerDelegate {
     }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        let ended = ObjectIdentifier(player)
         Task { @MainActor [weak self] in
-            self?.stop()
+            // Another voice may have taken its place since.
+            guard let self, let current = self.audioPlayer, ObjectIdentifier(current) == ended else { return }
+            self.stop()
         }
     }
 }

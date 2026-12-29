@@ -234,7 +234,7 @@ fun RequestCard(
     val pluginCard = ask.pluginCard
     if (pluginCard != null && !ask.isAnswerable && doneTick == null) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-            PluginCardSummary(pluginCard, question = ask.question ?: ask.title ?: pluginCard.name)
+            PluginCardSummary(pluginCard, question = listOfNotNull(ask.question, ask.title).firstOrNull { it.isNotBlank() } ?: pluginCard.name)
             Line(closedLine(ask, state, given, clock))
         }
         return

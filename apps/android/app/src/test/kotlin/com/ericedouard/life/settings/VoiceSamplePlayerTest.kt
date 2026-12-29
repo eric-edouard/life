@@ -13,12 +13,12 @@ import java.io.IOException
 class VoiceSamplePlayerTest {
     private val started = mutableListOf<String>()
     private val stopped = mutableListOf<String>()
-    private var end: (Boolean) -> Unit = {}
+    private val ends = mutableMapOf<String, (Boolean) -> Unit>()
 
     private fun start(wav: ByteArray, onEnd: (Boolean) -> Unit): () -> Unit {
         val name = wav.decodeToString()
         started += name
-        end = onEnd
+        ends[name] = onEnd
         return { stopped += name }
     }
 
@@ -51,11 +51,34 @@ class VoiceSamplePlayerTest {
         assertEquals(emptyList<String>(), started)
     }
 
+    @Test fun whatAnEarlierVoiceSaysLateTouchesNothing() = runTest {
+        val player = VoiceSamplePlayer(this, ::start)
+        player.toggle("a") { "a".toByteArray() }
+        runCurrent()
+        player.toggle("b") { "b".toByteArray() }
+        ends.getValue("a")(true)
+        assertEquals("b", player.loadingId)
+        runCurrent()
+        ends.getValue("a")(false)
+        assertEquals("b", player.playingId)
+        assertNull(player.problem)
+        assertEquals(listOf("a"), stopped)
+    }
+
+    @Test fun oneThatEndsAsItStartsIsLetGo() = runTest {
+        val player = VoiceSamplePlayer(this) { wav, onEnd -> start(wav, onEnd).also { onEnd(true) } }
+        player.toggle("a") { "a".toByteArray() }
+        runCurrent()
+        assertNull(player.playingId)
+        assertEquals("Could not play this voice.", player.problem)
+        assertEquals(listOf("a"), stopped)
+    }
+
     @Test fun endsStopsAndFailures() = runTest {
         val player = VoiceSamplePlayer(this, ::start)
         player.toggle("a") { "a".toByteArray() }
         runCurrent()
-        end(false)
+        ends.getValue("a")(false)
         assertNull(player.playingId)
         assertNull(player.problem)
         assertEquals(listOf("a"), stopped)
@@ -68,7 +91,7 @@ class VoiceSamplePlayerTest {
         player.toggle("c") { "c".toByteArray() }
         runCurrent()
         assertNull(player.problem)
-        end(true)
+        ends.getValue("c")(true)
         assertNull(player.playingId)
         assertEquals("Could not play this voice.", player.problem)
         assertEquals(listOf("a", "c"), stopped)

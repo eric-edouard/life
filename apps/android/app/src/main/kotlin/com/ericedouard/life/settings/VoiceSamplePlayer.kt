@@ -25,17 +25,27 @@ internal class VoiceSamplePlayer(
     private var job: Job? = null
     private var release: (() -> Unit)? = null
 
+    /** Moves on at every stop, so what an earlier sample says late touches nothing. */
+    private var turn = 0
+
     fun toggle(voiceId: String, read: suspend () -> ByteArray) {
         val wasOn = voiceId == loadingId || voiceId == playingId
         stop()
         if (wasOn) return
         problem = null
         loadingId = voiceId
+        val mine = turn
         job = scope.launch {
             try {
                 val wav = read()
                 ensureActive()
-                release = start(wav) { isFailed -> if (isFailed) fail() else stop() }
+                val stopThis = start(wav) { isFailed ->
+                    if (turn == mine) {
+                        if (isFailed) fail() else stop()
+                    }
+                }
+                if (turn != mine) return@launch stopThis()
+                release = stopThis
                 loadingId = null
                 playingId = voiceId
             } catch (_: Exception) {
@@ -47,6 +57,7 @@ internal class VoiceSamplePlayer(
     }
 
     fun stop() {
+        turn++
         job?.cancel()
         job = null
         release?.invoke()

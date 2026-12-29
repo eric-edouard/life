@@ -8,8 +8,14 @@ describe("plugin card", () => {
   test("a manifest that repeats itself is said once", () => {
     const rows = pluginFactsOf({
       capabilities: Array.from({ length: 10 }, () => "live_voice" as const),
+      permissions: { memoryRead: ["people", "people"] },
     });
-    expect(rows).toEqual(pluginFactsOf({ capabilities: ["live_voice"] }));
+    expect(rows).toEqual(
+      pluginFactsOf({
+        capabilities: ["live_voice"],
+        permissions: { memoryRead: ["people"] },
+      })
+    );
   });
 
   test("a voice plugin's rows, as drawn", () => {
