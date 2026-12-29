@@ -6864,7 +6864,7 @@
       "count": 7
     },
     "typescript/strict-boolean-expressions": {
-      "count": 10
+      "count": 8
     }
   },
   "apps/server/src/memory/units/passage-rebuild.test.ts": {

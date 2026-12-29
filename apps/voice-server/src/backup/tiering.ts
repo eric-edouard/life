@@ -6,13 +6,13 @@
 //   - Tier 3 (>= 90 days): settled completed blocks transcoded to Opus 12 kbps VOIP (16 kHz mono,
 //     no silence trim).
 
-import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
+import { resolveBinary } from "@life/server/src/core/proc";
 import type { Db } from "@voice/db";
 
 import { oggOpusSeconds } from "../shared/index";
@@ -48,11 +48,6 @@ const TRANSCODE_TIMEOUT_MS = 120_000;
 const DURATION_TOLERANCE_SECONDS = 0.5;
 const DURATION_TOLERANCE_RATIO = 0.02;
 
-const FALLBACK_FFMPEG_PATHS = [
-  "/opt/homebrew/bin/ffmpeg",
-  "/usr/local/bin/ffmpeg",
-];
-
 export type OpusTranscoder = (
   input: Uint8Array,
   bitrateKbps: number
@@ -73,21 +68,9 @@ export interface TieringResult {
   transcoded: number;
 }
 
-// Finds `ffmpeg` from config, PATH, or standard Homebrew locations (launchd omits /opt/homebrew/bin).
+// Finds `ffmpeg` via Life's shared service-safe binary resolver (PATH, bundled tools/bin, Homebrew/Windows dirs).
 export function resolveFfmpegBinary(configured?: string): string | null {
-  if (configured !== undefined && configured.length > 0) {
-    return configured;
-  }
-  const onPath = Bun.which("ffmpeg");
-  if (onPath !== null && onPath.length > 0) {
-    return onPath;
-  }
-  for (const candidate of FALLBACK_FFMPEG_PATHS) {
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-  return null;
+  return resolveBinary("ffmpeg", { configured });
 }
 
 // Transcodes an Ogg Opus buffer to 16 kHz mono VOIP VBR at `bitrateKbps` without silence trimming.

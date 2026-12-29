@@ -699,3 +699,22 @@ test.skipIf(
     rmSync(dir, { force: true, recursive: true });
   }
 });
+
+test.if(Boolean(Bun.which("osascript")))(
+  "readPdfText falls back to macOS PDFKit when pdftotext is absent",
+  async () => {
+    const { readPdfText } = await import("./message-files");
+    const dir = mkdtempSync(join(tmpdir(), "life-pdfkit-"));
+    try {
+      const pdf = join(dir, "sample.pdf");
+      writeFileSync(
+        pdf,
+        "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length 44>>stream\nBT /F1 12 Tf 10 50 Td (Hello Life PDF) Tj ET\nendstream\nendobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000056 00000 n \n0000000111 00000 n \n0000000229 00000 n \n0000000323 00000 n \ntrailer<</Size 6/Root 1 0 R>>\nstartxref\n391\n%%EOF\n"
+      );
+      const text = await readPdfText(pdf, { pdftotext: null });
+      expect(text).toContain("Hello Life PDF");
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  }
+);

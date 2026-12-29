@@ -75,7 +75,11 @@ import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/agent-service-health";
 import { readAgentSection } from "../agents/registered-agents";
 import { backup, backupLine } from "../backups/backup";
-import { isMoveInProgress, isMoveParked } from "../backups/move-lease";
+import {
+  checkHostTakeover,
+  isMoveInProgress,
+  isMoveParked,
+} from "../backups/move-lease";
 import { healBridges } from "../bridges/bridges";
 import { recordRedCards } from "../health/broken-setup";
 import { supervisedJob } from "../health/job-status";
@@ -644,7 +648,12 @@ const nightJob = supervisedJob({
   run: runNightly,
 });
 export async function nightly(...args: Parameters<typeof runNightly>) {
-  if (isMoveParked() || isMoveInProgress() || nonHostRole() !== undefined) {
+  if (
+    checkHostTakeover().stopped ||
+    isMoveParked() ||
+    isMoveInProgress() ||
+    nonHostRole() !== undefined
+  ) {
     return { failed: 0 };
   }
   return (await nightJob.perform(...args)) ?? { failed: 0 };

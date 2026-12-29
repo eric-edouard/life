@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn, test } from "bun:test";
+import { describe, expect, it, setSystemTime, spyOn, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -640,8 +640,8 @@ test("web-address-change: replay a lost reservation, repair a healthy single-nam
     expect(readWebAddressState().pendingName).toBe("garden");
     return Promise.resolve({ name: "garden", address });
   });
-  using fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response("[]")
+  using fetchSpy = spyOn(globalThis, "fetch").mockImplementation(() =>
+    Promise.resolve(new Response("[]"))
   );
   using settingsSpy = spyOn(
     await import("../../core/settings"),
@@ -766,8 +766,8 @@ test("a cert with a missing TLS key is treated as uncovered so address replaceme
     address,
     name: "garden",
   });
-  using fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response("[]")
+  using fetchSpy = spyOn(globalThis, "fetch").mockImplementation(() =>
+    Promise.resolve(new Response("[]"))
   );
   using _settingsSpy = spyOn(
     await import("../../core/settings"),
@@ -1092,6 +1092,67 @@ describe("claimPendingTransfer", () => {
       expect(after.pendingTransfer).toBeUndefined();
       expect(after.refused).toBe("transfer cancelled or superseded");
     } finally {
+      await restoreAddress(saved);
+    }
+  });
+
+  test("failed certificate transparency check retries on the next hourly call and waits a day once it succeeds", async () => {
+    const saved = seedRefusalState({
+      address: "retrytest1.hostedbyme.app",
+      pick: "retrytest1",
+    });
+    const key = join(dir, "tls.key");
+    const cert = Bun.spawnSync(
+      [
+        "openssl",
+        "req",
+        "-new",
+        "-x509",
+        "-newkey",
+        "ec",
+        "-pkeyopt",
+        "ec_paramgen_curve:prime256v1",
+        "-nodes",
+        "-keyout",
+        key,
+        "-days",
+        "90",
+        "-subj",
+        "/CN=retrytest1.hostedbyme.app",
+        "-addext",
+        "subjectAltName=DNS:retrytest1.hostedbyme.app",
+      ],
+      { stderr: "pipe" }
+    );
+    writePrivate(certPath, cert.stdout.toString());
+    let calls = 0;
+    using fetchSpy = spyOn(globalThis, "fetch").mockImplementation(() => {
+      calls += 1;
+      if (calls === 1) {
+        return Promise.reject(new Error("certspotter down"));
+      }
+      return Promise.resolve(new Response("[]"));
+    });
+    const base = Date.now() + 2 * 86_400_000;
+    setSystemTime(new Date(base));
+    try {
+      await expect(hourly()).rejects.toThrow("certspotter down");
+      expect(calls).toBe(1);
+      // 1 hour later: retries because the first check failed.
+      setSystemTime(new Date(base + 3_600_000));
+      await hourly();
+      expect(calls).toBe(2);
+      // 1 hour after success: skipped until 24 h pass.
+      setSystemTime(new Date(base + 2 * 3_600_000));
+      await hourly();
+      expect(calls).toBe(2);
+      // 24 hours after success: runs again.
+      setSystemTime(new Date(base + 25 * 3_600_000));
+      await hourly();
+      expect(calls).toBe(3);
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+    } finally {
+      setSystemTime();
       await restoreAddress(saved);
     }
   });

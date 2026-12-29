@@ -95,7 +95,7 @@ The link is on by default and starts at the first pairing. It depends on a publi
 
    After a network change or computer sleep, an old connection can look open while nothing arrives. Ordinary reads therefore stop after 10 seconds and drop that connection. The app also reads again when the phone regains a network.
 
-   The host prevents most sleep while “Never sleep” is on. A new installation starts with it off, and the phone asks for the choice during its setup steps. From **Settings**, **Computer**, the owner can also put the computer to sleep with **Sleep now**; only someone at the computer can then wake it. See [Process supervision and recovery](keep-running.md).
+   The host prevents most sleep while “Never sleep” is on, pausing it on low battery or overheating (on macOS via thermal warnings and CPU speed limits; on Windows via non-admin ACPI thermal zone counters where exposed by the hardware). A new installation starts with it off, and the phone asks for the choice during its setup steps. From **Settings**, **Computer**, the owner can also put the computer to sleep with **Sleep now**; only someone at the computer can then wake it. See [Process supervision and recovery](keep-running.md).
 
 ## Other paths
 

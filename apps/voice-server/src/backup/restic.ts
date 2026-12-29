@@ -50,7 +50,7 @@ const COLD_PACKS_TIMEOUT_MS = 10 * MIN;
 const UNLOCK_TIMEOUT_MS = 60 * SECOND;
 const STALE_LOCK_RE =
   /repository is (?:already )?locked|unable to create lock/i;
-const SUNDAY = [resticForgetArgs("voice"), RESTIC_CHECK_ARGS];
+const SUNDAY = [resticForgetArgs("voice")];
 // The Mac's day (YYYY-MM-DD), as Sunday is: a day's snapshot and its tries follow the owner's clock.
 const localDate = (at: Date) => at.toLocaleDateString("sv-SE");
 
@@ -223,6 +223,8 @@ export function resticFor(
     if (!summary) {
       throw new Error("restic backup: missing snapshot summary");
     }
+    // Verify the repository before qualifying the snapshot as `complete` so a failed check is never offered for restore.
+    await run(RESTIC_CHECK_ARGS);
     await run(resticCompleteTagArgs(summary.snapshot_id));
     const missed: string[] = [];
     recordResticSnapshot(db, summary, localDate(now));

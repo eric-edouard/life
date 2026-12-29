@@ -77,7 +77,7 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
     "backup --quiet --tag daily --tag voice --host voice --ignore-inode --ignore-ctime"
   );
   expect(log).toContain("tag --add complete 5f2d0e1c9a");
-  expect(await calls()).toEqual(["cat", "init", "backup", "tag"]);
+  expect(await calls()).toEqual(["cat", "init", "backup", "check", "tag"]);
   expect(existsSync(join(dir, "restic-staging"))).toBe(false);
   expect(restic.status().lastSnapshotAt).not.toBeNull();
   // Taken today: nothing more.
@@ -90,7 +90,7 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
   expect(sundayLog).toContain(
     "forget --host voice --tag daily,voice,complete --group-by host,tags"
   );
-  expect(await calls()).toEqual(["cat", "backup", "tag", "forget", "check"]);
+  expect(await calls()).toEqual(["cat", "backup", "check", "tag", "forget"]);
 
   // A failing day: three tries, then none until tomorrow; the last error is shown.
   await writeFile(join(dir, "fail"), "");
@@ -131,7 +131,7 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
     staged.ino
   );
   expect(await restic.daily(nextSunday)).toBe(true);
-  expect(await calls()).toEqual(["cat", "backup", "tag", "forget", "check"]);
+  expect(await calls()).toEqual(["cat", "backup", "check", "tag", "forget"]);
   expect(restic.status().lastError).toBeNull();
   expect(existsSync(join(dir, "restic-staging"))).toBe(false);
 
