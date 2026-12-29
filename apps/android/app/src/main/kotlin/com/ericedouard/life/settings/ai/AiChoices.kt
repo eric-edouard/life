@@ -45,13 +45,14 @@ fun memoryChoices(
     isRecommendedModel: Boolean = true,
 ): List<AiChoice> {
     val first = listOf("openrouter", "claude", "codex")
+    val recommend = isRecommendedModel && openRouterRetention == OpenRouterRetention.Nothing
     return setting.choices.orEmpty().mapNotNull { choice ->
         choice.value.text?.let {
             AiChoice(it, choice.label, AiCatalog.termsOf(it, if (it == "openrouter") openRouterRetention else null))
         }
     }
         .sortedBy { choice -> first.indexOf(choice.id).let { if (it < 0) first.size else it } }
-        .map { if (it.id == first[0] && isRecommendedModel) it.copy(terms = "Recommended. ${it.terms}") else it }
+        .map { if (it.id == first[0] && recommend) it.copy(terms = "Recommended. ${it.terms}") else it }
 }
 
 /** The accounts his agents can run on, by what `choices` (Agent AI's) offers. The one in use stays when T3 no longer lists it. */

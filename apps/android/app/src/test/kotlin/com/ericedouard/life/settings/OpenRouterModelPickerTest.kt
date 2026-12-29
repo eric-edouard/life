@@ -10,6 +10,7 @@ import com.ericedouard.life.settings.ai.AiOverview
 import com.ericedouard.life.settings.ai.acceptsRetentionFor
 import com.ericedouard.life.settings.ai.agentOpenRouterOptions
 import com.ericedouard.life.settings.ai.currentModelSummary
+import com.ericedouard.life.settings.ai.defaultHeading
 import com.ericedouard.life.settings.ai.detailPriceLine
 import com.ericedouard.life.settings.ai.memoryChoices
 import com.ericedouard.life.settings.ai.orderNoRetentionFirst
@@ -224,6 +225,18 @@ class OpenRouterModelPickerTest {
         assertEquals("About 200× DeepSeek V4.1 Flash", detailPriceLine(opus, "DeepSeek V4.1 Flash"))
     }
 
+    @Test fun onlyVerifiedDefaultsAreRecommended() {
+        assertEquals("Recommended", defaultHeading(OpenRouterRetention.Nothing))
+        for (state in listOf(OpenRouterRetention.Flagged, OpenRouterRetention.NoPromise, OpenRouterRetention.Unknown)) {
+            assertEquals("Default", defaultHeading(state))
+        }
+        for ((ratio, words) in listOf(0.9 to "Cheaper than default", 0.95 to "Same price as default", 1.05 to "Same price as default")) {
+            val other = model("a/b", "A", "M", priceMultiple = ratio)
+            assertEquals(words, priceLine(other))
+            assertEquals(words, detailPriceLine(other))
+        }
+    }
+
     @Test fun retentionClaimsFollowChosenOpenRouterModel() {
         val setting = settingOf(
             """{"key":"engine","label":"Memory AI","section":"ai","control":{"kind":"pills"},"default":"openrouter","value":"openrouter","isChanged":false,
@@ -232,7 +245,13 @@ class OpenRouterModelPickerTest {
         assertEquals("Recommended. Keeps nothing. Pay as you go.", memoryChoices(setting, OpenRouterRetention.Nothing, isRecommendedModel = true).first().terms)
         assertEquals("May keep a copy. Pay as you go.", memoryChoices(setting, OpenRouterRetention.NoPromise, isRecommendedModel = false).first().terms)
         assertEquals("Couldn’t check what it keeps. Pay as you go.", memoryChoices(setting, OpenRouterRetention.Unknown, isRecommendedModel = false).first().terms)
-        assertEquals("Recommended. Depends on the model. Pay as you go.", memoryChoices(setting, null).first().terms)
+        assertEquals("Depends on the model. Pay as you go.", memoryChoices(setting, null).first().terms)
+        for (state in OpenRouterRetention.entries) {
+            val terms = AiCatalog.termsOf("openrouter", state)
+            assertEquals(terms, memoryChoices(setting, state, isRecommendedModel = false).first().terms)
+            val prefix = if (state == OpenRouterRetention.Nothing) "Recommended. " else ""
+            assertEquals(prefix + terms, memoryChoices(setting, state, isRecommendedModel = true).first().terms)
+        }
 
         val view = settingsOf(
             """

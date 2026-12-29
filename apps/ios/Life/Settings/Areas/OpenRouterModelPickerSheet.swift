@@ -144,7 +144,7 @@ struct OpenRouterModelPickerSheet: View {
     @ViewBuilder private var browsedList: some View {
         if let recommended = models.first(where: \.isRecommended) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
-                SettingsGroupTitle(title: "Recommended", isFirst: true)
+                SettingsGroupTitle(title: OpenRouterPickerCatalog.defaultHeading(recommended.retention), isFirst: true)
                 modelButton(recommended, subtitle: "Best value")
             }
         }

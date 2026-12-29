@@ -268,6 +268,21 @@ private func choices() throws -> [Setting.Choice] {
     #expect(with?["confirmed"] as? Bool == true)
 }
 
+@Test func openRouterDefaultRecommendationRequiresVerifiedRetention() {
+    #expect(OpenRouterPickerCatalog.defaultHeading(.nothing) == "Recommended")
+    for state in [OpenRouterRetention.flagged, .noPromise, .unknown] {
+        #expect(OpenRouterPickerCatalog.defaultHeading(state) == "Default")
+    }
+    for (ratio, words) in [
+        (0.9, "Cheaper than default"), (0.95, "Same price as default"), (1.05, "Same price as default"),
+    ] {
+        let other = OpenRouterPickerModel(
+            savedId: "a/b", catalogId: "a/b", name: "A", maker: "M", tier: "strong", priceMultiple: ratio)
+        #expect(OpenRouterPickerCatalog.priceLine(other) == words)
+        #expect(OpenRouterPickerCatalog.detailPriceLine(other) == words)
+    }
+}
+
 @Test func openRouterPickerOrdersNothingFirstAndPicksBestAlternative() {
     let opus = OpenRouterPickerModel(
         savedId: "anthropic/opus", catalogId: "anthropic/opus", name: "Claude Opus 5.6", maker: "Anthropic",
