@@ -272,11 +272,13 @@ async function undo(ref: string, remove: typeof removeEventByHisWord) {
     throw new Error(refusal);
   }
   if (!undoOf(d)) {
-    throw notDone(
-      d.send
-        ? "the message went, and its chat doesn't let Life delete it now."
-        : "what your answer started is under way, or its agent already acted on it."
-    );
+    throw d.send
+      ? notDone(
+          "the message went, and its chat doesn't let Life delete it now."
+        )
+      : notDone(
+          "what your answer started is under way, or its agent already acted on it."
+        );
   }
   let unsent: string | undefined;
   const { added, draft, send } = d;
