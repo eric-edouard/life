@@ -597,7 +597,7 @@ describe("release-cache-boundary", () => {
       runsCode?: number;
       runsOut?: string;
     }) => {
-      using dir = testWorkspace("plan-mac-gate-");
+      using dir = testWorkspace();
       const binDir = join(dir.path, "bin");
       await mkdir(binDir, { recursive: true });
       const ghOut = join(dir.path, "github-output");
