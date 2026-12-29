@@ -569,7 +569,7 @@ class AskingTest {
         kit.clock = at(2)
         thread.stop()
         thread.ask("Third")
-        until("none left") { thread.phases == listOf(Phase.Sending, Phase.Waiting, Phase.Waiting) }
+        until("none left") { thread.phases == listOf(Phase.Stopped, Phase.Waiting, Phase.Waiting) }
         assertEquals(List(2) { "Waiting for a connection" }, thread.entries.drop(1).map(thread::waitsFor))
     }
 
