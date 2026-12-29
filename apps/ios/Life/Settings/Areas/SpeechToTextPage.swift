@@ -67,7 +67,7 @@ private struct SpeechToTextContent: View {
                 hasNoPendant: settings.value?.phone.hasNoPendant == true)
     }
 
-    private var showsVoiceIdentity: Bool { pendantState == .paired }
+    private var showsVoiceIdentity: Bool { pendantState == .paired || onboarding?.pendantPlace.isElsewhere == true }
 
     var body: some View {
         let view = settings.value

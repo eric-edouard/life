@@ -146,12 +146,12 @@ data class SettingsView(
     /** The steps the computer should know and doesn't; the phone answers for its own. */
     val unreadSteps: List<ListedSetupStep>? get() = setupSteps?.filter { it.state == ListedSetupStep.State.Unknown && it.landing != null && it.id !in ListedSetupStep.phones }
 
-    /** The settings this phone lists: a pendant's only with one, and none of `NOT_LISTED`. */
-    val listed: List<Setting>
-        get() {
-            val hasPendant = setting(PhoneSettings.NO_PENDANT)?.value?.isOn != true
-            return settings.filter { it.key !in NOT_LISTED && (it.needs != "pendant" || hasPendant) }
-        }
+    /** The settings this phone lists: a pendant's only when held here or elsewhere (or not opted out), and none of `NOT_LISTED`. */
+    fun listed(place: com.ericedouard.life.pendant.ReportedPendant.Place): List<Setting> {
+        val hasNoPendant = setting(PhoneSettings.NO_PENDANT)?.value?.isOn == true
+        val hasPendant = !com.ericedouard.life.pendant.ReportedPendant.isEffectiveNoPendant(hasNoPendant, place)
+        return settings.filter { it.key !in NOT_LISTED && (it.needs != "pendant" || hasPendant) }
+    }
 
     /** What `step` is now, in a word; null when that isn't known. */
     fun word(step: MacStep): String? = when (step.status) {

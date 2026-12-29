@@ -118,6 +118,7 @@ class DictationV1bTest {
                 transcribe = { Dictation.Written("Check with Ana", isUnsure = false) },
                 isPermissionRefused = { false },
                 recoveryStore = recovery,
+                nowMs = { 1_000L },
                 sampleEveryMs = Long.MAX_VALUE,
             )
             val host = DictationHost(engine, scope) { uploadResets++ }

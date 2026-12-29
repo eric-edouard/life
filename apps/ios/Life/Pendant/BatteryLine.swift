@@ -2,6 +2,7 @@ import Capture
 import CaptureTypes
 import Incidents
 import LifeUI
+import ServerAPI
 import SwiftUI
 
 /// The Pendant's battery: the level drawn, its figure, and how long it lasts as it is used now.
@@ -36,7 +37,7 @@ struct BatteryLine: View {
 
     private var words: String {
         let level = "\(battery.percent)%"
-        if !battery.isCurrent { return "\(level) at \(battery.at.moment)" }
+        if !battery.isCurrent { return "\(level) \(ReportedPendant.whenPhrase(battery.at))" }
         return level + battery.charge.liveSuffix(timeLeft: battery.timeLeft?.roughWords)
     }
 }

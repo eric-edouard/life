@@ -347,6 +347,7 @@ fun forgetPendant(context: Context, store: Store) {
     store.pendant.setSync(false, owed = false)
     store.omiUpdater.forget()
     store.pendantAlerts.forget()
+    store.reportedPendant.forgetLocalConnection()
     PendantPresence.forget(context)
     PendantWidget.setEnabled(context, false)
     PendantRecordingTile.setEnabled(context, false)

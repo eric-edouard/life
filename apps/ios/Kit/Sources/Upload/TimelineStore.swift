@@ -12,8 +12,8 @@ final class TimelineStore {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder.json()
 
-    /// `derived` and `deviceID`: the sidecars the migration that stopped listing them indexes once.
-    init(file: URL, derived: DerivedAudioDirectory, deviceID: String, flushes: Bool = true) throws {
+    /// `deviceID`: migrated once from a fixed single-pendant slot (`omi-pendant` / `limitless-pendant`) on upgrade.
+    init(file: URL, deviceID: String, flushes: Bool = true) throws {
         try FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         db = try SQLite(path: file.path)
@@ -510,11 +510,12 @@ final class TimelineStore {
         DROP TABLE turn_checks;
         ALTER TABLE grouping RENAME TO scan_state;
         """,
-        // The scanner no longer lists the derived directory, so its date mark goes; `indexUnlisted` runs with this one.
+        // The scanner no longer lists the derived directory, so its date mark goes; `indexUnlistedIfNeeded` indexes
+        // existing sidecars once per device.
         "UPDATE scan_state SET json = CAST(json_remove(CAST(json AS TEXT), '$.derived') AS BLOB);",
     ]
 
-    /// The migration that drops the listing's date mark (`indexUnlisted`).
+    /// The migration that drops the listing's date mark (`indexUnlistedIfNeeded`).
     static let listingDropped = 11
 }
 

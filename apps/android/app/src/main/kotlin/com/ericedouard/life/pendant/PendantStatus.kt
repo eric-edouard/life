@@ -21,6 +21,9 @@ enum class PendantLink {
     Resting;
 
     val isUp: Boolean get() = this == Copying || this == Held
+
+    /** Connected here, including an Omi resting between syncs. */
+    val isConnectedHere: Boolean get() = isUp || this == Resting
 }
 
 /** Why the last copy failed, when more than a lost link. */
