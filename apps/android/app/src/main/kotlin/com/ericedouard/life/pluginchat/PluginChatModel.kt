@@ -330,12 +330,14 @@ class PluginChatModel(
         }
         unconfirmed?.takeIf { sent -> next.messages.any { it.id == sent.id } }?.let { sent ->
             unconfirmed = null
-            if (sent.stoppedByOwner) {
-                // Owner stopped this send while acceptance was unknown, and it turned out the computer had taken it:
-                // clear the composer even if the owner edited a word meanwhile, and stop any reply still running.
+            if (draftText.trim() == sent.text && pendingFiles.map { it.id } == sent.fileIds) {
                 draftText = ""
                 clearPendingFiles()
                 error = null
+            }
+            if (sent.stoppedByOwner) {
+                // Owner stopped this send while acceptance was unknown, and it turned out the computer had taken it:
+                // stop any reply still running. Words changed since are new ones and stay.
                 if (next.isReplying && !isStopping) {
                     val currentApi = api()
                     if (currentApi != null) {
@@ -352,10 +354,6 @@ class PluginChatModel(
                         }
                     }
                 }
-            } else if (draftText.trim() == sent.text && pendingFiles.map { it.id } == sent.fileIds) {
-                draftText = ""
-                clearPendingFiles()
-                error = null
             }
         }
 
@@ -578,10 +576,9 @@ class PluginChatModel(
                     when {
                         reread.isSuccess && confirmed == null -> clearForGone(markGone = true)
                         confirmed != null && (confirmed.messages.any { it.id == inFlight.id } || confirmed.isReplying) -> {
-                            // Computer already accepted the send: apply its state, clear any composer copy, and stop any reply.
+                            // Computer already accepted the send: apply its state and stop any reply. Nothing was given
+                            // back yet, so what is in the composer was written since and stays.
                             unconfirmed = null
-                            draftText = ""
-                            clearPendingFiles()
                             applyState(confirmed)
                             deleteFiles(inFlight.files)
                             clearPendingSend(inFlight.id)

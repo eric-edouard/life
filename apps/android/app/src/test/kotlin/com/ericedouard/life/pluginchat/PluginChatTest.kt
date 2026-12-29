@@ -1451,7 +1451,7 @@ class PluginChatTest {
     }
 
     @Test
-    fun stopWhenServerAlreadyAcceptedStopsReplyAndClearsEditedDraft() = runBlocking {
+    fun stopWhenServerAlreadyAcceptedStopsReplyAndKeepsNewWords() = runBlocking {
         val cacheDir = Files.createTempDirectory("plugin-chat-stop-accepted").toFile()
         val api = api()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -1492,17 +1492,16 @@ class PluginChatTest {
             assertEquals("Original words", model.draftText)
             assertEquals(1, model.pendingFiles.size)
 
-            // Owner edits a word meanwhile, then a state update arrives showing the server DID accept `acc-1` and is replying.
-            model.draftText = "Original words edited"
+            // Owner writes something else meanwhile, then a state update arrives showing the server DID accept `acc-1` and is replying.
+            model.draftText = "Something new"
             model.applyState(
                 base.copy(
                     messages = listOf(PluginChatMessage("acc-1", "owner", "Original words", "2026-12-29T10:00:00Z", "done")),
                     isReplying = true,
                 ),
             )
-            assertEquals("", model.draftText)
-            assertTrue(model.pendingFiles.isEmpty())
-            assertFalse(pdf.exists())
+            assertEquals("Something new", model.draftText)
+            assertEquals(1, model.pendingFiles.size)
             assertTrue(stopCalled.await(5, TimeUnit.SECONDS))
         } finally {
             scope.cancel()
