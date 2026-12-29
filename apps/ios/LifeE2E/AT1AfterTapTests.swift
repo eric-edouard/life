@@ -76,6 +76,7 @@ import XCTest
         XCTAssertFalse(sentBubble(2).exists, "bubble 3 must still be dashed when only 2 are confirmed")
         XCTAssertFalse(sentBubble(3).exists, "bubble 4 must still be dashed when only 2 are confirmed")
         if let outDir {
+            Thread.sleep(forTimeInterval: 0.4)
             try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
             try saveShot("\(shotPrefix)-light-draft-4msg-2confirmed", into: outDir)
         }
@@ -175,7 +176,7 @@ import XCTest
             try saveShot("\(prefix)-plain-still-working", into: outDir)
 
             letSlowAnswersLand()
-            Thread.sleep(forTimeInterval: 0.35)
+            Thread.sleep(forTimeInterval: 0.45)
             try saveShot("\(prefix)-plain-green", into: outDir)
 
             // Plain: failed (with "Keep Thursday" restored!)
@@ -196,6 +197,7 @@ import XCTest
             send2.tap()
             appears(sentBubble(1), "2 of 4 confirmed (\(prefix))", within: 15)
             XCTAssertFalse(sentBubble(2).exists, "bubble 3 still dashed for 2-confirmed still")
+            Thread.sleep(forTimeInterval: 0.4)
             try saveShot("\(prefix)-draft-4msg-2confirmed", into: outDir)
 
             // Stopped after 2 ("2 of 4 sent. Lena wrote since.")
