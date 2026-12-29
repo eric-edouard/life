@@ -678,17 +678,7 @@ struct ThreadView: View, Equatable {
         // rich visual rendering, or keyboard focus while scrolled up never jumps.
         .defaultScrollAnchor(scrollState.anchorsBottomOnSizeChanges ? .bottom : .top, for: .sizeChanges)
         .onChange(of: thread.isWorking) { _, isWorking in
-            if !isWorking {
-                thread.drainNextQueuedAskIfIdle()
-                if scrollState.isAtBottom {
-                    var next = scrollState
-                    next.applyGeometry(isAtBottom: true, holdsAnswerRoom: false)
-                    if next != scrollState { scrollState = next }
-                    if thread.keepsBottomOnGrowth != scrollState.anchorsBottomOnSizeChanges {
-                        thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
-                    }
-                }
-            }
+            if !isWorking { thread.drainNextQueuedAskIfIdle() }
         }
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom

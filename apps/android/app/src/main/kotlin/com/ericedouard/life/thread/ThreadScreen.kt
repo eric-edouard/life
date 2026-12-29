@@ -269,11 +269,6 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             model.isAtRest = isAtBottom && !isMoving
         }
     }
-    LaunchedEffect(model.isWorking) {
-        if (!model.isWorking && scroll.isAtBottom) {
-            scroll = scroll.seen(isAtBottom = true, holdsAnswerRoom = false)
-        }
-    }
     LaunchedEffect(list) {
         // Asked again on his next move or once rows came in, never by itself after a read that failed.
         snapshotFlow { Triple(list.firstVisibleItemIndex < ROWS_AHEAD && (scroll.hasScrolled || list.canScrollForward), last, list.isScrollInProgress) }
