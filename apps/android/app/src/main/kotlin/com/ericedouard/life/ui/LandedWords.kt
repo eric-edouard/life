@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import kotlin.math.abs
 
 /** Words a dictation just put in a field (the iPhone's `LandedWords`): they fade in where they stand, every other word is left alone,
  * and the field scrolls to their end. */
@@ -58,7 +59,12 @@ internal fun rememberLandedWords(): LandedWords {
         val rest = LandedWords.rest(
             landed.scroll.value, landed.scroll.viewportSize, layout.getLineTop(line).toInt(), layout.getLineBottom(line).toInt() + 1,
         )
-        if (still) landed.scroll.scrollTo(rest) else landed.scroll.animateScrollTo(rest)
+        // The fade never spends its time on words out of sight.
+        val shown = layout.getLineStart(layout.getLineForVerticalPosition(rest + 1f))
+        if (!still && landed.landed?.range?.let { shown > it.min } == true) landed.words.landed(shown, end, System.nanoTime())
+        // A short way glides; a longer one is a jump, for gliding would rush words past him.
+        val glides = !still && abs(rest - landed.scroll.value) < landed.scroll.viewportSize
+        if (glides) landed.scroll.animateScrollTo(rest) else landed.scroll.scrollTo(rest)
     }
     LaunchedEffect(landed.landed) {
         while (landed.words.isMoving(landed.now)) withFrameNanos { landed.now = it }

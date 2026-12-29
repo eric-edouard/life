@@ -63,11 +63,9 @@ final class LandedWordsProbe: UIView {
         guard next != landed else { return }
         end()
         landed = next
-        guard let next else { return }
+        guard next != nil else { return }
         (self.lines, self.moves) = (lines, moves)
-        var fresh = NewWordsMask()
-        if moves { fresh.landed(next.range, at: CACurrentMediaTime()) }
-        words = fresh
+        words = NewWordsMask()
         // Laid out in the pass that gives the field its words, so none shows before its turn.
         setNeedsLayout()
         showing = Task { [weak self] in
@@ -93,8 +91,12 @@ final class LandedWordsProbe: UIView {
         }
         self.field = field
         field.layoutIfNeeded()
-        field.layer.mask = words?.layer(for: field, at: CACurrentMediaTime())
-        if isFirst { scrollToEnd() }
+        let now = CACurrentMediaTime()
+        if isFirst {
+            if moves { words?.landed(shownAtRest(landed.range, in: field), at: now) }
+            scrollToEnd()
+        }
+        field.layer.mask = words?.layer(for: field, at: now)
     }
 
     private func end() {
@@ -103,19 +105,37 @@ final class LandedWordsProbe: UIView {
         (showing, words, field) = (nil, nil, nil)
     }
 
-    /// Only as far as the words' end needs once the field has grown: a text that will fit never moves.
+    /// What of `range` shows once the field rests on its end: the fade never spends its time on words out of sight.
+    private func shownAtRest(_ range: NSRange, in field: UITextView) -> NSRange {
+        guard let top = rest(in: field)?.y,
+            let first = field.closestPosition(to: CGPoint(x: field.textContainerInset.left, y: top + 1))
+        else { return range }
+        let from = min(max(range.location, field.offset(from: field.beginningOfDocument, to: first)), NSMaxRange(range))
+        return NSRange(location: from, length: NSMaxRange(range) - from)
+    }
+
+    /// A short way glides; a longer one is a jump, for gliding would rush words past him.
     private func scrollToEnd() {
-        guard let field, let landed, field.text == landed.text, field.bounds.height > 0,
+        guard let field, field.text == landed?.text, let rest = rest(in: field) else { return }
+        let way = abs(rest.y - field.contentOffset.y)
+        guard way > 1 else { return }
+        field.setContentOffset(CGPoint(x: 0, y: rest.y), animated: moves && way < rest.height)
+    }
+
+    /// Where the field stands with the words' end in sight, and its height once it has grown: moved only as far as that needs,
+    /// so a text that will fit never moves.
+    private func rest(in field: UITextView) -> (y: CGFloat, height: CGFloat)? {
+        guard let landed, field.bounds.height > 0,
             let end = field.position(from: field.beginningOfDocument, offset: NSMaxRange(landed.range))
-        else { return }
+        else { return nil }
         let inset = field.textContainerInset
         let grown = CGFloat(lines) * (field.font?.lineHeight ?? 0) + inset.top + inset.bottom
         let height = max(field.bounds.height, min(field.contentSize.height, grown))
         let caret = field.caretRect(for: end)
-        let y = min(caret.maxY + inset.bottom, field.contentSize.height) - height
-        let isAbove = caret.minY < field.contentOffset.y
-        guard isAbove || y > field.contentOffset.y + 1 else { return }
-        field.setContentOffset(CGPoint(x: 0, y: max(0, isAbove ? caret.minY - inset.top : y)), animated: moves)
+        let at = field.contentOffset.y
+        let isAbove = caret.minY < at
+        let below = min(caret.maxY + inset.bottom, field.contentSize.height) - height
+        return (max(0, isAbove ? caret.minY - inset.top : max(at, below)), height)
     }
 
     /// The editable text view this stands behind, looked for from the nearest view that holds both.

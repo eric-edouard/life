@@ -6,11 +6,19 @@ import XCTest
     /// A long dictation, then another after it, on a film to look at: each ends on its last words, and the first stays put
     /// while the second comes in.
     internal func testLongDictationsEndOnTheirLastWords() {
-        let final = (1...30).map { "Sentence \($0) goes on a little." }.joined(separator: " ")
+        film((1...30).map { "Sentence \($0) goes on a little." }.joined(separator: " "), rounds: 2)
+    }
+
+    /// Short ones, one after another: the words already there stay as they are.
+    internal func testShortDictationsLeaveTheWordsBeforeThem() {
+        film("Tell her the table is booked for eight, and that we are bringing the cake.", rounds: 3)
+    }
+
+    private func film(_ final: String, rounds: Int) {
         app.launchEnvironment["E2E_COMPOSER_WORDS"] = final
         launch("Steer", extraArguments: ["-e2eKeepAnimations", "YES"])
         appears(field, "composer")
-        for round in 1...2 {
+        for round in 1...rounds {
             tapAtRest(dictate)
             let stop = app.buttons["Stop dictating"]
             appears(stop, "stop key")

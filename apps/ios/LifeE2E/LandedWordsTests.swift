@@ -52,10 +52,23 @@ import XCTest
 
     private func rest(_ window: UIWindow) async throws { try await settle(window, for: RevealInk.duration + 0.8) }
 
+    /// Whether the word at `offset` shows whole, or is still coming in.
+    private func isSteady(_ offset: Int, in field: UITextView) throws -> Bool {
+        let mask = try XCTUnwrap(field.layer.mask, "the new words are coming in")
+        let steady = try XCTUnwrap(mask.sublayers?.compactMap { $0 as? CAShapeLayer }.first?.path)
+        let place = try XCTUnwrap(field.position(from: field.beginningOfDocument, offset: offset))
+        let caret = field.caretRect(for: place)
+        return steady.contains(CGPoint(x: caret.midX + 3, y: caret.midY), using: .evenOdd)
+    }
+
     internal func testALongDictationEndsOnItsLastWords() async throws {
         let (draft, field, window) = try await show("")
         defer { window.isHidden = true }
         land(Self.long, in: draft)
+        try await settle(window, for: 0.06)
+        XCTAssertFalse(try isSteady(Self.long.count - 3, in: field), "the last line waits its turn")
+        XCTAssertTrue(try isSteady(0, in: field), "no time goes to words out of sight")
+        XCTAssertGreaterThan(field.contentOffset.y, 200, "at the end from the start, never through the words before")
         try await rest(window)
         XCTAssertGreaterThan(field.contentSize.height, field.bounds.height + 40, "more words than the field shows")
         XCTAssertEqual(field.contentOffset.y, field.contentSize.height - field.bounds.height, accuracy: 3)
@@ -69,16 +82,9 @@ import XCTest
         defer { window.isHidden = true }
         land("And these come after them.", in: draft)
         try await settle(window, for: 0.06)
-        let mask = try XCTUnwrap(field.layer.mask, "the new words are coming in")
-        let steady = try XCTUnwrap(mask.sublayers?.compactMap { $0 as? CAShapeLayer }.first?.path)
-        func isSteady(_ offset: Int) throws -> Bool {
-            let place = try XCTUnwrap(field.position(from: field.beginningOfDocument, offset: offset))
-            let caret = field.caretRect(for: place)
-            return steady.contains(CGPoint(x: caret.midX + 3, y: caret.midY), using: .evenOdd)
-        }
-        XCTAssertTrue(try isSteady(0))
-        XCTAssertTrue(try isSteady(before.count - 2))
-        XCTAssertFalse(try isSteady(before.count + 2))
+        XCTAssertTrue(try isSteady(0, in: field))
+        XCTAssertTrue(try isSteady(before.count - 2, in: field))
+        XCTAssertFalse(try isSteady(before.count + 2, in: field))
         XCTAssertEqual(field.contentOffset.y, 0, accuracy: 1, "a text that fits never moves")
         try await rest(window)
         XCTAssertNil(field.layer.mask)
