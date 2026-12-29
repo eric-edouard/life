@@ -719,10 +719,10 @@ class App(application: Application) : AndroidViewModel(application) {
                     val pending = store.dictationRecovery.latestPending("thread") ?: return@withContext null
                     val pcm = runCatching { store.dictationRecovery.loadPcm(pending.id) }.getOrNull()?.takeIf { it.isNotEmpty() }
                         ?: return@withContext null
-                    pending.id to pcm
+                    Triple(pending.id, pcm, pending.createdAtMs)
                 } ?: return@collect
                 if (store.pairing.status.value.isPairedWithLife && dictationHost.owner == ComposerOwner.Thread) {
-                    dictationHost.restorePendingRecovery(recovered.first, recovered.second)
+                    dictationHost.restorePendingRecovery(recovered.first, recovered.second, createdAtMs = recovered.third)
                 }
             }
         }

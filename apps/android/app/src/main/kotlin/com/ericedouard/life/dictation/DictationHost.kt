@@ -31,18 +31,28 @@ class DictationHost(
     /** Transitions focus to `next`, preserving active dictation across `resolvedInto` and `Matter -> Thread`. */
     fun focus(next: ComposerOwner, recoveryTarget: String, destination: String) {
         val previous = _owner.value
+        val previousTarget = dictation.recoveryTarget
         val existing = stack.indexOfLast { it.owner == next }
         if (existing >= 0) stack.removeAt(existing)
         stack.addLast(Entry(next, recoveryTarget, destination))
         _owner.value = next
         if (previous != next) {
             when {
-                previous.disarmsPendingSend(next) -> dictation.disarmSend()
+                previous.disarmsPendingSend(next) -> {
+                    dictation.disarmSend()
+                    if (dictation.state.value.phase == Dictation.Phase.Rest && previousTarget != recoveryTarget) {
+                        dictation.suspend(clearProblem = true)
+                    }
+                }
                 !previous.continuesComposer(next) -> dictation.suspend(clearProblem = true)
             }
         }
         dictation.recoveryTarget = recoveryTarget
         dictation.liveDestination = { destination }
+        dictation.pruneExpiredProblem()
+        if (dictation.state.value.phase == Dictation.Phase.Rest && dictation.state.value.problem == null) {
+            dictation.recoveryStore?.let { restorePendingRecovery(it, recoveryTarget) }
+        }
     }
 
     /** Removes `leaving` from the focus stack; if it was on top, suspends and restores the entry underneath. */
@@ -57,12 +67,13 @@ class DictationHost(
         _owner.value = restored.owner
         dictation.recoveryTarget = restored.recoveryTarget
         dictation.liveDestination = { restored.destination }
+        dictation.recoveryStore?.let { restorePendingRecovery(it, restored.recoveryTarget) }
     }
 
     /** Surfaces unlanded recovery audio for [id] without ever auto-uploading it. */
-    fun restorePendingRecovery(id: String, pcm: ByteArray, target: String = defaultEntry.recoveryTarget) {
+    fun restorePendingRecovery(id: String, pcm: ByteArray, target: String = defaultEntry.recoveryTarget, createdAtMs: Long? = null) {
         if (target == defaultEntry.recoveryTarget && _owner.value != ComposerOwner.Thread) return
-        dictation.restorePendingRecovery(id, pcm)
+        dictation.restorePendingRecovery(id, pcm, createdAtMs = createdAtMs)
     }
 
     /** Surfaces the newest unlanded recovery clip for [target] from disk (never auto-uploading it). */
@@ -70,7 +81,7 @@ class DictationHost(
         if (target == defaultEntry.recoveryTarget && _owner.value != ComposerOwner.Thread) return false
         val pending = recoveryStore.latestPending(target) ?: return false
         val pcm = runCatching { recoveryStore.loadPcm(pending.id) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return false
-        dictation.restorePendingRecovery(pending.id, pcm)
+        dictation.restorePendingRecovery(pending.id, pcm, createdAtMs = pending.createdAtMs)
         return dictation.state.value.activeRecoveryId == pending.id
     }
 
