@@ -3329,7 +3329,7 @@
   },
   "apps/server/src/host/messaging/chat-sync.test.ts": {
     "no-promise-executor-return": {
-      "count": 5
+      "count": 4
     },
     "typescript/no-unsafe-assignment": {
       "count": 2
@@ -3339,9 +3339,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 2
-    },
-    "typescript/strict-void-return": {
-      "count": 1
     }
   },
   "apps/server/src/host/messaging/chat-sync.ts": {
