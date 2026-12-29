@@ -348,7 +348,18 @@ async function callerForRole(
   if (said !== undefined) {
     await handWords(agentService, s.id, said);
   }
-  return agentToolCallerOf(agentService, null, s, undefined, {} as Caller);
+  return agentToolCallerOf(agentService, null, s, undefined, {
+    can: {
+      actsOnHisTurnOnly: false,
+      isHisRead: false,
+      requiresSaid: false,
+      word: "agent",
+      writesQuietLine: true,
+    },
+    reader: { clientId: "test", kind: "app" },
+    report: () => undefined,
+    server: { mode: "connector" },
+  });
 }
 
 describe("messaging switches and worker setting refusals", (): void => {

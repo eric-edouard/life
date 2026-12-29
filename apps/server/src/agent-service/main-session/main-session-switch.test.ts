@@ -190,7 +190,9 @@ test("reopened-session-missed-exchanges: returning to a parked provider session 
   );
   const id = main()?.id ?? "";
   const originalSession = main()?.session;
-  expect(originalSession).toBeTruthy();
+  if (typeof originalSession !== "string" || originalSession === "") {
+    throw new Error("expected original session");
+  }
 
   const other = fakeRuntime();
   t.agentService.runtimes.other = other.runtime;

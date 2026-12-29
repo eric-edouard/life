@@ -126,9 +126,11 @@ export const APPLY_OWNER_INSTRUCTION = sharedWrite({
     if (caller.can.word === "agent") {
       refuseSendControl(
         [
-          ...(r.replaces ? [r.replaces] : []),
+          ...(r.replaces !== undefined && r.replaces !== ""
+            ? [r.replaces]
+            : []),
           ...(r.alsoReplaces ?? []),
-          ...(r.restore ? [r.restore] : []),
+          ...(r.restore !== undefined && r.restore !== "" ? [r.restore] : []),
         ],
         r.effect
       );

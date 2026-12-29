@@ -141,7 +141,7 @@ test("worker-ticks-todo: his handed words reach the to-do writer verbatim, its w
     target: "todo",
     via: "session",
     why: "test",
-  } as never);
+  });
   try {
     const args = { kind: "done", target: "todo-1", title: "Plumber" };
     await callAgentToolOf(t, id, "change_todo_item", {
@@ -309,7 +309,7 @@ test("worker-starts-an-agent: his words start a different agent once, with their
     "update agent set role = 'main' where id = ?",
     [main]
   );
-  const isOff = spyOn(outputs, "off").mockReturnValue(null);
+  const isOff = spyOn(outputs, "off").mockReturnValue(undefined);
   const asking = new AbortController();
   const ticking = (async () => {
     while (!asking.signal.aborted) {
@@ -402,7 +402,7 @@ test("worker-cascading-delete-send-control: a worker deleting a message whose wo
     text: phrase,
   });
   const wa = SOURCES.find((s) => s.name === "whatsapp");
-  if (!wa) {
+  if (!wa || !("read" in wa)) {
     throw new Error("whatsapp source missing");
   }
   const saved = { messageAt: wa.messageAt, read: wa.read };

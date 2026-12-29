@@ -830,7 +830,7 @@ async function runMainAsk(
         rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
         const carried = isFresh
           ? carriedOf(db, entry, message.interruptedEntries)
-          : move !== null && session !== null
+          : move !== null
             ? missedExchangesOf(
                 db,
                 a.id,

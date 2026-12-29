@@ -139,10 +139,7 @@ export const DELETE_FROM_MEMORY = sharedWrite({
   name: "delete_from_memory",
   run: async (request, caller) => {
     if (caller.can.word === "agent") {
-      refuseSendControl([
-        ...(request.refs ?? []),
-        ...(request.cuts ?? []).map((c) => c.ref),
-      ]);
+      refuseSendControl([...request.refs, ...request.cuts.map((c) => c.ref)]);
     }
     // Only a deletion that stands leaves a receipt (a preview, or a `confirm` of another set, deletes nothing), kept
     // even when his list app then refuses removing its to-do items (`todoError`).
