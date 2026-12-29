@@ -262,7 +262,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 val holds = model.isWorking && answerRoom.hasRoom
-                scroll = scroll.seen(list.isAtBottom, holdsAnswerRoom = holds, isWorking = model.isWorking)
+                scroll = scroll.seen(list.isAtBottom, holdsAnswerRoom = holds)
                     .let { if (source == NestedScrollSource.UserInput) it.dragged() else it }
                 return Offset.Zero
             }
@@ -272,7 +272,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         if (!model.isWorking) {
             withFrameNanos {}
             if (!model.isWorking) {
-                scroll = scroll.seen(list.isAtBottom, holdsAnswerRoom = false, isWorking = false).settled()
+                scroll = scroll.seen(list.isAtBottom, holdsAnswerRoom = false).settled()
             }
         }
     }
@@ -280,7 +280,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         // Before its first layout the list knows nothing of where it stands.
         snapshotFlow { if (list.layoutInfo.visibleItemsInfo.isEmpty()) null else list.isScrollInProgress to list.isAtBottom }.filterNotNull().collect { (isMoving, isAtBottom) ->
             val holds = model.isWorking && answerRoom.hasRoom
-            scroll = scroll.seen(isAtBottom, holdsAnswerRoom = holds, isWorking = model.isWorking).let { if (isMoving) it else it.rested() }
+            scroll = scroll.seen(isAtBottom, holdsAnswerRoom = holds).let { if (isMoving) it else it.rested() }
             model.isAtRest = isAtBottom && !isMoving
         }
     }

@@ -69,16 +69,16 @@ data class ThreadScrollState(
     /** Only at the bottom does what grows (the keyboard, an answer) keep the bottom in place. */
     val keepsBottom: Boolean get() = mode == Mode.Bottom
 
-    /** What is on screen: a fact. While [isWorking] is true, returning to the bottom requires a drag and no remaining
-     * room so streaming never auto-follows (#6). Once settled ([isWorking] = false), being at the bottom returns to
-     * [Mode.Bottom] without needing a drag so keyboard/composer growth never covers the answer (#2, #7). */
-    fun seen(isAtBottom: Boolean, holdsAnswerRoom: Boolean = false, isWorking: Boolean = false) =
+    /** What is on screen: a fact. When [holdsAnswerRoom] is true (answer still short and growing), returning to the
+     * bottom stays in [Mode.Reading] so streaming growth never auto-follows (#6). */
+    fun seen(isAtBottom: Boolean, holdsAnswerRoom: Boolean = false) =
         copy(
             isAtBottom = isAtBottom,
-            mode = if (isAtBottom && mode == Mode.Reading && !holdsAnswerRoom && (!isWorking || hasScrolled)) Mode.Bottom else mode,
+            mode = if (isAtBottom && mode == Mode.Reading && hasScrolled && !holdsAnswerRoom) Mode.Bottom else mode,
         )
 
-    /** Life finished working: if already at the bottom, return to [Mode.Bottom] without needing a drag or geometry change. */
+    /** Life finished working (called after the settled answer has laid out): if already at the bottom, return to
+     * [Mode.Bottom] without needing a drag so keyboard/composer growth never covers the answer (#2, #7). */
     fun settled() = if (isAtBottom && mode == Mode.Reading) copy(mode = Mode.Bottom) else this
 
     fun dragged() = copy(hasScrolled = true, mode = if (mode == Mode.Bottom && !isAtBottom) Mode.Reading else mode)

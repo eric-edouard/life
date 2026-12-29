@@ -702,7 +702,7 @@ struct ThreadView: View, Equatable {
             guard !thread.isWorking else { return }
             // Wait for the settling answer's layout and scroll geometry so a long non-streamed answer never flips to
             // `.bottom` on the pre-layout `isAtBottom == true` frame (#6).
-            try? await Task.sleep(for: .milliseconds(50))
+            try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled, !thread.isWorking else { return }
             scrollState.settleWorking()
             if thread.keepsBottomOnGrowth != scrollState.anchorsBottomOnSizeChanges {
@@ -762,8 +762,7 @@ struct ThreadView: View, Equatable {
             next.applyGeometry(
                 isAtBottom: metrics.isAtBottom,
                 isHisScroll: place.isPlacedByHim && (place.phase == .interacting || place.phase == .decelerating),
-                holdsAnswerRoom: thread.isWorking && answerRoom.hasRoom,
-                isWorking: thread.isWorking
+                holdsAnswerRoom: thread.isWorking && answerRoom.hasRoom
             )
             if next != scrollState { scrollState = next }
             if thread.keepsBottomOnGrowth != scrollState.anchorsBottomOnSizeChanges {

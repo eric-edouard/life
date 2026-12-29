@@ -65,14 +65,14 @@ class ThreadRulesTest {
         // Sending holds position so streaming never auto-follows, even if he scrolls up and back while still short.
         state = state.jumped(Jump.Target.Sent)
         assertFalse(state.keepsBottom)
-        state = state.seen(isAtBottom = true, holdsAnswerRoom = true, isWorking = true)
+        state = state.seen(isAtBottom = true, holdsAnswerRoom = true)
         assertFalse(state.keepsBottom)
-        state = state.dragged().seen(isAtBottom = false, isWorking = true).rested()
-        state = state.seen(isAtBottom = true, holdsAnswerRoom = true, isWorking = true)
+        state = state.dragged().seen(isAtBottom = false).rested()
+        state = state.seen(isAtBottom = true, holdsAnswerRoom = true)
         assertFalse(state.keepsBottom)
         assertFalse(state.jumped(Jump.Target.Bottom, holdsAnswerRoom = true).keepsBottom)
         // Once the answer fills the screen (no room left), going to the real bottom follows the end again.
-        state = state.seen(isAtBottom = true, holdsAnswerRoom = false, isWorking = true)
+        state = state.seen(isAtBottom = true, holdsAnswerRoom = false)
         assertTrue(state.keepsBottom)
         // Fix #2: .sent -> settle with NO drag and NO geometry change returns to Bottom when at bottom (#2/#7).
         var settledAtBottom = ThreadScrollState().jumped(Jump.Target.Sent)
@@ -81,11 +81,11 @@ class ThreadRulesTest {
         assertTrue(settledAtBottom.keepsBottom)
         // Still working with no drag stays Reading.
         var stillWorking = ThreadScrollState().jumped(Jump.Target.Sent)
-        stillWorking = stillWorking.seen(isAtBottom = true, holdsAnswerRoom = false, isWorking = true)
+        stillWorking = stillWorking.seen(isAtBottom = true, holdsAnswerRoom = false)
         assertFalse(stillWorking.keepsBottom)
         // Long settled answer (not at bottom) stays Reading even after settling.
         var longSettled = ThreadScrollState().jumped(Jump.Target.Sent)
-            .seen(isAtBottom = false, holdsAnswerRoom = false, isWorking = true)
+            .seen(isAtBottom = false, holdsAnswerRoom = false)
             .settled()
         assertFalse(longSettled.keepsBottom)
         assertEquals(ThreadScrollState.Mode.Reading, state.jumped(Jump.Target.Row("a")).mode)

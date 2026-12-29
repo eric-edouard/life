@@ -98,21 +98,21 @@ public struct ThreadScrollState: Equatable, Sendable {
     /// or keyboard focus while scrolled up) so the viewport never jumps.
     public var anchorsBottomOnSizeChanges: Bool { mode == .bottom }
 
-    /// Geometry reports facts only. While `isWorking` is true, returning to `.bottom` requires a user drag and no
-    /// remaining room so streaming never auto-follows (#6). Once settled (`isWorking == false`), being at the bottom
-    /// returns to `.bottom` without needing a drag so keyboard/composer growth never covers the answer (#2, #7).
+    /// Geometry reports facts only. While `holdsAnswerRoom` is true (a short answer is still streaming inside the
+    /// room), returning to the bottom stays in `.reading` so growth past the fold never auto-follows (#6).
     public mutating func applyGeometry(
-        isAtBottom: Bool, isHisScroll: Bool = false, holdsAnswerRoom: Bool = false, isWorking: Bool = false
+        isAtBottom: Bool, isHisScroll: Bool = false, holdsAnswerRoom: Bool = false
     ) {
         self.isAtBottom = isAtBottom
-        if isAtBottom, mode == .reading, !holdsAnswerRoom, !isWorking || hasUserScrolled {
+        if isAtBottom, mode == .reading, hasUserScrolled, !holdsAnswerRoom {
             mode = .bottom
         } else if !isAtBottom, isHisScroll, mode == .bottom {
             mode = .reading
         }
     }
 
-    /// Life finished working: if already at the bottom, return to `.bottom` without needing a drag or geometry change.
+    /// Life finished working (called after the settled answer has laid out): if already at the bottom, return to
+    /// `.bottom` without needing a drag so keyboard/composer growth never covers the answer (#2, #7).
     public mutating func settleWorking() {
         if isAtBottom, mode == .reading {
             mode = .bottom

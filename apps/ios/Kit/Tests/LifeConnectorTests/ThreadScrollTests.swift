@@ -123,9 +123,9 @@ import Testing
 
     // Short answer still streaming inside the room: scrolling up and back never re-enables auto-follow.
     state.beginUserDrag()
-    state.applyGeometry(isAtBottom: false, isHisScroll: true, holdsAnswerRoom: true, isWorking: true)
+    state.applyGeometry(isAtBottom: false, isHisScroll: true, holdsAnswerRoom: true)
     state.settleScrollIdle()
-    state.applyGeometry(isAtBottom: true, isHisScroll: false, holdsAnswerRoom: true, isWorking: true)
+    state.applyGeometry(isAtBottom: true, isHisScroll: false, holdsAnswerRoom: true)
     #expect(state.mode == .reading)
     #expect(state.anchorsBottomOnSizeChanges == false)
     state.applyJump(.bottom, holdsAnswerRoom: true)
@@ -133,13 +133,13 @@ import Testing
     #expect(state.anchorsBottomOnSizeChanges == false)
 
     // Long streaming answer grows past viewport: stays .reading (no auto-follow).
-    state.applyGeometry(isAtBottom: false, holdsAnswerRoom: false, isWorking: true)
+    state.applyGeometry(isAtBottom: false, holdsAnswerRoom: false)
     state.settleScrollIdle()
     #expect(state.mode == .reading)
     #expect(state.anchorsBottomOnSizeChanges == false)
 
     // #7: Once the answer is taller than the screen (no room left), going to the real bottom follows again.
-    state.applyGeometry(isAtBottom: true, holdsAnswerRoom: false, isWorking: true)
+    state.applyGeometry(isAtBottom: true, holdsAnswerRoom: false)
     #expect(state.mode == .bottom)
     #expect(state.anchorsBottomOnSizeChanges == true)
 
@@ -154,14 +154,14 @@ import Testing
     // Still working with no drag stays .reading.
     var stillWorking = ThreadScrollState()
     stillWorking.applyJump(.sent(firstTurn))
-    stillWorking.applyGeometry(isAtBottom: true, holdsAnswerRoom: false, isWorking: true)
+    stillWorking.applyGeometry(isAtBottom: true, holdsAnswerRoom: false)
     #expect(stillWorking.mode == .reading)
     #expect(stillWorking.anchorsBottomOnSizeChanges == false)
 
     // Long settled answer (not at bottom) stays .reading even after settling.
     var longSettled = ThreadScrollState()
     longSettled.applyJump(.sent(firstTurn))
-    longSettled.applyGeometry(isAtBottom: false, holdsAnswerRoom: false, isWorking: true)
+    longSettled.applyGeometry(isAtBottom: false, holdsAnswerRoom: false)
     longSettled.settleWorking()
     #expect(longSettled.mode == .reading)
     #expect(longSettled.anchorsBottomOnSizeChanges == false)
