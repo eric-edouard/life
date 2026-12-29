@@ -6,19 +6,29 @@ import { clock, MIN } from "../../core/clock";
 import { readJsonIfThere } from "../../core/files";
 import { newId } from "../../core/hash";
 import { OWNER_ASKER } from "../../core/life-names";
-import { oneAtATimeAcross } from "../../core/lock";
+import { withSyncLock } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { writePrivate } from "../../core/secret";
+import type { DeletionThreadReads } from "../../memory/delete-from-memory";
 import { DeletionRequest } from "../../memory/delete-from-memory";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
-import { deletionThreadReads } from "../life-thread/life-thread";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 
 // Card-bound memory deletions asked by a connected assistant (`delete_from_memory` with `confirm` from a non-owner
-// OAuth app): persisted under 0600 with a 10-minute expiry, never writing `said` or raw `cuts` phrases into
-// append-only `requests-for-owner.jsonl`, and executed strictly once when the owner taps Delete in his own Life app.
+// OAuth app): persisted under 0600 with a 10-minute expiry, guarded by a cross-process lock for both reads and writes,
+// never writing `said` or raw `cuts` phrases into append-only `requests-for-owner.jsonl`, and executed strictly once
+// when the owner taps Delete in his own Life app.
 
 export const PENDING_DELETION_TTL_MS = 10 * MIN;
+
+let registeredThreadReads: DeletionThreadReads | null = null;
+
+/** Registers `deletionThreadReads` from the connector surface without creating a `host-acts -> host-life-thread` cycle. */
+export function setPendingDeletionThreadReads(
+  thread: DeletionThreadReads
+): void {
+  registeredThreadReads = thread;
+}
 
 const PendingDeletionEntrySchema = z
   .object({
@@ -60,9 +70,9 @@ function pruneExpired(
   return { changed, kept };
 }
 
-function readPendingDeletions(
+function readPendingDeletionsUnlocked(
   dir: string,
-  nowMs = clock().getTime()
+  nowMs: number
 ): { changed: boolean; entries: Record<string, PendingDeletionEntry> } {
   const raw = readJsonIfThere<unknown>(pendingDeletionsPathOf(dir));
   if (raw === undefined) {
@@ -76,7 +86,7 @@ function readPendingDeletions(
   return { changed, entries: kept };
 }
 
-function writePendingDeletions(
+function writePendingDeletionsUnlocked(
   dir: string,
   entries: Readonly<Record<string, PendingDeletionEntry>>
 ): void {
@@ -95,8 +105,10 @@ export function isPendingDeletion(
   dir = LIFE_STATE_DIR,
   nowMs = clock().getTime()
 ): boolean {
-  const { entries } = readPendingDeletions(dir, nowMs);
-  return Object.hasOwn(entries, ref);
+  return withSyncLock(pendingDeletionsLockOf(dir), () => {
+    const { entries } = readPendingDeletionsUnlocked(dir, nowMs);
+    return Object.hasOwn(entries, ref);
+  });
 }
 
 /**
@@ -104,8 +116,8 @@ export function isPendingDeletion(
  * Never includes `said` or raw `cuts` phrases so deleted words never enter append-only `requests-for-owner.jsonl`.
  */
 export function pendingDeletionAskOf(request: DeletionRequest, now: Date) {
-  const refCount = request.refs?.length ?? 0;
-  const cutCount = request.cuts?.length ?? 0;
+  const refCount = request.refs.length;
+  const cutCount = request.cuts.length;
   const parts: string[] = [];
   if (refCount > 0) {
     parts.push(`${refCount} ${refCount === 1 ? "item" : "items"}`);
@@ -153,9 +165,9 @@ export async function submitPendingDeletion(
     request,
     requestedAt: now.toISOString(),
   };
-  await oneAtATimeAcross(pendingDeletionsLockOf(dir))(() => {
-    const { entries } = readPendingDeletions(dir, now.getTime());
-    writePendingDeletions(dir, { ...entries, [id]: entry });
+  withSyncLock(pendingDeletionsLockOf(dir), () => {
+    const { entries } = readPendingDeletionsUnlocked(dir, now.getTime());
+    writePendingDeletionsUnlocked(dir, { ...entries, [id]: entry });
   });
   const submitted = await submitOwnerRequest(
     OWNER_ASKER,
@@ -184,35 +196,36 @@ export async function settlePendingDeletion(
   requestId: string,
   chosenOptions: readonly string[],
   dir = LIFE_STATE_DIR,
-  nowMs = clock().getTime()
+  nowMs = clock().getTime(),
+  thread: DeletionThreadReads | null = registeredThreadReads
 ): Promise<{ deleted: boolean; result?: unknown } | null> {
-  const quick = readPendingDeletions(dir, nowMs);
-  if (!Object.hasOwn(quick.entries, requestId) && !quick.changed) {
-    return null;
-  }
-  const entry = await oneAtATimeAcross(pendingDeletionsLockOf(dir))(() => {
-    const { changed, entries } = readPendingDeletions(dir, nowMs);
-    const match = entries[requestId];
-    if (match === undefined) {
-      if (changed) {
-        writePendingDeletions(dir, entries);
+  const entry = withSyncLock(
+    pendingDeletionsLockOf(dir),
+    (): PendingDeletionEntry | null => {
+      const { changed, entries } = readPendingDeletionsUnlocked(dir, nowMs);
+      const match = entries[requestId];
+      if (match === undefined) {
+        if (changed) {
+          writePendingDeletionsUnlocked(dir, entries);
+        }
+        return null;
       }
-      return null;
+      const { [requestId]: _gone, ...remaining } = entries;
+      writePendingDeletionsUnlocked(dir, remaining);
+      return match;
     }
-    const { [requestId]: _gone, ...remaining } = entries;
-    writePendingDeletions(dir, remaining);
-    return match;
-  });
+  );
   if (entry === null) {
     return null;
   }
   if (!chosenOptions.includes("allow")) {
     return { deleted: false };
   }
-  const result = await deleteFromMemoryAndTodoItems(
-    entry.request,
-    deletionThreadReads,
-    { mayRemoveSavedLine: false }
-  );
+  if (thread === null) {
+    throw new Error("Pending deletion thread reads are not configured.");
+  }
+  const result = await deleteFromMemoryAndTodoItems(entry.request, thread, {
+    mayRemoveSavedLine: false,
+  });
   return { deleted: true, result };
 }

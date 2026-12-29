@@ -69,7 +69,7 @@ export function deletePushTokens(
   }
 ): number {
   if (options.all === true) {
-    const keep = [...new Set(options.keep ?? [])];
+    const keep = [...new Set(options.keep)];
     const deleted =
       keep.length === 0
         ? db.delete(alertPushToken).returning({ id: alertPushToken.id }).all()
@@ -80,7 +80,7 @@ export function deletePushTokens(
             .all();
     return deleted.length;
   }
-  const tokens = [...new Set(options.tokens ?? [])];
+  const tokens = [...new Set(options.tokens)];
   if (tokens.length === 0) {
     return 0;
   }

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { writePrivate } from "../../core/secret";
 import {
   isPendingDeletion,
   PENDING_DELETION_TTL_MS,
@@ -18,8 +19,8 @@ const tempDir = () => {
 };
 
 afterEach(() => {
-  while (dirs.length > 0) {
-    rmSync(dirs.pop() as string, { force: true, recursive: true });
+  for (let dir = dirs.pop(); dir !== undefined; dir = dirs.pop()) {
+    rmSync(dir, { force: true, recursive: true });
   }
 });
 
@@ -29,8 +30,8 @@ describe("pendingDeletionAskOf", () => {
     const secretCut = "Project Falcon confidential budget";
     const ask = pendingDeletionAskOf(
       {
-        confirm: "deadbeef1234",
-        cuts: [{ cut: secretCut, ref: "msg:imessage|chat-1:1" }],
+        confirm: "deadbeef12345678",
+        cuts: [{ quote: secretCut, ref: "msg:imessage|chat-1:1" }],
         refs: ["obs_000000000001"],
         said: secretSaid,
       },
@@ -46,11 +47,10 @@ describe("pendingDeletionAskOf", () => {
 });
 
 describe("pending-deletions persistence, permissions, expiry and settle", () => {
-  test("enforces 0600 permissions, prunes expired entries, and settles strictly once on deny", async () => {
+  test("enforces 0600 permissions, refuses missing or expired entries, and settles strictly once on deny", async () => {
     const dir = tempDir();
     const t0 = new Date("2026-12-29T10:00:00Z");
     const file = join(dir, "pending-deletions.json");
-    const { writePrivate } = await import("../../core/secret");
     writePrivate(
       file,
       `${JSON.stringify({
@@ -79,20 +79,34 @@ describe("pending-deletions persistence, permissions, expiry and settle", () => 
       })}\n`
     );
 
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(statSync(file).mode % 0o1000).toBe(0o600);
+    expect(isPendingDeletion("dec_missing00001", dir, t0.getTime())).toBe(
+      false
+    );
     expect(isPendingDeletion("dec_expired00001", dir, t0.getTime())).toBe(
       false
     );
     expect(isPendingDeletion("dec_live00000001", dir, t0.getTime())).toBe(true);
 
-    // Expired entry settles to null and is pruned.
-    const expiredResult = await settlePendingDeletion(
-      "dec_expired00001",
-      ["allow"],
-      dir,
-      t0.getTime()
-    );
-    expect(expiredResult).toBeNull();
+    // Missing entry refuses deletion (returns null).
+    expect(
+      await settlePendingDeletion(
+        "dec_missing00001",
+        ["allow"],
+        dir,
+        t0.getTime()
+      )
+    ).toBeNull();
+
+    // Expired entry refuses deletion (returns null) and is pruned.
+    expect(
+      await settlePendingDeletion(
+        "dec_expired00001",
+        ["allow"],
+        dir,
+        t0.getTime()
+      )
+    ).toBeNull();
 
     // Denying live entry settles with deleted: false and removes it strictly once.
     const denyResult = await settlePendingDeletion(
@@ -106,13 +120,14 @@ describe("pending-deletions persistence, permissions, expiry and settle", () => 
       false
     );
 
-    // Second attempt is a no-op.
-    const repeat = await settlePendingDeletion(
-      "dec_live00000001",
-      ["allow"],
-      dir,
-      t0.getTime()
-    );
-    expect(repeat).toBeNull();
+    // Second attempt is a no-op (refused).
+    expect(
+      await settlePendingDeletion(
+        "dec_live00000001",
+        ["allow"],
+        dir,
+        t0.getTime()
+      )
+    ).toBeNull();
   });
 });

@@ -8,7 +8,10 @@ import {
   forward,
 } from "../../../voice-server/voice-server-corrections";
 import { deleteFromMemoryAndTodoItems } from "../../acts/deletion-door";
-import { submitPendingDeletion } from "../../acts/pending-deletions";
+import {
+  setPendingDeletionThreadReads,
+  submitPendingDeletion,
+} from "../../acts/pending-deletions";
 import { isOwnersApp } from "../../connector/tool-call";
 import { deletionThreadReads } from "../../life-thread/life-thread";
 import { correctByHisWord, isHisOnly } from "../../matters/correct-matter";
@@ -17,6 +20,7 @@ import { sharedWrite } from "./shared-write";
 
 // His corrections to his memory, on his word (`correct_memory`), and his deletions from it (`delete_from_memory`,
 // `memory/delete-from-memory.ts`, a preview first).
+setPendingDeletionThreadReads(deletionThreadReads);
 
 /** His words of this ask, verbatim, as the agent tool server takes them. */
 const OWNER_WORDS_AT_AGENT_TOOL = z.string().min(1).max(8000);

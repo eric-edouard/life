@@ -97,7 +97,8 @@ export function takeRevokedPhonePushTokens(
           tokens.add(forgotten);
         }
       }
-      delete state.paired[id];
+      const { [id]: _removed, ...rest } = state.paired;
+      state.paired = rest;
     }
     const stillPairedTokens = [...new Set(Object.values(state.paired).flat())];
     writeState(dir, state);

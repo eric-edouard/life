@@ -19,8 +19,8 @@ const tempDir = () => {
 };
 
 afterEach(() => {
-  while (dirs.length > 0) {
-    rmSync(dirs.pop() as string, { force: true, recursive: true });
+  for (let dir = dirs.pop(); dir !== undefined; dir = dirs.pop()) {
+    rmSync(dir, { force: true, recursive: true });
   }
 });
 
@@ -34,7 +34,7 @@ describe("phone-push-tokens store", () => {
     recordPairedPhonePushToken("phone-a", iosTokenA, dir);
     recordPairedPhonePushToken("phone-b", androidTokenB, dir);
 
-    expect(statSync(join(dir, "phone-push-tokens.json")).mode & 0o777).toBe(
+    expect(statSync(join(dir, "phone-push-tokens.json")).mode % 0o1000).toBe(
       0o600
     );
 

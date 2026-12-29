@@ -187,9 +187,11 @@ export function forwardToVoice(server: string, credential = voiceProxyToken) {
         pushTokenBody !== undefined
       ) {
         try {
-          const parsed = JSON.parse(pushTokenBody) as { token?: unknown };
-          if (typeof parsed.token === "string" && parsed.token.length > 0) {
-            recordPairedPhonePushToken(clientId, parsed.token);
+          const parsed = z
+            .object({ token: z.string().min(1) })
+            .safeParse(JSON.parse(pushTokenBody));
+          if (parsed.success) {
+            recordPairedPhonePushToken(clientId, parsed.data.token);
           }
         } catch {
           // Malformed JSON would already have been rejected by the voice server.

@@ -1069,11 +1069,9 @@ test("Gap 4 caller matrix: connected assistant cannot approve plugins or confirm
       }
     );
     expect(insRes.isError, firstText(insRes)).not.toBe(true);
-    const createdIns = (
-      JSON.parse(firstText(insRes)) as {
-        line: { id: string };
-      }
-    ).line;
+    const createdIns = z
+      .object({ line: z.object({ id: z.string() }) })
+      .parse(JSON.parse(firstText(insRes))).line;
     const secretSaid = "Delete synthetic gap4 confidential phrase";
     const previewRes = await callTool(
       { agent: undefined },
@@ -1081,9 +1079,9 @@ test("Gap 4 caller matrix: connected assistant cannot approve plugins or confirm
       { refs: [createdIns.id], said: secretSaid }
     );
     expect(previewRes.isError, firstText(previewRes)).not.toBe(true);
-    const previewJson = JSON.parse(firstText(previewRes)) as {
-      confirm: string;
-    };
+    const previewJson = z
+      .object({ confirm: z.string() })
+      .parse(JSON.parse(firstText(previewRes)));
     expect(previewJson.confirm).toMatch(/^[0-9a-f]{16}$/);
 
     const assistantConfirm = await callTool(
@@ -1098,10 +1096,9 @@ test("Gap 4 caller matrix: connected assistant cannot approve plugins or confirm
     expect(assistantConfirm.isError, firstText(assistantConfirm)).not.toBe(
       true
     );
-    const pendingJson = JSON.parse(firstText(assistantConfirm)) as {
-      pendingApproval: boolean;
-      ref: string;
-    };
+    const pendingJson = z
+      .object({ pendingApproval: z.boolean(), ref: z.string() })
+      .parse(JSON.parse(firstText(assistantConfirm)));
     expect(pendingJson.pendingApproval).toBe(true);
     expect(isPendingDeletion(pendingJson.ref)).toBe(true);
     // Append-only requests-for-owner.jsonl never contains the owner's `said` phrase.
