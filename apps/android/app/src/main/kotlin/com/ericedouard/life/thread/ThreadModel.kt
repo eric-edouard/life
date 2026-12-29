@@ -67,13 +67,8 @@ class ThreadModel(
     /** The newest page read: its entries and its cards. */
     var page by mutableStateOf<ThreadPage?>(null)
         private set
-    private var localRemainders by mutableStateOf(emptyMap<String, Pair<RequestThreadItem, RequestThreadItem>>())
     /** The newest page read, overlaid with any local remainders synthesized between a partial stop and the next read. */
-    val shownPage: ThreadPage? get() = page?.withLocalRemainders(localRemainders)
-
-    init {
-        scope.launch { answers.localRemainders.collect { localRemainders = it } }
-    }
+    val shownPage: ThreadPage? get() = page?.withLocalRemainders(answers.localRemainders.value)
     /** The refs of the thread's rows on screen, top to bottom, read when he asks; none while it is not drawn (`ThreadScreen`). */
     var rowsInView: () -> List<String> = { emptyList() }
     /** The thread as it stands before him, sent with what he says or taps in it. */
@@ -146,6 +141,8 @@ class ThreadModel(
         }
     }
     val timeline: ThreadTimeline by derivedStateOf { ThreadTimeline.of(entries, lateReplies, shownPage?.cards.orEmpty(), ZoneId.systemDefault()) }
+    fun timelineWith(local: Map<String, Pair<RequestThreadItem, RequestThreadItem>>): ThreadTimeline =
+        ThreadTimeline.of(entries, lateReplies, page?.withLocalRemainders(local)?.cards.orEmpty(), ZoneId.systemDefault())
 
     val isWorking: Boolean by derivedStateOf { entries.any { it.phase == Phase.Sending } }
     private var isLiveCompacting by mutableStateOf(false)

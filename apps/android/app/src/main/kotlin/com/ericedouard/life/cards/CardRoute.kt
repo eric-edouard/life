@@ -90,7 +90,8 @@ class CardPage(
     override fun toString(): String = "CardPage(ref=$ref)"
 
     @Composable override fun Content(app: App) {
-        val page = app.thread.shownPage
+        val localRemainders by app.store.answers.localRemainders.collectAsStateWithLifecycle()
+        val page = app.thread.page?.withLocalRemainders(localRemainders)
         val activeRef = page?.latestRef(ref) ?: ref
         val ask = page?.card(activeRef) ?: app.matters.askOnAMatter(activeRef) ?: app.matters.askOnAMatter(ref)
         val gone by app.discards.gone.collectAsStateWithLifecycle()
