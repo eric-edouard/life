@@ -114,7 +114,7 @@ fun LiveVoiceBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 LiveVoiceLevelBars(
-                    speaker = state.speaker,
+                    speaker = state.speaking,
                     isMuted = state.isMuted,
                     level = state.level,
                     modifier = Modifier.weight(1f),

@@ -30,11 +30,15 @@ class LiveVoiceSessionTest {
     private class FakeAudio(var startResult: AudioStartResult = AudioStartResult.Started) : LiveVoiceAudio {
         var startedCount = 0
         var stoppedCount = 0
+        var micStoppedCount = 0
         var flushCount = 0
         var lastSpeed: Double? = null
+        var drainWaitMs: Long? = null
+        var drainGate: CompletableDeferred<Unit>? = null
         val playedChunks = CopyOnWriteArrayList<ByteArray>()
         private var pcmCallback: ((ByteArray, Float) -> Unit)? = null
         private var endCallback: (() -> Unit)? = null
+        private var lastPlayLevel: ((Float) -> Unit)? = null
 
         override fun start(onPcm: (ByteArray, Float) -> Unit, onSystemEnd: () -> Unit): AudioStartResult {
             startedCount++
@@ -50,17 +54,35 @@ class LiveVoiceSessionTest {
 
         override fun play(pcm24k: ByteArray, onLevel: (Float) -> Unit) {
             playedChunks += pcm24k
+            lastPlayLevel = onLevel
             onLevel(0.6f)
+        }
+
+        fun finishPlayback() {
+            lastPlayLevel?.invoke(0f)
+            lastPlayLevel = null
         }
 
         override fun flushPlayback() {
             flushCount++
+            lastPlayLevel = null
+        }
+
+        override fun stopMicrophone() {
+            micStoppedCount++
+            pcmCallback = null
+        }
+
+        override suspend fun awaitPlaybackDrain(maxWaitMs: Long) {
+            drainWaitMs = maxWaitMs
+            drainGate?.await()
         }
 
         override fun stop() {
             stoppedCount++
             pcmCallback = null
             endCallback = null
+            lastPlayLevel = null
         }
 
         fun emitMic(bytes: ByteArray, rms: Float = 0.5f) {
@@ -341,6 +363,131 @@ class LiveVoiceSessionTest {
             assertFalse(session.state.value.isLive)
             assertEquals(listOf("lv_sys"), transport.endedConversations)
             assertNull(session.state.value.notice)
+            transport.closeStream()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun goodbyeClosesMicAtOnceAndDrainsQueuedSoundUpToTenSeconds() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val transport = ScriptedTransport()
+            val gate = CompletableDeferred<Unit>()
+            val audio = FakeAudio().apply { drainGate = gate }
+            val session = LiveVoiceSession(
+                scope = scope,
+                transport = transport,
+                audio = audio,
+                ioDispatcher = Dispatchers.Unconfined,
+                sleepMs = { CompletableDeferred<Unit>().await() },
+            )
+
+            session.start()
+            transport.awaitOpen()
+            transport.emit(LiveVoiceEvent.Ready("lv_bye", 1.0))
+            val pcm = Base64.getDecoder().decode("AAA=")
+            transport.emit(LiveVoiceEvent.Sound(pcm))
+            assertEquals(1, audio.playedChunks.size)
+
+            // Goodbye closes the microphone immediately but leaves the bar open until queued playback drains.
+            transport.emit(LiveVoiceEvent.Ended("goodbye", "Goodbye."))
+            yield()
+            assertEquals(1, audio.micStoppedCount)
+            assertEquals(LiveVoiceSession.GOODBYE_DRAIN_MAX_MS, audio.drainWaitMs)
+            assertTrue("Bar stays open while queued audio drains", session.state.value.isLive)
+            assertEquals(0, audio.stoppedCount)
+
+            // Late sound arriving during drain is dropped.
+            transport.emit(LiveVoiceEvent.Sound(pcm))
+            assertEquals(1, audio.playedChunks.size)
+
+            // Once playback finishes draining, the bar closes with the goodbye notice.
+            gate.complete(Unit)
+            yield()
+            assertFalse(session.state.value.isLive)
+            assertEquals(1, audio.stoppedCount)
+            assertEquals("Goodbye.", session.state.value.notice)
+            transport.closeStream()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun nonGoodbyeEndAndOwnerEndStopSoundImmediately() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val transport = ScriptedTransport()
+            val audio = FakeAudio().apply { drainGate = CompletableDeferred() }
+            val session = LiveVoiceSession(
+                scope = scope,
+                transport = transport,
+                audio = audio,
+                ioDispatcher = Dispatchers.Unconfined,
+                sleepMs = { CompletableDeferred<Unit>().await() },
+            )
+
+            session.start()
+            transport.awaitOpen()
+            transport.emit(LiveVoiceEvent.Ready("lv_err", 1.0))
+            transport.emit(LiveVoiceEvent.Sound(Base64.getDecoder().decode("AAA=")))
+
+            // Non-goodbye reason stops immediately without waiting on drain.
+            transport.emit(LiveVoiceEvent.Ended("provider", "Connection dropped."))
+            yield()
+            assertFalse(session.state.value.isLive)
+            assertNull(audio.drainWaitMs)
+            assertEquals(1, audio.flushCount)
+            assertEquals(1, audio.stoppedCount)
+            assertEquals("Connection dropped.", session.state.value.notice)
+            transport.closeStream()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun speakingTracksActualSoundAndMicNoiseFloorNotTranscriptLines() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val transport = ScriptedTransport()
+            val audio = FakeAudio()
+            val session = LiveVoiceSession(
+                scope = scope,
+                transport = transport,
+                audio = audio,
+                ioDispatcher = Dispatchers.Unconfined,
+                sleepMs = { CompletableDeferred<Unit>().await() },
+            )
+
+            session.start()
+            transport.awaitOpen()
+            transport.emit(LiveVoiceEvent.Ready("lv_lvl", 1.0))
+            yield()
+
+            // Transcript lines alone never move the level bars.
+            transport.emit(LiveVoiceEvent.Heard("Hello"))
+            assertEquals(LiveVoiceState.Speaker.Owner, session.state.value.speaker)
+            assertEquals(LiveVoiceState.Speaker.None, session.state.value.speaking)
+
+            transport.emit(LiveVoiceEvent.Said("Hi there"))
+            assertEquals(LiveVoiceState.Speaker.Life, session.state.value.speaker)
+            assertEquals(LiveVoiceState.Speaker.None, session.state.value.speaking)
+
+            // Mic below noise floor stays silent; above floor marks Owner speaking; back below clears it.
+            audio.emitMic(ByteArray(32), rms = LiveVoiceSession.MIC_NOISE_FLOOR * 0.5f)
+            assertEquals(LiveVoiceState.Speaker.None, session.state.value.speaking)
+            audio.emitMic(ByteArray(32), rms = LiveVoiceSession.MIC_NOISE_FLOOR + 0.1f)
+            assertEquals(LiveVoiceState.Speaker.Owner, session.state.value.speaking)
+            audio.emitMic(ByteArray(32), rms = 0.01f)
+            assertEquals(LiveVoiceState.Speaker.None, session.state.value.speaking)
+
+            // Sound playing marks Life speaking, and playback idle clears it.
+            transport.emit(LiveVoiceEvent.Sound(Base64.getDecoder().decode("AAA=")))
+            assertEquals(LiveVoiceState.Speaker.Life, session.state.value.speaking)
+            audio.finishPlayback()
+            assertEquals(LiveVoiceState.Speaker.None, session.state.value.speaking)
+
+            session.end()
             transport.closeStream()
         } finally {
             scope.cancel()

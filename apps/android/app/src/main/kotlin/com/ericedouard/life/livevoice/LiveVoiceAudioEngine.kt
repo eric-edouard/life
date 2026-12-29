@@ -51,6 +51,8 @@ class LiveVoiceAudioEngine(
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) : LiveVoiceAudio {
     private val running = AtomicBoolean(false)
+    private val micRunning = AtomicBoolean(false)
+    private val isWritingPlayback = AtomicBoolean(false)
     private val playbackQueue = LinkedBlockingQueue<Pair<ByteArray, (Float) -> Unit>>()
     private val audioLock = Any()
 
@@ -202,6 +204,7 @@ class LiveVoiceAudioEngine(
         startQuietReservation()
 
         running.set(true)
+        micRunning.set(true)
         try {
             rec.startRecording()
             if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
@@ -216,7 +219,7 @@ class LiveVoiceAudioEngine(
 
         readerThread = Thread({
             val buf = ByteArray(READ_BYTES)
-            while (running.get()) {
+            while (running.get() && micRunning.get()) {
                 val n = try {
                     rec.read(buf, 0, buf.size)
                 } catch (_: IllegalStateException) {
@@ -232,18 +235,35 @@ class LiveVoiceAudioEngine(
         }, "life-live-voice-mic").apply { start() }
 
         playerThread = Thread({
+            var lastLevelCallback: ((Float) -> Unit)? = null
             while (running.get()) {
                 val item = try {
-                    playbackQueue.take()
+                    val polled = playbackQueue.poll(180L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    if (polled == null) {
+                        lastLevelCallback?.invoke(0f)
+                        lastLevelCallback = null
+                        continue
+                    }
+                    polled
                 } catch (_: InterruptedException) {
                     break
                 }
                 if (!running.get()) break
                 val (pcm, onLevel) = item
-                onLevel(rmsOf(pcm, pcm.size))
-                val currentTrack = synchronized(audioLock) { track } ?: break
-                runCatching {
-                    currentTrack.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
+                lastLevelCallback = onLevel
+                isWritingPlayback.set(true)
+                try {
+                    onLevel(rmsOf(pcm, pcm.size))
+                    val currentTrack = synchronized(audioLock) { track } ?: break
+                    runCatching {
+                        currentTrack.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
+                    }
+                } finally {
+                    isWritingPlayback.set(false)
+                }
+                if (playbackQueue.isEmpty()) {
+                    onLevel(0f)
+                    lastLevelCallback = null
                 }
             }
         }, "life-live-voice-play").apply { start() }
@@ -280,8 +300,34 @@ class LiveVoiceAudioEngine(
         }
     }
 
+    override fun stopMicrophone() {
+        micRunning.set(false)
+        val rec: AudioRecord?
+        val aec: AcousticEchoCanceler?
+        val rThread: Thread?
+        synchronized(audioLock) {
+            rec = record; record = null
+            aec = echoCanceler; echoCanceler = null
+            rThread = readerThread; readerThread = null
+        }
+        finalizeQuietReservation()
+        runCatching { rec?.stop() }
+        runCatching { rThread?.join(500L) }
+        runCatching { aec?.release() }
+        runCatching { rec?.release() }
+    }
+
+    override suspend fun awaitPlaybackDrain(maxWaitMs: Long) {
+        val deadline = SystemClock.elapsedRealtime() + maxWaitMs
+        while (running.get() && SystemClock.elapsedRealtime() < deadline) {
+            if (playbackQueue.isEmpty() && !isWritingPlayback.get()) break
+            delay(50L)
+        }
+    }
+
     override fun stop() {
         val wasRunning = running.getAndSet(false)
+        micRunning.set(false)
         playbackQueue.clear()
         val rec: AudioRecord?
         val aec: AcousticEchoCanceler?

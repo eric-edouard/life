@@ -409,6 +409,8 @@ class Store(private val context: Context) {
         override fun setSpeed(speed: Double) { active?.setSpeed(speed) }
         override fun play(pcm24k: ByteArray, onLevel: (Float) -> Unit) { active?.play(pcm24k, onLevel) }
         override fun flushPlayback() { active?.flushPlayback() }
+        override fun stopMicrophone() { active?.stopMicrophone() }
+        override suspend fun awaitPlaybackDrain(maxWaitMs: Long) { active?.awaitPlaybackDrain(maxWaitMs) }
         override fun stop() { active?.stop(); active = null }
     }
 

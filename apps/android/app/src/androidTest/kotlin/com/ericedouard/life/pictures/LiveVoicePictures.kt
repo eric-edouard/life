@@ -29,6 +29,8 @@ class LiveVoicePictures : Pictures() {
         override fun setSpeed(speed: Double) = Unit
         override fun play(pcm24k: ByteArray, onLevel: (Float) -> Unit) = onLevel(0.6f)
         override fun flushPlayback() = Unit
+        override fun stopMicrophone() = Unit
+        override suspend fun awaitPlaybackDrain(maxWaitMs: Long) = Unit
         override fun stop() = Unit
     }
 
@@ -103,6 +105,7 @@ class LiveVoicePictures : Pictures() {
                 events = listOf(
                     """{"kind":"ready","conversation":"lv_1","speed":1.15}""",
                     """{"kind":"said","text":"Yes, she did. She can do Tuesday or Thursday. Which one suits you?"}""",
+                    """{"kind":"sound","pcm":"AAA="}""",
                 ),
             )
         },

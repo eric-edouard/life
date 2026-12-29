@@ -57,15 +57,23 @@ sealed interface AudioStartResult {
 interface LiveVoiceAudio {
     fun start(onPcm: (ByteArray, Float) -> Unit, onSystemEnd: () -> Unit): AudioStartResult
     fun setSpeed(speed: Double)
+    /** Plays 24 kHz PCM; invokes `onLevel` with RMS while playing and `0f` once playback goes idle. */
     fun play(pcm24k: ByteArray, onLevel: (Float) -> Unit)
     fun flushPlayback()
+    /** Closes the microphone immediately while letting already-queued playback finish. */
+    fun stopMicrophone()
+    /** Suspends until queued playback finishes or `maxWaitMs` elapses. */
+    suspend fun awaitPlaybackDrain(maxWaitMs: Long)
     fun stop()
 }
 
 data class LiveVoiceState(
     val info: LiveVoiceInfo? = null,
     val phase: Phase = Phase.Idle,
+    /** Whose words are currently shown in the transcript (`words`). */
     val speaker: Speaker = Speaker.None,
+    /** Who is actually producing sound right now (mic above noise floor or audio playing), driving the level bars. */
+    val speaking: Speaker = Speaker.None,
     val words: String = "",
     val isMuted: Boolean = false,
     val level: Float = 0f,
@@ -111,8 +119,10 @@ class LiveVoiceSession(
     private var nextSeq = 1
     private var generation = 0L
     private var lastSentAtMs = 0L
+    private var isDrainingGoodbye = false
     private var streamJob: Job? = null
     private var senderJob: Job? = null
+    private var drainJob: Job? = null
 
     /** Checks `GET /live-voice` alongside thread refreshes; errors change nothing. */
     suspend fun refreshAvailability() {
@@ -138,11 +148,13 @@ class LiveVoiceSession(
             conversationId = null
             nextSeq = 1
             lastSentAtMs = nowMs()
+            isDrainingGoodbye = false
         }
         _state.update {
             it.copy(
                 phase = LiveVoiceState.Phase.Connecting,
                 speaker = LiveVoiceState.Speaker.None,
+                speaking = LiveVoiceState.Speaker.None,
                 words = "",
                 isMuted = false,
                 level = 0f,
@@ -179,8 +191,9 @@ class LiveVoiceSession(
                 withContext(ioDispatcher) {
                     transport.openConversation(greets) { event -> handleEvent(gen, event) }
                 }
-                // Stream closed cleanly without an explicit ended event.
-                finish(gen, notice = null, notifyServer = false)
+                // Stream closed cleanly without an explicit ended event (unless goodbye drain owns closing).
+                val draining = synchronized(lock) { generation == gen && isDrainingGoodbye }
+                if (!draining) finish(gen, notice = null, notifyServer = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
@@ -205,7 +218,8 @@ class LiveVoiceSession(
             if (muted) synchronized(lock) { pendingPcm.reset() }
             current.copy(
                 isMuted = muted,
-                level = if (muted && current.speaker == LiveVoiceState.Speaker.Owner) 0f else current.level,
+                speaking = if (muted && current.speaking == LiveVoiceState.Speaker.Owner) LiveVoiceState.Speaker.None else current.speaking,
+                level = if (muted && current.speaking == LiveVoiceState.Speaker.Owner) 0f else current.level,
             )
         }
     }
@@ -230,7 +244,7 @@ class LiveVoiceSession(
         val current = _state.value
         if (!current.isLive || current.isMuted) return
         synchronized(lock) {
-            if (generation != gen) return
+            if (generation != gen || isDrainingGoodbye) return
             if (pendingPcm.size() + chunk.size <= MAX_BUFFERED_PCM_BYTES) {
                 pendingPcm.write(chunk)
             } else {
@@ -242,13 +256,21 @@ class LiveVoiceSession(
                 pendingPcm.write(chunk)
             }
         }
-        if (current.speaker == LiveVoiceState.Speaker.Owner) {
-            _state.update { if (it.isLive && !it.isMuted && it.speaker == LiveVoiceState.Speaker.Owner) it.copy(level = rms.coerceIn(0f, 1f)) else it }
+        val aboveFloor = rms >= MIC_NOISE_FLOOR
+        _state.update { st ->
+            if (!st.isLive || st.isMuted) st
+            else if (aboveFloor) {
+                st.copy(speaking = LiveVoiceState.Speaker.Owner, level = rms.coerceIn(0f, 1f))
+            } else if (st.speaking == LiveVoiceState.Speaker.Owner) {
+                st.copy(speaking = LiveVoiceState.Speaker.None, level = 0f)
+            } else {
+                st
+            }
         }
     }
 
     private fun handleEvent(gen: Long, event: LiveVoiceEvent) {
-        val active = synchronized(lock) { generation == gen }
+        val active = synchronized(lock) { generation == gen && !isDrainingGoodbye }
         if (!active) return
         when (event) {
             is LiveVoiceEvent.Ready -> {
@@ -268,7 +290,6 @@ class LiveVoiceSession(
                     else it.copy(
                         speaker = LiveVoiceState.Speaker.Owner,
                         words = event.text,
-                        level = if (it.isMuted) 0f else maxOf(it.level, 0.35f),
                     )
                 }
             }
@@ -282,32 +303,62 @@ class LiveVoiceSession(
                 }
             }
             is LiveVoiceEvent.Sound -> {
-                // Drop late sound if the conversation already ended.
-                if (synchronized(lock) { generation != gen }) return
+                // Drop late sound if the conversation already ended or started draining goodbye.
+                if (synchronized(lock) { generation != gen || isDrainingGoodbye }) return
                 audio.play(event.pcm) { rms ->
-                    _state.update {
-                        if (it.isLive && it.speaker == LiveVoiceState.Speaker.Life) it.copy(level = rms.coerceIn(0f, 1f))
-                        else it
+                    _state.update { st ->
+                        if (!st.isLive) st
+                        else if (rms > 0f) st.copy(speaking = LiveVoiceState.Speaker.Life, level = rms.coerceIn(0f, 1f))
+                        else if (st.speaking == LiveVoiceState.Speaker.Life) st.copy(speaking = LiveVoiceState.Speaker.None, level = 0f)
+                        else st
                     }
-                }
-                _state.update {
-                    if (!it.isLive) it
-                    else it.copy(speaker = LiveVoiceState.Speaker.Life, level = maxOf(it.level, 0.35f))
                 }
             }
             LiveVoiceEvent.Interrupted -> {
                 audio.flushPlayback()
                 _state.update {
                     if (!it.isLive) it
-                    else it.copy(level = if (it.speaker == LiveVoiceState.Speaker.Life) 0f else it.level)
+                    else if (it.speaking == LiveVoiceState.Speaker.Life) {
+                        it.copy(speaking = LiveVoiceState.Speaker.None, level = 0f)
+                    } else it
                 }
             }
             is LiveVoiceEvent.Asked -> onRefreshThread()
             is LiveVoiceEvent.Step -> Unit
             is LiveVoiceEvent.Answered -> onRefreshThread()
             is LiveVoiceEvent.Ended -> {
-                finish(gen, notice = event.message, notifyServer = false)
+                if (event.reason == "goodbye") {
+                    beginGoodbyeDrain(gen, notice = event.message)
+                } else {
+                    finish(gen, notice = event.message, notifyServer = false)
+                }
             }
+        }
+    }
+
+    /** On `ended` with `goodbye`, closes the mic immediately and lets queued playback finish (10 s max) before closing the bar. */
+    private fun beginGoodbyeDrain(gen: Long, notice: String?) {
+        val sJob: Job?
+        val pJob: Job?
+        synchronized(lock) {
+            if (generation != gen || isDrainingGoodbye) return
+            isDrainingGoodbye = true
+            pendingPcm.reset()
+            pendingTexts.clear()
+            sJob = streamJob
+            streamJob = null
+            pJob = senderJob
+            senderJob = null
+        }
+        audio.stopMicrophone()
+        pJob?.cancel()
+        sJob?.cancel()
+        _state.update { st ->
+            if (st.speaking == LiveVoiceState.Speaker.Owner) st.copy(speaking = LiveVoiceState.Speaker.None, level = 0f) else st
+        }
+        drainJob = scope.launch {
+            withContext(ioDispatcher) { audio.awaitPlaybackDrain(GOODBYE_DRAIN_MAX_MS) }
+            finish(gen, notice = notice, notifyServer = false)
         }
     }
 
@@ -382,9 +433,11 @@ class LiveVoiceSession(
         val activeConversation: String?
         val sJob: Job?
         val pJob: Job?
+        val dJob: Job?
         synchronized(lock) {
             if (generation != gen) return
             generation++
+            isDrainingGoodbye = false
             activeConversation = conversationId
             conversationId = null
             pendingPcm.reset()
@@ -393,9 +446,12 @@ class LiveVoiceSession(
             streamJob = null
             pJob = senderJob
             senderJob = null
+            dJob = drainJob
+            drainJob = null
         }
         audio.flushPlayback()
         audio.stop()
+        dJob?.cancel()
         pJob?.cancel()
         sJob?.cancel()
         onActiveChanged(false)
@@ -403,6 +459,7 @@ class LiveVoiceSession(
             it.copy(
                 phase = LiveVoiceState.Phase.Idle,
                 speaker = LiveVoiceState.Speaker.None,
+                speaking = LiveVoiceState.Speaker.None,
                 words = "",
                 isMuted = false,
                 level = 0f,
@@ -423,6 +480,10 @@ class LiveVoiceSession(
         /** 4 seconds of pre-`ready` audio buffer at 16 kHz mono PCM16. */
         const val MAX_BUFFERED_PCM_BYTES = 16_000 * 2 * 4
         const val MUTE_HEARTBEAT_MS = 3_000L
+        /** Maximum time to let queued playback finish after `ended` with reason `goodbye`. */
+        const val GOODBYE_DRAIN_MAX_MS = 10_000L
+        /** Microphone RMS floor above which the owner counts as speaking for the level bars. */
+        const val MIC_NOISE_FLOOR = 0.06f
         private const val SENDER_POLL_MS = 40L
         const val PERMISSION_NOTICE = "Allow microphone access in Settings to talk with Life."
     }
