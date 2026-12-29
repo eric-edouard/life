@@ -268,22 +268,23 @@ private fun FieldKey(
         Modifier
             .padding(vertical = 2.dp)
             .size(48.dp)
-            .semantics { contentDescription = says },
+            .clip(CircleShape)
+            .semantics { contentDescription = says }
+            .combinedClickable(
+                enabled = isOn,
+                role = Role.Button,
+                onClickLabel = says,
+                onLongClickLabel = "Queue message",
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(container)
-                .combinedClickable(
-                    enabled = isOn,
-                    role = Role.Button,
-                    onClickLabel = says,
-                    onLongClickLabel = "Queue message",
-                    onClick = onClick,
-                    onLongClick = onLongClick,
-                ),
+                .background(container),
             contentAlignment = Alignment.Center,
         ) {
             Icon(painterResource(icon), contentDescription = null, tint = content)

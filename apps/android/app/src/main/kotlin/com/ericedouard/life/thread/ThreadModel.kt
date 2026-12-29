@@ -660,10 +660,13 @@ class ThreadModel(
     }
 
     private fun submitQueued(item: QueuedAsk) {
-        if (begin(item.words, item.from, item.key, matter = item.matter, files = item.files, removeQueuedId = item.id) == null) {
+        if (item.words.isBlank() && item.files.isEmpty()) {
             change { it.copy(queuedAsks = it.queuedAsks.filterNot { q -> q.id == item.id }) }
             save()
+            return
         }
+        // Leave item queued if current() is null (disconnected/unpaired) so it is never silently lost.
+        begin(item.words, item.from, item.key, matter = item.matter, files = item.files, removeQueuedId = item.id)
     }
 
     /** His words to Life, the files he sent up with them, or files alone. About a thing open on screen (`from.title`), they say so,

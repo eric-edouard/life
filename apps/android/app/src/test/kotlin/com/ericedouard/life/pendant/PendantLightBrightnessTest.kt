@@ -1,6 +1,7 @@
 package com.ericedouard.life.pendant
 
 import com.ericedouard.life.FakePreferences
+import com.ericedouard.life.settings.SettingNames
 import com.ericedouard.life.settings.phone.PhoneSettings
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -22,6 +23,18 @@ class PendantLightBrightnessTest {
         assertFalse(HEY_LIFE_NOTE.contains("doesn’t give instant", ignoreCase = true))
         assertFalse(HEY_LIFE_NOTE.contains("doesn't give instant", ignoreCase = true))
         assertTrue(HEY_LIFE_NOTE.contains("Hey Life"))
+    }
+
+    @Test fun androidSettingsAreEnabledInSettingNames() {
+        for (key in listOf(
+            "voice.heyLifeTranscriber",
+            "openAppAfterMinutes",
+            "phone.pendantLight",
+            "phone.pendantLightOff",
+            "phone.composerScreenCapture",
+        )) {
+            assertFalse("$key must not be marked notOnAndroid", key in SettingNames.notOnAndroid)
+        }
     }
 
     @Test fun limitlessSetLedBrightnessMatchesIosWireEncoding() {
