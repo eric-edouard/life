@@ -20,13 +20,15 @@ import openaiMark from "../../../../../../assets/marks/providers/openai.svg" wit
 import { clock, MIN, SECOND } from "../../../core/clock";
 import { OverviewAction } from "../../../wire/overview";
 import {
+  connector,
   connectorOrigin,
   HEADERS,
   LOCAL_PORT,
   text,
 } from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
-import { pair } from "../../connector/oauth";
+import { macLinkAddress } from "../../connector/mac-link";
+import { mintMacAppLink, pair } from "../../connector/oauth";
 import {
   detectFriendlyComputerName,
   encodeSatellitePairKey,
@@ -325,6 +327,15 @@ export function overviewRoutes({
       const expiresAt = new Date(clock().getTime() + 5 * MIN).toISOString();
       return c.json({ expiresAt, key, name, origin: base }, 200, HEADERS);
     })
+    // The Life app's own link for the connected computer: one use, five minutes, and that app's own powers, never the
+    // helper's (`mintMacAppLink`). Never put it in a URL, a log or a notification.
+    .post("/overview/satellite/app-link", async (c) =>
+      c.json(
+        { link: mintMacAppLink(connector().origin, await macLinkAddress()) },
+        200,
+        HEADERS
+      )
+    )
     // Flips Photos, Remember the screen, or Pause/Resume on the paired second computer from this Mac.
     .post("/overview/satellite/collect", async (c) => {
       const parsed = SatelliteCollectBody.safeParse(await readBody(c.req.raw));

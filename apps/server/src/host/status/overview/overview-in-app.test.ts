@@ -7,7 +7,11 @@ import type { Browser } from "playwright-core";
 import { chromium } from "playwright-core";
 import { z } from "zod";
 
-import { ActivityPage, Overview } from "../../../wire/overview";
+import {
+  ActivityPage,
+  Overview,
+  OverviewSatellite,
+} from "../../../wire/overview";
 import { HEADERS, text } from "../../connector/connector-http";
 import { overviewForPairedComputer } from "../overview-words";
 import { overviewFileOf } from "./overview-page";
@@ -42,6 +46,7 @@ testWithBrowser(
       );
     }
     let overviewStatus = 200;
+    let shown = FIXTURE;
     let activityReads = 0;
     let keyUnsavedReads = 0;
     const authHeadersSeen: (string | null)[] = [];
@@ -53,7 +58,7 @@ testWithBrowser(
         if (overviewStatus !== 200) {
           return text("err", overviewStatus);
         }
-        return Response.json(FIXTURE, { headers: HEADERS });
+        return Response.json(shown, { headers: HEADERS });
       })
       .get("/status/overview/activity", () => {
         activityReads += 1;
@@ -236,7 +241,43 @@ testWithBrowser(
         .waitFor();
       await page.locator(".panel .close").click();
 
-      // 7. Activity opens in place, makes a bounded number of reads, and returns cleanly.
+      // 7. A connected computer -> Copy app link -> the same menu bar note; no link is ever asked for here.
+      const satellite = OverviewSatellite.parse({
+        clientId: "helper",
+        collects: ["Photos"],
+        health: "ok",
+        hostComputer: { shape: "laptop" },
+        isSleeping: false,
+        lastSynced: null,
+        line: "Photos",
+        missingPermissions: [],
+        name: "Office Mac",
+        paused: false,
+        state: "awake",
+        status: "Connected",
+      });
+      shown = { ...FIXTURE, satellite };
+      await page.goto(`${server.url.origin}/overview?in=app`);
+      await page.locator("[data-node='__satellite__']").click();
+      await page
+        .locator(".panel .app-link button", { hasText: "Copy app link" })
+        .click();
+      await page
+        .locator(".panel .app-link .status", {
+          hasText:
+            "On Studio Mac, click the L in the menu bar, then Add a computer.",
+        })
+        .waitFor();
+      expect(
+        await page.locator("button", { hasText: "Copy key" }).count()
+      ).toBe(0);
+      await page.locator(".panel .close").click();
+      shown = FIXTURE;
+      await page.goto(`${server.url.origin}/overview?in=app`);
+      await page.waitForSelector("h1:has-text('7 things need you')");
+      activityReads = 0;
+
+      // 8. Activity opens in place, makes a bounded number of reads, and returns cleanly.
       await page.locator("header button", { hasText: "Activity" }).click();
       await page.waitForSelector(".activity:not([hidden])");
       await page.waitForTimeout(300);

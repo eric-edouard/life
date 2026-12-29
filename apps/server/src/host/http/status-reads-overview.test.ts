@@ -2,7 +2,10 @@ import { expect, test } from "bun:test";
 
 import { z } from "zod";
 
+import { pairedAccessTokenOf } from "../../test-data/connector/paired-token";
 import { keyRefusal } from "../connector/local-key";
+import { readOAuthState, updateOAuthState } from "../connector/oauth-store";
+import { publicPortRoutes } from "./server";
 import { createStatusReads } from "./status-reads";
 
 const PORT = 4193;
@@ -81,4 +84,70 @@ test("status-reads-shared-overview: serves shared /overview assets on loopback a
     })
   );
   expect(strictRoute.status).toBe(403);
+});
+
+// The link gives a Mac app's full powers, so only the overview page this computer serves may ask for it.
+test("satellite-app-link: only this computer's own page gets the link, never another token or site", async () => {
+  const before = readOAuthState();
+  const gateway = publicPortRoutes();
+  const ask = (given: { host?: string; key?: string; origin?: string }) =>
+    createStatusReads(keyRefusal(KEY), PORT).fetch(
+      new Request(`${ORIGIN}/overview/satellite/app-link`, {
+        body: "{}",
+        headers: {
+          ...(given.key !== undefined && {
+            authorization: `Bearer ${given.key}`,
+          }),
+          host: given.host ?? HOST,
+          ...(given.origin !== undefined && { origin: given.origin }),
+        },
+        method: "POST",
+      })
+    );
+  try {
+    const answer = await ask({ key: KEY, origin: ORIGIN });
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("cache-control")).toBe("no-store");
+    const { link } = z.object({ link: z.string() }).parse(await answer.json());
+    expect(link).toStartWith("life://pair?");
+    expect([...new URL(link).searchParams.keys()].sort()).toEqual([
+      "code",
+      "life",
+      "mac",
+      "macAppProof",
+      "relay",
+    ]);
+
+    const at = (path: string, init?: RequestInit) =>
+      gateway.request(`https://life.example.test${path}`, init);
+    const helper = await pairedAccessTokenOf(at, "satellite");
+    const agent = await pairedAccessTokenOf(at, "agent");
+    const pending = readOAuthState().pairing;
+    for (const [given, status] of [
+      [{ origin: ORIGIN }, 401],
+      [{ key: helper, origin: ORIGIN }, 401],
+      [{ key: agent, origin: ORIGIN }, 401],
+      [{ key: KEY }, 403],
+      [{ key: KEY, origin: "https://evil.example" }, 403],
+      [{ host: "evil.example", key: KEY, origin: ORIGIN }, 403],
+    ] as const) {
+      expect((await ask(given)).status, JSON.stringify(status)).toBe(status);
+    }
+    // On the port other devices reach, the route doesn't exist, whoever asks.
+    for (const token of [helper, agent]) {
+      const refused = await at("/overview/satellite/app-link", {
+        headers: { authorization: `Bearer ${token}` },
+        method: "POST",
+      });
+      expect(refused.status).toBe(404);
+    }
+    // The helper's own token still opens nothing of his: his overview is refused.
+    const overview = await at("/status/overview", {
+      headers: { authorization: `Bearer ${helper}` },
+    });
+    expect(overview.status).toBe(403);
+    expect(readOAuthState().pairing).toEqual(pending);
+  } finally {
+    updateOAuthState(() => before);
+  }
 });

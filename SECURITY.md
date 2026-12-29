@@ -319,7 +319,11 @@ Revocation removes every chain. Other clients have one retry within a minute.
 
 The link proves possession, not the hardware. Anyone with the phone link during its five minutes can pair as a phone.
 The server also recognizes a separate Mac app proof (`macAppProof`, prefixed with `macApp:` on the proof stream).
-Only the native loopback port issues a five-minute link (`POST /mac-app/pair-link`, local owner key, checked Host, no browser Origin).
+Only the host computer issues a five-minute, single-use link, behind the local owner key and a checked Host: to its own app
+(`POST /mac-app/pair-link`, no browser Origin), and to the owner's click on **Copy app link** in the panel of a connected
+second Mac (`POST /overview/satellite/app-link`, from the overview page's own Origin alone). The click puts the link on the
+clipboard. That Mac's app gets its own grant with a Mac app's full powers below. Its helper keeps its narrow token, and
+**Disconnect** ends the helper alone: the app is removed under Connected apps.
 On first launch the unpaired Mac app automatically asks over a Unix socket in the owner's private (0700) pairing directory.
 Revocation blocks automatic pairing across launches. A successful manual pairing clears that block.
 The host invokes that same authenticated route in process. The socket accepts only a pairing request and never returns the local key.
@@ -337,7 +341,7 @@ Only his paired Mac app (`appKindOfAuth === "macApp"`) may reach the overview do
 `host/http/mac-overview-routes.ts`), over the same connection as his chats and settings.
 These no-store replies carry account addresses, conversation words, today's window titles, and Activity's log lines
 (which can hold error text and file paths); no key or password is in them, and unpairing ends access at once.
-`key-unsaved` (404), exports, imports, `continue_import`, `pair-link`, and local-screen actions stay local-only.
+`key-unsaved` (404), exports, imports, `continue_import`, `pair-link`, `app-link`, and local-screen actions stay local-only.
 The Mac cannot unlock (including a card’s Unlock answer), run as administrator or use the screen, input or clipboard routes.
 It cannot attest a web address install. Pairing, using or revoking a Mac does not represent a phone for setup, admin or
 Face ID readiness, push or Live Activity tokens, test notifications, build notices, ringing, wakes, Hey Life, Siri, daily

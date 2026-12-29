@@ -434,6 +434,9 @@ function drawPanel() {
     panel.replaceChildren(
       ...satellitePanelOf({
         close,
+        copyAppLink: () => {
+          void copySatelliteAppLink(sat?.name ?? "that Mac");
+        },
         copyLink: () => {
           void copySatellitePairLink();
         },
@@ -643,6 +646,39 @@ async function copySatellitePairLink() {
   draw();
 }
 
+/** @param {string} name */
+async function copySatelliteAppLink(name) {
+  if (isInApp) {
+    works.set(SATELLITE_ID, {
+      canPressAgain: true,
+      isAppLink: true,
+      note: `On ${computerName()}, click the L in the menu bar, then Add a computer.`,
+    });
+    draw();
+    return;
+  }
+  works.set(SATELLITE_ID, { busy: "Making link…", isAppLink: true });
+  draw();
+  try {
+    const { link } = /** @type {{ link: string }} */ (
+      await post("/overview/satellite/app-link", {})
+    );
+    await navigator.clipboard.writeText(link);
+    works.set(SATELLITE_ID, {
+      canPressAgain: true,
+      isAppLink: true,
+      note: `Copied. Now open Life on ${name} and click Paste link.`,
+    });
+  } catch {
+    works.set(SATELLITE_ID, {
+      canPressAgain: true,
+      isAppLink: true,
+      problem: "Life couldn’t make a link right now.",
+    });
+  }
+  draw();
+}
+
 /** @param {{ paused?: boolean, photos?: boolean, screenWords?: boolean }} patch */
 async function toggleSatelliteCollect(patch) {
   works.set(SATELLITE_ID, { busy: "Saving…" });
@@ -665,7 +701,8 @@ async function disconnectSatellite(name) {
   const ok = await askFirst({
     button: "Disconnect",
     title: `Disconnect ${name}?`,
-    words: "Its photos and screen stop coming in. What Life already has stays.",
+    words:
+      "Its photos and screen stop coming in. What Life already has stays. A Life app connected there stays connected: remove it in Settings, under Connected apps.",
   });
   if (!ok) {
     return;
