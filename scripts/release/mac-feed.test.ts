@@ -1,16 +1,16 @@
 import { describe, expect, it } from "bun:test";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { HOUR, MIN } from "@life/server/src/core/clock";
 
 import { withScratchDir } from "../shared/script-cli";
-import type { FeedFacts, SigningRun } from "./mac-feed";
+import type { FeedFacts, MacFeed, SigningRun } from "./mac-feed";
 import {
   feedEntryOf,
+  feedStep,
   feedStepOf,
   promotedVersionOf,
-  publish,
   SIGNING_TITLE,
 } from "./mac-feed";
 
@@ -18,14 +18,20 @@ const NOW = Date.parse("2026-12-29T12:00:00Z");
 const COMMIT = "a".repeat(40);
 
 const facts = (over: Partial<FeedFacts> = {}): FeedFacts => ({
-  askedAt: 0,
   commit: COMMIT,
   installed: "1.6.0",
   now: NOW,
   offered: "1.6.0",
   published: "1.6.0",
   runs: [],
+  tried: { askedAt: 0, failedAt: 0, failures: 0 },
   version: "1.6.1",
+  ...over,
+});
+const tried = (over: Partial<FeedFacts["tried"]>) => ({
+  askedAt: 0,
+  failedAt: 0,
+  failures: 0,
   ...over,
 });
 const signing = (over: Partial<SigningRun> = {}): SigningRun => ({
@@ -44,7 +50,9 @@ describe("mac-feed", () => {
   it("mac-offered-promoted-version: a promotion is built once, then taken", () => {
     // regression case: mac-offered-promoted-version
     expect(feedStepOf(facts())).toEqual({ do: "ask" });
-    expect(feedStepOf(facts({ askedAt: NOW - MIN }))).toEqual({ do: "wait" });
+    expect(feedStepOf(facts({ tried: tried({ askedAt: NOW - MIN }) }))).toEqual(
+      { do: "wait" }
+    );
     expect(
       feedStepOf(
         facts({ runs: [signing({ conclusion: "", status: "queued" })] })
@@ -123,23 +131,204 @@ describe("mac-feed", () => {
     ).toThrow();
   });
 
-  it("publishes the archive with its feed and drops the one before", async () => {
-    await withScratchDir("mac-feed-test-", async (dir) => {
-      const feed = join(dir, "mac");
-      const put = async (version: string) => {
-        const zip = join(dir, `Life-${version}.zip`);
-        await writeFile(zip, version);
-        await publish(feed, `feed ${version}`, zip);
-      };
-      await put("1.6.1");
-      await put("1.6.2");
-      expect((await readdir(feed)).sort()).toEqual([
-        "Life-1.6.2.zip",
+  it("tries a failed version again, less often after the third time", () => {
+    const after = (failures: number, minutes: number) =>
+      feedStepOf(
+        facts({
+          runs: [signing()],
+          tried: tried({ failedAt: NOW - minutes * MIN, failures }),
+        })
+      ).do;
+    expect(after(1, 5)).toBe("wait");
+    expect(after(1, 20)).toBe("take");
+    expect(after(3, 20)).toBe("wait");
+    expect(after(3, 7 * 60)).toBe("take");
+    // A public release never waits for the private one's next try.
+    expect(
+      feedStepOf(
+        facts({
+          published: "1.7.0",
+          tried: tried({ failedAt: NOW, failures: 3 }),
+        })
+      )
+    ).toEqual({ do: "public" });
+  });
+});
+
+const appcastOf = (version: string, signature: string) =>
+  `<rss xmlns:sparkle="x"><channel><item>
+  <sparkle:version>${version}</sparkle:version>
+  <sparkle:shortVersionString>${version}</sparkle:shortVersionString>
+  <enclosure url="https://github.com/o/r/releases/download/v${version}/Life-${version}.zip" length="13" sparkle:edSignature="${signature}"/>
+</item></channel></rss>`;
+
+/** What stands between a build and the feed: each one alone must keep it out. */
+interface Faults {
+  builtAs?: string;
+  download?: boolean;
+  failing?: "codesign" | "spctl" | "stapler";
+  otherSigner?: boolean;
+  signature?: string;
+}
+
+/** A whole feed on made-up tools: `run` answers for git, gh and Apple's checks. */
+const madeUpFeed = async (root: string, faults: Faults) => {
+  const pair = await crypto.subtle.generateKey("Ed25519", true, [
+    "sign",
+    "verify",
+  ]);
+  const publicKey = Buffer.from(
+    await crypto.subtle.exportKey("raw", pair.publicKey)
+  ).toString("base64");
+  const archive = new TextEncoder().encode("a made-up app");
+  const signature =
+    faults.signature ??
+    Buffer.from(
+      await crypto.subtle.sign("Ed25519", pair.privateKey, archive)
+    ).toString("base64");
+  const dir = join(root, "mac");
+  const state = { published: appcastOf("1.6.0", "old"), clock: NOW };
+  await Bun.write(join(dir, "appcast.xml"), appcastOf("1.6.0", "old"));
+  await Bun.write(join(dir, "Life-1.6.0.zip"), "offered before");
+  const infoOf = (key: string, app: string) => {
+    if (key === "SUPublicEDKey") {
+      return publicKey;
+    }
+    return app === "/installed" ? "1.6.0" : (faults.builtAs ?? "1.6.1");
+  };
+  const asked: string[] = [];
+  const run = async (cmd: string[]): Promise<string> => {
+    const line = cmd.join(" ");
+    asked.push(line);
+    if (faults.failing !== undefined && line.includes(faults.failing)) {
+      throw new Error(`${faults.failing} said no`);
+    }
+    if (line.startsWith("gh release download")) {
+      return state.published;
+    }
+    if (line.startsWith("git tag")) {
+      return "v1.6.1\n";
+    }
+    if (line.startsWith("gh run list")) {
+      return JSON.stringify([signing()]);
+    }
+    if (line.startsWith("git log")) {
+      return "Faster search (#12)\n";
+    }
+    const at = cmd.at(-1) ?? "";
+    if (line.startsWith("gh run download")) {
+      if (faults.download === false) {
+        throw new Error("connection reset");
+      }
+      await Bun.write(join(at, "Life-1.6.1.zip"), archive);
+      await Bun.write(
+        join(at, "updates", "appcast.xml"),
+        appcastOf("1.6.1", signature)
+      );
+      return "";
+    }
+    if (cmd[0] === "ditto") {
+      await Bun.write(
+        join(at, "Life.app/Contents/Resources/rollback-shape.txt"),
+        "shape-of-the-build\n"
+      );
+      return "";
+    }
+    if (line.includes("PlistBuddy")) {
+      return infoOf(
+        cmd[2]?.replace("Print :", "") ?? "",
+        at.replace("/Contents/Info.plist", "")
+      );
+    }
+    if (line.includes("--requirements")) {
+      return "designated => made-up signer\n";
+    }
+    if (line.includes("-R=") && faults.otherSigner === true) {
+      throw new Error("does not satisfy its designated Requirement");
+    }
+    return "";
+  };
+  const feed: MacFeed = {
+    dir,
+    installed: "/installed",
+    now: () => state.clock,
+    origin: "https://my-mac.tailnet.ts.net:8445",
+    run,
+    updateDir: join(root, "host-update"),
+  };
+  return {
+    asked,
+    feed,
+    offered: () => readFile(join(dir, "appcast.xml"), "utf-8"),
+    files: async () => (await readdir(dir)).sort(),
+    state,
+  };
+};
+
+describe("mac-feed from a build to an offer", () => {
+  it("offers a good build with its own stored shape, and keeps the archive offered before", async () => {
+    await withScratchDir("mac-feed-test-", async (root) => {
+      const { feed, files, offered, state } = await madeUpFeed(root, {});
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "OFFERED 1.6.1" });
+      const now = await offered();
+      expect(now).toContain("<sparkle:version>1.6.1</sparkle:version>");
+      expect(now).toContain(
+        "<sparkle:rollbackShape>shape-of-the-build</sparkle:rollbackShape>"
+      );
+      expect(now).toContain("/mac/Life-1.6.1.zip");
+      expect(await files()).toEqual([
+        "Life-1.6.0.zip",
+        "Life-1.6.1.zip",
         "appcast.xml",
       ]);
-      expect(await readFile(join(feed, "appcast.xml"), "utf-8")).toBe(
-        "feed 1.6.2"
-      );
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "" });
+
+      // A public release that changed nothing on the Mac carries the older app: what is offered stays.
+      state.published = appcastOf("1.6.0", "carried");
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "" });
+      state.published = appcastOf("1.7.0", "public");
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "OFFERED 1.7.0" });
+      expect(await offered()).toBe(state.published);
+      expect(await files()).toContain("Life-1.6.1.zip");
     });
+  });
+
+  it("mac-feed-refuses-bad-build: any failed check leaves the feed as it was, and is told after three", async () => {
+    // regression case: mac-feed-refuses-bad-build
+    const bad: Faults[] = [
+      { builtAs: "1.6.2" },
+      { signature: Buffer.alloc(64).toString("base64") },
+      { otherSigner: true },
+      { failing: "codesign" },
+      { failing: "spctl" },
+      { failing: "stapler" },
+      { download: false },
+    ];
+    await Promise.all(
+      bad.map((faults) =>
+        withScratchDir("mac-feed-test-", async (root) => {
+          const { asked, feed, files, offered, state } = await madeUpFeed(
+            root,
+            faults
+          );
+          for (const failures of [1, 2, 3]) {
+            expect((await feedStep(feed, COMMIT)).failures).toBe(failures);
+            const before = asked.length;
+            // Not again at the next tick.
+            expect(await feedStep(feed, COMMIT)).toEqual({ said: "" });
+            expect(
+              asked.slice(before).some((line) => line.includes("run download"))
+            ).toBe(false);
+            state.clock += 20 * MIN;
+          }
+          expect(await offered()).toBe(appcastOf("1.6.0", "old"));
+          expect(await files()).toEqual([
+            "Life-1.6.0.zip",
+            "appcast.xml",
+            "tried.json",
+          ]);
+        })
+      )
+    );
   });
 });

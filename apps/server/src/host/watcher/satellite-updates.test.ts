@@ -369,6 +369,8 @@ test("the host strips fields a newer helper adds, still refuses bad known ones, 
       body: JSON.stringify(body),
       method: "POST",
     });
+  // A promoted version the host alone takes: helpers are named its public one.
+  process.env.LIFE_VERSION = "1.6.3";
   const beat = await post("heartbeat", {
     collectors: { photos: true, screenWords: true },
     missingPermissions: [],

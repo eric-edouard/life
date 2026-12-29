@@ -46,7 +46,8 @@ import type { Admitted } from "./auth";
 // status heartbeats (computer name, collector switches, paused/sleep state, missing permission names) from the owner's
 // own paired secondary computer; never raw screenshots or raw images. Heartbeat stops on Disconnect/Unpair.
 
-/** The public release a version holds: a promoted `x.y.z` that only the owner's own Mac takes has no public feed. */
+/** The public release a version holds: a promoted `x.y.z` that only the owner's own Mac takes has no public feed.
+ * Every public release so far carried a new Mac app. One that didn't would leave a helper at "Needs a click there" until the next. */
 export const publicVersionOf = (version: string | undefined) =>
   version?.replace(/^([1-9]\d*\.\d+)\.\d+$/u, "$1.0");
 

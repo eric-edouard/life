@@ -1,15 +1,15 @@
 import { existsSync } from "node:fs";
 import {
   copyFile,
-  mkdir,
   readdir,
   readFile,
   rename,
   rm,
+  stat,
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { DAY, HOUR, MIN } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
@@ -17,7 +17,8 @@ import { requestHostUpdate } from "@life/server/src/host/updates/host-update-sta
 import { isNewerVersion } from "@life/server/src/host/windows/update";
 import { z } from "zod";
 
-import { withScratchDir } from "../shared/script-cli";
+import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
+import type { Run } from "./check-mac-update";
 import { checkUpdate, readInfo, unpack } from "./check-mac-update";
 import { embedAppcastReleaseNotes } from "./embed-release-notes";
 import { VOICE_SUPPORT_DIR } from "./ota-signing";
@@ -26,9 +27,9 @@ import { VOICE_SUPPORT_DIR } from "./ota-signing";
 // call, from release-main.sh's computer lane: ask release.yml for production's newest promoted version, signed and
 // notarized for the Mac alone and published nowhere; once built, check it and put it in the feed that Mac reads
 // (`ota-server.ts`, /mac/ on his tailnet). Life then offers it like any update, and his tap installs it.
-//   bun scripts/release/mac-feed.ts
+//   bun scripts/release/mac-feed.ts <production's commit>
 // Set up once: the feed folder with its first appcast.xml, and the app's own `SUFeedURL` default (docs/releasing.md).
-// Prints OFFERED <version> when the feed changed; exits 3 when that version could not be built or was refused.
+// Prints OFFERED <version> when the feed changed; exits 3 when that version failed three times.
 
 const OTA_DIR = join(VOICE_SUPPORT_DIR, "ota");
 const FEED_DIR = join(OTA_DIR, "mac");
@@ -37,9 +38,14 @@ const UPDATE_DIR = join(
   homedir(),
   "Library/Application Support/Life/state/host-update"
 );
-const GIVE_UP = 3;
-/** One build at a time, and this many for one version before an agent looks at it. */
-const MAX_BUILDS = 3;
+const FAILED = 3;
+/** One build at a time. This many failures of one version, to build or to pass its checks, and an agent looks at it. */
+const MAX_FAILURES = 3;
+/** A failure can be a passing one (GitHub, this Mac): the version is tried again, less often after the last. */
+const RETRY_EVERY = 15 * MIN;
+const RETRY_LATER = 6 * HOUR;
+/** Life can hold an offer for a day and more before his tap: the archive it names stays that long. */
+const ARCHIVE_KEPT = 7 * DAY;
 /** GitHub lists a run some seconds after it was asked for. */
 const LISTED_WITHIN = 10 * MIN;
 /** GitHub keeps the build for a day: near its end, it is built again. */
@@ -57,24 +63,27 @@ const SigningRuns = z.array(
   })
 );
 export type SigningRun = z.infer<typeof SigningRuns>[number];
-const Asked = z.object({ at: z.number(), version: z.string() });
-
-/** This version can't be offered as it is. Any other error is a try that didn't get through, and goes again. */
-class Refused extends Error {}
+/** What this job remembers of the version it works on. */
+const Tried = z.object({
+  askedAt: z.number(),
+  failedAt: z.number(),
+  failures: z.number(),
+  version: z.string(),
+});
+export type Tried = z.infer<typeof Tried>;
 
 const print = (line: string) => process.stdout.write(`${line}\n`);
 
 export interface FeedFacts {
-  /** When a build of `version` was last asked for (ms), 0 for never. */
-  askedAt: number;
   commit: string;
   /** The version the feed offers now. */
   offered: string;
   installed: string;
   now: number;
-  /** The newest public release. */
+  /** The Mac app of the newest public release: older than that release when it changed nothing on the Mac. */
   published: string;
   runs: SigningRun[];
+  tried: Omit<Tried, "version">;
   /** Production's own promoted version, undefined until its tag exists. */
   version: string | undefined;
 }
@@ -94,7 +103,7 @@ export const promotedVersionOf = (tags: string[]): string | undefined =>
 
 /** What this call does. Only the newest version counts: one overtaken before its build is never offered. */
 export const feedStepOf = (facts: FeedFacts): FeedStep => {
-  const { installed, offered, published, version } = facts;
+  const { installed, now, offered, published, tried, version } = facts;
   if (version === undefined || !isNewerVersion(version, published)) {
     return {
       do: isNewerVersion(published, offered) ? "public" : "nothing",
@@ -104,6 +113,10 @@ export const feedStepOf = (facts: FeedFacts): FeedStep => {
     !(isNewerVersion(version, offered) && isNewerVersion(version, installed))
   ) {
     return { do: "nothing" };
+  }
+  const pause = tried.failures >= MAX_FAILURES ? RETRY_LATER : RETRY_EVERY;
+  if (now - tried.failedAt < pause) {
+    return { do: "wait" };
   }
   const runs = facts.runs
     .filter(
@@ -116,16 +129,17 @@ export const feedStepOf = (facts: FeedFacts): FeedStep => {
   }
   const built = runs.find(
     (run) =>
-      run.conclusion === "success" &&
-      facts.now - Date.parse(run.createdAt) < KEPT
+      run.conclusion === "success" && now - Date.parse(run.createdAt) < KEPT
   );
   if (built) {
     return { do: "take", run: built.databaseId };
   }
-  if (runs.filter((run) => run.conclusion !== "success").length >= MAX_BUILDS) {
+  if (
+    runs.filter((run) => run.conclusion !== "success").length >= MAX_FAILURES
+  ) {
     return { do: "give-up" };
   }
-  return { do: facts.now - facts.askedAt < LISTED_WITHIN ? "wait" : "ask" };
+  return { do: now - tried.askedAt < LISTED_WITHIN ? "wait" : "ask" };
 };
 
 /** CI's own signed entry, downloaded from `origin` instead: the archive's signature stays as CI made it. */
@@ -152,69 +166,98 @@ const offeredVersionOf = (appcast: string) =>
   /<sparkle:version>(\d+\.\d+\.\d+)<\/sparkle:version>/u.exec(appcast)?.[1] ??
   "0.0.0";
 
-const run = (cmd: string[]) => execOk(cmd, { timeout: 15 * MIN });
 const lines = (text: string) => text.split("\n").filter((line) => line !== "");
 
-/** The archive first, then the feed that names it, each in one rename: a reader never sees half of either. */
-export const publish = async (dir: string, appcast: string, zip?: string) => {
-  await mkdir(dir, { recursive: true });
-  const kept = new Set(["appcast.xml", "asked.json"]);
+/** Where one feed lives and how it reaches the world: the owner's own, or a test's. */
+export interface MacFeed {
+  dir: string;
+  installed: string;
+  now: () => number;
+  /** The tailnet server's https origin. */
+  origin: string;
+  run: Run;
+  updateDir: string;
+}
+
+/**
+ * The archive first, then the feed that names it, each in one rename: a reader never sees half of either. An archive
+ * offered before stays for a while, for the tap still to come.
+ */
+const publish = async (
+  { dir, now }: MacFeed,
+  appcast: string,
+  zip?: string
+) => {
   if (zip !== undefined) {
-    const name = zip.split("/").at(-1) ?? zip;
+    const name = basename(zip);
     await copyFile(zip, join(dir, `${name}.part`));
     await rename(join(dir, `${name}.part`), join(dir, name));
-    kept.add(name);
   }
   await writeFile(join(dir, "appcast.xml.part"), appcast);
   await rename(join(dir, "appcast.xml.part"), join(dir, "appcast.xml"));
-  await Promise.all(
-    (await readdir(dir))
-      .filter((name) => !kept.has(name))
-      .map((name) => rm(join(dir, name), { force: true }))
-  );
-};
-
-const readAskedAt = async (version: string | undefined) => {
-  const file = Bun.file(join(FEED_DIR, "asked.json"));
-  if (!(await file.exists())) {
-    return 0;
+  for (const name of await readdir(dir)) {
+    const file = join(dir, name);
+    if (
+      /^Life-.*\.zip/u.test(name) &&
+      now() - (await stat(file)).mtimeMs > ARCHIVE_KEPT
+    ) {
+      await rm(file, { force: true });
+    }
   }
-  const asked = Asked.parse(await file.json());
-  return asked.version === version ? asked.at : 0;
 };
 
-const readFacts = async (): Promise<FeedFacts> => {
-  const commit = (
-    await run(["git", "rev-parse", "refs/remotes/origin/production"])
-  ).trim();
+const readTried = async ({ dir }: MacFeed, version: string | undefined) => {
+  const file = Bun.file(join(dir, "tried.json"));
+  const tried = (await file.exists())
+    ? Tried.safeParse(await file.json()).data
+    : undefined;
+  return version !== undefined && tried?.version === version
+    ? tried
+    : { askedAt: 0, failedAt: 0, failures: 0 };
+};
+const writeTried = ({ dir }: MacFeed, tried: Tried) =>
+  writeFile(join(dir, "tried.json"), JSON.stringify(tried));
+
+/** The newest public release's own feed. */
+const readPublicFeed = ({ run }: MacFeed) =>
+  run([
+    ...["gh", "release", "download"],
+    ...["--pattern", "appcast.xml", "--output", "-"],
+  ]);
+
+const readFacts = async (
+  feed: MacFeed,
+  commit: string,
+  publicFeed: string
+): Promise<FeedFacts> => {
+  const { dir, installed, now, run } = feed;
   const version = promotedVersionOf(
     lines(await run(["git", "tag", "--points-at", commit]))
   );
-  const [published, runs, feed, installed, askedAt] = await Promise.all([
-    run(["gh", "release", "view", "--json", "tagName", "--jq", ".tagName"]),
+  const [runs, offered, installedVersion, tried] = await Promise.all([
     run([
       ...["gh", "run", "list", "--workflow", "release.yml", "--limit", "50"],
       ...["--event", "workflow_dispatch", "--json"],
       "conclusion,createdAt,databaseId,displayTitle,headSha,status",
     ]),
-    readFile(join(FEED_DIR, "appcast.xml"), "utf-8"),
-    readInfo(INSTALLED, "CFBundleVersion"),
-    readAskedAt(version),
+    readFile(join(dir, "appcast.xml"), "utf-8"),
+    readInfo(installed, "CFBundleVersion", run),
+    readTried(feed, version),
   ]);
   return {
-    askedAt,
     commit,
-    installed,
-    now: Date.now(),
-    offered: offeredVersionOf(feed),
-    published: published.trim().replace(/^v/u, ""),
+    installed: installedVersion,
+    now: now(),
+    offered: offeredVersionOf(offered),
+    published: offeredVersionOf(publicFeed),
     runs: SigningRuns.parse(JSON.parse(runs)),
+    tried,
     version,
   };
 };
 
 /** What came since the installed version: commit subjects, public already. */
-const readChanges = async (installed: string, commit: string) =>
+const readChanges = async (run: Run, installed: string, commit: string) =>
   lines(
     await run([
       ...["git", "log", "--first-parent", `--max-count=${MAX_CHANGES}`],
@@ -222,106 +265,125 @@ const readChanges = async (installed: string, commit: string) =>
     ])
   );
 
-/** CI's app and its feed entry, or a refusal: the right version, signed as the installed app, whole and newer. */
-const checkedAppOf = async (dir: string, version: string) => {
-  const zip = join(dir, `Life-${version}.zip`);
-  const appcast = join(dir, "updates", "appcast.xml");
-  try {
-    const app = await unpack(zip, join(dir, "app"));
-    const built = await readInfo(app, "CFBundleVersion");
-    if (built !== version) {
-      throw new Error(`the build of ${version} says it is ${built}`);
-    }
-    await checkUpdate(app, zip, appcast, INSTALLED);
-    return { app, appcast: await readFile(appcast, "utf-8"), zip };
-  } catch (error) {
-    throw new Refused(error instanceof Error ? error.message : String(error));
-  }
-};
-
+/** Offers CI's build once it proves to be this version, signed as the installed app, whole and newer. */
 const take = async (
-  facts: FeedFacts & { version: string },
-  id: number,
-  origin: string
+  feed: MacFeed,
+  facts: FeedFacts,
+  version: string,
+  id: number
 ) => {
+  const { installed, origin, run } = feed;
   await withScratchDir("life-mac-feed-", async (dir) => {
     await run([
       ...["gh", "run", "download", String(id)],
       ...["--name", "mac-release", "--dir", dir],
     ]);
-    const { app, appcast, zip } = await checkedAppOf(dir, facts.version);
+    const zip = join(dir, `Life-${version}.zip`);
+    const appcast = join(dir, "updates", "appcast.xml");
+    const app = await unpack(zip, join(dir, "app"), run);
+    const built = await readInfo(app, "CFBundleVersion", run);
+    if (built !== version) {
+      throw new Error(`the build of ${version} says it is ${built}`);
+    }
+    await checkUpdate(app, zip, appcast, installed, run);
     const shape = await readFile(
       join(app, "Contents", "Resources", "rollback-shape.txt"),
       "utf-8"
     );
     await publish(
-      FEED_DIR,
-      feedEntryOf(appcast, {
-        changes: await readChanges(facts.installed, facts.commit),
+      feed,
+      feedEntryOf(await readFile(appcast, "utf-8"), {
+        changes: await readChanges(run, facts.installed, facts.commit),
         origin,
         shape: shape.trim(),
-        version: facts.version,
+        version,
       }),
       zip
     );
   });
 };
 
-const ask = async (version: string) => {
+const ask = async (feed: MacFeed, facts: FeedFacts, version: string) => {
   // Kept before the call: a request that timed out may still have started one.
-  await writeFile(
-    join(FEED_DIR, "asked.json"),
-    JSON.stringify({ at: Date.now(), version })
-  );
-  await run([
+  await writeTried(feed, { ...facts.tried, askedAt: facts.now, version });
+  await feed.run([
     ...["gh", "workflow", "run", "release.yml", "--ref", "production"],
     ...["-f", `version=${version}`, "-f", "mac_only=true"],
   ]);
-  print(`asked for ${version}`);
 };
 
-const offer = (version: string) => {
-  // Life looks once an hour by itself: this asks it to look now, as the phone's own button does.
-  requestHostUpdate(UPDATE_DIR, undefined, true);
-  print(`OFFERED ${version}`);
-};
-
-const tick = async (origin: string) => {
-  const facts = await readFacts();
+/** One step for production's `commit`: what it did, and how many times this version failed when it just did. */
+export const feedStep = async (
+  feed: MacFeed,
+  commit: string
+): Promise<{ failures?: number; said: string }> => {
+  const publicFeed = await readPublicFeed(feed);
+  const facts = await readFacts(feed, commit, publicFeed);
   const step = feedStepOf(facts);
-  const { version } = facts;
+  const { published, tried, version } = facts;
+  // Life looks once an hour by itself: this asks it to look now, as the phone's own button does.
+  const offer = (offered: string) => {
+    requestHostUpdate(feed.updateDir, feed.now(), true);
+    return { said: `OFFERED ${offered}` };
+  };
   if (step.do === "public") {
-    await publish(
-      FEED_DIR,
-      await run([
-        ...["gh", "release", "download", `v${facts.published}`],
-        ...["--pattern", "appcast.xml", "--output", "-"],
-      ])
-    );
-    offer(facts.published);
-  } else if (step.do === "ask" && version !== undefined) {
-    await ask(version);
-  } else if (step.do === "take" && version !== undefined) {
-    await take({ ...facts, version }, step.run, origin);
-    offer(version);
-  } else if (step.do === "give-up") {
-    throw new Refused(`${version} failed to build ${MAX_BUILDS} times`);
+    await publish(feed, publicFeed);
+    return offer(published);
   }
+  if (version === undefined || step.do === "nothing" || step.do === "wait") {
+    return { said: "" };
+  }
+  if (step.do === "ask") {
+    await ask(feed, facts, version);
+    return { said: `asked for ${version}` };
+  }
+  try {
+    if (step.do !== "take") {
+      throw new Error(`${version} failed to build ${MAX_FAILURES} times`);
+    }
+    await take(feed, facts, version, step.run);
+  } catch (error) {
+    const failures = step.do === "give-up" ? MAX_FAILURES : tried.failures + 1;
+    await writeTried(feed, {
+      ...tried,
+      failedAt: feed.now(),
+      failures,
+      version,
+    });
+    return {
+      failures,
+      said: error instanceof Error ? error.message : String(error),
+    };
+  }
+  return offer(version);
 };
 
 if (import.meta.main) {
+  const usage = "Usage: bun scripts/release/mac-feed.ts <commit>";
+  const {
+    positionals: [commit = ""],
+  } = parseScriptArgs({ allowPositionals: true, usage });
+  if (!/^[0-9a-f]{40}$/u.test(commit)) {
+    throw new Error(usage);
+  }
   if (existsSync(join(FEED_DIR, "appcast.xml"))) {
     const { origin } = z
       .object({ origin: z.url({ protocol: /^https$/u }) })
       .parse(await Bun.file(join(OTA_DIR, "config.json")).json());
-    try {
-      await tick(origin);
-    } catch (error) {
-      if (!(error instanceof Refused)) {
-        throw error;
-      }
-      print(error.message);
-      process.exit(GIVE_UP);
+    const { failures = 0, said } = await feedStep(
+      {
+        dir: FEED_DIR,
+        installed: INSTALLED,
+        now: Date.now,
+        origin,
+        run: (cmd) => execOk(cmd, { timeout: 8 * MIN }),
+        updateDir: UPDATE_DIR,
+      },
+      commit
+    );
+    if (said !== "") {
+      print(said);
     }
+    process.exitCode = failures >= MAX_FAILURES ? FAILED : 0;
   }
 }

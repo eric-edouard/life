@@ -22,16 +22,18 @@ export { isSignedBy } from "./sparkle-signature";
 /** An appcast enclosure's EdDSA signature. */
 const ED_SIGNATURE = /sparkle:edSignature="([^"]+)"/;
 
-const run = (cmd: string[]) => execOk(cmd, { timeout: 10 * MIN });
+/** Runs one command and gives its output, or throws. */
+export type Run = (cmd: string[]) => Promise<string>;
+const runReal: Run = (cmd) => execOk(cmd, { timeout: 10 * MIN });
 
 /** `zip` unpacked into `dir`, and its one `Life.app`. */
-export async function unpack(zip: string, dir: string) {
+export async function unpack(zip: string, dir: string, run = runReal) {
   await run(["ditto", "-x", "-k", zip, dir]);
   return join(dir, "Life.app");
 }
 
 /** One key of `app`'s Info.plist. */
-export const readInfo = async (app: string, key: string) =>
+export const readInfo = async (app: string, key: string, run = runReal) =>
   (
     await run([
       "/usr/libexec/PlistBuddy",
@@ -42,7 +44,7 @@ export const readInfo = async (app: string, key: string) =>
   ).trim();
 
 /** Gatekeeper's verdict on opening `app` as a download, its stapled ticket and its whole signature. */
-async function checkInstalls(app: string) {
+async function checkInstalls(app: string, run = runReal) {
   await run(["codesign", "--verify", "--deep", "--strict", app]);
   await run(["spctl", "--assess", "--type", "execute", "-vv", app]);
   await run(["xcrun", "stapler", "validate", app]);
@@ -65,14 +67,15 @@ export async function checkUpdate(
   next: string,
   newZip: string,
   appcastFile: string,
-  previous: string
+  previous: string,
+  run = runReal
 ) {
   const [nextVersion, previousVersion] = await Promise.all([
-    readInfo(next, "CFBundleVersion"),
-    readInfo(previous, "CFBundleVersion"),
+    readInfo(next, "CFBundleVersion", run),
+    readInfo(previous, "CFBundleVersion", run),
   ]);
 
-  await checkInstalls(next);
+  await checkInstalls(next, run);
   console.log(`install: ${nextVersion} passes Gatekeeper, stapled`);
 
   if (!isNewerVersion(nextVersion, previousVersion)) {
@@ -83,7 +86,7 @@ export async function checkUpdate(
     await readFile(appcastFile, "utf-8"),
     zipName
   );
-  const previousKey = await readInfo(previous, "SUPublicEDKey");
+  const previousKey = await readInfo(previous, "SUPublicEDKey", run);
   if (!(await isSignedBy(await readFile(newZip), signature, previousKey))) {
     throw new Error(
       `${zipName}'s EdDSA signature fails ${previousVersion}'s key`

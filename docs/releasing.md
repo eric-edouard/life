@@ -26,8 +26,8 @@ It runs in two lanes, so an iPhone build never holds the Mac: `tick` is the comp
   `scripts/release/mac-feed.ts`, one step of each computer tick. It asks `release.yml` for production's newest promoted
   version (`mac_only`: signed, notarized, published nowhere), checks the build against the installed app and puts it with
   CI's own signed feed entry on the tailnet server of the install page (`/mac/`). Life then offers it like any update.
-  One overtaken before its build is skipped, and a newer public release takes its place. A version that fails three
-  builds or a check starts a repair builder. An update tapped on the phone runs under recovery, one accepted at the Mac
+  One overtaken before its build is skipped, and a newer public release takes its place. A version that fails
+  three times, to build or to pass a check, starts a repair builder and is tried again every 6 hours. An update tapped on the phone runs under recovery, one accepted at the Mac
   does not ("Updates from a paired iPhone" below). GitHub keeps the build for a day, where anyone signed in can download it.
   Set up once: `ota/mac/appcast.xml` in Life's voice folder, then
   `defaults write app.life.mac SUFeedURL <install page's origin>/mac/appcast.xml`. `defaults delete app.life.mac

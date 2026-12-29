@@ -136,6 +136,7 @@
     "import-batches-recheck-spend",
     "important-from-impact",
     "mac-feed-lane",
+    "mac-feed-refuses-bad-build",
     "mac-offered-promoted-version",
     "settled-one-definition",
     "index-correction-reprojects-only-its-rows",

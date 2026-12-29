@@ -317,14 +317,14 @@ what the product does), by mail, with the options; otherwise finish it yourself.
 mac_feed() {
   local out rc=0 HEAD
   [[ -s $ST/hold || -s "$PARKED" ]] && return 0
-  cd $REPO && git fetch -q origin 2>/dev/null || return 0
+  cd $REPO && timeout -k 5 60 git fetch -q origin 2>/dev/null || return 0
   HEAD=$(git rev-parse origin/production) || return 0
-  [[ $(cat $ST/feed.failed 2>/dev/null) == $HEAD ]] && return 0
-  out=$(child feed timeout -k 30 20m bun scripts/release/mac-feed.ts 2>&1 | mask) || rc=$?
+  # Shorter than the phone lane waits for this lock.
+  out=$(child feed timeout -k 30 9m bun scripts/release/mac-feed.ts $HEAD 2>&1 | mask) || rc=$?
   [[ $out == *"OFFERED "* ]] && say "mac offered ${out##*OFFERED }"
-  # 3: that version can't be offered. Anything else (offline, GitHub busy) goes again at the next tick.
+  # 3: that version failed three times (it tries again every 6 hours). Anything else goes again by itself.
   (( rc == 3 )) || return 0
-  print $HEAD >$ST/feed.failed; say "mac update feed FAILED at ${HEAD:0:9}: $(excerpt $out)"
+  say "mac update feed FAILED at ${HEAD:0:9}: $(excerpt $out)"
   repair feed "the promoted version could not be offered to the Mac" "$(excerpt $out)" failed
 }
 [[ $LANE == computer ]] && mac_feed

@@ -99,6 +99,10 @@ jobs:
         run: |
           bun --no-install -e 'await import("./scripts/release/embed-release-notes.ts"); await import("./scripts/release/check-rollback-shape.ts"); await import("./scripts/release/release-assets.ts"); await import("./scripts/release/speculative-manifest.ts")'
       - run: bun install --frozen-lockfile --ignore-scripts
+      # Production can move between the request and this run: never one version's name on another's commit.
+      - name: Check that the Mac build is of its promoted tag
+        if: github.event_name == 'workflow_dispatch' && inputs.mac_only
+        run: test "$(git rev-parse "refs/tags/v$LIFE_VERSION^{commit}")" = "$GITHUB_SHA"
       - name: Verify the approved tag before signing
         id: notes
         env:
