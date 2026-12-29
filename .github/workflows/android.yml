@@ -24,7 +24,12 @@ on:
         description: Also build, sign and start the release app, as main does. For a change to its build, keep rules or signing.
         default: false
         type: boolean
-  workflow_call: {}
+  # The nightly calls this, on any branch it is started on: always with the release app.
+  workflow_call:
+    inputs:
+      release:
+        default: true
+        type: boolean
 
 permissions:
   contents: read
