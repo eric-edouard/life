@@ -61,10 +61,12 @@ test.each(["closeSync", "chmodSync", "renameSync"] as const)(
   (operation) => {
     writePrivate(path, "old");
     const close = fs.closeSync;
-    using _failure = spyOn(fs, operation).mockImplementationOnce((arg) => {
-      if (typeof arg === "number") close(arg);
-      throw new Error("failed");
-    });
+    using _failure = spyOn(fs, operation).mockImplementationOnce(
+      (arg: unknown) => {
+        if (typeof arg === "number") close(arg);
+        throw new Error("failed");
+      }
+    );
     expect(() => writePrivate(path, "new")).toThrow("failed");
     expect(fs.readdirSync(root)).toEqual(["key"]);
     expect(fs.readFileSync(path, "utf8")).toBe("old");
