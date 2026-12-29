@@ -8,6 +8,7 @@ import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import type { VisualBody } from "../../wire/answer-blocks";
 import type { AnswerIcon, OptionRole } from "../../wire/answer-icon";
 import type { LifeIconKey } from "../../wire/life-icons";
+import type { PluginCard } from "../../wire/plugin-card";
 import type {
   ComputerHandoffSummary,
   DesktopSurface,
@@ -357,6 +358,8 @@ export interface RequestForOwner {
   options: OwnerAnswerOption[];
   /** A plan card's steps, in order (`PlanStep`); null on a request with none (an older plan card: its plan is in `context`); absent on every other kind. */
   plan?: z.infer<typeof PlanStep>[] | null;
+  /** A plugin's approval card: what it shows of the plugin (glossary "plugin card"); absent on every other card. */
+  plugin?: PluginCard;
   /** What he decides, in one sentence (a guess's worded by a template, no model). */
   question: string;
   /** What his answer acts on: a request's id, an observation id (ending), a person ref (a guessed person, a card), or `name:<nameKey>` (a name not placed). */

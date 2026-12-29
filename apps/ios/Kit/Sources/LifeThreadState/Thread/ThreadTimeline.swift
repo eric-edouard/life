@@ -33,8 +33,10 @@ public struct ThreadTimeline {
         /// His ask heads it; a late reply, a tapped quick edit or a notice of Life's own has no question bubble, nor an
         /// answer to the questions right above unless it waits or failed.
         public var hasQuestion: Bool {
-            origin == nil && !(isAnsweredAbove && entry.phase != .waiting && entry.phase != .failed)
-                && entry.tap != true && !(entry.words.isEmpty && (entry.files ?? []).isEmpty)
+            let hasVoiceHeard =
+                entry.voiceExchange?.heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            return origin == nil && !(isAnsweredAbove && entry.phase != .waiting && entry.phase != .failed)
+                && entry.tap != true && !(entry.words.isEmpty && (entry.files ?? []).isEmpty && !hasVoiceHeard)
         }
     }
 

@@ -7,6 +7,8 @@ public enum Metrics {
     /// Distance below the visible top where the last owner bubble's bottom edge rests while an answer fits:
     /// fits a one-line bubble (~48 pt) plus its top breathing gap (~20 pt). Scales with Dynamic Type.
     public static let sentEndInset: CGFloat = 68
+    /// How much lower a last bubble with a reply header rests, so its header shows whole too. Scales with Dynamic Type.
+    public static let replyHeaderRoom: CGFloat = 56
 
     /// The state dot beside a status word.
     public static let dot: CGFloat = 9

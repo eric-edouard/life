@@ -107,16 +107,71 @@ public struct LiveVoiceInputResponse: Decodable, Equatable, Sendable {
     }
 }
 
+/// Body for `POST /live-voice/screen`.
+public struct LiveVoiceScreenRequest: Encodable, Equatable, Sendable {
+    public let conversation: String
+    public let screen: MainSessionScreen
+
+    public init(conversation: String, screen: MainSessionScreen) {
+        self.conversation = conversation
+        self.screen = screen
+    }
+}
+
 /// One voice returned by `GET /live-voice/voices`.
 public struct LiveVoiceVoice: Codable, Equatable, Hashable, Sendable, Identifiable {
+    public enum Gender: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
+        case female, male, neutral
+    }
+
+    public enum Pitch: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
+        case low, medium, high
+    }
+
     public let id: String
     public let name: String
     public let detail: String?
+    /// BCP 47 language tag (e.g. `fr-CA`); nil means the voice speaks any language.
+    public let language: String?
+    public let gender: Gender?
+    public let pitch: Pitch?
+    public let place: String?
+    public let age: Int?
 
-    public init(id: String, name: String, detail: String? = nil) {
+    public init(
+        id: String,
+        name: String,
+        detail: String? = nil,
+        language: String? = nil,
+        gender: Gender? = nil,
+        pitch: Pitch? = nil,
+        place: String? = nil,
+        age: Int? = nil
+    ) {
         self.id = id
         self.name = name
         self.detail = detail
+        self.language = language
+        self.gender = gender
+        self.pitch = pitch
+        self.place = place
+        self.age = age
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, detail, language, gender, pitch, place, age
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        detail = try c.decodeIfPresent(String.self, forKey: .detail)
+        language = try c.decodeIfPresent(String.self, forKey: .language)
+        gender = try c.decodeIfPresent(String.self, forKey: .gender).flatMap(Gender.init(rawValue:))
+        pitch = try c.decodeIfPresent(String.self, forKey: .pitch).flatMap(Pitch.init(rawValue:))
+        place = try c.decodeIfPresent(String.self, forKey: .place)
+        age = try c.decodeIfPresent(Int.self, forKey: .age)
     }
 }
 

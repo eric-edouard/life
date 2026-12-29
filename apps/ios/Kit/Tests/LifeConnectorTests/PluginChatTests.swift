@@ -63,7 +63,7 @@ struct PluginChatTests {
         #expect(chat.name == "Side chat")
         #expect(chat.model.id == "acme/example-70b-preview:nitro")
         #expect(chat.model.name == "Example 70B")
-        #expect(chat.model.detail == "preview")
+        #expect(chat.model.detail == "Preview")
         #expect(chat.model.variant == "Fastest")
         #expect(chat.model.family == "acme/example-70b-preview")
         #expect(chat.model.takesPictures)

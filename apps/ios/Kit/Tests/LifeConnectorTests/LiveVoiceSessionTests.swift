@@ -1,8 +1,10 @@
 import Foundation
+import LifeThreadState
 import LifeTransport
 import LifeWire
 import Synchronization
 import Testing
+import Wire
 
 /// Fake network & audio drivers for `LiveVoiceSession` unit tests.
 @MainActor
@@ -11,10 +13,12 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork {
     private let eventStream: AsyncStream<LiveVoiceEvent>
 
     var sentInputs: [LiveVoiceInputRequest] = []
+    var sentScreens: [LiveVoiceScreenRequest] = []
     var endedConversations: [String] = []
     var failFirstInputForSequence: Set<Int> = []
     var failAllInputsForSequence: Set<Int> = []
     var returnEndedOnSequence: Int?
+    var screenOutcome: (@MainActor (LiveVoiceScreenRequest) async throws -> LiveVoiceScreenStatus)?
     var greetsReceived: Bool?
 
     init() {
@@ -48,6 +52,14 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork {
             throw URLError(.networkConnectionLost)
         }
         return returnEndedOnSequence == input.n ? .ended : .taken
+    }
+
+    func sendScreen(_ screen: LiveVoiceScreenRequest) async throws -> LiveVoiceScreenStatus {
+        sentScreens.append(screen)
+        if let screenOutcome {
+            return try await screenOutcome(screen)
+        }
+        return .sent
     }
 
     func end(conversation: String) async {
@@ -151,6 +163,12 @@ private final class FakeLiveVoiceAudio: LiveVoiceAudio {
         pendingCompletions.removeAll()
         eventsLog.append("stop.end")
     }
+}
+
+@MainActor
+private final class Mutable<Value> {
+    var value: Value
+    init(_ value: Value) { self.value = value }
 }
 
 private func waitUntil(
@@ -720,8 +738,8 @@ struct LiveVoiceSessionTests {
         }
     }
 
-    @Test("all six live-voice transport calls refuse when pairing has no Mac link before sending anything")
-    func allSixLiveVoiceCallsRequireMacLink() async throws {
+    @Test("all seven live-voice transport calls refuse when pairing has no Mac link before sending anything")
+    func allSevenLiveVoiceCallsRequireMacLink() async throws {
         let host = newHost()
         let calls = Mutex(0)
         let urlSession = Stub.session(host: host) { _ in
@@ -747,6 +765,10 @@ struct LiveVoiceSessionTests {
                 LiveVoiceInputRequest(conversation: "lv_1", n: 1, pcm: nil, text: "hi"), for: target)
         }
         await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+            _ = try await api.sendLiveVoiceScreen(
+                LiveVoiceScreenRequest(conversation: "lv_1", screen: MainSessionScreen(tab: "life")), for: target)
+        }
+        await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
             try await api.endLiveVoice(conversation: "lv_1", for: target)
         }
         await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
@@ -756,5 +778,182 @@ struct LiveVoiceSessionTests {
             _ = try await api.liveVoiceSample(voiceId: "aoede", for: target)
         }
         #expect(calls.withLock { $0 } == 0)
+    }
+
+    @Test("screen sender: sent on ready, only on change, stops at teardown")
+    @MainActor
+    func screenSenderSendsOnReadyAndOnlyOnChange() async {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        let session = LiveVoiceSession(screenPollInterval: .milliseconds(25))
+        let currentScreen = Mutable(MainSessionScreen(open: nil, tab: "life"))
+
+        session.start(
+            greets: false,
+            network: network,
+            audio: audio,
+            readScreen: { currentScreen.value }
+        )
+        await waitUntil { audio.started }
+
+        // Nothing sent before `ready`.
+        try? await Task.sleep(for: .milliseconds(40))
+        #expect(network.sentScreens.isEmpty)
+
+        // Sent once on `ready`.
+        network.emit(.ready(conversation: "lv_scr", speed: 1.0))
+        await waitUntil { network.sentScreens.count == 1 }
+        #expect(network.sentScreens == [LiveVoiceScreenRequest(conversation: "lv_scr", screen: currentScreen.value)])
+
+        // Unchanged screen sends nothing across several polls.
+        try? await Task.sleep(for: .milliseconds(90))
+        #expect(network.sentScreens.count == 1)
+
+        // Changing screen sends once with the new value.
+        let nextScreen = MainSessionScreen(open: "mat_123", tab: "life", title: "Trip to Kyoto")
+        currentScreen.value = nextScreen
+        await waitUntil { network.sentScreens.count == 2 }
+        #expect(network.sentScreens.last == LiveVoiceScreenRequest(conversation: "lv_scr", screen: nextScreen))
+
+        // Teardown cancels polling: later screen changes send nothing.
+        session.end()
+        await waitUntil { session.phase == .idle }
+        let countAtEnd = network.sentScreens.count
+        currentScreen.value = MainSessionScreen(open: "mat_999", tab: "messaging")
+        try? await Task.sleep(for: .milliseconds(80))
+        #expect(network.sentScreens.count == countAtEnd)
+        network.finishStream()
+    }
+
+    @Test("screen sender: 404 stops for that conversation without disturbing the session")
+    @MainActor
+    func screenSenderStopsOn404() async {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        network.screenOutcome = { _ in .unsupported }
+        let session = LiveVoiceSession(screenPollInterval: .milliseconds(20))
+        let currentScreen = Mutable(MainSessionScreen(tab: "life"))
+
+        session.start(greets: false, network: network, audio: audio, readScreen: { currentScreen.value })
+        await waitUntil { audio.started }
+        network.emit(.ready(conversation: "lv_404", speed: 1.0))
+        await waitUntil { network.sentScreens.count == 1 }
+
+        // Even after screen changes, no more screen posts go out and the conversation stays active.
+        currentScreen.value = MainSessionScreen(open: "mat_2", tab: "life")
+        try? await Task.sleep(for: .milliseconds(90))
+        #expect(network.sentScreens.count == 1)
+        #expect(session.phase == .active)
+        #expect(session.problem == nil)
+
+        session.end()
+        await waitUntil { session.phase == .idle }
+        network.finishStream()
+    }
+
+    @Test("screen sender: 500 or transport error is silent, never disturbs session, and retries on next look")
+    @MainActor
+    func screenSenderSilentOn500AndRetries() async {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        let attempts = Mutable(0)
+        network.screenOutcome = { _ in
+            attempts.value += 1
+            if attempts.value == 1 { throw URLError(.badServerResponse) }
+            return .sent
+        }
+        let session = LiveVoiceSession(screenPollInterval: .milliseconds(25))
+        let screen = MainSessionScreen(open: "card_1", tab: "life")
+
+        session.start(greets: false, network: network, audio: audio, readScreen: { screen })
+        await waitUntil { audio.started }
+        network.emit(.ready(conversation: "lv_500", speed: 1.0))
+
+        // First attempt throws (500); next poll retries and succeeds; session stays active with no problem.
+        await waitUntil { network.sentScreens.count == 2 }
+        #expect(session.phase == .active)
+        #expect(session.problem == nil)
+        #expect(network.sentScreens.allSatisfy { $0.screen == screen })
+
+        // Once accepted, stops repeating the same screen.
+        try? await Task.sleep(for: .milliseconds(80))
+        #expect(network.sentScreens.count == 2)
+
+        session.end()
+        await waitUntil { session.phase == .idle }
+        network.finishStream()
+    }
+
+    @Test("ThreadWireEntry decodes with and without voiceExchange")
+    @MainActor
+    func decodesThreadEntryWithAndWithoutVoiceExchange() throws {
+        let json = #"""
+            {
+              "items": [
+                {
+                  "kind": "entry",
+                  "id": 10,
+                  "at": "2026-12-29T18:00:00Z",
+                  "words": "What is on tomorrow?",
+                  "answer": "Call with Priya at 10:30.",
+                  "answeredAt": "2026-12-29T18:00:03Z",
+                  "handed": [],
+                  "reactions": [],
+                  "refs": []
+                },
+                {
+                  "kind": "entry",
+                  "id": 11,
+                  "at": "2026-12-29T18:01:00Z",
+                  "words": null,
+                  "answer": "Anytime. Have a good evening.",
+                  "answeredAt": "2026-12-29T18:01:01Z",
+                  "handed": [],
+                  "reactions": [],
+                  "refs": [],
+                  "voiceExchange": {
+                    "heard": "Thanks, you too!"
+                  }
+                },
+                {
+                  "kind": "entry",
+                  "id": 12,
+                  "at": "2026-12-29T18:02:00Z",
+                  "words": null,
+                  "answer": "Morning.",
+                  "answeredAt": "2026-12-29T18:02:01Z",
+                  "handed": [],
+                  "reactions": [],
+                  "refs": []
+                }
+              ]
+            }
+            """#
+        let read = try JSONDecoder.wire.decode(ThreadRead.self, from: Data(json.utf8))
+        #expect(read.entries.count == 3)
+        #expect(read.entries[0].words == "What is on tomorrow?")
+        #expect(read.entries[0].voiceExchange == nil)
+        #expect(read.entries[1].words == nil)
+        #expect(read.entries[1].answer == "Anytime. Have a good evening.")
+        #expect(read.entries[1].voiceExchange == ThreadWireEntry.VoiceExchange(heard: "Thanks, you too!"))
+        #expect(read.entries[2].words == nil)
+        #expect(read.entries[2].voiceExchange == nil)
+
+        // LifeThread maps voiceExchange through and ThreadTimeline gives it a question bubble while leaving `words` empty.
+        let thread = LifeThread(api: FakeLife())
+        thread.adoptCachedExchange(entries: read.entries, matchedEntryId: nil)
+        #expect(thread.entries.count == 3)
+        #expect(thread.entries[1].words.isEmpty)
+        #expect(thread.entries[1].voiceExchange == ThreadWireEntry.VoiceExchange(heard: "Thanks, you too!"))
+        let timeline = ThreadTimeline(
+            entries: thread.entries, lateReplies: { _ in [] }, calendar: Calendar(identifier: .gregorian))
+        let turns = timeline.lines.compactMap { line -> ThreadTimeline.Turn? in
+            if case .turn(let turn, _, _, _) = line { return turn }
+            return nil
+        }
+        #expect(turns.count == 3)
+        #expect(turns[0].hasQuestion == true)
+        #expect(turns[1].hasQuestion == true)
+        #expect(turns[2].hasQuestion == false)
     }
 }

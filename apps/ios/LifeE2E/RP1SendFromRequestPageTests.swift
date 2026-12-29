@@ -1,6 +1,6 @@
 import XCTest
 
-/// RP1, regression case `send-from-request-page`: a mail sent from its request page. The matter stands over the title,
+/// RP1, regression case `send-from-request-page`: a mail sent from its request page. The matter stands under the title,
 /// nothing moves from Send until the page goes back, and no rating comes in under it. Made-up people only.
 @MainActor internal final class RP1SendFromRequestPageTests: FlowTest {
     private static let mail = "dec_000000000061"
@@ -13,10 +13,11 @@ import XCTest
         poll("the mail, its Send in reach") { send.exists && send.isHittable }
         let file: XCUIElement = text("garden-plan.pdf")
         let title: XCUIElement = text("Send the garden plan to Nora")
-        let matter: XCUIElement = app.buttons["Open matter Plan autumn cabin trip"]
+        let matter: XCUIElement = app.buttons["Part of Plan autumn cabin trip"]
         // The page has opened and rests.
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertLessThanOrEqual(matter.frame.maxY, title.frame.minY + 1, "the matter stands over the title")
+        XCTAssertGreaterThan(matter.frame.midY, title.frame.maxY, "the matter stands under the title")
+        XCTAssertLessThanOrEqual(matter.frame.midY - title.frame.maxY, 36, "the matter sits directly under the title")
         let (fileTop, titleLeft): (CGFloat, CGFloat) = (file.frame.minY, title.frame.minX)
         send.tap()
         var looks = 0

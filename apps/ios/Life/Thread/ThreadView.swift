@@ -253,9 +253,12 @@ struct ThreadView: View, Equatable {
         return VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
             if turn.hasQuestion {
                 let isAcceptedVoice = entry.spoken != nil || entry.wakeStart != nil || entry.pressId != nil
+                let questionWords = entry.voiceExchange?.heard ?? entry.words
                 VStack(alignment: .trailing, spacing: 0) {
                     ThreadTurnQuestion(
-                        words: entry.words, spoken: entry.spoken, isFromPendant: isAcceptedVoice,
+                        words: entry.about?.own(questionWords) ?? questionWords, about: entry.about,
+                        spoken: entry.spoken,
+                        isFromPendant: isAcceptedVoice,
                         files: entry.files ?? [],
                         answers: thread.questionAnswered(by: entry).map { AnswerPart.plainText(of: [.markdown($0)]) },
                         state: entry.phase == .waiting
@@ -267,7 +270,7 @@ struct ThreadView: View, Equatable {
                     ) { thread.askAgain(entry.id, screen: cards.threadScreen()) }
                     .modifier(SentBubbleArrival(isNew: isNew))
                     if isLastOwnerBubble {
-                        SentBubbleEndAnchor()
+                        SentBubbleEndAnchor(hasReplyHeader: entry.about != nil)
                     }
                 }
             }
@@ -1258,22 +1261,27 @@ private struct EntryView: View {
                     AnswerWithActions(
                         entry: live == nil ? entry : nil, parts: live == nil ? thread.parts(of: entry) : []
                     ) {
-                        AnswerView(
-                            items: contentItems,
-                            actions: live == nil ? actions : BlockActions(),
-                            arrives: live == nil && wasLive && !wasStreamed,
-                            allowsVisual: true
-                        )
-                        // A long press selects his words in place; his reaction is in the selection's menu.
-                        .selectionMenu { _ in
-                            guard live == nil else { return [] }
-                            return [
-                                UIMenu(
-                                    title: "React", options: .displayInline,
-                                    children: Self.reactions.map { e in
-                                        UIAction(title: e) { _ in react(e) }
-                                    })
-                            ]
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                            AnswerView(
+                                items: contentItems,
+                                actions: live == nil ? actions : BlockActions(),
+                                arrives: live == nil && wasLive && !wasStreamed,
+                                allowsVisual: true
+                            )
+                            // A long press selects his words in place; his reaction is in the selection's menu.
+                            .selectionMenu { _ in
+                                guard live == nil else { return [] }
+                                return [
+                                    UIMenu(
+                                        title: "React", options: .displayInline,
+                                        children: Self.reactions.map { e in
+                                            UIAction(title: e) { _ in react(e) }
+                                        })
+                                ]
+                            }
+                            if live == nil, entry.voiceExchange != nil {
+                                VoiceExchangeLine()
+                            }
                         }
                     }
                 }
@@ -1482,6 +1490,20 @@ private struct EntryView: View {
         }
     }
 
+}
+
+/// Quiet muted line under an answer the live voice gave without asking Life.
+private struct VoiceExchangeLine: View {
+    var body: some View {
+        HStack(spacing: Metrics.Spacing.xs) {
+            Glyph(.wave, size: 12)
+                .accessibilityHidden(true)
+            Text("Answered by the voice")
+        }
+        .font(.meta)
+        .foregroundStyle(Palette.muted)
+        .accessibilityElement(children: .combine)
+    }
 }
 
 /// An agent's late reply: his ask as a quiet line (it takes him back to it), then the reply.
