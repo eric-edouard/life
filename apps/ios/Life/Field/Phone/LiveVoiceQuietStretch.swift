@@ -37,7 +37,11 @@ final class LiveVoiceQuietStretch {
             refreshTask?.cancel()
             refreshTask = Task { [weak self] in
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(PlaybackQuiet.refreshMillis))
+                    do {
+                        try await Task.sleep(for: .milliseconds(PlaybackQuiet.refreshMillis))
+                    } catch {
+                        return
+                    }
                     if !Task.isCancelled { self?.update() }
                 }
             }

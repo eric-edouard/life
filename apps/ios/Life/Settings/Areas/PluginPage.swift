@@ -100,7 +100,11 @@ struct PluginPage: View {
         }
         .task(id: "\(pluginID):\(isOn):\(hasVoiceField)") {
             guard hasVoiceField, isOn else { return }
-            _ = try? await life.refreshLiveVoiceVoices()
+            do {
+                _ = try await life.refreshLiveVoiceVoices()
+            } catch {
+                // Quietly keep the row without a value until voices load.
+            }
         }
     }
 

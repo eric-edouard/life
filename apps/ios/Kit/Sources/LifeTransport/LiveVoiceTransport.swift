@@ -12,7 +12,7 @@ public enum LiveVoiceInputStatus: Equatable, Sendable {
 
 /// Narrow network boundary for a live voice conversation, mockable in unit tests and Debug replay.
 public protocol LiveVoiceNetwork: Sendable {
-    func stream(
+    @preconcurrency func stream(
         greets: Bool,
         receive: @MainActor @Sendable @escaping (LiveVoiceEvent) -> Void
     ) async throws
@@ -30,7 +30,7 @@ public struct MCPLiveVoiceNetwork: LiveVoiceNetwork {
         self.target = target
     }
 
-    public func stream(
+    @preconcurrency public func stream(
         greets: Bool,
         receive: @MainActor @Sendable @escaping (LiveVoiceEvent) -> Void
     ) async throws {
@@ -42,7 +42,11 @@ public struct MCPLiveVoiceNetwork: LiveVoiceNetwork {
     }
 
     public func end(conversation: String) async {
-        try? await api.endLiveVoice(conversation: conversation, for: target)
+        do {
+            try await api.endLiveVoice(conversation: conversation, for: target)
+        } catch {
+            // Best-effort end signal on teardown.
+        }
     }
 }
 
@@ -54,13 +58,22 @@ public struct LiveVoicePresenceCache: Sendable {
 
     public func read(for target: PairingTarget, in defaults: UserDefaults = .standard) -> LiveVoiceInfo? {
         guard let data = defaults.data(forKey: key(for: target)) else { return nil }
-        return try? JSONDecoder().decode(LiveVoiceInfo.self, from: data)
+        do {
+            return try JSONDecoder().decode(LiveVoiceInfo.self, from: data)
+        } catch {
+            return nil
+        }
     }
 
     public func write(_ info: LiveVoiceInfo?, for target: PairingTarget, in defaults: UserDefaults = .standard) {
         let storageKey = key(for: target)
-        if let info, let data = try? JSONEncoder().encode(info) {
-            defaults.set(data, forKey: storageKey)
+        if let info {
+            do {
+                let data = try JSONEncoder().encode(info)
+                defaults.set(data, forKey: storageKey)
+            } catch {
+                defaults.removeObject(forKey: storageKey)
+            }
         } else {
             defaults.removeObject(forKey: storageKey)
         }
@@ -231,13 +244,19 @@ extension MCPLifeAPI {
             let (data, response) = try await client.http.data(for: request, followingRedirects: false)
             if response.statusCode == 409 {
                 // Treat 409 as a clean terminal status rather than an error thrown by `client.files`.
-                let okResponse = HTTPURLResponse(
-                    url: response.url ?? request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                guard let url = response.url ?? request.url,
+                    let okResponse = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+                else { throw MCPError.streamDropped }
                 return (InputResult(status: .ended, body: data), okResponse)
             }
             if (200..<300).contains(response.statusCode) {
-                let decoded = try? JSONDecoder().decode(LiveVoiceInputResponse.self, from: data)
-                let status: LiveVoiceInputStatus = decoded?.taken == "repeated" ? .repeated : .taken
+                let status: LiveVoiceInputStatus
+                do {
+                    let decoded = try JSONDecoder().decode(LiveVoiceInputResponse.self, from: data)
+                    status = decoded.taken == "repeated" ? .repeated : .taken
+                } catch {
+                    status = .taken
+                }
                 return (InputResult(status: status, body: data), response)
             }
             return (InputResult(status: .ended, body: data), response)

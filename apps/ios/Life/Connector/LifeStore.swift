@@ -338,7 +338,11 @@ final class LifeStore {
         liveVoiceSession.onThreadChanged = { [weak self] in
             Task { await self?.refreshItems() }
         }
-        restoreRememberedLiveVoice(for: endpoint.map { PairingTarget(origin: $0.origin, clientID: $0.clientID) })
+        if let endpoint {
+            restoreRememberedLiveVoice(for: PairingTarget(origin: endpoint.origin, clientID: endpoint.clientID))
+        } else {
+            clearRememberedLiveVoice()
+        }
         thread.suppressesDiskCache = { [weak self] in self?.isSuppressingHiddenDiskCache == true }
         thread.onSpokenWakeSettled = {
             ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
@@ -1066,7 +1070,11 @@ final class LifeStore {
         ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
         thread.startOver()
         liveVoiceSession.end()
-        restoreRememberedLiveVoice(for: pairedTarget)
+        if let target = pairedTarget {
+            restoreRememberedLiveVoice(for: target)
+        } else {
+            clearRememberedLiveVoice()
+        }
         cards.startOver()
         uploads.startOver()
         dropFiles(except: [])

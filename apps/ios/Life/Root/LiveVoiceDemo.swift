@@ -25,17 +25,13 @@
         var body: some View {
             Group {
                 if state == "settings-plugin" || state == "settings-pending" {
-                    NavigationStack {
-                        PluginPage(pluginID: state == "settings-pending" ? "pending-live" : "gemini-live")
-                    }
-                    .environment(Self.demoSettingsStore)
-                    .environment(door)
+                    PluginPage(pluginID: state == "settings-pending" ? "pending-live" : "gemini-live")
+                        .environment(Self.demoSettingsStore)
+                        .environment(door)
                 } else if state == "settings-voices" {
-                    NavigationStack {
-                        PluginVoicePage(pluginID: "gemini-live", settingKey: "plugin.gemini-live.voice")
-                    }
-                    .environment(Self.demoSettingsStore)
-                    .environment(door)
+                    PluginVoicePage(pluginID: "gemini-live", settingKey: "plugin.gemini-live.voice")
+                        .environment(Self.demoSettingsStore)
+                        .environment(door)
                 } else {
                     composerDemo
                 }
@@ -55,7 +51,7 @@
             VStack(spacing: Metrics.Spacing.zero) {
                 ScrollView {
                     VStack(alignment: .trailing, spacing: Metrics.Spacing.l) {
-                        Text("What's tomorrow like?")
+                        Text("What’s tomorrow like?")
                             .font(.ownerMessage)
                             .foregroundStyle(Palette.fg)
                             .padding(.horizontal, Metrics.Spacing.l)
@@ -124,16 +120,16 @@
                     network: ScriptedLiveVoiceNetwork(stepDelay: .seconds(60)),
                     audio: ScriptedLiveVoiceAudio())
                 Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(150))
+                    guard await Self.pause(.milliseconds(150)) else { return }
                     session.toggleMute()
                 }
             case "morph-reel":
                 Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(1000))
+                    guard await Self.pause(.milliseconds(1000)) else { return }
                     text = "H"
-                    try? await Task.sleep(for: .milliseconds(1000))
+                    guard await Self.pause(.milliseconds(1000)) else { return }
                     text = ""
-                    try? await Task.sleep(for: .milliseconds(1000))
+                    guard await Self.pause(.milliseconds(1000)) else { return }
                     let tone = Data(repeating: 0x35, count: 9600)
                     let events: [LiveVoiceEvent] = [
                         .ready(conversation: "lv_reel", speed: 1.0),
@@ -144,12 +140,12 @@
                         greets: false,
                         network: ScriptedLiveVoiceNetwork(events: events, stepDelay: .milliseconds(80)),
                         audio: ScriptedLiveVoiceAudio(playbackHold: .milliseconds(1400)))
-                    try? await Task.sleep(for: .milliseconds(2800))
+                    guard await Self.pause(.milliseconds(2800)) else { return }
                     session.end()
                 }
             case "open-close-reel":
                 Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(900))
+                    guard await Self.pause(.milliseconds(900)) else { return }
                     let tone = Data(repeating: 0x35, count: 9600)
                     let events: [LiveVoiceEvent] = [
                         .ready(conversation: "lv_reel", speed: 1.0),
@@ -160,7 +156,7 @@
                         greets: false,
                         network: ScriptedLiveVoiceNetwork(events: events, stepDelay: .milliseconds(500)),
                         audio: ScriptedLiveVoiceAudio(playbackHold: .milliseconds(1500)))
-                    try? await Task.sleep(for: .milliseconds(2200))
+                    guard await Self.pause(.milliseconds(2200)) else { return }
                     session.end()
                 }
             case "error":
@@ -256,12 +252,24 @@
                 }
                 """#
             let store = ReadStore<SettingsView>(generation: PairingGeneration())
-            if let decoded = try? JSONDecoder.wire.decode(SettingsView.self, from: Data(json.utf8)) {
+            do {
+                let decoded = try JSONDecoder.wire.decode(SettingsView.self, from: Data(json.utf8))
                 var state = ReadState<SettingsView>()
                 state.apply(.succeeded(decoded, .now))
                 store.replace(state)
+            } catch {
+                // Static demo fixture always decodes.
             }
             return store
+        }
+
+        private static func pause(_ duration: Duration) async -> Bool {
+            do {
+                try await Task.sleep(for: duration)
+                return true
+            } catch {
+                return false
+            }
         }
     }
 

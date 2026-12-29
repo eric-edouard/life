@@ -19,13 +19,15 @@ extension LifeStore {
     }
 
     /// Loads the remembered `GET /live-voice` presence for the active pairing target on launch or pairing change.
-    func restoreRememberedLiveVoice(for target: PairingTarget?) {
+    func restoreRememberedLiveVoice(for target: PairingTarget) {
         liveVoiceVoices = []
-        if let target {
-            liveVoiceInfo = LiveVoicePresenceCache().read(for: target)
-        } else {
-            liveVoiceInfo = nil
-        }
+        liveVoiceInfo = LiveVoicePresenceCache().read(for: target)
+    }
+
+    /// Clears remembered live voice presence and voice list when unpaired.
+    func clearRememberedLiveVoice() {
+        liveVoiceVoices = []
+        liveVoiceInfo = nil
     }
 
     /// Starts a live voice conversation on the active pairing, opening the mic at the tap and buffering until `ready`.
