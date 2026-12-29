@@ -53,9 +53,10 @@ import XCTest
             XCTAssertEqual(shortY2, shortY0, accuracy: 2, "short request must not auto-scroll after 2 s")
             XCTAssertFalse(shortPill, "Draft ready pill must not show when draft is on screen")
             XCTAssertEqual(matterButtons.count, 1, "matter line appears exactly once")
-            XCTAssertGreaterThanOrEqual(
-                matterBtn.frame.minY, shortTitle.frame.maxY - 1, "matter line sits directly under title")
-            XCTAssertLessThanOrEqual(titleToMatterGap, 16, "matter line is directly under title")
+            XCTAssertGreaterThanOrEqual(matterBtn.frame.height, 43.5, "matter line keeps 44 pt tap area")
+            XCTAssertGreaterThan(matterBtn.frame.midY, shortTitle.frame.maxY, "matter line sits under title")
+            XCTAssertLessThanOrEqual(
+                matterBtn.frame.midY - shortTitle.frame.maxY, 36, "matter line is directly under title")
         }
 
         // Tap matter line -> opens the matter page, then come back.
