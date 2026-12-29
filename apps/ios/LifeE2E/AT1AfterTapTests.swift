@@ -253,7 +253,7 @@ import XCTest
             let sendStop = element(AID.askAnswer(Self.draftRef, "send"))
             appears(sendStop, "Send stopped (\(prefix))")
             sendStop.tap()
-            appears(element(AID.askFailure(Self.draftRef)), "Stopped line (\(prefix))", within: 10)
+            appears(element(AID.askFailure("dec_000000000093")), "Stopped line (\(prefix))", within: 10)
             Thread.sleep(forTimeInterval: 0.3)
             try saveShot("\(prefix)-draft-stopped-after-2", into: outDir)
 
