@@ -1,8 +1,9 @@
 import { z } from "zod";
 
-import { readStorageProtection } from "../../backups/storage-protection";
+import { BACKUP_STAGING } from "../../backups/backup";
 import { recordOwnerChange } from "../../health/owner-changes";
 import { sleepHostNow } from "../../platform/never-sleep";
+import { readStorageProtection } from "../../platform/storage-protection";
 import type { ConnectorTool } from "../mcp-tool";
 import { connectorTool } from "../mcp-tool";
 
@@ -46,7 +47,7 @@ export const HOST_TOOLS: readonly ConnectorTool[] = [
     isHisOnly: true,
     name: "read_storage_protection",
     ownerAppOnly: "phoneOrMac",
-    run: () => readStorageProtection(),
+    run: () => readStorageProtection(BACKUP_STAGING),
     says: "Checks disk protection for Life’s storage locations on {{owner}}'s computer, from {{owner}}'s phone or Mac app. Returns statuses only.",
     surfaces: ["connector"],
   }),
