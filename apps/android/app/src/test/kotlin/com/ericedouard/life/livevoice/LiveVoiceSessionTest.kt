@@ -1116,8 +1116,8 @@ class LiveVoiceSessionTest {
 
             // Also verify goodbye drain cancels the screen loop before playback finishes.
             val transport2 = ScriptedTransport()
-            val drainGate = CompletableDeferred<Unit>()
-            val audio2 = FakeAudio().apply { drainGate = drainGate }
+            val goodbyeGate = CompletableDeferred<Unit>()
+            val audio2 = FakeAudio().apply { drainGate = goodbyeGate }
             val session2 = LiveVoiceSession(
                 scope = scope,
                 transport = transport2,
@@ -1142,7 +1142,7 @@ class LiveVoiceSessionTest {
             nextScreenTick.getAndSet(null)?.complete(Unit)
             yield()
             assertEquals("Screen loop must stop when goodbye drain begins", 1, transport2.postedScreens.size)
-            drainGate.complete(Unit)
+            goodbyeGate.complete(Unit)
             yield()
             transport2.closeStream()
         } finally {
