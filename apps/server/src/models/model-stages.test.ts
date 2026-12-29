@@ -18,7 +18,6 @@ import { askCodexWith } from "./providers/codex/codex";
 // These replays exercise actual provider adapters, never attest to prompt quality or replace stage-writer tests.
 const root = mkdtempSync(join(tmpdir(), "life-stage-replay-"));
 const savedEnv = { ...process.env };
-process.env.ALLMODELS_API_KEY = "fabricated-key";
 process.env.OPENROUTER_API_KEY = "fabricated-key";
 let answer = { accepted: true, case: "" };
 let expectedSystem = "";
@@ -47,7 +46,6 @@ const spawned = spyOn(Bun, "spawn").mockImplementation(((
   expect(readdirSync(options.cwd)).toEqual([]);
   expect(options.cwd.startsWith(LIFE_CODE_DIR)).toBe(false);
   expect(options.cwd.startsWith(OWNER_DATA_DIR)).toBe(false);
-  expect(options.env.ALLMODELS_API_KEY).toBeUndefined();
   expect(options.env.OPENROUTER_API_KEY).toBeUndefined();
   const codex = argv.includes("-o");
   if (codex) {

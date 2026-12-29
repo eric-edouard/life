@@ -98,7 +98,7 @@
   },
   {
     "after": null,
-    "before": ["[\"openrouter\",\"allmodels\"]"],
+    "before": ["[\"openrouter\"]"],
     "key": "const:BILLED_ENGINES",
     "ruling": "B-BASE exact mechanical hunk granted by orchestrator, recorded in acommon.md (10 Dec 2026, standing Wave-2B authorization): Provider.basis replaces the private model-provider list; billed/equivalent behavior unchanged."
   },
@@ -1038,8 +1038,8 @@
   {
     "key": "tool:read_model_spending",
     "before": ["sha256:c5fa73f92ef21853"],
-    "after": ["sha256:9e95cc709513bf55"],
-    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks. Owner's nuke of Apify (19 Dec 2026): no `apify` kind. The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2; #4702): the help lists the facts the AI usage picture reads. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+    "after": ["sha256:30e675089cec5e4e"],
+    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks. Owner's nuke of Apify (19 Dec 2026): no `apify` kind. The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2; #4702): the help lists the facts the AI usage picture reads. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Owner request of 29 Dec 2026 removes the secondary API provider from the spending description."
   },
   {
     "after": ["sha256:daade25172d8b34f"],
@@ -1352,6 +1352,14 @@
       "[\"/health\",\"/voices\",\"/voices/cloud.js\",\"/voices/page.js\",\"/voices/plotly-4.0.0.min.js\"]"
     ],
     "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks."
+  },
+  {
+    "key": "const:ROUTERS",
+    "before": ["sha256:fe3b89e54c219dd6"],
+    "after": [
+      "{\"openrouter\":{\"key\":\"OPENROUTER_API_KEY\",\"opens\":\"https://openrouter.ai/settings/keys\",\"url\":\"https://openrouter.ai/api/v1/chat/completions\"}}"
+    ],
+    "ruling": "Owner request of 29 Dec 2026 removes the secondary API provider. Keep OpenRouter and its existing consent checks."
   },
   {
     "key": "const:ROUTED_LANGUAGES",
@@ -2955,7 +2963,7 @@
       "[\"elevenlabs\",\"describer\",\"apple\",\"speech\",\"web_search\"]"
     ],
     "before": [
-      "[\"openrouter\",\"allmodels\",\"elevenlabs\",\"claude\",\"codex\",\"describer\",\"apple\",\"speech\",\"apify\",\"web_search\"]"
+      "[\"openrouter\",\"elevenlabs\",\"claude\",\"codex\",\"describer\",\"apple\",\"speech\",\"apify\",\"web_search\"]"
     ],
     "key": "const:SPEND_PROVIDERS",
     "ruling": "Owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\". The integration, its card need, `runs` option, tools and spend are removed. Model engines compose the canonical provider registry (B-BASE, 10 Dec 2026)."

@@ -250,7 +250,7 @@ test("a run's use: its calls' tokens and its steps', and for a metered run the q
       tokens: tokens(0),
     })
   ).toBe("the quota reset during it, 0k tokens (0k cached)");
-  // A step, or a run on an engine with no quota (allmodels): its tokens alone, no "quota not read".
+  // A step, or a run on an engine with no quota (openrouter): its tokens alone, no "quota not read".
   expect(useText(by("memory.episodes")?.use ?? null)).toBe(
     "4k tokens (2k cached), $0.25 billed, 1 not reported"
   );

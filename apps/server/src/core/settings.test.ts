@@ -339,7 +339,11 @@ test.each([
   ],
   ["codex", { runtimes: {} }, { defaultSelection: { instanceId: "codex" } }],
   ["openrouter", { runtimes: {} }, { defaultSelection: { instanceId: "pi" } }],
-  ["allmodels", { runtimes: {} }, { defaultSelection: { instanceId: "pi" } }],
+  [
+    "example-plugin",
+    { runtimes: {} },
+    { defaultSelection: { instanceId: "pi" } },
+  ],
   [undefined, { runtimes: {} }, { defaultSelection: { instanceId: "pi" } }],
   [
     "codex",

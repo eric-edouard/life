@@ -557,7 +557,7 @@ button.col{cursor:pointer;min-width:0}button.col b{overflow-wrap:anywhere}.note.
 {"k":"describePhotos.from","n":"Photo descriptions","w":"Life describes photos taken from this date on, so you can find them later.","a":[],"to":"privacy reads #describePhotos.from","s":"Privacy","c":"date"},
 {"k":"deviceNames","n":"Device names","w":"Friendly names for your devices in Screen Time reports.","a":[],"to":"privacy reads #deviceNames","s":"Privacy","c":"page"},
 {"k":"agentReportSenders","n":"Agent report mail","w":"Email addresses whose messages Life treats as reports from your external agents.","a":[],"to":"computer more:computer dev #agentReportSenders","s":"Developer","dev":1,"c":"list","df":[]},
-{"k":"engine","n":"Memory AI","w":"The AI service Life uses to build your memory from the sources you turn on.","a":["Who builds your memory?","Memory provider"],"to":"ai who:mem","s":"AI usage","c":"pills","df":"claude","ch":[["openrouter","OpenRouter"],["claude","Claude"],["codex","ChatGPT"],["allmodels","allmodels.io"]]},
+{"k":"engine","n":"Memory AI","w":"The AI service Life uses to build your memory from the sources you turn on.","a":["Who builds your memory?","Memory provider"],"to":"ai who:mem","s":"AI usage","c":"pills","df":"claude","ch":[["openrouter","OpenRouter"],["claude","Claude"],["codex","ChatGPT"]]},
 {"k":"subscriptionReservePercent","n":"Background work limit","w":"When measured usage passes this percentage, Life gives your questions priority over history and routine work.","a":["Pause background work above"],"to":"ai autos:ai #auto:subscriptionReservePercent","s":"AI usage","auto":1,"c":"num","df":75,"r":[0,100,1],"u":"%"},
 {"k":"memoryTier","n":"Memory thinking effort","w":"How much thinking goes into your memory on a subscription. More effort uses more of your plan.","a":["Subscription memory","How hard it thinks","Thinking effort"],"to":"ai who:mem #memoryTier","s":"AI usage","c":"pills","df":"fast","ch":[["fast","Economy"],["main","Balanced"],["deep","High"]]},
 {"k":"openrouter.speed","n":"OpenRouter routing","w":"How Life picks zero-retention hosts on OpenRouter for background memory work.","a":[],"to":"computer more:computer dev #openrouter.speed","s":"Developer","dev":1,"c":"pills","df":"balanced","ch":[["balanced","Balanced"],["cheapest","Cheapest"],["fastest","Fastest"]]},
@@ -566,7 +566,7 @@ button.col{cursor:pointer;min-width:0}button.col b{overflow-wrap:anywhere}.note.
 {"k":"preferences.importantWorkStopTimes","n":"Important task limit","w":"How many times the usual spending stop an important piece of work may spend before it asks.","a":["Important task allowance"],"to":"ai autos:ai #auto:preferences.importantWorkStopTimes","s":"AI usage","auto":1,"c":"num","df":3,"r":[1,10,1],"u":"time"},
 {"k":"preferences.pastMonthWakeDelayMinutes","n":"Slowdown at the limit","w":"Once your monthly limit is spent, how much later agents wake for anything but your answers.","a":["Slowdown past the limit"],"to":"ai autos:ai #auto:preferences.pastMonthWakeDelayMinutes","s":"AI usage","auto":1,"c":"num","df":60,"r":[0,1440,1],"u":"minute"},
 {"k":"preferences.callsPastSpendingStop","n":"Steps after the limit","w":"How many more tool calls an agent may make after it is told it reached its spending stop, to wrap up, before Life stops it.","a":["Steps after a spending stop"],"to":"ai autos:ai #auto:preferences.callsPastSpendingStop","s":"AI usage","auto":1,"c":"num","df":5,"r":[0,50,1],"u":"step"},
-{"k":"backfillEngine","n":"History AI","w":"Which AI reads your older history.","a":["Backfill provider"],"to":"ai more:ai #backfillEngine","s":"AI usage","c":"pills","ch":[[null,"Same as Memory AI"],["openrouter","OpenRouter"],["claude","Claude"],["codex","ChatGPT"],["allmodels","allmodels.io"]]},
+{"k":"backfillEngine","n":"History AI","w":"Which AI reads your older history.","a":["Backfill provider"],"to":"ai more:ai #backfillEngine","s":"AI usage","c":"pills","ch":[[null,"Same as Memory AI"],["openrouter","OpenRouter"],["claude","Claude"],["codex","ChatGPT"]]},
 {"k":"memoryLanguage","n":"Language","w":"The language Life writes your memory summaries, pages, and translations into.","a":["Life writes in","Memory language"],"to":"privacy about #memoryLanguage","s":"Privacy","c":"text","df":"English"},
 {"k":"agentService.claudeLogin","n":"Claude login","w":"The Claude login folder Life’s own Claude calls use.","a":[],"to":"computer more:computer dev #agentService.claudeLogin","s":"Developer","dev":1,"c":"page"},
 {"k":"search.semanticModel","n":"Search by meaning","w":"Finds memories by meaning, not only by exact words. It runs on your computer.","a":["Semantic search model"],"to":"ai more:ai","s":"AI usage","c":"switch","df":true},
@@ -681,11 +681,11 @@ let S,sheet=null,ask=null,toast=null,pick=null,busy=false,opener=null,lastUndo=n
 S=START()
 
 /* ---------- AI accounts, as T3 reports them ---------- */
-const NAMED={openrouter:'OpenRouter',allmodels:'allmodels.io',claude:'Claude',codex:'ChatGPT'},CASH=['openrouter','allmodels']
+const NAMED={openrouter:'OpenRouter',claude:'Claude',codex:'ChatGPT'},CASH=['openrouter']
 const acc=id=>D.ai.accounts.find(a=>a.id==id)||{id},nameOf=id=>acc(id).name||NAMED[id]||id||'Not chosen'
 const engAcc=e=>D.ai.accounts.find(a=>a.engine==e)?.id||e
 const eng=s=>gv(s,'engine'),memId=s=>engAcc(eng(s)),agSel=s=>gv(s,DEF)||{},agId=s=>agSel(s).instanceId,askSel=s=>gv(s,ROLE)?.main||agSel(s)
-const keep=id=>id=='openrouter'?'None':id=='allmodels'?'Unknown':'Set by your plan',plan=id=>CASH.includes(id)?'Pay as you go':'Included in your plan'
+const keep=id=>id=='openrouter'?'None':'Set by your plan',plan=id=>CASH.includes(id)?'Pay as you go':'Included in your plan'
 const wins=(id,s,model)=>{const a=acc(id);if(a.needsPermission&&!s.allowed[id])return[];const b=s.banked[id];return(a.windows||[]).map((w,i)=>({...w,used:b&&!w.models?0:s.used[id]!=null&&!i?s.used[id]:w.used,on:!w.models||w.models.includes(model)}))}
 const modelOn=(id,s)=>id==agId(s)?agSel(s).model:id==askSel(s).instanceId?askSel(s).model:null
 const tight=(id,s)=>wins(id,s,modelOn(id,s)).filter(w=>w.on&&num(w.used)).sort((a,b)=>b.used-a.used)[0]
@@ -979,7 +979,7 @@ function understand(q){const t=q.toLowerCase().replace(/[’']/g,"'"),has=r=>r.t
  if(has(/backup|back up/)&&has(/off|stop|pause/))return prop('I can turn off backups. If your computer breaks, everything in Life is lost.',s=>put(s,'backup',false),s=>chain('backup',gv(s,'backup')!==false),1)
  if((m=t.match(/(\d[\d,]*)/))&&has(/spend|limit|\$|dollar|month/)&&!bell){const v=+m[1].replace(/,/g,'');if(v>0)return prop(`I’ll keep it under ${usd0(v)} a month.`,s=>put(s,'budget.monthlyUsd',Math.min(1e5,v)),stLimit,1)}
  if(has(/no limit|without limit/))return prop('I’ll remove the limit.',s=>put(s,'budget.monthlyUsd',null),stLimit,1)
- if(has(/memory/)&&(m=t.match(/claude|chatgpt|openrouter|allmodels/)))return acctProp('mem',m[0]=='chatgpt'?'codex':m[0])
+ if(has(/memory/)&&(m=t.match(/claude|chatgpt|openrouter/)))return acctProp('mem',m[0]=='chatgpt'?'codex':m[0])
  if(has(/agent|ask life/)&&(m=t.match(/claude|chatgpt/)))return acctProp('ag',engAcc(m[0]=='chatgpt'?'codex':m[0]))
  if(has(/vibrat|haptic|buzz/)){const on=!has(/stop|off|no |less|disable/);return prop(on?'Haptics are on.':'Haptics are off.',s=>put(s,'phone.haptics',on),stPhone)}
  if(has(/pendant|light|glow/)&&has(/dim|bright|dark|light/)&&!has(/mode|theme|life dark|life light/)){const up=has(/bright/)&&!has(/less/);return prop(up?'The light is brighter.':'The light is dimmer.',s=>{const l=lightOf(s);if(l==4)put(s,'phone.pendantLightOff',null);put(s,'phone.pendantLight',LVI[Math.max(0,Math.min(3,(l==4?0:l)+(up?1:-1)))])},stPend)}

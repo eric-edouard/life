@@ -21,7 +21,7 @@ import { OBSERVATIONS } from "../../memory/store/memory-paths";
 import { enabledSources } from "../../memory/units/sources";
 import {
   isModelProviderReachable,
-  providerOf,
+  providerStatusOf,
   readEngine,
 } from "../../models/llm";
 import { payments } from "../../payments/backend";
@@ -269,7 +269,7 @@ const readRedCards = (
 
 const readSetup = async (now: Date): Promise<SetupRead> => {
   const engine = readEngine();
-  const { integration, label } = providerOf(engine);
+  const { integration, label } = providerStatusOf(engine);
   const on = enabledSources();
   const signedOut = readSignIns().filter((s) => s.state === "signed-out");
   const [check, google, voice, liveVoice, bridgeChecks, night] =

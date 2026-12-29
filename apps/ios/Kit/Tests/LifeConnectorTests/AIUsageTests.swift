@@ -203,7 +203,6 @@ private func choices() throws -> [Setting.Choice] {
 }
 
 @Test func whatAnAccountKeepsIsSaidOnlyWhereLifeKnows() {
-    #expect(AccountTerms("allmodels").dataKept == "None")
     #expect(AccountTerms("openrouter", openRouterRetention: .nothing).dataKept == "None")
     #expect(AccountTerms("openrouter", openRouterRetention: .flagged).dataKept == "May keep a copy")
     #expect(AccountTerms("openrouter", openRouterRetention: .noPromise).dataKept == "May keep a copy")

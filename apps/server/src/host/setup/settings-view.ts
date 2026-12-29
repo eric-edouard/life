@@ -19,7 +19,11 @@ import {
 } from "../../core/settings";
 import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
 import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
-import { llmFor, providerBySetupInstance, providerOf } from "../../models/llm";
+import {
+  llmFor,
+  providerBySetupInstance,
+  providerStatusOf,
+} from "../../models/llm";
 import {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
@@ -236,7 +240,7 @@ const readOpenRouterOverlay = (
 ): Promise<OpenRouterOverlay> | undefined => {
   const usesMemory = [current.engine, current.backfillEngine].some(
     (engine) =>
-      engine !== undefined && providerOf(engine).hasSpeedRouting === true
+      engine !== undefined && providerStatusOf(engine).hasSpeedRouting === true
   );
   const isOpenRouterActive = usesMemory || selectedPiModels(current).size > 0;
   const hasPiAccount =
@@ -291,7 +295,7 @@ const overlayRowOf = (
     const lines: string[] = [];
     for (const engine of new Set([current.engine, current.backfillEngine])) {
       if (engine === undefined) continue;
-      const p = providerOf(engine);
+      const p = providerStatusOf(engine);
       if (!p.hasSubscriptionTier) continue;
       const { model, effort } = llmFor("main", engine);
       lines.push(

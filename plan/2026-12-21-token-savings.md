@@ -12,7 +12,7 @@ Work-Outcome: shared-allowance | performance | product | Life | Memory and agent
 
 Make direct requests the first claim on available capacity. Keep capturing while expensive processing waits. Spend less on routine work and repeated context so deep work can still go deep. A subscription alone must be usable from the first ask. Recommend optional, separately billed OpenRouter for background memory. Never require it.
 
-One coordinated delivery, with independently useful changes in dependency order. The owner authorized implementation, Flash-only routing, removal of automatic allmodels fallback, one-time conversion of conflicting choices and up to 12 synthetic trial calls on connected providers. Promotion requires a separate decision.
+One coordinated delivery, with independently useful changes in dependency order. The owner authorized implementation, Flash-only routing, removal of automatic cross-provider fallback, one-time conversion of conflicting choices and up to 12 synthetic trial calls on connected providers. Promotion requires a separate decision.
 
 **Two corrections govern every milestone.** OpenRouter always uses the same DeepSeek Flash model. Only subscriptions need cost tiers. T3 owns provider and model behavior, including updates. Add no parallel catalog, quota reader, fallback router or agent loop in Life. Keep only the isolated memory exceptions below.
 
@@ -56,7 +56,7 @@ Build the baseline from [existing spends](../apps/server/src/memory/runs/spends.
 
 ## 2. Protect the subscription first
 
-**Separate metered and subscription work before looking for a window.** Metered OpenRouter and allmodels stay under credits, monthly budget and applicable spending stops. Missing windows never slow those calls. Preserve permissions, disabled agents, requested-work restrictions and the [nightly reserve](2026-12-12-nightly-provider-reserve.md). The stricter applicable rule wins.
+**Separate metered and subscription work before looking for a window.** Metered OpenRouter stays under credits, monthly budget and applicable spending stops. Missing windows never slow those calls. Preserve permissions, disabled agents, requested-work restrictions and the [nightly reserve](2026-12-12-nightly-provider-reserve.md). The stricter applicable rule wins.
 
 ### What reaches the caller
 
@@ -104,7 +104,7 @@ Preserve manual account, model, effort, scope, role, worker and backfill choices
 
 **Flash means Flash.** Resolve one approved version through T3 wherever available. The [current memory default](../apps/server/src/models/providers/openrouter-catalog.ts) is `deepseek/deepseek-v4.1-flash-1214`. Check [API routes](../apps/server/src/models/providers/api-engines.ts), Pi, scoped selections, backups, helpers and retries. No automatic move to Pro, a different Flash build or another recipient. Host and speed changes must preserve exact model and retention protections. Retire the model picker across clients in the same change. Keep speed only where compatible. A memory key never authorizes agents. Offer OpenRouter agent work only through an authorized, compatible T3 instance. If absent, explain that setup covers memory only.
 
-**Approved conversion.** The owner approved retiring the automatic allmodels fallback and converting conflicting OpenRouter choices once. Existing evidence showed some recoveries through that fallback. A refusal may now leave work pending. Preserve the evidence and report the failure. Keep allmodels available through a separate explicit selection.
+**Approved conversion.** The owner approved retiring the automatic cross-provider fallback and converting conflicting OpenRouter choices once. Existing evidence showed some recoveries through that fallback. A refusal may now leave work pending. Preserve the evidence and report the failure.
 
 ## 4. Reduce repeated memory input
 

@@ -25,7 +25,7 @@ import { zoneAt } from "../../memory/time/zone-store";
 import {
   hasQuota,
   providerBySetupInstance,
-  providerOf,
+  providerStatusOf,
   readEngine,
   readLatestMemoryQuota,
 } from "../../models/llm";
@@ -187,7 +187,7 @@ function memoryOverviewOf(
   now: Date,
   quotaPath: string
 ): AIAccountsOverview["memory"] {
-  const providerInfo = providerOf(engine);
+  const providerInfo = providerStatusOf(engine);
   const provider = providerInfo.label;
   const q = readLatestMemoryQuota(engine, now, quotaPath);
   if (!q) {

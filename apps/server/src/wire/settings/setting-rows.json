@@ -1012,10 +1012,6 @@
         "value": "codex"
       },
       {
-        "label": "allmodels.io",
-        "value": "allmodels"
-      },
-      {
         "label": "OpenRouter",
         "value": "openrouter"
       }
@@ -1214,10 +1210,6 @@
       {
         "label": "Codex",
         "value": "codex"
-      },
-      {
-        "label": "allmodels.io",
-        "value": "allmodels"
       },
       {
         "label": "OpenRouter",

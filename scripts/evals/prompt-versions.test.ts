@@ -447,20 +447,20 @@ test("a receipt names every router:host its calls were answered on, so a fallbac
     const { engine, input, model, ok, output, prompt, run } = row.call.log;
     row.call.log = {
       engine,
-      host: "Refuseless",
+      host: "Example",
       input,
       model,
       ok,
       output,
       prompt,
-      router: "allmodels",
+      router: "openrouter",
       run,
     };
     row.receipt.outputsSha256 = jsonDigest(row.calls);
     return row;
   };
   const honest = routed(receiptFixture());
-  Object.assign(honest.receipt, { routes: ["allmodels:Refuseless"] });
+  Object.assign(honest.receipt, { routes: ["openrouter:Example"] });
   expect(honest.problems()).toEqual([]);
   // A receipt that hides or misnames the host its calls used is refused.
   expect(routed(receiptFixture()).problems()).not.toEqual([]);
@@ -472,10 +472,9 @@ test("a receipt names every router:host its calls were answered on, so a fallbac
 test("a live case run refuses to start when the engine's first router has no key", () => {
   const llm = {
     engine: "openrouter",
-    model:
-      "openrouter:deepseek/deepseek-v4.1-flash@deepinfra/fp8=low allmodels:deepseek/x@refuseless=high",
+    model: "openrouter:deepseek/deepseek-v4.1-flash@deepinfra/fp8=low",
   };
-  expect(primaryRouteProblemOf(llm, { ALLMODELS_API_KEY: "k" })).toContain(
+  expect(primaryRouteProblemOf(llm, { OTHER_KEY: "k" })).toContain(
     "needs OPENROUTER_API_KEY"
   );
   expect(primaryRouteProblemOf(llm, { OPENROUTER_API_KEY: " " })).toContain(
@@ -486,10 +485,10 @@ test("a live case run refuses to start when the engine's first router has no key
   ).toBeUndefined();
   expect(
     primaryRouteProblemOf(
-      { engine: "allmodels", model: "deepseek/x@refuseless" },
+      { engine: "openrouter", model: "deepseek/x@first" },
       {}
     )
-  ).toContain("needs ALLMODELS_API_KEY");
+  ).toContain("needs OPENROUTER_API_KEY");
   expect(
     primaryRouteProblemOf({ engine: "claude", model: "sonnet" }, {})
   ).toBeUndefined();

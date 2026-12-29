@@ -7078,9 +7078,6 @@
     }
   },
   "apps/server/src/models/llm.test.ts": {
-    "bun:test/no-conditional-expect": {
-      "count": 1
-    },
     "typescript/no-base-to-string": {
       "count": 1
     },
@@ -7094,7 +7091,7 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 15
+      "count": 14
     },
     "typescript/strict-boolean-expressions": {
       "count": 3

@@ -5,7 +5,7 @@ interface Attempt {
   at: string;
   categories: ("text" | "image")[];
   outcome: "attempted" | "blocked";
-  recipient: "openrouter" | "allmodels";
+  recipient: "openrouter";
 }
 
 const events: Attempt[] = [];
