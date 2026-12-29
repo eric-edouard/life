@@ -218,6 +218,20 @@ export function readThreadVisual(
   return extractThreadVisuals(row.answer)[index];
 }
 
+/** The newest thread entry before `beforeEntry` that a begun turn of `(agentId, runtime, session)` already saw, or undefined. */
+export const lastEntrySeenBySession = (
+  db: Database,
+  agentId: string,
+  runtime: string,
+  session: string,
+  beforeEntry: number
+): number | undefined =>
+  db
+    .query<{ id: number | null }, [string, string, string, string, number]>(
+      "select max(e.id) as id from thread_entry e join turn t on t.id = e.turn_id where t.agent_id = ? and t.session = ? and (t.model = ? or t.model like ? || ':%') and t.begun_at is not null and e.id < ?"
+    )
+    .get(agentId, session, runtime, runtime, beforeEntry)?.id ?? undefined;
+
 /** Read-only store wrapper for `readThreadVisual` (safe when the agent service store is absent or unmigrated). */
 export const readThreadVisualFromStore = (
   entryId: number,

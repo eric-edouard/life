@@ -318,6 +318,14 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   empty field shows Stop; with words, Send steers the answer under way. Each accepted follow-up keeps its own
   bubble. The turn’s one activity line and response follow the last bubble, including on reload. Longer work can
   include brief public updates about its scope and findings. An unsuccessful read can say what failed to load.
+- When a `live_voice` plugin is enabled, the Life thread's composer shows a voice key in Send's slot while the field is
+  empty (morphing into Send when text is entered, with a voice key appearing left of the microphone; hidden while
+  dictating, editing a draft, or outside Life's thread). Starting a conversation shows a live voice bar with the words
+  as they are said, audio level, mute, and end; typed words go into the conversation, and files go as an ordinary
+  message. Asking Life to switch to voice starts it (`start_live_voice`, `startsLiveVoice: true` on the answer and its
+  notification tap). Settings includes a **Plugins** area listing each installed plugin with its icon and a manifest-driven
+  page (switch, voice picker with samples for `live_voice` plugins, and custom fields). With no `live_voice` plugin
+  enabled, none of the voice UI or tool appears.
 - While any of Life's workers runs a turn (never the main session's own), a glass pill floats just above the Life tab's
   field (on the thread and the pages pushed on it), with one progress ring per turn (three at most): its task list's
   steps done, else the time since it started over its own estimate (never past 90 %), else a turning arc; still when no
@@ -657,6 +665,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   thread, whatever cards are open, even when its agent never got to start on the ask, and again only for a new ask, or if it fails after he acted or after it had worked; its cards and its result still come. A card whose result his thread already gave him never buzzes. An agent he starts
   through Ask Life is one he asked, by a tapped answer ("Yes, tell me when it's live") too: its result comes back to him as a plain message in his thread, with its notification.
   A Start tapped on a card owes no news.
+
+  While Life is answering him, nothing else of Life's lands in the thread: a result, a notice or an agent's new card shows,
+  with its notification, once that answer is done, 10 minutes at most. His reminders, and what would close within 10
+  minutes, still come at once.
 
   Life's own pushes follow Only what I ask too: the card about an import it paused and a paired app's card wait quietly
   in Life (his "interrupt" still lets them through), and "Added to your calendar" and "Life update ready" are not sent.

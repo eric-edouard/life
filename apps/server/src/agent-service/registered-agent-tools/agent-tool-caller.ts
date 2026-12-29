@@ -5,7 +5,10 @@ import type {
   AssignmentRow,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
-import { agentOf } from "../../agent-service-reads/agent-service-read";
+import {
+  agentInRole,
+  agentOf,
+} from "../../agent-service-reads/agent-service-read";
 import { shortNameOf } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
@@ -35,39 +38,78 @@ import {
   isSpokenWords,
   keepAct,
   sendHoldOf,
+  toldAskRefOf,
 } from "../main-session/main-session-turn-state";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { resolveReviewFilesForTurn } from "../owner-requests/owner-request-review-files";
 import type { AgentService } from "../store/agent-service-writes";
+import {
+  askIdsReceivedBy,
+  forwardedOwnerAskOrNone,
+  isPressEntry,
+  isTappedEntry,
+} from "../store/forwarded-ask-reads";
 import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 
 /**
- * His words in `said` on a worker's write: a quote of the words he gave assignment `s` (`assignment.said`), as the main
- * session's are checked against his turn. An assignment Life opened holds none, so no write rests on its words.
+ * His words a worker's write rests on: `said`, a verbatim quote of an ask handed to its assignment `s`, newest first, with
+ * that ask and the thread entry it came from. Only what it may read counts (`readForwardedOwnerAsk`), and only from his
+ * thread: `assignment.said` can be a goal Life wrote. `consent` never rests on words he only tapped, and a pendant press
+ * standing order never counts for `consent` or `quote`.
  */
-const assignmentWordsOf = (
-  s: Pick<AssignmentRow, "said">,
-  said: string | undefined
-): string => {
-  const his = s.said?.trim();
-  if (!his) {
-    throw notDone(
-      "this assignment holds no words of his: only work he gave you in his words can change this."
-    );
-  }
+const toldWordsOf = (
+  { db }: AgentService,
+  s: Pick<AssignmentRow, "id">,
+  said: string | undefined,
+  mode?: "act" | "consent" | "quote"
+): { ask: string; entry: number; verbatim: string } => {
   const quote = (said ?? "").trim();
-  const found = quote ? locate(quote, [his]) : null;
-  if (!found) {
+  let hasWords = false;
+  let isTapped = false;
+  let isPress = false;
+  for (const ask of askIdsReceivedBy(db, s.id)) {
+    const told = forwardedOwnerAskOrNone(db, s, ask);
+    if (told?.entry === undefined) {
+      continue;
+    }
+    hasWords = true;
+    const found = quote ? locate(quote, [told.words]) : null;
+    if (!found) {
+      continue;
+    }
+    if (mode === "consent" && isTappedEntry(db, told.entry)) {
+      isTapped = true;
+    } else if (
+      (mode === "consent" || mode === "quote") &&
+      isPressEntry(db, told.entry)
+    ) {
+      isPress = true;
+    } else {
+      return { ask, entry: told.entry, verbatim: found.verbatim };
+    }
+  }
+  if (isPress) {
     throw notDone(
-      "quote his words from this assignment in `said`: they are what this change rests on."
+      mode === "consent"
+        ? "a pendant press approves no deletion. Quote where he asked for it in his own words."
+        : "a pendant press standing order is never saved as words he said. Quote his own words."
     );
   }
-  return found.verbatim;
+  if (isTapped) {
+    throw notDone(
+      "he only tapped these words, which Life wrote: they approve no deletion. Quote where he asked for it in his own words."
+    );
+  }
+  throw notDone(
+    hasWords
+      ? "quote his words from this assignment in `said`: they are what this change rests on."
+      : "this assignment holds no words of his: only work he gave you in his words can change this."
+  );
 };
 
 /**
  * Who calls a registered agent tool (`WriteCaller`), resolved once per call: agent `a` on assignment `s`, in its agent service turn `turn`
- * (none outside one). The main session acts on his words of its turn; its acts are
+ * (none outside one). The main session acts on his words of its turn, a worker on his words handed to it (`toldWordsOf`); the main session's acts are
  * kept as the main session's answer (`keepAct`). The agent tool server reports no step of a call: its agent reads the answer alone.
  */
 export function agentToolCallerOf(
@@ -85,7 +127,7 @@ export function agentToolCallerOf(
   ): string =>
     word === "his"
       ? hisWordsIn(agentService, turn?.id, said ?? "", mode)
-      : assignmentWordsOf(s, said);
+      : toldWordsOf(agentService, s, said, mode).verbatim;
   const isSpoken = (said: string): boolean =>
     isSpokenWords(agentService, turn?.id, said);
   const acted: WriteCaller["acted"] = (act) => {
@@ -259,9 +301,21 @@ export function agentToolCallerOf(
             }),
         }
       : {}),
-    askedVia: { via: "session", why: "asked through Ask Life" },
+    askedVia: {
+      via: "session",
+      why:
+        word === "his"
+          ? "asked through Ask Life"
+          : "asked through Ask Life, done by the agent he gave it to",
+    },
     askLifeRefOf: (tool, detail) =>
-      askLifeRefOf(agentService, turn?.id, tool, detail),
+      word === "his"
+        ? askLifeRefOf(agentService, turn?.id, tool, detail)
+        : toldAskRefOf(
+            toldWordsOf(agentService, s, detail.words).ask,
+            tool,
+            detail
+          ),
     byOf: (said) => ({
       from:
         word === "agent" ? "agent" : isSpoken(said ?? "") ? "spoken" : "typed",
@@ -270,8 +324,10 @@ export function agentToolCallerOf(
     hisWordsEntryOf: (words) =>
       word === "his"
         ? (hisWordsEntryOf(agentService, turn?.id, words) ?? undefined)
-        : undefined,
+        : toldWordsOf(agentService, s, words).entry,
     hisWords,
+    isMainSession: (agent) =>
+      agent !== undefined && agentInRole(agentService.db, "main")?.id === agent,
     isSpoken,
     needsTapConfirm: false,
     can,

@@ -204,7 +204,7 @@ struct ThreadActionRequestBody: View {
             .disabled(!isInteractive)
 
         if let wordsOption = look.answers.first(where: { $0.takes == .note }) {
-            Field(prompt: GlanceCopy.yourWords, text: $words) {
+            Field(prompt: GlanceCopy.yourWords, text: $words, recoveryTarget: "card:\(ask.ref)") {
                 if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id) }
             }
             .disabled(!isInteractive)

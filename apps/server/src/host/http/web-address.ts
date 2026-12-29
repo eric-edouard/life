@@ -603,9 +603,9 @@ const watchTransparencyIfDue = async (priorFailure: unknown): Promise<void> => {
   if (clock().getTime() - watchedAt < DAY) {
     return;
   }
-  watchedAt = clock().getTime();
   try {
     await watchTransparency();
+    watchedAt = clock().getTime();
   } catch (error) {
     if (priorFailure === undefined) {
       throw error;

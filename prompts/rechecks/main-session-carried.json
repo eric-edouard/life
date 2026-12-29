@@ -1,9 +1,9 @@
 {
-  "codeSha256": "50d37ed4528a3037253e94ada5f8635b78720ec66c92e3a346492d4017006731",
+  "codeSha256": "f1a3782449ee660cd7bfadb410f6197b852b2e4d24e9b00fdf654b007d162ed6",
   "engine": "openrouter",
   "file": "main-session-carried.v2.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high",
+  "model": "openrouter:anthropic/claude-sonnet-4.6@auto:balanced=high",
   "outcomes": [
     {
       "id": "main-session-carried-slots-compose",
@@ -21,8 +21,8 @@
     }
   ],
   "outputs": "prompts/rechecks/main-session-carried.calls.json",
-  "outputsSha256": "15bcc62b30777b781ad968b16383f18c20751e88c0f847f8ac9a1177f349b60f",
+  "outputsSha256": "c8cf712ef2a3c1355a69a2a88b412c85b2500360f1dcc3ded24fca826de78964",
   "promptSha256": "03ec3d1c7bd7da8ee1c659b73d1523357ce09819e56311584c931a5dd3c8e83c",
   "realCalls": 2,
-  "routes": ["openrouter:Ornn"]
+  "routes": ["openrouter:Amazon Bedrock"]
 }

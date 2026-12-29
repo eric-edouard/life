@@ -432,7 +432,8 @@ struct PreferenceDetailPage: View {
                 label: pref.title,
                 text: $draft,
                 axis: .vertical,
-                focused: $isWriting
+                focused: $isWriting,
+                recoveryTarget: "pref:\(pref.key)"
             )
             .font(.body15).foregroundStyle(Palette.fg)
             .padding(.horizontal, Metrics.Spacing.content).padding(.vertical, Metrics.Spacing.s)

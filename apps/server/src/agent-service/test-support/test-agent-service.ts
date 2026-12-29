@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  agentInRole,
   agentOf,
   currentAssignmentOf,
   handedCountOf,
@@ -41,12 +42,14 @@ import {
   endAssignment,
   register,
   setAssignmentWakeConditions,
+  tellAssignment,
 } from "../assignments/assignment-writes";
 import { askLife } from "../main-session/main-session";
 import {
   askScopeOfAsk,
   turnsIn,
 } from "../main-session/main-session-turn-state";
+import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
 import { openEntry } from "../main-session/thread-entries";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
@@ -99,6 +102,31 @@ export const seeding = (
   run: (sql: string, ...bindings: SQLQueryBindings[][]): Changes =>
     runWrite(db, sql, ...bindings),
 });
+
+/** The main session answering him since `at`: its agent, and the end of that turn. */
+export function startMainTurn(agentService: AgentService, at = clock()) {
+  const { db } = agentService;
+  const agent =
+    agentInRole(db, "main")?.id ??
+    register(agentService, {
+      brief: "Test main brief.",
+      role: "main",
+      runtime: "claude",
+    });
+  const { lastInsertRowid } = seeding(db).run(
+    "insert into turn (agent_id, assignment_id, cause, started_at) select agent_id, id, 'answer', ? from assignment where agent_id = ?",
+    [iso(at.getTime()), agent]
+  );
+  return {
+    agent,
+    end: () => {
+      seeding(db).run("update turn set ended_at = ? where id = ?", [
+        iso(clock().getTime()),
+        lastInsertRowid,
+      ]);
+    },
+  };
+}
 
 export const T0 = Date.UTC(2026, 10, 18, 9, 0);
 export const ANA = { chat: "Test Ana", from_me: false };
@@ -607,6 +635,39 @@ export async function agentToolRpcOf(
       ]);
     }
   }
+}
+
+/** Hands `words` from his thread to `assignment` as the main session's hand-over does, received at once and read, unless `isUnread`; the told ask's id and entry. `key`: a tapped answer's; `pressId`: a pendant press's. */
+export async function handWords(
+  agentService: AgentService,
+  assignment: string,
+  words: string,
+  {
+    isUnread = false,
+    key,
+    pressId,
+  }: { isUnread?: boolean; key?: string; pressId?: string } = {}
+): Promise<{ ask: string; entry: number }> {
+  const entry = openEntry(agentService.db, {
+    words,
+    ...(key !== undefined && { key }),
+    ...(pressId !== undefined && {
+      press: { at: clock().toISOString(), id: pressId, turns: [] },
+    }),
+  });
+  const ask = tellAssignment(agentService, assignment, words, {
+    entry,
+    kind: "other",
+    ref: `test-hand:${assignment}:${entry}:${crypto.randomUUID()}`,
+  });
+  await receiveSpokenAndForwardedOwnerAsks(agentService);
+  if (!isUnread) {
+    seeding(agentService.db).run(
+      "update event set consumed_at = received_at where event_id = ?",
+      [ask]
+    );
+  }
+  return { ask, entry };
 }
 
 /** The result of an MCP response's `data:` line. */

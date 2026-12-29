@@ -38,7 +38,7 @@ first, one change at a time across processes (`oneAtATimeAcross`). Its doors:
 - his token's `answer_request_for_owner`: a new person or organization he names answering a request, when no one holds that name
   (`addDirectoryEntryByHisWord`, life#721), and his Yes on an at organization card
   (`addOrganizationPersonByHisWord`, life#874)
-- the main session's `change_directory_entry` on an active owner turn (`hisWordsIn`)
+- the main session's `change_directory_entry` on an active owner turn (`hisWordsIn`), or a worker's on his words handed to its work (`toldWordsOf`)
 - `bun life change-directory-entry '<json>'`, run by his own sessions on his words, never by another registered agent (a
   CLI and send-guard refusal via `OWNER_WRITES`).
 
@@ -57,7 +57,7 @@ Models return JSON that zod validates; every quote is checked against its source
 - His calendar: Life's own events only, the Past calendar and the appointments it reads
   (`docs/tasks.md`, "Appointments"). They are its reading, never an action on anyone's words: nothing is sent,
   accepted or booked; never guests or mail. One he deletes, or removes with `remove_or_restore_life_appointment` (his token, or the
-  main session on his words), is never written again until his Undo. Its push carries an opaque id only.
+  main session or a worker on his words), is never written again until his Undo. Its push carries an opaque id only.
   An event written from words he deletes is removed only when every message or fact it rests on went whole (never a
   cut), no other read of the meeting holds, and it reads exactly as Life would write it at the reading's own time
   (`readDeletedEvents`; his decision of 24 Dec 2026): edited, moved, confirmed or unsure, it stays.
@@ -91,7 +91,7 @@ Models return JSON that zod validates; every quote is checked against its source
   chat filters (`filter`, a scope alone, his words), written by `changeLocalChatState` alone, never the
   network's own marks and never memory. Its four doors: his tap in his app (the
   connector), his words at Ask Life (the main session's agent tool server, `said`), a registered worker quoting his
-  assignment's words (scoped strictly to `notify`, `mutedUntil`, `archived` and `filter`, logged as `from: "agent"`, his
+  words handed from his thread (`toldWordsOf`, logged as `from: "agent"`, his
   ruling of 28 Dec 2026) and `bun life chat-marks '<change>' --said '…'` (`bun life chat-marks show` reads them;
   `host/commands/chat-marks-command.ts`, one of `OWNER_WRITES`: never a registered agent); each mark one action-log line naming the
   app or his words.
@@ -133,11 +133,14 @@ Models return JSON that zod validates; every quote is checked against its source
 - Each act is one call of its send path (`unreact`, `unsend`, `markRead`, `typing`, `scripts/gates/imports.test.ts` pins the
   callers); `not done:` is refused, `may have happened:` unsure, never retried.
 - His account's joins to bridged rooms take two paths through one function (`joinRoom`, `sources/matrix/matrix-homeserver.ts`):
-  a card's send joins its one room, and `chat-sync` (`host/messaging/chat-sync.ts`) joins his other invited portals only while
-  `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/bridges/portal-joins.ts`). Its one
-  writer, `recordPortalJoinProof`, runs only by hand (`bun life chat-sync join-proof` or `bun life chat-sync double-puppet`); no file, or a
-  `--fail`, means no join by `chat-sync`, ever. A failed join by `chat-sync` is skipped by code for that room alone: not
-  retried while it is still an invite (a restart tries it once more), the gate and double puppeting left as they are. `scripts/gates/imports.test.ts` pins both callers.
+  a card's send joins its one room, and `chat-sync` (`host/messaging/chat-sync.ts`) joins his other invited portals once
+  `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/bridges/portal-joins.ts`). On a fresh
+  install (`passedAt === null` and `failedWhy === null`), `chat-sync` runs the one-room join proof itself on the first invited
+  claimed portal, recording pass or fail via `recordPortalJoinProof` and healing bridges (re-checking `portal-joins.json` before
+  recording pass so a concurrent `--fail` always wins). A `--fail` or failed automatic proof closes the gate and turns double
+  puppeting off everywhere until explicitly passed by hand (`bun life chat-sync join-proof` or `double-puppet`). Once open, a
+  failed join by `chat-sync` is skipped by code for that room alone: not retried while it is still an invite (a restart tries it
+  once more), the gate and double puppeting left as they are. `scripts/gates/imports.test.ts` pins both callers.
 - Double puppeting is a join too, per network (`bridgeConfigOf`, `host/bridges/bridges.ts`): a bridge's config carries the
   one double-puppet registration's token (`SECRETS.doublePuppet`) only while that gate is open **and** lists the network
   in `doublePuppet` (LinkedIn first, then one network at a time by `bun life chat-sync double-puppet <network>`); else
@@ -234,6 +237,14 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: his
   words on the same card, every bubble he changed in one call, sent only on his later pick), his "Change something…" on a draft card (`askRevision`: his words to its asker,
   which may then ask a card that `revises` it, in its place)
+- **A worker has the main session's shared writes** (his yes of 28 Dec 2026: no permission tiers between his agents),
+  `revoke_paired_app` aside: it takes words typed in the current message, which a worker never holds. Each rests on `said`, a
+  verbatim quote of an ask handed from his thread to that assignment (`toldWordsOf`): never `assignment.said`, another
+  assignment's, a deleted ask's, tapped words for a deletion (`consent`), nor a pendant-press standing order for `consent` or
+  `quote`. Each write (and public web page writes) waits until the worker read his newest words
+  (`ACTS_ON_HIS_WORDS`). A worker never changes itself, the main session, or a send control (`refuseSendControl`, including
+  cascading deletions via `onPlanned`), and a `start` it asks never lands on itself (`startedBy`). A `reads` turn lists none of
+  them. Sends are unchanged.
 - `change_registered_agent`: his word, as an ask of the agent service
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes
   them on Drop, unticks them on `matter-reopened`
@@ -251,9 +262,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   Later and Stop, only his phone for Undo on one (`{id, revision, ring, answer}`, Later with `at` or `minutes`, an hour without; Undo with the `answeredAt` it saw, a newer answer never taken back), once, safe to repeat, no turn,
   answered with the reminder as it now stands; with `due` (a ring his phone sounded itself) it is first rung here if it
   was not; with `ringing` alone, his phone only: which rings it holds and its push token, kept in `reminder-phones.json`, answered with the next ones to set (`reminder-ringing.ts`); no memory write, no turn, no send
-- `change_directory_entry`; `delete_from_memory` (his token, or the main session through the agent tool server on his words; preview,
-  then the write on its digest; an instruction by its `ins_…`; a saved line on his phone's token only)
-- `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session through the agent tool server on his
+- `change_directory_entry`; `delete_from_memory` (his own phone or Mac app, or the main session or a worker through the agent tool server on his words: preview, then the write on its digest; a connected assistant may preview, while its confirm submits a plain confirmation card answered only in his own phone or Mac app; an instruction by its `ins_…`; a saved line on his phone's token only). Plugin install/enable approvals and plugin action cards are answered only in his own phone or Mac app (`isOwnersApp`), never by a connected assistant or agent.
+- `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session or a worker through the agent tool server on his
   words), through `applyInstruction` alone, the one way in for every door (`bun life instructions` too)
 - Messaging's reads, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,
   `adapt_message_to_chat_language` and `read_voice_note_transcript` (his token:
@@ -261,8 +271,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   agents have `search_chat_messages` and budgeted, redacted `read_chat_list` (never their `includeHidden`, excluded from
   narrow roles) and `read_calendar`), and
   `change_local_chat_state`, a write of Life-only state (`changeLocalChatState`, `host/messaging/chat-marks.ts`), his token, the main
-  session through the agent tool server on his words, or a registered worker quoting his assignment's words (scoped to `notify`,
-  `mutedUntil`, `archived` and `filter`) (`bun life chat-marks` too), never a network; each mark one line in the action log
+  session or a registered worker through the agent tool server on his words (`bun life chat-marks` too), never a network; each mark one line in the action log
   naming the app that set it or his words
 - `sleep_host` (his yes of 21 Dec 2026, "we should be able to put to sleep"): an owner app (`isOwnersApp`)
   with `confirmed`, never an agent, the main session or another paired app; lifts never sleep and puts his computer to
@@ -275,10 +284,10 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decisions of 17, 19 & 23 Dec 2026: signs in to a messaging network that needs it, adding its bridge first where it isn't yet, through `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`; phone-code, QR, 2FA password, LINE email/password + PIN, and non-persistent WebView cookie steps for Instagram, Messenger and LinkedIn; never accepts app keys, and installs nothing for a network that waits for them; never swaps a working login), `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
   ordinary-app pairing code via `mintPairingCode` in `host/connector/oauth.ts`, never phone authority, never an agent or another
   paired app), and `manage_connected_life` (Connected Lives invite, join, trust/instructions, pause/resume, and confirmed disconnect, `host/http/tools/peer-connector-tools.ts`), an owner app (`isOwnersApp`)
-- `open_mac_setup_step` (his token, or the main session through the agent tool server on his words): opens one Mac step's pane on his Mac
+- `open_mac_setup_step` (his token, or the main session or a worker through the agent tool server on his words): opens one Mac step's pane on his Mac
   (`openMacSetupStep`, `host/setup/mac-steps.ts`) and changes nothing itself; `revoke_paired_app` (his token after his "Are you
   sure?" tap, or the main session on his typed words): one paired app's tokens end at once (`revokePairedApp`,
-  `host/connector/oauth-store.ts`); `change_design` (his token, or the main session on his words): a thread design basic
+  `host/connector/oauth-store.ts`); `change_design` (his token, or the main session or a worker on his words): a thread design basic
   (`designCatalogAt().change`). All three his yes of 9 Dec 2026, each also `bun life` (`settings mac-step`, `pair revoke`)
 - An instruction claiming `via: "tap"` requires an owner app; his required `said` still names the words of the tap.
 - Connector settings, design and Mac-step writes require his words unless an owner app proves a tap; only that token may confirm. Connector paired-app revocation requires confirmation from an owner app.

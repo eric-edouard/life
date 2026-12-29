@@ -36,6 +36,15 @@ class OmiLink(private val link: GattLink) : OmiDevice {
 
     override suspend fun send(command: OmiCommand) = link.write(OmiGatt.storageService, OmiGatt.storageControl, command.bytes)
 
+    override suspend fun setLightBrightness(level: Int): Boolean = try {
+        link.write(OmiGatt.settingsService, OmiGatt.dimRatio, byteArrayOf(level.coerceIn(0, 100).toByte()))
+        true
+    } catch (_: ProtocolException) {
+        false
+    } catch (_: IllegalStateException) {
+        false
+    }
+
     override suspend fun next() = OmiNotification.decode(link.notification())
 
     override suspend fun nextUntimed() = OmiNotification.decode(link.notifications.receive())

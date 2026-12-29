@@ -198,6 +198,9 @@ export async function readStageSystem(
       await import("@life/server/src/memory/matters/instructions");
     return lifeVoice([]);
   }
+  if (stage === "live-voice") {
+    return briefText(file.replace(MD_END, ""));
+  }
   const agentText = await readAgentStageSystem(stage, item);
   if (agentText !== undefined) {
     return agentText;

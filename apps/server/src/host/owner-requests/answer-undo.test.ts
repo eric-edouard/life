@@ -162,7 +162,10 @@ test("a half-sent draft keeps the ids that went when the next part was not sent,
 test("a partway Undo's deleted parts are kept until the answer is voided, and the window counts from the send's start", async () => {
   const { id } = await card();
   await answerSubmittedRequest(id, ["send"], undefined, {
-    deliver: () => Promise.resolve(["whatsapp:155/1", "whatsapp:155/2"]),
+    deliver: async (_d, _txn, steps) => {
+      await steps.beforeHandOff?.();
+      return ["whatsapp:155/1", "whatsapp:155/2"];
+    },
     via: "connector",
   });
   const sent = read(id);
@@ -188,7 +191,8 @@ test("Undo while the send his answer started is under way: refused with nothing 
     started = r as never;
   });
   const sending = answerSubmittedRequest(id, ["send"], undefined, {
-    deliver: () => {
+    deliver: async (_d, _txn, steps) => {
+      await steps.beforeHandOff?.();
       started();
       return handed;
     },
@@ -212,9 +216,14 @@ test("Send, Undo, Send again: the second answer goes under a send id of its own,
   const { id } = await card();
   // A homeserver's rule: one event per transaction id, the first one's for a repeat.
   const events = new Map<string, string>();
-  const deliver = (_draft: unknown, txn: string) => {
+  const deliver = async (
+    _draft: unknown,
+    txn: string,
+    steps: { beforeHandOff?: () => Promise<void> }
+  ) => {
+    await steps.beforeHandOff?.();
     events.set(txn, events.get(txn) ?? `whatsapp:155/${events.size + 1}`);
-    return Promise.resolve([events.get(txn) ?? ""]);
+    return [events.get(txn) ?? ""];
   };
   await answerSubmittedRequest(id, ["send"], undefined, {
     deliver,

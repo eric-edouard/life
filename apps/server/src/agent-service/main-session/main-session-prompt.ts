@@ -481,6 +481,9 @@ function wordsLineOf(ask: Ask) {
     return `He sent files alone, through Ask Life${lateOf(ask.wroteAt)}${about}, with no words: say what you see and what you can do with them.`;
   }
   const pendingRec = recentPendingRecordingNoteOf();
+  if (ask.input === "live") {
+    return `His words, heard live in a voice conversation${lateOf(ask.wroteAt)}${about} (speech-to-text: names or short words may be misheard; your answer will be spoken aloud, so keep it concise)${pendingRec}: ${JSON.stringify(words)}`;
+  }
   if (ask.input === "dictated") {
     return `His words, dictated in Ask Life${lateOf(ask.wroteAt)}${about} (speech-to-text: names or short words may be misheard)${pendingRec}: ${JSON.stringify(words)}`;
   }

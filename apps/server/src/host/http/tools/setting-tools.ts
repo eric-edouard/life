@@ -251,7 +251,7 @@ export const SETTING_TOOLS = [READ_SETTINGS];
 export const OPEN_MAC_SETUP_STEP = sharedWrite({
   access: "reversible",
   agentTool: { fields: { said: z.string().min(1).max(2000) } },
-  allowedAgentRoles: ["main"],
+  allowedAgentRoles: ["main", "worker"],
   input: z.object({
     said: z
       .string()

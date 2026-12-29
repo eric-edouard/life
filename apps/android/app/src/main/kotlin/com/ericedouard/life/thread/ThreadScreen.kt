@@ -25,11 +25,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SmallFloatingActionButton
@@ -51,6 +53,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -152,7 +155,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
     }
-    if (allLines.isEmpty()) return NothingYet(app, padding, isLoadingEntry = entryLoadState == EntryLoadState.Loading)
+    val queuedAsks = model.queuedAsks
+    if (allLines.isEmpty() && queuedAsks.isEmpty()) return NothingYet(app, padding, isLoadingEntry = entryLoadState == EntryLoadState.Loading)
 
     val queued by model.answers.queued.collectAsStateWithLifecycle()
     val states by model.answers.states.collectAsStateWithLifecycle()
@@ -191,7 +195,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
     }
-    if (lines.isEmpty()) return NothingYet(app, padding, isLoadingEntry = entryLoadState == EntryLoadState.Loading)
+    if (lines.isEmpty() && queuedAsks.isEmpty()) return NothingYet(app, padding, isLoadingEntry = entryLoadState == EntryLoadState.Loading)
     val currentVisibleLines by rememberUpdatedState(lines)
 
     val design = LocalDesign.current
@@ -214,7 +218,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val isAtTop by remember(list) { derivedStateOf { list.firstVisibleItemIndex == 0 } }
     val headerOffset = threadHeaderOffset(hasPeopleRow)
     // Header rows before `lines[0]`: day mark, plus optional `PeopleRow`.
-    val last by rememberUpdatedState(threadBottomIndex(lines.size, hasPeopleRow))
+    val last by rememberUpdatedState(threadBottomIndex(lines.size, hasPeopleRow, queuedAsks.size))
     val rowOffset by rememberUpdatedState(headerOffset)
     DisposableEffect(model, list) {
         val read = {
@@ -232,13 +236,13 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         { if (scroll.keepsBottom && !list.isScrollInProgress && list.isAtBottom) list.requestScrollToItem(last, PAST_ITS_END) }
     }
     // At the very top nothing above holds his place: the row he had there keeps it as older ones come in over it.
-    val oldest = lines.first().key
+    val oldest = lines.firstOrNull()?.key
     val drawnOldest = remember(list) { arrayOf(oldest) }
     SideEffect {
         val before = drawnOldest[0]
         drawnOldest[0] = oldest
         val top = list.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 && list.firstVisibleItemIndex == 0 }
-        val now = if (before == oldest || top == null) -1 else lines.indexOfFirst { it.key == before }
+        val now = if (before == null || before == oldest || top == null) -1 else lines.indexOfFirst { it.key == before }
         if (now > 0) list.requestScrollToItem(threadListIndex(now, hasPeopleRow), list.firstVisibleItemScrollOffset - top!!.size)
     }
     // The keyboard, a new row, another text size: all of them draw this again.
@@ -423,7 +427,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            item(key = "top") { lines.first().day?.let { DayMark(it, Modifier.padding(bottom = turnGap)) } }
+            item(key = "top") { lines.firstOrNull()?.day?.let { DayMark(it, Modifier.padding(bottom = turnGap)) } }
             if (hasPeopleRow) {
                 item(key = "people-walk") {
                     Column(
@@ -552,6 +556,23 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                     }
                 }
             }
+            items(queuedAsks, key = { "queued:${it.id}" }) { queuedAsk ->
+                QueuedAskRow(
+                    queued = queuedAsk,
+                    sendNow = { model.sendQueuedAskNow(queuedAsk.id) },
+                    edit = {
+                        val item = model.takeQueuedAskForEdit(queuedAsk.id) ?: return@QueuedAskRow
+                        app.draft("").setTextAndPlaceCursorAtEnd(item.words)
+                        app.wantsField = true
+                    },
+                    cancel = { model.cancelQueuedAsk(queuedAsk.id) },
+                    modifier = Modifier
+                        .widthIn(max = READING_WIDTH - gutter * 2)
+                        .fillMaxWidth()
+                        .padding(top = turnGap)
+                        .animateItem(),
+                )
+            }
         }
         if (entryLoadState == EntryLoadState.Loading) {
             Row(
@@ -638,9 +659,85 @@ internal fun threadHeaderOffset(hasPeopleRow: Boolean): Int = if (hasPeopleRow) 
 /** LazyColumn item index for `lines[rowIndex]`. */
 internal fun threadListIndex(rowIndex: Int, hasPeopleRow: Boolean): Int = rowIndex + threadHeaderOffset(hasPeopleRow)
 
-/** LazyColumn item index for the last line in `lines`. */
-internal fun threadBottomIndex(lineCount: Int, hasPeopleRow: Boolean): Int =
-    (lineCount - 1).coerceAtLeast(0) + threadHeaderOffset(hasPeopleRow)
+/** LazyColumn item index for the last line in `lines` (plus any queued follow-up rows). */
+internal fun threadBottomIndex(lineCount: Int, hasPeopleRow: Boolean, queuedCount: Int = 0): Int =
+    (lineCount + queuedCount - 1).coerceAtLeast(0) + threadHeaderOffset(hasPeopleRow)
+
+/** A queued ask waiting for the active turn to finish: dimmed owner bubble with inline Send now, Edit and Cancel. */
+@Composable
+private fun QueuedAskRow(
+    queued: QueuedAsk,
+    sendNow: () -> Unit,
+    edit: () -> Unit,
+    cancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val brand = Brand.current
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (queued.words.isNotEmpty() || queued.files.isNotEmpty()) {
+            val shown = queued.words.ifEmpty {
+                if (queued.files.size == 1) "1 attachment" else "${queued.files.size} attachments"
+            }
+            Box(
+                Modifier
+                    .alpha(0.6f)
+                    .clip(RoundedCornerShape(Brand.panel))
+                    .background(brand.card)
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                BasicText(shown, style = body(brand.ink))
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText("Queued", style = small(brand.muted))
+            Row(
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(role = Role.Button, onClick = sendNow)
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_send), contentDescription = null, modifier = Modifier.size(14.dp), tint = brand.ink)
+                BasicText("Send now", style = small(brand.ink))
+            }
+            Row(
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(role = Role.Button, onClick = edit)
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_pencil), contentDescription = null, modifier = Modifier.size(14.dp), tint = brand.muted)
+                BasicText("Edit", style = small(brand.muted))
+            }
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = "Cancel queued message", onClick = cancel),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_close),
+                    contentDescription = "Cancel queued message",
+                    modifier = Modifier.size(15.dp),
+                    tint = brand.muted,
+                )
+            }
+        }
+    }
+}
 
 /** Tells TalkBack that an answer ended: its words come in unsaid, and the line of what Life does only goes away. */
 @Composable
