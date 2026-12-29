@@ -15,8 +15,18 @@ extension SourceStore {
 
     /// Every pendant with pages here, one replaced since included.
     public func devices() throws -> [String] {
-        try db.query("SELECT DISTINCT device_id FROM receipts") { $0.text(0) }
+        try db.query(Self.eachDevice) { $0.text(0) }
     }
+
+    /// Jumps from one pendant to the next in the primary key. Every upload pass asks, and `DISTINCT` reads every receipt.
+    static let eachDevice = """
+        WITH RECURSIVE each(id) AS (
+            SELECT MIN(device_id) FROM receipts
+            UNION ALL
+            SELECT (SELECT MIN(device_id) FROM receipts WHERE device_id > each.id) FROM each WHERE each.id IS NOT NULL
+        )
+        SELECT id FROM each WHERE id IS NOT NULL
+        """
 
     /// The pages still here that may have been captured in `range`: nothing arrives before it is captured, and a page that
     /// arrived long after the range counts only when the pendant's clock says so to the hour, or says nothing.
