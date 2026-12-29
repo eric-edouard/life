@@ -88,7 +88,7 @@ class MatterPictures : Pictures() {
         openIt(PIANO_NAME)
         scrollTo("View request")
         tap("View request")
-        see("Tell the agent…")
+        see("Something else")
         scrollTo(PIANO_NAME)
     }
 

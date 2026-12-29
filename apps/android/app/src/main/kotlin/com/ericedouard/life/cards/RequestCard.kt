@@ -684,7 +684,7 @@ fun RequestCard(
                 if (isLargeText) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { rest(Modifier.fillMaxWidth()) }
                 else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { rest(Modifier.weight(1f)) }
                 back?.let { BasicText(it, Modifier.alpha(if (isAnyBusy || isAnyConfirmed) 0f else 1f), style = small(brand.muted)) }
-            } else if (isYesNoRow(mainOptions, card.multiSelect)) {
+            } else if (!card.takesSomethingElse && isYesNoRow(mainOptions, card.multiSelect)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     mainOptions.forEach { option ->
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
