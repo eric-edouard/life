@@ -26,15 +26,18 @@ const HOUSE = String.raw`${DIGIT}{1,5}(?:[/-]${DIGIT}{1,5}){0,2}(?:\s?(?:bis|ter
 const SPACE = String.raw`[ \t\u00A0\u202F]`;
 const GAP = `${SPACE}+`;
 /** An abbreviation keeps its full stop ("St. Germain"); any other word's ends the sentence, and the address. */
-const ABBREVIATED = String.raw`(?:\p{Lu}|St|Ste|Sta|Sto|Dr|Dra|Mgr|Gén|Gal|Gral|Mal|Cdt|Cap|Col|Eng|Prof|Pr|Av)\.`;
+const ABBREVIATED = String.raw`(?:(?:\p{Lu}\.-?)*\p{Lu}|St|Ste|Sta|Sto|Dr|Dra|Mgr|Gén|Gal|Gral|Mal|Cdt|Cap|Col|Eng|Prof|Pr|Av)\.`;
 const CAPITAL = String.raw`(?:${ABBREVIATED}|(?:[dDlL]['’])?\p{Lu}[\p{L}\p{M}'’–-]{0,40})`;
 const JOINING = String.raw`(?:de|du|des|la|le|les|el|los|las|del|della|dei|di|da|do|dos|das|van|von|der|den|the|of|et|y|e)`;
 /** A street's name, on one line: its joining words and one word, then more only while capitalized, so a sentence going on stays out. */
 const NAME = String.raw`(?:${JOINING}${GAP}){0,3}(?:${ABBREVIATED}|[\p{L}\p{M}'’–-]{1,40})(?:${GAP}(?:${JOINING}${GAP}){0,2}${CAPITAL}){0,5}`;
 const PROPER_NAME = String.raw`(?:${JOINING}${GAP}){0,3}${CAPITAL}(?:${GAP}(?:${JOINING}${GAP}){0,2}${CAPITAL}){0,5}`;
 
+const MONTH = cased(
+  "janvier février mars avril mai juin juillet août septembre octobre novembre décembre gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre enero febrero abril mayo junio julio septiembre octubre noviembre diciembre janeiro fevereiro março maio junho julho setembro outubro novembro dezembro"
+);
 /** A street named after a day: "du 8 Mai 1945", "25 Aprile", "2 de Mayo", "25 de Abril". */
-const DAY = String.raw`(?:(?:du|del|dos|do|de)${GAP})?\d{1,2}(?:er|[º°])?${GAP}(?:de${GAP})?(?:${cased("janvier février mars avril mai juin juillet août septembre octobre novembre décembre gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre enero febrero abril mayo junio julio septiembre octubre noviembre diciembre janeiro fevereiro março maio junho julho setembro outubro novembro dezembro")})(?!\p{L})(?:${GAP}(?:de${GAP})?(?:1[89]|20)\d{2}(?!\d))?`;
+const DAY = String.raw`(?:(?:du|del|dos|do|de)${GAP})?\d{1,2}(?:er|[º°])?${GAP}(?:de${GAP})?(?:${MONTH})(?!\p{L})(?:${GAP}(?:de${GAP})?(?:1[89]|20)\d{2}(?!\d))?`;
 
 /** Street words that are little else: French, Spanish, Catalan, Portuguese, Italian, Romanian, Polish, Czech, Russian, Ukrainian, Greek, Hebrew, Arabic, Indonesian, Vietnamese, Thai in Latin letters. */
 const STREET = cased(
@@ -51,7 +54,7 @@ const BEFORE_NUMBER = String.raw`,?${SPACE}*(?:[nN](?:[º°.]|[oOrR][.:]?)?${SPA
 
 const ENGLISH = String.raw`(?:${cased("street road avenue lane boulevard highway crescent")}|St|Rd|Ave|Ln|Blvd|Hwy|Dr|Ct|Pkwy|Drive|Court|Way|Terrace|Parkway|Alley|Square|Place|Close|Soi)`;
 /** What a number before a capitalized word counts, never a street: "15 Minute Drive", "2 Bed Terrace". */
-const COUNTED = String.raw`(?!(?:AM|PM|Mins?|Minutes?|Hours?|Days?|Weeks?|Months?|Years?|More|In|On|At|Of|Bed|Beds|Bedrooms?|People|Km|Miles?)(?!\p{L}))`;
+const COUNTED = String.raw`(?!(?:AM|PM|Uhr|Mins?|Minutes?|Hours?|Days?|Weeks?|Months?|Years?|More|In|On|At|Of|Bed|Beds|Bedrooms?|People|Km|Miles?)(?!\p{L}))`;
 /** German words with a street's ending that are none. */
 const NO_STREET =
   "(?!(?:Park|Sitz|Stell|Spiel|Arbeits|Steh|Liege)platz|(?:Um|Hin|Rück|Arbeits)weg)";
@@ -64,7 +67,7 @@ const PATTERNS = [
   // 12 rue de la Paix
   String.raw`${START}${HOUSE},?${GAP}(?:(?:${STREET})${GAP}(?:${DAY}|${NAME})|(?:${MAYBE_STREET})${GAP}(?:${DAY}|${PROPER_NAME}))${TAIL}`,
   // Calle Mayor 12, ul. Prosta 5, Via Roma, 12
-  String.raw`${START}(?:(?:${STREET})${GAP}(?:${DAY}|${NAME})|(?:${NAMED_THEN_NUMBER})${GAP}(?:${DAY}|${PROPER_NAME}))${BEFORE_NUMBER}${HOUSE}${TAIL}`,
+  String.raw`${START}(?:(?:${STREET})${GAP}(?:${DAY}|${NAME})|(?:${NAMED_THEN_NUMBER})${GAP}(?:${DAY}|${PROPER_NAME}))${BEFORE_NUMBER}(?!\d{1,2}${GAP}(?:de${GAP})?(?:${MONTH})(?!\p{L}))${HOUSE}${TAIL}`,
   // 221B Baker Street, 99/1 Sukhumvit Rd., 99/1 Pattanakan 30 Rd
   String.raw`${START}${HOUSE},?${GAP}(?:[NSEW]\.?${GAP})?${COUNTED}(?:(?:${CAPITAL}|\d{1,3}(?:st|nd|rd|th))${GAP}){1,4}(?:\d{1,3}\s?(?:[rR]d|[rR]oad)|${ENGLISH})(?![\p{L}\p{M}])\.?(?:${SPACE}${DIGIT}{1,3}(?![\p{L}\p{N}:.,%]))?${TAIL}`,
   // 99/1 Sukhumvit Soi 11, Soi Ari 4, 99/1 Moo 5
