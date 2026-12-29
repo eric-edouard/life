@@ -900,7 +900,7 @@
   },
   "apps/server/src/agent-service/registered-agent-tools/agent-tool-caller.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts": {
