@@ -217,6 +217,7 @@ class PressCoordinator(
                 hear = { clip -> hearPress(target, http(target), clip) { audio.maySend(clip, pairing) && current() } },
                 send = { request, key ->
                     val result = AskResult.parse(life.askLife(request, key))
+                    if (result is AskResult.Reply || result is AskResult.Working) queue.landed(pairing, setOf(key))
                     if (current()) trackReply(key, result)
                 },
                 pressStatus = pressStatus,

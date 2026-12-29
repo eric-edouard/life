@@ -968,7 +968,7 @@ class Store(private val context: Context) {
         val chunks = page.audioChunks()
         cacheLivePage(page, chunks)
         // After its sound: whoever waits for this page's end finds its words already there.
-        liveAudio.liveAudio.recordPageEnd(page.boot, page.index, page.endsWithStopSession, hasAudio = chunks.isNotEmpty())
+        liveAudio.liveAudio.recordPageEnd(page.boot, page.index, page.endsWithStopSession, hasAudio = chunks.isNotEmpty() || page.audioMillis > 0)
     }
 
     private fun cacheLivePage(page: LimitlessPage, chunks: List<LimitlessPage.AudioChunk>) {
