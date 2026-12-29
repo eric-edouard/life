@@ -106,7 +106,7 @@ class ActionStateTest {
         val (key, start) = "obs_1" to Instant.EPOCH
         fun at(seconds: Long) = start.plusSeconds(seconds)
         book.begin(key, start)
-        book.apply(ActionEvent.Planned(emptyList(), 10.0, start), key, "a", at(1))
+        book.apply(ActionEvent.Planned(emptyList(), null, start), key, "a", at(1))
         assertEquals(8L, book.silence(key, at(8))!!.seconds)
         assertTrue(book.isStillWorking(key, at(5)))
         book.apply(ActionEvent.Passed("connection_retry", start), key, "a", at(12))

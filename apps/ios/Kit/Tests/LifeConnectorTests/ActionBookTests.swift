@@ -31,7 +31,7 @@ import Testing
     var book = ActionBook<String>()
     let (key, start) = ("answer:obs_1", Date(timeIntervalSince1970: 0))
     _ = book.begin(key, at: start)
-    _ = book.apply(.planned([], limitSeconds: 10, at: start), to: key, begunIn: 0, at: start.addingTimeInterval(1))
+    _ = book.apply(.planned([], limitSeconds: nil, at: start), to: key, begunIn: 0, at: start.addingTimeInterval(1))
     #expect(book.silence(of: key, at: start.addingTimeInterval(8)) == 8)
     #expect(book.isStillWorking(key, at: start.addingTimeInterval(5)))
     _ = book.apply(
