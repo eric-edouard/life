@@ -29,6 +29,7 @@ import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
 import {
   BRIDGES_JOB,
   bridgeConfigOf,
+  bringBackBridges,
   doublePuppetTokenOf,
   ensureBridgeAdded,
   generateHardenedHomeserverConfig,
@@ -857,4 +858,77 @@ test("whatsapp-over-100-mib: a bridge that limits its downloads takes the larges
   expect(
     bridgeConfigOf(GENERATED, { ...options, network: "line" })
   ).not.toHaveProperty("matrix");
+});
+
+// 29 Dec 2026: nothing started the bridges again after launchd lost their job; his WhatsApp Send was refused.
+describe("bridges-never-brought-back", () => {
+  /** One pass: whether launchd has the job at each look, and what each turn of the lock finds. */
+  const pass = async ({
+    hosts = [true, true],
+    isServed = true,
+    stopped,
+  }: {
+    hosts?: boolean[];
+    isServed?: boolean;
+    stopped: boolean[];
+  }) => {
+    const done: string[] = [];
+    const isBack = await bringBackBridges({
+      inTurn: async (run) => {
+        done.push("turn");
+        return await run();
+      },
+      isHost: () => hosts.shift() ?? false,
+      isServed: () => isServed,
+      isStopped: () => Promise.resolve(stopped.shift() ?? false),
+      restart: () => {
+        done.push("restart");
+        return Promise.resolve();
+      },
+    });
+    return { done, isBack };
+  };
+
+  it("a job launchd lost is started again, once, in turn", async () => {
+    expect(await pass({ stopped: [true, true] })).toEqual({
+      done: ["turn", "restart"],
+      isBack: true,
+    });
+  });
+
+  it("bridges that run, or were never set up, are left alone", async () => {
+    const left = { done: [], isBack: false };
+    expect(await pass({ stopped: [false] })).toEqual(left);
+    expect(await pass({ isServed: false, stopped: [true] })).toEqual(left);
+  });
+
+  it("a restart, a move or a takeover that came while it waited its turn is never undone", async () => {
+    const left = { done: ["turn"], isBack: false };
+    expect(await pass({ stopped: [true, false] })).toEqual(left);
+    expect(await pass({ hosts: [false], stopped: [true, true] })).toEqual(left);
+    // The move's mark came during the second look.
+    expect(await pass({ hosts: [true, false], stopped: [true, true] })).toEqual(
+      left
+    );
+  });
+
+  it("a test never starts the real ones", async () => {
+    mkdirSync(dirname(HOMESERVER_YAML), { recursive: true });
+    const had = existsSync(HOMESERVER_YAML);
+    if (!had) {
+      writeFileSync(HOMESERVER_YAML, "");
+    }
+    try {
+      await expect(
+        bringBackBridges({
+          isHost: () => true,
+          isStopped: () => Promise.resolve(true),
+        })
+      ).rejects.toThrow(/would change the Life running on this Mac/);
+    } finally {
+      if (!had) {
+        rmSync(HOMESERVER_YAML, { force: true });
+      }
+    }
+  });
 });

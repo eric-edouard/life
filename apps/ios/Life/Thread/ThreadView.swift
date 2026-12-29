@@ -135,6 +135,13 @@ struct ThreadView: View, Equatable {
         }
     }
 
+    /// Under the last row, room for "2 new messages" while it stands there. It goes once he has gone up to those words, or
+    /// sends: the end is then out of sight or moves anyway, so nothing he reads does.
+    private var footRoom: CGFloat {
+        let gutter = catalog.number("thread.gutter")
+        return thread.unreadAbove == nil ? gutter : max(gutter, Metrics.disc + Metrics.Spacing.xs + Metrics.Spacing.s)
+    }
+
     /// Scrolls up only as far as a question's end needs to clear the field, and never past its start.
     private func keepAboveField(_ question: CGRect) {
         place.question = question
@@ -706,7 +713,8 @@ struct ThreadView: View, Equatable {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, catalog.number("thread.gutter"))
+                .padding(.top, catalog.number("thread.gutter"))
+                .padding(.bottom, footRoom)
             }
             .coordinateSpace(.named(Self.space))
             .background {

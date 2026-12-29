@@ -1,8 +1,16 @@
 package com.ericedouard.life.ui
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -13,10 +21,13 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -97,3 +108,43 @@ internal fun Modifier.shows(landed: LandedWords): Modifier = this
         val layout = landed.layout() ?: return@drawWithContent
         translate(top = -landed.scroll.value.toFloat()) { for (fresh in landed.words.fresh) ink(layout, fresh, landed.now) }
     }
+
+/**
+ * A field whose words its caller holds, `landed` among them. Words he did not type (dictated, a draft) leave the caret after
+ * them. It scrolls here past `maxLines`: `BasicTextField` keeps its own scroll to itself. `fieldModifier` is the field's own (its focus).
+ */
+@Composable
+internal fun LandingTextField(
+    text: String,
+    onTextChange: (String) -> Unit,
+    landed: LandedWords,
+    modifier: Modifier = Modifier,
+    fieldModifier: Modifier = Modifier,
+    maxLines: Int = 8,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    val ink = Brand.current.ink
+    val style = body(ink)
+    var field by remember { mutableStateOf(TextFieldValue()) }
+    val shown = field.takeIf { it.text == text } ?: TextFieldValue(text, TextRange(text.length))
+    // Kept, so the same words coming back later never bring an old caret with them.
+    SideEffect { if (field.text != text) field = shown }
+    val line = with(LocalDensity.current) { style.lineHeight.toDp() }
+    Box(modifier.heightIn(max = line * maxLines).shows(landed).verticalScroll(landed.scroll)) {
+        BasicTextField(
+            value = shown,
+            onValueChange = { changed ->
+                field = changed
+                // Else the caret alone moved.
+                if (changed.text != text) onTextChange(changed.text)
+            },
+            modifier = fieldModifier.fillMaxWidth(),
+            textStyle = style,
+            cursorBrush = SolidColor(ink),
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            onTextLayout = { layout -> landed.layout = { layout } },
+        )
+    }
+}

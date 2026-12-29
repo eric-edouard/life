@@ -1,7 +1,13 @@
 package com.ericedouard.life.thread
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandIn
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -277,7 +283,7 @@ internal fun ModelNameDetailRow(
 /** Compact toolbar pill, level with Pendant and Settings while scrolling (#5411): the model, and while agents run a second,
  * quiet row for them (the owner's pick B, "One list", 29 Dec 2026). */
 @Composable
-internal fun MainSessionPill(presentation: MainSessionPillPresentation, work: AgentWork?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MainSessionPill(presentation: MainSessionPillPresentation, work: AgentWork?, isOpen: Boolean, onClick: () -> Unit) {
     val brand = Brand.current
     val label = if (presentation.isCompacting) "Compacting…" else presentation.modelTitle
     val working = work?.label
@@ -287,13 +293,15 @@ internal fun MainSessionPill(presentation: MainSessionPillPresentation, work: Ag
         else -> brand.ok
     }
     Column(
-        modifier
+        // Open, the list takes its place: it stays only to hold that place in the bar.
+        (if (isOpen) Modifier.alpha(0f) else Modifier)
             .widthIn(max = if (working == null) 148.dp else 188.dp)
             .heightIn(min = if (working == null) 32.dp else 44.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(brand.card)
-            .clickable(onClick = onClick)
+            .clickable(enabled = !isOpen, onClick = onClick)
             .clearAndSetSemantics {
+                if (isOpen) return@clearAndSetSemantics
                 contentDescription = listOfNotNull(presentation.talkBackLabel, working).joinToString(", ")
                 role = Role.Button
             }
@@ -321,7 +329,7 @@ internal fun MainSessionPill(presentation: MainSessionPillPresentation, work: Ag
 }
 
 /**
- * The open pill, under the toolbar: Life first (its warmth and how full its context is, and Change), then each agent,
+ * The open pill, grown in place from the toolbar's over the buttons beside it: Life first (its warmth and how full its context is, and Change), then each agent,
  * then the plugin's chat. The agents scroll once they would pass the field; Life and the plugin stay in sight.
  */
 @Composable
@@ -331,13 +339,19 @@ internal fun MainSessionDetails(
     onClose: () -> Unit,
     onChangeModel: () -> Unit,
     pluginChatName: String?,
+    pluginChatNote: String?,
     onOpenPluginChat: () -> Unit,
     modifier: Modifier = Modifier,
     agents: @Composable ColumnScope.() -> Unit,
 ) {
     val brand = Brand.current
     val panelColor = pillPanelColor()
-    PillDetailsPanel(isExpanded, modifier, PaddingValues(horizontal = 14.dp, vertical = 8.dp), spacing = 0.dp) {
+    val still = isReducedMotion
+    PillDetailsPanel(
+        isExpanded, modifier, PaddingValues(horizontal = 14.dp, vertical = 8.dp), spacing = 0.dp,
+        enter = if (still) fadeIn() else fadeIn() + expandIn(Motion.toastSpec(), expandFrom = Alignment.TopEnd),
+        exit = if (still) fadeOut() else fadeOut() + shrinkOut(Motion.toastSpec(), shrinkTowards = Alignment.TopEnd),
+    ) {
         LifeRow(presentation, onClose, onChangeModel)
         presentation.pendingSwitchText?.let {
             BasicText(it, Modifier.padding(start = AGENT_DISC + 12.dp, bottom = 8.dp), style = small(brand.muted).copy(fontSize = 13.sp))
@@ -361,7 +375,10 @@ internal fun MainSessionDetails(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Disc { Icon(painterResource(R.drawable.ic_chat), contentDescription = null, Modifier.size(16.dp), tint = brand.ink) }
-                BasicText(pluginChatName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = rowTitle(brand.ink))
+                Column {
+                    BasicText(pluginChatName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = rowTitle(brand.ink))
+                    if (pluginChatNote != null) BasicText(pluginChatNote, style = small(brand.muted).copy(fontSize = 13.sp))
+                }
             }
         }
     }
@@ -374,10 +391,12 @@ internal fun PillDetailsPanel(
     modifier: Modifier = Modifier,
     padding: PaddingValues = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 16.dp),
     spacing: Dp = 8.dp,
+    enter: EnterTransition = fadeIn() + expandIn(),
+    exit: ExitTransition = shrinkOut() + fadeOut(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val brand = Brand.current
-    AnimatedVisibility(visible = isExpanded, modifier = modifier) {
+    AnimatedVisibility(visible = isExpanded, modifier = modifier, enter = enter, exit = exit) {
         Surface(
             modifier = Modifier
                 .widthIn(max = 420.dp)

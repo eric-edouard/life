@@ -363,6 +363,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   its own after a second. Each bubble of a multi-message draft turns solid only when that message is confirmed sent, and
   confirmed bubbles stay solid however the send ends. A failure returns the buttons with Life's reason on one line under
   them, never goes away on its own, and a send or calendar add that may have gone is never offered again.
+  A send that did not go says "Not sent" and why on its row too, before its due day, and on its card with Try again, on
+  every device and after the app starts again.
   Every button that waits on Life shows it at once: its own spinner, the others faded and off, then its result or
   its failure in words, never a silent tap (his ask of 6 Dec 2026).
 - Voices to name open on their list: each waiting voice with Life's question and its reason, or where and when it was

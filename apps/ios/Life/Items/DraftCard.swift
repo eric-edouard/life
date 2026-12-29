@@ -253,7 +253,8 @@ struct DraftCard: View {
         return DraftBarState.of(
             action: action, tapped: tapped, send: answers.send?.id, isRedrafting: isRedrafting,
             laterUntil: card.laterUntil, isAnswerable: isAnswerable,
-            stopLine: remainderChain?.stopLine(remaining: shownDraft?.bubbleWords.count ?? 0))
+            stopLine: remainderChain?.stopLine(remaining: shownDraft?.bubbleWords.count ?? 0),
+            notSent: card.notSent)
     }
     private var delivery: DraftDelivery {
         if isSent { return .sent }
@@ -612,6 +613,14 @@ extension DraftCard {
             case .writing: nil
             }
         }
+        /// His last Send of it that did not go, as Life holds it.
+        var notSent: RequestForOwner.NotSent? {
+            switch self {
+            case .request(let card): card.notSent
+            case .page(let draft, _, _, _): draft.failedSend
+            case .writing: nil
+            }
+        }
         var title: String {
             switch self {
             case .request(let card): card.head?.name ?? card.title
@@ -721,7 +730,7 @@ extension DraftCard {
                     handEditedAt: card.handEditedAt, askAgainAt: card.askAgainAt,
                     edits: card.edits ?? [], revision: card.revision,
                     isRevisable: card.draft != nil && !card.isLifesOwn,
-                    isRecipientGuessed: card.isRecipientGuessed)
+                    isRecipientGuessed: card.isRecipientGuessed, failedSend: card.notSent)
             }
         }
     }

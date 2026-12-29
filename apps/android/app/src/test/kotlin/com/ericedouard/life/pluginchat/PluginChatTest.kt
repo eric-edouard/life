@@ -125,7 +125,10 @@ class PluginChatTest {
     @Test
     fun switchCouplingRulesAccessForcesSituationOn() {
         val initial = PluginChatSwitches(continueConversation = false, knowsSituation = false, accessToLife = false)
+        assertTrue(initial.isApart)
+        assertFalse(initial.copy(continueConversation = true).isApart)
         val withAccess = initial.withAccessToLife(true)
+        assertFalse(withAccess.isApart)
         assertTrue(withAccess.accessToLife)
         assertTrue(withAccess.knowsSituation)
 

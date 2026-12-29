@@ -84,6 +84,8 @@ public struct PluginChat: Decodable, Equatable, Sendable {
         public var accessToLife: Bool {
             didSet { if accessToLife { knowsSituation = true } }
         }
+        /// It gets nothing of Life's: no recent conversation, situation or lookup.
+        public var isApart: Bool { !continueConversation && !knowsSituation && !accessToLife }
     }
 
     public struct Message: Decodable, Identifiable, Equatable, Sendable {

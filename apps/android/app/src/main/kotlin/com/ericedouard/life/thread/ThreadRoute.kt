@@ -7,17 +7,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -165,73 +171,80 @@ fun ThreadRoute(app: App) {
         )
     }
     val showModelPill = !isInterviewing && (mainSessionPill.hasKnownModel || mainSessionPill.isCompacting || app.thread.outOfReachSince != null || pluginChatName != null || hasAgents || isPillOpen)
-    PageFrame(
-        app,
-        "Life",
-        isRoot = true,
-        actionsLeading = {
-            if (showModelPill) {
-                val work = agents.work.takeIf { app.thread.outOfReachSince == null }
-                MainSessionPill(mainSessionPill, work, onClick = { app.isSessionPillOpen = !isPillOpen })
-            }
-        },
-        field = field,
-    ) { padding ->
-        val isThreadEmpty = app.thread.timeline.lines.isEmpty()
-        if (isInterviewing && isThreadEmpty) return@PageFrame ScrollingColumn(padding) { Interview(later = app.setup::finishInterview) }
-        val showInterviewBelow = isInterviewing && !isThreadEmpty
-        val sides = LocalLayoutDirection.current
-        Box(Modifier.fillMaxSize()) {
-            Column {
-                val threadPadding = if (!showInterviewBelow) padding
-                else PaddingValues(
-                    padding.calculateStartPadding(sides),
-                    padding.calculateTopPadding(),
-                    padding.calculateEndPadding(sides),
-                    0.dp,
-                )
-                if (showInterviewBelow) {
-                    Box(Modifier.weight(1f)) { ThreadScreen(app, threadPadding) }
-                    Column(
-                        Modifier.fillMaxWidth().padding(
-                            start = LocalDesign.current[DesignBasic.Gutter].dp,
-                            end = LocalDesign.current[DesignBasic.Gutter].dp,
-                            top = 12.dp,
-                            bottom = padding.calculateBottomPadding() + 12.dp,
-                        ),
-                    ) { Interview(later = app.setup::finishInterview) }
-                } else {
-                    ThreadScreen(app, threadPadding)
+    var fieldRoom by remember { mutableStateOf(0.dp) }
+    Box(Modifier.fillMaxSize()) {
+        PageFrame(
+            app,
+            "Life",
+            isRoot = true,
+            actionsLeading = {
+                if (showModelPill) {
+                    val work = agents.work.takeIf { app.thread.outOfReachSince == null }
+                    MainSessionPill(mainSessionPill, work, isPillOpen, onClick = { app.isSessionPillOpen = true })
                 }
-            }
-            if (showModelPill) {
-                if (isPillOpen) {
-                    Box(
-                        Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClickLabel = "Close") {
-                            app.isSessionPillOpen = false
-                        },
+            },
+            field = field,
+        ) { padding ->
+            SideEffect { fieldRoom = padding.calculateBottomPadding() }
+            val isThreadEmpty = app.thread.timeline.lines.isEmpty()
+            if (isInterviewing && isThreadEmpty) return@PageFrame ScrollingColumn(padding) { Interview(later = app.setup::finishInterview) }
+            val showInterviewBelow = isInterviewing && !isThreadEmpty
+            val sides = LocalLayoutDirection.current
+            Box(Modifier.fillMaxSize()) {
+                Column {
+                    val threadPadding = if (!showInterviewBelow) padding
+                    else PaddingValues(
+                        padding.calculateStartPadding(sides),
+                        padding.calculateTopPadding(),
+                        padding.calculateEndPadding(sides),
+                        0.dp,
                     )
-                }
-                MainSessionDetails(
-                    mainSessionPill,
-                    isExpanded = isPillOpen,
-                    onClose = { app.isSessionPillOpen = false },
-                    onChangeModel = {
-                        app.isSessionPillOpen = false
-                        app.openSettings(SettingsOpening(listOf(SettingsPath.Ai(AiPage.Agents))))
-                    },
-                    pluginChatName = pluginChatName,
-                    onOpenPluginChat = {
-                        app.isSessionPillOpen = false
-                        app.pages.open(PluginChatPage)
-                    },
-                    modifier = Modifier.align(Alignment.TopCenter)
-                        .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
-                ) {
-                    AgentWorkList(app, isOutOfReach = app.thread.outOfReachSince != null, now = now) { matter ->
-                        app.isSessionPillOpen = false
-                        app.pages.open(matter)
+                    if (showInterviewBelow) {
+                        Box(Modifier.weight(1f)) { ThreadScreen(app, threadPadding) }
+                        Column(
+                            Modifier.fillMaxWidth().padding(
+                                start = LocalDesign.current[DesignBasic.Gutter].dp,
+                                end = LocalDesign.current[DesignBasic.Gutter].dp,
+                                top = 12.dp,
+                                bottom = padding.calculateBottomPadding() + 12.dp,
+                            ),
+                        ) { Interview(later = app.setup::finishInterview) }
+                    } else {
+                        ThreadScreen(app, threadPadding)
                     }
+                }
+            }
+        }
+        // Over the bar too: the open pill grows from the closed one's place, and a tap anywhere else closes it.
+        if (showModelPill) {
+            if (isPillOpen) {
+                Box(
+                    Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClickLabel = "Close") {
+                        app.isSessionPillOpen = false
+                    },
+                )
+            }
+            MainSessionDetails(
+                mainSessionPill,
+                isExpanded = isPillOpen,
+                onClose = { app.isSessionPillOpen = false },
+                onChangeModel = {
+                    app.isSessionPillOpen = false
+                    app.openSettings(SettingsOpening(listOf(SettingsPath.Ai(AiPage.Agents))))
+                },
+                pluginChatName = pluginChatName,
+                pluginChatNote = app.pluginChat.entryNote,
+                onOpenPluginChat = {
+                    app.isSessionPillOpen = false
+                    app.pages.open(PluginChatPage)
+                },
+                modifier = Modifier.align(Alignment.TopEnd)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(bottom = fieldRoom),
+            ) {
+                AgentWorkList(app, isOutOfReach = app.thread.outOfReachSince != null, now = now) { matter ->
+                    app.isSessionPillOpen = false
+                    app.pages.open(matter)
                 }
             }
         }

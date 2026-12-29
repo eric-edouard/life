@@ -138,6 +138,10 @@ test.skipIf(browser === null)(
     page.on("pageerror", (error) => {
       errors.push(error.stack ?? error.message);
     });
+    // The made-up data copy is already set up, so the real read moves on from this step as soon as it lands.
+    await page.route("**/app", (route) =>
+      route.fulfill({ json: { started: false } })
+    );
     await page.goto(setup.url);
     await page.locator("h2.q", { hasText: "Welcome to Life" }).waitFor();
     expect(errors).toEqual([]);
@@ -4130,6 +4134,8 @@ test.skipIf(!browser)(
     const webGate = Promise.withResolvers<void>();
     try {
       page.setDefaultTimeout(4000);
+      // Without this, `before` can be read while the step still rises in.
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.route("**/app", (route) =>
         route.fulfill({ json: { phonePaired: true, started: true } })
       );

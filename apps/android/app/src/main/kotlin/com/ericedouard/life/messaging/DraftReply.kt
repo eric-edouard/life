@@ -302,6 +302,7 @@ fun chatDraftBarState(
         isRedrafting = isRedrafting,
         laterUntil = draft.laterUntil,
         isAnswerable = true,
+        notSent = draft.failedSend,
     )
 }
 

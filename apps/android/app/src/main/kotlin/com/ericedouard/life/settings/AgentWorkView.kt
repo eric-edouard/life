@@ -25,6 +25,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
@@ -85,17 +88,15 @@ internal fun WorkRing(
     Box(modifier.size(diameter), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(diameter)) {
             val stroke = Stroke(width = (if (hasMark) 2.dp else 1.5.dp).toPx(), cap = StrokeCap.Round)
-            drawCircle(color = if (isFinished) arcColor.copy(alpha = 0.3f) else track, style = stroke)
+            // Whole inside its own square: what fades the closed pill's rings cuts anything drawn past it.
+            val corner = Offset(stroke.width / 2, stroke.width / 2)
+            val oval = Size(size.width - stroke.width, size.height - stroke.width)
+            fun arc(color: Color, startAngle: Float, sweepAngle: Float) = drawArc(color, startAngle, sweepAngle, useCenter = false, corner, oval, style = stroke)
+            arc(if (isFinished) arcColor.copy(alpha = 0.3f) else track, 0f, 360f)
             when {
-                isFinished -> drawArc(color = arcColor, startAngle = 0f, sweepAngle = 360f, useCenter = false, style = stroke)
-                progress != null -> drawArc(
-                    color = arcColor,
-                    startAngle = -90f,
-                    sweepAngle = (progress * 360.0).toFloat().coerceIn(8f, 360f),
-                    useCenter = false,
-                    style = stroke,
-                )
-                else -> drawArc(color = arcColor, startAngle = -135f + angle, sweepAngle = 90f, useCenter = false, style = stroke)
+                isFinished -> arc(arcColor, 0f, 360f)
+                progress != null -> arc(arcColor, -90f, (progress * 360.0).toFloat().coerceIn(8f, 360f))
+                else -> arc(arcColor, -135f + angle, 90f)
             }
         }
         if (isFinished && work.isDone) {

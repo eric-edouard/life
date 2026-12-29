@@ -105,7 +105,7 @@ struct RootView: View {
     @Environment(\.systemRailEdge) private var sideBar
 
     private var showsDedicatedOnboarding: Bool {
-        !life.isPaired || life.pairOffer?.isFirst == true
+        !life.isPaired || life.pairOffer?.isFirst == true || onboarding.isAgain
             || (onboarding.record.showsFlow && !onboarding.isPutOff)
     }
 
@@ -1446,6 +1446,7 @@ struct RootView: View {
     }
 
     private func handleNotificationRoute(_ route: NotificationRoute) {
+        if case .chatMessagesRemoved = route {} else { onboarding.isAgain = false }
         dismissKeyboard()
         switch route {
         case let .requestForOwner(pushId, card, origin, client, name):
@@ -1579,7 +1580,10 @@ struct RootView: View {
         }
         let isTalkTap = TalkToLifeIntent.isOpening
         TalkToLifeIntent.isOpening = false
-        switch LinkAction(url: url, isPairLink: offer != nil, isPairing: life.pairOffer?.phase == .pairing) {
+        let action = LinkAction(url: url, isPairLink: offer != nil, isPairing: life.pairOffer?.phase == .pairing)
+        // Something he asked for is behind setup opened again: it makes way.
+        if case .ignore = action {} else { onboarding.isAgain = false }
+        switch action {
         case .pair:
             guard let offer else { return }
             offer.isFirst = !life.isPaired

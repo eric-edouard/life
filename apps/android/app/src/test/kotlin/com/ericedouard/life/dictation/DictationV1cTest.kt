@@ -165,7 +165,14 @@ class DictationV1cTest {
             assertEquals(1, recovery.pending("chat:a").size)
 
             // Matching target inserts once, deletes recovery, and NEVER auto-sends unsure words.
-            assertTrue(applyLandedText(engine, landedUnsure, "chat:a", "Hi", { applied = it }, { autoSent++ }))
+            var inserted: String? = null
+            assertTrue(
+                applyLandedText(
+                    engine, landedUnsure, "chat:a", "Hi", { applied = it }, { autoSent++ },
+                    onInserted = { range, text -> inserted = text.substring(range.min, range.max) },
+                ),
+            )
+            assertEquals("only the new words are told as new", "Meet at 8", inserted?.trim())
             assertEquals("Hi Meet at 8", applied)
             assertEquals(0, autoSent)
             assertTrue(recovery.pending("chat:a").isEmpty())

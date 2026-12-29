@@ -270,6 +270,12 @@ public struct Onboarding: Codable, Equatable, Sendable {
         self.computer = computer ?? self.computer
     }
 
+    /// He opens setup again from Settings: from its start, nothing left for later. It counts as finished, so closing it,
+    /// or the app, never brings it back by itself.
+    public mutating func reopen() {
+        (hasCompletedFlow, page, laterPages) = (true, nil, nil)
+    }
+
     /// A "Not now" from the setup before this one is a page left for later: offered at the end of the day, and asked as
     /// any other there.
     public mutating func leaveSkippedForLater() {
