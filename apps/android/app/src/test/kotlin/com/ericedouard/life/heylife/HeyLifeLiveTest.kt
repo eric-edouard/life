@@ -67,14 +67,14 @@ class HeyLifeLiveTest {
                     pairingId = { "p1" },
                     nowMs = { now },
                     audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 1_600L) },
-                    fetchVerified = { HeyLifeVerified(why = "no_wake") },
+                    fetchVerified = { HeyLifeVerified(why = "not_his") },
                 )
                 coord.onWake(1_000L, 1_300L)
                 coord.onSpeechFrame(1_000L, true, 600L)
                 // Simulate a delayed last frame, 40 ms before the recording deadline.
                 now = 16_600L + 180_000L - 40L
                 coord.onSpeechFrame(1_600L, false, 1_300L)
-                assertEquals(HeyLifeWait.MissedWake, coord.state.value?.waitingOn)
+                assertEquals(HeyLifeWait.Recording, coord.state.value?.waitingOn)
                 when (action) {
                     "resumed" -> coord.onSpeechFrame(3_000L, true, 600L)
                     "replaced" -> coord.onWake(now, now + 300L)
@@ -335,7 +335,7 @@ class HeyLifeLiveTest {
                 scope = scope,
                 pairingId = { "p1" },
                 audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 2_000L, 2_600L) },
-                fetchVerified = { HeyLifeVerified(why = "no_wake") },
+                fetchVerified = { HeyLifeVerified(why = "not_his") },
                 emitCue = { fallbackCues += it },
                 nowMs = { 1_000L },
                 livePollMs = 60_000L,
@@ -345,7 +345,7 @@ class HeyLifeLiveTest {
             fallbackCoord.onSpeechFrame(2_000L, isVoice = true, frameMs = 600L)
             delay(60L)
             assertEquals(SpokenAskState.Phase.Transcribing, fallbackCoord.state.value?.phase)
-            assertEquals(HeyLifeWait.MissedWake, fallbackCoord.state.value?.waitingOn)
+            assertEquals(HeyLifeWait.Recording, fallbackCoord.state.value?.waitingOn)
             assertNull(fallbackCoord.state.value?.sent)
             fallbackCoord.onThreadEntries(
                 listOf(HeyLifeThreadUpdate(wakeStartMs = 2_100L, entry = 99, answer = null, error = "Couldn’t run.", canContinue = true, step = null)),
@@ -353,6 +353,56 @@ class HeyLifeLiveTest {
             )
             assertEquals(SpokenAskState.Phase.EntryEnded(99, "Couldn’t run.", canContinue = true), fallbackCoord.state.value?.phase)
             assertTrue(fallbackCues.any { it == HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.FAILURE) })
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun noHeyLifeInHisWordsClosesTheAskAtOnce() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var checks = 0
+            val coord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 2_200L) },
+                fetchVerified = { checks++; HeyLifeVerified(why = "no_wake") },
+                nowMs = { 1_500L },
+                livePollMs = 60_000L,
+                quietEndMs = 20L,
+            )
+            coord.onWake(1_000L, 1_300L)
+            coord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+            delay(60L)
+            assertNull(coord.state.value)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun aFalseAlarmClosesWhileHeStillTalksAtTheSecondNo() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var checks = 0
+            val coord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 2_200L) },
+                fetchVerified = { checks++; HeyLifeVerified(why = "no_wake") },
+                nowMs = { 1_500L },
+                livePollMs = 60_000L,
+                quietEndMs = 60_000L,
+                speculativeQuietMs = 10L,
+            )
+            coord.onWake(1_000L, 1_300L)
+            coord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+            delay(60L)
+            assertEquals(1, checks)
+            assertEquals(SpokenAskState.Phase.Listening, coord.state.value?.phase)
+            coord.onSpeechFrame(1_600L, isVoice = true, frameMs = 600L)
+            delay(60L)
+            assertEquals(2, checks)
+            assertNull(coord.state.value)
         } finally {
             scope.cancel()
         }

@@ -47,6 +47,10 @@ extension OutsideThreadDoor {
             return
         }
         if openAISetting(setting.key, zoom: zoom) { return }
+        if case .voice = setting.control, let plugin = SettingsMap.pluginID(of: setting.key) {
+            openSettings(.pluginVoice(pluginID: plugin, settingKey: setting.key), zoom: zoom)
+            return
+        }
         if setting.key == SettingsMap.customWords {
             open(.pendantSheet(.customWords), zoom: zoom)
         } else if SettingsMap.isSpeakerName(setting.key) {

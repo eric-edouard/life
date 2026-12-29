@@ -53,6 +53,7 @@ import { readAppleNotes } from "@life/server/src/sources/notes/notes";
 import {
   readEndedPhoneCalls,
   readPhone,
+  readPhoneCallAt,
   readPhoneCallsWith,
 } from "@life/server/src/sources/phone/phone";
 import { readPhotos } from "@life/server/src/sources/photos/photos";
@@ -395,6 +396,9 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
         dir: archive,
       });
     },
+    "phone.messageAt": () => {
+      readPhoneCallAt("phone:+33000000000/c1", archive);
+    },
     "phone.read": () => {
       readPhone(SINCE, BEFORE, { contacts: new Map(), dir: archive });
     },
@@ -497,6 +501,7 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
       });
     }
     expect(problems).toStrictEqual({
+      ...Object.fromEntries(Object.keys(runs).map((name) => [name, {}])),
       ...Object.fromEntries(
         BRIDGED.flatMap((n) => Object.entries(bridgedPlansOf(n)))
       ),

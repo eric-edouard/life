@@ -11,6 +11,7 @@ import { off } from "../../../core/outputs";
 import { LIFE_STATE_DIR } from "../../../core/paths";
 import { notDone } from "../../../core/refused";
 import { BLOCKS } from "../../../wire/answer-blocks";
+import type { LiveVoiceExchange } from "../../../wire/live-voice";
 import type {
   MainSessionAnswer,
   MainSessionLine,
@@ -32,6 +33,7 @@ import {
 import { readRegisteredAgents } from "../../agents/registered-agents";
 import {
   AGENT_TOOL_PORT,
+  LIVE_VOICE_EXCHANGE_PATH,
   MAIN_SESSION_PATH,
 } from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
@@ -57,6 +59,22 @@ const error = (
   what: string,
   code?: "agent_service_off" | "agent_service_unreachable"
 ): MainSessionAnswer => ({ kind: "error", what, ...(code && { code }) });
+
+/** Leaves what a voice answered him by itself in his chat, through the agent service, the one writer of its store. */
+export async function keepVoiceExchange(
+  exchange: LiveVoiceExchange,
+  url = `http://127.0.0.1:${AGENT_TOOL_PORT}${LIVE_VOICE_EXCHANGE_PATH}`
+): Promise<void> {
+  const res = await fetch(url, {
+    body: JSON.stringify(exchange),
+    headers: { authorization: `Bearer ${localKey()}` },
+    method: "POST",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) {
+    throw new Error(`the agent service refused: ${res.status}`);
+  }
+}
 
 /**
  * Hands `ask` to the agent service at `url`: with words or files (each uploaded first, `POST /files`), each line it streams goes to `report` and its answer is returned; with
@@ -263,7 +281,8 @@ export const AGENT_TOOLS = [
   }),
   connectorTool({
     access: "reversible",
-    input: MainSessionAskFields.omit({ key: true }),
+    // `reading` comes only from the gateway's own live conversation.
+    input: MainSessionAskFields.omit({ key: true, reading: true }),
     isHisOnly: true,
     name: "ask_life",
     run: async (ask, call) => {

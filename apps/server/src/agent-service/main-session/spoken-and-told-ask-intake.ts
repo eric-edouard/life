@@ -42,6 +42,7 @@ import { askLife, isAsking, wakeDismissalLineOf } from "./main-session";
 import {
   askEntryOf,
   endEntryWith,
+  isWakeAfterCancel,
   openEntry,
   recordWakeDismissedEntry,
   tappedEntryHolding,
@@ -188,9 +189,16 @@ const turnsLeftOf = (db: AgentService["db"], a: LedgerEntry) => {
           : t.at,
     }),
   }));
-  const left = said.filter((t) => t.held === undefined);
+  const isHeld = (t: (typeof said)[number]) =>
+    t.held !== undefined &&
+    !(
+      t.held.isCancelled &&
+      typeof wakeStart === "string" &&
+      isWakeAfterCancel(wakeStart, t.held.sentAt)
+    );
+  const left = said.filter((t) => !isHeld(t));
   const [first] = left;
-  return first && said.some((t) => t.held?.isCancelled === true)
+  return first && said.some((t) => isHeld(t) && t.held?.isCancelled === true)
     ? {
         at: first.at,
         isLater: false,

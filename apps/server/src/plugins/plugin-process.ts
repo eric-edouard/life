@@ -188,6 +188,7 @@ const MAX_BACKOFF_MS = 30_000;
 
 const LIVE_VOICE_NOTIFICATIONS = new Set([
   "liveVoice.ended",
+  "liveVoice.exchanged",
   "liveVoice.heard",
   "liveVoice.interrupted",
   "liveVoice.said",

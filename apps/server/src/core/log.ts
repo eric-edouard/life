@@ -82,6 +82,8 @@ export type LogKind =
   | "live-voice.context-read-error"
   | "live-voice.end-notify-error"
   | "live-voice.ended"
+  | "live-voice.exchange-not-kept"
+  | "live-voice.news-error"
   | "live-voice.start-failed"
   | "plugins.event-error"
   | "plugins.host-reply-error"

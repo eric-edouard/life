@@ -85,7 +85,10 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var progress: ThreadWireEntry.Progress?
     public var reminder: ThreadWireEntry.Reminder?
     public var reminders: [ThreadWireEntry.Reminder]?
+    /// What his words were about: the header over them in his bubble.
+    public var about: ThreadWireEntry.About?
     public var peerDirect: ThreadWireEntry.PeerDirect?
+    public var voiceExchange: ThreadWireEntry.VoiceExchange?
     public var hostUpdate: ThreadWireEntry.HostUpdateNotice?
     /// The entry whose questions these words answer (`QuestionReply`).
     public var answersQuestionsOf: Int?
@@ -1355,7 +1358,8 @@ public final class LifeThread {
             handed: w.handed,
             reactions: w.reactions, progress: w.progress, reminder: w.reminder,
             reminders: w.reminders?.compactMap { $0.row(at: now()) },
-            peerDirect: w.peerDirect,
+            about: w.about, peerDirect: w.peerDirect,
+            voiceExchange: w.voiceExchange,
             hostUpdate: w.hostUpdate,
             answersQuestionsOf: QuestionReply.parse(w.askKey)?.entry)
     }
@@ -1606,6 +1610,7 @@ public final class LifeThread {
         var merged = incoming
         merged.memoryReceipt = incoming.memoryReceipt ?? current.memoryReceipt
         merged.peerDirect = incoming.peerDirect ?? current.peerDirect
+        merged.voiceExchange = incoming.voiceExchange ?? current.voiceExchange
         merged.hostUpdate = incoming.hostUpdate ?? current.hostUpdate
         keepNewerReminders(of: current, in: &merged)
         if !currentSettled && !incomingSettled, let currentProgress = current.progress {
@@ -1743,7 +1748,7 @@ public final class LifeThread {
     /// Submit words or files and preserve the screen for retries.
     @discardableResult public func ask(
         _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false,
-        input: MainSessionRequest.Input? = nil, matter: String? = nil,
+        input: MainSessionRequest.Input? = nil, matter: String? = nil, about: ThreadWireEntry.About? = nil,
         continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil, closed: Bool = false,
         isPartlyUnconfirmed: Bool = false,
         at: Date? = nil, key: String? = nil, tapped: ThreadNotification.TappedAnswer? = nil
@@ -1757,7 +1762,7 @@ public final class LifeThread {
             key: key ?? UUID().uuidString, phase: .sending, tap: tap ? true : nil,
             input: wakeStart == nil && !tap ? input : nil, matter: matter, continues: continues,
             wakeStart: wakeStart, speechStart: speechStart, closed: closed ? true : nil,
-            isPartlyUnconfirmed: isPartlyUnconfirmed ? true : nil, screen: screen,
+            isPartlyUnconfirmed: isPartlyUnconfirmed ? true : nil, screen: screen, about: about,
             answersQuestionsOf: answered, tapped: tapped)
         promptSuggestion = nil
         if wakeStart == nil { askedKey = entry.key }
@@ -1838,9 +1843,9 @@ public final class LifeThread {
     /// Called synchronously when the owner cancels an active "Hey Life" wake so the app can abort in-flight verification.
     public var onCancelHeyLife: (@MainActor () -> Void)?
 
-    /// Quietly clears a `.transcribing` wake held by a quiet range (no error card, no host cancel needed).
-    public func dismissHeldHeyLife(ask id: UUID) {
-        heyLife.dismissHeld(ask: id)
+    /// Quietly clears a wake that starts nothing (`SpokenAsks.dismiss`).
+    public func dismissHeyLife(ask id: UUID, why: String) {
+        heyLife.dismiss(ask: id, why: why)
     }
 
     /// Stops listening and cancels a local "Hey Life" ask before Life has an entry for it, propagating cancellation to
@@ -1898,17 +1903,20 @@ public final class LifeThread {
         if changed, pairing == currentPairing { save() }
     }
 
+    private static func screen(on about: ThreadWireEntry.About) -> MainSessionScreen {
+        MainSessionScreen(open: about.ref, tab: "thread", title: about.title)
+    }
+
     /// Ask about the open item or matter.
     @discardableResult public func tell(
-        about ref: String, titled title: String, matter: String? = nil, _ words: String, files: [ThreadFile] = [],
+        about: ThreadWireEntry.About, matter: String? = nil, _ words: String, files: [ThreadFile] = [],
         input: MainSessionRequest.Input? = nil
     ) -> UUID? {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        let said = matter != nil ? words : words.isEmpty ? "About \(title)" : "About \(title): \(words)"
         guard !words.isEmpty || !files.isEmpty else { return nil }
         return ask(
-            said, files: files, screen: MainSessionScreen(open: ref, tab: "thread", title: title),
-            input: input, matter: matter)
+            matter != nil ? words : about.told(words), files: files, screen: Self.screen(on: about),
+            input: input, matter: matter, about: about)
     }
 
     /// A change on his phone (a permission, a screen opened), kept for his next words: one per key, the latest.
@@ -1970,8 +1978,8 @@ public final class LifeThread {
             else { return }
             retried.insert(number)
             ask(
-                old.words, files: old.files ?? [], screen: screen, input: old.input,
-                matter: old.matter, key: keyAgain(for: old))
+                old.words, files: old.files ?? [], screen: old.about.map(Self.screen(on:)) ?? screen, input: old.input,
+                matter: old.matter, about: old.about, key: keyAgain(for: old))
             return
         }
         let pairing = currentPairing
