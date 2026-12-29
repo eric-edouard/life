@@ -658,3 +658,52 @@ describe("a read-only turn's reads", () => {
     }
   });
 });
+
+test("both tool routes refuse read-only children and blank markers without disturbing root access", async () => {
+  const worker = agent();
+  const reader = agent();
+  turnOn(reader, on(service, reader).id, "reads");
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  try {
+    for (const route of ["mcp", "reads"]) {
+      const status = async (id: string, marker?: string) => {
+        const response = await handle(
+          new Request(`http://127.0.0.1/${route}/${id}`, {
+            body: JSON.stringify({
+              id: 1,
+              jsonrpc: "2.0",
+              method: "tools/list",
+            }),
+            headers: {
+              accept: "application/json, text/event-stream",
+              authorization: `Bearer ${turnKeyOf(id)}`,
+              "content-type": "application/json",
+              ...(marker === undefined ? {} : { "x-t3-child-thread": marker }),
+            },
+            method: "POST",
+          })
+        );
+        const body = await response.text();
+        if (response.ok) {
+          if (route === "reads") {
+            expect(body).toContain('"read_day"');
+            expect(body).not.toContain('"change_todo_item"');
+          } else {
+            expect(body).toContain('"read_agent_turn_context"');
+          }
+        } else {
+          expect(body).toBe("unauthorized");
+        }
+        return response.status;
+      };
+      expect(await status(reader, "child")).toBe(401);
+      expect(await status(worker, "  ")).toBe(401);
+      expect(await status(reader, "")).toBe(401);
+      expect(await status(reader)).toBe(200);
+      expect(await status(worker, "child")).toBe(200);
+      expect(await status(worker)).toBe(200);
+    }
+  } finally {
+    own.mockRestore();
+  }
+});

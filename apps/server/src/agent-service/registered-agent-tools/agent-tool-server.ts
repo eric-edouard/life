@@ -177,7 +177,8 @@ export function agentToolRequestHandler(agentService: AgentService) {
     // plus `x-t3-child-thread`; bind its request to a child credential revoked with the root turn.
     const childThread = req.headers.get("x-t3-child-thread")?.trim();
     let effectiveGrant = auth.grant;
-    if (childThread !== undefined && childThread !== "") {
+    if (childThread !== undefined) {
+      if (!childThread) return text("unauthorized", 401);
       const childKey = issueChildTurnCredential(agentService.db, given);
       const childAuth =
         childKey === undefined
