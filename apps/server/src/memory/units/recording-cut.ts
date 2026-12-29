@@ -88,10 +88,10 @@ export function pageTranscript(
   // Omitted turns can supply prompts but must never absorb a pending mask or supply output.
   if (prompts.size) {
     const extra = redactVoiceMemoryTurns(
-      full.map((text, i) => prompts.get(i) ?? text)
+      safe.map((text, i) => prompts.get(i) ?? text)
     );
     for (const [i, text] of full.entries()) {
-      if (text && safe[i] === text) safe[i] = extra[i] ?? SECRET_LINE_REMOVED;
+      if (text) safe[i] = extra[i] ?? SECRET_LINE_REMOVED;
     }
   }
   // A prompt could precede the entire silent lead. Never fetch unbounded history.

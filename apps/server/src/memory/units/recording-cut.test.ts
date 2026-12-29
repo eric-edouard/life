@@ -561,9 +561,9 @@ test("timed fetch protects values after untimed and partially cut prompts", asyn
   const prompt = "Aside Password:";
   const s = lookupScene([
     "untimed login code",
-    "836201. Meet at noon",
+    "836201. Meet at noon. 4111111111111111",
     prompt,
-    "syntheticviolet",
+    "syntheticviolet. 4111111111111111",
     "Meet tomorrow",
   ]);
   try {
@@ -590,6 +590,7 @@ test("timed fetch protects values after untimed and partially cut prompts", asyn
     for (const result of [password, together]) {
       expect(result).not.toContain("syntheticviolet");
       expect(result).not.toContain("Aside");
+      expect(result).not.toContain("4111111111111111");
       expect(result).toContain("Meet tomorrow");
     }
     for (const result of [code, together]) {
