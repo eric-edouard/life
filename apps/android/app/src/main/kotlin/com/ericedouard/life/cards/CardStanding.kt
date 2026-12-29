@@ -94,9 +94,6 @@ fun isYesNoRow(options: List<Option>, isMultiSelect: Boolean): Boolean =
 val RequestForOwner.isReplyToALife: Boolean
     get() = draft == null && !multiSelect && options.any { it.id == "send" && it.outgoing } && options.any { it.id == "decline" }
 
-/** Spinner copy inside the tapped button while `state.isRunning` (A116). */
-fun runningLabel(isSend: Boolean): String = if (isSend) "Sending…" else "Confirming…"
-
 /** Main-row options excluding overflow (`•••`) menu items (`CardRules.kt` decides strictly by role & marks). */
 fun RequestForOwner.mainRowOptions(offered: List<Option>): List<Option> =
     offered.filter { showsInMainRow(it) && it !in overflowMenuOptions }
@@ -250,7 +247,9 @@ fun RequestForOwner.offered(
     isOutOfReach: Boolean,
     failedReviewFileIDs: Set<String> = emptySet(),
     loadedReviewFileIDs: Set<String>? = null,
-): List<Option> = if (isSentInPart(state, given)) emptyList() else oneTapOptions(failedReviewFileIDs, loadedReviewFileIDs).filter { option ->
+): List<Option> = if (isSentInPart(state, given)) {
+    emptyList()
+} else oneTapOptions(failedReviewFileIDs, loadedReviewFileIDs).filter { option ->
     !(isOutOfReach && SendTap.isOutwardAction(option, this)) &&
         answer(option)?.let { mayHaveGone(it, state, given, unsureSends) } != true
 }
@@ -265,7 +264,10 @@ val RequestForOwner.chatAddress: String?
     get() = networkIdentity?.openUrl?.takeIf { draft != null && !isRecipientGuessed && it.startsWith("https://", ignoreCase = true) }
 
 /** `liveLine`, after what it no longer says once he answered something else: his send of this same card may have gone. */
-fun openLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?, unsureSends: Map<String, UnsureSend>, clock: HisClock, isTapMayBeLost: Boolean = false): CardLine? {
+fun openLine(
+    state: ActionState?, given: AnswerRequest?, card: RequestForOwner?, unsureSends: Map<String, UnsureSend>,
+    clock: HisClock, isTapMayBeLost: Boolean = false,
+): CardLine? {
     val line = liveLine(state, given, card, clock, isTapMayBeLost = isTapMayBeLost)
     val sent = card?.let { unsureSends[it.ref] }?.takeIf { it.cardVersion == card.cardVersion }
     if (card == null || sent == null || state?.isRunning == true || (given != null && card.isSend(given))) return line
@@ -274,7 +276,10 @@ fun openLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?,
 }
 
 /** What his answer `given` says as it stands on the card he can still answer; null with nothing to say. */
-fun liveLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?, clock: HisClock, isTapMayBeLost: Boolean = false): CardLine? {
+fun liveLine(
+    state: ActionState?, given: AnswerRequest?, card: RequestForOwner?, clock: HisClock,
+    isTapMayBeLost: Boolean = false,
+): CardLine? {
     if (state == null || state == ActionState.Idle) return null
     val outcome = AnswerOutcome.of(state, given?.let { card?.picked(it) }?.firstOrNull(), card?.needs.orEmpty(), card?.doneSeenBy, clock = clock)
     if (outcome != null) return CardLine(outcome.line)
@@ -286,21 +291,26 @@ fun liveLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?,
         DraftDelivery.Sent -> CardLine(said.line)
         // Its reason already says that nothing went.
         DraftDelivery.NotSent, is DraftDelivery.Handed -> CardLine(said.line, isProblem = true)
-        DraftDelivery.MayHaveGone -> CardLine("${said.word} ${said.line}", isProblem = true)
+        is DraftDelivery.MayHaveGone -> CardLine("${said.word} ${said.line}", isProblem = true)
         is DraftDelivery.PartlySent -> partLine(state)
     }
 }
 
 /** Where the draft on `ask` stands: Life's record, else this phone's own send of the very words drawn. That its last try
  * here sent nothing never covers a doubt since: he may have sent it from another device. */
-fun deliveryOf(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>, isTapMayBeLost: Boolean = false): DraftDelivery {
+fun deliveryOf(
+    ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>,
+    isTapMayBeLost: Boolean = false, isOutOfReach: Boolean = false,
+): DraftDelivery {
     if (ask.closed?.sent != null) return DraftDelivery.Sent
     val card = ask.card ?: ask.asked ?: return DraftDelivery.NotSent
     val isOfThese = given != null && given.cardVersion == card.cardVersion && card.isSend(given)
     val send = state.takeIf { isOfThese }
     val own = send?.let { DraftDelivery.of(it, isTapMayBeLost = isTapMayBeLost) } ?: DraftDelivery.NotSent
+    val isRelaunchBusy = ask.state == RequestThreadItem.State.UNDER_WAY && send?.isRunning != true && given == null
+    if (isRelaunchBusy && isOutOfReach) return DraftDelivery.MayHaveGone()
     val isDoubted = ask.isSendUnconfirmed || unsureSends[ask.ref]?.cardVersion == card.cardVersion
-    return if (own == DraftDelivery.NotSent && send?.isRunning != true && isDoubted) DraftDelivery.MayHaveGone else own
+    return if (own == DraftDelivery.NotSent && send?.isRunning != true && isDoubted) DraftDelivery.MayHaveGone() else own
 }
 
 /** What Life does with the change he asked of this draft: his words, still on their way or as Life has them; null: none
@@ -311,11 +321,11 @@ fun RequestForOwner.changeUnderWay(state: ActionState?, given: AnswerRequest?): 
     return CardLine(if (state?.isRunning == true && given?.stopRevise == true) "Stopping…" else "Life is changing it: “${asked.words}”. Send waits for the new words.")
 }
 
-/** The quick changes he may ask for now: never beside an answer that runs, may have gone, or went in part. */
+/** The quick changes he may ask for now: never on a remainder card, nor beside an answer that runs, may have gone, or went in part. */
 fun RequestForOwner.quickEdits(
     state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>, isOutOfReach: Boolean,
 ): List<String> =
-    if (!canRevise || isOutOfReach || state?.isRunning == true || isSentInPart(state, given) || isUnsure(state, given, unsureSends)) emptyList()
+    if (remainderOf != null || !canRevise || isOutOfReach || state?.isRunning == true || isSentInPart(state, given) || isUnsure(state, given, unsureSends)) emptyList()
     else edits.take(3)
 
 /** Who wrote before his Send could go, and what: he sends anyway, or Life updates the draft. */
@@ -342,8 +352,9 @@ fun RequestForOwner.buttonLabel(option: Option, state: ActionState?, given: Answ
 /** What a send that stopped partway says, open or closed; null for any other. */
 private fun partLine(state: ActionState?): CardLine? {
     val part = state?.let { DraftDelivery.of(it) } as? DraftDelivery.PartlySent ?: return null
-    val why = (state as? ActionState.Failed)?.failure?.stopped?.why?.let { ": $it" }.orEmpty()
-    return CardLine("${part.word} The rest did not go$why. Life asked it on a card of its own.", isProblem = true)
+    val why = (state as? ActionState.Failed)?.failure?.stopped?.why?.trim().orEmpty()
+    val sentence = if (why.isEmpty()) "" else if (why.last() in ".!?") " $why" else " $why."
+    return CardLine("${part.word}$sentence", isProblem = true)
 }
 
 /** What a card he can no longer answer says. Life's own record of the send comes first: he may have sent it since from

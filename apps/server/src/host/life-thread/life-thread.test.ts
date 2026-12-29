@@ -1430,3 +1430,116 @@ it("host-update-wire-field: exposes hostUpdate target on host_update entries whi
     kind: "entry",
   });
 });
+
+it("partial stop exposes stopped on closed root and remainderOf on open remainder card", async () => {
+  const { OWNER_REQUESTS_VERSION, SubmittedRequestEvent } =
+    await import("../../memory/owner-requests/submitted-request-events");
+  const at = new Date(clock().getTime() - 10_000);
+  const now = at.toISOString();
+  const rootId = "dec_00000000009a";
+  const remId = "dec_00000000009b";
+  const deadline = new Date(clock().getTime() + 2 * 86_400_000).toISOString();
+  const options = [
+    { id: "send", label: "Send", outgoing: true },
+    { id: "wait", label: "Later" },
+  ];
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+    SubmittedRequestEvent.parse({
+      agent: "agt_a",
+      asker: "agent_service",
+      assignment: "asg_a",
+      at: now,
+      context: "Reply to Lena about Sunday.",
+      deadline,
+      draft: {
+        bubbles: [
+          "Hey! It was so good to see you on Sunday.",
+          "I'll send the lake photos tonight.",
+          "Are you free next Saturday for dinner?",
+          "We could try the new place by the canal.",
+        ],
+        channel: "whatsapp",
+        to: "Lena",
+      },
+      id: rootId,
+      kind: "asked",
+      onSilence: null,
+      options,
+      question: "Send Lena the message?",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      title: "Reply to Lena about Sunday",
+    }),
+  ]);
+  recordDelivered(rootId, { rules: ["good moment"], verdict: "deliver" }, at);
+  await answerSubmittedRequest(rootId, ["send"], undefined, {
+    now: at,
+    via: "connector",
+  });
+  const stoppedAt = new Date(at.getTime() + 2000).toISOString();
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+    SubmittedRequestEvent.parse({
+      at: stoppedAt,
+      error: "2 of 4 sent. Lena wrote since.",
+      eventId: "ev_2",
+      id: rootId,
+      kind: "send-failed",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      stopped: { of: 4, sent: 2, why: "Lena wrote since" },
+    }),
+    SubmittedRequestEvent.parse({
+      agent: "agt_a",
+      asker: "agent_service",
+      assignment: "asg_a",
+      at: stoppedAt,
+      context: "Reply to Lena about Sunday.",
+      deadline,
+      draft: {
+        bubbles: [
+          "Are you free next Saturday for dinner?",
+          "We could try the new place by the canal.",
+        ],
+        channel: "whatsapp",
+        to: "Lena",
+      },
+      id: remId,
+      kind: "asked",
+      onSilence: null,
+      options,
+      question: "Send Lena the message?",
+      remainderOf: rootId,
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      title: "Reply to Lena about Sunday",
+    }),
+    SubmittedRequestEvent.parse({
+      at: stoppedAt,
+      id: remId,
+      kind: "delivered",
+      rules: ["remainder"],
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      silent: true,
+      verdict: "deliver",
+    }),
+  ]);
+  spyOn(
+    await import("../open-requests/open-requests"),
+    "readOpenRequests"
+  ).mockRestore();
+
+  const page = await fullPage();
+  const rootItem = page.items.find((i) => i.kind === "ask" && i.ref === rootId);
+  const remItem = page.items.find((i) => i.kind === "ask" && i.ref === remId);
+  expect(rootItem).toMatchObject({
+    isOpen: false,
+    ref: rootId,
+    requestForOwner: {
+      stopped: { of: 4, sent: 2, why: "Lena wrote since" },
+    },
+  });
+  expect(remItem).toMatchObject({
+    isOpen: true,
+    ref: remId,
+    requestForOwner: {
+      remainderOf: rootId,
+    },
+  });
+});

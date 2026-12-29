@@ -123,7 +123,7 @@ internal data class ForwardSendState(
 
     /** Handles `Chats.forward`'s result. `MayHaveGone` locks Send permanently; refusals clear `newest` until refreshed. */
     fun afterSend(end: ChatAnswerEnd, appName: String): ForwardSendOutcome {
-        if (end is ChatAnswerEnd.Answered && DraftDelivery.of(end.state) == DraftDelivery.MayHaveGone) {
+        if (end is ChatAnswerEnd.Answered && DraftDelivery.of(end.state) is DraftDelivery.MayHaveGone) {
             return ForwardSendOutcome(
                 state = copy(isSending = false, isUnsure = true, refusal = "May have gone. Check $appName."),
             )

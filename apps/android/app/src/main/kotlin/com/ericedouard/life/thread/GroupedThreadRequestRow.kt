@@ -315,7 +315,7 @@ internal fun GroupedThreadRequestRow(
                 RequestCard(
                     ask = ask,
                     answers = app.store.answers,
-                    cardNow = { app.thread.page.cardToAnswer(ask.ref) },
+                    cardNow = { app.thread.shownPage.cardToAnswer(ask.ref) },
                     check = { app.check(ask.ref) },
                     discard = { option -> app.discard(option, card) },
                     signIns = app.store.signIns,
@@ -333,6 +333,7 @@ internal fun GroupedThreadRequestRow(
                         app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
                     },
                     draftEdits = app.draftEdits,
+                    remainderChain = app.thread.shownPage?.remainderChain(ask.ref),
                     onCommitEdit = { app.commitDraftEdit() },
                     dictationHost = app.dictationHost,
                     onLocalActivityChanged = { active -> hasLocalState = active },

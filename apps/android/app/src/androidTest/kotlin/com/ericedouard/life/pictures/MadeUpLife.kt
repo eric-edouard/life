@@ -39,6 +39,10 @@ class MadeUpLife(
     private val refusesFiles: String? = null,
     /** What `/plugin-chat` routes answer; null returns 204. */
     private val pluginChat: ((RecordedRequest) -> MockResponse)? = null,
+    /** Optional custom response (e.g. SSE progress stream) for `answer_request_for_owner`. */
+    private val onAnswer: ((RecordedRequest) -> MockResponse)? = null,
+    /** Optional dynamic response for `read_life_conversation` (e.g. advancing cards to closed/remainder after answers). */
+    private val onRead: (() -> String)? = null,
     /** What `/live-voice` routes answer; null returns 204. */
     private val liveVoice: ((RecordedRequest) -> MockResponse)? = null,
 ) : AutoCloseable {
@@ -76,12 +80,15 @@ class MadeUpLife(
                         .body("""{"id":"file_${request.body!!.sha256().hex()}","size":${request.bodySize}}""").build()
                 }
                 val tool = request.headers["mcp-name"] ?: return MockResponse(code = 404)
-                if (tool == "answer_request_for_owner") answers += request.body?.utf8().orEmpty()
+                if (tool == "answer_request_for_owner") {
+                    answers += request.body?.utf8().orEmpty()
+                    onAnswer?.invoke(request)?.let { return it }
+                }
                 val isOlder = older != null && tool == "read_life_conversation" && "\"before\"" in request.body?.utf8().orEmpty()
                 if (isOlder) Thread.sleep(OLDER_MILLIS)
                 val isArchived = tool == "read_chat_list" && "\"archived\":true" in request.body?.utf8().orEmpty()
                 val fetched = if (tool == "fetch") says.entries.firstOrNull { (key) -> key.startsWith("fetch ") && "\"${key.removePrefix("fetch ")}\"" in request.body?.utf8().orEmpty() }?.value else null
-                val text = if (isOlder) older else if (isArchived) says[ARCHIVED_CHATS] else fetched ?: says[tool] ?: fixture(tool)
+                val text = if (isOlder) older else if (tool == "read_life_conversation" && onRead != null) onRead.invoke() else if (isArchived) says[ARCHIVED_CHATS] else fetched ?: says[tool] ?: fixture(tool)
                 val answer = buildJsonObject {
                     put("jsonrpc", "2.0")
                     put("id", 1)

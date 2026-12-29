@@ -219,7 +219,7 @@ internal fun ChatPageSends(
                     }
                     val barState = chatDraftBarState(slot, action, tapped, answers.send?.id, sends, isUnsure = isUnsure)
                     val delivery = when {
-                        isUnsure -> DraftDelivery.MayHaveGone
+                        isUnsure -> DraftDelivery.MayHaveGone()
                         slot.active != null || (tapped != null && tapped == answers.send?.id) -> DraftDelivery.of(action)
                         else -> DraftDelivery.NotSent
                     }

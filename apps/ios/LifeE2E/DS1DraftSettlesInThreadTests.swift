@@ -12,9 +12,10 @@ import XCTest
         // The card has opened and the thread rests.
         Thread.sleep(forTimeInterval: 1)
         let resting: CGFloat = last.frame.minY
+        let sendFrame: CGRect = send.frame
         send.tap()
-        appears(saying("Sending…"), "that it is going, where Send was")
-        XCTAssertFalse(send.exists, "nothing left to tap while it goes")
+        XCTAssertFalse(saying("Sending…").exists, "no Sending… text pops in")
+        XCTAssertEqual(send.frame.midY, sendFrame.midY, accuracy: 1, "Send keeps its place while spinning")
         XCTAssertEqual(last.frame.minY, resting, accuracy: 1, "the draft stays put while it goes")
         step(1)  // Life has sent it.
         rowSays(Self.settled)

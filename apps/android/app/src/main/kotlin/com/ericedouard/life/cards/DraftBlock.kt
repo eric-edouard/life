@@ -79,6 +79,8 @@ fun DraftBlock(
     onTapBubble: ((Int) -> Unit)? = null,
     /** How many of its first messages the chat already shows: never drawn twice. */
     landed: Int = 0,
+    /** Bubbles already confirmed on closed `remainderOf` ancestors, drawn solid above this card's unsent bubbles. */
+    priorBubbles: List<String> = emptyList(),
 ) {
     val brand = Brand.current
     val isGuessed = card?.isRecipientGuessed == true
@@ -94,7 +96,7 @@ fun DraftBlock(
             style = small(brand.muted).copy(fontWeight = FontWeight.SemiBold),
         )
         if (shownDraft.isMail) MailDraft(shownDraft, isGuessed, card?.draftNote, clock, delivery, editingBubble, onTapBubble)
-        else ChatDraft(shownDraft, card?.draftNote, clock, delivery, landed, editingBubble, onTapBubble)
+        else ChatDraft(shownDraft, card?.draftNote, clock, delivery, landed, priorBubbles, editingBubble, onTapBubble)
         shownDraft.sendBlocked?.let { BasicText(it, style = small(brand.flag)) }
     }
 }
@@ -106,6 +108,7 @@ private fun ChatDraft(
     clock: HisClock,
     delivery: DraftDelivery,
     landed: Int,
+    priorBubbles: List<String> = emptyList(),
     editingBubble: Int? = null,
     onTapBubble: ((Int) -> Unit)? = null,
 ) {
@@ -115,6 +118,26 @@ private fun ChatDraft(
     val words = draft.bubbleWords
     // A reaction alone has no bubble; files or a quote alone still have one.
     val count = if (draft.reaction == null) maxOf(words.size, 1) else words.size
+    val totalCount = priorBubbles.size + count
+    for (p in priorBubbles.indices) {
+        Bubble(
+            isMine = true,
+            spoken = "Sent" + if (totalCount > 1) ", message ${p + 1} of $totalCount" else "",
+            look(isDrafted = false),
+        ) {
+            ChatFormattedText(
+                text = priorBubbles[p],
+                formatting = draft.formatting,
+                channel = draft.channel,
+                style = body(brand.ink),
+                ink = brand.ink,
+                linkColour = brand.ai,
+                mentionColour = brand.ai,
+                mentions = emptyList(),
+                showLinkDestinations = true,
+            )
+        }
+    }
     if (draft.reaction != null) draft.quoted?.let { Quote(draft, it) }
     for (i in landed until count) {
         val isDimmed = editingBubble != null && editingBubble != i
@@ -122,7 +145,7 @@ private fun ChatDraft(
             Modifier.clickable { onTapBubble(i) }
         } else Modifier
         Bubble(
-            isMine = true, spoken = delivery.spoken(i) + if (count > 1) ", message ${i + 1} of $count" else "",
+            isMine = true, spoken = delivery.spoken(i) + if (totalCount > 1) ", message ${priorBubbles.size + i + 1} of $totalCount" else "",
             look(delivery.isDrafted(i)).then(tapModifier).alpha(if (isDimmed) 0.45f else 1f),
             copies = words.getOrNull(i).takeIf { draft.sendBlocked != null },
         ) {

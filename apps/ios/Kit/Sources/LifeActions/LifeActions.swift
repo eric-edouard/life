@@ -104,8 +104,14 @@ public struct LifeActions: Sendable {
     static func stoppedFailure(_ stopped: AnswerResult.Stopped) -> ActionFailure {
         let went = "\(stopped.sent) of \(stopped.of) sent."
         let isSure = stopped.remainder != nil
+        let why = stopped.why.trimmingCharacters(in: .whitespacesAndNewlines)
+        let whySentence = why.isEmpty ? "" : (why.last.map { ".!?".contains($0) } == true ? why : "\(why).")
+        let reason =
+            isSure
+            ? (whySentence.isEmpty ? went : "\(went) \(whySentence)")
+            : (why.isEmpty ? "\(went) The next may have gone." : "\(went) The next may have gone (\(why)).")
         var failure = ActionFailure(
-            reason: isSure ? "\(went) Not sent: \(stopped.why)" : "\(went) The next may have gone (\(stopped.why)).",
+            reason: reason,
             retry: isSure ? .allowed : .no, mayHaveHappened: !isSure)
         failure.stopped = stopped
         return failure

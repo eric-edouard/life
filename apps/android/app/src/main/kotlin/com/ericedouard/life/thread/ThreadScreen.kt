@@ -127,11 +127,16 @@ import kotlinx.coroutines.flow.filterNotNull
 @Composable
 fun ThreadScreen(app: App, padding: PaddingValues) {
     val model = app.thread
+    val localRemainders by app.store.answers.localRemainders.collectAsStateWithLifecycle()
     val pending by app.store.presses.pending.collectAsStateWithLifecycle()
-    val allLines = remember(model.timeline.lines, pending) {
-        val visible = model.timeline.lines.mapNotNull { (it as? Line.Turn)?.entry?.pressId }.toSet()
+    val baseLines = remember(model.timeline.lines, localRemainders, model.page) {
+        if (localRemainders.isEmpty()) model.timeline.lines
+        else model.timelineWith(localRemainders).lines
+    }
+    val allLines = remember(baseLines, pending) {
+        val visible = baseLines.mapNotNull { (it as? Line.Turn)?.entry?.pressId }.toSet()
         val waiting = pending.map { it.id }.toSet()
-        val lines = if (waiting.isEmpty()) model.timeline.lines else model.timeline.lines.map { line ->
+        val lines = if (waiting.isEmpty()) baseLines else baseLines.map { line ->
             if (line is Line.Turn && line.response?.pressId in waiting) line.copy(isPendingPress = true) else line
         }
         lines + pending.filterNot { it.id in visible }.map { press ->
@@ -424,12 +429,12 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 textScale = density.fontScale.toDouble(),
             )
         }
-        val volumePlan = remember(lines, model.page, queuedRefs, gone, requestSpace) {
-            val currentPage = model.page
+        val volumePlan = remember(lines, model.page, localRemainders, queuedRefs, gone, requestSpace) {
+            val currentPage = model.page?.withLocalRemainders(localRemainders)
             val lookup: (String) -> RequestThreadItem? = { ref -> currentPage?.card(ref) }
             ThreadRequestVolume.standalonePlan(
                 lines = lines,
-                latestRef = { ref -> currentPage?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref },
+                latestRef = { ref -> currentPage?.latestRef(ref) ?: ref },
                 ask = lookup,
                 isWithdrawn = { ref -> lookup(ref)?.closed?.withdrawn != null },
                 isQueued = { ref -> ref in queuedRefs },

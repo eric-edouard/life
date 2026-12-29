@@ -100,22 +100,31 @@ class ActionStateTest {
         assertNull(book[key])
     }
 
-    /** A word from Life (its plan, a step) starts the silence over; the phone's own retry step does not. */
-    @Test fun anActionTheMacSaysNothingAboutEndsNotDoneAfterTwentySeconds() {
+    /** An answer with no plan ends after 20 s; once a plan arrived, silence alone waits until the server's own limit. */
+    @Test fun anActionWithNoPlanEndsAfterTwentySecondsAndWithPlanWaitsUntilLimit() {
         val book = ActionBook<String>("a")
         val (key, start) = "obs_1" to Instant.EPOCH
         fun at(seconds: Long) = start.plusSeconds(seconds)
         book.begin(key, start)
-        book.apply(ActionEvent.Planned(emptyList(), 10.0, start), key, "a", at(1))
+        book.apply(ActionEvent.Planned(emptyList(), null, start), key, "a", at(1))
         assertEquals(8L, book.silence(key, at(8))!!.seconds)
-        book.apply(ActionEvent.Planned(listOf("recorded"), 30.0, start), key, "a", at(9))
+        assertTrue(book.isStillWorking(key, at(5)))
         book.apply(ActionEvent.Passed("connection_retry", start), key, "a", at(12))
-        assertFalse(book.endIfSilent(key, at(28)))
-        assertTrue(book.endIfSilent(key, at(29)))
+        assertFalse(book.endIfSilent(key, at(19)))
+        assertTrue(book.endIfSilent(key, at(20)))
         val failure = (book[key] as ActionState.Failed).failure
         assertEquals(MacSilence.NO_ANSWER, failure.reason)
         assertTrue(failure.canTryAgain && failure.isSameTap)
         assertNull(book.silence(key, at(40)))
         assertFalse(book.endIfSilent(key, at(40)))
+
+        // With a plan from Life, 25 s of silence stays running ("Still working") until limitSeconds passes.
+        val slow = "obs_slow"
+        book.begin(slow, start)
+        book.apply(ActionEvent.Planned(listOf("recorded", "confirmed"), 60.0, at(1)), slow, "a", at(1))
+        assertFalse(book.endIfSilent(slow, at(26)))
+        assertTrue(book[slow]!!.isRunning && book.isStillWorking(slow, at(26)))
+        assertTrue(book.endIfSilent(slow, at(61)))
+        assertFalse(book[slow]!!.isRunning)
     }
 }

@@ -403,8 +403,22 @@ final class LifeStore {
 
     func state(of key: ActionKey) -> ActionState<ActionProof> { runs[key] ?? .idle }
 
+    /// The action state for `ref` scoped to `version`: returns `.idle` when the last answer belonged to another version,
+    /// while still showing same-version pre-send failures (`performAnswer(..., tap: nil)`).
+    func cardActionState(for ref: String, version: String?) -> ActionState<ActionProof> {
+        guard runs.cardAnswer(on: ref, version: version) != nil || version == nil else { return .idle }
+        return state(of: .answer(ref: ref))
+    }
+
     /// Forgets an action's result once the screen has shown it.
-    func forget(_ key: ActionKey) { runs.forget(key) }
+    func forget(_ key: ActionKey) {
+        if case .answer(let ref) = key {
+            runs.forget(key)
+            runs.forgetAnswer(on: ref)
+            return
+        }
+        runs.forget(key)
+    }
 
     // MARK: Reads
 
@@ -604,6 +618,7 @@ final class LifeStore {
     /// `onlyNews`: a repeated look stops there when Life has nothing new, so the thread is not drawn and kept again.
     func refreshItemsChecked(sparingResults: Bool = false, onlyNews: Bool = false) async -> ReadOutcome {
         hasReadSinceLaunch = true
+        let readStarted = now()
         Task { await refreshLiveVoice() }
         let heldSince = cards.read.loadedAt
         let includeHidden = showsHiddenInLife
@@ -623,6 +638,10 @@ final class LifeStore {
         // Only a whole read that succeeded says what is no longer open: a cached or failed one does not.
         if outcome == .succeeded, let asked = cards.readConfirmedAt, let read = cards.read.value {
             cards.reconcile(read, asked: asked)
+            let openCards = read.cards.filter(\.isAnswerable).map {
+                (ref: $0.ref, cardVersion: $0.requestForOwner?.cardVersion)
+            }
+            runs.reconcileOpenCards(openCards, readStarted: readStarted) { .answer(ref: $0) }
             thread.seedHistoryCursor(from: read)
             if let gap = read.askJoinGapMs { thread.askJoinGap = TimeInterval(gap) / 1000 }
             thread.adopt(read.entries)

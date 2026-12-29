@@ -81,6 +81,7 @@ export const submittedRequestOf = (
   }),
   plan: d.plan ?? null,
   recommended: d.recommended ?? null,
+  ...(d.remainderOf === undefined ? {} : { remainderOf: d.remainderOf }),
   replaces: d.replaces ?? null,
   ...(d.reviewFiles !== undefined && d.reviewFiles.length > 0
     ? { reviewFiles: shownReviewFilesOf(d.reviewFiles) }

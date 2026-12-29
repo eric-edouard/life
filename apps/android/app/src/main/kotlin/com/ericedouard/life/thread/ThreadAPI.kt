@@ -127,8 +127,25 @@ data class ThreadPage(
     val mainSession: MainSessionStatus? = null,
 ) {
     private val byRef = cards.associateBy { it.ref }
+    private val remainderByParent = cards.mapNotNull { c -> (c.card ?: c.asked)?.remainderOf?.let { it to c.ref } }.toMap()
 
     fun card(ref: String): RequestThreadItem? = byRef[ref]
+
+    fun remainderChild(ref: String): String? = remainderByParent[ref]
+
+    fun latestRef(ref: String): String = RequestThreadItem.latestRef(ref, ::card, ::remainderChild)
+
+    fun remainderChain(ref: String): com.ericedouard.life.answers.RemainderChain? =
+        card(ref)?.let { com.ericedouard.life.answers.RemainderChain.of(it, ::card) }
+
+    /** Overlays local remainder pairs synthesized between a partial stop and the host's refresh. */
+    fun withLocalRemainders(local: Map<String, Pair<RequestThreadItem, RequestThreadItem>>): ThreadPage {
+        val pending = local.filterValues { (_, rem) -> rem.ref !in byRef }
+        if (pending.isEmpty()) return this
+        val replaced = pending.mapValues { it.value.first }
+        val updated = (cards + pending.values.map { it.second }).map { replaced[it.ref] ?: it }
+        return copy(cards = updated)
+    }
 
     /** What waits on him right now, still answerable: the badge's count, never every open card. */
     val waiting: List<RequestThreadItem> get() = cards.filter { it.isAnswerable && it.card?.isWaitingOnOwner == true }

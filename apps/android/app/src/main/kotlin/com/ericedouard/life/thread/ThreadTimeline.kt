@@ -107,14 +107,23 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
                     (above.isUnderItsQuestions && above.entry.answersQuestionsOf == asked)
                 turns[index] = turns[index].copy(isAnsweredAbove = isAnsweredAbove, isUnderItsQuestions = isUnderItsQuestions)
             }
-            val lines = (turns.map { it.entry.at to it as Line } + cards.filter { it.isRow }.map { (it.at ?: Instant.EPOCH) to Line.Card(it, null) as Line }).sortedBy { it.first }
+            val rowCards = cards.filter { it.isRow }
+            // Hide a closed parent card only when its remainder child is actually in what is drawn.
+            val drawnRefs = rowCards.mapTo(mutableSetOf()) { it.ref }
+            val hiddenParents = rowCards.mapNotNull { c ->
+                val parent = (c.card ?: c.asked)?.remainderOf ?: return@mapNotNull null
+                parent.takeIf { c.ref in drawnRefs && c.closed?.withdrawn == null }
+            }.toSet()
+            val visibleCards = rowCards.filter { it.isAnswerable || it.ref !in hiddenParents }
+            val lines = (turns.map { it.entry.at to it as Line } + visibleCards.map { (it.at ?: Instant.EPOCH) to Line.Card(it, null) as Line }).sortedBy { it.first }
             // A request the answer above already draws in an `items` block stands there alone, as on iOS. One replaced since
             // is drawn as its replacement only while this phone holds it.
             val held = cards.associateBy { it.ref }
+            val remainderByParent = cards.mapNotNull { c -> (c.card ?: c.asked)?.remainderOf?.let { it to c.ref } }.toMap()
             var listed = emptySet<String>()
             val shown = lines.filter { (_, line) ->
                 when (line) {
-                    is Line.Turn -> true.also { listed = line.listedRefs().map { RequestThreadItem.latestRef(it, held::get) }.toSet() }
+                    is Line.Turn -> true.also { listed = line.listedRefs().map { RequestThreadItem.latestRef(it, held::get, remainderByParent::get) }.toSet() }
                     is Line.Card -> line.card.ref !in listed
                 }
             }

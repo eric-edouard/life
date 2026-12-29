@@ -1,3 +1,4 @@
+import LifeActions
 import LifeMessaging
 import LifeReadState
 import LifeThreadState
@@ -48,15 +49,22 @@ struct DraftCard: View {
     @State private var sweep: (cardVersion: String, start: Date)?
     /// Stop, on a draft with no chat page to keep it (mail): the version whose change he stopped.
     @State private var stoppedVersion: String?
+    /// 5 s with no news from Life while sending: shows "Still working" beside Send.
+    @State private var isStillWorking = false
+    /// True when the page was opened with a send already under way from another device/before relaunch.
+    var isBusyFromRelaunch = false
 
     /// A card as Life gives it, on the card page or the matter page.
     init(
         requestForOwner: RequestForOwner, context: DraftView.Context, isAnswerable: Bool = true, isSent: Bool = false,
-        failedReviewFileIDs: Set<String> = [], answered: ((String) -> Void)? = nil
+        isBusyFromRelaunch: Bool = false, failedReviewFileIDs: Set<String> = [], answered: ((String) -> Void)? = nil
     ) {
         card = .request(requestForOwner)
-        (self.context, self.isAnswerable, self.isSent, self.failedReviewFileIDs, self.answered) = (
-            context, isAnswerable, isSent, failedReviewFileIDs, answered
+        (
+            self.context, self.isAnswerable, self.isSent, self.isBusyFromRelaunch, self.failedReviewFileIDs,
+            self.answered
+        ) = (
+            context, isAnswerable, isSent, isBusyFromRelaunch, failedReviewFileIDs, answered
         )
     }
 
@@ -84,6 +92,13 @@ struct DraftCard: View {
         }
         .motion(Motion.turn, value: isDiscarded)
         .task(id: isRedrafting) { await followSteps() }
+        .task(id: life.runs.heardAt(.answer(ref: card.ref))) { await watchStillWorking() }
+        .onChange(of: confirmedCount) { old, new in
+            let total = priorBubbles.count + (shownDraft?.bubbleWords.count ?? 0)
+            guard new > old, total > 1 else { return }
+            let announcement = new >= total ? GlanceCopy.sent : "\(new) of \(total) sent"
+            UIAccessibility.post(notification: .announcement, argument: announcement)
+        }
         .onChange(of: card.cardVersion, initial: true) { old, new in
             takeSweep()
             // A new version (his edit anywhere, a redraft): what failed was the one before.
@@ -158,14 +173,30 @@ struct DraftCard: View {
     private var answers: DraftAnswers {
         DraftAnswers(options: card.options, askAgainAt: card.askAgainAt, isDebt: card.isDebt)
     }
-    private var actionRef: String { card.active?.activeRef ?? card.ref }
-    private var action: ActionState<ActionProof> { life.state(of: .answer(ref: actionRef)) }
+    /// The one shared answer fact for this card (survives leaving/reopening).
+    private var cardAnswer: ActionRuns<LifeStore.ActionKey>.CardAnswer? {
+        life.runs.cardAnswer(on: card.ref, version: card.cardVersion)
+    }
+    private var remainderChain: RemainderChain? { cards.remainderChain(of: card.ref) }
+    private var priorBubbles: [String] { context == .chat ? [] : (remainderChain?.sentBubbles ?? []) }
+    private var action: ActionState<ActionProof> {
+        guard cardAnswer != nil || card.active != nil else { return .idle }
+        return life.state(of: .answer(ref: card.active?.activeRef ?? card.ref))
+    }
+    private var ownConfirmedCount: Int {
+        ChatPageSends.confirmedCount(of: action, total: shownDraft?.bubbleWords.count ?? 0)
+    }
+    private var confirmedCount: Int {
+        priorBubbles.count + ownConfirmedCount
+    }
     private var sends: ChatSends? { card.chatTarget.map { messaging.sends($0) } }
     private var isDiscarded: Bool {
         card.active == nil && life.isDraftDiscarded(card.ref, cardVersion: card.cardVersion, options: card.options)
     }
-    /// The option he last tapped on this version, on any page, while its answer is under way or says how it ended.
+    /// The option running or last run on this card (from any surface: notification, widget, Watch, or this tap),
+    /// else the option he last tapped on this version while its answer is under way or says how it ended.
     private var tapped: String? {
+        if let option = cardAnswer?.request.options.first { return option }
         guard let option = taps.tapped(card.ref, cardVersion: card.cardVersion) else { return nil }
         if case .idle = action, !isAnswering, sends?.answeringDrafts.contains(card.ref) != true { return nil }
         return option
@@ -195,12 +226,23 @@ struct DraftCard: View {
         }
     }
 
+    private func watchStillWorking() async {
+        isStillWorking = false
+        guard let heard = life.runs.heardAt(.answer(ref: card.ref)) else { return }
+        let remaining = max(0, MacSilence.stillWorkingAfter - life.now().timeIntervalSince(heard))
+        do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
+        if life.runs.heardAt(.answer(ref: card.ref)) == heard { isStillWorking = true }
+    }
+
     /// His answer out of reach waits for Life (never a send): the card says so, with Cancel.
     private var isQueued: Bool { card.active == nil && cards.isQueued(card.ref) }
     private var barState: DraftBarState {
         if card.step != nil { return .writing }
         if card.suggestions != nil { return .suggesting }
         if isQueued { return .done }
+        if isBusyFromRelaunch && tapped == nil && !isSent {
+            return life.isOutOfReach ? .mayHaveGone : .sending
+        }
         if card.active != nil {
             return switch DraftDelivery(action) {
             case .sent: .done
@@ -210,11 +252,14 @@ struct DraftCard: View {
         }
         return DraftBarState.of(
             action: action, tapped: tapped, send: answers.send?.id, isRedrafting: isRedrafting,
-            laterUntil: card.laterUntil, isAnswerable: isAnswerable)
+            laterUntil: card.laterUntil, isAnswerable: isAnswerable,
+            stopLine: remainderChain?.stopLine(remaining: shownDraft?.bubbleWords.count ?? 0))
     }
     private var delivery: DraftDelivery {
         if isSent { return .sent }
-        if card.active != nil || (tapped != nil && tapped == answers.send?.id) { return DraftDelivery(action) }
+        if card.active != nil || (tapped != nil && tapped == answers.send?.id) {
+            return DraftDelivery(action)
+        }
         return .notSent
     }
     /// What waits for Life, in his words: Later, or the option he picked.
@@ -248,7 +293,7 @@ struct DraftCard: View {
         return DraftView(
             card: card.ref, draft: draft, recipient: card.recipient, context: context, delivery: delivery,
             note: card.note, isHandEdited: card.isHandEdited, isSending: state == .sending,
-            confirmed: ChatPageSends.confirmedCount(of: action, total: draft.bubbleWords.count), step: card.step,
+            confirmed: ownConfirmedCount, priorBubbles: priorBubbles, step: card.step,
             suggestions: card.suggestions,
             pickSuggestion: life.isOutOfReach ? nil : { pickSuggestion($0) },
             reveal: reveal,
@@ -256,7 +301,8 @@ struct DraftCard: View {
             // While he says what to change, its bubbles only show what that is about.
             edit: isOpen && card.canHandEdit && !isAsking && !life.isOutOfReach ? { beginEdit($0) } : nil,
             editing: editing, isAside: isAsking,
-            thumbnails: life.draftThumbnails, landed: isInChat ? sends?.landed(actionRef) ?? 0 : 0,
+            thumbnails: life.draftThumbnails,
+            landed: isInChat ? sends?.landed(card.active?.activeRef ?? card.ref) ?? 0 : 0,
             continuesRun: continuesRun, openChat: isInChat ? nil : openChat,
             section: context == .card && (isDuoSplitPane || card.activeVisual != nil) ? .outgoing : .all,
             isGuessed: card.isGuessed)
@@ -269,7 +315,8 @@ struct DraftCard: View {
             ref: card.ref, context: context, answers: answers,
             destination: DraftDestination(
                 draft: draft, name: card.recipient.name, network: network, isGuessed: card.isGuessed),
-            look: .of(draft.channel), state: state, isSent: delivery == .sent, step: step,
+            look: .of(draft.channel), state: state, isSent: delivery == .sent, isStillWorking: isStillWorking,
+            isRemainder: card.request?.remainderOf != nil, confirmed: confirmedCount, step: step,
             // The matter page draws no head: only Send says who it goes to.
             isMessageEdit: draft.replacesMessage != nil, namesRecipient: card.isGuessed || context == .matter,
             notice: taps.refusal(of: card.ref, cardVersion: card.cardVersion) ?? (isNotChanged ? "Not changed" : nil),
@@ -335,6 +382,7 @@ struct DraftCard: View {
         }
         answered?(option.id)
         let request = DraftAnswers.answer(option, ref: card.ref, cardVersion: card.cardVersion)
+        life.forget(.answer(ref: request.ref))
         if option.outgoing == true {
             var approval = request
             approval.approvedEdit = card.draft?.replacesMessage
@@ -364,7 +412,7 @@ struct DraftCard: View {
             let shown = ChatSends.standIn(card.pageDraft, isOnChatPage: context == .chat)
             Task {
                 _ = await sends.answerDraft(
-                    .card(request), ref: card.ref, shown: shown, channel: channel)
+                    .card(request), ref: request.ref, shown: shown, channel: channel)
             }
         } else {
             answer(request.options.first ?? OwnerComposedMessage.send) {
