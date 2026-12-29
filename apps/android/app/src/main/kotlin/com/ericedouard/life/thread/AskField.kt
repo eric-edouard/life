@@ -193,7 +193,9 @@ fun AskField(
     }
 
     val sizeMod = if (isReducedMotion) Modifier else Modifier.animateContentSize()
-    Column(Modifier.composerInsets().then(sizeMod)) {
+    // When live voice is supported, `LiveVoiceBar`'s `expandVertically` drives pill height directly so the pill never resizes twice.
+    val pillSizeMod = if (supportsLiveVoice) Modifier else sizeMod
+    Column(Modifier.composerInsets().then(pillSizeMod)) {
         // It fills the field and leaves the keyboard down: nothing moves under a second tap, and nothing is sent.
         if (offered != null) {
             SuggestionChip(
@@ -205,7 +207,7 @@ fun AskField(
                 colors = SuggestionChipDefaults.suggestionChipColors(containerColor = brand.tint, labelColor = brand.ink),
             )
         }
-        Column(Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(Brand.panel)).then(sizeMod)) {
+        Column(Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(Brand.panel)).then(pillSizeMod)) {
             if (supportsLiveVoice) {
                 LiveVoiceBar(
                     state = liveVoiceState,

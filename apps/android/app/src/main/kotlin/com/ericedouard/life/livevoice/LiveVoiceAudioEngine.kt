@@ -28,6 +28,7 @@ import com.ericedouard.life.voice.quietSpans
 import java.util.UUID
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,7 @@ class LiveVoiceAudioEngine(
     private val running = AtomicBoolean(false)
     private val micRunning = AtomicBoolean(false)
     private val isWritingPlayback = AtomicBoolean(false)
+    private val framesWrittenSinceFlush = AtomicLong(0L)
     private val playbackQueue = LinkedBlockingQueue<Pair<ByteArray, (Float) -> Unit>>()
     private val audioLock = Any()
 
@@ -198,6 +200,7 @@ class LiveVoiceAudioEngine(
             deviceListener = deviceChanged
             wakeLock = wl
             playbackSpeed = 1.0f
+            framesWrittenSinceFlush.set(0L)
             playbackQueue.clear()
         }
 
@@ -255,15 +258,14 @@ class LiveVoiceAudioEngine(
                 try {
                     onLevel(rmsOf(pcm, pcm.size))
                     val currentTrack = synchronized(audioLock) { track } ?: break
-                    runCatching {
+                    val written = runCatching {
                         currentTrack.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
+                    }.getOrDefault(0)
+                    if (written > 0) {
+                        framesWrittenSinceFlush.addAndGet((written / BYTES_PER_FRAME).toLong())
                     }
                 } finally {
                     isWritingPlayback.set(false)
-                }
-                if (playbackQueue.isEmpty()) {
-                    onLevel(0f)
-                    lastLevelCallback = null
                 }
             }
         }, "life-live-voice-play").apply { start() }
@@ -288,6 +290,7 @@ class LiveVoiceAudioEngine(
 
     override fun flushPlayback() {
         playbackQueue.clear()
+        framesWrittenSinceFlush.set(0L)
         val currentTrack = synchronized(audioLock) { track } ?: return
         runCatching {
             currentTrack.pause()
@@ -320,7 +323,12 @@ class LiveVoiceAudioEngine(
     override suspend fun awaitPlaybackDrain(maxWaitMs: Long) {
         val deadline = SystemClock.elapsedRealtime() + maxWaitMs
         while (running.get() && SystemClock.elapsedRealtime() < deadline) {
-            if (playbackQueue.isEmpty() && !isWritingPlayback.get()) break
+            if (playbackQueue.isEmpty() && !isWritingPlayback.get()) {
+                val currentTrack = synchronized(audioLock) { track }
+                if (currentTrack == null) break
+                val headFrames = runCatching { currentTrack.playbackHeadPosition.toUInt().toLong() }.getOrDefault(Long.MAX_VALUE)
+                if (isPlaybackHeadDrained(headFrames, framesWrittenSinceFlush.get())) break
+            }
             delay(50L)
         }
     }
@@ -424,9 +432,14 @@ class LiveVoiceAudioEngine(
     companion object {
         const val CAPTURE_RATE = 16_000
         const val PLAYBACK_RATE = 24_000
+        private const val BYTES_PER_FRAME = 2
         /** 40 ms of 16 kHz mono Int16 PCM = 1,280 bytes. */
         private const val READ_BYTES = 1_280
         private const val MAX_SESSION_MS = 60L * 60_000L
+
+        /** True once AudioTrack's `playbackHeadPosition` (unsigned 32-bit frame count) has played all frames written since the last flush. */
+        internal fun isPlaybackHeadDrained(headFrames: Long, writtenFrames: Long): Boolean =
+            writtenFrames <= 0L || headFrames >= writtenFrames
 
         internal fun rmsOf(pcm: ByteArray, length: Int): Float {
             val samples = length / 2

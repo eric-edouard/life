@@ -300,6 +300,15 @@ class LiveVoicePictures : Pictures() {
                 "isChanged": true
               },
               {
+                "key": "plugin.gemini-live.voice",
+                "label": "Voice",
+                "section": "plugins",
+                "control": {"kind": "voice"},
+                "value": "aoede",
+                "default": "aoede",
+                "isChanged": false
+              },
+              {
                 "key": "plugin.gemini-live.language",
                 "label": "Language",
                 "section": "plugins",
@@ -329,15 +338,6 @@ class LiveVoicePictures : Pictures() {
                 "control": {"kind": "switch"},
                 "value": true,
                 "default": true,
-                "isChanged": false
-              },
-              {
-                "key": "plugin.gemini-live.voice",
-                "label": "Voice",
-                "section": "plugins",
-                "control": {"kind": "voice"},
-                "value": "aoede",
-                "default": "aoede",
                 "isChanged": false
               }
             ]

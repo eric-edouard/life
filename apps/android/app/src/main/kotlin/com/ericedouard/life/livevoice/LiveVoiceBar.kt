@@ -8,6 +8,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -109,9 +109,9 @@ fun LiveVoiceBar(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 LiveVoiceLevelBars(
                     speaker = state.speaking,
@@ -125,7 +125,7 @@ fun LiveVoiceBar(
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                         onToggleMute()
                     },
-                    modifier = Modifier.size(40.dp).semantics {
+                    modifier = Modifier.padding(vertical = 2.dp).semantics {
                         contentDescription = if (state.isMuted) "Unmute your microphone" else "Mute your microphone"
                     },
                     colors = IconButtonDefaults.filledIconButtonColors(
@@ -133,7 +133,10 @@ fun LiveVoiceBar(
                         contentColor = if (state.isMuted) brand.page else brand.ink,
                     ),
                 ) {
-                    Icon(painterResource(R.drawable.ic_mic), contentDescription = null)
+                    Icon(
+                        painterResource(if (state.isMuted) R.drawable.ic_mic_off else R.drawable.ic_mic),
+                        contentDescription = null,
+                    )
                 }
 
                 FilledIconButton(
@@ -141,7 +144,7 @@ fun LiveVoiceBar(
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                         onEnd()
                     },
-                    modifier = Modifier.size(40.dp).semantics {
+                    modifier = Modifier.padding(vertical = 2.dp).semantics {
                         contentDescription = "End the conversation"
                     },
                     colors = IconButtonDefaults.filledIconButtonColors(
@@ -156,7 +159,7 @@ fun LiveVoiceBar(
     }
 }
 
-/** 24 vertical level bars that animate only while someone speaks (and not muted when owner). */
+/** 24 vertical level bars that animate smoothly to and from rest while someone speaks (never snapping). */
 @Composable
 private fun LiveVoiceLevelBars(
     speaker: LiveVoiceState.Speaker,
@@ -167,6 +170,16 @@ private fun LiveVoiceLevelBars(
     val brand = Brand.current
     val reduced = isReducedMotion
     val isMoving = speaker != LiveVoiceState.Speaker.None && !(isMuted && speaker == LiveVoiceState.Speaker.Owner)
+    val activity by animateFloatAsState(
+        targetValue = if (isMoving) 1f else 0f,
+        animationSpec = Motion.finiteSpec(tween(240), reduced),
+        label = "liveVoiceBarActivity",
+    )
+    val smoothedLevel by animateFloatAsState(
+        targetValue = if (isMoving) (if (level > 0.05f) level else 0.55f).coerceIn(0.25f, 1f) else 0f,
+        animationSpec = Motion.finiteSpec(tween(140), reduced),
+        label = "liveVoiceBarLevel",
+    )
     val barColor by animateColorAsState(
         targetValue = when (speaker) {
             LiveVoiceState.Speaker.Owner -> if (isMuted) brand.muted else brand.ink
@@ -175,7 +188,8 @@ private fun LiveVoiceLevelBars(
         },
         label = "liveVoiceBarColor",
     )
-    val phase = if (isMoving && !reduced) {
+    val keepWaveRunning = (isMoving || activity > 0.01f) && !reduced
+    val phase = if (keepWaveRunning) {
         val t by rememberInfiniteTransition(label = "liveVoiceBars").animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
@@ -190,14 +204,10 @@ private fun LiveVoiceLevelBars(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val amplitude = (if (level > 0.05f) level else 0.55f).coerceIn(0.25f, 1f)
+        val envelope = (if (smoothedLevel > 0.01f) smoothedLevel else 0.55f) * activity
         repeat(BAR_COUNT) { i ->
-            val h = if (isMoving) {
-                if (reduced) 4f + 12f * amplitude
-                else 4f + abs(sin(phase + i * 0.8f) * cos(phase * 0.6f + i * 0.33f)) * 22f * amplitude
-            } else {
-                4f
-            }
+            val wave = if (reduced) 0.55f else abs(sin(phase + i * 0.8f) * cos(phase * 0.6f + i * 0.33f))
+            val h = 4f + wave * 22f * envelope
             Box(
                 Modifier
                     .width(3.5.dp)

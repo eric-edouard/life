@@ -481,10 +481,22 @@ class LiveVoiceSessionTest {
             audio.emitMic(ByteArray(32), rms = 0.01f)
             assertEquals(LiveVoiceState.Speaker.None, session.state.value.speaking)
 
-            // Sound playing marks Life speaking, and playback idle clears it.
+            // Sound playing marks Life speaking, and mic echo above noise floor must NOT steal the bars from Life.
             transport.emit(LiveVoiceEvent.Sound(Base64.getDecoder().decode("AAA=")))
             assertEquals(LiveVoiceState.Speaker.Life, session.state.value.speaking)
+            audio.emitMic(ByteArray(32), rms = LiveVoiceSession.MIC_NOISE_FLOOR + 0.3f)
+            assertEquals("Echo must not steal bars while Life is playing", LiveVoiceState.Speaker.Life, session.state.value.speaking)
+
+            // Playback going idle hands the bars back to None, after which owner mic can take them.
             audio.finishPlayback()
+            assertEquals(LiveVoiceState.Speaker.None, session.state.value.speaking)
+            audio.emitMic(ByteArray(32), rms = LiveVoiceSession.MIC_NOISE_FLOOR + 0.2f)
+            assertEquals(LiveVoiceState.Speaker.Owner, session.state.value.speaking)
+
+            // Barge-in (`interrupted`) also hands the bars over from Life immediately.
+            transport.emit(LiveVoiceEvent.Sound(Base64.getDecoder().decode("AAA=")))
+            assertEquals(LiveVoiceState.Speaker.Life, session.state.value.speaking)
+            transport.emit(LiveVoiceEvent.Interrupted)
             assertEquals(LiveVoiceState.Speaker.None, session.state.value.speaking)
 
             session.end()
@@ -492,5 +504,132 @@ class LiveVoiceSessionTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test fun playbackHeadDrainWaitsUntilAllWrittenFramesPlayed() {
+        assertTrue(LiveVoiceAudioEngine.isPlaybackHeadDrained(headFrames = 0L, writtenFrames = 0L))
+        assertFalse(LiveVoiceAudioEngine.isPlaybackHeadDrained(headFrames = 1_200L, writtenFrames = 2_400L))
+        assertTrue(LiveVoiceAudioEngine.isPlaybackHeadDrained(headFrames = 2_400L, writtenFrames = 2_400L))
+        assertTrue(LiveVoiceAudioEngine.isPlaybackHeadDrained(headFrames = 2_500L, writtenFrames = 2_400L))
+    }
+
+    @Test fun failuresShowNoticeWhileSignOutAndOwnerEndStayQuiet() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            // 1. AudioStartResult.Failed -> mic busy notice.
+            val busySession = LiveVoiceSession(
+                scope = scope,
+                transport = ScriptedTransport(),
+                audio = FakeAudio(startResult = AudioStartResult.Failed),
+                ioDispatcher = Dispatchers.Unconfined,
+            )
+            busySession.start()
+            assertFalse(busySession.state.value.isLive)
+            assertEquals(LiveVoiceSession.MIC_BUSY_NOTICE, busySession.state.value.notice)
+
+            // 2. Stream closed cleanly with no `ended` event -> connection lost notice.
+            val eofTransport = ScriptedTransport()
+            val eofSession = LiveVoiceSession(
+                scope = scope,
+                transport = eofTransport,
+                audio = FakeAudio(),
+                ioDispatcher = Dispatchers.Unconfined,
+                sleepMs = { CompletableDeferred<Unit>().await() },
+            )
+            eofSession.start()
+            eofTransport.awaitOpen()
+            eofTransport.emit(LiveVoiceEvent.Ready("lv_eof", 1.0))
+            eofTransport.closeStream()
+            yield()
+            assertFalse(eofSession.state.value.isLive)
+            assertEquals(LiveVoiceSession.CONNECTION_LOST_NOTICE, eofSession.state.value.notice)
+
+            // 3. Sign-out error (`NotPaired`) -> no notice.
+            val signOutTransport = object : LiveVoiceTransport {
+                override suspend fun checkAvailable(): LiveVoiceInfo? = null
+                override suspend fun openConversation(greets: Boolean, onEvent: (LiveVoiceEvent) -> Unit) {
+                    throw LifeError.NotPaired
+                }
+                override suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray?, text: String?) = false
+                override suspend fun endConversation(conversation: String) = Unit
+            }
+            val signOutSession = LiveVoiceSession(
+                scope = scope,
+                transport = signOutTransport,
+                audio = FakeAudio(),
+                ioDispatcher = Dispatchers.Unconfined,
+            )
+            signOutSession.start()
+            yield()
+            assertFalse(signOutSession.state.value.isLive)
+            assertNull(signOutSession.state.value.notice)
+
+            // 4. Failed input post after retry -> connection lost notice.
+            val failingPostTransport = object : LiveVoiceTransport {
+                private val open = CompletableDeferred<Unit>()
+                private var sink: ((LiveVoiceEvent) -> Unit)? = null
+                private val done = CompletableDeferred<Unit>()
+                override suspend fun checkAvailable(): LiveVoiceInfo? = null
+                override suspend fun openConversation(greets: Boolean, onEvent: (LiveVoiceEvent) -> Unit) {
+                    sink = onEvent
+                    open.complete(Unit)
+                    done.await()
+                }
+                override suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray?, text: String?): Boolean {
+                    throw IOException("network down")
+                }
+                override suspend fun endConversation(conversation: String) = Unit
+                suspend fun ready() {
+                    open.await()
+                    sink?.invoke(LiveVoiceEvent.Ready("lv_post", 1.0))
+                }
+                fun close() { done.complete(Unit) }
+            }
+            val postSession = LiveVoiceSession(
+                scope = scope,
+                transport = failingPostTransport,
+                audio = FakeAudio(),
+                ioDispatcher = Dispatchers.Unconfined,
+                sleepMs = { CompletableDeferred<Unit>().await() },
+            )
+            postSession.start()
+            postSession.sendText("hello")
+            failingPostTransport.ready()
+            yield()
+            assertFalse(postSession.state.value.isLive)
+            assertEquals(LiveVoiceSession.CONNECTION_LOST_NOTICE, postSession.state.value.notice)
+            failingPostTransport.close()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun pluginSettingsPreserveServerManifestOrder() {
+        val obj = LifeAPI.json.parseToJsonElement(
+            """
+            {
+              "sections": [{"id": "plugins", "title": "Plugins"}],
+              "settings": [
+                {"key":"plugin.gemini-live._enabled","label":"On","section":"plugins","control":{"kind":"switch"},"value":true,"default":false,"isChanged":true},
+                {"key":"plugin.gemini-live.voice","label":"Voice","section":"plugins","control":{"kind":"voice"},"value":"aoede","default":"aoede","isChanged":false},
+                {"key":"plugin.gemini-live.language","label":"Language","section":"plugins","control":{"kind":"text"},"value":"Automatic","default":"Automatic","isChanged":false},
+                {"key":"plugin.gemini-live.speed","label":"Speed","section":"plugins","control":{"kind":"pills"},"value":"normal","default":"normal","isChanged":false},
+                {"key":"plugin.gemini-live.ticks","label":"Soft ticks","section":"plugins","control":{"kind":"switch"},"value":true,"default":true,"isChanged":false}
+              ],
+              "plugins": [{"id":"gemini-live","name":"Gemini Live","isEnabled":true,"isPendingApproval":false}]
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val view = SettingsView.of(obj)
+        assertEquals(
+            listOf(
+                "plugin.gemini-live._enabled",
+                "plugin.gemini-live.voice",
+                "plugin.gemini-live.language",
+                "plugin.gemini-live.speed",
+                "plugin.gemini-live.ticks",
+            ),
+            view.pluginSettings("gemini-live").map { it.key },
+        )
     }
 }

@@ -180,7 +180,13 @@ class LiveVoiceSession(
             }
             AudioStartResult.Failed -> {
                 synchronized(lock) { generation++ }
-                _state.update { it.copy(phase = LiveVoiceState.Phase.Idle) }
+                _state.update {
+                    it.copy(
+                        phase = LiveVoiceState.Phase.Idle,
+                        notice = MIC_BUSY_NOTICE,
+                        isPermissionRefused = false,
+                    )
+                }
                 return
             }
             AudioStartResult.Started -> Unit
@@ -193,11 +199,12 @@ class LiveVoiceSession(
                 }
                 // Stream closed cleanly without an explicit ended event (unless goodbye drain owns closing).
                 val draining = synchronized(lock) { generation == gen && isDrainingGoodbye }
-                if (!draining) finish(gen, notice = null, notifyServer = false)
+                if (!draining) finish(gen, notice = CONNECTION_LOST_NOTICE, notifyServer = false)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Throwable) {
-                finish(gen, notice = null, notifyServer = false)
+            } catch (e: Throwable) {
+                val isSignOut = e is LifeError.NotPaired || e is LifeError.UnknownPhone
+                finish(gen, notice = if (isSignOut) null else CONNECTION_LOST_NOTICE, notifyServer = false)
             }
         }
     }
@@ -259,6 +266,8 @@ class LiveVoiceSession(
         val aboveFloor = rms >= MIC_NOISE_FLOOR
         _state.update { st ->
             if (!st.isLive || st.isMuted) st
+            // While Life's sound is playing, echo in the mic must not steal the bars; `interrupted` or playback silence hands them over.
+            else if (st.speaking == LiveVoiceState.Speaker.Life) st
             else if (aboveFloor) {
                 st.copy(speaking = LiveVoiceState.Speaker.Owner, level = rms.coerceIn(0f, 1f))
             } else if (st.speaking == LiveVoiceState.Speaker.Owner) {
@@ -421,7 +430,8 @@ class LiveVoiceSession(
             } catch (e: Throwable) {
                 val retryable = e is IOException || e is LifeError.Unreachable || e is LifeError.StreamDropped || e is LifeError.TimedOut
                 if (!retryable || attempt >= 2) {
-                    finish(gen, notice = null, notifyServer = false)
+                    val isSignOut = e is LifeError.NotPaired || e is LifeError.UnknownPhone
+                    finish(gen, notice = if (isSignOut) null else CONNECTION_LOST_NOTICE, notifyServer = false)
                     return false
                 }
             }
@@ -486,5 +496,7 @@ class LiveVoiceSession(
         const val MIC_NOISE_FLOOR = 0.06f
         private const val SENDER_POLL_MS = 40L
         const val PERMISSION_NOTICE = "Allow microphone access in Settings to talk with Life."
+        const val MIC_BUSY_NOTICE = "The microphone is busy. Try again in a moment."
+        const val CONNECTION_LOST_NOTICE = "The connection to your computer was lost."
     }
 }
