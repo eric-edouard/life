@@ -3,7 +3,14 @@ package com.ericedouard.life.pluginchat
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.dictation.ComposerOwner
+import com.ericedouard.life.dictation.Dictation
+import com.ericedouard.life.dictation.DictationHost
+import com.ericedouard.life.dictation.DictationRun
+import com.ericedouard.life.thread.ComposerFieldRules
+import com.ericedouard.life.thread.stepLineText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,12 +23,17 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.MultipartBody
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -609,18 +621,504 @@ class PluginChatTest {
 
     @Test
     fun placeholderAndForget() {
-        assertEquals("Message Example", pluginChatPlaceholder("Example Large"))
-        assertEquals("Message", pluginChatPlaceholder("   "))
+        assertEquals("Message or hold to talk", PLUGIN_CHAT_PLACEHOLDER)
 
+        val cacheDir = Files.createTempDirectory("plugin-chat-forget").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            val model = PluginChatModel({ null }, scope, mainDispatcher = Dispatchers.Unconfined)
+            val model = PluginChatModel({ null }, scope, cacheRoot = cacheDir, mainDispatcher = Dispatchers.Unconfined)
             model.applyState(PluginChatState(name = "Side chat"))
             model.draftText = "Temporary words"
+            val f = File(File(cacheDir, PluginChatModel.PENDING_DIR).apply { mkdirs() }, "f1").apply { writeText("hello") }
+            model.addPendingFiles(listOf(PluginChatModel.PendingFile("f1", "note.txt", "text/plain", f.length(), f)))
+            assertEquals(1, model.pendingFiles.size)
+
             model.forget()
             assertNull(model.state)
             assertEquals("", model.draftText)
+            assertTrue(model.pendingFiles.isEmpty())
+            assertFalse(f.exists())
             assertNull(model.entryName)
+        } finally {
+            scope.cancel()
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun composerFieldRulesCoverSendQueueAndSlots() {
+        // Empty idle field cannot send.
+        assertFalse(
+            ComposerFieldRules.canSend(
+                words = "",
+                hasFiles = false,
+                allFilesReady = true,
+                isBlocked = false,
+                isDictating = false,
+                isWritingDictation = false,
+            ),
+        )
+        // Words or ready files enable Send.
+        assertTrue(
+            ComposerFieldRules.canSend(
+                words = "Hello",
+                hasFiles = false,
+                allFilesReady = true,
+                isBlocked = false,
+                isDictating = false,
+                isWritingDictation = false,
+            ),
+        )
+        assertTrue(
+            ComposerFieldRules.canSend(
+                words = "",
+                hasFiles = true,
+                allFilesReady = true,
+                isBlocked = false,
+                isDictating = false,
+                isWritingDictation = false,
+            ),
+        )
+        // Uploading files or blocked send disables Send.
+        assertFalse(
+            ComposerFieldRules.canSend(
+                words = "Hello",
+                hasFiles = true,
+                allFilesReady = false,
+                isBlocked = false,
+                isDictating = false,
+                isWritingDictation = false,
+            ),
+        )
+        assertFalse(
+            ComposerFieldRules.canSend(
+                words = "Hello",
+                hasFiles = true,
+                allFilesReady = true,
+                isBlocked = true,
+                isDictating = false,
+                isWritingDictation = false,
+            ),
+        )
+        // Dictating enables Send (tap Send finishes & sends); writing dictation disables Send.
+        assertTrue(
+            ComposerFieldRules.canSend(
+                words = "",
+                hasFiles = false,
+                allFilesReady = true,
+                isBlocked = false,
+                isDictating = true,
+                isWritingDictation = false,
+            ),
+        )
+        assertFalse(
+            ComposerFieldRules.canSend(
+                words = "Hello",
+                hasFiles = false,
+                allFilesReady = true,
+                isBlocked = false,
+                isDictating = false,
+                isWritingDictation = true,
+            ),
+        )
+        // Queue only when allowed, stoppable, not dictating, not blocked, and ready.
+        assertTrue(
+            ComposerFieldRules.canQueue(
+                allowQueue = true,
+                canStop = true,
+                isLiveVoice = false,
+                isDictating = false,
+                isBlocked = false,
+                isWritingDictation = false,
+                words = "Next",
+                hasFiles = false,
+                allFilesReady = true,
+            ),
+        )
+        assertFalse(
+            ComposerFieldRules.canQueue(
+                allowQueue = false,
+                canStop = true,
+                isLiveVoice = false,
+                isDictating = false,
+                isBlocked = false,
+                isWritingDictation = false,
+                words = "Next",
+                hasFiles = false,
+                allFilesReady = true,
+            ),
+        )
+        assertTrue(ComposerFieldRules.needsSendOrStop("", hasFiles = true, isDictating = false, canStop = false))
+        assertFalse(ComposerFieldRules.needsSendOrStop("   ", hasFiles = false, isDictating = false, canStop = false))
+    }
+
+    @Test
+    fun wireDecodesModelMetadataFilesAndStep() {
+        val raw = """
+            {
+              "chat": {
+                "name": "Side chat",
+                "model": {
+                  "id": "example/flash-1214:fastest",
+                  "name": "Example 4 Flash",
+                  "detail": "1214",
+                  "variant": "Fastest",
+                  "family": "example/flash-1214",
+                  "takesPictures": true
+                },
+                "models": [
+                  {
+                    "id": "example/flash-1214",
+                    "name": "Example 4 Flash",
+                    "detail": "1214",
+                    "family": "example/flash-1214",
+                    "takesPictures": true
+                  },
+                  {
+                    "id": "example/flash-1214:fastest",
+                    "name": "Example 4 Flash",
+                    "detail": "1214",
+                    "variant": "Fastest",
+                    "family": "example/flash-1214",
+                    "takesPictures": true
+                  },
+                  {
+                    "id": "example/text-preview",
+                    "name": "Example Text",
+                    "detail": "Preview",
+                    "family": "example/text-preview",
+                    "takesPictures": false
+                  }
+                ],
+                "switches": {"continueConversation": false, "knowsSituation": true, "accessToLife": true},
+                "messages": [
+                  {
+                    "id": "m1",
+                    "by": "owner",
+                    "text": "Check this quote.",
+                    "at": "2026-12-29T10:00:00Z",
+                    "ended": "done",
+                    "files": [
+                      {"id": "att_1", "name": "Quote.pdf", "type": "application/pdf", "size": 4200},
+                      {"id": "att_2", "name": "Photo.jpg", "type": "image/jpeg", "size": 12000}
+                    ]
+                  }
+                ],
+                "isReplying": true,
+                "step": {"verb": "Searching", "what": "your calendar"}
+              }
+            }
+        """.trimIndent().replace("\n", "")
+
+        val event = parsePluginChatStreamLine(raw) as PluginChatEvent.Chat
+        val state = event.state
+        assertEquals("Example 4 Flash", state.model.displayName)
+        assertEquals("1214 · Fastest", state.model.pillDetail)
+        assertEquals("Example 4 Flash, 1214, Fastest", state.model.spokenLabel)
+        assertFalse(state.model.spokenLabel.contains("example/"))
+
+        val families = groupModelFamilies(state.models)
+        assertEquals(2, families.size)
+        assertEquals("Example 4 Flash", families[0].name)
+        assertEquals("1214", families[0].detail)
+        assertTrue(families[0].takesPictures)
+        assertTrue(families[0].hasVariants)
+        assertEquals(listOf(null, "Fastest"), families[0].choices.map { it.cleanVariant })
+
+        assertEquals("Example Text", families[1].name)
+        assertEquals("Preview", families[1].detail)
+        assertFalse(families[1].takesPictures)
+        assertFalse(families[1].hasVariants)
+        assertEquals("Example Text, Preview, No pictures", families[1].spokenLabel)
+
+        assertEquals(2, state.messages.single().files.size)
+        assertEquals("Quote.pdf", state.messages.single().files[0].name)
+        assertTrue(state.messages.single().files[1].isImage)
+
+        assertEquals("Searching your calendar", stepLineText(state.step?.verb, state.step?.what))
+        assertEquals("Thinking…", stepLineText(null, null))
+        assertEquals("Checking", stepLineText("Checking", ""))
+    }
+
+    @Test
+    fun multipartSendAndRefusalRestoreWordsAndFiles() = runBlocking {
+        val cacheDir = Files.createTempDirectory("plugin-chat-multipart").toFile()
+        val api = api()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val pendingDir = File(cacheDir, PluginChatModel.PENDING_DIR).apply { mkdirs() }
+            val pdfFile = File(pendingDir, "p1").apply { writeText("%PDF-1.4 sample") }
+            val imgFile = File(pendingDir, "p2").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())) }
+
+            // Direct inspection of multipart body structure.
+            val multipart = buildPluginChatSendRequestBody(
+                id = "msg-1",
+                text = "",
+                model = "example/flash-1214",
+                switches = PluginChatSwitches(continueConversation = false, knowsSituation = true, accessToLife = false),
+                files = listOf(
+                    PluginChatUploadFile("Quote.pdf", "application/pdf", pdfFile),
+                    PluginChatUploadFile("Hill.jpg", "image/jpeg", imgFile),
+                ),
+            ) as MultipartBody
+            assertEquals(3, multipart.parts.size)
+            val wireDump = Buffer().also { multipart.writeTo(it) }.readUtf8()
+            assertTrue(wireDump.contains("name=\"message\""))
+            assertTrue(wireDump.contains("name=\"files\"; filename=\"Quote.pdf\""))
+            assertTrue(wireDump.contains("Content-Type: application/pdf"))
+            assertTrue(wireDump.contains("name=\"files\"; filename=\"Hill.jpg\""))
+            assertTrue(wireDump.contains("Content-Type: image/jpeg"))
+
+            val model = PluginChatModel({ api }, scope, cacheRoot = cacheDir, mainDispatcher = Dispatchers.Unconfined, newId = { "mp-1" })
+            model.applyState(
+                PluginChatState(
+                    name = "Side chat",
+                    model = PluginChatModelChoice("example/flash-1214", "Example 4 Flash", detail = "1214", family = "example/flash-1214", takesPictures = true),
+                ),
+            )
+            // Re-create files because init wiped cacheDir.
+            pendingDir.mkdirs()
+            pdfFile.writeText("%PDF-1.4 sample")
+            model.addPendingFiles(listOf(PluginChatModel.PendingFile("p1", "Quote.pdf", "application/pdf", pdfFile.length(), pdfFile)))
+            model.draftText = "Summarize this"
+
+            // 1. 400 refusal restores words AND files with server sentence.
+            val refusalLatch = CountDownLatch(1)
+            var capturedContentType = ""
+            life.pluginChat = { exchange ->
+                capturedContentType = exchange.requestHeaders.getFirst("content-type").orEmpty()
+                exchange.answer(400, "This PDF has no readable text.", "text/plain")
+                refusalLatch.countDown()
+            }
+            assertTrue(model.send())
+            // Double tap while in flight sends once.
+            assertFalse(model.send())
+            assertTrue(refusalLatch.await(5, TimeUnit.SECONDS))
+            withTimeout(2_000L) { while (model.error == null) yield() }
+            assertTrue(capturedContentType.startsWith("multipart/form-data"))
+            assertEquals("This PDF has no readable text.", model.error)
+            assertEquals("Summarize this", model.draftText)
+            assertEquals(1, model.pendingFiles.size)
+            assertTrue(pdfFile.exists())
+
+            // 2. Successful send (even with empty words and a file) clears draft and deletes temp file.
+            model.draftText = ""
+            val okLatch = CountDownLatch(1)
+            life.pluginChat = { exchange ->
+                if (exchange.requestMethod == "POST") {
+                    exchange.answer(202)
+                    okLatch.countDown()
+                } else {
+                    exchange.answer(
+                        200,
+                        """
+                        {
+                          "name": "Side chat",
+                          "model": {"id": "example/flash-1214", "name": "Example 4 Flash", "detail": "1214", "family": "example/flash-1214", "takesPictures": true},
+                          "models": [],
+                          "switches": {"continueConversation": false, "knowsSituation": false, "accessToLife": false},
+                          "messages": [{"id": "mp-1", "by": "owner", "text": "", "at": "2026-12-29T10:00:00Z", "ended": "done", "files": [{"id": "att_1", "name": "Quote.pdf", "type": "application/pdf", "size": 15}]}],
+                          "isReplying": true
+                        }
+                        """.trimIndent(),
+                    )
+                }
+            }
+            assertTrue(model.send())
+            assertTrue(okLatch.await(5, TimeUnit.SECONDS))
+            withTimeout(2_000L) { while (model.pendingSend != null) yield() }
+            assertTrue(model.pendingFiles.isEmpty())
+            assertFalse(pdfFile.exists())
+        } finally {
+            scope.cancel()
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun tryAgainOnMessageWithFilesSendsAgainWithoutReuploading() = runBlocking {
+        val api = api()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val model = PluginChatModel({ api }, scope, mainDispatcher = Dispatchers.Unconfined, newId = { "again-2" })
+            model.applyState(
+                PluginChatState(
+                    name = "Side chat",
+                    model = PluginChatModelChoice("example/flash-1214", "Example 4 Flash", family = "example/flash-1214"),
+                    messages = listOf(
+                        PluginChatMessage(
+                            id = "m-with-file",
+                            by = "owner",
+                            text = "What does this say?",
+                            at = "2026-12-29T10:00:00Z",
+                            ended = "done",
+                            files = listOf(PluginChatFile("att_1", "Quote.pdf", "application/pdf", 1200)),
+                        ),
+                        PluginChatMessage("m-fail", "model", "", "2026-12-29T10:00:05Z", "failed", "Timed out."),
+                    ),
+                ),
+            )
+            var sentContentType = ""
+            var sentBody = ""
+            val latch = CountDownLatch(1)
+            life.pluginChat = { exchange ->
+                if (exchange.requestMethod == "POST") {
+                    sentContentType = exchange.requestHeaders.getFirst("content-type").orEmpty()
+                    sentBody = exchange.requestBody.readBytes().decodeToString()
+                    exchange.answer(202)
+                    latch.countDown()
+                } else {
+                    exchange.answer(200, emptyStateJson())
+                }
+            }
+            assertTrue(model.tryAgain())
+            assertTrue(latch.await(5, TimeUnit.SECONDS))
+            assertTrue(sentContentType.startsWith("application/json"))
+            val parsed = Json.parseToJsonElement(sentBody).jsonObject
+            assertEquals("again-2", parsed["id"]!!.jsonPrimitive.content)
+            assertEquals("m-with-file", parsed["again"]!!.jsonPrimitive.content)
+            assertEquals("What does this say?", parsed["text"]!!.jsonPrimitive.content)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun pictureWaitingWithNoPicturesModelBlocksSendWithoutLosingDraft() {
+        val cacheDir = Files.createTempDirectory("plugin-chat-nopics").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val model = PluginChatModel({ null }, scope, cacheRoot = cacheDir, mainDispatcher = Dispatchers.Unconfined)
+            val withPics = PluginChatModelChoice("example/flash", "Example 4 Flash", family = "example/flash", takesPictures = true)
+            val noPics = PluginChatModelChoice("example/text", "Example Text", family = "example/text", takesPictures = false)
+            model.applyState(PluginChatState(name = "Side chat", model = withPics, models = listOf(withPics, noPics)))
+
+            val dir = File(cacheDir, PluginChatModel.PENDING_DIR).apply { mkdirs() }
+            val photo = File(dir, "img1").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            model.addPendingFiles(listOf(PluginChatModel.PendingFile("img1", "Photo.jpg", "image/jpeg", 3, photo)))
+            model.draftText = "Look at this"
+            assertNull(model.pictureConflictReason)
+            assertFalse(model.isSendBlocked)
+
+            // Switch to model without pictures -> Send is off with reason, words and picture stay intact.
+            model.selectModel(noPics)
+            assertNotNull(model.pictureConflictReason)
+            assertTrue(model.pictureConflictReason!!.contains("Example Text"))
+            assertTrue(model.isSendBlocked)
+            assertFalse(model.send())
+            assertEquals("Look at this", model.draftText)
+            assertEquals(1, model.pendingFiles.size)
+
+            // Switch back -> unblocked immediately, nothing lost.
+            model.selectModel(withPics)
+            assertNull(model.pictureConflictReason)
+            assertFalse(model.isSendBlocked)
+        } finally {
+            scope.cancel()
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun readPluginChatFileDownloadsAndRejectsBadIds() = runBlocking {
+        val api = api()
+        val tempDir = Files.createTempDirectory("plugin-chat-download").toFile()
+        try {
+            life.pluginChat = { exchange ->
+                if (exchange.requestURI.path == "/plugin-chat/files/att_99") {
+                    exchange.answer(200, "pdf-bytes", "application/pdf")
+                } else {
+                    exchange.answer(404)
+                }
+            }
+            val dest = File(tempDir, "out.pdf")
+            api.readPluginChatFile("att_99", dest)
+            assertEquals("pdf-bytes", dest.readText())
+
+            var rejected = false
+            try {
+                api.readPluginChatFile("../secret", File(tempDir, "bad"))
+            } catch (_: LifeError.Failed) {
+                rejected = true
+            }
+            assertTrue(rejected)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun ephemeralFilesClearedOnCloseAndRestart() {
+        val cacheDir = Files.createTempDirectory("plugin-chat-ephemeral").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val model = PluginChatModel({ null }, scope, cacheRoot = cacheDir, mainDispatcher = Dispatchers.Unconfined)
+            val pendingDir = File(cacheDir, PluginChatModel.PENDING_DIR).apply { mkdirs() }
+            val previewDir = File(cacheDir, PluginChatModel.PREVIEW_DIR).apply { mkdirs() }
+            val p1 = File(pendingDir, "f1").apply { writeText("pending") }
+            val v1 = File(previewDir, "att_1").apply { writeText("preview") }
+            model.addPendingFiles(listOf(PluginChatModel.PendingFile("f1", "a.txt", "text/plain", p1.length(), p1)))
+
+            model.onPageClosed()
+            assertTrue(model.pendingFiles.isEmpty())
+            assertFalse(p1.exists())
+            assertFalse(v1.exists())
+
+            // Simulate leftover files after crash/restart: a new model wipes them on init.
+            pendingDir.mkdirs()
+            previewDir.mkdirs()
+            val stalePending = File(pendingDir, "stale").apply { writeText("leftover") }
+            val stalePreview = File(previewDir, "stale").apply { writeText("leftover") }
+            PluginChatModel({ null }, scope, cacheRoot = cacheDir, mainDispatcher = Dispatchers.Unconfined)
+            assertFalse(stalePending.exists())
+            assertFalse(stalePreview.exists())
+        } finally {
+            scope.cancel()
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pluginChatDictationOwnerKeepsNoRecoveryAndStopsOnLeave() = runBlocking {
+        assertFalse(ComposerOwner.PluginChat.keepsDictationRecovery)
+        assertTrue(ComposerOwner.Thread.keepsDictationRecovery)
+        assertFalse(ComposerOwner.Thread.continuesComposer(ComposerOwner.PluginChat))
+        assertFalse(ComposerOwner.PluginChat.continuesComposer(ComposerOwner.Thread))
+        assertTrue(ComposerOwner.PluginChat.continuesComposer(ComposerOwner.PluginChat))
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var finishCalls = 0
+        try {
+            val dictation = Dictation(
+                scope = scope,
+                begin = {
+                    DictationRun(
+                        level = { 0f },
+                        finish = {
+                            finishCalls++
+                            ByteArray(0)
+                        },
+                    )
+                },
+                transcribe = { Dictation.Written("hello") },
+                isPermissionRefused = { false },
+            )
+            val host = DictationHost(dictation, scope)
+            host.focus(ComposerOwner.Thread, recoveryTarget = "thread", destination = "thread")
+            assertTrue(dictation.keepsRecovery)
+
+            host.focus(ComposerOwner.PluginChat, recoveryTarget = PLUGIN_CHAT_DICTATION_TARGET, destination = PLUGIN_CHAT_DICTATION_TARGET)
+            assertFalse(dictation.keepsRecovery)
+            assertEquals(ComposerOwner.PluginChat, host.owner)
+
+            dictation.start()
+            assertEquals(Dictation.Phase.Listening, dictation.state.value.phase)
+
+            host.leave(ComposerOwner.PluginChat)
+            assertEquals(Dictation.Phase.Rest, dictation.state.value.phase)
+            assertEquals(ComposerOwner.Thread, host.owner)
+            assertTrue(dictation.keepsRecovery)
+            assertTrue(finishCalls >= 1)
         } finally {
             scope.cancel()
         }

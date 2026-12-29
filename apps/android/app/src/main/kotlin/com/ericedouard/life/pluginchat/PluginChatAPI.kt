@@ -1,8 +1,10 @@
 package com.ericedouard.life.pluginchat
 
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.readable
+import com.ericedouard.life.files.ThreadFile
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -12,14 +14,80 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.buffer
+import okio.sink
+import java.io.File
+import java.net.URLEncoder
 
 /** One selectable model from the plugin's live list. */
 @Serializable
 data class PluginChatModelChoice(
     val id: String = "",
     val name: String = "",
-)
+    val detail: String? = null,
+    val variant: String? = null,
+    val family: String = "",
+    val takesPictures: Boolean = true,
+) {
+    val effectiveFamily: String get() = family.ifBlank { id }
+    val displayName: String get() = name.ifBlank { id }
+    val cleanDetail: String? get() = detail?.trim()?.ifEmpty { null }
+    val cleanVariant: String? get() = variant?.trim()?.ifEmpty { null }
+
+    /** Muted detail beside the model's name in the top pill (detail, variant, or both). */
+    val pillDetail: String?
+        get() = listOfNotNull(cleanDetail, cleanVariant).joinToString(" · ").ifEmpty { null }
+
+    /** Spoken description for TalkBack: name and detail/variant, never an id. */
+    val spokenLabel: String
+        get() = listOfNotNull(name.trim().ifEmpty { null }, cleanDetail, cleanVariant)
+            .joinToString(", ")
+            .ifEmpty { "Model" }
+}
+
+/** Models grouped by `family` so the picker shows each family once and offers its variants apart. */
+data class PluginChatModelFamily(
+    val family: String,
+    val name: String,
+    val detail: String?,
+    val takesPictures: Boolean,
+    val choices: List<PluginChatModelChoice>,
+) {
+    val hasVariants: Boolean get() = choices.size > 1
+    val defaultChoice: PluginChatModelChoice
+        get() = choices.firstOrNull { it.cleanVariant == null } ?: choices.first()
+
+    val spokenLabel: String
+        get() = listOfNotNull(
+            name.trim().ifEmpty { null },
+            detail?.trim()?.ifEmpty { null },
+            if (!takesPictures) "No pictures" else null,
+        ).joinToString(", ").ifEmpty { "Model" }
+}
+
+/** Groups `models` by `effectiveFamily`, preserving wire order. */
+internal fun groupModelFamilies(models: List<PluginChatModelChoice>): List<PluginChatModelFamily> {
+    if (models.isEmpty()) return emptyList()
+    val grouped = LinkedHashMap<String, MutableList<PluginChatModelChoice>>()
+    for (choice in models) {
+        grouped.getOrPut(choice.effectiveFamily) { mutableListOf() }.add(choice)
+    }
+    return grouped.map { (family, choices) ->
+        val lead = choices.firstOrNull { it.cleanVariant == null } ?: choices.first()
+        PluginChatModelFamily(
+            family = family,
+            name = lead.displayName,
+            detail = lead.cleanDetail,
+            takesPictures = lead.takesPictures,
+            choices = choices,
+        )
+    }
+}
 
 /** The three switches fixed at the first message and remembered when empty. */
 @Serializable
@@ -42,6 +110,25 @@ data class PluginChatSwitches(
         if (on) copy(accessToLife = true, knowsSituation = true) else copy(accessToLife = false)
 }
 
+/** One file attached to a settled message in the side chat. */
+@Serializable
+data class PluginChatFile(
+    val id: String = "",
+    val name: String = "",
+    val type: String = "application/octet-stream",
+    val size: Long? = null,
+) {
+    val isImage: Boolean get() = type.startsWith("image/")
+    fun asThreadFile(): ThreadFile = ThreadFile(id = id, name = name, type = type, size = size)
+}
+
+/** Live work step while a reply is under way and before its words arrive. */
+@Serializable
+data class PluginChatStep(
+    val verb: String = "",
+    val what: String? = null,
+)
+
 /** One settled message in the plugin chat. The running answer is never in `messages`. */
 @Serializable
 data class PluginChatMessage(
@@ -51,6 +138,7 @@ data class PluginChatMessage(
     val at: String = "",
     val ended: String = "done",
     val why: String? = null,
+    val files: List<PluginChatFile> = emptyList(),
 ) {
     val isOwner: Boolean get() = by == "owner"
     val isModel: Boolean get() = by == "model"
@@ -67,6 +155,7 @@ data class PluginChatState(
     val switches: PluginChatSwitches = PluginChatSwitches(),
     val messages: List<PluginChatMessage> = emptyList(),
     val isReplying: Boolean = false,
+    val step: PluginChatStep? = null,
     val deletion: String? = null,
     val unavailable: String? = null,
 ) {
@@ -74,6 +163,13 @@ data class PluginChatState(
     val isRetryingDelete: Boolean get() = deletion == "retrying"
     val hasMessages: Boolean get() = messages.isNotEmpty() || isReplying
 }
+
+/** One local file to send as a multipart `files` part on `POST /plugin-chat/send`. */
+data class PluginChatUploadFile(
+    val name: String,
+    val type: String,
+    val file: File,
+)
 
 /** One decoded NDJSON line from `GET /plugin-chat/stream`. */
 sealed interface PluginChatEvent {
@@ -97,9 +193,43 @@ internal fun parsePluginChatStreamLine(raw: String): PluginChatEvent? {
 }
 
 private val JSON_MEDIA = "application/json".toMediaType()
+private val OCTET_MEDIA = "application/octet-stream".toMediaType()
 
 /** Keepalives arrive every 15 s; 45 s of silence means the stream dropped. */
 internal const val PLUGIN_CHAT_STREAM_IDLE_SECONDS = 45L
+
+/** Builds the JSON or multipart body for `POST /plugin-chat/send`. */
+internal fun buildPluginChatSendRequestBody(
+    id: String,
+    text: String,
+    model: String,
+    switches: PluginChatSwitches,
+    again: String? = null,
+    files: List<PluginChatUploadFile> = emptyList(),
+): RequestBody {
+    val normalized = switches.normalized()
+    val payload = buildJsonObject {
+        put("id", id)
+        put("text", text)
+        put("model", model)
+        putJsonObject("switches") {
+            put("continueConversation", normalized.continueConversation)
+            put("knowsSituation", normalized.knowsSituation)
+            put("accessToLife", normalized.accessToLife)
+        }
+        if (again != null) put("again", again)
+    }.toString()
+    if (files.isEmpty()) {
+        return payload.toRequestBody(JSON_MEDIA)
+    }
+    val builder = MultipartBody.Builder().setType(MultipartBody.FORM)
+    builder.addFormDataPart("message", null, payload.toRequestBody(JSON_MEDIA))
+    for (file in files) {
+        val mediaType = file.type.toMediaTypeOrNull() ?: OCTET_MEDIA
+        builder.addFormDataPart("files", file.name, file.file.asRequestBody(mediaType))
+    }
+    return builder.build()
+}
 
 /** `GET /plugin-chat`: returns the current state, or null on 204 (no chat plugin and no kept chat). */
 suspend fun LifeAPI.readPluginChat(): PluginChatState? = exchange(
@@ -134,22 +264,33 @@ suspend fun LifeAPI.sendPluginChat(
     text: String,
     model: String,
     switches: PluginChatSwitches,
+    again: String? = null,
+    files: List<PluginChatUploadFile> = emptyList(),
 ) {
-    val normalized = switches.normalized()
-    val body = buildJsonObject {
-        put("id", id)
-        put("text", text)
-        put("model", model)
-        putJsonObject("switches") {
-            put("continueConversation", normalized.continueConversation)
-            put("knowsSituation", normalized.knowsSituation)
-            put("accessToLife", normalized.accessToLife)
-        }
-    }.toString()
+    val body = buildPluginChatSendRequestBody(id, text, model, switches, again, files)
     exchange(
         path = "/plugin-chat/send",
-        ask = { post(body.toRequestBody(JSON_MEDIA)) },
+        ask = { post(body) },
     ) {}
+}
+
+/** `GET /plugin-chat/files/:id`: downloads one file of the current side chat to `to`, whole or not at all. */
+suspend fun LifeAPI.readPluginChatFile(id: String, to: File) {
+    val safeId = id.trim()
+    if (safeId.isEmpty() || safeId.contains('/') || safeId.contains('\\') || safeId.contains("..")) {
+        throw LifeError.Failed("Life couldn’t open this file.")
+    }
+    val encoded = URLEncoder.encode(safeId, "UTF-8").replace("+", "%20")
+    to.parentFile?.mkdirs()
+    val part = File(to.path + ".part")
+    try {
+        exchange("/plugin-chat/files/$encoded", { get() }) { answer ->
+            part.sink().buffer().use { it.writeAll(answer.body.source()) }
+        }
+        if (!part.renameTo(to)) throw LifeError.Failed("This phone could not keep the file.")
+    } finally {
+        part.delete()
+    }
 }
 
 /** `POST /plugin-chat/model`: 202 accepted. */

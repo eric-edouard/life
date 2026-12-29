@@ -57,6 +57,7 @@ import androidx.core.content.FileProvider
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.pluginchat.readPluginChatFile
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
@@ -73,11 +74,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** One file of his thread, full page: a photo, its small picture at once and then whole, to pinch or tap twice; any
- * other file, for the app of this phone that opens it. */
-data class FilePage(val file: ThreadFile) : Page {
+/** One file of his thread or side chat, full page: a photo, its small picture at once and then whole, to pinch or tap twice; any
+ * other file, for the app of this phone that opens it. Side chat files (`isPluginChat = true`) stay in a temporary folder
+ * deleted when this page closes and never enter `files.sent`. */
+data class FilePage(val file: ThreadFile, val isPluginChat: Boolean = false) : Page {
     @Composable override fun Content(app: App) = PageFrame(app, file.name) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { Shown(app, file) }
+        Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
+            if (isPluginChat) ShownPluginChatFile(app, file) else Shown(app, file)
+        }
     }
 }
 
@@ -174,6 +178,51 @@ private fun Shown(app: App, file: ThreadFile) {
         }
         is Opened.Photo -> ZoomedPhoto(shown.picture, file.name)
         is Opened.Other -> OtherFile(app, file.id, file.name, file.type, shown.copy)
+        Opened.Nothing -> QuietNote("Life couldn’t open this file.")
+    }
+}
+
+@Composable
+private fun ShownPluginChatFile(app: App, file: ThreadFile) {
+    val context = LocalContext.current
+    val openId = remember(file.id) { "plugin-chat-${UUID.randomUUID()}" }
+    val folder = remember(openId) { File(context.cacheDir, "$OPENED/$openId") }
+    DisposableEffect(folder) { onDispose { folder.deleteRecursively() } }
+    var opened by remember(file.id, openId) { mutableStateOf<Opened?>(null) }
+    LaunchedEffect(file.id, openId) {
+        val api = app.store.api()
+        if (api == null) {
+            opened = Opened.Nothing
+            return@LaunchedEffect
+        }
+        val copy = File(folder, "bytes")
+        folder.mkdirs()
+        try {
+            api.readPluginChatFile(file.id, copy)
+        } catch (_: LifeError) {
+            folder.deleteRecursively()
+            opened = Opened.Nothing
+            return@LaunchedEffect
+        }
+        if (app.store.api()?.pairingId != api.pairingId) {
+            folder.deleteRecursively()
+            opened = Opened.Nothing
+            return@LaunchedEffect
+        }
+        opened = if (file.isImage && file.type != "image/gif") {
+            whole(copy)?.let(Opened::Photo) ?: Opened.Other(copy)
+        } else {
+            Opened.Other(copy)
+        }
+    }
+    when (val shown = opened) {
+        null -> CircularProgressIndicator(
+            Modifier.size(28.dp).semantics { contentDescription = "Opening the file" },
+            color = Brand.current.muted,
+            strokeWidth = 3.dp,
+        )
+        is Opened.Photo -> ZoomedPhoto(shown.picture, file.name)
+        is Opened.Other -> OtherFile(app, openId, file.name, file.type, shown.copy)
         Opened.Nothing -> QuietNote("Life couldn’t open this file.")
     }
 }

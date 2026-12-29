@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -214,6 +215,39 @@ data class MainSessionPillPresentation(
     }
 }
 
+/** Shared one-line model name with an optional quiet detail beside it (used by `MainSessionPill` and the side chat top pill). */
+@Composable
+internal fun ModelNameDetailRow(
+    name: String,
+    detail: String?,
+    modifier: Modifier = Modifier,
+    nameStyle: TextStyle = small(Brand.current.ink),
+    detailStyle: TextStyle = small(Brand.current.muted),
+) {
+    val cleanDetail = detail?.trim()?.ifEmpty { null }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(
+            name,
+            modifier = Modifier.weight(1f, fill = false),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = nameStyle,
+        )
+        if (cleanDetail != null) {
+            BasicText(
+                cleanDetail,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = detailStyle,
+            )
+        }
+    }
+}
+
 /** Compact toolbar pill that stays level with Pendant & Settings while scrolling (#5411). */
 @Composable
 internal fun MainSessionPill(presentation: MainSessionPillPresentation, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -239,7 +273,10 @@ internal fun MainSessionPill(presentation: MainSessionPillPresentation, onClick:
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(6.dp).background(dotColor, CircleShape))
-        BasicText(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = small(brand.ink))
+        ModelNameDetailRow(
+            name = label,
+            detail = if (presentation.isCompacting) null else presentation.effort,
+        )
     }
 }
 
