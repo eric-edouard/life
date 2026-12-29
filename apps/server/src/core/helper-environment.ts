@@ -207,7 +207,7 @@ if (IS_COMPILED_HELPER && PLATFORM === "win32" && isMainThread) {
  * in the Keychain, which only the app hands over. Any other stops below.
  */
 export const isHandCommand = ([command]: readonly string[]) =>
-  command === "events" || command === "pair";
+  command === "events" || command === "pair" || command === "visual";
 if (
   (process.env.LIFE_CODE_DIR ?? "").length === 0 &&
   IS_COMPILED_HELPER &&
@@ -228,6 +228,6 @@ if (
 }
 if ((process.env.LIFE_CODE_DIR ?? "").length === 0 && IS_COMPILED_HELPER) {
   throw new Error(
-    "By hand, Life.app's helper runs only `events` and `pair`; for the rest, use `bun life` in a checkout"
+    "By hand, Life.app's helper runs only `events`, `pair` and `visual`; for the rest, use `bun life` in a checkout"
   );
 }

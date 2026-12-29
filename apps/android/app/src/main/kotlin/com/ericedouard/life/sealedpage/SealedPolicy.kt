@@ -106,6 +106,8 @@ object SealedPolicy {
           -webkit-text-size-adjust: 100%;
           overflow-x: hidden;
         }
+        html, body, #life-visual-root { display: block !important; }
+        body, #life-visual-root { color-scheme: inherit !important; }
         #life-visual-root { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
         svg, img, canvas, video { max-width: 100%; height: auto; }
         h1, h2, h3 { font-family: var(--sans); margin: 0; font-weight: 600; letter-spacing: -0.01em; }
@@ -314,7 +316,10 @@ object SealedPolicy {
         })();
     """.trimIndent()
 
-    /** Wraps a model HTML fragment inside the host brand shell with Walls 3 & 4 first in `<head>`. */
+    /**
+     * Wraps a model HTML fragment inside the host brand shell with Walls 3 & 4 first in `<head>`. The root is Life's own
+     * element, its display and theme locked, so a fragment's `div`, `body` or `*` rules never lay out the shell.
+     */
     fun wrappedVisualHtml(
         fragment: String,
         isDark: Boolean,
@@ -337,7 +342,7 @@ object SealedPolicy {
             :root { --scale: $safeScale; }
             </style>
             </head>
-            <body><div id="life-visual-root">$safeFragment</div></body>
+            <body><life-visual-root id="life-visual-root">$safeFragment</life-visual-root></body>
             </html>
         """.trimIndent()
     }

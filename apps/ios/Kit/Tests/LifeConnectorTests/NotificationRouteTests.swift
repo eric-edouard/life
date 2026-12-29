@@ -256,8 +256,7 @@ import Wire
         """#
     let oneToOne = try ChatMessageNotificationPayload.parsed(oneToOneJSON)
     let copy1 = ChatMessageNotification.formatted(oneToOne)
-    #expect(copy1.title == "Maya")
-    #expect(copy1.subtitle == "WhatsApp")
+    #expect(copy1.title == "Maya on WhatsApp")
     #expect(copy1.body == "See you at 8")
 
     let groupJSON = #"""
@@ -280,14 +279,23 @@ import Wire
         """#
     let group = try ChatMessageNotificationPayload.parsed(groupJSON)
     let copy2 = ChatMessageNotification.formatted(group)
-    #expect(copy2.title == "Weekend")
-    #expect(copy2.subtitle == "WhatsApp · 3 new messages")
-    let lines = copy2.body.split(separator: "\n").map(String.init)
-    #expect(lines.count == 3)
-    #expect(lines[0].hasPrefix("Ben: "))
-    #expect(lines[0].count <= 40)
-    #expect(lines[1] == "Ada: Voice message, 0:24")
-    #expect(lines[2] == "Ben: On my way")
+    #expect(copy2.title == "Weekend on WhatsApp")
+    #expect(copy2.body == "Ben: On my way", "the message that just came, never the ones before it")
+
+    let answered = groupJSON.replacing(
+        #""kind": "text", "senderName": "Ben", "text": "On my way""#,
+        with: #""kind": "call", "call": { "missed": false, "video": false }, "senderName": "Ben", "text": "Call""#)
+    let afterCall = ChatMessageNotification.formatted(try .parsed(answered))
+    #expect(afterCall.body == "Ada: Voice message, 0:24", "an answered call is no news")
+
+    func title(name: String, app: String) throws -> String {
+        let json = oneToOneJSON.replacing(#""name": "Maya""#, with: #""name": "\#(name)""#)
+            .replacing(#""networkLabel": "WhatsApp""#, with: #""networkLabel": "\#(app)""#)
+        return ChatMessageNotification.title(of: try .parsed(json))
+    }
+    #expect(try title(name: "", app: "WhatsApp") == "WhatsApp")
+    #expect(try title(name: "Maya", app: "") == "Maya")
+    #expect(try title(name: "", app: "") == "New message")
 
     let reactionJSON = #"""
         {

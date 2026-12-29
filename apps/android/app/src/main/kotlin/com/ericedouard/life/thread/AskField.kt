@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -84,6 +85,259 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
+
+/** Pure enablement and slot rules for [ComposerField], shared by Life's thread (`AskField`) and the side chat. */
+internal object ComposerFieldRules {
+    fun canSend(
+        words: CharSequence,
+        hasFiles: Boolean,
+        allFilesReady: Boolean,
+        isBlocked: Boolean,
+        isDictating: Boolean,
+        isWritingDictation: Boolean,
+        isLiveVoice: Boolean = false,
+        allowsFiles: Boolean = true,
+    ): Boolean = when {
+        !allowsFiles -> !isBlocked && !isWritingDictation && (isDictating || words.isNotBlank())
+        isLiveVoice -> !isBlocked && (words.isNotBlank() || (hasFiles && allFilesReady))
+        else -> !isBlocked && !isWritingDictation && (isDictating || ((words.isNotBlank() || hasFiles) && allFilesReady))
+    }
+
+    fun canQueue(
+        allowQueue: Boolean,
+        canStop: Boolean,
+        isLiveVoice: Boolean,
+        isDictating: Boolean,
+        isBlocked: Boolean,
+        isWritingDictation: Boolean,
+        words: CharSequence,
+        hasFiles: Boolean,
+        allFilesReady: Boolean,
+    ): Boolean = allowQueue && canStop && !isLiveVoice && !isDictating && !isBlocked && !isWritingDictation &&
+        (words.isNotBlank() || hasFiles) && allFilesReady
+
+    fun needsSendOrStop(
+        words: CharSequence,
+        hasFiles: Boolean,
+        isDictating: Boolean,
+        canStop: Boolean,
+    ): Boolean = words.isNotBlank() || hasFiles || isDictating || canStop
+}
+
+/**
+ * Shared composer field: words, optional attach key, tray, dictation, Stop and Send.
+ * Knows neither `app.thread` nor the side chat; callers pass values and callbacks.
+ * Each key keeps its own place so nothing moves under a second tap.
+ */
+@Composable
+fun ComposerField(
+    draft: TextFieldState,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    dictation: Dictation? = null,
+    dictationDestination: String = "",
+    hasFiles: Boolean = false,
+    allFilesReady: Boolean = true,
+    allowsFiles: Boolean = true,
+    canStop: Boolean = false,
+    isStopEnabled: Boolean = true,
+    isSendBlocked: Boolean = false,
+    allowQueue: Boolean = false,
+    hasLiveVoice: Boolean = false,
+    isLiveVoice: Boolean = false,
+    focusRequester: FocusRequester = remember { FocusRequester() },
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    abovePill: (@Composable () -> Unit)? = null,
+    header: (@Composable () -> Unit)? = null,
+    tray: (@Composable () -> Unit)? = null,
+    attachKey: (@Composable () -> Unit)? = null,
+    onSend: () -> Unit,
+    onStop: () -> Unit = {},
+    onQueue: () -> Unit = {},
+    onStartLiveVoice: () -> Unit = {},
+) {
+    val brand = Brand.current
+    val haptics = LocalHapticFeedback.current
+    val words = draft.text
+    val dictationState = dictation?.state?.collectAsState()?.value
+    val isDictating = dictationState?.phase == Dictation.Phase.Starting || dictationState?.phase == Dictation.Phase.Listening
+    val isWritingDictation = dictationState?.phase == Dictation.Phase.Writing
+    val sizeMod = if (isReducedMotion) Modifier else Modifier.animateContentSize()
+    val useLiveVoiceControls = hasLiveVoice || isLiveVoice
+    // When live voice is active or available, `LiveVoiceBar`'s `expandVertically` drives pill height directly so the pill never resizes twice.
+    val pillSizeMod = if (useLiveVoiceControls) Modifier else sizeMod
+
+    Column(modifier.then(pillSizeMod)) {
+        abovePill?.invoke()
+        Column(Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(Brand.panel)).then(pillSizeMod)) {
+            header?.invoke()
+            if (dictation != null) DictationStatusBar(dictation)
+            tray?.invoke()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
+                attachKey?.invoke()
+                Box(Modifier.weight(1f).padding(start = if (attachKey == null) 14.dp else 0.dp, top = 14.dp, bottom = 14.dp)) {
+                    if (words.isEmpty()) BasicText(placeholder, style = body(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    BasicTextField(
+                        draft, Modifier.fillMaxWidth().focusRequester(focusRequester).semantics { contentDescription = placeholder },
+                        textStyle = body(brand.ink), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
+                        cursorBrush = SolidColor(brand.ink), interactionSource = interactionSource,
+                    )
+                }
+                val reducedMotion = isReducedMotion
+                val keyEnter = if (reducedMotion) {
+                    fadeIn(Motion.standardSpec())
+                } else {
+                    expandHorizontally(Motion.riseSpec(), expandFrom = Alignment.End, clip = false) +
+                        scaleIn(Motion.riseSpec(), initialScale = 0.78f) +
+                        fadeIn(Motion.standardSpec())
+                }
+                val keyExit = if (reducedMotion) {
+                    fadeOut(Motion.standardSpec())
+                } else {
+                    shrinkHorizontally(Motion.riseSpec(), shrinkTowards = Alignment.End, clip = false) +
+                        scaleOut(Motion.riseSpec(), targetScale = 0.78f) +
+                        fadeOut(Motion.standardSpec())
+                }
+                val needsSendOrStop = ComposerFieldRules.needsSendOrStop(words, hasFiles, isDictating, canStop)
+                val showLeftVoiceKey = hasLiveVoice && !isLiveVoice && !isDictating && needsSendOrStop
+                val voiceInSlot = hasLiveVoice && !isLiveVoice && !needsSendOrStop
+
+                if (useLiveVoiceControls) {
+                    AnimatedVisibility(visible = showLeftVoiceKey, enter = keyEnter, exit = keyExit) {
+                        FilledIconButton(
+                            onClick = onStartLiveVoice,
+                            modifier = Modifier.padding(vertical = 2.dp),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = brand.card,
+                                contentColor = brand.ink,
+                            ),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_wave), contentDescription = "Talk with Life")
+                        }
+                    }
+                    if (dictation != null) {
+                        AnimatedVisibility(visible = !isLiveVoice, enter = keyEnter, exit = keyExit) {
+                            DictationMicKey(dictation)
+                        }
+                    }
+                } else if (dictation != null) {
+                    DictationMicKey(dictation)
+                }
+
+                if (canStop && !isLiveVoice) FieldKey(R.drawable.ic_stop, "Stop", isOn = isStopEnabled) {
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    onStop()
+                }
+                val canSend = ComposerFieldRules.canSend(
+                    words = words,
+                    hasFiles = hasFiles,
+                    allFilesReady = allFilesReady,
+                    isBlocked = isSendBlocked,
+                    isDictating = isDictating,
+                    isWritingDictation = isWritingDictation,
+                    isLiveVoice = isLiveVoice,
+                    allowsFiles = allowsFiles,
+                )
+                val canQueue = ComposerFieldRules.canQueue(
+                    allowQueue = allowQueue,
+                    canStop = canStop,
+                    isLiveVoice = isLiveVoice,
+                    isDictating = isDictating,
+                    isBlocked = isSendBlocked,
+                    isWritingDictation = isWritingDictation,
+                    words = words,
+                    hasFiles = hasFiles,
+                    allFilesReady = allFilesReady,
+                )
+                var isQueueMenuOpen by remember { mutableStateOf(false) }
+                val showSlotKey = !isLiveVoice || words.isNotBlank() || hasFiles
+                // Keep the wave icon and active cream fill while the slot exits into live voice (no grey flash or icon flip).
+                val slotShowsVoice = voiceInSlot || (hasLiveVoice && !showSlotKey)
+                if (useLiveVoiceControls) {
+                    AnimatedVisibility(visible = showSlotKey, enter = keyEnter, exit = keyExit) {
+                        Box {
+                            LiveVoiceSlotKey(
+                                isOn = slotShowsVoice || canSend,
+                                says = if (slotShowsVoice) "Talk with Life" else "Send",
+                                onLongClick = if (!slotShowsVoice && canQueue) ({
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    isQueueMenuOpen = true
+                                }) else null,
+                                onClick = {
+                                    if (!showSlotKey) return@LiveVoiceSlotKey
+                                    when {
+                                        voiceInSlot -> onStartLiveVoice()
+                                        isDictating && dictation != null -> {
+                                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            dictation.send(dictationDestination)
+                                        }
+                                        else -> onSend()
+                                    }
+                                },
+                            ) { contentColor ->
+                                AnimatedContent(
+                                    targetState = slotShowsVoice,
+                                    transitionSpec = {
+                                        if (reducedMotion) {
+                                            ContentTransform(fadeIn(Motion.standardSpec()), fadeOut(Motion.standardSpec()))
+                                        } else {
+                                            (fadeIn(Motion.standardSpec()) + scaleIn(Motion.riseSpec(), initialScale = 0.6f))
+                                                .togetherWith(fadeOut(Motion.standardSpec()) + scaleOut(Motion.riseSpec(), targetScale = 0.6f))
+                                        }
+                                    },
+                                    label = "sendOrVoiceSlot",
+                                ) { isVoice ->
+                                    Icon(
+                                        painterResource(if (isVoice) R.drawable.ic_wave else R.drawable.ic_send),
+                                        contentDescription = null,
+                                        tint = contentColor,
+                                    )
+                                }
+                            }
+                            DropdownMenu(expanded = isQueueMenuOpen, onDismissRequest = { isQueueMenuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Queue") },
+                                    onClick = {
+                                        isQueueMenuOpen = false
+                                        onQueue()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Box {
+                        FieldKey(
+                            R.drawable.ic_send,
+                            "Send",
+                            isOn = canSend,
+                            onLongClick = if (canQueue) ({
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                isQueueMenuOpen = true
+                            }) else null,
+                        ) {
+                            if (isDictating && dictation != null) {
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                dictation.send(dictationDestination)
+                            } else {
+                                onSend()
+                            }
+                        }
+                        DropdownMenu(expanded = isQueueMenuOpen, onDismissRequest = { isQueueMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Queue") },
+                                onClick = {
+                                    isQueueMenuOpen = false
+                                    onQueue()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** Ask Life, the one field under the thread and a card: his words, sent with the button or not at all. `prompt`
  * says what it speaks about, `matter` is the one Life reads them about; `sent` runs once they left the field. Its words are kept while he looks elsewhere; sent
@@ -158,8 +412,6 @@ fun AskField(
     }
     val dictation = app.dictationHost.dictation
     val dictationState by dictation.state.collectAsState()
-    val isDictating = dictationState.phase == Dictation.Phase.Starting || dictationState.phase == Dictation.Phase.Listening
-    val isWritingDictation = dictationState.phase == Dictation.Phase.Writing
 
     LaunchedEffect(owner, subject) {
         app.dictationHost.focus(owner, recoveryTarget = subject.ifEmpty { "thread" }, destination = subject.ifEmpty { "thread" })
@@ -226,23 +478,36 @@ fun AskField(
         if (onOverrideSend == null && isWriting && !thread.isWorking) thread.keepWarm()
     }
 
-    val sizeMod = if (isReducedMotion) Modifier else Modifier.animateContentSize()
-    val useLiveVoiceControls = hasLiveVoice || isLiveVoice
-    // When live voice is active or available, `LiveVoiceBar`'s `expandVertically` drives pill height directly so the pill never resizes twice.
-    val pillSizeMod = if (useLiveVoiceControls) Modifier else sizeMod
-    Column(Modifier.composerInsets().then(pillSizeMod)) {
-        // It fills the field and leaves the keyboard down: nothing moves under a second tap, and nothing is sent.
-        if (offered != null) {
-            SuggestionChip(
-                { draft.setTextAndPlaceCursorAtEnd(offered) },
-                { Text(offered, Modifier.padding(vertical = 8.dp), maxLines = 3, overflow = TextOverflow.Ellipsis) },
-                Modifier.padding(bottom = 4.dp).semantics { onClick("Put it in the field", null) },
-                // The brand draws no borders: filled and round, as `Pill` is.
-                shape = RoundedCornerShape(50), border = null,
-                colors = SuggestionChipDefaults.suggestionChipColors(containerColor = brand.tint, labelColor = brand.ink),
-            )
-        }
-        Column(Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(Brand.panel)).then(pillSizeMod)) {
+    ComposerField(
+        draft = draft,
+        placeholder = shownPrompt,
+        modifier = Modifier.composerInsets(),
+        dictation = dictation,
+        dictationDestination = subject.ifEmpty { "thread" },
+        hasFiles = attached.isNotEmpty(),
+        allFilesReady = attached.all { it.sent != null },
+        allowsFiles = onOverrideSend == null,
+        canStop = onOverrideSend == null && thread.canStop,
+        isSendBlocked = isSendBlocked,
+        allowQueue = isThreads && onOverrideSend == null,
+        hasLiveVoice = hasLiveVoice,
+        isLiveVoice = isLiveVoice,
+        focusRequester = focus,
+        interactionSource = interaction,
+        abovePill = if (offered != null) {
+            {
+                // It fills the field and leaves the keyboard down: nothing moves under a second tap, and nothing is sent.
+                SuggestionChip(
+                    { draft.setTextAndPlaceCursorAtEnd(offered) },
+                    { Text(offered, Modifier.padding(vertical = 8.dp), maxLines = 3, overflow = TextOverflow.Ellipsis) },
+                    Modifier.padding(bottom = 4.dp).semantics { onClick("Put it in the field", null) },
+                    // The brand draws no borders: filled and round, as `Pill` is.
+                    shape = RoundedCornerShape(50), border = null,
+                    colors = SuggestionChipDefaults.suggestionChipColors(containerColor = brand.tint, labelColor = brand.ink),
+                )
+            }
+        } else null,
+        header = {
             if (supportsLiveVoice) {
                 LiveVoiceBar(
                     state = liveVoiceState,
@@ -255,169 +520,28 @@ fun AskField(
             } else if (replying != null) {
                 ReplyBar(replying) { thread.replyingTo = null }
             }
-            DictationStatusBar(dictation)
+        },
+        tray = {
             if (supportsLiveVoice) {
                 LiveVoiceStatusBar(liveVoiceState, onDismiss = liveVoice::dismissNotice)
             }
             AttachmentTray(app.tray, subject)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
-                if (onOverrideSend == null) {
-                    AttachKey(
-                        subject = subject,
-                        canCaptureScreen = app.store.settingsModel.view?.setting("phone.composerScreenCapture")?.value?.isOn == true,
-                        onAttach = app::attach,
-                        onToast = app.toasts::say,
-                    )
-                }
-                Box(Modifier.weight(1f).padding(start = if (onOverrideSend != null) 14.dp else 0.dp, top = 14.dp, bottom = 14.dp)) {
-                    if (words.isEmpty()) BasicText(shownPrompt, style = body(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    BasicTextField(
-                        draft, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = shownPrompt },
-                        textStyle = body(brand.ink), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
-                        cursorBrush = SolidColor(brand.ink), interactionSource = interaction,
-                    )
-                }
-                val reducedMotion = isReducedMotion
-                val keyEnter = if (reducedMotion) {
-                    fadeIn(Motion.standardSpec())
-                } else {
-                    expandHorizontally(Motion.riseSpec(), expandFrom = Alignment.End, clip = false) +
-                        scaleIn(Motion.riseSpec(), initialScale = 0.78f) +
-                        fadeIn(Motion.standardSpec())
-                }
-                val keyExit = if (reducedMotion) {
-                    fadeOut(Motion.standardSpec())
-                } else {
-                    shrinkHorizontally(Motion.riseSpec(), shrinkTowards = Alignment.End, clip = false) +
-                        scaleOut(Motion.riseSpec(), targetScale = 0.78f) +
-                        fadeOut(Motion.standardSpec())
-                }
-                val needsSendOrStop = words.isNotBlank() || attached.isNotEmpty() || isDictating || (onOverrideSend == null && thread.canStop)
-                val showLeftVoiceKey = hasLiveVoice && !isLiveVoice && !isDictating && needsSendOrStop
-                val voiceInSlot = hasLiveVoice && !isLiveVoice && !needsSendOrStop
-
-                if (useLiveVoiceControls) {
-                    AnimatedVisibility(visible = showLeftVoiceKey, enter = keyEnter, exit = keyExit) {
-                        FilledIconButton(
-                            onClick = ::startLiveVoice,
-                            modifier = Modifier.padding(vertical = 2.dp),
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = brand.card,
-                                contentColor = brand.ink,
-                            ),
-                        ) {
-                            Icon(painterResource(R.drawable.ic_wave), contentDescription = "Talk with Life")
-                        }
-                    }
-                    AnimatedVisibility(visible = !isLiveVoice, enter = keyEnter, exit = keyExit) {
-                        DictationMicKey(dictation)
-                    }
-                } else {
-                    DictationMicKey(dictation)
-                }
-
-                if (onOverrideSend == null && thread.canStop && !isLiveVoice) FieldKey(R.drawable.ic_stop, "Stop") {
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    thread.stop()
-                }
-                val canSend = if (onOverrideSend != null) {
-                    !isSendBlocked && !isWritingDictation && (isDictating || words.isNotBlank())
-                } else if (isLiveVoice) {
-                    !isSendBlocked && (words.isNotBlank() || (attached.isNotEmpty() && attached.all { it.sent != null }))
-                } else {
-                    !isSendBlocked && !isWritingDictation && (isDictating || ((words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null }))
-                }
-                val canQueue = isThreads && onOverrideSend == null && thread.canStop && !isLiveVoice &&
-                    !isDictating && !isSendBlocked && !isWritingDictation &&
-                    (words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null }
-                var isQueueMenuOpen by remember { mutableStateOf(false) }
-                val showSlotKey = !isLiveVoice || words.isNotBlank() || attached.isNotEmpty()
-                // Keep the wave icon and active cream fill while the slot exits into live voice (no grey flash or icon flip).
-                val slotShowsVoice = voiceInSlot || (hasLiveVoice && !showSlotKey)
-                if (useLiveVoiceControls) {
-                    AnimatedVisibility(visible = showSlotKey, enter = keyEnter, exit = keyExit) {
-                        Box {
-                            LiveVoiceSlotKey(
-                                isOn = slotShowsVoice || canSend,
-                                says = if (slotShowsVoice) "Talk with Life" else "Send",
-                                onLongClick = if (!slotShowsVoice && canQueue) ({
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    isQueueMenuOpen = true
-                                }) else null,
-                                onClick = {
-                                    if (!showSlotKey) return@LiveVoiceSlotKey
-                                    when {
-                                        voiceInSlot -> startLiveVoice()
-                                        isDictating -> {
-                                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            dictation.send(subject.ifEmpty { "thread" })
-                                        }
-                                        else -> sendNow()
-                                    }
-                                },
-                            ) { contentColor ->
-                                AnimatedContent(
-                                    targetState = slotShowsVoice,
-                                    transitionSpec = {
-                                        if (reducedMotion) {
-                                            ContentTransform(fadeIn(Motion.standardSpec()), fadeOut(Motion.standardSpec()))
-                                        } else {
-                                            (fadeIn(Motion.standardSpec()) + scaleIn(Motion.riseSpec(), initialScale = 0.6f))
-                                                .togetherWith(fadeOut(Motion.standardSpec()) + scaleOut(Motion.riseSpec(), targetScale = 0.6f))
-                                        }
-                                    },
-                                    label = "sendOrVoiceSlot",
-                                ) { isVoice ->
-                                    Icon(
-                                        painterResource(if (isVoice) R.drawable.ic_wave else R.drawable.ic_send),
-                                        contentDescription = null,
-                                        tint = contentColor,
-                                    )
-                                }
-                            }
-                            DropdownMenu(expanded = isQueueMenuOpen, onDismissRequest = { isQueueMenuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("Queue") },
-                                    onClick = {
-                                        isQueueMenuOpen = false
-                                        queueNow()
-                                    },
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    Box {
-                        FieldKey(
-                            R.drawable.ic_send,
-                            "Send",
-                            isOn = canSend,
-                            onLongClick = if (canQueue) ({
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                isQueueMenuOpen = true
-                            }) else null,
-                        ) {
-                            if (isDictating) {
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                dictation.send(subject.ifEmpty { "thread" })
-                            } else {
-                                sendNow()
-                            }
-                        }
-                        DropdownMenu(expanded = isQueueMenuOpen, onDismissRequest = { isQueueMenuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Queue") },
-                                onClick = {
-                                    isQueueMenuOpen = false
-                                    queueNow()
-                                },
-                            )
-                        }
-                    }
-                }
+        },
+        attachKey = if (onOverrideSend == null) {
+            {
+                AttachKey(
+                    subject = subject,
+                    canCaptureScreen = app.store.settingsModel.view?.setting("phone.composerScreenCapture")?.value?.isOn == true,
+                    onAttach = app::attach,
+                    onToast = app.toasts::say,
+                )
             }
-        }
-    }
+        } else null,
+        onSend = ::sendNow,
+        onStop = thread::stop,
+        onQueue = ::queueNow,
+        onStartLiveVoice = ::startLiveVoice,
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
