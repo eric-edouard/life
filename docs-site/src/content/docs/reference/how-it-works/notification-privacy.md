@@ -47,7 +47,7 @@ One exception applies on iPhone: Live Activities for requests the owner started 
 
    Apple accepts notifications for an app only when they are signed with the app developer's key. A normal installation does not have that key, and therefore uses the relay. An installation that has its own key signs and sends directly.
 
-   The answer is recorded without any words. For an answer in the conversation, a failed notification is tried again for up to a day. For a request, it is not repeated.
+   The answer is recorded without any words. For an answer in the conversation, a failed notification is tried again for up to a day. For a request, a failed notification is tried again on later checks until it leaves the computer or the request is no longer open.
 
 4. **Push relay** (Outside service): Validates the schema, attaches generic text, signs with the app key and forwards to Apple without storing notifications.
 
