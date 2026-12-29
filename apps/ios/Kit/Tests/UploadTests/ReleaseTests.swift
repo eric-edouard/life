@@ -190,8 +190,8 @@ private func persistPagesAgain(_ page: Int, in fixture: ScannerFixture) async th
     #expect(try await fixture.source.releasedPages(deviceID: device).count == 12)
 }
 
-/// Pairing another computer forgets how far the last pendant's speech had come, and nothing sends it again.
-@Test func theLastPendantsPagesGoAfterAWeekWithNoCursorTheOnesInUseNever() async throws {
+/// Unsent pages of a replaced or forgotten pendant are never released, even after a week: only sent pages may go.
+@Test func unsentPagesOfAReplacedPendantNeverGoUntilSent() async throws {
     let fixture = try ScannerFixture()
     try await fixture.store(0..<20)
     _ = try await fixture.scanner().scan()
@@ -203,25 +203,13 @@ private func persistPagesAgain(_ page: Int, in fixture: ScannerFixture) async th
         directory: fixture.directory.appending(path: "upload-next"), flushes: false, rendersAudio: false,
         canRunHeavyWork: { true })
     let inUse = try letGoUploader(fixture, host: "release-week.test")
-    // Its last anchor is one of them, and no other will ever follow.
-    let anchor = ClockEntry(
-        sync: ClockSync(firstPageIndex: 5, phoneMillis: at(5).millis, deviceMillisBeforeSet: nil),
-        anchor: ClockAnchor(pageIndex: 5, boot: 0, uptimeMillis: 5000, deviceMillis: at(5).millis), checked: true)
-    try SQLite(path: fixture.directory.appending(path: "timeline.sqlite").path).run(
-        "INSERT INTO clock (device_id, first_page, json) VALUES (?1, 5, ?2)",
-        [.text(device), .blob(try JSONEncoder().encode(anchor))])
     let stretch = [at(4)...at(14)]
     let later = Date.now.addingTimeInterval(8 * 86_400)
 
     try await inUse.letGo(stretch, now: later)
-    try await replaced.letGo(stretch, now: .now.addingTimeInterval(6 * 86_400))
-    #expect(try await fixture.source.releasedPages(deviceID: device).isEmpty)
     try await replaced.letGo(stretch, now: later)
-    #expect(try await fixture.source.releasedPages(deviceID: device).count == 11, "the anchor waits for page 15")
-    try await replaced.letGo([at(4)...at(30)], now: later)
-    try await replaced.letGo([at(4)...at(30)], now: later)
-    #expect(try await fixture.source.releasedPages(deviceID: device).count == 17)
-    #expect(await replaced.withheldPacks.isEmpty)
+    #expect(try await fixture.source.releasedPages(deviceID: device).isEmpty)
+    #expect(!(await replaced.withheldPacks.isEmpty))
 }
 
 /// A pendant that started again with a clock hours behind: its pages are placed by the timeline, not by what they say.

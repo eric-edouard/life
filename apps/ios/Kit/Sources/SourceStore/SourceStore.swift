@@ -104,6 +104,16 @@ public actor SourceStore: PageSink {
             directory: directory, fileProtection: fileProtection, flushes: true, migrateDeviceID: migrateDeviceID)
     }
 
+    /// Opens an existing source store on disk without creating one when no pendant has ever stored recordings here.
+    public static func openExisting(
+        in directory: URL, fileProtection: FileProtectionType? = nil, flushes: Bool = true
+    ) throws -> SourceStore? {
+        guard FileManager.default.fileExists(atPath: directory.appending(path: "source.sqlite").path) else {
+            return nil
+        }
+        return try SourceStore(directory: directory, fileProtection: fileProtection, flushes: flushes)
+    }
+
     package init(
         directory: URL, fileProtection: FileProtectionType? = nil, flushes: Bool,
         migrateDeviceID: (from: String, to: String)? = nil

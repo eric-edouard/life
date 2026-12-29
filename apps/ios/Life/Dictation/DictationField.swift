@@ -27,11 +27,21 @@ struct DictationField: View {
     var send: (() -> Void)?
     /// The caller's own run, for one that also writes at the caret (`FieldDictationRun.insert`).
     var heldRun: FieldDictationRun?
+    /// A private chat never enters dictation or its recovery store.
+    var typingOnly = false
 
     @State private var ownRun = FieldDictationRun()
     private var run: FieldDictationRun { heldRun ?? ownRun }
 
     var body: some View {
+        if typingOnly {
+            field.autocorrectionDisabled().textInputAutocapitalization(.never)
+        } else {
+            dictatingField
+        }
+    }
+
+    @ViewBuilder private var dictatingField: some View {
         let dictation = run.dictation
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             if let problem = dictation.problem {

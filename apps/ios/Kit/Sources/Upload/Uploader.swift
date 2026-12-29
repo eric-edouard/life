@@ -36,9 +36,17 @@ public actor Uploader {
     }
 
     var backupInFlight = false
-    var givePacksNextRound = false
+    /// A snapshot that didn't go waits this long: each try writes a whole copy of `source.sqlite` first.
+    static let snapshotRetry: Duration = .seconds(3600)
+    /// No snapshot is tried before then. In memory: a relaunch tries once more.
+    var snapshotDue = ContinuousClock.Instant.now
     let source: SourceStore
     let scanner: TimelineScanner
+    /// The currently paired pendant's device ID (`nil` when forgotten); only this source uses live `CaptureStatus`.
+    let activeDeviceID: String?
+    /// The last paired pendant's device ID, used for raw backups after Forget.
+    let backupDeviceID: String?
+    private var scanners: [String: TimelineScanner]
     let client: ServerClient
     let db: SQLite
     let prepared: URL
@@ -53,20 +61,8 @@ public actor Uploader {
     let rendersAudio: Bool
     /// Hears `upload.sent` for each fragment that goes up.
     let event: AppEvent
-    /// The pages the server holds, as last read; `nil` until read, and again once the cursor moves back or a fragment
-    /// is refused.
-    var held: IndexSet?
-    /// Kept speech past the cursor as the last pass measured it, and the `sentThrough` last said.
-    var unsentSpeech = Duration.zero
     /// This pass's time rendering and putting fragments, for `upload.pass`.
     private var sending = Duration.zero
-    /// What stopped the last run, other than the network or a cancellation: shown until a run ends.
-    var runError: String?
-    /// The server's status code for `runError`, when the server gave one.
-    var runErrorStatus: Int?
-    var saidSentThrough: CaptureInstant?
-    /// The end of the newest audio stored here at the last pass, analyzed or not.
-    var newestStored: CaptureInstant?
     /// Packs with raw audio the owner doesn't keep, still here: no backup takes them (`letGo`).
     var withheldPacks: Set<Int64> = []
     /// Until then a "Hey Life" wake is open (`hurry`): fragments go back to back, with no background rest between.
@@ -74,12 +70,31 @@ public actor Uploader {
     /// Where a "Hey Life" wake's speech is cut without waiting for heard-through (`noteCut`), until every kept second
     /// before one went. In memory: a restart loses only the hurry, and the normal rules still send the speech.
     var cutInstants: [CaptureInstant] = []
-    /// The last fragment's failure, other than the network's, and its tries at `cursor`: it waits until `retryAt`.
-    var failure: (message: String, attempts: Int, retryAt: ContinuousClock.Instant, cursor: UInt64, status: Int?)?
+    struct Failure {
+        var message: String
+        var attempts: Int
+        var retryAt: ContinuousClock.Instant
+        var cursor: UInt64
+        var status: Int?
+    }
+    struct DeviceState {
+        var held: IndexSet?
+        var unsent: Duration = .zero
+        var saidSentThrough: CaptureInstant?
+        var newestStored: CaptureInstant?
+        var failure: Failure?
+        var runError: String?
+        var runErrorStatus: Int?
+        var nextRetryAt: ContinuousClock.Instant?
+    }
+    /// Per-source in-memory upload progress, held-page cache, and errors.
+    var deviceState: [String: DeviceState] = [:]
+    var failure: Failure? { deviceState[deviceID]?.failure ?? deviceState.values.compactMap(\.failure).first }
 
     /// - Parameter directory: where `upload.sqlite` and the renders on their way live; kept out of backups.
     public init(
         source: SourceStore, scanner: TimelineScanner, client: ServerClient, directory: URL,
+        isActive: Bool = true, backupDeviceID: String? = nil,
         configuration: Configuration = .init(),
         inBackground: @escaping @Sendable () -> Bool = { false },
         canRunHeavyWork: @escaping @Sendable () -> Bool = DerivedAudioWorker.deviceAllowsHeavyWork,
@@ -89,14 +104,15 @@ public actor Uploader {
     ) throws {
         try self.init(
             source: source, scanner: scanner, client: client, directory: directory, flushes: true, rendersAudio: true,
-            configuration: configuration, inBackground: inBackground, canRunHeavyWork: canRunHeavyWork,
-            canSendSpeech: canSendSpeech, rest: rest,
-            event: event)
+            isActive: isActive, backupDeviceID: backupDeviceID, configuration: configuration,
+            inBackground: inBackground,
+            canRunHeavyWork: canRunHeavyWork, canSendSpeech: canSendSpeech, rest: rest, event: event)
     }
 
     package init(
         source: SourceStore, scanner: TimelineScanner, client: ServerClient, directory: URL,
         flushes: Bool, rendersAudio: Bool = true,
+        isActive: Bool = true, backupDeviceID: String? = nil,
         configuration: Configuration = .init(),
         inBackground: @escaping @Sendable () -> Bool = { false },
         canRunHeavyWork: @escaping @Sendable () -> Bool = DerivedAudioWorker.deviceAllowsHeavyWork,
@@ -106,6 +122,9 @@ public actor Uploader {
     ) throws {
         self.source = source
         self.scanner = scanner
+        self.activeDeviceID = isActive ? scanner.deviceID : nil
+        self.backupDeviceID = backupDeviceID
+        self.scanners = [scanner.deviceID: scanner]
         self.client = client
         self.configuration = configuration
         self.inBackground = inBackground
@@ -145,25 +164,67 @@ public actor Uploader {
 
     var deviceID: String { scanner.deviceID }
 
+    private func scannerFor(_ device: String) throws -> TimelineScanner {
+        if let existing = scanners[device] { return existing }
+        let created = try scanner.scanner(for: device)
+        scanners[device] = created
+        return created
+    }
+
     // MARK: Runs
 
-    /// One pass: fragments, then the timeline. `savedThrough`: all audio the Pendant captured before it is on the phone
-    /// (`FactsBuilder.savedThrough`, read before this pass). `savedPage`: the end of the unbroken run of pages the phone
-    /// saved (`Backlog.savedPage`), for while the Pendant still holds a backlog. The Mac's word is the server's to wait
-    /// for (`docs/processing.md`).
+    /// One pass across the paired pendant first, then any other stored pendant sources: fragments, then the timeline.
+    /// `savedThrough`: all audio the active Pendant captured before it is on the phone (`FactsBuilder.savedThrough`,
+    /// read before this pass). `savedPage`: the end of the unbroken run of pages the phone saved (`Backlog.savedPage`),
+    /// for while the active Pendant still holds a backlog. A non-network error on one source never stops the others;
+    /// the first error is rethrown after the remaining sources run.
     public func run(savedThrough: Date?, savedPage: UInt64? = nil) async throws {
-        do {
-            try await pass(savedThrough: savedThrough, savedPage: savedPage)
-            (runError, runErrorStatus) = (nil, nil)
-        } catch {
-            switch error {
-            case _ where error.isOfflineOrCancelled, ServerClient.ClientError.notPaired: break
-            case ServerClient.ClientError.server(let code, _, let text): (runError, runErrorStatus) = (text, code)
-            case let error as ServerClient.ClientError: (runError, runErrorStatus) = ("\(error)", nil)
-            default: (runError, runErrorStatus) = (error.localizedDescription, nil)
+        let stored = try await source.devices().sorted()
+        var targets: [String] = []
+        if let active = activeDeviceID { targets.append(active) }
+        targets.append(contentsOf: stored.filter { $0 != activeDeviceID })
+        if targets.isEmpty { targets = [scanner.deviceID] }
+        var firstError: (any Error)?
+        for target in targets {
+            let isActive = target == activeDeviceID
+            if !isActive, let retryAt = deviceState[target]?.nextRetryAt, retryAt > .now { continue }
+            do {
+                let targetScanner = try scannerFor(target)
+                try await pass(
+                    device: target, scanner: targetScanner,
+                    savedThrough: isActive ? savedThrough : nil,
+                    savedPage: isActive ? savedPage : nil,
+                    isActive: isActive)
+                deviceState[target, default: .init()].runError = nil
+                deviceState[target, default: .init()].runErrorStatus = nil
+                deviceState[target, default: .init()].nextRetryAt = nil
+            } catch {
+                if error.isOfflineOrCancelled || error as? ServerClient.ClientError == .notPaired {
+                    throw error
+                }
+                let message: String
+                let status: Int?
+                switch error {
+                case ServerClient.ClientError.server(let code, _, let text):
+                    (message, status) = (text, code)
+                case let error as ServerClient.ClientError:
+                    (message, status) = ("\(error)", nil)
+                default:
+                    (message, status) = (error.localizedDescription, nil)
+                }
+                deviceState[target, default: .init()].runError = message
+                deviceState[target, default: .init()].runErrorStatus = status
+                deviceState[target, default: .init()].nextRetryAt = .now + .milliseconds(configuration.retryMillis)
+                if isActive || activeDeviceID == nil {
+                    if firstError == nil { firstError = error }
+                } else {
+                    event(
+                        "upload.device_failed",
+                        ["device": target, "status": status.map(String.init) ?? "", "message": message])
+                }
             }
-            throw error
         }
+        if let firstError { throw firstError }
     }
 
     /// A "Hey Life" wake was heard: until `until`, a fragment goes with no background rest after it, so the wake's
@@ -180,9 +241,11 @@ public actor Uploader {
         cutInstants.append(at)
     }
 
-    private func pass(savedThrough: Date?, savedPage: UInt64?) async throws {
-        var state = try state()
-        if state == nil { state = try await restore() }
+    private func pass(
+        device: String, scanner targetScanner: TimelineScanner, savedThrough: Date?, savedPage: UInt64?, isActive: Bool
+    ) async throws {
+        var state = try state(of: device)
+        if state == nil { state = try await restore(device: device, scanner: targetScanner) }
         guard var state else { return }
         // Each part's wall milliseconds, logged as `upload.pass` when the pass is slow, so a slow upload step says
         // where its time went (21 Dec 2026: most of it went outside the fragments' sends).
@@ -201,49 +264,64 @@ public actor Uploader {
                     ["ms": "\(started.duration(to: .now).millis)", "parts": laps.joined(separator: ", ")])
             }
         }
-        let timeline = try await scanner.scan(cursor: state.nextPage)
+        let timeline = try await targetScanner.scan(cursor: state.nextPage)
         // A page stored below the cursor (a late drain, a held page repaired) is sent too.
         if let stored = timeline.storedFrom {
-            if stored < state.nextPage { try rewind(to: stored, &state) }
-            try await scanner.storedSeen(from: stored)
+            if stored < state.nextPage { try rewind(device: device, to: stored, &state) }
+            try await targetScanner.storedSeen(from: stored)
         }
         done("scan")
-        newestStored = try await timeline.audioEnd(atOrBefore: CaptureInstant(millis: .max))
+        let newestStored = try await timeline.audioEnd(atOrBefore: CaptureInstant(millis: .max))
+        deviceState[device, default: .init()].newestStored = newestStored
         // While the Pendant holds a backlog: what is before the saved run's last page. It sends oldest first, so every
         // page below it is on the phone (stored, a gap, or held, as for `savedThrough`); speech goes as it arrives
-        // instead of after the whole backlog (27 Nov 2026).
-        var saved = savedThrough.map(CaptureInstant.init)
-        if saved == nil, let savedPage {
-            saved = try await timeline.start(ofLastRunAtOrBelow: savedPage)?
-                .advanced(by: -FactsBuilder.savedMarginMillis)
+        // instead of after the whole backlog (27 Nov 2026). A forgotten or previous pendant has no live drain, so all
+        // of its stored pages on this phone are eligible to finish uploading.
+        var saved: CaptureInstant?
+        if isActive {
+            saved = savedThrough.map(CaptureInstant.init)
+            if saved == nil, let savedPage {
+                saved = try await timeline.start(ofLastRunAtOrBelow: savedPage)?
+                    .advanced(by: -FactsBuilder.savedMarginMillis)
+            }
+        } else {
+            saved = newestStored
         }
-        let heard = FactsBuilder.heardThrough(
+        var heard = FactsBuilder.heardThrough(
             savedThrough: saved,
             newestStored: newestStored,
             unanalyzedFrom: timeline.unanalyzedFrom, sent: state.heardThrough)
-        let pendingPresses: [PendingPress] = try pendingPresses()
+        let pendingPresses: [PendingPress] = try pendingPresses(for: device)
         // Post unposted presses immediately so the voice server requests Mac ordered proof in parallel with upload.
         for press in pendingPresses where !press.posted {
-            try await client.postPress(source: deviceID, id: press.id, pressedAt: press.at.date)
-            try markPressPosted(id: press.id)
+            try await client.postPress(source: device, id: press.id, pressedAt: press.at.date)
+            try markPressPosted(device: device, id: press.id)
         }
         done("presses")
         sending = .zero
         let analyzed: CaptureInstant? = try await analyzedEnd(timeline)
-        let cuts: [CaptureInstant] = pendingPresses.map(\.at) + cutInstants
+        let cuts: [CaptureInstant] = pendingPresses.map(\.at) + (isActive ? cutInstants : [])
         let unsent: CaptureInstant? = try await sendSpeech(
-            timeline, heardThrough: heard, state: &state, cutInstants: cuts)
+            device: device, scanner: targetScanner, timeline, heardThrough: heard, state: &state, cutInstants: cuts)
         done("speech")
         // The part of `speech` spent rendering and putting fragments; the rest read, analyzed or rested in the background.
         laps.append("of it sending \(sending.millis)")
         // Every kept second before `unsent` (or all analyzed/heard, with none waiting) went: cuts at or before it did their work.
-        if let through = unsent ?? analyzed ?? heard { cutInstants.removeAll { $0 <= through } }
-        let pending = try await scanner.pendingStart(from: state.nextPage)
+        if isActive, let through = unsent ?? analyzed ?? heard { cutInstants.removeAll { $0 <= through } }
+        let pending = try await targetScanner.pendingStart(from: state.nextPage)
+        // Once everything of a forgotten or replaced pendant is analyzed and sent, advance heardThrough past its end
+        // so the server can close its last conversation.
+        if !isActive, unsent == nil, timeline.unanalyzedFrom == nil, pending == nil, let newestStored {
+            heard = FactsBuilder.heardThrough(
+                savedThrough: newestStored.advanced(by: FactsBuilder.quietAllowanceMillis),
+                newestStored: newestStored, unanalyzedFrom: nil, sent: heard)
+        }
         var sentThrough: CaptureInstant? = unsent ?? heard
-        if let pending, scanner.hasOverlappingRecordings {
+        if let pending, targetScanner.hasOverlappingRecordings {
             sentThrough = sentThrough.map { min($0, pending) }
         }
-        try await sendTimeline(timeline, heard: heard, sentThrough: sentThrough, state: &state)
+        try await sendTimeline(
+            device: device, scanner: targetScanner, timeline, heard: heard, sentThrough: sentThrough, state: &state)
         done("timeline")
         var provenCoverage: CaptureInstant? = analyzed
         if let unsent {
@@ -254,7 +332,7 @@ public actor Uploader {
             let beforeNextPage: CaptureInstant = nextStart.advanced(by: -1)
             provenCoverage = provenCoverage.map { min($0, beforeNextPage) }
         }
-        try retireCoveredPresses(through: provenCoverage)
+        try retireCoveredPresses(device: device, through: provenCoverage)
     }
 
     /// Persists a live short press so fragment cutting and server notification survive restarts.
@@ -274,26 +352,26 @@ public actor Uploader {
         let posted: Bool
     }
 
-    private func pendingPresses() throws -> [PendingPress] {
+    private func pendingPresses(for device: String) throws -> [PendingPress] {
         try db.query(
             "SELECT id, pressed_at_ms, posted FROM pending_presses WHERE source_id = ?1 ORDER BY pressed_at_ms ASC",
-            [.text(deviceID)]
+            [.text(device)]
         ) {
             PendingPress(id: $0.text(0), at: CaptureInstant(millis: $0.int(1)), posted: $0.int(2) != 0)
         }
     }
 
-    private func markPressPosted(id: String) throws {
+    private func markPressPosted(device: String, id: String) throws {
         try db.run(
             "UPDATE pending_presses SET posted = 1 WHERE source_id = ?1 AND id = ?2",
-            [.text(deviceID), .text(id)])
+            [.text(device), .text(id)])
     }
 
-    private func retireCoveredPresses(through cutoff: CaptureInstant?) throws {
+    private func retireCoveredPresses(device: String, through cutoff: CaptureInstant?) throws {
         guard let cutoff else { return }
         try db.run(
             "DELETE FROM pending_presses WHERE source_id = ?1 AND posted = 1 AND pressed_at_ms <= ?2",
-            [.text(deviceID), .int(cutoff.millis)])
+            [.text(device), .int(cutoff.millis)])
     }
 
     /// Clears upload cursors and backup records belonging to an earlier paired server so a new server starts fresh via
@@ -304,11 +382,7 @@ public actor Uploader {
             try db.run("DELETE FROM backup")
             try db.run("DELETE FROM pending_presses")
         }
-        held = nil
-        unsentSpeech = .zero
-        runError = nil
-        saidSentThrough = nil
-        failure = nil
+        deviceState = [:]
     }
 
     /// Clear the old server’s state even when no uploader is open.
@@ -327,30 +401,75 @@ public actor Uploader {
     }
 
     /// The speech the server doesn't have yet and why the last fragment failed. `nil` until a cursor is established.
+    /// When a pendant is paired, reports only that pendant's own progress and errors so an old pendant never pollutes
+    /// "Hey Life" or the paired pendant's status. With no pendant paired (after Forget), aggregates stored sources.
     public func status() throws -> UploadStatus? {
-        guard let state = try state() else { return nil }
+        if let active = activeDeviceID {
+            guard let state = try state(of: active) else { return nil }
+            let info = deviceState[active]
+            return UploadStatus(
+                unsent: info?.unsent ?? .zero,
+                lastError: info?.failure?.message ?? info?.runError,
+                lastErrorStatus: info?.failure == nil ? info?.runErrorStatus : info?.failure?.status,
+                sentThrough: info?.saidSentThrough?.date,
+                heardThrough: state.heardThrough?.date,
+                storedThrough: info?.newestStored?.date)
+        }
+        let rows = try db.query("SELECT source_id, next_page, heard_through_ms FROM sources") {
+            (
+                device: $0.text(0),
+                state: State(
+                    nextPage: UInt64($0.int(1)),
+                    heardThrough: $0.isNull(2) ? nil : CaptureInstant(millis: $0.int(2)))
+            )
+        }
+        guard !rows.isEmpty else { return nil }
+        let totalUnsent = deviceState.values.reduce(.zero) { $0 + $1.unsent }
+        let errorInfo = deviceState.values.first { $0.failure != nil || $0.runError != nil }
+        func isBehind(_ row: (device: String, state: State)) -> Bool {
+            let info = deviceState[row.device]
+            if (info?.unsent ?? .zero) > .zero { return true }
+            let sent = info?.saidSentThrough
+            let heard = row.state.heardThrough
+            let stored = info?.newestStored
+            if sent == nil && heard != nil { return true }
+            if let sent, let reach = [heard, stored].compactMap({ $0 }).max(), sent < reach { return true }
+            return false
+        }
+        let chosen =
+            rows.first(where: isBehind)
+            ?? rows.max {
+                let lhs = deviceState[$0.device]?.newestStored ?? $0.state.heardThrough ?? CaptureInstant(millis: .min)
+                let rhs = deviceState[$1.device]?.newestStored ?? $1.state.heardThrough ?? CaptureInstant(millis: .min)
+                return lhs < rhs
+            } ?? rows[0]
         return UploadStatus(
-            unsent: unsentSpeech, lastError: failure?.message ?? runError,
-            lastErrorStatus: failure == nil ? runErrorStatus : failure?.status, sentThrough: saidSentThrough?.date,
-            heardThrough: state.heardThrough?.date, storedThrough: newestStored?.date)
+            unsent: totalUnsent,
+            lastError: errorInfo?.failure?.message ?? errorInfo?.runError,
+            lastErrorStatus: errorInfo?.failure == nil ? errorInfo?.runErrorStatus : errorInfo?.failure?.status,
+            sentThrough: deviceState[chosen.device]?.saidSentThrough?.date,
+            heardThrough: chosen.state.heardThrough?.date,
+            storedThrough: deviceState[chosen.device]?.newestStored?.date)
     }
 
     /// Fragments and queued jobs the server withdrew, by source and first page (the feed's removed jobs: a quiet range
-    /// touched one before its block closed): the cursor moves back to the first of this source's, so their pages go
-    /// again with the range cut out. No request, so the network dropping after the feed's page can't lose it.
+    /// touched one before its block closed): each affected source's cursor moves back to its first withdrawn page, so
+    /// its pages go again with the range cut out. No request, so the network dropping after the feed's page can't lose
+    /// it.
     public func withdrawn(_ rows: [(sourceId: String, firstPage: UInt64)]) throws {
-        guard let first = rows.filter({ $0.sourceId == deviceID }).map(\.firstPage).min(), var state = try state()
-        else { return }
-        try rewind(to: first, &state)
+        for (sourceId, group) in Dictionary(grouping: rows, by: \.sourceId) {
+            guard let first = group.map(\.firstPage).min(), var state = try state(of: sourceId) else { continue }
+            try rewind(device: sourceId, to: first, &state)
+        }
     }
 
     /// The cursor moves back to `page`; the server's pages past it are read again before the next fragment, even when
     /// the cursor is already below it (a withdrawn fragment's pages are free again).
-    private func rewind(to page: UInt64, _ state: inout State) throws {
-        held = nil
+    private func rewind(device: String, to page: UInt64, _ state: inout State) throws {
+        deviceState[device]?.held = nil
         guard page < state.nextPage else { return }
         state.nextPage = page
-        try save(state)
+        try save(state, for: device)
     }
 
     // MARK: Fragments
@@ -361,13 +480,14 @@ public actor Uploader {
     /// trigger. Returns where the first kept second not sent starts (`nil`: none waits), and measures the speech
     /// waiting from there in the window it stopped in.
     private func sendSpeech(
+        device: String, scanner targetScanner: TimelineScanner,
         _ timeline: TimelineSnapshot, heardThrough: CaptureInstant?, state: inout State,
         cutInstants: [CaptureInstant]
     )
         async throws -> CaptureInstant?
     {
         guard let end = try await analyzedEnd(timeline) else {
-            unsentSpeech = .zero
+            deviceState[device, default: .init()].unsent = .zero
             return nil
         }
         var meter = BackgroundBudgetMeter(.speech)
@@ -375,12 +495,12 @@ public actor Uploader {
         let deadline = ContinuousClock.now + configuration.budget
         var span = Self.windowMillis
         var refused: UInt64?
-        while let run = try await scanner.firstRun(from: state.nextPage), run.start < end {
+        while let run = try await targetScanner.firstRun(from: state.nextPage), run.start < end {
             let from = run.start
             let timeline = timeline.recording(at: run.page)
             try Task.checkCancellation()
             let cursor = state.nextPage
-            let held = try await heldPages(from: cursor)
+            let held = try await heldPages(for: device, from: cursor)
             let until = min(from.advanced(by: span), end)
             let all = try await timeline.spans(overlapping: from..<until).flatMap(\.runs)
             // Whole pages only: one still playing at the window's end waits for a wider window.
@@ -395,7 +515,7 @@ public actor Uploader {
             let runs = free.runs.filter { !open.contains($0.page) }
             // Where this pass stops: the speech of this window waits.
             func waiting() -> CaptureInstant? {
-                unsentSpeech = .milliseconds(free.kept.reduce(0) { $0 + $1.millis })
+                deviceState[device, default: .init()].unsent = .milliseconds(free.kept.reduce(0) { $0 + $1.millis })
                 return free.kept.first?.lowerBound
             }
             if let fragment = SpeechFragment.next(
@@ -403,17 +523,20 @@ public actor Uploader {
                 cutInstants: cutInstants)
             {
                 if !fragment.segments.isEmpty {
-                    guard canSendSpeech(), ContinuousClock.now < deadline, (failure?.retryAt ?? .now) <= .now,
+                    guard canSendSpeech(), ContinuousClock.now < deadline,
+                        (deviceState[device]?.failure?.retryAt ?? .now) <= .now,
                         meter.admit()
                     else { return waiting() }
-                    switch try await send(fragment, cursor: cursor, timeline: timeline) {
+                    switch try await send(device: device, fragment, cursor: cursor, timeline: timeline) {
                     case .sent: break
                     case .failed: return waiting()
                     case .skipped: break
                     case .held:
                         // Read the server's pages again and render without them; refused twice, it waits.
                         guard refused != cursor else {
-                            fail(fragment, cursor: cursor, status: 409, "the server holds pages it doesn’t list")
+                            fail(
+                                device: device, fragment, cursor: cursor, status: 409,
+                                "the server holds pages it doesn’t list")
                             return waiting()
                         }
                         refused = cursor
@@ -421,11 +544,17 @@ public actor Uploader {
                     }
                 }
                 state.nextPage = fragment.last + 1
-                try save(state)
+                try save(state, for: device)
                 span = Self.windowMillis
-            } else if free.kept.isEmpty, let last = complete.map(\.page).max(), last + 1 > state.nextPage {
+            } else if free.kept.isEmpty,
+                // The newest quiet second waits: speech on the next page would keep it (`SpeechPolicy.paddingMillis`),
+                // and "Hey" was lost there (29 Dec 2026).
+                let last = complete.filter({ $0.end <= end.advanced(by: -SpeechPolicy().paddingMillis) })
+                    .map(\.page).max(),
+                last + 1 > state.nextPage
+            {
                 state.nextPage = last + 1
-                try save(state)
+                try save(state, for: device)
                 span = Self.windowMillis
             } else if until == end {
                 return waiting()
@@ -433,7 +562,7 @@ public actor Uploader {
                 span += Self.windowMillis
             }
         }
-        unsentSpeech = .zero
+        deviceState[device, default: .init()].unsent = .zero
         return nil
     }
 
@@ -445,7 +574,9 @@ public actor Uploader {
     }
 
     /// Renders and puts one fragment.
-    private func send(_ fragment: SpeechFragment, cursor: UInt64, timeline: TimelineSnapshot) async throws -> Outcome {
+    private func send(
+        device: String, _ fragment: SpeechFragment, cursor: UInt64, timeline: TimelineSnapshot
+    ) async throws -> Outcome {
         let started = ContinuousClock.now
         let firstPage = fragment.pages.first?.lowerBound ?? fragment.last
         let url = prepared.appending(path: "\(firstPage).ogg")
@@ -456,7 +587,7 @@ public actor Uploader {
             guard let map = TimeMap(segments: fragment.segments) else { throw UploadError.emptyFragment(firstPage) }
             let range = map.segments[0].lowerBound..<map.segments[map.segments.count - 1].upperBound
             let audio = SourceAudio(
-                store: source, deviceID: deviceID, spans: try await timeline.spans(overlapping: range))
+                store: source, deviceID: device, spans: try await timeline.spans(overlapping: range))
             let file: PreparedFile
             if rendersAudio {
                 file = try await PreparedAudio.render(map, from: audio, to: url)
@@ -468,11 +599,11 @@ public actor Uploader {
                 file = PreparedFile(url: url, sha256: sha, durationMillis: map.preparedMillis, byteCount: body.count)
             }
             try await client.putSpeech(
-                source: deviceID, firstPage: firstPage, audio: url,
+                source: device, firstPage: firstPage, audio: url,
                 metadata: .init(
                     pages: fragment.pages.map { [$0.lowerBound, $0.upperBound] }, map: .init(segments: map.segments),
                     audioSha256: file.sha256, durationSeconds: Double(file.durationMillis) / 1000))
-            failure = nil
+            deviceState[device]?.failure = nil
             // The latency `bun run events upload` reads: from the fragment's last kept second to the server.
             event(
                 "upload.sent",
@@ -482,7 +613,7 @@ public actor Uploader {
                     "sinceLastKeptMs": "\(CaptureInstant(Date.now).millis - range.upperBound.millis)",
                 ])
         } catch ServerClient.ClientError.server(409, "held"?, _) {
-            held = nil
+            deviceState[device]?.held = nil
             return .held
         } catch let error as URLError where error.isTransient {
             throw error
@@ -504,9 +635,12 @@ public actor Uploader {
             default:
                 (status, skippable) = (nil, false)
             }
-            fail(fragment, cursor: cursor, status: status, message)
-            guard skippable, let failure, failure.attempts >= Self.attemptsBeforeSkip else { return .failed }
-            self.failure = nil
+            fail(device: device, fragment, cursor: cursor, status: status, message)
+            guard skippable, let failure = deviceState[device]?.failure, failure.attempts >= Self.attemptsBeforeSkip
+            else {
+                return .failed
+            }
+            deviceState[device]?.failure = nil
             event(
                 "upload.skipped",
                 ["firstPage": "\(firstPage)", "last": "\(fragment.last)", "pages": "\(fragment.pages)", "why": message])
@@ -523,9 +657,12 @@ public actor Uploader {
     static let attemptsBeforeSkip = 3
 
     /// A failed fragment waits the same interval each time, so a recovered connection can drain its backlog promptly.
-    private func fail(_ fragment: SpeechFragment, cursor: UInt64, status: Int?, _ message: String) {
-        let attempts = failure?.cursor == cursor ? (failure?.attempts ?? 0) + 1 : 1
-        failure = (message, attempts, .now + .milliseconds(configuration.retryMillis), cursor, status)
+    private func fail(device: String, _ fragment: SpeechFragment, cursor: UInt64, status: Int?, _ message: String) {
+        let previous = deviceState[device]?.failure
+        let attempts = previous?.cursor == cursor ? (previous?.attempts ?? 0) + 1 : 1
+        deviceState[device, default: .init()].failure = Failure(
+            message: message, attempts: attempts, retryAt: .now + .milliseconds(configuration.retryMillis),
+            cursor: cursor, status: status)
         event(
             "upload.failed",
             [
@@ -535,19 +672,19 @@ public actor Uploader {
     }
 
     /// The pages the server holds, read once until the cursor moves back or a fragment is refused.
-    private func heldPages(from: UInt64) async throws -> IndexSet {
-        if let held { return held }
-        return try await take(client.blocks(source: deviceID, from: from))
+    private func heldPages(for device: String, from: UInt64) async throws -> IndexSet {
+        if let held = deviceState[device]?.held { return held }
+        return try await take(client.blocks(source: device, from: from), for: device)
     }
 
     /// Keeps the server's pages as `held`, and those the phone let go of: neither is sent.
     @discardableResult
-    private func take(_ server: ServerClient.SourceBlocks) async throws -> IndexSet {
-        var pages = try await source.releasedPages(deviceID: deviceID)
+    private func take(_ server: ServerClient.SourceBlocks, for device: String) async throws -> IndexSet {
+        var pages = try await source.releasedPages(deviceID: device)
         for range in server.blocks.flatMap(\.ranges) {
             pages.insert(integersIn: Int(range.lowerBound)...Int(range.upperBound))
         }
-        held = pages
+        deviceState[device, default: .init()].held = pages
         return pages
     }
 
@@ -562,13 +699,14 @@ public actor Uploader {
     /// Page by (start, first page). Overlapping recordings can share a start or end in reverse order.
     /// Keep facts owed until the last batch succeeds. Retried facts upsert by first page.
     private func sendTimeline(
+        device: String, scanner targetScanner: TimelineScanner,
         _ timeline: TimelineSnapshot, heard: CaptureInstant?, sentThrough: CaptureInstant?, state: inout State
     ) async throws {
         guard let heard else { return }
         var from = timeline.factsFrom
         var previous: CaptureSpan?
-        var moved = heard != state.heardThrough || sentThrough != saidSentThrough
-        let pauses = TimelineScanner.pauses(try await source.recordingChanges(deviceID: deviceID))
+        var moved = heard != state.heardThrough || sentThrough != deviceState[device]?.saidSentThrough
+        let pauses = TimelineScanner.pauses(try await source.recordingChanges(deviceID: device))
         while moved || from != nil {
             var spans: [CaptureSpan] = []
             if let from {
@@ -591,16 +729,16 @@ public actor Uploader {
                 remaining = remaining.dropFirst(group.count)
             }
             try await client.putTimeline(
-                source: deviceID, TimelineFacts(heardThrough: heard.date, sentThrough: sentThrough?.date, spans: facts))
+                source: device, TimelineFacts(heardThrough: heard.date, sentThrough: sentThrough?.date, spans: facts))
             state.heardThrough = heard
-            try save(state)
-            saidSentThrough = sentThrough
+            try save(state, for: device)
+            deviceState[device, default: .init()].saidSentThrough = sentThrough
             moved = false
             if let start = from {
                 if spans.count == configuration.spansPerRequest, let last = spans.last {
                     previous = last
                 } else {
-                    try await scanner.factsSent(from: start, through: nil)
+                    try await targetScanner.factsSent(from: start, through: nil)
                     from = nil
                 }
             }
@@ -611,22 +749,22 @@ public actor Uploader {
     /// cursor and the timeline start at the page holding the server's `sentThrough`, the last install's word: before
     /// it everything was sent or decided, so its derived files (kept out of backups, lost with the old phone) are never
     /// read. Without one, from the first page, the server's pages sent around.
-    private func restore() async throws -> State? {
-        let server = try await client.blocks(source: deviceID, from: 0)
+    private func restore(device: String, scanner targetScanner: TimelineScanner) async throws -> State? {
+        let server = try await client.blocks(source: device, from: 0)
         // A new source never went through the historical handover. Its held pages and cursor still apply.
-        try await take(server)
-        let timeline = try await scanner.scan()
+        try await take(server, for: device)
+        let timeline = try await targetScanner.scan()
         let sent = server.sentThrough.map(CaptureInstant.init) ?? CaptureInstant(millis: .min)
         let spans = try await timeline.spans(overlapping: sent..<CaptureInstant(millis: .max))
         let first = spans.compactMap { $0.runs.first { $0.end > sent } }.min { $0.page < $1.page }
         // Nothing stored here reaches it yet: wait, rather than start below it.
         if first == nil, server.sentThrough != nil { return nil }
         // A page stored late below it was the last install's to send: the marker would rewind the cursor to it.
-        if let stored = timeline.storedFrom { try await scanner.storedSeen(from: stored) }
+        if let stored = timeline.storedFrom { try await targetScanner.storedSeen(from: stored) }
         // The facts of a span begun before it are the last install's: sent again, they would read its lost files.
-        try await scanner.startFacts(from: spans.first { $0.interval.lowerBound >= sent }?.interval.lowerBound)
+        try await targetScanner.startFacts(from: spans.first { $0.interval.lowerBound >= sent }?.interval.lowerBound)
         let state = State(nextPage: first?.page ?? 0)
-        try save(state)
+        try save(state, for: device)
         return state
     }
 
@@ -646,10 +784,10 @@ public actor Uploader {
         }.first
     }
 
-    private func save(_ state: State) throws {
+    private func save(_ state: State, for device: String) throws {
         try db.run(
             "INSERT OR REPLACE INTO sources (source_id, next_page, heard_through_ms) VALUES (?1, ?2, ?3)",
-            [.text(deviceID), .int(Int64(state.nextPage)), state.heardThrough.map { .int($0.millis) } ?? .null])
+            [.text(device), .int(Int64(state.nextPage)), state.heardThrough.map { .int($0.millis) } ?? .null])
     }
 
     /// Forward-only. Append a new entry for every schema change; never edit a shipped one. Versions 2 to 4 were steps

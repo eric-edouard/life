@@ -1,4 +1,5 @@
 @testable import LifeActions
+@testable import LifeCache
 @testable import LifeThreadState
 @testable import LifeTransport
 @testable import LifeWire
@@ -112,6 +113,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
     func readAppointment(_: AppointmentKey, for _: PairingTarget, timeout _: TimeInterval?) throws -> String {
         throw MCPError.failed("Appointment read is unavailable.")
+    }
+    func readChatNotification(pushId _: String?, chat _: String?, for _: PairingTarget, timeout _: TimeInterval?) throws
+        -> String
+    {
+        throw MCPError.failed("Chat notification read is unavailable.")
     }
     func applyOwnerInstruction(_: InstructionRequest) -> String { "{}" }
     func openMacSetupStep(_: String) -> String { "{}" }
@@ -587,6 +593,38 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
         return
     }
     #expect(life.keys.withLock { $0 } == ["tap-9", "tap-9", "tap-9"])
+}
+
+@Test func aDroppedStreamThenUnknownPhoneReadsMayHaveGoneAndFlushKeepsQueued() async throws {
+    let life = FakeLife()
+    life.answers = [{ _ in throw MCPError.streamDropped }, { _ in throw MCPError.unknownPhone }]
+    let state = await run {
+        await LifeActions(api: life, pause: noPause).answer(
+            request, key: "tap-k01", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
+    }
+    guard case .failed(let failure, _) = state else {
+        Issue.record("Expected failure, got \(state)")
+        return
+    }
+    #expect(life.keys.withLock { $0 } == ["tap-k01", "tap-k01"])
+    #expect(failure.isSameTap)
+    #expect(DraftDelivery(state) == .mayHaveGone)
+
+    let kept = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "k01-flush-\(UUID())"))
+    let (cards, queuedKey) = try await MainActor.run {
+        let cards = ThreadRequests(cache: kept)
+        cards.queue(request, origin: lifeA, clientID: "client-a", at: at)
+        let key = try #require(cards.queued.entries.first?.key)
+        return (cards, key)
+    }
+    await cards.flush(origin: lifeA, clientID: "client-a") { _ in
+        .failed(ActionFailure(.unknownPhone), steps: [])
+    }
+    let (isQueued, keys) = await MainActor.run {
+        (cards.isQueued(request.ref), cards.queued.entries.map(\.key))
+    }
+    #expect(isQueued)
+    #expect(keys == [queuedKey])
 }
 
 // 19 Nov 2026: a send went out, the phone showed it failed, and the second tap was refused.

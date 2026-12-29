@@ -958,6 +958,86 @@
       "value": {}
     },
     {
+      "caption": "Which messaging apps Life notifies you about when new messages arrive",
+      "control": {
+        "editor": {
+          "items": {
+            "kind": "boolean"
+          },
+          "kind": "map",
+          "keys": [
+            "voice",
+            "line",
+            "instagram",
+            "messenger",
+            "linkedin",
+            "telegram",
+            "whatsapp",
+            "imessage",
+            "phone",
+            "mail",
+            "gmail",
+            "github",
+            "git",
+            "screen",
+            "apple-health",
+            "photos",
+            "notes",
+            "claude",
+            "chatgpt",
+            "told-life",
+            "agent"
+          ]
+        },
+        "kind": "page"
+      },
+      "default": {},
+      "info": {
+        "default": "Off for every app, so you don't get double notifications until you turn off the other app's notifications.",
+        "effect": "When an app is on, Life notifies you deterministically using your per-chat, per-person, mute, archive, filter, and group settings. Pushes carry opaque IDs only; your phone reads the message over your encrypted link.",
+        "note": "Turn off notifications in the other messaging app to avoid duplicates.",
+        "title": "Message notifications",
+        "what": "Choose which messaging apps send notifications through Life when new messages arrive. Each change saves the full map of networks, so read the current value before toggling one app."
+      },
+      "isChanged": false,
+      "key": "messaging.messageNotifications",
+      "label": "Message notifications",
+      "section": "messaging",
+      "value": {}
+    },
+    {
+      "caption": "Default notification behavior for group messages",
+      "choices": [
+        {
+          "label": "All",
+          "value": "all"
+        },
+        {
+          "label": "Quiet",
+          "value": "quiet"
+        },
+        {
+          "label": "Off",
+          "value": "off"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "all",
+      "info": {
+        "default": "All, so every non-muted group message reaches you.",
+        "effect": "All notifies you for every non-muted group message. Quiet delivers group messages with no sound. Off silences groups unless you turn a specific group on.",
+        "title": "Group chats",
+        "what": "Sets how group chats notify you by default when message notifications are on for their app."
+      },
+      "isChanged": false,
+      "key": "messaging.groupNotifications",
+      "label": "Group chats",
+      "section": "messaging",
+      "value": "all"
+    },
+    {
       "choices": [
         {
           "label": "Auto",

@@ -597,7 +597,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   card with no chat draft opens the card. A draft already answered says "That draft was already handled" atop its chat
   page, or Messaging's list when the read names no chat. Out of reach, it shows the out-of-reach notice in the spinner's place and
   reads again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
-  that draft: <reason>". Messages themselves never notify: the real apps do.
+  that draft: <reason>". Incoming messages notify per messaging app once turned on in Settings (`messaging.messageNotifications`, 28 Dec 2026, superseding D20): pushes carry opaque chat ids only, collapse per chat, and dismiss across devices when read or muted.
   Any other card on a matter shows the picture of the one person its matter is with, under the same rule; a payment, a
   sign-in and a question about who someone is show none.
 - First loads look alike everywhere: what the phone already knows (a title, a face, a name, what it kept) draws at once and
@@ -657,6 +657,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   thread, whatever cards are open, even when its agent never got to start on the ask, and again only for a new ask, or if it fails after he acted or after it had worked; its cards and its result still come. A card whose result his thread already gave him never buzzes. An agent he starts
   through Ask Life is one he asked, by a tapped answer ("Yes, tell me when it's live") too: its result comes back to him as a plain message in his thread, with its notification.
   A Start tapped on a card owes no news.
+
+  While Life is answering him, nothing else of Life's lands in the thread: a result, a notice or an agent's new card shows,
+  with its notification, once that answer is done, 10 minutes at most. His reminders, and what would close within 10
+  minutes, still come at once.
 
   Life's own pushes follow Only what I ask too: the card about an import it paused and a paired app's card wait quietly
   in Life (his "interrupt" still lets them through), and "Added to your calendar" and "Life update ready" are not sent.
@@ -785,3 +789,7 @@ promise changes, Life stops using it and offers “Keep using it” or “Choose
 tries again. Ask Life keeps interrupted questions for Continue.
 
 Settings → AI usage shows how much is left of each AI in use as a bar, a mark across it where an even use would be by now with "Ahead of pace", "On pace" or "Under pace" under it (nothing when the limit's length, use or reset is unknown; ahead, the stretch past what is left is tinted and its words are bold, never red), which account stops what when it is used up, and an account with room to switch to. Which AI runs Life shows each account as a tile, its mark straight on it, with what is left; OpenRouter is always one of them, offering "Turn on" (asked first) while its runtime is off: one tap moves everything to it (Ask Life, agents and projects, with Undo when nothing separate is dropped), with its real model and thinking effort in two rows under the tiles. Different AI for one thing holds Ask Life's own AI and AI by project; Memory AI and When it runs out are rows under it. Memory AI is its own page: sliding shows what the AI is handed, what it keeps and its price, and nothing changes until "Use". An unknown share, price or retention reads Unknown, never zero or full. Spending limit is one step below. Accounts and models draws the rest as tiles (AI accounts, Backup AI, Spending limit, Models and effort, AI by project, History AI, Search by meaning), with Limits as a row under them. Each limit is a bar he drags from where it stands, kept when he lets go; its name opens the exact number, what it means in money and Life's usual one. Backup AI shows who carries on with Ask Life when his usual AI is used up, says his other agents and memory never use it, and opens the computer to choose it. Models and effort shows each account with the model and effort it starts with. AI by project shows each area or project with an AI of its own as a room: the AIs that may see its work, the one that starts it ringed, those left out beside it; letting another AI in asks first. Account emails never appear, memory quota stays separate from agent limits, and memory never falls back automatically. AI accounts on Mac and Windows opens with the same overview in words. When Ask Life cannot start before calling a model, the thread shows fixed plain wording and one next action (AI usage, AI accounts on your computer, or Sign in on your computer); Continue is offered only for a usage limit or a temporary provider-check failure.
+
+## Plugin chat
+
+The model menu shows the enabled plugin’s name under **Change model**. The first message fixes whether the chat includes recent exchanges, receives situation updates and can look things up in Life. Lookup includes situation updates. The owner can change models between replies. Back offers **Delete** or **Keep** when there are messages. Closing the app keeps the chat. A disabled or replaced plugin leaves the conversation readable and deletable. Deletion hides the words immediately and stays pending until the computer finishes it.

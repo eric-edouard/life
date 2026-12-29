@@ -36,6 +36,7 @@ import { settledBetween } from "../../memory/owner-requests/submitted-request-wi
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore, writing } from "../store/agent-service-writes";
+import { seeding, startMainTurn } from "../test-support/test-agent-service";
 import { checkPendingOwnerRequests } from "./gate";
 
 const requestAssignments: typeof import("../../agent-service-reads/owner-request-assignment-reads") =
@@ -97,10 +98,36 @@ const submitCard = (
       ...more,
     },
     clock(),
-    undefined,
+    () =>
+      Promise.resolve({
+        channel: "whatsapp",
+        chat: "made-up-chat",
+        text: "Approved.",
+        to: "Print Shop",
+      }),
     // As every agent's card is: the gate reads it, where a paired app's is delivered as it is asked.
-    { assignment: "asg_000000000001" }
+    {
+      assignment: "asg_000000000001",
+      resolveReviewFiles: () => Promise.resolve([PROOF]),
+    }
   );
+
+const PROOF = {
+  id: `file_${"a".repeat(64)}`,
+  mime: "image/png",
+  name: "proof.png",
+  sha256: "a".repeat(64),
+  size: 1,
+} as const;
+/** What makes a card a message draft that carries a file to check. */
+const PROOF_DRAFT = {
+  draft: { channel: "whatsapp", text: "Approved.", to: "Print Shop" },
+  options: [
+    { id: "yes", label: "Send", outgoing: true },
+    { id: "drop", label: "Drop" },
+  ],
+  reviewFiles: [{ name: "proof.png", path: "/made-up/proof.png" }],
+};
 
 const requireCard = (id: string): SubmittedRequestForOwner => {
   const card = agentQuestionsNow(clock()).find((d) => d.id === id);
@@ -215,9 +242,10 @@ const runBothPushWatchers = async (
 const submitAndGate = async (
   store: AgentService,
   push: SubmittedRequestForOwner["push"] = "now",
-  dueInHours = 48
+  dueInHours = 48,
+  more: object = {}
 ): Promise<string> => {
-  const { id } = await submitCard(push, dueInHours);
+  const { id } = await submitCard(push, dueInHours, more);
   setSystemTime(new Date(clock().getTime() + SECOND));
   await checkPendingOwnerRequests(store, clock());
   return id;
@@ -259,6 +287,64 @@ const readVisibilitySnapshot = async (
 };
 const SHOWN = { isListed: true, inThread: true };
 
+// The owner, 28 Dec 2026, of a card that came while it worked: "it would not even show up in the UI, it would wait for you
+// to be done with your work".
+describe("card-waits-for-the-main-session: a worker's card stays out of his thread while the main session answers him", () => {
+  it("shows and pushes once, when the turn is over; the requests list has it throughout", async () => {
+    await withGateEnv(async (h) => {
+      const turn = startMainTurn(h.store);
+      const id = await submitAndGate(h.store);
+      expect(await tickAt(h, BASE.getTime() + MIN)).toBe(0);
+      expect(await readVisibilitySnapshot(id)).toEqual({
+        inThread: false,
+        isListed: true,
+      });
+      turn.end();
+      expect(await tickAt(h, BASE.getTime() + 2 * MIN)).toBe(1);
+      expect(await readVisibilitySnapshot(id)).toEqual(SHOWN);
+      expect(await tickAt(h, BASE.getTime() + 3 * MIN)).toBe(1);
+    });
+  });
+
+  it("a turn over 10 minutes holds it no longer", async () => {
+    await withGateEnv(async (h) => {
+      startMainTurn(h.store);
+      const id = await submitAndGate(h.store);
+      expect(await tickAt(h, BASE.getTime() + 9 * MIN)).toBe(0);
+      expect(await tickAt(h, BASE.getTime() + 10 * MIN)).toBe(1);
+      expect(await readVisibilitySnapshot(id)).toEqual(SHOWN);
+    });
+  });
+
+  it("another agent's running turn holds nothing", async () => {
+    await withGateEnv(async (h) => {
+      startMainTurn(h.store);
+      seeding(h.store.db).run("update agent set role = null");
+      await submitAndGate(h.store);
+      expect(await tickAt(h, BASE.getTime() + MIN)).toBe(1);
+    });
+  });
+
+  it("never waits: due within 10 minutes, under his interrupt, the main session's own", async () => {
+    await withGateEnv(async (h) => {
+      startMainTurn(h.store);
+      const id = await submitAndGate(h.store, "now", 1 / 6);
+      expect(await readVisibilitySnapshot(id)).toEqual(SHOWN);
+    });
+    await withGateEnv(async (h) => {
+      startMainTurn(h.store);
+      tell("interrupt");
+      const id = await submitAndGate(h.store);
+      expect(await readVisibilitySnapshot(id)).toEqual(SHOWN);
+    });
+    await withGateEnv(async (h) => {
+      const { agent } = startMainTurn(h.store);
+      const id = await submitAndGate(h.store, "now", 48, { agent });
+      expect(await readVisibilitySnapshot(id)).toEqual(SHOWN);
+    });
+  });
+});
+
 // The owner, 28 Dec 2026: he answered one card, the agent then replaced its older one, and nothing told him.
 describe("own-replacement: a card an agent replaces by itself shows at once, its push the gate's", () => {
   /** Alerts sent by the next tick; his phone is also told to take the old card's notification away. */
@@ -271,9 +357,10 @@ describe("own-replacement: a card an agent replaces by itself shows at once, its
   };
   const replaceAfterAnswer = async (
     h: GateHarness,
-    push: SubmittedRequestForOwner["push"]
+    push: SubmittedRequestForOwner["push"],
+    more: object = {}
   ) => {
-    const old = await submitAndGate(h.store, "now");
+    const old = await submitAndGate(h.store, "now", 48, more);
     expect(await tickAt(h, inHours(1))).toBe(1);
     h.spies.push(
       spyOn(requestAssignments, "requestAssignmentsOf").mockImplementation(
@@ -287,6 +374,7 @@ describe("own-replacement: a card an agent replaces by itself shows at once, its
       )
     );
     const { id } = await submitCard(push, 48, {
+      ...more,
       changed: ["condition"],
       revises: old,
     });
@@ -299,14 +387,42 @@ describe("own-replacement: a card an agent replaces by itself shows at once, its
   };
 
   it("pushes after his answer, even at Only what I ask", async () => {
-    for (const level of ["medium", "asked"] as const) {
-      await withGateEnv(async (h) => {
-        const id = await replaceAfterAnswer(h, "good_moment");
-        setLevel(level);
-        expect(await alertsAfter(h)).toBe(2);
-        expect(requireCard(id).delivered).toMatchObject({ verdict: "deliver" });
-      });
+    // A draft's replacement keeps the old card's `at`: the gate still sees the turn it was asked in.
+    for (const more of [{}, PROOF_DRAFT]) {
+      for (const level of ["medium", "asked"] as const) {
+        await withGateEnv(async (h) => {
+          const id = await replaceAfterAnswer(h, "good_moment", more);
+          setLevel(level);
+          expect(await alertsAfter(h)).toBe(2);
+          expect(requireCard(id).delivered).toMatchObject({
+            verdict: "deliver",
+          });
+        });
+      }
     }
+  });
+
+  it("a plain card replaced before the gate's first look keeps its own turn: his quiet over, it pushes at Only what I ask", async () => {
+    await withGateEnv(async (h) => {
+      setLevel("asked");
+      const turnEndsAt = inHours(0) + MIN;
+      h.spies.push(
+        spyOn(requestAssignments, "requestAssignmentsOf").mockImplementation(
+          (_db, cards) => new Map(cards.map((c) => [c.id, "asg_000000000001"]))
+        )
+      );
+      writing(h.store.db, () =>
+        h.store.db.run(
+          "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at) values ('agt_000000000001', 'asg_000000000001', 'answer', ?1, ?1, ?2)",
+          [iso(clock().getTime()), iso(turnEndsAt)]
+        )
+      );
+      const old = await submitCard("now", 48);
+      await submitCard("now", 48, { changed: ["condition"], revises: old.id });
+      tell("quiet", { until: iso(inHours(1)) });
+      expect(await tickAt(h, turnEndsAt + MIN)).toBe(0);
+      expect(await tickAt(h, inHours(2))).toBe(1);
+    });
   });
 
   it("asked `none`, or under his quiet, it does not push", async () => {

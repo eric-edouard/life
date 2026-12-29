@@ -130,6 +130,7 @@ const NAMED_FOR_ANOTHER_ROLE = [
   "reader: ask/read_pending_owner_requests names save_owner_words_to_memory",
   "reader: ask/read_people_and_organizations names answer_request_for_owner",
   "reader: ask/read_registered_agents names change_registered_agent",
+  "reader: ask/read_settings names change_local_chat_state",
   "reader: ask/read_settings names change_setting",
   "reader: ask/read_settings names open_mac_setup_step",
   "reader: ask/read_settings names revoke_paired_app",
@@ -321,6 +322,7 @@ const ROLE_TOOL_SERVERS: Record<
       "answer_assignment_question",
       "ask_owner_to_unlock_host",
       "ask_peer_life",
+      "change_local_chat_state",
       "change_setting",
       "create_matter",
       "create_web_page_draft",
@@ -344,8 +346,8 @@ const ROLE_TOOL_SERVERS: Record<
       "submit_request_for_owner",
       "take_down_web_page",
     ],
-    // +50 for the owner's name in place of "he" (28 Dec 2026).
-    total: 7650,
+    // +50 for the owner's name in place of "he" (28 Dec 2026); +200 for `change_local_chat_state` (28 Dec 2026).
+    total: 7850,
   },
 };
 
@@ -458,6 +460,7 @@ test("new-reads-by-role: his conversation is the main session's alone, the calen
   });
   const NEW = [
     "read_calendar",
+    "read_chat_list",
     "read_life_conversation",
     "search_chat_messages",
   ];
@@ -468,7 +471,7 @@ test("new-reads-by-role: his conversation is the main session's alone, the calen
       .toSorted();
   try {
     expect(await heldBy(ofRole("main"), "full")).toEqual(NEW);
-    const shared = ["read_calendar", "search_chat_messages"];
+    const shared = ["read_calendar", "read_chat_list", "search_chat_messages"];
     expect(await heldBy(agent(), "full")).toEqual(shared);
     expect(await heldBy(agent(), "reads")).toEqual(shared);
     for (const narrow of ["reminders", "peers", "host_update"] as const) {
@@ -476,6 +479,7 @@ test("new-reads-by-role: his conversation is the main session's alone, the calen
     }
     // What he hid in Life stays hidden, even asked for by name.
     for (const [name, args] of [
+      ["read_chat_list", { includeHidden: true }],
       ["search_chat_messages", { includeHidden: true, q: "dinner" }],
       ["read_life_conversation", { includeHidden: true }],
     ] as const) {

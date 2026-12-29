@@ -2808,15 +2808,12 @@
             "type": "string",
             "format": "uuid"
           },
-          "isPhoneDictation": {
-            "type": "boolean"
-          },
           "startedAt": {
             "type": "string",
             "format": "date-time"
           }
         },
-        "required": ["endedAt", "id", "isPhoneDictation", "startedAt"]
+        "required": ["endedAt", "id", "startedAt"]
       },
       "Switches": {
         "type": "object",
@@ -2971,9 +2968,8 @@
           },
           "source": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "\"playback\" or \"dictation\", from the phone"
+            "enum": ["playback"],
+            "description": "\"playback\", from the phone"
           },
           "startedAt": {
             "type": "string",
@@ -4716,6 +4712,25 @@
                     "properties": {
                       "kind": {
                         "type": "string",
+                        "enum": ["chat.message"]
+                      },
+                      "level": {
+                        "type": "string",
+                        "enum": ["passive", "active", "time-sensitive"]
+                      },
+                      "pushId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{16}$"
+                      }
+                    },
+                    "required": ["kind", "pushId"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
                         "enum": ["exactAlert.matched"]
                       },
                       "level": {
@@ -4829,6 +4844,26 @@
                       }
                     },
                     "required": ["kind"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["chat.messages.removed"]
+                      },
+                      "removed": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{16}$"
+                        },
+                        "minItems": 1,
+                        "maxItems": 100
+                      }
+                    },
+                    "required": ["kind", "removed"],
                     "additionalProperties": false
                   },
                   {
@@ -6317,7 +6352,7 @@
     },
     "/backup/source-db/{sourceId}": {
       "put": {
-        "description": "A snapshot of the phone's source.sqlite (the receipts that tell how to read the packs), at most 128 MiB, hash in `X-Content-Sha256`. One per UTC date is kept, the last 7 dates; idempotent for the same bytes.",
+        "description": "A snapshot of the phone's source.sqlite (the receipts that tell how to read the packs), at most 1 GiB, hash in `X-Content-Sha256`. One per UTC date is kept, the last 7 dates; idempotent for the same bytes.",
         "parameters": [
           {
             "schema": {
@@ -6379,7 +6414,7 @@
             }
           },
           "413": {
-            "description": "Over 128 MiB",
+            "description": "Over 1 GiB",
             "content": {
               "application/json": {
                 "schema": {

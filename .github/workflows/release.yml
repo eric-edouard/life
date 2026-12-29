@@ -2,7 +2,7 @@
 # with `gh attestation verify <file> --repo eric-edouard/life`. The secrets it reads are listed in docs/releasing.md;
 # scripts/release/release.ts does the building, signing and notarizing, then the approved tag job attests and publishes.
 name: Release Life for macOS, Windows and TestFlight
-run-name: "${{ github.event_name == 'push' && format('Life {0} · macOS, Windows and internal TestFlight', github.ref_name) || 'Rehearse macOS and Windows packages' }}"
+run-name: "${{ github.event_name == 'push' && format('Life {0} · macOS, Windows and internal TestFlight', github.ref_name) || inputs.mac_only && 'Sign production for the Mac' || 'Rehearse macOS and Windows packages' }}"
 
 on:
   push:
@@ -19,6 +19,10 @@ on:
         type: string
       rehearse_recovery:
         description: Only rehearse an update from the phone on signed Mac builds; the version is not used.
+        default: false
+        type: boolean
+      mac_only:
+        description: Only the Mac app, for the owner's own Mac (scripts/release/mac-feed.ts).
         default: false
         type: boolean
 
@@ -44,6 +48,7 @@ jobs:
       previous: ${{ steps.platforms.outputs.previous }}
       mac: ${{ steps.platforms.outputs.mac }}
       windows: ${{ steps.platforms.outputs.windows }}
+      public_mac: ${{ steps.platforms.outputs.public_mac }}
       android: ${{ steps.reuse.outputs.android }}
       notes_sha256: ${{ steps.notes.outputs.notes_sha256 }}
       mac_source: ${{ steps.reuse.outputs.mac_source }}
@@ -95,6 +100,10 @@ jobs:
         run: |
           bun --no-install -e 'await import("./scripts/release/embed-release-notes.ts"); await import("./scripts/release/check-rollback-shape.ts"); await import("./scripts/release/release-assets.ts"); await import("./scripts/release/speculative-manifest.ts")'
       - run: bun install --frozen-lockfile --ignore-scripts
+      # Production can move between the request and this run: never one version's name on another's commit.
+      - name: Check that the Mac build is of its promoted tag
+        if: github.event_name == 'workflow_dispatch' && inputs.mac_only
+        run: test "$(git rev-parse "refs/tags/v$LIFE_VERSION^{commit}")" = "$GITHUB_SHA"
       - name: Verify the approved tag before signing
         id: notes
         env:
@@ -117,6 +126,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WINDOWS_ENABLED: ${{ vars.LIFE_WINDOWS_RELEASE }}
+          MAC_ONLY: ${{ inputs.mac_only }}
         run: bun scripts/release/release-platforms.ts
       - name: Resolve speculative artifact reuse
         id: reuse
@@ -176,6 +186,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       LIFE_VERSION: ${{ needs.prepare.outputs.version }}
+      LIFE_PUBLIC_MAC_VERSION: ${{ needs.prepare.outputs.public_mac }}
       GOTOOLCHAIN: local
     timeout-minutes: 120
     steps:
@@ -296,12 +307,15 @@ jobs:
             dist/updates/appcast.xml
           if-no-files-found: error
           retention-days: 1
-      # A manual run's app is what mac-recovery.yml upgrades the published versions to, before the tag.
+      # A manual run's app is what mac-recovery.yml upgrades the published versions to, before the tag, and with its
+      # signed feed entry what the owner's own Mac is offered (scripts/release/mac-feed.ts).
       - if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mac-release
-          path: dist/Life-${{ needs.prepare.outputs.version }}.zip
+          path: |
+            dist/Life-${{ needs.prepare.outputs.version }}.zip
+            dist/updates/appcast.xml
           if-no-files-found: error
           retention-days: 1
 
@@ -408,15 +422,12 @@ jobs:
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
 
   stage:
-    name: Prepare Windows x64 runtime on macOS
+    name: Prepare Windows x64 runtime
     needs: [prepare, t3-lookup]
     if: needs.prepare.outputs.windows_source == 'fresh' && needs.t3-lookup.outputs.hit != 'true'
-    # Its own slot: on mac-slot-main a release waited behind Life CI (36 min for a 3 min job, 20 Dec 2026).
-    concurrency:
-      group: mac-slot-release-stage
-      queue: max
-    runs-on: ${{ github.run_attempt == '1' && 'macos-26' || 'macos-15' }}
-    timeout-minutes: 45
+    # On Linux: 1.6.0's Windows build waited over an hour for a hosted Mac (28 Dec 2026).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -425,8 +436,8 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Build pinned T3 and stage its Windows runtime
         run: |
-          bun scripts/packaging/embedded-t3-build.ts --root "$RUNNER_TEMP/t3-build" --out "$RUNNER_TEMP/embedded-t3-mac"
-          bun scripts/packaging/windows-t3.ts --from "$RUNNER_TEMP/embedded-t3-mac" --out embedded-t3-win
+          bun scripts/packaging/embedded-t3-build.ts --root "$RUNNER_TEMP/t3-build" --out "$RUNNER_TEMP/embedded-t3-linux"
+          bun scripts/packaging/windows-t3.ts --from "$RUNNER_TEMP/embedded-t3-linux" --out embedded-t3-win
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: windows-t3

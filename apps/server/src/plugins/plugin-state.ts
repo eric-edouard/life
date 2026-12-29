@@ -34,6 +34,7 @@ import { removePluginSecrets } from "./plugin-secrets";
 export { readPluginState } from "./plugin-authority";
 
 export interface InstalledPluginInfo {
+  chat?: PluginManifest["chat"];
   capabilities?: PluginManifest["capabilities"];
   dir: string;
   enabled: boolean;
@@ -119,6 +120,20 @@ function changeEnabled(state: PluginState, id: string, enabled: boolean) {
 const locked = <T>(dir: string, run: () => T) =>
   withSyncLock(join(dir, "state.lock"), run);
 
+function checkChatSlot(
+  dir: string,
+  id: string,
+  chat = listInstalledPlugins(dir).find((p) => p.id === id)?.chat
+) {
+  if (
+    chat &&
+    listInstalledPlugins(dir).some(
+      (p) => p.id !== id && p.enabled && p.chat !== undefined
+    )
+  )
+    throw new Error("Turn off the other chat plugin first.");
+}
+
 export function setPluginEnabled(
   id: string,
   enabled: boolean,
@@ -142,6 +157,7 @@ export function setPluginEnabled(
     ) {
       state.installs = { ...state.installs, [key]: randomUUID() };
     }
+    if (enabled || requestingApproval) checkChatSlot(dir, key);
     changeEnabled(state, key, enabled);
     writeState(dir, state);
     return state.installs?.[key];
@@ -196,6 +212,7 @@ export function settlePluginApproval(
       );
     }
     const approved = chosenOptions.includes("allow");
+    if (approved) checkChatSlot(dir, id);
     changeEnabled(state, id, approved);
     writeState(dir, state);
     return { approved, id };
@@ -240,6 +257,7 @@ function inspectPluginEntry(
       id: manifest.id,
       installId,
       name: manifest.name,
+      ...(manifest.chat ? { chat: manifest.chat } : {}),
       ...(pending
         ? { pendingApproval: true, requestId: pending.requestId }
         : {}),
@@ -302,7 +320,7 @@ function validateInstallSource(sourceDir: string): {
   if (BUILTIN_IDS.has(manifest.id)) {
     throw new Error(`cannot install plugin with built-in id "${manifest.id}"`);
   }
-  const cmd0 = manifest.command[0];
+  const cmd0 = manifest.command?.[0];
   if (cmd0 !== undefined && (isAbsolute(cmd0) || /[/\\:]/.test(cmd0))) {
     assertConfinedTarget(realSource, cmd0, "command");
   }
@@ -346,6 +364,8 @@ export function installPluginFromDir(
         throw new Error(
           `plugin "${manifest.id}" is already installed (use --force to overwrite)`
         );
+      if (manifest.chat && opts?.enabled !== false)
+        checkChatSlot(realPluginsDir, manifest.id, manifest.chat);
       const state = readPluginState(realPluginsDir);
       state.installs = { ...state.installs, [manifest.id]: installId };
       changeEnabled(state, manifest.id, false);
@@ -373,14 +393,15 @@ export function installPluginFromDir(
         id: manifest.id,
         installId,
         name: manifest.name,
+        ...(manifest.chat ? { chat: manifest.chat } : {}),
         ...(manifest.permissions ? { permissions: manifest.permissions } : {}),
         ...(manifest.settings ? { settings: manifest.settings } : {}),
       };
     });
-    rmSync(previousDir, { force: true, recursive: true });
+    rmSync(previousDir, { force: true, maxRetries: 3, recursive: true });
     return installed;
   } finally {
-    rmSync(stagingDir, { force: true, recursive: true });
+    rmSync(stagingDir, { force: true, maxRetries: 3, recursive: true });
   }
 }
 
@@ -409,7 +430,8 @@ export function removeInstalledPlugin(
     const state = readPluginState(pluginsDir);
     changeEnabled(state, pluginId, false);
     writeState(pluginsDir, state);
-    if (existed) rmSync(targetDir, { force: true, recursive: true });
+    if (existed)
+      rmSync(targetDir, { force: true, maxRetries: 3, recursive: true });
     delete state.installs?.[pluginId];
     changeEnabled(state, pluginId, true);
     writeState(pluginsDir, state);

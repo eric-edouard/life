@@ -70,6 +70,7 @@ const NARROW_ROLE_EXCLUDED_READS = [
   "read_memory_changes",
   "read_system_resource_samples",
   "read_calendar",
+  "read_chat_list",
   "search_chat_messages",
 ] as const;
 
@@ -83,6 +84,8 @@ export function readsServerOf(
   grant?: TurnCredentialGrant
 ) {
   const role = agentToolRoleOf(agentOf(agentService.db, id), grant?.power);
+  if (role === "plugin_chat")
+    return buildServer("reads", { onlyLifeLookups: true });
   const server = buildServer("reads", {
     ...(role === "main" ? { isMainSession: true } : {}),
     ...(role === "reminders" || role === "peers" || role === "host_update"

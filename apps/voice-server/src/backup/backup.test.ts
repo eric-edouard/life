@@ -23,7 +23,7 @@ import {
 import { Glob } from "bun";
 import { eq } from "drizzle-orm";
 
-import { createApp } from "../app";
+import { createApp, LISTENER } from "../app";
 import { services } from "../services";
 import { archiveFile, rowsIn } from "../store/archive";
 import { diskAudioStore, memoryAudioStore } from "../store/audio-store";
@@ -568,6 +568,28 @@ describe("voice backup receipt parity", () => {
   });
 });
 
+test("the server's listener takes a phone snapshot past 128 MiB", async () => {
+  const app = setup();
+  const server = Bun.serve({ ...LISTENER, fetch: app.fetch, port: 0 });
+  try {
+    const bytes = new Uint8Array(129 * 1024 * 1024);
+    const response = await fetch(
+      new URL(`/backup/source-db/${SOURCE}`, server.url),
+      {
+        body: bytes,
+        headers: { ...auth, "X-Content-Sha256": sha256Hex(bytes) },
+        method: "PUT",
+      }
+    );
+    expect(response.status).toBe(200);
+    expect(await held(app)).toMatchObject({
+      latestSnapshot: { bytes: bytes.length },
+    });
+  } finally {
+    await server.stop(true);
+  }
+});
+
 test("failed snapshots keep the last good receipt and clean private staging", async () => {
   const dir = join(scratch, "staging");
   const audio = memoryAudioStore();
@@ -583,7 +605,7 @@ test("failed snapshots keep the last good receipt and clean private staging", as
   expect((await put(app, path, next, sha256Hex(good))).status).toBe(400);
   const headers = { ...auth, "X-Content-Sha256": sha256Hex(next) };
   for (const [route, mib] of [
-    [path, 128],
+    [path, 1024],
     [`/backup/packs/${SOURCE}/p1`, 64],
   ] as const) {
     expect(

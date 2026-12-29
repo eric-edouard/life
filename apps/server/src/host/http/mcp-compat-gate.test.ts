@@ -417,6 +417,8 @@ const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
     "added with the Home Screen widget; an older host answers an unknown tool and the widget shows no event.",
   read_agent_work:
     "added with the agent work overview; an older host answers an unknown tool and the phone shows no pill.",
+  read_chat_notification:
+    "added in #6427 (rich incoming chat message notifications); an older host answers an unknown tool and the notification falls back to the basic alert.",
   read_hey_life_readiness:
     "added in #4349 (owner voice teaching); an older host answers an unknown tool and the phone hides the clip teaching flow.",
   read_hey_life_request_end:
@@ -450,6 +452,8 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "v0.14.0 MainSessionAskFields was .strict() and rejects isPartlyUnconfirmed (#5496); sent only with wakeStart on Hey Life wake-verified requests when some kept words after his greeting were not in a confirmed owner turn (omitted otherwise); normal asks are unaffected.",
   "ask_life.opened":
     "v0.14.0 and v0.17.0 MainSessionAskFields was .strict() and rejects opened (#4751); sent alone, once when he opens the app on the thread: the phone ignores the refusal and never repeats it, so Life's first message doesn't appear there; normal asks are unaffected.",
+  "ask_life.press":
+    "v0.14.0 MainSessionAskFields was .strict() and rejects press (#6377); sent only on a pendant button press (omitted otherwise); an older host refuses the press while normal asks are unaffected.",
   "ask_life.reminder":
     "added with timed reminders; sent only for a ring's Done or Later, which only a host that rings them shows; normal asks are unaffected.",
   "ask_life.ringing":
@@ -885,5 +889,33 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
         {}
       )
     ).toStrictEqual(["limit", "cursor"]);
+
+    // 5. Mutated dict extraction unions initial literal keys + assignments, ignores `==`, and stays unresolved on unknown initializers.
+    const withInitKey = lifeApi.replace(
+      "var arguments: [String: String] = [:]",
+      'var arguments: [String: String] = ["unsupportedInitial": "x"]\n        _ = arguments["notAssigned"] == "y"'
+    );
+    expect(withInitKey).not.toBe(lifeApi);
+    const mutatedChatPayload = extractLifeApiCallArgs(
+      withInitKey,
+      swiftSources
+    ).find((p) => p.tool === "read_chat_notification");
+    expect(mutatedChatPayload?.argKeys.toSorted()).toStrictEqual([
+      "chat",
+      "pushId",
+      "unsupportedInitial",
+    ]);
+
+    const withUnknownInit = lifeApi.replace(
+      "var arguments: [String: String] = [:]",
+      "var arguments = baseArguments"
+    );
+    const unresolvedChatPayload = extractLifeApiCallArgs(
+      withUnknownInit,
+      swiftSources
+    ).find((p) => p.tool === "read_chat_notification");
+    expect(unresolvedChatPayload?.uncovered).toStrictEqual([
+      'unresolved client.call("read_chat_notification", arguments)',
+    ]);
   });
 });

@@ -4,9 +4,12 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.Party
@@ -49,6 +52,7 @@ import com.ericedouard.life.settings.privacy.DataSharing
 import com.ericedouard.life.settings.privacy.DataSourcesRows
 import com.ericedouard.life.settings.privacy.DiagnosticsRows
 import com.ericedouard.life.settings.phone.InterruptionsArea
+import com.ericedouard.life.settings.networks.MessageNotificationsBody
 import com.ericedouard.life.settings.networks.MessagingNetworksContent
 import com.ericedouard.life.settings.networks.MessagingNetworksRow
 import com.ericedouard.life.settings.networks.NetworkSignInContent
@@ -160,6 +164,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
                 isWindows = ComputerSystem.of(app.hostUpdates.status?.platform) == ComputerSystem.Windows,
                 isOff = app.isLifeReached == false,
                 isUpdatingComputer = app.hostUpdates.isUpdatingComputer,
+                outOfReachReason = app.thread.outOfReachReason,
                 excludeOther = { app.openSettings(SettingsOpening(listOf(SettingsPath.Value(SettingsMap.EXCLUDED_APPS)))) },
             ) { OnComputer(app, COMPUTER_SCREEN_STEP, "Allow", isPrimary = true) }
         }
@@ -182,6 +187,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.History -> SettingsFrame(app, "Earlier instructions", "What you changed or ended", SettingsAsk.of(SettingsArea.Automation)) { EarlierInstructions(app) }
     SettingsPath.Agents -> AgentsContent(app)
     is SettingsPath.ReconnectNetwork -> NetworkSignInContent(app, path.network, path.name)
+    SettingsPath.MessageNotifications -> MessageNotificationsScreen(app)
     SettingsPath.MessagingNetworks -> MessagingNetworksContent(app)
     SettingsPath.ChatFilters -> ChatFiltersContent(app)
     SettingsPath.All -> SettingsFrame(app, "All settings", "A to Z") { AllRows(app, it) }
@@ -266,7 +272,9 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechRow(app, it) }
             lines(except = SettingsMap.sleep + SettingsMap.updates + SettingsMap.connection + SettingsMap.rememberedScreen)
         }
-        SettingsArea.Interruptions -> lines(except = listOf(SettingsMap.INTERRUPTION_LEVEL))
+        SettingsArea.Interruptions -> lines(
+            except = listOf(SettingsMap.INTERRUPTION_LEVEL, SettingsMap.MESSAGE_NOTIFICATIONS, SettingsMap.GROUP_NOTIFICATIONS),
+        )
         // Its choice, drawn by `AutomationArea`.
         SettingsArea.Automation -> {}
         SettingsArea.Privacy -> {
@@ -314,7 +322,6 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
     if (area == SettingsArea.Automation) AgentsRow(app)
     SettingGroups(app, view, SettingsMap.groups(area, view, hasPendant = isPaired))
     InstructionDefaultRows(app, area)
-    if (area == SettingsArea.Interruptions) SettingsRow(app, SettingsPath.MessagingNetworks, "Messages", "Alerts from each app")
     if (area == SettingsArea.Automation) SettingsRow(app, SettingsPath.History, "Earlier instructions", "What you changed or ended")
     if (area == SettingsArea.AiUsage) {
         SettingsRow("AI accounts", view.aiOverview?.accounts?.let { "${it.size} signed in" }) { app.pages.open(AiAccountsPage) }
@@ -361,4 +368,33 @@ internal fun Found(app: App, view: SettingsView?, found: List<SettingsFind>) {
 @Composable
 private fun DeveloperRows(app: App, view: SettingsView) {
     SettingGroups(app, view, SettingsMap.groups(null, view))
+}
+
+@Composable
+private fun MessageNotificationsScreen(app: App) {
+    val context = LocalContext.current
+    fun areOn() = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    var isAllowed by remember { mutableStateOf(areOn()) }
+    WhileInFront {
+        isAllowed = areOn()
+        app.store.networks.refresh()
+    }
+    WhileInFront { app.store.settingsModel.refreshIntegrations() }
+    SettingsFrame(
+        app,
+        title = "Message notifications",
+        question = "Which apps can Life notify you about?",
+        ask = SettingsAsk.of(SettingsArea.Interruptions),
+    ) { view ->
+        MessageNotificationsBody(
+            view = view,
+            settingsModel = app.store.settingsModel,
+            networksModel = app.store.networks,
+            integrations = app.store.settingsModel.integrations,
+            isOutOfReach = app.thread.outOfReachSince != null,
+            isNotificationsAllowed = isAllowed,
+            openPermissions = { app.openSettings(SettingsOpening(listOf(SettingsPath.Phone(PhonePage.Permissions)))) },
+            openNetworks = { app.openSettings(SettingsOpening(listOf(SettingsPath.MessagingNetworks))) },
+        )
+    }
 }

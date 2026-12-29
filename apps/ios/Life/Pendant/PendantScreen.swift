@@ -115,6 +115,8 @@ struct CapturePendantScreen: View {
                     if let journey { SoundJourneyView(journey: journey, reading: reading) }
                     if capture.pairedKind == .omi { firmware }
                     OmiUpdateSection(startsFolded: !isLetGo)
+                } else if let journey, journey.hasPhoneUploadsWaiting {
+                    SoundJourneyView(journey: journey, reading: reading)
                 }
             }
             .refreshes { await actions.refresh() }

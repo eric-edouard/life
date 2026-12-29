@@ -238,6 +238,7 @@ public enum HeyLifeEnd: Codable, Hashable, Sendable, CaseIterable {
     case liveLost
     case offline
     case macNotAnswering
+    case unknownPhone
     case uploadFailed
     case transcriptionOff
     case wakeRefused
@@ -253,7 +254,7 @@ public enum HeyLifeEnd: Codable, Hashable, Sendable, CaseIterable {
     public var isFinal: Bool {
         switch self {
         case .transcriptionOff, .wakeRefused, .noNews, .spokenCancelled: true
-        case .pendantDropped, .liveLost, .offline, .macNotAnswering, .uploadFailed: false
+        case .pendantDropped, .liveLost, .offline, .macNotAnswering, .unknownPhone, .uploadFailed: false
         }
     }
 }
@@ -456,6 +457,7 @@ public struct HeyLifePresentation: Hashable, Sendable {
         case .liveLost: "Live listening stopped. Life will hear it once your pendant syncs."
         case .offline: "You’re offline. Life will hear this when you’re back."
         case .macNotAnswering: "Your computer isn’t answering. Life will hear this when it’s back."
+        case .unknownPhone: "Your computer doesn’t know this phone. Open Life."
         case .uploadFailed: "This phone couldn’t send your words. It will try again."
         case .transcriptionOff: "Transcription is off, so Life can’t hear requests."
         case .wakeRefused: "Hey Life is off on your computer."
@@ -468,7 +470,9 @@ public struct HeyLifePresentation: Hashable, Sendable {
         switch end {
         case .pendantDropped: .openPendant
         case .transcriptionOff: .turnOnTranscription
-        case .liveLost, .offline, .macNotAnswering, .uploadFailed, .wakeRefused, .noNews, .spokenCancelled: nil
+        case .liveLost, .offline, .macNotAnswering, .unknownPhone, .uploadFailed, .wakeRefused, .noNews,
+            .spokenCancelled:
+            nil
         }
     }
 }

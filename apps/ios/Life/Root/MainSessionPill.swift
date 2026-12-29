@@ -1,6 +1,7 @@
 import LifeNavigation
 import LifeReadState
 import LifeThreadState
+import LifeTransport
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -106,6 +107,8 @@ struct MainSessionPill: View {
     let collapsedMaxWidth: CGFloat
     let expandedWidth: CGFloat
     let openModelSettings: () -> Void
+    @Environment(OutsideThreadDoor.self) private var door
+    @State private var plugin: PluginChatSession?
 
     @Environment(LifeStore.self) private var life
     @Environment(LifeThread.self) private var thread
@@ -123,11 +126,22 @@ struct MainSessionPill: View {
                 isOutOfReach: life.isOutOfReach,
                 now: timeline.date
             )
-            pillSurface(model, isExpanded: expanded)
+            pillSurface(model, isExpanded: expanded, plugin: plugin?.target == life.pairedTarget ? plugin : nil)
         }
         // T3 publishes its final projection after the answer, sometimes after
         // the phone's last thread refresh. Reuse the conditional conversation read.
         .task(id: expanded) { await pollWhileExpanded() }
+        .task(id: expanded ? life.pairedTarget : nil) {
+            plugin = nil
+            guard expanded, let target = life.pairedTarget, let api = life.api as? MCPLifeAPI else { return }
+            do {
+                let state = try await api.pluginChat(for: target)
+                guard !Task.isCancelled, life.pairedTarget == target else { return }
+                plugin = state.map { PluginChatSession($0, target: target, api: api) }
+            } catch {
+                // No answer: the row stays hidden until the pill opens again.
+            }
+        }
     }
 
     private func pollWhileExpanded() async {
@@ -142,7 +156,7 @@ struct MainSessionPill: View {
         }
     }
 
-    private func pillSurface(_ model: MainSessionPillPresentation, isExpanded: Bool) -> some View {
+    func pillSurface(_ model: MainSessionPillPresentation, isExpanded: Bool, plugin: PluginChatSession?) -> some View {
         let cornerRadius: CGFloat = isExpanded ? 24 : 20
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return VStack(spacing: isExpanded ? Metrics.Spacing.m : Metrics.Spacing.zero) {
@@ -162,7 +176,7 @@ struct MainSessionPill: View {
             .accessibilityIdentifier(AID.sessionPill)
 
             if isExpanded {
-                expandedDetails(model)
+                expandedDetails(model, plugin: plugin)
                     .padding(.horizontal, Metrics.Spacing.l)
                     .padding(.bottom, Metrics.Spacing.l)
                     .appears(
@@ -204,7 +218,7 @@ struct MainSessionPill: View {
         }
     }
 
-    private func expandedDetails(_ model: MainSessionPillPresentation) -> some View {
+    private func expandedDetails(_ model: MainSessionPillPresentation, plugin: PluginChatSession?) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if model.isCompacting {
                 HStack(spacing: Metrics.Spacing.s) {
@@ -273,6 +287,18 @@ struct MainSessionPill: View {
             }
             .buttonStyle(SpringPressStyle(pressedScale: 0.98))
             .accessibilityIdentifier(AID.sessionPillChangeModel)
+
+            if let plugin {
+                Button {
+                    self.isExpanded = false
+                    door.open(.pluginChat(plugin), zoom: .system)
+                } label: {
+                    Text(plugin.chat.name).font(.lineStrong).foregroundStyle(Palette.fg)
+                        .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
+                        .pillFill(Palette.tint).contentShape(.capsule)
+                }
+                .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+            }
         }
     }
 }

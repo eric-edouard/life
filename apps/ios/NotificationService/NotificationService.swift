@@ -63,6 +63,42 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         lock.withLock {
             pending = Pending(deliver: contentHandler, original: fallback, life: paired, client: clientID)
         }
+        if kind == "chat.message" || request.content.categoryIdentifier == ChatMessageNotification.unreadCategory {
+            Task {
+                var read: String?
+                var isRefused = false
+                do {
+                    read = try await Self.readWithRetry {
+                        try await Self.api.readChatNotification(
+                            pushId: pushId, chat: nil, for: target, timeout: Self.readBudgetSeconds)
+                    }
+                } catch {
+                    switch MCPError.of(error) {
+                    case .refused, .alreadyRemoved: isRefused = true
+                    default: break
+                    }
+                }
+                deliver { original in
+                    if isRefused {
+                        return original.silencedChatRefusal(life: paired, client: clientID)
+                    }
+                    guard let read else {
+                        return original.stamped(life: paired, client: clientID)
+                    }
+                    let payload: ChatMessageNotificationPayload
+                    do {
+                        payload = try ChatMessageNotificationPayload.parsed(read)
+                    } catch {
+                        return original.stamped(life: paired, client: clientID)
+                    }
+                    let written = original.written(
+                        byChatMessage: payload, raw: read, life: paired, client: clientID)
+                    return NotificationFace.adding(
+                        ChatMessageNotification.face(of: payload), to: written, from: AppGroup.pictures)
+                }
+            }
+            return
+        }
         if request.content.categoryIdentifier == CalendarNotification.category {
             Task {
                 let read = try? await Self.readWithRetry {
@@ -220,6 +256,51 @@ extension UNNotificationContent {
         content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
         content.userInfo[OwnerRequestNotification.pairingKey] = client
         if let badge { content.badge = NSNumber(value: badge) }
+        return content
+    }
+
+    /// An incoming chat message push rewritten locally from `read_chat_notification`, preserving ids-only relay privacy
+    /// and stamping receipt-time `(life, client)` pairing so re-pairing never authorizes actions on an old push.
+    nonisolated fileprivate func written(
+        byChatMessage payload: ChatMessageNotificationPayload, raw: String, life: URL?, client: String?
+    ) -> UNNotificationContent {
+        guard let content = mutableCopy() as? UNMutableNotificationContent else { return self }
+        let copy = ChatMessageNotification.formatted(payload)
+        content.title = copy.title
+        content.subtitle = copy.subtitle
+        content.body = copy.body
+        content.threadIdentifier = payload.pushId
+        if payload.isAlreadyRead {
+            content.interruptionLevel = .passive
+            content.sound = nil
+            content.categoryIdentifier =
+                payload.canSend ? ChatMessageNotification.readCategory : ChatMessageNotification.readReadonlyCategory
+            content.userInfo[ChatMessageNotification.isPassiveKey] = true
+        } else {
+            content.categoryIdentifier =
+                payload.canSend ? ChatMessageNotification.category : ChatMessageNotification.readonlyCategory
+            if content.interruptionLevel == .passive {
+                content.userInfo[ChatMessageNotification.isPassiveKey] = true
+            }
+        }
+        content.userInfo[ChatMessageNotification.userInfoKey] = raw
+        content.userInfo[ChatMessageNotification.chatRefKey] = payload.chatRef
+        if let newest = payload.messages.last?.id {
+            content.userInfo[ChatMessageNotification.newestIDKey] = newest
+        }
+        content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
+        content.userInfo[OwnerRequestNotification.pairingKey] = client
+        return content
+    }
+
+    /// Authoritative refusal (hidden or deleted chat): never buzz with an active alert.
+    nonisolated fileprivate func silencedChatRefusal(life: URL?, client: String?) -> UNNotificationContent {
+        guard let content = mutableCopy() as? UNMutableNotificationContent else { return self }
+        content.interruptionLevel = .passive
+        content.sound = nil
+        content.userInfo[ChatMessageNotification.isPassiveKey] = true
+        content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
+        content.userInfo[OwnerRequestNotification.pairingKey] = client
         return content
     }
 

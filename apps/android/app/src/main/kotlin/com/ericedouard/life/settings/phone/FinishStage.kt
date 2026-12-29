@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import com.ericedouard.life.update.HostUpdate
 import com.ericedouard.life.settings.privacy.BACKUP
 import com.ericedouard.life.settings.MacStep
@@ -86,6 +88,7 @@ data class FinishStage(
     val system: ComputerSystem = ComputerSystem.Unknown,
     /** What the screen's window there is about. */
     val use: ScreenUse = ScreenUse.Phone,
+    val outOfReachReason: OutOfReachReason? = null,
 ) {
     enum class State {
         Unknown, Ask, Open, Locked, NoAnswer, Done, LeftOff;
@@ -123,7 +126,9 @@ data class FinishStage(
                 else -> "Look for this Life window. Another window may cover it."
             }
             State.Locked -> "Life’s window is waiting behind the lock."
-            State.NoAnswer -> "Your computer may be asleep or offline. Wake it there, then open the window again."
+            State.NoAnswer ->
+                if (outOfReachReason == OutOfReachReason.UnknownPhone) OutOfReachReason.UnknownPhone.shortLine
+                else "Your computer may be asleep or offline. Wake it there, then open the window again."
             State.Done -> when (step) {
                 FinishStep.NeverSleep -> "Check Computer sleep for your current settings."
                 FinishStep.Backup -> "An encrypted copy is made every night. Save the recovery key your computer shows."
@@ -203,6 +208,7 @@ data class FinishStage(
         fun of(
             step: FinishStep, view: SettingsView?, isOutOfReach: Boolean,
             hasJustAsked: Boolean = false, didNotHold: Boolean = false, system: ComputerSystem = ComputerSystem.Unknown,
+            outOfReachReason: OutOfReachReason? = null,
         ): FinishStage {
             val status = view?.macStep(step.id)?.status
             val isOn = view?.setting(step.setting)?.takeIf { !it.isUnavailable }?.value?.isOn
@@ -224,6 +230,7 @@ data class FinishStage(
                 step = step, state = state, hasAsked = isOpen || hasJustAsked, isRepair = isRepair,
                 reason = if (isRepair) view?.setupStepAt(step.id)?.reason else null,
                 didNotHold = didNotHold, system = system, use = ScreenUse.of(view),
+                outOfReachReason = outOfReachReason,
             )
         }
     }

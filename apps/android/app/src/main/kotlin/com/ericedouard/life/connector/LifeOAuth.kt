@@ -57,7 +57,7 @@ class LifeOAuth(
         )
     }
 
-    /** New tokens for the refresh token held. Life refusing it for good (`invalid_grant`): `NotPaired`. */
+    /** New tokens for the refresh token held. Life refusing it (`invalid_grant`): `UnknownPhone`. */
     fun refresh(credentials: LifeCredentials): LifeTokens = failingAsLifeError {
         val endpoint = credentials.endpoint
         val http = http(endpoint.macLink)
@@ -78,7 +78,7 @@ class LifeOAuth(
                 tokens(http, endpoint.tokenEndpoint, form)
             }
         } catch (_: LifeError.Refused) {
-            throw LifeError.NotPaired
+            throw LifeError.UnknownPhone
         }
     }
 
@@ -259,9 +259,9 @@ sealed class LifeError(val reason: String) : Exception(reason) {
 
     data object Unreachable : LifeError("Your computer cannot be reached.")
     data object NotPaired : LifeError("This phone is not paired with Life.")
-    /** The computer refused this phone's Mac link before it read anything (`MacLinkNotPaired`): nothing ran, and the
-     * tokens held say nothing of it, so they stay until he pairs again. */
-    data object UnknownPhone : LifeError("Your computer does not know this phone any more. Pair again.")
+    /** The computer refused this phone's pairing (refused refresh, refused Mac link, or a second 401): nothing ran,
+     * and the tokens held stay until Forget or pairing again. */
+    data object UnknownPhone : LifeError("Your computer doesn’t know this phone right now.")
     /** The phone's own key fails (`MacLinkKeyUnusable`): nothing left this phone. */
     data object KeyUnusable : LifeError("This phone cannot use its key for your computer. Try again, or pair again.")
     data object WrongCode : LifeError("That pairing code did not match, or it expired.")
@@ -283,10 +283,17 @@ sealed class LifeError(val reason: String) : Exception(reason) {
     companion object {
         const val ALREADY_REMOVED = "Already removed from memory"
 
-        fun of(error: IOException): LifeError = when (error) {
-            is MacLinkNotPaired -> UnknownPhone
-            is MacLinkKeyUnusable -> KeyUnusable
-            else -> Unreachable
+        fun of(error: IOException): LifeError {
+            var cur: Throwable? = error
+            while (cur != null) {
+                when (cur) {
+                    is LifeError -> return cur
+                    is MacLinkNotPaired -> return UnknownPhone
+                    is MacLinkKeyUnusable -> return KeyUnusable
+                }
+                cur = cur.cause
+            }
+            return Unreachable
         }
     }
 }

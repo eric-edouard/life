@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -105,6 +107,7 @@ internal fun ComputerStepSheet(
         didNotHold = didNotHold,
         system = system,
         isOpening = isOpening,
+        outOfReachReason = app.thread.outOfReachReason,
     )
     val state = resolved.state
     val stageTitle = resolved.title
@@ -217,10 +220,11 @@ internal fun resolveStepSheetStage(
     didNotHold: Boolean,
     system: ComputerSystem,
     isOpening: Boolean,
+    outOfReachReason: OutOfReachReason? = null,
 ): StepSheetStage {
     val finishStep = FinishStep.of(stepId)
     return if (finishStep != null) {
-        val stage = FinishStage.of(finishStep, view, isOutOfReach, hasOpened, didNotHold, system)
+        val stage = FinishStage.of(finishStep, view, isOutOfReach, hasOpened, didNotHold, system, outOfReachReason)
         StepSheetStage(
             state = stage.state,
             title = stage.title,
@@ -231,7 +235,7 @@ internal fun resolveStepSheetStage(
             finishStage = stage,
         )
     } else {
-        val stage = ComputerStepStage.of(stepId, view, isRepair, didNotHold, isOutOfReach)
+        val stage = ComputerStepStage.of(stepId, view, isRepair, didNotHold, isOutOfReach, outOfReachReason)
         StepSheetStage(
             state = stage.state,
             title = stage.title,

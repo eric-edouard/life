@@ -791,8 +791,25 @@ const manifestResponseOf = (server: OtaServer, req: Request): Response => {
   );
 };
 
+/** What the owner's own Macs read as their update feed (`mac-feed.ts` fills the folder), and nothing else of it. */
+const MAC_FEED_FILE =
+  /^\/mac\/(appcast(?:-\d+\.\d+\.\d+)?\.xml|Life-\d+\.\d+\.\d+\.zip)$/u;
+const macFeedResponseOf = async (
+  config: OtaConfig,
+  name: string
+): Promise<Response> => {
+  const file = Bun.file(join(config.publicDir, "..", "mac", name));
+  return (await file.exists())
+    ? new Response(file, { headers: NO_STORE })
+    : notFound();
+};
+
 const routeOf = (server: OtaServer, req: Request): Promise<Response> => {
   const path = new URL(req.url).pathname;
+  const macFile = MAC_FEED_FILE.exec(path)?.[1];
+  if (macFile !== undefined) {
+    return macFeedResponseOf(server.config, macFile);
+  }
   const page = pageRouteOf(server, path);
   if (page) {
     return Promise.resolve(page);

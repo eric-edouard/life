@@ -86,6 +86,8 @@ public actor TimelineScanner {
     private let source: SourceStore
     private let derived: DerivedAudioDirectory
     private let library: LibraryStore
+    private let database: URL
+    private let flushes: Bool
     private let store: TimelineStore
     private var checkedPlacement = false
 
@@ -106,9 +108,19 @@ public actor TimelineScanner {
         self.source = source
         self.derived = derived
         self.library = library
+        self.database = database
+        self.flushes = flushes
         self.deviceID = deviceID
         self.policy = policy
         store = try TimelineStore(file: database, derived: derived, deviceID: deviceID, flushes: flushes)
+    }
+
+    /// A sibling scanner over the same `timeline.sqlite` for another stored pendant.
+    nonisolated package func scanner(for otherDeviceID: String) throws -> TimelineScanner {
+        if otherDeviceID == deviceID { return self }
+        return try TimelineScanner(
+            source: source, derived: derived, library: library, database: database,
+            deviceID: otherDeviceID, flushes: flushes, policy: policy)
     }
 
     /// The timeline as the last scan left it, at no cost: nothing is read until asked.
@@ -124,6 +136,10 @@ public actor TimelineScanner {
     /// up new pages' jobs, and facts there (`factsFrom` moves back as files are re-indexed) never widen the search.
     @discardableResult
     public func scan(cursor: UInt64? = nil) async throws -> TimelineSnapshot {
+        if try !store.isSidecarsIndexed(deviceID: deviceID) {
+            let queued = try await source.queuedJobs(deviceID: deviceID)
+            try store.indexUnlistedIfNeeded(derived, deviceID: deviceID, queuedJobs: queued)
+        }
         try await scanNewPages()
         try await rebuildSpans()
         try await readPauses()
@@ -201,9 +217,9 @@ public actor TimelineScanner {
     /// Indexes a sidecar the worker wrote or found finished (`DerivedAudioWorker.run`), and pulls the facts owed back
     /// to where it changes them (`TimelineStore.index`).
     func index(_ segment: PlaybackSegment) throws {
-        guard segment.deviceID == deviceID else { return }
         try store.index(
-            [(derived.sidecarURL(deviceID, pages: segment.pages).lastPathComponent, segment)], deviceID: deviceID)
+            [(derived.sidecarURL(segment.deviceID, pages: segment.pages).lastPathComponent, segment)],
+            deviceID: segment.deviceID)
     }
 
     // MARK: Reads
@@ -303,20 +319,10 @@ public actor TimelineScanner {
             model.errorBound(deviceMillis: $0.interval.lowerBound.millis, pageIndex: $0.pages.lowerBound)
         }
         let slack = bounds.compactMap { $0 }.max() ?? 0
-        // A device that anchors no clock never will (Omi). Use its timeline placement for quiet ranges below, or the
-        // first phone dictation silences every later recording. Keep withholding unanchored Limitless speech (#802).
-        let placed: [CaptureSpan]
-        if DeviceKind(deviceID: deviceID)?.traits.anchorsClock != false, bounds.contains(nil),
-            try await library.hasPhoneDictation()
-        {
-            placed = zip(spans, bounds).compactMap { $1 == nil ? nil : $0 }
-        } else {
-            placed = spans
-        }
         let quiet = try await library.quietRanges(
             in: wide.lowerBound.advanced(by: -slack)..<wide.upperBound.advanced(by: slack))
         let widened = quiet.map { $0.lowerBound.advanced(by: -slack)..<$0.upperBound.advanced(by: slack) }
-        let kept = policy.keptAudio(spans: placed, windows: windows, quietRanges: widened).map { $0.clamped(to: range) }
+        let kept = policy.keptAudio(spans: spans, windows: windows, quietRanges: widened).map { $0.clamped(to: range) }
             .filter { !$0.isEmpty }
         return (kept, windows)
     }

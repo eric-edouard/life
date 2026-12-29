@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.onboarding.DayPage
 import com.ericedouard.life.onboarding.DayPresence
 import com.ericedouard.life.onboarding.DaySwap
@@ -101,7 +102,7 @@ private fun NoOffer(status: PairingStatus, model: PairingModel, scan: () -> Unit
             DayPage(
                 heading = if (target == Half.Life) "Forget this computer?" else "Forget voice server?",
                 lead = if (target == Half.Life) {
-                    "Your phone will disconnect from Life until you pair again."
+                    "Your phone will disconnect from Life until you pair again. ${OutOfReachReason.WAITING_DELETED_LINE}"
                 } else {
                     "Your phone will stop uploading audio to this voice server until you pair again. Audio still waiting stays on this phone."
                 },
@@ -185,8 +186,11 @@ private fun ConfirmOffer(status: PairingStatus, offer: PairOffer, model: Pairing
                 Panel { offer.halves.forEach { Line(it.title, brand.ai, offer.address(it)) } }
                 if (replaced.isNotEmpty()) {
                     val moved = if (offer.isElsewhere) " Pair only if it moved to the address above." else ""
+                    val waiting = if (Half.Life in offer.halves && (before.life != null || Half.Life in before.unread)) {
+                        " ${OutOfReachReason.WAITING_DELETED_LINE}"
+                    } else ""
                     BasicText(
-                        "This replaces the pairing this phone has now: ${replaced.joinToString(" and ")}.$moved",
+                        "This replaces the pairing this phone has now: ${replaced.joinToString(" and ")}.$moved$waiting",
                         style = body(brand.ink),
                     )
                 }

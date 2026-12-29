@@ -200,8 +200,8 @@ class PrivacyPagesTest {
             apps.revoke(PairedApp(client, "Life for Android", isPhone = isPhone), model.view!!)
             return model.question!!.message.also { model.answer(isYes = false) }
         }
-        assertEquals("This phone loses Life right away. Pair it again from your computer.", said("mine", isPhone = true))
-        assertEquals("It loses access right away. Pair it again from your computer.", said("other", isPhone = true))
+        assertEquals("This phone loses Life right away. What’s on it stays until you tap Forget.", said("mine", isPhone = true))
+        assertEquals("It loses access right away. What’s on it stays: tap Forget on that phone, or erase it.", said("other", isPhone = true))
         assertEquals("It loses access right away. Pairing it again takes a new code.", said("other", isPhone = false))
         assertTrue(changes.isEmpty())
     }

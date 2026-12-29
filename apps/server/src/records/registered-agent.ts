@@ -197,7 +197,7 @@ export const hasFixedSubject = (role: AgentRole | null) => role !== null;
 
 /** Whether an agent in `role` is never woken by the clock (the main session or the one-shot post-update turn), so it holds no wait. */
 export const isWokenOnlyByHisWords = (role: AgentRole | null) =>
-  role === "main" || role === "host_update";
+  role === "main" || role === "plugin_chat" || role === "host_update";
 
 /** Who opened an assignment: he did (`owner`: his word, his Start), or the agent service did itself (`agent_service`, automatic assignment). */
 export type OpenedBy = "owner" | "agent_service";

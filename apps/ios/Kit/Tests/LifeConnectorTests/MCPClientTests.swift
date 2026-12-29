@@ -166,11 +166,11 @@ func aProxyGatewayStatusIsUnreachable(status: Int) async throws {
     }
     #expect(try await mcp.call("read_pending_owner_requests") == "ok")
     #expect(seenBearers.withLock { $0 } == ["Bearer access-1", "Bearer access-2"])
-    // Refused again with the new token: the pairing is gone.
+    // Refused again with the new token: unknownPhone (pairing kept).
     let refused = client(host: newHost()) { request in
         request.url.path.hasSuffix("/token") ? tokenReply(access: "access-2") : Reply(status: 401)
     }
-    await #expect(throws: MCPError.notPaired) { try await refused.call("read_pending_owner_requests") }
+    await #expect(throws: MCPError.unknownPhone) { try await refused.call("read_pending_owner_requests") }
 }
 
 @Test func anUnpairedPhoneCallsNothing() async throws {
@@ -648,14 +648,14 @@ private func header(_ seen: Seen, _ name: String) -> String? {
     #expect(calls[0].body == ["token": token])
     #expect(calls[1].body == ["askId": askId.uuidString, "token": token])
 
-    // Revoked phone receives 401 on the route and invalid_grant on token refresh -> MCPError.notPaired.
+    // Revoked phone receives 401 on the route and invalid_grant on token refresh -> MCPError.unknownPhone.
     let revokedHost = newHost()
     let revokedMcp = client(host: revokedHost) { request in
         request.url.path.hasSuffix("/token")
             ? Reply.json(#"{"error":"invalid_grant"}"#, status: 400)
             : Reply(status: 401)
     }
-    await #expect(throws: MCPError.notPaired) {
+    await #expect(throws: MCPError.unknownPhone) {
         try await MCPLifeAPI(client: revokedMcp).setLiveActivityToken(token, askId: nil)
     }
 }

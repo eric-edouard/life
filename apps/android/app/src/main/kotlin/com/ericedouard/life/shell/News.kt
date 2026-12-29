@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.answers.AnswerQueue
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.toasts.Toast
@@ -31,8 +32,9 @@ fun News(
     isViewingUpdates: Boolean = false,
     openUpdates: () -> Unit = {},
     openPairing: () -> Unit = {},
+    openConnection: () -> Unit = {},
 ) {
-    ConnectionNews(thread, toasts, isMoving, hostUpdates, isViewingUpdates, openUpdates, openPairing)
+    ConnectionNews(thread, toasts, isMoving, hostUpdates, isViewingUpdates, openUpdates, openPairing, openConnection)
     AskNews(thread, pages, toasts)
 }
 
@@ -45,11 +47,12 @@ private fun ConnectionNews(
     isViewingUpdates: Boolean,
     openUpdates: () -> Unit,
     openPairing: () -> Unit,
+    openConnection: () -> Unit,
 ) {
     val context = LocalContext.current
     val answers = thread.answers
     val since = thread.outOfReachSince
-    val isOffline = thread.isOffline
+    val reason = thread.outOfReachReason
     val queued by answers.queued.collectAsStateWithLifecycle()
     val caughtUp by answers.caughtUp.collectAsStateWithLifecycle()
     val isUpdating = hostUpdates?.isUpdatingComputer == true
@@ -62,7 +65,7 @@ private fun ConnectionNews(
         ?.progress?.takeIf { it.unit == HostUpdate.Progress.Measure.Bytes }?.fraction?.let { (it * 100).roundToInt() }
     val updatingSince = hostUpdates?.updatingSinceMillis ?: since
     LaunchedEffect(
-        since, isOffline, queued.size, caughtUp, isMoving, isUpdating, isSilentThree, isSilentTen,
+        since, reason, queued.size, caughtUp, isMoving, isUpdating, isSilentThree, isSilentTen,
         completedVersion, unseenFailureKey, unseenFailureTitle, downloadPct, isViewingUpdates,
     ) {
         val formatAt: (Long) -> String = { ts ->
@@ -70,7 +73,7 @@ private fun ConnectionNews(
         }
         val consumedCompleted = toasts.syncConnectionNews(
             since = since?.let(formatAt),
-            isOffline = isOffline,
+            reason = reason,
             waiting = queued.size,
             caughtUp = caughtUp,
             isSending = !answers.isOutOfReach.value,
@@ -87,9 +90,10 @@ private fun ConnectionNews(
             onAcknowledgeFailure = { key -> hostUpdates?.markFailureSeen(key) },
             openUpdates = openUpdates,
             openPairing = openPairing,
+            openConnection = openConnection,
         )
         if (consumedCompleted) hostUpdates?.consumeCompletedCapsule()
-        if (caughtUp != null && (isOffline || !isUpdating && !isSilentTen && unseenFailureKey == null && !isMoving)) {
+        if (caughtUp != null && (reason == OutOfReachReason.Offline || !isUpdating && !isSilentTen && unseenFailureKey == null && !isMoving)) {
             answers.saidCaughtUp()
         }
     }
@@ -99,7 +103,7 @@ private fun ConnectionNews(
  * Returns true when a one-shot `completedVersion` capsule was posted and should be consumed. */
 internal fun Toasts.syncConnectionNews(
     since: String?,
-    isOffline: Boolean = false,
+    reason: OutOfReachReason? = null,
     waiting: Int = 0,
     caughtUp: AnswerQueue.Catchup? = null,
     isSending: Boolean = true,
@@ -116,15 +120,16 @@ internal fun Toasts.syncConnectionNews(
     onAcknowledgeFailure: (String) -> Unit = {},
     openUpdates: () -> Unit = {},
     openPairing: (() -> Unit)? = null,
+    openConnection: (() -> Unit)? = null,
 ): Boolean {
     if (isMoving) {
         withdraw(CONNECTION)
         withdraw(UPDATE_FAILURE)
         return false
     }
-    if (isOffline) {
+    if (reason == OutOfReachReason.Offline) {
         withdraw(UPDATE_FAILURE)
-        tellConnection(since, isOffline = true, waiting, caughtUp, isSending = isSending, openPairing = openPairing)
+        tellConnection(since, reason = OutOfReachReason.Offline, waiting, caughtUp, isSending = isSending, openPairing = openPairing, openConnection = openConnection)
         return false
     }
     if (isUpdating) {
@@ -172,7 +177,15 @@ internal fun Toasts.syncConnectionNews(
     }
     if (since != null) {
         withdraw(UPDATE_FAILURE)
-        tellConnection(since, isOffline = false, waiting, caughtUp, isSending = isSending, openPairing = openPairing)
+        tellConnection(
+            since,
+            reason = reason ?: OutOfReachReason.NotAnswering,
+            waiting,
+            caughtUp,
+            isSending = isSending,
+            openPairing = openPairing,
+            openConnection = openConnection,
+        )
         return false
     }
     if (unseenFailureKey != null && unseenFailureTitle != null) {
@@ -198,30 +211,47 @@ internal fun Toasts.syncConnectionNews(
         post(Toast("Life is updated", detail = detail, tone = Toast.Tone.Done), CONNECTION)
         return true
     }
-    tellConnection(null, isOffline = false, waiting, caughtUp, isSending = isSending, openPairing = openPairing)
+    tellConnection(null, reason = null, waiting, caughtUp, isSending = isSending, openPairing = openPairing, openConnection = openConnection)
     return false
 }
 
-/** Life out of reach since `since`, and whether this phone is the one offline; or answering (null). `waiting`: his
- * answers kept for later; `caughtUp`: what became of them; `isSending`: they leave now, which a refusal of Life's never starts. */
+/** Life out of reach since `since`, and why; or answering (null). `waiting`: his answers kept for later; `caughtUp`:
+ * what became of them; `isSending`: they leave now, which a refusal of Life's never starts. */
 internal fun Toasts.tellConnection(
-    since: String?, isOffline: Boolean = false, waiting: Int = 0, caughtUp: AnswerQueue.Catchup? = null, isSending: Boolean = true,
+    since: String?, reason: OutOfReachReason? = null, waiting: Int = 0, caughtUp: AnswerQueue.Catchup? = null, isSending: Boolean = true,
     openPairing: (() -> Unit)? = null,
+    openConnection: (() -> Unit)? = null,
 ) = when {
-    since != null -> stand(
-        Toast(
-            if (isOffline) "You’re offline" else "Your computer isn’t answering", detail = "since $since",
-            more = listOfNotNull(
+    since != null -> {
+        val why = reason ?: OutOfReachReason.NotAnswering
+        val more = if (why == OutOfReachReason.UnknownPhone) {
+            listOfNotNull(
+                "Life keeps trying. Nothing is sent until your computer knows this phone again. If this stays, or you removed this phone, open Connection.",
+                if (waiting == 0) null else "${counted(waiting, "answer waits", "answers wait")} for your computer.",
+            ).joinToString("\n")
+        } else {
+            listOfNotNull(
                 "Life can’t send messages while your computer is offline. You’ll still choose what to send.",
                 if (waiting == 0) null
                 else "${counted(waiting, "answer waits", "answers wait")} for your computer. If anything changed, Life shows it again before closing it.",
                 "Nothing is lost.",
-            ).joinToString("\n"),
-            action = if (!isOffline && openPairing != null) Toast.Action("I see a code", openPairing) else null,
-            tone = Toast.Tone.Problem,
-        ),
-        CONNECTION,
-    )
+            ).joinToString("\n")
+        }
+        val action = when (why) {
+            OutOfReachReason.UnknownPhone -> openConnection?.let { Toast.Action("Open Connection", it) }
+            OutOfReachReason.NotAnswering -> openPairing?.let { Toast.Action("I see a code", it) }
+            OutOfReachReason.Offline -> null
+        }
+        stand(
+            Toast(
+                why.toastTitle, detail = "since $since",
+                more = more,
+                action = action,
+                tone = Toast.Tone.Problem,
+            ),
+            CONNECTION,
+        )
+    }
     caughtUp != null -> post(
         if (caughtUp.sent > 0) Toast("Back online", detail = "${caughtUp.sent} sent", tone = Toast.Tone.Done)
         else Toast("Back", detail = "caught up", tone = Toast.Tone.Done),

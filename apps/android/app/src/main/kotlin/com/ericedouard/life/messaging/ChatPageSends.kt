@@ -239,6 +239,7 @@ internal fun ChatPageSends(
                             draftNetworks,
                             failedReviewFileIDs,
                             activeLoadedReviewIDs,
+                            outOfReachReason = app.thread.outOfReachReason,
                         )
                         val shownCard = draft.toRequestForOwner(chat?.name.orEmpty())
                         val appLink = draftChannel?.let { ch ->

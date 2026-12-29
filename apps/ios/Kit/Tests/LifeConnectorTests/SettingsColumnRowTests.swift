@@ -56,6 +56,7 @@ struct SettingsColumnRowTests {
             (.computerSetup, .computer),
             (.messagingNetworks, .phone),
             (.messagingNetwork("whatsapp"), .phone),
+            (.messageNotifications, .interruptions),
             (.chatFilters, .phone),
             (.agents, .automation),
             (.connectionDetails, .computer),

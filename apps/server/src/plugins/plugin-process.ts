@@ -1,5 +1,6 @@
-import { realpathSync } from "node:fs";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { cpSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parentPort, type Worker } from "node:worker_threads";
 
 import { z } from "zod";
@@ -46,6 +47,16 @@ import { readPluginSecrets } from "./plugin-secrets";
 
 // Include children still initializing and groups whose leader closed stdout.
 const groupedChildren = new Map<number, Worker | undefined>();
+const activeRunDirs = new Set<string>();
+function cleanupRunDir(dir: string | undefined) {
+  if (dir === undefined) return;
+  activeRunDirs.delete(dir);
+  try {
+    rmSync(dir, { force: true, maxRetries: 3, recursive: true });
+  } catch {
+    // Best-effort temp cleanup.
+  }
+}
 function forgetChild(pid: number) {
   if (groupedChildren.delete(pid))
     parentPort?.postMessage({ groupedChild: pid, started: false }, []);
@@ -56,6 +67,7 @@ function forceStop(pid: number) {
 }
 process.once("exit", () => {
   for (const pid of groupedChildren.keys()) forceStop(pid);
+  for (const dir of [...activeRunDirs]) cleanupRunDir(dir);
 });
 
 // Worker teardown can skip its exit hook and any pending kill timer.
@@ -187,31 +199,37 @@ class PluginProcess implements SubprocessHandle {
   private nextId = 1;
   private readonly pending = new Map<number, PendingCall>();
   private readonly permissions: PluginPermissions | undefined;
+  private readonly pluginsDir: string;
   private proc: Bun.Subprocess<"pipe", "pipe", "ignore"> | null = null;
+  private readonly runDir: string | undefined;
   private writeChain: Promise<void> = Promise.resolve();
 
   constructor(
     id: string,
     cmd: string[],
     cwd: string,
+    pluginsDir: string,
     env: Record<string, string | undefined>,
     defaultTimeoutMs: number,
     initParams: unknown,
     permissions: PluginPermissions | undefined,
     capabilities: readonly PluginCapability[] | undefined,
     dataRoot: string,
-    installId?: string
+    installId?: string,
+    runDir?: string
   ) {
     this.id = id;
     this.installId = installId;
     this.cmd = cmd;
     this.cwd = cwd;
+    this.pluginsDir = pluginsDir;
     this.env = env;
     this.defaultTimeoutMs = defaultTimeoutMs;
     this.initParams = initParams;
     this.permissions = permissions;
     this.capabilities = capabilities;
     this.dataRoot = dataRoot;
+    this.runDir = runDir;
   }
 
   private recordCrash(): void {
@@ -235,7 +253,7 @@ class PluginProcess implements SubprocessHandle {
       throw new Error(`plugin "${this.id}" is closed`);
     }
     try {
-      assertPluginAuthority(this.id, this.installId, dirname(this.cwd));
+      assertPluginAuthority(this.id, this.installId, this.pluginsDir);
     } catch (error) {
       this.close();
       throw error;
@@ -549,6 +567,7 @@ class PluginProcess implements SubprocessHandle {
   close(): void {
     this.closed = true;
     this.killCurrent(`plugin "${this.id}" closed`);
+    cleanupRunDir(this.runDir);
   }
 }
 
@@ -650,6 +669,30 @@ function buildSubprocessActions(
   }));
 }
 
+function prepareRunDir(
+  id: string,
+  realPluginDir: string,
+  resolvedCmd: readonly string[]
+): { cmd: string[]; cwd: string; runDir: string } {
+  const runDir = realpathSync(
+    mkdtempSync(join(tmpdir(), `life-plugin-${id}-`))
+  );
+  try {
+    cpSync(realPluginDir, runDir, { recursive: true });
+  } catch (error) {
+    cleanupRunDir(runDir);
+    throw error;
+  }
+  activeRunDirs.add(runDir);
+  const [cmd0, ...rest] = resolvedCmd;
+  const rel = cmd0 === undefined ? null : pathInside(realPluginDir, cmd0);
+  const cmd =
+    cmd0 !== undefined && rel !== null && rel !== ""
+      ? [join(runDir, rel), ...rest]
+      : [...resolvedCmd];
+  return { cmd, cwd: runDir, runDir };
+}
+
 /**
  * Spawns an out-of-process stdio JSON-RPC plugin, runs `initialize`, and adapts its declared
  * capabilities (`actions`, `payments`, `source`, `tools`) to the `LifePlugin` contract.
@@ -662,12 +705,20 @@ export async function createSubprocessPlugin(
   installId?: string,
   secrets = readPluginSecrets(manifest.id)
 ): Promise<{ handle: SubprocessHandle; plugin: LifePlugin }> {
-  const cmd = resolveCommand(manifest.command, realPluginDir);
+  if (!manifest.command) throw new Error("This plugin has no command.");
+  const resolvedCmd = resolveCommand(manifest.command, realPluginDir);
+  // Run from an isolated temp copy so replacing or removing state/plugins/<id> never hits EBUSY on Windows.
+  const { cmd, cwd, runDir } = prepareRunDir(
+    manifest.id,
+    realPluginDir,
+    resolvedCmd
+  );
   const env = buildPluginEnv(manifest, dataDir, secrets);
   const proc = new PluginProcess(
     manifest.id,
     cmd,
-    realPluginDir,
+    cwd,
+    dirname(realPluginDir),
     env,
     manifest.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     {
@@ -678,7 +729,8 @@ export async function createSubprocessPlugin(
     manifest.permissions,
     manifest.capabilities,
     dirname(dataDir),
-    installId
+    installId,
+    runDir
   );
 
   try {

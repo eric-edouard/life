@@ -18,7 +18,7 @@ struct MessagingOutOfReach: View {
             )
             .transition(Motion.appears)
         } else if reachability.isOutOfReach {
-            let notice = OutOfReachNotice.of(isOffline: reachability.isOffline)
+            let notice = OutOfReachNotice.of(reachability.reach)
             NoticeBlock(
                 title: notice.title, message: notice.messagingLine(since: reachability.outOfReachSince),
                 mark: notice.mark

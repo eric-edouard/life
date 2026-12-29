@@ -12,6 +12,7 @@ import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AskedQuestion
 import com.ericedouard.life.blocks.LifeBlock
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.files.ThreadFile
@@ -83,7 +84,7 @@ class ThreadModel(
 
     /** Out of reach because this phone has no network, not because the computer does not answer. As the last read, or the
      * network lost, had it: a network that is back says nothing until Life answers, or does not. */
-    var isOffline by mutableStateOf(false)
+    var outOfReachReason by mutableStateOf<OutOfReachReason?>(null)
         private set
 
     /** Why the page on screen is not the newest, when that is not Life out of reach. */
@@ -264,7 +265,7 @@ class ThreadModel(
     private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
 
     private fun startOver() {
-        page = null; problem = null; failuresInARow = 0; missedSince = null; isOffline = false; isLiveCompacting = false
+        page = null; problem = null; failuresInARow = 0; missedSince = null; outOfReachReason = null; isLiveCompacting = false
         history = History(); rows = emptyMap(); receipts = emptyMap(); reacted = emptyMap(); clearedReactions = emptySet(); reactionTokens.clear()
         streams.clear(); flying.clear(); pausing.clear(); tried.clear(); held.clear(); applyingSettings.clear()
         suggestion = null; replyingTo = null; answeringQuestion = null; reopenedQuestions = emptyMap(); jump = null
@@ -314,7 +315,7 @@ class ThreadModel(
             problem = null
             failuresInARow = 0
             missedSince = null
-            isOffline = false
+            outOfReachReason = null
             answers.reached()
             // A read asked later already answered.
             if (turn < lastRead) return true
@@ -342,15 +343,27 @@ class ThreadModel(
                 problem = e.reason
                 failuresInARow++
                 // On every failure: a proxy's 502 while the computer is down came over a network this phone has again.
-                isOffline = !hasNetwork()
                 when (e) {
                     LifeError.Unreachable -> {
+                        val reason = if (!hasNetwork()) OutOfReachReason.Offline else OutOfReachReason.NotAnswering
+                        outOfReachReason = reason
                         missedSince = missedSince ?: now().toEpochMilli()
                         // From the first miss: no send is offered on a doubt.
-                        answers.lost()
+                        answers.lost(reason)
                     }
-                    is LifeError.Refused, LifeError.UnknownPhone -> missedSince = null
-                    else -> {}
+                    LifeError.UnknownPhone -> {
+                        outOfReachReason = OutOfReachReason.UnknownPhone
+                        missedSince = missedSince ?: now().toEpochMilli()
+                        answers.lost(OutOfReachReason.UnknownPhone)
+                    }
+                    is LifeError.Refused -> {
+                        outOfReachReason = null
+                        missedSince = null
+                    }
+                    else -> {
+                        if (!hasNetwork()) outOfReachReason = OutOfReachReason.Offline
+                        else if (outOfReachReason == OutOfReachReason.Offline) outOfReachReason = OutOfReachReason.NotAnswering
+                    }
                 }
             }
             return false
@@ -362,8 +375,8 @@ class ThreadModel(
         if (current() == null) return
         missedSince = missedSince ?: now().toEpochMilli()
         failuresInARow = maxOf(failuresInARow, 2)
-        isOffline = true
-        answers.lost()
+        outOfReachReason = OutOfReachReason.Offline
+        answers.lost(OutOfReachReason.Offline)
     }
 
     /** What the phone kept, shown until Life answers. */
@@ -454,6 +467,7 @@ class ThreadModel(
             }
         }
         save()
+        drainNextQueuedAskIfIdle()
     }
 
     /** Stops one under-way handed work row by entry and kind (`ask_life` `stop` + `handed`). Returns null on success, or an error line. */
@@ -583,6 +597,77 @@ class ThreadModel(
     }
 
     // Asking
+
+    /** Follow-up messages queued behind an active turn, persisted in `PhoneSide`. */
+    val queuedAsks: List<QueuedAsk> get() = phone?.queuedAsks.orEmpty()
+
+    /** True while an ask is actively running or waiting offline ahead of queued follow-ups. */
+    private val hasBlockingAsk: Boolean get() = isWorking || asks.any { it.isUnsettled }
+
+    /** Queues a follow-up behind an active turn; sends immediately if Life is idle. */
+    fun queueAsk(
+        words: String,
+        from: AskedFrom = AskedFrom(tab = THREAD_TAB),
+        matter: String? = null,
+        files: List<ThreadFile> = emptyList(),
+    ): String? {
+        current() ?: return null
+        val said = words.trim()
+        if (said.isEmpty() && files.isEmpty()) return null
+        if (!hasBlockingAsk) {
+            return ask(words, from = from, matter = matter, files = files)
+        }
+        val normalizedFrom = if (from == AskedFrom(tab = THREAD_TAB)) threadInView() else screenContextFor(from.open, from.tab, from.title, from.visible)
+        val isPlainThreadAsk = normalizedFrom?.open == null && normalizedFrom?.title == null
+        val reply = replyingTo?.takeIf { isPlainThreadAsk } ?: answeringQuestion?.entry?.takeIf { isPlainThreadAsk }
+        val finalWords = if (normalizedFrom?.open != null && normalizedFrom.title != null && matter == null) {
+            "About ${normalizedFrom.title}" + (if (said.isEmpty()) "" else ": $said")
+        } else said
+        val finalScreen = if (reply?.entry == null) normalizedFrom ?: AskedFrom(tab = THREAD_TAB)
+        else Composer.replying(normalizedFrom ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty())
+        val item = QueuedAsk(words = finalWords, files = files, from = finalScreen, matter = matter)
+        change { it.copy(queuedAsks = it.queuedAsks + item) }
+        if (isPlainThreadAsk) {
+            replyingTo = null
+            answeringQuestion = null
+        }
+        save()
+        return item.id
+    }
+
+    fun cancelQueuedAsk(id: String) {
+        if (queuedAsks.none { it.id == id }) return
+        change { it.copy(queuedAsks = it.queuedAsks.filterNot { q -> q.id == id }) }
+        save()
+    }
+
+    fun takeQueuedAskForEdit(id: String): QueuedAsk? {
+        val item = queuedAsks.firstOrNull { it.id == id } ?: return null
+        change { it.copy(queuedAsks = it.queuedAsks.filterNot { q -> q.id == id }) }
+        save()
+        return item
+    }
+
+    fun sendQueuedAskNow(id: String) {
+        val item = queuedAsks.firstOrNull { it.id == id } ?: return
+        submitQueued(item)
+    }
+
+    fun drainNextQueuedAskIfIdle() {
+        if (hasBlockingAsk) return
+        val next = queuedAsks.firstOrNull() ?: return
+        submitQueued(next)
+    }
+
+    private fun submitQueued(item: QueuedAsk) {
+        if (item.words.isBlank() && item.files.isEmpty()) {
+            change { it.copy(queuedAsks = it.queuedAsks.filterNot { q -> q.id == item.id }) }
+            save()
+            return
+        }
+        // Leave item queued if current() is null (disconnected/unpaired) so it is never silently lost.
+        begin(item.words, item.from, item.key, matter = item.matter, files = item.files, removeQueuedId = item.id)
+    }
 
     /** His words to Life, the files he sent up with them, or files alone. About a thing open on screen (`from.title`), they say so,
      * as on the iPhone; from the thread itself, what it shows him now. Null: nothing to send. */
@@ -803,6 +888,7 @@ class ThreadModel(
 
     private fun begin(
         words: String, screen: AskedFrom?, key: String, matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList(),
+        removeQueuedId: String? = null,
     ): String? {
         val api = current() ?: return null
         val entry = ThreadEntry(
@@ -812,7 +898,12 @@ class ThreadModel(
             answersQuestionsOf = AskKey.parseQuestion(key)?.entry,
         )
         suggestion = null
-        change { it.copy(asks = it.asks + entry) }
+        change { side ->
+            side.copy(
+                asks = side.asks + entry,
+                queuedAsks = if (removeQueuedId == null) side.queuedAsks else side.queuedAsks.filterNot { it.id == removeQueuedId },
+            )
+        }
         send(api, entry.id)
         return entry.id
     }
@@ -921,6 +1012,7 @@ class ThreadModel(
             }
             for (ask in asks) if (ask.phase == Phase.Waiting && held.add(ask.key)) asksHeld++
             save()
+            drainNextQueuedAskIfIdle()
         }
     }
 

@@ -9,7 +9,8 @@ import Wire
 /// The raw backup (docs/formats.md "Backup"): what the bucket needs so the archive survives losing the phone. The app
 /// runs one round at a time in a lane of its own, beside the driver's runs, on Wi-Fi or power only: an item can take
 /// minutes, and fragments never wait for it. Its network waits leave the actor free, so a run goes on meanwhile. In order:
-/// today's snapshot, then sealed packs oldest first. After a failed snapshot, packs get the next round.
+/// today's snapshot, then sealed packs oldest first. A snapshot that didn't go is tried again an hour later
+/// (`snapshotRetry`); packs go meanwhile.
 ///
 /// ponytail: a pack's hash and the day's `VACUUM INTO` run on the actor (a fraction of a second, once a day), and in the
 /// background the backup and fragments each rest as long as they rendered, so together they can near a core; move the
@@ -71,10 +72,11 @@ extension Uploader {
             "SELECT 1 FROM backup WHERE kind = 'snapshot' AND name = ?1 AND outcome IN ('sent','held')",
             [.text(today)]
         ) { $0.int(0) }.isEmpty
+        let backupDevice = try await backupSource()
         if snapshot || !packs.isEmpty {
             // A pack that opens from here on seals after the look below, so what it seals waits for the next round.
             let open = try packIDs().last ?? 0
-            let held = try await client.backup(source: deviceID)
+            let held = try await client.backup(source: backupDevice)
             hashes = Dictionary(grouping: held.packs, by: \.name).mapValues { Set($0.map(\.sha256)) }
             keptLess = held.keptLess.map(Self.stretches) ?? []
             try await letGo(keptLess)
@@ -86,25 +88,33 @@ extension Uploader {
             }
         }
         var skipped: [String] = []
-        let packsFirst = givePacksNextRound && !packs.isEmpty
-        givePacksNextRound = false
-        if snapshot && !packsFirst {
+        if snapshot && snapshotDue <= .now {
             guard canRunHeavyWork(), meter.admit() else { return skipped }
-            givePacksNextRound = true
-            guard try await attempt("snapshot", today, &skipped, { try await sendSnapshot(today, keptLess: keptLess) })
+            snapshotDue = .now + Self.snapshotRetry
+            guard
+                try await attempt(
+                    "snapshot", today, &skipped,
+                    { try await sendSnapshot(today, source: backupDevice, keptLess: keptLess) })
             else {
                 return skipped
             }
-            givePacksNextRound = !skipped.isEmpty
+            if skipped.isEmpty { snapshotDue = .now }
         }
         for pack in packs {
             guard canRunHeavyWork(), meter.admit(bytes: pack.bytes) else { return skipped }
             guard
                 try await attempt(
-                    "pack", pack.name, &skipped, { try await sendPack(pack, held: hashes[pack.name] ?? []) })
+                    "pack", pack.name, &skipped,
+                    { try await sendPack(pack, source: backupDevice, held: hashes[pack.name] ?? []) })
             else { return skipped }
         }
         return skipped
+    }
+
+    private func backupSource() async throws -> String {
+        if let activeDeviceID { return activeDeviceID }
+        if let backupDeviceID { return backupDeviceID }
+        return try await source.devices().max() ?? deviceID
     }
 
     // MARK: Items
@@ -149,7 +159,7 @@ extension Uploader {
         }
     }
 
-    private func sendPack(_ pack: SealedPack, held: Set<String>) async throws {
+    private func sendPack(_ pack: SealedPack, source backupDevice: String, held: Set<String>) async throws {
         // Mapped, not read, then sent from the file: 64 MB stays on disk.
         let (sha, bytes) = try await paced {
             let body = try Data(contentsOf: pack.url, options: .alwaysMapped)
@@ -159,13 +169,15 @@ extension Uploader {
             try record("pack", pack.name, bytes: bytes, sha256: sha, "held")
             return
         }
-        try await client.putPack(source: deviceID, name: pack.name, file: pack.url, sha256: sha)
+        try await client.putPack(source: backupDevice, name: pack.name, file: pack.url, sha256: sha)
         try record("pack", pack.name, bytes: bytes, sha256: sha, "sent")
     }
 
     /// `VACUUM INTO` from a connection of its own: a read of the receipts as they are, which capture keeps writing
     /// meanwhile (`Export.Backup` does the same).
-    private func sendSnapshot(_ date: String, keptLess: [ClosedRange<CaptureInstant>]) async throws {
+    private func sendSnapshot(
+        _ date: String, source backupDevice: String, keptLess: [ClosedRange<CaptureInstant>]
+    ) async throws {
         let file = prepared.appending(path: "source-\(date).sqlite")
         try? FileManager.default.removeItem(at: file)
         defer { try? FileManager.default.removeItem(at: file) }
@@ -181,7 +193,7 @@ extension Uploader {
             let body = try Data(contentsOf: file, options: .alwaysMapped)
             return (sha256Hex(body), Int64(body.count))
         }
-        try await client.putSourceDB(source: deviceID, file: file, sha256: sha)
+        try await client.putSourceDB(source: backupDevice, file: file, sha256: sha)
         try record("snapshot", date, bytes: bytes, sha256: sha, "sent")
     }
 

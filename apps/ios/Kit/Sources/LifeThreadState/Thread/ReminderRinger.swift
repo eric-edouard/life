@@ -73,9 +73,9 @@ public actor ReminderRinger {
             do {
                 try await self.replan(paired, pushToken: pushToken)
             } catch {
-                // Unpaired, nothing of that Life's may ring here. Out of reach, the kept plan is set again, unreported:
-                // a new zone moves it, and alarms he has since refused become notifications.
-                if MCPError.of(error) == .notPaired { await self.clear() } else { await self.resetKept(paired) }
+                // Out of reach, refused, or unreadable Keychain: the kept plan stays set, unreported.
+                // Only Forget or pairing again clears it (`forget()`).
+                await self.resetKept(paired)
             }
         }
     }

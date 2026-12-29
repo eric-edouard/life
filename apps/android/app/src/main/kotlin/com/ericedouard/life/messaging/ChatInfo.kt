@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,12 +33,16 @@ import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.wireInstant
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.settings.SettingsHeading
+import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenInLifeToggleRow
 import com.ericedouard.life.settings.hiddenInLifeActions
 import com.ericedouard.life.settings.inset
+import com.ericedouard.life.settings.isOn
+import com.ericedouard.life.settings.parts
+import com.ericedouard.life.settings.text
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Pill
@@ -98,18 +104,33 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
             }
             val receipts = receiptNote(app.chats.sent(model.receipts))
             SettingsHeading(chatInfoHeading(receipts.takeIf { isOn }))
-            if (!isOn) Box(Modifier.inset.padding(vertical = 8.dp)) { QuietNote(Chats.OUT_OF_REACH) }
+            if (!isOn) Box(Modifier.inset.padding(vertical = 8.dp)) { QuietNote(Chats.outOfReachWords(app.thread.outOfReachReason)) }
             val refused = app.chats.notSaved(model.effectiveTarget)
             val network = listNetworks.firstOrNull { it.source == chat.networks.firstOrNull() }?.notify ?: "on"
+            val settingsView = app.store.settingsModel.view
+            val msgSetting = settingsView?.setting(SettingsMap.MESSAGE_NOTIFICATIONS)
+            val msgShown = msgSetting?.let(app.store.settingsModel::shown)?.takeIf(msgSetting::isKnown)
+            val msgMap = msgShown?.parts?.mapValues { it.value.isOn }.orEmpty()
+            val groupDefault = settingsView?.setting(SettingsMap.GROUP_NOTIFICATIONS)
+                ?.let(app.store.settingsModel::shown)?.text?.let { if (it == "all") "on" else it }
+            val networkLabels = listNetworks.associate { it.source to it.label }
+            val hasMessagesOn = chat.networks.any { msgMap[it] == true }
+            val chatDefault = if (hasMessagesOn) {
+                chat.personNotify?.notify ?: (if (chat.isGroup) groupDefault else null) ?: "on"
+            } else {
+                chat.personNotify?.notify ?: network
+            }
+            val scopeDetail = chatNotifyDetail(chat.networks, networkLabels, msgMap)
             val person = chat.personNotify
             Column(Modifier.alpha(if (isOn) 1f else 0.5f)) {
                 Marked(refused?.takeIf { it.mark is ChatMark.Notify }) {
-                    NotifyRow("Notifications for this chat", marks.notify, person?.notify ?: network, isEnabled = isOn) { mark(ChatMark.Notify(it)) }
+                    NotifyRow("Notifications for this chat", marks.notify, chatDefault, scopeDetail, isEnabled = isOn) { mark(ChatMark.Notify(it)) }
                 }
                 if (person != null) {
                     val name = chat.name.substringBefore(' ')
+                    val personDefault = if (hasMessagesOn) "on" else network
                     Marked(app.chats.notSavedFor(person.person)) {
-                        NotifyRow("Notifications for $name, in every chat", person.notify, network, isEnabled = isOn) { level ->
+                        NotifyRow("Notifications for $name", person.notify, personDefault, "In every chat with $name", isEnabled = isOn) { level ->
                             if (isOn) app.store.scope.launch { app.chats.notifyPerson(model, level) }
                         }
                     }
@@ -161,18 +182,35 @@ private fun Marked(refused: NotSaved?, row: @Composable () -> Unit) = Column {
 }
 
 @Composable
-private fun NotifyRow(title: String, picked: String?, default: String, isEnabled: Boolean = true, pick: (String?) -> Unit) =
-    MenuRow(title, notifyWords(picked, default) + " · when a draft is ready", isEnabled) { close ->
+private fun NotifyRow(title: String, picked: String?, default: String, scopeDetail: String, isEnabled: Boolean = true, pick: (String?) -> Unit) =
+    MenuRow(title, "${notifyWords(picked, default)} · $scopeDetail", isEnabled) { close ->
         NotifyChoices(picked, default) {
             close()
             pick(it)
         }
     }
 
-/** A muted chat gets no draft replies, and is not in the tab's count. */
+/** Detail line for `Notifications for this chat` per UI Spec section 1.4. */
+internal fun chatNotifyDetail(
+    networks: List<String>,
+    networkLabels: Map<String, String>,
+    messageNotifications: Map<String, Boolean>,
+): String {
+    if (networks.isEmpty()) return "Drafts only"
+    val off = networks.filter { messageNotifications[it] != true }
+    if (off.isEmpty()) return "Messages and drafts"
+    val offLabels = off.map { networkLabels[it] ?: it.replaceFirstChar(Char::uppercase) }.joinToString(", ")
+    return if (off.size == networks.size) {
+        "Drafts only. $offLabels messages are off"
+    } else {
+        "Messages and drafts. $offLabels messages are off"
+    }
+}
+
+/** A muted chat gets no notifications or draft replies, and is not in the tab's count. */
 @Composable
 private fun MuteRow(until: String?, clock: HisClock, isEnabled: Boolean = true, pick: (ChatMark.Mute) -> Unit) =
-    MenuRow("Mute", "${muteWords(until, Instant.now(), clock)} · no draft replies, unread not counted", isEnabled) { close ->
+    MenuRow("Mute", "${muteWords(until, Instant.now(), clock)} · No notifications or reply drafts, unread not counted", isEnabled) { close ->
         fun tap(mute: ChatMark.Mute) {
             close()
             pick(mute)

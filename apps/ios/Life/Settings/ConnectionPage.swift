@@ -121,7 +121,6 @@ struct ConnectionPage: View {
     private static func name(_ intent: OwnerIntent) -> String {
         switch intent {
         case .playbackQuiet: "A played-out stretch"
-        case .dictationQuiet: "A dictated stretch"
         }
     }
 
@@ -145,7 +144,7 @@ struct ConnectionPage: View {
                             .init(
                                 title: connection == .life ? "Forget this computer?" : "Forget voice server?",
                                 message: connection == .life
-                                    ? "Your phone will disconnect from Life until you pair again."
+                                    ? "Your phone will disconnect from Life until you pair again. Answers, drafts and files still waiting on this \(DestinationCopy.phone) will be deleted."
                                     : "Your phone will stop uploading audio to this voice server until you pair again.",
                                 action: "Forget", isDestructive: true
                             ) {

@@ -94,6 +94,10 @@ public enum SettingsMap {
     public static let siri = "phone.siri"
     public static let promptSuggestions = "agentService.promptSuggestions"
     public static let notificationWording = "phone.notificationWording"
+    /// Per-network incoming message notifications map (`Record<SourceName, boolean>`).
+    public static let messageNotifications = "messaging.messageNotifications"
+    /// Default incoming message notification level for group chats (`all` | `quiet` | `off`).
+    public static let groupNotifications = "messaging.groupNotifications"
     /// The Google account the nightly report is emailed from and to: the page Computer alerts.
     public static let nightlyReport = "nightlyReportAccount"
 
@@ -222,6 +226,8 @@ public enum SettingsMap {
     private static let homes: [String: Home] = {
         var homes: [String: Home] = [
             interruptionLevel: .page(.interruptions),
+            messageNotifications: .page(.interruptions),
+            groupNotifications: .page(.interruptions),
             heyLifeCheck: .page(.security),
             // His default on card alerts, written as an instruction: about when Life notifies him.
             "instruction.loudness": .more(.interruptions),
@@ -304,8 +310,8 @@ public enum SettingsMap {
 
     /// Whether a setting is changed on its page alone, never in a sheet of its own.
     public static func isInPlace(_ key: String) -> Bool {
-        RecordingPrivacy.keys.contains(key) || key == interruptionLevel || key == heyLifeCheck
-            || privacyInPlace[key] != nil
+        RecordingPrivacy.keys.contains(key) || key == interruptionLevel || key == messageNotifications
+            || key == groupNotifications || key == heyLifeCheck || privacyInPlace[key] != nil
     }
 
     /// Where a link or a search result opens: the pages under the first screen, and the setting to open over them.
@@ -323,6 +329,8 @@ public enum SettingsMap {
             switch home(of: raw, in: setting.section) {
             case .page where RecordingPrivacy.keys.contains(raw):
                 return Place(path: [.area(.pendant), .recordingPrivacy])
+            case .page where raw == messageNotifications || raw == groupNotifications:
+                return Place(path: [.area(.interruptions), .messageNotifications])
             case .page where raw == transcriber: return Place(path: [.area(.pendant), .speechToText])
             case .page where speechToText.contains(raw):
                 return Place(path: [.area(.pendant), .speechToText], setting: raw)

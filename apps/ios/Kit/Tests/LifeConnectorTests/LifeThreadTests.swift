@@ -1445,3 +1445,49 @@ func wireEntry(
     )
     #expect(stillRunning.running == true)
 }
+
+@MainActor @Test func aRefusedAskNeverGoesByItselfTypedOrHeyLife() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "refused-ask-\(UUID())")
+    let cache = ReadCache(directory: dir)
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.unknownPhone }
+    let thread = LifeThread(api: life, cache: cache)
+
+    let typedID = try #require(thread.ask("Send the invoice", screen: MainSessionScreen()))
+    let spokenID = try #require(
+        thread.ask(
+            "Call the dentist", screen: MainSessionScreen(),
+            wakeStart: Date(timeIntervalSince1970: 1_766_900_000)))
+    try await until {
+        thread.entries.first(where: { $0.id == typedID })?.phase == .failed
+            && thread.entries.first(where: { $0.id == spokenID })?.phase == .failed
+    }
+    let typedRow = try #require(thread.entries.first(where: { $0.id == typedID }))
+    let spokenRow = try #require(thread.entries.first(where: { $0.id == spokenID }))
+    #expect(typedRow.words == "Send the invoice" && typedRow.why == MCPError.unknownPhone.reason)
+    #expect(spokenRow.words == "Call the dentist" && spokenRow.why == MCPError.unknownPhone.reason)
+    await thread.savesWritten()
+    let callsBefore = life.askedKeys.withLock { $0.count }
+
+    // Computer answers again: sendWaiting and a fresh model rebuilt from disk must make zero calls.
+    life.asked = { _ in #"{"kind":"reply","entry":91,"text":"Done.","refs":[],"acts":[]}"# }
+    await thread.sendWaiting(screen: MainSessionScreen())
+    #expect(life.askedKeys.withLock { $0.count } == callsBefore)
+
+    let life2 = FakeLife()
+    life2.asked = { _ in #"{"kind":"reply","entry":92,"text":"Done.","refs":[],"acts":[]}"# }
+    let restored = LifeThread(api: life2, cache: cache)
+    await restored.sendWaiting(screen: MainSessionScreen())
+    #expect(life2.askedKeys.withLock { $0 }.isEmpty)
+    #expect(restored.entries.first(where: { $0.id == typedID })?.phase == .failed)
+    #expect(restored.entries.first(where: { $0.id == spokenID })?.phase == .failed)
+
+    // Only explicit "ask again" sends them.
+    restored.askAgain(typedID, screen: MainSessionScreen())
+    restored.askAgain(spokenID, screen: MainSessionScreen())
+    try await until {
+        restored.entries.first(where: { $0.id == typedID })?.phase == .answered
+            && restored.entries.first(where: { $0.id == spokenID })?.phase == .answered
+    }
+    #expect(life2.askedKeys.withLock { $0.count } == 2)
+}

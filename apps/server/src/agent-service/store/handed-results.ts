@@ -381,12 +381,13 @@ export function postHandedThreadUpdate(
  * (`failureToldAt`), so one unbroken failure is told once: again only for an ask of his not told of it yet (even one no
  * turn was given), or once the work moved since (`hasMovedSince`). An ask that reports to an assignment ends there with
  * `stopped` instead, once a turn was given it: a result is given there once, and that one goes on from it.
+ * Whether any ask of his is told of it, now or before.
  */
 export function tellStillFailing(
   db: Database,
   assignment: string,
   { stopped, text }: { stopped: string; text: string }
-): void {
+): boolean {
   const { reported = [], his = [] } = Object.groupBy(
     handedAsksOf(
       db,
@@ -396,15 +397,16 @@ export function tellStillFailing(
     ({ record: { reportsTo } }) =>
       reportsTo !== undefined && isTaking(db, reportsTo) ? "reported" : "his"
   );
-  if (reported.length > 0) {
-    deliverHandedWork(db, assignment, {
-      asks: reported.map((r) => r.record.ask),
-      isFailure: true,
-      openCards: "ignored",
-      refs: [],
-      text: stopped,
-    });
-  }
+  const toldThere =
+    reported.length > 0
+      ? deliverHandedWork(db, assignment, {
+          asks: reported.map((r) => r.record.ask),
+          isFailure: true,
+          openCards: "ignored",
+          refs: [],
+          text: stopped,
+        })
+      : undefined;
   const at = clock().toISOString();
   const news = his.find(
     ({ record: { failureToldAt } }) =>
@@ -427,6 +429,7 @@ export function tellStillFailing(
     }
     oweThreadPush(db, "thread.failed", reply, clock());
   }
+  return his.length > 0 || toldThere !== undefined;
 }
 
 /** A result as the assignment it reports to reads it. */

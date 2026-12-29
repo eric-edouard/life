@@ -3,9 +3,11 @@ title: Plugin system
 description: How Life loads local plugins, connects their capabilities, asks before actions, and limits memory reads and failures.
 code:
   - apps/server/src/plugins/**
+  - apps/server/src/agent-service/main-session/plugin-chat*.ts
+  - apps/server/src/agent-service/runtimes/t3/t3-plugin-chat.ts
 ---
 
-Local plugins run on the owner’s computer, separately from the Life plugin for Claude. Life reads enabled plugin folders from `$LIFE_STATE_DIR/plugins/`, starts a stdio JSON-RPC subprocess, and registers the plugin's sources, tools, actions, payments backend, or event listener. Life never downloads or updates plugins over the network.
+Local plugins run on the owner’s computer, separately from the Life plugin for Claude. Life reads enabled plugin folders from `$LIFE_STATE_DIR/plugins/`, starts a stdio JSON-RPC subprocess when the manifest includes a command, and registers the plugin's sources, tools, actions, payments backend, or event listener. Life never downloads or updates plugins over the network.
 
 ## Storage and layout
 
@@ -18,6 +20,27 @@ Each plugin lives in its own immediate folder at `$LIFE_STATE_DIR/plugins/<id>/`
 | `$LIFE_STATE_DIR/plugins/pending-actions.json` | Card-bound plugin actions waiting on the owner's answer |
 | `$LIFE_STATE_DIR/plugin-data/<id>/` | Plugin working data, `settings.json`, and `annotations.json` |
 | `$LIFE_STATE_DIR/plugin-secrets/<id>.json` | Per-plugin secrets (mode 0700/0600, excluded from exports and backups) |
+
+## A separate chat
+
+```json
+{
+  "id": "side-chat",
+  "name": "Side chat",
+  "capabilities": ["chat"],
+  "permissions": { "secrets": ["CHAT_KEY"] },
+  "chat": {
+    "url": "https://example.com/v1",
+    "secret": "CHAT_KEY",
+    "model": "example-large",
+    "request": { "temperature": 0.6 }
+  }
+}
+```
+
+This example selects Example Large. The HTTPS address must offer a public `/models` list and streaming chat completions. Store the key separately under the declared secret name. Optional fixed request fields cannot replace `messages`, `model`, `tools`, `tool_choice` or `stream`. Only one chat plugin can be enabled.
+
+Approval names the host. It receives your messages and any recent conversation, situation or lookup results you choose to share. Disable the plugin to stop requests. You can still read or delete the chat.
 
 ## Plugin process
 

@@ -1,9 +1,9 @@
 {
-  "codeSha256": "f165b6b71a571f237d9f7443c87b2de31fdb3c02eea812de70376d3da1eecc62",
-  "engine": "claude",
+  "codeSha256": "d08af56a64234645f9f43e8dad8033cd5105f56aadfb998fa4ab43e01a74999e",
+  "engine": "openrouter",
   "file": "spending-stop-waiting.v2.md",
   "mode": "live",
-  "model": "haiku",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high",
   "outcomes": [
     {
       "id": "spending-stop-waiting-slots-compose",
@@ -21,7 +21,8 @@
     }
   ],
   "outputs": "prompts/rechecks/spending-stop-waiting.calls.json",
-  "outputsSha256": "b60628033a9ad0d288cde887cc901e1467ffdb354d5d926f897d6d47f2cfa291",
+  "outputsSha256": "248b74c99aa3df71ed89b9aa62be6ad5f865b1e80118a8e2d5e0011476047904",
   "promptSha256": "889028a485223482bafd508840273c78258472b098f5e7c8dc26a7f3ceb928d8",
-  "realCalls": 2
+  "realCalls": 2,
+  "routes": ["openrouter:Ornn"]
 }

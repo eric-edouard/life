@@ -39,6 +39,7 @@ import {
   inPlacePass,
   joinInvitedPortals,
   openChatChanges,
+  recordChatChanges,
   startChatSync,
   TYPING_MS,
   translationsPass,
@@ -840,4 +841,61 @@ test("a translation that landed is one `edit` fact for its chat, told once, a re
   news = { chats: [chat], to: 1 };
   pass();
   expect(rowsOf(m.deps.path)).toHaveLength(2);
+});
+
+test("openChatChanges upgrades existing chat-changes.sqlite in place with notify column and round-trips notify level", (): void => {
+  const m = made();
+  // Create a legacy changes table without the `notify` column.
+  const legacy = new Database(m.deps.path);
+  legacy.run(`create table changes (seq integer primary key autoincrement,
+    at text not null, chat text, source text, changes text not null, typing text, newest text, readThrough text)`);
+  legacy.close();
+
+  const db = openChatChanges(m.deps.path);
+  recordChatChanges(db, m.deps, [
+    {
+      changes: ["message"],
+      chat: "chat:whatsapp|ben",
+      notify: "active",
+      source: "whatsapp",
+    },
+  ]);
+  db.close();
+
+  const read = new Database(m.deps.path, { readonly: true });
+  const row = read
+    .query<{ notify: string | null }, []>("select notify from changes limit 1")
+    .get();
+  read.close();
+  expect(row?.notify).toBe("active");
+});
+
+test("inPlacePass returns edited chats for reactions and receipts for dismissals", (): void => {
+  const m = made();
+  const prints = new Map([["chat-a", "p1"]]);
+  const f = fakeMessaging([{ chat: "chat-a", members: ["a"] }]);
+  const s: IndexedSource = {
+    messaging: { ...f.reads, inPlace: () => new Map(prints) },
+    name: "imessage",
+  };
+  const db = openChatChanges(m.deps.path);
+  expect(inPlacePass(db, m.deps, s)).toEqual({
+    arrived: [],
+    edited: [],
+    receipts: [],
+  });
+  prints.set("chat-a", "p2");
+  f.through("chat-a", { theirs: "g-5" });
+  expect(inPlacePass(db, m.deps, s)).toEqual({
+    arrived: [],
+    edited: [],
+    receipts: ["chat:imessage|chat-a"],
+  });
+  prints.set("chat-a", "p3");
+  expect(inPlacePass(db, m.deps, s)).toEqual({
+    arrived: [],
+    edited: ["chat:imessage|chat-a"],
+    receipts: [],
+  });
+  db.close();
 });

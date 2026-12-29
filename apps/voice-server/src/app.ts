@@ -6,6 +6,7 @@ import { except } from "hono/combine";
 import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
 
+import { MAX_SNAPSHOT_BYTES } from "./backup/index";
 import type { ApiEnv } from "./routes/index";
 import {
   appleHealthRoutes,
@@ -187,6 +188,15 @@ const UNSEARCHED = new Set([
   // It sweeps itself when AI comes back on.
   "/switches",
 ]);
+
+/** How the server listens; each upload route holds its own smaller limit. */
+export const LISTENER = {
+  // The feed holds a request up to 60 s (`wait`), and an upload from a slow phone takes a
+  // while; Bun's 10 s default would cut both off.
+  idleTimeout: 255,
+  // Bun refuses a body over 128 MiB by default, before any route sees it.
+  maxRequestBodySize: MAX_SNAPSHOT_BYTES,
+};
 
 export function createApp(s: Services) {
   const { config, db, search } = s;

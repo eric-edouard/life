@@ -55,6 +55,8 @@ describe("retired phone setting rule", (): void => {
       );
       expect(readSettings().messaging).toStrictEqual({
         agentReplies: false,
+        groupNotifications: "all",
+        messageNotifications: {},
         readReceipts: { whatsapp: true },
         typing: { whatsapp: true },
       });

@@ -14,6 +14,7 @@ import type {
 export const PluginCapability = z.enum([
   "actions",
   "annotations",
+  "chat",
   "events",
   "payments",
   "source",
@@ -132,7 +133,33 @@ export type PluginPermissions = z.infer<typeof PluginPermissions>;
 export const PluginManifest = z
   .object({
     capabilities: z.array(PluginCapability).max(10).optional(),
-    command: z.array(z.string().min(1)).min(1),
+    chat: z
+      .strictObject({
+        url: z.url({ protocol: /^https$/ }).refine((value) => {
+          const u = new URL(value);
+          return !u.username && !u.password && !u.search && !u.hash;
+        }),
+        model: z.string().trim().min(1),
+        secret: z.string().min(1),
+        request: z
+          .record(z.string(), z.json())
+          .refine(
+            (fields) =>
+              !Object.keys(fields).some((k) =>
+                [
+                  "messages",
+                  "model",
+                  "tools",
+                  "tool_choice",
+                  "stream",
+                  "__proto__",
+                ].includes(k)
+              )
+          )
+          .optional(),
+      })
+      .optional(),
+    command: z.array(z.string().min(1)).min(1).optional(),
     events: z.array(PluginDomainEventType).max(4).optional(),
     id: PluginId,
     name: z.string().min(1).max(80),
@@ -147,7 +174,16 @@ export const PluginManifest = z
       .optional(),
     timeoutMs: z.int().min(500).max(60_000).optional(),
   })
-  .strict();
+  .strict()
+  .refine((m) => !!(m.command ?? m.chat), "A plugin needs a command or chat.")
+  .refine(
+    (m) => !m.chat || m.permissions?.secrets?.includes(m.chat.secret),
+    "Declare the chat secret in permissions."
+  )
+  .refine(
+    (m) => !m.capabilities || m.capabilities.includes("chat") === !!m.chat,
+    "Declare chat together with its capability."
+  );
 
 export type PluginManifest = z.infer<typeof PluginManifest>;
 

@@ -360,7 +360,9 @@ export async function readClassifiedT3Refusal(
  * descriptors. Read fresh on each use: an instance T3 removed never lingers in a copy of Life's.
  */
 export async function readT3Catalog(client: T3CatalogClient) {
-  return catalogOf(Config.parse(await client.config()));
+  return catalogOf(Config.parse(await client.config())).filter(
+    (p) => p.instanceId !== "plugin-chat"
+  );
 }
 
 function catalogOf(config: T3Config) {
@@ -501,8 +503,17 @@ export async function requireT3Selection(
     setupProvider?: "codex" | "claudeAgent" | "pi" | "none";
     model?: string | null;
     options?: readonly SelectionOption[];
-  }
+  },
+  pluginChat = false
 ): Promise<ModelSelection> {
+  if (
+    (s.instanceId === "plugin-chat") !== pluginChat ||
+    (pluginChat && s.model?.startsWith("plugin-chat/") !== true)
+  )
+    throw new SelectionRefused(
+      "This model is only available in its own chat.",
+      { reason: "model_unavailable" }
+    );
   const config = Config.parse(await client.config());
   const instance = catalogOf(config).find((p) => p.instanceId === s.instanceId);
   if (!instance) {
@@ -584,42 +595,44 @@ export const agentChoicesOf = (
   models: readonly OpenRouterCatalogModel[] = []
 ): AgentChoices => ({
   at: clock().toISOString(),
-  instances: catalog.map((p) => ({
-    driver: p.driver,
-    instanceId: p.instanceId,
-    label: accountNameOf(p),
-    models: p.models.map((m) => ({
-      id: m.slug,
-      ...(p.driver === "pi" ? piChoice(m.slug, models) : {}),
-      ...(m.isDefault ? { isDefault: true } : {}),
-      name: m.name,
-      options: m.options.flatMap((d) =>
-        d.type === "select" || d.type === "boolean"
-          ? [
-              {
-                id: d.id,
-                label: d.label,
-                ...(isReasoningOf(d)
-                  ? { role: "reasoning" as const }
-                  : d.role === "mode"
-                    ? { role: d.role }
+  instances: catalog
+    .filter((p) => p.instanceId !== "plugin-chat")
+    .map((p) => ({
+      driver: p.driver,
+      instanceId: p.instanceId,
+      label: accountNameOf(p),
+      models: p.models.map((m) => ({
+        id: m.slug,
+        ...(p.driver === "pi" ? piChoice(m.slug, models) : {}),
+        ...(m.isDefault ? { isDefault: true } : {}),
+        name: m.name,
+        options: m.options.flatMap((d) =>
+          d.type === "select" || d.type === "boolean"
+            ? [
+                {
+                  id: d.id,
+                  label: d.label,
+                  ...(isReasoningOf(d)
+                    ? { role: "reasoning" as const }
+                    : d.role === "mode"
+                      ? { role: d.role }
+                      : {}),
+                  type: d.type,
+                  ...(d.type === "select"
+                    ? {
+                        values: (d.options ?? []).map((v) => ({
+                          id: v.id,
+                          isDefault: v.isDefault === true ? true : undefined,
+                          label: v.label,
+                        })),
+                      }
                     : {}),
-                type: d.type,
-                ...(d.type === "select"
-                  ? {
-                      values: (d.options ?? []).map((v) => ({
-                        id: v.id,
-                        isDefault: v.isDefault === true ? true : undefined,
-                        label: v.label,
-                      })),
-                    }
-                  : {}),
-              },
-            ]
-          : []
-      ),
+                },
+              ]
+            : []
+        ),
+      })),
     })),
-  })),
 });
 
 const Window = AccountPlanUsage.shape.windows.element;
@@ -707,6 +720,9 @@ export async function refreshAgentChoices(
 ) {
   signIns = undefined;
   const config = Config.parse(await client.config());
+  config.providers = config.providers.filter(
+    (p) => p.instanceId !== "plugin-chat"
+  );
   const providers = config.providers.filter(needsSignIn).map(({ driver }) => {
     const provider = providerBySetupInstance(driver);
     return provider !== undefined

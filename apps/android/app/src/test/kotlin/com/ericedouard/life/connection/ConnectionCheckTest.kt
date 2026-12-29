@@ -67,7 +67,7 @@ class ConnectionCheckTest {
     @Test fun aComputerThatForgotThisPhoneSaysToPairAgain() {
         val check = ConnectionCheck.of(Half.Life, LifeError.UnknownPhone, hasNetwork = true, at = 7)
         assertEquals(Found.NotPaired, check.found)
-        assertTrue("Pair again." in check.reason!!)
+        assertEquals("Your computer doesn’t know this phone right now. Life keeps trying. If this stays, or you removed this phone, pair again.", check.reason)
         assertEquals(listOf("+ Your computer answers", "- It does not know this phone"), lines(Half.Life, check))
         // The phone's own key failed: nothing says the computer answered.
         assertEquals(listOf("- Your computer did not answer"), lines(Half.Life, ConnectionCheck.of(Half.Life, LifeError.KeyUnusable, hasNetwork = true, at = 7)))

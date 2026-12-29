@@ -161,7 +161,7 @@ public struct LifeActivityPresentation: Hashable, Sendable {
             let (first, rest) = Self.sentences(shown.title)
             let (mark, word): (Mark, String) =
                 switch end {
-                case .macNotAnswering: (.computer(isQuiet: false), "Waiting")
+                case .macNotAnswering, .unknownPhone: (.computer(isQuiet: false), "Waiting")
                 case .offline: (.offline, "Waiting")
                 case .noNews: (.computer(isQuiet: true), "No news")
                 case .pendantDropped, .liveLost, .uploadFailed: (.ask(.ended, level: nil), "Waiting")
@@ -177,12 +177,20 @@ public struct LifeActivityPresentation: Hashable, Sendable {
                     link: thread)
                 return
             }
-            guard case .waiting(let count, let isOffline) = state.phase else {
+            guard case .waiting(let count, let reach) = state.phase else {
                 self.init(
                     mark: .ask(.answering, level: nil), title: "Sending…", detail: quoted, isWorking: true,
                     word: "Sending", link: thread)
                 return
             }
+            if reach == .unknownPhone {
+                self.init(
+                    mark: .computer(isQuiet: false),
+                    title: "Your computer doesn’t know this phone",
+                    detail: "Open Life.", word: "Waiting", link: thread)
+                return
+            }
+            let isOffline = reach == .offline
             let (waits, go) = count == 1 ? ("1 request waits", "It goes") : ("\(count) requests wait", "They go")
             self.init(
                 mark: isOffline ? .offline : .computer(isQuiet: false),

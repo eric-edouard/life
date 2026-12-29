@@ -79,3 +79,36 @@ test("hey-life-final-pushed: the voice server's `stored: false` is no state take
     write.mockRestore();
   }
 });
+
+test("chat.message and chat.messages.removed failures do not raise phone-push-failing banner during relay rollout", async () => {
+  const call = await import("../voice-server/voice-server-call");
+  const missing = spyOn(call, "voiceServerMissing").mockReturnValue(undefined);
+  const write = spyOn(call, "writeVoiceServer");
+  try {
+    write.mockResolvedValue({ sent: true, stored: true });
+    await notifyPhone({
+      kind: "requestForOwner.new",
+      pushId: "0123456789abcdef",
+    });
+    expect(readPhonePushFailing()).toBeUndefined();
+
+    write.mockResolvedValue({ reason: "BadRequest", sent: false });
+    expect(
+      await notifyPhone({
+        kind: "chat.message",
+        level: "active",
+        pushId: "0123456789abcdef",
+      })
+    ).toBe(false);
+    expect(
+      await notifyPhone({
+        kind: "chat.messages.removed",
+        removed: ["0123456789abcdef"],
+      })
+    ).toBe(false);
+    expect(readPhonePushFailing()).toBeUndefined();
+  } finally {
+    missing.mockRestore();
+    write.mockRestore();
+  }
+});

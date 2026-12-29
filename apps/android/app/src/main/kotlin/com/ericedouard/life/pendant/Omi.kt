@@ -24,6 +24,9 @@ object OmiGatt {
     val batteryLevel: UUID = UUID.fromString("00002A19-0000-1000-8000-00805F9B34FB")
     val settingsService: UUID = UUID.fromString("19B10010-E8F2-537E-4F6C-D104768A1214")
 
+    /** One byte, 0 to 100: LED dim ratio (`OmiGATT.dimRatio`). */
+    val dimRatio: UUID = UUID.fromString("19B10011-E8F2-537E-4F6C-D104768A1214")
+
     /** One byte: 1 charging, 0 not (`transport.c`). */
     val charging: UUID = UUID.fromString("19B10013-E8F2-537E-4F6C-D104768A1214")
 

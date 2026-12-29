@@ -88,3 +88,7 @@ Life delivers events and keeps the evidence, commitments and wake times. The age
 Owner decision, 19 Dec 2026. Across tools, wakes and delivery, silence implies neither consent nor refusal. Give the deciding agent the prior question, when it was asked, who withdrew or answered it if anyone, the current trigger and the owner's instructions. An unanswered question may be worth leaving alone. A requested arrival reminder may be due even when the Matter's cited messages are unchanged.
 
 When reviewing a refusal, name the guarantee it protects. Enforce explicit owner decisions such as Drop, takeover and Stop, permissions, exact approvals and duplicate delivery protection in code. Leave the significance of a change and the timing of a follow-up to the agent. Check the actual outcome through the caller, including any filter that can silently suppress delivery.
+
+## Plugin chat deletion
+
+T3 patch 0019 clears a deleted thread’s provider session errors in both the online purge and the offline sweep. A late update drops the error inside the event transaction. Life reads the deletion marker, message count and session errors together from the embedded database. It retries on an unreadable database or unfinished purge before removing the private session folder and chat record.

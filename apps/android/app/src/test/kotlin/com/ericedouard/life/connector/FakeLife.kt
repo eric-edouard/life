@@ -45,11 +45,12 @@ class FakeLife : AutoCloseable {
     @Volatile var files: ((HttpExchange) -> Unit)? = null
     @Volatile var artifacts: ((HttpExchange) -> Unit)? = null
     @Volatile var computerScreen: ((HttpExchange) -> Unit)? = null
+    @Volatile var pluginChat: ((HttpExchange) -> Unit)? = null
 
     class Memory(var held: LifeCredentials? = null) : TokenStore {
         override fun load() = held
         override fun save(credentials: LifeCredentials) { held = credentials }
-        override fun swap(pairingId: String, credentials: LifeCredentials?): Boolean {
+        override fun swap(pairingId: String, credentials: LifeCredentials): Boolean {
             if (held?.pairingId != pairingId) return false
             held = credentials
             return true
@@ -122,6 +123,11 @@ class FakeLife : AutoCloseable {
             if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
             computerScreen?.let { custom -> return@createContext custom(it) }
             it.answer(404)
+        }
+        server.createContext("/plugin-chat") {
+            if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
+            pluginChat?.let { custom -> return@createContext custom(it) }
+            it.answer(204)
         }
         for (path in listOf("/sign-in", "/vault", "/admin", "/unlock")) server.createContext(path) {
             if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)

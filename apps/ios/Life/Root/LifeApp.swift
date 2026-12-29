@@ -62,7 +62,9 @@ struct LifeApp: App {
     #if DEBUG
         /// The design system's catalog, one page of it (`-catalog values 600`: its page, then where to start), instead of the app.
         @ViewBuilder private var catalogOrRoot: some View {
-            if OmiUpdateStates.isSelected {
+            if let state = PluginChatPreview.selected {
+                PluginChatDemo(state: state).stores(of: appDelegate)
+            } else if OmiUpdateStates.isSelected {
                 OmiUpdateStates()
             } else if LifeActivityStates.isSelected {
                 LifeActivityStates().stores(of: appDelegate)
@@ -252,6 +254,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             guard let self else { return false }
             return !PairingStamp(life: origin, client: client).isMismatched(self.life.pairedLife)
         }
+        capture.notifier.handleChatAction = { [weak self] actionID, userText, userInfo in
+            await self?.life.handleChatNotificationAction(
+                actionID: actionID, userText: userText, userInfo: userInfo)
+        }
+        life.messaging.keepPollingOffTab = PhoneServices.usesLocalChatNotifications
+        if PhoneServices.usesLocalChatNotifications {
+            life.messaging.onNotifiedChats = { [weak self] facts in
+                await self?.life.postLocalChatNotifications(for: facts)
+            }
+            life.messaging.onReceiptsDismissed = { [weak self] facts in
+                await self?.life.dismissLocalChatNotificationsIfRead(for: facts)
+            }
+        }
         let sync = sync
         AppDependencyManager.shared.add(dependency: sync)
         let life = life
@@ -264,7 +279,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             return await self.life.answerFromWatch(answer)
         }
         // A dictation a crash left open is closed and queued for the server before any upload reads it.
-        Task { [library] in await DictationCapture.recover(library: library) }
+        // Pending dictation recovery lives in `DictationRecoveryStore`; no quiet-range recovery needed.
     }
 
     private static func libraryAtLaunch() -> LibraryStore? {
@@ -318,25 +333,27 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             capture.heyLifeLiveWords.setEnabled(false)
         }
         if let library {
+            let sync = self.sync
             capture.heyLifeDetector.setIsQuiet(
-                now: { range, now in library.isQuietOrDictatingNow(overlapping: range, at: now) },
-                full: { range, now in
+                now: { range, _ in sync.isDictatingNow || library.isQuietNow(overlapping: range) },
+                full: { range, _ in
+                    if sync.isDictatingNow { return true }
                     do {
-                        return try await library.isQuietOrDictating(overlapping: range, at: now)
+                        return try await library.isQuiet(overlapping: range)
                     } catch {
                         _ = report(error)
                         return true
                     }
                 })
             let quiet = SpokenAskLiveAudio.QuietGuard(
-                isActiveDictation: { library.hasActiveDictation(at: $0) },
+                isActiveDictation: { _ in sync.isDictatingNow },
                 quietRanges: { library.recentQuietRanges(overlapping: $0) })
             capture.heyLifeLiveWords.setQuietGuard(quiet)
             capture.pressAudio.setQuietGuard(quiet)
             HeyLifeCue.isQuietRange = {
                 let now = Date.now
                 let span = CaptureInstant(now)..<CaptureInstant(now.addingTimeInterval(1))
-                return library.isQuietOrDictatingNow(overlapping: span, at: now)
+                return sync.isDictatingNow || library.isQuietNow(overlapping: span)
             }
         }
         Task { await HeyLifeCue.refreshNotificationSoundSetting() }
@@ -469,10 +486,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 sleep: { try await Task.sleep(for: .seconds($0)) },
                 log: { appEvent($0, $1) },
                 shown: { thread.heyLife.shown },
-                isDictating: { library?.hasActiveDictation(at: .now) == true },
+                isDictating: { sync.isDictating },
                 isQuiet: { span in
-                    library?.isQuietOrDictatingNow(
-                        overlapping: CaptureInstant(span.lowerBound)..<CaptureInstant(span.upperBound), at: .now)
+                    library?.isQuietNow(
+                        overlapping: CaptureInstant(span.lowerBound)..<CaptureInstant(span.upperBound))
                         == true
                 },
                 listen: { [weak self] isOn in
@@ -539,10 +556,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// Re-checks phone dictation and quiet ranges on the main actor right before any wake side effect fires, closing
     /// the async handoff window between the background detector and an opening dictation.
     private func isWakeSuppressed(start: Date, end: Date) async -> Bool {
+        if sync.isDictating { return true }
         guard let library else { return false }
         let span = CaptureInstant(min(start, end))..<CaptureInstant(max(start, end))
         do {
-            return try await library.isQuietOrDictating(overlapping: span, at: .now)
+            return try await library.isQuiet(overlapping: span)
         } catch {
             _ = report(error)
             return true
@@ -655,6 +673,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
+        if case .chatMessagesRemoved(let gone)? = NotificationRoute(userInfo: userInfo) {
+            life.reportPushEvent(kind: "other", outcome: "deleted")
+            await LifeStore.removeChatNotifications(named: gone)
+            if !sync.feed.pushTokenRegistered { PhoneServices.registerForPush(application) }
+            return .newData
+        }
         if case .removed(let gone)? = NotificationRoute(userInfo: userInfo) {
             life.reportPushEvent(kind: "other", outcome: "deleted")
             await LifeStore.removeNotifications(named: gone)
@@ -662,6 +686,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             await life.refreshItems(sparingResults: true)
             await syncRings()
             if !sync.feed.pushTokenRegistered { PhoneServices.registerForPush(application) }
+            return .newData
+        }
+        if userInfo["kind"] as? String == "chat.message" {
+            life.reportPushEvent(kind: "chat", outcome: "received")
             return .newData
         }
         // An answer of Life's may have set or moved a reminder.
@@ -724,9 +752,10 @@ extension View {
     /// What Life says, each kind in its own store, read from here and never through `LifeStore`
     /// (`scripts/gates/ios-life-store.test.ts`): each is one instance, for as long as `life` is.
     func stores(in life: LifeStore) -> some View {
-        environment(life.reachability).environment(life.settingsActions).environment(life.cards).environment(
-            life.messaging
-        ).environment(life.thread)
+        environment(life.reachability).environment(\.lifeReach, life.reachability.reach)
+            .environment(life.settingsActions).environment(life.cards).environment(
+                life.messaging
+            ).environment(life.thread)
             .environment(life.composers)
             .environment(life.hostUpdates).environment(life.hostMove).environment(life.parties).environment(life.toasts)
             .environment(life.designReadStore).environment(life.settingsStore).environment(life.instructionsStore)

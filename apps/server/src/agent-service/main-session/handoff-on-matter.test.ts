@@ -906,7 +906,8 @@ test("handed-work-loses-what-he-meant: a worker reads the files he attached and 
         m.message.includes(words)
     );
     expect(turn?.message).toContain(context);
-    expect(turn?.message).toContain(askFilePathOf(file.id));
+    // As JSON writes it: a Windows path's backslashes are doubled there.
+    expect(turn?.message).toContain(JSON.stringify(askFilePathOf(file.id)));
   }
 });
 
@@ -1313,6 +1314,30 @@ test("pre-prompt refusal during worker start reports once and recovers to exactl
   ).toContain("in the conversation");
   await endTurn(t, worker);
   expect(undeliveredWork(db)).toEqual([]);
+});
+
+test("work he handed on whose starts are refused with no reason given is told in its own conversation, once, and nowhere else", async () => {
+  const { t, worker } = opened();
+  const { db } = t.agentService;
+  t.agentService.runtimes.claude = {
+    ...t.fake.runtime,
+    start: () => Promise.reject(new PrePromptCancelled("no such root")),
+  };
+  await asked(
+    t,
+    TAP_ASK,
+    handOn(t, { agent: worker, matter: TAP, said: TAP_ASK })
+  );
+  for (let i = 0; i < 20; i += 1) {
+    await tick(t);
+    advance(MIN);
+  }
+  const entries = threadEntriesAskedIn(db, "", "9999");
+  const asking = entries.find((e) => e.words === TAP_ASK)?.id;
+  const told = entries.filter((e) => e.answer?.includes("can’t run") === true);
+  expect(told).toHaveLength(1);
+  expect(told[0]?.follows).toBe(asking);
+  expect(undeliveredWork(db)).toHaveLength(1);
 });
 
 test("read_assignment distinguishes legitimate busy wait, active wait after pickup, and owner hold", async () => {

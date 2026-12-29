@@ -27,10 +27,7 @@ struct SettingsMorePage: View {
             if isRead {
                 switch area {
                 case .interruptions:
-                    SettingsRowButton(
-                        title: "Messages", detail: "Alerts from each app",
-                        zooming: { door.openSettings(.messagingNetworks, zoom: .from($0)) }
-                    )
+                    EmptyView()
                 case .automation:
                     SettingsRowButton(
                         title: "Earlier instructions", detail: "What you changed or ended", id: AID.instructionsHistory,

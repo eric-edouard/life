@@ -11,7 +11,7 @@ code:
 
 T3 Code threads can send their questions to Life as cards, wait for your answer and continue with it. Life can also start, read and steer threads in your T3 Code when you ask it to. You can set up either direction alone.
 
-This is an advanced setup with terminal commands. It needs a Mac running a Life version later than 1.5.0, and your own [T3 Code](https://t3.codes). Run the commands on the Mac where Life runs, unless a step says otherwise. Life includes its own T3 Code server for its agents. It is separate from yours.
+This is an advanced setup with terminal commands. It needs a Mac running a Life version later than 1.6.0, and your own [T3 Code](https://t3.codes). Run the commands on the Mac where Life runs, unless a step says otherwise. Life includes its own T3 Code server for its agents. It is separate from yours.
 
 ## Let threads ask you through Life
 

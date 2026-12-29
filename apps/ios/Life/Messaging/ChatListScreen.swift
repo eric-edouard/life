@@ -222,7 +222,9 @@ struct ChatListScreen: View {
             SettingsAside(
                 text: hostUpdates.isUpdatingComputer
                     ? "Your computer is updating. Showing chats on your \(DestinationCopy.device)."
-                    : "Your computer isn’t answering. Showing chats on your \(DestinationCopy.device)."
+                    : life.isUnknownPhone
+                        ? "Your computer doesn’t know this \(DestinationCopy.phone) right now. Showing chats on your \(DestinationCopy.device)."
+                        : "Your computer isn’t answering. Showing chats on your \(DestinationCopy.device)."
             )
             .transition(Motion.fade)
         }

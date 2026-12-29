@@ -42,6 +42,7 @@ describe("the pin", () => {
       "0016-host-instructed-threads.patch",
       "0017-longer-idle-by-thread.patch",
       "0018-prepared-compaction.patch",
+      "0019-purge-session-errors.patch",
     ]);
   });
 
@@ -89,7 +90,7 @@ describe("the pin", () => {
     const bumped = pinWith({
       node: { ...EMBEDDED_T3_PIN.node, version: "26.15.0" },
     });
-    expect(pinProblems(bumped)).toHaveLength(3);
+    expect(pinProblems(bumped)).toHaveLength(4);
   });
 
   test("patches must be numbered rising in list order (a dropped number stays unused), hashed and given a purpose", () => {
@@ -219,8 +220,10 @@ describe("the archive and upstream manifests", () => {
   });
 });
 
-test("the build runs on a Mac only", () => {
+test("the build runs on a Mac or Linux x64 only", () => {
   expect(buildHostOf("darwin", "arm64")).toBe("darwin-arm64");
   expect(buildHostOf("darwin", "x64")).toBe("darwin-x64");
-  expect(() => buildHostOf("linux", "x64")).toThrow("runs on a Mac");
+  expect(buildHostOf("linux", "x64")).toBe("linux-x64");
+  expect(() => buildHostOf("linux", "arm64")).toThrow("Mac or Linux x64");
+  expect(() => buildHostOf("win32", "x64")).toThrow("Mac or Linux x64");
 });

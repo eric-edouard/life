@@ -194,6 +194,8 @@ public struct ChatChanged: Decodable, Sendable, Equatable {
     public let source: String?
     /// The chat's newest message, with `message`.
     public let newest: ChatCursor?
+    /// Server-decided push level ("active" / "passive" / "time-sensitive") when this change notifies on Mac.
+    public let notify: String?
     /// With `receipt`.
     public let readThrough: Receipt?
     /// Who is typing now, with `typing` (empty: no one).

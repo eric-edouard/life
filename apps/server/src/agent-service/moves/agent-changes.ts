@@ -3,7 +3,7 @@ import { isAbsolute } from "node:path";
 
 import {
   activeAgentIdForBrief,
-  agentForMatterInStore,
+  lastActiveWorkerOnMatter,
   openAssignmentsOfStoppedAgents,
 } from "../../agent-service-reads/agent-reads";
 import {
@@ -13,12 +13,17 @@ import {
   isFull,
   openAssignmentsOf,
   openAssignmentOfMatter,
+  openTurn,
   ownAssignmentOf,
   readCursor,
   runtimeOf,
   selectionOf,
+  standingAgents,
 } from "../../agent-service-reads/agent-service-read";
-import { holderOfMatter } from "../../agent-service-reads/move-read";
+import {
+  holderOfMatter,
+  unfinishedMoves,
+} from "../../agent-service-reads/move-read";
 import { ASSIGNMENT_RESUMED } from "../../agent-service-reads/wake-policy";
 import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
@@ -38,10 +43,16 @@ import {
   matterFinderOf,
 } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
+import { agentForMatterOf } from "../../memory/needs-owner/matter-list";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
 import { START_HELD_REF_PREFIX } from "../../records/ledger-entry";
 import { AgentChange, hasFixedSubject } from "../../records/registered-agent";
+import { presentPrePromptRefusal } from "../../wire/main-session-wire";
+import {
+  refusedSinceOf,
+  tellMoveNotDone,
+} from "../agent-turns/cannot-run-notices";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
   clearWatchOf,
@@ -52,11 +63,13 @@ import {
   writeSubject,
 } from "../assignments/assignment-writes";
 import { readWorkerBrief, standingAgentOf } from "../assignments/role-agents";
+import { isHoldingHisWords } from "../contracts/wake-rule";
 import { withdrawOpenRequests } from "../owner-requests/owner-request-asks";
 import {
   blockOf,
   NO_AGENT_CHOICE,
   runtimeFor,
+  runtimeRefusalOf,
   startBlockOf,
 } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
@@ -92,8 +105,15 @@ const STALE_AFTER = 10 * MIN;
 
 /** What a change reads before its transaction: a start's taker and a move's facts. */
 type ChangeFacts = ReassignmentOrRuntimeSwitchFacts & {
+  cannotRun?: CannotRun;
   taker?: string;
 };
+
+/** Why a start of his from Ask Life would not run now: read live, for the agent it would go to (none: one to register). */
+interface CannotRun {
+  agent: string | undefined;
+  why: string;
+}
 
 const now = () => clock().toISOString();
 
@@ -204,9 +224,13 @@ function startOnMatter(
   matter: string,
   brief: string,
   told: StartAsk | undefined,
-  taker: string | undefined
+  taker: string | undefined,
+  cannotRun: CannotRun | undefined
 ): { error: string } | { id: string } {
   const holder = holderOfMatter(agentService.db, matter);
+  if (cannotRun !== undefined && cannotRun.agent === (holder ?? taker)) {
+    return { error: cannotRun.why };
+  }
   if (holder !== null) {
     const open = openAssignmentOfMatter(agentService.db, matter);
     if (
@@ -244,7 +268,8 @@ function startNewWorker(
   c: AgentChange,
   brief: string,
   told: StartAsk | undefined,
-  blocked: string | undefined
+  blocked: string | undefined,
+  cannotRun: CannotRun | undefined
 ): { error: string } | { id: string } {
   const runtime = runtimeOf(c);
   const started = (id: string) => {
@@ -259,6 +284,9 @@ function startNewWorker(
   };
   const repeat = activeAgentIdForBrief(agentService.db, brief);
   if (repeat !== undefined && repeat !== "") {
+    if (cannotRun?.agent === repeat) {
+      return { error: cannotRun.why };
+    }
     return started(repeat);
   }
   if (runtime === undefined || runtime === "") {
@@ -301,18 +329,19 @@ export function startOnHisWords(
   {
     askId,
     blocked,
+    cannotRun,
     entry,
     taker,
-  }: { askId?: string; blocked?: string; entry?: number; taker?: string } = {}
+  }: ChangeFacts & { askId?: string; entry?: number } = {}
 ): { error: string } | { id: string } {
   const told =
     askId === undefined || askId === ""
       ? undefined
       : { context: c.context, entry, id: askId };
   if (c.matter !== undefined && c.matter !== "") {
-    return startOnMatter(agentService, c.matter, brief, told, taker);
+    return startOnMatter(agentService, c.matter, brief, told, taker, cannotRun);
   }
-  return startNewWorker(agentService, c, brief, told, blocked);
+  return startNewWorker(agentService, c, brief, told, blocked, cannotRun);
 }
 
 /** Closes stopped agents' open assignments on `matter` when he starts it on `id`. Never touches their own assignments. */
@@ -364,7 +393,12 @@ function apply(
   const id = c.agent ?? "";
   // Reserved internal agents (`reminders`, `peers`, `host_update`) are never steered by `change_registered_agent`.
   const role = agentOf(db, id)?.role;
-  if (role === "reminders" || role === "peers" || role === "host_update") {
+  if (
+    role === "reminders" ||
+    role === "peers" ||
+    role === "plugin_chat" ||
+    role === "host_update"
+  ) {
     return { error: `no registered agent ${id}` };
   }
   const refusal = (allowed: string[]) =>
@@ -431,19 +465,70 @@ function apply(
   return refused !== null ? { error: refused } : { id };
 }
 
-/** Selects the active registered agent profile for a matter by step needs (owner's explicit pick wins). */
+/** Whether `agent` has work before anything handed to it now: a turn running, or words of his it has not taken. */
+const isBusy = (db: AgentService["db"], agent: string): boolean =>
+  openTurn(db, agent) !== null ||
+  openAssignmentsOf(db, agent).some((s) => isHoldingHisWords(db, s));
+
+/**
+ * Selects the active registered agent profile for a matter he starts, by step needs (his explicit pick wins). An order, never an
+ * exclusion: one not refused lately, then a free one, then the oldest, so a matter some worker may take always finds one.
+ * The matter's last worker keeps it, busy or not, unless it alone was refused lately.
+ */
 async function readTaker(db: AgentService["db"]) {
   const people = await readPeople();
   const book = await readMatterBook(people, dayNow());
   const byId = new Map(book.map((v) => [v.id, v]));
   const find = matterFinderOf(book);
-  const agentFor = agentForMatterInStore(db, people.truth);
+  const ranked = standingAgents(db)
+    .map((a) => ({
+      a,
+      rank:
+        (refusedSinceOf(db, a.id) === undefined ? 0 : 2) +
+        (isBusy(db, a.id) ? 1 : 0),
+    }))
+    .toSorted((x, y) => x.rank - y.rank);
+  const isPassedOver = (id: string | undefined) =>
+    (ranked[0]?.rank ?? 0) < 2 &&
+    (ranked.find(({ a }) => a.id === id)?.rank ?? 0) >= 2;
+  const agentFor = agentForMatterOf(
+    ranked.map(({ a }) => a),
+    people.truth,
+    (id) => {
+      const last = lastActiveWorkerOnMatter(db, id);
+      return isPassedOver(last) ? undefined : last;
+    }
+  );
   return (refs: readonly string[], prefer?: string, ownerPick?: string) => {
     const v =
       (prefer !== undefined && prefer !== "" ? byId.get(prefer) : undefined) ??
       find(refs, prefer);
     return v !== undefined ? agentFor(v, ownerPick) : undefined;
   };
+}
+
+/** Why agent `id` can't run now (its AI, its folder), else undefined; with none, the AI of the worker to register on `matter`. */
+async function cannotRunOf(
+  agentService: AgentService,
+  id: string | undefined,
+  matter?: string
+): Promise<CannotRun | undefined> {
+  const a = id === undefined ? null : agentOf(agentService.db, id);
+  const runtime =
+    a?.runtime ??
+    (matter === undefined
+      ? undefined
+      : scopeSelectionOf(readScopeOfMatter(matter))?.instanceId);
+  const blocked =
+    runtime === undefined
+      ? undefined
+      : await runtimeRefusalOf(agentService, runtime);
+  if (blocked !== undefined) {
+    return { agent: id, why: presentPrePromptRefusal(blocked.refusal).text };
+  }
+  return a && !existsSync(a.folder)
+    ? { agent: id, why: `the folder ${a.id} works in is gone` }
+    : undefined;
 }
 
 /** The open matter some refs find, the book read once. */
@@ -495,16 +580,36 @@ async function prepareAgentChange(
           : undefined,
     };
   }
-  if (c.data.matter !== undefined && c.data.matter !== "") {
+  // Only a start of Ask Life answers before its worker's first turn, so only there is what can't run refused up front.
+  const isHandedOn = typeof ask.entry === "number";
+  const { matter } = c.data;
+  if (matter !== undefined && matter !== "") {
+    const taker = (await readTaker(agentService.db))(
+      c.data.steps ?? [],
+      matter,
+      c.data.agent
+    );
     return {
-      taker: (await readTaker(agentService.db))(
-        c.data.steps ?? [],
-        c.data.matter,
-        c.data.agent
-      ),
+      cannotRun: isHandedOn
+        ? await cannotRunOf(
+            agentService,
+            holderOfMatter(agentService.db, matter) ?? taker,
+            matter
+          )
+        : undefined,
+      taker,
     };
   }
-  return { blocked: await startBlockOf(agentService, c.data) };
+  const repeat = isHandedOn
+    ? activeAgentIdForBrief(agentService.db, ask.quote)
+    : undefined;
+  return {
+    blocked: await startBlockOf(agentService, c.data),
+    cannotRun:
+      repeat === undefined
+        ? undefined
+        : await cannotRunOf(agentService, repeat),
+  };
 }
 
 /** The matter a re-point would move its agent's assignment off, read before it applies; else undefined. */
@@ -650,6 +755,54 @@ export async function applyAgentChanges(agentService: AgentService) {
   saveCursor(db, CURSOR, page.cursor);
 }
 
+/** Switches one agent to the AI his setting names, in the caller's transaction: a refusal is told, as no answer waits for it. Nothing when its switch there is under way already. */
+function switchBySetting(
+  agentService: AgentService,
+  key: string,
+  to: { agentId: string; instanceId: string },
+  blocked: string | undefined
+): { agent: string; ask: string; refused: boolean } | null {
+  const { db } = agentService;
+  const move = {
+    agent_id: to.agentId,
+    assignment_id: null,
+    to_agent: null,
+    to_runtime: to.instanceId,
+  };
+  if (
+    unfinishedMoves(db).some(
+      (m) =>
+        m.agent_id === move.agent_id &&
+        m.assignment_id === null &&
+        m.to_runtime === move.to_runtime
+    )
+  ) {
+    return null;
+  }
+  const ask = `setting:${key}:${to.instanceId}:${now()}`;
+  const r = recordReassignmentOrRuntimeSwitch(
+    agentService,
+    ask,
+    { action: "hand_over", agent: to.agentId, runtime: to.instanceId },
+    { blocked }
+  );
+  const error = "error" in r ? r.error : null;
+  recordAgentChange(db, { agentId: to.agentId, appliedAt: now(), ask, error });
+  if (error !== null) {
+    tellMoveNotDone(db, move, error);
+  }
+  return { agent: to.agentId, ask, refused: error !== null };
+}
+
+const logSettingSwitch = (
+  done: NonNullable<ReturnType<typeof switchBySetting>>
+): void =>
+  log("agent-service.change", {
+    agent: done.agent,
+    ask: done.ask,
+    ...(done.refused ? { refused: "refused" } : {}),
+  });
+
 function commitRoleRuntimeSetting(
   agentService: AgentService,
   role: "main",
@@ -660,34 +813,12 @@ function commitRoleRuntimeSetting(
   const { db } = agentService;
   const done = db.transaction(() => {
     upsertRoleRuntimeSeen(db, role, wantKey, now());
-    if (switchTo === undefined) {
-      return null;
-    }
-    const ask = `setting:${role}:${switchTo.instanceId}:${now()}`;
-    const r = recordReassignmentOrRuntimeSwitch(
-      agentService,
-      ask,
-      {
-        action: "hand_over",
-        agent: switchTo.agentId,
-        runtime: switchTo.instanceId,
-      },
-      { blocked }
-    );
-    recordAgentChange(db, {
-      agentId: switchTo.agentId,
-      appliedAt: now(),
-      ask,
-      error: "error" in r ? r.error : null,
-    });
-    return { ask, refused: "error" in r };
+    return switchTo === undefined
+      ? null
+      : switchBySetting(agentService, role, switchTo, blocked);
   })();
   if (done) {
-    log("agent-service.change", {
-      agent: switchTo?.agentId,
-      ask: done.ask,
-      ...(done.refused ? { refused: "refused" } : {}),
-    });
+    logSettingSwitch(done);
   }
 }
 
@@ -788,33 +919,18 @@ async function followWorkerRuntimeSetting(
   }
   const results = runAgentServiceTransaction(db, () => {
     upsertRoleRuntimeSeen(db, WORKERS_RUNTIME_KEY, wantKey, now());
-    return workers.map((worker) => {
-      const ask = `setting:worker:${worker.id}:${want.instanceId}:${now()}`;
-      const r = recordReassignmentOrRuntimeSwitch(
-        agentService,
-        ask,
-        {
-          action: "hand_over",
-          agent: worker.id,
-          runtime: want.instanceId,
-        },
-        { blocked }
-      );
-      recordAgentChange(db, {
-        agentId: worker.id,
-        appliedAt: now(),
-        ask,
-        error: "error" in r ? r.error : null,
-      });
-      return { agent: worker.id, ask, refused: "error" in r };
-    });
+    return workers.flatMap(
+      (worker) =>
+        switchBySetting(
+          agentService,
+          `worker:${worker.id}`,
+          { agentId: worker.id, instanceId: want.instanceId },
+          blocked
+        ) ?? []
+    );
   });
   for (const done of results) {
-    log("agent-service.change", {
-      agent: done.agent,
-      ask: done.ask,
-      ...(done.refused ? { refused: "refused" } : {}),
-    });
+    logSettingSwitch(done);
   }
 }
 

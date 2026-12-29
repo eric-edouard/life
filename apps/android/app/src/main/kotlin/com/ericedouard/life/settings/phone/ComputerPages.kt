@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
@@ -276,7 +278,12 @@ internal fun ComputerArea(app: App) {
                 ComputerLoadRow(app)
             }
             ComputerState.Power.Asleep -> Said("Wake it at the computer.")
-            ComputerState.Power.Unknown -> if (app.isLifeReached == false) Said("This phone can’t reach your computer.")
+            ComputerState.Power.Unknown -> if (app.isLifeReached == false) {
+                Said(
+                    if (app.thread.outOfReachReason == OutOfReachReason.UnknownPhone) OutOfReachReason.UnknownPhone.shortLine
+                    else "This phone can’t reach your computer."
+                )
+            }
         }
         AreaRows(app, view, SettingsArea.Computer)
     }
@@ -748,6 +755,7 @@ internal fun ConnectionContent(app: App) {
     val context = LocalContext.current
     val model = app.store.settingsModel
     val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
+    val chosenPendant by app.store.pendant.chosen.collectAsStateWithLifecycle()
     WhileInFront { model.refresh() }
     PageFrame(app, "Connection", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Computer)) }) { padding ->
         SettingsColumn(padding) {
@@ -762,7 +770,7 @@ internal fun ConnectionContent(app: App) {
                     answers = app.store.answers,
                     settingsModel = model,
                     pendantQueued = pendant.queued,
-                    isPendantSyncing = pendant.syncing,
+                    isPendantSyncing = pendant.syncing || (chosenPendant == null && app.store.pendant.uploadAfterForget),
                     pendantUploadError = pendant.uploadError,
                     onCheckConnection = { target ->
                         checkConnection(target, app.store::api, { app.store.pairing.pairing }, app.store::voiceHttp, { app.store.network.isThere })

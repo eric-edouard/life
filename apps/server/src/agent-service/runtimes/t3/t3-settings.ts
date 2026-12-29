@@ -11,7 +11,7 @@ import { MAIN_THREAD, READS_THREAD } from "../tool-guard";
 // over whatever the file holds, so no client of the server can leave one on. Citations are to
 // `packages/contracts/src/settings.ts` at the pin (`ServerSettings`) unless named. Provider instances, their checks and
 // updates are T3's own (the owner's direction of 19 Dec 2026: T3 owns setup, sign-in, installs, updates and the
-// catalog): Life writes none of them; he turns instances on or off, signs in and updates from setup's Agents page
+// catalog): Life writes only the private plugin-chat Pi instance (28 Dec 2026); he turns instances on or off, signs in and updates from setup's Agents page
 // (`t3-provider-setup.ts`), through T3's own calls.
 
 /**

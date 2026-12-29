@@ -42,6 +42,7 @@ data class SettingsFind(
             page("Computer sleep", SettingsArea.Computer, SettingsPath.ComputerSleep, "Sleep", "Stay awake"),
             page("Remember the screen", SettingsArea.Computer, SettingsPath.RememberedScreen, "Computer screen", "Screen history", "Forget", "Exclude an app"),
             page("Computer setup", SettingsArea.Computer, SettingsPath.ComputerSetup, "Steps on the computer", "macOS permissions"),
+            page("Message notifications", SettingsArea.Interruptions, SettingsPath.MessageNotifications, "Messages", "Group chats", "Alerts from each app"),
             page("Messaging networks", SettingsArea.Phone, SettingsPath.MessagingNetworks, "Sign in", "Reconnect", "Draft notifications"),
             page("Chat filters", SettingsArea.Phone, SettingsPath.ChatFilters, "Keep out of my list"),
             page("Updates", SettingsArea.Computer, SettingsPath.Updates, "Computer updates", "Phone updates", "Version"),

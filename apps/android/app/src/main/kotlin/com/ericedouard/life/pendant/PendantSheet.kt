@@ -71,6 +71,19 @@ fun PendantSheet(
     }
     if (reading.line == PendantReading.Line.NoPendant) {
         Said("Life copies what your pendant recorded to this phone, then to your computer.")
+        if (status.queued > 0 || status.uploadError != null) {
+            Panel {
+                Line("Waiting to upload", if (status.queued > 0) brand.ai else brand.ok, if (status.queued > 0) audioWords(status.queued, status.recordMillis) else "Nothing", isCount = status.queued > 0)
+                Line(
+                    "Last upload",
+                    if (status.uploadError != null) brand.flag else if (status.lastUpload != null) brand.ok else brand.muted,
+                    status.uploadError ?: status.lastUpload?.let { moment(context, it) } ?: "None yet",
+                )
+                if (!isSyncOn && !store.uploadAfterForget && status.queued > 0) {
+                    SwitchRow("Sync with this phone", isOn = false, change = setSync)
+                }
+            }
+        }
         Wide("Pair a pendant", primary = true, pair)
         if (pendantState == PendantState.Undecided) Wide("I don’t use one", primary = false, noPendant)
         if (isSyncOn) SwitchRow("Sync with this phone", isOn = true, change = setSync)
@@ -113,10 +126,7 @@ fun PendantSheet(
     LightGuide(store.kind)
     Pill("Replace pendant", primary = false, onClick = replace)
     Pill("Forget pendant", primary = false, onClick = forget)
-    BasicText(
-        "Say “Hey Life” and make a request with your pendant. Life can reply after the recording syncs and is transcribed. Android doesn’t give instant feedback yet.",
-        style = small(brand.muted),
-    )
+    BasicText(HEY_LIFE_NOTE, style = small(brand.muted))
 }
 
 @Composable
@@ -167,6 +177,8 @@ private fun Firmware(omi: OmiFacts, kind: PendantKind) {
 
 /** Paused, silent or lost, it may take long: he sees why nothing goes. */
 internal const val AWAITS_NEXT_PAGE = "Some of it waits for your pendant’s next recording. Only that tells Life when it was recorded."
+
+internal const val HEY_LIFE_NOTE = "Say “Hey Life” and make a request with your pendant. Life listens live and replies in the thread."
 
 private const val BATTERY_LOW = 20
 

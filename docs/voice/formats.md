@@ -139,7 +139,7 @@ otherwise, and none of this runs. Before sending, the phone (`Uploader+Release.s
 that came over a day ago and whose speech was sent: it overwrites the page's bytes in its pack, deletes the playback files made of it,
 and deletes a sealed pack left empty. The receipt stays, marked `released`, so the ACK reads as before. A page the clock is anchored by stays until the next anchor.
 A pack that still holds such a page waits. The snapshot goes without the bytes kept as evidence of damage recorded in those times or the 7 days after.
-Pages of a pendant replaced since are treated the same, and go after 7 days even unsent: nothing sends them any more.
+Pages of a forgotten or replaced pendant are treated the same: they still upload, and go only once sent.
 
 Once every old job is sent, the old pipeline's `parts` (in `timeline.sqlite`) are read by nothing and can go. The
 library's old tables went after the cutover.

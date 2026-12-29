@@ -55,6 +55,7 @@ const refusalOf = (body: string): string => {
 /** Whether the phone shows it: Google may wake a sleeping phone at once for these, and slows an app that does so for nothing. */
 const isNews = (push: GooglePush) =>
   push.kind !== "requestsForOwner.removed" &&
+  push.kind !== "chat.messages.removed" &&
   !("level" in push && push.level === "passive");
 
 /** The message, data only: Google shows nothing of its own, so what the phone shows is always the phone's. */

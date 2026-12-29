@@ -9,6 +9,11 @@ public enum NotificationRoute: Sendable, Equatable {
     /// `CalendarNotification.appointmentKey`) with its issuing pairing (`requestForOwnerLife`, `requestForOwnerClient`); a tap opens
     /// Calendar on it only under that exact pairing, or the thread otherwise.
     case appointment(String, kept: String?, life: String? = nil, client: String? = nil)
+    /// An incoming chat message notification (`kind` `chat.message`): opaque chat `pushId`, optional extension-resolved
+    /// `chatRef`, and receipt-time pairing stamp `(life, client)`.
+    case chatMessage(pushId: String, chatRef: String? = nil, life: String? = nil, client: String? = nil)
+    /// Chat notifications dismissed after reading or muting (`kind` `chat.messages.removed`): opaque chat `pushId`s.
+    case chatMessagesRemoved(Set<String>)
     /// A local exact alert rule matched an incoming message (`kind` `exactAlert.matched`): its opaque `pushId`,
     /// resolved via `fetch` to open the matching message.
     case exactAlert(pushId: String, life: String? = nil, client: String? = nil)
@@ -49,12 +54,24 @@ public enum NotificationRoute: Sendable, Equatable {
         }
     }
 
+    /// Whether a `chat.messages.removed` push removes a delivered chat notification (never removes action error results).
+    public static func isTakenByChatRemoval(
+        _ userInfo: [AnyHashable: Any], by gone: Set<String>, isResult: Bool
+    ) -> Bool {
+        if case .chatMessage(let id, _, _, _) = Self(userInfo: userInfo) {
+            return !isResult && gone.contains(id)
+        }
+        return false
+    }
+
     /// The server sends `kind` and `pushId`, or `removed`, beside `aps`. A push that names nothing to open
     /// (`voice.waiting`, `voice.ready`) reads as nil: it opens the app as it was.
     /// `title`: the notification's, as shown.
     public init?(userInfo: [AnyHashable: Any], title: String = "") {
         let kind: String? = userInfo["kind"] as? String
-        if let removed = userInfo["removed"] as? [String] {
+        if kind == "chat.messages.removed", let removed = userInfo["removed"] as? [String] {
+            self = .chatMessagesRemoved(Set(removed))
+        } else if let removed = userInfo["removed"] as? [String] {
             self = .removed(Set(removed))
         } else if userInfo["route"] as? String == Self.pendantRoute {
             self = .pendant
@@ -62,6 +79,12 @@ public enum NotificationRoute: Sendable, Equatable {
             self = .hostUpdate
         } else if kind == "hostMove.started" {
             self = .hostMove
+        } else if kind == "chat.message", let id = userInfo["pushId"] as? String {
+            self = .chatMessage(
+                pushId: id,
+                chatRef: userInfo[ChatMessageNotification.chatRefKey] as? String,
+                life: userInfo[OwnerRequestNotification.lifeKey] as? String,
+                client: userInfo[OwnerRequestNotification.pairingKey] as? String)
         } else if kind == "calendar.added", let id = userInfo["pushId"] as? String {
             self = .appointment(
                 id,

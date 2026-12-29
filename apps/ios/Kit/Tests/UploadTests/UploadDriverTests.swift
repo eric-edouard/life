@@ -50,7 +50,7 @@ import Timeline
     var library = try LibraryStore(directory: directory, flushes: false)
     let ids = [UUID(), UUID(), UUID()]
     try await library.enqueue(.playbackQuiet(from: at(1).date, to: at(2).date), id: ids[0])
-    try await library.enqueue(.dictationQuiet(from: at(3).date, to: at(4).date), id: ids[1])
+    try await library.enqueue(.playbackQuiet(from: at(3).date, to: at(4).date), id: ids[1])
     try await library.enqueue(.playbackQuiet(from: at(5).date, to: at(6).date), id: ids[2])
     try await library.enqueue(.playbackQuiet(from: at(7).date, to: at(8).date), id: ids[0])
     RebuildServer.hosts.withLock { $0[host, default: .init()].failures = ["/quiet-ranges": [200, 422, 503]] }
@@ -148,6 +148,13 @@ func status(at seconds: Double) -> CaptureStatus {
     #expect(try await driver.run(run) == false)
     try await fixture.store(20..<22, shift: 100)
     #expect(try await driver.run(run) == false)
+
+    // An eviction that fails says so once and waits for the next day: not again at every run (29 Dec 2026).
+    defaults.removeObject(forKey: "playbackEvictedAt")
+    try Data().write(to: fixture.derived.url.appending(path: "broken"))
+    try await driver.run(run)
+    try await driver.run(run)
+    #expect(events.withLock { $0 }.count { $0.0 == "playback.evict_failed" } == 1)
 }
 
 @Test func thePushTokenGoesEvenWhenThePullFails() async throws {
@@ -369,8 +376,7 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
         directory: FileManager.default.temporaryDirectory.appending(path: "intents-\(UUID().uuidString)"),
         flushes: false)
     let intents: [OwnerIntent] = [
-        .playbackQuiet(from: at(1).date, to: at(2).date),
-        .dictationQuiet(from: at(3).date, to: at(4).date),
+        .playbackQuiet(from: at(1).date, to: at(2).date)
     ]
     for intent in intents { try await library.enqueue(intent) }
     let kept = try await library.outbox()
@@ -381,8 +387,6 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     }
     #expect(try body(kept[0])["id"] as? String == kept[0].id.uuidString.lowercased(), "the range's id is the edit's")
     #expect(try body(kept[0])["source"] as? String == "playback")
-    // The phone's dictation, kept on the server for a reinstall.
-    #expect(try body(kept[1])["source"] as? String == "dictation")
 }
 
 @Test func whileThePendantHoldsABacklogSpeechIsHeardUpToTheSavedRunsLastPage() async throws {

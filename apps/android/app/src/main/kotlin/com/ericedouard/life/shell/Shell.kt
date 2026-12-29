@@ -153,6 +153,13 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             isViewingUpdates = app.pages.top.page == com.ericedouard.life.settings.SettingsPathPage(com.ericedouard.life.settings.SettingsPath.Updates),
             openUpdates = { app.pages.open(com.ericedouard.life.settings.SettingsPathPage(com.ericedouard.life.settings.SettingsPath.Updates)) },
             openPairing = { app.openHostMoveScanner(autoScan = false) },
+            openConnection = {
+                app.pages.open(
+                    com.ericedouard.life.settings.SettingsPathPage(
+                        com.ericedouard.life.settings.SettingsPath.Phone(com.ericedouard.life.settings.PhonePage.Connection),
+                    ),
+                )
+            },
         )
         SettingsQuestion(app)
         PhoneNotes(
@@ -329,6 +336,7 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
             var failures = 0
             while (true) {
                 failures = if (app.thread.refresh()) 0 else failures + 1
+                if (life != null && app.pages.isThreadOnTop) launch { app.pluginChat.refreshAvailability() }
                 delay(if (failures == 0 && app.thread.isFollowing) FOLLOWED_MILLIS else nextReadMillis(failures))
             }
         }

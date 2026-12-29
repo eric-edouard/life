@@ -22,9 +22,63 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Fast Linux gate: skip warming Mac when release.yml already covers production's SHA (tag or Option B -rc.*).
+  plan-mac:
+    name: Check whether Mac release cache needs warming
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run_mac: ${{ steps.decide.outputs.run_mac }}
+    steps:
+      - id: decide
+        name: Check release.yml runs on production SHA
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "Manual dispatch: warming Mac release cache."
+            echo "run_mac=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/production" --jq '.object.sha' 2>&1) || [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::warning::Could not resolve production SHA ($sha); warming Mac cache."
+            echo "run_mac=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?head_sha=$sha&per_page=20" 2>&1); then
+            echo "::warning::Could not query release.yml runs for $sha ($runs); warming Mac cache."
+            echo "run_mac=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! match=$(jq -r '
+            if (.workflow_runs | type) != "array" then error("missing workflow_runs array")
+            else
+              [.workflow_runs[] | select(.event == "push" and (.status != "completed" or .conclusion == "success"))]
+              | first
+              | if . == null then "" else "\(.id) (\(.status)/\(.conclusion // "pending"))" end
+            end
+          ' <<< "$runs" 2>&1); then
+            echo "::warning::Could not parse release.yml runs JSON ($match); warming Mac cache."
+            echo "run_mac=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ -n "$match" ]]; then
+            echo "Skipping warm-mac: release.yml run $match already covers production $sha."
+            echo "run_mac=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "run_mac=true" >> "$GITHUB_OUTPUT"
+
   warm-mac:
     name: Warm Mac unsigned release build cache
-    if: github.ref == 'refs/heads/main'
+    needs: [plan-mac]
+    if: github.ref == 'refs/heads/main' && needs.plan-mac.outputs.run_mac == 'true'
     # A nightly warm-up waits in main's Mac group.
     concurrency:
       group: mac-slot-main
@@ -78,12 +132,8 @@ jobs:
   warm-windows-t3:
     name: Warm Windows T3 release runtime cache
     if: github.ref == 'refs/heads/main'
-    # Runs in parallel with warm-mac (~3m vs ~35m), sharing the release stage slot so an active release stage takes priority.
-    concurrency:
-      group: mac-slot-release-stage
-      queue: max
-    runs-on: macos-26
-    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,6 +142,8 @@ jobs:
       - id: keys
         run: |
           echo "windows=release-windows-t3-${{ hashFiles('scripts/packaging/embedded-t3-pin.json', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-patches/**', 'scripts/packaging/windows-t3.ts', 'package.json') }}" >> "$GITHUB_OUTPUT"
+          # shortcut: production before the Linux build can't build here. Drop this once production carries it.
+          grep -q '"linux-x64": {' scripts/packaging/embedded-t3-pin.json && echo "builds=true" >> "$GITHUB_OUTPUT" || echo "Production's T3 build needs a Mac: nothing to warm."
       - id: windows-saved
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -100,16 +152,16 @@ jobs:
           enableCrossOsArchive: true
           lookup-only: true
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: steps.windows-saved.outputs.cache-hit != 'true'
-      - if: steps.windows-saved.outputs.cache-hit != 'true'
+        if: steps.keys.outputs.builds == 'true' && steps.windows-saved.outputs.cache-hit != 'true'
+      - if: steps.keys.outputs.builds == 'true' && steps.windows-saved.outputs.cache-hit != 'true'
         run: bun install --frozen-lockfile --ignore-scripts
       # The Windows runtime, staged exactly as release.yml's `stage` job does.
       - name: Build pinned T3 and stage its Windows runtime
-        if: steps.windows-saved.outputs.cache-hit != 'true'
+        if: steps.keys.outputs.builds == 'true' && steps.windows-saved.outputs.cache-hit != 'true'
         run: |
-          bun scripts/packaging/embedded-t3-build.ts --root "$RUNNER_TEMP/t3-build" --out "$RUNNER_TEMP/embedded-t3-mac"
-          bun scripts/packaging/windows-t3.ts --from "$RUNNER_TEMP/embedded-t3-mac" --out embedded-t3-win
-      - if: steps.windows-saved.outputs.cache-hit != 'true'
+          bun scripts/packaging/embedded-t3-build.ts --root "$RUNNER_TEMP/t3-build" --out "$RUNNER_TEMP/embedded-t3-linux"
+          bun scripts/packaging/windows-t3.ts --from "$RUNNER_TEMP/embedded-t3-linux" --out embedded-t3-win
+      - if: steps.keys.outputs.builds == 'true' && steps.windows-saved.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: embedded-t3-win

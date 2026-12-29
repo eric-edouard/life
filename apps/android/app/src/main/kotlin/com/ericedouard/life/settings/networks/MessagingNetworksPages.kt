@@ -1,8 +1,6 @@
 package com.ericedouard.life.settings.networks
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -10,13 +8,14 @@ import com.ericedouard.life.App
 import com.ericedouard.life.answers.signInPINRef
 import com.ericedouard.life.ui.Pill
 import kotlinx.serialization.json.JsonPrimitive
-import com.ericedouard.life.settings.ChoiceRow
+import com.ericedouard.life.settings.ChoiceSelector
 import com.ericedouard.life.settings.Landing
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.SettingsFrame
 import com.ericedouard.life.settings.SettingsHeading
+import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsPlace
@@ -57,12 +56,24 @@ internal fun MessagingNetworksRow(app: App) {
 internal fun MessagingNetworksContent(app: App) {
     val model = app.store.networks
     ReadNetworks(app)
-    SettingsFrame(app, "Messaging networks", "Which apps can Life read and answer in?") {
+    SettingsFrame(app, "Messaging networks", "Which apps can Life read and answer in?") { view ->
         val networks = app.messagingNetworks
+        val reaches = model.reaches
+        val msgSetting = view.setting(SettingsMap.MESSAGE_NOTIFICATIONS)
+        val msgShown = msgSetting?.let(app.store.settingsModel::shown)
+        if (!reaches.isNullOrEmpty()) {
+            SettingsRow(
+                app,
+                SettingsPath.MessageNotifications,
+                "Message notifications",
+                messageNotificationsSummary(reaches, msgSetting, msgShown),
+            )
+        }
         NetworksNotRead(app, isEmpty = networks.isEmpty())
-        if (networks.isEmpty() && model.reaches != null && app.store.settingsModel.integrations != null) Said("None yet.", isLarge = true)
+        if (networks.isEmpty() && reaches != null && app.store.settingsModel.integrations != null) Said("None yet.", isLarge = true)
         for (network in networks) {
-            SettingsRow(network.label, network.detail(network.reach?.let(model::alerts)), network.isFlagged) {
+            val messagesOn = msgShown?.takeIf { msgSetting.isKnown(it) }?.parts?.get(network.source)?.isOn == true
+            SettingsRow(network.label, network.detail(network.reach?.let(model::alerts), messagesOn), network.isFlagged) {
                 app.pages.open(MessagingNetworkPage(network.source, network.label))
             }
         }
@@ -107,7 +118,7 @@ data class MessagingNetworkPage(val source: String, val label: String) : Setting
             }
             view.macStep("network:$source")?.let { StepRow(app, view, it) }
             network.reach?.let {
-                Alerts(app.store.networks, it)
+                NotificationsGroup(app, view, it)
                 Signals(app, view, it)
             }
         }
@@ -115,14 +126,36 @@ data class MessagingNetworkPage(val source: String, val label: String) : Setting
 }
 
 @Composable
-private fun Alerts(model: NetworksModel, reach: NetworkReach) {
-    val now = model.alerts(reach)
-    SettingsHeading("Draft notifications")
-    if (now == null) Said(Setting.CANT_TELL)
-    Column(Modifier.selectableGroup()) {
-        DraftAlerts.entries.forEach { level -> ChoiceRow(level.title, level == now, level.note) { model.pick(reach.source, level) } }
+private fun NotificationsGroup(app: App, view: SettingsView, reach: NetworkReach) {
+    val settingsModel = app.store.settingsModel
+    val networksModel = app.store.networks
+    val isOffline = app.thread.outOfReachSince != null
+    SettingsHeading("Notifications")
+    val msgSetting = view.setting(SettingsMap.MESSAGE_NOTIFICATIONS)
+    val msgShown = msgSetting?.let(settingsModel::shown)?.takeIf(msgSetting::isKnown)
+    if (msgSetting == null || msgShown == null) {
+        PlainRow("New messages", Setting.CANT_TELL)
+    } else {
+        val isOn = msgShown.parts[reach.source]?.isOn == true
+        val detail = if (isOn) "Life notifies you of ${reach.label} messages" else "Life doesn’t notify you of ${reach.label} messages"
+        SwitchRow("New messages", detail, isOn = isOn, isEnabled = !isOffline) { next ->
+            settingsModel.changePart(msgSetting) { it.with(reach.source, JsonPrimitive(next)) }
+        }
+        Standing(app, view, msgSetting)
     }
-    model.refusal(reach.source)?.let { Said(it, isProblem = true) }
+    val now = networksModel.alerts(reach)
+    if (now == null) {
+        PlainRow("Drafts", Setting.CANT_TELL)
+    } else {
+        ChoiceSelector(
+            label = "Draft notifications",
+            choices = DraftAlerts.entries.map { it to it.title },
+            selection = now,
+            isEnabled = !isOffline,
+        ) { level -> networksModel.pick(reach.source, level) }
+        Said(now.note)
+    }
+    networksModel.refusal(reach.source)?.let { Said(it, isProblem = true) }
 }
 
 /** Each one the network carries. Every network's switch is one part of the same setting. */

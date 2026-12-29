@@ -230,7 +230,7 @@ public struct MCPClient: Sendable {
             } catch is LifeHTTP.ConnectionLost where canRetryDrop && !retriedDrop {
                 retriedDrop = true
             } catch is Unauthorized {
-                guard !refreshedBearer else { throw MCPError.notPaired }
+                guard !refreshedBearer else { throw MCPError.unknownPhone }
                 refreshedBearer = true
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
             }
@@ -556,9 +556,16 @@ public struct MCPClient: Sendable {
             }
             switch answer.statusCode {
             case 401:
-                guard !refreshedBearer else { throw MCPError.notPaired }
+                guard !refreshedBearer else { throw MCPError.unknownPhone }
                 refreshedBearer = true
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
+            // Life's own words. A gateway's page is no refusal: the message may have arrived.
+            case let status
+            where path.hasPrefix("plugin-chat")
+                && ([400, 403, 405, 409].contains(status)
+                    || status == 503
+                        && answer.value(forHTTPHeaderField: "content-type")?.hasPrefix("text/plain") == true):
+                throw MCPError.refused(words(data))
             // His sign-in, admin and vault refusals are Life's own words (`sign-in-routes.ts`, `admin-routes.ts`,
             // `vault-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`): never secrets.
             case let status
@@ -816,17 +823,11 @@ extension MCPClient {
                 retriedDrop = true
                 continue
             }
-            if answer.statusCode == 401, !refreshedBearer {
+            if answer.statusCode == 401 {
+                guard !refreshedBearer else { throw MCPError.unknownPhone }
                 refreshedBearer = true
-                do {
-                    bearer = try await session.refreshed(rejecting: bearer, of: pairing)
-                    continue
-                } catch MCPError.notPaired {
-                    return OverviewHTTPResponse(
-                        statusCode: 401,
-                        contentType: answer.value(forHTTPHeaderField: "Content-Type") ?? "text/plain; charset=utf-8",
-                        data: data)
-                }
+                bearer = try await session.refreshed(rejecting: bearer, of: pairing)
+                continue
             }
             return OverviewHTTPResponse(
                 statusCode: answer.statusCode,

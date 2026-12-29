@@ -29,6 +29,12 @@ class PushWake(
     private val onForegroundPush: suspend (Push) -> Boolean = { false },
     /** Persists host-move state as soon as a `hostMove.started` push arrives (foreground or background). */
     private val onHostMoving: () -> Unit = {},
+    /** Reads and posts (or routes in-app) an incoming chat message notification (`read_chat_notification`). */
+    private val readChatNotification: suspend (Push) -> Boolean = { false },
+    /** Posts a generic stand-in for `chat.message` under the same `chat/<pushId>` tag on timeout or failure. */
+    private val postChatStandIn: (Push) -> Unit = { standIns.post(it) },
+    /** Removes active chat notifications for `chat.messages.removed` without wiping `chat-result/<pushId>` error notices. */
+    private val removeChatNotifications: (Set<String>) -> Unit = {},
     private val onTimeout: (Push) -> Unit = {},
 ) {
     suspend fun came(push: Push) {
@@ -38,6 +44,19 @@ class PushWake(
             standIns.take { it.pushId in push.removed }
             cards.removePushed(push.removed)
             withTimeoutOrNull(budgetMillis) { showInFront() }
+            return
+        }
+        if (push.kind == PushKind.CHAT_MESSAGES_REMOVED) {
+            standIns.take { it.kind == PushKind.CHAT_MESSAGE && it.pushId in push.removed }
+            removeChatNotifications(push.removed)
+            return
+        }
+        if (push.kind == PushKind.CHAT_MESSAGE && push.pushId != null) {
+            val result = scope.async(Dispatchers.IO) { readChatNotification(push) }
+                .let { read -> withTimeoutOrNull(budgetMillis) { read.await() } }
+            if (result == null) onTimeout(push)
+            if (result == true || !isPaired()) return
+            postChatStandIn(push)
             return
         }
         // The same exchange, further on.

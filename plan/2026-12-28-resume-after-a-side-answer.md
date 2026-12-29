@@ -46,7 +46,7 @@ So the tool help is the lever. The brief sentence of the earlier plan changes no
 
 1. **The `push` help says what a silent replacement does.** The phone removes a withdrawn card's notification, so replacing a card with `push: none` takes away the only alert he had. The agent could not know that. `none` reads "learns of it only by opening Life".
 2. **The `revises` help says what the code already allows.** An agent may replace its own open card when the work moved on, if it holds no message draft or carries review files, and any card the owner asked to change. No permission changes. (An earlier version of this plan also let an agent replace its own message drafts. The review showed it could undo his pending change or Stop, and no case needs it. Dropped.)
-3. **An agent's own replacement goes through the normal gate, and stays visible meanwhile.** When a registered agent replaces a card the owner can see, did not ask to change, and the two are not both drafts, `revisionDeliveryOf` writes a hold already over instead of a silent delivery. `deliveryOf` reads that as visible with its push still to decide, so the card is on his screen at once and the gate decides on its next tick: by its existing order: a follow-up to his answer pushes at any level, unless asked `none` (his own `interrupt` still wins) or his `quiet` holds. Writing no line would hide the card for up to ten minutes. Unchanged, silent: a change he asked for, the main session's cards, a paired app's (no gate reads them), draft for draft (it keeps the old card's time).
+3. **An agent's own replacement goes through the normal gate, and stays visible meanwhile.** When a registered agent replaces a card the owner can see and did not ask to change, `revisionDeliveryOf` writes a hold already over instead of a silent delivery. `deliveryOf` reads that as visible with its push still to decide, so the card is on his screen at once and the gate decides on its next tick: by its existing order: a follow-up to his answer pushes at any level, unless asked `none` (his own `interrupt` still wins) or his `quiet` holds. Writing no line would hide the card for up to ten minutes. Unchanged, silent: a change he asked for, the main session's cards and a paired app's (no gate reads them). A draft with review files keeps the old card's time for "someone wrote since", so the gate dates an agent's replacement by when it was asked (`askedNowOf`): the final check found that #6383 had left this case silent.
 4. **An agent is not woken by its own replacement.** `isWithdrawnForIt` already leaves out a replaced draft; it leaves out a replaced plain card too.
 5. **`pending_cards` carries each card's `context`** on a full-power turn only, like its draft.
 6. **`nextStepNow` prefers a card asked on this Matter** (ids are already resolved through merges), then falls back to a shared step as today.
@@ -87,6 +87,7 @@ After landing, repeat the count above on new turns and read each silent one.
 - [x] Replacement cards: help and delivery · M02
 - [x] Brief version: dropped, no effect measured · M03
 - [x] Next step shows the Matter's own card · M04
-- [ ] Reviewed, on main, counted live · M05
+- [x] Reviewed, on main (#6383) · M05
+- [ ] Counted live, on new turns once the owner's Mac runs it · M06
 
 Rule text to update with it: `.claude/rules/agent-service.md` and `acts-and-sends.md` on replacing a card.

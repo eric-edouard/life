@@ -767,3 +767,52 @@ test("a revoke on disk refuses the next stream before the timer runs", async () 
 test("an unfinished proof expiring on disk closes its idle connection", async () => {
   expect(await externalCut("expiry")).toEqual([401n]);
 });
+
+test("keep-phone-pairing guard: empty list closes link 401 then real list returns and link admits again", async () => {
+  const saved = readOAuthState();
+  const id = phoneId("guard-link-recover");
+  const paired = {
+    clients: { phone: { name: "Phone", redirects: [], phoneIds: [id] } },
+    phoneIds: [id],
+    refresh: {},
+  };
+  try {
+    writeSecret("oauth", JSON.stringify({ clients: {}, refresh: {} }));
+    const refused = connectionOf({ id });
+    await handleConnection(refused.connection, spy().pipeTo);
+    expect(refused.closed).toEqual([401n]);
+
+    writeSecret("oauth", JSON.stringify(paired));
+    const ok = connectionOf({ id });
+    const { piped, pipeTo } = spy();
+    await handleConnection(ok.connection, pipeTo).catch(() => undefined);
+    expect(ok.closed).toEqual([]);
+    expect(piped).toHaveLength(2);
+  } finally {
+    writeSecret("oauth", JSON.stringify(saved));
+  }
+});
+
+test("keep-phone-pairing guard: real removal closes link 401 and stays refused after 20 retries", async () => {
+  const saved = readOAuthState();
+  const id = phoneId("guard-link-revoked");
+  const client = "guard-link-client";
+  try {
+    writeSecret(
+      "oauth",
+      JSON.stringify({
+        clients: { [client]: { name: "Phone", redirects: [], phoneIds: [id] } },
+        phoneIds: [id],
+        refresh: {},
+      })
+    );
+    revokePairedApp(client, "remove guard link phone", "tap");
+    for (let i = 0; i < 20; i += 1) {
+      const attempt = connectionOf({ id });
+      await handleConnection(attempt.connection, spy().pipeTo);
+      expect(attempt.closed).toEqual([401n]);
+    }
+  } finally {
+    writeSecret("oauth", JSON.stringify(saved));
+  }
+});

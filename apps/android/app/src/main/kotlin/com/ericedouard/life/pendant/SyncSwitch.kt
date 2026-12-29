@@ -102,6 +102,7 @@ class SyncSwitch(
     /** The pendant he picked: the only one ever copied from. */
     fun pair(kind: PendantKind, address: String) {
         pendant.isOnToLook = false
+        pendant.uploadAfterForget = false
         val isAnother = pendant.recorder != address || pendant.kind != kind
         // The service connects as soon as the address is there: as what it is.
         pendant.kind = kind

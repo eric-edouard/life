@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CardNotification
@@ -211,7 +212,7 @@ class CardPage(
                         androidx.compose.runtime.LaunchedEffect(Unit) { app.store.reportUiFailure("card_action", "shown") }
                         QuietNote(
                             if (app.hostUpdates.isUpdatingComputer) "Your computer is updating right now."
-                            else "Your computer isn’t answering right now."
+                            else (app.thread.outOfReachReason ?: OutOfReachReason.NotAnswering).pageLoadLine
                         )
                         Pill("Try again", primary = false) {
                             app.store.reportUiFailure("card_action", "retry")

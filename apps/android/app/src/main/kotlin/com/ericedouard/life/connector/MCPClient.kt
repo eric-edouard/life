@@ -52,7 +52,7 @@ interface TokenStore {
 
     /** Replaces (or, null, clears) the held credentials only while they are still pairing `pairingId`'s, in one step:
      * a refresh or a refusal of an earlier pairing never touches a newer one. Whether it did. */
-    fun swap(pairingId: String, credentials: LifeCredentials?): Boolean
+    fun swap(pairingId: String, credentials: LifeCredentials): Boolean
 }
 
 /**
@@ -161,11 +161,11 @@ class MCPClient(
                     throw e
                 }
                 if (result != null) return@failingAsLifeError result
-                if (refreshedBearer) throw LifeError.NotPaired
+                if (refreshedBearer) throw LifeError.UnknownPhone
                 refreshedBearer = true
                 bearer = bearer(pairingId, rejected = bearer)
             }
-            throw LifeError.NotPaired
+            throw LifeError.UnknownPhone
         }
     }
 
@@ -228,11 +228,23 @@ class MCPClient(
         idleSeconds: Long,
         refusal: String,
         read: (Response) -> T,
+    ): T = stream(pairingId, path, idleSeconds, refusal, read)
+
+    /**
+     * A long-lived stream from Life at `path`. When `refusal != null`, requires the Mac link (or debug loopback).
+     * Cancels the underlying OkHttp call on coroutine cancellation and retries once after a 401 or pre-header drop.
+     */
+    suspend fun <T> stream(
+        pairingId: String,
+        path: String,
+        idleSeconds: Long,
+        refusal: String? = null,
+        read: (Response) -> T,
     ): T = withContext(Dispatchers.IO) {
         failingAsLifeError {
             val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
             val url = "${pairing.origin}$path".toHttpUrl()
-            if (pairing.macLink == null && !(trustsLoopback && url.host == "127.0.0.1")) {
+            if (refusal != null && pairing.macLink == null && !(trustsLoopback && url.host == "127.0.0.1")) {
                 throw LifeError.Failed(refusal, hasGone = false)
             }
             val client = http(pairing.macLink).newBuilder()
@@ -285,11 +297,11 @@ class MCPClient(
                     continue
                 }
                 if (answer != null) return@failingAsLifeError answer.value
-                if (refreshedBearer) throw LifeError.NotPaired
+                if (refreshedBearer) throw LifeError.UnknownPhone
                 refreshedBearer = true
                 bearer = bearer(pairingId, rejected = bearer)
             }
-            throw LifeError.NotPaired
+            throw LifeError.UnknownPhone
         }
     }
 
@@ -354,11 +366,11 @@ class MCPClient(
                     throw if (hasGone && known == LifeError.Unreachable) LifeError.StreamDropped else known
                 }
                 if (answer != null) return@failingAsLifeError answer.value
-                if (refreshedBearer) throw LifeError.NotPaired
+                if (refreshedBearer) throw LifeError.UnknownPhone
                 refreshedBearer = true
                 bearer = bearer(pairingId, rejected = bearer)
             }
-            throw LifeError.NotPaired
+            throw LifeError.UnknownPhone
         }
     }
 
@@ -366,13 +378,7 @@ class MCPClient(
     private class RetryDrop : Exception()
 
     /** Why Life would not: its own few words, never a proxy's page. */
-    private fun refusal(response: Response): LifeError {
-        val status = LifeError.Failed("Life answered ${response.code}.", response.code)
-        if (status.isGateways) return LifeError.Unreachable
-        val words = response.peekBody(MOST_WORDS + 1).string().trim()
-        val isPlain = response.header("content-type")?.startsWith("text/plain") == true
-        return if (isPlain && words.isNotEmpty() && words.length <= MOST_WORDS) LifeError.Failed(words, response.code) else status
-    }
+    private fun refusal(response: Response): LifeError = refusalOf(response)
 
     /** Why a call that went has no answer: it may have run. A tap of his that Life left in silence is told apart from a
      * connection that broke, on every client alike (`SocketTimeoutException`): only a break is worth repeating. */
@@ -403,7 +409,7 @@ class MCPClient(
     }
 
     /** The bearer of pairing `pairingId`: the access token held, or a fresh one when it nears its end or Life refused
-     * it. A refresh is kept, and a refusal clears, only while that pairing still holds. */
+     * it. A refresh is kept only while that pairing still holds; a refusal never clears it. */
     internal suspend fun bearer(pairingId: String, rejected: String?): String = refreshing.withLock {
         val held = store.load()?.takeIf { it.pairingId == pairingId } ?: throw LifeError.NotPaired
         // Another call already refreshed past the rejected token, or it still has a minute: it holds.
@@ -411,8 +417,8 @@ class MCPClient(
         if (isFresh) return@withLock held.tokens.access
         val tokens = try {
             oauth.refresh(held)
-        } catch (e: LifeError.NotPaired) {
-            store.swap(pairingId, null)
+        } catch (e: LifeError.UnknownPhone) {
+            if (store.load()?.pairingId != pairingId) throw LifeError.NotPaired
             throw e
         } catch (e: LifeError.Failed) {
             // The call itself never left: nothing of his may have gone.
@@ -457,6 +463,15 @@ class MCPClient(
         /** Whether `error` is a pre-header connection drop safe to retry once on an idempotent read. */
         internal fun isRetryableDrop(error: IOException): Boolean =
             error is MacLinkDropped || error is EOFException || (error.javaClass == IOException::class.java && error.cause is EOFException)
+
+        /** Why Life would not: its own few words, never a proxy's page. */
+        internal fun refusalOf(response: Response): LifeError {
+            val status = LifeError.Failed("Life answered ${response.code}.", response.code)
+            if (status.isGateways) return LifeError.Unreachable
+            val words = response.peekBody(MOST_WORDS + 1).string().trim()
+            val isPlain = response.header("content-type")?.startsWith("text/plain") == true
+            return if (isPlain && words.isNotEmpty() && words.length <= MOST_WORDS) LifeError.Failed(words, response.code) else status
+        }
 
         const val PROTOCOL_VERSION = "2026-07-28"
         const val READ_TIMEOUT_SECONDS = 10L

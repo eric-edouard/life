@@ -349,23 +349,25 @@ export function providerRowsOf(
   }
   const modelLabel = modelLabelerOf();
   const catalogById = new Map(catalog.map((c) => [c.instanceId, c]));
-  return parsed.providers.map((p) => {
-    const catalogModels = catalogById.get(p.instanceId)?.models;
-    const backupModels =
-      catalogModels && catalogModels.length > 0
-        ? catalogModels.map((m) => ({
-            id: m.slug,
-            ...(m.isDefault ? { isDefault: true } : {}),
-            name: modelLabel(p.driver, m.slug, m.name),
-          }))
-        : undefined;
-    return providerRowOf(p, installs[p.instanceId], {
-      backupModel:
-        backup?.instanceId === p.instanceId ? backup.model : undefined,
-      backupModels,
-      limit: limits.get(p.instanceId),
+  return parsed.providers
+    .filter((p) => p.instanceId !== "plugin-chat")
+    .map((p) => {
+      const catalogModels = catalogById.get(p.instanceId)?.models;
+      const backupModels =
+        catalogModels && catalogModels.length > 0
+          ? catalogModels.map((m) => ({
+              id: m.slug,
+              ...(m.isDefault ? { isDefault: true } : {}),
+              name: modelLabel(p.driver, m.slug, m.name),
+            }))
+          : undefined;
+      return providerRowOf(p, installs[p.instanceId], {
+        backupModel:
+          backup?.instanceId === p.instanceId ? backup.model : undefined,
+        backupModels,
+        limit: limits.get(p.instanceId),
+      });
     });
-  });
 }
 
 const Interaction = z
