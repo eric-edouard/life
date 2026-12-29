@@ -29,6 +29,7 @@ public enum SettingsLinks {
             "phone/chat-filters": [.area(.phone), .more(.phone), .chatFilters],
             "phone/chat-filters/new": [.area(.phone), .more(.phone), .chatFilters, .chatFilter(id: nil)],
             "phone/messaging-networks": [.area(.phone), .more(.phone), .messagingNetworks],
+            "interruptions/message-notifications": [.area(.interruptions), .messageNotifications],
             "phone/text-size": [.area(.phone), .more(.phone), .textAndSpacing],
             "privacy/about-you": [.area(.privacy), .privacy(.aboutYou)],
             "privacy/connected-apps": [.area(.privacy), .privacy(.connectedApps)],

@@ -12,6 +12,7 @@ struct MessagingNetwork: Identifiable {
     var reach: ListedReach?
     var integration: Integration?
     var notify: ChatNotify?
+    var messagesOn = false
 
     var id: String { source }
 
@@ -62,10 +63,13 @@ struct MessagingNetwork: Identifiable {
     /// Whether it works, or what is wrong with it.
     var detail: String {
         guard let notify, connection == Self.signedIn else { return connection }
-        return switch notify {
-        case .on, .unknown: "Drafts: notify you"
-        case .quiet: "Drafts: arrive quietly"
-        case .off: "Drafts: no notification"
+        return switch (messagesOn, notify) {
+        case (true, .on), (true, .unknown): "Notifies you of messages and drafts"
+        case (true, .quiet): "Notifies you of messages. Drafts arrive quietly"
+        case (true, .off): "Notifies you of messages only"
+        case (false, .on), (false, .unknown): "Notifies you of drafts only"
+        case (false, .quiet): "Drafts arrive quietly"
+        case (false, .off): "No notifications"
         }
     }
 
@@ -102,6 +106,7 @@ struct MessagingNetwork: Identifiable {
             if network.reach != nil {
                 network.notify = messaging.list.notify(of: .source(network.source), read: network.notify) ?? .on
             }
+            network.messagesOn = MessageNotificationsState.isOn(for: network.source, in: settings.value)
             return network
         }
     }
@@ -117,6 +122,7 @@ struct MessagingNetwork: Identifiable {
 /// His messaging networks: what needs him first, each opening its choices, then the ones he could add.
 struct MessagingNetworksPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
@@ -124,12 +130,20 @@ struct MessagingNetworksPage: View {
     var body: some View {
         let networks = life.messagingNetworks
         let isRead = messaging.list.read.value != nil && integrations.value != nil
+        let hasConnected = !MessagingNetwork.sorted(networks).isEmpty
         SettingsPageScaffold(
             title: "Messaging networks",
             question: isRead && !networks.isEmpty && networks.allSatisfy(\.isOffered) ? "Choose your first one." : nil,
             ask: .home
         ) {
             MessagingOutOfReach()
+            if hasConnected {
+                SettingsRowButton(
+                    title: "Message notifications",
+                    detail: MessageNotificationsState.summary(networks: networks, in: settings.value),
+                    zooming: { door.openSettings(.messageNotifications, zoom: .from($0)) }
+                )
+            }
             if networks.isEmpty {
                 if messaging.list.read.value == nil {
                     ReadWait(state: messaging.list.read)
@@ -251,6 +265,9 @@ struct MessagingNetworkPage: View {
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
     @State private var zoomScope = UUID()
+    @State private var pendingMessagesOn: Bool?
+    @State private var messagesFailure: String?
+    @State private var messagesPicks = 0
 
     private var list: ChatListStore { messaging.list }
 
@@ -307,8 +324,20 @@ struct MessagingNetworkPage: View {
     }
 
     @ViewBuilder private func choices(_ reach: ListedReach, notify: ChatNotify) -> some View {
+        let isMessagesOn = pendingMessagesOn ?? MessageNotificationsState.isOn(for: source, in: settings.value)
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            SettingsGroupTitle(title: "Draft notifications")
+            SettingsGroupTitle(title: "Notifications")
+            SettingsSwitchLine(
+                title: "New messages",
+                detail: isMessagesOn
+                    ? "Life notifies you of \(reach.label) messages"
+                    : "Life doesn’t notify you of \(reach.label) messages",
+                isOn: isMessagesOn,
+                failure: messagesFailure
+            ) { turnOn in
+                saveMessagesOn(turnOn)
+            }
+            Text("Drafts").font(.rowTitle).foregroundStyle(Palette.fg).padding(.top, Metrics.Spacing.s)
             ChoiceSelector(
                 label: "Draft notifications", choices: ChatNotify.levels.map { ($0, $0.title) }, selection: notify
             ) { picked in
@@ -319,6 +348,9 @@ struct MessagingNetworkPage: View {
             SettingsFailure(text: list.refusal(.notify(.source(source))))
         }
         .disabled(life.isOutOfReach)
+        .onChange(of: MessageNotificationsState.isOn(for: source, in: settings.value)) { _, now in
+            if now == pendingMessagesOn { pendingMessagesOn = nil }
+        }
         let signals = ChatSignal.allCases.filter { reach.takes[$0] }
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             ForEach(signals, id: \.self) { signal in
@@ -334,6 +366,22 @@ struct MessagingNetworkPage: View {
             }
         }
         .disabled(life.isOutOfReach)
+    }
+
+    private func saveMessagesOn(_ turnOn: Bool) {
+        guard let setting = settings.value?.setting(SettingsMap.messageNotifications) else { return }
+        pendingMessagesOn = turnOn
+        messagesFailure = nil
+        messagesPicks += 1
+        let mine = messagesPicks
+        Task {
+            let save = await life.changeSetting(setting, confirmed: false) { held in
+                held.with(part: source, .bool(turnOn))
+            }
+            guard mine == messagesPicks else { return }
+            pendingMessagesOn = nil
+            messagesFailure = save.refusal
+        }
     }
 }
 
