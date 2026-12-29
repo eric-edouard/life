@@ -45,6 +45,7 @@ import {
   encodeStoredFailure,
   errorAnswerOf,
   hisOwnWordsOf,
+  NO_ANSWER,
   ownerPressWordsOf,
   PENDANT_PAUSED,
   presentPrePromptRefusal,
@@ -361,6 +362,10 @@ const endOfMessage = (
   }
   if (isPendantPaused === true) {
     return { acts: [], entry, kind: "reply", refs: [], text: PENDANT_PAUSED };
+  }
+  // That his pendant was paused answers the press alone, never what else he asked.
+  if (ran.text === PENDANT_PAUSED) {
+    return errorAnswerOf(entry, NO_ANSWER);
   }
   return isUnsure
     ? errorAnswerOf(entry, UNSURE)

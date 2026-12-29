@@ -337,6 +337,32 @@ test("a paused press while Life answers something else says so itself", async ()
   ]);
 });
 
+for (const worked of [false, true]) {
+  test(`a silent paused press never answers what he typed, Life at work on it ${worked}`, async () => {
+    const { fake, send } = session();
+    const press = () => send({ key: "phone", press: pausedPress() });
+    const type = () => send({ words: "Check the tide" });
+    const first = worked ? type() : press();
+    await waitFor(() => fake.said.length === 1);
+    const second = worked ? press() : type();
+    await waitFor(() => fake.steered.length === 1);
+    await flush();
+    const ref = fake.said[0]?.ref ?? "";
+    if (worked) {
+      fake.hear(ref, {
+        id: "t1",
+        kind: "working",
+        state: "completed",
+        title: "Read",
+      });
+    }
+    fake.exit(ref, true);
+    const [typed, paused] = worked ? [first, second] : [second, first];
+    expect(await paused).toMatchObject({ kind: "reply", text: PENDANT_PAUSED });
+    expect(await typed).toMatchObject({ kind: "error" });
+  });
+}
+
 test("a silent turn he also typed into still says it has no answer", async () => {
   const { s, fake, send } = session();
   const typed = send({ words: "Check the tide" });
