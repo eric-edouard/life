@@ -68,6 +68,8 @@ export interface TurnState {
     /** Words arrived via `ask_life` from a connected assistant (non-owner OAuth app). */
     isFromConnectedAssistant?: boolean;
     isLive?: boolean;
+    /** A press on a paused pendant: nothing to hear, so saying nothing is no failure. */
+    isPendantPaused?: boolean;
     isPress?: boolean;
     isSpoken: boolean;
     /** A tapped suggestion or a press instruction in place of speech carries no consent. */

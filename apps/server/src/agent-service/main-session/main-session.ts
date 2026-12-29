@@ -428,6 +428,7 @@ const wordsOf = (
     ask.fromConnectedAssistant === true || isAssistantEntry(db, entry),
   isLive: ask.input === "live",
   isSpoken: ask.spoken !== undefined || ask.input === "live",
+  isPendantPaused: ask.press?.isPaused === true,
   isPress: ask.press !== undefined,
   isTap:
     (ask.press !== undefined && ask.words === "") ||
@@ -1243,12 +1244,10 @@ export function askLife(
         settings().voice?.pressInstruction ??
         String(settingDefinitionOf("voice.pressInstruction")?.default);
       if (existingEntry !== undefined) {
-        replaceUnclaimedPress(
-          agentService.db,
-          existingEntry,
-          ask.words ?? "",
-          ask.isPartlyUnconfirmed === true
-        );
+        replaceUnclaimedPress(agentService.db, existingEntry, ask.words ?? "", {
+          isHeld: ask.isPartlyUnconfirmed === true,
+          isPendantPaused: ask.press.isPaused === true,
+        });
       }
     }
     const entry = existingEntry ?? openEntry(agentService.db, ask);

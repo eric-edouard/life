@@ -69,12 +69,14 @@ const threadPageSql = (selection: string): string => `with page as (
   select page.id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, wakeStart, wakeSentAt,
     speech.value as wakeSpeechStart,
     press.value as pressId,
+    paused.name is not null as isPendantPaused,
     peer_direct.value as peerDirect,
     case when answered_at is not null and follows is null and first_id < page.id and coalesce(answer, '') = '' and error is null then first_id end as replyEntry
   from page
   left join roots using (turn_id)
   left join cursor speech on speech.name = 'thread_speech_start:' || page.id
   left join cursor press on press.name = 'thread_press:' || page.id
+  left join cursor paused on paused.name = 'thread_press_paused:' || page.id
   left join cursor peer_direct on peer_direct.name = 'peer_direct:' || page.id
   order by page.id`;
 
@@ -92,6 +94,8 @@ export interface ThreadEntryRow {
   error: string | null;
   follows: number | null;
   id: number;
+  /** The pendant was paused at the press that opened it (0 or 1). */
+  isPendantPaused: number;
   /** Structured metadata for a `peer_direct` entry (`PeerDirectMeta` as JSON), if stored. */
   peerDirect: string | null;
   /** The pendant press that opened it, as his phone named it. */

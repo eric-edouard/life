@@ -8,7 +8,7 @@ import { ask, askIdOf } from "../../host/acts/asks";
 import { changeSetting } from "../../host/settings/settings-gate";
 import { PARTLY_UNCONFIRMED } from "../../memory/owner-requests/send-outcome";
 import * as push from "../../phone-push/voice-server-push";
-import { MainSessionAsk } from "../../wire/main-session-wire";
+import { MainSessionAsk, PENDANT_PAUSED } from "../../wire/main-session-wire";
 import {
   openAgentServiceStore,
   saveSpokenAndForwardedOwnerAsksCursor,
@@ -137,11 +137,13 @@ for (const steered of [false, true]) {
         what: owner.text,
       });
       const payload = liveActivityOf(s.db, row, clock());
-      expect(payload.asked).toBe("On it");
+      expect(payload.asked).toBe("Pendant button pressed");
       for (const t of [owner, other, unsure])
         expect(JSON.stringify(payload)).not.toContain(t.text);
       expect(
-        activity.mock.calls.some(([update]) => update.asked === "On it")
+        activity.mock.calls.some(
+          ([update]) => update.asked === "Pendant button pressed"
+        )
       ).toBe(true);
       finish();
       await Promise.all([pending, first]);
@@ -265,6 +267,63 @@ for (const recordedFirst of [true, false]) {
   });
 }
 
+const pausedPress = () => ({ ...pressOf([]), isPaused: true as const });
+
+for (const end of ["silent", "answers", "fails"] as const) {
+  test(`a press on a paused pendant, the turn ${end}`, async () => {
+    const { s, fake, send } = session();
+    const press = pausedPress();
+    const pending = send({ key: "phone", press });
+    await waitFor(() => fake.said.length === 1);
+    expect(fake.said[0]?.message).toContain("The pendant was paused");
+    expect(fake.said[0]?.message).not.toContain("Speech just before the press");
+    const ref = fake.said[0]?.ref ?? "";
+    if (end === "answers") {
+      fake.hear(ref, { kind: "words", text: "Your next one is at 3." });
+    }
+    fake.exit(ref, end !== "fails");
+    const answer = await pending;
+    const [row] = threadEntriesAskedIn(s.db, "", "9999");
+    expect(row).toMatchObject({ isPendantPaused: 1, pressId: press.id });
+    if (end === "fails") {
+      expect(answer).toMatchObject({ kind: "error" });
+      expect(row?.error).not.toBeNull();
+    } else {
+      const text =
+        end === "answers" ? "Your next one is at 3." : PENDANT_PAUSED;
+      expect(answer).toMatchObject({ kind: "reply", text });
+      expect(row).toMatchObject({ answer: text, error: null });
+    }
+  });
+}
+
+test("a silent turn he also typed into still says it has no answer", async () => {
+  const { s, fake, send } = session();
+  const typed = send({ words: "Check the tide" });
+  await waitFor(() => fake.said.length === 1);
+  const paused = send({ key: "phone", press: pausedPress() });
+  await waitFor(() => fake.steered.length === 1);
+  fake.exit(fake.said[0]?.ref ?? "", true);
+  expect(await typed).toMatchObject({ kind: "error" });
+  await paused;
+  expect(threadEntriesAskedIn(s.db, "", "9999")).toHaveLength(2);
+});
+
+for (const pausedFirst of [true, false]) {
+  test(`the paused press and the recording give one entry, paused first ${pausedFirst}`, async () => {
+    const { s, fake, send, finish } = session();
+    const heard = pressOf([owner]);
+    const paused = { ...heard, isPaused: true as const, turns: [] };
+    const one = send({ key: "one", press: pausedFirst ? paused : heard });
+    await waitFor(() => fake.said.length === 1);
+    const two = send({ key: "two", press: pausedFirst ? heard : paused });
+    finish();
+    expect(await two).toEqual(await one);
+    expect(fake.said).toHaveLength(1);
+    expect(threadEntriesAskedIn(s.db, "", "9999")).toHaveLength(1);
+  });
+}
+
 test("press input bounds and host-only confirmation", () => {
   const press = pressOf([owner]);
   const valid = { press, key: "key" };
@@ -272,6 +331,8 @@ test("press input bounds and host-only confirmation", () => {
   for (const bad of [
     { press },
     { ...valid, isPartlyUnconfirmed: true },
+    { ...valid, press: { ...press, isPaused: true } },
+    { ...valid, press: { ...press, isPaused: false, turns: [] } },
     { ...valid, press: { ...press, turns: [{ who: "me", text: "Hi" }] } },
     {
       ...valid,

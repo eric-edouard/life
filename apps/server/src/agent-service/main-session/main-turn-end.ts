@@ -16,6 +16,7 @@ import {
   COULD_NOT_FINISH,
   encodeStoredFailure,
   NO_ANSWER,
+  PENDANT_PAUSED,
   PROVIDER_FAILURE,
   presentThreadFailure,
   RUN_FAILURE,
@@ -198,10 +199,14 @@ export async function settleMainSessionAnswer(
   }
   const words = await heard.text();
   // A reaction has no text of its own. A spoken notification needs a settled preview.
-  const text =
-    state.words[0]?.isSpoken && heard.reaction && !words.trim()
+  const text = words.trim()
+    ? words
+    : state.words[0]?.isSpoken && heard.reaction
       ? `Life replied with ${heard.reaction}.`
-      : words;
+      : state.words.length > 0 &&
+          state.words.every((w) => w.isPendantPaused === true)
+        ? PENDANT_PAUSED
+        : words;
   if (!(text.trim() || heard.reaction)) {
     return failed(NO_ANSWER, { failure: "ask_no_answer" });
   }

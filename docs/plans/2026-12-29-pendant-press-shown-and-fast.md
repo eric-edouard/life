@@ -103,13 +103,21 @@ before the next sound in 407, after 0.25 s at the median, within 2 s in 396. The
 - [x] R0 Independent review of this plan: reshape twice (75a7667dda, 05a7f5c26b), every blocker folded in. The final review
   reads the unknown press and the paused ending first
 - [x] S00 The detector closes its page: read from real pages, above
-- [ ] S01 Host: `isPaused`, kept on the entry, "Pendant button pressed" on the Live Activity
+- [x] S01 Host: `isPaused`, kept on the entry, "Pendant button pressed" on the Live Activity
 - [ ] S02 iPhone and Mac: the flow, the paused press, speed 1 to 3
 - [ ] S03 Android: the same
 - [ ] S04 Independent review on the final head, screens in light and dark on iPhone, Duo, Mac and Android, land
 - [ ] S05 His pendants: five presses with sound, one after ten seconds of silence, one paused, one "Hey Life"; read the times on the host
 
 One PR, since the phones need the host's field. Raise `REQUIRED_HOST_PR` with it.
+
+## The contract the phones build on
+
+- Send: `ask_life` `press` gains `isPaused: true` (only then, with `turns: []`); refused with turns. Absent means recording or
+  unknown.
+- Read: a thread entry carries `pressId`, now on the Mac app too, and `isPendantPaused: true`.
+- A paused press whose turn says nothing is answered "Your pendant is paused, so Life didn’t hear you."
+- The Live Activity's `asked` for a press is "Pendant button pressed".
 
 ## Checks
 
