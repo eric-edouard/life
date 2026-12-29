@@ -209,13 +209,13 @@ fun AskField(
         }
     }
 
-    val landedWords = rememberLandedWords()
+    val landedWords = rememberLandedWords(words.toString())
     val fadesWords = !isReducedMotion
     LaunchedEffect(dictationState.landed?.id) {
         val landed = dictationState.landed ?: return@LaunchedEffect
         consumeDictationLanded(
             dictation, landed, draft, expectedTarget = subject.ifEmpty { "thread" },
-            onInserted = { landedWords.land(it, fadesWords) }, onAutoSend = ::sendNow,
+            onInserted = { landedWords.land(it, draft.text.toString(), fadesWords) }, onAutoSend = ::sendNow,
         )
     }
 

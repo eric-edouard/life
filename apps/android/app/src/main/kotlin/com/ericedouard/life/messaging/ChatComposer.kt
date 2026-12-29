@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -382,6 +383,8 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     // Words he did not type (dictated, a draft) leave the caret after them, so a field that scrolls shows their end.
     var fieldText by remember(pageTarget) { mutableStateOf(TextFieldValue()) }
     val shownText = fieldText.takeIf { it.text == slot.text } ?: TextFieldValue(slot.text, TextRange(slot.text.length))
+    // Kept, so the same words coming back later never bring an old caret with them.
+    SideEffect { if (fieldText.text != slot.text) fieldText = shownText }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).then(sizeMod),
         verticalArrangement = Arrangement.spacedBy(6.dp),

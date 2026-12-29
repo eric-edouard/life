@@ -1,0 +1,69 @@
+package com.ericedouard.life.ui
+
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Dictated words landing in a real field. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w412dp-h915dp-mdpi")
+class LandedWordsFieldTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val draft = TextFieldState()
+    private lateinit var landed: LandedWords
+
+    private fun land(words: String) {
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            landed = rememberLandedWords(draft.text.toString())
+            BasicTextField(
+                draft, Modifier.width(200.dp).shows(landed), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
+                onTextLayout = { landed.layout = it }, scrollState = landed.scroll,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnUiThread {
+            draft.setTextAndPlaceCursorAtEnd(words)
+            landed.land(TextRange(0, words.length), words, fades = true)
+        }
+        assertTrue("out of sight before the first frame", landed.isFading)
+    }
+
+    @Test fun aLongDictationFadesInTheLinesThatShowAndEndsOnItsLastWords() {
+        val long = (1..60).joinToString(" ") { "Sentence $it goes on a little." }
+        land(long)
+        rule.mainClock.advanceTimeBy(100)
+        assertTrue(landed.isFading)
+        assertTrue("no time goes to words out of sight", landed.words.fresh.single().from > long.length / 2)
+        assertTrue(landed.scroll.maxValue > 0)
+        rule.mainClock.advanceTimeBy(1_500)
+        assertEquals(landed.scroll.maxValue.toDouble(), landed.scroll.value.toDouble(), 2.0)
+        assertFalse(landed.isFading)
+    }
+
+    @Test fun wordsHeWritesMidFadeShowAtOnce() {
+        land("Heard words")
+        rule.mainClock.advanceTimeBy(100)
+        assertTrue(landed.isFading)
+        rule.runOnUiThread { draft.setTextAndPlaceCursorAtEnd("Other words") }
+        rule.mainClock.advanceTimeBy(50)
+        assertNull(landed.landed)
+        assertFalse(landed.isFading)
+    }
+}

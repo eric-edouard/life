@@ -14,7 +14,7 @@ import XCTest
         @Bindable var draft: Draft
         var body: some View {
             TextField("", text: $draft.text, axis: .vertical).lineLimit(1...8)
-                .shows(landed: draft.landed, lines: 8)
+                .shows(landed: draft.landed, in: draft.text, lines: 8)
                 .frame(width: 320)
         }
     }
@@ -97,6 +97,36 @@ import XCTest
         land("Heard words", in: draft)
         try await settle(window, for: 0.06)
         draft.text = ""
+        try await rest(window)
+        XCTAssertNil(field.layer.mask)
+    }
+
+    internal func testWordsHeWritesMidFadeShowAtOnce() async throws {
+        let (draft, field, window) = try await show("")
+        defer { window.isHidden = true }
+        land("Heard words", in: draft)
+        try await settle(window, for: 0.06)
+        XCTAssertNotNil(field.layer.mask)
+        // As tall as before, so the field asks for no layout.
+        draft.text = "Other words"
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertNil(field.layer.mask)
+    }
+
+    internal func testALongRightToLeftDictationFadesInOnlyTheLinesThatShow() async throws {
+        let (draft, field, window) = try await show("")
+        defer { window.isHidden = true }
+        let long = Array(repeating: "\u{5DE}\u{5D9}\u{5DC}\u{5D9}\u{5DD} \u{5E9}\u{5DC}\u{5D5}\u{5DD}", count: 90)
+            .joined(separator: " ")
+        land(long, in: draft)
+        try await settle(window, for: 0.06)
+        XCTAssertNotNil(field.layer.mask)
+        let first = try XCTUnwrap(
+            field.closestPosition(to: CGPoint(x: field.bounds.width, y: field.contentOffset.y + 4)))
+        XCTAssertGreaterThan(field.contentOffset.y, 100)
+        XCTAssertFalse(
+            try isSteady(field.offset(from: field.beginningOfDocument, to: first) + 2, in: field),
+            "the first line that shows comes in whole")
         try await rest(window)
         XCTAssertNil(field.layer.mask)
     }

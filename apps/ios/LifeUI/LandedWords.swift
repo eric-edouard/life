@@ -16,15 +16,16 @@ public struct LandedWords: Equatable, Sendable {
 }
 
 extension View {
-    /// On a text field that takes dictated words: the ones that land fade in where they stand, every other word is left
-    /// alone, and the field scrolls to their end. `lines` is the most the field shows.
-    public func shows(landed: LandedWords?, lines: Int) -> some View {
-        background(LandedWordsView(landed: landed, lines: lines).accessibilityHidden(true))
+    /// On a text field of `text` that takes dictated words: the ones that land fade in where they stand, every other word is
+    /// left alone, and the field scrolls to their end. `lines` is the most the field shows.
+    public func shows(landed: LandedWords?, in text: String, lines: Int) -> some View {
+        background(LandedWordsView(landed: landed, text: text, lines: lines).accessibilityHidden(true))
     }
 }
 
 private struct LandedWordsView: UIViewRepresentable {
     let landed: LandedWords?
+    let text: String
     let lines: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -34,8 +35,10 @@ private struct LandedWordsView: UIViewRepresentable {
     }
 
     func updateUIView(_ probe: LandedWordsProbe, context _: Context) {
-        probe.take(landed, lines: lines, moves: !reduceMotion)
+        probe.take(landed, in: text, lines: lines, moves: !reduceMotion)
     }
+
+    static func dismantleUIView(_ probe: LandedWordsProbe, coordinator _: ()) { probe.end() }
 }
 
 /// Stands behind a SwiftUI text field, which gives no other way to its `UITextView`. Finding none, it does nothing.
@@ -57,10 +60,12 @@ final class LandedWordsProbe: UIView {
 
     @available(*, unavailable) required init?(coder _: NSCoder) { nil }
 
-    isolated deinit { end() }
-
-    func take(_ next: LandedWords?, lines: Int, moves: Bool) {
-        guard next != landed else { return }
+    func take(_ next: LandedWords?, in text: String, lines: Int, moves: Bool) {
+        guard next != landed else {
+            // He wrote since: nothing of his waits for a fade.
+            if words != nil, text != landed?.text { end() }
+            return
+        }
         end()
         landed = next
         guard next != nil else { return }
@@ -99,7 +104,7 @@ final class LandedWordsProbe: UIView {
         field.layer.mask = words?.layer(for: field, at: now)
     }
 
-    private func end() {
+    func end() {
         showing?.cancel()
         field?.layer.mask = nil
         (showing, words, field) = (nil, nil, nil)
@@ -107,10 +112,13 @@ final class LandedWordsProbe: UIView {
 
     /// What of `range` shows once the field rests on its end: the fade never spends its time on words out of sight.
     private func shownAtRest(_ range: NSRange, in field: UITextView) -> NSRange {
-        guard let top = rest(in: field)?.y,
-            let first = field.closestPosition(to: CGPoint(x: field.textContainerInset.left, y: top + 1))
-        else { return range }
-        let from = min(max(range.location, field.offset(from: field.beginningOfDocument, to: first)), NSMaxRange(range))
+        guard let top = rest(in: field)?.y, top > 0 else { return range }
+        // The first line starts at one of its two sides, whichever way it reads.
+        let sides = [0, field.bounds.width].compactMap { side in
+            field.closestPosition(to: CGPoint(x: side, y: top + 1))
+                .map { field.offset(from: field.beginningOfDocument, to: $0) }
+        }
+        let from = min(max(range.location, sides.min() ?? 0), NSMaxRange(range))
         return NSRange(location: from, length: NSMaxRange(range) - from)
     }
 

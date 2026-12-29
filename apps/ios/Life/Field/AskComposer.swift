@@ -166,7 +166,7 @@ struct AskComposer<Plus: View>: View {
                                 ? Composer.accessibilityLineRange
                                 : Composer.inlineLineRange)
                     )
-                    .shows(landed: run.landedWords, lines: Composer.stackedLineRange.upperBound)
+                    .shows(landed: run.landedWords, in: text, lines: Composer.stackedLineRange.upperBound)
                     .opacity(hidesTextField ? 0.001 : 1)
                     .accessibilityHidden(hidesTextField)
                     // Never set `.allowsHitTesting(false)` on `TextField`: in UIKit, `isUserInteractionEnabled = false`
