@@ -966,7 +966,8 @@ struct CardFullScreenView: View {
     }
 
     private func hasRating(_ ask: RequestThreadItem) -> Bool {
-        guard !isRatingClosed else { return false }
+        // Right after his answer the page only confirms it, then goes back: the rating waits for the settled ask's page.
+        guard !isRatingClosed, tapped == nil else { return false }
         if rated != nil { return true }
         // Life offers it on one card a day, in its zone (`rateOffersOf`).
         return ask.closed?.rate != nil && ask.closed?.rate?.mark == nil

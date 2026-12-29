@@ -665,6 +665,17 @@ const checks: Record<string, () => void> = {
       ".threadRequestCard(isOnCard)"
     );
   },
+  "request-page-ends-with-draft": () => {
+    const page = app("Items/CardFullScreenView");
+    const [context = "", actions = ""] = page.split("func askActionsPane");
+    expect(context).toContain("matter: matterLine");
+    expect(actions).not.toContain("matterLink(");
+    const header = app("Items/AskHeader");
+    expect(header.indexOf("Text(title)")).toBeGreaterThan(-1);
+    expect(header.indexOf('lead: "Part of"')).toBeGreaterThan(
+      header.indexOf("Text(title)")
+    );
+  },
   "thread-catch-up-pill": () => {
     expect(app("Root/RootView")).toContain(".unreadAbove($0.count)");
     expect(app("Messaging/NewMessagesPill")).toContain(

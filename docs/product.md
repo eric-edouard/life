@@ -541,7 +541,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   While Life writes or changes one the row is Stop; one that didn't go
   says why and offers Try again. Away from his computer only Send is off ("Your computer is offline"), and a Send never
   waits in a queue. Later (one tap, with when it comes back) is on the card and matter page, "No reply needed" on the
-  card. His edit anywhere is the draft everywhere, and takes back the
+  card. On the card page its matter is "Part of <matter> ↗" directly under the title; under the draft are only its buttons and what came of
+  them, and nothing there moves from Send until the page goes back. His edit anywhere is the draft everywhere, and takes back the
   notification that showed the old words.
 - When he opens the app, Life may say one thing first, once in his day. His day begins when he comes back after a rest
   (3 hours without opening Life or asking it anything, and never before 4:00 where he is), so a look at 3 in the morning

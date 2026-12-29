@@ -35,18 +35,19 @@ import XCTest
         let shortPill = app.buttons["Draft ready"].exists
         let matterButtons = app.buttons.matching(NSPredicate(format: "label == %@", "Part of Plan autumn cabin trip"))
         let matterBtn = matterButtons.firstMatch
+        let lastRow = element(AID.draftMore(shortRef))
         let composer = app.descendants(matching: .any).matching(
             NSPredicate(
                 format:
                     "label CONTAINS 'Ask Life to change this draft' OR placeholderValue CONTAINS 'Ask Life to change this draft'"
             )
         ).firstMatch
-        let titleToMatterGap =
-            (matterBtn.exists && shortTitle.exists) ? (matterBtn.frame.minY - shortTitle.frame.maxY) : -1
+        let shortGap = (lastRow.exists && composer.exists) ? (composer.frame.minY - lastRow.frame.maxY) : -1
+        let lastRowMaxY: CGFloat = lastRow.exists ? lastRow.frame.maxY : -1
         let matterMinY: CGFloat = matterBtn.exists ? matterBtn.frame.minY : -1
         let composerMinY: CGFloat = composer.exists ? composer.frame.minY : -1
         print(
-            "[DR1] SHORT y0=\(fmt(shortY0)) y2=\(fmt(shortY2)) delta=\(fmt(shortY2 - shortY0)) pill=\(shortPill) matterCount=\(matterButtons.count) matterMinY=\(fmt(matterMinY)) titleToMatterGap=\(fmt(titleToMatterGap)) composerMinY=\(fmt(composerMinY))"
+            "[DR1] SHORT y0=\(fmt(shortY0)) y2=\(fmt(shortY2)) delta=\(fmt(shortY2 - shortY0)) pill=\(shortPill) matterCount=\(matterButtons.count) matterMinY=\(fmt(matterMinY)) lastRowMaxY=\(fmt(lastRowMaxY)) composerMinY=\(fmt(composerMinY)) gap=\(fmt(shortGap))"
         )
         saveShot("short-arrival-2s")
         if !captureOnly {
@@ -149,16 +150,20 @@ import XCTest
         Thread.sleep(forTimeInterval: 0.6)
         app.swipeUp()
         Thread.sleep(forTimeInterval: 0.8)
-        let longMatter = app.buttons["Part of Plan autumn cabin trip"]
+        let longLastRow = element(AID.draftMore(longRef))
         let longComposer = app.descendants(matching: .any).matching(
             NSPredicate(
                 format:
                     "label CONTAINS 'Ask Life to change this draft' OR placeholderValue CONTAINS 'Ask Life to change this draft'"
             )
         ).firstMatch
+        let longGap =
+            (longLastRow.exists && longComposer.exists) ? (longComposer.frame.minY - longLastRow.frame.maxY) : -1
+        let longLastRowMaxY: CGFloat = longLastRow.exists ? longLastRow.frame.maxY : -1
+        let longComposerMinY: CGFloat = longComposer.exists ? longComposer.frame.minY : -1
         let pillAtBottom = pill.exists
         print(
-            "[DR1] LONG_BOTTOM matterVisibleAtBottom=\(longMatter.exists && longMatter.isHittable) composerMinY=\(fmt(longComposer.exists ? longComposer.frame.minY : -1)) pillAtBottom=\(pillAtBottom)"
+            "[DR1] LONG_BOTTOM lastRowMaxY=\(fmt(longLastRowMaxY)) composerMinY=\(fmt(longComposerMinY)) gap=\(fmt(longGap)) pillAtBottom=\(pillAtBottom)"
         )
         saveShot("long-bottom")
         if !captureOnly {
