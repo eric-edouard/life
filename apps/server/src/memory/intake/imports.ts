@@ -19,6 +19,7 @@ import type {
   ExportConversation,
   ExportDoor,
   KeptExport,
+  OpenZip,
 } from "../../sources/shared/contract";
 import { loadTruth } from "../identity/read-truth";
 import { meContext } from "../runs/model-context";
@@ -314,8 +315,27 @@ type Exportable = Descriptor & { exports: ExportDoor };
 export const exportSourceOf = (path: string) =>
   SOURCES.find((s): s is Exportable => Boolean(s.exports?.isExport(path)));
 
+/** Extracts a non-assistant zipped export (e.g. WhatsApp `.zip`) via the registered source doors, or returns `null`. */
+export async function extractZipExport(
+  zipPath: string,
+  intoDir: string,
+  opts: { maxBytes?: number; openZip: OpenZip }
+): Promise<{ path: string; source: Exportable } | null> {
+  for (const s of SOURCES) {
+    const door = s.exports;
+    if (!door?.extractZip) {
+      continue;
+    }
+    const extracted = await door.extractZip(zipPath, intoDir, opts);
+    if (extracted !== null) {
+      return { path: extracted, source: { ...s, exports: door } };
+    }
+  }
+  return null;
+}
+
 export const NOT_AN_EXPORT =
-  "That is no export Life reads: a claude.ai or ChatGPT export, an Instagram export (unzipped), a WhatsApp chat's .txt (or the folder holding it), or a Life export. Nothing was kept.";
+  "That is no export Life reads: a claude.ai or ChatGPT export, an Instagram export (unzipped), a WhatsApp chat's .zip or .txt (or the folder holding it), or a Life export. Nothing was kept.";
 
 /** What a door reads an export with: his names in truth/ for his own side (none before `init`: a dry run needs no Life), and Life's zone now. */
 export const exportContextNow = async (): Promise<ExportContext> => ({

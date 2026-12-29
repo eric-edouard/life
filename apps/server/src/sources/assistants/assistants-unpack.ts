@@ -1,4 +1,4 @@
-import { createWriteStream, lstatSync, statfsSync, statSync } from "node:fs";
+import { createWriteStream, lstatSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 
@@ -7,18 +7,43 @@ import { openPromise } from "yauzl";
 
 import { cloneFileAtomically } from "../../core/files";
 import type { SourceName } from "../../core/source-name";
+import type { ZipArchive } from "../shared/contract";
+import {
+  ExportRefused,
+  freeBytesAt,
+  refuseIfTooLarge,
+} from "../shared/contract";
 import { exportFilesOf, firstFormat, isIoError } from "./assistants-exports";
 import type { Assistant } from "./assistants-parse";
 import { FORMATS } from "./assistants-parse";
 import { PART } from "./assistants-records";
 
+export { ExportRefused, refuseIfTooLarge } from "../shared/contract";
+
+/** Opens a `.zip` archive with raw (un-normalized) entry names (`decodeStrings: false`) using statically bundled `yauzl`. */
+export async function openZipArchive(path: string): Promise<ZipArchive> {
+  const zip = await openPromise(path, {
+    autoClose: false,
+    decodeStrings: false,
+  });
+  return {
+    close: () => zip.close(),
+    async *eachEntry() {
+      for await (const entry of zip.eachEntry()) {
+        yield {
+          compressedSize: entry.compressedSize,
+          externalFileAttributes: entry.externalFileAttributes,
+          fileName: entry.fileName,
+          openReadStream: () => zip.openReadStreamPromise(entry),
+          uncompressedSize: entry.uncompressedSize,
+        };
+      }
+    },
+  };
+}
+
 // An assistant's export as he has it (the .zip from the mail, or its folder) taken into a folder of Life's own: its
 // conversation files alone, each written under its bare name. A file in it is a stranger's until proven otherwise.
-
-/** An export Life won't import, in words for him. */
-export class ExportRefused extends Error {
-  override name = "ExportRefused";
-}
 
 /** What he calls the assistant. */
 export const assistantLabelOf = (source: SourceName) =>
@@ -29,13 +54,9 @@ export const UNREADABLE_EXPORT =
   "This isn’t an export Life can read. Choose the .zip you got by email.";
 
 const TOO_LARGE = "This file is too large to be an export.";
-/** No assistant's export holds this much text: past it, it is a zip bomb. */
-const MOST_BYTES = 8 * 1024 ** 3;
 /** Text packs about ten times smaller. A large file packed far tighter than this is made to fill the memory. */
 const MOST_TIMES_PACKED = 100;
 const LARGE_BYTES = 256 * 1024 ** 2;
-/** Life never fills the disk: this much stays free. */
-const SPARE_BYTES = 1024 ** 3;
 const PRIVATE_MODE = 0o600;
 /** A zip packs the file's Unix mode in the attributes' high half, its kind in the top four bits: this one is a link. */
 const LINK = 0o12;
@@ -45,23 +66,6 @@ const isLink = (entry: Entry) =>
   Math.floor(entry.externalFileAttributes / KIND_AT) === LINK;
 const isConversations = (name: string) =>
   name === "conversations.json" || PART.test(name);
-
-/** Refuses what would not fit: more than any export holds, or more than this computer has room for. */
-export function refuseIfTooLarge(bytes: number, freeBytes: number) {
-  if (bytes > MOST_BYTES) {
-    throw new ExportRefused(TOO_LARGE);
-  }
-  const missing = bytes + SPARE_BYTES - freeBytes;
-  if (missing > 0) {
-    throw new ExportRefused(
-      `This computer needs ${Math.ceil(missing / 1e9)} GB more space to open this file.`
-    );
-  }
-}
-const freeAt = (dir: string) => {
-  const { bavail, bsize } = statfsSync(dir);
-  return bavail * bsize;
-};
 
 /** The zip's conversation files, nearest its top (a folder zipped again holds them one level down). */
 async function conversationEntries(zip: ZipFile) {
@@ -91,7 +95,7 @@ async function unpackZip(path: string, into: string) {
     if (bytes > LARGE_BYTES && bytes > packed * MOST_TIMES_PACKED) {
       throw new ExportRefused(TOO_LARGE);
     }
-    refuseIfTooLarge(bytes, freeAt(into));
+    refuseIfTooLarge(bytes, freeBytesAt(into));
     for (const entry of entries) {
       // Its bytes are held to the size it states (`validateEntrySizes`), so the total above holds.
       await pipeline(
@@ -118,7 +122,7 @@ function copyFolder(path: string, into: string) {
   }
   refuseIfTooLarge(
     files.reduce((n, { stat }) => n + stat.size, 0),
-    freeAt(into)
+    freeBytesAt(into)
   );
   for (const { name } of files) {
     cloneFileAtomically(join(path, name), join(into, name));
