@@ -186,10 +186,13 @@ public struct DerivedAudioDirectory: Sendable {
         try FileManager.default.removeItem(at: audioURL(deviceID, pages: pages))
     }
 
-    /// One playback sidecar, by its file name (`sidecarFiles`).
+    /// One playback sidecar, by its file name (`sidecarFiles`). Its device is the folder it is in: one written before the
+    /// folder moved (`migrateDeviceID`) still names the old one, and a write by that name fails.
     public func segment(deviceID: String, named name: String) throws -> PlaybackSegment {
-        try JSONDecoder.json().decode(
+        var segment = try JSONDecoder.json().decode(
             PlaybackSegment.self, from: Data(contentsOf: directory(deviceID).appending(path: name)))
+        segment.deviceID = deviceID
+        return segment
     }
 
     /// Decode gaps of the device: bad packets inside playback files and pages that could not be read at all.
@@ -248,7 +251,7 @@ public struct DerivedAudioDirectory: Sendable {
     }
 
     func segment(_ deviceID: String, pages: ClosedRange<UInt64>) -> PlaybackSegment? {
-        try? JSONDecoder.json().decode(PlaybackSegment.self, from: Data(contentsOf: sidecarURL(deviceID, pages: pages)))
+        try? segment(deviceID: deviceID, named: sidecarURL(deviceID, pages: pages).lastPathComponent)
     }
 
     func write(_ segment: PlaybackSegment) throws {
