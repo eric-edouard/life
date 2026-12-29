@@ -1,7 +1,7 @@
 # Quiet attention: Life follows less and speaks first [IMPLEMENTING]
 
 Created: 2026-12-22
-Updated: 2026-12-26
+Updated: 2026-12-29
 Branch: t3/rethink-proactive-life-thread
 Thread: 18421423-69a8-409d-9e6a-b3ad65a6acde
 
@@ -212,6 +212,14 @@ Third review on `fe6837e1a8`: one blocking, for PR 2 only (his own tick or remov
 - **First nightly look on his Mac:** 104 only noticed, 40 already covered, 12 followed, 5 done, 13 left for another night. It followed 6 of the 8 important steps. One is retried nightly; one can't be read again, because its quote predates a deletion of his.
 - **PR 1b waits for the next version** (the owner, 23 Dec).
 
+## Check of 29 Dec
+
+- **Works live:** the move, nights, backups, voice, sign-ins, matters, questions in the chat, the Inbox gone, "what do I need to do".
+- **Tell now had never told him anything:** 12 chosen since 25 Dec, none delivered. It was switched off with agents that work only when asked, and an hour just after midnight counted as past. Fixed in #6479.
+- **Reminders were late from 26 to 28 Dec:** agents could not start after the move. Fixed by #6356 and #6387; one has since rung on time.
+- **Followed too much?** 46 matters opened in three days: 12 were replies he owes, by design, and most closed within hours.
+- **Nothing consequential missed** against a separate list made from his sources.
+
 ## Milestones
 
 - [x] Nothing important slips · A06 (#4747)
@@ -221,7 +229,8 @@ Third review on `fe6837e1a8`: one blocking, for PR 2 only (his own tick or remov
 - [x] Life speaks first · A04 (#4751)
 - [x] Broken setup reaches him (#4994)
 - [x] Inbox deleted · A05 (#5013)
-- [x] "Tell now": landed 24 Dec, #5207 (server only; not seen live yet)
+- [x] "Tell now": landed 24 Dec, #5207
+- [x] "Tell now" really reaches him (#6479, landed 29 Dec; not seen live yet)
 - [x] A move keeps what Life already read (#6028, landed 26 Dec)
 - [x] A long page of the voice feed answers in time (#6031, landed 26 Dec, seen live on the new computer)
-- [ ] A week of real use, measured (starts once Life runs on its new computer)
+- [ ] A week of real use, measured (starts the first full day Life runs a release with #6479; checked 31 Dec)
