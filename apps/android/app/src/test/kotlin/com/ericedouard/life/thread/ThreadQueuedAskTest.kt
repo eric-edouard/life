@@ -51,12 +51,17 @@ class ThreadQueuedAskTest {
         val job2 = Job()
         try {
             val restarted = kit.model(CoroutineScope(coroutineContext + job2))
+            // Load persisted phone state while Life is unreachable so the earlier ask stays unsettled.
+            kit.isAway = true
+            restarted.refresh()
+            kit.isAway = false
             assertEquals(listOf(queuedId), restarted.queuedAsks.map { it.id })
             assertEquals(queuedKey, restarted.queuedAsks.single().key)
 
             // Before the earlier ask settles, draining must not overtake it.
             restarted.drainNextQueuedAskIfIdle()
             assertEquals(listOf(queuedId), restarted.queuedAsks.map { it.id })
+            assertTrue(kit.asks.isEmpty())
 
             // Refresh settles/flushes the earlier ask first, then drains the queued follow-up once with its persisted key.
             restarted.refresh()
@@ -74,6 +79,7 @@ class ThreadQueuedAskTest {
         val job3 = Job()
         try {
             val afterDrain = kit.model(CoroutineScope(coroutineContext + job3))
+            afterDrain.refresh()
             assertTrue(afterDrain.queuedAsks.isEmpty())
         } finally {
             job3.cancel()
@@ -108,6 +114,7 @@ class ThreadQueuedAskTest {
         val job2 = Job()
         try {
             val restarted = kit.model(CoroutineScope(coroutineContext + job2))
+            restarted.refresh()
             assertTrue(restarted.queuedAsks.isEmpty())
         } finally {
             job2.cancel()
