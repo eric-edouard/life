@@ -675,10 +675,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   conversation without him is deleted after 24 hours (7 days when it could not be heard), never exported or backed up. Under "Words
   only" the audio is heard under the speech settings below, then deleted, but for one clip of up to 10 seconds per
   named person, kept to recognize them. Backups made earlier keep what they hold. Without local speech recordings wait, never the cloud.
-- What he dictates to his computer the pendant hears as ordinary speech, under the same settings as the rest (his decision of 22 Dec 2026).
+- What he dictates to his phone or computer the pendant hears as ordinary speech, under the same settings as the rest (his decisions of 22 and 29 Dec 2026).
 - Pendant recordings and chat voice notes (including past notes read during a backfill) stay on this Mac in local mode.
-  The iPhone excludes phone dictation intervals by time. An inaccurate Omi timestamp can put the pendant's copy
-  of dictated speech outside that interval, where it follows the same speech settings.
   With explicit cloud speech permission, Life sends audio and vocabulary hints that can name people to Microsoft MAI
   Transcribe 2.5 on Azure via OpenRouter (`openrouter.ai`, billed per use, zero retention required, collection denied).
   Hybrid mode sends only the parts identified as outside English, French, German, Spanish, Italian and Portuguese.
