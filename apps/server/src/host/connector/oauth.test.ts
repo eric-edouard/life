@@ -7,6 +7,7 @@ import {
   rmSync,
   mkdtempSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Hono } from "hono";
@@ -58,6 +59,7 @@ import {
   exportMoveOAuthHandoff,
   mergeMoveOAuthHandoff,
   isPairedClient,
+  isPairedOwnersApp,
   isPairedToken,
   isPairedPhone,
   readPairedApps,
@@ -536,6 +538,8 @@ const phoneOf = async (access: string) => {
 // What `LifeOAuth.kt` sends: its name, its address and the QR's proof. Its token opens the phone's own routes.
 test("Life for Android, paired by the QR, may read and answer the computer's updates; by a typed code it may not", async () => {
   const back = "http://127.0.0.1/life-app";
+  const dir = mkdtempSync(join(tmpdir(), "oauth-host-update-"));
+  onTestFinished(() => rmSync(dir, { force: true, recursive: true }));
   const app = new Hono<Admitted>()
     .use(async (c: Context<Admitted>, next: Next): Promise<Response | void> => {
       const token = c.req.header("authorization") ?? "";
@@ -546,7 +550,17 @@ test("Life for Android, paired by the QR, may read and answer the computer's upd
       c.set("auth", { ...auth, token });
       return await next();
     })
-    .route("/", hostUpdateRoutes());
+    .route(
+      "/",
+      hostUpdateRoutes({
+        android: () => undefined,
+        dir,
+        enabled: () => true,
+        now: clock,
+        paired: isPairedOwnersApp,
+        pilot: () => undefined,
+      })
+    );
   const statusOf = async (proof?: string) => {
     const client = await registered("Life for Android", back);
     const code = pair(undefined, undefined, PHONE_PROOF);
