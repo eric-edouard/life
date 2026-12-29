@@ -112,6 +112,7 @@ export function insertThreadEntryWithFiles(
   e: {
     askedAt: string;
     files?: readonly { id: string; name: string; type: string }[];
+    isFromConnectedAssistant?: boolean;
     isFromNotification?: boolean;
     isLiveVoice?: boolean;
     isPartlyUnconfirmed?: boolean;
@@ -163,6 +164,12 @@ export function insertThreadEntryWithFiles(
   }
   if (e.isFromNotification === true) {
     markFromNotification(db, id);
+  }
+  if (e.isFromConnectedAssistant === true) {
+    runWrite(db, "insert into cursor (name, value) values (?, ?)", [
+      `thread_assistant:${id}`,
+      "1",
+    ]);
   }
   for (const [position, f] of (e.files ?? []).entries()) {
     runWrite(
