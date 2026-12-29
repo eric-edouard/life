@@ -2417,10 +2417,8 @@ public final class LifeThread {
     private func cancelWake(of ask: ThreadEntry) {
         guard let wake = ask.wakeStart else { return }
         // A later Stop must not cover other recordings made since this ask went.
-        let record = wire.first { $0.id == ask.entry }
-        let start = ask.speechStart ?? record?.speechStart
-        let cancel = HeyLifeCancel(wakeStart: wake, rest: start.flatMap { $0 > wake ? $0 : nil })
-        enqueueWakeCancels([cancel], through: record?.speechEnd ?? ask.at)
+        let cancel = HeyLifeCancel(wakeStart: wake, rest: ask.speechStart.flatMap { $0 > wake ? $0 : nil })
+        enqueueWakeCancels([cancel], through: ask.at)
     }
 
     /// Stop the active ask targeted by the composer, reusing the exact-ask stop path.
@@ -2450,7 +2448,8 @@ public final class LifeThread {
         }
         owedStops[id] = OwedStop(key: key, at: now())
         save()
-        cancelWake(of: entry)
+        // Only the sending phone can cancel a wake. Other devices stop the exact ask by key.
+        if let local = pending.first(where: { $0.id == id }) { cancelWake(of: local) }
         await flushStops()
     }
 

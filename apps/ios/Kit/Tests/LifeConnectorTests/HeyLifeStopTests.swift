@@ -42,7 +42,8 @@ private func spokenWireEntry(
 @MainActor @Test func acceptedWireHeyLifeBubbleStopsOnlyOnAuthoritativeOutcome() async throws {
     let life = FakeLife()
     let thread = LifeThread(api: life)
-    let running = try spokenWireEntry(11, askKey: "entry_aabbccddeeff")
+    var running = try spokenWireEntry(11, askKey: "entry_aabbccddeeff")
+    running.wakeStart = running.at.addingTimeInterval(-5)
     thread.adopt([running])
 
     let row = try #require(thread.entries.first)
@@ -52,7 +53,7 @@ private func spokenWireEntry(
 
     life.asked = { _ in #"{"done":true}"# }
     // Refresh returns the still-winding-down entry first: must stay `.stopping`, never falsely confirmed.
-    thread.refreshConversation = { [weak thread] in thread?.adopt([running]) }
+    thread.refreshConversation = { [weak thread, running] in thread?.adopt([running]) }
     await thread.stop(row.id)
 
     #expect(life.askedKeys.withLock { $0 } == ["entry_aabbccddeeff"])
