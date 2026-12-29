@@ -214,6 +214,12 @@ function makeFakeResticExec(opts: {
           stderr: "",
           stdout: `${JSON.stringify({ message_type: "summary", snapshot_id: "raw-voice-snap-1" })}\n`,
         });
+      case "check":
+        return execRes({
+          code: 0,
+          stderr: "",
+          stdout: "",
+        });
       case "tag":
         return execRes({
           code: 0,
