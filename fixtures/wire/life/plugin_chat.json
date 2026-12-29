@@ -1,5 +1,6 @@
 {
   "name": "Side chat",
+  "pluginId": "side-chat",
   "model": {
     "id": "acme/example-70b-preview:nitro",
     "name": "Example 70B",
