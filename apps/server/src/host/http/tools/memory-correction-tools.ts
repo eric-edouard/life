@@ -152,10 +152,7 @@ export const DELETE_FROM_MEMORY = sharedWrite({
           "confirmation digest did not match the current preview; preview again."
         );
       }
-      return await submitPendingDeletion(
-        { ...request, said },
-        preview as Record<string, unknown>
-      );
+      return await submitPendingDeletion({ ...request, said });
     }
     // Only a deletion that stands leaves a receipt (a preview, or a `confirm` of another set, deletes nothing), kept
     // even when his list app then refuses removing its to-do items (`todoError`).

@@ -253,16 +253,22 @@ test("voice-reader-route-contract: every allowed Life read and write has a non-d
     const [method = "", path = ""] = route.split(" ");
     const operation = api.paths[path]?.[method.toLowerCase()];
     expect(operation, route).toBeDefined();
+    const hasDeleteBody =
+      method === "DELETE" &&
+      operation?.requestBody?.content?.["application/json"]?.schema !==
+        undefined;
     const deleteOperation =
-      method === "DELETE"
+      method === "DELETE" && !hasDeleteBody
         ? DeleteWriteOperation.safeParse(operation).data
         : undefined;
     expect(
-      method === "DELETE" ? deleteOperation?.parameters.length : 1,
+      method === "DELETE" && !hasDeleteBody
+        ? deleteOperation?.parameters.length
+        : 1,
       route
     ).toBeGreaterThan(0);
     expect(
-      method === "DELETE"
+      method === "DELETE" && !hasDeleteBody
         ? deleteOperation?.responses["200"].content["application/json"].schema
         : operation?.requestBody?.content?.["application/json"]?.schema,
       route

@@ -1052,6 +1052,89 @@ test("Gap 4 caller matrix: connected assistant cannot approve plugins or confirm
     );
     expect(macDeny.isError, firstText(macDeny)).not.toBe(true);
     expect(isPendingPluginAction(actionCard.id, pluginsDir)).toBe(false);
+
+    // End-to-end connected-assistant delete_from_memory: preview -> confirm creates a card without leaking `said` ->
+    // assistant cannot answer its own deletion card -> owner phone app confirms and runs the deletion strictly once.
+    const { isPendingDeletion } = await import("../acts/pending-deletions");
+    const { OWNER_REQUESTS } =
+      await import("../../memory/owner-requests/submitted-request-events");
+    const { readFileSync } = await import("node:fs");
+    const insRes = await callTool(
+      { agent: undefined, client_id: "phone", phone: true },
+      "apply_owner_instruction",
+      {
+        said: "Never mention synthetic gap4 instruction",
+        scope: "synthetic gap4 topic",
+        text: "Never mention synthetic gap4 instruction",
+      }
+    );
+    expect(insRes.isError, firstText(insRes)).not.toBe(true);
+    const createdIns = (
+      JSON.parse(firstText(insRes)) as {
+        line: { id: string };
+      }
+    ).line;
+    const secretSaid = "Delete synthetic gap4 confidential phrase";
+    const previewRes = await callTool(
+      { agent: undefined },
+      "delete_from_memory",
+      { refs: [createdIns.id], said: secretSaid }
+    );
+    expect(previewRes.isError, firstText(previewRes)).not.toBe(true);
+    const previewJson = JSON.parse(firstText(previewRes)) as {
+      confirm: string;
+    };
+    expect(previewJson.confirm).toMatch(/^[0-9a-f]{16}$/);
+
+    const assistantConfirm = await callTool(
+      { agent: undefined },
+      "delete_from_memory",
+      {
+        confirm: previewJson.confirm,
+        refs: [createdIns.id],
+        said: secretSaid,
+      }
+    );
+    expect(assistantConfirm.isError, firstText(assistantConfirm)).not.toBe(
+      true
+    );
+    const pendingJson = JSON.parse(firstText(assistantConfirm)) as {
+      pendingApproval: boolean;
+      ref: string;
+    };
+    expect(pendingJson.pendingApproval).toBe(true);
+    expect(isPendingDeletion(pendingJson.ref)).toBe(true);
+    // Append-only requests-for-owner.jsonl never contains the owner's `said` phrase.
+    expect(readFileSync(OWNER_REQUESTS, "utf8")).not.toContain(secretSaid);
+
+    // Connected assistant is refused from answering its own deletion confirmation card.
+    const assistantAnswer = await callTool(
+      { agent: undefined },
+      "answer_request_for_owner",
+      {
+        cardVersion: await cardVersionFor(pendingJson.ref),
+        options: ["allow"],
+        ref: pendingJson.ref,
+      }
+    );
+    expect(assistantAnswer).toMatchObject({ isError: true });
+    expect(firstText(assistantAnswer)).toContain(
+      "Confirm or cancel this deletion in Life on your phone or Mac."
+    );
+    expect(isPendingDeletion(pendingJson.ref)).toBe(true);
+
+    // Owner phone app confirms and executes the deletion strictly once.
+    const ownerConfirm = await callTool(
+      { agent: undefined, client_id: "phone", phone: true },
+      "answer_request_for_owner",
+      {
+        cardVersion: await cardVersionFor(pendingJson.ref),
+        options: ["allow"],
+        ref: pendingJson.ref,
+      }
+    );
+    expect(ownerConfirm.isError, firstText(ownerConfirm)).not.toBe(true);
+    expect(isPendingDeletion(pendingJson.ref)).toBe(false);
   } finally {
     rmSync(pluginDir, { force: true, recursive: true });
   }

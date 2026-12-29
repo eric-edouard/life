@@ -41,7 +41,7 @@ describe("phone-push-tokens store", () => {
     // Revoking phone-a + a sibling registration clears both tokens while keeping phone-b.
     const taken = takeRevokedPhonePushTokens(
       ["phone-a", "phone-a-sibling"],
-      [reminderTokenSibling],
+      { "phone-a-sibling": reminderTokenSibling },
       dir
     );
     expect(taken.tokens.toSorted()).toEqual(
@@ -50,10 +50,15 @@ describe("phone-push-tokens store", () => {
     expect(taken.stillPairedTokens).toEqual([androidTokenB]);
     expect(taken.anyUnknown).toBe(false);
 
-    // Revoking a legacy phone whose token was never recorded sets anyUnknown = true.
-    const legacy = takeRevokedPhonePushTokens(["legacy-phone"], [], dir);
-    expect(legacy.anyUnknown).toBe(true);
-    expect(legacy.stillPairedTokens).toEqual([androidTokenB]);
+    // If one sibling has a reminder token and another sibling has no recorded token, anyUnknown stays true.
+    const mixedSiblings = takeRevokedPhonePushTokens(
+      ["phone-c-known", "phone-c-legacy"],
+      { "phone-c-known": "dd".repeat(32) },
+      dir
+    );
+    expect(mixedSiblings.anyUnknown).toBe(true);
+    expect(mixedSiblings.tokens).toEqual(["dd".repeat(32)]);
+    expect(mixedSiblings.stillPairedTokens).toEqual([androidTokenB]);
   });
 
   test("persists pendingClearAll and pendingRevoked when voice server is down and clears them on flush", () => {

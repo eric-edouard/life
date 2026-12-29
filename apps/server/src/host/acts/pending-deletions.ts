@@ -103,11 +103,7 @@ export function isPendingDeletion(
  * Builds the plain request card for confirming a connected assistant's deletion request.
  * Never includes `said` or raw `cuts` phrases so deleted words never enter append-only `requests-for-owner.jsonl`.
  */
-export function pendingDeletionAskOf(
-  request: DeletionRequest,
-  preview: Record<string, unknown>,
-  now: Date
-) {
+export function pendingDeletionAskOf(request: DeletionRequest, now: Date) {
   const refCount = request.refs?.length ?? 0;
   const cutCount = request.cuts?.length ?? 0;
   const parts: string[] = [];
@@ -117,20 +113,9 @@ export function pendingDeletionAskOf(
   if (cutCount > 0) {
     parts.push(`${cutCount} ${cutCount === 1 ? "text cut" : "text cuts"}`);
   }
-  const counts = preview.counts;
   const summaryLines = [
     "A connected assistant asked to delete from your memory.",
     ...(parts.length > 0 ? [`Scope: ${parts.join(" and ")}.`] : []),
-    ...(typeof counts === "object" && counts !== null
-      ? [
-          `Preview: ${
-            Object.entries(counts as Record<string, unknown>)
-              .filter(([, v]) => typeof v === "number" && v > 0)
-              .map(([k, v]) => `${v} ${k}`)
-              .join(", ") || "matches found"
-          }.`,
-        ]
-      : []),
     "Originals in your apps and backups are not affected.",
   ];
   return {
@@ -154,7 +139,6 @@ export function pendingDeletionAskOf(
  */
 export async function submitPendingDeletion(
   request: DeletionRequest,
-  preview: Record<string, unknown>,
   dir = LIFE_STATE_DIR
 ): Promise<{
   confirm: string;
@@ -175,7 +159,7 @@ export async function submitPendingDeletion(
   });
   const submitted = await submitOwnerRequest(
     OWNER_ASKER,
-    pendingDeletionAskOf(request, preview, now),
+    pendingDeletionAskOf(request, now),
     now,
     undefined,
     { requestId: id }

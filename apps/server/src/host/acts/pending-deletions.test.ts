@@ -34,7 +34,6 @@ describe("pendingDeletionAskOf", () => {
         refs: ["obs_000000000001"],
         said: secretSaid,
       },
-      { counts: { observations: 1 } },
       new Date("2026-12-29T10:00:00Z")
     );
     const serialized = JSON.stringify(ask);

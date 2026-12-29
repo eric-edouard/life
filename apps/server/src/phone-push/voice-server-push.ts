@@ -299,7 +299,7 @@ export async function flushPendingPushClears(): Promise<boolean> {
  */
 export async function clearRevokedPhonePush(
   removedClientIds: readonly string[],
-  forgottenTokens: readonly string[],
+  forgottenTokens: Readonly<Record<string, string>>,
   hasRemainingPairedPhone: boolean
 ): Promise<void> {
   for (const id of removedClientIds) {
