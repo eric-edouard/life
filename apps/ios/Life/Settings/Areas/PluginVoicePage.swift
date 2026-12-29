@@ -9,6 +9,8 @@ import SwiftUI
 /// Voice picker opened by a `voice` control row: language picker on top, horizontal filter chips
 /// (gender, pitch, accent place), and a lazy list of up to 2,150 voices with one-at-a-time preview playback.
 struct PluginVoicePage: View {
+    private static let noVoices = "Could not load voices."
+
     let pluginID: String
     let settingKey: String
     #if DEBUG
@@ -287,11 +289,10 @@ struct PluginVoicePage: View {
         defer { isLoading = false }
         do {
             try await voices.refresh()
+            failure = voices.all.isEmpty ? Self.noVoices : nil
             syncCatalog()
         } catch {
-            if voices.all.isEmpty {
-                failure = "Could not load voices."
-            }
+            if voices.all.isEmpty { failure = Self.noVoices }
         }
     }
 

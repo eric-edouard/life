@@ -39,16 +39,21 @@
         @State private var session = LiveVoiceSession()
         @State private var door = OutsideThreadDoor()
         @State private var demoThread: LifeThread?
+        @State private var isReady = false
 
         var body: some View {
-            demoContent
-                .background(Palette.bg.ignoresSafeArea())
-                .preferredColorScheme(CatalogView.scheme)
-                .modifier(OptionalDynamicType(size: Self.demoDynamicType))
-                .onAppear {
-                    voices.demo = E2ELiveVoice.demoVoicesLarge
-                    applyInitialState()
-                }
+            Group {
+                // The page reads its voices as it appears: the made-up ones are there first.
+                if isReady { demoContent } else { Color.clear }
+            }
+            .background(Palette.bg.ignoresSafeArea())
+            .preferredColorScheme(CatalogView.scheme)
+            .modifier(OptionalDynamicType(size: Self.demoDynamicType))
+            .onAppear {
+                voices.demo = E2ELiveVoice.demoVoicesLarge
+                applyInitialState()
+                isReady = true
+            }
         }
 
         @ViewBuilder private var demoContent: some View {
