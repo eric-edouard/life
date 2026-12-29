@@ -301,7 +301,7 @@ extension ServerClient {
 
     private func persisted(for key: String?) -> Persisted? {
         guard let key, let data = defaults.data(forKey: Self.storageKey),
-            let saved = try? JSONDecoder.json().decode(Persisted.self, from: data),
+            let saved = try? JSONDecoder().decode(Persisted.self, from: data),
             saved.pairingKey == key
         else { return nil }
         return saved
