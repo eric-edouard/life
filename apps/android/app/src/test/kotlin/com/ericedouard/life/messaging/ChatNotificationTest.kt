@@ -110,7 +110,7 @@ class ChatNotificationTest {
         chatRef = "chat:whatsapp|c1",
         isGroup = isGroup,
         messages = messages,
-        name = if (isGroup) "Weekend" else "Alice",
+        name = if (isGroup) "Weekend" else "Nora",
         networkLabel = "WhatsApp",
         pushId = "0123456789abcdef",
         reaction = reaction,
@@ -162,7 +162,7 @@ class ChatNotificationTest {
 
         assertEquals(
             "Reacted ❤️ to “See you at 8”",
-            ChatNotificationCopy.summaryBody(payload(reaction = ChatNotificationReaction("2026-12-28T10:01:00Z", "❤️", "See you at 8", "Alice"))),
+            ChatNotificationCopy.summaryBody(payload(reaction = ChatNotificationReaction("2026-12-28T10:01:00Z", "❤️", "See you at 8", "Nora"))),
         )
         assertEquals(
             "Ben reacted ❤️ to “See you at 8”",
