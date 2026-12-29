@@ -1,3 +1,4 @@
+import { entriesHeldByMainTurn } from "../../agent-service-reads/main-turn-hold";
 import {
   isRingOver,
   reminderOfEntry,
@@ -135,6 +136,8 @@ function sendOutcome(db: Store, id: number) {
       now - Date.parse(item.at) >= UNSENT_THREAD_PUSH_FOR_MS
     ) {
       replaceUnsentThreadPush(db, item);
+    } else if (entriesHeldByMainTurn(db).has(id)) {
+      // Not in his thread yet: left as it is, sent once the turn that answers him is over.
     } else {
       // A soundless one interrupts nothing, so it never waits for a better moment.
       if (item.unsolicited === true && item.isSoundless !== true) {

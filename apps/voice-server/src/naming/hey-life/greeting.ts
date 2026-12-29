@@ -10,11 +10,11 @@ import { joinedOf } from "../spoken-ask/clip-words";
 /** Maximum pause (seconds) between adjacent words of one anchored wake phrase ("Hey" ... "Life"). */
 const WAKE_WORD_GAP_S = 1;
 /**
- * How far into a first send's audio a word is only a lead-in to the greeting. The phone's audio opens 2 s before the end
+ * How far into a first send's audio a word is only a lead-in to the greeting. The phone's audio opens 3 s before the end
  * of the page its detector fired on (`HeyLifeWakeGate`, `wakePreRollSeconds`): a word after this, before the greeting,
  * was said to a wake this transcript wrote some other way ("Hi Life, don't call yet. Hey Life, call").
  */
-export const LEAD_IN_S = 1;
+const LEAD_IN_S = 1;
 /** Whether all words spanning `[matchStart, matchEnd)` belong to one speaker with no pause over `WAKE_WORD_GAP_S`. */
 function isContiguousWake(
   words: readonly { end: number; start: number }[],
