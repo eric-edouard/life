@@ -236,12 +236,15 @@ class PluginChatPictures : Pictures() {
         "Bottom sheet asking Delete this chat? with Delete and Keep actions.",
         Light,
         Dark,
-        life = { withPluginChat(finishedState()) },
+        life = { withPluginChat(finishedState(budget = """{"fraction": 0.75, "text": "$7.50 left"}""")) },
     ) {
         openPluginChat()
         see("four hours of work into a two hour gap")
+        tapSpoken("Model: $MODEL_NAME")
+        seeSpoken("Budget, $7.50 left")
         tapIcon("Back")
         see("Delete this chat?")
+        waitUntilGone("Budget, $7.50 left")
         see("Delete")
         see("Keep")
     }

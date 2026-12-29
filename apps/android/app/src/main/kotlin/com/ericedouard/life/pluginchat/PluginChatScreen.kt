@@ -181,7 +181,10 @@ internal fun PluginChatScreen(
     // Plain remember (never rememberSaveable) so nothing of the chat enters saved instance state.
     var showDeletePrompt by remember { mutableStateOf(false) }
     var showModelPicker by remember { mutableStateOf(false) }
-    var showBudget by remember { mutableStateOf(false) }
+    val state = model.state
+    val budget = state?.budget?.takeIf { !model.isDeleting }
+    // Starts closed again whenever the budget goes away, so it never opens by itself when one is back.
+    var showBudget by remember(budget == null) { mutableStateOf(false) }
 
     val dictation = dictationHost?.dictation
     val dictationState = dictation?.state?.collectAsState()?.value
@@ -220,6 +223,7 @@ internal fun PluginChatScreen(
 
     val requestBack = {
         focus.clearFocus()
+        showBudget = false
         if (model.canAskDeleteOnBack) {
             showDeletePrompt = true
         } else {
@@ -231,12 +235,10 @@ internal fun PluginChatScreen(
         requestBack()
     }
 
-    val state = model.state
     val currentModel = model.effectiveModel
     val modelTitle = currentModel.name.ifBlank { state?.name.orEmpty().ifBlank { "Chat" } }
     val modelDetail = currentModel.pillDetail
     val spokenModel = if (currentModel.name.isNotBlank()) currentModel.spokenLabel else modelTitle
-    val budget = state?.budget?.takeIf { !model.isDeleting }
     val showComposer = state != null && !model.isDeleting && state.unavailable == null
 
     Scaffold(
