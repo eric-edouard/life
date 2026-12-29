@@ -117,13 +117,13 @@ class Answers(
             (activeRef != card.ref && activeState != null && DraftDelivery.of(activeState) is DraftDelivery.PartlySent)
         if (isPartlySent) {
             if (!isSend) return null
-            val stopped = (activeState as? ActionState.Succeeded)?.proof as? ActionProof.Stopped ?: return null
-            val remainder = stopped.remainder ?: return null
+            val stopped = (activeState as? ActionState.Failed)?.failure?.stopped ?: return null
+            val remainderRef = stopped.remainder ?: return null
             val prior = (runs.cardAnswer(card.ref)?.priorConfirmed ?: 0) + stopped.sent
             val remainderRequest = AnswerRequest(
-                ref = remainder.ref,
+                ref = remainderRef,
                 options = request.options,
-                cardVersion = remainder.cardVersion,
+                cardVersion = stopped.remainderCardVersion,
             )
             return leave(remainderRequest, delivery, isSend = true, rootRef = card.ref, priorConfirmed = prior) { remainderRequest }
         }
