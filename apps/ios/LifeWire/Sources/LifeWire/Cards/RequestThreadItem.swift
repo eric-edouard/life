@@ -328,6 +328,15 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         }
     }
 
+    /// Structured metadata for an exchange the live voice answered without asking Life (`voice_exchange`).
+    public struct VoiceExchange: Codable, Sendable, Equatable {
+        public let heard: String
+
+        public init(heard: String) {
+            self.heard = heard
+        }
+    }
+
     /// Grounded live progress step recorded while an ask is still running, never invented.
     public struct Progress: Codable, Sendable, Equatable {
         public let verb: String
@@ -575,6 +584,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var reminders: [Reminder]?
     /// Structured metadata for a direct peer answer (`peer_direct`).
     public var peerDirect: PeerDirect?
+    /// Structured metadata for an exchange the live voice answered without asking Life (`voice_exchange`).
+    public var voiceExchange: VoiceExchange?
     /// Structured metadata for a computer update announcement (`host_update:<target>`).
     public var hostUpdate: HostUpdateNotice?
     /// True when tapping this answer's notification (while fresh) should start a live voice conversation.

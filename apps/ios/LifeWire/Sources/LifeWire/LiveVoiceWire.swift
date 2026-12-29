@@ -107,6 +107,17 @@ public struct LiveVoiceInputResponse: Decodable, Equatable, Sendable {
     }
 }
 
+/// Body for `POST /live-voice/screen`.
+public struct LiveVoiceScreenRequest: Encodable, Equatable, Sendable {
+    public let conversation: String
+    public let screen: MainSessionScreen
+
+    public init(conversation: String, screen: MainSessionScreen) {
+        self.conversation = conversation
+        self.screen = screen
+    }
+}
+
 /// One voice returned by `GET /live-voice/voices`.
 public struct LiveVoiceVoice: Codable, Equatable, Hashable, Sendable, Identifiable {
     public let id: String
