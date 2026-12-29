@@ -515,7 +515,7 @@ test("older conversion and direct Apple composition keep the same spoken lead", 
     expect(baseline.phase !== undefined).toBe(text.length < 300);
     const packet = seal(current, device, 1, true);
     const restored = receiver(id, true)(packet, device);
-    expect(restored.lead).toEqual(baseline.lead);
+    expect(restored.lead).toEqual(lead);
     reportMeasurement({
       olderApple: size(legacy),
       directApple: size(direct),
