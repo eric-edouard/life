@@ -275,7 +275,7 @@ test("lossless field compression preserves varied near-limit states", () => {
       seal(push, device, Number.MAX_SAFE_INTEGER, true),
       16
     );
-    console.info({ voice, wider });
+    reportMeasurement({ voice, wider });
     expect(Math.max(...wider.before)).toBeLessThanOrEqual(4096);
     expect(wider.after[1]).toBeGreaterThan(4096);
   }
@@ -454,7 +454,7 @@ test("budget long counters, odd token lengths, escapes and varied multilingual t
       }
     }
   }
-  console.info({ largestRelay, largestApple });
+  reportMeasurement({ largestRelay, largestApple });
 });
 
 test("the shipping composer removes agents once, even when escaped text still exceeds its threshold", () => {
@@ -469,7 +469,7 @@ test("the shipping composer removes agents once, even when escaped text still ex
       const restored = receiver(id, true)(packet, device);
       expect(restored).toEqual(push.state);
       const result = measure(push, packet, 512);
-      console.info({ voice, postRemoval: size(push.state), ...result });
+      reportMeasurement({ voice, postRemoval: size(push.state), ...result });
       expect(result.packedRelay).toBeLessThanOrEqual(4096);
       expect(result.after[1]).toBeLessThanOrEqual(4096);
     }
@@ -509,7 +509,7 @@ test("older conversion and direct Apple composition keep the same spoken lead", 
     const packet = seal(current, device, 1, true);
     const restored = receiver(id, true)(packet, device);
     expect(restored.lead).toEqual(baseline.lead);
-    console.info({
+    reportMeasurement({
       olderApple: size(legacy),
       directApple: size(direct),
       encryptedApple: size({ aps: { ...direct.aps, "content-state": packet } }),
