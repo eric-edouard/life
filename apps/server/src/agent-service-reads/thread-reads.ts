@@ -55,10 +55,6 @@ interface OwnerAskRow {
   words: string;
 }
 
-/** Another entry of the same turn with words of Life's (through thread_entry_by_turn). */
-const ANSWERED_WITH =
-  "from thread_entry o where o.turn_id = page.turn_id and o.follows is null and o.deleted_at is null and coalesce(o.answer, '') != ''";
-
 /** Join for what he said to a voice that answered without asking Life (`insertVoiceExchangeEntry`), of the entry `id` names. */
 const joinVoiceExchangeSqlOf = (id: string) =>
   `left join cursor voice_exchange on voice_exchange.name = 'voice_exchange:' || ${id}`;
@@ -67,16 +63,29 @@ const joinVoiceExchangeSqlOf = (id: string) =>
 const threadPageSql = (selection: string): string => `with page as (
     select id, ask_key as askKey, turn_id, asked_at, words, screen, answer, error, refs, reactions, answered_at, follows, acts, wake_start as wakeStart, wake_sent_at as wakeSentAt
     from thread_entry where deleted_at is null and ${selection}
+  ), answered as (
+    select turn_id, id from thread_entry
+    where turn_id in (select turn_id from page where answered_at is not null and follows is null and coalesce(answer, '') = '' and error is null)
+      and follows is null and deleted_at is null and coalesce(answer, '') != ''
+  ), reply_target as (
+    select page.id as page_id,
+      coalesce(
+        min(case when answered.id > page.id then answered.id end),
+        max(case when answered.id < page.id then answered.id end)
+      ) as replyEntry
+    from page
+    join answered on answered.turn_id = page.turn_id
+    where page.answered_at is not null and page.follows is null and coalesce(page.answer, '') = '' and page.error is null
+    group by page.id
   )
   select page.id, askKey, asked_at, words, screen, answer, error, refs, reactions, answered_at, follows, acts, wakeStart, wakeSentAt,
     speech.value as wakeSpeechStart,
     press.value as pressId,
     peer_direct.value as peerDirect,
     voice_exchange.value as heardByVoice,
-    case when answered_at is not null and follows is null and coalesce(answer, '') = '' and error is null then coalesce(
-      (select min(o.id) ${ANSWERED_WITH} and o.id > page.id), (select max(o.id) ${ANSWERED_WITH} and o.id < page.id)
-    ) end as replyEntry
+    reply_target.replyEntry
   from page
+  left join reply_target on reply_target.page_id = page.id
   left join cursor speech on speech.name = 'thread_speech_start:' || page.id
   left join cursor press on press.name = 'thread_press:' || page.id
   left join cursor peer_direct on peer_direct.name = 'peer_direct:' || page.id
