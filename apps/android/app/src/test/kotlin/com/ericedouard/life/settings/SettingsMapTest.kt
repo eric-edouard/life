@@ -67,7 +67,7 @@ class SettingsMapTest {
             when (val home = SettingsMap.home(key, section)) {
                 is SettingsMap.Home.Page -> {}
                 is SettingsMap.Home.Privacy ->
-                    assertTrue("$key is on no page", (key in SettingsMap.groups(home.page, view).keys()) != SettingsMap.isInPlace(key))
+                    assertTrue("$key is on no page", (key in SettingsMap.groups(home.page, view, com.ericedouard.life.pendant.ReportedPendant.Place.Here).keys()) != SettingsMap.isInPlace(key))
                 is SettingsMap.Home.More, SettingsMap.Home.Developer -> assertTrue("$key is on no page", key in listed)
                 is SettingsMap.Home.Section -> throw AssertionError("$key's section ${home.id} is in no area")
             }

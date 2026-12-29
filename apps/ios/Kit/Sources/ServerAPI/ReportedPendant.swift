@@ -275,7 +275,7 @@ extension ServerClient {
 /// Core state for `ReportedPendantStore`, kept in Kit so every read-time comparison
 /// (`sightingAt > lastConnectedHereAt`) and background relaunch path is unit-tested directly.
 @preconcurrency @MainActor @Observable public final class ReportedPendantTracker {
-    private struct Persisted: Codable {
+    private struct Persisted {
         var pairingKey: String
         var lastConnectedHereAt: Date?
         var elsewhereSightingAt: Date?
@@ -304,19 +304,20 @@ extension ServerClient {
     public var outOfReachReason: String? { reports.outOfReachReason }
 
     private func persisted(for key: String?) -> Persisted? {
-        guard let key, let data = defaults.data(forKey: Self.storageKey),
-            let saved = try? JSONDecoder().decode(Persisted.self, from: data),
-            saved.pairingKey == key
+        guard let key, let saved = defaults.dictionary(forKey: Self.storageKey),
+            saved["pairingKey"] as? String == key
         else { return nil }
-        return saved
+        return Persisted(
+            pairingKey: key, lastConnectedHereAt: saved["lastConnectedHereAt"] as? Date,
+            elsewhereSightingAt: saved["elsewhereSightingAt"] as? Date)
     }
 
     private func save(_ state: Persisted?) {
-        if let state, let data = try? JSONEncoder().encode(state) {
-            defaults.set(data, forKey: Self.storageKey)
-        } else {
-            defaults.removeObject(forKey: Self.storageKey)
-        }
+        guard let state else { return defaults.removeObject(forKey: Self.storageKey) }
+        var saved: [String: Any] = ["pairingKey": state.pairingKey]
+        saved["lastConnectedHereAt"] = state.lastConnectedHereAt
+        saved["elsewhereSightingAt"] = state.elsewhereSightingAt
+        defaults.set(saved, forKey: Self.storageKey)
     }
 
     /// Pure read — never writes to disk. Reads `@Observable` `reports` and `lastConnectedHereAt`
