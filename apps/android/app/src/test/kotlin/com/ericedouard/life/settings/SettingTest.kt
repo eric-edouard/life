@@ -47,18 +47,18 @@ class SettingTest {
     }
 
     @Test fun whatThisAppDoesNothingWithYetSaysSo() {
-        val waits = wireSettings().settings.filter { it.notYet != null }
-        assertEquals(
-            setOf(
-                "voice.heyLifeTranscriber",
-                "openAppAfterMinutes", "phone.pendantLight", "phone.pendantLightOff",
-                "phone.composerScreenCapture",
-            ),
-            waits.map { it.key }.toSet(),
-        )
-        assertTrue(waits.all { it.notYet == "Not on Android yet" })
-        assertTrue("nor what it would do", waits.all { it.info != null && it.about == null })
-        assertNotNull(wireSettings().setting("engine")!!.about)
+        val all = wireSettings()
+        assertTrue(all.settings.none { it.notYet != null })
+        for (key in listOf(
+            "voice.heyLifeTranscriber",
+            "openAppAfterMinutes", "phone.pendantLight", "phone.pendantLightOff",
+            "phone.composerScreenCapture",
+        )) {
+            val setting = all.setting(key)!!
+            assertNull(setting.notYet)
+            assertNotNull(setting.about)
+        }
+        assertNotNull(all.setting("engine")!!.about)
     }
 
     @Test fun aControlOrEditorLifeAddsLaterIsUnknownNeverAFailedRead() {

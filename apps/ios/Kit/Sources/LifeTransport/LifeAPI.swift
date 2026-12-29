@@ -235,6 +235,8 @@ public protocol LifeAPI: Sendable {
     func reportToDeveloper(_ report: PhoneReport) async throws
     /// A Live Activity push token (hex): push-to-start when `askId` is nil, else one ask's (`PUT /live-activity-token`).
     func setLiveActivityToken(_ hex: String, askId: UUID?) async throws
+    /// Clears this phone's Live Activity push tokens (`DELETE /live-activity-token`).
+    func clearLiveActivityTokens() async throws
     /// His computer's screen until it ends, told frame by frame (`GET /computer-screen`). A cancel ends it here; the
     /// computer hears of it from a batch that says `end`.
     func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws
@@ -847,6 +849,10 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func setLiveActivityToken(_ hex: String, askId: UUID?) async throws {
         try await client.setLiveActivityToken(hex, askId: askId)
+    }
+
+    public func clearLiveActivityTokens() async throws {
+        try await client.clearLiveActivityTokens()
     }
 
     public func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws

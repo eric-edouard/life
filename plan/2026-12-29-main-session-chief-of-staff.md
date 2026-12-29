@@ -93,9 +93,9 @@ Small, synthetic, one model. It picks a wording; it proves nothing about his rea
    "What {{owner}} sees" tells it how to run an investigation inline, with updates "while a search is still running": the opposite. That passage becomes one sentence said before a look of several steps, the example a two-place check. Tools that wait for his own answer (a Face ID check, an unlock, a question to a worker) keep their waits. Messages, cards, reminders, settings and visuals stay the main session's, unchanged.
 4. **Nothing of Life's lands in the thread while it answers him.** Server only, so iPhone, Mac and Android get it together:
    - **Workers' cards:** the gate puts off its *first look* while a main turn runs. A card not looked at is already out of the thread, the chat page and pushes (`DRAFT_READERS`, `pending`), and shows by itself after 10 minutes. No new state. The requests list, its count and the matter's page show it at once, as they do today before the gate's look: they list what he owes, and the asker reads its card there.
-   - **What Life posts:** results, updates, late replies, notices, peers' replies. The entry is written as today. One shared rule (`isHeldByMainTurn`) keeps it out of `readLifeConversation` and holds its push (`sendOutcome`): its `words` are null (a file sent alone has empty words, and is his), it came after the running main turn began, and that turn is under 10 minutes old. Held pushes go as the turn settles, not a tick later. A read by push id needs no rule: no push has gone.
+   - **What Life posts:** results, updates, late replies, notices, peers' replies. The entry is written as today. One shared rule (`entriesHeldByMainTurn`) keeps it out of `readLifeConversation` and holds its push (`sendOutcome`): its `words` are null (a file sent alone has empty words, and is his), it came after the running main turn began, and that turn is under 10 minutes old. Held pushes go as the turn settles, not a tick later; a held card with the next tick, 5 seconds at most. A read by push id needs no rule: no push has gone.
    - **News Life chose to tell now** (`told_now`): `tellNow` waits before writing the entry, on the same rule, as it already waits for a better moment. Once written it is never held, so news that rang his phone is always there when he opens it. No deadline needs storing on the entry.
-   - **Never held:** a part the main session delivers (`delivered_part`), its answers and cards, his reminders, a Face ID check, a card under his `interrupt` instruction, and a card or news whose time runs out within 10 minutes.
+   - **Never held:** a part the main session delivers (`delivered_part`), its answers and cards, his reminders, a Face ID check, a card under his `interrupt` instruction, a new version of a card he may already see, and a card or news whose time runs out within 10 minutes.
    - Afterwards they show in the order they came, under the ask they came after. If he added words meanwhile, that can be above those words.
    - The main session is told of them as now, whole: with words he adds mid-turn (`steeredOf`), else with his next ask.
    - A card he can already see, whose push was waiting for a better moment, may still push during a turn: nothing new lands.
@@ -147,7 +147,7 @@ His yes to build. It includes the new prompt version (v44) and replacing his 23 
 ## Milestones
 
 - [x] Plan reviewed · P01 (passes at 5a96e853b, third round; history below)
-- [ ] Truthful handoff, right worker · B01
+- [x] Truthful handoff, right worker · B01 (#6437)
 - [ ] Brief v44 with its cases · B02
 - [ ] Hold while it answers · B03
 - [ ] Read after a week · L01

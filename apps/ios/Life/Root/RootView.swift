@@ -344,7 +344,7 @@ struct RootView: View {
             await thread.opened(
                 field: ComposerRest(
                     text: text, isFocused: isAsking,
-                    isDictating: library?.hasActiveDictation(at: .now) == true || thread.heyLifeBubble != nil,
+                    isDictating: sync.isDictating || thread.heyLifeBubble != nil,
                     hasAttachments: !attachments.isEmpty))
         }
         // A new card's push reads the asks again; a tapped notification opens the full-screen Ask directly with zero

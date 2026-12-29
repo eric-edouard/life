@@ -201,6 +201,8 @@ public final class LifeThread {
         /// Wake cancellations waiting to reach the host so offline/reconnecting cancels survive app restart.
         var pendingWakeCancels: [PendingWakeCancel]?
         var readThrough: Date?
+        /// Follow-up messages queued behind an active turn, persisted so closing the app never drops them.
+        var queuedAsks: [QueuedAsk]?
     }
     /// Cursor for loading older pages of this conversation (`read_life_conversation`).
     public struct HistoryCursor: Equatable, Sendable {
@@ -626,26 +628,31 @@ public final class LifeThread {
     /// The answer his next words reply to, shown in the bar over the field until he sends or drops it.
     /// A follow-up message queued behind an active turn (long-press Send → Queue), auto-sent once Life finishes
     /// or steered immediately via Send now.
-    public struct QueuedAsk: Identifiable, Equatable, Sendable {
+    public struct QueuedAsk: Identifiable, Equatable, Sendable, Codable {
         public let id: UUID
         public let words: String
         public let files: [ThreadFile]
         public let screen: MainSessionScreen
         public let input: MainSessionRequest.Input?
+        public let askKey: String
 
         public init(
             id: UUID = UUID(), words: String, files: [ThreadFile] = [], screen: MainSessionScreen,
-            input: MainSessionRequest.Input? = nil
+            input: MainSessionRequest.Input? = nil, askKey: String = UUID().uuidString
         ) {
             self.id = id
             self.words = words
             self.files = files
             self.screen = screen
             self.input = input
+            self.askKey = askKey
         }
     }
 
     public private(set) var queuedAsks: [QueuedAsk] = []
+
+    /// True while an ask is actively running or waiting offline ahead of queued follow-ups.
+    private var hasBlockingAsk: Bool { isWorking || pending.contains { $0.phase == .waiting } }
 
     /// Queues a message to send automatically once the active turn settles; sends immediately if Life is already idle.
     @discardableResult
@@ -653,34 +660,49 @@ public final class LifeThread {
         _ words: String, files: [ThreadFile] = [], screen: MainSessionScreen,
         input: MainSessionRequest.Input? = nil
     ) -> UUID? {
+        restoreIfNeeded()
         let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !files.isEmpty else { return nil }
-        if !isWorking {
+        if !hasBlockingAsk {
             return ask(words, files: files, screen: screen, input: input)
         }
         let item = QueuedAsk(words: trimmed, files: files, screen: screen, input: input)
         queuedAsks.append(item)
+        save()
         return item.id
     }
 
     public func cancelQueuedAsk(_ id: UUID) {
+        restoreIfNeeded()
+        let before = queuedAsks.count
         queuedAsks.removeAll { $0.id == id }
+        if queuedAsks.count != before { save() }
     }
 
     public func takeQueuedAskForEdit(_ id: UUID) -> QueuedAsk? {
+        restoreIfNeeded()
         guard let index = queuedAsks.firstIndex(where: { $0.id == id }) else { return nil }
-        return queuedAsks.remove(at: index)
+        let item = queuedAsks.remove(at: index)
+        save()
+        return item
     }
 
     public func sendQueuedAskNow(_ id: UUID) {
-        guard let item = takeQueuedAskForEdit(id) else { return }
-        _ = ask(item.words, files: item.files, screen: item.screen, input: item.input)
+        restoreIfNeeded()
+        guard let index = queuedAsks.firstIndex(where: { $0.id == id }) else { return }
+        let item = queuedAsks.remove(at: index)
+        if ask(item.words, files: item.files, screen: item.screen, input: item.input, key: item.askKey) == nil {
+            save()
+        }
     }
 
     public func drainNextQueuedAskIfIdle() {
-        guard !isWorking, let next = queuedAsks.first else { return }
+        restoreIfNeeded()
+        guard !hasBlockingAsk, let next = queuedAsks.first else { return }
         queuedAsks.removeFirst()
-        _ = ask(next.words, files: next.files, screen: next.screen, input: next.input)
+        if ask(next.words, files: next.files, screen: next.screen, input: next.input, key: next.askKey) == nil {
+            save()
+        }
     }
 
     public var replyTarget: ReplyTarget? { didSet { if replyTarget != nil { changedReminder = nil } } }
@@ -838,6 +860,10 @@ public final class LifeThread {
             pendingWakeCancels[item.cancel] = item.at
         }
         if readThrough == nil { readThrough = saved.readThrough }
+        if let savedQueued = saved.queuedAsks, !savedQueued.isEmpty {
+            let existing = Set(queuedAsks.map(\.id))
+            queuedAsks = savedQueued.filter { !existing.contains($0.id) } + queuedAsks
+        }
         restored = true
         forgetDeleted()
     }
@@ -865,6 +891,7 @@ public final class LifeThread {
         deletedIDs.removeAll()
         deletedKeys.removeAll()
         pendingWakeCancels.removeAll()
+        queuedAsks.removeAll()
         onPressReset?()
         stopStates.removeAll()
         awaitedWake = nil
@@ -1276,6 +1303,7 @@ public final class LifeThread {
         where read.first(where: { $0.id == number }).flatMap(Self.ownerReaction) == emoji { reacted[number] = nil }
         clearSettledStopStates()
         save()
+        drainNextQueuedAskIfIdle()
     }
 
     /// Updates the ephemeral prompt suggestion from a first-page `read_life_conversation` read.
@@ -1912,6 +1940,8 @@ public final class LifeThread {
             guard pairing == currentPairing else { return }
             await deliver(e.id, screen: screen, in: pairing)
         }
+        guard pairing == currentPairing else { return }
+        drainNextQueuedAskIfIdle()
     }
 
     /// Takes up an ask that was interrupted while Life worked on it: new words naming it, so nothing it did runs twice.
@@ -2763,7 +2793,8 @@ public final class LifeThread {
             pendingWakeCancels: pendingWakeCancels.isEmpty
                 ? nil
                 : pendingWakeCancels.map { PendingWakeCancel(cancel: $0.key, at: $0.value) },
-            readThrough: readThrough
+            readThrough: readThrough,
+            queuedAsks: queuedAsks.isEmpty ? nil : queuedAsks
         )
         // Encode and write off the main actor, one save after another so an older one never lands last;
         // the gate drops a save that `startOver()` cleared.
@@ -2813,5 +2844,6 @@ extension LifeThread.Kept {
         pendingWakeCancels = try? container.decodeIfPresent(
             [LifeThread.PendingWakeCancel].self, forKey: .pendingWakeCancels)
         readThrough = try container.decodeIfPresent(Date.self, forKey: .readThrough)
+        queuedAsks = try? container.decodeIfPresent([LifeThread.QueuedAsk].self, forKey: .queuedAsks)
     }
 }

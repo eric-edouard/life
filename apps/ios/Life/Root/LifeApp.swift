@@ -281,7 +281,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             return await self.life.answerFromWatch(answer)
         }
         // A dictation a crash left open is closed and queued for the server before any upload reads it.
-        Task { [library] in await DictationCapture.recover(library: library) }
+        // Pending dictation recovery lives in `DictationRecoveryStore`; no quiet-range recovery needed.
     }
 
     private static func libraryAtLaunch() -> LibraryStore? {
@@ -335,25 +335,27 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             capture.heyLifeLiveWords.setEnabled(false)
         }
         if let library {
+            let sync = self.sync
             capture.heyLifeDetector.setIsQuiet(
-                now: { range, now in library.isQuietOrDictatingNow(overlapping: range, at: now) },
-                full: { range, now in
+                now: { range, _ in sync.isDictatingNow || library.isQuietNow(overlapping: range) },
+                full: { range, _ in
+                    if sync.isDictatingNow { return true }
                     do {
-                        return try await library.isQuietOrDictating(overlapping: range, at: now)
+                        return try await library.isQuiet(overlapping: range)
                     } catch {
                         _ = report(error)
                         return true
                     }
                 })
             let quiet = SpokenAskLiveAudio.QuietGuard(
-                isActiveDictation: { library.hasActiveDictation(at: $0) },
+                isActiveDictation: { _ in sync.isDictatingNow },
                 quietRanges: { library.recentQuietRanges(overlapping: $0) })
             capture.heyLifeLiveWords.setQuietGuard(quiet)
             capture.pressAudio.setQuietGuard(quiet)
             HeyLifeCue.isQuietRange = {
                 let now = Date.now
                 let span = CaptureInstant(now)..<CaptureInstant(now.addingTimeInterval(1))
-                return library.isQuietOrDictatingNow(overlapping: span, at: now)
+                return sync.isDictatingNow || library.isQuietNow(overlapping: span)
             }
         }
         Task { await HeyLifeCue.refreshNotificationSoundSetting() }
@@ -435,8 +437,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             appleHealth.start { [sync] in sync.client }
         }
         PhoneServices.registerForPush(application)
-        // The Mac drives the Live Activity by push: register tokens over OAuth so revocation invalidates them.
+        // The Mac drives the Live Activity by push: register tokens over OAuth so revocation invalidates them,
+        // and clear them when Live Activities are turned off in iPhone Settings.
         activity.sendToken = { [life] hex, askId in await life.setLiveActivityToken(hex, askId: askId) }
+        activity.clearTokens = { [life] in await life.clearLiveActivityTokens() }
         // Back online, the pendant's run goes at once; Life's reads are made again when the app comes forward.
         Task { [path, sync] in await path.follow { sync.run() } }
         // Handlers must be registered before launch ends. `.main` delivers the task on the main actor.
@@ -486,10 +490,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 sleep: { try await Task.sleep(for: .seconds($0)) },
                 log: { appEvent($0, $1) },
                 shown: { thread.heyLife.shown },
-                isDictating: { library?.hasActiveDictation(at: .now) == true },
+                isDictating: { sync.isDictating },
                 isQuiet: { span in
-                    library?.isQuietOrDictatingNow(
-                        overlapping: CaptureInstant(span.lowerBound)..<CaptureInstant(span.upperBound), at: .now)
+                    library?.isQuietNow(
+                        overlapping: CaptureInstant(span.lowerBound)..<CaptureInstant(span.upperBound))
                         == true
                 },
                 listen: { [weak self] isOn in
@@ -556,10 +560,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// Re-checks phone dictation and quiet ranges on the main actor right before any wake side effect fires, closing
     /// the async handoff window between the background detector and an opening dictation.
     private func isWakeSuppressed(start: Date, end: Date) async -> Bool {
+        if sync.isDictating { return true }
         guard let library else { return false }
         let span = CaptureInstant(min(start, end))..<CaptureInstant(max(start, end))
         do {
-            return try await library.isQuietOrDictating(overlapping: span, at: .now)
+            return try await library.isQuiet(overlapping: span)
         } catch {
             _ = report(error)
             return true
