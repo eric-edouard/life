@@ -45,41 +45,36 @@ struct MainSessionPillHost: ViewModifier {
                     #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
             .overlay(alignment: .top) {
-                ZStack(alignment: .top) {
-                    if isExpanded {
-                        Color.clear
-                            .contentShape(.rect)
-                            .ignoresSafeArea()
-                            .onTapGesture {
-                                Motion.animate(Motion.toast) { isExpanded = false }
-                            }
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityLabel("Dismiss session details")
-                        // Escape, on a keyboard: only while the thread shows, where Back has nothing to close.
-                        Button("Close") { Motion.animate(Motion.toast) { isExpanded = false } }
-                            .keyboardShortcut(.cancelAction)
-                            .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
-                    }
-
-                    MainSessionPill(
-                        isExpanded: $isExpanded,
-                        collapsedMaxWidth: collapsedMaxWidth,
-                        expandedWidth: expandedWidth,
-                        openRoom: openRoom,
-                        openModelSettings: {
-                            Motion.animate(Motion.toast) { isExpanded = false }
-                            door.openSettings(.ai(.agents), zoom: .system)
+                if isVisible {
+                    ZStack(alignment: .top) {
+                        if isExpanded {
+                            Color.clear
+                                .contentShape(.rect)
+                                .ignoresSafeArea()
+                                .onTapGesture {
+                                    Motion.animate(Motion.toast) { isExpanded = false }
+                                }
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityLabel("Dismiss session details")
+                            // Escape, on a keyboard: only while the thread shows, where Back has nothing to close.
+                            Button("Close") { Motion.animate(Motion.toast) { isExpanded = false } }
+                                .keyboardShortcut(.cancelAction)
+                                .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
                         }
-                    )
-                    // One slot, as tall as the buttons beside it: the pill, one row or two, is centred in it by itself.
-                    .frame(minHeight: Metrics.tapTarget)
-                    .offset(y: topOffset)
+
+                        MainSessionPill(
+                            isExpanded: $isExpanded,
+                            collapsedMaxWidth: collapsedMaxWidth,
+                            expandedWidth: expandedWidth,
+                            openRoom: openRoom,
+                            openModelSettings: { door.openSettings(.ai(.agents), zoom: .system) }
+                        )
+                        // One slot, as tall as the buttons beside it: the pill, one row or two, is centred in it by itself.
+                        .frame(minHeight: Metrics.tapTarget)
+                        .offset(y: topOffset)
+                    }
+                    .ignoresSafeArea(.container, edges: .top)
                 }
-                .ignoresSafeArea(.container, edges: .top)
-                // Hidden, never taken out: taken out while it opens, it could stay drawn over the page a tap in it opened.
-                .opacity(isVisible ? 1 : 0)
-                .allowsHitTesting(isVisible)
-                .accessibilityHidden(!isVisible)
             }
     }
 
@@ -226,6 +221,13 @@ struct MainSessionPill: View {
         Motion.animate(Motion.toast) { isExpanded.toggle() }
     }
 
+    /// Opens a page, then closes. Closing in the same change brings the top buttons back as the page comes in, and the
+    /// pill could stay drawn over it. Beside the page, in a wide window, nothing else closes it.
+    private func leave(for page: () -> Void) {
+        page()
+        Task { isExpanded = false }
+    }
+
     private func closedRows(_ model: MainSessionPillPresentation, work: AgentWorkNow?) -> some View {
         VStack(spacing: Metrics.Spacing.hairlineGap) {
             if model.isCompacting {
@@ -235,10 +237,9 @@ struct MainSessionPill: View {
                 }
                 .foregroundStyle(Palette.fg)
             } else {
-                HStack(spacing: Metrics.Spacing.xs) {
-                    if let driver = model.driver { ProviderMark(driver: driver, size: 14) }
-                    modelName(model, font: .lineStrong, effortFont: .line)
-                }
+                ModelPillRow(
+                    driver: model.driver, title: model.modelTitle, detail: model.effort,
+                    hidesDetailAtAccessibilitySizes: true)
             }
             if let work, let label = work.label {
                 HStack(spacing: Metrics.Spacing.xs) {
@@ -257,15 +258,6 @@ struct MainSessionPill: View {
         .lineLimit(1)
     }
 
-    @ViewBuilder private func modelName(
-        _ model: MainSessionPillPresentation, font: TypeStep, effortFont: TypeStep
-    ) -> some View {
-        Text(model.modelTitle).font(font).foregroundStyle(Palette.fg)
-        if let effort = model.effort {
-            Text(effort).font(effortFont).foregroundStyle(Palette.muted).layoutPriority(1)
-        }
-    }
-
     private func list(
         _ model: MainSessionPillPresentation, work: AgentWorkNow?, isOutOfReach: Bool, plugin: PluginChatSession?,
         now: Date
@@ -281,15 +273,16 @@ struct MainSessionPill: View {
                     .padding(.bottom, Metrics.Spacing.s)
             }
             AgentWorkList(work: work, isOutOfReach: isOutOfReach, now: now) { matter in
-                isExpanded = false
-                door.open(.matter(matter), zoom: .system)
+                leave { door.open(.matter(matter), zoom: .system) }
             }
             // The other rows take their height first.
             .layoutPriority(-1)
             if let plugin {
                 Button {
-                    isExpanded = false
-                    door.open(.pluginChat(plugin), zoom: .system)
+                    leave {
+                        self.plugin = nil
+                        door.open(.pluginChat(plugin), zoom: .system, closed: { plugin.clearLocal() })
+                    }
                 } label: {
                     HStack(spacing: Metrics.Spacing.m) {
                         disc { Glyph(.chat, size: 16).foregroundStyle(Palette.fg) }
@@ -327,7 +320,10 @@ struct MainSessionPill: View {
                     disc { ProviderMark(driver: model.driver, size: 15) }
                     VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                         name {
-                            modelName(model, font: .rowTitle, effortFont: .body15)
+                            Text(model.modelTitle).font(.rowTitle).foregroundStyle(Palette.fg)
+                            if let effort = model.effort {
+                                Text(effort).font(.body15).foregroundStyle(Palette.muted).layoutPriority(1)
+                            }
                         }
                         if model.isCompacting {
                             HStack(spacing: Metrics.Spacing.xs) {
@@ -352,7 +348,7 @@ struct MainSessionPill: View {
 
             Button {
                 Haptics.play(.selection)
-                openModelSettings()
+                leave(for: openModelSettings)
             } label: {
                 Text("Change")
                     .font(.lineStrong)
@@ -396,5 +392,37 @@ private struct AtMost: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
         subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: height))
+    }
+}
+
+/// Shared header row for a model's name and muted detail, used by `MainSessionPill` and `PluginChatPage`.
+struct ModelPillRow: View {
+    var driver: String? = nil
+    let title: String
+    var detail: String? = nil
+    var hidesDetailAtAccessibilitySizes = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var showsDetail: Bool {
+        !(hidesDetailAtAccessibilitySizes && dynamicTypeSize.isAccessibilitySize)
+    }
+
+    var body: some View {
+        HStack(spacing: Metrics.Spacing.xs) {
+            if let driver {
+                ProviderMark(driver: driver, size: 14)
+            }
+            Text(title)
+                .font(.lineStrong)
+                .foregroundStyle(Palette.fg)
+                .accessibleLineLimit(1, accessibility: hidesDetailAtAccessibilitySizes ? 1 : nil)
+            if showsDetail, let detail, !detail.isEmpty {
+                Text(detail)
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .accessibleLineLimit(1, accessibility: hidesDetailAtAccessibilitySizes ? 1 : nil)
+                    .layoutPriority(1)
+            }
+        }
     }
 }

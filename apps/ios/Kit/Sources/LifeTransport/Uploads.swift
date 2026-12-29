@@ -40,6 +40,15 @@ import Synchronization
 
     deinit { deleteFile() }
 
+    /// Marks a local file ready to send with the message rather than uploading ahead of time.
+    public func markReady(as file: ThreadFile) {
+        guard sent == nil, plan == nil else { return }
+        sent = file
+    }
+
+    /// Deletes this upload's temporary file immediately.
+    nonisolated public func dropFile() { deleteFile() }
+
     nonisolated fileprivate func deleteFile() {
         if let file { try? FileManager.default.removeItem(at: file) }
     }
