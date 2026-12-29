@@ -435,10 +435,10 @@ function drawPanel() {
       ...satellitePanelOf({
         close,
         copyAppLink: () => {
-          void copySatelliteAppLink(sat?.name ?? "that Mac");
+          void copySatelliteLink(sat?.name ?? "that Mac");
         },
         copyLink: () => {
-          void copySatellitePairLink();
+          void copySatelliteLink();
         },
         disconnect: () => {
           void disconnectSatellite(sat?.name ?? "this computer");
@@ -608,72 +608,61 @@ function close() {
   }
 }
 
-async function copySatellitePairLink() {
-  if (isInApp) {
-    works.set(SATELLITE_ID, {
-      canPressAgain: true,
-      note: `On ${computerName()}, click the L in the menu bar, then Add a computer.`,
-    });
-    draw();
-    return;
-  }
-  works.set(SATELLITE_ID, { busy: "Making key…" });
-  draw();
-  try {
-    const res = /** @type {{ error?: string, key?: string }} */ (
-      await post("/overview/satellite/pair-link", {})
-    );
-    if (res.key === undefined) {
-      works.set(SATELLITE_ID, {
-        canPressAgain: true,
-        problem:
-          "Turn on outside access first so your other Mac can reach this one.",
-      });
-      draw();
-      return;
-    }
-    await navigator.clipboard.writeText(res.key);
-    works.set(SATELLITE_ID, {
-      canPressAgain: true,
-      note: "Copied. Works once, for 5 minutes.",
-    });
-  } catch {
-    works.set(SATELLITE_ID, {
-      canPressAgain: true,
-      problem: "Life couldn’t make a key right now.",
-    });
-  }
-  draw();
+/** @param {Promise<Blob>} contents */
+async function writeClipboard(contents) {
+  await navigator.clipboard.write([
+    new ClipboardItem({ "text/plain": contents }),
+  ]);
 }
 
-/** @param {string} name */
-async function copySatelliteAppLink(name) {
+/** @param {string} [name] Connected Mac receiving an app link. */
+async function copySatelliteLink(name) {
+  const isAppLink = name !== undefined;
+  const done = { canPressAgain: true, isAppLink };
   if (isInApp) {
     works.set(SATELLITE_ID, {
-      canPressAgain: true,
-      isAppLink: true,
+      ...done,
       note: `On ${computerName()}, click the L in the menu bar, then Add a computer.`,
     });
     draw();
     return;
   }
-  works.set(SATELLITE_ID, { busy: "Making link…", isAppLink: true });
+  const item = isAppLink ? "link" : "key";
+  works.set(SATELLITE_ID, { busy: `Making ${item}…`, isAppLink });
   draw();
-  try {
-    const { link } = /** @type {{ link: string }} */ (
-      await post("/overview/satellite/app-link", {})
-    );
-    await navigator.clipboard.writeText(link);
+  const path = isAppLink
+    ? "/overview/satellite/app-link"
+    : "/overview/satellite/pair-link";
+  let problem = `Life couldn’t make a ${item} right now.`;
+  const contents = post(path, {}).then((answer) => {
+    const value = /** @type {{ key?: string, link?: string }} */ (answer)[item];
+    if (typeof value !== "string" || value === "") {
+      if (!isAppLink) {
+        problem =
+          "Turn on outside access first so your other Mac can reach this one.";
+      }
+      throw new Error(problem);
+    }
+    return new Blob([value], { type: "text/plain" });
+  });
+  // WebKit needs the write during the click. A refusal can arrive before the POST finishes.
+  const [made, copied] = await Promise.allSettled([
+    contents,
+    writeClipboard(contents),
+  ]);
+  if (made.status === "rejected") {
+    works.set(SATELLITE_ID, { ...done, problem });
+  } else if (copied.status === "rejected") {
     works.set(SATELLITE_ID, {
-      canPressAgain: true,
-      isAppLink: true,
-      note: `Copied. Now open Life on ${name} and click Paste link.`,
+      ...done,
+      problem: `Life made a ${item} but couldn’t copy it. Click again for a new one.`,
     });
-  } catch {
+  } else {
     works.set(SATELLITE_ID, {
-      canPressAgain: true,
-      isAppLink: true,
-      problem: "Life couldn’t make a link right now.",
+      ...done,
+      note: isAppLink
+        ? `Copied. Now open Life on ${name} and click Paste link.`
+        : "Copied. Works once, for 5 minutes.",
     });
   }
   draw();
