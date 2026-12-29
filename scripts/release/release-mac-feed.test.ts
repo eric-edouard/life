@@ -37,8 +37,12 @@ describe("release-main.sh offers promoted versions to the Mac", () => {
     // regression case: mac-feed-late-tag
     const { read } = await release({
       diverged: false,
-      macFeed: 'echo "OFFERED $(git tag --points-at origin/production)"',
+      macFeed:
+        'echo "OFFERED $(git tag --points-at origin/production) kept $(git tag --points-at "origin/production^{tree}" | xargs)"',
     });
-    expect(read("release.log")).toContain("mac offered v1.6.1");
+    // The tags of a release being cut on this Mac stay as they are.
+    expect(read("release.log")).toContain(
+      "mac offered v1.6.1 kept v1.5.0 v1.7.0"
+    );
   });
 });
