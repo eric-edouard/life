@@ -647,6 +647,24 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         }
         AnswerNews(model, app.pages.isThreadInFront, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
         val heyLifeState by app.store.heyLife.state.collectAsStateWithLifecycle()
+        val pillStripPx = with(density) { ThreadPillOverlap.STRIP_HEIGHT_DP.dp.roundToPx() }
+        val answerBandPx = with(density) { ThreadPillOverlap.ANSWER_BAND_DP.dp.roundToPx() }
+        val hideFloatingPills by remember(list, lines, volumePlan, headerOffset, pillStripPx, answerBandPx) {
+            derivedStateOf {
+                val info = list.layoutInfo
+                val foot = info.viewportEndOffset - info.afterContentPadding
+                if (foot <= 0) false
+                else info.visibleItemsInfo.any { item ->
+                    val card = (lines.getOrNull(item.index - headerOffset) as? Line.Card)?.card ?: return@any false
+                    card.isAnswerable && card.isDrawnInline(volumePlan[card.ref]) && ThreadPillOverlap.overlaps(
+                        bandTopPx = (item.offset + item.size - answerBandPx).coerceAtLeast(item.offset),
+                        bandBottomPx = item.offset + item.size,
+                        viewportBottomPx = foot,
+                        stripHeightPx = pillStripPx,
+                    )
+                }
+            }
+        }
         val isHeyLifeStopping by app.store.heyLife.isStopping.collectAsStateWithLifecycle()
         // One stack over the field, so the button never covers an ask on its way.
         Column(
@@ -654,7 +672,11 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            JumpButton(list, unread?.takeIf { unreadStart == UnreadStart.Above }?.count) {
+            JumpButton(
+                list = list,
+                unreadAbove = unread?.takeIf { unreadStart == UnreadStart.Above }?.count,
+                hideFloatingPills = hideFloatingPills,
+            ) {
                 val target = unread?.first?.takeIf { unreadStart == UnreadStart.Above }
                 model.go(if (target != null) Jump.Target.Row(target) else Jump.Target.Bottom)
             }
@@ -830,7 +852,12 @@ private val LazyListState.isFarUp get() = layoutInfo.run { belowPx > viewportEnd
 
 /** The one button floating over the thread's foot: up to the words he hasn't read, else down to the newest. */
 @Composable
-private fun JumpButton(list: LazyListState, unreadAbove: Int?, go: () -> Unit) {
+private fun JumpButton(
+    list: LazyListState,
+    unreadAbove: Int?,
+    hideFloatingPills: Boolean = false,
+    go: () -> Unit,
+) {
     val brand = Brand.current
     val haptics = LocalHapticFeedback.current
     val isFar by remember(list) { derivedStateOf { list.isFarUp } }
@@ -842,7 +869,7 @@ private fun JumpButton(list: LazyListState, unreadAbove: Int?, go: () -> Unit) {
     val lastCount = remember { mutableIntStateOf(0) }
     if (unreadAbove != null) lastCount.intValue = unreadAbove
     Box(contentAlignment = Alignment.BottomCenter) {
-        AnimatedVisibility(unreadAbove != null, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+        AnimatedVisibility(unreadAbove != null && !hideFloatingPills, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
             val count = unreadAbove ?: lastCount.intValue
             // Messaging's own words for it (`WaitingPill`).
             val words = if (count == 1) "1 new message" else "$count new messages"
@@ -857,7 +884,7 @@ private fun JumpButton(list: LazyListState, unreadAbove: Int?, go: () -> Unit) {
                 Icon(painterResource(R.drawable.ic_arrow_up), contentDescription = null, Modifier.size(16.dp), tint = brand.ink)
             }
         }
-        AnimatedVisibility(isFar && unreadAbove == null, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+        AnimatedVisibility(isFar && unreadAbove == null && !hideFloatingPills, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
             SmallFloatingActionButton(onClick, containerColor = brand.card, contentColor = brand.ink) {
                 Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = "Scroll to bottom")
             }

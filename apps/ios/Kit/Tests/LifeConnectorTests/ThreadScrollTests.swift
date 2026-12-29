@@ -1,6 +1,7 @@
 @testable import LifeThreadState
 import Foundation
 import Glance
+import LifeWire
 import Testing
 
 @Test func scrollJumpsCarryUniqueTokensEvenForTheSameEntry() throws {
@@ -164,6 +165,61 @@ import Testing
     state.applyJump(.entry(firstTurn))
     #expect(state.mode == .reading)
     #expect(state.anchorsBottomOnSizeChanges == false)
+}
+
+@Test func pillOverlapDetectsOpenCardAnswersInBottomStrip() {
+    // Viewport [100, 800] (height 700), bottom pill strip [688, 800].
+    #expect(ThreadPillOverlap.overlaps(bandMinY: 660, bandMaxY: 740, viewportTop: 100, viewportHeight: 700) == true)
+    // Scrolled clear above the strip (maxY <= 688).
+    #expect(ThreadPillOverlap.overlaps(bandMinY: 500, bandMaxY: 620, viewportTop: 100, viewportHeight: 700) == false)
+    // Below the visible viewport (minY >= 800).
+    #expect(ThreadPillOverlap.overlaps(bandMinY: 820, bandMaxY: 920, viewportTop: 100, viewportHeight: 700) == false)
+    // Degenerate viewport or band never hides pills.
+    #expect(ThreadPillOverlap.overlaps(bandMinY: 660, bandMaxY: 740, viewportTop: 100, viewportHeight: 0) == false)
+    #expect(ThreadPillOverlap.overlaps(bandMinY: 700, bandMaxY: 700, viewportTop: 100, viewportHeight: 700) == false)
+}
+
+@Test func callCardInChatShortensToOneLineAndDropsExtraContext() throws {
+    let json = """
+        {
+          "kind": "ask",
+          "ref": "dec_call_1",
+          "at": "2026-12-28T10:00:00Z",
+          "state": "needs_you",
+          "isOpen": true,
+          "requestForOwner": {
+            "ref": "dec_call_1",
+            "cardVersion": "v1",
+            "isWaitingOnOwner": true,
+            "group": "agent question",
+            "title": "Call the bike shop",
+            "question": "Ask whether the rear wheel is trued.\\n\\nAlso ask about the brake pads and pickup time.",
+            "asker": "agent",
+            "context": "Long extra context paragraph 1.\\n\\nLong extra context paragraph 2.",
+            "clips": [],
+            "likelyPeople": [],
+            "links": [],
+            "needs": [{ "kind": "call", "line": "Call Harbor Bikes", "name": "Harbor Bikes", "phone": "+33 1 23 45 67 89" }],
+            "options": [
+              { "id": "called", "label": "I called" },
+              { "id": "no_answer", "label": "No answer" }
+            ]
+          }
+        }
+        """
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    let item = try decoder.decode(RequestThreadItem.self, from: Data(json.utf8))
+    let presentation = ThreadRequestPresentation.evaluate(
+        ask: item, latestRef: "dec_call_1", isWithdrawn: false, isQueued: false, isDiscarded: false)
+    guard case .inlineAction(let info) = presentation else {
+        Issue.record("expected inlineAction for call card, got \(presentation)")
+        return
+    }
+    #expect(info.kind == ThreadRequestPresentation.InlineAction.Kind.call)
+    #expect(info.context == nil)
+    #expect(info.question?.contains("\n") == false)
+    #expect(info.needsExpansionBeforeApproval == false)
 }
 
 /// Dedicated scroll-to-bottom taps always issue a fresh `.bottom` token: never blocked by a stale pending `.bottom`

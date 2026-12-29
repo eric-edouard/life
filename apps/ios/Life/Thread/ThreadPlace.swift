@@ -17,6 +17,8 @@ import UIKit
     /// Where Life's answer starts inside an unread turn holding his bubble (so a tall bubble above the viewport never
     /// falsely counts its visible answer as unread above).
     private var answerStarts: [UUID: CGFloat] = [:]
+    /// Open inline request cards currently drawn in the thread (whose answers must never be covered by floating pills).
+    private var openInlineCards: Set<UUID> = []
     /// Every line drawn, the requests' rows too.
     private var drawn: Set<UUID> = []
     /// The turn that stands still: the topmost on the screen, so what grows inside it opens downwards.
@@ -60,6 +62,24 @@ import UIKit
 
     func placed(_ line: UUID, at frame: CGRect) { rows[line] = frame }
 
+    func setOpenInlineCards(_ ids: Set<UUID>) { openInlineCards = ids }
+
+    /// True while any open inline card's answer band sits in the floating pills' bottom strip.
+    func hasOpenCardAnswersInBottomStrip(top: CGFloat? = nil, viewportHeight: CGFloat? = nil) -> Bool {
+        let viewportTop = Double(top ?? self.top)
+        let height = Double(viewportHeight ?? self.viewportHeight)
+        return openInlineCards.contains { id in
+            guard let frame = rows[id], frame.height > 0 else { return false }
+            let bandMinY = max(frame.minY, frame.maxY - CGFloat(ThreadPillOverlap.answerBandHeight))
+            return ThreadPillOverlap.overlaps(
+                bandMinY: Double(bandMinY),
+                bandMaxY: Double(frame.maxY),
+                viewportTop: viewportTop,
+                viewportHeight: height
+            )
+        }
+    }
+
     func answerStartsAt(_ line: UUID, y: CGFloat) { answerStarts[line] = y }
 
     private func unreadStartY(of line: UUID) -> CGFloat? { answerStarts[line] ?? rows[line]?.minY }
@@ -93,6 +113,7 @@ import UIKit
         frames = frames.filter { drawn.contains($0.key) }
         rows = rows.filter { drawn.contains($0.key) }
         answerStarts = answerStarts.filter { drawn.contains($0.key) }
+        openInlineCards = openInlineCards.intersection(drawn)
     }
 
     /// Scrolls directly to the real bottom of the underlying `UIScrollView`, cancelling any active deceleration and

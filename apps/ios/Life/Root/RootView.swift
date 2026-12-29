@@ -1666,6 +1666,7 @@ private struct ThreadJumpButton: View {
     var body: some View {
         let unread = thread.unreadAbove
         let isShown = door.selectedTab == .life && (unread != nil || thread.showsScrollToBottom)
+        let isFaded = thread.hidesFloatingPills
         GlassEffectContainer {
             if isShown {
                 NewMessagesPill(waiting: unread.map { .unreadAbove($0.count) } ?? .nothing) {
@@ -1676,6 +1677,10 @@ private struct ThreadJumpButton: View {
                 .appears(AnyTransition(GlassTravel(edge: .bottom)))
             }
         }
+        .opacity(isFaded ? 0 : 1)
+        .allowsHitTesting(!isFaded)
+        .accessibilityHidden(isFaded)
+        .motion(Motion.toast, value: isFaded)
         .motion(Motion.toast, value: isShown)
         .motion(Motion.toast, value: unread)
     }

@@ -257,6 +257,100 @@ class ThreadPictures : Pictures() {
         see("move the paperwork")
     }
 
+    @Test fun pillsFadedOverCallCard() = picture(
+        "pills-faded", "Life", "Floating pills fade out while an open call card's answers sit in the bottom strip.", Light, Dark,
+        life = { pillsLife() },
+    ) {
+        placeCallCardAnswersInStrip()
+        see("Call North Pier Bikes")
+        see("No answer")
+        waitUntilGone("Scroll to bottom")
+    }
+
+    @Test fun pillsReturnedAboveCallCard() = picture(
+        "pills-returned", "Life", "Floating pills return once the open call card's answers scroll clear of the bottom strip.", Light, Dark,
+        life = { pillsLife() },
+    ) {
+        val stripTopY = placeCallCardAnswersInStrip()
+        val ui = androidx.test.uiautomator.UiDevice.getInstance(
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(),
+        )
+        val cx = ui.displayWidth / 2
+        val h = ui.displayHeight
+        repeat(4) {
+            val btn = ui.findObject(androidx.test.uiautomator.By.text("No answer"))
+            if (btn != null && btn.visibleBounds.bottom < stripTopY - 40) return@repeat
+            ui.swipe(cx, (h * 0.65f).toInt(), cx, (h * 0.38f).toInt(), 30)
+            ui.waitForIdle()
+        }
+        seeIcon("Scroll to bottom")
+    }
+
+    private fun placeCallCardAnswersInStrip(): Int {
+        val ui = androidx.test.uiautomator.UiDevice.getInstance(
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(),
+        )
+        val field = ui.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.clazz("android.widget.EditText")), 15_000L)
+            ?: error("Ask field not found")
+        val stripBottomY = field.visibleBounds.top
+        val stripTopY = stripBottomY - ui.displayWidth / 5
+        val targetMidY = (stripTopY + stripBottomY) / 2
+        val cx = ui.displayWidth / 2
+        val h = ui.displayHeight
+        repeat(20) {
+            val btn = ui.findObject(androidx.test.uiautomator.By.text("No answer"))
+            if (btn != null) {
+                val midY = btn.visibleBounds.centerY()
+                if (midY in stripTopY..stripBottomY) return stripTopY
+                if (midY < stripTopY) {
+                    val delta = ((targetMidY - midY) * 0.65f).toInt().coerceIn(50, (h * 0.25f).toInt())
+                    ui.swipe(cx, (h * 0.35f).toInt(), cx, (h * 0.35f).toInt() + delta, 25)
+                } else {
+                    val delta = ((midY - targetMidY) * 0.65f).toInt().coerceIn(50, (h * 0.25f).toInt())
+                    ui.swipe(cx, (h * 0.60f).toInt(), cx, (h * 0.60f).toInt() - delta, 25)
+                }
+            } else {
+                ui.swipe(cx, (h * 0.30f).toInt(), cx, (h * 0.72f).toInt(), 25)
+            }
+            ui.waitForIdle()
+        }
+        return stripTopY
+    }
+
+    private fun pillsLife(): MadeUpLife {
+        val callCard = MadeUpDay.card(
+            ref = "dec_call_bikes",
+            at = "08:20",
+            title = "Call North Pier Bikes",
+            question = "Confirm the rear wheel is ready before Friday?",
+            context = "Nora dropped off the touring bike on Tuesday and asked whether the rear wheel is trued and ready.\n\n" +
+                "Second paragraph stays on the request page.",
+            options = listOf(MadeUpDay.option("called", "Called"), MadeUpDay.option("no_answer", "No answer")),
+            recommended = "called",
+            more = buildJsonObject {
+                put("group", JsonPrimitive("agent question"))
+                put(
+                    "needs",
+                    kotlinx.serialization.json.JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("kind", JsonPrimitive("call"))
+                                put("line", JsonPrimitive("Call North Pier Bikes at +33 1 42 68 53 00"))
+                                put("label", JsonPrimitive("North Pier Bikes"))
+                                put("number", JsonPrimitive("+33 1 42 68 53 00"))
+                            },
+                        ),
+                    ),
+                )
+            },
+        )
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread(day(1..3, "08") + listOf(callCard) + day(4..15, "09")),
+            ),
+        )
+    }
+
     @After fun clearPressFixture() {
         val store = Store.of(InstrumentationRegistry.getInstrumentation().targetContext)
         store.presses.pending.value = emptyList()
