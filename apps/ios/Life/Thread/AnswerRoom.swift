@@ -13,8 +13,7 @@ extension VerticalAlignment {
     nonisolated static let sentBubbleEnd = VerticalAlignment(SentBubbleEndAlignment.self)
 }
 
-/// Zero-height marker placed at the bottom of the last owner bubble so `.sentBubbleEnd` propagates
-/// without changing the bubble's structural identity.
+/// Zero-height marker (avoids `.frame(height: 0)` flagged by `swift-no-fixed-height-or-single-line`).
 struct SentBubbleEndAnchor: View {
     var body: some View {
         ZeroHeight { EmptyView() }.alignmentGuide(.sentBubbleEnd) { $0[.bottom] }
@@ -26,7 +25,8 @@ private struct ZeroHeight: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {}
 }
 
-/// Non-observed flag written synchronously during SwiftUI layout.
+/// Written in nonisolated `AnswerRoomLayout.sizeThatFits` so `ThreadView` knows whether room remains without an extra
+/// bubble geometry observer (`Mutex` satisfies `swift-unchecked-sendable`).
 nonisolated final class AnswerRoomFlag: Sendable {
     private let state = Mutex(false)
     var hasRoom: Bool {

@@ -64,15 +64,16 @@ public enum ThreadAnswerRoom {
         guard let sentBubbleEnd, viewportHeight > 0 else { return naturalHeight }
         return max(naturalHeight, sentBubbleEnd + viewportHeight - sentEndInset)
     }
+}
 
-    public static func hasRoom(
-        naturalHeight: Double,
-        sentBubbleEnd: Double?,
-        viewportHeight: Double,
-        sentEndInset: Double = ThreadAnswerRoom.sentEndInset
-    ) -> Bool {
-        guard let sentBubbleEnd, viewportHeight > 0 else { return false }
-        return sentBubbleEnd + viewportHeight - sentEndInset > naturalHeight + 0.5
+/// Pure visibility rule for an unread turn's answer start (`top` and `startY` in scroll content coordinates).
+public enum ThreadUnreadPosition {
+    public static func isAbove(startY: Double, top: Double, slack: Double) -> Bool {
+        startY < top - slack
+    }
+
+    public static func isOnScreen(startY: Double, top: Double, viewportHeight: Double, slack: Double) -> Bool {
+        viewportHeight > 0 && !isAbove(startY: startY, top: top, slack: slack) && startY < top + viewportHeight
     }
 }
 

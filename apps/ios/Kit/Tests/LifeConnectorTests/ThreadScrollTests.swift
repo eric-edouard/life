@@ -44,9 +44,6 @@ import Testing
         let visibleTop = max(0, height - v)
         #expect(end - visibleTop == p)
         #expect((end + gap) - visibleTop == p + gap)
-        #expect(
-            ThreadAnswerRoom.hasRoom(
-                naturalHeight: natural, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p))
     }
 
     // Answer shorter, equal, and taller than the room.
@@ -57,18 +54,12 @@ import Testing
             naturalHeight: fullRoom - 100, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p)
             == fullRoom)
     #expect(
-        ThreadAnswerRoom.hasRoom(naturalHeight: fullRoom - 100, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p))
-    #expect(
         ThreadAnswerRoom.contentHeight(naturalHeight: fullRoom, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p)
             == fullRoom)
-    #expect(!ThreadAnswerRoom.hasRoom(naturalHeight: fullRoom, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p))
     #expect(
         ThreadAnswerRoom.contentHeight(
             naturalHeight: fullRoom + 250, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p)
             == fullRoom + 250)
-    #expect(
-        !ThreadAnswerRoom.hasRoom(naturalHeight: fullRoom + 250, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p)
-    )
 
     // Second snug bubble moves E down and keeps the same thinking start below it.
     let secondEnd = end + 12.0 + 48.0
@@ -87,15 +78,11 @@ import Testing
         ThreadAnswerRoom.contentHeight(
             naturalHeight: tallNatural, sentBubbleEnd: end, viewportHeight: vKeyboard, sentEndInset: p)
             == tallNatural)
-    #expect(
-        !ThreadAnswerRoom.hasRoom(
-            naturalHeight: tallNatural, sentBubbleEnd: end, viewportHeight: vKeyboard, sentEndInset: p))
 
     // No owner bubble: no room.
     #expect(
         ThreadAnswerRoom.contentHeight(naturalHeight: 420, sentBubbleEnd: nil, viewportHeight: v, sentEndInset: p)
             == 420)
-    #expect(!ThreadAnswerRoom.hasRoom(naturalHeight: 420, sentBubbleEnd: nil, viewportHeight: v, sentEndInset: p))
 }
 
 @Test func scrollStateEnforcesAcceptanceCriteria1Through7() {

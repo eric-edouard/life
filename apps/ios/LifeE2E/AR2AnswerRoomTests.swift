@@ -103,7 +103,7 @@ import XCTest
             thinkingY10, thinkingY1, accuracy: 1.0, "10-line thinking y (\(thinkingY10)) matches 1-line (\(thinkingY1))"
         )
 
-        // 7. Long streamed answer grows past the fold: bubble end must not move (no auto-follow).
+        // 7. Long streamed answer grows past the fold: bubble end must not move (no auto-follow) and no unread pill.
         letSlowAnswersLand()
         let longStart = text("Here is the full plan for the week")
         appears(longStart, "long answer start")
@@ -111,6 +111,8 @@ import XCTest
         XCTAssertEqual(
             bubble10.frame.maxY, bubble10End, accuracy: 1.0,
             "bubble end stayed put while long answer streamed past fold")
+        let unreadPill = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "new message")).firstMatch
+        XCTAssertFalse(unreadPill.exists, "unread pill must not appear while viewing the answer under a tall bubble")
         keep("06-long-streamed-no-autofollow")
     }
 

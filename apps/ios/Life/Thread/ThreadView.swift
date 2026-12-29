@@ -176,6 +176,7 @@ struct ThreadView: View, Equatable {
     @ViewBuilder private func line(
         _ line: ThreadTimeline.Line, at index: Int, of timeline: ThreadTimeline, latestVisibleEntryID: UUID?,
         isLastOwnerBubble: Bool = false,
+        onUnreadAnswerStart: ((CGFloat) -> Void)? = nil,
         previousHadResponse: Bool = true,
         standaloneVolume: [String: ThreadRequestVolume.Entry] = [:]
     ) -> some View {
@@ -202,6 +203,7 @@ struct ThreadView: View, Equatable {
                 UnchangedTurn(
                     turn: turn, isLatest: isLatest, isLatestAsk: isLatestAsk, isNew: isNew,
                     isLastOwnerBubble: isLastOwnerBubble,
+                    tracksUnreadAnswerStart: onUnreadAnswerStart != nil,
                     hasResponse: hasResponse,
                     isVoiceConfirmed: turn.response.map(isVoiceConfirmed) ?? false,
                     canStop: isAcceptedVoice && thread.canStop(entryID: turn.entry.id),
@@ -213,6 +215,7 @@ struct ThreadView: View, Equatable {
                     turnView(
                         turn, at: index, in: timeline, isLatest: isLatest, isLatestAsk: isLatestAsk,
                         isNew: isNew, isLastOwnerBubble: isLastOwnerBubble,
+                        onUnreadAnswerStart: onUnreadAnswerStart,
                         suppressesWorkingLine: suppressesWorking, hasResponse: hasResponse)
                 }
                 .equatable()
@@ -241,7 +244,8 @@ struct ThreadView: View, Equatable {
     /// questions can be answered on any turn (`blockActions(of:isLatest:)`).
     private func turnView(
         _ turn: ThreadTimeline.Turn, at index: Int, in timeline: ThreadTimeline, isLatest: Bool, isLatestAsk: Bool,
-        isNew: Bool, isLastOwnerBubble: Bool, suppressesWorkingLine: Bool, hasResponse: Bool
+        isNew: Bool, isLastOwnerBubble: Bool, onUnreadAnswerStart: ((CGFloat) -> Void)?,
+        suppressesWorkingLine: Bool, hasResponse: Bool
     ) -> some View {
         let entry = turn.entry
         let actions = blockActions(of: turn, at: index, in: timeline, isLatest: isLatest)
@@ -292,6 +296,15 @@ struct ThreadView: View, Equatable {
                         finishVoiceConfirm(for: response, outcome: outcome)
                     }
                 )
+                .background {
+                    if let onUnreadAnswerStart, turn.hasQuestion {
+                        Color.clear.onGeometryChange(for: CGFloat.self) {
+                            $0.frame(in: .named(Self.space)).minY
+                        } action: {
+                            onUnreadAnswerStart($0)
+                        }
+                    }
+                }
             }
         }
     }
@@ -585,6 +598,11 @@ struct ThreadView: View, Equatable {
                         line(
                             item, at: index, of: timeline, latestVisibleEntryID: latestVisibleEntryID,
                             isLastOwnerBubble: item.turnID == lastOwnerBubbleID,
+                            onUnreadAnswerStart: item.turnID == unread?.first
+                                ? { y in
+                                    place.answerStartsAt(item.turnID, y: y)
+                                    followUnread(unread, firstDrawn: first)
+                                } : nil,
                             previousHadResponse: prevHasResponse,
                             standaloneVolume: standaloneVolume
                         )
@@ -1017,6 +1035,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     let isLatestAsk: Bool
     let isNew: Bool
     let isLastOwnerBubble: Bool
+    let tracksUnreadAnswerStart: Bool
     let hasResponse: Bool
     let isVoiceConfirmed: Bool
     let canStop: Bool
@@ -1033,7 +1052,8 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.turn == b.turn && a.isLatest == b.isLatest && a.isLatestAsk == b.isLatestAsk && a.isNew == b.isNew
-            && a.isLastOwnerBubble == b.isLastOwnerBubble && a.hasResponse == b.hasResponse
+            && a.isLastOwnerBubble == b.isLastOwnerBubble
+            && a.tracksUnreadAnswerStart == b.tracksUnreadAnswerStart && a.hasResponse == b.hasResponse
             && a.isVoiceConfirmed == b.isVoiceConfirmed && a.canStop == b.canStop && a.stopState == b.stopState
             && a.questions == b.questions && a.hasReplyDirectlyBelow == b.hasReplyDirectlyBelow
             && a.suppressesWorkingLine == b.suppressesWorkingLine && a.gap == b.gap && a.today == b.today
