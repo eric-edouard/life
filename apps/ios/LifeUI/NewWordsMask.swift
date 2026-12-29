@@ -53,7 +53,8 @@ import UIKit
                 // On whole pixels, so words side by side leave no seam.
                 let edges = [frame.minX, frame.minY, frame.maxX, frame.maxY].map { ($0 * scale).rounded() / scale }
                 let line = CGRect(x: edges[0], y: edges[1], width: edges[2] - edges[0], height: edges[3] - edges[1])
-                if line.width > 0, line.height > 0 { lines.append(line) }
+                // TextKit names the text's last line twice, and a hole cut twice in the steady words is filled again.
+                if line.width > 0, line.height > 0, line != lines.last { lines.append(line) }
                 return true
             }
             let width = lines.reduce(0) { $0 + $1.width }

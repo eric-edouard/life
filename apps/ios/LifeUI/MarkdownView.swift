@@ -195,6 +195,15 @@ public struct MarkdownView: View {
         let (settled, active) = ContextMarkdown.splitStreamingBlocks(source)
         var chunks: [LiveChunk] = []
         var previousBlock: ContextBlock?
+        var previousRun: RenderedRun?
+        // The finished answer draws text beside text as one passage: its line spacing stands between them there too, so
+        // nothing moves once it is written.
+        func gap(before block: ContextBlock, _ run: RenderedRun?) -> CGFloat {
+            guard let previousBlock else { return 0 }
+            let apart = gapBetween(previousBlock, and: block)
+            guard case .words? = previousRun, case .words? = run else { return apart }
+            return apart + lineSpacing
+        }
 
         for (index, chunk) in settled.enumerated() {
             let key = chunk as NSString
@@ -204,17 +213,19 @@ public struct MarkdownView: View {
                 Self.blockCache.setObject(CachedBlocks(parsed), forKey: key)
             }
             guard let resolved = cachedRuns(for: chunk), !resolved.blocks.isEmpty else { continue }
-            let topGap = previousBlock.map { gapBetween($0, and: resolved.blocks[0]) } ?? 0
+            let topGap = gap(before: resolved.blocks[0], resolved.runs.first)
             chunks.append(LiveChunk(id: index, runs: resolved.runs, topGap: topGap))
             previousBlock = resolved.blocks.last
+            previousRun = resolved.runs.last ?? previousRun
         }
 
         if !active.isEmpty {
             let activeBlocks = await Self.parseStreaming(active)
             guard !Task.isCancelled else { return [] }
             if !activeBlocks.isEmpty {
-                let topGap = previousBlock.map { gapBetween($0, and: activeBlocks[0]) } ?? 0
-                chunks.append(LiveChunk(id: settled.count, runs: runs(activeBlocks), topGap: topGap))
+                let written = runs(activeBlocks)
+                let topGap = gap(before: activeBlocks[0], written.first)
+                chunks.append(LiveChunk(id: settled.count, runs: written, topGap: topGap))
             }
         }
 

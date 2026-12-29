@@ -443,6 +443,26 @@ import XCTest
         }
     }
 
+    /// An answer keeps its height as its last words come in: nothing moves once it is written.
+    internal func testAWrittenAnswerIsAsHighAsWhileItIsWritten() async throws {
+        let text =
+            "Five errands for Friday.\n\n" + Self.longMultiParagraph.prefix(3).joined(separator: "\n\n")
+            + "\n\n## Then\n\n- Bread\n- Soup\n\n> The van fits in the yard.\n\nThat is all."
+        var (heights, passages): ([CGFloat], [Int]) = ([], [])
+        for isLive in [true, false] {
+            let host = UIHostingController(rootView: AnyView(MarkdownView(text: text, isAnswer: true, isLive: isLive)))
+            let unmount = mount(host, size: CGSize(width: 340, height: 1600))
+            defer { unmount() }
+            for _ in 0..<40 where findTextViews(in: host.view).isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertFalse(findTextViews(in: host.view).isEmpty, "the words are drawn")
+            heights.append(host.sizeThatFits(in: CGSize(width: 340, height: 10_000)).height)
+            passages.append(findTextViews(in: host.view).count)
+        }
+        XCTAssertGreaterThan(passages[0], passages[1], "block by block while it is written, then as a whole")
+        // Each passage's height is a whole point.
+        XCTAssertEqual(heights[0], heights[1], accuracy: CGFloat(passages[0]))
+    }
+
     /// New words of a live answer fade in under a mask alone: the same heights, and no layout or measure more than
     /// without the fade.
     internal func testNewWordsFadeInWithoutAnotherLayout() async throws {
@@ -458,6 +478,11 @@ import XCTest
                     paragraphGap: 0)
                 let height = SelectableText.measureHeight(of: text, width: 340, in: view, assigned: &assigned)
                 heights.append(height)
+                // A height known already sets no words, as SwiftUI's update then does.
+                if assigned !== text {
+                    view.take(text)
+                    assigned = text
+                }
                 view.frame = CGRect(x: 0, y: 0, width: 340, height: height)
                 view.layoutIfNeeded()
                 layouts += view.layer.needsLayout() ? 1 : 0
@@ -471,6 +496,16 @@ import XCTest
         XCTAssertNotNil(still.view.textLayoutManager, "TextKit 2, which the mask reads")
         XCTAssertNil(still.view.layer.mask)
         XCTAssertNotNil(fading.view.layer.mask)
+
+        // Every line of new words has its one fade, the last one too.
+        let wrapped = SelectableText.makeTextView()
+        (wrapped.revealsNewWords, wrapped.frame) = (true, CGRect(x: 0, y: 0, width: 340, height: 300))
+        wrapped.take(
+            makeAttributed(paragraphs: [Self.wrappedOneParagraph], fontSize: 17, lineSpacing: 9, paragraphGap: 0))
+        wrapped.layoutIfNeeded()
+        let fades = (wrapped.layer.mask?.sublayers ?? []).filter { $0 is CAGradientLayer }.map(\.frame.minY)
+        XCTAssertGreaterThan(fades.count, 2)
+        XCTAssertEqual(fades, Set(fades).sorted(), "one fade a line, from the top")
         try await Task.sleep(for: .seconds(HeardWords.revealDuration + 0.3))
         XCTAssertNil(fading.view.layer.mask, "nothing stays over words that are in")
 
