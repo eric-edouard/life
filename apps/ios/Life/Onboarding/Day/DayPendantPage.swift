@@ -101,9 +101,7 @@ struct DayPendantPage: View {
         let viewer = reported?.viewer ?? PhoneServices.pendantViewer
         return DayPage(
             title: "Your pendant is ready",
-            lead: onboarding.record.hasNoPendant
-                ? report.stillLinkedLine(for: viewer)
-                : report.linkedLine(for: viewer)
+            lead: report.linkedLine(for: viewer)
         ) {
             WornPendantPicture(light: 1, isSquare: false, isConnected: true)
         } foot: {
@@ -111,10 +109,9 @@ struct DayPendantPage: View {
             DayQuiet(title: ReportedPendant.pairHereTitle(for: viewer) ?? "Pair a pendant here") {
                 wantsPairHere = true
             }
-            if !onboarding.record.hasNoPendant {
-                DayQuiet(title: "I don’t use one") {
-                    onboarding.setNoPendant(true)
-                }
+            DayQuiet(title: "I don’t use one") {
+                onboarding.setNoPendant(true)
+                leave(.next)
             }
         }
     }
