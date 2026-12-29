@@ -1,4 +1,4 @@
-# Live voice, a plugin you talk with [REVIEWING]
+# Live voice, a plugin you talk with [IMPLEMENTING]
 
 Created: 2026-12-29
 Updated: 2026-12-29
@@ -111,6 +111,34 @@ a minute starts nothing by itself. Turning the plugin on or off must show in a m
 Not chosen: phone straight to Google (provider code and keys in the apps); a WebSocket (new transport on three platforms for little); a plugin drawing its own screens (no phone can run it, and nothing would look like
 Life); reusing `voice` from #6375 (one-way).
 
+## Wire
+
+What the phones build against. The server writes these as fixtures in `fixtures/wire/life/`.
+
+```jsonl
+GET /live-voice                      {"id":"gemini-live","name":"Gemini Live","appearance":{"symbol":"wave","accent":"#8AB4F8"}}
+GET /live-voice/conversation?greets=1
+  {"kind":"ready","conversation":"lv_1","speed":1.15}
+  {"kind":"alive"}
+  {"kind":"heard","text":"Did Nora answer"}          his words so far this turn, whole
+  {"kind":"said","text":"Let me look."}              the voice's words so far this turn, whole
+  {"kind":"sound","pcm":"AAA="}                      24 kHz mono, signed 16-bit little-endian
+  {"kind":"interrupted"}                             drop sound not yet played
+  {"kind":"asked","ask":1,"words":"Did Nora answer about dinner?"}   read the thread again
+  {"kind":"step","ask":1,"text":"Reading your messages"}
+  {"kind":"answered","ask":1}                        also on a failed ask; read the thread again
+  {"kind":"ended","reason":"goodbye","message":"..."}   message only when he should read it
+POST /live-voice/input               {"conversation":"lv_1","n":1,"pcm":"AAA="} or {"conversation":"lv_1","n":2,"text":"Nguyen, with a y"}
+                                     200 {"taken":"taken"|"repeated"}, 409 once it is over
+POST /live-voice/end                 {"conversation":"lv_1"}  204
+GET /live-voice/voices               {"voices":[{"id":"aoede","name":"Aoede","detail":"Light and relaxed"}]}
+GET /live-voice/voices/aoede/sample  audio/wav
+```
+
+- While muted, a phone posts input with neither `pcm` nor `text` every 3 s. Unknown `kind`s are skipped. `reason`: `owner`, `goodbye`, `quiet`, `replaced`, `off`, `provider`, `failed`.
+- `read_settings` gains `plugins: [{ id, name, description?, appearance?, isEnabled, isPendingApproval }]`. A plugin's fields stay the rows whose key starts with `plugin.<id>.`. A `voice` field's control is `{ kind: "voice" }`.
+- The reply's act is `{ "kind": "liveVoice" }`. The stored answer carries `startsLiveVoice: true` on its thread entry, which the notification's tap already reads.
+
 ## Privacy
 
 While a conversation is on, Google gets his microphone's sound, the context in decision 4 and Life's answers. Nothing before the tap or his spoken request, nothing after the end. He saw this list on the test page, used it with
@@ -131,10 +159,11 @@ his real Life and asked for it as a plugin. It ships off for everyone: no plugin
 ## Review
 
 Round 1 (72f175613d) asked for a reshape: the idle limit, plugin processes, notifications and timeouts, spoken power, pendant asks, and their tests. All taken above.
+Round 2 (3c6cda9534): passes. Two notes taken by the server build: typed words that join a live turn stay typed for typed-only guards, and a live ask's later answers push only when he is away.
 
 ## Milestones
 
-- [ ] Plan and design reviewed · D01
+- [x] Plan and design reviewed · D01
 - [ ] Server: capability, conversation, routes, live asks, `start_live_voice`, docs · D02
 - [ ] Gemini plugin, measured against Google · D03
 - [ ] iPhone and Mac: key, bar, sound · D04
