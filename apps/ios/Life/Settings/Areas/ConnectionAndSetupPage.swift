@@ -7,16 +7,28 @@ import SwiftUI
 
 /// Computer's named place: its settings and pages under its picture.
 struct ConnectionAndSetupPage: View {
-    @Environment(LifeSettingsActions.self) private var settingsActions
-    @Environment(SyncStore.self) private var sync
+    @Environment(ReadStore<SettingsView>.self) private var settings
 
     var body: some View {
         NamedPlacePage(area: .computer) {
+            LastKnownLine()
             ConnectionAndSetupTiles()
+            if settings.value == nil { ReadWait(state: settings[""]) }
         } rows: {
-            ConnectionAndSetupRows()
+            ConnectionAndSetupWaiting()
+            ConnectionAndSetupRest()
         }
-        .task {
+        .modifier(ConnectionAndSetupReads())
+    }
+}
+
+/// What Connection and setup reads, wherever it is drawn.
+struct ConnectionAndSetupReads: ViewModifier {
+    @Environment(LifeSettingsActions.self) private var settingsActions
+    @Environment(SyncStore.self) private var sync
+
+    func body(content: Content) -> some View {
+        content.task {
             async let settings: Void = settingsActions.refreshSettings()
             async let instructions: Void = settingsActions.refreshInstructions()
             async let voice = sync.readVoice()
@@ -25,7 +37,7 @@ struct ConnectionAndSetupPage: View {
     }
 }
 
-private struct ConnectionAndSetupTiles: View {
+struct ConnectionAndSetupTiles: View {
     /// The settings a tile draws; any other is a row under them.
     static let drawn = [SettingsMap.unlockFromPhone, SettingsMap.screenOnPhone, openAtLogin]
     private static let openAtLogin = "openAtLogin"
@@ -41,7 +53,6 @@ private struct ConnectionAndSetupTiles: View {
         let link = life.link.mark
         let isLinked = link.glyph != .flag && !life.isOutOfReach
         let setup = ComputerSetup(view, integrations: integrations.value)
-        LastKnownLine()
         PlaceTileGrid {
             PlaceTile(
                 title: "Connection", words: link.word, isFlagged: !isLinked,
@@ -52,32 +63,34 @@ private struct ConnectionAndSetupTiles: View {
                 title: "Computer setup", words: setup.summary, isFlagged: setup.hasStopped,
                 zooming: { door.openSettings(.computerSetup, zoom: .from($0)) }
             ) { ComputerPlacePicture(what: .steps(setup.steps.map(\.mark))) }
-            let unlockState = life.unlock.state(view)
-            PlaceSettingTile(
-                key: SettingsMap.unlockFromPhone,
-                words: unlockState.isOpen ? unlockState.summary : "With \(PhoneBiometry.current.name)",
-                missing: { _ in unlockState.isReady ? nil : unlockState.summary }
-            ) { _ in ComputerPlacePicture(what: .unlock) }
+            unlockFromPhoneControl {
+                let unlockState = life.unlock.state(view)
+                PlaceSettingTile(
+                    key: SettingsMap.unlockFromPhone,
+                    words: unlockState.isOpen ? unlockState.summary : "With \(PhoneBiometry.current.name)",
+                    missing: { _ in unlockState.isReady ? nil : unlockState.summary }
+                ) { _ in ComputerPlacePicture(what: .unlock) }
+            }
             PlaceSettingTile(key: SettingsMap.screenOnPhone, words: "Tap and type") { _ in
                 ComputerPlacePicture(what: .screen)
             }
             PlaceSettingTile(key: Self.openAtLogin, words: "By itself") { _ in ComputerPlacePicture(what: .login) }
-            if isDeveloperShown {
-                PlaceTile(
-                    title: "Developer", words: "Building and testing",
-                    zooming: { door.openSettings(.developer, zoom: .from($0)) }
-                ) { ComputerPlacePicture(what: .developer) }
+            developerTile {
+                if isDeveloperShown {
+                    PlaceTile(
+                        title: "Developer", words: "Building and testing",
+                        zooming: { door.openSettings(.developer, zoom: .from($0)) }
+                    ) { ComputerPlacePicture(what: .developer) }
+                }
             }
         }
-        if view == nil { ReadWait(state: settings[""]) }
     }
 }
 
-/// Under the tiles: what a switch still waits for, then whatever has no picture.
-private struct ConnectionAndSetupRows: View {
+/// Under the tiles: what a switch still waits for.
+struct ConnectionAndSetupWaiting: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
-    @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         if let view = settings.value {
@@ -96,7 +109,18 @@ private struct ConnectionAndSetupRows: View {
                 )
                 .padding(.bottom, Metrics.Spacing.m)
             }
-            UnlockSetupRow()
+            unlockFromPhoneControl { UnlockSetupRow() }
+        }
+    }
+}
+
+/// Then whatever has no picture.
+struct ConnectionAndSetupRest: View {
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OutsideThreadDoor.self) private var door
+
+    var body: some View {
+        if let view = settings.value {
             ForEach(SettingsMap.newSections(in: view)) { section in
                 SettingsRowButton(
                     title: section.title, id: AID.settingsSection(section.id),

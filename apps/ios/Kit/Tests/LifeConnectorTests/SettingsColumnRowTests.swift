@@ -14,7 +14,8 @@ struct SettingsColumnRowTests {
             (.area(.privacy), .privacy),
             (.area(.security), .security),
             (.more(.computer), .computer),
-            (.defaults(.privacy), .privacy),
+            (.defaults(.privacy), .changedByYou),
+            (.defaults(nil), .changedByYou),
             (.ai(.memory), .aiUsage),
             (.ai(.agents), .aiUsage),
             (.ai(.spendingLimit), .aiUsage),
@@ -92,6 +93,43 @@ struct SettingsColumnRowTests {
         #expect(!withoutDev.contains(.developer))
         #expect(withDev.contains(.developer))
         #expect(withoutDev.first == .overview)
+    }
+
+    @Test func changedByYouIsOneRowThereOnlyWhenAsked() {
+        let without = SettingsColumnRow.macSections(showsDeveloper: true).flatMap { $0 }
+        let with = SettingsColumnRow.macSections(showsDeveloper: true, showsChangedByYou: true).flatMap { $0 }
+        #expect(!without.contains(.changedByYou))
+        #expect(with.suffix(3) == [.allSettings, .changedByYou, .developer])
+        #expect(SettingsColumnRow.changedByYou.path == .defaults(nil))
+    }
+
+    @Test func foldedRoutesLandOnTheirAreaPage() {
+        for area in SettingsArea.allCases {
+            #expect(SettingsColumnRow.macPath(.more(area)) == .area(area))
+            #expect(SettingsColumnRow.macPath(.defaults(area)) == .defaults(nil))
+        }
+        #expect(SettingsColumnRow.macPath(.connectionAndSetup) == .area(.computer))
+        #expect(SettingsColumnRow.macPath(.ai(.limits)) == .ai(.limits))
+        for (name, steps) in SettingsLinks.pages {
+            let pages = steps.reduce([]) { SettingsColumnRow.macPages($0, adding: $1) }
+            #expect(!pages.contains { SettingsColumnRow.macPath($0) != $0 }, "SettingsLinks.\(name)")
+        }
+    }
+
+    @Test func aFoldedStepGoesBackToItsAreaOrIsPushed() {
+        let pages = { (name: String) in
+            (SettingsLinks.pages[name] ?? []).reduce([]) { SettingsColumnRow.macPages($0, adding: $1) }
+        }
+        #expect(pages("computer/more") == [.area(.computer)])
+        #expect(pages("computer/defaults") == [.defaults(nil)])
+        #expect(pages("ai-usage/limits") == [.area(.aiUsage), .ai(.limits)])
+        // From All settings, Back returns there.
+        #expect(SettingsColumnRow.macPages([.all], adding: .more(.privacy)) == [.all, .area(.privacy)])
+        // A deeper page asking for its own place goes back to it.
+        #expect(
+            SettingsColumnRow.macPages([.area(.computer), .updates], adding: .connectionAndSetup)
+                == [.area(.computer)])
+        #expect(SettingsColumnRow.macPages([.area(.computer)], adding: .updates) == [.area(.computer), .updates])
     }
 
     @Test func floatingColumnButtonShowsOnOverviewAndSingleAreaOnly() {

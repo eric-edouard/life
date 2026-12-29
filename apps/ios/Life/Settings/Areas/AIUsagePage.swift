@@ -60,6 +60,7 @@ struct AIUsagePage: View {
             }
             .padding(.bottom, Metrics.Spacing.l)
             if let view { rows(view) }
+            namedPlaceBelow(.aiUsage)
         }
         .task {
             async let settings: Void = life.refreshSettings()
@@ -115,7 +116,7 @@ struct AIUsagePage: View {
                 id: AID.settingsRow(SettingsMap.spendingLimit),
                 zooming: { door.openSettings(.ai(.spendingLimit), zoom: .from($0)) }
             )
-            NamedPlaceRow(area: .aiUsage)
+            namedPlaceRow { NamedPlaceRow(area: .aiUsage) }
         }
     }
 }

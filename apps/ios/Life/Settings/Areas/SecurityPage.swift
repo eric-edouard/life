@@ -129,7 +129,7 @@ struct SecurityPage: View {
             mark: .apps, id: AID.settingsSection("privacy.connectedApps"),
             zooming: { door.openSettings(.privacy(.connectedApps), zoom: .from($0)) }
         )
-        ChangedByYouRow(area: .security)
+        changedByYouRow { ChangedByYouRow(area: .security) }
     }
 }
 

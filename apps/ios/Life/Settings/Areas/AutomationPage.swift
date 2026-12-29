@@ -27,7 +27,10 @@ struct AutomationPage: View {
         let view = settingsRead.value
         let automation = view?.automation
         let level = pending ?? automation?.level
-        PicturePage(title: SettingsArea.automation.title, subtitle: "What can Life do without asking?", isWide: true) {
+        PicturePage(
+            title: SettingsArea.automation.title, subtitle: "What can Life do without asking?", isWide: true,
+            place: .automation
+        ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 if let automation {
                     ChoiceSelector(
@@ -84,7 +87,7 @@ struct AutomationPage: View {
             ) {
                 door.open(.ownWords(OwnWords()), zoom: .system)
             }
-            NamedPlaceRow(area: .automation)
+            namedPlaceRow { NamedPlaceRow(area: .automation) }
                 .padding(.top, Metrics.Spacing.l)
         }
         .task {

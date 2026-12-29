@@ -70,7 +70,7 @@ struct NamedPlaceFoot: View {
 
     var body: some View {
         NamedPlaceRest(area: area, drawn: drawn)
-        ChangedByYouRow(area: area)
+        changedByYouRow { ChangedByYouRow(area: area) }
     }
 }
 
@@ -97,24 +97,31 @@ struct NamedPlaceRest: View {
     }
 }
 
-/// Tiles two across, the last one alone as wide as both; one across at accessibility sizes. A tile that draws nothing
-/// leaves no hole.
+/// Tiles as `PlaceTileFit` stands them: on the phone two across, the last one alone as wide as both; one across at
+/// accessibility sizes. A tile that draws nothing leaves no hole.
 struct PlaceTileGrid<Tiles: View>: View {
     /// The group's name over its tiles.
     var title: String?
     @ViewBuilder let tiles: Tiles
     @Environment(\.dynamicTypeSize) private var size
+    private var fit = PlaceTileFit()
+
+    init(title: String? = nil, @ViewBuilder tiles: () -> Tiles) {
+        (self.title, self.tiles) = (title, tiles())
+    }
 
     var body: some View {
-        let across = size.isAccessibilitySize ? 1 : 2
         Group(subviews: tiles) { all in
             if !all.isEmpty {
+                let across = fit.across(
+                    of: all.count, spacing: Metrics.Spacing.row, isAccessibilitySize: size.isAccessibilitySize)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.row) {
                     if let title { SettingsGroupTitle(title: title) }
                     ForEach(Array(stride(from: 0, to: all.count, by: across)), id: \.self) { first in
                         let row = all[first..<min(first + across, all.count)]
                         HStack(alignment: .top, spacing: Metrics.Spacing.row) {
                             ForEach(row) { tile in tile }
+                            fit.filler(across - row.count)
                         }
                         .fixedSize(horizontal: false, vertical: true)
                     }
@@ -137,6 +144,7 @@ struct PlaceTile<Picture: View>: View {
     @ViewBuilder let picture: Picture
     @Environment(\.dynamicTypeSize) private var size
     @State private var zoomScope = UUID()
+    private var fit = PlaceTileFit()
 
     init(
         title: String, words: String, isFlagged: Bool = false, isOn: Bool? = nil, act: (() -> Void)? = nil,
@@ -163,7 +171,7 @@ struct PlaceTile<Picture: View>: View {
         let button = Button {
             act?(source)
         } label: {
-            PlaceTileLayout(isStacked: size.isAccessibilitySize) {
+            PlaceTileLayout(isStacked: fit.isStacked(isAccessibilitySize: size.isAccessibilitySize)) {
                 picture.frame(maxWidth: .infinity)
                     .frame(height: Metrics.Settings.tilePicture)
                     .opacity(isOn == false ? 0.45 : 1)

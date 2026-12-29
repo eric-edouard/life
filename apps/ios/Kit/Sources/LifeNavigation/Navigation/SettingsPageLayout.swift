@@ -14,6 +14,22 @@ public enum SettingsPageLayout {
     /// Horizontal padding on each side of a Mac Settings page inside its pane (matches Overview's x = 36).
     public static let horizontalInset: Double = 36
 
+    /// The narrowest a tile of an area page's named place may be drawn before fewer stand across.
+    public static let minimumTileWidth: Double = 170
+
+    /// How many tiles stand across in a named place drawn on its area's page: three for a group of three, else four,
+    /// two on a page of one column, one at accessibility type sizes.
+    public static func tilesAcross(
+        count: Int, paneWidth: Double, spacing: Double, isAccessibilitySize: Bool
+    ) -> Int {
+        if isAccessibilitySize { return 1 }
+        let page = resolve(paneWidth: paneWidth, isWidePage: true)
+        guard page.isTwoColumns else { return 2 }
+        let most = count == 3 ? 3 : 4
+        let fits = Int((page.contentWidth + spacing) / (minimumTileWidth + spacing))
+        return max(2, min(most, fits))
+    }
+
     public struct Layout: Equatable, Sendable {
         public let columns: Int
         public let maxContentWidth: Double

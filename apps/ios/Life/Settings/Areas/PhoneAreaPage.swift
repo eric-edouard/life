@@ -26,7 +26,7 @@ private struct PhoneAreaContent: View {
     var body: some View {
         let view = settings.value
         let appearance = view?.setting(SettingsMap.appearance)
-        PicturePage(title: SettingsArea.phone.title, isWide: true) {
+        PicturePage(title: SettingsArea.phone.title, isWide: true, place: .phone) {
             OwnAlertCard(thing: .phone).padding(.bottom, Metrics.Spacing.l)
             if let appearance {
                 AreaChoice(setting: appearance, pending: $pending)
@@ -45,7 +45,7 @@ private struct PhoneAreaContent: View {
         } choices: {
             if view != nil {
                 AreaSettingLine(key: SettingsMap.haptics)
-                NamedPlaceRow(area: .phone)
+                namedPlaceRow { NamedPlaceRow(area: .phone) }
             }
         }
     }
