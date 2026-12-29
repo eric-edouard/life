@@ -208,10 +208,10 @@ class PushWakeTest {
 
     @Test fun `foreground router suppresses chat toast on visible chat, messaging list, or quiet level`() {
         val now = java.time.Instant.parse("2026-12-28T10:00:00Z")
-        val route = ForegroundNotificationRouter.Route.ChatMessage(ID, "chat:whatsapp|alice", "msg:whatsapp|1")
+        val route = ForegroundNotificationRouter.Route.ChatMessage(ID, "chat:whatsapp|nora", "msg:whatsapp|1")
         val event = ForegroundNotificationRouter.Event(
             identifier = ID,
-            title = "Alice",
+            title = "Nora",
             subtitle = "See you at 8",
             route = route,
             kind = PushKind.CHAT_MESSAGE.wire,
@@ -222,7 +222,7 @@ class PushWakeTest {
         )
         assertEquals(
             null,
-            ForegroundNotificationRouter().decide(event, ForegroundNotificationRouter.Context(visibleChatRef = "chat:whatsapp|alice"), now).toast,
+            ForegroundNotificationRouter().decide(event, ForegroundNotificationRouter.Context(visibleChatRef = "chat:whatsapp|nora"), now).toast,
         )
         assertEquals(
             null,
@@ -230,7 +230,7 @@ class PushWakeTest {
         )
         val shown = ForegroundNotificationRouter().decide(event, ForegroundNotificationRouter.Context(isOnMainThread = true), now)
         assertEquals(ForegroundNotificationRouter.ToastKind.ChatMessage, shown.toast?.kind)
-        assertEquals("Alice", shown.toast?.title)
+        assertEquals("Nora", shown.toast?.title)
         assertEquals("See you at 8", shown.toast?.detail)
     }
 }
