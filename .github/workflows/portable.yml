@@ -808,7 +808,8 @@ jobs:
   result:
     name: Report dispatch result
     needs: [pending, plan, static, check, compare, windows, mac-packaged, android-compile]
-    if: always() && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
+    # Never on a cancelled run: its report waited 6 minutes for a machine (25 at worst), and the run replacing it waited too (29 Dec).
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' }}
     permissions:
       statuses: write
     runs-on: ubuntu-24.04
