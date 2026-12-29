@@ -20,7 +20,7 @@ import { rowsOf } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
 import * as logs from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { HOME } from "../../core/platform";
+import { HOME, WINDOWS } from "../../core/platform";
 import { RESTIC_INCOMPLETE_ERROR } from "../../core/restic";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
@@ -77,18 +77,19 @@ test("the backup line is flagged when the last run went wrong or the last snapsh
   );
 });
 
-test("the cloud folders setup offers: iCloud Drive, then each Google Drive's, then each OneDrive's", (): void => {
+test("the cloud folders Mac setup offers: iCloud Drive, then each Google Drive's, then each OneDrive's", (): void => {
   const home = mkdtempSync(join(tmpdir(), "life-home-"));
   const mkdir = (path: string): string | undefined =>
     mkdirSync(join(home, path), { recursive: true });
   try {
-    expect(cloudFoldersOf(home)).toStrictEqual([]);
+    expect(cloudFoldersOf(home, { windows: false })).toStrictEqual([]);
     mkdir("Library/CloudStorage/OneDrive-Personal");
     mkdir("Library/CloudStorage/GoogleDrive-ada@example.test/My Drive");
     mkdir("Library/Mobile Documents/com~apple~CloudDocs");
     // Each carries what its volume has free, as the Finder writes it, read here and not by the app.
     const free = expect.stringMatching(FREE_SPACE);
-    expect(cloudFoldersOf(home)).toStrictEqual([
+    const folders = cloudFoldersOf(home, { windows: false });
+    expect(folders).toStrictEqual([
       {
         free,
         name: "iCloud Drive",
@@ -111,10 +112,10 @@ test("the cloud folders setup offers: iCloud Drive, then each Google Drive's, th
     // What `backup folders` prints, as Life.app's `CloudFolder` decodes it (the made-up home and free space steadied).
     expectWire(
       "life_backup_folders",
-      cloudFoldersOf(home).map((f) => ({
+      folders.map((f) => ({
         ...f,
         free: "12.3 GB",
-        path: f.path.replace(home, "/Users/made-up"),
+        path: f.path.replace(home, "/Users/made-up").replaceAll("\\", "/"),
       }))
     );
   } finally {
@@ -161,7 +162,7 @@ test("Windows' cloud folders: each OneDrive its variables name, then Google Driv
 test("a new install's backup setting is a repository in the cloud folder, its password Life's own key file", (): void => {
   // No shell command at all: restic reads `SECRETS.backupKey` itself (`--password-file`), on Windows too.
   expect(backupSettingsOf("/cloud/iCloud Drive")).toStrictEqual({
-    repository: "/cloud/iCloud Drive/Life backup/restic",
+    repository: join("/cloud/iCloud Drive", "Life backup", "restic"),
   });
 });
 
@@ -176,12 +177,16 @@ test("restic is told the password by Life's key file for a setting Life made, by
   });
 });
 
-test("Life's backup target is the setting resolved: the repository expanded, the password its command's output", async (): Promise<void> => {
+test("a legacy password command supplies a backup target only on Mac", async (): Promise<void> => {
   // The test run's settings name `echo made-up` and `~/made-up-backup`.
-  expect(await readBackupTarget()).toStrictEqual({
-    password: "made-up",
-    repository: join(HOME, "made-up-backup"),
-  });
+  expect(await readBackupTarget()).toStrictEqual(
+    WINDOWS
+      ? undefined
+      : {
+          password: "made-up",
+          repository: join(HOME, "made-up-backup"),
+        }
+  );
 });
 
 test("a backup setting with no password and no key file is no backup target, never a failure", async (): Promise<void> => {
@@ -581,12 +586,15 @@ test("backup check: ready only when the key reads and the repository opens with 
     return { runExec: runExec as never, seen };
   };
   const home = mkdtempSync(join(tmpdir(), "backup-check-"));
+  const oldKey = existsSync(SECRETS.backupKey)
+    ? readFileSync(SECRETS.backupKey)
+    : undefined;
   try {
-    // The test run's setting: `~/made-up-backup` under a home that has it not, its password `echo made-up`.
+    writeSecret("backupKey", "made-up");
+    setSettings({ backup: { repository: "~/made-up-backup" } });
     expect(await isBackupReady(opens(0).runExec)).toBe(true);
     setSettings({
       backup: {
-        password: "echo made-up",
         repository: join(home, "a", "b", "restic"),
       },
     });
@@ -610,12 +618,13 @@ test("backup check: ready only when the key reads and the repository opens with 
     // A backend: always asked.
     setSettings({
       backup: {
-        password: "echo made-up",
         repository: "s3:example.invalid/made-up",
       },
     });
     expect(await isBackupReady(opens(1).runExec)).toBe(false);
-    // No key to read: never ready.
+    rmSync(SECRETS.backupKey);
+    expect(await isBackupReady(opens(0).runExec)).toBe(false);
+    // A failed legacy command cannot open the repository either.
     setSettings({
       backup: {
         password: "exit 1",
@@ -624,6 +633,11 @@ test("backup check: ready only when the key reads and the repository opens with 
     });
     expect(await isBackupReady(opens(0).runExec)).toBe(false);
   } finally {
+    if (oldKey) {
+      writeFileSync(SECRETS.backupKey, oldKey);
+    } else {
+      rmSync(SECRETS.backupKey, { force: true });
+    }
     rmSync(home, { force: true, recursive: true });
     setSettings({ backup: before ?? null });
   }
