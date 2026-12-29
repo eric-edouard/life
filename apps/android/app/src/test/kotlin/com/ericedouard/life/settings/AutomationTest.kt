@@ -52,7 +52,7 @@ class AutomationPartsTest {
         val now = view.automationParts { it.value }!!
         val label = { key: String -> view.setting(key)!!.label }
         assertEquals("Automatic work on, Draft replies on and New to-dos on", now.movedTo(view.automationParts("small")!!, label))
-        assertEquals("Automatic work on and Only when asked on", now.movedTo(view.automationParts("wait")!!, label))
+        assertEquals("Automatic work on and Start only when I ask on", now.movedTo(view.automationParts("wait")!!, label))
         assertNull(now.movedTo(now, label))
     }
 
@@ -125,7 +125,7 @@ class AutomationModelTest {
         model.choose("wait", VISIT, isConfirmed = true)
         settled()
         assertEquals("ask", settings.view!!.automation!!.level)
-        assertEquals("Changed: Only when asked off and Draft replies on.", model.outcome(VISIT)!!.words)
+        assertEquals("Changed: Start only when I ask off and Draft replies on.", model.outcome(VISIT)!!.words)
         assertNull("another visit says nothing of it", model.outcome(VISIT + 1))
         assertEquals(JsonPrimitive(true), sent.single()["confirmed"])
         note = "Auto-add stays as you set it since."

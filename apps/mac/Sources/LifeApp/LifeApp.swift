@@ -28,7 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isRunning = false
     private var links: [URL] = []
     private lazy var helperUpdates = HelperUpdates(
-        releaseFeed: updates == nil ? nil : Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String)
+        releaseFeed: HelperUpdates.releaseFeed(
+            bundled: updates == nil ? nil : Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String))
     private lazy var helperMac = HelperMac(
         .init(
             role: { [weak self] in self?.role ?? .host },

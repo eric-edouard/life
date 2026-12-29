@@ -261,7 +261,7 @@ export function ranked(
 ): Ranked[] {
   const rides = ridesOn(c, lines, refs);
   const kind = group === "ending" ? "ending" : "person";
-  return rides.matters + rides.observations > 0
+  return group === "same person" || rides.matters + rides.observations > 0
     ? [
         {
           check: {

@@ -480,6 +480,11 @@ public struct MCPClient: Sendable {
             body: try JSONEncoder().encode(Body(askId: askId, token: hex)), type: "application/json")
     }
 
+    /// Clears this phone's Live Activity push tokens (`DELETE /live-activity-token`), e.g. when Live Activities are off.
+    internal func clearLiveActivityTokens() async throws {
+        _ = try await files(method: "DELETE", path: "live-activity-token", body: nil, type: nil)
+    }
+
     /// One exchange with Life's file door, its body and answer in memory.
     fileprivate func files(
         method: String, path: String, query: [URLQueryItem] = [], body: Data?, type: String?,

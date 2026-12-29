@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { Settings } from "../../core/settings-schema";
 import { SOURCE_NAMES } from "../../core/source-name";
@@ -54,4 +56,72 @@ test("sources and memory.hiddenSources stay multi controls with all built-in opt
         : [];
     expect(options).toEqual(expected);
   }
+});
+
+test("setting labels match between iPhone/Mac and Android for every shared SettingNames key", () => {
+  const repoRoot = join(import.meta.dir, "../../../../..");
+  const swift = readFileSync(
+    join(
+      repoRoot,
+      "apps/ios/LifeWire/Sources/LifeWire/Models/SettingNames.swift"
+    ),
+    "utf8"
+  );
+  const kotlin = readFileSync(
+    join(
+      repoRoot,
+      "apps/android/app/src/main/kotlin/com/ericedouard/life/settings/SettingNames.kt"
+    ),
+    "utf8"
+  );
+  const parse = (src: string, re: RegExp) =>
+    new Map(
+      [...src.matchAll(re)].map((m) => [m[1] ?? "", m[2] ?? ""] as const)
+    );
+  const swiftNames = parse(
+    swift.slice(swift.indexOf("static let all:")),
+    /"([^"]+)":\s*\(\s*"([^"]+)"/gu
+  );
+  const kotlinNames = parse(
+    kotlin.slice(kotlin.indexOf("val all:")),
+    /"([^"]+)"\s+to\s+Name\("([^"]+)"/gu
+  );
+  expect(swiftNames.size).toBeGreaterThan(20);
+  expect(kotlinNames.size).toBeGreaterThan(20);
+  const diffs: string[] = [];
+  for (const [key, iosLabel] of swiftNames) {
+    const androidLabel = kotlinNames.get(key);
+    if (androidLabel !== undefined && androidLabel !== iosLabel) {
+      diffs.push(`${key}: iOS="${iosLabel}" vs Android="${androidLabel}"`);
+    }
+  }
+  expect(diffs).toEqual([]);
+});
+
+test("unlock action button uses one word ('Unlock') on iPhone/Mac and Android sheets", () => {
+  const repoRoot = join(import.meta.dir, "../../../../..");
+  const iosSheet = readFileSync(
+    join(repoRoot, "apps/ios/Life/Settings/Areas/UnlockSheet.swift"),
+    "utf8"
+  );
+  const androidSheet = readFileSync(
+    join(
+      repoRoot,
+      "apps/android/app/src/main/kotlin/com/ericedouard/life/unlock/UnlockSheet.kt"
+    ),
+    "utf8"
+  );
+  expect(iosSheet).not.toContain('Button("Unlock your computer")');
+  expect(iosSheet).toContain('Button("Unlock")');
+  expect(androidSheet).not.toContain('"Unlock now"');
+  expect(androidSheet).toContain('else "Unlock"');
+});
+
+test("autoAdd and phone.siri setting descriptions match live behavior", () => {
+  const autoAdd = SETTING_DEFINITIONS.find((d) => d.key === "autoAdd");
+  expect(autoAdd?.info.what).toContain("connected assistant");
+  expect(autoAdd?.info.effect).toContain("Life itself does not add them");
+  const siri = SETTING_DEFINITIONS.find((d) => d.key === "phone.siri");
+  expect(siri?.info.effect).not.toContain("still waits for your Send");
+  expect(siri?.info.effect).toContain("Always ask before sending");
 });

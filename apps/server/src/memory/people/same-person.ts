@@ -25,21 +25,23 @@ const LOWER = /^\p{Ll}/u;
 /** A guess's description, not a name: it starts in lower case ("the shop plumber"); its name field holds one when the messages gave no name. */
 const isDescription = (n: string) => LOWER.test(n.trim());
 /**
- * Each guess in use (`isGuess`: not settled, not his word), not folded, not an organization, with a handle, and someone
- * else going by its whole name: his directory (a name or an alias), his Contacts, or another such guess (one card for
- * the two, asked of the one with handles, the smaller id when both have); or, by any name, someone not a guess whom its
- * name reads as by his word or by another of Life's readings linked to them (`readingNow`), the account's other name
- * (`called`). A pair his word settled is never asked
- * again: `same-person` folded it, or a `not-this-person` on a handle that reads as one of them names the other.
+ * Each unconfirmed inferred person in use (`!isKnownToHim`, including confident ones at or above `INFERRED_SURE_AT`),
+ * not folded, not an organization, with a handle, and someone else going by its whole name: his directory (a name or
+ * an alias), his Contacts, or another such person (one card for the two, asked of the one with handles, the smaller id
+ * when both have); or, by any name, someone he knows (`isKnownToHim`) whom its name reads as by his word or by another
+ * of Life's readings linked to them (`readingNow`), the account's other name (`called`). Also two unfolded,
+ * non-ambiguous Contacts cards sharing a whole name and no handle. A pair his word settled is never asked again:
+ * `same-person` folded it, or a `not-this-person` on a handle that reads as one of them names the other.
  */
 export function samePersonPairsOf(
   people: Pick<
     People,
+    | "ambiguousCards"
     | "canon"
     | "contacts"
     | "corrections"
     | "inferred"
-    | "isGuess"
+    | "isKnownToHim"
     | "isOrganization"
     | "readingNow"
     | "relationOf"
@@ -51,18 +53,43 @@ export function samePersonPairsOf(
   const guesses = new Map(
     [...latestInUseOf(people.inferred)].filter(
       ([ref]) =>
-        canon(ref) === ref && people.isGuess(ref) && !people.isOrganization(ref)
+        canon(ref) === ref &&
+        !people.isKnownToHim(ref) &&
+        !people.isOrganization(ref)
     )
+  );
+  const ambiguous = new Set(people.ambiguousCards.map((a) => a.card));
+  const contactCards = new Map<string, (typeof people.contacts)[number]>(
+    people.contacts
+      .map((c): [string, (typeof people.contacts)[number]] => [
+        `person:${c.id}`,
+        c,
+      ])
+      .filter(
+        ([ref]) =>
+          canon(ref) === ref &&
+          !ambiguous.has(ref) &&
+          !people.isOrganization(ref)
+      )
   );
   // Its handles that still read as it: one he refused for it reads as no one, and is never asked about again.
   const handlesOf = (ref: string) => {
     const g = guesses.get(ref);
-    return (g?.namesAndHandles ?? []).filter(
-      (h) =>
-        HANDLE.test(h) &&
-        nameKey(h) !== nameKey(g?.name ?? "") &&
-        people.resolve(h) === ref
-    );
+    if (g) {
+      return g.namesAndHandles.filter(
+        (h) =>
+          HANDLE.test(h) &&
+          nameKey(h) !== nameKey(g.name) &&
+          people.resolve(h) === ref
+      );
+    }
+    const c = contactCards.get(ref);
+    if (c) {
+      return c.handles.filter(
+        (h) => HANDLE.test(h) && people.resolve(h) === ref
+      );
+    }
+    return [];
   };
   /** What someone is to him, with a guess's handle, so two of one name read apart. */
   const lineOf = (ref: string) =>
@@ -88,9 +115,19 @@ export function samePersonPairsOf(
       return reads ? [`${reads}|${to}`, `${to}|${reads}`] : [];
     })
   );
-  const isAskedOf = (guess: string, other: string) =>
-    handlesOf(guess).length > 0 &&
-    !(handlesOf(other).length > 0 && other < guess);
+  const isAskedOf = (first: string, second: string) => {
+    if (handlesOf(first).length === 0) {
+      return false;
+    }
+    // An inferred guess always folds into a known person/contact, never the reverse.
+    if (guesses.has(first) && !guesses.has(second)) {
+      return true;
+    }
+    if (!guesses.has(first) && guesses.has(second)) {
+      return false;
+    }
+    return !(handlesOf(second).length > 0 && second < first);
+  };
   const pairs = new Map<
     string,
     {
@@ -116,33 +153,47 @@ export function samePersonPairsOf(
       ...(isWholeName(g.name) ? (byName.get(nameKey(g.name)) ?? []) : []).map(
         ({ ref }) => ({ called: null, ref })
       ),
-      ...(reads && isLinked && !people.isGuess(reads.ref)
+      ...(reads && isLinked && people.isKnownToHim(reads.ref)
         ? [{ called: g.name, ref: reads.ref }]
         : []),
     ];
   };
+  const addPair = (first: string, second: string, called: string | null) => {
+    const other = canon(second);
+    const both = [first, other].sort().join("|");
+    // Of two records with handles, the card asks of the one with handles, the smaller id when both have.
+    const [asked, them] = isAskedOf(first, other)
+      ? [first, other]
+      : [other, first];
+    if (
+      other !== first &&
+      !pairs.has(both) &&
+      !people.isOrganization(other) &&
+      !refused.has(`${first}|${other}`) &&
+      handlesOf(asked).length > 0
+    ) {
+      pairs.set(both, {
+        called,
+        guess: asked,
+        handles: handlesOf(asked),
+        lines: [lineOf(asked), lineOf(them)],
+        other: them,
+      });
+    }
+  };
   for (const [guess, g] of guesses) {
     for (const { called, ref } of othersOf(g)) {
+      addPair(guess, ref, called);
+    }
+  }
+  for (const [cardRef, c] of contactCards) {
+    if (!isWholeName(c.name) || isDescription(c.name)) {
+      continue;
+    }
+    for (const { ref } of byName.get(nameKey(c.name)) ?? []) {
       const other = canon(ref);
-      const both = [guess, other].sort().join("|");
-      // Of two guesses, the card asks of the one with handles, the smaller id when both have.
-      const [asked, them] = isAskedOf(guess, other)
-        ? [guess, other]
-        : [other, guess];
-      if (
-        other !== guess &&
-        !pairs.has(both) &&
-        !people.isOrganization(other) &&
-        !refused.has(`${guess}|${other}`) &&
-        handlesOf(asked).length > 0
-      ) {
-        pairs.set(both, {
-          called,
-          guess: asked,
-          handles: handlesOf(asked),
-          lines: [lineOf(asked), lineOf(them)],
-          other: them,
-        });
+      if (contactCards.has(other)) {
+        addPair(cardRef, other, null);
       }
     }
   }

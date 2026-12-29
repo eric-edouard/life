@@ -183,11 +183,12 @@ export interface MacFeed {
 }
 
 /**
- * The archive first, then the feed that names it, each in one rename: a reader never sees half of either. An archive
- * offered before stays for a while, for the tap still to come.
+ * The archive first, then the feeds that name it, each in one rename: a reader never sees half of either. The version's
+ * own feed is what a helper Mac reads for the version its host runs, which can be older than the one offered now. What
+ * was offered before stays for a while, for the tap still to come, and the host's own version for as long as it runs it.
  */
 const publish = async (
-  { dir, now }: MacFeed,
+  { dir, installed, now, run }: MacFeed,
   appcast: string,
   zip?: string
 ) => {
@@ -196,12 +197,20 @@ const publish = async (
     await copyFile(zip, join(dir, `${name}.part`));
     await rename(join(dir, `${name}.part`), join(dir, name));
   }
-  await writeFile(join(dir, "appcast.xml.part"), appcast);
-  await rename(join(dir, "appcast.xml.part"), join(dir, "appcast.xml"));
+  for (const name of [
+    `appcast-${offeredVersionOf(appcast)}.xml`,
+    "appcast.xml",
+  ]) {
+    await writeFile(join(dir, `${name}.part`), appcast);
+    await rename(join(dir, `${name}.part`), join(dir, name));
+  }
+  const running = await readInfo(installed, "CFBundleVersion", run);
+  const kept = [`Life-${running}.zip`, `appcast-${running}.xml`];
   for (const name of await readdir(dir)) {
     const file = join(dir, name);
     if (
-      /^Life-.*\.zip/u.test(name) &&
+      /^(?:Life-.*\.zip|appcast-.*\.xml)/u.test(name) &&
+      !kept.includes(name) &&
       now() - (await stat(file)).mtimeMs > ARCHIVE_KEPT
     ) {
       await rm(file, { force: true });

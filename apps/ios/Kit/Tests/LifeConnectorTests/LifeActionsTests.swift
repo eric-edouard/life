@@ -349,6 +349,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func setLiveActivityToken(_: String, askId _: UUID?) {
         // Test double: live activity registration is verified separately.
     }
+    func clearLiveActivityTokens() {
+        // Test double: live activity clearing is verified separately.
+    }
     /// A view of his computer: what `ComputerScreenViewTests` says of it.
     let computer = FakeComputer()
     func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {

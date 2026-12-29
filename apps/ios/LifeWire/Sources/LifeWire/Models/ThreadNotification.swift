@@ -14,8 +14,6 @@ public struct ThreadNotification: Sendable, Equatable {
     public static let open = "life.thread.open"
     /// A reminder's ring: Done, Later and Reply.
     public static let reminderCategory = "life.reminder"
-    /// An incoming chat message push (`ALERTS`, `apps/push-relay/apns-request.ts`).
-    public static let chatMessageCategory = "life.chat.message.unread"
     public static let done = "life.reminder.done"
     public static let later = "life.reminder.later"
     /// Where the service extension keeps the ring a notification shows (JSON), so its Done answers that ring and no other.

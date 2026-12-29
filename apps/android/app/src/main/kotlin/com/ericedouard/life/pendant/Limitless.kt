@@ -32,6 +32,9 @@ sealed class LimitlessCommand(private val field: Int, private val body: ProtoWri
     data object StopRecording : LimitlessCommand(18)
     data object DeviceStatus : LimitlessCommand(21)
 
+    /** Recording LED brightness, 0 (off) to 100 (`Command.setLEDBrightness`). */
+    data class SetLedBrightness(val level: Int) : LimitlessCommand(26, { number(1, level.coerceIn(0, 100).toLong()) })
+
     fun message(request: Long): ByteArray =
         ProtoWriter().message(field, body).message(REQUEST) { number(1, request); number(2, 0) }.bytes
 
