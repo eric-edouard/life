@@ -227,16 +227,11 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         }
     }
     is SettingsPath.PluginVoice -> {
-        val setting = app.store.settingsModel.view?.setting(path.settingKey)
-        SettingsFrame(app, setting?.label ?: "Voice") { view ->
-            PluginVoicePickerRows(
-                view = view,
-                pluginId = path.pluginId,
-                settingKey = path.settingKey,
-                model = app.store.settingsModel,
-                api = app.store::api,
-            )
-        }
+        PluginVoicePickerPage(
+            app = app,
+            pluginId = path.pluginId,
+            settingKey = path.settingKey,
+        )
     }
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }

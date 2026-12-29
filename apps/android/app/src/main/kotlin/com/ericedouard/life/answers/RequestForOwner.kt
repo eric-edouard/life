@@ -142,6 +142,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     val blockedBy: BlockedBy? = null,
     val desktopSurface: DesktopSurface? = null,
     val computerHandoff: ComputerHandoff? = null,
+    /** Stamped by Life for a plugin approval card (`wire/plugin-card.ts`); null for all other cards. */
+    val plugin: PluginCard? = null,
     /** Optional bespoke visual shown in place of dense prose; malformed/oversized payloads decode as null. */
     @Serializable(with = LossyVisualReader::class) val visual: CardVisual? = null,
 ) {
@@ -433,6 +435,67 @@ enum class AnswerIcon(override val wire: String) : WireWord {
             PENDING("pending"), SHOWN("shown"), UNKNOWN("unknown");
 
             object Reader : WireWordReader<State>("ComputerHandoff.State", entries, UNKNOWN)
+        }
+    }
+
+    /** What a plugin's approval card shows of it (`wire/plugin-card.ts`). */
+    @Serializable data class PluginCard(
+        val id: String,
+        val name: String,
+        val description: String? = null,
+        @Serializable(with = Appearance.Reader::class) val appearance: Appearance? = null,
+        val facts: List<Fact> = emptyList(),
+    ) {
+        @Serializable data class Fact(
+            val icon: Icon = Icon.UNKNOWN,
+            val title: String,
+            val detail: String? = null,
+        ) {
+            @Serializable(with = Icon.Reader::class)
+            enum class Icon(override val wire: String) : WireWord {
+                CHAT("chat"), COMPUTER("computer"), MEMORY("memory"), MICROPHONE("microphone"),
+                MONEY("money"), NETWORK("network"), TOOL("tool"), UNKNOWN("unknown");
+
+                object Reader : WireWordReader<Icon>("PluginCard.Fact.Icon", entries, UNKNOWN)
+            }
+        }
+
+        /** Optional visual metadata (`IntegrationAppearanceSchema`); malformed values decode as null rather than failing the card. */
+        data class Appearance(
+            val symbol: String? = null,
+            val accentLightArgb: Long? = null,
+            val accentDarkArgb: Long? = null,
+        ) {
+            fun resolveArgb(isDark: Boolean): Long? = if (isDark) accentDarkArgb else accentLightArgb
+
+            object Reader : KSerializer<Appearance?> {
+                override val descriptor: SerialDescriptor = buildClassSerialDescriptor("life.PluginCard.Appearance")
+
+                override fun deserialize(decoder: Decoder): Appearance? {
+                    val o = (decoder as? JsonDecoder)?.decodeJsonElement() as? JsonObject ?: return null
+                    val symbol = (o["symbol"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null }
+                    val (light, dark) = when (val raw = o["accent"]) {
+                        is JsonPrimitive -> if (raw.isString) parseHexArgb(raw.content).let { it to it } else null to null
+                        is JsonObject -> {
+                            val l = (raw["light"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::parseHexArgb)
+                            val d = (raw["dark"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::parseHexArgb)
+                            if (l != null && d != null) l to d else null to null
+                        }
+                        else -> null to null
+                    }
+                    return Appearance(symbol = symbol, accentLightArgb = light, accentDarkArgb = dark)
+                }
+
+                override fun serialize(encoder: Encoder, value: Appearance?) {
+                    throw SerializationException("Read from Life, never written.")
+                }
+
+                private fun parseHexArgb(raw: String): Long? {
+                    val digits = raw.trim().removePrefix("#")
+                    if (digits.length != 6 || digits.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' }) return null
+                    return 0xFF000000L or digits.toLong(16)
+                }
+            }
         }
     }
 
