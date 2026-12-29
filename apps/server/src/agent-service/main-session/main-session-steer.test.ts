@@ -43,7 +43,7 @@ afterAll(() => setSettings({ agentService: null }));
 const STEERED =
   /^Test sent this while you were working\..*"Tuesday, not Monday"/s;
 
-test("an ask while one runs goes into its turn (steered, his words of it now the turn's), no mark on it; it ends with that turn, answered there", async () => {
+test("an ask while one runs goes into its turn (steered, his words of it now the turn's), no mark on it; the answer is on it", async () => {
   const first = askLife(
     t.agentService,
     { words: "Book the plumber" },
@@ -60,7 +60,7 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
   await flush();
   expect(queued).toEqual([
     { kind: "status", state: "received" },
-    { entry: 2, kind: "thinking", replyEntry: 1 },
+    { entry: 2, kind: "thinking" },
   ]);
   expect(t.fake.steered).toEqual([
     { ref, text: expect.stringMatching(STEERED) },
@@ -69,10 +69,15 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
   t.fake.exit(ref);
   expect(await first).toMatchObject({
     kind: "reply",
-    text: "Booked for Tuesday.",
+    replyEntry: 2,
+    text: "",
   });
   const steered = await second;
-  expect(steered).toMatchObject({ kind: "reply", text: "" });
+  expect(steered).toMatchObject({
+    entry: 2,
+    kind: "reply",
+    text: "Booked for Tuesday.",
+  });
   expect(steered).not.toHaveProperty("reaction");
   expect(t.fake.said).toHaveLength(1);
 });
@@ -161,13 +166,9 @@ test("every ask while a turn opens or runs steers it: one sent while it opens, a
   const ref = t.fake.said[0]?.ref ?? "";
   t.fake.hear(ref, { kind: "words", text: "Booked." });
   t.fake.exit(ref);
-  expect(await first).toMatchObject({ kind: "reply", text: "Booked." });
-  expect(await spoken).toMatchObject({
-    kind: "reply",
-    text: "",
-  });
-  for (const steered of await Promise.all([opening, third])) {
-    expect(steered).toMatchObject({ kind: "reply", text: "" });
+  expect(await third).toMatchObject({ kind: "reply", text: "Booked." });
+  for (const earlier of await Promise.all([first, opening, spoken])) {
+    expect(earlier).toMatchObject({ kind: "reply", replyEntry: 4, text: "" });
   }
 });
 
@@ -435,24 +436,134 @@ describe("steer history", () => {
     t.fake.hear(ref, { kind: "words", text: "Both." });
     t.fake.exit(ref);
     await Promise.all([one, two]);
-    expect(entries()[0]?.replyEntry).toBeNull();
-    expect(entries()[1]?.replyEntry).toBe(1);
+    expect(entries().map((e) => [e.answer, e.replyEntry])).toEqual([
+      ["", 2],
+      ["Both.", null],
+    ]);
     const restarted = {
       ...t.agentService,
       db: openAgentServiceStore(db.filename),
     };
-    const replay: MainSessionLine[] = [];
     try {
-      await askLife(restarted, { key: "b", words: "Two" }, (l) => {
-        replay.push(l);
-      });
-      expect(replay).toStrictEqual([
-        { kind: "thinking", entry: 2, replyEntry: 1 },
-      ]);
+      expect(
+        await askLife(restarted, { key: "a", words: "One" }, () => undefined)
+      ).toMatchObject({ kind: "reply", replyEntry: 2, text: "" });
       expect(t.fake.said).toHaveLength(1);
     } finally {
       restarted.db.close();
     }
+  });
+});
+
+// Regression case `messages-keep-their-order`: a message sent while Life worked took over all it had said and would say,
+// so words he had read jumped under it. Each holds what Life began to say after it came, until his next one.
+describe("message order", () => {
+  /** Asks `words` and keeps what its phone hears of Life's words. */
+  const ask = (words: string) => {
+    const heard: string[] = [];
+    const end = askLife(t.agentService, { key: words, words }, (l) => {
+      if (l.kind === "words") {
+        heard.push(l.text);
+      }
+    });
+    return { end, heard };
+  };
+  const refOf = () => t.fake.said[0]?.ref ?? "";
+  const says = (message: string, text: string) =>
+    t.fake.hear(refOf(), { kind: "words", message, text });
+  const call = (id: string, state = "in_progress") =>
+    t.fake.hear(refOf(), { id, kind: "working", state, title: "fetch" });
+  const stored = () =>
+    threadEntriesAskedIn(t.agentService.db, "", "9999").map((e) => e.answer);
+
+  test("sent mid sentence: that message ends where it began, the next is his", async () => {
+    const one = ask("One");
+    await flush();
+    says("m1", "The first ");
+    const two = ask("Two");
+    await flush();
+    says("m1", "answer.");
+    says("m2", "\n\nThe second.");
+    t.fake.exit(refOf());
+    await Promise.all([one.end, two.end]);
+    expect(one.heard.join("")).toBe("The first answer.");
+    expect(two.heard.join("")).toBe("The second.");
+    expect(stored()).toEqual(["The first answer.", "The second."]);
+  });
+
+  test("sent while a tool runs: what was said before the call stays, its end moves nothing", async () => {
+    const one = ask("One");
+    await flush();
+    says("m1", "Looking.");
+    call("a");
+    const two = ask("Two");
+    await flush();
+    call("a", "completed");
+    call("b");
+    says("m2", "Both done.");
+    t.fake.exit(refOf());
+    await Promise.all([one.end, two.end]);
+    expect(stored()).toEqual(["Looking.", "Both done."]);
+  });
+
+  test("two at once: the newest is answered, and nothing after his last leaves the answer where it is", async () => {
+    const one = ask("One");
+    await flush();
+    const two = ask("Two");
+    const three = ask("Three");
+    await flush();
+    says("m1", "All three.");
+    const four = ask("Four");
+    await flush();
+    t.fake.exit(refOf());
+    await Promise.all([one.end, two.end, three.end]);
+    expect(await four.end).toMatchObject({ replyEntry: 3, text: "" });
+    expect(stored()).toEqual(["", "", "All three.", ""]);
+  });
+
+  test("one refused or unsure takes nothing", async () => {
+    const one = ask("One");
+    await flush();
+    t.fake.duringSteer = () => Promise.reject(new Error("transport lost"));
+    const unsure = ask("Two");
+    await flush();
+    says("m1", "The first.");
+    t.fake.exit(refOf());
+    expect(await one.end).toMatchObject({ text: "The first." });
+    expect(await unsure.end).toMatchObject({ kind: "error" });
+    expect(unsure.heard).toEqual([]);
+  });
+
+  test("one answered on its own gives the turn back to the message before it", async () => {
+    const one = ask("One");
+    await flush();
+    says("m1", "Looking.");
+    const two = ask("Two");
+    await flush();
+    call("answer");
+    const turn = openTurn(
+      t.agentService.db,
+      agentInRole(t.agentService.db, "main")?.id ?? ""
+    )?.id;
+    await answerFollowUp(t.agentService, turn, 2, "At 14:20.");
+    call("answer", "completed");
+    says("m2", "Found it.");
+    t.fake.exit(refOf());
+    await Promise.all([one.end, two.end]);
+    expect(stored()[1]).toBe("At 14:20.");
+    expect(stored()[0]).toContain("Found it.");
+  });
+
+  test("a turn that fails keeps what it had said, and fails on his newest", async () => {
+    const one = ask("One");
+    await flush();
+    says("m1", "The first.");
+    const two = ask("Two");
+    await flush();
+    call("a");
+    t.fake.exit(refOf(), false, { why: "boom" });
+    expect(await one.end).toMatchObject({ kind: "reply", text: "The first." });
+    expect(await two.end).toMatchObject({ kind: "error" });
   });
 });
 
@@ -726,7 +837,8 @@ describe("steer open-entry context and settlement accounting", () => {
 
       t.fake.hear(ref, { kind: "words", text: "Alder invoice is $400." });
       t.fake.exit(ref);
-      expect(await first).toMatchObject({
+      expect(await first).toMatchObject({ kind: "reply", replyEntry: 7 });
+      expect(await steerD).toMatchObject({
         kind: "reply",
         text: "Alder invoice is $400.",
       });
