@@ -7,10 +7,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
 import okio.Buffer
-import okio.Source
-import okio.Timeout
-import okio.buffer
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 /** A1 + A2 after-a-tap states on Android: still working, green, failed, 2 of 4 confirmed, and stopped after 2. */
 class AfterTapPictures : Pictures() {
@@ -139,30 +137,19 @@ class AfterTapPictures : Pictures() {
     }
 
     private fun sseHold(messages: List<String>, holdSeconds: Long): MockResponse {
-        val payload = buildString {
+        val first = buildString {
             for (msg in messages) {
                 val escaped = msg.replace("\\", "\\\\").replace("\"", "\\\"")
                 append("""data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"p1","progress":1,"message":"$escaped"}}""")
                 append("\n\n")
             }
-        }.toByteArray()
-        val source = object : Source {
-            private var sent = false
-            override fun read(sink: Buffer, byteCount: Long): Long {
-                if (!sent) {
-                    sent = true
-                    sink.write(payload)
-                    return payload.size.toLong()
-                }
-                Thread.sleep(holdSeconds * 1_000L)
-                return -1L
-            }
-            override fun timeout(): Timeout = Timeout.NONE
-            override fun close() = Unit
         }
+        val firstBytes = first.toByteArray()
+        val body = Buffer().write(firstBytes).writeUtf8(": keepalive\n\n")
         return MockResponse.Builder()
             .addHeader("content-type", "text/event-stream")
-            .body(source.buffer())
+            .body(body)
+            .throttleBody(firstBytes.size.toLong(), holdSeconds, TimeUnit.SECONDS)
             .build()
     }
 }

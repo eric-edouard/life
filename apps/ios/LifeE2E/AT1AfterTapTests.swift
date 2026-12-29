@@ -9,9 +9,11 @@ import XCTest
     private static let plainRef = "dec_000000000091"
     private static let draftRef = "dec_000000000092"
     private func plainDescriptionElement() -> XCUIElement {
-        app.descendants(matching: .any)
-            .matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "Dr. Moreau", "Dr. Moreau"))
-            .firstMatch
+        let tv = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Dr. Moreau")).firstMatch
+        if tv.exists { return tv }
+        let st = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Dr. Moreau")).firstMatch
+        if st.exists { return st }
+        return text("Move Thursday’s dentist")
     }
     private static let bubbles = [
         "Hey! It was so good to see you on Sunday.",
