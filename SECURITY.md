@@ -569,6 +569,13 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   with every built-in tool off, no computers, no analytics, error reports, live model catalog or updater (its `.env`,
   docs/operations.md); it keeps each wake's conversation in its own database and session volume there, until
   `docker compose down -v`. Nothing runs unless a developer starts `scripts/evals/replay.ts --run` with such an agent.
+- Local photo descriptions, search embeddings, test model calls and embedded T3 HTTP requests
+  use loopback without a proxy or redirects. Attachment transfers stay on the embedded server's
+  origin. Upload errors omit signed addresses and response text. The host's voice requests and the
+  speech service's audio posts refuse redirects and bypass proxies on loopback. A separately
+  configured remote speech service still receives the audio sent to it.
+  OpenRouter sign-in code exchange, credit and key checks and catalog reads also refuse redirects.
+  These requests do not add records to the list below.
 - Direct model requests through `models/providers/api-routes.ts` never follow redirects. Before each OpenRouter
   POST, including retries, Life checks that the routing evidence is still current and any required consent still holds.
   HTTP errors omit response bodies. This does not change local model output files.
