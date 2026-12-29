@@ -178,8 +178,9 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.mac_source == 'fresh'
     environment: ${{ github.event_name == 'push' && 'release-tags' || 'release-manual' }}
+    # A trial build waits here for its approval, which never comes once its candidate is replaced: its slot is its own.
     concurrency:
-      group: mac-slot-release
+      group: ${{ contains(github.ref, '-rc.') && github.ref || 'mac-slot-release' }}
       queue: max
     # Both arm64 images carry Xcode 26.3. Retry on the other image after a stalled queue.
     runs-on: ${{ github.run_attempt == '1' && 'macos-15' || 'macos-26' }}
