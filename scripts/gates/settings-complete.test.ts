@@ -374,6 +374,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "timestamp of last APNs registration acknowledgment for bounded 6 h refresh",
   "life.hostMoveState":
     "persisted pairing-scoped moving state while the paired computer is being moved",
+  "life.reportedPendant.state":
+    "cached host-reported pendant state for offline and relaunch continuity",
   recordingGlance: "Watch cache of current recording status",
   watchGlanceSequence: "monotonic Watch relay cursor",
   watchSnapshot:

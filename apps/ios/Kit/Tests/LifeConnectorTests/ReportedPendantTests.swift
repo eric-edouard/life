@@ -525,6 +525,7 @@ private actor AsyncGate {
     }
 }
 
+// Synchronized with NSLock for test call counts across concurrent tasks.
 private final class LockedInt: @unchecked Sendable {
     private let lock = NSLock()
     private var count = 0
