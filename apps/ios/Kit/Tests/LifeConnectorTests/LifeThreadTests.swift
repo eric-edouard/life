@@ -265,7 +265,7 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
     let id = try #require(thread.ask("Draft a reply", screen: MainSessionScreen()))
     try await until { thread.entries.last?.phase == .waiting }
     thread.drop(waiting: id)
-    #expect(thread.entries.last?.phase == .stopped)
+    #expect(thread.entries.isEmpty)
     await thread.sendWaiting(screen: MainSessionScreen())
     #expect(life.askedKeys.withLock { $0.count } == 1)
 }
@@ -1374,19 +1374,19 @@ func wireEntry(
     thread2.drop(waiting: id2)
     #expect(thread2.entries.first(where: { $0.id == id2 })?.phase == .sending)
 
-    // 3. Lost Stop: a row marked stopped locally adopts Life's settled answer on refresh.
+    // 3. An authoritative answer still appears if Life returns it after a local withdrawal.
     let life3 = FakeLife()
     life3.asked = { _ in throw MCPError.offline }
     let thread3 = LifeThread(api: life3)
     let id3 = try #require(thread3.ask("Check calendar", screen: MainSessionScreen()))
-    try await until { thread3.entries.first(where: { $0.id == id3 })?.phase == .waiting }
-    let key3 = try #require(thread3.entries.first(where: { $0.id == id3 })?.key)
+    try await until { thread3.entries.first(where: { $0.entry == 42 })?.phase == .waiting }
+    let key3 = try #require(thread3.entries.first(where: { $0.entry == 42 })?.key)
     thread3.drop(waiting: id3)
-    #expect(thread3.entries.first(where: { $0.id == id3 })?.phase == .stopped)
+    #expect(thread3.entries.isEmpty)
     let settled = try wireEntry(42, words: "Check calendar", answer: "Free at 3.", askKey: key3)
     thread3.adopt([settled])
-    #expect(thread3.entries.first(where: { $0.id == id3 })?.phase == .answered)
-    #expect(thread3.entries.first(where: { $0.id == id3 })?.answer == "Free at 3.")
+    #expect(thread3.entries.first(where: { $0.entry == 42 })?.phase == .answered)
+    #expect(thread3.entries.first(where: { $0.entry == 42 })?.answer == "Free at 3.")
 
     // 4. App killed mid-try: restored thread keeps `.sending` + `mayHaveGone == true` and reuses the same key.
     let dir = FileManager.default.temporaryDirectory.appending(path: "life-thread-\(UUID().uuidString)")

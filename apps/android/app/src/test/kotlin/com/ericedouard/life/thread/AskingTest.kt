@@ -220,10 +220,11 @@ class AskingTest {
         val row = thread.ask("Never mind")!!
         until("it waits") { thread.phases == listOf(Phase.Waiting) }
         thread.drop(row)
+        assertTrue(thread.entries.isEmpty())
         kit.isAway = false
         thread.refresh()
         delay(50)
-        assertEquals(listOf(Phase.Stopped), thread.phases)
+        assertTrue(thread.entries.isEmpty())
         assertTrue(kit.asks.isEmpty())
     }
 

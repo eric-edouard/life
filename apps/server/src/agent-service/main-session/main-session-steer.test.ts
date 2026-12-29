@@ -992,3 +992,20 @@ describe("a Stop Life gets before its ask, or with no turn on it", () => {
     expect(t.fake.said).toHaveLength(1);
   });
 });
+
+test("a delayed Stop from another phone cannot end a newer tap on the same question", async () => {
+  const key = questionAskKeyOf(7);
+  const answer = askLife(
+    t.agentService,
+    { key, words: "Blue", wroteAt: "2026-12-29T10:01:00.000Z" },
+    () => undefined
+  );
+  await flush();
+  expect(t.fake.said).toHaveLength(1);
+  expect(
+    await stopMainSession(t.agentService, key, "2026-12-29T10:00:00.000Z")
+  ).toBe("Life is not answering anything now.");
+  expect(askEntryOf(t.agentService.db, key)?.answered_at).toBeNull();
+  await stopMainSession(t.agentService, key, "2026-12-29T10:02:00.000Z");
+  expect(await answer).toMatchObject({ what: STOPPED });
+});

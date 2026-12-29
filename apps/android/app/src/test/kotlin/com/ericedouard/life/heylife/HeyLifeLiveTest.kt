@@ -495,6 +495,35 @@ class HeyLifeLiveTest {
         }
     }
 
+    @Test fun earlierStopDoesNotCancelTheNextWakesVerification() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var online = false
+            val verified = CompletableDeferred<Unit>()
+            val coord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 20_000L, 21_000L) },
+                fetchVerified = { verified.complete(Unit); HeyLifeVerified(text = "New question") },
+                cancelTurn = { _, _, _ -> online },
+                nowMs = { 20_000L },
+                livePollMs = 60_000L,
+                quietEndMs = 100L,
+            )
+            val first = coord.onWake(1_000L, 1_300L)!!
+            coord.sync { onAnswering(first.id, entry = 7, step = "Thinking", pairingId = "p1") }
+            assertTrue(coord.stopAsk(first.id))
+            val second = coord.onWake(20_000L, 20_300L)!!
+            coord.onSpeechFrame(20_000L, isVoice = true, frameMs = 600L)
+            online = true
+            assertTrue(coord.flushPendingCancelsNow())
+            assertEquals(second.id, coord.state.value?.id)
+            kotlinx.coroutines.withTimeout(2_000L) { verified.await() }
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun verifyTimeoutLeavesAskInTranscribingWithoutRetryAndItsStopIsKeptUntilLifeTakesIt() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {

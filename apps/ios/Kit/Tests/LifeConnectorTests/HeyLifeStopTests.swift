@@ -319,7 +319,7 @@ func aQuestionsStopSaysWhenAndGoesWithoutItToAnOlderComputer(isOlder: Bool) asyn
     try await until { thread.entries.first?.phase == .waiting }
     life.asked = { _ in #"{"done":true}"# }
     thread.drop(waiting: id)
-    #expect(thread.entries.first?.phase == .stopped && !thread.isStopping(id))
+    #expect(thread.entries.isEmpty && !thread.isStopping(id))
     await thread.sendWaiting(screen: MainSessionScreen())
     let sent = life.askedRequests.withLock { Array($0.dropFirst()) }
     #expect(!sent.isEmpty && sent.allSatisfy { $0 == .cancelWake(wake, at: wake.addingTimeInterval(30)) })
