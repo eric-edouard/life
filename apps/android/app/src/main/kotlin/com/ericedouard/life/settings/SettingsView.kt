@@ -104,7 +104,7 @@ data class SettingsView(
     fun plugin(id: String): SettingsPlugin? = plugins.firstOrNull { it.id == id }
     fun pluginSettings(pluginId: String): List<Setting> {
         val prefix = "plugin.$pluginId."
-        return listed.filter { it.key.startsWith(prefix) }
+        return settings.filter { it.key.startsWith(prefix) }
     }
     fun openRouterPause(use: String): OpenRouterPause? = openRouterPauses.firstOrNull { it.use == use }
     fun openRouterPauses(use: String): List<OpenRouterPause> = openRouterPauses.filter { it.use == use }

@@ -38,7 +38,7 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork {
         greetsReceived = greets
         for await event in eventStream {
             try Task.checkCancellation()
-            await receive(event)
+            receive(event)
         }
     }
 
