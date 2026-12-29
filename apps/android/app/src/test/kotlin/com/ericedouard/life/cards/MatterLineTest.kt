@@ -86,18 +86,19 @@ class MatterLineTest {
     }
 
     @Test fun longMatterNameCapsAtTwoLinesNormallyAndWrapsFullyAtAccessibilityScale() {
-        val longName = "Coordinate the autumn coastal train tickets, luggage lockers, and bike rental with everyone before Friday"
+        // Explicit line breaks ensure deterministic multi-line layout under Robolectric's headless font metrics.
+        val longName = "Coordinate autumn coastal train tickets\nluggage lockers at south exit\nbike rental pickup\nreturn seats on Friday"
         var normalHeight = 0f
         var accessibleHeight = 0f
         rule.setContent {
             Column {
                 CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
-                    Box(Modifier.width(120.dp)) {
+                    Box(Modifier.width(260.dp)) {
                         MatterPartLine(longName) {}
                     }
                 }
                 CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
-                    Box(Modifier.width(120.dp)) {
+                    Box(Modifier.width(260.dp)) {
                         MatterPartLine(longName) {}
                     }
                 }
@@ -110,8 +111,8 @@ class MatterLineTest {
         accessibleHeight = nodes[1].boundsInRoot.height
         assertTrue("normal scale caps at 2 lines (<= 44px), got $normalHeight", normalHeight <= 44f)
         assertTrue(
-            "accessibility scale wraps in full ($accessibleHeight) taller than 2-line cap ($normalHeight)",
-            accessibleHeight > normalHeight * 1.5f,
+            "accessibility scale wraps all 4 lines ($accessibleHeight) taller than 2-line cap ($normalHeight)",
+            accessibleHeight > normalHeight * 2f,
         )
     }
 }
