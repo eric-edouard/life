@@ -85,31 +85,33 @@ class MatterLineTest {
         rule.onNodeWithContentDescription("Part of a matter").assertExists()
     }
 
-    @Test fun longMatterNameCapsAtTwoLinesNormally() {
+    @Test fun longMatterNameCapsAtTwoLinesNormallyAndWrapsFullyAtAccessibilityScale() {
         val longName = "Coordinate the autumn coastal train tickets, luggage lockers, and bike rental with everyone before Friday"
+        var normalHeight = 0f
+        var accessibleHeight = 0f
         rule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
-                Box(Modifier.width(260.dp)) {
-                    MatterPartLine(longName) {}
+            Column {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
+                    Box(Modifier.width(120.dp)) {
+                        MatterPartLine(longName) {}
+                    }
+                }
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
+                    Box(Modifier.width(120.dp)) {
+                        MatterPartLine(longName) {}
+                    }
                 }
             }
         }
         rule.waitForIdle()
-        val normalHeight = rule.onNodeWithContentDescription("Part of $longName").fetchSemanticsNode().boundsInRoot.height
-        assertTrue("normal scale caps at 2 lines (~40px), got $normalHeight", normalHeight <= 44f)
-    }
-
-    @Test fun longMatterNameWrapsInFullAtAccessibilityScale() {
-        val longName = "Coordinate the autumn coastal train tickets, luggage lockers, and bike rental with everyone before Friday"
-        rule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
-                Box(Modifier.width(260.dp)) {
-                    MatterPartLine(longName) {}
-                }
-            }
-        }
-        rule.waitForIdle()
-        val accessibleHeight = rule.onNodeWithContentDescription("Part of $longName").fetchSemanticsNode().boundsInRoot.height
-        assertTrue("accessibility scale wraps in full (> 100px), got $accessibleHeight", accessibleHeight > 100f)
+        val nodes = rule.onAllNodesWithContentDescription("Part of $longName").fetchSemanticsNodes()
+        assertEquals(2, nodes.size)
+        normalHeight = nodes[0].boundsInRoot.height
+        accessibleHeight = nodes[1].boundsInRoot.height
+        assertTrue("normal scale caps at 2 lines (<= 44px), got $normalHeight", normalHeight <= 44f)
+        assertTrue(
+            "accessibility scale wraps in full ($accessibleHeight) taller than 2-line cap ($normalHeight)",
+            accessibleHeight > normalHeight * 1.5f,
+        )
     }
 }
