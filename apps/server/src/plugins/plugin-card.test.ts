@@ -20,7 +20,8 @@ describe("plugin card", () => {
           secrets: ["GEMINI_API_KEY"],
         },
       },
-      "gemini-live"
+      "gemini-live",
+      "add"
     );
     expect(
       PluginCard.parse(card).facts.map((f) => [f.title, f.detail])
@@ -72,11 +73,14 @@ describe("plugin card", () => {
           secrets: ["K"],
         },
       },
-      "all"
+      "all",
+      "turnOn"
     );
     expect(PluginCard.parse(card).facts.length).toBeGreaterThan(
       PluginCapability.options.length
     );
-    expect(pluginCardOf({ dir: "x", enabled: false }, "x")).toBeUndefined();
+    expect(
+      pluginCardOf({ dir: "x", enabled: false }, "x", "add")
+    ).toBeUndefined();
   });
 });

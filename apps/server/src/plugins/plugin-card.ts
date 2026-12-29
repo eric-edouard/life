@@ -129,7 +129,8 @@ export function pluginFactsOf(
 /** The plugin card Life stamps on a plugin's approval; none for a plugin that declares nothing. */
 export function pluginCardOf(
   info: InstalledPluginInfo,
-  id: string
+  id: string,
+  asks: PluginCard["asks"]
 ): PluginCard | undefined {
   const facts = pluginFactsOf(info);
   return facts.length === 0
@@ -138,6 +139,7 @@ export function pluginCardOf(
         ...(info.appearance === undefined
           ? {}
           : { appearance: info.appearance }),
+        asks,
         ...(info.description === undefined
           ? {}
           : { description: info.description }),

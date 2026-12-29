@@ -27,6 +27,8 @@ export type PluginFact = z.infer<typeof PluginFact>;
  */
 export const PluginCard = z.strictObject({
   appearance: IntegrationAppearanceSchema.optional(),
+  /** To add a new plugin, or to turn one on again: the apps say what came of his answer. */
+  asks: z.enum(["add", "turnOn"]),
   description: z.string().min(1).max(300).optional(),
   facts: z.array(PluginFact).min(1).max(16),
   id: z.string().min(1).max(64),

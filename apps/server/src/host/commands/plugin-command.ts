@@ -143,7 +143,13 @@ async function requestPluginApproval(
     pluginApprovalAskOf(info, verb, now),
     now,
     undefined,
-    { plugin: pluginCardOf(info, pluginId) }
+    {
+      plugin: pluginCardOf(
+        info,
+        pluginId,
+        verb === "install" ? "add" : "turnOn"
+      ),
+    }
   );
   setPluginPendingApproval(
     pluginId,
