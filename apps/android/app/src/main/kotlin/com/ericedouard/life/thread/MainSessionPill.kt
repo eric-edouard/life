@@ -29,11 +29,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -78,6 +84,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.round
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** Pure display projection for the expandable main-session pill (`MainSessionPillPresentation.swift`, #5398 / #5411 / #5462). */
 data class MainSessionPillPresentation(
@@ -322,15 +329,7 @@ internal fun MainSessionPill(presentation: MainSessionPillPresentation, work: Ag
                 ModelNameDetailRow(name = label, detail = if (presentation.isCompacting) null else presentation.effort)
             }
             if (work != null && working != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.alpha(0.7f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        work.running.take(3).forEach { turn -> key(turn.turn) { WorkRing(turn, diameter = 10.dp, hasMark = false) } }
-                    }
-                    BasicText(
-                        working, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = small(brand.muted).copy(fontSize = 11.5.sp, lineHeight = 14.sp),
-                    )
-                }
+                RunningAgentsRow(work, working)
             }
         }
     }
@@ -543,4 +542,82 @@ private fun rowTitle(color: Color) = small(color).copy(fontSize = 15.sp, fontWei
 @Composable
 private fun Disc(mark: @Composable () -> Unit) {
     Box(Modifier.size(AGENT_DISC).background(Brand.current.tint, CircleShape), contentAlignment = Alignment.Center) { mark() }
+}
+
+@Composable
+private fun RunningAgentsRow(work: AgentWork, working: String, ringLimit: Int = 3) {
+    val brand = Brand.current
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.alpha(0.7f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            work.running.take(ringLimit).forEach { turn -> key(turn.turn) { WorkRing(turn, diameter = 10.dp, hasMark = false) } }
+        }
+        BasicText(
+            working, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = small(brand.muted).copy(fontSize = 11.5.sp, lineHeight = 14.sp),
+        )
+    }
+}
+
+internal fun AgentWork.pageLabel(isOutOfReach: Boolean): String? = when {
+    isOutOfReach || running.isEmpty() -> null
+    running.size == 1 -> label ?: "1 agent"
+    else -> "${running.size} agents"
+}
+
+/** The list belongs to a single opening of a page, including in a two-pane window. */
+internal class PageAgentsState {
+    private var openedOn by mutableStateOf<String?>(null)
+    fun open(page: String) { openedOn = page }
+    fun close() { openedOn = null }
+    fun isOpen(page: String): Boolean = openedOn == page
+}
+
+@Composable
+internal fun PageAgentsMenu(
+    work: AgentWork, label: String, page: String, compact: Boolean,
+    agents: @Composable (Instant, () -> Unit) -> Unit,
+) {
+    val state = remember(page) { PageAgentsState() }
+    val brand = Brand.current
+    Box {
+        Box(
+            Modifier.widthIn(min = 48.dp, max = if (compact) 52.dp else 104.dp).heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClickLabel = "Show agents") { state.open(page) }
+                .clearAndSetSemantics {
+                    contentDescription = work.label ?: label
+                    role = Role.Button
+                    onClick("Show agents") {
+                        state.open(page)
+                        true
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.clip(RoundedCornerShape(22.dp)).background(brand.card)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+            ) {
+                if (compact) RunningAgentsRow(work, work.running.size.toString(), ringLimit = 1)
+                else RunningAgentsRow(work, label)
+            }
+        }
+        if (state.isOpen(page)) {
+            var now by remember { mutableStateOf(Instant.now()) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    delay(30_000L)
+                    now = Instant.now()
+                }
+            }
+            DropdownMenu(
+                expanded = true, onDismissRequest = state::close,
+                modifier = Modifier.widthIn(max = 360.dp),
+                shape = RoundedCornerShape(Brand.panel), containerColor = pillPanelColor(),
+            ) {
+                Column(Modifier.padding(horizontal = 14.dp)) {
+                    agents(now, state::close)
+                }
+            }
+        }
+    }
 }

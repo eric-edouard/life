@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeTransport
 import LifeWire
 import LifeThreadState
@@ -564,6 +565,7 @@ struct OverlayPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.bg.ignoresSafeArea())
             .scrollEdgeEffectStyle(.soft, for: .vertical)
+            .toolbar { PageAgentsItem(page: page) }
             .toastsUnderHeader()
             .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
             .environment(\.pageID, page.id)
@@ -580,6 +582,76 @@ extension View {
     /// The Pendant and Settings in the Duo's rail on a pushed page; nil: a page that keeps none.
     @ViewBuilder fileprivate func phoneControls(_ page: UUID?) -> some View {
         if let page { modifier(PhoneControls(scope: page.uuidString, isRailOnly: true)) } else { self }
+    }
+}
+
+/// Native placement lets the bar arbitrate space with Back, the title and the page's own actions.
+struct PageAgentsItem: ToolbarContent {
+    let page: OutsideThreadDoor.Shown
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
+
+    var body: some ToolbarContent {
+        if usesSystemBar, agentWork.value?.pageLabel(isOutOfReach: reachability.isOutOfReach) != nil {
+            ToolbarItem(placement: .topBarTrailing) {
+                PageAgentsPill()
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+    }
+
+    private var usesSystemBar: Bool {
+        switch page.what {
+        case .chatPage, .pluginChat: false
+        default: true
+        }
+    }
+}
+
+/// A transient list anchored to this page. Removing its button also drops the presentation.
+struct PageAgentsPill: View {
+    var compact = false
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
+    @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.isTopLayer) private var isTopLayer
+    @State private var isOpen = false
+
+    var body: some View {
+        if isTopLayer, let work = agentWork.value, let label = work.pageLabel(isOutOfReach: reachability.isOutOfReach) {
+            Button {
+                isOpen = true
+            } label: {
+                RunningAgentsRow(
+                    work: work, label: compact ? String(work.running.count) : label, ringLimit: compact ? 1 : 3
+                )
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(maxWidth: compact ? Metrics.tapTarget - 2 * Metrics.Spacing.s : 88)
+                .clipped()
+                .padding(.horizontal, Metrics.Spacing.s)
+                .frame(height: MainSessionPill.height)
+                .glassEffect(.bar.interactive(), in: .capsule)
+                .frame(minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(work.label ?? label)
+            .accessibilityHint("Show agents")
+            .accessibilityIdentifier(AID.pageAgents)
+            .popover(isPresented: $isOpen, arrowEdge: .top) {
+                TimelineView(.periodic(from: .now, by: 30)) { tick in
+                    AgentWorkList(work: agentWork.value, isOutOfReach: reachability.isOutOfReach, now: tick.date) {
+                        matter in
+                        isOpen = false
+                        door.open(.matter(matter), zoom: .system)
+                    }
+                }
+                .padding(Metrics.Spacing.m)
+                .frame(idealWidth: 360, maxWidth: 420, maxHeight: 480)
+                .presentationCompactAdaptation(.popover)
+            }
+            .onDisappear { isOpen = false }
+        }
     }
 }
 

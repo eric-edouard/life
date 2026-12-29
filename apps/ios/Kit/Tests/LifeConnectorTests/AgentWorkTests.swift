@@ -30,6 +30,15 @@ private let read = #"""
     #expect(AgentWorkNow(running: [], finished: []).label == nil)
 }
 
+@Test func pushedPageOnlyShowsReachableRunningAgents() throws {
+    let work = try AgentWorkNow.parsed(read)
+    #expect(work.pageLabel(isOutOfReach: false) == "2 agents")
+    #expect(work.pageLabel(isOutOfReach: true) == nil)
+    #expect(AgentWorkNow(running: [], finished: work.running).pageLabel(isOutOfReach: false) == nil)
+    #expect(
+        AgentWorkNow(running: [work.running[0]], finished: []).pageLabel(isOutOfReach: false) == work.running[0].doing)
+}
+
 @Test func agentWorkProgressComesFromItsTaskListElseItsEstimate() throws {
     let now = try AgentWorkNow.parsed(read)
     let since = now.running[0].since

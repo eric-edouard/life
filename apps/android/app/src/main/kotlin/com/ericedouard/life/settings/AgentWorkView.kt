@@ -45,6 +45,7 @@ import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.settings.agents.AGENT_RING_TURN_MS
 import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.settings.agents.providerShortLabel
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.isLargeText
@@ -69,7 +70,7 @@ internal fun WorkRing(
     val progress = if (isFinished) null else work.progress(now)
     val track = brand.muted.copy(alpha = 0.25f)
     val arcColor = if (isFinished && work.isDone) brand.ok else brand.ai
-    val angle = if (!isFinished && progress == null) {
+    val angle = if (!isFinished && progress == null && !isReducedMotion && !work.isSilent) {
         val transition = rememberInfiniteTransition(label = "agentRing")
         val animated by transition.animateFloat(
             initialValue = 0f,

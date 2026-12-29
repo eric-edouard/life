@@ -64,4 +64,35 @@ import XCTest
         openLink(Self.screen)
         appears(step, "the agents, from another tab")
     }
+
+    internal func testPageAgentsOpenAMatterAndCloseOnNavigation() {
+        launch("AW1")
+        let gear = app.buttons["thread.settings"].firstMatch
+        appears(gear, "Settings")
+        gear.tap()
+        let pageAgents = app.buttons[AID.pageAgents].firstMatch
+        appears(pageAgents, "running agents in Settings")
+        shot("settings-closed")
+        pageAgents.tap()
+        appears(step, "the same agents list over Settings")
+        shot("settings-agents")
+        step.tap()
+        poll("the list closes on the way to the matter") { !self.step.exists }
+        appears(pageAgents, "running agents on the matter")
+        let toSettings = app.buttons["BackButton"].firstMatch
+        appears(toSettings, "Back to Settings")
+        toSettings.tap()
+        appears(app.navigationBars["Settings"], "Settings restored")
+        appears(pageAgents, "back in Settings")
+        XCTAssertFalse(step.exists)
+    }
+
+    internal func testIdleSettingsHasNoAgentsButton() {
+        launch("H1")
+        let gear = app.buttons["thread.settings"].firstMatch
+        appears(gear, "Settings")
+        gear.tap()
+        appears(app.navigationBars["Settings"], "Settings opened")
+        XCTAssertFalse(app.buttons[AID.pageAgents].exists)
+    }
 }
