@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.os.SystemClock
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
@@ -22,7 +23,9 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.time.Instant
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 
 class MessagingPictures : Pictures() {
     @Test fun chats() = picture(
@@ -192,6 +195,53 @@ class MessagingPictures : Pictures() {
         scrollTo("Nadia Okafor")
         tapRow("Nadia Okafor")
         see("This chat opens when your computer answers")
+    }
+
+    @Test fun aSetWithNoneLanded() = lands(0)
+
+    @Test fun aSetWithOneLanded() = lands(1)
+
+    @Test fun aSetWithTwoLanded() = lands(2)
+
+    @Test fun aSetWithAllLanded() = lands(3)
+
+    /** Case `set-says-sent-once`: Life's own reads of a three-message draft as it sends, up to `count` of them landed. */
+    private fun lands(count: Int) {
+        val pages = listOf("draft_bubbles", "draft_sending_1", "draft_sending_2", "draft_sent").map { name ->
+            // Its messages went just now, as his phone would have them.
+            MadeUpLife.fixture("read_messaging_chat_page_$name")!!
+                .replace("\"state\": \"unknown\"", "\"state\": \"ready\"")
+                .replace(Regex("2026-12-09T12:00:0(\\d)\\.000Z")) { Instant.now().plusSeconds(it.groupValues[1].toLong()).toString() }
+                .replace("2026-12-09T11:40:00.000Z", Instant.now().minusSeconds(600).toString())
+        }
+        val says = ConcurrentHashMap(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread,
+                "read_chat_list" to MadeUpLife.fixture("read_chat_list_draft_send")!!,
+                PAGE to pages[0],
+                "answer_request_for_owner" to MadeUpLife.fixture("answer_request_for_owner_sent")!!,
+            ),
+        )
+        picture(
+            "chat-set-$count-of-3-landed", "A three-message draft, sent",
+            "$count of 3 landed: every bubble where it stood, and one “Sent”, under the last.",
+            Light, Dark, life = { says[PAGE] = pages[0]; MadeUpLife(says) },
+        ) {
+            tap("Messaging")
+            tapRow("Ben")
+            tap("Send")
+            see("Sent")
+            SystemClock.sleep(1_000)
+            fun tops() = listOf(topOf("Dinner at 8 tonight?"), topOf("Sent"))
+            val stood = tops()
+            for (step in 1..count) {
+                says[PAGE] = pages[step]
+                tell(MadeUpLife.fixture("events_poll_chat_changed_reread")!!)
+                SystemClock.sleep(1_500)
+                check(countOf("Sent") == 1) { "$step landed: more than one “Sent”" }
+                check(tops() == stood) { "$step landed: moved from $stood to ${tops()}" }
+            }
+        }
     }
 
     private fun withChats(vararg more: Pair<String, String>) = life(

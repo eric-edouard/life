@@ -118,7 +118,7 @@ struct DraftCard: View {
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             // On its page the chat rests on its foot, and its answers ride on its bubbles' edge.
             if context == .chat {
-                draftView(draft, state: state).glidesToItsHeight()
+                draftView(draft, state: state).glidesToItsHeight(landed: landed)
             } else {
                 draftView(draft, state: state)
             }
@@ -288,6 +288,9 @@ struct DraftCard: View {
 
     // MARK: The draft and its answers
 
+    /// How many of its bubbles the page already shows as messages.
+    private var landed: Int { sends?.landed(card.active?.activeRef ?? card.ref) ?? 0 }
+
     private func draftView(_ draft: RequestForOwner.Draft, state: DraftBarState) -> DraftView {
         let isInChat: Bool = context == .chat
         let isOpen: Bool = state.controls.contains(.edit)
@@ -303,7 +306,7 @@ struct DraftCard: View {
             edit: isOpen && card.canHandEdit && !isAsking && !life.isOutOfReach ? { beginEdit($0) } : nil,
             editing: editing, isAside: isAsking,
             thumbnails: life.draftThumbnails,
-            landed: isInChat ? sends?.landed(card.active?.activeRef ?? card.ref) ?? 0 : 0,
+            landed: isInChat ? landed : 0,
             continuesRun: continuesRun, openChat: isInChat ? nil : openChat,
             section: context == .card && (isDuoSplitPane || card.activeVisual != nil) ? .outgoing : .all,
             isGuessed: card.isGuessed)

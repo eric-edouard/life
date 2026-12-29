@@ -40,12 +40,12 @@ class FlowTest: XCTestCase {
     /// is a relaunch: what the app kept stays.
     func launch(
         _ scenario: String, paired: String? = "a", reset: Bool = true, open: String? = nil,
-        extraArguments: [String] = []
+        extraArguments: [String] = [], clock: String = "2026-11-18T10:00:00Z"
     ) {
         let fixtures = Self.ios.deletingLastPathComponent().deletingLastPathComponent().appending(path: "fixtures")
         var arguments = [
             "-e2eScenario", Self.ios.appending(path: "LifeE2E/scenarios/\(scenario).json").path,
-            "-e2eFixtures", fixtures.path, "-e2eDir", dir.path, "-e2eClock", "2026-11-18T10:00:00Z",
+            "-e2eFixtures", fixtures.path, "-e2eDir", dir.path, "-e2eClock", clock,
         ]
         if let paired { arguments += ["-e2ePaired", paired] }
         if reset { arguments += ["-e2eReset", "YES"] }
