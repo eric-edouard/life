@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 class FlowTest: XCTestCase {
     var app: XCUIApplication!
-    private var dir = URL(filePath: "/")
+    private(set) var dir = URL(filePath: "/")
     private static let ios = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     static let ask = "dec_000000000001"
     /// The pairing links of the scenarios' two Lifes.

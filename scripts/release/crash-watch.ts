@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { execOk } from "@life/server/src/core/proc";
 import { z } from "zod";
 
+import { readInstalledPhoneOffer } from "./ota-feeds";
 import { VOICE_SUPPORT_DIR } from "./ota-signing";
 
 /** One signature's group, as `diagnostics:recent --json` prints it. */
@@ -105,10 +106,10 @@ const readGroups = async (days: number): Promise<DiagnosticGroup[]> => {
 };
 
 if (import.meta.main) {
-  const page = Bun.file(join(VOICE_SUPPORT_DIR, "ota/public/build.json"));
-  const build = (await page.exists())
-    ? z.object({ build: z.string().optional() }).parse(await page.json()).build
-    : undefined;
+  const { latest } = await readInstalledPhoneOffer(
+    join(VOICE_SUPPORT_DIR, "ota")
+  );
+  const build = latest?.build;
   if (build !== undefined && build !== "") {
     const [history, lastHour] = await Promise.all([
       readGroups(HISTORY_DAYS),

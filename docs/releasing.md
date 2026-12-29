@@ -65,7 +65,11 @@ the newest build. A download is never tied to one phone: iOS's installer names n
 phone's own switch to the build confirms an install, and one that already ran it never confirms another's. It also shows the next build as its own job reports each step (`making.json`: compiling, downloading,
 signing, publishing, or stopped once that job has died), and in plain words what every build since his iPhone's brought.
 An open copy loads itself again when the Mac serves a newer page. Added to the Home Screen, it can notify him of each new build (`ota-push.ts`, web push, see
-`SECURITY.md`). Every phone build resolves `REQUIRED_HOST_PR` (`scripts/release/ota-host.ts` — raise it to the PR's own number in the same PR that breaks older hosts) to its first-parent squash commit and stamps that sha into `build.json`; the standalone OTA server reads `/Applications/Life.app/Contents/Info.plist` and checks git ancestry so an incompatible or unreadable host holds the push and hides the primary Install/Update button until the Mac catches up.
+`SECURITY.md`). Every phone build resolves `REQUIRED_HOST_PR` (`scripts/release/ota-host.ts` — raise it to the PR's own number in the same PR that breaks older hosts) to its first-parent squash commit and stamps that sha into `build.json`; the standalone OTA server reads `/Applications/Life.app/Contents/Info.plist` and checks git ancestry.
+The publisher keeps the newest build for each distinct pending host requirement and the last compatible build together.
+The page, downloads and notifications use the newest compatible build as the Mac catches up. If none qualifies,
+the page holds the main install button and notifications wait. A phone update recommendation leaves the paired
+computer's check and any eligible offer reachable in Settings.
 
 Three lines, three cadences: main reaches his own devices continuously; production moves only to main snapshots the
 promoter verified in full (see [Promotion](#promotion)); a public release is cut from production only on his decision
