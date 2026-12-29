@@ -4187,6 +4187,7 @@ test.skipIf(!browser)(
     const page = await newSetupPage(browser);
     const calls: string[][] = [];
     let started = false;
+    let failFolders = false;
     try {
       page.setDefaultTimeout(4500);
       await page.route("**/app", (route) =>
@@ -4204,6 +4205,8 @@ test.skipIf(!browser)(
         const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
         calls.push(args);
         if (args[0] === "init") started = true;
+        if (args[1] === "folders" && failFolders)
+          return route.fulfill({ body: "denied\nexit: 1" });
         if (args[1] === "folders")
           return route.fulfill({ body: "[]\nexit: 0" });
         return route.fulfill({ body: "{}\nexit: 0" });
@@ -4219,7 +4222,11 @@ test.skipIf(!browser)(
       await page.locator(".foot [data-pair-later]").waitFor();
       await page.reload();
       await page.locator(".foot [data-pair-later]").waitFor();
+      failFolders = true;
       await page.locator("#back").click();
+      await page.getByText(/Check drive access/).waitFor();
+      failFolders = false;
+      await page.locator("[data-refresh-folders]").click();
       await passMessaging(page);
       await page.locator(".foot [data-pair-later]").waitFor();
       expect(await page.locator("[data-pair-later]").count()).toBe(1);
@@ -4338,3 +4345,40 @@ for (const cursor of ["sources", "backup", "recovery"]) {
     15000
   );
 }
+
+test.skipIf(!browser)(
+  "Resume past completed History skips Backup with one click",
+  async () => {
+    if (!browser) return;
+    const page = await newSetupPage(browser, undefined, "far");
+    try {
+      page.setDefaultTimeout(3500);
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { started: true, phonePaired: false } })
+      );
+      await page.route("**/settings", (route) =>
+        route.fulfill({
+          json: { aiDeferred: true, backfillFrom: "2026-10-01" },
+        })
+      );
+      await page.route("**/integrations", (route) =>
+        route.fulfill({ json: [] })
+      );
+      await page.route("**/run", (route) => {
+        const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
+        return route.fulfill({
+          body:
+            (args[1] === "folders" ? JSON.stringify([DRIVE]) : "{}") +
+            "\nexit: 0",
+        });
+      });
+      await page.goto(setup.url);
+      await page.locator('[data-bk][role="radio"]').waitFor();
+      await page.locator("#skip").click();
+      await page.locator(".foot [data-pair-later]").waitFor();
+    } finally {
+      await page.close();
+    }
+  },
+  15000
+);

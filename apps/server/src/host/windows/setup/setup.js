@@ -522,7 +522,7 @@ function skipApps() {
   }
   reportStep(dest);
   if (dest === "backup") {
-    void actions.readFolders();
+    void actions.readFolders(false, 1);
   } else if (dest === "pair") {
     enterPair(S.app);
   }
@@ -1474,6 +1474,7 @@ async function start() {
       } else {
         S.done = false;
         S.current = S.setupCursor;
+        S.current = stepNow();
       }
       if (!S.done) {
         sessionStorage.removeItem("done");
@@ -1489,7 +1490,7 @@ async function start() {
     S.done = true;
   }
   if (stepNow() === "backup") {
-    await actions.readFolders();
+    await actions.readFolders(false, 1);
   }
   if (stepNow() === "far") {
     startFarTimer();

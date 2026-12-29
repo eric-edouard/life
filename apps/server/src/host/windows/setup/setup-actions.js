@@ -171,6 +171,7 @@ export function createSetupActions(rawCtx) {
   let backupWait = new AbortController();
   let isReadingFolders = false;
   let foldersReadAt = 0;
+  let backupDirection = 1;
 
   const { answerAddress, enterAddress, readWebStatus, typeWebName, webTap } =
     createAddressActions({
@@ -360,7 +361,8 @@ export function createSetupActions(rawCtx) {
 
   /** Where a cloud copy could go (`backup folders`). He picks one: none is picked for him.
    * @param {boolean} [isQuiet] looked for again by itself: the page keeps what it says until a folder shows. */
-  async function readFolders(isQuiet = false, direction = 1) {
+  async function readFolders(isQuiet = false, direction = backupDirection) {
+    backupDirection = direction;
     if (isBackupSet(S) || S.app?.backupKeyUnsaved === true) return;
     if (isQuiet && pageNow() - foldersReadAt < FOLDERS_AGAIN_MS) {
       return;
@@ -404,7 +406,7 @@ export function createSetupActions(rawCtx) {
       (S.backupKey ?? "") === ""
     ) {
       // Preserve Back even on the first folder check after a restart.
-      go(direction);
+      go(backupDirection);
       return;
     }
     draw();
