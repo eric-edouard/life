@@ -28,6 +28,12 @@ class LandedWordsFieldTest {
     private val draft = TextFieldState()
     private lateinit var landed: LandedWords
 
+    /** Draws each frame: Robolectric's looper hands state changes and layout on only when idled. */
+    private fun frames(count: Int) = repeat(count) {
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeByFrame()
+    }
+
     private fun land(words: String) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -37,7 +43,7 @@ class LandedWordsFieldTest {
                 onTextLayout = { landed.layout = it }, scrollState = landed.scroll,
             )
         }
-        rule.mainClock.advanceTimeByFrame()
+        frames(2)
         rule.runOnUiThread {
             draft.setTextAndPlaceCursorAtEnd(words)
             landed.land(TextRange(0, words.length), words, fades = true)
@@ -48,21 +54,21 @@ class LandedWordsFieldTest {
     @Test fun aLongDictationFadesInTheLinesThatShowAndEndsOnItsLastWords() {
         val long = (1..60).joinToString(" ") { "Sentence $it goes on a little." }
         land(long)
-        rule.mainClock.advanceTimeBy(100)
+        frames(8)
         assertTrue(landed.isFading)
         assertTrue("no time goes to words out of sight", landed.words.fresh.single().from > long.length / 2)
         assertTrue(landed.scroll.maxValue > 0)
-        rule.mainClock.advanceTimeBy(1_500)
+        frames(90)
         assertEquals(landed.scroll.maxValue.toDouble(), landed.scroll.value.toDouble(), 2.0)
         assertFalse(landed.isFading)
     }
 
     @Test fun wordsHeWritesMidFadeShowAtOnce() {
         land("Heard words")
-        rule.mainClock.advanceTimeBy(100)
+        frames(8)
         assertTrue(landed.isFading)
         rule.runOnUiThread { draft.setTextAndPlaceCursorAtEnd("Other words") }
-        rule.mainClock.advanceTimeBy(50)
+        frames(4)
         assertNull(landed.landed)
         assertFalse(landed.isFading)
     }
