@@ -20,8 +20,10 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -386,7 +389,25 @@ private fun Modifier.longPress(openMenu: () -> Unit): Modifier {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         shown()
     }
-    return pointerInput(Unit) { detectTapGestures(onLongPress = { open() }) }.semantics { onLongClick("Message options") { open(); true } }
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            // Before what is inside: a link takes the press, and a message that is one address has no other place to hold.
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var hasEnded = false
+            withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                waitForUpOrCancellation(PointerEventPass.Initial)
+                hasEnded = true
+            }
+            if (!hasEnded) {
+                open()
+                // The finger's way up is the hold's: the link under it never opens too.
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+            }
+        }
+    }.semantics { onLongClick("Message options") { open(); true } }
 }
 
 @Composable
@@ -435,6 +456,7 @@ private fun Bubble(
                         linkColour = if (isLive) ink else brand.ai,
                         mentionColour = if (isLive) ink else brand.ai,
                         mentions = message.mentions,
+                        addresses = message.addresses,
                     )
                 }
             }

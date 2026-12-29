@@ -81,6 +81,7 @@ import { buildPluginCommand } from "./commands/plugin-command";
 import { runSatelliteCli } from "./commands/satellite-command";
 import { buildSettingsCommand } from "./commands/settings-command";
 import { buildSignInCommand } from "./commands/sign-in-command";
+import { buildVisualCommand } from "./commands/visual-command";
 import { buildVoiceCommand, voiceCommand } from "./commands/voice-command";
 import { buildWatchCommand } from "./commands/watch-command";
 import { buildWebAddressCommand } from "./commands/web-address-command";
@@ -373,6 +374,7 @@ export function buildProgram(
     buildPluginCommand,
     buildSettingsCommand,
     buildSignInCommand,
+    buildVisualCommand,
     buildVoiceCommand,
     buildWebAddressCommand,
     ...extra,
@@ -963,6 +965,10 @@ export async function main(
       process.exit(code);
     }
     return;
+  }
+  // A card's own scripts run in its preview: before his keys and plugins are loaded.
+  if (rawArgs[0] === "visual") {
+    process.exit(await runCommander(buildVisualCommand, rawArgs.slice(1)));
   }
   // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();

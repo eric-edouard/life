@@ -8,8 +8,7 @@ import { jwtVerify } from "jose";
 import { log } from "../../core/log";
 import { connector, text } from "../connector/connector-http";
 import { isOverMacLink } from "../connector/mac-link";
-import { SCOPE } from "../connector/oauth";
-import { hasSingleKind } from "../connector/oauth-store";
+import { hasSingleKind, SCOPE } from "../connector/oauth-store";
 
 // The owner's sign-in, for the connector (/mcp, a Bearer token): Life's own issuer
 // (`../connector/oauth.ts`) issues the tokens for Life's resource; this checks them.

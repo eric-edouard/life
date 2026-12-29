@@ -316,6 +316,7 @@ import Timeline
         await harness.run {
             #expect(await eventually { await harness.status().recording.isRecording })
             await harness.fake.pressButton(at: harness.clock.date)
+            await harness.quiesce()
             #expect(await harness.status().recording.isRecording, "a short press while recording changes nothing")
             await harness.coordinator.requestPause()
             #expect(await eventually { await harness.status().recording.isPaused })
@@ -330,7 +331,50 @@ import Timeline
         }
         let presses: [PressEvent] = await received.value
         #expect(presses.count == 2)
-        #expect(presses[0].isPausedAtPress == false)
-        #expect(presses[1].isPausedAtPress == true)
+        #expect(presses[0].mode == .recording)
+        #expect(presses[1].mode == .paused)
+    }
+
+    @Test func pressSilenceCheckReturnsWritingPageOnlyOnNumberedNotRecording() async {
+        let harness = Harness(.observe)
+        await harness.fake.record(pages: 1)
+        await harness.run {
+            #expect(await eventually { await harness.status().recording.isRecording })
+            #expect(await eventually { if case .caughtUp = await harness.status().sync { true } else { false } })
+            await harness.quiesce()
+            // While RECORDING, silence check returns nil (must wait for open page).
+            let whileRecording = await harness.coordinator.checkPressSilence()
+            #expect(whileRecording == nil)
+
+            // When NOT_RECORDING (silence or paused), numbered reply returns writing page.
+            await harness.fake.longPress()
+            #expect(await eventually { await harness.status().recording.isPaused })
+            await harness.quiesce()
+            let writingPage = await harness.coordinator.checkPressSilence()
+            #expect(writingPage != nil)
+        }
+    }
+
+    @Test func savedModeIsFallbackOnlySoRelaunchWithToggledModeNeverClaimsWrong() {
+        let t0 = Date(timeIntervalSince1970: 1_750_000_000)
+        // Relaunched with saved paused mode: before drain finishes, state stays unknown (never paused).
+        var untouched = RecordingControl(before: Observed(false, at: t0 - 300))
+        #expect(untouched.state == .unknown)
+        _ = untouched.handle(.telemetry(.notRecording, at: t0, answersControl: false))
+        #expect(untouched.state == .unknown, "saved mode never claims paused before a drain finishes")
+        _ = untouched.handle(.flash(nil))
+        #expect(untouched.state == .paused(confirmedAt: t0), "drain with no evidence falls back to saved paused")
+
+        // Relaunched with saved paused mode, but long-pressed to resume while dead: fresh flash wins.
+        var resumedWhileDead = RecordingControl(before: Observed(false, at: t0 - 300))
+        _ = resumedWhileDead.handle(.telemetry(.notRecording, at: t0, answersControl: false))
+        _ = resumedWhileDead.handle(.flash(Observed(true, at: t0 - 10)))
+        #expect(resumedWhileDead.state == .recording(confirmedAt: t0))
+
+        // Relaunched with saved recording mode, but long-pressed to pause while dead: fresh flash wins.
+        var pausedWhileDead = RecordingControl(before: Observed(true, at: t0 - 300))
+        _ = pausedWhileDead.handle(.telemetry(.notRecording, at: t0, answersControl: false))
+        _ = pausedWhileDead.handle(.flash(Observed(false, at: t0 - 10)))
+        #expect(pausedWhileDead.state == .paused(confirmedAt: t0))
     }
 }

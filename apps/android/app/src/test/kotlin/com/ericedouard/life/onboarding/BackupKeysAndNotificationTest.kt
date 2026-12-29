@@ -45,6 +45,8 @@ class BackupKeysAndNotificationTest {
     @Test fun decodesHostBackupFixture() {
         val text = File("../../../fixtures/wire/life/backup.json").readText()
         val parsed = LifeAPI.json.decodeFromString<HostBackup>(text)
+        assertFalse(parsed.isKeyUnsaved)
+        assertTrue(LifeAPI.json.decodeFromString<HostBackup>(text.replace("false", "true")).isKeyUnsaved)
         assertEquals(1, parsed.folders.size)
         assertEquals("iCloud Drive", parsed.folders[0].name)
         assertEquals("/made-up/iCloud", parsed.folders[0].path)

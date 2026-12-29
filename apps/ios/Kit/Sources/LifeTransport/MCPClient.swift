@@ -405,9 +405,15 @@ public struct MCPClient: Sendable {
         return try await post("backup/start", ["folder": folder], as: Started.self).key
     }
 
-    func saidBackupKeyKept() async throws {
+    func saidBackupKeyKept(keyId: String) async throws {
+        guard BackupKeys.isValidID(keyId) else {
+            throw MCPError.failed("Backup key confirmation failed. Confirm the key on your computer.")
+        }
         struct Kept: Decodable { let isKeyUnsaved: Bool }
-        _ = try await post("backup/key-saved", [:], as: Kept.self)
+        let kept = try await post("backup/key-saved", ["keyId": keyId], as: Kept.self)
+        if kept.isKeyUnsaved {
+            throw MCPError.failed("Your computer still needs you to confirm the backup key.")
+        }
     }
 
     /// The computer's sign-ins finished on this phone (`computer-sign-in-routes.ts`): his phone's app only.
@@ -567,9 +573,8 @@ public struct MCPClient: Sendable {
             // Life's own words. A gateway's page is no refusal: the message may have arrived.
             case let status
             where path.hasPrefix("plugin-chat")
-                && ([400, 403, 405, 409].contains(status)
-                    || status == 503
-                        && answer.value(forHTTPHeaderField: "content-type")?.hasPrefix("text/plain") == true):
+                && ((400..<500).contains(status) || status == 503)
+                && answer.value(forHTTPHeaderField: "content-type")?.lowercased().hasPrefix("text/plain") == true:
                 throw MCPError.refused(words(data))
             // His sign-in, admin and vault refusals are Life's own words (`sign-in-routes.ts`, `admin-routes.ts`,
             // `vault-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`): never secrets.

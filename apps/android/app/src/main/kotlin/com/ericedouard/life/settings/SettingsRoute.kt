@@ -97,7 +97,13 @@ data object SettingsPage : SettingsPlace {
 /** What this phone is paired with, and the ways to pair it. */
 data object PairPage : Page {
     @Composable override fun Content(app: App) = PageFrame(app, "Pairing") { padding ->
-        ScrollingColumn(padding) { PairingRoute(app.store.pairing, app.pairing, app::offerPairing, close = { app.pages.closeAll(Tab.Life) }) }
+        ScrollingColumn(padding) {
+            PairingRoute(app.store.pairing, app.pairing, app::offerPairing, close = { app.pages.closeAll(Tab.Life) })
+            val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
+            if (pairing.life == null) {
+                com.ericedouard.life.settings.privacy.BackupKeyRows(app.store.backupKeys, app.store.ownerPrompt::check)
+            }
+        }
     }
 }
 

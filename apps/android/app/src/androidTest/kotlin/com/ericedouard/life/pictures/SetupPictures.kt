@@ -23,7 +23,7 @@ class SetupPictures : Pictures() {
             tapIcon("Settings")
             tap("Set up your phone")
             see("Let’s switch on your day")
-            see("Start with the night")
+            see("Continue")
         }
         picture(
             "setup-notifications", "Setup, notifications", "What notifications are for, with an example, and Android's question behind one button.",

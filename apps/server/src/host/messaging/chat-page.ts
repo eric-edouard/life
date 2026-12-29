@@ -47,6 +47,7 @@ import {
 } from "./hidden-in-life";
 import type { MediaFacts } from "./media-facts";
 import { readMediaFacts } from "./media-facts";
+import { addressesIn } from "./message-addresses";
 import { pageTranslator } from "./message-translations";
 
 // A chat page (glossary, `read_messaging_chat_page`): one chat's history, or one person's 1:1 chats merged (a merged chat), newest
@@ -526,7 +527,8 @@ function deliveryReader(taken: Read[], members: Member[]) {
 
 /**
  * Each message as its page shows it (newest first): deletions applied, quotes, reactions, senders, his hidden ones, a
- * voice note's transcript, the translation of one he can't read, and the card that sent one of his (`sentByCard`).
+ * voice note's transcript, the street addresses in its words, the translation of one he can't read, and the card that
+ * sent one of his (`sentByCard`).
  */
 function shownOf(
   fold: ChatFoldNow,
@@ -577,8 +579,10 @@ function shownOf(
     const msgId = messageRefOf(stream.source, shown.id);
     const translation = translations.get(msgId);
     const annotations = annotationsByMessage.get(msgId) ?? [];
+    const addresses = addressesIn(shown.text);
     return [
       {
+        ...(addresses.length > 0 ? { addresses } : {}),
         ...(annotations.length > 0 ? { annotations } : {}),
         at: shown.at,
         call: shown.call,

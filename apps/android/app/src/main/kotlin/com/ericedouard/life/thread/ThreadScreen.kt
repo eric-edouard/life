@@ -135,16 +135,26 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     }
     val allLines = remember(baseLines, pending) {
         val visible = baseLines.mapNotNull { (it as? Line.Turn)?.entry?.pressId }.toSet()
-        val waiting = pending.map { it.id }.toSet()
-        val lines = if (waiting.isEmpty()) baseLines else baseLines.map { line ->
-            if (line is Line.Turn && line.entry.pressId in waiting) line.copy(isPendingPress = true) else line
+        val waitingById = pending.associateBy { it.id }
+        val lines = if (waitingById.isEmpty()) baseLines else baseLines.map { line ->
+            val match = (line as? Line.Turn)?.entry?.pressId?.let { waitingById[it] }
+            if (line is Line.Turn && match != null) {
+                line.copy(
+                    entry = if (match.isPaused) line.entry.copy(isPendantPaused = true) else line.entry,
+                    isPendingPress = !match.timedOut,
+                )
+            } else line
         }
-        lines + pending.filterNot { it.id in visible }.map { press ->
+        lines + pending.filterNot { it.id in visible }.map { item ->
             val entry = ThreadEntry(
-                id = "press-${press.id}", at = java.time.Instant.ofEpochMilli(press.at),
-                phase = ThreadEntry.Phase.Sending, pressId = press.id,
+                id = "press-${item.id}",
+                at = java.time.Instant.ofEpochMilli(item.at),
+                phase = if (item.timedOut) ThreadEntry.Phase.Stopped else ThreadEntry.Phase.Sending,
+                pressId = item.id,
+                isPendantPaused = item.isPaused,
+                isTimedOutPress = item.timedOut,
             )
-            Line.Turn(entry, origin = null, day = null, isPendingPress = true)
+            Line.Turn(entry, origin = null, day = null, isPendingPress = !item.timedOut)
         }
     }
     val entryLoadState = threadEntryLoadState(app.entryToShow, allLines, model.pagesRead)
@@ -363,8 +373,11 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val staleBecause = model.staleBecause
     val gone by app.discards.gone.collectAsStateWithLifecycle()
     val lastOwnerIndex = remember(lines) { lines.indexOfLast { it is Line.Turn && it.hasQuestion } }
-    val headerRoom = if ((lines.getOrNull(lastOwnerIndex) as? Line.Turn)?.entry?.about != null) ThreadAnswerRoom.REPLY_HEADER_ROOM_DP else 0f
-    val sentEndInsetPx = with(density) { ((ThreadAnswerRoom.SENT_END_INSET_DP + headerRoom) * density.fontScale.coerceAtLeast(1f)).dp.roundToPx() }
+    val aboveRoom = (lines.getOrNull(lastOwnerIndex) as? Line.Turn)?.let {
+        (if (it.entry.about != null) ThreadAnswerRoom.REPLY_HEADER_ROOM_DP else 0f) +
+            if (it.hasPressLine) ThreadAnswerRoom.PRESS_LINE_ROOM_DP else 0f
+    } ?: 0f
+    val sentEndInsetPx = with(density) { ((ThreadAnswerRoom.SENT_END_INSET_DP + aboveRoom) * density.fontScale.coerceAtLeast(1f)).dp.roundToPx() }
     val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && it.origin == null }?.key }
     val newest = remember(lines) { lines.lastOrNull { it is Line.Turn }?.key }
     val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()

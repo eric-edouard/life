@@ -730,7 +730,7 @@ async function changePartsOf(
       change.value,
       undefined,
       undefined,
-      { isFromConnectedAssistant }
+      { confirmed: Boolean(confirmed), isFromConnectedAssistant }
     ),
   }));
   const applyPluginChanges = async (): Promise<ChangedSetting[]> => {

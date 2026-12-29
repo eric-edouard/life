@@ -6,7 +6,7 @@ The owner's own Mac, iPhone and relays follow main by themselves: `tools/release
 LaunchAgents, `install <mail-to>` once) swaps the Mac app, sends a phone build over the air (the install page on his tailnet) and
 deploys the push relay and the web relay for what each landing touches, 10 minutes after main was last seen to move
 (or once work has waited 15 minutes, so a steady stream of landings never starves delivery); routine build or single-rollback failures launch a repair builder quietly, mailing him only on failed recovery, stopped recovery, or repeated rollbacks;
-a new phone build reaches him as the install page's notification, never a mail. The phone never waits for main to rest: it gets its new build at once, at most one every 15 minutes (a failed build counts), and waits while this Mac is offline in Tailscale (a VPN cuts it), which serves the install page. GitHub compiles it (or first the compile command, when set) and the Mac signs it ("Phone builds" below). A swap held by an
+a new phone build reaches him as the install page's notification, never a mail. The phone never waits for main to rest: it gets its new build at once, at most one every 60 minutes (15 after a try that delivered none), and waits while this Mac is offline in Tailscale (a VPN cuts it), which serves the install page. GitHub compiles it (or first the compile command, when set) and the Mac signs it ("Phone builds" below). A swap held by an
 open agent turn, by his ask however long it works, or by a night run until its backup is made (`night_running`, `tools/build-and-swap.sh`), is never marked failed and shows as `waiting` in `status`: the Mac is tried again 15 minutes later at the earliest. A checkout that another agent's pull moved mid-pass is no failure either: the Mac takes the new head at the next tick. Its checkout stays on main, so the
 release job's own code is main's too: release checks, swap health and rollback guard what it ships, not the job itself.
 `tools/release-main.sh status` shows each target's last release, when the Mac last swapped, the build on the phone
@@ -20,7 +20,9 @@ It runs in two lanes, so an iPhone build never holds the Mac: `tick` is the comp
 - **Need your change on his Mac now?** From the live checkout, run `tools/release-main.sh now mac`. It only asks: the
   release job skips the 10-minute rest and does everything else as usual, at most once every 15 minutes, so your turn
   can end safely. Never run `build-and-swap.sh` yourself.
-  The same ask is **Check for Updates…** in Life's menu bar on that Mac (`MainUpdate.swift`): `build-and-swap.sh` writes
+- **The owner asks for main on his iPhone now?** `tools/release-main.sh now phone` builds once, whatever the last build's
+  age. Never for an agent's own landing: each build takes a Mac from everyone else's work.
+- The Mac's same ask is **Check for Updates…** in Life's menu bar on that Mac (`MainUpdate.swift`): `build-and-swap.sh` writes
   this script's path into the app, which a public release never carries (it uses Sparkle).
 - **Each promoted version is offered on his Mac** (his ruling of 29 Dec 2026), without a public release:
   `scripts/release/mac-feed.ts`, one step of each computer tick. It asks `release.yml` for production's newest promoted
@@ -389,7 +391,8 @@ A helper Mac (a second Mac that only collects for the host) runs the same `Life.
 - A host that takes promoted versions needs its helpers on the same feed: run the `defaults write app.life.mac SUFeedURL` line above on each helper too, then open Life again there. The helper reads `/mac/appcast-<version>.xml`. While it can't reach the tailnet the phone may read "Needs a click there"; it tries again every 15 minutes. The host never sends an address.
 - It acts only on an answer under 15 minutes old from its own pairing, asked again right before it installs. Sparkle still verifies the signature and refuses older versions.
 - The collector keeps running through the swap. Life restarts it when it opens again.
-- The phone shows "Needs a click there" when macOS would ask for a password, the build has no updater, or three tries failed.
+- The collector looks after Life (`satellite-follow.ts`). When an update has been due for 30 minutes without a word from Life, it opens Life in the background, up to three times per version, also when he had quit it. It never quits a Life that runs. Sleep starts the 30 minutes over; Pause and Disconnect stop it.
+- The phone shows "Needs a click there" when macOS would ask for a password, the build has no updater, three tries failed, or Life stays silent and opening it is no use.
 - While the two versions differ, a capture the host refuses waits in the helper's queue (2,000 items or 5 MB). It is deleted only when a host on the same version refuses it, or for its time.
 
 ### Windows builds

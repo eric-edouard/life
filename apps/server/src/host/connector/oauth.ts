@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, randomInt } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { Hono } from "hono";
@@ -21,24 +21,24 @@ import type { Stored } from "./oauth-store";
 import {
   deletePendingOAuthClient,
   endpointOwners,
-  hasSingleKind,
   isPhoneClient,
   isSatelliteClient,
   kindCountOf,
   matchesGrant,
   MAX_PENDING_CLIENTS,
+  pair,
   PAIRING_TRIES,
   PENDING_OAUTH_PATH,
   REFRESH_MS,
   readOAuthState as read,
   readPendingOAuthClients,
   savePendingOAuthClient,
-  updateOAuthState as update,
+  SCOPE,
   withoutClients,
   withOAuthState as withState,
 } from "./oauth-store";
 
-export const SCOPE = "life:read";
+export { pair, SCOPE } from "./oauth-store";
 
 // Life's sign-in for one owner, the only issuer of its tokens: the endpoints ChatGPT and Claude look for, under
 // `<origin>/auth`. An app is approved by a pairing code Life shows (Life's menu, "Pair an app"):
@@ -53,7 +53,6 @@ const SUB = "owner";
 
 const ACCESS_S = 3600;
 const CODE_MS = MIN;
-const PAIRING_MS = 5 * MIN;
 /** How many endpoint ids one proof may bind: the phone's processes, and a few to spare. */
 const BOUND_PHONE_IDS = 4;
 /** How long a used refresh token still works, once more: for an app that missed the answer. */
@@ -97,45 +96,6 @@ const returnsTo = (redirects: string[], uri: string) =>
   redirects.includes(uri) ||
   redirects.includes(uri.replace(LOOPBACK_PORT, "$1/"));
 
-/** What a pairing code is made of: no 0/O or 1/I to misread. */
-const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-/**
- * A new pairing code (6 letters and digits, 5 minutes, a few tries), for the owner to type on the approval page. Paired
- * with an agent's name, the app's tokens carry it (the `agent` claim). A --link QR also holds a separate phone proof;
- * its hash is kept here. The displayed code alone approves an ordinary app, never new phone authority.
- */
-export function pair(
-  agent?: string,
-  now = clock().getTime(),
-  phoneProof?: string,
-  satelliteProof?: string,
-  macAppProof?: string
-) {
-  if (!hasSingleKind(agent, phoneProof, satelliteProof, macAppProof))
-    throw new Error("pairing kinds cannot be combined");
-  const code = Array.from(
-    { length: 6 },
-    () => ALPHABET[randomInt(ALPHABET.length)]
-  ).join("");
-  update((s) => ({
-    ...s,
-    pairing: {
-      agent,
-      expires: now + PAIRING_MS,
-      hash: hash(code),
-      id: randomBytes(24).toString("base64url"),
-      phoneProofHash: phoneProof !== undefined ? hash(phoneProof) : undefined,
-      satelliteProofHash:
-        satelliteProof !== undefined ? hash(satelliteProof) : undefined,
-      macAppProofHash:
-        macAppProof !== undefined ? hash(macAppProof) : undefined,
-      tries: 0,
-    },
-  }));
-  return code;
-}
-
 /** Internal only. The shared voice device token cannot be revoked with this app. */
 export function mintMacAppLink(
   life: string,
@@ -159,17 +119,6 @@ function conflicts(s: Stored, ids: string[], mac: boolean) {
       : Object.values(s.clients).some((c) => c.macAppIds?.includes(id) === true)
   );
 }
-
-/**
- * Mints a fresh ordinary-app pairing code (6 letters and digits, 5 minutes, one use, never phone authority) with its
- * expiry instant, for the owner's phone (`mint_pairing_code`).
- */
-export const mintPairingCode = (
-  now: number = clock().getTime()
-): { code: string; expiresAt: string } => {
-  const code = pair(undefined, now);
-  return { code, expiresAt: new Date(now + PAIRING_MS).toISOString() };
-};
 
 /**
  * Checks `code` against `s.pairing`: returns `pairing` when live and matching, or `next` with `tries` incremented on a
@@ -422,17 +371,44 @@ const DM_SANS_FONT = readFileSync(dmSans);
 /** The approval page's look, in Life's brand (its CSP takes no inline style and no external hosts). */
 const CSS = `@font-face{font-family:"DM Sans";font-weight:200 800;font-display:swap;src:url("/auth/DMSans.ttf") format("truetype");}
 ${TOKENS}
-body{font:17px/1.55 var(--sans);max-width:30rem;margin:4rem auto;padding:0 16px;background:var(--bg);color:var(--fg)}h1{font:250 36px/1.1 var(--sans);margin:0 0 .5rem}input[name=pairing]{font:1.4rem var(--font-mono);letter-spacing:.2em;width:8em;padding:8px 12px;color:inherit;background:var(--card);border:0;border-radius:var(--control-radius)}button{font:700 16px var(--sans);padding:11px 22px;border-radius:var(--control-radius);border:1px solid var(--fg);background:var(--fg);color:var(--on)}.bad::before{content:"● ";color:var(--flag)}code,.host{font-family:var(--font-mono);font-size:.86em}`;
+*{box-sizing:border-box}body{font:16px/1.5 var(--sans);max-width:25rem;margin:2.5rem auto;padding:0 18px 2rem;background:var(--bg);color:var(--fg)}h1{font:600 28px/1.15 "DM Sans",var(--sans);letter-spacing:-.025em;margin:0 0 .35rem;text-align:center}.sub{color:var(--muted);text-align:center;margin:0 0 1.4rem}.sec{font:600 13.5px/1.3 var(--sans);color:var(--muted);margin:1.35rem 0 .55rem}.can{margin:0 0 .9rem}.can b{display:block;font-size:15.5px;font-weight:600}.can span{display:block;color:var(--muted);font-size:14.5px;line-height:1.4}.only{margin:0 0 .9rem;font-size:15px;line-height:1.45}form{display:grid;gap:.75rem;margin-top:.4rem}input[name=pairing]{font:600 1.35rem var(--font-mono);letter-spacing:.28em;text-align:center;text-transform:uppercase;width:100%;padding:12px 14px;color:inherit;background:var(--card);border:0;border-radius:14px}button{font:600 16px var(--sans);width:100%;min-height:50px;padding:12px 22px;border-radius:99px;border:0;background:var(--fg);color:var(--on);cursor:pointer}.bad{color:var(--flag);margin:0;font-size:14.5px}.back{color:var(--muted);text-align:center;font-size:13.5px;margin:1rem 0 0}.host{font-family:var(--font-mono);font-size:.9em}`;
 const page = (body: string) =>
   new Response(
     `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Connect an app · Life</title><link rel="stylesheet" href="/auth/page.css"><body>${body}</body>`,
     { headers: { ...HEADERS, "content-type": "text/html; charset=utf-8" } }
   );
 
+/** Summary of what a connected assistant can do and what stays in the Life app, rendered on `/auth/oauth2/authorize`. */
+export interface AssistantPowersSummary {
+  groups: readonly { detail: string; title: string }[];
+  onlyYou: string;
+}
+
+const DEFAULT_ASSISTANT_POWERS: AssistantPowersSummary = {
+  groups: [
+    {
+      detail: "Chats, mail, recordings, notes, people, places and payments.",
+      title: "Read your memory",
+    },
+    {
+      detail: "Facts, to-dos, calendar events Life added, and settings.",
+      title: "Change things",
+    },
+    {
+      detail:
+        "Run your agents and answer Life’s cards. Answering a card can send its message.",
+      title: "Act for you",
+    },
+  ],
+  onlyYou:
+    "Delete memories, turn plugins on, approve plugins, widen plugin chats, control your screen, or unlock your computer.",
+};
+
 function approvalPage(
   client: Client,
   data: z.infer<typeof Authorize>,
-  isRetry: boolean
+  isRetry: boolean,
+  powers: AssistantPowersSummary
 ) {
   const hidden = Object.entries(data)
     .map(
@@ -441,8 +417,15 @@ function approvalPage(
     )
     .join("");
   const back = new URL(data.redirect_uri).host;
+  const appName = Bun.escapeHTML(client.name);
+  const canItems = powers.groups
+    .map(
+      (g) =>
+        `<div class="can"><b>${Bun.escapeHTML(g.title)}</b><span>${Bun.escapeHTML(g.detail)}</span></div>`
+    )
+    .join("");
   return page(
-    `<h1>Connect ${Bun.escapeHTML(client.name)} to Life?</h1><p>It will read your memory, and it goes back to <span class="host">${Bun.escapeHTML(back)}</span>. Type the pairing code Life shows (Pair an app, in Life's menu), only if you started this.</p>${isRetry ? '<p class="bad">That code did not match, or it expired.</p>' : ""}<form method="post">${hidden}<input name="pairing" autocomplete="one-time-code" autofocus> <button>Connect</button></form>`
+    `<h1>Connect ${appName} to Life?</h1><p class="sub">Connect only if you started this.</p><div class="sec">${appName} can</div>${canItems}<div class="sec">Only you can, in the Life app</div><p class="only">${Bun.escapeHTML(powers.onlyYou)}</p><div class="sec">Code from Life, in Connected apps</div><form method="post">${hidden}<input name="pairing" autocomplete="one-time-code" maxlength="12" placeholder="ABC123" autofocus>${isRetry ? '<p class="bad">That code did not match, or it expired.</p>' : ""}<button>Connect</button></form><p class="back">You go back to <span class="host">${Bun.escapeHTML(back)}</span></p>`
   );
 }
 
@@ -482,12 +465,14 @@ export function createIssuer(
     now = () => clock().getTime(),
     onPhonePaired,
     pendingPath = PENDING_OAUTH_PATH,
+    readPowers = () => DEFAULT_ASSISTANT_POWERS,
     state,
   }: {
     fetchDoc?: typeof fetch;
     now?: () => number;
     onPhonePaired?: () => void;
     pendingPath?: string;
+    readPowers?: () => AssistantPowersSummary;
     state?: IssuerState;
   } = {}
 ) {
@@ -672,7 +657,7 @@ export function createIssuer(
           )
         : undefined;
     if (!pairing) {
-      return approvalPage(client, a.data, req.method === "POST");
+      return approvalPage(client, a.data, req.method === "POST", readPowers());
     }
     // Paired: a registered client was persisted atomically with spending the pairing.
     if (registered) {

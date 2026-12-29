@@ -324,8 +324,11 @@ function wireThreadEntryOf(
       : {}),
     memoryReceipt: receiptOfStored(e.acts),
     ...(peerDirect !== undefined ? { peerDirect } : {}),
-    ...(isHisPhone === true && e.pressId !== null
-      ? { pressId: e.pressId }
+    ...(isOwnersApp(caller) && e.pressId !== null
+      ? {
+          pressId: e.pressId,
+          ...(e.isPendantPaused === 1 ? { isPendantPaused: true } : {}),
+        }
       : {}),
     progress: e.progress ?? undefined,
     replyEntry: isOwnersApp(caller) ? (e.replyEntry ?? undefined) : undefined,

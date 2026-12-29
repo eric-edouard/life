@@ -1,9 +1,21 @@
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { isOn } from "../../core/outputs";
+import { MACHINE_DIR } from "../../core/platform";
 import { SECRETS } from "../../core/secret";
 import { expand, settings } from "../../core/settings";
 import { hostPlatform } from "./host-platform";
+
+/** There from the moment a key is minted until he says he saved it (`saidKeySaved`). On this computer only: no export or
+ * restore carries it, and a backup made before it, or a key he typed back in, never asks. */
+export const KEY_UNSAVED = join(MACHINE_DIR, "backup-key-unsaved");
+
+/** Whether his backup's key was minted here and he hasn't said he saved it: the one time setup shows it again. */
+export const isBackupKeyUnsaved = (): boolean =>
+  existsSync(KEY_UNSAVED) &&
+  settings().backup?.repository !== undefined &&
+  existsSync(SECRETS.backupKey);
 
 /**
  * Life's `backup` setting as voice needs it, its password read the way restic reads it: from Life's key file for a

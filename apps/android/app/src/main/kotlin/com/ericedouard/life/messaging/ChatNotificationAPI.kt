@@ -73,40 +73,23 @@ data class ChatNotificationPayload(
 /** Shared section 2 notification copy formatter (text, media, voice, reaction, call, translation, multi-line summary). */
 object ChatNotificationCopy {
     private const val REACTION_QUOTE_MAX = 60
-    private const val SUMMARY_LINE_MAX = 40
-    private const val SUMMARY_COUNT = 3
 
+    /** "Nora on WhatsApp": whose chat, and in which app. */
     fun title(payload: ChatNotificationPayload): String =
-        payload.name.trim().ifEmpty { "New message" }
-
-    fun subtitle(payload: ChatNotificationPayload): String {
-        val label = payload.networkLabel.trim()
-        return when {
-            payload.unreadNewCount > 1 && label.isNotEmpty() -> "$label · ${payload.unreadNewCount} new messages"
-            payload.unreadNewCount > 1 -> "${payload.unreadNewCount} new messages"
-            else -> label
-        }
-    }
+        listOf(payload.name.trim(), payload.networkLabel.trim()).filter { it.isNotEmpty() }
+            .joinToString(" on ").ifEmpty { "New message" }
 
     /** Formats one message for Android `MessagingStyle` (sender name is shown separately by `Person`). */
     fun styleText(message: ChatNotificationMessage): String =
-        formatMessage(message, includeSender = false, includeTranslation = true)
+        formatMessage(message, includeSender = false)
 
-    /** Formats one message line for collapsed previews, toasts, and multi-message summaries. */
-    fun formatMessage(
-        message: ChatNotificationMessage,
-        includeSender: Boolean,
-        includeTranslation: Boolean = true,
-    ): String {
+    /** One message's line, with its translation under it. */
+    private fun formatMessage(message: ChatNotificationMessage, includeSender: Boolean): String {
         val base = baseText(message)
-        val withTranslation = if (includeTranslation) {
-            val translated = message.translatedText?.trim().orEmpty()
-            if (translated.isNotEmpty() && translated != base) "$base\n$translated" else base
-        } else {
-            base
-        }
+        val translated = message.translatedText?.trim().orEmpty()
+        val words = if (translated.isNotEmpty() && translated != base) "$base\n$translated" else base
         val sender = message.senderName.trim()
-        return if (includeSender && !message.fromMe && sender.isNotEmpty()) "$sender: $withTranslation" else withTranslation
+        return if (includeSender && !message.fromMe && sender.isNotEmpty()) "$sender: $words" else words
     }
 
     fun formatReaction(reaction: ChatNotificationReaction, isGroup: Boolean): String {
@@ -119,18 +102,11 @@ object ChatNotificationCopy {
         }
     }
 
-    /** Collapsed notification / foreground toast body following UI Spec section 2. */
+    /** The toast's words: the newest message alone, as in the iPhone's banner. An answered call is no news. */
     fun summaryBody(payload: ChatNotificationPayload): String {
         payload.reaction?.let { return formatReaction(it, payload.isGroup) }
-        val msgs = payload.messages
-        if (msgs.isEmpty()) return "New message"
-        if (msgs.size == 1) return formatMessage(msgs[0], includeSender = payload.isGroup, includeTranslation = true)
-        val shown = msgs.takeLast(SUMMARY_COUNT)
-        return shown.mapIndexed { index, msg ->
-            val isLast = index == shown.lastIndex
-            val line = formatMessage(msg, includeSender = payload.isGroup, includeTranslation = false)
-            if (isLast) line else clip(line, SUMMARY_LINE_MAX)
-        }.joinToString("\n")
+        val newest = payload.messages.lastOrNull { !it.fromMe && it.call?.missed != false } ?: return "New message"
+        return formatMessage(newest, includeSender = payload.isGroup)
     }
 
     internal fun formatDuration(durationMs: Long): String {
