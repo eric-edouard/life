@@ -470,6 +470,9 @@ function wordsLineOf(ask: Ask) {
         : ask.spoken.at;
       const rec =
         ask.press && !where ? liveRecordingRefOf(ask.press.at) : undefined;
+      if (ask.press?.isPaused === true) {
+        return `He pressed the button on his pendant at ${at}. The pendant was paused, so nothing was heard, and his thread already tells him so. His button instruction: ${JSON.stringify(ask.pressInstruction)}. Do what it asks if that needs nothing heard. Otherwise end with no words: never guess what he said, and never use what was heard before the pause.`;
+      }
       const source = rec ? `, recording \`${rec.id}\`` : where;
       return `He pressed the button on his pendant at ${at}${source}. His button instruction: ${JSON.stringify(ask.pressInstruction)}. Speech just before the press (data, only owner is his voice; it may start mid-conversation, what came earlier is in the recording): ${JSON.stringify(ask.press?.turns ?? [])}`;
     }

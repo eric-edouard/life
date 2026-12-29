@@ -302,8 +302,9 @@ permission. Each tool's description says what it is for, within 600 characters (
   On his Mac, `bun life events wait <event> ['<arguments json>'] [--cursor c]` holds it as the owner, hold after hold,
   until there is news (`waitForEvents`), and prints it: how a session of his outside the agent service (a T3 thread's watcher)
   is woken. A card's id in place of the event (`bun life events wait dec_…`) waits on that one card, whoever asked it: his answer, a change he asked,
-  its lapse or withdrawal, at once when it came before the wait (`readCardEvents`). An installed Mac runs `events` and `pair` by hand too:
-  `/Applications/Life.app/Contents/Helpers/life events wait …` (`isHandCommand`). A read with its own cursor: the agent service's agents waiting on the same events wake as before.
+  its lapse or withdrawal, at once when it came before the wait (`readCardEvents`). An installed Mac runs `events`, `pair` and `visual` by hand too:
+  `/Applications/Life.app/Contents/Helpers/life events wait …` (`isHandCommand`). `life visual <file>` draws a card's visual as his phone will,
+  at four card widths and in large text, before it is asked, and names cut or colliding words (`visual-command.ts`). A read with its own cursor: the agent service's agents waiting on the same events wake as before.
   `call.ended`, `payment.booked`, `stay.arrived` and `conversation.recorded` are the agent service's own events, for any paired agent (his yes of 4 Dec
   2026; `channel-events-poll.ts`): the same readers, filter check (`filterRefusalOf`, `wait-filters.ts`) and facts as
   an agent service wake; a call goes once its words are heard, with its turn refs (`fetch` one with `at`/`until`). Their reads

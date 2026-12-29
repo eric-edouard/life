@@ -1524,7 +1524,7 @@ extension OmiFirmwareGate {
 
             #expect(await eventually { presses.withLock(\.count) == 1 })
             #expect(await eventually { await harness.stored == Array(0..<3) })
-            #expect(presses.withLock { $0.first?.isPausedAtPress == false })
+            #expect(presses.withLock { $0.first?.mode == .recording })
         }
     }
 

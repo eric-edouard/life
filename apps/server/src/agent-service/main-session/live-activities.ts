@@ -60,6 +60,8 @@ const HAND_OVER_MS = 2 * MIN;
 const RETRY_MS = 30 * SECOND;
 /** A step this soon after the last push may wait: Apple's budget is for news. */
 const STEPS_APART_MS = 10 * SECOND;
+/** What a pendant press shows in place of words: it may do anything, and what was heard may be someone else's. */
+const PRESS_RECEIVED = "Pendant button pressed";
 /** The agents drawn: the pill stacks three rings. */
 const AGENTS_SHOWN = 3;
 
@@ -272,7 +274,9 @@ export function liveActivityOf(
   const age = (from: string) => now.getTime() - Date.parse(from);
   const isEnd = (isSettled && !isHeld) || age(e.asked_at) >= LIVES_FOR_MS;
   const isPress = "id" in ask && e.ask_key === askIdOf(`press:${ask.id}`);
-  const asked = isPress ? "On it" : LIVE_ACTIVITY_LIMITS.wordsOf(e.words);
+  const asked = isPress
+    ? PRESS_RECEIVED
+    : LIVE_ACTIVITY_LIMITS.wordsOf(e.words);
   return {
     around: {
       // Nothing corrects an ended activity while it stays: it names no agent at work.
