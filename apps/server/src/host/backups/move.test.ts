@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import * as files from "../../core/files";
 import { releasePath, takeOwned } from "../../core/lock";
 import { MACHINE_DIR, WINDOWS } from "../../core/platform";
 import * as secret from "../../core/secret";
@@ -479,7 +480,12 @@ describe("recordings that wait in the holding store", () => {
   const prepareOver = (support: string, isBackedUp: boolean) => {
     const machineDir = makeTemp("life-machine-");
     const repository = join(makeTemp("life-repo-"), "Life backup", "restic");
+    const restarts: boolean[] = [];
     const prepared = prepareMove({
+      restartHelpers: () => {
+        restarts.push(isMovePreparing(machineDir));
+        return Promise.resolve();
+      },
       backup: () =>
         Promise.resolve(
           isBackedUp
@@ -515,7 +521,7 @@ describe("recordings that wait in the holding store", () => {
         support,
       },
     });
-    return { machineDir, prepared, repository };
+    return { machineDir, prepared, repository, restarts };
   };
   const voiceFolder = () => {
     const support = makeTemp("life-voice-");
@@ -533,6 +539,39 @@ describe("recordings that wait in the holding store", () => {
     }
     return support;
   };
+
+  test("holding cleanup failure restarts writers only after successful Resume", async () => {
+    for (const claimed of [false, true]) {
+      const { machineDir, repository, prepared, restarts } = prepareOver(
+        voiceFolder(),
+        true
+      );
+      using failure = spyOn(files, "onceReleased").mockImplementationOnce(
+        () => {
+          if (claimed) {
+            writeActiveHostLease(repository, {
+              hostId: "remote-host",
+              state: "active",
+              platform: "win32",
+              updatedAt: "2026-12-29T00:00:00Z",
+              version: 1,
+            });
+          }
+          return Promise.reject(new Error("holding cleanup failed"));
+        }
+      );
+      await expect(prepared).rejects.toMatchObject(
+        claimed ? { code: "active_elsewhere" } : { code: "voice_backup_failed" }
+      );
+      expect(readActiveHostLease(repository)?.hostId).toBe(
+        claimed ? "remote-host" : readOrCreateHostId(machineDir)
+      );
+      expect(isMovePreparing(machineDir)).toBe(false);
+      expect(isMoveParked(machineDir)).toBe(claimed);
+      expect(failure).toHaveBeenCalledTimes(1);
+      expect(restarts).toEqual(claimed ? [] : [false]);
+    }
+  });
 
   test("a parked computer keeps none of them, and all else", async () => {
     const support = voiceFolder();

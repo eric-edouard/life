@@ -989,6 +989,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
   ciphertext. Regular daily snapshots contain no secrets; only an explicit `move prepare` writes an encrypted `move-handoff`
   snapshot carrying the signed relay transfer voucher, authorized non-phone OAuth grants, `OPENROUTER_API_KEY` and what must be signed in again (see "Where the data is").
+  If Move preparation fails, Life leaves writers stopped while the local parked marker remains, even if damaged.
   During Move, Life keeps any previous local backup key in memory while it claims the host lease and clears the parked
   marker. If either step fails, Life tries to restore the previous bytes or remove the newly created key. A crash or
   failed rollback can leave the incoming key in place. If only the marker removal fails, the cloud lease can already
