@@ -3,7 +3,7 @@ import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
-import { redact } from "../../core/redact";
+import { redactVoiceMemoryTurns } from "../../core/redact";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import { SUMMARY_READ } from "../../records/model-analysis-result";
@@ -652,8 +652,10 @@ export async function conversationSummaryPart(
     const jobs = await transcripts(
       turns.flatMap((t) => (t ? [{ jobId: t.jobId }] : []))
     );
-    const texts = turns.map((t) =>
-      t ? redact(jobs.get(t.jobId)?.[t.turnIndex]?.text ?? "") : ""
+    const texts = redactVoiceMemoryTurns(
+      turns.map((t) =>
+        t ? (jobs.get(t.jobId)?.[t.turnIndex]?.text ?? "") : ""
+      )
     );
     quotes = held.quotes.flatMap((q) => {
       const found = locate(q.quote, texts, q.line);

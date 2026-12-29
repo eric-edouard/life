@@ -71,6 +71,7 @@ interface Scene {
 const sceneOf = (
   talks: {
     day: number;
+    exact?: Record<number, string>;
     name?: string;
     /** A screen voice's turn, with a long silence after it. */
     screen?: number;
@@ -90,7 +91,7 @@ const sceneOf = (
     Array.from({ length: talk.turns }, (_, t) => {
       const job = `job-${n}-${c}`;
       const list = jobs.get(job) ?? [];
-      list.push(`${texts(job, t)} ${"w".repeat(1000)}`);
+      list.push(talk.exact?.[t] ?? `${texts(job, t)} ${"w".repeat(1000)}`);
       jobs.set(job, list);
       const at = new Date(
         Date.parse("2026-10-10T10:00:00.000Z") +
@@ -367,6 +368,33 @@ test("a conversation lifelog brought in over a week ago is not examined, unless 
     s.open
   );
   expect(from.parts).toHaveLength(1);
+});
+
+test("summary input and quote reread agree on benign speech and split secrets", async () => {
+  const quote = "Can you pin the map for me?";
+  const s = sceneOf([
+    {
+      day: 0,
+      name: "Dana",
+      turns: 20,
+      exact: { 3: quote, 4: "Password:", 5: "The bus uses a token." },
+    },
+  ]);
+  await run(s, () => ({
+    ...SAID,
+    quotes: [
+      { line: 3, quote },
+      { line: 5, quote: "The bus uses a token." },
+    ],
+  }));
+  const input = JSON.stringify(asked);
+  expect(input).toContain(quote);
+  expect(input).not.toContain("The bus uses a token.");
+  const [held] = await currentSummaries(s.open, s.where);
+  const lines = await conversationSummaryPart(held?.ref ?? "", s.open, s.where);
+  const text = (lines ?? []).join("\n");
+  expect(text).toContain(quote);
+  expect(text).not.toContain("The bus uses a token.");
 });
 
 test("the read part shows the subjects whose line exists and the quotes found on their line, and drops the others", async () => {
