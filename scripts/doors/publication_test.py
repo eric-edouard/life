@@ -843,6 +843,23 @@ class Admission(Fixture):
                 turn.main("merge", "7")
         self.assertFalse(self.path.exists())
 
+    def test_only_a_refused_merge_clears_its_record(self):
+        turn.git("push", "-q", "origin", "HEAD:topic")
+        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
+                    headRefName="topic", headRefOid=self.ready, mergeable="MERGEABLE")
+        original_read = turn.read
+        def fake_read(*args):
+            return json.dumps(data) if args[0] == "gh" else original_read(*args)
+        source = (turn.ROOT / "scripts/doors/merge-pr.ts").read_text()
+        self.assertIn(f"MERGE_REFUSED_EXIT = {turn.MERGE_REFUSED_EXIT};", source)
+        for code, stays in ((turn.MERGE_REFUSED_EXIT, False), (1, True)):
+            door = ("sh", "-c", f'[ "$2" = --prepare ] || exit {code}', "door")
+            with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", door):
+                with self.assertRaises(subprocess.CalledProcessError) as failed:
+                    turn.main("merge", "7")
+            self.assertEqual(failed.exception.returncode, code)
+            self.assertEqual(self.path.exists(), stays)
+
     def test_prepare_runs_outside_lock_and_locked_door_omits_prepare(self):
         head = self.ready
         turn.git("push", "-q", "origin", "HEAD:topic")
