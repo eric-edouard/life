@@ -503,7 +503,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
     ).toThrow(/expects a string/);
   });
 
-  test("listSettingsPlugins reports needsApproval, path-free errors, facts, and omits empty optional arrays", async () => {
+  test("listSettingsPlugins reports needsApproval, path-free errors, facts, and omits empty optional arrays", () => {
     const pluginsDir = makeTempDir();
     const secretsDir = makeTempDir();
 

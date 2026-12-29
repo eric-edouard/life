@@ -87,7 +87,7 @@ export function extraDesignDecisionChecksOf({
       expect(macMenu).toContain(`"${label}…"`);
       expect(macSetup).toContain(`"${label}"`);
       expect(iosOnboarding).toContain(`then ${label}.`);
-      expect(oauth).toContain(`(${label}, in Life's menu)`);
+      expect(oauth).toContain("Settings → Security → Connected apps");
       expect(winTray).toContain(`"${label}"`);
       expect(winSetup).toContain(`<h2 class="q">${label}</h2>`);
       for (const surface of [

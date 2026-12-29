@@ -161,7 +161,7 @@ internal fun PluginsAreaRows(
         PlainRow(
             title = plugin.name,
             detail = "Can’t run",
-            isProblem = true,
+            isFlagged = true,
             modifier = Modifier.clickable(role = Role.Button) { onOpenPlugin(plugin.id) },
             leading = { PluginIconTile(accent = brand.flag, iconRes = iconRes, isOn = false) },
         )

@@ -188,7 +188,7 @@ export function setPluginEnabled(
     if (enabled || requestingApproval) {
       const targetPath = join(dir, key);
       const targetStat = lstatSync(targetPath, { throwIfNoEntry: false });
-      if (targetStat?.isSymbolicLink()) {
+      if (targetStat?.isSymbolicLink() === true) {
         throw new Error("symlinked plugin folder is not allowed");
       }
       if (targetStat !== undefined && !targetStat.isDirectory()) {

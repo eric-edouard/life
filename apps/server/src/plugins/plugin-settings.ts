@@ -231,7 +231,9 @@ export function listSettingsPlugins(
       });
       continue;
     }
-    const reads = [...new Set(plugin.permissions?.memoryRead ?? [])];
+    const reads = plugin.permissions?.memoryRead
+      ? [...new Set(plugin.permissions.memoryRead)]
+      : [];
     const hosts = [
       ...new Set([
         ...(plugin.permissions?.network ?? []).map(reachNameOf),

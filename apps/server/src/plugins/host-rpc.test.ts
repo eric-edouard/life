@@ -50,14 +50,18 @@ function writeSubprocessPlugin(
   writeFileSync(join(pluginDir, "plugin.json"), JSON.stringify(manifest));
   writeFileSync(join(pluginDir, "server.mjs"), scriptSource);
   const statePath = join(root, "state.json");
-  const state = existsSync(statePath)
-    ? (JSON.parse(readFileSync(statePath, "utf8")) as {
-        disabled: string[];
-        installs?: Record<string, string>;
-      })
-    : { disabled: [] };
-  state.installs = { ...state.installs, [dirName]: `test-${dirName}` };
-  writeFileSync(statePath, JSON.stringify(state));
+  const prev: unknown = existsSync(statePath)
+    ? JSON.parse(readFileSync(statePath, "utf8"))
+    : null;
+  const installs =
+    typeof prev === "object" &&
+    prev !== null &&
+    "installs" in prev &&
+    typeof prev.installs === "object" &&
+    prev.installs !== null
+      ? { ...prev.installs, [dirName]: `test-${dirName}` }
+      : { [dirName]: `test-${dirName}` };
+  writeFileSync(statePath, JSON.stringify({ disabled: [], installs }));
   return pluginDir;
 }
 

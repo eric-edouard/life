@@ -197,9 +197,9 @@ export function readAssistantPowers(
     const installedNames =
       options.pluginNames ??
       Object.fromEntries(
-        listInstalledPlugins()
-          .filter((p) => p.id !== undefined)
-          .map((p) => [p.id as string, p.name ?? (p.id as string)])
+        listInstalledPlugins().flatMap((p) =>
+          p.id !== undefined ? [[p.id, p.name ?? p.id] as const] : []
+        )
       );
     const displayNames = pluginIds.map((id) => installedNames[id] ?? id);
     groups.push({

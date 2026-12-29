@@ -21,14 +21,11 @@ import type { Stored } from "./oauth-store";
 import {
   deletePendingOAuthClient,
   endpointOwners,
-  hasSingleKind,
   isPhoneClient,
   isSatelliteClient,
   kindCountOf,
   matchesGrant,
   MAX_PENDING_CLIENTS,
-  mintPairingCode,
-  pair,
   PAIRING_TRIES,
   PENDING_OAUTH_PATH,
   REFRESH_MS,
@@ -36,12 +33,11 @@ import {
   readPendingOAuthClients,
   savePendingOAuthClient,
   SCOPE,
-  updateOAuthState as update,
   withoutClients,
   withOAuthState as withState,
 } from "./oauth-store";
 
-export { mintPairingCode, pair, SCOPE };
+export { pair, SCOPE } from "./oauth-store";
 
 // Life's sign-in for one owner, the only issuer of its tokens: the endpoints ChatGPT and Claude look for, under
 // `<origin>/auth`. An app is approved by a pairing code Life shows (Life's menu, "Pair an app"):
