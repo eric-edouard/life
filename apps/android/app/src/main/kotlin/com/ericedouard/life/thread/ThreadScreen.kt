@@ -101,6 +101,7 @@ import com.ericedouard.life.shell.OnMore
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.ThreadTimeline.Line
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill

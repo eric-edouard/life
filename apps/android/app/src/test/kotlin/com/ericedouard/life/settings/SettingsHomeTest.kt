@@ -57,9 +57,9 @@ class SettingsHomeTest {
 
     @Test fun severalReadAsOneSayWhatIsSet() {
         val view = wireSettings()
-        assertEquals("not-on-Android upload alert is excluded", "Low battery, full storage", lineOf(asRead(SettingsMap.pendantAlerts.mapNotNull(view::setting))))
+        assertNull("unavailable upload alert makes the combined line unknown", lineOf(asRead(SettingsMap.pendantAlerts.mapNotNull(view::setting))))
         val alerts = SettingsMap.pendantAlerts.mapNotNull(designSettings()::setting)
-        assertEquals("Low battery, full storage", lineOf(asRead(alerts)))
+        assertEquals("Low battery, full storage, upload", lineOf(asRead(alerts)))
         assertNull("one whose change was lost", lineOf(asRead(alerts) + (alerts[0] to null)))
         assertEquals("Off", lineOf(alerts.associateWith { JsonPrimitive(0) }))
         assertEquals("Not set", lineOf(asRead(listOf("appointmentsCalendar", "pastCalendar").mapNotNull(view::setting))))
