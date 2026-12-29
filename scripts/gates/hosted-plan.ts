@@ -274,7 +274,7 @@ const isWindowsCheckPlanned = ({
     return true;
   }
   return (
-    requested === "all" &&
+    (requested === "all" || requested === "all-without-apple") &&
     (changedFiles === undefined ||
       changedFiles.some((file: string): boolean => WINDOWS_PATHS.test(file)))
   );
@@ -303,7 +303,7 @@ const isMacPackagedPlanned = ({
   if (requested === "mac-e2e") {
     return true;
   }
-  if (requested !== "all") {
+  if (requested !== "all" && requested !== "all-without-apple") {
     return false;
   }
   if (isPromotionDispatch(ref, title)) {
@@ -335,11 +335,15 @@ const planHostedMatrix = ({
     const selected =
       requested === "all"
         ? ALL_HOSTED_MATRIX
-        : ALL_HOSTED_MATRIX.filter((entry: HostedMatrixEntry): boolean =>
-            requested === "linux"
-              ? !isMacRunner(entry.runner)
-              : entry.group === requested
-          );
+        : requested === "all-without-apple"
+          ? ALL_HOSTED_MATRIX.filter(
+              (entry: HostedMatrixEntry): boolean => entry.group !== "apple"
+            )
+          : ALL_HOSTED_MATRIX.filter((entry: HostedMatrixEntry): boolean =>
+              requested === "linux"
+                ? !isMacRunner(entry.runner)
+                : entry.group === requested
+            );
     if (selected.length === 0) {
       throw new Error(`Unknown dispatch group: ${requested}`);
     }
