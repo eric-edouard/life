@@ -103,13 +103,13 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Area(SettingsArea.Privacy) -> key(app.store.api()?.pairingId) {
         val model = app.store.settingsModel
         val scope = rememberCoroutineScope()
-        var fresh by remember { mutableStateOf(false) }
+        val offline by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+        var fresh by remember(offline) { mutableStateOf(false) }
         val refresh: suspend () -> Unit = {
             fresh = false
             fresh = model.refresh() != null
         }
         SettingsFrame(app, SettingsArea.Privacy.title, ask = SettingsAsk.of(SettingsArea.Privacy), refresh = refresh) { view ->
-            val offline by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
             DataSharing(app, view)
             val live = fresh && !offline && model.failure == null && view.readFrom == app.store.api()?.pairingId
             RecentAIActivity(if (live) view.aiOverview?.privacy else null) { scope.launch { refresh() } }

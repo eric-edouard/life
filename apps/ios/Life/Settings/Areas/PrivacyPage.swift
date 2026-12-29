@@ -32,8 +32,11 @@ struct PrivacyPage: View {
                 ReadWait(state: settingsRead[""])
             }
         }
-        .id(life.pairedClientID)
         .task(id: retry) { await refreshActivity() }
+        .onChange(of: life.isOutOfReach) { _, offline in
+            if offline { refreshedClient = nil }
+        }
+        .id(life.pairedClientID)
         .task {
             async let integrations: Void = life.refreshIntegrations()
             async let agents: Void = life.refreshRegisteredAgents()
@@ -44,7 +47,7 @@ struct PrivacyPage: View {
     private func refreshActivity() async {
         refreshedClient = nil
         guard let client = life.pairedClientID, await life.rereadSettings(),
-            !Task.isCancelled, life.pairedClientID == client
+            !Task.isCancelled, !life.isOutOfReach, life.pairedClientID == client
         else { return }
         refreshedClient = client
     }
