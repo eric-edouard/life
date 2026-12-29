@@ -114,6 +114,42 @@ private func keys(_ value: some Encodable) throws -> Set<String> {
     #expect(beat(resting).pendant.charging == nil, "disconnected charging is omitted")
 }
 
+@Test func heartbeatReportsOnlyALevelReadOnTheLinkNowUpAndSendsItOnceRead() {
+    var schedule = HeartbeatSchedule()
+    var status = CaptureStatus()
+    status.connection = .ready(pendantID)
+    status.linksUp = 1
+    status.batteryPercent = Observed(64, at: now)
+    status.batteryReadOnLink = 1
+    func beat() -> Heartbeat {
+        Heartbeat(
+            reason: .periodic, at: now, build: build, status: status, connectionSince: now, lastContact: nil,
+            phone: .init(batteryLevel: 0.5, charging: false, freeBytes: 1 << 33, lowPowerMode: false),
+            wakeLog: WakeLog())
+    }
+    func due(_ at: TimeInterval) -> Heartbeat.Reason? {
+        schedule.due(status, phoneFreeBytes: 1 << 34, now: now.addingTimeInterval(at))
+    }
+    #expect(beat().pendant.batteryPercent == 64)
+    _ = due(0)
+
+    status.connection = .disconnected(pendantID, .linkLost(nil))
+    #expect(beat().pendant.batteryPercent == nil, "no link, no level")
+    #expect(due(10) == .disconnect)
+
+    // Back a few minutes later: the old level is from the earlier link.
+    status.connection = .ready(pendantID)
+    status.linksUp = 2
+    #expect(beat().pendant.batteryPercent == nil)
+    #expect(due(300) == .disconnect)
+
+    status.batteryPercent = Observed(41, at: now.addingTimeInterval(305))
+    status.batteryReadOnLink = 2
+    #expect(beat().pendant.batteryPercent == 41)
+    #expect(due(305) == .disconnect)
+    #expect(due(310) == nil)
+}
+
 @Test func heartbeatCarriesPendantIsLinked() throws {
     let linked = Heartbeat(
         reason: .periodic, at: now, build: build, status: CaptureStatus(), connectionSince: now, lastContact: nil,

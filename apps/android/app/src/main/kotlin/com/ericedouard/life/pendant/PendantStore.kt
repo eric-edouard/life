@@ -77,6 +77,7 @@ class PendantStore(private val prefs: SharedPreferences) {
                     it.copy(
                         link = PendantLink.Away, omi = OmiFacts(), recordMillis = OmiRecord.MILLIS, recording = RecordingState.Unknown,
                         failure = null, catchUp = null, apartSince = null, emptyDrains = 0,
+                        isBatteryReadOnLink = false, restsBetweenCopies = false,
                     )
                 }
             }
@@ -234,7 +235,7 @@ class PendantStore(private val prefs: SharedPreferences) {
         val steps = batterySteps
         val seen = steps.seeing(battery.percent, battery.isCharging, status.value.omi.batteryAt, now)
         if (seen != steps) batterySteps = seen
-        change { it.copy(omi = it.omi.copy(battery = battery.percent, isCharging = battery.isCharging, batteryAt = now)) }
+        change { it.copy(omi = it.omi.copy(battery = battery.percent, isCharging = battery.isCharging, batteryAt = now), isBatteryReadOnLink = true) }
     }
 
     val status by lazy { MutableStateFlow(PendantStatus(omi = omiFacts, lastUpload = lastUpload.takeIf { it > 0 })) }

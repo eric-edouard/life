@@ -16,9 +16,12 @@ import com.ericedouard.life.pairing.AppPairDoor
 import com.ericedouard.life.pairing.FlipSeal
 import com.ericedouard.life.pairing.PairOffer
 import com.ericedouard.life.pairing.PairingStore
+import com.ericedouard.life.pendant.LinkState
 import com.ericedouard.life.pendant.OmiFacts
+import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStatus
+import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
@@ -218,6 +221,107 @@ class ChecksReportsAndCrashesTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test fun aLevelFromTheEarlierLinkIsLeftOutAndTheNewReadingSendsOneReport() {
+        val t0 = 1_700_000_000_000L
+        fun beat(status: PendantStatus) = AndroidDeviceSignals.buildHeartbeat(
+            reason = HeartbeatReason.Periodic, status = status, phone = HeartbeatPhone(lowPowerMode = false),
+            focus = null, onCall = null, nowMillis = t0, zoneId = "UTC",
+            build = HeartbeatBuild("1.0", "1", "Android 15", "Pixel 9"),
+        ).pendant
+        var schedule = HeartbeatSchedule()
+        fun due(status: PendantStatus, at: Long): HeartbeatReason? {
+            val decision = schedule.evaluate(
+                status.link.isUp, status.reportedRecording(PendantKind.Omi), false, false, t0 + at, "UTC", status.hasLinkBattery,
+            ) ?: return null
+            schedule = decision.next
+            return decision.reason
+        }
+
+        val read = PendantStatus(
+            link = PendantLink.Held, omi = OmiFacts(battery = 64, isCharging = true, batteryAt = t0), isBatteryReadOnLink = true,
+        )
+        assertEquals(64, beat(read).batteryPercent)
+        due(read, 0)
+        val away = read.after(LinkState.Waiting, t0 + 1_000L)
+        assertNull(beat(away).batteryPercent)
+        assertEquals(HeartbeatReason.Disconnect, due(away, 1_000L))
+
+        // Back five minutes later: the level and the charge are the earlier link's.
+        val back = away.copy(link = PendantLink.Held)
+        assertNull(beat(back).batteryPercent)
+        assertNull(beat(back).charging)
+        assertEquals(HeartbeatReason.Disconnect, due(back, 300_000L))
+
+        val reread = back.copy(omi = back.omi.copy(battery = 41, batteryAt = t0 + 301_000L), isBatteryReadOnLink = true)
+        assertEquals(41, beat(reread).batteryPercent)
+        assertEquals(HeartbeatReason.Disconnect, due(reread, 301_000L))
+        assertNull(due(reread, 302_000L))
+
+        // An older Omi, let go of after each copy: its level arriving sends nothing of its own.
+        val resting = reread.after(LinkState.LetGo, t0 + 303_000L)
+        due(resting, 303_000L)
+        val copying = resting.copy(link = PendantLink.Copying)
+        due(copying, 600_000L)
+        assertNull(due(copying.copy(isBatteryReadOnLink = true), 601_000L))
+    }
+
+    @Test fun eachRealChangeOfALimitlessPendantSendsOneReport() {
+        val t0 = 1_700_000_000_000L
+        var schedule = HeartbeatSchedule()
+        var now = t0
+        fun due(status: PendantStatus, storageLow: Boolean = false): HeartbeatReason? {
+            now += 1_000L
+            val decision = schedule.evaluate(
+                status.link.isUp, status.recordingSaid(PendantKind.Limitless), false, storageLow, now, "UTC", status.hasLinkBattery,
+            ) ?: return null
+            schedule = decision.next
+            return decision.reason
+        }
+        fun held(recording: RecordingState) = PendantStatus(link = PendantLink.Held, recording = recording)
+
+        // The first word after a report that had none is a change.
+        due(held(RecordingState.Unknown))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Recording)))
+
+        // Pause: the ask sends nothing, the answer sends one.
+        assertNull(due(held(RecordingState.Asked(false))))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Paused)))
+        assertNull(due(held(RecordingState.Paused)))
+
+        // Resume, with another reason sending meanwhile: what was last said is kept.
+        assertNull(due(held(RecordingState.Asked(true))))
+        assertEquals(HeartbeatReason.StorageIncident, due(held(RecordingState.Asked(true)), storageLow = true))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Recording)))
+
+        // An ask it never confirmed is reported as unknown.
+        assertNull(due(held(RecordingState.Asked(false))))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Failed(false))))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Recording)))
+
+        // A lost link forgets the recording state before the link is seen down: one report, once it is.
+        assertNull(due(held(RecordingState.Unknown)))
+        val away = held(RecordingState.Unknown).after(LinkState.Waiting, now)
+        assertEquals(HeartbeatReason.Disconnect, due(away))
+        assertNull(due(away))
+    }
+
+    @Test fun aLimitlessPendantIsReportedRecordingOnlyWhenItSaidSo() {
+        val held = PendantStatus(link = PendantLink.Held)
+        assertEquals("unknown", held.reportedRecording(PendantKind.Limitless))
+        assertEquals("unknown", held.copy(recording = RecordingState.Asked(true)).reportedRecording(PendantKind.Limitless))
+        assertEquals("recording", held.copy(recording = RecordingState.Recording).reportedRecording(PendantKind.Limitless))
+        assertEquals("paused", held.copy(recording = RecordingState.Paused).reportedRecording(PendantKind.Limitless))
+        assertEquals("recording", held.reportedRecording(PendantKind.Omi))
+        assertEquals(
+            "unknown",
+            AndroidDeviceSignals.buildHeartbeat(
+                reason = HeartbeatReason.Periodic, status = held, phone = HeartbeatPhone(lowPowerMode = false),
+                focus = null, onCall = null, nowMillis = 0, zoneId = "UTC",
+                build = HeartbeatBuild("1.0", "1", "Android 15", "Pixel 9"), kind = PendantKind.Limitless,
+            ).recording.state,
+        )
     }
 
     @Test fun firstPairingAndComputerMoveSendImmediateHeartbeatToNewVoiceServer() = runBlocking {
