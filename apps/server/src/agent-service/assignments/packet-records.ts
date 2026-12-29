@@ -259,12 +259,15 @@ export function marksLinesOf(
   return lines.length > 0 ? [asDataOf("marks", lines.join("\n"))] : [];
 }
 
-/** Assignment `s`'s reason to wait `reason`, written by its last turn that set a wait (`keptWordsOf`). */
+/** Assignment `s`'s reason to wait `reason`, written by its last turn that set a wait (`keptWordsOf`), looked up only when he deleted something since it opened. */
 export const waitReasonOf = (
   db: AgentService["db"],
   s: Pick<AssignmentRow, "id" | "opened_at">,
   reason: string
-) => keptWordsOf(reason, lastWaitedTurnStart(db, s.id) ?? s.opened_at);
+) =>
+  hasDeletedSince(new Date(s.opened_at))
+    ? keptWordsOf(reason, lastWaitedTurnStart(db, s.id) ?? s.opened_at)
+    : reason;
 
 /** His starting words on a matter assignment when they differ from the matter's own goal. */
 export const saidLineOf = (

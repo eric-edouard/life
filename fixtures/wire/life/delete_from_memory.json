@@ -1,25 +1,27 @@
 {
-  "askAgain": "nothing is deleted yet: repeat the same call with `confirm` to write it",
   "confirm": "0123456789abcdef",
+  "refs": [
+    {
+      "id": "ins_000000000001",
+      "kind": "instruction",
+      "day": null,
+      "line": "person:test-ana: Never bring up the move"
+    }
+  ],
+  "askAgain": "nothing is deleted yet: repeat the same call with `confirm` to write it",
+  "cardLines": [],
   "copies": [],
   "cuts": [],
   "days": [],
   "matterEvents": [],
   "reaches": {
-    "cards": [],
     "facts": [],
     "matters": [],
     "shown": [],
     "todoItems": [],
-    "units": []
+    "units": [],
+    "cards": []
   },
-  "refs": [
-    {
-      "day": null,
-      "id": "ins_000000000001",
-      "kind": "instruction",
-      "line": "person:test-ana: Never bring up the move"
-    }
-  ],
-  "retained": []
+  "retained": [],
+  "unlinkedDrafts": []
 }
