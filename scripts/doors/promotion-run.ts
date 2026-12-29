@@ -296,6 +296,31 @@ const isSwiftStarved = (jobs: JobRecord[]): boolean =>
     (j: JobRecord): boolean => j.name === SWIFT_JOB_LABEL && isNeverStarted(j)
   );
 
+/** Swift is still queued without a runner once Static has passed by at least `graceMs`. */
+const isSwiftQueuedFor = (
+  jobs: JobRecord[],
+  now: number,
+  graceMs: number
+): boolean => {
+  const staticJob = jobs.find(
+    (j: JobRecord): boolean =>
+      j.name === STATIC_JOB_LABEL &&
+      j.status === "completed" &&
+      j.conclusion === "success"
+  );
+  const completedAt = Date.parse(staticJob?.[COMPLETED_AT] ?? "");
+  if (!Number.isFinite(completedAt) || now - completedAt < graceMs) {
+    return false;
+  }
+  return jobs.some(
+    (j: JobRecord): boolean =>
+      j.name === SWIFT_JOB_LABEL &&
+      j.status === "queued" &&
+      (j[RUNNER_NAME] ?? "") === "" &&
+      (j.steps?.length ?? 0) === 0
+  );
+};
+
 const isPackageStarved = (jobs: JobRecord[]): boolean =>
   jobs.some(
     (j: JobRecord): boolean =>
@@ -628,6 +653,7 @@ export {
   GH_TIMEOUT_MS,
   isPackagedPass,
   isPackageStarved,
+  isSwiftQueuedFor,
   isSwiftStarved,
   isUnpassed,
   latestRunOf,
