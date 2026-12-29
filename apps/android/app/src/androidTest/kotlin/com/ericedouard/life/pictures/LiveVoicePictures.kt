@@ -191,7 +191,7 @@ class LiveVoicePictures : Pictures() {
         life = { withPluginSettings() },
     ) {
         see("Gemini Live")
-        see("Pending approval")
+        see("Waiting for approval")
     }
 
     @Test fun pluginPage() = at(
