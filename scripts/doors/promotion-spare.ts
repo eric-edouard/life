@@ -6,24 +6,22 @@ import type { Io } from "./promotion-io";
 import {
   deletePackageRecord,
   readPackageRecord,
+  spareDeadlineOf,
   spareTitleOf,
   writePackageRecord,
 } from "./promotion-package";
 import type { JobRecord, RunRecord } from "./promotion-run";
 import {
   cancelRun,
+  GH_TIMEOUT_MS,
+  isPackagedPass,
   isPackageStarved,
-  packagedPassOf,
   readJobs,
   readRun,
 } from "./promotion-run";
 import type { PromotionState } from "./promotion-state";
 import { shortOf } from "./promotion-state";
 
-const MINUTE = 60_000;
-const SPARE_WAIT_MINUTES = 75;
-/** How long after asking a spare may still pass: its job's own limit, and a wait for a Mac. */
-const SPARE_WAIT_MS: number = SPARE_WAIT_MINUTES * MINUTE;
 const RUN_ID = "workflow_run_id";
 
 const dispatchAnswerSchema = z.object({
@@ -39,20 +37,23 @@ const dispatchSpare = (
   branch: string,
   primary: number
 ): number | undefined => {
-  const res = io.gh([
-    "api",
-    "-X",
-    "POST",
-    `repos/${io.repository}/actions/workflows/portable.yml/dispatches`,
-    "-f",
-    `ref=${branch}`,
-    "-f",
-    "inputs[group]=mac-e2e",
-    "-f",
-    `inputs[title]=${spareTitleOf(primary)}`,
-    "-F",
-    "return_run_details=true",
-  ]);
+  const res = io.gh(
+    [
+      "api",
+      "-X",
+      "POST",
+      `repos/${io.repository}/actions/workflows/portable.yml/dispatches`,
+      "-f",
+      `ref=${branch}`,
+      "-f",
+      "inputs[group]=mac-e2e",
+      "-f",
+      `inputs[title]=${spareTitleOf(primary)}`,
+      "-F",
+      "return_run_details=true",
+    ],
+    GH_TIMEOUT_MS
+  );
   try {
     return dispatchAnswerSchema.parse(JSON.parse(res.stdout))[RUN_ID];
   } catch {
@@ -89,12 +90,11 @@ const followSpare = async (
   if (record.spare === undefined) {
     return "none";
   }
-  const deadline = record.askedAt + SPARE_WAIT_MS;
+  const deadline = spareDeadlineOf(record);
   const spare = readRun(io, record.spare);
   const spareJobs = spare && readJobs(io, record.spare);
   if (spare?.status === "completed" && spareJobs !== undefined) {
-    const passedAt = packagedPassOf(run, spare, spareJobs);
-    if (passedAt === undefined || passedAt > deadline) {
+    if (!isPackagedPass(run, spare, spareJobs, deadline)) {
       return "none";
     }
     await writePackageRecord(io.common, candidate, {
@@ -118,4 +118,4 @@ const withdrawSpare = async (io: Io, candidate = ""): Promise<void> => {
   }
 };
 
-export { followSpare, SPARE_WAIT_MS, withdrawSpare };
+export { followSpare, withdrawSpare };

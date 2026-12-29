@@ -12,6 +12,7 @@ import { commandOf } from "./promotion-io";
 import {
   isSpareTitle,
   readPackageRecord,
+  spareDeadlineOf,
   spareTitleOf,
 } from "./promotion-package";
 import { evidenceDirOf } from "./promotion-state";
@@ -94,12 +95,15 @@ interface GhReader {
   repository: string;
 }
 
+/** One GitHub call at most: a stalled one is unreadable, and never holds the promoter. */
+const GH_TIMEOUT_MS = 60_000;
+
 const ghParsed = <S extends z.ZodType>(
   io: GhReader,
   args: string[],
   schema: S
 ): z.infer<S> | undefined => {
-  const res = io.gh(args);
+  const res = io.gh(args, GH_TIMEOUT_MS);
   if (res.code !== 0) {
     return undefined;
   }
@@ -381,33 +385,35 @@ const settleStarved = (
 };
 
 /**
- * When the packaged Mac check passed in `spare` (epoch ms), if it is the very run asked for `primary`: same repository,
- * branch and commit, dispatched, titled for it. Undefined otherwise. Pure.
+ * Whether the packaged Mac check passed by `deadline` (epoch ms) in `spare`, if it is the very run asked for `primary`:
+ * same repository, branch and commit, dispatched, titled for it, never rerun. Pure.
  */
-const packagedPassOf = (
+const isPackagedPass = (
   primary: RunRecord,
   spare: RunRecord,
-  jobs: JobRecord[]
-): number | undefined => {
+  jobs: JobRecord[],
+  deadline: number
+): boolean => {
   const [job, ...others] = jobs.filter((j) => j.name === MAC_PACKAGED_LABEL);
   const passedAt = Date.parse(job?.[COMPLETED_AT] ?? "");
-  return spare.path.split("@")[0] === WORKFLOW &&
+  return (
+    spare.path.split("@")[0] === WORKFLOW &&
     spare.event === "workflow_dispatch" &&
     spare.repository.full_name === primary.repository.full_name &&
     spare.head_branch === primary.head_branch &&
     spare.head_sha === primary.head_sha &&
     spare.display_title === spareTitleOf(primary.id) &&
+    spare[RUN_ATTEMPT] === 1 &&
     spare.status === "completed" &&
     spare.conclusion === "success" &&
     job?.conclusion === "success" &&
     others.length === 0 &&
-    !Number.isNaN(passedAt)
-    ? passedAt
-    : undefined;
+    passedAt <= deadline
+  );
 };
 
 /**
- * Whether the promoter accepted a spare for this run and GitHub still says it passed; undefined when GitHub can't be
+ * Whether the promoter accepted a spare for this run and GitHub still says it passed in time; undefined when GitHub can't be
  * read. The record is read again last: one withdrawn meanwhile proves nothing.
  */
 const isSpareProven = async (
@@ -425,7 +431,7 @@ const isSpareProven = async (
     return undefined;
   }
   return (
-    packagedPassOf(run, spare, jobs) !== undefined &&
+    isPackagedPass(run, spare, jobs, spareDeadlineOf(record)) &&
     Bun.deepEquals(
       record,
       await readPackageRecord(common, run[HEAD_SHA], run.id)
@@ -618,13 +624,14 @@ export {
   cancelRun,
   failedJobsOf,
   findRun,
+  GH_TIMEOUT_MS,
+  isPackagedPass,
   isPackageStarved,
   isSwiftStarved,
   isUnpassed,
   latestRunOf,
   MAC_PACKAGED_LABEL,
   PACKAGED_JOBS,
-  packagedPassOf,
   PROMOTION_GROUPS,
   readJobs,
   readRun,

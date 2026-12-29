@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import {
   readPackageRecord,
+  SPARE_WAIT_MS,
   spareTitleOf,
   writePackageRecord,
 } from "./promotion-package";
@@ -23,14 +24,13 @@ import {
 import type { GhReader, JobRecord, RunRecord } from "./promotion-run";
 import {
   findRun,
+  isPackagedPass,
   MAC_PACKAGED_LABEL,
-  packagedPassOf,
   readJobs,
   readRun,
   settledByOutsideProof,
   SWIFT_JOB_LABEL,
 } from "./promotion-run";
-import { SPARE_WAIT_MS } from "./promotion-spare";
 import type { PromotionState } from "./promotion-state";
 import { readState } from "./promotion-state";
 
@@ -270,8 +270,26 @@ describe("the spare as standalone verification reads it", () => {
     expect(await conclusionWith(io)).toBe("success");
     await writePackageRecord(r.common, candidate, { ...accepted, primary: 7 });
     expect(await conclusionWith(io)).toBe("cancelled");
+    const askedLongAgo = accepted.askedAt - SPARE_WAIT_MS - 1;
+    await writePackageRecord(r.common, candidate, {
+      ...accepted,
+      askedAt: askedLongAgo,
+    });
+    expect(await conclusionWith(io)).toBe("cancelled");
 
     await writePackageRecord(r.common, candidate, accepted);
+    const limits: (number | undefined)[] = [];
+    const timed: GhReader = {
+      ...io,
+      gh: (args, timeoutMs) => {
+        limits.push(timeoutMs);
+        return io.gh(args);
+      },
+    };
+    expect(await conclusionWith(timed)).toBe("success");
+    // A stalled GitHub call ends, so it never holds the promoter.
+    expect(limits.length).toBeGreaterThan(0);
+    expect(limits).not.toContain(undefined);
     const withdrawing: GhReader = {
       ...io,
       gh: (args) => {
@@ -295,7 +313,10 @@ describe("the spare as standalone verification reads it", () => {
     const io = ioOf(r);
     const primary = readOf(io, PRIMARY).run;
     const { jobs, run: spare } = readOf(io, SPARE);
-    expect(packagedPassOf(primary, spare, jobs)).toBe(r.clock);
+    const passes = (run: RunRecord, of = jobs, deadline = r.clock): boolean =>
+      isPackagedPass(primary, run, of, deadline);
+    expect(passes(spare)).toBe(true);
+    expect(passes(spare, jobs, r.clock - 1)).toBe(false);
     const others: Partial<RunRecord>[] = [
       { event: "push" },
       { path: ".github/workflows/other.yml" },
@@ -305,14 +326,13 @@ describe("the spare as standalone verification reads it", () => {
       { display_title: "Life CI" },
       { status: "in_progress" },
       { conclusion: "failure" },
+      { run_attempt: 2 },
     ];
     for (const change of others) {
-      expect(
-        packagedPassOf(primary, { ...spare, ...change }, jobs)
-      ).toBeUndefined();
+      expect(passes({ ...spare, ...change })).toBe(false);
     }
-    expect(packagedPassOf(primary, spare, [...jobs, ...jobs])).toBeUndefined();
-    expect(packagedPassOf(primary, spare, [])).toBeUndefined();
+    expect(passes(spare, [...jobs, ...jobs])).toBe(false);
+    expect(passes(spare, [])).toBe(false);
   });
 
   it("is never taken for a candidate's own run", async () => {

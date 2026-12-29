@@ -23,6 +23,12 @@ const PackageRecordSchema = z.strictObject({
 });
 type PackageRecord = z.infer<typeof PackageRecordSchema>;
 
+const SPARE_WAIT_MINUTES = 75;
+/** How long after asking a spare may still pass: its job's own limit, and a wait for a Mac. */
+const SPARE_WAIT_MS: number = SPARE_WAIT_MINUTES * 60_000;
+const spareDeadlineOf = (record: PackageRecord): number =>
+  record.askedAt + SPARE_WAIT_MS;
+
 const recordPathOf = (common: string, candidate: string): string =>
   join(evidenceDirOf(common), `${candidate}-package.json`);
 
@@ -72,6 +78,8 @@ export {
   deletePackageRecord,
   isSpareTitle,
   readPackageRecord,
+  SPARE_WAIT_MS,
+  spareDeadlineOf,
   spareTitleOf,
   writePackageRecord,
 };
