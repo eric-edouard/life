@@ -1077,7 +1077,7 @@ test("read_messaging_chat_page names the street addresses in a message, as writt
     senderName: "Ben",
     text: "On se retrouve au 12 rue des Tilleuls\n69002 Lyon ? Sinon 3 rue Bleue",
   });
-  const page = await readMessagingChatPage();
+  const page: unknown = await readMessagingChatPage();
   expectWire("read_messaging_chat_page_addresses", steadyTokens(page));
   const shown = z
     .object({
