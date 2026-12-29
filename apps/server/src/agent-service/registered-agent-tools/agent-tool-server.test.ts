@@ -683,25 +683,24 @@ test("both tool routes refuse read-only children and blank markers without distu
             method: "POST",
           })
         );
-        const body = await response.text();
-        if (response.ok) {
-          if (route === "reads") {
-            expect(body).toContain('"read_day"');
-            expect(body).not.toContain('"change_todo_item"');
-          } else {
-            expect(body).toContain('"read_agent_turn_context"');
-          }
-        } else {
-          expect(body).toBe("unauthorized");
-        }
-        return response.status;
+        return { body: await response.text(), status: response.status };
       };
-      expect(await status(reader, "child")).toBe(401);
-      expect(await status(worker, "  ")).toBe(401);
-      expect(await status(reader, "")).toBe(401);
-      expect(await status(reader)).toBe(200);
-      expect(await status(worker, "child")).toBe(200);
-      expect(await status(worker)).toBe(200);
+      const refused = { body: "unauthorized", status: 401 };
+      expect(await status(reader, "child")).toEqual(refused);
+      expect(await status(worker, "  ")).toEqual(refused);
+      expect(await status(reader, "")).toEqual(refused);
+      const tool = route === "reads" ? "read_day" : "read_agent_turn_context";
+      for (const result of [
+        await status(reader),
+        await status(worker, "child"),
+        await status(worker),
+      ]) {
+        expect(result.status).toBe(200);
+        expect(result.body).toContain(`"${tool}"`);
+        const writes =
+          route === "reads" && result.body.includes('"change_todo_item"');
+        expect(writes).toBe(false);
+      }
     }
   } finally {
     own.mockRestore();
