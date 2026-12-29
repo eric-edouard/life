@@ -227,18 +227,20 @@ class MCPClient(
         path: String,
         idleSeconds: Long,
         refusal: String,
+        retryOnDrop: Boolean = true,
         read: (Response) -> T,
-    ): T = stream(pairingId, path, idleSeconds, refusal, read)
+    ): T = stream(pairingId, path, idleSeconds, refusal, retryOnDrop, read)
 
     /**
      * A long-lived stream from Life at `path`. When `refusal != null`, requires the Mac link (or debug loopback).
-     * Cancels the underlying OkHttp call on coroutine cancellation and retries once after a 401 or pre-header drop.
+     * Cancels the underlying OkHttp call on coroutine cancellation and retries once after a 401, or after a pre-header drop when `retryOnDrop` is true.
      */
     suspend fun <T> stream(
         pairingId: String,
         path: String,
         idleSeconds: Long,
         refusal: String? = null,
+        retryOnDrop: Boolean = true,
         read: (Response) -> T,
     ): T = withContext(Dispatchers.IO) {
         failingAsLifeError {
@@ -275,7 +277,7 @@ class MCPClient(
                                 call.execute()
                             } catch (e: IOException) {
                                 currentCoroutineContext().ensureActive()
-                                if (!retriedDrop && isRetryableDrop(e)) throw RetryDrop()
+                                if (retryOnDrop && !retriedDrop && isRetryableDrop(e)) throw RetryDrop()
                                 throw LifeError.of(e)
                             }
                             response.use { response ->

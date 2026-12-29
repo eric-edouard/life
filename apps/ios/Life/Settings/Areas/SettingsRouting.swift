@@ -91,7 +91,7 @@ extension Setting {
         if menuChoices != nil { return true }
         return switch control {
         case .pills, .switch, .stepper: true
-        case .number, .text, .date, .list, .multi, .page, .unknown: false
+        case .number, .text, .date, .list, .multi, .page, .voice, .unknown: false
         }
     }
 

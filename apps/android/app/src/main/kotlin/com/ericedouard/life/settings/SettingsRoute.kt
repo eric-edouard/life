@@ -201,6 +201,11 @@ private fun Home(app: App) {
                     )
                 }
             }
+            val plugins = view?.plugins.orEmpty()
+            if (plugins.isNotEmpty()) {
+                val pluginsLine = plugins.joinToString(", ") { it.name }
+                SettingsRow(app, SettingsPath.Plugins, "Plugins", pluginsLine)
+            }
             SettingsRow(
                 app,
                 SETTINGS_HOME_PREFERENCES_CARD.path,

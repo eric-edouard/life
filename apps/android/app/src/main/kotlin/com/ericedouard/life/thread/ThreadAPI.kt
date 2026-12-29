@@ -202,6 +202,8 @@ data class WireEntry(
     val hostUpdate: HostUpdateNotice? = null,
     /** Both sides' reactions on this exchange (`by`: `"owner"` or `"life"`, rows A078 & A079). */
     val reactions: List<Reaction> = emptyList(),
+    /** True when tapping this answer's notification (while under a minute old) starts live voice with greets=1. */
+    val startsLiveVoice: Boolean = false,
 ) {
     val isSettled: Boolean get() = (answeredAt != null || answer != null || error != null) &&
         (pressId == null || (handed.none { it.running } && (replyEntry == null || !answer.isNullOrEmpty() || error != null)))

@@ -577,6 +577,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var peerDirect: PeerDirect?
     /// Structured metadata for a computer update announcement (`host_update:<target>`).
     public var hostUpdate: HostUpdateNotice?
+    /// True when tapping this answer's notification (while fresh) should start a live voice conversation.
+    public var startsLiveVoice: Bool?
 }
 
 /// Main session snapshot carried on the first page of `read_life_conversation` (`main-session-status.ts`).

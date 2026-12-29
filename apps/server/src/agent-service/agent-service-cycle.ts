@@ -7,7 +7,6 @@ import { checkHostTakeover } from "../core/host-lease";
 import { log, logFileOf } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
-import { requestedWorkSince } from "../core/settings";
 import { measureLaps, recordSpan } from "../core/trace";
 import { TICK_STEP } from "../host/health/crash-card";
 import { INSTRUCTIONS } from "../memory/matters/instructions";
@@ -143,7 +142,6 @@ interface TickInputs {
  */
 interface TickPhase {
   readonly after: readonly string[];
-  readonly isAutomatic?: true;
   readonly isGuard?: true;
   readonly isPoll?: true;
   readonly name: string;
@@ -216,13 +214,7 @@ export async function runPhases(
   agentService: AgentService,
   inputs: TickInputs
 ) {
-  const due = phases.filter(
-    (p) =>
-      !(
-        (p.isPoll && !inputs.isPollDue) ||
-        (p.isAutomatic && requestedWorkSince() !== undefined)
-      )
-  );
+  const due = phases.filter((p) => !p.isPoll || inputs.isPollDue);
   for (const { name, run, isGuard } of due) {
     const timed = timePhase();
     const laps = measureLaps(LAP_MS);
@@ -326,7 +318,8 @@ export const TICK_PHASES: readonly TickPhase[] = [
     run: (agentService) => sweepAskFiles(agentService.db),
   },
   // After his asks are in: what he just asked about needs no telling.
-  { after: ["reminders"], isAutomatic: true, name: "tell_now", run: tellNow },
+  // Under requests-only too: it is Life's word to him, no agent's work, and his interruption level rules it.
+  { after: ["reminders"], name: "tell_now", run: tellNow },
   {
     after: ["stand_up", "thread_deletions"],
     name: "host_updated",

@@ -16,7 +16,10 @@ import {
   hasClosedInRecording,
   hasClosedWakeAt,
 } from "../../voice-server/voice-server-speech";
-import { SPOKEN_CANCELLED } from "../../wire/main-session-wire";
+import {
+  SPOKEN_CANCELLED,
+  type MainSessionAsk,
+} from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   queue,
@@ -36,7 +39,6 @@ import {
   threadEntriesAskedBetweenOf,
   updateThreadEntryReactions,
 } from "../store/thread-writes";
-import type { Ask } from "./main-session-prompt";
 
 // The thread entries of his asks (`thread_entry`, the agent service's store: `agent-service-reads/agent-service-schema.ts`): the one place that opens one,
 // reads one by its key, writes the main session's answer onto one, ends one with a line, records the cards its prompt
@@ -46,7 +48,10 @@ import type { Ask } from "./main-session-prompt";
 // deletions have their own writer (`thread-deletions.ts`).
 
 /** His ask as a new thread entry, with its files in his order: its id. A tap's ask keeps its wake and when he tapped. */
-export const openEntry = (db: AgentService["db"], ask: Ask) =>
+export const openEntry = (
+  db: AgentService["db"],
+  ask: MainSessionAsk & { fromConnectedAssistant?: true }
+) =>
   db.transaction(() => {
     const now = clock();
     const askedAt = now.toISOString();

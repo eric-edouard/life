@@ -112,6 +112,10 @@ dependencies {
     testImplementation(libs.onnxruntime.jvm)
     // The tests run the real link: iroh's desktop library is in its jar, its loader here.
     testRuntimeOnly(libs.jna)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(platform(libs.compose.bom))
+    debugImplementation(libs.compose.ui.test.manifest)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.uiautomator)

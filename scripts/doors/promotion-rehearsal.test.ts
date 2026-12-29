@@ -425,6 +425,42 @@ const kickTagged = (
 
 const REPORT_ARGS = ["report", "batch-1", "thread-1", "repaired", "[]"];
 
+describe("promote.sh and the shell keys", () => {
+  it("ticks-never-load-keys: a step runs without them, a mail loads them once", async () => {
+    // regression case: ticks-never-load-keys
+    await using f = await makePromoteShellFixture(
+      ["#!/bin/sh", "cat"].join("\n"),
+      "#!/bin/zsh"
+    );
+    const home = String(f.env["HOME"]);
+    const loads = join(home, "loads");
+    const mail = join(home, "mail");
+    const releaseState = join(home, ".local/state/life-release");
+    const resend = join(f.binDir, "resend");
+    await Promise.all([
+      mkdir(releaseState, { recursive: true }),
+      mkdir(join(f.stateDir, "production"), { recursive: true }),
+      writeFile(
+        join(home, ".zshrc"),
+        `[[ -n $AGENT_KEYS_LOADED ]] || { print load >>'${loads}'; export RESEND_PERSONAL_API_KEY=fake-mail-key }\n`
+      ),
+      writeFile(loads, ""),
+      writeFile(resend, `#!/bin/sh\necho "$RESEND_API_KEY" >'${mail}'\n`),
+    ]);
+    await Promise.all([
+      chmod(resend, EXEC_MODE),
+      writeFile(join(releaseState, "mail-to"), "owner@example.invalid"),
+    ]);
+    runPromote(f.env, "step");
+    expect(await readFile(loads, "utf-8")).toBe("");
+    expect(runPromote(f.env, "mail", "made-up subject", "made-up").code).toBe(
+      0
+    );
+    expect((await readFile(mail, "utf-8")).trim()).toBe("fake-mail-key");
+    expect(await readFile(loads, "utf-8")).toBe("load\n");
+  });
+});
+
 describe.each(["approve", "report"])("promote.sh %s kick", (command) => {
   it("releases its lock and starts the trusted step detached", async () => {
     const bunScript = [

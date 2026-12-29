@@ -30,6 +30,14 @@ final class LifeStore {
     var autoStartPairingScanner = false
     /// Unlocking his computer from this iPhone.
     let unlock: UnlockStore
+    /// Live voice plugin presence (`GET /live-voice`), remembered per paired Life so frame 0 is right.
+    var liveVoiceInfo: LiveVoiceInfo?
+    @ObservationIgnored lazy var liveVoiceVoices = LiveVoiceVoices(life: self)
+    /// Active live voice conversation state machine.
+    let liveVoiceSession = LiveVoiceSession()
+    #if DEBUG
+        @ObservationIgnored var liveVoiceDemoDriver: (network: any LiveVoiceNetwork, audio: any LiveVoiceAudio)?
+    #endif
 
     var hostExchange: HostUpdates.Exchange? {
         guard let connector = api as? MCPLifeAPI else { return nil }
@@ -325,6 +333,14 @@ final class LifeStore {
             thread.setOpenQuestions(value.openQuestions)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
+        liveVoiceSession.onThreadChanged = { [weak self] in
+            Task { await self?.refreshItems() }
+        }
+        if let endpoint {
+            restoreRememberedLiveVoice(for: PairingTarget(origin: endpoint.origin, clientID: endpoint.clientID))
+        } else {
+            clearRememberedLiveVoice()
+        }
         thread.suppressesDiskCache = { [weak self] in self?.isSuppressingHiddenDiskCache == true }
         thread.onSpokenWakeSettled = {
             ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
@@ -409,6 +425,7 @@ final class LifeStore {
         Task { await refreshDesignCatalog() }
         // His settings may have changed on the Mac or by his words: the phone carries out its own.
         Task { await refreshSettings() }
+        Task { await refreshLiveVoice() }
         Task { await refreshNextEvent() }
         // So Search knows them even when his computer is out of reach by the time he looks.
         if peopleStore.value == nil { Task { await refreshPeople() } }
@@ -549,25 +566,39 @@ final class LifeStore {
 
     /// A tapped notification that opens the thread: fetches the exact exchange (by `pushId` when present,
     /// including exchanges older than the 3-day window) alongside the full thread read, revealing it cleanly.
-    func readForTap(pushId: String?, entryId: Int?, calendar: Calendar) async {
+    @discardableResult
+    func readForTap(pushId: String?, entryId: Int?, calendar: Calendar) async -> Bool {
         tapReads += 1
         defer { tapReads -= 1 }
         let resetEpoch = hiddenResetEpoch
+        var startsLiveVoice = false
         if let pushId, let target = pairedTarget {
             do {
                 let focused = try await api.readLifeConversation(pushId: pushId, for: target, timeout: nil)
-                guard resetEpoch == hiddenResetEpoch else { return }
+                guard resetEpoch == hiddenResetEpoch else { return false }
+                if let matched = focused.entries.first(where: { entryId == nil || $0.id == entryId }),
+                    shouldStartLiveVoice(for: matched)
+                {
+                    startsLiveVoice = true
+                }
                 thread.adoptFocusedExchange(focused, calendar: calendar)
             } catch {
                 // The full thread read below still shows the exchange when it is within the window.
             }
         }
-        guard resetEpoch == hiddenResetEpoch else { return }
+        guard resetEpoch == hiddenResetEpoch else { return false }
         await refreshItems()
-        guard resetEpoch == hiddenResetEpoch else { return }
+        guard resetEpoch == hiddenResetEpoch else { return false }
+        if !startsLiveVoice, let entryId,
+            let entry = cards.read.value?.entries.first(where: { $0.id == entryId }),
+            shouldStartLiveVoice(for: entry)
+        {
+            startsLiveVoice = true
+        }
         if pushId != nil || entryId != nil {
             thread.resolvePendingExchangeReveal(calendar: calendar)
         }
+        return startsLiveVoice
     }
 
     /// `sparingResults`: a read on Life's push naming the cards that left keeps his answers' results, as that push does.
@@ -581,6 +612,7 @@ final class LifeStore {
     func refreshItemsChecked(sparingResults: Bool = false, onlyNews: Bool = false) async -> ReadOutcome {
         hasReadSinceLaunch = true
         let readStarted = now()
+        Task { await refreshLiveVoice() }
         let heldSince = cards.read.loadedAt
         let includeHidden = showsHiddenInLife
         let resetEpoch = hiddenResetEpoch
@@ -1047,6 +1079,12 @@ final class LifeStore {
         ThreadNotificationCache.clearExchanges(in: AppGroup.defaults)
         ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
         thread.startOver()
+        liveVoiceSession.end()
+        if let target = pairedTarget {
+            restoreRememberedLiveVoice(for: target)
+        } else {
+            clearRememberedLiveVoice()
+        }
         cards.startOver()
         uploads.startOver()
         dropFiles(except: [])

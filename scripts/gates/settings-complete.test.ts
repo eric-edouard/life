@@ -327,6 +327,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   lifeEndpoint: "paired connector endpoint; device-local pairing state",
   lightBrightnessLevel:
     "last brightness applied to this pendant; phone.pendantLight owns the setting",
+  "liveVoice.presence.\\(name(of: target))":
+    "whether each paired Life had a live voice plugin on, for the composer's first frame",
   "mac.messaging.listWidth":
     "device-local Mac Catalyst messaging list column width, not a synced Life setting",
   "mac.search.listWidth":
@@ -372,6 +374,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "timestamp of last APNs registration acknowledgment for bounded 6 h refresh",
   "life.hostMoveState":
     "persisted pairing-scoped moving state while the paired computer is being moved",
+  "life.reportedPendant.state":
+    "cached host-reported pendant state for offline and relaunch continuity",
   recordingGlance: "Watch cache of current recording status",
   watchGlanceSequence: "monotonic Watch relay cursor",
   watchSnapshot:

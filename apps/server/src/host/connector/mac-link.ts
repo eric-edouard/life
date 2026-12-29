@@ -639,10 +639,10 @@ export async function pipe(
   port = PUBLIC_PORT,
   connectPort: (target: number) => Duplex = (target: number): Duplex =>
     connect({ host: "127.0.0.1", port: target }),
-  isDirect: () => boolean = () => false
+  isDirect: () => boolean = () => false,
+  isWeb = port === WEB_PORT
 ) {
   const socket = connectPort(port);
-  const isWeb = port === WEB_PORT;
   const phone = { isBodyWhole: false, isLost: false };
   let isAnswered = false;
   let carried: string | undefined;

@@ -394,6 +394,11 @@ object SettingsMap {
         if (raw == "pendant/recording-privacy") return SettingsOpening(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
         if (raw == "pendant/new-voices") return SettingsOpening(listOf(Area(SettingsArea.Pendant), NewVoices))
         if (raw == "interruptions/messages") return SettingsOpening(listOf(Area(SettingsArea.Interruptions), MessageNotifications))
+        if (raw == "plugins") return SettingsOpening(listOf(SettingsPath.Plugins))
+        if (raw.startsWith("plugins/")) {
+            val id = raw.removePrefix("plugins/").trim()
+            if (id.isNotEmpty()) return SettingsOpening(listOf(SettingsPath.Plugins, SettingsPath.Plugin(id)))
+        }
         PhonePage.entries.firstOrNull { it.id == raw }?.let { return SettingsOpening(listOf(Phone(it))) }
         return null
     }

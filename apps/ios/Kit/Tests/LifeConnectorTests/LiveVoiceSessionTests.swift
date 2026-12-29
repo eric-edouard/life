@@ -1,0 +1,760 @@
+import Foundation
+import LifeTransport
+import LifeWire
+import Synchronization
+import Testing
+
+/// Fake network & audio drivers for `LiveVoiceSession` unit tests.
+@MainActor
+private final class FakeLiveVoiceNetwork: LiveVoiceNetwork {
+    private var eventStreamContinuation: AsyncStream<LiveVoiceEvent>.Continuation?
+    private let eventStream: AsyncStream<LiveVoiceEvent>
+
+    var sentInputs: [LiveVoiceInputRequest] = []
+    var endedConversations: [String] = []
+    var failFirstInputForSequence: Set<Int> = []
+    var failAllInputsForSequence: Set<Int> = []
+    var returnEndedOnSequence: Int?
+    var greetsReceived: Bool?
+
+    init() {
+        var cont: AsyncStream<LiveVoiceEvent>.Continuation?
+        eventStream = AsyncStream { cont = $0 }
+        eventStreamContinuation = cont
+    }
+
+    func emit(_ event: LiveVoiceEvent) {
+        eventStreamContinuation?.yield(event)
+    }
+
+    func finishStream() {
+        eventStreamContinuation?.finish()
+    }
+
+    func stream(
+        greets: Bool,
+        receive: @MainActor @Sendable @escaping (LiveVoiceEvent) -> Void
+    ) async throws {
+        greetsReceived = greets
+        for await event in eventStream {
+            try Task.checkCancellation()
+            receive(event)
+        }
+    }
+
+    func sendInput(_ input: LiveVoiceInputRequest) async throws -> LiveVoiceInputStatus {
+        sentInputs.append(input)
+        if failAllInputsForSequence.contains(input.n) || failFirstInputForSequence.remove(input.n) != nil {
+            throw URLError(.networkConnectionLost)
+        }
+        return returnEndedOnSequence == input.n ? .ended : .taken
+    }
+
+    func end(conversation: String) async {
+        endedConversations.append(conversation)
+    }
+}
+
+@MainActor
+private final class FakeLiveVoiceAudio: LiveVoiceAudio {
+    var shouldDenyPermission = false
+    var shouldEndBySystemOnStart = false
+    var shouldFailStart = false
+    var suspendStart = false
+    var suspendStop = false
+    var startEntered = false
+    var started = false
+    var captureStopped = false
+    var stopped = false
+    var stopCount = 0
+    var stoppedAfterStart = false
+    var eventsLog: [String] = []
+    var playedChunks: [(pcm: Data, speed: Double)] = []
+    var pendingCompletions: [@MainActor () -> Void] = []
+    var interruptCount = 0
+
+    private var startResume: CheckedContinuation<Void, Never>?
+    private var stopResume: CheckedContinuation<Void, Never>?
+    private var onPCM: (@Sendable (Data, Float) -> Void)?
+    private var onEnded: (@MainActor () -> Void)?
+
+    func start(
+        onPCM: @escaping @Sendable (Data, Float) -> Void,
+        onEnded: @escaping @MainActor () -> Void
+    ) async throws {
+        startEntered = true
+        eventsLog.append("start.begin")
+        if suspendStart {
+            await withCheckedContinuation { cont in
+                startResume = cont
+            }
+        }
+        if shouldDenyPermission { throw LiveVoiceAudioError.permissionDenied }
+        if shouldEndBySystemOnStart { throw LiveVoiceAudioError.endedBySystem }
+        if shouldFailStart { throw LiveVoiceAudioError.failed }
+        started = true
+        eventsLog.append("start.end")
+        self.onPCM = onPCM
+        self.onEnded = onEnded
+    }
+
+    func resumeStart() {
+        let cont = startResume
+        startResume = nil
+        cont?.resume()
+    }
+
+    func resumeStop() {
+        let cont = stopResume
+        stopResume = nil
+        cont?.resume()
+    }
+
+    func pushMic(bytes: Int, level: Float = 0.4) {
+        onPCM?(Data(repeating: 0x10, count: bytes), level)
+    }
+
+    func triggerSystemEnd() {
+        onEnded?()
+    }
+
+    func play(pcm24k: Data, speed: Double, onFinished: @escaping @MainActor () -> Void) {
+        playedChunks.append((pcm24k, speed))
+        pendingCompletions.append(onFinished)
+    }
+
+    func finishAllPlayback() {
+        let completions = pendingCompletions
+        pendingCompletions.removeAll()
+        for done in completions { done() }
+    }
+
+    func interruptPlayback() {
+        interruptCount += 1
+        pendingCompletions.removeAll()
+    }
+
+    func stopCapture() {
+        captureStopped = true
+    }
+
+    func stop() async {
+        eventsLog.append("stop.begin")
+        if suspendStop {
+            await withCheckedContinuation { cont in
+                stopResume = cont
+            }
+        }
+        stopped = true
+        stopCount += 1
+        if started { stoppedAfterStart = true }
+        pendingCompletions.removeAll()
+        eventsLog.append("stop.end")
+    }
+}
+
+private func waitUntil(
+    timeout: Duration = .seconds(2), _ predicate: @MainActor () -> Bool
+) async {
+    let deadline = ContinuousClock.now + timeout
+    while ContinuousClock.now < deadline {
+        if await predicate() { return }
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+}
+
+@Suite("LiveVoiceSession")
+struct LiveVoiceSessionTests {
+    @Test("full recorded script: pre-ready buffer, every wire kind, barge-in, mute, lost post retry, late sound")
+    @MainActor
+    func recordedScriptCoversEveryWireKind() async throws {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        let session = LiveVoiceSession(muteHeartbeatInterval: .milliseconds(60))
+
+        var threadRefreshes = 0
+        var playbackEvents: [Bool] = []
+        session.onThreadChanged = { threadRefreshes += 1 }
+
+        // Fail the first attempt of n=1 so we prove retry of the exact same `n`.
+        network.failFirstInputForSequence.insert(1)
+
+        session.start(
+            greets: true,
+            network: network,
+            audio: audio,
+            onPlaybackChanged: { playbackEvents.append($0) }
+        )
+
+        await waitUntil { audio.started }
+        // No quiet range opened before Life's voice plays (pendant keeps his own words).
+        #expect(playbackEvents.isEmpty)
+        #expect(session.phase == .starting)
+
+        // Mic opens at tap and buffers sound BEFORE `ready` arrives.
+        audio.pushMic(bytes: LiveVoiceSession.minAudioChunkBytes, level: 0.5)
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(network.sentInputs.isEmpty)
+
+        // `ready` flushes buffered sound with n=1 (and retries n=1 once on lost reply).
+        network.emit(.ready(conversation: "lv_1", speed: 1.15))
+        await waitUntil { network.sentInputs.count >= 2 }
+        #expect(session.phase == .active)
+        #expect(network.greetsReceived == true)
+        #expect(network.sentInputs[0].n == 1)
+        #expect(network.sentInputs[1].n == 1)
+        #expect(network.sentInputs[1].pcm != nil)
+
+        // `alive` keeps session healthy.
+        network.emit(.alive)
+        #expect(session.phase == .active)
+
+        // `heard` updates words as user.
+        network.emit(.heard(text: "Did Nora answer about dinner?"))
+        await waitUntil { session.words == "Did Nora answer about dinner?" }
+        #expect(session.speaker == .you)
+
+        // `asked` refreshes thread.
+        network.emit(.asked(ask: 1, words: "Did Nora answer about dinner?"))
+        await waitUntil { threadRefreshes == 1 }
+
+        // `step` sets step text.
+        network.emit(.step(ask: 1, text: "Reading your messages"))
+        await waitUntil { session.step == "Reading your messages" }
+
+        // `said` + `sound` plays 24 kHz PCM at session speed.
+        network.emit(.said(text: "Let me look."))
+        network.emit(.sound(pcm: Data([0x01, 0x02, 0x03, 0x04])))
+        await waitUntil { audio.playedChunks.count == 1 }
+        #expect(session.speaker == .ai)
+        #expect(session.speaking == .ai)
+        #expect(audio.playedChunks[0].speed == 1.15)
+
+        // Barge-in (`interrupted`) drops unplayed sound immediately.
+        network.emit(.interrupted)
+        await waitUntil { audio.interruptCount == 1 }
+        #expect(session.speaking != .ai)
+
+        // `answered` clears step and refreshes thread again.
+        network.emit(.answered(ask: 1))
+        await waitUntil { threadRefreshes == 2 }
+        #expect(session.step == nil)
+
+        // Typed text sends as `text` input with next `n`.
+        session.sendText("Nguyen, with a y")
+        await waitUntil { network.sentInputs.contains(where: { $0.text == "Nguyen, with a y" }) }
+        let textPost = try #require(network.sentInputs.first(where: { $0.text == "Nguyen, with a y" }))
+        #expect(textPost.n == 2)
+        #expect(textPost.pcm == nil)
+
+        // Mute suppresses PCM and emits empty keepalive posts.
+        session.toggleMute()
+        #expect(session.isMuted)
+        let countBeforeMuteMic = network.sentInputs.count
+        audio.pushMic(bytes: LiveVoiceSession.minAudioChunkBytes * 2, level: 0.8)
+        await waitUntil { network.sentInputs.count > countBeforeMuteMic }
+        let keepalive = try #require(network.sentInputs.last)
+        #expect(keepalive.pcm == nil)
+        #expect(keepalive.text == nil)
+
+        // End stops audio, notifies server, and ignores late sound.
+        session.end()
+        await waitUntil {
+            session.phase == .idle && audio.stopped && network.endedConversations == ["lv_1"]
+        }
+        #expect(audio.stopped)
+        #expect(playbackEvents == [true, false])
+        #expect(network.endedConversations == ["lv_1"])
+        #expect(session.problem == nil)
+
+        let playedBeforeLate = audio.playedChunks.count
+        network.emit(.sound(pcm: Data([0x10, 0x20])))
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(audio.playedChunks.count == playedBeforeLate)
+        network.finishStream()
+    }
+
+    @Test("speaking for level bars tracks actual playback and mic noise floor, never line arrival alone")
+    @MainActor
+    func speakingTracksAudioNotLines() async {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        let session = LiveVoiceSession()
+
+        session.start(greets: false, network: network, audio: audio)
+        await waitUntil { audio.started }
+        network.emit(.ready(conversation: "lv_lvl", speed: 1.0))
+        await waitUntil { session.phase == .active }
+
+        // Text lines alone never move the level bars.
+        network.emit(.heard(text: "Hello"))
+        await waitUntil { session.words == "Hello" }
+        #expect(session.speaker == .you)
+        #expect(session.speaking == .idle)
+
+        network.emit(.said(text: "Hi there"))
+        await waitUntil { session.words == "Hi there" }
+        #expect(session.speaker == .ai)
+        #expect(session.speaking == .idle)
+
+        // Quiet mic below noise floor stays idle.
+        audio.pushMic(bytes: 640, level: 0.01)
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(session.speaking == .idle)
+
+        // Mic above noise floor marks `.you`, and mute clears it immediately.
+        audio.pushMic(bytes: 640, level: 0.25)
+        await waitUntil { session.speaking == .you }
+        #expect(session.speaking == .you)
+
+        session.toggleMute()
+        #expect(session.speaking == .idle)
+        session.toggleMute()
+
+        // Playing AI sound marks `.ai`, ignores mic echo above noise floor, and finishing playback returns to `.idle`.
+        network.emit(.sound(pcm: Data([0x10, 0x20, 0x30, 0x40])))
+        await waitUntil { session.speaking == .ai }
+        audio.pushMic(bytes: 640, level: 0.6)
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(session.speaking == .ai)
+        audio.finishAllPlayback()
+        #expect(session.speaking == .idle)
+
+        session.end()
+        await waitUntil { session.phase == .idle }
+        network.finishStream()
+    }
+
+    @Test("goodbye closes mic at once and lets queued sound finish playing before closing bar")
+    @MainActor
+    func goodbyeDrainsQueuedPlayback() async {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        let session = LiveVoiceSession(goodbyeDrainCap: .seconds(10))
+        var playbackEvents: [Bool] = []
+
+        session.start(
+            greets: false, network: network, audio: audio,
+            onPlaybackChanged: { playbackEvents.append($0) })
+        await waitUntil { audio.started }
+        network.emit(.ready(conversation: "lv_bye", speed: 1.0))
+        await waitUntil { session.phase == .active }
+
+        network.emit(.sound(pcm: Data([0x01, 0x02, 0x03, 0x04])))
+        await waitUntil { audio.playedChunks.count == 1 }
+        #expect(playbackEvents == [true])
+
+        // Goodbye closes mic at once, but keeps bar open and playback quiet range active while sound plays.
+        network.emit(.ended(reason: .goodbye, message: nil))
+        await waitUntil { session.phase == .draining }
+        #expect(session.isOpen)
+        #expect(audio.captureStopped)
+        #expect(!audio.stopped)
+        #expect(playbackEvents == [true])
+
+        // Once the queued sound finishes playing, playback quiet closes and the bar closes cleanly.
+        audio.finishAllPlayback()
+        await waitUntil { session.phase == .idle }
+        #expect(audio.stopped)
+        #expect(playbackEvents == [true, false])
+        #expect(session.problem == nil)
+        network.finishStream()
+    }
+
+    @Test("goodbye drain stops at cap when playback stalls; user End stops immediately")
+    @MainActor
+    func goodbyeDrainCapAndManualEnd() async {
+        // 1. Cap closes bar even if playback never completes.
+        let network1 = FakeLiveVoiceNetwork()
+        let audio1 = FakeLiveVoiceAudio()
+        let session1 = LiveVoiceSession(goodbyeDrainCap: .milliseconds(50))
+
+        session1.start(greets: false, network: network1, audio: audio1)
+        await waitUntil { audio1.started }
+        network1.emit(.ready(conversation: "lv_cap", speed: 1.0))
+        await waitUntil { session1.phase == .active }
+        network1.emit(.sound(pcm: Data([0x01, 0x02])))
+        await waitUntil { audio1.playedChunks.count == 1 }
+        network1.emit(.ended(reason: .goodbye, message: nil))
+        await waitUntil { session1.phase == .idle }
+        #expect(audio1.stopped)
+        network1.finishStream()
+
+        // 2. Non-goodbye reason (e.g. provider) stops sound immediately without draining.
+        let network2 = FakeLiveVoiceNetwork()
+        let audio2 = FakeLiveVoiceAudio()
+        let session2 = LiveVoiceSession(goodbyeDrainCap: .seconds(10))
+
+        session2.start(greets: false, network: network2, audio: audio2)
+        await waitUntil { audio2.started }
+        network2.emit(.ready(conversation: "lv_fail", speed: 1.0))
+        await waitUntil { session2.phase == .active }
+        network2.emit(.sound(pcm: Data([0x01, 0x02])))
+        await waitUntil { audio2.playedChunks.count == 1 }
+        network2.emit(.ended(reason: .provider, message: "Voice service stopped responding."))
+        await waitUntil { session2.phase == .idle }
+        #expect(audio2.stopped)
+        #expect(session2.problem == .ended("Voice service stopped responding."))
+        network2.finishStream()
+    }
+
+    @Test("25 s of silence (simulated keepalives) keeps the conversation alive")
+    @MainActor
+    func silenceKeepsConversationAlive() async {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        let session = LiveVoiceSession(muteHeartbeatInterval: .milliseconds(25))
+
+        session.start(greets: false, network: network, audio: audio)
+        await waitUntil { audio.started }
+        network.emit(.ready(conversation: "lv_quiet", speed: 1.0))
+        await waitUntil { session.phase == .active }
+
+        session.toggleMute()
+        for _ in 0..<5 {
+            network.emit(.alive)
+        }
+        await waitUntil { network.sentInputs.count >= 3 }
+        #expect(session.phase == .active)
+        #expect(network.sentInputs.allSatisfy { $0.pcm == nil && $0.text == nil })
+
+        session.end()
+        await waitUntil { session.phase == .idle }
+        network.finishStream()
+    }
+
+    @Test("microphone refusal sets micDenied and never opens playback quiet range")
+    @MainActor
+    func micPermissionDenied() async {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        audio.shouldDenyPermission = true
+        let session = LiveVoiceSession()
+        var playbackEvents: [Bool] = []
+
+        session.start(
+            greets: false,
+            network: network,
+            audio: audio,
+            onPlaybackChanged: { playbackEvents.append($0) }
+        )
+
+        await waitUntil { session.phase == .idle && session.problem == .micDenied }
+        #expect(session.problem == .micDenied)
+        #expect(playbackEvents.isEmpty)
+        network.finishStream()
+    }
+
+    @Test("wire event decoding skips unknown kinds and decodes all known kinds")
+    func wireEventDecoding() throws {
+        let lines = [
+            #"{"kind":"ready","conversation":"lv_1","speed":1.15}"#,
+            #"{"kind":"alive"}"#,
+            #"{"kind":"heard","text":"Hi"}"#,
+            #"{"kind":"said","text":"Hello"}"#,
+            #"{"kind":"sound","pcm":"AAA="}"#,
+            #"{"kind":"interrupted"}"#,
+            #"{"kind":"asked","ask":1,"words":"Hi"}"#,
+            #"{"kind":"step","ask":1,"text":"Checking"}"#,
+            #"{"kind":"answered","ask":1}"#,
+            #"{"kind":"ended","reason":"goodbye"}"#,
+            #"{"kind":"future_kind","foo":1}"#,
+        ]
+        let decoded = try lines.map { try JSONDecoder().decode(LiveVoiceEvent.self, from: Data($0.utf8)) }
+        #expect(decoded[0] == .ready(conversation: "lv_1", speed: 1.15))
+        #expect(decoded[1] == .alive)
+        #expect(decoded[2] == .heard(text: "Hi"))
+        #expect(decoded[3] == .said(text: "Hello"))
+        #expect(decoded[4] == .sound(pcm: Data([0, 0])))
+        #expect(decoded[5] == .interrupted)
+        #expect(decoded[6] == .asked(ask: 1, words: "Hi"))
+        #expect(decoded[7] == .step(ask: 1, text: "Checking"))
+        #expect(decoded[8] == .answered(ask: 1))
+        #expect(decoded[9] == .ended(reason: .goodbye, message: nil))
+        #expect(decoded[10] == .unknown)
+    }
+
+    @Test("never a silent failure: stream closed without ended, busy mic, and silent system end")
+    @MainActor
+    func neverSilentFailure() async {
+        // 1. Stream closes with no `ended` -> connection lost message.
+        let net1 = FakeLiveVoiceNetwork()
+        let aud1 = FakeLiveVoiceAudio()
+        let s1 = LiveVoiceSession()
+        s1.start(greets: false, network: net1, audio: aud1)
+        await waitUntil { aud1.started }
+        net1.emit(.ready(conversation: "lv_drop", speed: 1.0))
+        await waitUntil { s1.phase == .active }
+        net1.finishStream()
+        await waitUntil { s1.phase == .idle }
+        #expect(s1.problem == .ended(LiveVoiceSession.connectionLostMessage))
+
+        // 2. Mic fails to start (busy) -> microphone busy message.
+        let net2 = FakeLiveVoiceNetwork()
+        let aud2 = FakeLiveVoiceAudio()
+        aud2.shouldFailStart = true
+        let s2 = LiveVoiceSession()
+        s2.start(greets: false, network: net2, audio: aud2)
+        await waitUntil { s2.phase == .idle && s2.problem != nil }
+        #expect(s2.problem == .ended(LiveVoiceSession.microphoneBusyMessage))
+        net2.finishStream()
+
+        // 3. System end (phone call / unplugged headset) -> closes without notice.
+        let net3 = FakeLiveVoiceNetwork()
+        let aud3 = FakeLiveVoiceAudio()
+        let s3 = LiveVoiceSession()
+        s3.start(greets: false, network: net3, audio: aud3)
+        await waitUntil { aud3.started }
+        net3.emit(.ready(conversation: "lv_call", speed: 1.0))
+        await waitUntil { s3.phase == .active }
+        aud3.triggerSystemEnd()
+        await waitUntil { s3.phase == .idle }
+        #expect(s3.problem == nil)
+        net3.finishStream()
+    }
+
+    @Test("decodes all server-generated live voice wire fixtures")
+    func decodesServerWireFixtures() throws {
+        let info = try JSONDecoder().decode(LiveVoiceInfo.self, from: Data(wireText("life/live_voice.json").utf8))
+        #expect(info.id == "gemini-live")
+        #expect(info.appearance?.symbol == "wave")
+
+        let events = try JSONDecoder().decode(
+            [LiveVoiceEvent].self, from: Data(wireText("life/live_voice_conversation.json").utf8))
+        #expect(events.count == 10)
+        #expect(events.first == .ready(conversation: "lv_1", speed: 1.15))
+        #expect(events.last == .ended(reason: .goodbye, message: "Ended."))
+
+        let input = try JSONDecoder().decode(
+            LiveVoiceInputResponse.self, from: Data(wireText("life/live_voice_input.json").utf8))
+        #expect(input.taken == "taken")
+
+        let voices = try JSONDecoder().decode(
+            LiveVoiceVoicesResponse.self, from: Data(wireText("life/live_voice_voices.json").utf8))
+        #expect(voices.voices.first?.id == "aoede")
+
+        let plugin = try JSONDecoder().decode(
+            SettingsView.PluginSummary.self, from: Data(wireText("life/settings_plugin.json").utf8))
+        #expect(plugin.id == "gemini-live")
+        #expect(plugin.isEnabled)
+        #expect(!plugin.isPendingApproval)
+    }
+
+    @Test("ending during a suspended audio.start stops audio once start finishes (no mic leak)")
+    @MainActor
+    func endDuringSuspendedAudioStartStopsAfterFinish() async {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        audio.suspendStart = true
+        let session = LiveVoiceSession()
+
+        session.start(greets: false, network: network, audio: audio)
+        await waitUntil { audio.startEntered }
+        #expect(!audio.started)
+
+        // End while audio.start is still suspended (e.g. permission prompt or session activation).
+        session.end()
+        await waitUntil { session.phase == .idle && audio.stopCount == 1 }
+        #expect(!audio.stoppedAfterStart)
+
+        // Now let audio.start finish: session must call audio.stop() again so the mic never stays open.
+        audio.resumeStart()
+        await waitUntil { audio.stoppedAfterStart }
+        #expect(audio.started)
+        #expect(audio.stoppedAfterStart)
+        #expect(audio.stopCount >= 2)
+        network.finishStream()
+    }
+
+    @Test("typed words: draining returns false, unsent queued texts restore on end, lost-reply post is not restored")
+    @MainActor
+    func typedWordsNeverLostOrSentTwice() async {
+        // 1. Unsent text queued before `ready` is restored when the conversation ends.
+        let net1 = FakeLiveVoiceNetwork()
+        let aud1 = FakeLiveVoiceAudio()
+        let s1 = LiveVoiceSession()
+        var restored1: [[String]] = []
+        s1.onRestoreUnsentTexts = { restored1.append($0) }
+
+        s1.start(greets: false, network: net1, audio: aud1)
+        await waitUntil { aud1.started }
+        #expect(s1.sendText("Don't lose this"))
+        s1.end()
+        await waitUntil { s1.phase == .idle }
+        #expect(restored1 == [["Don't lose this"]])
+        net1.finishStream()
+
+        // 2. While draining (goodbye), sendText returns false so AskField sends the ordinary way.
+        let net2 = FakeLiveVoiceNetwork()
+        let aud2 = FakeLiveVoiceAudio()
+        let s2 = LiveVoiceSession(goodbyeDrainCap: .seconds(10))
+        s2.start(greets: false, network: net2, audio: aud2)
+        await waitUntil { aud2.started }
+        net2.emit(.ready(conversation: "lv_drain", speed: 1.0))
+        await waitUntil { s2.phase == .active }
+        net2.emit(.sound(pcm: Data([0x01, 0x02])))
+        await waitUntil { aud2.playedChunks.count == 1 }
+        net2.emit(.ended(reason: .goodbye, message: nil))
+        await waitUntil { s2.phase == .draining }
+        #expect(s2.sendText("Sent after goodbye") == false)
+        aud2.finishAllPlayback()
+        await waitUntil { s2.phase == .idle }
+        net2.finishStream()
+
+        // 3. A text post whose reply fails (lost reply) counts as sent and is NOT restored; a second queued text IS restored.
+        let net3 = FakeLiveVoiceNetwork()
+        let aud3 = FakeLiveVoiceAudio()
+        net3.failAllInputsForSequence.insert(1)
+        let s3 = LiveVoiceSession()
+        var restored3: [[String]] = []
+        s3.onRestoreUnsentTexts = { restored3.append($0) }
+
+        s3.start(greets: false, network: net3, audio: aud3)
+        await waitUntil { aud3.started }
+        net3.emit(.ready(conversation: "lv_lost", speed: 1.0))
+        await waitUntil { s3.phase == .active }
+        #expect(s3.sendText("First post lost reply"))
+        #expect(s3.sendText("Second post still queued"))
+        await waitUntil { s3.phase == .idle }
+        #expect(s3.problem == .ended(LiveVoiceSession.connectionLostMessage))
+        #expect(restored3 == [["Second post still queued"]])
+        net3.finishStream()
+    }
+
+    @Test("409 on typed text post puts request.text back at the front of restored texts")
+    @MainActor
+    func typedTextOn409RestoresToFrontOfField() async {
+        let net = FakeLiveVoiceNetwork()
+        let aud = FakeLiveVoiceAudio()
+        net.returnEndedOnSequence = 1
+        let session = LiveVoiceSession()
+        var restored: [[String]] = []
+        session.onRestoreUnsentTexts = { restored.append($0) }
+
+        session.start(greets: false, network: net, audio: aud)
+        await waitUntil { aud.started }
+        net.emit(.ready(conversation: "lv_409", speed: 1.0))
+        await waitUntil { session.phase == .active }
+
+        #expect(session.sendText("Rejected by 409"))
+        #expect(session.sendText("Queued behind it"))
+        await waitUntil { session.phase == .idle }
+        #expect(session.problem == nil)
+        #expect(restored == [["Rejected by 409", "Queued behind it"]])
+        net.finishStream()
+    }
+
+    @Test("quick End then Start closes bar immediately and serializes new audio.start behind previous audio.stop")
+    @MainActor
+    func quickEndThenStartSerializesAudioCleanup() async {
+        let net1 = FakeLiveVoiceNetwork()
+        let aud1 = FakeLiveVoiceAudio()
+        aud1.suspendStop = true
+        let session = LiveVoiceSession()
+
+        session.start(greets: false, network: net1, audio: aud1)
+        await waitUntil { aud1.started }
+        net1.emit(.ready(conversation: "lv_1", speed: 1.0))
+        await waitUntil { session.phase == .active }
+
+        // End closes the bar immediately while aud1.stop() is still suspended.
+        session.end()
+        #expect(session.phase == .idle)
+        #expect(!session.isOpen)
+        await waitUntil { aud1.eventsLog.contains("stop.begin") }
+
+        // Quick Start is NOT ignored, and aud2.start waits until aud1.stop finishes.
+        let net2 = FakeLiveVoiceNetwork()
+        let aud2 = FakeLiveVoiceAudio()
+        session.start(greets: false, network: net2, audio: aud2)
+        #expect(session.phase == .starting)
+        #expect(session.isOpen)
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(!aud2.startEntered, "second start must wait for previous audio.stop()")
+
+        aud1.resumeStop()
+        await waitUntil { aud2.started }
+        #expect(aud1.eventsLog.contains("stop.end"))
+        #expect(aud2.started)
+
+        session.end()
+        net1.finishStream()
+        net2.finishStream()
+    }
+
+    @Test("system end during audio.start (e.g. incoming call) closes without microphone-busy notice")
+    @MainActor
+    func systemEndDuringAudioStartShowsNoNotice() async {
+        let net = FakeLiveVoiceNetwork()
+        let aud = FakeLiveVoiceAudio()
+        aud.shouldEndBySystemOnStart = true
+        let session = LiveVoiceSession()
+
+        session.start(greets: false, network: net, audio: aud)
+        await waitUntil { aud.startEntered && session.phase == .idle }
+        #expect(session.problem == nil)
+        net.finishStream()
+    }
+
+    @Test("NDJSON parser handles arbitrary chunk splits, CRLF, unknown kinds, and enforces line cap")
+    func ndjsonParserBuffersChunksAndCapsLineSize() throws {
+        var parser = LiveVoiceNDJSONParser(maxLineBytes: 128)
+        let line1 = #"{"kind":"ready","conversation":"lv_1","speed":1.0}"#
+        let line2 = #"{"kind":"future_event","x":1}"#
+        let line3 = #"{"kind":"said","text":"Hello"}"#
+        let payload = Data("\(line1)\r\n\n\(line2)\n\(line3)".utf8)
+
+        var collected: [LiveVoiceEvent] = []
+        // Feed 5-byte chunks to split across JSON keys, values, and CRLF boundaries.
+        for offset in stride(from: 0, to: payload.count, by: 5) {
+            let end = min(offset + 5, payload.count)
+            collected.append(contentsOf: try parser.take(payload[offset..<end]))
+        }
+        collected.append(contentsOf: try parser.finish())
+        #expect(collected == [.ready(conversation: "lv_1", speed: 1.0), .said(text: "Hello")])
+
+        // Exceeding the line cap without a newline throws.
+        var capped = LiveVoiceNDJSONParser(maxLineBytes: 32)
+        #expect(throws: MCPError.streamDropped) {
+            _ = try capped.take(Data(repeating: UInt8(ascii: "a"), count: 40))
+        }
+    }
+
+    @Test("all six live-voice transport calls refuse when pairing has no Mac link before sending anything")
+    func allSixLiveVoiceCallsRequireMacLink() async throws {
+        let host = newHost()
+        let calls = Mutex(0)
+        let urlSession = Stub.session(host: host) { _ in
+            calls.withLock { $0 += 1 }
+            return .json("{}")
+        }
+        let creds = credentials(host: host, access: "access-1")
+        let target = PairingTarget(origin: creds.endpoint.origin, clientID: creds.endpoint.clientID)
+        let lifeSession = LifeSession(
+            store: MemoryStore(creds),
+            oauth: LifeOAuth(session: urlSession, now: { epoch }),
+            now: { epoch })
+        let api = MCPLifeAPI(client: MCPClient(session: lifeSession, urlSession: urlSession))
+
+        await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+            _ = try await api.liveVoice(for: target)
+        }
+        await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+            try await api.streamLiveVoice(greets: false, for: target) { _ in }
+        }
+        await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+            _ = try await api.sendLiveVoiceInput(
+                LiveVoiceInputRequest(conversation: "lv_1", n: 1, pcm: nil, text: "hi"), for: target)
+        }
+        await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+            try await api.endLiveVoice(conversation: "lv_1", for: target)
+        }
+        await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+            _ = try await api.liveVoiceVoices(for: target)
+        }
+        await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+            _ = try await api.liveVoiceSample(voiceId: "aoede", for: target)
+        }
+        #expect(calls.withLock { $0 } == 0)
+    }
+}

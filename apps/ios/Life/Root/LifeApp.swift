@@ -64,6 +64,8 @@ struct LifeApp: App {
         @ViewBuilder private var catalogOrRoot: some View {
             if let state = PluginChatPreview.selected {
                 PluginChatDemo(state: state).stores(of: appDelegate)
+            } else if let liveVoiceState = LiveVoiceDemo.selected {
+                LiveVoiceDemo(state: liveVoiceState).stores(of: appDelegate)
             } else if OmiUpdateStates.isSelected {
                 OmiUpdateStates()
             } else if LifeActivityStates.isSelected {
@@ -788,6 +790,6 @@ extension View {
             .environment(life.integrationsStore).environment(life.agentsStore).environment(life.agentWorkStore)
             .environment(life.peopleStore).environment(life.personStore).environment(life.personReachStore)
             .environment(life.mattersStore).environment(life.projectsStore)
-            .environment(life.linksStore).environment(life.connectedLivesStore)
+            .environment(life.linksStore).environment(life.connectedLivesStore).environment(life.liveVoiceVoices)
     }
 }

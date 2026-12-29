@@ -2,6 +2,7 @@ import Foundation
 import Incidents
 import Observation
 import ServerAPI
+import Synchronization
 import Testing
 import Wire
 
@@ -525,9 +526,8 @@ private actor AsyncGate {
     }
 }
 
-private final class LockedInt: @unchecked Sendable {
-    private let lock = NSLock()
-    private var count = 0
-    func increment() { lock.withLock { count += 1 } }
-    var value: Int { lock.withLock { count } }
+private final class LockedInt: Sendable {
+    private let count = Mutex(0)
+    func increment() { count.withLock { $0 += 1 } }
+    var value: Int { count.withLock { $0 } }
 }
