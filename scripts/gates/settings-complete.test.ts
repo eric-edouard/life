@@ -327,6 +327,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   lifeEndpoint: "paired connector endpoint; device-local pairing state",
   lightBrightnessLevel:
     "last brightness applied to this pendant; phone.pendantLight owns the setting",
+  "liveVoice.presence.\\(name(of: target))":
+    "whether each paired Life had a live voice plugin on, for the composer's first frame",
   "mac.messaging.listWidth":
     "device-local Mac Catalyst messaging list column width, not a synced Life setting",
   "mac.search.listWidth":

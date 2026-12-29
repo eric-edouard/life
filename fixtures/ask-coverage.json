@@ -206,8 +206,8 @@
     },
     {
       "kind": "main-session act: liveVoice",
-      "lacks": ["decode", "view"],
-      "reason": "the server half lands first; the phones start a conversation on the entry's `startsLiveVoice`, never on the act itself (plan/2026-12-29-live-voice.md)",
+      "lacks": ["view"],
+      "reason": "it starts a conversation in the app in front and draws nothing in the thread; the bar is the live voice session's own",
       "issue": 6430
     },
     {

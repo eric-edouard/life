@@ -14,6 +14,7 @@ import com.ericedouard.life.connection.WebAddressProver
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.health.HealthCursorStore
+import com.ericedouard.life.livevoice.LiveVoicePresenceStore
 import com.ericedouard.life.maclink.Seal
 import com.ericedouard.life.onboarding.SetupWalkCursor
 import com.ericedouard.life.settings.phone.SettingsStore
@@ -183,6 +184,7 @@ class PairingStore(
             NotificationWordingStore.KEY, ReplyStore.KEY, SetupWalkCursor.KEY,
             ReminderRingerStore.PLAN_KEY, ReminderRingerStore.PAST_KEY, ReminderRingerStore.ALARMS_KEY,
             ReminderRingerStore.WARNED_INEXACT_KEY, UnlockStore.PREFIX, HealthCursorStore.PREFIX, WebAddressProver.PREFIX,
+            LiveVoicePresenceStore.PREFIX,
         )
     }
 }

@@ -74,6 +74,7 @@ data class ThreadEntry(
     val ownerReaction: String? = null,
     /** Entry number whose `life:question` block this ask answers, if any. */
     val answersQuestionsOf: Int? = null,
+    val startsLiveVoice: Boolean = false,
 ) {
     /** `Sending` from its tap to its end, a cut one included; `Waiting`: it never reached Life and goes once Life is back. */
     enum class Phase { Sending, Waiting, Answered, Failed, Stopped }
@@ -116,6 +117,7 @@ data class ThreadEntry(
             action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, pressId = w.pressId, isSpoken = w.spoken != null || w.pressId != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,
             memoryReceipt = w.memoryReceipt, peerDirect = w.peerDirect, hostUpdate = w.hostUpdate, lifeReaction = w.lifeReaction, ownerReaction = w.ownerReaction,
             answersQuestionsOf = AskKey.parseQuestion(w.askKey)?.entry,
+            startsLiveVoice = w.startsLiveVoice,
         )
     }
 }

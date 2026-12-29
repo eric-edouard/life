@@ -58,6 +58,13 @@ import com.ericedouard.life.spokenask.HeyLifeThreadUpdate
 import com.ericedouard.life.spokenask.LiveOpusPacket
 import com.ericedouard.life.home.HomeGlanceStore
 import com.ericedouard.life.home.HomeWidget
+import com.ericedouard.life.livevoice.LifeLiveVoiceTransport
+import com.ericedouard.life.livevoice.LiveVoiceAudio
+import com.ericedouard.life.livevoice.LiveVoiceAudioEngine
+import com.ericedouard.life.livevoice.LiveVoiceAudioProxy
+import com.ericedouard.life.livevoice.LiveVoicePresenceStore
+import com.ericedouard.life.livevoice.LiveVoiceService
+import com.ericedouard.life.livevoice.LiveVoiceSession
 import com.ericedouard.life.location.FixStore
 import com.ericedouard.life.location.LocationSwitch
 import com.ericedouard.life.maclink.AppMacLink
@@ -413,9 +420,60 @@ class Store(private val context: Context) {
     /** Work that outlives a screen: a turned one never loses his change. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    /** Updated by `Shell` while the app is in the foreground; live voice never starts from the background. */
+    @Volatile var isAppInFront: Boolean = false
+
+    /** Set by `App` so live voice `asked` and `answered` events refresh the thread. */
+    @Volatile var onLiveVoiceRefreshThread: (() -> Unit)? = null
+
+    /** Set by `App` so starting live voice stops any active dictation (keeping its words). */
+    @Volatile var onBeforeLiveVoiceStart: (() -> Unit)? = null
+
+    /** True when a test/picture audio override is active (no mic permission needed). */
+    val hasLiveVoiceAudioOverride: Boolean get() = liveVoiceAudioOverride != null
+
+    val liveVoicePresence = LiveVoicePresenceStore(prefs)
+
+    private val liveVoiceAudioEngine by lazy {
+        LiveVoiceAudioEngine(context, scope, quietOutbox, ::currentVoicePairingId)
+    }
+
+    internal val liveVoiceAudioProxy: LiveVoiceAudio = LiveVoiceAudioProxy {
+        liveVoiceAudioOverride ?: liveVoiceAudioEngine
+    }
+
+    val liveVoice: LiveVoiceSession by lazy {
+        LiveVoiceService.onEndRequested = { liveVoice.end(sendEnd = true) }
+        LiveVoiceSession(
+            scope = scope,
+            transport = LifeLiveVoiceTransport(::api),
+            audio = liveVoiceAudioProxy,
+            onRefreshThread = { onLiveVoiceRefreshThread?.invoke() },
+            onPresenceChanged = liveVoicePresence::save,
+            onActiveChanged = { active ->
+                if (active) {
+                    if (isAppInFront && liveVoiceAudioOverride == null) LiveVoiceService.start(context)
+                } else {
+                    LiveVoiceService.stop(context)
+                }
+            },
+            onBeforeStart = {
+                com.ericedouard.life.settings.PluginVoiceCache.stopActiveSample()
+                onBeforeLiveVoiceStart?.invoke()
+            },
+            initialInfo = liveVoicePresence.load(),
+        ).resetWith { onPairingChanged(liveVoicePresence.load()) }
+    }
+
+    internal fun startLiveVoiceFromAct() {
+        if (isAppInFront) liveVoice.start(greets = true)
+    }
+
     /** What stands in front of him now (`App.screenInFront`); nothing with no window up. */
     var readScreenInFront: (() -> AskedFrom?)? = null
-    private val heyLifeAskTransport by lazy { HeyLifeAskTransport(scope, ::api, { readScreenInFront?.invoke() }) }
+    private val heyLifeAskTransport by lazy {
+        HeyLifeAskTransport(scope, ::api, { readScreenInFront?.invoke() }, onLiveVoiceAct = ::startLiveVoiceFromAct)
+    }
 
     private val liveAudio: HeyLifeAudioController = HeyLifeAudioController(
         context = context,
@@ -425,7 +483,7 @@ class Store(private val context: Context) {
         httpClientFor = { voiceHttp(it) },
         api = ::api,
         isPlaybackHeard = { playbackOrNull?.isHeardByPendant == true },
-        isDictating = { dictationCapture.isRecording },
+        isDictating = { dictationCapture.isRecording || liveVoice.isConversationActive },
         quietOutbox = { quietOutbox },
         hapticsEnabled = { settings.phone.value.isHapticsOn != false },
         encodeOggOpus = { packets ->
@@ -748,7 +806,8 @@ class Store(private val context: Context) {
             { pairing.pairing }, ::voiceHttp, ::api, { readScreenInFront?.invoke() }, ::recordsLive,
             receipt = { SystemPendantNotices(context).pressed() },
             hurry = { UploadWorker.start(context, now = true) },
-            clearReceipt = { SystemPendantNotices(context).clearPress() })
+            clearReceipt = { SystemPendantNotices(context).clearPress() },
+            onLiveVoiceAct = ::startLiveVoiceFromAct)
     }
 
     internal fun onButton(report: ButtonReport, paused: Boolean, hurryCopy: () -> Unit) {
@@ -1369,6 +1428,8 @@ class Store(private val context: Context) {
         private const val HEARTBEAT_SCHEDULE_KEY = "heartbeatSchedule"
         private const val HEALTH_FOREGROUND_COOLDOWN_MS = 5L * 60_000L
         @Volatile private var shared: Store? = null
+        /** Optional test override so emulator pictures run the real composer with no microphone. */
+        @Volatile var liveVoiceAudioOverride: LiveVoiceAudio? = null
 
         fun of(context: Context) = shared ?: synchronized(this) {
             shared ?: Store(context.applicationContext).also { shared = it }

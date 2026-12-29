@@ -18,8 +18,7 @@
       "key": "voice",
       "label": "Voice",
       "type": "voice",
-      "default": "aoede",
-      "caption": "Voice used to speak replies."
+      "default": "aoede"
     },
     {
       "key": "language",
@@ -47,16 +46,14 @@
         "Swedish",
         "Thai",
         "Vietnamese"
-      ],
-      "caption": "Main language or accent."
+      ]
     },
     {
       "key": "speed",
       "label": "Speed",
       "type": "choice",
       "default": "Normal",
-      "choices": ["Slower", "Normal", "Faster", "Fastest"],
-      "caption": "Playback speed on your phone or Mac."
+      "choices": ["Slower", "Normal", "Faster", "Fastest"]
     },
     {
       "key": "softTicks",

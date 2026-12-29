@@ -34,8 +34,13 @@ class LifeAPI(private val client: MCPClient, val pairingId: String, internal val
     ) = client.exchange(pairingId, path, body, seconds, isSecret, refusal)
 
     /** One long-lived or binary Mac-link-only stream (`MCPClient.watch`). */
-    internal suspend fun <T> watch(path: String, idleSeconds: Long, refusal: String, read: (Response) -> T): T =
-        client.watch(pairingId, path, idleSeconds, refusal, read)
+    internal suspend fun <T> watch(
+        path: String,
+        idleSeconds: Long,
+        refusal: String,
+        retryOnDrop: Boolean = true,
+        read: (Response) -> T,
+    ): T = client.watch(pairingId, path, idleSeconds, refusal, retryOnDrop, read)
 
     /** One long-lived stream over any owner pairing (`MCPClient.stream`). */
     internal suspend fun <T> stream(path: String, idleSeconds: Long, read: (Response) -> T): T =

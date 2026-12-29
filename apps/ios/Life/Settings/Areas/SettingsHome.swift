@@ -92,6 +92,9 @@ struct SettingsHome: View {
                         UsagePicture(accounts: accounts ?? [])
                     }
                     preferences
+                    if let plugins = view?.plugins, !plugins.isEmpty {
+                        pluginsTile(plugins)
+                    }
                     tile(
                         .privacy, sharing(view), isReading: isReading || agentsRead[""].isAwaitingFirstValue
                     ) {
@@ -235,6 +238,31 @@ struct SettingsHome: View {
         .pageZoomSource(id)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(AID.settingsPreferences)
+    }
+
+    /// Plugins, in the grid: shown only when at least one plugin is installed.
+    private func pluginsTile(_ plugins: [SettingsView.PluginSummary]) -> some View {
+        let id = zoomID(scope, "plugins")
+        let words = plugins.count == 1 ? plugins[0].name : "\(plugins.count) installed"
+        return Button {
+            door.openSettings(.plugins, zoom: .from(id))
+        } label: {
+            face("Plugins", words) {
+                HStack(spacing: Metrics.Spacing.s) {
+                    ForEach(plugins.prefix(3)) { plugin in
+                        ProductTile(
+                            product: nil, name: plugin.name, size: Metrics.Settings.rowTile,
+                            isOn: plugin.isEnabled && !plugin.isPendingApproval, appearance: plugin.appearance)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(SpringPressStyle(pressedScale: 0.97))
+        .pageZoomSource(id)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(AID.settingsPlugins)
     }
 
     /// A card of Settings home: its picture, what it is and how it stands.
