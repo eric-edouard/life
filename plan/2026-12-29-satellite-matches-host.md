@@ -1,4 +1,4 @@
-# A satellite always matches its host, promoted versions included [PLANNED]
+# A satellite always matches its host, promoted versions included [IMPLEMENTING]
 
 Created: 2026-12-29
 Branch: t3/satellite-promoted-versions
@@ -27,24 +27,30 @@ Life signed. This replaces decision 4 of `2026-12-29-mac-follows-production.md` 
    newer version Life signed, from a feed set on the helper itself.
 3. **One feed file per version, as the public feed has.** The rolling file may already offer a version the host has not
    taken. `publish` also writes `/mac/appcast-<x.y.z>.xml`, a public entry included, and the helper maps `/mac/appcast.xml` to
-   it for its target. Any other address gives no feed and `needsClick`, as today.
+   it for its target. Only `https`, a host and exactly that path count; any other address gives no feed and `needsClick`.
 4. **The host's version stays fetchable.** Pruning after 7 days keeps the archive and entry of the version installed on
    the host, so a MacBook closed for two weeks still catches up.
 5. **Unchanged:** Sparkle checks the EdDSA signature, team and version order; the exact target is read again before each
-   step; host checks off means no update; an unreachable tailnet is a failed try, again after 15 minutes.
+   step; host checks off means no update; an unreachable tailnet is a failed try, again after 15 minutes. Away
+   from it the phone can read "Needs a click there"; the next try back on it clears that.
 6. **Set once per maintainer Mac**, documented beside the host's line: `defaults write app.life.mac SUFeedURL …` on each
    helper. A host on the private feed with a helper on the public one reads "Needs a click there" after three tries.
+
+7. **One install by hand.** Life 1.6.0 on the MacBook reads Info.plist alone, so it can never fetch a promoted version.
+   The first build with this change is installed there once by the agent, checked as 1.6.0 was, then the default is set.
+   The version after it is the unattended proof. The install page's server is refreshed first (`install-phone-ota.ts`).
 
 ## Proof
 
 - Server: a promoted host names its own version. Feed: `publish` writes both entries, for a promoted and a public
   version; pruning keeps the installed version's files; the server serves `appcast-1.6.1.xml` and refuses other names.
 - Swift: the per-version address for the public feed, the private one, a default over Info.plist, and refused addresses.
-- Live, after the first promoted version is on the host: the MacBook reaches it without a click, its collector runs and
+- Live, on the version after the one installed by hand: the MacBook reaches it without a click, its collector runs and
   its pairing holds.
 
 ## Milestones
 
-- [ ] P1 Plan review clear
-- [ ] P2 Built, strict review clear, landed
-- [ ] P3 MacBook set to the private feed once it is live, first promoted version arrives by itself
+- [x] P1 Plan review: its one blocker (1.6.0 cannot follow) resolved by decision 7
+- [ ] P2 Built; strict review and landing pending
+- [ ] P3 First build with it installed once on the MacBook, private feed set
+- [ ] P4 The next version arrives by itself
