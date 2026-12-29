@@ -69,10 +69,10 @@ internal struct OverviewWindowTests {
 
     @Test("overview-export-picker: the page's file input opens a chooser, which WebKit on macOS skips without this")
     internal func fileInput() {
-        let bridge = OverviewWebBridge(actions: .mac(supervisor: Supervisor()))
+        let bridge = OverviewWebBridge(actions: Self.noopActions())
         #expect(
             bridge.responds(
-                to: #selector(WKUIDelegate.webView(_:runOpenPanelWith:initiatedByFrame:completionHandler:))))
+                to: #selector((any WKUIDelegate).webView(_:runOpenPanelWith:initiatedByFrame:completionHandler:))))
     }
 
     @Test("overview-webview-lifecycle: hosts shared web page in WKWebView and releases WebKit completely on close")
