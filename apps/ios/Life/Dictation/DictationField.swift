@@ -121,6 +121,8 @@ struct DictationField: View {
             set: { self.selection = $0 }
         )
     }
+    /// The last words put in the field, for the field to fade them in and scroll to their end.
+    private(set) var landedWords: LandedWords?
     /// The field's text as unsure words left it.
     private var unsureText: String?
     /// The text and caret when the run started: the keyboard goes away while he speaks, and the words land there
@@ -174,6 +176,9 @@ struct DictationField: View {
             if !willSend {
                 text.wrappedValue = completed
                 setSelection(TextSelection(insertionPoint: landing.caret))
+                landedWords = LandedWords(
+                    landed.words.trimmingCharacters(in: .whitespacesAndNewlines), endingAt: landing.caret, in: completed
+                )
             }
             hasDictatedText = true
             dictation.confirmLanded(landed.recoveryID)
@@ -184,6 +189,7 @@ struct DictationField: View {
             if !willSend {
                 text.wrappedValue = completed
                 setSelection(TextSelection(insertionPoint: completed.endIndex))
+                landedWords = LandedWords(trimmed, endingAt: completed.endIndex, in: completed)
             }
             hasDictatedText = true
             dictation.confirmLanded(landed.recoveryID)

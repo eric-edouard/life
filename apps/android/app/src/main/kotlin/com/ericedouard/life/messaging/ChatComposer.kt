@@ -45,7 +45,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -377,6 +379,9 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
 
     val firstName = chat?.name?.substringBefore(' ').orEmpty().ifEmpty { null }
     val sizeMod = if (isReducedMotion) Modifier else Modifier.animateContentSize()
+    // Words he did not type (dictated, a draft) leave the caret after them, so a field that scrolls shows their end.
+    var fieldText by remember(pageTarget) { mutableStateOf(TextFieldValue()) }
+    val shownText = fieldText.takeIf { it.text == slot.text } ?: TextFieldValue(slot.text, TextRange(slot.text.length))
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).then(sizeMod),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -510,8 +515,12 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     BasicText("Message", style = body(brand.muted))
                 }
                 BasicTextField(
-                    value = slot.text,
-                    onValueChange = { words ->
+                    value = shownText,
+                    onValueChange = { changed ->
+                        fieldText = changed
+                        // The caret alone moved.
+                        if (changed.text == slot.text) return@BasicTextField
+                        val words = changed.text
                         val next = ChatComposerRules.onTextChanged(slot, words, into, model.messages, chat)
                         applyComposerInput(app.chats.composers, pageTarget, next, into, hasTrayFiles = trayAttachments.isNotEmpty())
                         sends.clearRefusal()

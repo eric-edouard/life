@@ -1,0 +1,89 @@
+@testable import LifeUI
+import SwiftUI
+import UIKit
+import XCTest
+
+/// Dictated words landing in a real SwiftUI field: only they fade in, and the field ends on them.
+@MainActor internal final class LandedWordsTests: XCTestCase {
+    @Observable final class Draft {
+        var text = ""
+        var landed: LandedWords?
+    }
+
+    private struct Field: View {
+        @Bindable var draft: Draft
+        var body: some View {
+            TextField("", text: $draft.text, axis: .vertical).lineLimit(1...8)
+                .shows(landed: draft.landed, lines: 8)
+                .frame(width: 320)
+        }
+    }
+
+    private static let long = (1...60).map { "Sentence \($0) goes on a little." }.joined(separator: " ")
+
+    private func field(in view: UIView) -> UITextView? {
+        (view as? UITextView) ?? view.subviews.lazy.compactMap { self.field(in: $0) }.first
+    }
+
+    private func show(_ text: String) async throws -> (draft: Draft, field: UITextView, window: UIWindow) {
+        let draft = Draft()
+        draft.text = text
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: Field(draft: draft))
+        window.isHidden = false
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        return (draft, try XCTUnwrap(field(in: window), "SwiftUI's field is a UITextView"), window)
+    }
+
+    private func land(_ words: String, in draft: Draft) {
+        draft.text = draft.text.isEmpty ? words : draft.text + " " + words
+        draft.landed = LandedWords(words, endingAt: draft.text.endIndex, in: draft.text)
+    }
+
+    private func rest() async throws { try await Task.sleep(for: .seconds(RevealInk.duration + 0.8)) }
+
+    internal func testALongDictationEndsOnItsLastWords() async throws {
+        let (draft, field, window) = try await show("")
+        defer { window.isHidden = true }
+        land(Self.long, in: draft)
+        try await rest()
+        XCTAssertGreaterThan(field.contentSize.height, field.bounds.height + 40, "more words than the field shows")
+        XCTAssertEqual(field.contentOffset.y, field.contentSize.height - field.bounds.height, accuracy: 3)
+        XCTAssertNil(field.layer.mask)
+        XCTAssertFalse(field.isFirstResponder, "the keyboard stays as it was")
+    }
+
+    internal func testWordsAfterOthersFadeInAlone() async throws {
+        let before = "The words he had already written stay exactly where they are."
+        let (draft, field, window) = try await show(before)
+        defer { window.isHidden = true }
+        land("And these come after them.", in: draft)
+        try await Task.sleep(for: .milliseconds(60))
+        let mask = try XCTUnwrap(field.layer.mask, "the new words are coming in")
+        let steady = try XCTUnwrap(mask.sublayers?.compactMap { $0 as? CAShapeLayer }.first?.path)
+        func isSteady(_ offset: Int) throws -> Bool {
+            let place = try XCTUnwrap(field.position(from: field.beginningOfDocument, offset: offset))
+            let caret = field.caretRect(for: place)
+            return steady.contains(CGPoint(x: caret.midX + 3, y: caret.midY), using: .evenOdd)
+        }
+        XCTAssertTrue(try isSteady(0))
+        XCTAssertTrue(try isSteady(before.count - 2))
+        XCTAssertFalse(try isSteady(before.count + 2))
+        XCTAssertEqual(field.contentOffset.y, 0, accuracy: 1, "a text that fits never moves")
+        try await rest()
+        XCTAssertNil(field.layer.mask)
+        XCTAssertEqual(field.contentOffset.y, 0, accuracy: 1)
+    }
+
+    internal func testWritingOverThemLeavesNoMask() async throws {
+        let (draft, field, window) = try await show("")
+        defer { window.isHidden = true }
+        land("Heard words", in: draft)
+        try await Task.sleep(for: .milliseconds(60))
+        draft.text = ""
+        try await rest()
+        XCTAssertNil(field.layer.mask)
+    }
+}

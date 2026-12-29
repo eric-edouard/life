@@ -91,8 +91,6 @@ struct AskComposer<Plus: View>: View {
     /// The placeholder's ink: darker in light, where the bars' clear glass lets text behind it show through.
     private var promptOpacity: Double { colorScheme.composerPromptOpacity }
     @State private var isDictationShown = false
-    @State private var arrivingWords: HeardWords?
-    @State private var arrivalTask: Task<Void, Never>?
 
     /// Single unified animation key for every layout & visibility change inside `AskComposer`.
     private struct ComposerMotionState: Equatable {
@@ -168,8 +166,9 @@ struct AskComposer<Plus: View>: View {
                                 ? Composer.accessibilityLineRange
                                 : Composer.inlineLineRange)
                     )
-                    .opacity(hidesTextField || arrivingWords != nil ? 0.001 : 1)
-                    .accessibilityHidden(hidesTextField || arrivingWords != nil)
+                    .shows(landed: run.landedWords, lines: Composer.stackedLineRange.upperBound)
+                    .opacity(hidesTextField ? 0.001 : 1)
+                    .accessibilityHidden(hidesTextField)
                     // Never set `.allowsHitTesting(false)` on `TextField`: in UIKit, `isUserInteractionEnabled = false`
                     // on a first-responder `UITextView` immediately resigns first responder and dismisses the keyboard.
                     // Shield taps with a zero-layout-impact overlay while dictating/pendant instead.
@@ -177,12 +176,6 @@ struct AskComposer<Plus: View>: View {
                         if isDictationShown || isPendantActive {
                             Color.clear.contentShape(.rect)
                         }
-                    }
-                    if let arrivingWords, !isPendantActive {
-                        HeardWordsText(arrivingWords)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                            .transition(.identity)
                     }
                     if let offered = offeredSuggestion, !isDictationShown, !isPendantActive {
                         PromptSuggestionPlaceholder(
@@ -339,24 +332,10 @@ struct AskComposer<Plus: View>: View {
                 hideDictationAfterFinalWords()
             }
         }
-        .onChange(of: dictation.landed) { _, landed in
-            guard let landed, !dictation.shouldSend(landed, to: .composer) else { return }
-            let words = landed.words.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !words.isEmpty else { return }
-            let previousDraft = (run.keptCaret?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard previousDraft.isEmpty else { return }
-            arrivalTask?.cancel()
-            arrivingWords = HeardWords(previous: nil, current: words)
-            scheduleArrivingWordsClear()
-        }
         .onChange(of: dictation.problem) { _, problem in
             if problem != nil, dictation.phase == .rest { hideDictationAfterFinalWords() }
         }
         .onChange(of: focused.wrappedValue) { _, isFocused in
-            if isFocused {
-                arrivalTask?.cancel()
-                arrivingWords = nil
-            }
             if isFocused, !text.isEmpty {
                 run.setSelection(TextSelection(insertionPoint: text.endIndex))
             }
@@ -475,20 +454,6 @@ struct AskComposer<Plus: View>: View {
         // even if the keyboard is open — matching ChatGPT's composer. With existing text, keep the text visible above.
         if isDictationShown && text.isEmpty { return false }
         return Composer.isStacked(isFocused: focused.wrappedValue, text: text)
-    }
-
-    /// Clears the one-shot arrival sweep after its reveal animation finishes.
-    private func scheduleArrivingWordsClear() {
-        let revealDuration: Duration = .seconds(HeardWords.revealDuration)
-        arrivalTask = Task { @MainActor in
-            do {
-                try await Task.sleep(for: revealDuration)
-            } catch {
-                return
-            }
-            guard !Task.isCancelled else { return }
-            arrivingWords = nil
-        }
     }
 
     /// Lets Dictating insert the final words before exposing the editor, then smoothly exits dictation via

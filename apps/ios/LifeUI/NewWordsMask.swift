@@ -29,6 +29,13 @@ import UIKit
             Fresh(range: NSRange(location: before, length: length - before), begins: begins, sweep: ends - begins))
     }
 
+    /// Notes words that landed at once, however many: in within one sweep.
+    mutating func landed(_ range: NSRange, at now: CFTimeInterval) {
+        guard range.length > 0 else { return }
+        let sweep = min(Double(range.length) * RevealInk.glyphDelay, RevealInk.sweep)
+        fresh = [Fresh(range: range, begins: now, sweep: sweep)]
+    }
+
     /// The mask over `view` as its words now stand, their layout already made; nil once all are in.
     mutating func layer(for view: UITextView, at now: CFTimeInterval) -> CALayer? {
         fresh.removeAll { $0.ends + RevealInk.fade <= now }
@@ -36,7 +43,10 @@ import UIKit
         else { return nil }
         let scale = max(view.traitCollection.displayScale, 1)
         // Past the edges, for what a glyph draws outside its line.
-        let whole = view.bounds.insetBy(dx: -RevealInk.overhang, dy: -RevealInk.overhang)
+        // A field that scrolls: over all its words, so the mask stands still with them.
+        let area = view.isScrollEnabled ? view.bounds.union(CGRect(origin: .zero, size: view.contentSize)) : view.bounds
+        let whole = area.insetBy(dx: -RevealInk.overhang, dy: -RevealInk.overhang)
+        let inset = view.textContainerInset
         let mask = CALayer()
         (mask.frame, mask.bounds.origin) = (whole, whole.origin)
         let steady = CAShapeLayer()
@@ -51,6 +61,7 @@ import UIKit
             var lines: [CGRect] = []
             manager.enumerateTextSegments(in: range, type: .standard, options: .rangeNotRequired) { _, frame, _, _ in
                 // On whole pixels, so words side by side leave no seam.
+                let frame = frame.offsetBy(dx: inset.left, dy: inset.top)
                 let edges = [frame.minX, frame.minY, frame.maxX, frame.maxY].map { ($0 * scale).rounded() / scale }
                 let line = CGRect(x: edges[0], y: edges[1], width: edges[2] - edges[0], height: edges[3] - edges[1])
                 // TextKit names the text's last line twice, and a hole cut twice in the steady words is filled again.

@@ -47,6 +47,11 @@ class NewWords {
         fresh = fresh + Fresh(from, to, begins, minOf(begins + (to - from) * GLYPH, now + SWEEP))
     }
 
+    /** Notes words that landed at once, however many: in within one sweep. */
+    fun landed(from: Int, to: Int, now: Long) {
+        fresh = if (to > from) listOf(Fresh(from, to, now, now + minOf((to - from) * GLYPH, SWEEP))) else emptyList()
+    }
+
     fun isMoving(now: Long) = fresh.any { it.ends + FADE > now }
 
     companion object {
@@ -85,7 +90,7 @@ internal fun WrittenText(text: AnnotatedString, modifier: Modifier, style: TextS
 }
 
 /** Takes away what of `fresh` is not in yet: one soft edge crosses its lines, one after another. */
-private fun DrawScope.ink(layout: TextLayoutResult, fresh: NewWords.Fresh, now: Long) {
+internal fun DrawScope.ink(layout: TextLayoutResult, fresh: NewWords.Fresh, now: Long) {
     val end = minOf(fresh.to, layout.layoutInput.text.length)
     if (fresh.from >= end) return
     val lines = (layout.getLineForOffset(fresh.from)..layout.getLineForOffset(end - 1)).map { line ->

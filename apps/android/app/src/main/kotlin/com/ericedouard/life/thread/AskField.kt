@@ -83,6 +83,8 @@ import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.rememberLandedWords
+import com.ericedouard.life.ui.shows
 import com.ericedouard.life.ui.small
 
 /** Ask Life, the one field under the thread and a card: his words, sent with the button or not at all. `prompt`
@@ -207,9 +209,14 @@ fun AskField(
         }
     }
 
+    val landedWords = rememberLandedWords()
+    val fadesWords = !isReducedMotion
     LaunchedEffect(dictationState.landed?.id) {
         val landed = dictationState.landed ?: return@LaunchedEffect
-        consumeDictationLanded(dictation, landed, draft, expectedTarget = subject.ifEmpty { "thread" }, onAutoSend = ::sendNow)
+        consumeDictationLanded(
+            dictation, landed, draft, expectedTarget = subject.ifEmpty { "thread" },
+            onInserted = { landedWords.land(it, fadesWords) }, onAutoSend = ::sendNow,
+        )
     }
 
     val focus = remember { FocusRequester() }
@@ -272,9 +279,10 @@ fun AskField(
                 Box(Modifier.weight(1f).padding(start = if (onOverrideSend != null) 14.dp else 0.dp, top = 14.dp, bottom = 14.dp)) {
                     if (words.isEmpty()) BasicText(shownPrompt, style = body(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     BasicTextField(
-                        draft, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = shownPrompt },
+                        draft, Modifier.fillMaxWidth().shows(landedWords).focusRequester(focus).semantics { contentDescription = shownPrompt },
                         textStyle = body(brand.ink), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
                         cursorBrush = SolidColor(brand.ink), interactionSource = interaction,
+                        onTextLayout = { landedWords.layout = it }, scrollState = landedWords.scroll,
                     )
                 }
                 val reducedMotion = isReducedMotion
