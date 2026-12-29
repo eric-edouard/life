@@ -5,11 +5,13 @@ import { join } from "node:path";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
 import { appendJsonl } from "../core/jsonl";
 import { setSettings, settings } from "../core/settings";
+import { LedgerEntry } from "../records/ledger-entry";
 import { matterIdOf } from "../records/matter-event";
 import { Observation } from "../records/observation";
 import { buildIndex } from "../test-data/build-index";
 import { madeBy } from "../test-data/record-fixtures";
 import { readCorrections } from "./corrections/corrections";
+import type { HoldsDeleted } from "./corrections/deletions";
 import { deleteFromMemory } from "./delete-from-memory";
 import { appendMatterEvent } from "./matters/matter-writer";
 import { submitOwnerRequest } from "./needs-owner/submit-owner-request";
@@ -26,6 +28,7 @@ import {
 import {
   CORRECTIONS,
   INDEX,
+  LEDGER,
   MATTER_LOG,
   OBSERVATIONS,
 } from "./store/memory-paths";
@@ -42,6 +45,7 @@ const clean = () => {
   for (const path of [
     CORRECTIONS,
     INDEX,
+    LEDGER,
     MATTER_LOG,
     OBSERVATIONS,
     OWNER_REQUESTS,
@@ -120,7 +124,8 @@ const draftCard = async (
         ...over,
       },
       clock(),
-      () => Promise.resolve({ ...draft, chat: `${chat}@s.whatsapp.net` })
+      () => Promise.resolve({ ...draft, chat: `${chat}@s.whatsapp.net` }),
+      over.answersAsk !== undefined ? { assignment: "test" } : {}
     )
   ).id;
 };
@@ -300,4 +305,100 @@ test("a card on the matter goes by when its deleted source was said, not when th
     opened.matterId
   );
   expect((await previewOf()).reaches.cards).toEqual([id]);
+});
+
+test("an ask on a thread copy takes its draft with it", async () => {
+  const linked = async (entry: number) => {
+    const answersAsk = `entry_00000000000${entry}`;
+    appendJsonl(LEDGER, LedgerEntry, [
+      {
+        after: { entry },
+        at: T0.toISOString(),
+        id: answersAsk,
+        kind: "ask",
+        result: "ok",
+        schemaVersion: 1,
+        target: "agent",
+        via: "session",
+        why: "Ask about the boat",
+      },
+    ]);
+    return await draftCard(`3360000000${entry}`, {
+      answersAsk,
+      context: "Congrats are due.",
+    });
+  };
+  const id = await linked(7);
+  const next = await linked(8);
+  const host = {
+    ...HOST,
+    thread: {
+      entryWords: () => undefined,
+      reminderWords: () => undefined,
+      saidAloud: () => false,
+      holding: (holds: HoldsDeleted) =>
+        [FACT, id].flatMap((ref, i) =>
+          holds([], [ref])
+            ? [{ id: `thread:${7 + i}`, kind: "thread entry" as const }]
+            : []
+        ),
+    },
+  };
+  const p = await deleteFromMemory(ask, host);
+  if (!("askAgain" in p)) {
+    throw new Error("expected a preview");
+  }
+  expect(p.copies.map((c) => c.id)).toEqual(["thread:7", "thread:8"]);
+  await deleteFromMemory({ ...ask, confirm: p.confirm }, host);
+  expect(p.reaches.cards.toSorted()).toEqual([id, next].toSorted());
+  expect(() => readOpenSubmittedRequest(id, clock())).toThrow("withdrawn");
+});
+
+test("a new already answered draft changes the permanent markers while confirmation waits", async () => {
+  const p = await previewOf();
+  const { promise: isPlanned, resolve: planned } =
+    Promise.withResolvers<void>();
+  const writing = inOwnerRequestsTurn(async () => {
+    await isPlanned;
+    const id = await draftCard("33600000001");
+    send(id);
+    return id;
+  });
+  const again = await deleteFromMemory(
+    { ...ask, confirm: p.confirm },
+    { ...HOST, onPlanned: () => planned() }
+  );
+  const id = await writing;
+  expect(deletions()).toBe(0);
+  if (!("askAgain" in again)) {
+    throw new Error("expected a new preview");
+  }
+  expect(again.confirm).not.toBe(p.confirm);
+  await confirm(again.confirm);
+  line(id, { error: "not sent: offline", kind: "send-failed" });
+  expect(stateOf(id)).toBe("withdrawn");
+});
+
+test("a matter opening matching only the words goes without its unrelated draft", async () => {
+  const matterId = matterIdOf("other", "obs_0000000000b2");
+  const opening = appendMatterEvent({
+    at: T0.toISOString(),
+    by: "owner",
+    goal: "the blue boat is sold",
+    kind: "opened",
+    matterId,
+    origin: "ask",
+    people: [],
+    primary: { at: T0.toISOString(), ref: "obs_0000000000b2" },
+    projects: [],
+  }).event;
+  const id = await draftCard("33600000001", {
+    context: "Arrange the pickup.",
+    subject: matterId,
+  });
+  const p = await previewOf();
+  expect(p.matterEvents).toContain(opening?.id);
+  await confirm(p.confirm);
+  expect(p.reaches.cards).toEqual([]);
+  expect(stateOf(id)).toBe("open");
 });

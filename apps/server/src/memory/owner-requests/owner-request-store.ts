@@ -3,9 +3,7 @@ import type { Database } from "bun:sqlite";
 import type { z } from "zod";
 
 import { HOUR } from "../../core/clock";
-import { refKeyOf } from "../corrections/deletions";
 import { syncLogInDb, withMemoryStore } from "../index/memory-store";
-import { lifeRefsOf } from "../refs/refs";
 import { INDEX, OWNER_REQUESTS } from "../store/memory-paths";
 import { readProjectionStamp } from "../store/projection";
 
@@ -31,14 +29,7 @@ export interface SubmittedRequestFold<T> {
 /** Raw shape read from `requests-for-owner.jsonl` for structural indexing (full `SubmittedRequestEvent` validation runs in `agent-question-state`). */
 type RawSubmittedRequestEvent = Partial<
   Record<
-    | "contests"
-    | "context"
-    | "id"
-    | "kind"
-    | "matter"
-    | "merges"
-    | "origin"
-    | "subject",
+    "contests" | "id" | "kind" | "matter" | "merges" | "origin" | "subject",
     string
   >
 > & {
@@ -48,8 +39,7 @@ type RawSubmittedRequestEvent = Partial<
 function indexAskedCard(
   row: RawSubmittedRequestEvent,
   seq: number,
-  putCard: ReturnType<Database["prepare"]>,
-  insRef: ReturnType<Database["prepare"]>
+  putCard: ReturnType<Database["prepare"]>
 ) {
   const id = row.id as string;
   const d = row.draft;
@@ -65,12 +55,6 @@ function indexAskedCard(
     row.contests ?? null,
     row.merges ?? null
   );
-  for (const ref of [
-    ...(row.subject ? [row.subject] : []),
-    ...lifeRefsOf(row.context ?? ""),
-  ]) {
-    insRef.run(id, refKeyOf(ref));
-  }
 }
 
 function applySubmittedRequestRows<T>(
@@ -84,10 +68,6 @@ function applySubmittedRequestRows<T>(
   const putCard = db.prepare(
     "insert into owner_request_cards (id, first_seq, is_settled, is_typed, subject, matter, channel, chat, contests, merges) values (?, ?, 0, ?, ?, ?, ?, ?, ?, ?)"
   );
-  const insRef = db.prepare(
-    // shortcut: no reader since deletions read the cards themselves; drop the table with the next index version, whose bump rebuilds it all.
-    "insert or ignore into owner_request_refs values (?, ?)"
-  );
   // Each touched card's lines in this batch, whole when it was asked in it (a rebuild re-parses nothing).
   const touched = new Map<string, { isWhole: boolean; rows: T[] }>();
   for (const raw of rows) {
@@ -99,7 +79,7 @@ function applySubmittedRequestRows<T>(
       seq: number;
     };
     if (row.kind === "asked") {
-      indexAskedCard(row, seq, putCard, insRef);
+      indexAskedCard(row, seq, putCard);
     }
     const batch = touched.get(row.id) ?? {
       isWhole: row.kind === "asked",

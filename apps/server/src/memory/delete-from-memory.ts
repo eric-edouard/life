@@ -50,7 +50,7 @@ import {
 } from "./index/memory-reads";
 import { readUnitQuoteDaysIndexed } from "./index/memory-store";
 import {
-  readLedgerAskById,
+  readLedgerAsksByIds,
   readLedgerForTodoPrefix,
 } from "./ledger/ledger-store";
 import { instructionsNow } from "./matters/instructions";
@@ -412,8 +412,7 @@ const isUnitQuoteOf = (saved: ResolvedTarget, event: MatterEvent) =>
 
 /**
  * The matters a deletion reaches, as folded now, each with when its oldest deleted source was said (ms): a card asked
- * before then can't have been written from it. One he names (`named`) reaches every card on it. An event that only holds
- * the deleted words is dated by its own sources, or by itself.
+ * before then can't have been written from it. One he names (`named`) reaches every card on it. Words alone never link a draft.
  */
 function deletedMattersOf(
   named: readonly string[],
@@ -434,20 +433,14 @@ function deletedMattersOf(
       ...("refs" in e ? e.refs : []),
       ...(e.kind === "opened" ? [e.primary] : []),
     ];
-    const gone = refs.filter(
-      (r) =>
+    for (const r of refs) {
+      if (
         reachedRefs.has(refKeyOf(r.ref)) ||
         reachedRefs.has(refKeyOf(sourceRefOf(r.channel, r.ref)))
-    );
-    const dated = gone.length > 0 ? gone : refs;
-    add(
-      e.matterId,
-      Math.min(
-        ...(dated.length > 0 ? dated.map((r) => r.at) : [e.at]).map((at) =>
-          Date.parse(at)
-        )
-      )
-    );
+      ) {
+        add(e.matterId, Date.parse(r.at));
+      }
+    }
   }
   return oldest;
 }
@@ -684,7 +677,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   );
   const matterEvents = reachedEvents.map((e) => e.id);
   const entries = new Set(
-    named.flatMap((n) => parseThreadEntryRef(n.id) ?? [])
+    [...wanted, ...questionRefs].flatMap((id) => parseThreadEntryRef(id) ?? [])
   );
   const matterNow = readMergedInto();
   const goneMatters = deletedMattersOf(
@@ -693,42 +686,26 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     reachedRefs,
     matterNow
   );
-  /** The cards it reaches, read again under their lock before the write. */
   const readCards = () => {
     const cards = agentQuestionsNow(clock(), {
       includeOwnerComposedMessages: true,
     });
-    return cardsReachedOf(cards, {
+    const ids = cards.flatMap((d) => d.answersAsk ?? []);
+    const asks = ids.length ? readLedgerAsksByIds(ids) : [];
+    return { cards, asks };
+  };
+  const cardsOf = ({ cards, asks }: ReturnType<typeof readCards>) =>
+    cardsReachedOf(cards, {
       asks: new Set(
-        entries.size === 0
-          ? []
-          : cards.flatMap(({ answersAsk: ref }) => {
-              const entry =
-                ref === undefined
-                  ? undefined
-                  : readLedgerAskById(ref)?.after.entry;
-              return ref !== undefined &&
-                typeof entry === "number" &&
-                entries.has(entry)
-                ? [ref]
-                : [];
-            })
+        asks.flatMap(({ id, after }) =>
+          typeof after.entry === "number" && entries.has(after.entry)
+            ? [id]
+            : []
+        )
       ),
       matters: goneMatters,
       refs: reachedRefs,
     });
-  };
-  const read = readCards();
-  // His instruction, reminder, entry or screen's words are nothing a draft could rest on unsaid.
-  const cards = { ...read, unlinked: asked.size > 0 ? read.unlinked : [] };
-  reaches.cards = cards.withdrawn.map((d) => d.id);
-  // Whatever becomes of its answer, no card written from it is ever sent again (`ownReadOf`).
-  reaches.shown.push(...cards.reached.map((d) => shownKeyOf.draft(d.id)));
-  const related = [
-    ...reachedRefs,
-    ...(saved ? [] : [...cards.reached.map((d) => d.id), ...reaches.matters]),
-    ...resolved.flatMap((r) => r.holds ?? []),
-  ];
   const copiesOf = (match: HoldsDeleted): DeletionCopy[] => [
     ...thread.holding(match),
     ...instructionsHolding(match).map((id) => ({
@@ -736,11 +713,41 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       kind: "instruction" as const,
     })),
   ];
-  // A saved line's copies stay and are named, short words included: it takes only what was made from it.
-  const found = copiesOf(
-    copyMatchOf(words, related, saved ? holdsWholeWords : undefined)
-  );
+  // A reached card can lead to a thread copy, and that entry's ask can lead to another card.
+  const snapshot = readCards();
+  let read = cardsOf(snapshot);
+  let found: DeletionCopy[];
+  for (;;) {
+    const related = [
+      ...reachedRefs,
+      ...(saved ? [] : [...read.reached.map((d) => d.id), ...reaches.matters]),
+      ...resolved.flatMap((r) => r.holds ?? []),
+    ];
+    found = copiesOf(
+      copyMatchOf(words, related, saved ? holdsWholeWords : undefined)
+    );
+    // Saved-line copies are listed only.
+    const size = entries.size;
+    for (const copy of saved ? [] : found) {
+      const entry = parseThreadEntryRef(copy.id);
+      if (entry !== undefined) {
+        entries.add(entry);
+      }
+    }
+    if (entries.size === size) {
+      break;
+    }
+    const next = cardsOf(snapshot);
+    if (next.reached.length === read.reached.length) {
+      break;
+    }
+    read = next;
+  }
   const copies = saved ? [] : found;
+  const cards = { ...read, unlinked: asked.size > 0 ? read.unlinked : [] };
+  reaches.cards = cards.withdrawn.map((d) => d.id);
+  const reachedIds = cards.reached.map((d) => d.id);
+  reaches.shown.push(...reachedIds.map(shownKeyOf.draft));
 
   const candidates: { id: string; kind: string }[] = [
     ...(cuts.length ? copiesOf(copyMatchOf(partial, [])) : saved ? found : []),
@@ -787,7 +794,19 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     confirm,
     retained,
     named,
-    readCards,
+    cardsChanged: () => {
+      const current = cardsOf(readCards());
+      return (
+        !isDeepStrictEqual(
+          current.withdrawn.map((d) => d.id),
+          reaches.cards
+        ) ||
+        !isDeepStrictEqual(
+          current.reached.map((d) => d.id),
+          reachedIds
+        )
+      );
+    },
     preview: {
       askAgain:
         "nothing is deleted yet: repeat the same call with `confirm` to write it",
@@ -917,15 +936,7 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
       );
       // His Send, or a new card, since the preview: the set he confirmed is no longer the one that goes. Whichever is
       // written first under this lock wins.
-      if (
-        !(
-          existing ||
-          isDeepStrictEqual(
-            plan.readCards().withdrawn.map((d) => d.id),
-            plan.reaches.cards
-          )
-        )
-      ) {
+      if (!existing && plan.cardsChanged()) {
         return undefined;
       }
       // What goes whole is what he named: a cut's ref keeps its line, with only its own words blanked.

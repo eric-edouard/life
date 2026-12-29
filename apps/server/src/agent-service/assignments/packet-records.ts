@@ -43,7 +43,6 @@ import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submi
 import {
   askerStateOf,
   isHiddenByDeletion,
-  STEP_DELETED,
 } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { lifeRefsOf } from "../../memory/refs/refs";
@@ -432,7 +431,6 @@ export function visibleCardsOf(all: SubmittedRequestForOwner[]) {
         (d) =>
           !(
             isHiddenByDeletion(deleted.refs, d) ||
-            d.withdrawn?.why === STEP_DELETED ||
             restsOn(d).some(
               (r) => isGone(r, deleted) || isCut(r, deleted) || goneFacts.has(r)
             )

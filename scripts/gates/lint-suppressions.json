@@ -5646,7 +5646,7 @@
       "count": 9
     },
     "typescript/strict-boolean-expressions": {
-      "count": 7
+      "count": 6
     }
   },
   "apps/server/src/memory/owner-requests/owner-request-text.ts": {
