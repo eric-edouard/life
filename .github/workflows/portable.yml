@@ -77,13 +77,19 @@ jobs:
         with:
           bun-version-file: package.json
           no-cache: true
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: bun-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
           key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: |
             bun-cache-${{ runner.os }}-
       - run: bun install --frozen-lockfile --ignore-scripts
+      - if: github.ref == 'refs/heads/main' && steps.bun-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - id: digests
         name: Compute group input digests
         env:
@@ -199,7 +205,8 @@ jobs:
         with:
           bun-version-file: package.json
           no-cache: true
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: bun-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
           key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
@@ -211,6 +218,12 @@ jobs:
           git config --global user.name "Life CI"
           git config --global user.email "ci@example.com"
           bun install --frozen-lockfile --ignore-scripts
+      # Linux bun-cache is already saved once by plan; only save macOS here on main to avoid branch duplicates.
+      - if: github.ref == 'refs/heads/main' && github.job == 'check' && runner.os == 'macOS' && steps.bun-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - name: Check the live GNU process table
         if: runner.os == 'Linux'
         run: |
@@ -332,9 +345,10 @@ jobs:
             chmod +x "$TOOLS_DIR/swiftlint" "$TOOLS_DIR/ast-grep" "$TOOLS_DIR/sg"
           fi
           echo "$TOOLS_DIR" >> "$GITHUB_PATH"
-      - name: Cache Swift package dependencies
+      - id: swift-deps-cache
+        name: Restore Swift package dependencies
         if: matrix.group == 'apple'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/Library/Caches/life-spm
@@ -403,6 +417,16 @@ jobs:
             fi
             exit "$rc"
           fi
+      # Save Swift package deps only on unfiltered green main runs so feature/promotion branches never hoard copies.
+      - name: Save Swift package dependencies
+        if: "success() && github.job == 'check' && matrix.group == 'apple' && inputs.filter == '' && github.ref == 'refs/heads/main' && steps.swift-deps-cache.outputs.cache-hit != 'true'"
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/life-spm
+            .build/SourcePackages
+            apps/mac/Frameworks
+          key: swift-deps-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift', 'scripts/packaging/app.ts') }}
       # Main may be red: what it compiled is saved even when a test fails, since the next build recompiles what is stale.
       # Editing `path` starts an empty cache for every branch until main saves one.
       - id: prepare-swift-cache
@@ -557,7 +581,7 @@ jobs:
             exit 0
           fi
           ids=$(jq -r --arg saved_key "$SAVED_KEY" \
-            '[.[] | select(.ref == "refs/heads/main" and ((.key // "") | startswith("swift-build-v2-")))] | sort_by([.key == $saved_key, .createdAt, .id]) | reverse | .[2:] | .[].id' \
+            '[.[] | select(.ref == "refs/heads/main" and ((.key // "") | startswith("swift-build-v2-")))] | sort_by([.key == $saved_key, .createdAt, .id]) | reverse | .[1:] | .[].id' \
             <<< "$caches")
           failed=0
           while IFS= read -r id; do
@@ -607,7 +631,8 @@ jobs:
         with:
           bun-version-file: package.json
           no-cache: true
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: bun-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
           key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
@@ -618,6 +643,11 @@ jobs:
           go-version: "1.27.4"
           cache: false
       - run: bun install --frozen-lockfile --ignore-scripts
+      - if: github.ref == 'refs/heads/main' && steps.bun-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - name: Install librsvg for icon rendering
         run: |
           if ! command -v rsvg-convert >/dev/null 2>&1; then
