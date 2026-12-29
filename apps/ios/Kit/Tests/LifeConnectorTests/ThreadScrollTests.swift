@@ -143,28 +143,27 @@ import Testing
     #expect(state.mode == .bottom)
     #expect(state.anchorsBottomOnSizeChanges == true)
 
-    // Fix #2: .sent -> settle with NO drag and NO geometry change returns to .bottom when at bottom (#2/#7).
-    var settledAtBottom = ThreadScrollState()
-    settledAtBottom.applyJump(.sent(firstTurn))
-    #expect(settledAtBottom.anchorsBottomOnSizeChanges == false)
-    settledAtBottom.settleWorking()
-    #expect(settledAtBottom.mode == .bottom)
-    #expect(settledAtBottom.anchorsBottomOnSizeChanges == true)
+    // Decide by what changed, not by when:
+    // 1. Keyboard opens immediately after a medium answer lands (0 ms wait, no drag): viewport shrank while at bottom
+    //    -> stay at bottom (#2/#7) without flipping .reading -> .bottom.
+    var afterSend = ThreadScrollState()
+    afterSend.applyJump(.sent(firstTurn))
+    #expect(afterSend.mode == .reading)
+    #expect(afterSend.anchorsBottomOnSizeChanges == false)
+    #expect(afterSend.shouldFollowViewportShrink(wasAtBottom: true, viewportShrank: true) == true)
+    #expect(afterSend.mode == .reading)
 
-    // Still working with no drag stays .reading.
-    var stillWorking = ThreadScrollState()
-    stillWorking.applyJump(.sent(firstTurn))
-    stillWorking.applyGeometry(isAtBottom: true, holdsAnswerRoom: false)
-    #expect(stillWorking.mode == .reading)
-    #expect(stillWorking.anchorsBottomOnSizeChanges == false)
+    // 2. Late content growth (rich visual after 250 ms, late card): viewport did not shrink -> never auto-follow.
+    #expect(afterSend.shouldFollowViewportShrink(wasAtBottom: true, viewportShrank: false) == false)
+    #expect(afterSend.anchorsBottomOnSizeChanges == false)
 
-    // Long settled answer (not at bottom) stays .reading even after settling.
-    var longSettled = ThreadScrollState()
-    longSettled.applyJump(.sent(firstTurn))
-    longSettled.applyGeometry(isAtBottom: false, holdsAnswerRoom: false)
-    longSettled.settleWorking()
-    #expect(longSettled.mode == .reading)
-    #expect(longSettled.anchorsBottomOnSizeChanges == false)
+    // 3. Offline ask drops to .waiting and is answered later: stays .reading, never followed.
+    afterSend.applyGeometry(isAtBottom: true, holdsAnswerRoom: false)
+    #expect(afterSend.mode == .reading)
+    #expect(afterSend.anchorsBottomOnSizeChanges == false)
+
+    // 4. Scrolled up when keyboard opens (wasAtBottom == false): never moves (#3).
+    #expect(afterSend.shouldFollowViewportShrink(wasAtBottom: false, viewportShrank: true) == false)
 
     // Inline question reply holds position without scrolling.
     state.applyJump(.hold)

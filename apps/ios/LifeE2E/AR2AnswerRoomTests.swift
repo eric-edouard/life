@@ -85,11 +85,10 @@ import XCTest
             XCTAssertEqual(bubble1.frame.maxY, bubble1End, accuracy: 1.0, "room persisted after leaving and returning")
         }
 
-        // 6. Medium answer settles (no scroll), then open real keyboard: last line must stay visible above composer (#2/#7).
+        // 6. Medium answer lands, then open real keyboard IMMEDIATELY (no wait, no scroll): last line stays visible (#2/#7).
         send("List the five errands for Friday.")
         let mediumEnd = text("post office before four")
         appears(mediumEnd, "medium answer settled")
-        Thread.sleep(forTimeInterval: 0.6)
         field.tap()
         appears(app.keyboards.firstMatch, "keyboard over medium answer")
         comesToRest(mediumEnd)

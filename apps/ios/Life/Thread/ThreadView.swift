@@ -139,22 +139,6 @@ struct ThreadView: View, Equatable {
         turn.origin == nil ? turn.response : turn.entry
     }
 
-    /// Waits for the settling answer's layout and scroll geometry before returning to `.bottom`, so a long
-    /// non-streamed answer never flips to `.bottom` on the pre-layout `isAtBottom == true` frame (#6).
-    private func settleWorkingAfterLayout() async {
-        guard !thread.isWorking else { return }
-        do {
-            try await Task.sleep(for: .milliseconds(150))
-        } catch {
-            return
-        }
-        guard !thread.isWorking else { return }
-        scrollState.settleWorking()
-        if thread.keepsBottomOnGrowth != scrollState.anchorsBottomOnSizeChanges {
-            thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
-        }
-    }
-
     /// Scrolls up only as far as a question's end needs to clear the field, and never past its start.
     private func keepAboveField(_ question: CGRect) {
         place.question = question
@@ -711,11 +695,11 @@ struct ThreadView: View, Equatable {
         // changes (keyboard open, composer expansion). `.pinned` and `.reading` keep top anchoring so streaming,
         // rich visual rendering, or keyboard focus while scrolled up never jumps.
         .defaultScrollAnchor(scrollState.anchorsBottomOnSizeChanges ? .bottom : .top, for: .sizeChanges)
+        .onChange(of: scrollState.anchorsBottomOnSizeChanges, initial: true) { _, anchors in
+            if thread.keepsBottomOnGrowth != anchors { thread.keepsBottomOnGrowth = anchors }
+        }
         .onChange(of: thread.isWorking) { _, isWorking in
             if !isWorking { thread.drainNextQueuedAskIfIdle() }
-        }
-        .task(id: thread.isWorking) {
-            await settleWorkingAfterLayout()
         }
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom
@@ -773,8 +757,13 @@ struct ThreadView: View, Equatable {
                 holdsAnswerRoom: thread.isWorking && answerRoom.hasRoom
             )
             if next != scrollState { scrollState = next }
-            if thread.keepsBottomOnGrowth != scrollState.anchorsBottomOnSizeChanges {
-                thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
+            // Decide by what changed: if the viewport shrank (keyboard/composer) while at the bottom, keep the bottom
+            // visible without flipping `.reading` -> `.bottom` (so late content growth still never auto-follows).
+            if scrollState.shouldFollowViewportShrink(
+                wasAtBottom: before.isAtBottom,
+                viewportShrank: metrics.viewportHeight < before.viewportHeight
+            ), place.phase != .interacting, !scrollState.anchorsBottomOnSizeChanges {
+                place.scrollToBottom(animated: false)
             }
             followUnread(unread, firstDrawn: first)
             showEarlierIfNeeded(lines, before: first)
@@ -800,9 +789,6 @@ struct ThreadView: View, Equatable {
                     }
                 }
                 showEarlierIfNeeded(lines, before: first)
-            }
-            if thread.keepsBottomOnGrowth != scrollState.anchorsBottomOnSizeChanges {
-                thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             }
         }
         .onChange(of: lines.isEmpty ? nil : lines[first].turnID, initial: true) {
@@ -852,14 +838,12 @@ struct ThreadView: View, Equatable {
             guard let jump else { return }
             if jump.target == .hold {
                 scrollState.applyJump(.hold)
-                thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
                 thread.scroll.clear(jump.token)
                 return
             }
             place.isPlacedByHim = false
             let holds = thread.isWorking && answerRoom.hasRoom
             scrollState.applyJump(jump.target, holdsAnswerRoom: holds)
-            thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             switch jump.target {
             case .bottom, .firstMessage:
                 scrollToBottom(animated: place.viewportHeight > 0, token: jump.token)

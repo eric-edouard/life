@@ -111,12 +111,11 @@ public struct ThreadScrollState: Equatable, Sendable {
         }
     }
 
-    /// Life finished working (called after the settled answer has laid out): if already at the bottom, return to
-    /// `.bottom` without needing a drag so keyboard/composer growth never covers the answer (#2, #7).
-    public mutating func settleWorking() {
-        if isAtBottom, mode == .reading {
-            mode = .bottom
-        }
+    /// True when the viewport shrank (keyboard / composer growth) while the user was at the bottom: stay at the
+    /// bottom even in `.reading` mode, without flipping to `.bottom` (so later content growth — streaming, rich
+    /// visuals after 250 ms, offline asks answered later — still never auto-follows).
+    public func shouldFollowViewportShrink(wasAtBottom: Bool, viewportShrank: Bool) -> Bool {
+        viewportShrank && wasAtBottom
     }
 
     /// User began dragging the scroll view.
