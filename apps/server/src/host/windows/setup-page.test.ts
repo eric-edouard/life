@@ -1148,7 +1148,6 @@ test.skipIf(!browser)(
       const retry = page.locator("[data-retry-connection]");
       expect(await retry.isEnabled()).toBe(true);
       life.down = false;
-      await retry.click();
       expect(await pressableOf(page, false, controls)).toEqual([true, true]);
       await page.locator("#go").click();
       await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
