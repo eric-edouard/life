@@ -539,6 +539,9 @@ export async function readOpenRouterRoute(
       ?.hosts ?? [];
   return {
     hosts,
+    ...(retention === "nothing" &&
+      options.pin === undefined &&
+      !hosts.length && { isWaitingForHost: true }),
     // A parallel lookup can outlive this snapshot or the owner's consent.
     isCurrent: () =>
       clock().getTime() < until &&
@@ -605,12 +608,11 @@ export function rethrowModelPause(error: unknown) {
 export async function isMemoryModelPaused(engine: string) {
   if (engine !== "openrouter") return false;
   const cfg = settings().openrouter;
-  return !!(
-    await readOpenRouterRoute(
-      cfg?.model ?? FLASH_MODEL,
-      cfg?.speed ?? "balanced"
-    )
-  ).pause;
+  const route = await readOpenRouterRoute(
+    cfg?.model ?? FLASH_MODEL,
+    cfg?.speed ?? "balanced"
+  );
+  return !!route.pause || route.isWaitingForHost === true;
 }
 
 const fmtUsd = (amount: number): string =>
