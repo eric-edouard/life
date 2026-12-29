@@ -6,7 +6,6 @@ import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.FakeLife.Companion.cutOff
-import com.ericedouard.life.settings.SettingsModel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -37,7 +36,7 @@ import java.net.ServerSocket
 import java.net.InetAddress
 import com.ericedouard.life.settings.changeSetting
 import com.ericedouard.life.thread.readLifeConversation
-import com.ericedouard.life.settings.readReporting
+import com.ericedouard.life.settings.canInviteReporting
 import com.ericedouard.life.settings.readSettings
 import com.ericedouard.life.settings.setReporting
 
@@ -95,26 +94,28 @@ class ConnectorTest {
         assertTrue(failure { api.readSettings() } is LifeError.Failed)
     }
 
-    /** Mixed choices survive edits to one report. */
+    /** Only a host advertising unanswered reports can invite. A refusal sends both values. */
     @Test fun reportChoicesAreIndependent() = runBlocking {
         val credentials = life.pair()
         val api = LifeAPI(MCPClient(FakeLife.Memory(credentials)), credentials.pairingId)
-        fun reports(analytics: Boolean, diagnostics: Boolean) {
+        fun reports(analytics: Boolean, diagnostics: Boolean, flag: String = "") {
             val rows = mapOf("reporting.analytics" to analytics, "reporting.diagnostics" to diagnostics).map { (key, value) ->
                 """{"key":"$key","label":"Reports","section":"privacy","value":$value,"isChanged":false}"""
             }
-            life.answer = { """{"version":"v1","sections":[],"settings":$rows}""" }
+            life.answer = { """{${flag}"version":"v1","sections":[],"settings":$rows}""" }
         }
-        reports(analytics = true, diagnostics = false)
-        assertEquals(mapOf("reporting.analytics" to true, "reporting.diagnostics" to false), api.readReporting())
-        val before = life.bodies.size
-        api.setReporting(emptyMap())
-        assertEquals(before, life.bodies.size)
-        api.setReporting(mapOf("reporting.analytics" to false))
+        val fresh = """"reportingUnanswered":true,"""
+        reports(false, false)
+        assertEquals(false, api.canInviteReporting())
+        reports(true, false, fresh)
+        assertEquals(false, api.canInviteReporting())
+        reports(false, false, fresh)
+        assertEquals(true, api.canInviteReporting())
+        api.setReporting(usage = false, errors = false)
         val change = Json.parseToJsonElement(life.bodies.last()).jsonObject["params"]!!.jsonObject["arguments"]
         assertEquals(
             Json.parseToJsonElement(
-                """{"changes":[{"key":"reporting.analytics","value":false}],"confirmed":true}""",
+                """{"changes":[{"key":"reporting.analytics","value":false},{"key":"reporting.diagnostics","value":false}],"confirmed":true,"initialReporting":true}""",
             ),
             change,
         )
@@ -129,7 +130,7 @@ class ConnectorTest {
                 val text = when {
                     "change_setting" in body -> if (isRefused) "Not now." else null
                     held == null -> null
-                    else -> """{"version":"v1","sections":[],"settings":[""" + listOf("analytics", "diagnostics").joinToString {
+                    else -> """{"reportingUnanswered":false,"version":"v1","sections":[],"settings":[""" + listOf("analytics", "diagnostics").joinToString {
                         """{"key":"reporting.$it","label":"Reports","section":"privacy","value":$held,"isChanged":false}"""
                     } + "]}"
                 }
@@ -138,13 +139,13 @@ class ConnectorTest {
             }
         }
         after(held = false)
-        assertEquals(null, api.setReporting(mapOf("reporting.analytics" to false)))
+        assertEquals(true, api.setReporting(false, false))
         after(held = true)
-        assertEquals(SettingsModel.NOT_KEPT, api.setReporting(mapOf("reporting.analytics" to false)))
+        assertEquals(true, api.setReporting(false, false))
         after(held = null)
-        assertEquals(SettingsModel.UNKNOWN, api.setReporting(mapOf("reporting.analytics" to false)))
+        assertEquals(false, api.setReporting(false, false))
         after(held = false, isRefused = true)
-        assertEquals("Not changed. Not now.", api.setReporting(mapOf("reporting.analytics" to false)))
+        assertEquals(false, api.setReporting(false, false))
     }
 
     @Test fun aPollNamesItsEventAndNoTool() = runBlocking {

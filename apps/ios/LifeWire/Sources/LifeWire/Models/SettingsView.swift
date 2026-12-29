@@ -580,6 +580,7 @@ public struct OpenRouterPause: Decodable, Sendable, Equatable, Identifiable {
 /// (`SettingsParts.swift`), each none when the read is narrowed to a section or key that leaves it out.
 public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesParties, VersionedRead {
     public let version: String?
+    public let reportingUnanswered: Bool?
     public let aiOverview: AIAccountsOverview?
     public let openRouterModels: [OpenRouterCatalogModel]?
     public let openRouterPauses: [OpenRouterPause]?
@@ -998,7 +999,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, aiOverview, openRouterModels, openRouterPauses, sections, settings, macSteps, macStepWords,
+        case version, reportingUnanswered, aiOverview, openRouterModels, openRouterPauses, sections, settings, macSteps,
+            macStepWords,
             pairedApps, connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, speechModels,
             automation, yesterday, setupSteps, agentScopes, myConversationsNeeds, openPairingExpiresAt,
             lockedPairingExpiresAt, usedPairingExpiresAt, hiddenInLife, nightlyReport, plugins
@@ -1007,6 +1009,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(String.self, forKey: .version)
+        reportingUnanswered = try c.decodeIfPresent(Bool.self, forKey: .reportingUnanswered)
         aiOverview = try c.decodeIfPresent(AIAccountsOverview.self, forKey: .aiOverview)
         openRouterModels = try c.decodeIfPresent([OpenRouterCatalogModel].self, forKey: .openRouterModels)
         openRouterPauses = try c.decodeIfPresent([OpenRouterPause].self, forKey: .openRouterPauses)
@@ -1060,12 +1063,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         return choices
     }
 
-    public func reportingChanges(_ edits: [String: Bool]) -> [SettingChangeRequest.Change]? {
-        guard let held = reportingChoices else { return nil }
-        return held.keys.sorted().compactMap { key in
-            guard let value = edits[key], value != held[key] else { return nil }
-            return .init(key: key, value: .bool(value))
-        }
+    public var canInviteReporting: Bool {
+        reportingUnanswered == true && reportingChoices?.values.allSatisfy { !$0 } == true
     }
 
     /// A section's values line on the root (rows Life defines elsewhere `leading`, his defaults): its first changed
@@ -1093,13 +1092,17 @@ public struct SettingChangeRequest: Encodable, Sendable {
 
     public let changes: [Change]
     public let confirmed: Bool?
+    public let initialReporting: Bool?
     public let acceptsRetention: String?
 
     public init(key: String, value: SettingValue, confirmed: Bool, acceptsRetention: String? = nil) {
         self.init(changes: [Change(key: key, value: value)], confirmed: confirmed, acceptsRetention: acceptsRetention)
     }
 
-    public init(changes: [Change], confirmed: Bool = false, acceptsRetention: String? = nil) {
+    public init(
+        changes: [Change], confirmed: Bool = false, acceptsRetention: String? = nil, initialReporting: Bool = false
+    ) {
+        self.initialReporting = initialReporting ? true : nil
         self.changes = changes
         self.confirmed = confirmed ? true : nil
         self.acceptsRetention = acceptsRetention

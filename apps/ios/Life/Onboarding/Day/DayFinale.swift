@@ -17,7 +17,9 @@ struct DayFinale: View {
     @State private var page = SetupPage.health
     @State private var isPlaying = false
     @State private var isTrying = false
-    @State private var community = false
+    @Environment(LifeSettingsActions.self) private var actions
+    @State private var eligible: String?
+    @State private var community: String?
 
     private var pages: [SetupPage] { walk.dayPages }
     /// Only phone pages drive "See what's off" and "Set this up"; computer moments stay read-only status.
@@ -26,10 +28,14 @@ struct DayFinale: View {
 
     var body: some View {
         DaySwap(id: community, value: community) { show in
-            if show {
-                CommunityInvitation(finish: finish)
+            if let show {
+                CommunityInvitation(client: show, finish: finish)
             } else {
                 day.task(id: walk.hasUnresolvedHostVoiceOrPendant) { await retryUnresolvedSteps() }
+                    .task {
+                        guard !onboarding.isAgain else { return }
+                        eligible = await actions.reportingInvitation()
+                    }
             }
         }
     }
@@ -82,7 +88,7 @@ struct DayFinale: View {
     }
 
     private func leaveDay() {
-        if onboarding.isAgain { finish() } else { community = true }
+        if let eligible { community = eligible } else { finish() }
     }
 
     /// Every line has its room from the start, so nothing jumps once the day has played.
@@ -90,14 +96,14 @@ struct DayFinale: View {
         let isSettingUp = !isPlaying && page.isPhonePage && !isOn(page)
         return VStack(spacing: Metrics.Spacing.xs) {
             if off.isEmpty {
-                DayButton(title: onboarding.isAgain ? "Open Life" : "Continue", act: leaveDay)
+                DayButton(title: eligible == nil ? "Open Life" : "Continue", act: leaveDay)
             } else {
                 DayButton(title: isSettingUp ? "Set this up" : "See what’s off") {
                     if isSettingUp { setUp(page) } else if let next = off.first { page = next }
                 }
                 .modifier(Kept(isShown: !isPlaying))
                 // Always here: a tap that comes late still opens Life.
-                DayQuiet(title: onboarding.isAgain ? "Open Life" : "Continue", act: leaveDay)
+                DayQuiet(title: eligible == nil ? "Open Life" : "Continue", act: leaveDay)
             }
             if walk.hasUnresolvedHostVoiceOrPendant {
                 offlineVoiceRetry.modifier(Kept(isShown: !isPlaying))
@@ -182,76 +188,71 @@ struct DayMomentPicture: View {
 }
 
 private struct CommunityInvitation: View {
+    let client: String
     let finish: () -> Void
     @Environment(LifeSettingsActions.self) private var actions
-    @State private var choices: [String: Bool]?
-    @State private var edits: [String: Bool] = [:]
-    @State private var attempt = 0
-    @State private var checking = true
+    @State private var usage = false
+    @State private var errors = false
+    @State private var expanded = false
     @State private var saving = false
-    @State private var problem: String?
+    @State private var failed = false
 
     var body: some View {
         DayPage(
             title: "Help make Life better for everyone",
-            lead:
-                "Life is open source. If pairing keeps failing, your reports can show us which step needs a fix."
+            lead: "Life is open source. A problem you share can be fixed for everyone."
         ) {
-            CommunitySun(count: (choices ?? [:]).merging(edits) { _, new in new }.values.filter { $0 }.count)
+            CommunityMark(usage: usage, errors: errors)
         } middle: {
             VStack(spacing: Metrics.Spacing.m) {
-                if let choices {
-                    choice("reporting.analytics", "Share usage", "Feature counts, timing, setup and sync", choices)
-                    choice("reporting.diagnostics", "Share diagnostics", "Crash and error categories", choices)
-                    Text(
-                        "Life’s developer gets reports through PostHog EU. They include platform, build and a random ID per switch. PostHog sees your IP address. No messages or recordings."
-                    )
-                    if choices.values.contains(true) {
-                        Text("Earlier versions switched these on automatically.")
+                choice("Share feature usage", "Which features you use, and how setup and sync go", $usage)
+                choice("Share error reports", "What kind of crash or error happened", $errors)
+                Text(
+                    "Reports go to Life’s developer through PostHog EU, which sees your IP address. They never include your words, messages or recordings."
+                )
+                DisclosureGroup("What’s in a report", isExpanded: $expanded) {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                        Text(
+                            "Feature usage, like “Asked a question”. Counts and time spent. How setup, pairing, voice training, sync and updates went. Network, permission and settings changes, and the pendant’s version. Once a day, the computer’s type, memory size and system, and whether a phone, pendant, backup, agents and voice are on."
+                        )
+                        Text(
+                            "Error reports, like “An update failed”. The kind of failure, any error number, which part of Life and how often. For AI, which provider and whether it was a limit, sign-in or update."
+                        )
+                        Text("Both carry the app version, the system and a random ID, a different one for each switch.")
+                        Text("Never names, accounts, searches, answers or error text.")
+                    }
+                }
+                VStack(spacing: Metrics.Spacing.xs) {
+                    Text("One choice for your phones and computer.")
+                    if usage || errors {
+                        Text("Reports start when you open Life.")
+                    } else {
+                        Text("No reports are sent.")
                     }
                     Text("Change anytime in Settings → Privacy.")
-                } else if checking {
-                    Text("Checking your choices…")
-                } else {
-                    Text("Can’t reach your computer. You can choose later in Settings → Privacy.")
-                    DayQuiet(title: "Try again") { attempt += 1 }
                 }
-                if let problem { Text(problem) }
+                if failed { Text("Your computer didn’t answer. Your choice may not be saved.") }
             }
             .font(.line).foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
             .disabled(saving)
         } foot: {
-            if edits.isEmpty {
-                DayButton(title: "Open Life", act: finish)
-            } else {
-                DayButton(title: "Save and open Life", isBusy: saving) {
-                    guard !saving else { return }
-                    saving = true
-                    Task {
-                        problem = await actions.setReporting(edits)
-                        saving = false
-                        if problem == nil { finish() }
-                    }
+            DayButton(title: failed ? "Try again" : "Open Life", isBusy: saving) {
+                guard !saving else { return }
+                saving = true
+                Task {
+                    failed = !(await actions.setReporting(client: client, usage: usage, errors: errors))
+                    saving = false
+                    if !failed { finish() }
                 }
-                DayQuiet(title: problem == nil ? "Skip changes" : "Open Life", act: finish).disabled(saving)
             }
-        }
-        .task(id: attempt) {
-            checking = true
-            choices = await actions.readReporting()
-            checking = false
+            if failed { DayQuiet(title: "Open Life", act: finish).disabled(saving) }
         }
     }
 
-    private func choice(_ key: String, _ title: String, _ detail: String, _ held: [String: Bool]) -> some View {
-        Toggle(
-            isOn: Binding {
-                edits[key] ?? held[key] ?? false
-            } set: { wanted in
-                edits[key] = held[key] == wanted ? nil : wanted
-            }
-        ) {
+    private func choice(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, _ value: Binding<Bool>) -> some View
+    {
+        Toggle(isOn: value) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 Text(title).font(.rowTitle).foregroundStyle(Palette.fg)
                 Text(detail)
@@ -260,36 +261,59 @@ private struct CommunityInvitation: View {
     }
 }
 
-/// Five little faces under the same rising sun as the day the owner just played.
-private struct CommunitySun: View {
-    let count: Int
+private struct CommunityMark: View {
+    let usage: Bool
+    let errors: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    // The points inside Life’s letter on a staggered grid.
+    private static let rows = [
+        [170, 204, 238, 272, 306],
+        [187, 221, 255],
+        [204, 238],
+        [187, 221, 255],
+        [170, 204, 238],
+        [187, 221],
+        [170, 204, 238],
+        [153, 187, 221],
+        [170, 204],
+        [153, 187, 221],
+        [136, 170, 204],
+        [153, 187, 221],
+        [136, 170, 204],
+        [119, 153, 187],
+        [136, 170, 204],
+        [119, 153, 187],
+        [102, 136, 170, 476],
+        [119, 153, 187, 459],
+        [102, 136, 170, 408, 442],
+        [85, 119, 153, 357, 391, 425, 459],
+        [34, 68, 102, 136, 170, 204, 238, 272, 306, 340, 374, 408, 442],
+    ]
 
     var body: some View {
         ZStack {
-            ZStack {
-                ForEach(0..<12, id: \.self) { ray in
-                    Capsule().fill(Palette.ai).frame(width: 3, height: 9)
-                        .offset(y: -31).rotationEffect(.degrees(Double(ray) * 30))
+            ForEach(Self.rows.indices, id: \.self) { row in
+                ForEach(Self.rows[row], id: \.self) { x in
+                    dot(x, row)
                 }
-                Circle().fill(Palette.ai).frame(width: 40, height: 40)
-            }
-            .scaleEffect(1 + CGFloat(count) * 0.1)
-            .offset(y: -29 - CGFloat(count) * 6)
-            ForEach(-2..<3, id: \.self) { i in
-                let color = i == 0 ? Palette.ai : abs(i) == 1 ? Palette.fg : Palette.ok
-                VStack(spacing: 4) {
-                    HStack(spacing: 6) {
-                        Circle().fill(Palette.raised).frame(width: 3, height: 3)
-                        Circle().fill(Palette.raised).frame(width: 3, height: 3)
-                    }
-                    .frame(width: 26, height: 26).background(color, in: Circle())
-                    Capsule().fill(color).frame(width: 42, height: 20)
-                }
-                .rotationEffect(.degrees(Double(i) * 8))
-                .offset(x: CGFloat(i) * 42, y: 44 - CGFloat(i * i) * 7)
             }
         }
-        .motion(Motion.onboardingStep, value: count)
+        .frame(width: 98, height: 125)
         .accessibilityHidden(true)
+    }
+
+    private func dot(_ x: Int, _ row: Int) -> some View {
+        let lit = row < 13 ? usage : errors
+        let seed = (x * 7 + row * 11) % 31
+        let size = CGFloat(4 + seed % 3)
+        let delay = Double(abs(row - (row < 13 ? 7 : 19))) * 0.035
+        return Circle()
+            .fill(lit ? Palette.faceHues[seed % 7].color : Palette.fg)
+            .frame(width: size, height: size)
+            .opacity(lit ? 1 : 0.45 + Double(seed) / 55)
+            .scaleEffect(lit ? 1.12 : 1)
+            .offset(x: CGFloat(x - 246) / 5, y: CGFloat(row * 30 - 298) / 5)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.32).delay(lit ? delay : 0), value: lit)
     }
 }

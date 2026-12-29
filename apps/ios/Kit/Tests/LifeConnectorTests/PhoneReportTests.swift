@@ -33,15 +33,13 @@ import Testing
     #expect(PhoneReport.pendantFirmware(kind: "omi", revision: "", seconds: 0) == nil)
 }
 
-@Test func onboardingChangesOnlyTheSelectedReport() throws {
-    let view = try SettingsView.parsed(wireText("life/read_settings.json"))
-    let choices = try #require(view.reportingChoices)
-    #expect(choices.count == 2)
-    #expect(view.reportingChanges(choices) == [])
-    #expect(view.reportingChanges([:]) == [])
-    let key = "reporting.analytics"
-    let wanted = choices[key] != true
-    #expect(view.reportingChanges([key: wanted, "reporting.setup": true]) == [.init(key: key, value: .bool(wanted))])
+@Test func onboardingRequiresFreshUnansweredReporting() throws {
+    let raw = try wireText("life/read_settings.json")
+    let view = try SettingsView.parsed(raw)
+    #expect(view.reportingChoices?.count == 2)
+    #expect(!view.canInviteReporting)
+    let fresh = try SettingsView.parsed("{\"reportingUnanswered\":true," + raw.dropFirst())
+    #expect(fresh.canInviteReporting)
 }
 
 @Test func phoneSetupObservationsAreBoundedAndNeverCarryWordsOrTimestamps() throws {

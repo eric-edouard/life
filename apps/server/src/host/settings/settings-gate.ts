@@ -101,7 +101,7 @@ export function reportingUnanswered({ reporting }: Settings) {
   );
 }
 
-const alreadyAnswered = Symbol("reporting answered");
+const alreadyAnswered = new Error("reporting answered");
 
 /** Refuses a scope naming none of his areas or projects of `truth/`: a typo would limit nothing. */
 function unknownScopesRefused(scopes: readonly string[]) {

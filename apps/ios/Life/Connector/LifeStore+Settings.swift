@@ -198,13 +198,20 @@ extension LifeStore {
         }
     }
 
-    func setReporting(_ edits: [String: Bool]) async -> String? {
-        guard await rereadSettings(), let changes = settings.value?.reportingChanges(edits) else {
-            return "Couldn’t check your choices. Try again or check Settings → Privacy."
-        }
-        guard !changes.isEmpty else { return nil }
-        return await write({ try await $0.changeSetting(SettingChangeRequest(changes: changes, confirmed: true)) }) {
-            await self.refreshSettings()
+    func setReporting(usage: Bool, errors: Bool) async -> Bool {
+        guard whyOutOfReach == nil else { return false }
+        let request = SettingChangeRequest(
+            changes: [
+                .init(key: "reporting.analytics", value: .bool(usage)),
+                .init(key: "reporting.diagnostics", value: .bool(errors)),
+            ], confirmed: true, initialReporting: true)
+        do {
+            _ = try await api.changeSetting(request)
+            await refreshSettings()
+            return true
+        } catch {
+            guard await rereadSettings() else { return false }
+            return settings.value?.reportingUnanswered == false
         }
     }
 

@@ -858,7 +858,7 @@ export function createStepsUI(ctx) {
       const report =
         moveState.app?.phonePaired === true
           ? ""
-          : `<div><label class="toggle-row">Share setup progress<input class="switch" type="checkbox" role="switch" data-setup-report${access.busy ? " disabled" : ""}${reportChecked ? " checked" : ""}></label><div class="toggle-note">${reportChecked === true ? "Until your phone is paired, Life sends steps, outcomes and wait times to its developer via PostHog EU." : "When on, Life sends steps, outcomes and wait times to its developer via PostHog EU until your phone is paired."} PostHog sees your IP address and a random ID. Your answers stay private.</div>${reportErr}</div>`;
+          : `<div><label class="toggle-row">Share setup progress<input class="switch" type="checkbox" role="switch" data-setup-report${access.busy ? " disabled" : ""}${reportChecked ? " checked" : ""}></label><div class="toggle-note">If setup gets stuck, Life’s developer sees which step and can fix it for the next person. Runs from Start until your phone is paired. Sends steps, outcomes and wait times through PostHog EU, which sees your IP address and a random ID. Never your answers or accounts.</div>${reportErr}</div>`;
       return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. You can review sharing in Settings → Privacy.</p>${report}<div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div>${checks}${welcomeMoveHtml(moveState)}`;
     },
     computer_screen: () => /** @type {() => string} */ (computerScreenPage)(),

@@ -62,11 +62,13 @@ internal suspend fun LifeAPI.changeSettings(
     values: Map<String, JsonElement>,
     confirmed: Boolean,
     acceptsRetention: String? = null,
+    initialReporting: Boolean = false,
 ): String {
     val arguments = buildJsonObject {
         putJsonArray("changes") {
             values.forEach { (key, value) -> add(JsonObject(mapOf("key" to JsonPrimitive(key), "value" to value))) }
         }
+        if (initialReporting) put("initialReporting", true)
         if (confirmed) put("confirmed", true)
         if (acceptsRetention != null) put("acceptsRetention", acceptsRetention)
     }
@@ -94,33 +96,26 @@ suspend fun LifeAPI.readIntegrations(): List<Integration> {
     return failingAsLifeError { LifeAPI.json.decodeFromString(text) }
 }
 
-private val REPORTING = listOf("reporting.analytics", "reporting.diagnostics")
-
-suspend fun LifeAPI.readReporting(): Map<String, Boolean> {
+suspend fun LifeAPI.canInviteReporting(): Boolean {
     val view = readSettings()
-    return REPORTING.associateWith { key ->
-        when (view.setting(key)?.takeUnless { it.isUnavailable }?.value) {
-            JsonPrimitive(true) -> true
-            JsonPrimitive(false) -> false
-            else -> throw LifeError.Failed(SettingsModel.UNKNOWN)
-        }
+    return view.reportingUnanswered == true && listOf("reporting.analytics", "reporting.diagnostics").all { key ->
+        view.setting(key)?.takeUnless { it.isUnavailable }?.value == JsonPrimitive(false)
     }
 }
 
-/** Only edited choices cross the wire. Settle a lost reply against those keys alone. */
-suspend fun LifeAPI.setReporting(edits: Map<String, Boolean>): String? {
-    require(edits.keys.all { it in REPORTING })
-    if (edits.isEmpty()) return null
+suspend fun LifeAPI.setReporting(usage: Boolean, errors: Boolean): Boolean {
     try {
-        changeSettings(edits.mapValues { JsonPrimitive(it.value) }, confirmed = true)
-        return null
+        changeSettings(
+            mapOf("reporting.analytics" to JsonPrimitive(usage), "reporting.diagnostics" to JsonPrimitive(errors)),
+            confirmed = true, initialReporting = true,
+        )
+        return true
     } catch (e: LifeError) {
-        if (!e.isLost) return "Not changed. ${e.reason}"
+        if (!e.isLost) return false
     }
-    val held = try {
-        readReporting()
+    return try {
+        readSettings().reportingUnanswered == false
     } catch (_: LifeError) {
-        return SettingsModel.UNKNOWN
+        false
     }
-    return SettingsModel.NOT_KEPT.takeIf { edits.any { (key, wanted) -> held[key] != wanted } }
 }

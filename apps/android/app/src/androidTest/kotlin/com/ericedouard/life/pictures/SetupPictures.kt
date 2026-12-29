@@ -47,14 +47,17 @@ class SetupPictures : Pictures() {
                 if (sharing) "community-share" else "community-off", "Help improve Life",
                 "Optional independent usage and diagnostics switches before leaving setup.",
                 Look.Light, Look.Dark, Look.LargeText,
-                life = at(SetupRecord(isBegun = true, isOpen = true)),
+                life = at(SetupRecord(isBegun = true, isOpen = true)) {
+                    val raw = requireNotNull(MadeUpLife.fixture("read_settings"))
+                    MadeUpLife(says = mapOf("read_settings" to raw.replaceFirst("{", """{"reportingUnanswered":true,""")))
+                },
                 cursor = SetupWalkCursor(page = SetupPage.Health.id, laterPages = SetupPage.phonePages.map { it.id }),
             ) {
                 scrollTo("Continue")
                 tap("Continue")
-                scrollTo("Share usage")
-                if (sharing) tap("Share usage")
-                scrollTo(if (sharing) "Save and open Life" else "Open Life")
+                scrollTo("Share feature usage")
+                if (sharing) tap("Share feature usage")
+                scrollTo("Open Life")
             }
         }
     }

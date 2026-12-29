@@ -43,7 +43,9 @@ const call = async (bearer: string, name: string, args: object) => {
 test("only the first paired reporting answer wins, including two refusals", async () => {
   const app = await his();
   const read = async () =>
-    JSON.parse((await call(app, "read_settings", {})).text);
+    JSON.parse((await call(app, "read_settings", {})).text) as {
+      reportingUnanswered?: boolean;
+    };
   const answer = (value: boolean) => ({
     changes: ["reporting.analytics", "reporting.diagnostics"].map((key) => ({
       key,
@@ -107,7 +109,7 @@ test("concurrent reporting submissions and retries never replace the first pair"
       { by: "tap", initialReporting: true }
     );
   const results = await Promise.all([save(true), save(false)]);
-  expect(results.map((r) => r.length).sort()).toEqual([0, 2]);
+  expect(results.map((r) => r.length).sort((a, b) => a - b)).toEqual([0, 2]);
   const first = readSettings().reporting;
   expect(Array.isArray(first?.analytics)).not.toBe(
     Array.isArray(first?.diagnostics)

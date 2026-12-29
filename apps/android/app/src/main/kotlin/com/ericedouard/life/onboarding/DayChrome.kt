@@ -33,8 +33,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -47,7 +47,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.settings.SwitchRow
-import com.ericedouard.life.settings.readReporting
+import com.ericedouard.life.settings.canInviteReporting
 import com.ericedouard.life.settings.setReporting
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Motion
@@ -179,10 +179,15 @@ fun DayFinale(
     pairedKind: PendantKind? = null,
 ) {
     val brand = Brand.current
-    var community by rememberSaveable { mutableStateOf(false) }
-    val leaveDay = { if (isAgain) onFinish() else community = true }
+    val pairing = api()?.pairingId
+    var eligible by remember(pairing) { mutableStateOf(false) }
+    var community by remember(pairing) { mutableStateOf(false) }
+    LaunchedEffect(pairing, isAgain) {
+        eligible = !isAgain && try { api()?.canInviteReporting() == true } catch (_: LifeError) { false }
+    }
+    val leaveDay = { if (eligible) community = true else onFinish() }
     if (community) {
-        CommunityInvitation(api, onFinish)
+        CommunityInvitation(api, pairing, onFinish)
         return
     }
     val reduceMotion = isReducedMotion
@@ -329,7 +334,7 @@ fun DayFinale(
                 Pill("Check again", primary = false, onClick = onRetry)
             }
             if (off.isEmpty()) {
-                Pill(if (isAgain) "Open Life" else "Continue", primary = true, Modifier.fillMaxWidth(), onClick = leaveDay)
+                Pill(if (eligible) "Continue" else "Open Life", primary = true, Modifier.fillMaxWidth(), onClick = leaveDay)
             } else {
                 val isSettingUp = !isPlaying && selected.isPhonePage && !isOn
                 val primaryLabel = if (isSettingUp) "Set this up" else "See what’s off"
@@ -340,7 +345,7 @@ fun DayFinale(
                         else off.firstOrNull()?.let { selected = it }
                     }
                 }
-                Pill(if (isAgain) "Open Life" else "Continue", primary = false, Modifier.fillMaxWidth(), onClick = leaveDay)
+                Pill(if (eligible) "Continue" else "Open Life", primary = false, Modifier.fillMaxWidth(), onClick = leaveDay)
             }
         }
     }
@@ -349,94 +354,98 @@ fun DayFinale(
 private fun <T> List<T>.dropFirst(): List<T> = if (size <= 1) emptyList() else subList(1, size)
 
 @Composable
-private fun CommunityInvitation(api: () -> LifeAPI?, finish: () -> Unit) {
+private fun CommunityInvitation(api: () -> LifeAPI?, pairing: String?, finish: () -> Unit) {
     val brand = Brand.current
     val scope = rememberCoroutineScope()
-    val pairing = api()?.pairingId
-    var choices by remember(pairing) { mutableStateOf<Map<String, Boolean>?>(null) }
-    var edits by remember(pairing) { mutableStateOf(emptyMap<String, Boolean>()) }
-    var attempt by remember { mutableStateOf(0) }
-    var checking by remember { mutableStateOf(true) }
+    var usage by rememberSaveable(pairing) { mutableStateOf(false) }
+    var errors by rememberSaveable(pairing) { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(pairing, attempt) {
-        checking = true
-        choices = try { api()?.readReporting() } catch (_: LifeError) { null }
-        checking = false
-    }
+    var failed by remember { mutableStateOf(false) }
     DayPage(
         heading = "Help make Life better for everyone",
-        lead = "Life is open source. If pairing keeps failing, your reports can show us which step needs a fix.",
-        picture = { CommunitySun((choices.orEmpty() + edits).values.count { it }) },
+        lead = "Life is open source. A problem you share can be fixed for everyone.",
+        picture = { CommunityMark(usage, errors) },
         middle = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val held = choices
-                if (held != null) {
-                    fun edit(key: String, on: Boolean) {
-                        edits = if (held[key] == on) edits - key else edits + (key to on)
-                    }
-                    val current = held + edits
-                    SwitchRow("Share usage", "Feature counts, timing, setup and sync", current.getValue("reporting.analytics"), !saving) {
-                        edit("reporting.analytics", it)
-                    }
-                    SwitchRow("Share diagnostics", "Crash and error categories", current.getValue("reporting.diagnostics"), !saving) {
-                        edit("reporting.diagnostics", it)
-                    }
-                    BasicText("Life’s developer gets reports through PostHog EU. They include platform, build and a random ID per switch. PostHog sees your IP address. No messages or recordings.", style = small(brand.muted))
-                    if (true in held.values) BasicText("Earlier versions switched these on automatically.", style = small(brand.muted))
-                    BasicText("Change anytime in Settings → Privacy.", style = small(brand.muted))
-                } else if (checking) {
-                    BasicText("Checking your choices…", style = small(brand.muted))
-                } else {
-                    BasicText("Can’t reach your computer. You can choose later in Settings → Privacy.", style = small(brand.muted))
-                    Pill("Try again", primary = false) { attempt++ }
+                SwitchRow("Share feature usage", "Which features you use, and how setup and sync go", usage, !saving) { usage = it }
+                SwitchRow("Share error reports", "What kind of crash or error happened", errors, !saving) { errors = it }
+                BasicText("Reports go to Life’s developer through PostHog EU, which sees your IP address. They never include your words, messages or recordings.", style = small(brand.muted))
+                BasicText(
+                    if (expanded) "What’s in a report  ⌃" else "What’s in a report  ⌄",
+                    Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 12.dp),
+                    style = small(brand.ai),
+                )
+                if (expanded) {
+                    BasicText("Feature usage, like “Asked a question”. Counts and time spent. How setup, pairing, voice training, sync and updates went. Network, permission and settings changes, and the pendant’s version. Once a day, the computer’s type, memory size and system, and whether a phone, pendant, backup, agents and voice are on.", style = small(brand.muted))
+                    BasicText("Error reports, like “An update failed”. The kind of failure, any error number, which part of Life and how often. For AI, which provider and whether it was a limit, sign-in or update.", style = small(brand.muted))
+                    BasicText("Both carry the app version, the system and a random ID, a different one for each switch.", style = small(brand.muted))
+                    BasicText("Never names, accounts, searches, answers or error text.", style = small(brand.muted))
                 }
-                problem?.let { BasicText(it, style = small(brand.muted)) }
+                val timing = if (usage || errors) "Reports start when you open Life." else "No reports are sent."
+                BasicText("One choice for your phones and computer. $timing", style = small(brand.muted))
+                BasicText("Change anytime in Settings → Privacy.", style = small(brand.muted))
+                if (failed) BasicText("Your computer didn’t answer. Your choice may not be saved.", style = small(brand.muted))
             }
         },
     ) {
-        when {
-            saving -> DayWait("Saving choices…")
-            edits.isEmpty() -> Pill("Open Life", primary = true, Modifier.fillMaxWidth(), onClick = finish)
-            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("Save and open Life", primary = true, Modifier.fillMaxWidth()) {
-                    if (!saving) {
-                        saving = true
-                        scope.launch {
-                            val host = api()?.takeIf { it.pairingId == pairing }
-                            problem = if (host == null) "Check your choices in Settings → Privacy." else host.setReporting(edits)
-                            saving = false
-                            if (problem == null) finish()
-                        }
+        if (saving) DayWait("Saving choices…") else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill(if (failed) "Try again" else "Open Life", primary = true, Modifier.fillMaxWidth()) {
+                if (!saving) {
+                    saving = true
+                    scope.launch {
+                        failed = api()?.takeIf { it.pairingId == pairing }?.setReporting(usage, errors) != true
+                        saving = false
+                        if (!failed) finish()
                     }
                 }
-                Pill(if (problem == null) "Skip changes" else "Open Life", primary = false, Modifier.fillMaxWidth(), onClick = finish)
             }
+            if (failed) Pill("Open Life", primary = false, Modifier.fillMaxWidth(), onClick = finish)
         }
     }
 }
 
+// The points inside Life’s letter on a staggered grid.
+private val markRows = listOf(
+    listOf(170, 204, 238, 272, 306),
+    listOf(187, 221, 255),
+    listOf(204, 238),
+    listOf(187, 221, 255),
+    listOf(170, 204, 238),
+    listOf(187, 221),
+    listOf(170, 204, 238),
+    listOf(153, 187, 221),
+    listOf(170, 204),
+    listOf(153, 187, 221),
+    listOf(136, 170, 204),
+    listOf(153, 187, 221),
+    listOf(136, 170, 204),
+    listOf(119, 153, 187),
+    listOf(136, 170, 204),
+    listOf(119, 153, 187),
+    listOf(102, 136, 170, 476),
+    listOf(119, 153, 187, 459),
+    listOf(102, 136, 170, 408, 442),
+    listOf(85, 119, 153, 357, 391, 425, 459),
+    listOf(34, 68, 102, 136, 170, 204, 238, 272, 306, 340, 374, 408, 442),
+)
+
 @Composable
-private fun CommunitySun(count: Int) {
+private fun CommunityMark(usage: Boolean, errors: Boolean) {
     val brand = Brand.current
-    val lift by animateFloatAsState(count.toFloat(), tween(if (isReducedMotion) 0 else 300), label = "Sunrise")
-    Canvas(Modifier.size(224.dp, 152.dp)) {
-        val sun = center - Offset(0f, (29 + lift * 6).dp.toPx())
-        val scale = 1 + lift * 0.1f
-        repeat(12) { ray ->
-            rotate(ray * 30f, sun) {
-                drawLine(brand.ai, sun - Offset(0f, 27.dp.toPx() * scale), sun - Offset(0f, 35.dp.toPx() * scale), 3.dp.toPx(), StrokeCap.Round)
-            }
-        }
-        drawCircle(brand.ai, 20.dp.toPx() * scale, sun)
-        for (i in -2..2) {
-            val color = when (kotlin.math.abs(i)) { 0 -> brand.ai; 1 -> brand.ink; else -> brand.ok }
-            val head = center + Offset((i * 42).dp.toPx(), (32 - i * i * 7).dp.toPx())
-            rotate(i * 8f, head) {
-                drawCircle(color, 13.dp.toPx(), head)
-                for (eye in listOf(-3, 3)) drawCircle(brand.card, 1.5.dp.toPx(), head + Offset(eye.dp.toPx(), 0f))
-                val body = head + Offset(0f, 27.dp.toPx())
-                drawLine(color, body - Offset(11.dp.toPx(), 0f), body + Offset(11.dp.toPx(), 0f), 20.dp.toPx(), StrokeCap.Round)
+    val duration = if (isReducedMotion) 0 else 520
+    val upper by animateFloatAsState(if (usage) 1f else 0f, tween(duration), label = "Usage")
+    val lower by animateFloatAsState(if (errors) 1f else 0f, tween(duration), label = "Errors")
+    Canvas(Modifier.size(98.dp, 125.dp)) {
+        val scale = size.height / 625f
+        markRows.forEachIndexed { row, xs ->
+            val light = if (row < 13) upper else lower
+            val delay = kotlin.math.abs(row - if (row < 13) 7 else 19) * 0.06f
+            val lit = ((light - delay) / (1 - delay)).coerceIn(0f, 1f)
+            for (x in xs) {
+                val seed = (x * 7 + row * 11) % 31
+                val color = lerp(brand.ink.copy(alpha = 0.45f + seed / 55f), brand.faces[seed % 7], lit)
+                drawCircle(color, (4 + seed % 3) * (2.5f + lit * 0.3f) * scale, Offset(x * scale, (14 + row * 30) * scale))
             }
         }
     }
