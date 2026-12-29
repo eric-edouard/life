@@ -32,6 +32,7 @@ import {
   PROMOTION_GROUPS,
   readJobs,
 } from "./promotion-run";
+import { withdrawSpare } from "./promotion-spare";
 import type {
   PromotionState,
   Repair,
@@ -406,6 +407,7 @@ const failCandidate = async (
   heldCaseFixes: string[] = []
 ): Promise<PromotionState> => {
   deleteBranch(io, state.branch);
+  await withdrawSpare(io, state.candidate);
   await io.log(`FAILED ${shortOf(state.candidate)} (${kind}): ${why}`);
   if (kind === "infra") {
     const infra = (state.infra ?? 0) + 1;
