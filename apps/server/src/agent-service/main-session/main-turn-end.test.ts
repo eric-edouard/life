@@ -66,10 +66,17 @@ test("his Stop on a run that ends on its cancel leaves the session open", async 
 
 test("a run that never begins is cancelled, stopped and said not started", async () => {
   const { calls, run, runtime } = runOf(never);
+  const release = Promise.withResolvers<void>();
+  runtime.cancel = () => {
+    calls.push("cancel");
+    return release.promise;
+  };
   const { end } = await endOfMainTurn(runtime, run, never, {
     beginWithin: 2,
+    onLate: () => calls.push("closed"),
     stopWait: 2,
   });
+  release.resolve();
   expect(end).toEqual({ ok: false, why: COULD_NOT_START });
-  expect(calls).toEqual(["cancel", "stop"]);
+  expect(calls).toEqual(["closed", "cancel", "stop"]);
 });

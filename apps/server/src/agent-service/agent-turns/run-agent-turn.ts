@@ -49,7 +49,11 @@ import {
   recordTurnInputEvents,
   rollbackUnbegunTurn,
 } from "../store/turn-writes";
-import { trackActiveTurn, unwatchTurn } from "./active-turns";
+import {
+  closeTurnToolAccess,
+  trackActiveTurn,
+  unwatchTurn,
+} from "./active-turns";
 import { readFailedStandingAsk } from "./failed-standing-ask";
 import {
   hasRunBegun,
@@ -469,12 +473,8 @@ export async function runAgentTurn(
   const { db } = agentService;
   const { context } = options;
   const controller = new AbortController();
-  const onExternalAbort = () => controller.abort();
-  if (options.signal) {
-    if (options.signal.aborted) {
-      return { kind: "refused", reason: "cancelled", why: "cancelled" };
-    }
-    options.signal.addEventListener("abort", onExternalAbort, { once: true });
+  if (options.signal?.aborted) {
+    return { kind: "refused", reason: "cancelled", why: "cancelled" };
   }
   // Read before the claim's transaction: the matter index may wait on its lock.
   const scope = readScopeOfMatter(
@@ -491,9 +491,14 @@ export async function runAgentTurn(
       : { threadEntryId: context.entry }),
   });
   if (turn === null) {
-    options.signal?.removeEventListener("abort", onExternalAbort);
     return { kind: "busy" };
   }
+  const onExternalAbort = () => {
+    closeTurnToolAccess(db, turn);
+    controller.abort();
+  };
+  options.signal?.addEventListener("abort", onExternalAbort, { once: true });
+  if (options.signal?.aborted) onExternalAbort();
   trackActiveTurn(db, turn, {
     cancel: () => {
       controller.abort();

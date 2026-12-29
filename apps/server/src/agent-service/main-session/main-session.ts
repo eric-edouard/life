@@ -55,6 +55,7 @@ import {
   WAKE_ALREADY_ASKED,
 } from "../../wire/main-session-wire";
 import { settingDefinitionOf } from "../../wire/settings/setting-definitions";
+import { closeTurnToolAccess } from "../agent-turns/active-turns";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readMainBrief } from "../assignments/agent-packet";
 import { standingAgentOf, standingPlaceOf } from "../assignments/role-agents";
@@ -727,8 +728,10 @@ async function runMainAsk(
       assignmentId: s.id,
       cause: MAIN_ASK,
       context: {
-        awaitEnd: (run, { ref }) =>
-          endOfMainTurn(runtime, { ...run, ref: ref ?? "" }, stopped.promise),
+        awaitEnd: (run, { ref, turn }) =>
+          endOfMainTurn(runtime, { ...run, ref: ref ?? "" }, stopped.promise, {
+            onLate: () => closeTurnToolAccess(db, turn),
+          }),
         entry,
         mode: "ask",
         onDispatched: () => {

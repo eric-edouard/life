@@ -236,7 +236,15 @@ export async function endOfMainTurn(
   runtime: Pick<Runtime, "cancel" | "stop">,
   run: Run & { ref: string },
   stopped: Promise<unknown>,
-  { beginWithin = BEGIN_WITHIN_MS, stopWait = STOP_WAIT } = {}
+  {
+    beginWithin = BEGIN_WITHIN_MS,
+    stopWait = STOP_WAIT,
+    onLate,
+  }: {
+    beginWithin?: number;
+    stopWait?: number;
+    onLate?: () => void;
+  } = {}
 ): Promise<{ end: RunEnd; isEndedSettled: boolean }> {
   const late = Promise.withResolvers<"late">();
   const timer = setTimeout(() => late.resolve("late"), beginWithin);
@@ -254,6 +262,7 @@ export async function endOfMainTurn(
     return { end: first, isEndedSettled: true };
   }
   if (first === "late") {
+    onLate?.();
     runtime.cancel(run.ref).catch(notEnded("cancel"));
   }
   const within = () =>

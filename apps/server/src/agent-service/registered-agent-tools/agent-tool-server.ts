@@ -14,6 +14,7 @@ import {
 } from "../../core/trace";
 import { text } from "../../host/connector/connector-http";
 import type { LifeServer } from "../../host/http/mcp-tool";
+import { activeTurnOf } from "../agent-turns/active-turns";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
 import { portBodyOf } from "../runtimes/agent-tool-port-requests";
 import { isReadingThisLife } from "../runtimes/connector-reads";
@@ -169,6 +170,8 @@ export function agentToolRequestHandler(agentService: AgentService) {
     const auth = authenticateAgentRequest(agentService, id, given);
     if (
       !auth.ok ||
+      (path !== "spending" &&
+        activeTurnOf(agentService.db, auth.grant.turnId)?.isToolAccessClosed) ||
       (path !== "reads" && isReadsDoorOnly(agentOf(agentService.db, id)))
     ) {
       return text("unauthorized", 401);
