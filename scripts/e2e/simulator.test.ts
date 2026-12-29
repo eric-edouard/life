@@ -58,6 +58,18 @@ describe("phone test simulator isolation", () => {
     ]);
   });
 
+  it("a job given its own phone never takes the shared one", async () => {
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `import { PHONE_TEST_NAME } from "${import.meta.dir}/simulator"; process.stdout.write(PHONE_TEST_NAME);`,
+      ],
+      { env: { ...process.env, LIFE_E2E_SIMULATOR: "e2e-slot-2" } }
+    );
+    expect(await new Response(child.stdout).text()).toBe("e2e-slot-2");
+  });
+
   it("reuse only a shut down runner and leave a busy phone alone", async () => {
     const idle = fixture("Shutdown");
     expect(await phoneTestSimulator(idle.run)).toBe("reserved");

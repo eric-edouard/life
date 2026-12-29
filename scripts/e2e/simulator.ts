@@ -72,7 +72,8 @@ export async function createSimulator(
   ).trim();
 }
 
-export const PHONE_TEST_NAME = "e2e-1";
+// A build Mac running several checkouts at once names one phone per job, so their runs never meet on the same phone.
+export const PHONE_TEST_NAME = process.env.LIFE_E2E_SIMULATOR ?? "e2e-1";
 
 async function readSimulators(run: typeof execOk): Promise<SimulatorDevice[]> {
   const { devices } = JSON.parse(
