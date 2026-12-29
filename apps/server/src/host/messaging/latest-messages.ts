@@ -177,11 +177,16 @@ export function latestCallsOf(
 ): Pick<LatestMessages, "calls" | "seen"> {
   const recent = sources
     .flatMap((s) => {
-      if (!(s.callsWith && s.read) || isSourceHidden(s.name, hidden)) {
+      const { callsWith, read } = s;
+      if (
+        callsWith === undefined ||
+        read === undefined ||
+        isSourceHidden(s.name, hidden)
+      ) {
         return [];
       }
       try {
-        return deletedReadOf(s.name, s.read)(
+        return deletedReadOf(s.name, read)(
           new Date(now.getTime() - DAY),
           now
         ).map((e) => ({ e, label: s.label, name: s.name }));
