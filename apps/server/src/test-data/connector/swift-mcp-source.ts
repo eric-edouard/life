@@ -405,6 +405,21 @@ const resolveVarCall = (
       uncovered: [],
     };
   }
+  const assignedDictKeys = [
+    ...funcContext.matchAll(
+      new RegExp(`\\b${varName}\\["(?<k>[A-Za-z_]\\w*)"\\]\\s*=`, "gu")
+    ),
+  ]
+    .map((m) => m.groups?.k ?? "")
+    .filter((k) => k !== "");
+  if (assignedDictKeys.length > 0) {
+    return {
+      argKeys: [...new Set(assignedDictKeys)],
+      source: `mutated-dict:${varName}`,
+      tool,
+      uncovered: [],
+    };
+  }
   return undefined;
 };
 
