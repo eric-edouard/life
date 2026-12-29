@@ -1,0 +1,136 @@
+{
+  "base": "wire/life/read_settings.json",
+  "plugins": [
+    {
+      "id": "github",
+      "name": "GitHub",
+      "description": "It adds your issues and reviews to Life.",
+      "isEnabled": false,
+      "isPendingApproval": false,
+      "needsApproval": true,
+      "reads": ["people"],
+      "talksTo": ["api.github.com"],
+      "capabilities": ["tools", "actions"],
+      "missingSecrets": ["GitHub token"],
+      "appearance": { "symbol": "sparkle", "accent": "#8AB4F8" }
+    },
+    {
+      "id": "weather",
+      "name": "Weather",
+      "description": "Adds the forecast to your days.",
+      "isEnabled": true,
+      "isPendingApproval": false,
+      "reads": ["day", "places"],
+      "talksTo": ["api.weather.example"],
+      "appearance": { "symbol": "sparkle", "accent": "#F2AD5B" }
+    },
+    {
+      "id": "flights",
+      "name": "Flights",
+      "description": "Looks up flight times.",
+      "isEnabled": false,
+      "isPendingApproval": false,
+      "appearance": { "symbol": "sparkle", "accent": "#6CD0C4" }
+    },
+    {
+      "id": "strava",
+      "name": "Strava",
+      "description": "Adds your runs to memory.",
+      "isEnabled": false,
+      "isPendingApproval": true,
+      "appearance": { "symbol": "sparkle", "accent": "#F0896F" }
+    },
+    {
+      "id": "notes-export",
+      "name": "Notes export",
+      "isEnabled": false,
+      "isPendingApproval": false,
+      "error": "Its plugin.json file is missing."
+    }
+  ],
+  "settings": [
+    {
+      "key": "plugin.github._enabled",
+      "label": "GitHub: Enabled",
+      "section": "plugins",
+      "control": { "kind": "switch" },
+      "value": false,
+      "default": false,
+      "now": "Off",
+      "isChanged": false,
+      "rules": [],
+      "info": {
+        "explanation": "Enable or disable GitHub.",
+        "default": "false",
+        "affects": []
+      }
+    },
+    {
+      "key": "plugin.weather._enabled",
+      "label": "Weather: Enabled",
+      "section": "plugins",
+      "control": { "kind": "switch" },
+      "value": true,
+      "default": false,
+      "now": "On",
+      "isChanged": true,
+      "rules": [],
+      "info": {
+        "explanation": "Enable or disable Weather.",
+        "default": "false",
+        "affects": []
+      }
+    },
+    {
+      "key": "plugin.weather._chats",
+      "label": "Weather: Allowed chats",
+      "section": "plugins",
+      "control": { "kind": "text" },
+      "value": "",
+      "default": "",
+      "now": "None",
+      "isChanged": false,
+      "rules": [],
+      "info": {
+        "explanation": "Chats Weather can see.",
+        "default": "",
+        "affects": []
+      }
+    },
+    {
+      "key": "plugin.weather.units",
+      "label": "Weather: Units",
+      "section": "plugins",
+      "control": { "kind": "pills" },
+      "value": "celsius",
+      "default": "celsius",
+      "now": "Celsius",
+      "isChanged": false,
+      "choices": [
+        { "label": "Celsius", "value": "celsius" },
+        { "label": "Fahrenheit", "value": "fahrenheit" }
+      ],
+      "info": {
+        "explanation": "Temperature units.",
+        "default": "celsius",
+        "affects": []
+      }
+    },
+    {
+      "key": "plugin.flights._enabled",
+      "label": "Flights: Enabled",
+      "section": "plugins",
+      "control": { "kind": "switch" },
+      "value": false,
+      "default": false,
+      "now": "Off",
+      "isChanged": false,
+      "rules": [],
+      "info": {
+        "explanation": "Enable or disable Flights.",
+        "default": "false",
+        "affects": []
+      }
+    }
+  ]
+}

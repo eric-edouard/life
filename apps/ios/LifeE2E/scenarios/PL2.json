@@ -1,0 +1,17 @@
+{
+  "name": "Plugins page empty state (Screen 6)",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "wire/life/read_life_conversation.json",
+        "read_settings": "e2e/read_settings_plugins_empty.json",
+        "read_integrations": "wire/life/read_integrations.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": []
+}

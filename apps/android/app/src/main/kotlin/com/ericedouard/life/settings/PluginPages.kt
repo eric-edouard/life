@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -97,7 +98,13 @@ internal fun PluginsAreaRows(
 ) {
     val plugins = view.plugins
     if (plugins.isEmpty()) {
-        Said("No plugins yet. Ask one of your agents to make one, or put one in Life’s plugins folder.", isLarge = true)
+        BasicText(
+            "No plugins yet. Ask one of your agents to make one, or put one in Life’s plugins folder.",
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 64.dp, start = 24.dp, end = 24.dp),
+            style = small(Brand.current.muted).copy(textAlign = TextAlign.Center),
+        )
         return
     }
     val isDark = isSystemInDarkTheme()
@@ -114,8 +121,24 @@ internal fun PluginsAreaRows(
             detail = "New, turned off",
             modifier = Modifier.clickable(role = Role.Button) { onOpenPlugin(plugin.id) },
             leading = { PluginIconTile(accent = accent, iconRes = iconRes, isOn = false) },
-            trailing = { Pill("Review", primary = true) { onOpenPlugin(plugin.id) } },
+            trailing = {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(brand.ink)
+                        .clickable(role = Role.Button) { onOpenPlugin(plugin.id) }
+                        .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText("Review", style = small(brand.page).copy(fontWeight = FontWeight.SemiBold))
+                }
+            },
         )
+    }
+
+    if (needsReview.isNotEmpty() && (approved.isNotEmpty() || broken.isNotEmpty())) {
+        Spacer(Modifier.height(10.dp))
     }
 
     for (plugin in approved) {
@@ -142,9 +165,12 @@ internal fun PluginsAreaRows(
                         Switch(
                             checked = isOn,
                             onCheckedChange = { next -> model.change(enabledSetting, JsonPrimitive(next), isConfirmed = next) },
+                            modifier = Modifier.semantics { contentDescription = plugin.name },
                             colors = SwitchDefaults.colors(
                                 checkedTrackColor = accent,
                                 checkedThumbColor = Color.White,
+                                uncheckedTrackColor = brand.tint,
+                                uncheckedBorderColor = Color.Transparent,
                             ),
                         )
                     }
@@ -309,7 +335,7 @@ internal fun PluginDetailRows(
 
     if (isBroken) {
         Said(plugin.error ?: "This plugin can’t run.", isLarge = true)
-        Pill("Close", primary = false, Modifier.inset.padding(top = 12.dp), onClick = onClose)
+        Pill("Close", primary = false, Modifier.inset.padding(top = 12.dp).fillMaxWidth(), onClick = onClose)
         return
     }
 
