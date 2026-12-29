@@ -291,11 +291,6 @@
       "count": 1
     }
   },
-  "apps/server/src/agent-service/agent-service-cycle.ts": {
-    "typescript/prefer-nullish-coalescing": {
-      "count": 1
-    }
-  },
   "apps/server/src/agent-service/agent-service.test.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 1
