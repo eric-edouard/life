@@ -313,6 +313,7 @@ const MINUTES = 60_000;
 /** A Mac whose clock, Life and reports the test moves; one look a minute, as the collector does. */
 const helperMac = () => {
   let at = NOW.getTime();
+  const atNow = () => new Date(at);
   const mac = {
     isRunning: true,
     opened: 0,
@@ -335,7 +336,7 @@ const helperMac = () => {
               return Promise.resolve();
             },
           },
-          now: new Date(at),
+          now: atNow,
           readTarget: () => target,
           root,
         });
@@ -470,9 +471,11 @@ test("helper-app-changed-meanwhile: a pause, a report or a new host during the l
     );
     let target: string | undefined = "1.7.0";
     let opened = 0;
+    let waited = 0;
     await lookAfterLifeApp({
       app: {
         isRunning: () => {
+          waited = 20;
           meanwhile();
           target = after === PAUSED ? undefined : after;
           return Promise.resolve(false);
@@ -482,7 +485,7 @@ test("helper-app-changed-meanwhile: a pause, a report or a new host during the l
           return Promise.resolve();
         },
       },
-      now: NOW,
+      now: () => new Date(NOW.getTime() + waited),
       readTarget: () => target,
       root,
     });
@@ -492,7 +495,7 @@ test("helper-app-changed-meanwhile: a pause, a report or a new host during the l
   const spoke = () =>
     writeHelperUpdateState(
       {
-        at: NOW.toISOString(),
+        at: new Date(NOW.getTime() + 10).toISOString(),
         clientId: "c1",
         state: "updating",
         target: "1.7.0",
@@ -519,7 +522,7 @@ test("helper-app-unknown: when it can't tell whether Life runs, it opens nothing
   const readTarget = () => "1.7.0";
   for (let minute = 0; minute <= 31; minute += 1) {
     const now = new Date(NOW.getTime() + minute * MINUTES);
-    await lookAfterLifeApp({ app, now, readTarget, root });
+    await lookAfterLifeApp({ app, now: () => now, readTarget, root });
   }
   expect(opened).toBe(0);
   expect(readHelperFollow(root)?.isStuck).toBe(true);

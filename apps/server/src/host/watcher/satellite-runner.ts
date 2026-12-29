@@ -1496,7 +1496,7 @@ export async function runSatelliteLoop(
         nextLifeAppAt = t + LIFE_APP_EVERY_MS;
         await lookAfterLifeApp({
           app: opts.app ?? LIFE_APP,
-          now: nowOf(),
+          now: nowOf,
           readTarget: () =>
             readSatelliteConfig(root)?.paused === true
               ? undefined

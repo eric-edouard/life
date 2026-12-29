@@ -108,7 +108,7 @@ export async function lookAfterLifeApp({
   root = SATELLITE_ROOT,
 }: {
   app: LifeApp;
-  now: Date;
+  now: () => Date;
   /** The version Life may install now; none while paused, disconnected or up to date. */
   readTarget: () => string | undefined;
   root?: string;
@@ -131,7 +131,8 @@ export async function lookAfterLifeApp({
   const { next, shouldOpen } = stepHelperFollow({
     clientId,
     isRunning,
-    now,
+    // Read after the report: one written during the wait must not look like it came from the future.
+    now: now(),
     prior: readHelperFollow(root),
     saidAt:
       said?.clientId === clientId && said.target === target
