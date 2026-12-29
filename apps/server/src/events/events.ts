@@ -187,7 +187,7 @@ const OWNER_REQUEST_EVENT_OF: Record<
   },
   [OWNER_REQUEST_WITHDRAWN]: {
     about:
-      "A request you asked with a draft was withdrawn (`why`): he answered in its chat himself, deleted what it was written from (no question then), or another card took its place (`replacedBy`: one he sent, or one that merged yours, whose answer you hear too): read the chat again, then finish or ask anew.",
+      "A request you asked with a draft was withdrawn (`why`): he answered in its chat, deleted what it was written from (no question then), or another card took its place (`replacedBy`: one he sent, or one that merged yours, whose answer you hear too): read the chat again, then finish or ask again.",
     states: ["withdrawn"],
   },
 };
