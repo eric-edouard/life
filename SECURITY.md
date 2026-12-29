@@ -947,6 +947,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   change via `ActivityAuthorizationInfo` (`areActivitiesEnabled` / `activityEnablementUpdates`) and calls
   `DELETE /live-activity-token`, clearing its stored push-to-start and activity tokens on the computer so no Live
   Activity text or start push leaves for it (Android never sends Live Activity text through the relay or Google).
+- On Mac and Windows, the daily backup builds a plaintext export under `MACHINE_DIR/backup-staging`. Life removes
+  the staged contents after the snapshot attempt under the backup lock. The local manifest remains for hash reuse
+  and can reveal paths, timestamps, counts and hashes. An interruption or a cleanup failure can leave plaintext
+  until the next run resets staging. This cleanup does not erase snapshots, exports or filesystem history.
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
   ciphertext. Regular daily snapshots contain no secrets; only an explicit `move prepare` writes an encrypted `move-handoff`

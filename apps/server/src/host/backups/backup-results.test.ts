@@ -3,7 +3,10 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  renameSync,
+  symlinkSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -265,6 +268,103 @@ const fakeStage = () =>
     projectFilesLeftOut: [],
     storeVersions: { agentService: STORE_VERSION },
   });
+
+test("staging clears interrupted and partial copies, reuses only a regular manifest and never follows links", async () => {
+  const root = mkdtempSync(join(tmpdir(), "life-stage-"));
+  const staging = join(root, "staging");
+  const outside = join(root, "outside");
+  const sentinel = join(outside, "data");
+  const link = (to: string, path: string) => symlinkSync(to, path, "junction");
+  mkdirSync(outside);
+  writeFileSync(sentinel, "keep");
+  const manifest = join(outside, "manifest.json");
+  writeJson(manifest, { files: [{ path: "untrusted" }] });
+  link(outside, staging);
+  let mode = "partial";
+  const copies: string[] = [];
+  const run = () =>
+    backup({
+      staging,
+      exec: async (cmd) => {
+        if (cmd[1] === "backup") {
+          copies.push(readFileSync(join(staging, "state", "copy"), "utf8"));
+          if (mode === "throw") throw new Error("reader failed");
+          if (mode.startsWith("swap")) {
+            renameSync(staging, join(root, mode));
+            link(outside, staging);
+          }
+        }
+        await Promise.resolve();
+        return {
+          code: cmd[1] === "backup" && mode !== "swap-ok" ? 3 : 0,
+          killed: null,
+          stderr: "",
+          timedOut: false,
+          stdout:
+            cmd[1] === "backup"
+              ? '{"backup_end":"2026-10-25T12:00:05.000Z","snapshot_id":"snap","total_bytes_processed":10}'
+              : cmd[1] === "tag"
+                ? '{"message_type":"changed","old_snapshot_id":"snap","new_snapshot_id":"verified"}'
+                : "",
+        };
+      },
+      stage: async (dir, _archive, previous) => {
+        expect(previous).toEqual(
+          mode === "throw" || mode === "swap-fail" ? [] : undefined
+        );
+        expect(readdirSync(dir)).toEqual([]);
+        link(outside, join(dir, "data"));
+        mkdirSync(join(dir, "state"));
+        writeFileSync(join(dir, "state", "copy"), "private");
+        writeJson(join(dir, "manifest.json"), { files: [] });
+        if (mode === "stage") throw new Error("stage failed");
+        return await fakeStage();
+      },
+    });
+  const warn = spyOn(logs, "log");
+  try {
+    expect(await run()).toMatchObject({
+      state: "failed",
+      error: RESTIC_INCOMPLETE_ERROR,
+    });
+    expect(readdirSync(staging)).toEqual(["manifest.json"]);
+    mode = "throw";
+    await expect(run()).rejects.toThrow("reader failed");
+    expect(readdirSync(staging)).toEqual(["manifest.json"]);
+    mode = "swap-fail";
+    expect(await run()).toMatchObject({
+      state: "failed",
+      error: RESTIC_INCOMPLETE_ERROR,
+    });
+    mode = "swap-ok";
+    expect(await run()).toMatchObject({ state: "ok", snapshotId: "verified" });
+    expect(warn).toHaveBeenCalledWith("backup.staging-cleanup-failed");
+    expect(copies).toEqual(["private", "private", "private", "private"]);
+    expect(readFileSync(sentinel, "utf8")).toBe("keep");
+    rmSync(staging, { recursive: true });
+    mkdirSync(staging);
+    writeFileSync(join(staging, "interrupted"), "private");
+    if (process.platform !== "win32")
+      symlinkSync(manifest, join(staging, "manifest.json"));
+    mode = "stage";
+    const status = join(LIFE_STATE_DIR, "backup.json");
+    rmSync(status, { force: true });
+    mkdirSync(status);
+    try {
+      expect(await run()).toMatchObject({
+        state: "failed",
+        error: "staging: stage failed",
+      });
+      expect(readdirSync(staging)).toEqual([]);
+    } finally {
+      rmSync(status, { recursive: true });
+    }
+    expect(readFileSync(sentinel, "utf8")).toBe("keep");
+  } finally {
+    warn.mockRestore();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("host-backup-initializes-before-snapshot: a missing repository is initialized before staging or backup", async (): Promise<void> => {
   const calls: string[] = [];
