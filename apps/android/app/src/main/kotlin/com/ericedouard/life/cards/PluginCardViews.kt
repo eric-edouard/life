@@ -115,7 +115,7 @@ internal fun PluginCardRowContent(
     val subtitle = when {
         isSettled && settled != null -> null
         statusLine != null -> statusLine
-        ask.isAnswerable -> CardLine("New plugin")
+        ask.isAnswerable -> CardLine(if (plugin.asks == PluginCard.Asks.ADD) "New plugin" else "Plugin")
         else -> null
     }
     val trailing: (@Composable () -> Unit)? = when {

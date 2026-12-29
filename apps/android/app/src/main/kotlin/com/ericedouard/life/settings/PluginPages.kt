@@ -517,7 +517,7 @@ private fun PluginVoicePickerBody(
                         .padding(contentPadding)
                         .padding(horizontal = 4.dp, vertical = 8.dp),
                 ) {
-                    Said("No voices available.", isLarge = true)
+                    Said("Could not load voices.", isProblem = true)
                 }
             }
             else -> {

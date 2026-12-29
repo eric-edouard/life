@@ -127,7 +127,7 @@ class PluginCardTest {
 
     @Test fun pluginPresentationAppliesOnlyWhenPluginIsSet() {
         val pluginCard = wireJson.decodeFromString<RequestForOwner>(
-            cardJson("""{"id":"gemini-live","name":"Gemini Live","facts":[{"icon":"microphone","title":"Hears you"}]}"""),
+            cardJson("""{"id":"gemini-live","name":"Gemini Live","asks":"add","facts":[{"icon":"microphone","title":"Hears you"}]}"""),
         )
         val ordinaryCard = wireJson.decodeFromString<RequestForOwner>(cardJson(pluginJson = null))
 
@@ -156,6 +156,7 @@ class PluginCardTest {
         val plugin = PluginCard(
             id = "gemini-live",
             name = "Gemini Live",
+            asks = PluginCard.Asks.ADD,
             facts = listOf(PluginCard.Fact(PluginCard.Fact.Icon.MICROPHONE, "Hears you")),
         )
         val added = RequestThreadItem(
@@ -192,17 +193,27 @@ class PluginCardTest {
         assertEquals("Added", closedLine(added, null, null, clock).words)
         assertEquals("Not added" to false, pluginSettledStatus(denied))
         assertEquals("Not added", closedLine(denied, null, null, clock).words)
+        val turnOn = plugin.copy(asks = PluginCard.Asks.TURN_ON)
+        val turnedOn = added.copy(closed = added.closed!!.copy(plugin = turnOn))
+        val keptOff = denied.copy(closed = denied.closed!!.copy(plugin = turnOn))
+        assertEquals("Turned on" to true, pluginSettledStatus(turnedOn))
+        assertEquals("Kept off" to false, pluginSettledStatus(keptOff))
         assertNull(pluginSettledStatus(ordinary))
         assertEquals("Settled", closedLine(ordinary, null, null, clock).words)
 
         val openCard = wireJson.decodeFromString<RequestForOwner>(
-            cardJson("""{"id":"gemini-live","name":"Gemini Live","facts":[{"icon":"microphone","title":"Hears you"}]}"""),
+            cardJson("""{"id":"gemini-live","name":"Gemini Live","asks":"add","facts":[{"icon":"microphone","title":"Hears you"}]}"""),
         )
         val ok = ActionState.Succeeded(
             proof = ActionProof.Answered(AnswerResult(ref = openCard.ref, kind = "answered")),
             steps = emptyList(),
         )
         assertEquals("✓ Added", doneTickLabel(ok, AnswerRequest(ref = openCard.ref, options = listOf("allow"), cardVersion = "v1"), openCard))
+        val turnOnCard = wireJson.decodeFromString<RequestForOwner>(
+            cardJson("""{"id":"gemini-live","name":"Gemini Live","asks":"turnOn","facts":[]}"""),
+        )
+        assertEquals(PluginCard.Asks.TURN_ON, turnOnCard.plugin?.asks)
+        assertEquals("✓ Turned on", doneTickLabel(ok, AnswerRequest(ref = turnOnCard.ref, options = listOf("allow"), cardVersion = "v1"), turnOnCard))
         assertEquals("✓ Not added", doneTickLabel(ok, AnswerRequest(ref = openCard.ref, options = listOf("deny"), cardVersion = "v1"), openCard))
     }
 }

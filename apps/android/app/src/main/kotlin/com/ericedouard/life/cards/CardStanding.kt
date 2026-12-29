@@ -133,24 +133,15 @@ fun shouldAutoReturn(state: ActionState?, given: AnswerRequest?, card: RequestFo
 fun doneTickLabel(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?): String? {
     if (!shouldAutoReturn(state, given, card)) return null
     if (card?.plugin != null && given != null) {
-        return when {
-            "allow" in given.options -> "✓ Added"
-            "deny" in given.options -> "✓ Not added"
-            else -> "✓ Done"
-        }
+        return "✓ ${card.plugin.outcomeOf(given.options) ?: "Done"}"
     }
     return if (card != null && given != null && card.isSend(given)) "✓ Sent" else "✓ Done"
 }
 
-/** Settled outcome for a plugin approval card: label and whether it was added (positive). Null if not a plugin card or neither option was picked. */
+/** Settled outcome for a plugin approval card: label and whether he allowed it. Null if not a plugin card or neither option was picked. */
 fun pluginSettledStatus(ask: RequestThreadItem): Pair<String, Boolean>? {
-    if (ask.pluginCard == null) return null
     val picked = ask.closed?.answer?.options.orEmpty()
-    return when {
-        "allow" in picked -> "Added" to true
-        "deny" in picked -> "Not added" to false
-        else -> null
-    }
+    return ask.pluginCard?.outcomeOf(picked)?.let { it to ("allow" in picked) }
 }
 
 /** Whether the card keeps its room, from his tap until its settled row takes its place: his answer runs or landed. A

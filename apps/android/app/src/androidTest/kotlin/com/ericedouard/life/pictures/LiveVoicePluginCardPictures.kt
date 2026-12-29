@@ -153,6 +153,7 @@ class LiveVoicePluginCardPictures : Pictures() {
         val pluginJson = buildJsonObject {
             put("id", "gemini-live")
             put("name", "Gemini Live")
+            put("asks", "add")
             put("description", "Talk with Life out loud.")
             put(
                 "appearance",

@@ -264,11 +264,7 @@ fun RequestCard(
                 },
                 confirmedLabelFor = { option ->
                     if (!isAnyConfirmed || activeTappedId != option.id) null
-                    else when (option.id) {
-                        "allow" -> "Added"
-                        "deny" -> "Not added"
-                        else -> option.doneLabel
-                    }
+                    else pluginCard.outcomeOf(listOf(option.id)) ?: option.doneLabel
                 },
                 isHiddenOption = { optionId -> (isAnyBusy || isAnyConfirmed) && activeTappedId != optionId },
                 labelFor = { option -> card.buttonLabel(option, state, given, isTapMayBeLost = given?.let(answers::isTapMayBeLost) == true) },

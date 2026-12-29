@@ -444,8 +444,28 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         val name: String,
         val description: String? = null,
         @Serializable(with = Appearance.Reader::class) val appearance: Appearance? = null,
+        val asks: Asks = Asks.UNKNOWN,
         val facts: List<Fact> = emptyList(),
     ) {
+        /** To add a new plugin, or to turn one on again. */
+        @Serializable(with = Asks.Reader::class)
+        enum class Asks(override val wire: String) : WireWord {
+            ADD("add"), TURN_ON("turnOn"), UNKNOWN("unknown");
+
+            object Reader : WireWordReader<Asks>("PluginCard.Asks", entries, UNKNOWN)
+        }
+
+        /** What came of his answer; null for an option or an ask this app doesn't know. */
+        fun outcomeOf(options: List<String>): String? {
+            val isAllowed = "allow" in options
+            if (!isAllowed && "deny" !in options) return null
+            return when (asks) {
+                Asks.ADD -> if (isAllowed) "Added" else "Not added"
+                Asks.TURN_ON -> if (isAllowed) "Turned on" else "Kept off"
+                Asks.UNKNOWN -> null
+            }
+        }
+
         @Serializable data class Fact(
             val icon: Icon = Icon.UNKNOWN,
             val title: String,
