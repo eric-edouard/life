@@ -286,19 +286,22 @@ class ThreadPictures : Pictures() {
         val workPill = ui.findObject(androidx.test.uiautomator.By.desc("2 agents working"))
             ?: error("agent work pill not found")
         val workBounds = workPill.visibleBounds
-        val stripTopY = workBounds.top - 24
+        val stripTopY = workBounds.top - 48
         val stripBottomY = workBounds.bottom + 12
+        val targetMidY = workBounds.centerY()
         val cx = ui.displayWidth / 2
         val h = ui.displayHeight
-        repeat(18) {
+        repeat(20) {
             val btn = ui.findObject(androidx.test.uiautomator.By.text("No answer"))
             if (btn != null) {
                 val midY = btn.visibleBounds.centerY()
                 if (midY in stripTopY..stripBottomY) return stripTopY
                 if (midY < stripTopY) {
-                    ui.swipe(cx, (h * 0.35f).toInt(), cx, (h * 0.52f).toInt(), 30)
+                    val delta = ((targetMidY - midY) * 0.65f).toInt().coerceIn(50, (h * 0.25f).toInt())
+                    ui.swipe(cx, (h * 0.35f).toInt(), cx, (h * 0.35f).toInt() + delta, 25)
                 } else {
-                    ui.swipe(cx, (h * 0.58f).toInt(), cx, (h * 0.42f).toInt(), 30)
+                    val delta = ((midY - targetMidY) * 0.65f).toInt().coerceIn(50, (h * 0.25f).toInt())
+                    ui.swipe(cx, (h * 0.60f).toInt(), cx, (h * 0.60f).toInt() - delta, 25)
                 }
             } else {
                 ui.swipe(cx, (h * 0.30f).toInt(), cx, (h * 0.72f).toInt(), 25)

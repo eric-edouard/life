@@ -398,14 +398,15 @@ class GoldenFlowsE2ETest {
             see("2 agents working")
             val workPill = find(By.desc("2 agents working"), "agent work pill")
             val workBounds = workPill.visibleBounds
-            val stripTopY = workBounds.top - 24
+            val stripTopY = workBounds.top - 48
             val stripBottomY = workBounds.bottom + 12
+            val targetMidY = workBounds.centerY()
 
             // Scroll up until the call card's "No answer" button stands in the bottom pill strip.
             val cx = device.displayWidth / 2
             val h = device.displayHeight
             var placed = false
-            repeat(18) {
+            repeat(20) {
                 val btn = device.findObject(By.text("No answer"))
                 if (btn != null) {
                     val midY = btn.visibleBounds.centerY()
@@ -414,9 +415,11 @@ class GoldenFlowsE2ETest {
                         return@repeat
                     }
                     if (midY < stripTopY) {
-                        device.swipe(cx, (h * 0.35f).toInt(), cx, (h * 0.52f).toInt(), 30)
+                        val delta = ((targetMidY - midY) * 0.65f).toInt().coerceIn(50, (h * 0.25f).toInt())
+                        device.swipe(cx, (h * 0.35f).toInt(), cx, (h * 0.35f).toInt() + delta, 25)
                     } else {
-                        device.swipe(cx, (h * 0.58f).toInt(), cx, (h * 0.42f).toInt(), 30)
+                        val delta = ((midY - targetMidY) * 0.65f).toInt().coerceIn(50, (h * 0.25f).toInt())
+                        device.swipe(cx, (h * 0.60f).toInt(), cx, (h * 0.60f).toInt() - delta, 25)
                     }
                 } else {
                     device.swipe(cx, (h * 0.30f).toInt(), cx, (h * 0.72f).toInt(), 25)
