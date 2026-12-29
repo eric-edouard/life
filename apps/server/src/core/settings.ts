@@ -485,12 +485,11 @@ export const readBackfillEngine = (
   { backfillEngine, engine }: Settings = settings()
 ): Engine | undefined => backfillEngine ?? engine;
 
+const TILDE = /^~(?=\/|$)/;
+
 /** Expand only the home prefix, preserving traversal through links. */
 export function expand(path: string): string {
-  if (path === "~") return HOME;
-  return path.startsWith("~/")
-    ? HOME + path.slice(1).replaceAll("/", sep)
-    : path;
+  return TILDE.test(path) ? HOME + path.slice(1).replaceAll("/", sep) : path;
 }
 
 /** Models selected for agents, including role and project overrides. */
