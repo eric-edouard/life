@@ -185,16 +185,27 @@ export function setPluginEnabled(
         state.pendingApproval?.[key])
     )
       throw new Error("plugin changed during approval");
-    if (
-      (enabled || requestingApproval) &&
-      state.installs?.[key] === undefined
-    ) {
-      const targetStat = lstatSync(join(dir, key), { throwIfNoEntry: false });
+    if (enabled || requestingApproval) {
+      const targetPath = join(dir, key);
+      const targetStat = lstatSync(targetPath, { throwIfNoEntry: false });
       if (targetStat?.isSymbolicLink()) {
         throw new Error("symlinked plugin folder is not allowed");
       }
+      if (targetStat !== undefined && !targetStat.isDirectory()) {
+        throw new Error(`plugin "${key}" is not a directory`);
+      }
       if (targetStat?.isDirectory() === true) {
-        state.installs = { ...state.installs, [key]: randomUUID() };
+        const manifest = PluginManifest.parse(
+          JSON.parse(readFileSync(join(targetPath, "plugin.json"), "utf-8"))
+        );
+        if (manifest.id !== key) {
+          throw new Error(
+            `manifest id "${manifest.id}" does not match folder "${key}"`
+          );
+        }
+        if (state.installs?.[key] === undefined) {
+          state.installs = { ...state.installs, [key]: randomUUID() };
+        }
       }
     }
     if (enabled || requestingApproval) checkExclusiveSlots(dir, key);

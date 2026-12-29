@@ -357,11 +357,12 @@ internal fun PluginDetailRows(
 
     for (setting in fieldRows) {
         val shown = model.shown(setting)
+        val label = shortPluginSettingLabel(setting, plugin.name)
         when (setting.control.kind) {
             SettingControl.Kind.Switch -> {
                 val isOn = shown?.isOn == true
                 PluginAccentSwitchRow(
-                    title = setting.label,
+                    title = label,
                     isOn = isOn,
                     isEnabled = shown != null && setting.isKnown(shown) && !plugin.isPendingApproval,
                     accent = accent,
@@ -371,9 +372,9 @@ internal fun PluginDetailRows(
             SettingControl.Kind.Pills -> {
                 val choices = setting.choices.orEmpty()
                 if (choices.isNotEmpty()) {
-                    SettingsHeading(setting.label)
+                    SettingsHeading(label)
                     ChoiceSelector(
-                        label = setting.label,
+                        label = label,
                         choices = choices.map { it.value to it.label },
                         selection = shown,
                         isEnabled = !plugin.isPendingApproval,
@@ -381,22 +382,28 @@ internal fun PluginDetailRows(
                         model.change(setting, picked)
                     }
                 } else {
-                    SettingsRow(setting.label, setting.now(shown)) { onOpenSetting(setting) }
+                    SettingsRow(label, setting.now(shown)) { onOpenSetting(setting) }
                 }
             }
             SettingControl.Kind.Voice -> {
                 val voiceName = voiceDisplayName(loadedVoices, shown?.text)
-                SettingsRow(setting.label, voiceName) {
+                SettingsRow(label, voiceName) {
                     PluginVoiceCache.clearFilter(pluginId)
                     onOpenVoicePicker(setting.key)
                 }
             }
             else -> {
-                SettingsRow(setting.label, setting.now(shown)) { onOpenSetting(setting) }
+                SettingsRow(label, setting.now(shown)) { onOpenSetting(setting) }
             }
         }
         model.refusal(setting.key)?.let { Said(it, isProblem = true) }
     }
+}
+
+private fun shortPluginSettingLabel(setting: Setting, pluginName: String): String {
+    if (setting.key.endsWith("._chats")) return "Chats it sees"
+    val prefix = "$pluginName: "
+    return if (setting.label.startsWith(prefix)) setting.label.removePrefix(prefix) else setting.label
 }
 
 /** The languages the picker filters by, how many voices each has, and a tick on the chosen one. */

@@ -504,7 +504,7 @@ test("Side chat needs a declared key and an exclusive approved installation", as
   ).not.toBe(old.installId);
 });
 
-test("setPluginEnabled refuses symlinked plugin folders and never stamps an installId", async () => {
+test("setPluginEnabled refuses symlinked, replaced-symlink, and invalid plugin folders without stamping an installId", async () => {
   const root = makeTempDir();
   const pluginsDir = join(root, "plugins");
   const outside = join(root, "outside");
@@ -525,4 +525,48 @@ test("setPluginEnabled refuses symlinked plugin folders and never stamps an inst
     /symlinked plugin folder/
   );
   expect(readPluginState(pluginsDir).installs?.["sym-plug"]).toBeUndefined();
+
+  // Missing plugin.json and mismatched manifest id are refused without stamping an installId.
+  const emptyDir = join(pluginsDir, "empty-plug");
+  mkdirSync(emptyDir, { recursive: true });
+  await expect(
+    setPluginEnabled("empty-plug", true, pluginsDir)
+  ).rejects.toThrow();
+  expect(readPluginState(pluginsDir).installs?.["empty-plug"]).toBeUndefined();
+
+  const mismatchDir = join(pluginsDir, "mismatch-plug");
+  mkdirSync(mismatchDir, { recursive: true });
+  writeFileSync(
+    join(mismatchDir, "plugin.json"),
+    JSON.stringify({
+      command: ["bun", "index.mjs"],
+      id: "other-id",
+      name: "Mismatch",
+    })
+  );
+  await expect(
+    setPluginEnabled("mismatch-plug", true, pluginsDir)
+  ).rejects.toThrow(/does not match folder/);
+  expect(
+    readPluginState(pluginsDir).installs?.["mismatch-plug"]
+  ).toBeUndefined();
+
+  // A previously approved plugin later replaced by a symlink is also refused.
+  const swappedDir = join(pluginsDir, "swapped-plug");
+  mkdirSync(swappedDir, { recursive: true });
+  writeFileSync(
+    join(swappedDir, "plugin.json"),
+    JSON.stringify({
+      command: ["bun", "index.mjs"],
+      id: "swapped-plug",
+      name: "Swapped",
+    })
+  );
+  await setPluginEnabled("swapped-plug", true, pluginsDir);
+  await setPluginEnabled("swapped-plug", false, pluginsDir);
+  rmSync(swappedDir, { force: true, recursive: true });
+  symlinkSync(outside, swappedDir);
+  await expect(
+    setPluginEnabled("swapped-plug", true, pluginsDir)
+  ).rejects.toThrow(/symlinked plugin folder/);
 });

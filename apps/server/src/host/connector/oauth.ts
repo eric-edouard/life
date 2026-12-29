@@ -34,12 +34,13 @@ import {
   readOAuthState as read,
   readPendingOAuthClients,
   savePendingOAuthClient,
+  SCOPE,
   updateOAuthState as update,
   withoutClients,
   withOAuthState as withState,
 } from "./oauth-store";
 
-export const SCOPE = "life:read";
+export { SCOPE };
 
 // Life's sign-in for one owner, the only issuer of its tokens: the endpoints ChatGPT and Claude look for, under
 // `<origin>/auth`. An app is approved by a pairing code Life shows (Life's menu, "Pair an app"):

@@ -79,6 +79,7 @@ export const Stored = z.object({
 export type Stored = z.infer<typeof Stored>;
 
 /** How long a refresh token lives unused: each use makes a new one, so an app stays paired while it is used. */
+export const SCOPE = "life:read";
 export const REFRESH_MS = 90 * DAY;
 /** How many wrong codes end the one waiting. */
 export const PAIRING_TRIES = 5;
