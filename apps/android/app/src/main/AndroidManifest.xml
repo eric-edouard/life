@@ -19,6 +19,7 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Where he was, a fix every five minutes (`LocationRecorder`): asked only once a pendant is paired. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -156,6 +157,9 @@
 
         <service android:name=".pendant.SyncService" android:exported="false"
             android:foregroundServiceType="connectedDevice|location" />
+
+        <service android:name=".livevoice.LiveVoiceService" android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <service android:name=".pendant.PendantPresence" android:exported="true"
             android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE">

@@ -1,0 +1,398 @@
+package com.ericedouard.life.livevoice
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaRecorder
+import android.media.PlaybackParams
+import android.media.audiofx.AcousticEchoCanceler
+import android.os.PowerManager
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import com.ericedouard.life.voice.FileQuietRangeOutbox
+import com.ericedouard.life.voice.PlaybackQuiet
+import com.ericedouard.life.voice.QuietRangeEntry
+import com.ericedouard.life.voice.QuietRangeOutbox
+import com.ericedouard.life.voice.quietSpans
+import java.util.UUID
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.sqrt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Full-duplex audio engine for live voice:
+ * - Captures 16 kHz mono Int16 PCM via `AudioRecord(VOICE_COMMUNICATION)` with system `AcousticEchoCanceler`.
+ * - Plays 24 kHz mono Int16 PCM via `AudioTrack(USAGE_VOICE_COMMUNICATION)` with `PlaybackParams` speed at pitch 1.0.
+ * - Routes communication audio to Bluetooth headsets when connected, and ends on phone call, focus loss, or unplugged headset.
+ * - Reserves quiet ranges in [QuietRangeOutbox] so the pendant leaves live voice stretches out.
+ */
+class LiveVoiceAudioEngine(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val quietOutbox: QuietRangeOutbox,
+    private val voicePairingId: () -> String?,
+    private val sessionId: String = FileQuietRangeOutbox.PROCESS_SESSION_ID,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+) : LiveVoiceAudio {
+    private val running = AtomicBoolean(false)
+    private val playbackQueue = LinkedBlockingQueue<Pair<ByteArray, (Float) -> Unit>>()
+    private val audioLock = Any()
+
+    private var record: AudioRecord? = null
+    private var echoCanceler: AcousticEchoCanceler? = null
+    private var track: AudioTrack? = null
+    private var readerThread: Thread? = null
+    private var playerThread: Thread? = null
+    private var focusRequest: AudioFocusRequest? = null
+    private var noisyReceiver: BroadcastReceiver? = null
+    private var deviceListener: AudioManager.OnCommunicationDeviceChangedListener? = null
+    private var previousAudioMode: Int? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var quietRenewJob: Job? = null
+    private var activeQuietId: String? = null
+    private var activeQuietPairing: String? = null
+    private var quietStartWall: Long = 0L
+    private var quietStartTick: Long = 0L
+    @Volatile private var playbackSpeed: Float = 1.0f
+
+    @SuppressLint("MissingPermission")
+    override fun start(onPcm: (ByteArray, Float) -> Unit, onSystemEnd: () -> Unit): AudioStartResult {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return AudioStartResult.PermissionRefused
+        }
+        val audioManager = context.getSystemService(AudioManager::class.java) ?: return AudioStartResult.Failed
+        val minRecordBuf = AudioRecord.getMinBufferSize(CAPTURE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val minTrackBuf = AudioTrack.getMinBufferSize(PLAYBACK_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (minRecordBuf <= 0 || minTrackBuf <= 0) return AudioStartResult.Failed
+
+        val rec = runCatching {
+            AudioRecord(
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                CAPTURE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                maxOf(minRecordBuf * 2, READ_BYTES * 4),
+            )
+        }.getOrNull() ?: return AudioStartResult.Failed
+        if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            runCatching { rec.release() }
+            return AudioStartResult.Failed
+        }
+
+        val aec = if (AcousticEchoCanceler.isAvailable()) {
+            runCatching { AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true } }.getOrNull()
+        } else null
+
+        val outTrack = runCatching {
+            AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setSampleRate(PLAYBACK_RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .build(),
+                )
+                .setBufferSizeInBytes(maxOf(minTrackBuf * 2, PLAYBACK_RATE * 2 / 4))
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+        }.getOrNull()
+        if (outTrack == null || outTrack.state != AudioTrack.STATE_INITIALIZED) {
+            runCatching { aec?.release() }
+            runCatching { rec.release() }
+            runCatching { outTrack?.release() }
+            return AudioStartResult.Failed
+        }
+
+        val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+            .setOnAudioFocusChangeListener { change ->
+                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                    onSystemEnd()
+                }
+            }
+            .build()
+
+        if (audioManager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            runCatching { aec?.release() }
+            runCatching { rec.release() }
+            runCatching { outTrack.release() }
+            return AudioStartResult.Failed
+        }
+
+        previousAudioMode = audioManager.mode
+        runCatching { audioManager.mode = AudioManager.MODE_IN_COMMUNICATION }
+        val bluetoothHeadset = audioManager.availableCommunicationDevices.firstOrNull {
+            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        }
+        val wiredHeadset = audioManager.availableCommunicationDevices.firstOrNull {
+            it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+        }
+        val preferredDevice = bluetoothHeadset ?: wiredHeadset
+        if (preferredDevice != null) {
+            runCatching { audioManager.setCommunicationDevice(preferredDevice) }
+        }
+
+        val deviceChanged = AudioManager.OnCommunicationDeviceChangedListener { device ->
+            // If we were routed to a headset and it disconnected, end the conversation.
+            if (preferredDevice != null && device?.id != preferredDevice.id && running.get()) {
+                onSystemEnd()
+            }
+        }
+        runCatching { audioManager.addOnCommunicationDeviceChangedListener(context.mainExecutor, deviceChanged) }
+
+        val noisy = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && running.get()) {
+                    onSystemEnd()
+                }
+            }
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                context,
+                noisy,
+                IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }
+
+        val wl = context.getSystemService(PowerManager::class.java)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "life:live-voice")
+        runCatching { wl?.acquire(MAX_SESSION_MS) }
+
+        synchronized(audioLock) {
+            record = rec
+            echoCanceler = aec
+            track = outTrack
+            focusRequest = focus
+            noisyReceiver = noisy
+            deviceListener = deviceChanged
+            wakeLock = wl
+            playbackSpeed = 1.0f
+            playbackQueue.clear()
+        }
+
+        startQuietReservation()
+
+        running.set(true)
+        try {
+            rec.startRecording()
+            if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                stop()
+                return AudioStartResult.Failed
+            }
+            outTrack.play()
+        } catch (_: Throwable) {
+            stop()
+            return AudioStartResult.Failed
+        }
+
+        readerThread = Thread({
+            val buf = ByteArray(READ_BYTES)
+            while (running.get()) {
+                val n = try {
+                    rec.read(buf, 0, buf.size)
+                } catch (_: IllegalStateException) {
+                    break
+                }
+                if (n > 0) {
+                    val copy = buf.copyOf(n)
+                    onPcm(copy, rmsOf(copy, n))
+                } else if (n < 0) {
+                    break
+                }
+            }
+        }, "life-live-voice-mic").apply { start() }
+
+        playerThread = Thread({
+            while (running.get()) {
+                val item = try {
+                    playbackQueue.take()
+                } catch (_: InterruptedException) {
+                    break
+                }
+                if (!running.get()) break
+                val (pcm, onLevel) = item
+                onLevel(rmsOf(pcm, pcm.size))
+                val currentTrack = synchronized(audioLock) { track } ?: break
+                runCatching {
+                    currentTrack.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
+                }
+            }
+        }, "life-live-voice-play").apply { start() }
+
+        return AudioStartResult.Started
+    }
+
+    override fun setSpeed(speed: Double) {
+        val clamped = speed.coerceIn(LIVE_VOICE_MIN_SPEED, LIVE_VOICE_MAX_SPEED).toFloat()
+        playbackSpeed = clamped
+        val currentTrack = synchronized(audioLock) { track } ?: return
+        runCatching {
+            val params = PlaybackParams().setSpeed(clamped).setPitch(1.0f)
+            currentTrack.playbackParams = params
+        }
+    }
+
+    override fun play(pcm24k: ByteArray, onLevel: (Float) -> Unit) {
+        if (!running.get() || pcm24k.isEmpty()) return
+        playbackQueue.offer(pcm24k to onLevel)
+    }
+
+    override fun flushPlayback() {
+        playbackQueue.clear()
+        val currentTrack = synchronized(audioLock) { track } ?: return
+        runCatching {
+            currentTrack.pause()
+            currentTrack.flush()
+            if (running.get()) {
+                currentTrack.play()
+                val params = PlaybackParams().setSpeed(playbackSpeed).setPitch(1.0f)
+                currentTrack.playbackParams = params
+            }
+        }
+    }
+
+    override fun stop() {
+        val wasRunning = running.getAndSet(false)
+        playbackQueue.clear()
+        val rec: AudioRecord?
+        val aec: AcousticEchoCanceler?
+        val outTrack: AudioTrack?
+        val focus: AudioFocusRequest?
+        val noisy: BroadcastReceiver?
+        val listener: AudioManager.OnCommunicationDeviceChangedListener?
+        val prevMode: Int?
+        val wl: PowerManager.WakeLock?
+        val rThread: Thread?
+        val pThread: Thread?
+        synchronized(audioLock) {
+            rec = record; record = null
+            aec = echoCanceler; echoCanceler = null
+            outTrack = track; track = null
+            focus = focusRequest; focusRequest = null
+            noisy = noisyReceiver; noisyReceiver = null
+            listener = deviceListener; deviceListener = null
+            prevMode = previousAudioMode; previousAudioMode = null
+            wl = wakeLock; wakeLock = null
+            rThread = readerThread; readerThread = null
+            pThread = playerThread; playerThread = null
+        }
+
+        if (wasRunning || rec != null || outTrack != null) {
+            finalizeQuietReservation()
+        }
+
+        runCatching { rec?.stop() }
+        pThread?.interrupt()
+        runCatching { rThread?.join(500L) }
+        runCatching { pThread?.join(500L) }
+        runCatching { aec?.release() }
+        runCatching { rec?.release() }
+        runCatching { outTrack?.pause(); outTrack?.flush(); outTrack?.stop(); outTrack?.release() }
+
+        val audioManager = context.getSystemService(AudioManager::class.java)
+        if (listener != null) runCatching { audioManager?.removeOnCommunicationDeviceChangedListener(listener) }
+        if (noisy != null) runCatching { context.unregisterReceiver(noisy) }
+        runCatching { audioManager?.clearCommunicationDevice() }
+        if (prevMode != null) runCatching { audioManager?.mode = prevMode }
+        if (focus != null) runCatching { audioManager?.abandonAudioFocusRequest(focus) }
+        runCatching { if (wl?.isHeld == true) wl.release() }
+    }
+
+    private fun startQuietReservation() {
+        val pairing = voicePairingId() ?: return
+        val id = "live-voice-${UUID.randomUUID()}"
+        val startWall = nowMs()
+        val startTick = SystemClock.elapsedRealtime()
+        activeQuietId = id
+        activeQuietPairing = pairing
+        quietStartWall = startWall
+        quietStartTick = startTick
+        saveQuietSpan(id, pairing, startWall, 0L, finalized = false)
+        quietRenewJob?.cancel()
+        quietRenewJob = scope.launch(Dispatchers.IO) {
+            while (running.get()) {
+                delay(PlaybackQuiet.REFRESH_MS)
+                if (!running.get()) break
+                val elapsed = SystemClock.elapsedRealtime() - startTick
+                saveQuietSpan(id, pairing, startWall, elapsed, finalized = false)
+            }
+        }
+    }
+
+    private fun finalizeQuietReservation() {
+        quietRenewJob?.cancel()
+        quietRenewJob = null
+        val id = activeQuietId ?: return
+        val pairing = activeQuietPairing ?: return
+        val startWall = quietStartWall
+        val elapsed = SystemClock.elapsedRealtime() - quietStartTick
+        activeQuietId = null
+        activeQuietPairing = null
+        scope.launch(Dispatchers.IO) {
+            saveQuietSpan(id, pairing, startWall, elapsed, finalized = true)
+        }
+    }
+
+    private fun saveQuietSpan(id: String, pairing: String, startWall: Long, elapsed: Long, finalized: Boolean) {
+        scope.launch(Dispatchers.IO) {
+            val spans = quietSpans(startWall, elapsed, nowMs(), finalized)
+            val primary = spans.first()
+            runCatching {
+                quietOutbox.save(
+                    QuietRangeEntry(id, pairing, primary.startMs, primary.endMs, finalized, sessionId, QuietRangeEntry.SOURCE_DICTATION),
+                    spans.getOrNull(1),
+                )
+            }
+        }
+    }
+
+    companion object {
+        const val CAPTURE_RATE = 16_000
+        const val PLAYBACK_RATE = 24_000
+        /** 40 ms of 16 kHz mono Int16 PCM = 1,280 bytes. */
+        private const val READ_BYTES = 1_280
+        private const val MAX_SESSION_MS = 60L * 60_000L
+
+        internal fun rmsOf(pcm: ByteArray, length: Int): Float {
+            val samples = length / 2
+            if (samples <= 0) return 0f
+            var sum = 0.0
+            var i = 0
+            while (i + 1 < length) {
+                val sample = ((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xff)).toShort() / 32768.0
+                sum += sample * sample
+                i += 2
+            }
+            return (sqrt(sum / samples).toFloat() * 3.2f).coerceIn(0f, 1f)
+        }
+    }
+}
