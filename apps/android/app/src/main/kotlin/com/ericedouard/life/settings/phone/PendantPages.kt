@@ -194,7 +194,7 @@ internal fun PendantMoreRows(app: App, view: SettingsView) {
             null -> "Can’t check your voice right now"
         },
     )
-    val visible = view.listed(place)
+    val visible = view.listed(pendantPlace(app))
     val alerts = visible.filter { it.key in SettingsMap.pendantAlerts }
     if (alerts.isNotEmpty()) {
         SettingsRow("Pendant alerts", lineOf(alerts.associateWith(app.store.settingsModel::shown))) {
