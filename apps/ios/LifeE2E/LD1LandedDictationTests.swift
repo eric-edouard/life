@@ -16,7 +16,8 @@ import XCTest
 
     /// The same in a Settings field, which grows with its words on a page that scrolls.
     internal func testASettingsFieldKeepsItsWordsAndEndsOnTheNewOnes() {
-        app.launchEnvironment["E2E_COMPOSER_WORDS"] = Self.long
+        let pastThePage = Self.long + " " + Self.long
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = pastThePage
         launch("SE3", open: "life://open?screen=settings", extraArguments: ["-e2eKeepAnimations", "YES"])
         tap(AID.settingsArea("automation"))
         tap(AID.settingsWords("ins_000000000022"))
@@ -27,9 +28,10 @@ import XCTest
         let before = words.value as? String ?? ""
         // The page behind the sheet has its own field and microphone.
         let key = app.buttons.matching(NSPredicate(format: "label == 'Dictate' AND identifier == ''")).firstMatch
-        land("settings-1", in: words, by: key, is: before + " " + Self.long)
-        // Past what the page shows.
-        land("settings-2", in: words, by: key, is: before + " " + Self.long + " " + Self.long)
+        land("settings", in: words, by: key, is: before + " " + pastThePage)
+        poll("the end of the words, above Save") {
+            words.frame.maxY <= self.app.buttons[AID.wordsSave].frame.minY && words.frame.minY < 0
+        }
     }
 
     private static let long = (1...30).map { "Sentence \($0) goes on a little." }.joined(separator: " ")
