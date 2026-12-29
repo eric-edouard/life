@@ -312,8 +312,13 @@ internal fun GroupedThreadRequestRow(
                     }
                 }
             } else {
+                val shownAsk = if (presentation is ThreadRequestPresentation.InlineAction && presentation.kind == ThreadRequestPresentation.InlineAction.Kind.CALL) {
+                    ask.copy(card = card.copy(question = presentation.question.orEmpty(), context = null))
+                } else {
+                    ask
+                }
                 RequestCard(
-                    ask = ask,
+                    ask = shownAsk,
                     answers = app.store.answers,
                     cardNow = { app.thread.shownPage.cardToAnswer(ask.ref) },
                     check = { app.check(ask.ref) },

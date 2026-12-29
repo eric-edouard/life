@@ -299,14 +299,6 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
         let title = rawTitle.isEmpty ? rawQuestion : rawTitle
         guard !title.isEmpty || !card.cardWords.isEmpty || !card.needParts.isEmpty else { return .row }
 
-        let leadQuestion = card.leadQuestion(beside: title, drawsPeople: true)
-        let leadContext = card.activeVisual == nil ? card.leadContext(beside: title) : nil
-        let prose = [leadQuestion, leadContext].compactMap(\.self).joined(separator: "\n\n")
-        let proseNewlines = prose.filter { $0 == "\n" }.count
-        let needsExpansion =
-            prose.count > maxImmediateActionCharacters || proseNewlines > maxImmediateActionNewlines
-        let previewSource = leadContext.map(ThreadNotification.plainPreview(of:)) ?? leadQuestion ?? title
-
         let kind: InlineAction.Kind =
             if card.isPayment || card.payCode != nil || card.bankApp != nil {
                 .payment
@@ -321,6 +313,22 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
             } else {
                 .choice
             }
+
+        let rawLeadQuestion = card.leadQuestion(beside: title, drawsPeople: true)
+        let rawLeadContext = card.activeVisual == nil ? card.leadContext(beside: title) : nil
+        // Call cards in the chat show title, one shortened line of what to ask, the number, and answers; the rest stays on its page.
+        let leadQuestion: String? =
+            if kind == .call {
+                (rawLeadQuestion ?? rawLeadContext).map(ThreadNotification.plainPreview(of:))
+            } else {
+                rawLeadQuestion
+            }
+        let leadContext: String? = kind == .call ? nil : rawLeadContext
+        let prose = [leadQuestion, leadContext].compactMap(\.self).joined(separator: "\n\n")
+        let proseNewlines = prose.filter { $0 == "\n" }.count
+        let needsExpansion =
+            prose.count > maxImmediateActionCharacters || proseNewlines > maxImmediateActionNewlines
+        let previewSource = leadContext.map(ThreadNotification.plainPreview(of:)) ?? leadQuestion ?? title
 
         return .inlineAction(
             InlineAction(

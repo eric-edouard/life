@@ -53,6 +53,24 @@ internal fun unreadStartOf(
     }
 }
 
+/** Pure overlap rule for floating bottom pills (scroll-to-bottom and agent-work): when an open inline card's answer
+ * band intersects the bottom strip where those pills float, both fade out and take no taps. */
+object ThreadPillOverlap {
+    const val STRIP_HEIGHT_DP: Float = 112f
+    const val ANSWER_BAND_DP: Float = 120f
+
+    fun overlaps(
+        bandTopPx: Int,
+        bandBottomPx: Int,
+        viewportBottomPx: Int,
+        stripHeightPx: Int,
+    ): Boolean {
+        if (viewportBottomPx <= 0 || stripHeightPx <= 0 || bandBottomPx <= bandTopPx) return false
+        val stripTop = (viewportBottomPx - stripHeightPx).coerceAtLeast(0)
+        return bandBottomPx > stripTop && bandTopPx < viewportBottomPx
+    }
+}
+
 /** The one owner of how the thread scrolls (`docs/design/thread-scroll-acceptance.md`, #1 to #9): at the bottom and
  * following size changes, or holding position while reading or while an answer grows. */
 data class ThreadScrollState(

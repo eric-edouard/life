@@ -614,6 +614,11 @@ struct ThreadView: View, Equatable {
                         } action: { frame in
                             place.placed(item.turnID, at: frame)
                             if item.turnID == unread?.first { followUnread(unread, firstDrawn: first) }
+                            if case .request = item {
+                                let hidePills = place.hasOpenCardAnswersInBottomStrip
+                                if thread.hidesFloatingPills != hidePills { thread.hidesFloatingPills = hidePills }
+                                return
+                            }
                             // Never a request's row: turns coming in above can land under it too.
                             guard case .turn = item else { return }
                             place.laidOut(
@@ -787,6 +792,8 @@ struct ThreadView: View, Equatable {
                 holdsAnswerRoom: thread.isWorking && answerRoom.hasRoom
             )
             if next != scrollState { scrollState = next }
+            let hidePills = place.hasOpenCardAnswersInBottomStrip
+            if thread.hidesFloatingPills != hidePills { thread.hidesFloatingPills = hidePills }
             followUnread(unread, firstDrawn: first)
             showEarlierIfNeeded(lines, before: first)
         }
@@ -819,6 +826,21 @@ struct ThreadView: View, Equatable {
         }
         // A turn that left (rings together) is never the one held.
         .onChange(of: lines[first...].map(\.turnID), initial: true) { place.draws($1) }
+        .onChange(
+            of: Set(
+                lines[first...].compactMap { line -> UUID? in
+                    guard case .request(let ask, _, _, _) = line, ask.isAnswerable else { return nil }
+                    let entry = standaloneVolume[ask.ref] ?? standaloneVolume[cards.latestRef(from: ask.ref)]
+                    guard let entry, entry.presentation != .row else { return nil }
+                    return line.turnID
+                }
+            ),
+            initial: true
+        ) { _, ids in
+            place.setOpenInlineCards(ids)
+            let hidePills = place.hasOpenCardAnswersInBottomStrip
+            if thread.hidesFloatingPills != hidePills { thread.hidesFloatingPills = hidePills }
+        }
         // Turns that came in above are drawn; asking his computer for more is left to his scrolling, or a failed read would
         // repeat without end.
         .onChange(of: lines.count) {

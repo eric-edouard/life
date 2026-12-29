@@ -166,6 +166,54 @@ import Testing
     #expect(state.anchorsBottomOnSizeChanges == false)
 }
 
+@Test func pillOverlapDetectsOpenCardAnswersInBottomStrip() {
+    // Viewport [100, 800] (height 700), bottom pill strip [688, 800].
+    #expect(ThreadPillOverlap.overlaps(bandMinY: 660, bandMaxY: 740, viewportTop: 100, viewportHeight: 700) == true)
+    // Scrolled clear above the strip (maxY <= 688).
+    #expect(ThreadPillOverlap.overlaps(bandMinY: 500, bandMaxY: 620, viewportTop: 100, viewportHeight: 700) == false)
+    // Below the visible viewport (minY >= 800).
+    #expect(ThreadPillOverlap.overlaps(bandMinY: 820, bandMaxY: 920, viewportTop: 100, viewportHeight: 700) == false)
+    // Degenerate viewport or band never hides pills.
+    #expect(ThreadPillOverlap.overlaps(bandMinY: 660, bandMaxY: 740, viewportTop: 100, viewportHeight: 0) == false)
+    #expect(ThreadPillOverlap.overlaps(bandMinY: 700, bandMaxY: 700, viewportTop: 100, viewportHeight: 700) == false)
+}
+
+@Test func callCardInChatShortensToOneLineAndDropsExtraContext() throws {
+    let json = """
+        {
+          "ref": "dec_call_1",
+          "at": "2026-12-28T10:00:00Z",
+          "state": "needs_you",
+          "isOpen": true,
+          "requestForOwner": {
+            "ref": "dec_call_1",
+            "cardVersion": 1,
+            "at": "2026-12-28T10:00:00Z",
+            "group": "decision",
+            "title": "Call the bike shop",
+            "question": "Ask whether the rear wheel is trued.\\n\\nAlso ask about the brake pads and pickup time.",
+            "context": "Long extra context paragraph 1.\\n\\nLong extra context paragraph 2.",
+            "needs": [{ "kind": "call", "name": "Harbor Bikes", "number": "+33 1 23 45 67 89" }],
+            "options": [
+              { "id": "called", "label": "I called" },
+              { "id": "no_answer", "label": "No answer" }
+            ]
+          }
+        }
+        """
+    let item = try JSONDecoder.life.decode(RequestThreadItem.self, from: Data(json.utf8))
+    let presentation = ThreadRequestPresentation.evaluate(
+        ask: item, latestRef: "dec_call_1", isWithdrawn: false, isQueued: false, isDiscarded: false)
+    guard case .inlineAction(let info) = presentation else {
+        Issue.record("expected inlineAction for call card, got \(presentation)")
+        return
+    }
+    #expect(info.kind == .call)
+    #expect(info.context == nil)
+    #expect(info.question?.contains("\n") == false)
+    #expect(info.needsExpansionBeforeApproval == false)
+}
+
 /// Dedicated scroll-to-bottom taps always issue a fresh `.bottom` token: never blocked by a stale pending `.bottom`
 /// jump, interrupted jumps, active sends, late arrivals, or repeated taps, while stale yielded tasks cannot clear or
 /// stomp newer jumps or user drags.

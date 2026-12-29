@@ -286,13 +286,6 @@ sealed interface ThreadRequestPresentation {
             val title = rawTitle.ifEmpty { rawQuestion }
             if (title.isEmpty() && card.cardWords.isEmpty() && card.needParts.isEmpty()) return Row
 
-            val leadQuestion = card.leadQuestion(title, drawsPeople = true)
-            val leadContext = if (card.activeVisual == null) card.leadContext(title) else null
-            val prose = listOfNotNull(leadQuestion, leadContext).joinToString("\n\n")
-            val needsExpansion = prose.length > MAX_IMMEDIATE_ACTION_CHARACTERS ||
-                prose.count { it == '\n' } > MAX_IMMEDIATE_ACTION_NEWLINES
-            val preview = leadContext?.let(ThreadNotification::plainPreview) ?: leadQuestion ?: title
-
             val kind = when {
                 card.isPayment || card.payCode != null || card.bankApp != null -> InlineAction.Kind.PAYMENT
                 card.needs.any { it.kind == Need.Kind.PLACE } -> InlineAction.Kind.PLACE
@@ -301,6 +294,20 @@ sealed interface ThreadRequestPresentation {
                 card.needs.any { it.kind == Need.Kind.CALL } -> InlineAction.Kind.CALL
                 else -> InlineAction.Kind.CHOICE
             }
+
+            val rawLeadQuestion = card.leadQuestion(title, drawsPeople = true)
+            val rawLeadContext = if (card.activeVisual == null) card.leadContext(title) else null
+            // Call cards in the chat show title, one shortened line of what to ask, the number, and answers; the rest stays on its page.
+            val leadQuestion = if (kind == InlineAction.Kind.CALL) {
+                (rawLeadQuestion ?: rawLeadContext)?.let(ThreadNotification::plainPreview)
+            } else {
+                rawLeadQuestion
+            }
+            val leadContext = if (kind == InlineAction.Kind.CALL) null else rawLeadContext
+            val prose = listOfNotNull(leadQuestion, leadContext).joinToString("\n\n")
+            val needsExpansion = prose.length > MAX_IMMEDIATE_ACTION_CHARACTERS ||
+                prose.count { it == '\n' } > MAX_IMMEDIATE_ACTION_NEWLINES
+            val preview = leadContext?.let(ThreadNotification::plainPreview) ?: leadQuestion ?: title
 
             return InlineAction(
                 ref = card.ref,

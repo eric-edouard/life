@@ -1597,6 +1597,7 @@ private struct ThreadJumpButton: View {
     var body: some View {
         let unread = thread.unreadAbove
         let isShown = door.selectedTab == .life && (unread != nil || thread.showsScrollToBottom)
+        let isFaded = thread.hidesFloatingPills
         GlassEffectContainer {
             if isShown {
                 NewMessagesPill(waiting: unread.map { .unreadAbove($0.count) } ?? .nothing) {
@@ -1607,6 +1608,10 @@ private struct ThreadJumpButton: View {
                 .appears(AnyTransition(GlassTravel(edge: .bottom)))
             }
         }
+        .opacity(isFaded ? 0 : 1)
+        .allowsHitTesting(!isFaded)
+        .accessibilityHidden(isFaded)
+        .motion(Motion.toast, value: isFaded)
         .motion(Motion.toast, value: isShown)
         .motion(Motion.toast, value: unread)
     }
@@ -1617,6 +1622,7 @@ private struct AgentWorkPillSlot: View {
     let page: OutsideThread?
     let isAsking: Bool
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(LifeThread.self) private var thread
     @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
 
     init(under page: OutsideThread?, isAsking: Bool) {
@@ -1631,6 +1637,7 @@ private struct AgentWorkPillSlot: View {
             default: door.selectedTab == .life && !isAsking
             }
         let isVisible = isShownHere && !(agentWork.value?.running.isEmpty ?? true)
+        let isFaded = page == nil && thread.hidesFloatingPills
         Group {
             if isShownHere, let now = agentWork.value, !now.running.isEmpty {
                 AgentWorkPill(now: now) { zoomFrom in door.open(.agentWork, zoom: .of(zoomFrom)) }
@@ -1639,6 +1646,10 @@ private struct AgentWorkPillSlot: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .opacity(isFaded ? 0 : 1)
+        .allowsHitTesting(!isFaded)
+        .accessibilityHidden(isFaded)
+        .motion(Motion.toast, value: isFaded)
         .motion(Motion.toast, value: isVisible)
     }
 }

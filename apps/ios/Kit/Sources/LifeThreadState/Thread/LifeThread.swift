@@ -177,6 +177,8 @@ public final class LifeThread {
     @ObservationIgnored public var isOnMainThread = false
     /// True when scrolled more than one viewport height above the bottom of the thread; drives the jump-to-bottom chip.
     public var showsScrollToBottom = false
+    /// True while an open inline card's answers sit under the floating jump/agent-work pills strip (A5).
+    public var hidesFloatingPills = false
     /// Up to when he has read Life's words on this phone; nil until the thread first showed.
     public private(set) var readThrough: Date?
     /// Life's words he hasn't read, while they start above what he sees; drives the pill that takes him there.

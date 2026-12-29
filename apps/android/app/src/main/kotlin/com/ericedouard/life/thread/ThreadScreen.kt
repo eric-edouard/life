@@ -1,6 +1,7 @@
 package com.ericedouard.life.thread
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -33,7 +34,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -73,6 +74,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -101,6 +103,8 @@ import com.ericedouard.life.shell.OnMore
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.ThreadTimeline.Line
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Motion
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
@@ -636,13 +640,49 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             agentWork != null && agentWork.running.isNotEmpty() -> 2
             else -> 0
         }
+        val openInlineCardIndices = remember(lines, volumePlan, hasPeopleRow) {
+            buildSet {
+                lines.forEachIndexed { index, line ->
+                    if (line is Line.Card && line.card.isAnswerable && line.card.isDrawnInline(volumePlan[line.card.ref])) {
+                        add(threadListIndex(index, hasPeopleRow))
+                    }
+                }
+            }
+        }
+        val pillStripPx = with(density) { ThreadPillOverlap.STRIP_HEIGHT_DP.dp.roundToPx() }
+        val answerBandPx = with(density) { ThreadPillOverlap.ANSWER_BAND_DP.dp.roundToPx() }
+        val hideFloatingPills by remember(list, openInlineCardIndices, pillStripPx, answerBandPx) {
+            derivedStateOf {
+                val info = list.layoutInfo
+                val foot = info.viewportEndOffset - info.afterContentPadding
+                if (openInlineCardIndices.isEmpty() || foot <= 0) false
+                else info.visibleItemsInfo.any { item ->
+                    item.index in openInlineCardIndices && ThreadPillOverlap.overlaps(
+                        bandTopPx = (item.offset + item.size - answerBandPx).coerceAtLeast(item.offset),
+                        bandBottomPx = item.offset + item.size,
+                        viewportBottomPx = foot,
+                        stripHeightPx = pillStripPx,
+                    )
+                }
+            }
+        }
+        val pillAlpha by animateFloatAsState(
+            targetValue = if (hideFloatingPills) 0f else 1f,
+            animationSpec = Motion.finiteSpec(Motion.Toast, isReducedMotion),
+            label = "floatingPillAlpha",
+        )
         // One stack over the field, so the button never covers Life's own pill.
         Column(
             Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            JumpButton(list, unread?.takeIf { unreadStart == UnreadStart.Above }?.count) {
+            JumpButton(
+                list = list,
+                unreadAbove = unread?.takeIf { unreadStart == UnreadStart.Above }?.count,
+                isHidden = hideFloatingPills,
+                alpha = { pillAlpha },
+            ) {
                 val target = unread?.first?.takeIf { unreadStart == UnreadStart.Above }
                 model.go(if (target != null) Jump.Target.Row(target) else Jump.Target.Bottom)
             }
@@ -656,7 +696,16 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                         modifier = Modifier.widthIn(max = READING_WIDTH).padding(horizontal = gutter),
                     )
                 }
-                2 -> agentWork?.let { work -> AgentWorkPill(work, onOpen = { app.pages.open(AgentWorkPage) }) }
+                2 -> agentWork?.let { work ->
+                    AgentWorkPill(
+                        work = work,
+                        onOpen = { app.pages.open(AgentWorkPage) },
+                        modifier = Modifier
+                            .graphicsLayer { alpha = pillAlpha }
+                            .then(if (hideFloatingPills) Modifier.clearAndSetSemantics {} else Modifier),
+                        clickable = !hideFloatingPills,
+                    )
+                }
             }
         }
     }
@@ -821,7 +870,13 @@ private val LazyListState.isFarUp get() = layoutInfo.run { belowPx > viewportEnd
 
 /** The one button floating over the thread's foot: up to the words he hasn't read, else down to the newest. */
 @Composable
-private fun JumpButton(list: LazyListState, unreadAbove: Int?, go: () -> Unit) {
+private fun JumpButton(
+    list: LazyListState,
+    unreadAbove: Int?,
+    isHidden: Boolean = false,
+    alpha: () -> Float = { 1f },
+    go: () -> Unit,
+) {
     val brand = Brand.current
     val haptics = LocalHapticFeedback.current
     val isFar by remember(list) { derivedStateOf { list.isFarUp } }
@@ -832,13 +887,19 @@ private fun JumpButton(list: LazyListState, unreadAbove: Int?, go: () -> Unit) {
     // Its words stay as it leaves.
     val lastCount = remember { mutableIntStateOf(0) }
     if (unreadAbove != null) lastCount.intValue = unreadAbove
-    Box(contentAlignment = Alignment.BottomCenter) {
+    Box(
+        Modifier
+            .graphicsLayer { this.alpha = alpha() }
+            .then(if (isHidden) Modifier.clearAndSetSemantics {} else Modifier),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
         AnimatedVisibility(unreadAbove != null, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
             val count = unreadAbove ?: lastCount.intValue
             // Messaging's own words for it (`WaitingPill`).
             val words = if (count == 1) "1 new message" else "$count new messages"
             Row(
-                Modifier.heightIn(min = 48.dp).clip(CircleShape).background(brand.card).clickable(role = Role.Button, onClick = onClick)
+                Modifier.heightIn(min = 48.dp).clip(CircleShape).background(brand.card)
+                    .then(if (!isHidden) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .semantics { contentDescription = "$words. Goes to where you left off" },
                 verticalAlignment = Alignment.CenterVertically,
@@ -849,8 +910,13 @@ private fun JumpButton(list: LazyListState, unreadAbove: Int?, go: () -> Unit) {
             }
         }
         AnimatedVisibility(isFar && unreadAbove == null, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-            SmallFloatingActionButton(onClick, containerColor = brand.card, contentColor = brand.ink) {
-                Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = "Scroll to bottom")
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(brand.card)
+                    .then(if (!isHidden) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+                    .semantics { contentDescription = "Scroll to bottom" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, tint = brand.ink)
             }
         }
     }

@@ -119,7 +119,7 @@ internal fun WorkRing(
  * up to 3 rings with provider marks and short status label. Never emits a cross-screen "Working…" toast.
  */
 @Composable
-internal fun AgentWorkPill(work: AgentWork, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AgentWorkPill(work: AgentWork, onOpen: () -> Unit, modifier: Modifier = Modifier, clickable: Boolean = true) {
     val label = work.pillLabel ?: return
     val brand = Brand.current
     Row(
@@ -127,7 +127,7 @@ internal fun AgentWorkPill(work: AgentWork, onOpen: () -> Unit, modifier: Modifi
             .heightIn(min = 48.dp)
             .clip(CircleShape)
             .background(brand.card)
-            .clickable(role = Role.Button, onClick = onOpen)
+            .then(if (clickable) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier)
             .padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
             .semantics(mergeDescendants = true) { contentDescription = work.label ?: label },
         verticalAlignment = Alignment.CenterVertically,
