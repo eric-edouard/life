@@ -74,6 +74,8 @@ struct OverviewNativeActions {
             openExternal: { url in
                 if url.scheme == "x-apple.systempreferences" {
                     UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
+                    UserDefaults.standard.removeObject(forKey: Setup.returningPage)
+                    UserDefaults.standard.removeObject(forKey: Setup.returningOrigin)
                 }
                 NSWorkspace.shared.open(url)
             },

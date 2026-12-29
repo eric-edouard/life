@@ -183,7 +183,6 @@ extension Setup {
 
     public func leaveVoice() {
         voice.stop()
-        host.defaults.removeObject(forKey: Self.keptStep)
         end()
     }
 }

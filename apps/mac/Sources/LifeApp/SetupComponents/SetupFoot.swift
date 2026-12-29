@@ -11,10 +11,14 @@ struct SetupFoot: View {
     let act: () -> Void
     @Environment(\.accessibilityReduceMotion) private var still
 
+    private func isActiveStep(_ dot: SetupStep, in steps: [SetupStep]) -> Bool {
+        dot == setup.step || (dot == .sources && setup.step == .messaging && !steps.contains(.messaging))
+    }
+
     private var stepPositionLabel: String {
         let steps = setup.progressSteps
         let total = max(1, steps.count)
-        let index = (steps.firstIndex(of: setup.step) ?? 0) + 1
+        let index = (steps.firstIndex(where: { isActiveStep($0, in: steps) }) ?? 0) + 1
         return "Step \(index) of \(total)"
     }
 
@@ -29,10 +33,11 @@ struct SetupFoot: View {
             if steps.count > 1 {
                 HStack(spacing: Brand.Spacing.compact) {
                     ForEach(steps, id: \.self) { step in
+                        let isActive = isActiveStep(step, in: steps)
                         Brand.pill
-                            .fill(step == setup.step ? Brand.fg : Brand.tint)
+                            .fill(isActive ? Brand.fg : Brand.tint)
                             .frame(
-                                width: step == setup.step ? Brand.Size.progressCurrentWidth : Brand.Size.progressDot,
+                                width: isActive ? Brand.Size.progressCurrentWidth : Brand.Size.progressDot,
                                 height: Brand.Size.progressDot)
                     }
                 }
@@ -43,9 +48,19 @@ struct SetupFoot: View {
             } else {
                 Spacer(minLength: Brand.Size.none)
             }
+            if setup.step == .sources {
+                QuietChip(words: "Set up later") { setup.skipAppsToBackup() }
+                    .disabled(setup.sourceProgress != nil)
+            }
             if setup.step == .sources && setup.hasFreshTickedSources {
                 Chip(words: "Skip for now") { setup.skipSources() }
                     .disabled(setup.sourceProgress != nil)
+            }
+            if setup.step == .far && setup.hasReadableConnectedInput
+                && setup.aiIntegration?.howFarBack?.choices.isEmpty == false
+            {
+                QuietChip(words: "Skip for now") { setup.advance() }
+                    .disabled(setup.savingFar)
             }
             // Not while a key waits to be saved: setup can't end over it.
             if setup.step == .backup && setup.backupKey == nil && setup.backupRepository == nil && !setup.isKeyUnread {

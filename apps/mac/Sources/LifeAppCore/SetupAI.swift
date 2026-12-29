@@ -128,10 +128,23 @@ extension Setup {
     public var isAIRunning: Bool { flows["ai"]?.running == true }
     /// Whether any AI provider, Codex, or agent account change is currently running.
     public var isAIBusy: Bool { deferringAI || isAIRunning || isCodexBusy || isAskingAgents }
-    /// Whether a failed/cancelled provider sign-in after `init` can be deferred so the user can still pair their phone.
+    /// Whether an unfinished or failed provider sign-in after `init` can be deferred without repeating `init`.
     public var canDeferAISetup: Bool {
-        supervisor.info?.started == true && !isAIBusy && (!needsAICommand || savesAIAfterSignIn)
-            && flows["ai"]?.failed == true && !isSavedAIWorking
+        supervisor.info?.started == true && !isAIBusy && agentSignIn == nil && !confirmingDeepSeek
+            && (!needsAICommand || savesAIAfterSignIn) && !isSavedAIWorking
+            && (flows["ai"]?.failed == true || (flows["ai"] == nil && !isDeliberatelyDeferredAI))
+    }
+
+    /// Deliberately defers AI setup after `init` already succeeded, advancing to sources without repeating `init`.
+    public func deferAISetup() {
+        guard canDeferAISetup else { return }
+        aiDeferred = true
+        host.defaults.set(true, forKey: Self.aiDeferredInSetup)
+        if explicit == nil && !inSourceFlow {
+            keep(.sources)
+        } else {
+            advance()
+        }
     }
     /// Short display name for the currently picked AI provider (used for `"Set up <Provider> later"`).
     public var aiProviderName: String {
@@ -308,14 +321,22 @@ extension Setup {
         deferringAI = true
         defer { deferringAI = false }
         deferAIWhy = nil
+        // Record the first post-init destination before dispatching fresh init; ignored until started == true.
+        host.defaults.set(SetupStep.sources.rawValue, forKey: Self.keptStep)
         let result = await host.run(command)
-        if result.code == 0 { await supervisor.restart() }
+        if result.code == 0 {
+            aiDeferred = true
+            host.defaults.set(true, forKey: Self.aiDeferredInSetup)
+            await supervisor.restart()
+        }
         await refresh()
         guard result.code == 0, supervisor.info?.started == true else {
             deferAIWhy = "Life couldn’t confirm setup. Check your setup and try again."
             return
         }
         confirmedIdentity = nil
+        explicit = nil
+        inSourceFlow = false
         if step == .ai { advance() }
     }
 
@@ -489,11 +510,18 @@ extension Setup {
             flow.running = false
             return false
         }
+        if command.first == "init" {
+            // Record the first post-init destination before dispatching fresh init; ignored until started == true.
+            host.defaults.set(SetupStep.sources.rawValue, forKey: Self.keptStep)
+            host.defaults.removeObject(forKey: Self.aiDeferredInSetup)
+        }
         let started: SetupHost.Ran = await host.run(command)
         // A cancel can't stop `init` once it runs: when it succeeded, "Try again" must not run it a second time.
         if started.code == 0 {
             needsAICommand = false
             configuredEngine = ai?.rawValue
+            aiDeferred = nil
+            host.defaults.removeObject(forKey: Self.aiDeferredInSetup)
         }
         if Task.isCancelled {
             flow.why = "Cancelled."

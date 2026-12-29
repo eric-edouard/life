@@ -42,8 +42,11 @@ struct AIStep: View {
                 Part(at: Self.controlsPartIndex) { AIMemoryControls(setup: setup, isAccountsPage: false) }
                 if let why = setup.deferAIWhy { Sentence(why) }
                 if setup.canStartWithoutAI {
-                    Sentence("You can pair your phone now. Memory and Ask Life wait until you connect AI.")
+                    Sentence("You can continue setup now. Memory and Ask Life wait until you connect AI.")
                     QuietChip(words: "Set up later") { startWithoutAI() }
+                } else if setup.supervisor.info?.started == true && setup.flows["ai"] == nil && setup.canDeferAISetup {
+                    Sentence("You can continue setup now. Memory and Ask Life wait until you connect AI.")
+                    QuietChip(words: "Set up later") { setup.deferAISetup() }
                 }
             }
         }

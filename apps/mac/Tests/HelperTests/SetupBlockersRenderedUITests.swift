@@ -310,10 +310,11 @@ internal struct SetupBlockersRenderedUITests {
             defer { kept.close() }
             await kept.setup.readSettings()
             kept.setup.jump(to: .backup)
-            await kept.show { kept.says("Life already keeps a copy") }
-            #expect(kept.says("Life already keeps a copy") && kept.button("Continue") != nil)
+            let expectedTitle = ready ? "Backup is set up and verified" : "Backup is configured"
+            await kept.show { kept.says(expectedTitle) }
+            #expect(kept.says(expectedTitle) && kept.button("Continue") != nil)
             #expect(kept.button("Back up here") == nil && kept.button("Skip for now") == nil)
-            #expect(kept.says("Check that /fake/Life is still there.") == !ready)
+            #expect(kept.says("Check that the folder is available.") == !ready)
             try await kept.capture(ready ? "mac-p1-backup-again" : "mac-p1-backup-unreachable")
         }
     }
@@ -332,7 +333,9 @@ internal struct SetupBlockersRenderedUITests {
         await page.setup.refresh()
         await page.show { page.says("Life couldn’t show your recovery key. Trying again…") }
         #expect(page.says("Life couldn’t show your recovery key. Trying again…"))
-        #expect(!page.says("Life already keeps a copy") && page.button("Continue") == nil)
+        #expect(
+            !page.says("Backup is set up and verified") && !page.says("Backup is configured")
+                && page.button("Continue") == nil)
         #expect(page.button("Back up here") == nil && page.button("Skip for now") == nil)
         try await page.capture("mac-backup-key-unread")
     }

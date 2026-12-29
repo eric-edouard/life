@@ -114,6 +114,30 @@ extension Setup {
         advance()
     }
 
+    /// Separate "Set up later" on Sources: bypasses the rest of Apps (Messaging) and History straight to Backup
+    /// during first-run, or ends standalone Connect apps without reaching Backup or Pair.
+    public func skipAppsToBackup() {
+        guard step == .sources, sourceProgress == nil else { return }
+        ticked.subtract(pendingSources.map(\.id))
+        persistTicked()
+        rowWhy.removeAll()
+        sourceNotice = nil
+        if inSourceFlow || explicit != nil {
+            end()
+            return
+        }
+        let firstRun = catalog.map(SetupStep.firstRun) ?? []
+        if let farIdx = firstRun.firstIndex(of: .far),
+            let next = firstRun[(farIdx + 1)...].first(where: { live.contains($0) })
+        {
+            keep(next)
+        } else if let backup = live.first(where: { $0 == .backup || $0 == .pair }) {
+            keep(backup)
+        } else {
+            end()
+        }
+    }
+
     public var sourceFeedback: String? {
         if let sourceProgress { return sourceProgress }
         if rowWhy.keys.contains(where: { $0 != "google" }) {
@@ -138,11 +162,10 @@ extension Setup {
         return supervisor.integrations.contains { $0.fullDiskAccessRequirement?.done == true }
     }
 
-    /// The answer: connects newly ticked sources, or advances even when some sources are still connecting or waiting on
-    /// System Settings so Step 5 never dead-ends.
+    /// The answer: connects newly ticked sources, or continues to Messaging even with no local sources selected.
     public var sourcesAnswer: String? {
         let on = tickedSources
-        if on.isEmpty { return "Skip for now" }
+        if on.isEmpty { return "Continue" }
         let fresh = pendingSources
         if fresh.count == 1, fresh[0].id == "google" { return "Connect Google" }
         if !fresh.isEmpty { return "Connect \(fresh.count)" }
@@ -296,8 +319,12 @@ extension Setup {
         } catch { return error.why }
     }
 
-    /// Opens the unified Permissions page focused on Full Disk Access.
+    /// Opens the unified Permissions page focused on Full Disk Access, preserving whether Sources is first-run or explicit.
     public func openFullDiskAccess() {
+        if step == .sources {
+            permissionReturnOrigin =
+                inSourceFlow ? .explicitSourceFlow : (explicit == nil ? .firstRunSources : .settings)
+        }
         openPermissions(row: .fullDiskAccess)
     }
 }

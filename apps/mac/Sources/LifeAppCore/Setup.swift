@@ -13,6 +13,11 @@ public final class Setup {
     public static let keptStep = "setupStep"
     public static let keptTicked = "setupTickedSources"
     public static let returningFromSettings = "setupReturningFromSettings"
+    /// Temporary page and visit origin stored while `returningFromSettings` is active, separate from `keptStep`.
+    public static let returningPage = "setupReturningPage"
+    public static let returningOrigin = "setupReturningOrigin"
+    /// Explicit user deferral of AI setup after `init`, kept separate from provider failures.
+    public static let aiDeferredInSetup = "setupAIDeferred"
     /// The use he said yes to while macOS asks: kept through its Quit & Reopen, gone with the window.
     public static let keptScreenUse = "setupScreenUse"
 
@@ -50,14 +55,35 @@ public final class Setup {
         info.started && info.backupKeyUnsaved == true ? .backup : nil
     }
 
-    /// Where "Set up Life…" opens setup (Windows' `startupPageOf`): a parked move, a key still to save, pairing while
-    /// no phone is paired, else where he was (nil), which is the first page again once nothing is left.
-    public static func startPage(_ info: Info?) -> SetupStep? {
+    /// Where "Set up Life…" opens setup (Windows' `startupPageOf`): a parked move, a key still to save, unfinished
+    /// first-run cursor, pairing while no phone is paired, else nil (first page again once finished).
+    public static func startPage(_ info: Info?, in defaults: UserDefaults = .standard) -> SetupStep? {
         guard let info else { return nil }
         if info.moveParked == true { return .move }
         guard info.started else { return nil }
-        return unsavedKeyPage(info) ?? (info.phonePaired ? nil : .pair)
+        if let key = unsavedKeyPage(info) { return key }
+        if info.phonePaired { return nil }
+        if !defaults.bool(forKey: reachedEnd), let kept = savedStep(in: defaults),
+            kept != .computer, kept != .permissions
+        {
+            return kept
+        }
+        return .pair
     }
+
+    /// Reads the durable first-run cursor from `UserDefaults`, translating retired step IDs without rewriting them.
+    public static func savedStep(in defaults: UserDefaults) -> SetupStep? {
+        let saved = defaults.string(forKey: keptStep)
+        switch saved {
+        case "you": return .ai
+        case "phone": return .pair
+        case "full_disk_access": return .permissions
+        default: return saved.flatMap(SetupStep.init(rawValue:))
+        }
+    }
+
+    /// Post-init first-run steps whose pre-recorded cursor is ignored until `info.started == true`.
+    static let postInitFirstRunSteps: Set<SetupStep> = [.sources, .messaging, .far, .backup, .pair]
 
     public let supervisor: Supervisor
     /// Step 10: his Life's web address.
@@ -113,6 +139,8 @@ public final class Setup {
     public internal(set) var savesAIAfterSignIn = false
     /// Engine configured in `settings.json`, when read.
     public internal(set) var configuredEngine: String?
+    /// Whether AI was explicitly deferred in `settings.json`, when read.
+    public internal(set) var aiDeferred: Bool?
     /// Compatible models reported by the managed Codex binary.
     public internal(set) var codexModels: [CodexMemoryModel] = []
     /// Model currently selected by the owner during Codex setup.
@@ -177,8 +205,21 @@ public final class Setup {
     public internal(set) var folders: [CloudFolder] = []
     public internal(set) var folder: CloudFolder?
     public internal(set) var backupKey: String? { didSet { holdUpdates() } }
+    /// Tracks whether the displayed backup key has been observed as pending on the host before auto-clearing.
+    enum KeyPendingState: Equatable {
+        case none
+        case awaitingFreshRead
+        case observedPending
+    }
+
+    internal var keyPendingState: KeyPendingState = .none
+    /// True while unsaved recovery key flow temporarily interrupts routing without creating an explicit visit.
+    public internal(set) var isRecoveringKey = false
     /// The page he opened that the unsaved key came before: shown once he saved it.
     var afterKey: SetupStep?
+    /// Tracks whether the last `end(_:)` completed first-run (as opposed to closing an explicit detour).
+    public private(set) var endedFirstRun = false
+    private var endingExplicitVisit = false
     public internal(set) var backupWhy: String?
     public internal(set) var hasBackup = false
     /// Where the copy goes, once a backup is set, whether or not it opens right now.
@@ -226,10 +267,19 @@ public final class Setup {
         didSet {
             guard closingState != oldValue else { return }
             if let closingState {
-                host.defaults.set(true, forKey: Self.reachedEnd)
-                // Paired, there is no place to come back to; pairing left for later keeps its own.
-                if closingState == .connected { forgetPlace() }
+                if !endingExplicitVisit {
+                    endedFirstRun = true
+                    host.defaults.set(true, forKey: Self.reachedEnd)
+                    // Paired, there is no place to come back to; pairing left for later keeps its own.
+                    if closingState == .connected { forgetPlace() }
+                } else {
+                    endedFirstRun = false
+                }
+                endingExplicitVisit = false
                 onEnd?(closingState)
+            } else {
+                endedFirstRun = false
+                endingExplicitVisit = false
             }
         }
     }
@@ -283,8 +333,14 @@ public final class Setup {
         permissionAttempt = UUID()
         reopenFailure = nil
         isReopeningLife = false
+        clearPermissionReturnRecord()
+    }
+
+    func clearPermissionReturnRecord() {
         host.defaults.removeObject(forKey: Self.returningFromSettings)
         host.defaults.removeObject(forKey: Self.returningPermissionRow)
+        host.defaults.removeObject(forKey: Self.returningPage)
+        host.defaults.removeObject(forKey: Self.returningOrigin)
     }
     public internal(set) var isAskingPermission = false
     /// Quick permissions whose question ended without a yes, or never came: System Settings is what is left.
@@ -300,8 +356,10 @@ public final class Setup {
     // The helper's settings: what step 7 skips on, and the sources step 5 adds to.
     public internal(set) var sources: [String] = []
     var explicit: SetupStep?
-    private var inSourceFlow = false
-    private var current: SetupStep
+    var inSourceFlow = false
+    /// Where to return after finishing a Permissions detour opened from Sources (first-run or explicit Connect apps).
+    var permissionReturnOrigin: PermissionReturnOrigin?
+    var current: SetupStep
     private var polling: Task<Void, Never>?
 
     /// What setup does outside its own state: the helper, his browser, the window, his defaults.
@@ -320,19 +378,57 @@ public final class Setup {
         pendingPermissionRow = permissionRow.flatMap(PermissionID.init(wireName:))
         voice = SetupVoice(host: host)
         address = WebAddressPicker(supervisor: supervisor, progress: host.progress, gateway: gateway)
-        let saved = host.defaults.string(forKey: Self.keptStep)
-        let keptStep =
-            saved == "you"
-            ? .ai
-            : saved == "phone"
-                ? .pair : saved == "full_disk_access" ? .permissions : saved.flatMap(SetupStep.init(rawValue:))
-        current = step ?? keptStep ?? .computer
-        if step == nil, host.defaults.bool(forKey: Self.returningFromSettings),
-            let keptStep, [.permissions, .sources, .messaging, .computerScreen].contains(keptStep)
-        {
-            explicit = keptStep
-            inSourceFlow = keptStep == .sources
+        let keptStep = Self.savedStep(in: host.defaults)
+        if step == nil, host.defaults.bool(forKey: Self.returningFromSettings) {
+            let returnPage =
+                host.defaults.string(forKey: Self.returningPage).flatMap(SetupStep.init(rawValue:)) ?? keptStep
+            let origin =
+                host.defaults.string(forKey: Self.returningOrigin).flatMap(PermissionReturnOrigin.init(rawValue:))
+            if let returnPage, [.permissions, .sources, .messaging, .computerScreen].contains(returnPage) {
+                current = returnPage
+                switch origin {
+                case .firstRun:
+                    explicit = nil
+                    inSourceFlow = false
+                    permissionsMode = .first
+                case .firstRunSources:
+                    explicit = .permissions
+                    inSourceFlow = false
+                    permissionsMode = .settings
+                    permissionReturnOrigin = .firstRunSources
+                case .explicitSourceFlow:
+                    explicit = .permissions
+                    inSourceFlow = false
+                    permissionsMode = .settings
+                    permissionReturnOrigin = .explicitSourceFlow
+                case .move:
+                    explicit = .permissions
+                    inSourceFlow = false
+                    permissionsMode = .move
+                case .settings:
+                    explicit = .permissions
+                    inSourceFlow = false
+                    permissionsMode = .settings
+                case .explicit:
+                    explicit = returnPage
+                    inSourceFlow = returnPage == .sources
+                case nil:
+                    // Legacy fallback when only returningFromSettings + keptStep were written.
+                    if returnPage == .permissions, !host.defaults.bool(forKey: Self.movePermissionsPending),
+                        supervisor.info?.started != true
+                    {
+                        explicit = nil
+                        permissionsMode = .first
+                    } else {
+                        explicit = returnPage
+                    }
+                    inSourceFlow = returnPage == .sources
+                }
+            } else {
+                current = keptStep ?? .computer
+            }
         } else {
+            current = step ?? keptStep ?? .computer
             inSourceFlow = step == .sources
         }
         ticked = Set(host.defaults.stringArray(forKey: Self.keptTicked) ?? [])
@@ -393,20 +489,130 @@ public final class Setup {
 
     public func openPage(_ id: String?, permissionRow: String? = nil) {
         returnsToMoveList = false
+        permissionReturnOrigin = nil
         pendingPageID = id
         pendingPermissionRow = permissionRow.flatMap(PermissionID.init(wireName:))
         afterKey = nil
         if id != nil {
+            isRecoveringKey = false
             resolvePage()
             return
         }
-        if supervisor.info?.moveUnfinished == true {
+        resumeAutomatic()
+    }
+
+    /// Automatic and menu resume (no explicit page): honors parked move, unsaved recovery key, unfinished move list,
+    /// durable first-run cursor, upgraded started-without-cursor fallback to Pair, and finished review from Welcome.
+    private func resumeAutomatic() {
+        closingState = nil
+        explicit = nil
+        inSourceFlow = false
+        guard let info = supervisor.info else {
+            isRecoveringKey = false
+            if let kept = Self.savedStep(in: host.defaults), !Self.postInitFirstRunSteps.contains(kept) {
+                current = kept
+            }
+            return
+        }
+        if info.moveParked == true {
+            isRecoveringKey = false
+            moveMode = .resting
+            current = .move
+            return
+        }
+        if Self.unsavedKeyPage(info) != nil || backupKey != nil {
+            isRecoveringKey = true
+            return
+        }
+        isRecoveringKey = false
+        if info.moveUnfinished == true {
             showMoveList()
             return
         }
-        // Nothing left to set up: he goes through the first-run pages again, from the first.
-        let isFinished = supervisor.info.map { !Self.needsSetup($0, in: host.defaults) } ?? false
-        jump(to: isFinished ? .computer : nil)
+        let kept = Self.savedStep(in: host.defaults)
+        if !info.started {
+            if let kept {
+                current = Self.postInitFirstRunSteps.contains(kept) ? .ai : kept
+            } else {
+                current = .computer
+            }
+            return
+        }
+        if info.phonePaired {
+            // Finished setup: walk first-run pages again from the first without creating an explicit visit.
+            current = .computer
+            return
+        }
+        if host.defaults.bool(forKey: Self.reachedEnd) {
+            current = .pair
+            return
+        }
+        // Unfinished first-run after init: resume from saved cursor; missing cursor on upgraded install goes to Pair.
+        guard let kept else {
+            current = .pair
+            return
+        }
+        if kept == .sources && isInterruptedAISignIn {
+            current = .ai
+            return
+        }
+        current = kept
+    }
+
+    /// True when `init` succeeded (`started == true`) with a real provider choice (not deferred) whose sign-in did not finish.
+    var isInterruptedAISignIn: Bool {
+        guard supervisor.info?.started == true, !isDeliberatelyDeferredAI else { return false }
+        if aiIntegration?.state == .working { return false }
+        if hasReadSettings { return aiDeferred != true }
+        if let state = aiIntegration?.state { return state != .working }
+        return false
+    }
+
+    /// True when the owner deliberately deferred AI setup (`init --engine later` or explicit "Set up later" after init).
+    var isDeliberatelyDeferredAI: Bool {
+        aiDeferred == true
+            || host.defaults.bool(forKey: Self.aiDeferredInSetup)
+            || supervisor.info?.aiOverview?.memory.provider == "Not set up"
+    }
+
+    /// Whether Memory AI has an actual configured account (gates explicit `ai` -> `agents` redirect).
+    public var hasConfiguredMemoryAI: Bool {
+        if isDeliberatelyDeferredAI { return false }
+        if let state = aiIntegration?.state {
+            return state == .working || state == .connecting
+        }
+        if let engine = configuredEngine {
+            return !engine.isEmpty && engine != "later"
+        }
+        if let engine = supervisor.info?.aiOverview?.memory.engine {
+            return !engine.isEmpty && engine != "later"
+        }
+        return false
+    }
+
+    /// Whether Memory AI is ready for History backfill (working and not deferred).
+    public var isMemoryAIReady: Bool {
+        !isDeliberatelyDeferredAI && aiIntegration?.state == .working
+    }
+
+    /// Whether at least one source or messaging integration is actually connected and readable
+    /// (never counting checked-but-unsaved boxes, off rows, broken/waiting rows, missing FDA, or absent stores).
+    public var hasReadableConnectedInput: Bool {
+        (sourceIntegrations + messagingIntegrations).contains { integration in
+            (integration.state == .working || integration.state == .connecting)
+                && integration.storeAbsent != true
+                && !integration.isMissingFullDiskAccess
+        }
+    }
+
+    /// History entry requires ready Memory AI, readable connected input (including messaging), and no picked range.
+    public var isFarEligible: Bool {
+        isMemoryAIReady && hasReadableConnectedInput && aiIntegration?.howFarBack?.picked == nil
+    }
+
+    var isFirstRunUnfinished: Bool {
+        guard let info = supervisor.info else { return !host.defaults.bool(forKey: Self.reachedEnd) }
+        return !info.started || !(info.phonePaired || host.defaults.bool(forKey: Self.reachedEnd))
     }
 
     private func resolvePage() {
@@ -415,9 +621,15 @@ public final class Setup {
             var target = SetupStep.opened(id, catalog)
             // Nothing to teach before Life is set up: setup itself goes on.
             if target == .voice, supervisor.info?.started != true { target = nil }
-            // A backup key he hasn't saved comes first.
-            if target == .voice, let info = supervisor.info, let key = Self.unsavedKeyPage(info) {
-                (target, afterKey) = (key, .voice)
+            // A backup key he hasn't saved comes first as a temporary recovery interrupt, never an explicit visit.
+            if target == .voice, let info = supervisor.info, Self.unsavedKeyPage(info) != nil {
+                afterKey = .voice
+                isRecoveringKey = true
+                explicit = nil
+                inSourceFlow = false
+                closingState = nil
+                pendingPageID = nil
+                return
             }
             if target == .move { moveMode = nil }
             if target == .permissions, permissionsMode != .move, supervisor.info?.started == true {
@@ -439,7 +651,7 @@ public final class Setup {
                 } else {
                     jump(to: target)
                 }
-            } else if target == .ai, SetupStep.opened("agents", catalog) == .agents {
+            } else if target == .ai, hasConfiguredMemoryAI, SetupStep.opened("agents", catalog) == .agents {
                 jump(to: .agents)
             } else {
                 jump(to: target)
@@ -483,6 +695,7 @@ public final class Setup {
         explicit = nil
         returnFromLangs = nil
         inSourceFlow = false
+        permissionReturnOrigin = nil
         polling?.cancel()
         polling = nil
         hostPower = nil
@@ -505,10 +718,17 @@ public final class Setup {
         let hadTicked = ticked
         ticked.subtract(enabled)
         if ticked != hadTicked { persistTicked() }
+        if aiIntegration?.state == .working {
+            aiDeferred = nil
+            host.defaults.removeObject(forKey: Self.aiDeferredInSetup)
+        }
         seedLanguages()
         resolvePage()
+        reconcileFirstRunCursorAfterRead()
         settleFailedAI()
         await readUnsavedKey()
+        reconcilePendingKey()
+        holdUpdates()
         if let owner = supervisor.info?.owner {
             if name.trimmed.isEmpty { name = owner.name }
             if email.trimmed.isEmpty, let stored = owner.email { email = stored }
@@ -518,6 +738,21 @@ public final class Setup {
         if step == .unlock { await readUnlockAccess() }
         watchPhone()
         await readMoveList()
+    }
+
+    /// Reconciles pre-recorded post-init cursor against live `started` and provider state on first-run resume.
+    private func reconcileFirstRunCursorAfterRead() {
+        guard explicit == nil, !inSourceFlow, !isRecoveringKey, !returnsToMoveList,
+            !host.defaults.bool(forKey: Self.returningFromSettings),
+            let info = supervisor.info
+        else { return }
+        if !info.started, Self.postInitFirstRunSteps.contains(current) {
+            current = .ai
+        } else if info.started, current == .sources, ai == nil, flows["ai"] == nil,
+            Self.savedStep(in: host.defaults) == .sources, isInterruptedAISignIn
+        {
+            current = .ai
+        }
     }
 
     private func poll() {
@@ -543,7 +778,9 @@ public final class Setup {
         backupRepository = read.backup?.repository
         hasReadSettings = true
         configuredEngine = read.engine
+        aiDeferred = read.aiDeferred
         sources = read.sources ?? []
+        reconcileFirstRunCursorAfterRead()
         screenOnPhone = read.host?.screenOnPhone
         unlockFromPhone = read.host?.unlockFromPhone
         remembersWords = read.screen?.remembersWords
@@ -636,25 +873,34 @@ public final class Setup {
         return SetupStep.live(firstRun: pages, explicit: explicit, isKnown: isKnown)
     }
 
-    /// Progress dots shown in the footer: first-run steps during initial setup, the deferred source chain
-    /// (`sources -> messaging -> far`) inside deferred source setup, and empty on standalone outside pages.
+    /// Groups `sources` and `messaging` under one progress dot (the Apps stage).
+    private static func groupedProgressSteps(_ steps: [SetupStep]) -> [SetupStep] {
+        guard steps.contains(.sources) else { return steps }
+        return steps.filter { $0 != .messaging }
+    }
+
+    /// Progress dots shown in the footer: first-run steps (with `sources` and `messaging` grouped under one dot)
+    /// during initial setup, the standalone Connect apps chain (`sources` + eligible `far`), and empty on standalone
+    /// outside pages or recovery.
     public var progressSteps: [SetupStep] {
+        if isRecoveringKey { return [] }
         if inSourceFlow, step == .sources || step == .messaging || step == .far {
-            return (isKnown(.far) || !hasEnabledSources) ? [.sources, .messaging] : [.sources, .messaging, .far]
+            let chain: [SetupStep] = isFarEligible ? [.sources, .messaging, .far] : [.sources, .messaging]
+            return Self.groupedProgressSteps(chain)
         }
-        let firstRun = catalog.map(SetupStep.firstRun) ?? []
-        if explicit != nil, !firstRun.contains(step) || isScreenAlone || isUnlockAlone || isPermissionsSettings {
+        if explicit != nil || isScreenAlone || isUnlockAlone || isPermissionsSettings {
             return []
         }
-        return live
+        return Self.groupedProgressSteps(live)
     }
 
     var isPermissionsSettings: Bool { step == .permissions && permissionsMode == .settings }
 
-    /// The step shown: an explicitly opened outside page stays active; otherwise the reached first-run step, or once
-    /// its answer is known, the next first-run step still unanswered.
+    /// The step shown: an active key recovery interrupt shows Backup without creating an explicit visit;
+    /// an explicitly opened page stays active; otherwise the reached first-run step or next unanswered step.
     public var step: SetupStep {
-        SetupStep.shown(
+        if isRecoveringKey { return .backup }
+        return SetupStep.shown(
             reached: current, firstRun: catalog.map(SetupStep.firstRun) ?? [], explicit: explicit, live: live)
     }
 
@@ -665,6 +911,7 @@ public final class Setup {
     /// Whether he has a step to go back to.
     public var canGoBack: Bool {
         guard !deferringAI, closingState == nil, !(step == .pair && paired) else { return false }
+        if isRecoveringKey || (step == .backup && (backupKey != nil || isKeyUnread)) { return false }
         if returnsToMoveList { return true }
         if step == .move {
             return effectiveMoveMode == .arrive && moveBusy == nil
@@ -675,8 +922,7 @@ public final class Setup {
         if step == .voice || (step == .computerScreen && screenAt > 0) || (step == .langs && returnFromLangs != nil) {
             return true
         }
-        let firstRun = catalog.map(SetupStep.firstRun) ?? []
-        if explicit != nil, !firstRun.contains(step) || isScreenAlone || isUnlockAlone || isPermissionsSettings {
+        if explicit != nil || isScreenAlone || isUnlockAlone || isPermissionsSettings {
             return false
         }
         if step == .permissions && permissionsMode == .move {
@@ -687,9 +933,11 @@ public final class Setup {
     }
 
     /// The window opened at a step by id (the menu's pairing step): Back and the dots follow from there.
+    /// Explicit visits never overwrite the durable first-run cursor (`keptStep`).
     public func jump(to step: SetupStep?) {
         if self.step == .unlock, step != .unlock { cancelUnlockSetup() }
         if step != .langs { returnFromLangs = nil }
+        isRecoveringKey = false
         closingState = nil
         if step == .power {
             hostPower = nil
@@ -704,11 +952,13 @@ public final class Setup {
         if step == .pair, paired { enterPair() }
     }
 
-    /// The answer's tap: the next step, kept, so a Quit & Reopen comes back to it.
-    /// After access is granted or skipped, deferred source setup chains
-    /// `sources -> messaging -> far` (when sources are enabled and no range is picked yet), then finishes cleanly.
+    /// The answer's tap: driven by entry intent (never catalog membership).
+    /// Standalone Connect apps chains `sources -> messaging -> eligible far` then ends.
+    /// Explicit AI setup returns to History when AI is enabled with usable input and no picked range.
+    /// Any other standalone explicit visit ends by itself. First-run movement advances and saves `keptStep`.
     public func advance() {
         if step == .ai && needsIdentityConfirmation { return }
+        if isRecoveringKey || (step == .backup && (backupKey != nil || isKeyUnread)) { return }
         if returnsToMoveList {
             showMoveList()
             return
@@ -718,30 +968,43 @@ public final class Setup {
             jump(to: backStep)
             return
         }
-        let firstRun = catalog.map(SetupStep.firstRun) ?? []
-        if step == .sources, !firstRun.contains(.sources) {
-            inSourceFlow = true
-            explicit = .messaging
-            keep(.messaging)
-            return
-        }
-        if step == .messaging, !firstRun.contains(.messaging) {
-            if hasEnabledSources && !isKnown(.far) {
-                explicit = .far
-                keep(.far)
+        if inSourceFlow {
+            if step == .sources {
+                explicit = .messaging
+                current = .messaging
                 return
             }
-            inSourceFlow = false
+            if step == .messaging {
+                if isFarEligible {
+                    explicit = .far
+                    current = .far
+                    return
+                }
+                end()
+                return
+            }
             end()
             return
         }
-        if (step == .computerScreen || step == .unlock), supervisor.info?.started == false {
-            explicit = nil
-            keep(.ai)
+        if explicit == .ai {
+            if isFarEligible {
+                explicit = .far
+                current = .far
+                return
+            }
+            end()
+            return
+        }
+        if explicit != nil {
+            if (step == .computerScreen || step == .unlock), supervisor.info?.started == false {
+                explicit = nil
+                keep(.ai)
+                return
+            }
+            end()
             return
         }
         if step == live.last {
-            inSourceFlow = false
             end()
             return
         }
@@ -751,20 +1014,25 @@ public final class Setup {
     func end() { end(paired || supervisor.info?.phonePaired == true ? .connected : .pairLater) }
 
     /// The one way setup ends: never over a recovery key he has not saved, read yet or not.
+    /// Closing an explicit detour preserves the first-run cursor (`keptStep`) and `reachedEnd`.
     func end(_ state: ClosingState) {
         if returnsToMoveList {
             showMoveList()
             return
         }
         guard backupKey == nil, !isKeyUnread else {
-            jump(to: .backup)
+            openKeyRecovery()
             return
         }
+        let wasExplicit = explicit != nil || inSourceFlow
+        inSourceFlow = false
+        endingExplicitVisit = wasExplicit
         closingState = state
     }
 
     public func back() {
         guard !savingFar else { return }
+        if isRecoveringKey || (step == .backup && (backupKey != nil || isKeyUnread)) { return }
         if returnsToMoveList {
             if step == .permissions {
                 completePermissions()
@@ -793,12 +1061,12 @@ public final class Setup {
         if inSourceFlow {
             if step == .far {
                 explicit = .messaging
-                keep(.messaging)
+                current = .messaging
                 return
             }
             if step == .messaging {
                 explicit = .sources
-                keep(.sources)
+                current = .sources
                 return
             }
         }
@@ -820,17 +1088,22 @@ public final class Setup {
         }
         if step == .messaging { askedFullDiskAccess = false }
         current = step
-        host.defaults.set(step.rawValue, forKey: Self.keptStep)
+        // Only first-run movement writes the durable first-run cursor; explicit visits and recovery never overwrite it.
+        if explicit == nil && !inSourceFlow && !isRecoveringKey && !returnsToMoveList {
+            host.defaults.set(step.rawValue, forKey: Self.keptStep)
+        }
     }
 
-    /// Which answers make a first-run step unnecessary: the AI's only once it works, so a broken one keeps its step.
+    /// Which answers make a first-run step unnecessary: the AI's only once it works or is deliberately deferred.
     private func isKnown(_ step: SetupStep) -> Bool {
         switch step {
         case .permissions: return isPermissionsCompleted || supervisor.info?.started == true
         case .computerScreen: return !hasMissingScreenPermission
         case .unlock: return true
-        case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
-        case .far: return aiIntegration?.howFarBack?.picked != nil
+        case .ai:
+            return supervisor.info?.started == true && ai == nil
+                && (aiIntegration?.state == .working || isDeliberatelyDeferredAI)
+        case .far: return !isFarEligible
         case .backup: return hasBackup && backupKey == nil
         case .address, .power, .agents, .move, .voice: return true
         case .computer, .langs, .sources, .messaging, .pair: return false

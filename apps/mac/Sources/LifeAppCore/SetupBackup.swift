@@ -23,6 +23,12 @@ extension Setup {
         folder = folders.first { $0.path == folder?.path }
         backupWhy =
             found == nil ? "Life couldn’t check your cloud folders. Allow access if macOS asks, then try again." : nil
+        // Confirmed absence of cloud folders skips Backup automatically in first-run; Settings keeps the empty state.
+        if let found, found.isEmpty, step == .backup, explicit == nil, !isRecoveringKey,
+            backupKey == nil, !isKeyUnread, backupRepository == nil, !startingBackup, !isBackupInFlight
+        {
+            advance()
+        }
     }
 
     /// Drive may appear after the page opens. Stop when a destination appears or the page goes away.
@@ -53,16 +59,35 @@ extension Setup {
             isKeyReadFailed = key.isEmpty
             guard !key.isEmpty else { return }
             backupWhy = nil
+            keyPendingState = .observedPending
             backupKey = key
         }
         // Also a key read while another step showed: it is never left behind the end of setup.
-        if closingState != nil || step == .voice { openKey() }
+        if closingState != nil || step == .voice || step != .backup { openKeyRecovery() }
     }
 
-    /// The key comes before what he has open; a voice step he was on comes back once he saved it.
-    private func openKey() {
+    /// Releases the displayed key and update hold only after an observed `pending -> cleared` transition on an
+    /// authoritative host read, never from a cached false, missing or failed status.
+    func reconcilePendingKey() {
+        guard backupKey != nil, !isBackupInFlight, !saidKeySaved else { return }
+        guard supervisor.helperFailure == nil, let info = supervisor.info else { return }
+        if info.backupKeyUnsaved == true {
+            keyPendingState = .observedPending
+        } else if info.backupKeyUnsaved == false, keyPendingState == .observedPending {
+            keyPendingState = .none
+            backupKey = nil
+            isRecoveringKey = false
+            holdUpdates()
+            finishKeyRecovery()
+        }
+    }
+
+    /// Temporarily interrupts routing to show an unsaved recovery key without marking it an explicit visit or
+    /// overwriting `keptStep`.
+    func openKeyRecovery() {
         if step == .voice, closingState == nil { afterKey = .voice }
-        jump(to: .backup)
+        closingState = nil
+        isRecoveringKey = true
     }
 
     /// "Back up here": the helper mints the key and prints it; that key is the page's whole body until he saved it.
@@ -90,8 +115,9 @@ extension Setup {
                 self.backupCancelled = false
                 self.backupWhy = nil
                 self.saidKeySaved = false
+                self.keyPendingState = .awaitingFreshRead
                 self.backupKey = made.out.trimmed
-                if self.step != .backup || self.closingState != nil { self.openKey() }
+                if self.step != .backup || self.closingState != nil { self.openKeyRecovery() }
                 self.onBackupKey?()
                 await self.readSettings(refreshVoice: false)
                 await self.refreshVoiceConfiguration()
@@ -117,7 +143,7 @@ extension Setup {
             "Stopped waiting. Backup setup continues in the background, and Life will show your recovery key if it finishes."
     }
 
-    /// "I saved it": Life never shows the key again, and the next step comes (or the end if backup was the last step).
+    /// "I saved it": Life never shows the key again, and routing continues without marking recovery explicit.
     /// The key stays on the page until that is written.
     public func savedKey() async {
         guard backupKey != nil, !saidKeySaved else { return }
@@ -128,17 +154,43 @@ extension Setup {
             return
         }
         backupWhy = nil
-        // Setup never ends over a key, and Backup counts as answered without one: hold the page while the key goes.
-        explicit = .backup
-        let opened = afterKey
-        (backupKey, afterKey) = (nil, nil)
-        if let opened { jump(to: opened) } else { advance() }
+        keyPendingState = .none
+        isRecoveringKey = false
+        backupKey = nil
+        holdUpdates()
+        finishKeyRecovery()
         // Setup's end stops its reads: Life must not go on believing a key waits, and open setup for it again.
         Task { await supervisor.refresh() }
     }
 
+    /// After confirming a recovery key, continue unfinished first run at its saved destination (Backup advances to Pair),
+    /// otherwise return to the interrupted visit or close. Never marks recovery explicit.
+    private func finishKeyRecovery() {
+        if let opened = afterKey {
+            afterKey = nil
+            jump(to: opened)
+            return
+        }
+        if let activeExplicit = explicit {
+            if activeExplicit == .backup {
+                end()
+            }
+            return
+        }
+        if isFirstRunUnfinished {
+            let saved = Self.savedStep(in: host.defaults)
+            if let saved, saved != .backup, Self.postInitFirstRunSteps.contains(saved) {
+                keep(saved)
+            } else {
+                keep(.pair)
+            }
+            return
+        }
+        end()
+    }
+
     /// An update never ends the app between a key's making and his saving it.
-    func holdUpdates() { supervisor.isRecoveryKeyWaiting = backupKey != nil || isBackupInFlight }
+    func holdUpdates() { supervisor.isRecoveryKeyWaiting = backupKey != nil || isBackupInFlight || isKeyUnread }
 
     /// Whether a `backup start` helper run is currently executing in the background.
     public var isBackupInFlight: Bool { backupInFlightTask != nil }
