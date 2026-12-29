@@ -15,6 +15,7 @@ import {
   findInboundExchange,
   findOpenOutboundExchange,
   PEER_ENDPOINT_ID,
+  PeerDeclineReason,
   peerStatusOf,
   provePeerInvite,
   readPeerState,
@@ -71,6 +72,13 @@ export const PeerFrame = z.discriminatedUnion("kind", [
       exchangeId: z.string().min(1).max(120),
       kind: z.literal("reply"),
       text: z.string().min(1).max(32_000),
+    })
+    .strict(),
+  z
+    .object({
+      exchangeId: z.string().min(1).max(120),
+      kind: z.literal("declined"),
+      reason: PeerDeclineReason.optional(),
     })
     .strict(),
 ]);
@@ -216,6 +224,43 @@ export async function handlePeerConnection(
           ack = { id: frame.exchangeId, ok: true };
         }
       }
+    } else if (frame.kind === "declined") {
+      const openAsk = findOpenOutboundExchange(frame.exchangeId, remoteId, dir);
+      if (!openAsk) {
+        ack = { error: "no matching open outbound ask", ok: false };
+      } else {
+        const nowIso = clock().toISOString();
+        const inboxId = `pin_${randomBytes(8).toString("hex")}`;
+        const reason = frame.reason ?? "declined";
+        const queued = enqueuePeerInbox(
+          {
+            at: nowIso,
+            exchangeId: frame.exchangeId,
+            id: inboxId,
+            kind: "declined",
+            peerId: remoteId,
+            peerName: peer.name,
+            reason,
+          },
+          dir
+        );
+        if (!queued.ok) {
+          ack = { error: queued.error, ok: false };
+        } else {
+          appendPeerExchange(
+            {
+              at: nowIso,
+              exchangeId: frame.exchangeId,
+              kind: "declined",
+              peerId: remoteId,
+              reason,
+            },
+            dir
+          );
+          touchPeerSeen(remoteId, dir);
+          ack = { id: frame.exchangeId, ok: true };
+        }
+      }
     } else {
       const openAsk = findOpenOutboundExchange(frame.exchangeId, remoteId, dir);
       if (!openAsk) {
@@ -337,10 +382,11 @@ export async function sendPeerFrame(
   if (!PEER_ENDPOINT_ID.test(opts.remoteId)) {
     return { error: "invalid remote endpoint id", ok: false };
   }
-  const sanitized = PeerFrame.parse({
-    ...opts.frame,
-    text: redact(opts.frame.text),
-  });
+  const sanitized = PeerFrame.parse(
+    opts.frame.kind === "declined"
+      ? opts.frame
+      : { ...opts.frame, text: redact(opts.frame.text) }
+  );
   const timeoutMs = opts.timeoutMs ?? PEER_DIAL_TIMEOUT_MS;
   try {
     return await withTimeout(

@@ -14,6 +14,8 @@ type Send = NonNullable<SubmittedRequestForOwner["send"]>;
 export { MIN as ACT_GRACE } from "../../core/clock";
 /** Why a send waiting its turn in its chat went nowhere: the send ahead passed its own limit, or its turn never came. */
 export const TURN_NEVER_CAME = "another send into this chat didn't end";
+/** Why a send that stopped before `send-started` was written leaves the draft open: nothing was handed over. */
+export const SEND_STOPPED_BEFORE_HANDOFF = "a send stopped before handing over";
 
 /** Why the message of a "Hey Life" request that closed, or may have, waits for his own Send (`sendHoldOf`). */
 export const TURNED_AWAY =
