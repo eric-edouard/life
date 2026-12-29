@@ -7,7 +7,10 @@ import { register } from "../assignments/assignment-writes";
 import { chatPrefix } from "../main-session/plugin-chat-record";
 import { runChatTurn } from "../main-session/plugin-chat-turn";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
-import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
+import {
+  activeTurnCredentialOf,
+  issueChildTurnCredential,
+} from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { asgOf, flush, setup } from "../test-support/test-agent-service";
 import { trackActiveTurn } from "./active-turns";
@@ -123,16 +126,27 @@ for (const settle of [true, false]) {
       if (turn === null) throw new Error("Missing claim");
       const grant = activeTurnCredentialOf(db, turn);
       if (!grant) throw new Error("Missing grant");
-      return { id, turn, request: requestsFor(service, id, grant.key) };
+      return {
+        id,
+        turn,
+        key: grant.key,
+        request: requestsFor(service, id, grant.key),
+      };
     };
     const a = worker();
     const b = worker();
+    const childKey = issueChildTurnCredential(db, a.key);
+    if (childKey === undefined || childKey === "")
+      throw new Error("Missing child grant");
+    const childRead = requestsFor(service, a.id, childKey);
+    expect(await (await childRead()).text()).toContain("2026-01-01");
     const exit = Promise.withResolvers<void>();
     trackActiveTurn(db, a.turn, { cancel: () => exit.promise });
     const stopping = settle
       ? stopAndSettleOpenTurn(service, a.id, { ok: false, why: "cancelled" })
       : cancelOpenTurn(service, a.id);
     try {
+      expect((await childRead()).status).toBe(401);
       for (const route of ["reads", "mcp"]) {
         for (const child of [true, false]) {
           expect((await a.request(route, child)).status).toBe(401);
@@ -146,5 +160,10 @@ for (const settle of [true, false]) {
       exit.resolve();
       await stopping;
     }
+    expect((await a.request()).status).toBe(401);
+    expect((await childRead()).status).toBe(401);
+    expect(await (await b.request("reads", true)).text()).toContain(
+      "2026-01-01"
+    );
   });
 }
