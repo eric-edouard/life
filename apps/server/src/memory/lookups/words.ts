@@ -200,7 +200,7 @@ function wholeConversation(
   }
   return pageOf(
     {
-      head: `Conversation with ${source.label}: "${whole.title}" (${id}), ${verdict}`,
+      head: `Conversation with ${source.label}: "${redact(whole.title)}" (${id}), ${verdict}`,
       id,
       lines: turns.slice(from, from + limit).map((m) => ({
         at: m.at,

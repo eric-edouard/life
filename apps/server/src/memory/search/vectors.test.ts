@@ -375,3 +375,26 @@ test("float32 vectors kept by v0.10 and older become float16 in place, asking no
     ]).toSorted()
   ).toEqual(["new", "old"]);
 });
+
+test("query and passage embeddings get context without credentials", async () => {
+  const asked: string[] = [];
+  const embedder = {
+    embed: (part: string[]) => {
+      asked.push(...part);
+      return Promise.resolve(part.map(() => [3, 4]));
+    },
+    model: EMBEDDER_MODEL,
+  };
+  await embedQuery("find cabin\nDoor code: 8271", embedder);
+  await embedNew(
+    embedder,
+    searched([
+      { at: "2026-02-01", text: "cabin\nDB_PASSWORD=synthetic-example" },
+    ])
+  );
+  expect(asked).toHaveLength(2);
+  expect(asked[0]).toContain("find cabin");
+  expect(asked[1]).toContain("cabin");
+  expect(asked.join(" ")).not.toContain("8271");
+  expect(asked.join(" ")).not.toContain("synthetic-example");
+});

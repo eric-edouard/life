@@ -2,24 +2,63 @@ import { digitsOf } from "./phone-digits";
 
 // Strips secrets from source text before any model sees it. Notes, reminders and mail sometimes hold card
 // numbers, IBANs, codes, passwords or PGP/PEM key blocks; none of that is ever needed to remember something. Ids pass:
-// a photo's or message's long id is a name, not a secret (his word of 4 Dec 2026: he trusts the models with tokens).
+// a photo or message ID alone is not evidence of a credential.
 
 const KEY_BLOCK =
   /-----BEGIN [A-Z0-9 ]+-----[\s\S]*?(?:-----END [A-Z0-9 ]+-----|$)/g;
 const CARD = /\b(?:\d[ -]?){13,19}\b/g;
 const IBAN = /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g;
+// Source labels, never an inventory of matches. Require a value or assignment for ambiguous prose.
+const CREDENTIAL =
+  /(?:\b|_)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|recovery[_-]?key|password|passwd|passphrase|recovery[_-]?phrase|seed[_-]?phrase)\b["']?[ \t]*[:=]|\b(?:private key|passphrase|wifi key|wi-fi key|clé wi-?fi|mot de passe|mnemonic phrase|digicode|(?:door|gate|entry|access|building|wi-?fi) code|safe combination|code (?:d['’]accès|de la porte|du coffre|wi-?fi))\b[ \t]*(?:[:=]|(?:is |est )?[*#]?\d)|\b(?:wi-?fi key|passphrase|private key|mnemonic phrase) (?:is|est)\b/i;
+const VERIFICATION =
+  /\b(?:(?:verification|confirmation|security|login|sign[ -]in|one[ -]time|authentication) code|code de (?:vérification|confirmation|sécurité)|otp|2fa code)\b/i;
+const CODE_LINE = /^[ \t]*(?:\d[ \t-]?){4,8}[ \t]*$/gm;
+const WIFI_QR =
+  /\bWIFI:(?=(?:[TSHP]:))(?:\\[^\r\n]|[^\\;\r\n]|;(?!;))*(?:;;|$)/gim;
+const RECOVERY =
+  /\b(?:[Ss]eed|[Rr]ecovery|[Mm]nemonic)[ _-]phrase\b["']?[ \t]*[:=][^\r\n]*(?:\r?\n[ \t]*(?:[a-z]+[ \t]+){2,}[a-z]+[ \t]*(?=\r?$))+/gm;
 export const SECRET_LINE =
   /^.*\b(?:password|passwd|mot de passe|mdp|pin|cvv|cvc|code secret|otp|passcode|api[ _-]?key|token|seed phrase|recovery (?:key|phrase))\b.*$/gim;
 const SECRET_LABEL_NEXT_LINE =
   /^[^\r\n]*\b(?:password|passwd|mot de passe|mdp|pin|cvv|cvc|code secret|otp|passcode|api[ _-]?key|token|seed phrase|recovery (?:key|phrase))\b[^\r\n]*:[ \t]*\r?\n[ \t]*\S[^\r\n]*$/gim;
 const PREFIXED_SECRET =
-  /(?<![A-Za-z0-9_-])(?:sk-(?:ant-|proj-|or-v1-)?[A-Za-z0-9_-]{20,}\b|gh[pousr]_[A-Za-z0-9]{20,}\b|AKIA[0-9A-Z]{16}\b|xox[baprs]-[A-Za-z0-9-]{20,}\b)|\bBearer[ \t]+[A-Za-z0-9._~+/=-]{16,}|https?:\/\/[^/\s:@]+:[^/\s@]+@/g;
+  /(?<![A-Za-z0-9_-])(?:[rs]k_(?:live|test)_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|hf_[A-Za-z0-9]{20,}|npm_[A-Za-z0-9]{36}|ops_[A-Za-z0-9_-]{40,}|re_[A-Za-z0-9]{8}_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|sk-(?:ant-|proj-|or-v1-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}\b|AKIA[0-9A-Z]{16}\b|xox[baprs]-[A-Za-z0-9-]{20,}\b)|\b[Bb]earer[ \t]+[A-Za-z0-9._~+/=-]{16,}|https?:\/\/[^/\s:@]+:[^/\s@]+@/g;
 /** What stands for a line removed as a secret. */
 export const SECRET_LINE_REMOVED = "[line removed: looked like a secret]";
 
+const DIGIT = /\d{2}|\d[ -]\d/;
+const BARE_ASSIGNMENT = /[:=][ \t]*\r?$/;
+
+function redactCredentials(text: string) {
+  const hasCode = VERIFICATION.test(text);
+  if (!hasCode && !CREDENTIAL.test(text)) return text;
+  const lines = (
+    hasCode ? text.replace(CODE_LINE, SECRET_LINE_REMOVED) : text
+  ).split("\n");
+  let next = false;
+  for (const [i, line] of lines.entries()) {
+    const label =
+      CREDENTIAL.test(line) ||
+      (hasCode &&
+        VERIFICATION.test(line) &&
+        (DIGIT.test(line) || BARE_ASSIGNMENT.test(line)));
+    const hide = label || (next && line.trim() !== "");
+    next = label && BARE_ASSIGNMENT.test(line);
+    if (!hide) {
+      continue;
+    }
+    lines[i] = SECRET_LINE_REMOVED;
+  }
+  return lines.join("\n");
+}
+
 export function redact(text: string): string {
-  return text
+  const blocks = text
     .replace(KEY_BLOCK, "[key block removed]")
+    .replace(WIFI_QR, "[secret removed]")
+    .replace(RECOVERY, SECRET_LINE_REMOVED);
+  return redactCredentials(blocks)
     .replace(SECRET_LABEL_NEXT_LINE, SECRET_LINE_REMOVED)
     .replace(SECRET_LINE, SECRET_LINE_REMOVED)
     .replace(PREFIXED_SECRET, "[secret removed]")
@@ -56,4 +95,106 @@ export function parseIban(text: string) {
     }
   }
   return found.size === 1 ? [...found.values()][0] : undefined;
+}
+
+// Speech arrives before JSON encoding. Only replace bounded values here: PIN and token are ordinary words too.
+const HIDDEN = "[secret removed]";
+const SPOKEN_CODE =
+  /\b(?:pin|otp|passcode|cvv|cvc|digicode|code secret|safe combination|(?:2fa|door|gate|entry|access|building|wi-?fi|verification|confirmation|security|login|sign[ -]in|one[ -]time|authentication) code|code (?:d['’]accès|de la porte|du coffre|wi-?fi|de vérification|de confirmation|de sécurité))\b[ \t]*(?:(?:is|est)\b[ \t]*)?(?:[:=][ \t]*)?/i;
+const CODE_VALUE = /[*#]?\d(?:[ -]?\d)*[*#]?/;
+const INLINE_CODE = new RegExp(
+  `(${SPOKEN_CODE.source})${CODE_VALUE.source}`,
+  "gi"
+);
+const LEADING_CODE = new RegExp(`^(\\s*)${CODE_VALUE.source}`);
+const CODE_PROMPT = new RegExp(`${SPOKEN_CODE.source}$`, "i");
+const SPOKEN_PASSWORD =
+  /(?:\b|_)(?:password|passwd|passphrase|mot de passe|mdp|(?:seed|recovery|mnemonic)[ _-]phrase|private[ _-]key|recovery[ _-]key|api[ _-]?key|token|client[ _-]?secret|secret[ _-]?key|wi-?fi key)\b["']?[ \t]*(?:[:=]|(?:is|est)\b)[ \t]*/i;
+const CARD_LABEL =
+  /\b(?:card|carte|iban)(?: number)?[ \t]*(?:is|est|[:=])?[ \t]*$/i;
+
+function isCard(value: string) {
+  // Luhn distinguishes likely cards from long order numbers in otherwise unlabelled speech.
+  const digits = digitsOf(value);
+  let sum = 0;
+  for (const [i, digit] of digits.split("").toReversed().entries()) {
+    const n = Number(digit) * (i % 2 === 0 ? 1 : 2);
+    sum += n > 9 ? n - 9 : n;
+  }
+  return sum % 10 === 0;
+}
+
+function spokenNumbersOf(text: string) {
+  return text
+    .replace(IBAN, (match: string, offset: number) => {
+      const account = parseIban(match);
+      if (account !== undefined) return HIDDEN + match.slice(account.length);
+      return CARD_LABEL.test(text.slice(0, offset)) ? HIDDEN : match;
+    })
+    .replace(CARD, (match: string, offset: number, input: string) => {
+      const digits = match.trimEnd();
+      return isCard(digits) || CARD_LABEL.test(input.slice(0, offset))
+        ? HIDDEN + match.slice(digits.length)
+        : match;
+    });
+}
+
+/** One plain speech field. For a sequence, pass the whole authorized sequence before taking windows. */
+export function redactSpokenSecrets(text: string): string {
+  return redactSpokenTurns([text])[0] ?? "";
+}
+
+const END_KEY = /-----END [A-Z0-9 ]+-----/;
+const PHRASE = /(?:seed|recovery|mnemonic)[ _-]phrase/i;
+const WORD_LIST = /^[a-z]+(?:[ \t]+[a-z]+){2,}$/;
+
+/** Pass authorized turns in order before windowing. Each output keeps its original index, including silence. */
+export function redactSpokenTurns(texts: readonly string[]): string[] {
+  let inKey = false;
+  let pending: "code" | "password" | "phrase" | undefined;
+  let continuingPhrase = false;
+
+  function protectLine(raw: string): string {
+    if (!raw.trim()) return raw;
+    let line = raw;
+    if (inKey) {
+      const end = END_KEY.exec(line);
+      if (!end) return HIDDEN;
+      line = HIDDEN + line.slice(end.index + end[0].length);
+      inKey = false;
+    }
+    line = line.replace(KEY_BLOCK, (block) => {
+      inKey = !END_KEY.test(block);
+      return HIDDEN;
+    });
+    if (pending === "code") line = line.replace(LEADING_CODE, `$1${HIDDEN}`);
+    const hide =
+      pending === "password" ||
+      pending === "phrase" ||
+      (continuingPhrase && WORD_LIST.test(line.trim()));
+    continuingPhrase = pending === "phrase" || (continuingPhrase && hide);
+    pending = undefined;
+    if (hide) return HIDDEN;
+
+    const assignment = SPOKEN_PASSWORD.exec(line);
+    if (assignment) {
+      const start = assignment.index + assignment[0].length;
+      const phrase = PHRASE.test(assignment[0]);
+      if (line.slice(start).trim()) {
+        continuingPhrase = phrase;
+        line = line.slice(0, start) + HIDDEN;
+      } else {
+        pending = phrase ? "phrase" : "password";
+      }
+    } else if (CODE_PROMPT.test(line)) {
+      pending = "code";
+    }
+    return spokenNumbersOf(
+      line
+        .replace(WIFI_QR, HIDDEN)
+        .replace(PREFIXED_SECRET, HIDDEN)
+        .replace(INLINE_CODE, `$1${HIDDEN}`)
+    );
+  }
+  return texts.map((text) => text.split("\n").map(protectLine).join("\n"));
 }

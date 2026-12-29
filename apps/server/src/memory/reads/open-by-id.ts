@@ -285,7 +285,7 @@ function messageWhoOf(
 function messageAttachmentsOf(event: SourceEvent): string[] {
   const files = event.files?.length ? readFiles() : undefined;
   return (event.files ?? []).flatMap((f) => {
-    const label = shownRecentFileNameOf(f.name, fileKindOf(f.mime));
+    const label = redact(shownRecentFileNameOf(f.name, fileKindOf(f.mime)));
     if (isFileDeleted(f.ref)) {
       return [`[${label}]`];
     }
@@ -314,7 +314,7 @@ async function readMessageShown(
       shownPhoneOf(event.sender));
   const chatName = messageChatNameOf(event, source, people);
   const who = messageWhoOf(event, source, owner, senderName, chatName);
-  const heading = `${who} · ${source.label} · ${readableTimeOf(event.at)}`;
+  const heading = `${redact(who)} · ${source.label} · ${readableTimeOf(event.at)}`;
   const words =
     event.reaction || event.phoneCall
       ? redact(textOf(event, true, people.resolve))
@@ -352,7 +352,7 @@ export async function readChatShown(hit: Extract<Hit, { kind: "chat" }>) {
     (await readChatsPage({ chat: hit.chat }, { [hit.source]: hit.table })) ??
     "";
   return asData([
-    `Chat "${hit.name}" on ${hit.label} (${hit.ref})`,
+    `Chat "${redact(hit.name)}" on ${hit.label} (${hit.ref})`,
     ...read.split("\n").slice(2),
   ]);
 }

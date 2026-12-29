@@ -21,6 +21,7 @@ import { readPeople } from "../people/read-people";
 import { mailHits } from "../search/chat-hits";
 import { embedNew } from "../search/vectors";
 import { CORRECTIONS, PASSAGES, VECTORS } from "../store/memory-paths";
+import { messageUnits } from "../units/build-units";
 import { readPassageCandidates } from "../units/passages";
 import { contentHash } from "../units/units";
 import {
@@ -606,5 +607,45 @@ test("names wait for no stale index: behind a deletion while another process hol
     expect(() => readMatterNames()).toThrow(locks.SyncLockTimeout);
   } finally {
     held.mockRestore();
+  }
+});
+
+test("phone search protects a standalone verification code before dropping its subject", async () => {
+  const title = "Your verification code";
+  write([
+    event("m1", {
+      chatName: title,
+      text: `${title}\n${"Instructions ".repeat(24)}\n789234\nlantern expires soon`,
+    }),
+  ]);
+  const hits = await find("lantern");
+  expect(hits[0]?.snippet).toContain("lantern");
+  expect(JSON.stringify(hits)).not.toContain("789234");
+});
+
+test("Unicode cuts keep source coordinates before and after a search rebuild", async () => {
+  const forgotten = "忘れる 🌲\nSafe combination: 27-44-13\nend of cut";
+  const mail = event("m1", {
+    chatName: "Door code: 8341",
+    text: `Door code: 8341\nArrival 🧭\n${forgotten}\nlantern by gate\nDB_PASSWORD=synthetic-example`,
+  });
+  write([mail]);
+  erase([], [[mail, forgotten]]);
+  const visible = deletedEventsOf("mail", [mail], deletionsNow());
+  for (const rebuild of [false, true]) {
+    if (rebuild) write(visible);
+    const hits = await find("lantern");
+    expect(idsOf(hits)).toEqual(["msg:mail|m1"]);
+    expect(hits[0]?.at).toBe(mail.at);
+    const model = messageUnits(visible, () => null)[0];
+    const search = (await mailHits("lantern")).join("\n");
+    for (const shown of [JSON.stringify(hits), search, model?.text ?? ""]) {
+      expect(shown).toContain("lantern by gate");
+      expect(shown).toContain("Arrival 🧭");
+      expect(shown).not.toMatch(
+        /8341|忘れる|🌲|27-44-13|end of cut|synthetic-example/
+      );
+    }
+    expect(await find("忘れる")).toEqual([]);
   }
 });
