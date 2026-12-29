@@ -2059,8 +2059,9 @@ test("Mac reminder taps through MCP persist Done, Later and Stop, each with its 
       const row = reminderById(db, id);
       for (const { app, bearer } of refused) {
         const response = await call(takeBack, bearer, app);
-        expect(JSON.stringify(response.json) ?? "").not.toContain(
-          '"done":true'
+        // The reply is JSON inside JSON, so its quotes are escaped.
+        expect(JSON.stringify(response.json ?? null)).not.toContain(
+          String.raw`\"done\":true`
         );
         expect(reminderById(db, id)).toEqual(row);
       }
