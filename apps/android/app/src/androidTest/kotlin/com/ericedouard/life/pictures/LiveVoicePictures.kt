@@ -205,7 +205,7 @@ class LiveVoicePictures : Pictures() {
         life = { withPluginSettings() },
     ) {
         see("Gemini Live")
-        see("Talk with Life out loud using Google Gemini.")
+        see("Talk with Life out loud.")
         see("Speed")
     }
 
@@ -317,7 +317,7 @@ class LiveVoicePictures : Pictures() {
               {
                 "id": "gemini-live",
                 "name": "Gemini Live",
-                "description": "Talk with Life out loud using Google Gemini.",
+                "description": "Talk with Life out loud.",
                 "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
                 "isEnabled": true,
                 "isPendingApproval": false
