@@ -2809,6 +2809,7 @@ test.skipIf(!browser)(
       const box = page.locator("[data-setup-report]");
       await box.waitFor();
       expect(await box.getAttribute("role")).toBe("switch");
+      await page.locator("[data-setup-report]:checked").waitFor();
       expect(await box.isChecked()).toBe(true);
       await box.uncheck();
       expect(await box.isDisabled()).toBe(true);

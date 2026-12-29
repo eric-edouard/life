@@ -79,6 +79,7 @@ test("only local speech's install changes the model on the page; recognition's l
     runInNewContext(
       `${takeApp}; takeApp({ speechJob: { state: "installed", model } })`,
       setupVmSandbox({
+        followDiagnostics: () => undefined,
         model,
         S: page,
         syncContact: () => undefined,

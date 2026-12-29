@@ -202,7 +202,7 @@ test("Mac setup can read the switch through the helper without starting a report
   try {
     const { code } = await runInProcess(["settings", "setup-report", "status"]);
     expect(code).toBe(0);
-    expect(output).toHaveBeenCalledWith('"on"');
+    expect(output).toHaveBeenCalledWith('"off"');
   } finally {
     output.mockRestore();
   }

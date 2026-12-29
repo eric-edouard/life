@@ -1016,7 +1016,7 @@ test("GET and POST /status/settings serve SettingsView, enforce tap confirmation
       ok: true,
       results: [
         {
-          default: true,
+          default: false,
           key: "reporting.diagnostics",
           value: true,
         },
