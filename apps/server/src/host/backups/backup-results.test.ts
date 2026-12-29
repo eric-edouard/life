@@ -609,6 +609,16 @@ test("verified backup writes active-host.json, refuses when another host is acti
       timedOut: false,
     });
   try {
+    // A parked lease from a previous host allows this host to verify and claim active ownership.
+    const parkedOtherId = "aaaaaaaa-bbbb-cccc-dddd-000000000000";
+    writeActiveHostLease(repo, {
+      hostId: parkedOtherId,
+      parkedAt: "2026-12-29T01:00:00.000Z",
+      platform: "darwin",
+      state: "parked",
+      updatedAt: "2026-12-29T01:00:00.000Z",
+      version: 1,
+    });
     expect(await backup({ exec: okRun, stage: fakeStage })).toMatchObject({
       state: "ok",
     });
