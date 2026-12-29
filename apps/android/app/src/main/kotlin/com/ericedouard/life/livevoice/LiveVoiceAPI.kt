@@ -128,7 +128,7 @@ suspend fun LifeAPI.readLiveVoice(): LiveVoiceInfo? {
 /** `GET /live-voice/conversation`: streams NDJSON events over the Mac link until EOF or cancellation. */
 suspend fun LifeAPI.watchLiveVoiceConversation(greets: Boolean, onEvent: (LiveVoiceEvent) -> Unit) {
     val path = if (greets) "/live-voice/conversation?greets=1" else "/live-voice/conversation"
-    watch(path, idleSeconds = LIVE_VOICE_STREAM_IDLE_SECONDS, refusal = LIVE_VOICE_LINK_ONLY) { response ->
+    watch(path, idleSeconds = LIVE_VOICE_STREAM_IDLE_SECONDS, refusal = LIVE_VOICE_LINK_ONLY, retryOnDrop = false) { response ->
         if (response.code !in 200..299) throw MCPClient.refusalOf(response)
         val source = response.body.source()
         while (true) {

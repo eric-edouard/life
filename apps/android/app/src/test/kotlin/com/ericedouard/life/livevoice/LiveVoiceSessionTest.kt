@@ -2,6 +2,7 @@ package com.ericedouard.life.livevoice
 
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.settings.PluginVoiceCache
 import com.ericedouard.life.settings.SettingControl
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.voiceDisplayName
@@ -722,5 +723,184 @@ class LiveVoiceSessionTest {
         assertNull(voiceDisplayName(null, "aoede"))
         assertNull(voiceDisplayName(voices, "fr-fr-voice-3"))
         assertEquals("Aoede", voiceDisplayName(voices, "aoede"))
+    }
+
+    @Test fun audioProxyForwardsLateStopWhenStopArrivedDuringStart() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val micOpenLatch = java.util.concurrent.CountDownLatch(1)
+            val micStarted = java.util.concurrent.CountDownLatch(1)
+            var stopped = 0
+            val backingAudio = object : LiveVoiceAudio {
+                override fun start(onPcm: (ByteArray, Float) -> Unit, onSystemEnd: () -> Unit): AudioStartResult {
+                    micStarted.countDown()
+                    micOpenLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    return AudioStartResult.Started
+                }
+                override fun setSpeed(speed: Double) = Unit
+                override fun play(pcm24k: ByteArray, onLevel: (Float) -> Unit) = Unit
+                override fun flushPlayback() = Unit
+                override fun stopMicrophone() = Unit
+                override suspend fun awaitPlaybackDrain(maxWaitMs: Long) = Unit
+                override fun stop() { stopped++ }
+            }
+            val proxy = LiveVoiceAudioProxy { backingAudio }
+            val session = LiveVoiceSession(
+                scope = scope,
+                transport = ScriptedTransport(),
+                audio = proxy,
+                ioDispatcher = Dispatchers.IO,
+            )
+            session.start()
+            assertTrue(micStarted.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            // `end()` calls `proxy.stop()` while `start()` is still opening; the late `proxy.stop()` after `start()` must ALSO reach `backingAudio`.
+            session.end(sendEnd = false)
+            micOpenLatch.countDown()
+            kotlinx.coroutines.delay(150)
+            assertFalse(session.state.value.isLive)
+            assertTrue("Both mid-start stop and late stop must reach the engine through Store's proxy", stopped >= 2)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun audioLifecycleCancelsOpeningStartAndSerializesTeardownOffCallerThread() {
+        val lifecycle = AudioLifecycle()
+        val callerThread = Thread.currentThread().name
+
+        // 1. Stop arriving while start is opening marks that epoch cancelled.
+        val openingEpoch = lifecycle.beginStart()
+        assertFalse(lifecycle.isCancelled(openingEpoch))
+        val teardownStarted = java.util.concurrent.CountDownLatch(1)
+        val releaseTeardown = java.util.concurrent.CountDownLatch(1)
+        val teardownFinished = java.util.concurrent.atomic.AtomicBoolean(false)
+        val teardownThreadName = java.util.concurrent.atomic.AtomicReference<String>()
+        lifecycle.requestStop {
+            teardownThreadName.set(Thread.currentThread().name)
+            teardownStarted.countDown()
+            releaseTeardown.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            teardownFinished.set(true)
+        }
+        assertTrue(lifecycle.isCancelled(openingEpoch))
+        assertTrue(teardownStarted.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue("Teardown must run off the caller thread", teardownThreadName.get() != callerThread)
+
+        // 2. A new start waits for the previous teardown to finish and is NOT cancelled by the earlier stop.
+        val nextStartDone = java.util.concurrent.CountDownLatch(1)
+        val nextStartSawTeardownDone = java.util.concurrent.atomic.AtomicBoolean(false)
+        val nextEpochRef = java.util.concurrent.atomic.AtomicLong(-1L)
+        Thread {
+            val epoch = lifecycle.beginStart()
+            nextStartSawTeardownDone.set(teardownFinished.get())
+            nextEpochRef.set(epoch)
+            nextStartDone.countDown()
+        }.start()
+        Thread.sleep(60)
+        assertFalse("New start must wait while previous teardown is still running", nextStartDone.count == 0L)
+        releaseTeardown.countDown()
+        assertTrue(nextStartDone.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue(nextStartSawTeardownDone.get())
+        assertFalse(lifecycle.isCancelled(nextEpochRef.get()))
+    }
+
+    @Test fun startingLiveVoiceRunsBeforeStartHookAndStopsActiveVoiceSample() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val order = mutableListOf<String>()
+            var sampleStopped = 0
+            val stopper: () -> Unit = { sampleStopped++ }
+            PluginVoiceCache.registerSampleStopper(stopper)
+            val audio = object : LiveVoiceAudio {
+                override fun start(onPcm: (ByteArray, Float) -> Unit, onSystemEnd: () -> Unit): AudioStartResult {
+                    order += "audio.start"
+                    return AudioStartResult.Failed
+                }
+                override fun setSpeed(speed: Double) = Unit
+                override fun play(pcm24k: ByteArray, onLevel: (Float) -> Unit) = Unit
+                override fun flushPlayback() = Unit
+                override fun stopMicrophone() = Unit
+                override suspend fun awaitPlaybackDrain(maxWaitMs: Long) = Unit
+                override fun stop() = Unit
+            }
+            val session = LiveVoiceSession(
+                scope = scope,
+                transport = ScriptedTransport(),
+                audio = audio,
+                onBeforeStart = {
+                    order += "beforeStart"
+                    PluginVoiceCache.stopActiveSample()
+                },
+                ioDispatcher = Dispatchers.Unconfined,
+            )
+
+            session.start(greets = false)
+            assertEquals(listOf("beforeStart", "audio.start"), order)
+            assertEquals(1, sampleStopped)
+
+            session.start(greets = true)
+            assertEquals(listOf("beforeStart", "audio.start", "beforeStart", "audio.start"), order)
+            assertEquals(2, sampleStopped)
+
+            // Clearing with a different stopper does not drop the registered one; clearing with the same one does.
+            PluginVoiceCache.clearSampleStopper {}
+            PluginVoiceCache.stopActiveSample()
+            assertEquals(3, sampleStopped)
+            PluginVoiceCache.clearSampleStopper(stopper)
+            PluginVoiceCache.stopActiveSample()
+            assertEquals(3, sampleStopped)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun headsetTrackerIgnoresInitialSpeakerCallbackUntilHeadsetConfirmed() {
+        val tracker = HeadsetRouteTracker(initialConfirmedHeadset = false)
+        // Late first callback reporting speaker while Bluetooth headset is still switching over must NOT end the call.
+        assertEquals(LiveVoiceAudioEngine.RouteAction.Keep, tracker.onDeviceChanged(isNowHeadset = false))
+        assertFalse(tracker.isOnHeadset)
+        // Once Bluetooth headset is confirmed active, tracker follows it and marks headset on.
+        assertEquals(LiveVoiceAudioEngine.RouteAction.FollowHeadset, tracker.onDeviceChanged(isNowHeadset = true))
+        assertTrue(tracker.isOnHeadset)
+        // Only after headset was confirmed does switching back to speaker end the conversation.
+        assertEquals(LiveVoiceAudioEngine.RouteAction.End, tracker.onDeviceChanged(isNowHeadset = false))
+        assertFalse(tracker.isOnHeadset)
+    }
+
+    @Test fun notificationAgeAcceptsFiveSecondsFutureSkewAndRejectsOlderThanMinute() {
+        assertTrue(isLiveVoiceNotificationFresh(-5_000L))
+        assertFalse(isLiveVoiceNotificationFresh(-5_001L))
+        assertTrue(isLiveVoiceNotificationFresh(0L))
+        assertTrue(isLiveVoiceNotificationFresh(59_999L))
+        assertFalse(isLiveVoiceNotificationFresh(60_000L))
+    }
+
+    @Test fun closingBarFreezesLastWordsColorAndMuteStateNeverBlinkingToListening() {
+        val liveWithWords = LiveVoiceState(
+            phase = LiveVoiceState.Phase.Active,
+            speaker = LiveVoiceState.Speaker.Life,
+            speaking = LiveVoiceState.Speaker.Life,
+            words = "Let me look.",
+            isMuted = true,
+            level = 0.7f,
+        )
+        val frozenWhileLive = FrozenLiveBar().updated(liveWithWords)
+        assertEquals("Let me look.", liveVoiceDisplayWords(frozenWhileLive.words, frozenWhileLive.isMuted))
+        assertEquals(LiveVoiceState.Speaker.Life, frozenWhileLive.speaker)
+        assertTrue(frozenWhileLive.isMuted)
+
+        // End resets `LiveVoiceState` to Idle with empty words and speaking = None; the closing bar keeps the last shown snapshot.
+        val closedState = LiveVoiceState(phase = LiveVoiceState.Phase.Idle)
+        val frozenWhileClosing = frozenWhileLive.updated(closedState)
+        assertEquals("Let me look.", liveVoiceDisplayWords(frozenWhileClosing.words, frozenWhileClosing.isMuted))
+        assertEquals(LiveVoiceState.Speaker.Life, frozenWhileClosing.speaker)
+        assertTrue(frozenWhileClosing.isMuted)
+        assertEquals(LiveVoiceState.Speaker.None, closedState.speaking)
+
+        // Starting a fresh conversation later resets cleanly back to "Listening".
+        val freshStart = LiveVoiceState(phase = LiveVoiceState.Phase.Connecting)
+        val afterRestart = frozenWhileClosing.updated(freshStart)
+        assertEquals("Listening", liveVoiceDisplayWords(afterRestart.words, afterRestart.isMuted))
+        assertEquals(LiveVoiceState.Speaker.None, afterRestart.speaker)
+        assertFalse(afterRestart.isMuted)
     }
 }

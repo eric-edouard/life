@@ -26,6 +26,8 @@ import com.ericedouard.life.voice.PlaybackQuiet
 import com.ericedouard.life.voice.QuietRangeEntry
 import com.ericedouard.life.voice.QuietRangeOutbox
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -57,6 +59,8 @@ class LiveVoiceAudioEngine(
     private val framesWrittenSinceFlush = AtomicLong(0L)
     private val playbackQueue = LinkedBlockingQueue<Pair<ByteArray, (Float) -> Unit>>()
     private val audioLock = Any()
+    private val trackLock = Any()
+    private val lifecycle = AudioLifecycle()
 
     private var record: AudioRecord? = null
     private var echoCanceler: AcousticEchoCanceler? = null
@@ -77,6 +81,8 @@ class LiveVoiceAudioEngine(
 
     @SuppressLint("MissingPermission")
     override fun start(onPcm: (ByteArray, Float) -> Unit, onSystemEnd: () -> Unit): AudioStartResult {
+        val epoch = lifecycle.beginStart()
+        if (lifecycle.isCancelled(epoch)) return AudioStartResult.Failed
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             return AudioStartResult.PermissionRefused
         }
@@ -129,6 +135,13 @@ class LiveVoiceAudioEngine(
             return AudioStartResult.Failed
         }
 
+        if (lifecycle.isCancelled(epoch)) {
+            runCatching { aec?.release() }
+            runCatching { rec.release() }
+            runCatching { outTrack.release() }
+            return AudioStartResult.Failed
+        }
+
         val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -150,10 +163,20 @@ class LiveVoiceAudioEngine(
             return AudioStartResult.Failed
         }
 
-        previousAudioMode = audioManager.mode
+        if (lifecycle.isCancelled(epoch)) {
+            runCatching { aec?.release() }
+            runCatching { rec.release() }
+            runCatching { outTrack.release() }
+            runCatching { audioManager.abandonAudioFocusRequest(focus) }
+            return AudioStartResult.Failed
+        }
+
+        val prevMode = audioManager.mode
         runCatching { audioManager.mode = AudioManager.MODE_IN_COMMUNICATION }
+        val routeTracker = HeadsetRouteTracker(
+            initialConfirmedHeadset = audioManager.communicationDevice?.let(::isHeadsetDevice) == true,
+        )
         val preferredDevice = audioManager.availableCommunicationDevices.firstOrNull(::isHeadsetDevice)
-        var onHeadset = preferredDevice != null
         if (preferredDevice != null) {
             runCatching { audioManager.setCommunicationDevice(preferredDevice) }
         }
@@ -161,15 +184,11 @@ class LiveVoiceAudioEngine(
         val deviceChanged = AudioManager.OnCommunicationDeviceChangedListener { device ->
             if (!running.get()) return@OnCommunicationDeviceChangedListener
             val isNowHeadset = device != null && isHeadsetDevice(device)
-            when (routeChangeAction(wasHeadset = onHeadset, isNowHeadset = isNowHeadset)) {
+            when (routeTracker.onDeviceChanged(isNowHeadset)) {
                 RouteAction.FollowHeadset -> {
-                    onHeadset = true
                     if (device != null) runCatching { audioManager.setCommunicationDevice(device) }
                 }
-                RouteAction.End -> {
-                    onHeadset = false
-                    onSystemEnd()
-                }
+                RouteAction.End -> onSystemEnd()
                 RouteAction.Keep -> Unit
             }
         }
@@ -195,34 +214,39 @@ class LiveVoiceAudioEngine(
             ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "life:live-voice")
         runCatching { wl?.acquire(MAX_SESSION_MS) }
 
-        synchronized(audioLock) {
-            record = rec
-            echoCanceler = aec
-            track = outTrack
-            focusRequest = focus
-            noisyReceiver = noisy
-            deviceListener = deviceChanged
-            wakeLock = wl
-            playbackSpeed = 1.0f
-            framesWrittenSinceFlush.set(0L)
-            playbackQueue.clear()
+        fun releaseOpened() {
+            runCatching { rec.stop() }
+            runCatching { aec?.release() }
+            runCatching { rec.release() }
+            synchronized(trackLock) {
+                runCatching { outTrack.pause(); outTrack.flush(); outTrack.stop(); outTrack.release() }
+            }
+            runCatching { audioManager.removeOnCommunicationDeviceChangedListener(deviceChanged) }
+            runCatching { context.unregisterReceiver(noisy) }
+            runCatching { audioManager.clearCommunicationDevice() }
+            runCatching { audioManager.mode = prevMode }
+            runCatching { audioManager.abandonAudioFocusRequest(focus) }
+            runCatching { if (wl?.isHeld == true) wl.release() }
         }
 
-        running.set(true)
-        micRunning.set(true)
+        if (lifecycle.isCancelled(epoch)) {
+            releaseOpened()
+            return AudioStartResult.Failed
+        }
+
         try {
             rec.startRecording()
             if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                stop()
+                releaseOpened()
                 return AudioStartResult.Failed
             }
             outTrack.play()
         } catch (_: Throwable) {
-            stop()
+            releaseOpened()
             return AudioStartResult.Failed
         }
 
-        readerThread = Thread({
+        val rThread = Thread({
             val buf = ByteArray(READ_BYTES)
             while (running.get() && micRunning.get()) {
                 val n = try {
@@ -237,9 +261,9 @@ class LiveVoiceAudioEngine(
                     break
                 }
             }
-        }, "life-live-voice-mic").apply { start() }
+        }, "life-live-voice-mic")
 
-        playerThread = Thread({
+        val pThread = Thread({
             var lastLevelCallback: ((Float) -> Unit)? = null
             while (running.get()) {
                 val item = try {
@@ -274,7 +298,36 @@ class LiveVoiceAudioEngine(
                     isWritingPlayback.set(false)
                 }
             }
-        }, "life-live-voice-play").apply { start() }
+        }, "life-live-voice-play")
+
+        val published = synchronized(audioLock) {
+            if (lifecycle.isCancelled(epoch)) {
+                false
+            } else {
+                record = rec
+                echoCanceler = aec
+                track = outTrack
+                focusRequest = focus
+                noisyReceiver = noisy
+                deviceListener = deviceChanged
+                previousAudioMode = prevMode
+                wakeLock = wl
+                readerThread = rThread
+                playerThread = pThread
+                playbackSpeed = 1.0f
+                framesWrittenSinceFlush.set(0L)
+                playbackQueue.clear()
+                running.set(true)
+                micRunning.set(true)
+                rThread.start()
+                pThread.start()
+                true
+            }
+        }
+        if (!published) {
+            releaseOpened()
+            return AudioStartResult.Failed
+        }
 
         return AudioStartResult.Started
     }
@@ -282,10 +335,12 @@ class LiveVoiceAudioEngine(
     override fun setSpeed(speed: Double) {
         val clamped = speed.coerceIn(LIVE_VOICE_MIN_SPEED, LIVE_VOICE_MAX_SPEED).toFloat()
         playbackSpeed = clamped
-        val currentTrack = synchronized(audioLock) { track } ?: return
-        runCatching {
-            val params = PlaybackParams().setSpeed(clamped).setPitch(1.0f)
-            currentTrack.playbackParams = params
+        synchronized(trackLock) {
+            val currentTrack = synchronized(audioLock) { track } ?: return
+            runCatching {
+                val params = PlaybackParams().setSpeed(clamped).setPitch(1.0f)
+                currentTrack.playbackParams = params
+            }
         }
     }
 
@@ -298,14 +353,16 @@ class LiveVoiceAudioEngine(
         playbackQueue.clear()
         framesWrittenSinceFlush.set(0L)
         updatePlaybackQuiet(isPlaying = false)
-        val currentTrack = synchronized(audioLock) { track } ?: return
-        runCatching {
-            currentTrack.pause()
-            currentTrack.flush()
-            if (running.get()) {
-                currentTrack.play()
-                val params = PlaybackParams().setSpeed(playbackSpeed).setPitch(1.0f)
-                currentTrack.playbackParams = params
+        synchronized(trackLock) {
+            val currentTrack = synchronized(audioLock) { track } ?: return
+            runCatching {
+                currentTrack.pause()
+                currentTrack.flush()
+                if (running.get()) {
+                    currentTrack.play()
+                    val params = PlaybackParams().setSpeed(playbackSpeed).setPitch(1.0f)
+                    currentTrack.playbackParams = params
+                }
             }
         }
     }
@@ -320,10 +377,13 @@ class LiveVoiceAudioEngine(
             aec = echoCanceler; echoCanceler = null
             rThread = readerThread; readerThread = null
         }
-        runCatching { rec?.stop() }
-        runCatching { rThread?.join(500L) }
-        runCatching { aec?.release() }
-        runCatching { rec?.release() }
+        if (rec == null && aec == null && rThread == null) return
+        lifecycle.submitTeardown {
+            runCatching { rec?.stop() }
+            runCatching { rThread?.join(500L) }
+            runCatching { aec?.release() }
+            runCatching { rec?.release() }
+        }
     }
 
     override suspend fun awaitPlaybackDrain(maxWaitMs: Long) {
@@ -366,25 +426,41 @@ class LiveVoiceAudioEngine(
             pThread = playerThread; playerThread = null
         }
 
-        if (wasRunning || rec != null || outTrack != null) {
-            updatePlaybackQuiet(isPlaying = false)
+        // Silence playback and unblock `playerThread.write()` immediately at the tap before joining off the main thread.
+        if (outTrack != null) {
+            synchronized(trackLock) {
+                runCatching {
+                    outTrack.pause()
+                    outTrack.flush()
+                    outTrack.stop()
+                }
+            }
         }
 
-        runCatching { rec?.stop() }
-        pThread?.interrupt()
-        runCatching { rThread?.join(500L) }
-        runCatching { pThread?.join(500L) }
-        runCatching { aec?.release() }
-        runCatching { rec?.release() }
-        runCatching { outTrack?.pause(); outTrack?.flush(); outTrack?.stop(); outTrack?.release() }
+        lifecycle.requestStop {
+            if (wasRunning || rec != null || outTrack != null) {
+                updatePlaybackQuiet(isPlaying = false)
+            }
+            runCatching { rec?.stop() }
+            pThread?.interrupt()
+            runCatching { rThread?.join(500L) }
+            runCatching { pThread?.join(2_000L) }
+            runCatching { aec?.release() }
+            runCatching { rec?.release() }
+            if (outTrack != null && pThread?.isAlive != true) {
+                synchronized(trackLock) {
+                    runCatching { outTrack.release() }
+                }
+            }
 
-        val audioManager = context.getSystemService(AudioManager::class.java)
-        if (listener != null) runCatching { audioManager?.removeOnCommunicationDeviceChangedListener(listener) }
-        if (noisy != null) runCatching { context.unregisterReceiver(noisy) }
-        runCatching { audioManager?.clearCommunicationDevice() }
-        if (prevMode != null) runCatching { audioManager?.mode = prevMode }
-        if (focus != null) runCatching { audioManager?.abandonAudioFocusRequest(focus) }
-        runCatching { if (wl?.isHeld == true) wl.release() }
+            val audioManager = context.getSystemService(AudioManager::class.java)
+            if (listener != null) runCatching { audioManager?.removeOnCommunicationDeviceChangedListener(listener) }
+            if (noisy != null) runCatching { context.unregisterReceiver(noisy) }
+            runCatching { audioManager?.clearCommunicationDevice() }
+            if (prevMode != null) runCatching { audioManager?.mode = prevMode }
+            if (focus != null) runCatching { audioManager?.abandonAudioFocusRequest(focus) }
+            runCatching { if (wl?.isHeld == true) wl.release() }
+        }
     }
 
     /** Reserves playback quiet ranges (`SOURCE_PLAYBACK`) ONLY while Life's voice is actually playing out loud. */
@@ -519,4 +595,65 @@ class LiveVoiceAudioEngine(
             return (sqrt(sum / samples).toFloat() * 3.2f).coerceIn(0f, 1f)
         }
     }
+}
+
+/**
+ * Serializes audio start/stop so:
+ * - teardown runs off the caller (UI) thread on one dedicated thread,
+ * - a new `start()` waits for any in-flight teardown before opening hardware,
+ * - a `stop()` arriving while `start()` is opening marks that start epoch cancelled.
+ */
+internal class AudioLifecycle {
+    private val lock = Any()
+    private var startEpoch = 0L
+    private var stoppedEpoch = 0L
+    private var pendingTeardown: Future<*>? = null
+    private val executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "life-live-voice-teardown").apply { isDaemon = true }
+    }
+
+    fun beginStart(): Long {
+        val epoch: Long
+        val prior: Future<*>?
+        synchronized(lock) {
+            epoch = ++startEpoch
+            prior = pendingTeardown
+        }
+        runCatching { prior?.get() }
+        return epoch
+    }
+
+    fun isCancelled(epoch: Long): Boolean = synchronized(lock) { stoppedEpoch >= epoch }
+
+    fun requestStop(teardown: () -> Unit) {
+        synchronized(lock) {
+            stoppedEpoch = maxOf(stoppedEpoch, startEpoch)
+            pendingTeardown = executor.submit(teardown)
+        }
+    }
+
+    fun submitTeardown(teardown: () -> Unit) {
+        synchronized(lock) {
+            pendingTeardown = executor.submit(teardown)
+        }
+    }
+}
+
+/** Tracks whether the active communication device is a confirmed headset so an initial speaker callback never ends the call. */
+internal class HeadsetRouteTracker(initialConfirmedHeadset: Boolean) {
+    var isOnHeadset: Boolean = initialConfirmedHeadset
+        private set
+
+    fun onDeviceChanged(isNowHeadset: Boolean): LiveVoiceAudioEngine.RouteAction =
+        when (LiveVoiceAudioEngine.routeChangeAction(wasHeadset = isOnHeadset, isNowHeadset = isNowHeadset)) {
+            LiveVoiceAudioEngine.RouteAction.FollowHeadset -> {
+                isOnHeadset = true
+                LiveVoiceAudioEngine.RouteAction.FollowHeadset
+            }
+            LiveVoiceAudioEngine.RouteAction.End -> {
+                isOnHeadset = false
+                LiveVoiceAudioEngine.RouteAction.End
+            }
+            LiveVoiceAudioEngine.RouteAction.Keep -> LiveVoiceAudioEngine.RouteAction.Keep
+        }
 }

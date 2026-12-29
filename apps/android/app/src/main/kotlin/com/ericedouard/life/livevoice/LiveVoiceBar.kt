@@ -36,6 +36,9 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,14 +78,18 @@ fun LiveVoiceBar(
     val enter = if (reduced) fadeIn(Motion.standardSpec()) else expandVertically(Motion.riseSpec(), expandFrom = Alignment.Bottom, clip = true) + fadeIn(Motion.standardSpec())
     val exit = if (reduced) fadeOut(Motion.standardSpec()) else shrinkVertically(Motion.riseSpec(), shrinkTowards = Alignment.Bottom, clip = true) + fadeOut(Motion.standardSpec())
 
+    var frozen by remember { mutableStateOf(FrozenLiveBar().updated(state)) }
+    val shown = frozen.updated(state)
+    if (shown != frozen) frozen = shown
+
     AnimatedVisibility(visible = state.isLive, enter = enter, exit = exit, modifier = modifier) {
         val brand = Brand.current
         val haptics = LocalHapticFeedback.current
         val scroll = rememberScrollState()
-        val displayWords = liveVoiceDisplayWords(state.words, state.isMuted)
+        val displayWords = liveVoiceDisplayWords(shown.words, shown.isMuted)
         val wordsColor = when {
-            state.words.isEmpty() -> brand.muted
-            state.speaker == LiveVoiceState.Speaker.Life -> brand.ai
+            shown.words.isEmpty() -> brand.muted
+            shown.speaker == LiveVoiceState.Speaker.Life -> brand.ai
             else -> brand.ink
         }
 
@@ -115,7 +122,7 @@ fun LiveVoiceBar(
             ) {
                 LiveVoiceLevelBars(
                     speaker = state.speaking,
-                    isMuted = state.isMuted,
+                    isMuted = shown.isMuted,
                     level = state.level,
                     modifier = Modifier.weight(1f),
                 )
@@ -126,15 +133,15 @@ fun LiveVoiceBar(
                         onToggleMute()
                     },
                     modifier = Modifier.padding(vertical = 2.dp).semantics {
-                        contentDescription = if (state.isMuted) "Unmute your microphone" else "Mute your microphone"
+                        contentDescription = if (shown.isMuted) "Unmute your microphone" else "Mute your microphone"
                     },
                     colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = if (state.isMuted) brand.ink else brand.card,
-                        contentColor = if (state.isMuted) brand.page else brand.ink,
+                        containerColor = if (shown.isMuted) brand.ink else brand.card,
+                        contentColor = if (shown.isMuted) brand.page else brand.ink,
                     ),
                 ) {
                     Icon(
-                        painterResource(if (state.isMuted) R.drawable.ic_mic_off else R.drawable.ic_mic),
+                        painterResource(if (shown.isMuted) R.drawable.ic_mic_off else R.drawable.ic_mic),
                         contentDescription = null,
                     )
                 }
@@ -257,6 +264,16 @@ fun LiveVoiceStatusBar(
 }
 
 private const val BAR_COUNT = 24
+
+/** Frozen snapshot of the bar's last live words, speaker color, and mute state so closing never blinks to "Listening". */
+internal data class FrozenLiveBar(
+    val speaker: LiveVoiceState.Speaker = LiveVoiceState.Speaker.None,
+    val words: String = "",
+    val isMuted: Boolean = false,
+) {
+    fun updated(state: LiveVoiceState): FrozenLiveBar =
+        if (state.isLive) FrozenLiveBar(speaker = state.speaker, words = state.words, isMuted = state.isMuted) else this
+}
 
 /** Words shown in the live voice bar: spoken words, or "Muted" when muted with no words, else "Listening". */
 internal fun liveVoiceDisplayWords(words: String, isMuted: Boolean): String =

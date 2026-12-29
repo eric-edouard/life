@@ -178,6 +178,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     val store = Store.of(application).also { s ->
         s.onLiveVoiceRefreshThread = { viewModelScope.launch { thread.refresh() } }
+        s.onBeforeLiveVoiceStart = { dictationHost.dictation.stop() }
     }
     val pages = TabbedPages(
         surfaceOf = ::pageSurface,
@@ -1351,7 +1352,7 @@ class App(application: Application) : AndroidViewModel(application) {
         if (lastLiveVoiceStartedEntryId == entryId) return true
         val anchor = entry.answeredAt ?: entry.at
         val ageMs = Instant.now().toEpochMilli() - anchor.toEpochMilli()
-        if (ageMs in 0..LIVE_VOICE_NOTIFICATION_WINDOW_MS && (store.isAppInFront || thread.isInFront)) {
+        if (com.ericedouard.life.livevoice.isLiveVoiceNotificationFresh(ageMs) && (store.isAppInFront || thread.isInFront)) {
             lastLiveVoiceStartedEntryId = entryId
             store.liveVoice.start(greets = true)
         }
@@ -1362,7 +1363,6 @@ class App(application: Application) : AndroidViewModel(application) {
         const val DESIGN = "design"
         const val FULL_BYTES = 1L shl 20
         const val ADDING = "adding"
-        const val LIVE_VOICE_NOTIFICATION_WINDOW_MS = 60_000L
     }
 }
 

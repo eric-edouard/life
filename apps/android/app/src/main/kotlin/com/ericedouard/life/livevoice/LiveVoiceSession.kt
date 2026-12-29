@@ -67,6 +67,25 @@ interface LiveVoiceAudio {
     fun stop()
 }
 
+/** Stateless delegating proxy so `stop()` called during `start()` always reaches the live engine. */
+internal class LiveVoiceAudioProxy(private val resolve: () -> LiveVoiceAudio) : LiveVoiceAudio {
+    override fun start(onPcm: (ByteArray, Float) -> Unit, onSystemEnd: () -> Unit): AudioStartResult =
+        resolve().start(onPcm, onSystemEnd)
+    override fun setSpeed(speed: Double) = resolve().setSpeed(speed)
+    override fun play(pcm24k: ByteArray, onLevel: (Float) -> Unit) = resolve().play(pcm24k, onLevel)
+    override fun flushPlayback() = resolve().flushPlayback()
+    override fun stopMicrophone() = resolve().stopMicrophone()
+    override suspend fun awaitPlaybackDrain(maxWaitMs: Long) = resolve().awaitPlaybackDrain(maxWaitMs)
+    override fun stop() = resolve().stop()
+}
+
+/** Whether a tapped answer notification's entry is fresh enough to start live voice (-5 s to +60 s, matching iOS). */
+internal fun isLiveVoiceNotificationFresh(ageMs: Long): Boolean =
+    ageMs >= -LIVE_VOICE_NOTIFICATION_SKEW_MS && ageMs < LIVE_VOICE_NOTIFICATION_WINDOW_MS
+
+private const val LIVE_VOICE_NOTIFICATION_SKEW_MS = 5_000L
+private const val LIVE_VOICE_NOTIFICATION_WINDOW_MS = 60_000L
+
 data class LiveVoiceState(
     val info: LiveVoiceInfo? = null,
     val phase: Phase = Phase.Idle,
@@ -105,6 +124,7 @@ class LiveVoiceSession(
     private val onRefreshThread: () -> Unit = {},
     private val onPresenceChanged: (LiveVoiceInfo?) -> Unit = {},
     private val onActiveChanged: (Boolean) -> Unit = {},
+    private val onBeforeStart: () -> Unit = {},
     initialInfo: LiveVoiceInfo? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val nowMs: () -> Long = System::currentTimeMillis,
@@ -144,6 +164,7 @@ class LiveVoiceSession(
     /** Starts a live voice conversation. Opens the mic immediately so early words are buffered until `ready`. */
     fun start(greets: Boolean = false) {
         if (_state.value.isLive) return
+        onBeforeStart()
         val gen: Long
         synchronized(lock) {
             gen = ++generation
