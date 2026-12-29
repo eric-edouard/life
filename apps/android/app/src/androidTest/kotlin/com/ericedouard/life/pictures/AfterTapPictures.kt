@@ -225,7 +225,8 @@ class AfterTapPictures : Pictures() {
             life = { MadeUpLife(mapOf("read_life_conversation" to plainThread())) },
         ) {
             tap("Something else")
-            see("What should Life know?")
+            seeIcon("Back to the answers")
+            seeKeyboard()
         }
     }
 
@@ -246,7 +247,8 @@ class AfterTapPictures : Pictures() {
             life = { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(listOf(callCard)))) },
         ) {
             tap("I called")
-            see("What should Life know?")
+            seeIcon("Back to the answers")
+            seeKeyboard()
         }
     }
 
