@@ -275,10 +275,8 @@ describe("chatgpt-live plugin", () => {
         type: "response.done",
       })
     );
-    await Bun.sleep(50);
-    expect(askedLife).toHaveLength(0);
 
-    // 3) Malformed arguments return an error tool output and do NOT call host.askLife.
+    // 3) Malformed JSON and schema-invalid arguments ({ words: 42 }) return tool errors and never call host.askLife.
     ws?.send(JSON.stringify({ type: "response.created" }));
     ws?.send(
       JSON.stringify({
@@ -290,26 +288,39 @@ describe("chatgpt-live plugin", () => {
     );
     ws?.send(
       JSON.stringify({
+        arguments: JSON.stringify({ words: 42 }),
+        call_id: "call_bad_type",
+        name: "ask_life",
+        type: "response.function_call_arguments.done",
+      })
+    );
+    ws?.send(
+      JSON.stringify({
         response: { status: "completed" },
         type: "response.done",
       })
     );
-    await waitFor(() =>
-      clientMessages.some(
-        (m) =>
-          m.type === "conversation.item.create" &&
-          (m.item as { call_id?: string })?.call_id === "call_bad_json"
-      )
+    await waitFor(
+      () =>
+        clientMessages.some(
+          (m) =>
+            m.type === "conversation.item.create" &&
+            (m.item as { call_id?: string })?.call_id === "call_bad_json"
+        ) &&
+        clientMessages.some(
+          (m) =>
+            m.type === "conversation.item.create" &&
+            (m.item as { call_id?: string })?.call_id === "call_bad_type"
+        )
     );
     expect(askedLife).toHaveLength(0);
 
-    // 4) response.done arrives immediately after function_call_arguments.done ->
-    // raw transcript ("Do not cancel my train") is preserved across response.done!
+    // 4) input_audio_buffer.committed -> response.done -> LATE transcription.completed:
+    // raw transcript ("Do not cancel my train") arrives AFTER response.done and is still sent to Life!
     ws?.send(
       JSON.stringify({
         item_id: "item_2",
-        transcript: "Do not cancel my train",
-        type: "conversation.item.input_audio_transcription.completed",
+        type: "input_audio_buffer.committed",
       })
     );
     ws?.send(JSON.stringify({ type: "response.created" }));
@@ -325,6 +336,13 @@ describe("chatgpt-live plugin", () => {
       JSON.stringify({
         response: { status: "completed" },
         type: "response.done",
+      })
+    );
+    ws?.send(
+      JSON.stringify({
+        item_id: "item_2",
+        transcript: "Do not cancel my train",
+        type: "conversation.item.input_audio_transcription.completed",
       })
     );
     await waitFor(() => askedLife.length === 1);

@@ -602,6 +602,17 @@ export class ChatGPTLiveSession {
     const now = this.nowMs();
     const quietMs = this.io.quietBeforeTickMs ?? QUIET_BEFORE_TICK_MS;
 
+    if (type === "input_audio_buffer.committed") {
+      const itemId = typeof msg.item_id === "string" ? msg.item_id : undefined;
+      if (itemId !== undefined && itemId !== this.currentHeardItemId) {
+        this.currentHeardItemId = itemId;
+        this.currentHeard = "";
+        this.heardConsumedLen = 0;
+        this.sawVoiceSinceHeard = false;
+      }
+      return;
+    }
+
     if (type === "response.created") {
       this.responseActive = true;
       this.pendingToolCalls = [];
@@ -822,10 +833,14 @@ export class ChatGPTLiveSession {
     heardSnapshot: string,
     heardItemId: string | undefined
   ): Promise<void> {
-    let args: Record<string, unknown>;
+    let modelWords: string;
     try {
       const parsed: unknown = JSON.parse(rawArgs);
-      if (!isObjectRecord(parsed)) {
+      if (
+        !isObjectRecord(parsed) ||
+        typeof parsed.words !== "string" ||
+        parsed.words.trim().length === 0
+      ) {
         this.sendFunctionOutput(
           callId,
           { error: "Invalid arguments for ask_life." },
@@ -833,7 +848,7 @@ export class ChatGPTLiveSession {
         );
         return;
       }
-      args = parsed;
+      modelWords = parsed.words.trim();
     } catch {
       this.sendFunctionOutput(
         callId,
@@ -857,7 +872,6 @@ export class ChatGPTLiveSession {
       lateCompleted !== undefined && lateCompleted.length > 0
         ? lateCompleted
         : heardSnapshot;
-    const modelWords = typeof args.words === "string" ? args.words.trim() : "";
     const words = heard.length > 0 ? heard : modelWords;
 
     if (words.length === 0) {
