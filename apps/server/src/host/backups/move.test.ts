@@ -568,6 +568,7 @@ describe("recordings that wait in the holding store", () => {
       );
       expect(isMovePreparing(machineDir)).toBe(false);
       expect(isMoveParked(machineDir)).toBe(claimed);
+      expect(failure).toHaveBeenCalledTimes(1);
       expect(restarts).toEqual(claimed ? [] : [false]);
     }
   });
