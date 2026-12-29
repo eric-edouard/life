@@ -4040,5 +4040,17 @@
     "before": ["1"],
     "key": "refusal:Not done: the main session never changes itself.",
     "ruling": "29 Dec 2026 (#6443, abd59c5566): agents Life starts get its Life tools on quoted owner words, removing the old main-session-only refusal."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: the message went, and its chat doesn't let Life delete it now.",
+    "ruling": "29 Dec 2026 (#6456, 747c409baf): moved from hand-thrown Error('Not done: ...') to typed notDone(...) in apps/server/src/host/owner-requests/answer-undo.ts; exact same refusal text at runtime."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: what your answer started is under way, or its agent already acted on it.",
+    "ruling": "29 Dec 2026 (#6456, 747c409baf): moved from hand-thrown Error('Not done: ...') to typed notDone(...) in apps/server/src/host/owner-requests/answer-undo.ts; exact same refusal text at runtime."
   }
 ]
