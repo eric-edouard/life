@@ -139,6 +139,22 @@ struct ThreadView: View, Equatable {
         turn.origin == nil ? turn.response : turn.entry
     }
 
+    /// Waits for the settling answer's layout and scroll geometry before returning to `.bottom`, so a long
+    /// non-streamed answer never flips to `.bottom` on the pre-layout `isAtBottom == true` frame (#6).
+    private func settleWorkingAfterLayout() async {
+        guard !thread.isWorking else { return }
+        do {
+            try await Task.sleep(for: .milliseconds(150))
+        } catch {
+            return
+        }
+        guard !thread.isWorking else { return }
+        scrollState.settleWorking()
+        if thread.keepsBottomOnGrowth != scrollState.anchorsBottomOnSizeChanges {
+            thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
+        }
+    }
+
     /// Scrolls up only as far as a question's end needs to clear the field, and never past its start.
     private func keepAboveField(_ question: CGRect) {
         place.question = question
@@ -699,15 +715,7 @@ struct ThreadView: View, Equatable {
             if !isWorking { thread.drainNextQueuedAskIfIdle() }
         }
         .task(id: thread.isWorking) {
-            guard !thread.isWorking else { return }
-            // Wait for the settling answer's layout and scroll geometry so a long non-streamed answer never flips to
-            // `.bottom` on the pre-layout `isAtBottom == true` frame (#6).
-            try? await Task.sleep(for: .milliseconds(150))
-            guard !Task.isCancelled, !thread.isWorking else { return }
-            scrollState.settleWorking()
-            if thread.keepsBottomOnGrowth != scrollState.anchorsBottomOnSizeChanges {
-                thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
-            }
+            await settleWorkingAfterLayout()
         }
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom

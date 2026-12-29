@@ -60,8 +60,8 @@ class AnswerRoomLayoutTest {
                         )
                         Box(
                             Modifier.fillMaxWidth()
-                                .then(mod)
                                 .then(if (key == lastKey) Modifier.onGloballyPositioned { lastRowHeight = it.size.height } else Modifier)
+                                .then(mod)
                                 .height(100.dp),
                         )
                     }
@@ -100,8 +100,8 @@ class AnswerRoomLayoutTest {
                     item(key = lastKey) {
                         Box(
                             Modifier.fillMaxWidth()
-                                .then(tracker.rowModifier(lastKey, ownerKey, lastKey, trackedKeys, { 600 }, { 68 }, 0))
                                 .onGloballyPositioned { queuedHeight = it.size.height }
+                                .then(tracker.rowModifier(lastKey, ownerKey, lastKey, trackedKeys, { 600 }, { 68 }, 0))
                                 .height(100.dp),
                         )
                     }
@@ -140,8 +140,8 @@ class AnswerRoomLayoutTest {
                         } else {
                             Box(
                                 Modifier.fillMaxWidth()
-                                    .then(mod)
                                     .then(if (key == lastKey) Modifier.onGloballyPositioned { lastHeight = it.size.height } else Modifier)
+                                    .then(mod)
                                     .height(90.dp),
                             )
                         }
