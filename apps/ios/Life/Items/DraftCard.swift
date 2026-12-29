@@ -173,10 +173,15 @@ struct DraftCard: View {
         DraftAnswers(options: card.options, askAgainAt: card.askAgainAt, isDebt: card.isDebt)
     }
     /// The one shared answer fact for this card (survives leaving/reopening and tracks remainder sends).
-    private var cardAnswer: ActionRuns<LifeStore.ActionKey>.CardAnswer? { life.runs.cardAnswer(on: card.ref) }
+    private var cardAnswer: ActionRuns<LifeStore.ActionKey>.CardAnswer? {
+        life.runs.cardAnswer(on: card.ref, version: card.cardVersion)
+    }
     private var actionRef: String { cardAnswer?.activeRef ?? card.active?.activeRef ?? card.ref }
     private var priorConfirmed: Int { cardAnswer?.priorConfirmed ?? 0 }
-    private var action: ActionState<ActionProof> { life.state(of: .answer(ref: actionRef)) }
+    private var action: ActionState<ActionProof> {
+        guard cardAnswer != nil || card.active != nil else { return .idle }
+        return life.state(of: .answer(ref: actionRef))
+    }
     private var confirmedCount: Int {
         let remaining = max(0, (shownDraft?.bubbleWords.count ?? 0) - priorConfirmed)
         return priorConfirmed + ChatPageSends.confirmedCount(of: action, total: remaining)
@@ -379,7 +384,8 @@ struct DraftCard: View {
             request = AnswerRequest(
                 ref: remainder, options: [option.id], cardVersion: stopped.remainderCardVersion)
             life.runs.forget(.answer(ref: remainder))
-            life.runs.trackRemainder(rootRef: card.ref, request: request, priorConfirmed: nextPrior)
+            life.runs.trackRemainder(
+                rootRef: card.ref, rootVersion: card.cardVersion, request: request, priorConfirmed: nextPrior)
         } else {
             request = DraftAnswers.answer(option, ref: card.ref, cardVersion: card.cardVersion)
             life.forget(.answer(ref: request.ref))

@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -201,8 +202,7 @@ class ActionRunsTest {
         assertNull(book.cardAnswer("obs_1"))
 
         val rem1 = AnswerRequest("obs_rem1", listOf("send"), "v2")
-        book.trackRemainder("obs_1", rem1, priorConfirmed = 2)
-        book.performAnswer(rem1, "obs_rem1", "tap-2") { emit ->
+        book.performAnswer(rem1, "obs_rem1", "tap-2", rootRef = "obs_1", rootVersion = "v1", priorConfirmed = 2) { emit ->
             emit(ActionEvent.Started)
             emit(ActionEvent.Passed("confirmed", time, mapOf("part" to "1", "of" to "2")))
             emit(
@@ -215,14 +215,84 @@ class ActionRunsTest {
                 ),
             )
         }
-        val tracked = book.cardAnswer("obs_1")!!
+        val tracked = book.cardAnswer("obs_1", version = "v1")!!
         assertEquals("obs_rem1", tracked.activeRef)
         assertEquals(2, tracked.priorConfirmed)
+        assertNull(book.cardAnswer("obs_1", version = "v2"))
         val delivery = DraftDelivery.of(book["obs_rem1"]!!).offset(tracked.priorConfirmed)
         assertEquals(DraftDelivery.PartlySent(3, 4), delivery)
         assertTrue(!delivery.isDrafted(0) && !delivery.isDrafted(1) && !delivery.isDrafted(2) && delivery.isDrafted(3))
 
         book.startOver("b")
         assertNull(book.cardAnswer("obs_1"))
+    }
+
+    /** Finding 2: `cardAnswers` belongs to `(ref, version)` and a fresh open read begun AFTER the answer finished
+     * drops finished answers (Later returned, undo elsewhere, new version) while preserving running answers, reads
+     * begun before finish, and "may have gone" for the same version. */
+    @Test fun cardAnswerVersionScopingAndFreshReadReconciliation() = runBlocking {
+        val sendV1 = AnswerRequest("obs_v", listOf("send"), "v1")
+        // 1. v1 partly sent -> v2 opens clean with Send.
+        book.performAnswer(sendV1, "obs_v", "t1") { emit ->
+            emit(ActionEvent.Started)
+            emit(
+                ActionEvent.Failed(
+                    ActionFailure(
+                        "2 of 4 sent. Lena wrote since.",
+                        isRetryAllowed = true,
+                        stopped = AnswerResult.Stopped(2, 4, "obs_v_rem", "v1r", "Lena wrote since"),
+                    ),
+                ),
+            )
+        }
+        assertNotNull(book.cardAnswer("obs_v", "v1"))
+        assertNull(book.cardAnswer("obs_v", "v2"))
+        val beforeFinish = time
+        time = time.plusSeconds(2)
+        book.reconcileOpenCards(listOf("obs_v" to "v2"), beforeFinish) { it }
+        assertNotNull(book.cardAnswer("obs_v", "v1"))
+        book.reconcileOpenCards(listOf("obs_v" to "v2"), time) { it }
+        assertNull(book.cardAnswer("obs_v", "v1"))
+
+        // 2. v1 may-have-gone -> v1 stays blocked even after a fresh read, while v2 can send cleanly.
+        book.performAnswer(sendV1, "obs_v", "t2") { emit ->
+            emit(ActionEvent.Started)
+            emit(ActionEvent.Failed(ActionFailure("Lost", isRetryAllowed = false, mayHaveHappened = true)))
+        }
+        val beforeMayHaveGone = time
+        time = time.plusSeconds(2)
+        book.reconcileOpenCards(listOf("obs_v" to "v1"), time) { it }
+        assertNotNull(book.cardAnswer("obs_v", "v1"))
+        assertNull(book.cardAnswer("obs_v", "v2"))
+        book.reconcileOpenCards(listOf("obs_v" to "v2"), beforeMayHaveGone) { it }
+        assertNotNull(book.cardAnswer("obs_v", "v1"))
+        book.reconcileOpenCards(listOf("obs_v" to "v2"), time) { it }
+        assertNull(book.cardAnswer("obs_v", "v1"))
+
+        // 3. Later returns with its buttons; undo elsewhere reopens cleanly and does not auto-close.
+        val later = AnswerRequest.later("obs_later")
+        book.performAnswer(later, "obs_later", "t3") { emit ->
+            emit(ActionEvent.Started)
+            emit(ActionEvent.Succeeded(ActionProof.Recorded))
+        }
+        assertNotNull(book.cardAnswer("obs_later", "v1"))
+        val beforeLater = time
+        time = time.plusSeconds(2)
+        book.reconcileOpenCards(listOf("obs_later" to "v1"), beforeLater) { it }
+        assertNotNull(book.cardAnswer("obs_later", "v1"))
+        book.reconcileOpenCards(listOf("obs_later" to "v1"), time) { it }
+        assertNull(book.cardAnswer("obs_later", "v1"))
+        assertNull(book["obs_later"])
+
+        // 4. Undo elsewhere on a succeeded answer clears both book and cardAnswers.
+        val confirm = AnswerRequest("obs_undo", listOf("confirm"), "v1")
+        book.performAnswer(confirm, "obs_undo", "t4") { emit ->
+            emit(ActionEvent.Started)
+            emit(ActionEvent.Succeeded(ActionProof.Recorded))
+        }
+        time = time.plusSeconds(2)
+        book.reconcileOpenCards(listOf("obs_undo" to "v1"), time) { it }
+        assertNull(book.cardAnswer("obs_undo", "v1"))
+        assertNull(book["obs_undo"])
     }
 }

@@ -235,7 +235,7 @@ struct CardFullScreenView: View {
     /// Reads the one shared `cardAnswer` fact so reopened pages and remainder sends auto-return cleanly.
     private var autoReturnToken: String? {
         guard let ask, !isConfirmingUndo, !isEditingThisDraft else { return nil }
-        let answer = life.runs.cardAnswer(on: ask.ref)
+        let answer = life.runs.cardAnswer(on: ask.ref, version: ask.requestForOwner?.cardVersion)
         let activeRef = answer?.activeRef ?? ask.ref
         let effectiveTapped = tapped ?? answer?.request.options.first
         guard let effectiveTapped else { return nil }

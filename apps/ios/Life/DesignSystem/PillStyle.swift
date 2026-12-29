@@ -26,13 +26,14 @@ struct PillStyle: ButtonStyle {
         let isFilled = kind != .quiet
         // In light a faded black pill is white words on mid grey: it takes the light grey fill and keeps them legible.
         let isOff = isFilled && !isEnabled && !isBusy && !isFadedAsBlock && scheme == .light
+        let ink: Color = isOff ? Palette.muted : isFilled ? Palette.on : Palette.fg
         configuration.label.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             // A long label stops at 3 lines, so the answer bar stays bounded (compact pills hold one).
             .accessibleLineLimit(size == .compact || size == .tile ? 1 : 3)
             // Not 0: VoiceOver skips what is fully clear, and the button would lose its name.
             .opacity(isBusy ? 0.001 : 1)
             .font(size == .tile ? .heading : .bodyStrong)
-            .foregroundStyle(isOff ? Palette.muted : isFilled ? Palette.on : Palette.fg)
+            .foregroundStyle(ink)
             // A compact pill sits beside others in a row: it keeps less to its sides.
             .padding(
                 .horizontal,
@@ -47,11 +48,11 @@ struct PillStyle: ButtonStyle {
                         if let busyStatus, !busyStatus.isEmpty {
                             Text(busyStatus)
                                 .font(size == .tile ? .heading : .bodyStrong)
-                                .foregroundStyle(isOff ? Palette.muted : isFilled ? Palette.on : Palette.fg)
                                 .accessibleLineLimit(1)
                                 .minimumScaleFactor(0.8)
                         }
                     }
+                    .foregroundStyle(ink)
                     .padding(.horizontal, Metrics.Spacing.m)
                     .transition(.opacity)
                 }

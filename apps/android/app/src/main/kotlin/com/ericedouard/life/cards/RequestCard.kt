@@ -160,11 +160,11 @@ fun RequestCard(
     val unsure by answers.unsureSends.collectAsStateWithLifecycle()
     val flows by signIns.flows.collectAsStateWithLifecycle()
     val adminFlows = adminRuns?.flows?.collectAsStateWithLifecycle()?.value.orEmpty()
-    val cardAnswer = cardAnswers[ask.ref]
+    val cardAnswer = cardAnswers[ask.ref]?.takeIf { card?.cardVersion == null || it.rootVersion == null || it.rootVersion == card.cardVersion }
     val activeRef = cardAnswer?.activeRef ?: ask.ref
     val priorConfirmed = cardAnswer?.priorConfirmed ?: 0
-    val state = states[activeRef]
-    val given = cardAnswer?.request ?: answers.answerGiven(ask.ref)
+    val state = if (cardAnswer != null || card == null) states[activeRef] else null
+    val given = cardAnswer?.request ?: answers.answerGiven(ask.ref, card?.cardVersion)?.takeIf { card == null || it.cardVersion == null || it.cardVersion == card.cardVersion }
     val clock = hisClock()
     val openLink = LocalOpenLink.current
     val now = Instant.now()
@@ -204,7 +204,7 @@ fun RequestCard(
     }
     // A sent card says so until its row takes its place: the read that closes it forgets this phone's own run.
     val doneTick = doneTickLabel(state, given, card) ?: "✓ Sent".takeIf { isSentOnRecord }
-    val isHeld = doneTick != null || holdsStill(state, given, card)
+    val isHeld = doneTick != null || holdsStill(state, given, card, priorConfirmed = priorConfirmed)
     val activeRequest = cardAnswer?.request ?: answers.runningAnswer(activeRef)
     val isRelaunchBusy = ask.state == RequestThreadItem.State.UNDER_WAY && state?.isRunning != true && activeRequest == null && tappedId == null && !isSentOnRecord
     val activeTappedId = when {
@@ -391,7 +391,7 @@ fun RequestCard(
                 signIns.left(ask.ref)
                 adminRuns?.left(ask.ref)
             }
-            Line(closedLine(ask, state, given, clock))
+            Line(closedLine(ask, state, given, clock, priorConfirmed = priorConfirmed))
             return@Column
         }
         if (queued.any { it.request.ref == ask.ref }) {
@@ -402,7 +402,7 @@ fun RequestCard(
         }
         val changing = card.changeUnderWay(state, given)
         val draft = card.draft?.let { DraftAnswers(card.options, card.askAgainAt, card.isPayment) }
-        val offered = card.offered(state, given, unsure, isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs)
+        val offered = card.offered(state, given, unsure, isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs, priorConfirmed = priorConfirmed)
             .let { all -> draft?.inOrder?.filter { it in all } ?: all }
         val buttons = card.splitButtons(offered, draft)
         val mainOptions = buttons.main
@@ -412,7 +412,7 @@ fun RequestCard(
         val isSaidInField = isHeld && state?.isRunning == true && activeTappedId == null && given?.note != null && showOwnWordsField && card.takesOwnWords
         val block = card.sendBlock(state, given)?.takeIf { state?.isRunning != true && !card.isUnsure(state, given, unsure) }
         val isSaidByBlock = block != null && (state as? ActionState.Failed)?.failure?.wrote != null
-        val failureLine = openLine(state, given, card, unsure, clock)?.takeUnless {
+        val failureLine = openLine(state, given, card, unsure, clock, priorConfirmed = priorConfirmed)?.takeUnless {
             doneTick != null || isSaidByBlock || isSaidOnButton || isSaidInField || isSavingEdit || (changing != null && state?.isRunning == true)
         }
         if (state?.isRunning != true && card.isUnsure(state, given, unsure)) {
@@ -458,8 +458,7 @@ fun RequestCard(
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first, showComputer)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
         val tap = { option: Option ->
             if (!(isSendWaiting && option.outgoing) && !card.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)) {
-                val stopped = (state as? ActionState.Failed)?.failure?.stopped
-                val remainder = stopped?.remainder
+                val isPartlySent = card.isSentInPart(state, given, priorConfirmed = priorConfirmed)
                 tappedId = option.id
                 when {
                     option.takes == Option.Takes.PERSON_OR_NAME -> {
@@ -470,22 +469,8 @@ fun RequestCard(
                         answers.forget(ask.ref)
                         discard(option)
                     }
-                    option.outgoing && stopped != null && remainder != null -> {
-                        val remRequest = AnswerRequest(
-                            ref = remainder,
-                            options = listOf(option.id),
-                            cardVersion = stopped.remainderCardVersion,
-                            approvedEdit = card.draft?.replacesMessage,
-                        )
-                        answers.trackRemainder(ask.ref, remRequest, priorConfirmed + stopped.sent)
-                        if (answers.answer(remRequest, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) {
-                            onSubmitted?.invoke()
-                        } else {
-                            tappedId = null
-                        }
-                    }
                     else -> {
-                        answers.forget(ask.ref)
+                        if (!isPartlySent) answers.forget(ask.ref)
                         card.answer(option)?.let {
                             val approval = if (option.outgoing) it.copy(approvedEdit = card.draft?.replacesMessage) else it
                             if (answers.answer(approval, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) {

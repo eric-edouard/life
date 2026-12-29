@@ -65,7 +65,7 @@ struct AskActionsSection: View {
     /// Which answer is running or last ran comes from `runs.cardAnswer(on:)` first (so answers started from a
     /// notification, widget, Watch, or before leaving/reopening show the same sequence), falling back to `tapped`.
     private var activeTapped: String? {
-        if let request = life.runs.cardAnswer(on: ask.ref)?.request {
+        if let request = life.runs.cardAnswer(on: ask.ref, version: requestForOwner?.cardVersion)?.request {
             if request.options == [AnswerPills.later] { return AnswerPills.later }
             if requestForOwner?.isMultiSelect == true, request.options.count > 1 { return AppPillID.donePicks }
             if let first = request.options.first { return first }

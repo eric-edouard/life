@@ -25,17 +25,25 @@ public final class ActionRuns<Key: Hashable & Sendable> {
         }
     }
 
-    /// The one shared fact per root card: which answer is running or last ran, which card ref it executes (the root
-    /// card or a `stopped.remainder`), and how many bubbles were already confirmed before `activeRef` began.
+    /// The one shared fact per root card: which answer is running or last ran, the root card's version it was given
+    /// for, which card ref it executes (the root card or a `stopped.remainder`), how many bubbles were already
+    /// confirmed before `activeRef` began, and when its call finished (`nil` while running).
     public struct CardAnswer: Sendable, Equatable {
         public let request: AnswerRequest
+        public let rootVersion: String?
         public let activeRef: String
         public let priorConfirmed: Int
+        public let finishedAt: Date?
 
-        public init(request: AnswerRequest, activeRef: String? = nil, priorConfirmed: Int = 0) {
+        public init(
+            request: AnswerRequest, rootVersion: String? = nil, activeRef: String? = nil, priorConfirmed: Int = 0,
+            finishedAt: Date? = nil
+        ) {
             self.request = request
+            self.rootVersion = rootVersion ?? request.cardVersion
             self.activeRef = activeRef ?? request.ref
             self.priorConfirmed = priorConfirmed
+            self.finishedAt = finishedAt
         }
     }
 
@@ -68,8 +76,13 @@ public final class ActionRuns<Key: Hashable & Sendable> {
     /// The answer currently in flight on `ref`, if one is running.
     public func runningAnswer(on ref: String) -> AnswerRequest? { inFlightAnswers[ref]?.request }
 
-    /// The running or last answer fact on root card `ref`, kept until `forgetAnswer` or `startOver`.
-    public func cardAnswer(on ref: String) -> CardAnswer? { cardAnswers[ref] }
+    /// The running or last answer fact on root card `ref`, scoped to `version` when both are known.
+    /// Returns nil when the card has moved on to a different version.
+    public func cardAnswer(on ref: String, version: String? = nil) -> CardAnswer? {
+        guard let answer = cardAnswers[ref] else { return nil }
+        if let version, let rootVersion = answer.rootVersion, rootVersion != version { return nil }
+        return answer
+    }
 
     /// When the running action under `key` last heard from Life; nil once ended.
     public func heardAt(_ key: Key) -> Date? { book.heardAt(key) }
@@ -150,16 +163,45 @@ public final class ActionRuns<Key: Hashable & Sendable> {
         return Run(outcome: outcome, isSilenced: isSilenced)
     }
 
+    /// Drops finished answers for open, answerable cards when a fresh read begun AFTER the answer finished says the
+    /// card is still open (e.g. Later returned, undo elsewhere, or Life rewrote the draft to a new version). Never
+    /// drops a running answer, a read begun before the answer finished, or "may have gone" / "partly sent" for the
+    /// same version.
+    public func reconcileOpenCards(
+        _ open: [(ref: String, cardVersion: String?)], readStarted: Date, key: (String) -> Key
+    ) {
+        for (ref, version) in open {
+            guard let answer = cardAnswers[ref], let finishedAt = answer.finishedAt else { continue }
+            let activeKey = key(answer.activeRef)
+            guard inFlightAnswers[answer.activeRef] == nil, inFlightAnswers[ref] == nil,
+                book[activeKey]?.isRunning != true, readStarted > finishedAt
+            else { continue }
+            let sameVersion = version == nil || answer.rootVersion == nil || answer.rootVersion == version
+            if sameVersion, let state = book[activeKey], case .failed(let failure, _) = state {
+                if failure.mayHaveHappened || failure.stopped != nil { continue }
+            }
+            book.forget(activeKey)
+            if answer.activeRef != ref { book.forget(key(ref)) }
+            cardAnswers[ref] = nil
+        }
+    }
+
     /// Tracks a remainder send on `rootRef` with `priorConfirmed` bubbles already confirmed so every surface reading
-    /// `cardAnswer(on: rootRef)` follows `request.ref` with the cumulative offset.
-    public func trackRemainder(rootRef: String, request: AnswerRequest, priorConfirmed: Int) {
-        cardAnswers[rootRef] = CardAnswer(request: request, activeRef: request.ref, priorConfirmed: priorConfirmed)
+    /// `cardAnswer(on: rootRef, version:)` follows `request.ref` with the cumulative offset.
+    public func trackRemainder(
+        rootRef: String, rootVersion: String? = nil, request: AnswerRequest, priorConfirmed: Int
+    ) {
+        let keptVersion = rootVersion ?? cardAnswers[rootRef]?.rootVersion
+        cardAnswers[rootRef] = CardAnswer(
+            request: request, rootVersion: keptVersion, activeRef: request.ref, priorConfirmed: priorConfirmed)
     }
 
     /// Runs `request`, his answer on its card, as `perform` does. Held as the card's `runningAnswer` while in flight
-    /// and kept as `cardAnswer(on: rootRef)` after completion until `forgetAnswer` or `startOver`.
+    /// and kept as `cardAnswer(on: rootRef, version:)` after completion until `forgetAnswer`, `reconcileOpenCards`,
+    /// or `startOver`.
     @discardableResult public func performAnswer(
-        _ request: AnswerRequest, under key: Key, rootRef: String? = nil, priorConfirmed: Int = 0, tap: String,
+        _ request: AnswerRequest, under key: Key, rootRef: String? = nil, rootVersion: String? = nil,
+        priorConfirmed: Int = 0, tap: String,
         _ body: @escaping @Sendable (@escaping LifeActions.Emit) async -> Void
     ) async -> Run {
         guard owners[key] == nil, book[key]?.isRunning != true else {
@@ -168,12 +210,21 @@ public final class ActionRuns<Key: Hashable & Sendable> {
         let token = UUID()
         let existingRoot = cardAnswers.first { $0.value.activeRef == request.ref }?.key
         let root = rootRef ?? existingRoot ?? request.ref
-        let prior =
-            priorConfirmed > 0 ? priorConfirmed : (existingRoot.flatMap { cardAnswers[$0]?.priorConfirmed } ?? 0)
+        let existing = cardAnswers[root]
+        let version = rootVersion ?? (existingRoot != nil ? existing?.rootVersion : nil) ?? request.cardVersion
+        let prior = priorConfirmed > 0 ? priorConfirmed : (existingRoot != nil ? (existing?.priorConfirmed ?? 0) : 0)
         inFlightAnswers[request.ref] = (token, request)
-        cardAnswers[root] = CardAnswer(request: request, activeRef: request.ref, priorConfirmed: prior)
+        cardAnswers[root] = CardAnswer(
+            request: request, rootVersion: version, activeRef: request.ref, priorConfirmed: prior, finishedAt: nil)
         defer {
-            if inFlightAnswers[request.ref]?.token == token { inFlightAnswers[request.ref] = nil }
+            if inFlightAnswers[request.ref]?.token == token {
+                inFlightAnswers[request.ref] = nil
+                if let current = cardAnswers[root], current.activeRef == request.ref, current.finishedAt == nil {
+                    cardAnswers[root] = CardAnswer(
+                        request: current.request, rootVersion: current.rootVersion, activeRef: current.activeRef,
+                        priorConfirmed: current.priorConfirmed, finishedAt: now())
+                }
+            }
         }
         return await perform(key, tap: tap, body)
     }

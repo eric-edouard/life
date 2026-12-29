@@ -313,3 +313,74 @@ private final class Clock: Sendable {
     book.startOver(pairing: 1)
     #expect(book.cardAnswer(on: "obs_reopen") == nil)
 }
+
+/// Finding 2: `cardAnswers` belongs to `(ref, version)` and a fresh open read begun AFTER the answer finished drops
+/// finished answers (Later returned, undo elsewhere, new version) while never dropping a running answer, a read begun
+/// before the answer finished, or "may have gone" for the SAME version.
+@MainActor @Test func cardAnswerVersionScopingAndFreshReadReconciliation() async throws {
+    let (clock, traces) = (Clock(), Traces())
+    let book = runs(clock, traces)
+
+    // 1. v1 partly sent -> v2 opens clean with Send.
+    let sendV1 = AnswerRequest(ref: "obs_v", options: ["send"], cardVersion: "v1")
+    _ = await book.performAnswer(sendV1, under: "answer:obs_v", tap: "t1") { emit in
+        emit(.started)
+        var fail = ActionFailure(reason: "2 of 4 sent. Lena wrote since.", retry: .allowed)
+        fail.stopped = AnswerResult.Stopped(
+            sent: 2, of: 4, remainder: "obs_v_rem", remainderCardVersion: "v1r", why: "Lena wrote since")
+        emit(.failed(fail))
+    }
+    #expect(book.cardAnswer(on: "obs_v", version: "v1") != nil)
+    #expect(book.cardAnswer(on: "obs_v", version: "v2") == nil)
+
+    // Read begun BEFORE finish does NOT clear; read begun AFTER finish clears when v2 is open.
+    let beforeFinish = clock.now
+    clock.advance(by: 2)
+    book.reconcileOpenCards([("obs_v", "v2")], readStarted: beforeFinish) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_v", version: "v1") != nil)
+    book.reconcileOpenCards([("obs_v", "v2")], readStarted: clock.now) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_v", version: "v1") == nil)
+
+    // 2. v1 may-have-gone -> v1 stays blocked even after a fresh read, while v2 can send cleanly.
+    _ = await book.performAnswer(sendV1, under: "answer:obs_v", tap: "t2") { emit in
+        emit(.started)
+        emit(.failed(ActionFailure(reason: "Lost", retry: .no, mayHaveHappened: true)))
+    }
+    let readBeforeMayHaveGone = clock.now
+    clock.advance(by: 2)
+    book.reconcileOpenCards([("obs_v", "v1")], readStarted: clock.now) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_v", version: "v1") != nil)
+    #expect(book.cardAnswer(on: "obs_v", version: "v2") == nil)
+    // Read begun BEFORE answer finished never drops even for v2.
+    book.reconcileOpenCards([("obs_v", "v2")], readStarted: readBeforeMayHaveGone) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_v", version: "v1") != nil)
+    // Fresh read of v2 drops v1's may-have-gone so v2 starts clean.
+    book.reconcileOpenCards([("obs_v", "v2")], readStarted: clock.now) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_v", version: "v1") == nil)
+
+    // 3. Later returns with its buttons; undo elsewhere reopens cleanly and does not auto-close.
+    let later = AnswerRequest(ref: "obs_later", options: ["later"], cardVersion: nil)
+    _ = await book.performAnswer(later, under: "answer:obs_later", tap: "t3") { emit in
+        emit(.started)
+        emit(.succeeded(.recorded))
+    }
+    #expect(book.cardAnswer(on: "obs_later", version: "v1") != nil)
+    let readBeforeLater = clock.now
+    clock.advance(by: 2)
+    book.reconcileOpenCards([("obs_later", "v1")], readStarted: readBeforeLater) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_later", version: "v1") != nil)
+    book.reconcileOpenCards([("obs_later", "v1")], readStarted: clock.now) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_later", version: "v1") == nil)
+    #expect(book["answer:obs_later"] == nil)
+
+    // 4. Undo elsewhere on a succeeded answer clears both book and cardAnswers so reopened card does not auto-close.
+    let done = AnswerRequest(ref: "obs_undo", options: ["confirm"], cardVersion: "v1")
+    _ = await book.performAnswer(done, under: "answer:obs_undo", tap: "t4") { emit in
+        emit(.started)
+        emit(.succeeded(.recorded))
+    }
+    clock.advance(by: 2)
+    book.reconcileOpenCards([("obs_undo", "v1")], readStarted: clock.now) { "answer:\($0)" }
+    #expect(book.cardAnswer(on: "obs_undo", version: "v1") == nil)
+    #expect(book["answer:obs_undo"] == nil)
+}

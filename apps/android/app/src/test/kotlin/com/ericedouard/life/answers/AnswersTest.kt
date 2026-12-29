@@ -424,6 +424,44 @@ class AnswersTest {
         assertEquals(1, answers.cardAnswer(card.ref)?.priorConfirmed)
     }
 
+    /** Finding 1: second stop inside a remainder accumulates `priorConfirmed` (2 -> 3 of 4), keeps Send offered,
+     * and sends the final remainder with `approvedEdit` preserved. */
+    @Test fun secondStopCountsCumulativelyAndSendsLastMessage() = runBlocking {
+        val stop1 = """{"ref":"dec_1","kind":"agent question","send":{"state":"may_have_gone","canRetry":false,"reason":"2 of 4 sent. Lena wrote since."},"stopped":{"sent":2,"of":4,"remainder":"dec_rem1","remainderCardVersion":"v_rem1","why":"Lena wrote since"}}"""
+        val stop2 = """{"ref":"dec_rem1","kind":"agent question","send":{"state":"may_have_gone","canRetry":false,"reason":"1 of 2 sent. Lena wrote again."},"stopped":{"sent":1,"of":2,"remainder":"dec_rem2","remainderCardVersion":"v_rem2","why":"Lena wrote again"}}"""
+        val call = says(stop1, stop2, sent)
+        val answers = answers(call)
+        val card = drafted(fields = """"bubbles":["One","Two","Three","Four"]""").copy(ref = "dec_1", cardVersion = "v_root")
+
+        // Tap 1: stops at 2 of 4
+        answers.answer(AnswerRequest("dec_1", listOf("send"), "v_root", approvedEdit = "msg_9"), card, DRAWN_DRAFT_FIELDS)!!.join()
+        assertEquals(listOf("send"), answers.offered(card))
+
+        // Tap 2: sends dec_rem1, stops at 1 of 2 -> cumulative 3 of 4
+        answers.answer(AnswerRequest("dec_1", listOf("send"), "v_root", approvedEdit = "msg_9"), card, DRAWN_DRAFT_FIELDS)!!.join()
+        val afterStop2 = answers.cardAnswer("dec_1", "v_root")!!
+        assertEquals("dec_rem1", afterStop2.activeRef)
+        assertEquals(2, afterStop2.priorConfirmed)
+        assertEquals(
+            "3 of 4 sent. Lena wrote again.",
+            openLine(answers.states.value["dec_rem1"], afterStop2.request, card, emptyMap(), clock24, priorConfirmed = afterStop2.priorConfirmed)?.words,
+        )
+        assertEquals(
+            listOf("send"),
+            card.offered(answers.states.value["dec_rem1"], afterStop2.request, emptyMap(), false, priorConfirmed = afterStop2.priorConfirmed).map { it.id },
+        )
+
+        // Tap 3: sends dec_rem2 (the 4th message) with approvedEdit preserved and priorConfirmed = 3
+        answers.answer(AnswerRequest("dec_1", listOf("send"), "v_root", approvedEdit = "msg_9"), card, DRAWN_DRAFT_FIELDS)!!.join()
+        assertEquals(
+            listOf("dec_1" to "v_root", "dec_rem1" to "v_rem1", "dec_rem2" to "v_rem2"),
+            call.requests.map { it.ref to it.cardVersion },
+        )
+        assertEquals(listOf("msg_9", "msg_9", "msg_9"), call.requests.map { it.approvedEdit })
+        assertEquals(3, answers.cardAnswer("dec_1", "v_root")?.priorConfirmed)
+        assertTrue(answers.states.value["dec_rem2"] is ActionState.Succeeded)
+    }
+
     @Test fun aRunThatStoppedWithNoRemainderMayHaveGone() = runBlocking {
         val answers = answers(says(fixture("answer_request_for_owner_stopped.json").replace("\"remainder\": \"dec_000000000002\"", "\"remainder\": null")))
         val card = drafted(fields = """"bubbles":["One","Two","Three"]""").copy(ref = "dec_000000000001", cardVersion = "0000000000000001")

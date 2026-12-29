@@ -389,8 +389,15 @@ final class LifeStore {
 
     /// Forgets an action's result once the screen has shown it.
     func forget(_ key: ActionKey) {
+        if case .answer(let ref) = key {
+            if let activeRef = runs.cardAnswer(on: ref)?.activeRef, activeRef != ref {
+                runs.forget(.answer(ref: activeRef))
+            }
+            runs.forget(key)
+            runs.forgetAnswer(on: ref)
+            return
+        }
         runs.forget(key)
-        if case .answer(let ref) = key { runs.forgetAnswer(on: ref) }
     }
 
     // MARK: Reads
@@ -576,6 +583,7 @@ final class LifeStore {
     /// `onlyNews`: a repeated look stops there when Life has nothing new, so the thread is not drawn and kept again.
     func refreshItemsChecked(sparingResults: Bool = false, onlyNews: Bool = false) async -> ReadOutcome {
         hasReadSinceLaunch = true
+        let readStarted = now()
         let heldSince = cards.read.loadedAt
         let includeHidden = showsHiddenInLife
         let resetEpoch = hiddenResetEpoch
@@ -594,6 +602,10 @@ final class LifeStore {
         // Only a whole read that succeeded says what is no longer open: a cached or failed one does not.
         if outcome == .succeeded, let asked = cards.readConfirmedAt, let read = cards.read.value {
             cards.reconcile(read, asked: asked)
+            let openCards = read.cards.filter(\.isAnswerable).map {
+                (ref: $0.ref, cardVersion: $0.requestForOwner?.cardVersion)
+            }
+            runs.reconcileOpenCards(openCards, readStarted: readStarted) { .answer(ref: $0) }
             thread.seedHistoryCursor(from: read)
             if let gap = read.askJoinGapMs { thread.askJoinGap = TimeInterval(gap) / 1000 }
             thread.adopt(read.entries)

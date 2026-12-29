@@ -28,9 +28,16 @@ class ActionRuns<Key : Any>(
      * computer went silent, and its call may still run. */
     data class Run(val outcome: ActionState, val isSilenced: Boolean = false)
 
-    /** The one shared fact per root card: which answer is running or last ran, which card ref it executes (root or
-     * `stopped.remainder`), and how many bubbles were already confirmed before `activeRef` began. */
-    data class CardAnswer(val request: AnswerRequest, val activeRef: String = request.ref, val priorConfirmed: Int = 0)
+    /** The one shared fact per root card: which answer is running or last ran, the root card's version it was given
+     * for, which card ref it executes (root or `stopped.remainder`), how many bubbles were already confirmed before
+     * `activeRef` began, and when its call finished (`null` while running). */
+    data class CardAnswer(
+        val request: AnswerRequest,
+        val rootVersion: String? = request.cardVersion,
+        val activeRef: String = request.ref,
+        val priorConfirmed: Int = 0,
+        val finishedAt: Instant? = null,
+    )
 
     private class Attempt(val began: Instant, val pairing: String?) {
         var outcome: ActionState = ActionState.Running()
@@ -51,8 +58,13 @@ class ActionRuns<Key : Any>(
     val pairing: String? get() = book.pairing
 
     operator fun get(key: Key): ActionState? = book[key]
+    fun currentTime(): Instant = now()
     fun runningAnswer(ref: String): AnswerRequest? = inFlightAnswers[ref]?.request
-    fun cardAnswer(ref: String): CardAnswer? = cardAnswersFlow.value[ref]
+    fun cardAnswer(ref: String, version: String? = null): CardAnswer? {
+        val answer = cardAnswersFlow.value[ref] ?: return null
+        if (version != null && answer.rootVersion != null && answer.rootVersion != version) return null
+        return answer
+    }
     fun heardAt(key: Key): Instant? = book.heardAt(key)
     fun isStillWorking(key: Key, at: Instant = now()): Boolean = book.isStillWorking(key, at)
     fun forget(key: Key) = book.forget(key)
@@ -63,8 +75,31 @@ class ActionRuns<Key : Any>(
         cardAnswersFlow.value -= ref
     }
 
-    fun trackRemainder(rootRef: String, request: AnswerRequest, priorConfirmed: Int) {
-        cardAnswersFlow.value += (rootRef to CardAnswer(request, request.ref, priorConfirmed))
+    /** Drops finished answers for open, answerable cards when a fresh read begun AFTER the answer finished says the
+     * card is still open (e.g. Later returned, undo elsewhere, or Life rewrote the draft to a new version). Never
+     * drops a running answer, a read begun before the answer finished, or "may have gone" / "partly sent" for the
+     * same version. Returns the root refs whose answers were dropped. */
+    fun reconcileOpenCards(
+        open: List<Pair<String, String?>>, readStarted: Instant, keyOf: (String) -> Key,
+    ): Set<String> {
+        val dropped = mutableSetOf<String>()
+        for ((ref, version) in open) {
+            val answer = cardAnswersFlow.value[ref] ?: continue
+            val finishedAt = answer.finishedAt ?: continue
+            val activeKey = keyOf(answer.activeRef)
+            if (answer.activeRef in inFlightAnswers || ref in inFlightAnswers || book[activeKey]?.isRunning == true) continue
+            if (!readStarted.isAfter(finishedAt)) continue
+            val sameVersion = version == null || answer.rootVersion == null || answer.rootVersion == version
+            if (sameVersion) {
+                val failure = (book[activeKey] as? ActionState.Failed)?.failure
+                if (failure != null && (failure.mayHaveHappened || failure.stopped != null)) continue
+            }
+            book.forget(activeKey)
+            if (answer.activeRef != ref) book.forget(keyOf(ref))
+            cardAnswersFlow.value -= ref
+            dropped += ref
+        }
+        return dropped
     }
 
     /** Another Life is paired: nothing of the last one's stays. */
@@ -130,22 +165,32 @@ class ActionRuns<Key : Any>(
         return if (attempt.pairing == book.pairing) Run(attempt.outcome, attempt.isSilenced) else Run(ActionState.Idle, attempt.isSilenced)
     }
 
-    /** `perform`, held as `runningAnswer` while in flight and kept in `cardAnswers` until `forgetAnswer` or `startOver`. */
+    /** `perform`, held as `runningAnswer` while in flight and kept in `cardAnswers` until `forgetAnswer`,
+     * `reconcileOpenCards`, or `startOver`. */
     suspend fun performAnswer(
-        request: AnswerRequest, key: Key, tap: String, rootRef: String? = null, priorConfirmed: Int = 0,
+        request: AnswerRequest, key: Key, tap: String, rootRef: String? = null, rootVersion: String? = null,
+        priorConfirmed: Int = 0,
         succeeded: () -> Unit = {}, body: suspend (emit: (ActionEvent) -> Unit) -> Unit,
     ): Run {
         if (isHeld(key) || book[key]?.isRunning == true) return Run(book[key] ?: ActionState.Idle)
         val running = Running(request)
         val existingRoot = cardAnswersFlow.value.entries.firstOrNull { it.value.activeRef == request.ref }?.key
         val root = rootRef ?: existingRoot ?: request.ref
-        val prior = if (priorConfirmed > 0) priorConfirmed else (existingRoot?.let { cardAnswersFlow.value[it]?.priorConfirmed } ?: 0)
+        val existing = cardAnswersFlow.value[root]
+        val version = rootVersion ?: (if (existingRoot != null) existing?.rootVersion else null) ?: request.cardVersion
+        val prior = if (priorConfirmed > 0) priorConfirmed else (if (existingRoot != null) existing?.priorConfirmed ?: 0 else 0)
         inFlightAnswers[request.ref] = running
-        cardAnswersFlow.value += (root to CardAnswer(request, request.ref, prior))
+        cardAnswersFlow.value += (root to CardAnswer(request, version, request.ref, prior, finishedAt = null))
         try {
             return perform(key, tap, succeeded = succeeded, body = body)
         } finally {
-            if (inFlightAnswers[request.ref] === running) inFlightAnswers -= request.ref
+            if (inFlightAnswers[request.ref] === running) {
+                inFlightAnswers -= request.ref
+                val current = cardAnswersFlow.value[root]
+                if (current != null && current.activeRef == request.ref && current.finishedAt == null) {
+                    cardAnswersFlow.value += (root to current.copy(finishedAt = now()))
+                }
+            }
         }
     }
 }

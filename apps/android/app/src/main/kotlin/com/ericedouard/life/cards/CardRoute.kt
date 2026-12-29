@@ -119,6 +119,12 @@ class CardPage(
                 app.pages.open(ComputerScreenPage(launch))
             }
         }
+        val cardAnswers by app.store.answers.cardAnswers.collectAsStateWithLifecycle()
+        val cardAnswer = cardAnswers[activeRef]?.takeIf {
+            ask?.card?.cardVersion == null || it.rootVersion == null || it.rootVersion == ask.card.cardVersion
+        }
+        val runRef = cardAnswer?.activeRef ?: activeRef
+        val runGiven = cardAnswer?.request ?: app.store.answers.answerGiven(runRef, ask?.card?.cardVersion)
         // Held at page level so a thread refresh settling the card (and Answers.saw clearing state/given) never cancels auto-return.
         var submittedLocally by remember(activeRef) { mutableStateOf(false) }
         var lastSubmittedCard by remember(activeRef) { mutableStateOf<RequestForOwner?>(null) }
@@ -129,22 +135,22 @@ class CardPage(
         var didConfirmCompletion by remember(activeRef) { mutableStateOf(false) }
         val autoReturnTick = pageAutoReturnTick(
             submittedLocally = submittedLocally,
-            state = states[activeRef],
-            given = app.store.answers.answerGiven(activeRef),
+            state = states[runRef],
+            given = runGiven,
             card = ask?.card ?: ask?.asked ?: lastSubmittedCard,
             latchedTick = confirmedTick,
         )
         if (confirmedTick == null && autoReturnTick != null) confirmedTick = autoReturnTick
         // Keep the Ask page in place during the running action and the 1 s confirmed settle so it never flips to "Already handled".
-        val phase = if (rawPhase == CardLoadPhase.AlreadyHandled && ask != null && (confirmedTick != null || states[activeRef]?.isRunning == true)) {
+        val phase = if (rawPhase == CardLoadPhase.AlreadyHandled && ask != null && (confirmedTick != null || states[runRef]?.isRunning == true)) {
             CardLoadPhase.Ask(ask.ref)
         } else {
             rawPhase
         }
-        LaunchedEffect(activeRef) {
+        LaunchedEffect(runRef) {
             // As his answer moves on, never for where it already stood when he opened the card.
             app.store.answers.states
-                .map { it[activeRef]?.let { state -> Triple(state.isRunning, state is ActionState.Succeeded, state is ActionState.Failed) } }
+                .map { it[runRef]?.let { state -> Triple(state.isRunning, state is ActionState.Succeeded, state is ActionState.Failed) } }
                 .distinctUntilChanged().drop(1).collect { stands ->
                     val (isRunning, hasSucceeded, hasFailed) = stands ?: return@collect
                     when {
