@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -237,6 +238,39 @@ data class MainSessionPillPresentation(
     }
 }
 
+/** Shared one-line model name with an optional quiet detail beside it (used by `MainSessionPill` and the side chat top pill). */
+@Composable
+internal fun ModelNameDetailRow(
+    name: String,
+    detail: String?,
+    modifier: Modifier = Modifier,
+    nameStyle: TextStyle = small(Brand.current.ink),
+    detailStyle: TextStyle = small(Brand.current.muted),
+) {
+    val cleanDetail = detail?.trim()?.ifEmpty { null }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(
+            name,
+            modifier = Modifier.weight(1f, fill = false),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = nameStyle,
+        )
+        if (cleanDetail != null) {
+            BasicText(
+                cleanDetail,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = detailStyle,
+            )
+        }
+    }
+}
+
 /** Compact toolbar pill, level with Pendant and Settings while scrolling (#5411): the model, and while agents run a second,
  * quiet row for them (the owner's pick B, "One list", 29 Dec 2026). */
 @Composable
@@ -267,7 +301,7 @@ internal fun MainSessionPill(presentation: MainSessionPillPresentation, work: Ag
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(6.dp).background(dotColor, CircleShape))
-            BasicText(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = small(brand.ink))
+            ModelNameDetailRow(name = label, detail = if (presentation.isCompacting) null else presentation.effort)
         }
         if (work != null && working != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -355,6 +355,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   onboarding: "device-local onboarding progress",
   pairedServer: "paired voice endpoint; device-local pairing state",
   pairedServerMacLink: "paired Mac relay link; device-local pairing state",
+  pendantRecordingMode:
+    "whether this pendant was last recording or paused, a fallback after a relaunch; the pendant owns it",
   pendantChanges: "last notified pendant state",
   pendantKind: "paired pendant device kind",
   pendantPeripheral: "paired Bluetooth peripheral id",

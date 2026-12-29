@@ -1,17 +1,26 @@
 package com.ericedouard.life.pictures
 
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import com.ericedouard.life.App
+import com.ericedouard.life.MainActivity
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.pictures.Look.Wide
+import com.ericedouard.life.pluginchat.PluginChatModel
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
+import okio.Buffer
 import org.junit.Test
+import java.io.File
 
-/** Plugin chat: pill entry, empty switches, finished answer, streaming reply, failed reply, delete prompt, deleting, and unavailable kept chat. */
+/** Plugin chat: empty, typing, picture & PDF waiting, refused file, thinking, named lookup, answer, failed, open picker, delete, deleting, unavailable. */
 class PluginChatPictures : Pictures() {
     @Test fun pillOpen() = picture(
         "plugin-chat-pill",
@@ -29,7 +38,7 @@ class PluginChatPictures : Pictures() {
     @Test fun emptyChat() = picture(
         "plugin-chat-empty",
         "Plugin chat (empty)",
-        "Back button, Example Large model pill, three switches, and Message Example composer.",
+        "Back button, Example 4 Flash 1214 model pill, three switches, and shared Message or hold to talk composer.",
         Light,
         Dark,
         LargeText,
@@ -40,13 +49,87 @@ class PluginChatPictures : Pictures() {
         see("Continue our conversation")
         see("Knows my situation")
         see("Access to Life")
-        seeSpoken("Message Example")
+        seeSpoken("Message or hold to talk")
+    }
+
+    @Test fun typing() = picture(
+        "plugin-chat-typing",
+        "Plugin chat (typing)",
+        "Draft typed in the shared composer with Send active.",
+        Light,
+        Dark,
+        life = { withPluginChat(emptyState()) },
+    ) {
+        openPluginChat()
+        write("Compare Thursday and Friday.")
+        seeIcon("Send")
+    }
+
+    @Test fun filesWaiting() = picture(
+        "plugin-chat-files-waiting",
+        "Plugin chat (picture and PDF waiting)",
+        "A photo and a PDF waiting in the shared attachment tray over the composer.",
+        Light,
+        Dark,
+        life = { withPluginChat(emptyState()) },
+    ) {
+        openPluginChat()
+        attachWaitingFiles()
+        seeIcon("Hill.jpg")
+        seeIcon("Quote.pdf")
+    }
+
+    @Test fun refusedFile() = picture(
+        "plugin-chat-refused-file",
+        "Plugin chat (refused file)",
+        "A refused file send gives the words and file back with the server sentence.",
+        Light,
+        Dark,
+        life = {
+            withPluginChat(
+                stateJson = emptyState(),
+                sendRefusal = "This PDF has no readable text.",
+            )
+        },
+    ) {
+        openPluginChat()
+        attachWaitingFiles()
+        write("Check this file")
+        tapIcon("Send")
+        see("This PDF has no readable text.")
+        seeIcon("Quote.pdf")
+    }
+
+    @Test fun thinking() = picture(
+        "plugin-chat-thinking",
+        "Plugin chat (thinking)",
+        "Waiting before an answer with the shared Thinking step line and Stop button.",
+        Light,
+        Dark,
+        life = { withPluginChat(thinkingState()) },
+    ) {
+        openPluginChat()
+        see("Thinking…")
+        seeIcon("Stop")
+    }
+
+    @Test fun namedLookup() = picture(
+        "plugin-chat-lookup",
+        "Plugin chat (named lookup)",
+        "Waiting before an answer with a named lookup step from the server.",
+        Light,
+        Dark,
+        life = { withPluginChat(lookupState()) },
+    ) {
+        openPluginChat()
+        see("Searching your calendar")
+        seeIcon("Stop")
     }
 
     @Test fun finishedAnswer() = picture(
         "plugin-chat-conversation",
         "Plugin chat (finished answer)",
-        "Owner bubble and settled Markdown reply with switches hidden.",
+        "Owner bubble with sent picture and PDF and settled Markdown reply.",
         Light,
         Dark,
         life = { withPluginChat(finishedState()) },
@@ -65,7 +148,7 @@ class PluginChatPictures : Pictures() {
         Dark,
         life = {
             withPluginChat(
-                stateJson = replyingState(),
+                stateJson = thinkingState(),
                 streamingReply = "Cut the status call. Neither side needs it and it frees an hour before lunch.",
             )
         },
@@ -86,6 +169,24 @@ class PluginChatPictures : Pictures() {
         openPluginChat()
         see("The model provider did not answer in time.")
         see("Try again")
+    }
+
+    @Test fun pickerOpen() = picture(
+        "plugin-chat-picker",
+        "Plugin chat (model picker open)",
+        "Model families with detail and No pictures label, plus variants for the chosen family.",
+        Light,
+        Dark,
+        LargeText,
+        life = { withPluginChat(emptyState()) },
+    ) {
+        openPluginChat()
+        tapSpoken("Model: $MODEL_NAME")
+        seeSpoken("Example 4 Flash")
+        seeSpoken("Example Text")
+        seeSpoken("No pictures")
+        seeSpoken("Standard")
+        seeSpoken("Fastest")
     }
 
     @Test fun deletePrompt() = picture(
@@ -136,7 +237,31 @@ class PluginChatPictures : Pictures() {
         seeSpoken("Model: $MODEL_NAME")
     }
 
-    private fun withPluginChat(stateJson: String, streamingReply: String? = null): MadeUpLife {
+    private fun attachWaitingFiles() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync {
+            val activity = ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(Stage.RESUMED)
+                .filterIsInstance<MainActivity>()
+                .first()
+            val app = ViewModelProvider(activity)[App::class.java]
+            val dir = File(activity.cacheDir, PluginChatModel.PENDING_DIR).apply { mkdirs() }
+            val photo = File(dir, "pic-hill").apply { writeBytes(MadeUpFiles.photo) }
+            val pdf = File(dir, "pic-quote").apply { writeText("%PDF-1.4 sample quote") }
+            app.pluginChat.addPendingFiles(
+                listOf(
+                    PluginChatModel.PendingFile("pic-hill", "Hill.jpg", "image/jpeg", photo.length(), photo),
+                    PluginChatModel.PendingFile("pic-quote", "Quote.pdf", "application/pdf", pdf.length(), pdf),
+                ),
+            )
+        }
+    }
+
+    private fun withPluginChat(
+        stateJson: String,
+        streamingReply: String? = null,
+        sendRefusal: String? = null,
+    ): MadeUpLife {
         val compact = stateJson.lines().joinToString("") { it.trim() }
         val ndjson = buildString {
             append("""{"chat":$compact}""").append('\n')
@@ -147,16 +272,31 @@ class PluginChatPictures : Pictures() {
         return MadeUpLife(
             says = mapOf("read_life_conversation" to threadWithMainSession()),
             pluginChat = { request ->
-                when (request.url.encodedPath) {
-                    "/plugin-chat" -> MockResponse.Builder()
+                when {
+                    request.url.encodedPath == "/plugin-chat" -> MockResponse.Builder()
                         .code(200)
                         .addHeader("content-type", "application/json")
                         .body(compact)
                         .build()
-                    "/plugin-chat/stream" -> MockResponse.Builder()
+                    request.url.encodedPath == "/plugin-chat/stream" -> MockResponse.Builder()
                         .code(200)
                         .addHeader("content-type", "application/x-ndjson")
                         .body(ndjson)
+                        .build()
+                    request.url.encodedPath == "/plugin-chat/send" && sendRefusal != null -> MockResponse.Builder()
+                        .code(400)
+                        .addHeader("content-type", "text/plain")
+                        .body(sendRefusal)
+                        .build()
+                    request.url.encodedPath == "/plugin-chat/files/att_photo" -> MockResponse.Builder()
+                        .code(200)
+                        .addHeader("content-type", "image/jpeg")
+                        .body(Buffer().write(MadeUpFiles.photo))
+                        .build()
+                    request.url.encodedPath == "/plugin-chat/files/att_pdf" -> MockResponse.Builder()
+                        .code(200)
+                        .addHeader("content-type", "application/pdf")
+                        .body("%PDF-1.4 sample")
                         .build()
                     else -> MockResponse(code = 202)
                 }
@@ -172,14 +312,23 @@ class PluginChatPictures : Pictures() {
         return JsonObject(base + ("mainSession" to session)).toString()
     }
 
+    private fun modelsJson(): String = """
+        [
+          {"id": "$MODEL_ID", "name": "$MODEL_NAME", "detail": "$MODEL_DETAIL", "family": "$MODEL_ID", "takesPictures": true},
+          {"id": "$MODEL_ID:fastest", "name": "$MODEL_NAME", "detail": "$MODEL_DETAIL", "variant": "Fastest", "family": "$MODEL_ID", "takesPictures": true},
+          {"id": "$MODEL_ID:cheapest", "name": "$MODEL_NAME", "detail": "$MODEL_DETAIL", "variant": "Cheapest", "family": "$MODEL_ID", "takesPictures": true},
+          {"id": "example/text-preview", "name": "Example Text", "detail": "Preview", "family": "example/text-preview", "takesPictures": false}
+        ]
+    """.trimIndent()
+
+    private fun currentModelJson(): String =
+        """{"id": "$MODEL_ID", "name": "$MODEL_NAME", "detail": "$MODEL_DETAIL", "family": "$MODEL_ID", "takesPictures": true}"""
+
     private fun emptyState(): String = """
         {
           "name": "$PLUGIN_NAME",
-          "model": {"id": "$MODEL_ID", "name": "$MODEL_NAME"},
-          "models": [
-            {"id": "$MODEL_ID", "name": "$MODEL_NAME"},
-            {"id": "example-small", "name": "Example Small"}
-          ],
+          "model": ${currentModelJson()},
+          "models": ${modelsJson()},
           "switches": {
             "continueConversation": true,
             "knowsSituation": true,
@@ -195,11 +344,8 @@ class PluginChatPictures : Pictures() {
     private fun finishedState(): String = """
         {
           "name": "$PLUGIN_NAME",
-          "model": {"id": "$MODEL_ID", "name": "$MODEL_NAME"},
-          "models": [
-            {"id": "$MODEL_ID", "name": "$MODEL_NAME"},
-            {"id": "example-small", "name": "Example Small"}
-          ],
+          "model": ${currentModelJson()},
+          "models": ${modelsJson()},
           "switches": {
             "continueConversation": true,
             "knowsSituation": true,
@@ -211,7 +357,11 @@ class PluginChatPictures : Pictures() {
               "by": "owner",
               "text": "Is my Thursday plan realistic?",
               "at": "2026-12-17T09:30:00Z",
-              "ended": "done"
+              "ended": "done",
+              "files": [
+                {"id": "att_photo", "name": "Hill.jpg", "type": "image/jpeg", "size": 48000},
+                {"id": "att_pdf", "name": "Quote.pdf", "type": "application/pdf", "size": 4200}
+              ]
             },
             {
               "id": "m2",
@@ -227,11 +377,11 @@ class PluginChatPictures : Pictures() {
         }
     """.trimIndent()
 
-    private fun replyingState(): String = """
+    private fun thinkingState(): String = """
         {
           "name": "$PLUGIN_NAME",
-          "model": {"id": "$MODEL_ID", "name": "$MODEL_NAME"},
-          "models": [{"id": "$MODEL_ID", "name": "$MODEL_NAME"}],
+          "model": ${currentModelJson()},
+          "models": ${modelsJson()},
           "switches": {
             "continueConversation": false,
             "knowsSituation": true,
@@ -247,6 +397,33 @@ class PluginChatPictures : Pictures() {
             }
           ],
           "isReplying": true,
+          "step": null,
+          "deletion": null,
+          "unavailable": null
+        }
+    """.trimIndent()
+
+    private fun lookupState(): String = """
+        {
+          "name": "$PLUGIN_NAME",
+          "model": ${currentModelJson()},
+          "models": ${modelsJson()},
+          "switches": {
+            "continueConversation": false,
+            "knowsSituation": true,
+            "accessToLife": true
+          },
+          "messages": [
+            {
+              "id": "m1",
+              "by": "owner",
+              "text": "What is on my Thursday calendar?",
+              "at": "2026-12-17T09:35:00Z",
+              "ended": "done"
+            }
+          ],
+          "isReplying": true,
+          "step": {"verb": "Searching", "what": "your calendar"},
           "deletion": null,
           "unavailable": null
         }
@@ -255,8 +432,8 @@ class PluginChatPictures : Pictures() {
     private fun failedState(): String = """
         {
           "name": "$PLUGIN_NAME",
-          "model": {"id": "$MODEL_ID", "name": "$MODEL_NAME"},
-          "models": [{"id": "$MODEL_ID", "name": "$MODEL_NAME"}],
+          "model": ${currentModelJson()},
+          "models": ${modelsJson()},
           "switches": {
             "continueConversation": false,
             "knowsSituation": false,
@@ -288,8 +465,8 @@ class PluginChatPictures : Pictures() {
     private fun deletingState(): String = """
         {
           "name": "$PLUGIN_NAME",
-          "model": {"id": "$MODEL_ID", "name": "$MODEL_NAME"},
-          "models": [{"id": "$MODEL_ID", "name": "$MODEL_NAME"}],
+          "model": ${currentModelJson()},
+          "models": ${modelsJson()},
           "switches": {
             "continueConversation": false,
             "knowsSituation": false,
@@ -313,8 +490,8 @@ class PluginChatPictures : Pictures() {
     private fun unavailableState(): String = """
         {
           "name": "$PLUGIN_NAME",
-          "model": {"id": "$MODEL_ID", "name": "$MODEL_NAME"},
-          "models": [{"id": "$MODEL_ID", "name": "$MODEL_NAME"}],
+          "model": ${currentModelJson()},
+          "models": ${modelsJson()},
           "switches": {
             "continueConversation": true,
             "knowsSituation": true,
@@ -345,7 +522,8 @@ class PluginChatPictures : Pictures() {
     private companion object {
         const val MAIN_MODEL = "Example Main"
         const val PLUGIN_NAME = "Side chat"
-        const val MODEL_ID = "example-large"
-        const val MODEL_NAME = "Example Large"
+        const val MODEL_ID = "example/flash-1214"
+        const val MODEL_NAME = "Example 4 Flash"
+        const val MODEL_DETAIL = "1214"
     }
 }
