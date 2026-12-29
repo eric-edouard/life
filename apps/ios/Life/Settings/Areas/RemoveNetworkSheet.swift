@@ -38,13 +38,11 @@ struct RemoveNetworkSheet: View {
                     Button("Cancel", action: close)
                         .buttonStyle(.pill(.quiet))
                         .frame(maxWidth: .infinity)
-                    Button("Remove") {
-                        Task { await runRemove() }
-                    }
-                    .buttonStyle(.pill(.filled))
-                    .frame(maxWidth: .infinity)
-                    .disabled(reachability.isOutOfReach)
-                    .accessibilityIdentifier("settings.network.confirmRemove")
+                    Button("Remove", action: startRemove)
+                        .buttonStyle(.pill(.filled))
+                        .frame(maxWidth: .infinity)
+                        .disabled(reachability.isOutOfReach)
+                        .accessibilityIdentifier("settings.network.confirmRemove")
                 }
             case .removing:
                 Text("Removing \(label)")
@@ -71,11 +69,9 @@ struct RemoveNetworkSheet: View {
                 Text(message)
                     .font(.titleLight).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Try again") {
-                    Task { await runRemove() }
-                }
-                .buttonStyle(.pill(.filled))
-                .disabled(reachability.isOutOfReach)
+                Button("Try again", action: startRemove)
+                    .buttonStyle(.pill(.filled))
+                    .disabled(reachability.isOutOfReach)
             }
         }
         .sheetScroll { SheetHeader(close: close) }
@@ -86,17 +82,19 @@ struct RemoveNetworkSheet: View {
         let isCut: Bool = if case .removed = stage { true } else { false }
         return HStack(spacing: Metrics.Spacing.m) {
             ProductTile(product: KnownProduct(id: source), name: label, size: 62)
-            HStack(spacing: isCut ? 22 : 10) {
-                Capsule().fill(Palette.muted).frame(width: isCut ? 16 : 22, height: 5)
-                Capsule().fill(Palette.muted).frame(width: isCut ? 16 : 22, height: 5)
-            }
-            .frame(width: 56)
+            Image(systemName: isCut ? "link.badge.minus" : "link")
+                .font(.title2)
+                .foregroundStyle(Palette.muted)
             Glyph(.life, size: 28)
                 .foregroundStyle(Palette.fg)
-                .frame(width: 62, height: 62)
+                .padding(Metrics.Spacing.m)
                 .background(Palette.tint, in: .circle)
         }
         .accessibilityHidden(true)
+    }
+
+    private func startRemove() {
+        Task { await runRemove() }
     }
 
     private func runRemove() async {

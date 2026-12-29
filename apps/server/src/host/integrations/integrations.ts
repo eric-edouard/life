@@ -188,15 +188,21 @@ export async function readIntegrationReads(now: Date) {
     : [];
   return { ...network, accountsShortOfGrant, google, life, turn };
 }
-export type IntegrationReads = Awaited<ReturnType<typeof readIntegrationReads>>;
+export type IntegrationReads = Omit<
+  Awaited<ReturnType<typeof readIntegrationReads>>,
+  "bridgeFiles"
+> & {
+  bridgeFiles?: ReadonlySet<NetworkName>;
+};
 /**
  * What an integration's facts read: a messaging network's need only `readNetworkIntegrationReads`; Google's accounts
  * and the voice server's reads, absent there, read as not signed in and not heard.
  */
 export type FactReads = Omit<
   Awaited<ReturnType<typeof readNetworkIntegrationReads>>,
-  "storeAbsent"
+  "bridgeFiles" | "storeAbsent"
 > & {
+  bridgeFiles?: ReadonlySet<NetworkName>;
   storeAbsent?: Map<string, boolean>;
 } & Partial<Pick<IntegrationReads, "google" | "life" | "turn">>;
 

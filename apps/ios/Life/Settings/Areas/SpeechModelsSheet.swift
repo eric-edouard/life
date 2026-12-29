@@ -82,10 +82,18 @@ struct SpeechModelsSheet: View {
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
         .task(id: "\(state?.state ?? ""):\(isStarting)") {
-            while !Task.isCancelled {
-                await settingsActions.refreshSettings()
-                guard state?.state == "downloading" || isStarting else { break }
-                try? await Task.sleep(for: .seconds(2))
+            await pollWhileDownloading()
+        }
+    }
+
+    private func pollWhileDownloading() async {
+        while !Task.isCancelled {
+            await settingsActions.refreshSettings()
+            guard state?.state == "downloading" || isStarting else { break }
+            do {
+                try await Task.sleep(for: .seconds(2))
+            } catch {
+                break
             }
         }
     }
@@ -99,8 +107,8 @@ struct SpeechModelsSheet: View {
                 .accessibilityAddTraits(.isHeader)
             Text(
                 isRecognitionOnly
-                    ? "This Mac then knows who is speaking."
-                    : "Your recordings are then written out on this Mac."
+                    ? "Your computer then knows who is speaking."
+                    : "Your recordings are then written out on your computer."
             )
             .font(.titleLight).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -128,14 +136,8 @@ struct SpeechModelsSheet: View {
                 .font(.settingsFigure).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
             VStack(spacing: Metrics.Spacing.s) {
-                GeometryReader { proxy in
-                    Capsule().fill(Palette.tint)
-                        .overlay(alignment: .leading) {
-                            Capsule().fill(Palette.fg)
-                                .frame(width: max(8, proxy.size.width * CGFloat(pct) / 100))
-                        }
-                }
-                .frame(height: 8)
+                ProgressView(value: Double(pct), total: 100)
+                    .tint(Palette.fg)
                 HStack {
                     Text(sizeText).font(.line).foregroundStyle(Palette.muted)
                     Spacer()
@@ -160,7 +162,7 @@ struct SpeechModelsSheet: View {
             Text("Speech is ready")
                 .font(.settingsFigure).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
-            Text("New recordings are written out on this Mac.")
+            Text("New recordings are written out on your computer.")
                 .font(.titleLight).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Done", action: close).buttonStyle(.pill(.filled))
@@ -203,41 +205,19 @@ struct SpeechModelsSheet: View {
     }
 }
 
-/// Minimal laptop graphic with waveform and AI lines matching `ui-proposals.html`.
+/// Minimal laptop and waveform graphic matching `ui-proposals.html`.
 private struct SpeechLaptopGraphic: View {
-    private let bars: [CGFloat] = [18, 40, 62, 30, 52, 24]
-    private let lines: [CGFloat] = [1.0, 0.8, 0.92, 0.55]
-
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: Metrics.Spacing.s) {
-                HStack(spacing: 4) {
-                    ForEach(Array(bars.enumerated()), id: \.offset) { _, h in
-                        Capsule().fill(Palette.fg).frame(width: 4, height: h)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 7) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { _, frac in
-                        GeometryReader { geo in
-                            Capsule().fill(Palette.ai).frame(width: geo.size.width * frac, height: 5)
-                        }
-                        .frame(height: 5)
-                    }
-                }
-                .padding(.leading, Metrics.Spacing.xs)
-            }
-            .padding(.horizontal, 14)
-            .frame(width: 176, height: 108)
-            .background(Palette.bg)
-            .clipShape(.rect(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Palette.muted.opacity(0.45), lineWidth: 6)
-            )
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(Palette.muted.opacity(0.45))
-                .frame(width: 204, height: 9)
+        HStack(spacing: Metrics.Spacing.m) {
+            Glyph(.wave, size: Metrics.Spacing.xxl)
+                .foregroundStyle(Palette.fg)
+            Image(systemName: "text.alignleft")
+                .font(.title2)
+                .foregroundStyle(Palette.ai)
         }
+        .padding(.horizontal, Metrics.Spacing.xl)
+        .padding(.vertical, Metrics.Spacing.l)
+        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block, style: .continuous))
         .accessibilityHidden(true)
     }
 }

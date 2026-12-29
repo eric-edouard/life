@@ -285,7 +285,9 @@ internal fun ComputerArea(app: App) {
                 )
             }
         }
-        view.speechModels?.let { SpeechModelsRow(app, it) }
+        view.speechModels?.let {
+            SpeechModelsRow(it, isEnabled = app.isLifeReached != false) { app.pages.open(SpeechModelsPage) }
+        }
         AreaRows(app, view, SettingsArea.Computer)
     }
 }
@@ -793,4 +795,18 @@ private fun ConnectionSettings(app: App, view: SettingsView) {
     view.macSteps.filter { it.section == "devicesAndPairing" }.forEach { StepRow(app, view, it) }
     SettingsHeading("Connect an assistant")
     AssistantAddress(app, view)
+}
+
+internal data object SpeechModelsPage : SettingsPlace {
+    @Composable
+    override fun Content(app: App) {
+        PageFrame(app, "Speech") { padding ->
+            SpeechModelsContent(
+                padding = padding,
+                model = app.store.settingsModel,
+                isReached = app.isLifeReached != false,
+                onClose = { app.pages.back() },
+            )
+        }
+    }
 }

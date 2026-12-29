@@ -153,7 +153,8 @@ struct HistoryPicker: View {
         case .idle, .loading:
             VStack(spacing: Metrics.Spacing.m) {
                 Spinner()
-                    .frame(maxWidth: .infinity, minHeight: 84)
+                    .padding(.vertical, Metrics.Spacing.xl)
+                    .frame(maxWidth: .infinity)
                 Button("Start reading") {}
                     .buttonStyle(.pill(.filled))
                     .disabled(true)

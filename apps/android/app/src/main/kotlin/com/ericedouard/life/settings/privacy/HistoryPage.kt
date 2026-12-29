@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,20 +37,16 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.App
 import com.ericedouard.life.settings.ChoiceSelector
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsColumn
-import com.ericedouard.life.settings.SettingsPlace
+import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.dayOfMillis
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.millisOfDay
 import com.ericedouard.life.settings.networks.HistoryEstimate
-import com.ericedouard.life.settings.networks.estimateHistory
-import com.ericedouard.life.settings.phone.isLifeReached
 import com.ericedouard.life.settings.text
-import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
@@ -84,121 +81,122 @@ internal fun historyRangeWords(months: Int): String {
 private fun monthsForBarShare(share: Float): Int =
     (share.coerceIn(0f, 1f) * 60f).roundToInt().coerceIn(1, 60)
 
+private sealed interface HistoryEstState {
+    data object Idle : HistoryEstState
+    data object Loading : HistoryEstState
+    data class Loaded(val value: HistoryEstimate) : HistoryEstState
+    data object Failed : HistoryEstState
+}
+
 /** History range picker with drag bar, presets, custom date, and live time/cost estimate (`ui-proposals.html` screen 3, Gap 124). */
-internal data object HistoryPage : SettingsPlace {
-    private sealed interface EstState {
-        data object Idle : EstState
-        data object Loading : EstState
-        data class Loaded(val value: HistoryEstimate) : EstState
-        data object Failed : EstState
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun HistoryPageContent(
+    padding: PaddingValues,
+    model: SettingsModel,
+    isOffline: Boolean,
+    estimate: suspend (String) -> HistoryEstimate,
+    onClose: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val setting = model.view?.setting("backfillFrom")
+    val storedDate = setting?.value?.text?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val today = LocalDate.now()
+    var pickedMonths by remember { mutableStateOf<Int?>(null) }
+    var draggedMonths by remember { mutableStateOf<Int?>(null) }
+    var customDate by remember { mutableStateOf<LocalDate?>(null) }
+    var isCustomDateOpen by remember { mutableStateOf(false) }
+    var estState by remember { mutableStateOf<HistoryEstState>(HistoryEstState.Idle) }
+    var generation by remember { mutableIntStateOf(0) }
+    var isSaving by remember { mutableStateOf(false) }
+    var startedLabel by remember { mutableStateOf<String?>(null) }
+    var failure by remember { mutableStateOf<String?>(null) }
+
+    val selectedDate = customDate ?: pickedMonths?.let { today.minusMonths(it.toLong()) } ?: storedDate
+    val isGoingOlder = selectedDate != null && (storedDate == null || selectedDate.isBefore(storedDate))
+
+    fun fetchEstimate(target: LocalDate) {
+        generation += 1
+        val gen = generation
+        estState = HistoryEstState.Loading
+        val iso = target.format(DateTimeFormatter.ISO_LOCAL_DATE)
+        scope.launch {
+            try {
+                val est = estimate(iso)
+                if (gen == generation) estState = HistoryEstState.Loaded(est)
+            } catch (_: Throwable) {
+                if (gen == generation) estState = HistoryEstState.Failed
+            }
+        }
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
-    @Composable
-    override fun Content(app: App) {
-        val model = app.store.settingsModel
-        val scope = rememberCoroutineScope()
-        val setting = model.view?.setting("backfillFrom")
-        val storedDate = setting?.value?.text?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        val today = LocalDate.now()
-        var pickedMonths by remember { mutableStateOf<Int?>(null) }
-        var draggedMonths by remember { mutableStateOf<Int?>(null) }
-        var customDate by remember { mutableStateOf<LocalDate?>(null) }
-        var isCustomDateOpen by remember { mutableStateOf(false) }
-        var estState by remember { mutableStateOf<EstState>(EstState.Idle) }
-        var generation by remember { mutableIntStateOf(0) }
-        var isSaving by remember { mutableStateOf(false) }
-        var startedLabel by remember { mutableStateOf<String?>(null) }
-        var failure by remember { mutableStateOf<String?>(null) }
-        val isOffline = app.isLifeReached == false
-
-        val selectedDate = customDate ?: pickedMonths?.let { today.minusMonths(it.toLong()) } ?: storedDate
-        val isGoingOlder = selectedDate != null && (storedDate == null || selectedDate.isBefore(storedDate))
-
-        fun fetchEstimate(target: LocalDate) {
-            generation += 1
-            val gen = generation
-            estState = EstState.Loading
-            val iso = target.format(DateTimeFormatter.ISO_LOCAL_DATE)
-            scope.launch {
-                try {
-                    val api = app.store.api() ?: throw IllegalStateException("Not connected")
-                    val est = api.estimateHistory(iso)
-                    if (gen == generation) estState = EstState.Loaded(est)
-                } catch (_: Throwable) {
-                    if (gen == generation) estState = EstState.Failed
-                }
-            }
+    fun pickMonths(months: Int) {
+        customDate = null
+        pickedMonths = months
+        val target = today.minusMonths(months.toLong())
+        if (storedDate == null || target.isBefore(storedDate)) {
+            fetchEstimate(target)
+        } else {
+            estState = HistoryEstState.Idle
         }
+    }
 
-        fun pickMonths(months: Int) {
-            customDate = null
-            pickedMonths = months
-            val target = today.minusMonths(months.toLong())
-            if (storedDate == null || target.isBefore(storedDate)) {
-                fetchEstimate(target)
-            } else {
-                estState = EstState.Idle
-            }
+    fun pickDate(target: LocalDate) {
+        val clamped = if (target.isAfter(today)) today else target
+        pickedMonths = null
+        customDate = clamped
+        if (storedDate == null || clamped.isBefore(storedDate)) {
+            fetchEstimate(clamped)
+        } else {
+            estState = HistoryEstState.Idle
         }
+    }
 
-        fun pickDate(target: LocalDate) {
-            val clamped = if (target.isAfter(today)) today else target
-            pickedMonths = null
-            customDate = clamped
-            if (storedDate == null || clamped.isBefore(storedDate)) {
-                fetchEstimate(clamped)
-            } else {
-                estState = EstState.Idle
-            }
-        }
-
-        fun save(target: LocalDate?) {
-            isSaving = true
-            failure = null
-            val payload = if (target == null) JsonNull else JsonPrimitive(target.format(DateTimeFormatter.ISO_LOCAL_DATE))
-            scope.launch {
-                val res = model.save("backfillFrom", payload, confirmed = true)
-                isSaving = false
-                when (res) {
-                    is SettingSave.Refused -> failure = res.why
-                    is SettingSave.Unknown -> failure = res.why
-                    SettingSave.Passed -> failure = "Try again."
-                    SettingSave.Saved -> {
-                        if (target == null) {
-                            pickedMonths = null
-                            customDate = null
-                            estState = EstState.Idle
-                        } else {
-                            startedLabel = pickedMonths?.let { historyRangeWords(it).removeSuffix(" back") }
-                                ?: target.format(DateTimeFormatter.ISO_LOCAL_DATE)
-                        }
+    fun save(target: LocalDate?) {
+        isSaving = true
+        failure = null
+        val payload = if (target == null) JsonNull else JsonPrimitive(target.format(DateTimeFormatter.ISO_LOCAL_DATE))
+        scope.launch {
+            val res = model.save("backfillFrom", payload, confirmed = true)
+            isSaving = false
+            when (res) {
+                is SettingSave.Refused -> failure = res.why
+                is SettingSave.Unknown -> failure = res.why
+                SettingSave.Passed -> failure = "Try again."
+                SettingSave.Saved -> {
+                    if (target == null) {
+                        pickedMonths = null
+                        customDate = null
+                        estState = HistoryEstState.Idle
+                    } else {
+                        startedLabel = pickedMonths?.let { historyRangeWords(it).removeSuffix(" back") }
+                            ?: target.format(DateTimeFormatter.ISO_LOCAL_DATE)
                     }
                 }
             }
         }
+    }
 
-        PageFrame(app, "History") { padding ->
-            SettingsColumn(padding) {
-                if (startedLabel != null) {
-                    Column(
-                        Modifier.fillMaxWidth().inset.padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        BasicText(
-                            "Reading $startedLabel",
-                            Modifier.semantics { heading() },
-                            style = title(Brand.current.ink).copy(textAlign = TextAlign.Center),
-                        )
-                        BasicText(
-                            "Life carries on by itself. New memories show up as it goes.",
-                            style = body(Brand.current.muted).copy(textAlign = TextAlign.Center),
-                        )
-                        Pill("Done", primary = true, Modifier.fillMaxWidth()) { app.pages.back() }
-                    }
-                    return@SettingsColumn
-                }
+    SettingsColumn(padding) {
+        if (startedLabel != null) {
+            Column(
+                Modifier.fillMaxWidth().inset.padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                BasicText(
+                    "Reading $startedLabel",
+                    Modifier.semantics { heading() },
+                    style = title(Brand.current.ink).copy(textAlign = TextAlign.Center),
+                )
+                BasicText(
+                    "Life carries on by itself. New memories show up as it goes.",
+                    style = body(Brand.current.muted).copy(textAlign = TextAlign.Center),
+                )
+                Pill("Done", primary = true, Modifier.fillMaxWidth(), onClick = onClose)
+            }
+            return@SettingsColumn
+        }
 
                 val shownMonths = draggedMonths
                     ?: pickedMonths
@@ -262,25 +260,23 @@ internal data object HistoryPage : SettingsPlace {
 
                 if (isGoingOlder && selectedDate != null) {
                     when (val current = estState) {
-                        EstState.Idle, EstState.Loading -> {
+                        HistoryEstState.Idle, HistoryEstState.Loading -> {
                             Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(Modifier.size(28.dp), color = Brand.current.muted, strokeWidth = 3.dp)
                             }
                             Pill("Start reading", primary = true, Modifier.fillMaxWidth().inset.alpha(0.35f)) {}
                         }
-                        EstState.Failed -> {
+                        HistoryEstState.Failed -> {
                             SoloCard("Life couldn’t work out the time and cost.")
                             Pill("Try again", primary = true, Modifier.fillMaxWidth().inset.padding(top = 8.dp).alpha(if (isOffline) 0.45f else 1f)) {
                                 if (!isOffline) fetchEstimate(selectedDate)
                             }
                         }
-                        is EstState.Loaded -> {
+                        is HistoryEstState.Loaded -> {
                             val est = current.value
                             if (est.tokens == 0L && est.countingSources.isEmpty()) {
                                 SoloCard("Nothing older found in your sources.")
-                                Pill("Done", primary = true, Modifier.fillMaxWidth().inset.padding(top = 8.dp)) {
-                                    app.pages.back()
-                                }
+                                Pill("Done", primary = true, Modifier.fillMaxWidth().inset.padding(top = 8.dp), onClick = onClose)
                             } else {
                                 if (est.tokens > 0L) {
                                     val (durTop, durFig) = est.durationDisplay()
@@ -347,8 +343,6 @@ internal data object HistoryPage : SettingsPlace {
                     }
                 }
                 failure?.let { Said(it, isProblem = true) }
-            }
-        }
     }
 }
 

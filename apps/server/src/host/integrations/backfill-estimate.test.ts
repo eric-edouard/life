@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import { estimateHistoryForDate } from "./backfill-estimate";
 
 test("estimateHistoryForDate awaits holdings directly, prices billed engines, omits usd on subscriptions, and reports failing sources", async () => {
@@ -32,6 +33,7 @@ test("estimateHistoryForDate awaits holdings directly, prices billed engines, om
   expect(billed.earliest).toBe("2025-01-01");
   expect(billed.countingSources).toEqual(["Apple Mail"]);
   expect(billed.readySources).toBe(2);
+  expectWire("estimate_history", billed);
 
   const sub = await estimateHistoryForDate("2026-01-01", {
     engine: "claude",

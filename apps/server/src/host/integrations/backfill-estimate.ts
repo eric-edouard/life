@@ -284,8 +284,9 @@ export async function estimateHistoryForDate(
   );
   const earliest = holdingSources.reduce<string | undefined>(
     (at, s) =>
-      s.holding?.earliest && (!at || s.holding.earliest < at)
-        ? s.holding.earliest.slice(0, 10)
+      s.holding?.earliest !== undefined &&
+      (at === undefined || s.holding.earliest < at)
+        ? dayOf(s.holding.earliest)
         : at,
     undefined
   );

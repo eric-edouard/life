@@ -191,3 +191,28 @@ private fun Signals(app: App, view: SettingsView, reach: NetworkReach) {
         Standing(app, view, setting)
     }
 }
+
+internal data class RemoveNetworkPage(val source: String, val label: String) : SettingsPlace {
+    @Composable
+    override fun Content(app: App) {
+        PageFrame(app, label) { padding ->
+            RemoveNetworkContent(
+                padding = padding,
+                label = label,
+                isOffline = app.isLifeReached == false,
+                remove = {
+                    val api = app.store.api() ?: throw IllegalStateException("Not connected")
+                    val reply = api.removeMessagingNetwork(source)
+                    app.store.networks.readAgain()
+                    app.store.settingsModel.refresh()
+                    reply
+                },
+                onCancel = { app.pages.back() },
+                onDone = {
+                    app.pages.back()
+                    app.pages.back()
+                },
+            )
+        }
+    }
+}

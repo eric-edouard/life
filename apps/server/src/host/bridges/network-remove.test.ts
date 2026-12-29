@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import {
   PHONE_REMOVE_REFUSAL,
   removeMessagingNetworkFromApp,
@@ -48,6 +49,7 @@ test("removeMessagingNetworkFromApp refuses non-owner callers and removes bridge
     network: "whatsapp",
     removed: true,
   });
+  expectWire("remove_messaging_network", res);
   expect(calls).toEqual([
     "forgetForm:whatsapp",
     "source:whatsapp:false",
