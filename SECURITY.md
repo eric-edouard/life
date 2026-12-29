@@ -695,6 +695,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   While he changes to OpenRouter in setup, also every 3 seconds until his credits are in, 10 minutes at most (`waitForOpenRouterCredits`).
   With any engine, also while the list after a move shows an OpenRouter key that didn't come over, to tick it only once OpenRouter takes the new one
   (`host/status/move-summary.ts`), until he clicks Done.
+- Before asking the selected model who spoke, Life masks recognized secrets in the conversation title and
+  transcript text. It checks consecutive turns together before choosing the next window, so a code can follow
+  its label in a different turn. Unlabeled or misheard secrets may still pass. This leaves local transcripts,
+  original recordings, speech recognition and speaker references unchanged.
 - What he keeps of what the pendant hears is his choice (28 Dec 2026), in Settings and setup on his phone alone: no agent, connector
   or other app can change it. Never chosen, everything is kept. Under "My conversations" only this computer's
   speech service hears a recording until it knows his voice is in it: nothing goes to a cloud speech service or a model before, and a
