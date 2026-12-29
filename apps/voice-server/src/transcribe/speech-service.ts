@@ -174,7 +174,10 @@ async function post<T>(
   } catch (error) {
     return {
       error: "identity_unavailable",
-      message: "Speech service connection failed",
+      message:
+        signal?.aborted === true
+          ? "Speech service request aborted"
+          : "Speech service connection failed",
       // Bun 1.4 names it "ConnectionRefused", 1.5 "ECONNREFUSED".
       ...(error instanceof Error &&
         "code" in error &&
