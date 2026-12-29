@@ -1,12 +1,16 @@
 import { randomBytes } from "node:crypto";
 import {
   chmodSync,
+  closeSync,
   existsSync,
   linkSync,
+  lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   renameSync,
   rmSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -103,12 +107,63 @@ export const writeSecret = (name: Secret, text: string) =>
 
 /** Writes `path`, a secret file (`SECRETS`, one in a folder `SECRET_DIRS` names, or a file that may carry one: a bridge's config), as `writeSecret` does. */
 export function writePrivate(path: string, text: string) {
+  publishPrivate(path, text, "replace");
+}
+
+function publishPrivate(
+  path: string,
+  text: string,
+  mode: "replace" | "create"
+) {
   mkdirSync(dirname(path), { mode: 0o700, recursive: true });
-  // Its own temporary name: two processes writing at once never rename each other's.
   const tmp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  writeFileSync(tmp, text, { mode: 0o600 });
-  chmodSync(tmp, 0o600);
-  renameSync(tmp, path);
+  // A collision belongs to another writer. Only clean up after exclusive creation.
+  let published = text;
+  const fd = openSync(tmp, "wx", 0o600);
+  try {
+    try {
+      writeFileSync(fd, text, "utf8");
+    } catch (error) {
+      try {
+        closeSync(fd);
+      } catch {
+        /* Preserve the write error. */
+      }
+      throw error;
+    }
+    closeSync(fd);
+    chmodSync(tmp, 0o600);
+    if (mode === "replace") {
+      renameSync(tmp, path);
+      return text;
+    }
+    try {
+      linkSync(tmp, path);
+    } catch (error) {
+      const winner = readWinner(path);
+      if (winner === undefined) throw error;
+      published = winner;
+    }
+  } catch (error) {
+    try {
+      unlinkSync(tmp);
+    } catch {
+      /* Preserve the publication error. */
+    }
+    throw error;
+  }
+  unlinkSync(tmp);
+  return published;
+}
+
+function readWinner(path: string) {
+  try {
+    if (!lstatSync(path).isFile()) return undefined;
+    const value = readFileSync(path, "utf8");
+    return KEY.test(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The keys the sign-in command made, by name: `{}` without the file or when it doesn't parse. */
@@ -182,15 +237,5 @@ export function secretIn(
     }
     rmSync(path, { force: true });
   }
-  mkdirSync(dirname(path), { mode: 0o700, recursive: true });
-  const tmp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  writeFileSync(tmp, randomBytes(32).toString("hex"), { mode: 0o600 });
-  try {
-    linkSync(tmp, path);
-  } catch {
-    // Linked by another process meanwhile: read its key.
-  } finally {
-    rmSync(tmp, { force: true });
-  }
-  return readFileSync(path, "utf8");
+  return publishPrivate(path, randomBytes(32).toString("hex"), "create");
 }

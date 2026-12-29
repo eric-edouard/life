@@ -965,6 +965,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   change via `ActivityAuthorizationInfo` (`areActivitiesEnabled` / `activityEnablementUpdates`) and calls
   `DELETE /live-activity-token`, clearing its stored push-to-start and activity tokens on the computer so no Live
   Activity text or start push leaves for it (Android never sends Live Activity text through the relay or Google).
+- Private files written by `core/secret.ts` use exclusively created temporary siblings and a rename or hard link.
+  Life removes its temporary file on ordinary failures. A crash or failed unlink can leave plaintext. Unix mode
+  0600 does not isolate programs running as the same user. Windows access depends on the directory ACL.
+  Life does not encrypt these files or migrate existing credentials in this step.
 - On Mac and Windows, the daily backup builds a plaintext export under `MACHINE_DIR/backup-staging`. Life removes
   the staged contents after the snapshot attempt under the backup lock. The local manifest remains for hash reuse
   and can reveal paths, timestamps, counts and hashes. An interruption or a cleanup failure can leave plaintext
