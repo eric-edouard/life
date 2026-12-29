@@ -307,9 +307,9 @@ struct PluginChatTests {
         #expect(session.reply.isEmpty)
         #expect(session.chat.messages.last?.text == "First **second**")
 
-        // 2. Drop and reconnect
+        // 2. Drop and reconnect (reconnecting lasts only reconnectDelay on a busy runner).
         server.dropStreams()
-        try await waitUntil { session.reconnecting }
+        try await waitUntil { session.reconnecting || server.streamCount >= 2 }
         try await waitUntil { server.streamCount >= 2 && !session.reconnecting }
 
         // 3. Stop mid-reply
@@ -732,12 +732,14 @@ struct PluginChatTests {
     /// Only a failing test waits this long. Five seconds ran out on a busy hosted Mac (29 Dec).
     @MainActor
     private func waitUntil(
-        timeout: Duration = .seconds(30), _ condition: @MainActor () -> Bool
+        timeout: Duration = .seconds(30),
+        sourceLocation: SourceLocation = #_sourceLocation,
+        _ condition: @MainActor () -> Bool
     ) async throws {
         let deadline = ContinuousClock.now + timeout
         while !condition() {
             if ContinuousClock.now >= deadline {
-                Issue.record("Timed out waiting for condition")
+                Issue.record("Timed out waiting for condition", sourceLocation: sourceLocation)
                 throw CancellationError()
             }
             try await Task.sleep(for: .milliseconds(15))
