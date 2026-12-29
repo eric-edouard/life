@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, test } from "bun:test";
 import * as fs from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Settings } from "../../core/settings";
@@ -11,6 +12,7 @@ import {
 } from "../../core/settings";
 import { TRUTH } from "../../memory/identity/read-truth";
 import { readSettingsView } from "../setup/settings-view";
+import { reportInstallActiveIfDue } from "./install-active";
 import { changeSetting } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
@@ -53,6 +55,23 @@ describe("developer reporting", (): void => {
         });
       }
       expect(readSettings().reporting).toEqual(reporting);
+    }
+  });
+  it("watcher startup never records an active day before usage opt-in", () => {
+    const dir = fs.mkdtempSync(join(tmpdir(), "life-watcher-"));
+    try {
+      const diagnostics: [string, number] = [crypto.randomUUID(), 1];
+      for (const reporting of [
+        {},
+        { analytics: false as const },
+        { diagnostics },
+      ]) {
+        setSettings({ reporting });
+        expect(reportInstallActiveIfDue(dir)).toBe(false);
+        expect(fs.readdirSync(dir)).toEqual([]);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true });
     }
   });
   it("preserves independent prior choices including previously automatic IDs", async () => {
