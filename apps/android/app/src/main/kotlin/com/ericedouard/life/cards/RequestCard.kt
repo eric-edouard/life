@@ -149,7 +149,7 @@ fun RequestCard(
     showOwnWordsField: Boolean = true,
     /** Life's record says it went, while this card gives way to its row. */
     isSentOnRecord: Boolean = false,
-    val matterLine: (@Composable () -> Unit)? = null,
+    matterLine: (@Composable () -> Unit)? = null,
     /** Confirmed bubbles and stop reason from closed `remainderOf` ancestors, when this card is a remainder. */
     remainderChain: com.ericedouard.life.answers.RemainderChain? = null,
 ) {
