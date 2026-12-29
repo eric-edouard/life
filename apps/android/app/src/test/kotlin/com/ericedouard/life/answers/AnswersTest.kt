@@ -641,31 +641,12 @@ class AnswersTest {
     @Test fun cancelledOwnerCheckShowsReasonOnSameVersionHidesOnNextAndButtonWorksAgain() = runBlocking {
         val call = says(done)
         var shouldPass = false
-        val ownerCheck = OwnerCheck {
-            if (shouldPass) OwnerCheck.Outcome.Passed(System.currentTimeMillis())
-            else OwnerCheck.Outcome.NotPassed("You cancelled. Nothing was sent.")
-        }
-        val answers = Answers(
-            call = call,
-            records = InMemoryAnswerRecords(),
-            pairing = { "p1" },
-            scope = this,
-            check = ownerCheck,
-            unlock = HostUnlock { HostUnlock.Outcome.Cancelled },
-            pause = {},
-            beat = { awaitCancellation() },
-        )
-        val confirmV1 = card(
-            ref = "dec_confirm",
-            version = "v1",
-            options = """[{"id":"confirm","label":"It's me","verifiesOwner":true},{"id":"decline","label":"Not me"}]""",
-        )
-        val confirmV2 = card(
-            ref = "dec_confirm",
-            version = "v2",
-            options = """[{"id":"confirm","label":"It's me","verifiesOwner":true},{"id":"decline","label":"Not me"}]""",
-        )
-        answers.answer(confirmV1.answer(confirmV1.options.first())!!, confirmV1, DRAWN_DRAFT_FIELDS, cardNow = { confirmV1 })!!.join()
+        val answers = answers(call, check = OwnerCheck {
+            if (shouldPass) passed() else OwnerCheck.Outcome.NotPassed("You cancelled. Nothing was sent.")
+        })
+        val confirmV1 = card(itsMe).copy(ref = "dec_confirm", cardVersion = "v1")
+        val confirmV2 = card(itsMe).copy(ref = "dec_confirm", cardVersion = "v2")
+        answers.tap(confirmV1, "confirm", cardNow = { confirmV1 })!!.join()
         // Nothing left the phone, yet cardAnswer is recorded for v1 so RequestCard shows the failure.
         assertEquals(0, call.requests.size)
         assertNotNull(answers.cardAnswer("dec_confirm", "v1"))
@@ -675,7 +656,7 @@ class AnswersTest {
         assertNull(answers.cardAnswer("dec_confirm", confirmV2.cardVersion))
         // Tapping the same button again once the check passes sends cleanly.
         shouldPass = true
-        answers.answer(confirmV1.answer(confirmV1.options.first())!!, confirmV1, DRAWN_DRAFT_FIELDS, cardNow = { confirmV1 })!!.join()
+        answers.tap(confirmV1, "confirm", cardNow = { confirmV1 })!!.join()
         assertEquals(1, call.requests.size)
         assertTrue(answers.states.value["dec_confirm"] is ActionState.Succeeded)
     }
@@ -685,7 +666,7 @@ class AnswersTest {
         val stop = """{"ref":"dec_part","kind":"agent question","send":{"state":"may_have_gone","canRetry":false,"reason":"1 of 2 sent."},"stopped":{"sent":1,"of":2,"remainder":"dec_r","remainderCardVersion":"v2","why":"Lena wrote"}}"""
         val call = says(mhg, stop)
         val answers = answers(call)
-        val calCard = card(ref = "dec_cal", options = """[{"id":"add","label":"Add to calendar","adds":true}]""")
+        val calCard = card("""[{"id":"add","label":"Add to calendar","adds":true}]""").copy(ref = "dec_cal")
         val draftCard = drafted(fields = """"bubbles":["One","Two"]""").copy(ref = "dec_part", cardVersion = "v1")
 
         answers.tap(calCard, "add")!!.join()
