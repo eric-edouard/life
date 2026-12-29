@@ -461,6 +461,7 @@ class Store(private val context: Context) {
                 com.ericedouard.life.settings.PluginVoiceCache.stopActiveSample()
                 onBeforeLiveVoiceStart?.invoke()
             },
+            readScreenInFront = { readScreenInFront?.invoke() },
             initialInfo = liveVoicePresence.load(),
         ).resetWith { onPairingChanged(liveVoicePresence.load()) }
     }

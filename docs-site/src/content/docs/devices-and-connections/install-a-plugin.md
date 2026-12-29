@@ -14,7 +14,7 @@ For a folder placed by hand, run `bun life plugin enable <id>` to give it the in
 Before installing, read the plugin's `plugin.json` manifest and code:
 
 - Command: what Life starts as a separate process on your computer.
-- Capabilities: which features it adds (sources, tools, actions, events, annotations, payments, chat or live voice). A `live_voice` plugin receives microphone audio, recent Life messages, the current situation, contact names and Life's answers during a conversation.
+- Capabilities: which features it adds (sources, tools, actions, events, annotations, payments, chat or live voice). A `live_voice` plugin receives microphone audio, your recent Life messages and those that come meanwhile, contact names and Life's answers during a conversation.
 - Permissions: which memory scopes it asks to read, whether it uses a data folder, which secrets it asks for and which network hosts it declares. Declared network hosts are informational; the OS does not block other hosts.
 
 ## Install and approve
@@ -26,7 +26,7 @@ bun life plugin install <folder>
 bun life plugin status
 ```
 
-1. Installing without `--yes` leaves the plugin disabled in pending approval and sends a 24-hour approval card to your phone. Tap **Allow** to approve it, or pass `--yes` to enable it from the terminal without a phone card.
+1. Installing without `--yes` leaves the plugin disabled in pending approval and sends a 24-hour approval card to your phone. The card lists what the plugin receives, does and connects to. Tap **Add plugin** to approve it, or pass `--yes` to enable it from the terminal without a phone card.
 2. Life starts the approved plugin automatically.
 
 To replace an installed plugin that has the same id, add `--force`.

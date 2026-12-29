@@ -24,11 +24,17 @@ struct ItemRow: View {
 
     private var look: AskLook? { ask.requestForOwner.map(AskLook.init) }
 
+    private var pluginCard: RequestForOwner.PluginCard? {
+        ask.requestForOwner?.plugin ?? ask.asked?.plugin
+    }
+
     private var title: String {
-        isOnTheirMatter && !ask.question.isEmpty ? ask.question : look?.title(fallback: ask.title) ?? ask.title
+        if let pluginCard { return pluginCard.name }
+        return isOnTheirMatter && !ask.question.isEmpty ? ask.question : look?.title(fallback: ask.title) ?? ask.title
     }
 
     private var subtitle: String? {
+        if let pluginCard { return pluginCard.asks == .add ? "New plugin" : "Plugin" }
         if let card = ask.requestForOwner {
             if let deadline = card.deadline {
                 return "Due \(deadline.relativeDay(now: life.now()))"
@@ -78,6 +84,9 @@ struct ItemRow: View {
                     marker: marker,
                     face: face,
                     isFaded: ask.state == .outdated,
+                    detail: pluginCard != nil
+                        ? (ask.isAnswerable ? subtitle : ThreadRequestPresentation.settledSummary(for: ask))
+                        : nil,
                     accessibilityID: AID.askRow(ask.ref),
                     onOpen: openAsk
                 )
@@ -95,10 +104,20 @@ struct ItemRow: View {
         let verb = ThreadRequestPresentation.verb(for: ask, presentation: .row)
         return HStack(spacing: 0) {
             Button(action: openAsk) {
-                HStack(alignment: .center, spacing: Metrics.Spacing.s) {
-                    ItemDisc(face: face, bare: faceSize)
-                        .frame(width: faceSize + 2)
-                        .accessibilityHidden(true)
+                HStack(alignment: .center, spacing: pluginCard != nil ? Metrics.Spacing.m : Metrics.Spacing.s) {
+                    if let pluginCard {
+                        ProductTile(
+                            product: nil,
+                            name: pluginCard.name,
+                            size: Metrics.tapTarget,
+                            isOn: true,
+                            appearance: pluginCard.appearance
+                        )
+                    } else {
+                        ItemDisc(face: face, bare: faceSize)
+                            .frame(width: faceSize + 2)
+                            .accessibilityHidden(true)
+                    }
                     VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                         Text(title)
                             .font(.rowTitle)
@@ -139,36 +158,96 @@ struct ItemRow: View {
     }
 
     /// Settled request in the thread: calm tick and what happened, with no strikethrough on the title.
-    private var settledThreadRow: some View {
+    @ViewBuilder private var settledThreadRow: some View {
         let summary = ThreadRequestPresentation.settledSummary(for: ask)
         let mark: Glyph.Mark = ask.state == .later || ask.state == .waitingOnSomeone ? .clock : .tick
-        return Button(action: openAsk) {
-            HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
-                Glyph(mark, size: faceSize)
-                    .foregroundStyle(ask.closed?.sent != nil ? Palette.ok : Palette.muted)
-                    .frame(width: faceSize + 2)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                    Text(title)
-                        .font(.threadBody)
-                        .foregroundStyle(Palette.muted)
-                        .accessibleLineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let summary, !summary.isEmpty {
-                        Text(summary)
-                            .font(.line)
-                            .foregroundStyle(Palette.muted)
-                            .accessibleLineLimit(1)
+        if let pluginCard {
+            let isAdded = ask.closed?.answer?.options.contains("allow") == true
+            let badgeColor = isAdded ? Palette.ok : Palette.muted
+            let badgeText = summary ?? UICopy.settled
+            Button(action: openAsk) {
+                HStack(alignment: .center, spacing: Metrics.Spacing.m) {
+                    ProductTile(
+                        product: nil,
+                        name: pluginCard.name,
+                        size: Metrics.tapTarget,
+                        isOn: true,
+                        appearance: pluginCard.appearance
+                    )
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                        Text(pluginCard.name)
+                            .font(.rowTitle)
+                            .foregroundStyle(Palette.fg)
+                            .accessibleLineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let description = pluginCard.description?.trimmingCharacters(in: .whitespacesAndNewlines),
+                            !description.isEmpty
+                        {
+                            Text(description)
+                                .font(.line)
+                                .foregroundStyle(Palette.muted)
+                                .accessibleLineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if dynamicTypeSize.isAccessibilitySize {
+                            pluginSettledBadge(mark: mark, text: badgeText, color: badgeColor)
+                                .padding(.top, Metrics.Spacing.xs)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        pluginSettledBadge(mark: mark, text: badgeText, color: badgeColor)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, Metrics.Spacing.content)
+                .padding(.horizontal, Metrics.Spacing.l)
+                .frame(minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
             }
-            .padding(.vertical, Metrics.Spacing.xs)
-            .frame(minHeight: Metrics.tapTarget)
-            .contentShape(.rect)
+            .buttonStyle(SpringPressStyle(pressedScale: 0.97))
+            .accessibilityValue(UICopy.settled)
+            .identified(AID.askRow(ask.ref))
+            .threadRequestCard(true)
+        } else {
+            Button(action: openAsk) {
+                HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
+                    Glyph(mark, size: faceSize)
+                        .foregroundStyle(ask.closed?.sent != nil ? Palette.ok : Palette.muted)
+                        .frame(width: faceSize + 2)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                        Text(title)
+                            .font(.threadBody)
+                            .foregroundStyle(Palette.muted)
+                            .accessibleLineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let summary, !summary.isEmpty {
+                            Text(summary)
+                                .font(.line)
+                                .foregroundStyle(Palette.muted)
+                                .accessibleLineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.vertical, Metrics.Spacing.xs)
+                .frame(minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
+            }
+            .buttonStyle(SpringPressStyle(pressedScale: 0.97))
+            .accessibilityValue(UICopy.settled)
+            .identified(AID.askRow(ask.ref))
         }
-        .buttonStyle(SpringPressStyle(pressedScale: 0.97))
-        .accessibilityValue(UICopy.settled)
-        .identified(AID.askRow(ask.ref))
+    }
+
+    private func pluginSettledBadge(mark: Glyph.Mark, text: String, color: Color) -> some View {
+        HStack(spacing: Metrics.Spacing.xs) {
+            Glyph(mark, size: 15)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.lineStrong)
+                .fixedSize()
+        }
+        .foregroundStyle(color)
     }
 }

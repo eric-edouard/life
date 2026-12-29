@@ -805,6 +805,8 @@ export const MainSessionAskFields = z
       .strict()
       .optional(),
     reminder: ReminderAnswer.optional(),
+    /** Only with `input: "live"`: what the voice that heard him took his words to mean. Data for Life, never his words. */
+    reading: z.string().trim().min(1).max(8000).optional(),
     ringing: PhoneRinging.optional(),
     screen: MainSessionScreen.optional(),
     siri: z.literal(true).optional(),
@@ -872,6 +874,9 @@ export const MainSessionAsk = MainSessionAskFields.refine(
         "`input` goes only with `words` and not with `siri`, `tap` or `wakeStart`",
     }
   )
+  .refine((a) => a.reading === undefined || a.input === "live", {
+    message: '`reading` goes only with `input: "live"`',
+  })
   .refine(
     (a) =>
       a.wakeStart === undefined || a.words !== undefined || a.stop === true,
@@ -1047,7 +1052,7 @@ export const MAIN_SESSION_ACT_KINDS = Object.keys(
 ) as MainSessionAct["kind"][];
 
 /**
- * The answer: `reply`, its thread entry (`entry`), its Markdown (`text`, the blocks that passed their checks left in,
+ * The answer: `reply`, its thread entry (`entry`; \`replyEntry\`, the one holding the answer when this one has no words of its own), its Markdown (`text`, the blocks that passed their checks left in,
  * any other gone), the refs it cites, its acts in order, and Life's reaction to his words, if any; or `error` (what
  * failed; his words are kept on the phone), with its `code` when the phone says it in its own words: Life's agent service is off
  * (`agent_service_off`) or did not answer (`agent_service_unreachable`), or the ask was interrupted while it worked
@@ -1060,6 +1065,7 @@ export type MainSessionAnswer =
       kind: "reply";
       reaction?: string;
       refs: string[];
+      replyEntry?: number;
       text: string;
     }
   | {
@@ -1085,7 +1091,7 @@ export type MainSessionAnswer =
  */
 export type MainSessionLine =
   | { kind: "status"; state: "received" | "queued" }
-  | { entry?: number; kind: "thinking"; replyEntry?: number }
+  | { entry?: number; kind: "thinking" }
   | { active: boolean; kind: "compacting" }
   | { kind: "step"; verb: string; what: string }
   | { kind: "words"; text: string }

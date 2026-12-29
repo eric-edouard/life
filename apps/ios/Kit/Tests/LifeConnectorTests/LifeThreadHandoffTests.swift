@@ -102,13 +102,13 @@ private func decodeWireEntry(_ json: String) throws -> ThreadWireEntry {
     let freshRow = try #require(thread.entries.first { $0.entry == 91 })
     #expect(thread.activityID == freshRow.id)
 
-    // Two concurrent recent spoken asks keep activityID on the first until it settles, then hand off.
+    // Of two recent spoken asks the newest has the line, before and after the first settles.
     let secondSpoken = try decodeWireEntry(
         #"{"id":92,"at":787924906,"askKey":"entry_second","words":"Second ask","handed":[],"reactions":[],"refs":[]}"#
     )
     thread.adopt([secondSpoken])
     let secondRow = try #require(thread.entries.first { $0.entry == 92 })
-    #expect(thread.activityID == freshRow.id)
+    #expect(thread.activityID == secondRow.id && secondRow.id != freshRow.id)
 
     let answeredFresh = try decodeWireEntry(
         #"{"id":91,"at":787924905,"askKey":"entry_fresh","words":"Fresh ask","answer":"Done.","answeredAt":787924910,"handed":[],"reactions":[],"refs":[]}"#

@@ -74,7 +74,6 @@ enum class HeyLifeEnd(val isFinal: Boolean) {
 }
 
 enum class HeyLifeWait(val title: String, val compact: String) {
-    MissedWake("Missed “Hey Life”. Checking the recording…", "Missed"),
     Recording("Waiting for the recording…", "Waiting"),
 }
 
@@ -289,8 +288,8 @@ class HeyLifeSession(
         return true
     }
 
-    /** Silently clears a held ask (e.g. HTTP 503 `held`) without emitting a failure cue. */
-    fun dismissHeld(askId: String, pairingId: String?): Boolean {
+    /** Silently clears an ask that starts nothing (held, or no "Hey Life" in it) without emitting a failure cue. */
+    fun dismiss(askId: String, pairingId: String?): Boolean {
         if (!matchesPairing(pairingId)) return false
         val current = activeAsk(askId) ?: return false
         if (current.sent != null || !current.isBeforeEntry) return false
@@ -321,7 +320,7 @@ class HeyLifeSession(
             if (!current.isBeforeEntry) return null
             state = current.copy(
                 phase = SpokenAskState.Phase.Transcribing,
-                waitingOn = if (verified.why == "no_wake") HeyLifeWait.MissedWake else HeyLifeWait.Recording,
+                waitingOn = HeyLifeWait.Recording,
             )
             return null
         }

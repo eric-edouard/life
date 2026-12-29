@@ -1,0 +1,36 @@
+{
+  "name": "A mail sent from its request page: nothing moves while it goes nor once it went, then the page goes back",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/request_page_mail.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/request_page_mail_sent.json"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000061",
+      "options": [
+        "send"
+      ],
+      "progress": [
+        "Checking the mail",
+        "Sending"
+      ],
+      "pace": 0.8,
+      "then": "e2e/request_page_mail_answer.json",
+      "advance": true
+    }
+  ],
+  "items": [
+    "dec_000000000061"
+  ]
+}

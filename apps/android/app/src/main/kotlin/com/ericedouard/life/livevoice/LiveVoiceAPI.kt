@@ -5,17 +5,27 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.readable
 import com.ericedouard.life.settings.IntegrationAppearance
+import com.ericedouard.life.thread.AskedFrom
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 /** `GET /live-voice` (200 when a `live_voice` plugin is enabled; 204 otherwise). */
 @Serializable
@@ -25,12 +35,55 @@ data class LiveVoiceInfo(
     val appearance: IntegrationAppearance? = null,
 )
 
+/** Voice gender on the wire; unknown values decode as null. */
+enum class VoiceGender(val wire: String) {
+    FEMALE("female"),
+    MALE("male"),
+    NEUTRAL("neutral");
+
+    object NullableReader : KSerializer<VoiceGender?> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("life.VoiceGender", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): VoiceGender? {
+            val raw = (decoder as? JsonDecoder)?.decodeJsonElement()?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+                ?: runCatching { decoder.decodeString() }.getOrNull()
+            return entries.firstOrNull { it.wire == raw }
+        }
+        override fun serialize(encoder: Encoder, value: VoiceGender?) {
+            if (value != null) encoder.encodeString(value.wire)
+        }
+    }
+}
+
+/** Voice pitch on the wire; unknown values decode as null. */
+enum class VoicePitch(val wire: String) {
+    LOW("low"),
+    MEDIUM("medium"),
+    HIGH("high");
+
+    object NullableReader : KSerializer<VoicePitch?> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("life.VoicePitch", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): VoicePitch? {
+            val raw = (decoder as? JsonDecoder)?.decodeJsonElement()?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+                ?: runCatching { decoder.decodeString() }.getOrNull()
+            return entries.firstOrNull { it.wire == raw }
+        }
+        override fun serialize(encoder: Encoder, value: VoicePitch?) {
+            if (value != null) encoder.encodeString(value.wire)
+        }
+    }
+}
+
 /** One voice offered by the active `live_voice` plugin (`GET /live-voice/voices`). */
 @Serializable
 data class LiveVoiceVoice(
     val id: String,
     val name: String,
     val detail: String? = null,
+    val language: String? = null,
+    @Serializable(with = VoiceGender.NullableReader::class) val gender: VoiceGender? = null,
+    @Serializable(with = VoicePitch.NullableReader::class) val pitch: VoicePitch? = null,
+    val place: String? = null,
+    val age: Int? = null,
 )
 
 /** `GET /live-voice/voices` response. */
@@ -109,6 +162,7 @@ internal const val LIVE_VOICE_MAX_SPEED = 1.5
 internal const val LIVE_VOICE_MAX_PCM_BYTES = 64 * 1024
 internal const val LIVE_VOICE_STREAM_IDLE_SECONDS = 20L
 private const val LIVE_VOICE_INPUT_TIMEOUT_SECONDS = 8L
+private const val LIVE_VOICE_VOICES_MAX_BYTES = 2L * 1024L * 1024L
 private const val LIVE_VOICE_SAMPLE_MAX_BYTES = 4L * 1024L * 1024L
 internal const val LIVE_VOICE_LINK_ONLY =
     "Live voice works only on a phone paired by scanning your computer’s QR code."
@@ -171,6 +225,50 @@ suspend fun LifeAPI.sendLiveVoiceInput(
     }
 }
 
+/** Outcome of `POST /live-voice/screen`. */
+enum class LiveVoiceScreenResult {
+    /** 204 (or 2xx): accepted by the computer. */
+    Accepted,
+    /** 404 (older computer without the route) or 409 (conversation ended): stop sending for this conversation. */
+    Stop,
+    /** Any other HTTP error: silent, retry at the next look. */
+    Failed,
+}
+
+internal fun buildLiveVoiceScreenBody(conversation: String, screen: AskedFrom): String = buildJsonObject {
+    put("conversation", conversation)
+    put(
+        "screen",
+        buildJsonObject {
+            screen.open?.takeIf { it.isNotEmpty() }?.let { put("open", it) }
+            screen.tab?.takeIf { it.isNotEmpty() }?.let { put("tab", it) }
+            screen.title?.takeIf { it.isNotEmpty() }?.let { put("title", it) }
+            screen.visible?.filter { it.isNotEmpty() }?.take(20)?.takeIf { it.isNotEmpty() }?.let { refs ->
+                putJsonArray("visible") { refs.forEach { add(it) } }
+            }
+        },
+    )
+}.toString()
+
+/** `POST /live-voice/screen`: sends what is on screen for his next spoken question (204 accepted; 404/409 stop). */
+suspend fun LifeAPI.sendLiveVoiceScreen(
+    conversation: String,
+    screen: AskedFrom,
+): LiveVoiceScreenResult {
+    val reply = exchange(
+        path = "/live-voice/screen",
+        body = buildLiveVoiceScreenBody(conversation, screen),
+        seconds = LIVE_VOICE_INPUT_TIMEOUT_SECONDS,
+        isSecret = true,
+        refusal = LIVE_VOICE_LINK_ONLY,
+    )
+    return when (reply.code) {
+        in 200..299 -> LiveVoiceScreenResult.Accepted
+        404, 409 -> LiveVoiceScreenResult.Stop
+        else -> LiveVoiceScreenResult.Failed
+    }
+}
+
 /** `POST /live-voice/end`: ends the active conversation (204). */
 suspend fun LifeAPI.endLiveVoice(conversation: String) {
     val body = buildJsonObject { put("conversation", conversation) }.toString()
@@ -183,17 +281,22 @@ suspend fun LifeAPI.endLiveVoice(conversation: String) {
     )
 }
 
-/** `GET /live-voice/voices`: returns the voices offered by the active live voice plugin. */
-suspend fun LifeAPI.readLiveVoiceVoices(): List<LiveVoiceVoice> {
-    val reply = exchange("/live-voice/voices", body = null, seconds = 15L, isSecret = true, refusal = LIVE_VOICE_LINK_ONLY)
-    return when (reply.code) {
-        200 -> readable<LiveVoiceVoicesResponse>(reply.text).voices
-        204 -> emptyList()
-        401 -> throw LifeError.Failed(MCPClient.NOT_SIGNED_IN, 401, hasGone = false)
-        403 -> throw LifeError.Failed(LIVE_VOICE_LINK_ONLY, 403)
-        else -> throw LifeError.Failed("Life answered ${reply.code}.", reply.code)
+/** `GET /live-voice/voices`: returns the voices offered by the active live voice plugin (up to 2 MiB). */
+suspend fun LifeAPI.readLiveVoiceVoices(): List<LiveVoiceVoice> =
+    watch("/live-voice/voices", idleSeconds = 15L, refusal = LIVE_VOICE_LINK_ONLY) { response ->
+        when (response.code) {
+            204 -> emptyList()
+            200 -> {
+                val source = response.body.source()
+                if (source.request(LIVE_VOICE_VOICES_MAX_BYTES + 1)) {
+                    throw LifeError.Failed("Life's answer is too long.")
+                }
+                readable<LiveVoiceVoicesResponse>(source.readUtf8()).voices
+            }
+            403 -> throw LifeError.Failed(LIVE_VOICE_LINK_ONLY, 403)
+            else -> throw MCPClient.refusalOf(response)
+        }
     }
-}
 
 /** `GET /live-voice/voices/:id/sample`: fetches a WAV sample for the voice over the Mac link. */
 suspend fun LifeAPI.readLiveVoiceSample(voiceId: String): ByteArray {

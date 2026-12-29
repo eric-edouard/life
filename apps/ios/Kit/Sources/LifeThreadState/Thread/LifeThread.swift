@@ -85,7 +85,10 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var progress: ThreadWireEntry.Progress?
     public var reminder: ThreadWireEntry.Reminder?
     public var reminders: [ThreadWireEntry.Reminder]?
+    /// What his words were about: the header over them in his bubble.
+    public var about: ThreadWireEntry.About?
     public var peerDirect: ThreadWireEntry.PeerDirect?
+    public var voiceExchange: ThreadWireEntry.VoiceExchange?
     public var hostUpdate: ThreadWireEntry.HostUpdateNotice?
     /// The entry whose questions these words answer (`QuestionReply`).
     public var answersQuestionsOf: Int?
@@ -103,6 +106,10 @@ public enum LivePart: Equatable, Sendable {
 
     public var isVisualLoading: Bool {
         if case .visualLoading = self { true } else { false }
+    }
+    /// A visual, drawn or still loading: it keeps its own actions' room.
+    public var isVisual: Bool {
+        if case .block(.visual) = self { true } else { isVisualLoading }
     }
 }
 
@@ -134,8 +141,10 @@ public final class LiveAnswer {
     public var isVisualLoading: Bool { parts.contains(where: \.isVisualLoading) }
     /// True once any prose, visual slot, or block has streamed on screen (suppresses duplicate arrival animations).
     public var hasStreamedContent: Bool { !parts.isEmpty }
-    /// This answer was counted in `answersBegun`.
-    @ObservationIgnored internal var hasBegun = false
+    /// Its first words came (counted in `answersBegun`). It changes once, where `parts` changes with every word.
+    internal var hasBegun = false
+    /// Something of it shows besides the working line. Never reads `parts`, so the thread can ask it as words stream.
+    public var isShown: Bool { hasBegun || connection != nil || faceID != nil }
     /// A Face ID check this answer confirms in place, once Life asked one.
     public var faceID: InlineFaceID?
     public init() {}
@@ -407,9 +416,7 @@ public final class LifeThread {
             !pending.contains(where: { $0.phase == .sending || $0.phase == .waiting }),
             let suggestion = promptSuggestion
         else { return nil }
-        guard let latest = entries.last, latest.phase == .answered else { return nil }
-        let effectiveReplyEntry = latest.replyEntry ?? latest.entry
-        guard effectiveReplyEntry == suggestion.entry else { return nil }
+        guard let latest = entries.last, latest.phase == .answered, latest.entry == suggestion.entry else { return nil }
         return suggestion.text
     }
     /// The entries whose question still waits, as Life's last whole read said.
@@ -1357,7 +1364,8 @@ public final class LifeThread {
             handed: w.handed,
             reactions: w.reactions, progress: w.progress, reminder: w.reminder,
             reminders: w.reminders?.compactMap { $0.row(at: now()) },
-            peerDirect: w.peerDirect,
+            about: w.about, peerDirect: w.peerDirect,
+            voiceExchange: w.voiceExchange,
             hostUpdate: w.hostUpdate,
             answersQuestionsOf: QuestionReply.parse(w.askKey)?.entry)
     }
@@ -1459,11 +1467,12 @@ public final class LifeThread {
             || stoppableWireKey != nil
     }
 
-    /// One working line while follow-ups are in transit (including recent server-originated spoken asks). Only the server can join their answers.
+    /// The one message whose line says Life is at work: his newest still open, spoken ones included. Words Life already
+    /// said stay with the message they followed.
     public var activityID: UUID? {
         let current = now()
-        return entries.first {
-            $0.phase == .sending && $0.replyEntry == nil
+        return entries.last {
+            $0.phase == .sending
                 && (live[$0.id] != nil || $0.progress != nil
                     || ($0.entry != nil && current.timeIntervalSince($0.at) < 600))
         }?.id
@@ -1608,6 +1617,7 @@ public final class LifeThread {
         var merged = incoming
         merged.memoryReceipt = incoming.memoryReceipt ?? current.memoryReceipt
         merged.peerDirect = incoming.peerDirect ?? current.peerDirect
+        merged.voiceExchange = incoming.voiceExchange ?? current.voiceExchange
         merged.hostUpdate = incoming.hostUpdate ?? current.hostUpdate
         keepNewerReminders(of: current, in: &merged)
         if !currentSettled && !incomingSettled, let currentProgress = current.progress {
@@ -1745,7 +1755,7 @@ public final class LifeThread {
     /// Submit words or files and preserve the screen for retries.
     @discardableResult public func ask(
         _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false,
-        input: MainSessionRequest.Input? = nil, matter: String? = nil,
+        input: MainSessionRequest.Input? = nil, matter: String? = nil, about: ThreadWireEntry.About? = nil,
         continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil, closed: Bool = false,
         isPartlyUnconfirmed: Bool = false,
         at: Date? = nil, key: String? = nil, tapped: ThreadNotification.TappedAnswer? = nil
@@ -1759,7 +1769,7 @@ public final class LifeThread {
             key: key ?? UUID().uuidString, phase: .sending, tap: tap ? true : nil,
             input: wakeStart == nil && !tap ? input : nil, matter: matter, continues: continues,
             wakeStart: wakeStart, speechStart: speechStart, closed: closed ? true : nil,
-            isPartlyUnconfirmed: isPartlyUnconfirmed ? true : nil, screen: screen,
+            isPartlyUnconfirmed: isPartlyUnconfirmed ? true : nil, screen: screen, about: about,
             answersQuestionsOf: answered, tapped: tapped)
         promptSuggestion = nil
         if wakeStart == nil { askedKey = entry.key }
@@ -1840,9 +1850,9 @@ public final class LifeThread {
     /// Called synchronously when the owner cancels an active "Hey Life" wake so the app can abort in-flight verification.
     public var onCancelHeyLife: (@MainActor () -> Void)?
 
-    /// Quietly clears a `.transcribing` wake held by a quiet range (no error card, no host cancel needed).
-    public func dismissHeldHeyLife(ask id: UUID) {
-        heyLife.dismissHeld(ask: id)
+    /// Quietly clears a wake that starts nothing (`SpokenAsks.dismiss`).
+    public func dismissHeyLife(ask id: UUID, why: String) {
+        heyLife.dismiss(ask: id, why: why)
     }
 
     /// Stops listening and cancels a local "Hey Life" ask before Life has an entry for it, propagating cancellation to
@@ -1900,17 +1910,20 @@ public final class LifeThread {
         if changed, pairing == currentPairing { save() }
     }
 
+    private static func screen(on about: ThreadWireEntry.About) -> MainSessionScreen {
+        MainSessionScreen(open: about.ref, tab: "thread", title: about.title)
+    }
+
     /// Ask about the open item or matter.
     @discardableResult public func tell(
-        about ref: String, titled title: String, matter: String? = nil, _ words: String, files: [ThreadFile] = [],
+        about: ThreadWireEntry.About, matter: String? = nil, _ words: String, files: [ThreadFile] = [],
         input: MainSessionRequest.Input? = nil
     ) -> UUID? {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        let said = matter != nil ? words : words.isEmpty ? "About \(title)" : "About \(title): \(words)"
         guard !words.isEmpty || !files.isEmpty else { return nil }
         return ask(
-            said, files: files, screen: MainSessionScreen(open: ref, tab: "thread", title: title),
-            input: input, matter: matter)
+            matter != nil ? words : about.told(words), files: files, screen: Self.screen(on: about),
+            input: input, matter: matter, about: about)
     }
 
     /// A change on his phone (a permission, a screen opened), kept for his next words: one per key, the latest.
@@ -1972,8 +1985,8 @@ public final class LifeThread {
             else { return }
             retried.insert(number)
             ask(
-                old.words, files: old.files ?? [], screen: screen, input: old.input,
-                matter: old.matter, key: keyAgain(for: old))
+                old.words, files: old.files ?? [], screen: old.about.map(Self.screen(on:)) ?? screen, input: old.input,
+                matter: old.matter, about: old.about, key: keyAgain(for: old))
             return
         }
         let pairing = currentPairing
@@ -2458,9 +2471,7 @@ public final class LifeThread {
                 guard let line = MainSessionLine(data) else { continue }
                 if case .status(.received) = line { await confirmTapped(id) }
                 // Cold replay can send just the identity and the saved answer, without the original prefix.
-                if case let .thinking(entry?, replyEntry) = line {
-                    update(id) { ($0.entry, $0.replyEntry) = (entry, replyEntry) }
-                }
+                if case .thinking(let entry?) = line { update(id) { $0.entry = entry } }
                 position += 1
                 if answer.connection != nil, position >= answer.lineCount { answer.connection = nil }
                 guard position > answer.lineCount else { continue }
@@ -2511,7 +2522,7 @@ public final class LifeThread {
         var closedTap: ThreadNotification.TappedAnswer?
         switch outcome {
         case let .success(.reply(number, replyEntry, text, refs, reaction, acts)):
-            // A follow-up answered on its own keeps its answer; one answered with the earlier ask shares that one.
+            // One with no words of its own was answered on another message of his.
             if !text.isEmpty || replyEntry != nil { update(id) { $0.replyEntry = text.isEmpty ? replyEntry : nil } }
             if !text.isEmpty { answerBegan(answer, id: id) }
             if pending.first(where: { $0.id == id })?.replyEntry == nil {
@@ -2663,7 +2674,7 @@ public final class LifeThread {
     }
 
     private func answerBegan(_ answer: LiveAnswer, id: UUID) {
-        guard !answer.hasBegun, pending.first(where: { $0.id == id })?.replyEntry == nil else { return }
+        guard !answer.hasBegun else { return }
         answer.hasBegun = true
         answersBegun += 1
     }

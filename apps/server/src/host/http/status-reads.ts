@@ -33,6 +33,7 @@ import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
 import type { Integration } from "../integrations/integrations";
 import { integrationsNow } from "../integrations/integrations";
 import {
+  latestCallsOf,
   latestMessagesOf,
   LatestMessagesQuery,
 } from "../messaging/latest-messages";
@@ -106,7 +107,7 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 // - `GET /running-matters`: the agent service's read of the running matters (`callRunningMatters`), in a worker
 //   (`runningMattersInWorker`): read cold on this thread they freeze every request of his phone for seconds.
 // - `GET /owner-situation`: its read of his situation (`callOwnerSituation`), as his own page shows it now.
-// - `POST /latest-messages`: its read of the newest chat messages (`callLatestMessages`), on the shared warm `liveFold`.
+// - `POST /latest-messages`: its read of the newest chat messages and phone calls (`callLatestMessages`), on the shared warm `liveFold`.
 // Every route is admitted by `localAdmission` first: the loopback `Host`, no browser `Origin`, and the local key. Sign-in answers are never echoed in errors or logged.
 
 const ActivityContentQuery = z
@@ -401,8 +402,11 @@ export function createStatusReads(
       if (!parsed.success) {
         return text("not a latest messages query", 400);
       }
+      const { known } = parsed.data;
+      const { calls, seen } = latestCallsOf(known);
+      const latest = latestMessagesOf(await liveFold(), { known });
       return Response.json(
-        latestMessagesOf(await liveFold(), { known: parsed.data.known }),
+        { ...latest, calls, seen: { ...latest.seen, ...seen } },
         { headers: HEADERS }
       );
     })

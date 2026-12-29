@@ -1,5 +1,5 @@
 // Zero-dependency Bun stdio JSON-RPC live_voice plugin for Google Gemini Live.
-// Privacy: sends microphone audio, recent Life context, contact names and Life answers to generativelanguage.googleapis.com during a live voice conversation; turn off by disabling or removing the gemini-live plugin.
+// Privacy: sends microphone audio, recent exchanges with Life, what lands in the Life chat meanwhile, contact names and Life answers to generativelanguage.googleapis.com during a live voice conversation; turn off by disabling or removing the gemini-live plugin.
 
 import { createInterface } from "node:readline";
 
@@ -13,6 +13,7 @@ const MAX_PCM_CHUNK_BYTES = 60 * 1024;
 const SOFT_TICK_INTERVAL_MS = 2_600;
 const QUIET_BEFORE_TICK_MS = 1_500;
 const ASK_LIFE_HEARD_WAIT_MS = 150;
+const MAX_EXCHANGE_CHARS = 8_000;
 const GOODBYE_DRAIN_MS = 8_000;
 const SETUP_TIMEOUT_MS = 12_000;
 const SAMPLE_TIMEOUT_MS = 12_000;
@@ -114,101 +115,87 @@ export interface RawGeminiVoice {
   id?: string;
   language_code?: string;
   name?: string;
+  pitch?: string;
 }
 
+/** One voice as Life shows it (`liveVoice.voices`). */
+export interface ListedVoice {
+  age?: number;
+  detail?: string;
+  gender?: "female" | "male" | "neutral";
+  id: string;
+  language?: string;
+  name: string;
+  pitch?: "high" | "low" | "medium";
+  place?: string;
+}
+
+const AGE_RE = /\b(\d{1,3})-year-old\b/;
+const PLACE_RE = /\bfrom (?:the )?([^.,]+)[^.]*\./i;
+const SOUND_RE = /\b(?:voice is|voice has|sounds|tone is) ([^.]+)\.?\s*$/i;
+const GENDERS = ["female", "male", "neutral"] as const;
+const PITCHES = ["high", "low", "medium"] as const;
+
 /**
- * Filters Gemini prebuilt voices:
- * - All ~30 base voices with no locale prefix and no trailing `-digits`.
- * - For a chosen language (`language !== "Automatic"`), up to 12 localized voices balanced across genders.
+ * Every Gemini voice. The named ones ("Aoede") speak any language. The others are made for one, and Google numbers them
+ * ("Authoritative Advisor 7"), so each is named by how its description says it sounds.
  */
-export function filterGeminiVoices(
-  rawVoices: readonly RawGeminiVoice[],
-  language: string
-): { detail?: string; id: string; name: string }[] {
-  const targetCode = LANGUAGE_CODE_MAP[language]?.toLowerCase();
+export function listGeminiVoices(
+  rawVoices: readonly RawGeminiVoice[]
+): ListedVoice[] {
   const seen = new Set<string>();
-  const base: { detail?: string; id: string; name: string }[] = [];
-  const femaleLocalized: { detail?: string; id: string; name: string }[] = [];
-  const maleLocalized: { detail?: string; id: string; name: string }[] = [];
-  const otherLocalized: { detail?: string; id: string; name: string }[] = [];
-
-  for (const item of rawVoices) {
+  return rawVoices.flatMap((item) => {
     const rawId = (item.id ?? item.name ?? "").replace(/^voices\//, "").trim();
-    if (rawId.length === 0) continue;
     const id = rawId.toLowerCase();
-    if (seen.has(id)) continue;
-
+    if (id.length === 0 || seen.has(id)) return [];
     const isLocalized = LOCALE_PREFIX_RE.test(id);
-    const displayName = (item.display_name ?? item.displayName)?.trim();
-    const entry = {
-      ...(item.description !== undefined && item.description.length > 0
-        ? { detail: item.description.slice(0, 200) }
-        : {}),
-      id,
-      name:
-        displayName !== undefined && displayName.length > 0
-          ? displayName
-          : isLocalized
-            ? rawId
-            : titleCase(id),
-    };
-
-    if (!isLocalized) {
-      if (TRAILING_DIGITS_RE.test(id)) continue;
-      seen.add(id);
-      base.push(entry);
-      continue;
-    }
-
-    if (targetCode === undefined) continue;
-    const itemLang = (item.language_code ?? "").toLowerCase();
-    const matchesLang =
-      itemLang === targetCode || id.startsWith(`${targetCode}-`);
-    if (!matchesLang) continue;
+    // An older take of a named voice ("aoede-2").
+    if (!isLocalized && TRAILING_DIGITS_RE.test(id)) return [];
     seen.add(id);
-    const gender = (item.gender ?? "").toLowerCase();
-    if (gender === "female") femaleLocalized.push(entry);
-    else if (gender === "male") maleLocalized.push(entry);
-    else otherLocalized.push(entry);
-  }
+    const description = item.description?.trim() ?? "";
+    const displayName = (item.display_name ?? item.displayName)?.trim() ?? "";
+    const gender = GENDERS.find((g) => g === item.gender?.toLowerCase());
+    const pitch = PITCHES.find((p) => p === item.pitch?.toLowerCase());
+    const traits = {
+      ...(gender === undefined ? {} : { gender }),
+      ...(pitch === undefined ? {} : { pitch }),
+    };
+    const ownName = displayName.length > 0 ? displayName : titleCase(rawId);
+    if (!isLocalized) {
+      // "Soft, calm, and soothing voice with a higher pitch. Recommended for…"
+      const detail = description.split(" voice")[0]?.slice(0, 200) ?? "";
+      return [
+        {
+          ...traits,
+          ...(detail.length > 0 ? { detail } : {}),
+          id,
+          name: ownName,
+        },
+      ];
+    }
+    const age = Number(AGE_RE.exec(description)?.[1] ?? 0);
+    const place = PLACE_RE.exec(description)?.[1]?.trim().slice(0, 60) ?? "";
+    const sound = SOUND_RE.exec(description)?.[1]?.trim().slice(0, 120) ?? "";
+    return [
+      {
+        ...traits,
+        ...(age > 0 && age <= 120 ? { age } : {}),
+        id,
+        language: item.language_code ?? id.split("-").slice(0, 2).join("-"),
+        name: sound.length > 0 ? titleCase(sound) : ownName,
+        ...(place.length > 0 ? { place } : {}),
+      },
+    ];
+  });
+}
 
-  // Pick up to 12 localized voices, balancing female and male voices.
-  const localized: { detail?: string; id: string; name: string }[] = [];
-  const maxLocalized = 12;
-  let fi = 0;
-  let mi = 0;
-  let oi = 0;
-  while (localized.length < maxLocalized) {
-    let added = false;
-    if (fi < femaleLocalized.length && localized.length < maxLocalized) {
-      const f = femaleLocalized[fi++];
-      if (f !== undefined) {
-        localized.push(f);
-        added = true;
-      }
-    }
-    if (mi < maleLocalized.length && localized.length < maxLocalized) {
-      const m = maleLocalized[mi++];
-      if (m !== undefined) {
-        localized.push(m);
-        added = true;
-      }
-    }
-    if (
-      !added &&
-      oi < otherLocalized.length &&
-      localized.length < maxLocalized
-    ) {
-      const o = otherLocalized[oi++];
-      if (o !== undefined) {
-        localized.push(o);
-        added = true;
-      }
-    }
-    if (!added) break;
-  }
-
-  return [...base, ...localized];
+/** The language a voice is made for, in English ("French"); none for a voice that speaks any. */
+export function languageOfVoice(voiceId: string): string | undefined {
+  return LOCALE_PREFIX_RE.test(voiceId)
+    ? new Intl.DisplayNames("en", { type: "language" }).of(
+        voiceId.split("-")[0] ?? ""
+      )
+    : undefined;
 }
 
 function splitPcmBase64(b64: string): string[] {
@@ -288,6 +275,15 @@ export class GeminiLiveSession {
   private socket: WebSocket | null = null;
   private readonly speed: number;
   private tickTimer: ReturnType<typeof setInterval> | undefined;
+  /** News from his chat that came while the voice spoke: given to it once it stops. */
+  private waitingNews: string[] = [];
+  /** What he said that this turn answers, set when the voice first speaks in it. */
+  private turnHeard: string | undefined;
+  /** Whether this turn asked Life, so Life's own entry holds it. */
+  private turnAsked = false;
+  /** Whether this turn tells an answer of Life's, already in his chat. */
+  private turnTellsAnswer = false;
+  private nextTurnTellsAnswer = false;
 
   constructor(params: {
     apiKey: string;
@@ -370,7 +366,8 @@ export class GeminiLiveSession {
                 parameters: {
                   properties: {
                     words: {
-                      description: "The user's question or request for Life.",
+                      description:
+                        "The user's question or request, as you understood it. Life also gets the transcript.",
                       type: "STRING",
                     },
                   },
@@ -534,6 +531,62 @@ export class GeminiLiveSession {
     });
   }
 
+  /** Gives the voice what landed in his chat, for it to know and not to answer (`turnComplete: false` makes no sound). */
+  context(text: string): void {
+    if (this.closed) return;
+    if (this.isModelSpeaking) {
+      this.waitingNews.push(text);
+      return;
+    }
+    this.sendJson({
+      clientContent: {
+        turnComplete: false,
+        turns: [{ parts: [{ text: `[Chat]\n${text}` }], role: "user" }],
+      },
+    });
+  }
+
+  private noteVoice(): void {
+    this.sawVoiceSinceHeard = true;
+    this.turnHeard ??= this.currentHeard.trim();
+  }
+
+  /** Marks Life's answer as what the voice tells next: this turn, or the one after when it is already speaking. */
+  private noteAnswerGiven(): void {
+    if (this.isModelSpeaking) this.nextTurnTellsAnswer = true;
+    else this.turnTellsAnswer = true;
+  }
+
+  /** Ends a turn, spoken out or cut off: what the voice answered by itself goes to Life, once, then the turn is forgotten. */
+  private endTurn(): void {
+    const heard = this.turnHeard ?? "";
+    const said = this.currentSaid.trim();
+    const spoke = this.isModelSpeaking || said.length > 0;
+    if (
+      heard.length > 0 &&
+      said.length > 0 &&
+      !this.turnAsked &&
+      !this.turnTellsAnswer &&
+      !this.pendingGoodbye
+    ) {
+      this.io.notify("liveVoice.exchanged", {
+        conversation: this.conversation,
+        heard: heard.slice(0, MAX_EXCHANGE_CHARS),
+        said: said.slice(0, MAX_EXCHANGE_CHARS),
+      });
+    }
+    this.isModelSpeaking = false;
+    this.currentSaid = "";
+    this.turnHeard = undefined;
+    this.turnAsked = false;
+    // A cut turn completes a second time, with nothing spoken: the answer is still to be told.
+    if (spoke) {
+      this.turnTellsAnswer = this.nextTurnTellsAnswer;
+      this.nextTurnTellsAnswer = false;
+    }
+    for (const text of this.waitingNews.splice(0)) this.context(text);
+  }
+
   end(): void {
     if (this.closed) return;
     this.closed = true;
@@ -620,6 +673,7 @@ export class GeminiLiveSession {
         const name = typeof call.name === "string" ? call.name : "";
         const args = isRecord(call.args) ? call.args : {};
         if (name === "ask_life") {
+          this.turnAsked = true;
           void this.handleAskLifeCall(callId, args);
         } else if (name === "end_conversation") {
           this.handleEndConversationCall(callId);
@@ -631,8 +685,7 @@ export class GeminiLiveSession {
     if (!isRecord(content)) return;
 
     if (content.interrupted === true) {
-      this.isModelSpeaking = false;
-      this.currentSaid = "";
+      this.endTurn();
       this.playbackEndMs = now;
       this.bumpQuiet(now + quietMs);
       this.io.notify("liveVoice.interrupted", {
@@ -665,7 +718,7 @@ export class GeminiLiveSession {
       typeof outputTx.text === "string" &&
       outputTx.text.length > 0
     ) {
-      this.sawVoiceSinceHeard = true;
+      this.noteVoice();
       this.currentSaid += outputTx.text;
       this.bumpQuiet(now + quietMs);
       this.io.notify("liveVoice.said", {
@@ -681,7 +734,7 @@ export class GeminiLiveSession {
         const data = part.inlineData.data;
         if (typeof data !== "string" || data.length === 0) continue;
         this.isModelSpeaking = true;
-        this.sawVoiceSinceHeard = true;
+        this.noteVoice();
         const pcmBytes = Buffer.from(data, "base64").byteLength;
         const playMs = pcmBytes / PCM_BYTES_PER_MS_24K / this.speed;
         this.playbackEndMs = Math.max(now, this.playbackEndMs) + playMs;
@@ -696,11 +749,13 @@ export class GeminiLiveSession {
     }
 
     if (content.turnComplete === true) {
-      this.isModelSpeaking = false;
-      this.currentSaid = "";
-      this.currentHeard = "";
-      this.heardConsumedLen = 0;
-      this.sawVoiceSinceHeard = false;
+      // Words he said over the voice open the next turn: only answered ones are forgotten.
+      if (this.sawVoiceSinceHeard || this.turnAsked) {
+        this.currentHeard = "";
+        this.heardConsumedLen = 0;
+        this.sawVoiceSinceHeard = false;
+      }
+      this.endTurn();
       this.io.onTurnComplete?.();
       if (this.pendingGoodbye) {
         this.finishAndNotify("goodbye");
@@ -747,6 +802,9 @@ export class GeminiLiveSession {
     try {
       const result = await this.io.callHost("host.askLife", {
         conversation: this.conversation,
+        ...(modelWords.length > 0 && modelWords !== words
+          ? { reading: modelWords.slice(0, 8000) }
+          : {}),
         words,
       });
       const responsePayload = isRecord(result)
@@ -757,6 +815,7 @@ export class GeminiLiveSession {
                 ? result
                 : JSON.stringify(result ?? ""),
           };
+      this.noteAnswerGiven();
       this.sendJson({
         toolResponse: {
           functionResponses: [
@@ -770,6 +829,7 @@ export class GeminiLiveSession {
         },
       });
     } catch (error) {
+      this.noteAnswerGiven();
       this.sendJson({
         toolResponse: {
           functionResponses: [
@@ -818,9 +878,8 @@ export class GeminiLiveSession {
 
 export async function fetchGeminiVoices(
   apiKey: string,
-  language: string,
   apiBase = DEFAULT_API_BASE
-): Promise<{ detail?: string; id: string; name: string }[]> {
+): Promise<ListedVoice[]> {
   if (apiKey.length === 0) return FALLBACK_VOICES;
   try {
     const rawVoices: RawGeminiVoice[] = [];
@@ -858,6 +917,7 @@ export async function fetchGeminiVoices(
             ? { language_code: v.language_code }
             : {}),
           ...(typeof v.name === "string" ? { name: v.name } : {}),
+          ...(typeof v.pitch === "string" ? { pitch: v.pitch } : {}),
         });
       }
       const next =
@@ -869,8 +929,8 @@ export async function fetchGeminiVoices(
       if (next.length === 0) break;
       pageToken = next;
     }
-    const filtered = filterGeminiVoices(rawVoices, language);
-    return filtered.length > 0 ? filtered : FALLBACK_VOICES;
+    const listed = listGeminiVoices(rawVoices);
+    return listed.length > 0 ? listed : FALLBACK_VOICES;
   } catch {
     return FALLBACK_VOICES;
   }
@@ -892,9 +952,11 @@ export async function synthesizeGeminiSample(
     };
   });
 
+  // A voice made for one language is heard in it, whatever he set.
+  const spoken = languageOfVoice(voiceId) ?? language;
   const langPrompt =
-    language !== "Automatic"
-      ? `Speak in ${language}. Say this line naturally:`
+    spoken !== "Automatic"
+      ? `Speak in ${spoken}. Say this line naturally, translated:`
       : "Say this line naturally:";
   const sampleLine =
     "Hi, it's me. Your train is at ten, and there's still time for a coffee.";
@@ -1031,7 +1093,7 @@ function runStdioServer(): void {
     }
 
     if (method === "liveVoice.voices") {
-      void fetchGeminiVoices(apiKey(), settings.language)
+      void fetchGeminiVoices(apiKey())
         .then((voices) => respond({ voices }))
         .catch((err: unknown) =>
           fail(err instanceof Error ? err.message : String(err))
@@ -1091,6 +1153,13 @@ function runStdioServer(): void {
     if (method === "liveVoice.hear") {
       if (typeof params.pcm === "string") {
         active?.hear(params.pcm);
+      }
+      return;
+    }
+
+    if (method === "liveVoice.context") {
+      if (typeof params.text === "string") {
+        active?.context(params.text);
       }
       return;
     }

@@ -54,6 +54,7 @@ data class RequestThreadItem(
         val ran: Ran? = null,
         val matter: RequestForOwner.MatterRef? = null,
         val onMatters: List<RequestForOwner.MatterRef> = emptyList(),
+        val plugin: RequestForOwner.PluginCard? = null,
     ) {
         @Serializable data class Answer(val at: WireInstant? = null, val note: String? = null, val options: List<String> = emptyList())
         @Serializable data class Rate(val mark: RatingMark? = null)
@@ -75,10 +76,21 @@ data class RequestThreadItem(
         }
     }
 
+    /** How it stands once closed, in the words Life's record says over a reply to it (`lineOf`, `reply-about.ts`); null while it is open. */
+    val replyLine: String? get() = when {
+        closed == null -> null
+        closed.sent != null -> "Sent"
+        closed.withdrawn != null || state == State.OUTDATED -> "No longer needed"
+        closed.answer == null || asked?.doneSeen?.state == RequestForOwner.DoneSeen.State.SEEN -> "Done"
+        closed.options.any { it.discards && it.id in closed.answer.options } -> "Discarded"
+        else -> "Answered"
+    }
+
     val title: String? get() = card?.title ?: closed?.title
     val question: String? get() = card?.question ?: closed?.question
     val context: String? get() = card?.context ?: closed?.context
     val draft: Draft? get() = (card ?: asked)?.draft
+    val pluginCard: RequestForOwner.PluginCard? get() = card?.plugin ?: asked?.plugin ?: closed?.plugin
 
     /** The matter this request belongs to, in any state (open, queued, settled, outdated, or draft). */
     val matterRef: RequestForOwner.MatterRef?

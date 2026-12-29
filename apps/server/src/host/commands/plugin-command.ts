@@ -6,6 +6,7 @@ import { OWNER_ASKER } from "../../core/life-names";
 import { PluginId } from "../../core/plugin-id";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import type { PluginManifest } from "../../plugins/contract";
+import { pluginCardOf } from "../../plugins/plugin-card-facts";
 import {
   listPluginSecretNames,
   setPluginSecret,
@@ -78,7 +79,7 @@ function approvalContextOf(info: InstalledPluginInfo): string {
       : []),
     ...(info.capabilities?.includes("live_voice") === true
       ? [
-          "During a voice conversation, receives microphone audio, recent Life messages, the current situation, contact names and Life's answers.",
+          "During a voice conversation, receives microphone audio, your recent Life messages and those that come meanwhile, contact names and Life's answers.",
         ]
       : []),
     `Plugin: ${info.name ?? id} (${id})`,
@@ -105,13 +106,21 @@ export function pluginApprovalAskOf(
     deadline: new Date(now.getTime() + APPROVAL_DEADLINE_MS).toISOString(),
     onSilence: null,
     options: [
-      { id: "allow", label: "Allow" },
-      { icon: "drop" as const, id: "deny", label: "Deny" },
+      { id: "allow", label: verb === "install" ? "Add plugin" : "Turn on" },
+      // Never "Not now": Life reads those words as Later, and hides a Later its own button gives.
+      {
+        icon: "no" as const,
+        id: "deny",
+        label: verb === "install" ? "Don’t add" : "Keep off",
+      },
     ],
     push: "now" as const,
-    question: `${clipOneLine(`Allow plugin "${label}" (${pluginId}) to run on this computer`, 119)}?`,
+    question: `${clipOneLine(`${verb === "install" ? "Add" : "Turn on"} ${label}`, 119)}?`,
     recommended: "allow",
-    title: clipOneLine(`Allow plugin ${label}`, 80),
+    title: clipOneLine(
+      `${verb === "install" ? "Add" : "Turn on"} ${label}`,
+      80
+    ),
   };
 }
 
@@ -132,7 +141,15 @@ async function requestPluginApproval(
   const submitted = await submitOwnerRequest(
     OWNER_ASKER,
     pluginApprovalAskOf(info, verb, now),
-    now
+    now,
+    undefined,
+    {
+      plugin: pluginCardOf(
+        info,
+        pluginId,
+        verb === "install" ? "add" : "turnOn"
+      ),
+    }
   );
   setPluginPendingApproval(
     pluginId,
@@ -194,7 +211,7 @@ export function buildPluginCommand(slot: ExitSlot): Command {
         }
         const requestId = await requestPluginApproval(info, "install");
         writeLine(
-          `installed ${info.id ?? info.dir} — pending approval (request ${requestId}) — tap Allow on your phone, or re-run with --yes`
+          `installed ${info.id ?? info.dir} — pending approval (request ${requestId}) — answer it on your phone, or re-run with --yes`
         );
         return 0;
       }),
@@ -225,7 +242,7 @@ export function buildPluginCommand(slot: ExitSlot): Command {
         }
         const requestId = await requestPluginApproval(info, "enable");
         writeLine(
-          `pending approval (request ${requestId}) — tap Allow on your phone, or re-run with --yes`
+          `pending approval (request ${requestId}) — answer it on your phone, or re-run with --yes`
         );
         return 0;
       }),

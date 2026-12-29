@@ -84,21 +84,18 @@ struct ThreadView: View, Equatable {
         of turn: ThreadTimeline.Turn, at index: Int, in timeline: ThreadTimeline, isLatest: Bool
     ) -> BlockActions {
         var actions = isLatest ? self.actions : BlockActions()
-        if let entry = asked(in: turn) {
-            let questions = thread.questions(in: entry)
-            if !questions.isEmpty {
-                actions.questions = QuestionTurn(
-                    asked: questions,
-                    thread: thread,
-                    hasReplyDirectlyBelow: hasReplyDirectlyBelow(questions: questions, turnAt: index, in: timeline),
-                    answer: { question, words in
-                        thread.answerQuestion(
-                            question, in: entry, with: words, screen: cards.threadScreen())
-                    },
-                    reopen: { thread.reopenQuestion($0, in: entry) },
-                    writeOwn: { fillAsk?.answer(entry, $0) },
-                    keepInView: keepAboveField)
-            }
+        let questions = thread.questions(in: turn.entry)
+        if !questions.isEmpty {
+            actions.questions = QuestionTurn(
+                asked: questions,
+                thread: thread,
+                hasReplyDirectlyBelow: hasReplyDirectlyBelow(questions: questions, turnAt: index, in: timeline),
+                answer: { question, words in
+                    thread.answerQuestion(question, in: turn.entry, with: words, screen: cards.threadScreen())
+                },
+                reopen: { thread.reopenQuestion($0, in: turn.entry) },
+                writeOwn: { fillAsk?.answer(turn.entry, $0) },
+                keepInView: keepAboveField)
         }
         return actions
     }
@@ -121,23 +118,17 @@ struct ThreadView: View, Equatable {
     private func suppressesWorkingLine(
         for turn: ThreadTimeline.Turn, at index: Int, in timeline: ThreadTimeline
     ) -> Bool {
-        guard let response = turn.response, response.phase == .sending,
-            let above = timeline.questionTurnAbove(replyAt: index),
-            let entry = asked(in: above)
+        guard turn.entry.phase == .sending,
+            let above = timeline.questionTurnAbove(replyAt: index)
         else { return false }
-        let questions = thread.questions(in: entry)
+        let questions = thread.questions(in: above.entry)
         guard questions.contains(where: { $0.state == .open }) else { return false }
         return questions.contains { asked in
             if case .answered = asked.state, case .working(let id) = asked.delivery {
-                return id == response.id
+                return id == turn.entry.id
             }
             return false
         }
-    }
-
-    /// The entry whose answer `turn` draws.
-    private func asked(in turn: ThreadTimeline.Turn) -> ThreadEntry? {
-        turn.origin == nil ? turn.response : turn.entry
     }
 
     /// Scrolls up only as far as a question's end needs to clear the field, and never past its start.
@@ -196,17 +187,16 @@ struct ThreadView: View, Equatable {
                 let isNew = turn.id == sentBubbleID
                 let isLatestAsk = turn.entry.id == latestVisibleEntryID
                 let isAcceptedVoice = turn.entry.spoken != nil || turn.entry.wakeStart != nil
-                let questions = asked(in: turn).map(thread.questions) ?? []
+                let questions = thread.questions(in: turn.entry)
                 let replyDirectlyBelow = hasReplyDirectlyBelow(questions: questions, turnAt: index, in: timeline)
                 let suppressesWorking = suppressesWorkingLine(for: turn, at: index, in: timeline)
-                let hasResponse =
-                    turn.response.map { hasVisibleResponse($0, suppressesWorkingLine: suppressesWorking) } ?? false
+                let hasResponse = hasVisibleResponse(turn.entry, suppressesWorkingLine: suppressesWorking)
                 UnchangedTurn(
                     turn: turn, isLatest: isLatest, isLatestAsk: isLatestAsk, isNew: isNew,
                     isLastOwnerBubble: isLastOwnerBubble,
                     tracksUnreadAnswerStart: onUnreadAnswerStart != nil,
                     hasResponse: hasResponse,
-                    isVoiceConfirmed: turn.response.map(isVoiceConfirmed) ?? false,
+                    isVoiceConfirmed: isVoiceConfirmed(for: turn.entry),
                     canStop: isAcceptedVoice && thread.canStop(entryID: turn.entry.id),
                     stopState: isAcceptedVoice ? thread.stopState(for: turn.entry.id) : nil,
                     questions: questions, hasReplyDirectlyBelow: replyDirectlyBelow,
@@ -253,9 +243,12 @@ struct ThreadView: View, Equatable {
         return VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
             if turn.hasQuestion {
                 let isAcceptedVoice = entry.spoken != nil || entry.wakeStart != nil || entry.pressId != nil
+                let questionWords = entry.voiceExchange?.heard ?? entry.words
                 VStack(alignment: .trailing, spacing: 0) {
                     ThreadTurnQuestion(
-                        words: entry.words, spoken: entry.spoken, isFromPendant: isAcceptedVoice,
+                        words: entry.about?.own(questionWords) ?? questionWords, about: entry.about,
+                        spoken: entry.spoken,
+                        isFromPendant: isAcceptedVoice,
                         files: entry.files ?? [],
                         answers: thread.questionAnswered(by: entry).map { AnswerPart.plainText(of: [.markdown($0)]) },
                         state: entry.phase == .waiting
@@ -267,11 +260,11 @@ struct ThreadView: View, Equatable {
                     ) { thread.askAgain(entry.id, screen: cards.threadScreen()) }
                     .modifier(SentBubbleArrival(isNew: isNew))
                     if isLastOwnerBubble {
-                        SentBubbleEndAnchor()
+                        SentBubbleEndAnchor(hasReplyHeader: entry.about != nil)
                     }
                 }
             }
-            if entry.pressId != nil, entry.phase == .sending, entry.replyEntry == nil, !hasResponse {
+            if entry.pressId != nil, entry.phase == .sending, !hasResponse {
                 // A press Life has not taken yet: its first word is Life's own.
                 StepsLine(verb: ThreadEntry.pressLabel).appears(Motion.fade)
             }
@@ -281,20 +274,20 @@ struct ThreadView: View, Equatable {
                 LateReplyView(late: entry, origin: origin, actions: actions) {
                     thread.scroll.go(.entry(origin.id))
                 }
-            } else if let response = turn.response, hasResponse {
+            } else if hasResponse {
                 // A late report on another task must not hide Continue on his last ask.
                 EntryView(
                     life: life,
-                    entry: response,
+                    entry: entry,
                     thread: thread,
                     isLatestAsk: isLatestAsk,
                     isLatest: isLatest,
                     actions: actions,
                     suppressesWorkingLine: suppressesWorkingLine,
-                    voiceCandidate: candidate(for: response),
-                    isVoiceConfirmed: isVoiceConfirmed(for: response),
+                    voiceCandidate: candidate(for: entry),
+                    isVoiceConfirmed: isVoiceConfirmed(for: entry),
                     onVoiceConfirmFinished: { outcome in
-                        finishVoiceConfirm(for: response, outcome: outcome)
+                        finishVoiceConfirm(for: entry, outcome: outcome)
                     }
                 )
                 .background {
@@ -349,17 +342,16 @@ struct ThreadView: View, Equatable {
     {
         guard case .turn(let turn, _, _, _) = line else { return true }
         if turn.origin != nil { return true }
-        guard let response = turn.response else { return false }
         return hasVisibleResponse(
-            response, suppressesWorkingLine: suppressesWorkingLine(for: turn, at: index, in: timeline))
+            turn.entry, suppressesWorkingLine: suppressesWorkingLine(for: turn, at: index, in: timeline))
     }
 
     /// Avoids inserting an empty `EntryView` inside `VStack(spacing: speakerGap)` when consecutive owner bubbles
     /// arrive before Life answers (which stacked a phantom `speakerGap` on top of `turnGap`).
-    /// Never reads `live.words`/`.stage`/`.faceID` here so streaming tokens redraw only the active `EntryView`,
+    /// Never reads `live.words`/`.parts`/`.stage` here so streaming tokens redraw only the active `EntryView`,
     /// never `ThreadView.body`.
     private func hasVisibleResponse(_ entry: ThreadEntry, suppressesWorkingLine: Bool = false) -> Bool {
-        if thread.live[entry.id] != nil { return true }
+        if let live = thread.live[entry.id], live.isShown || thread.activityID == entry.id { return true }
         if entry.answer != nil, !thread.parts(of: entry).isEmpty { return true }
         if entry.phase == .failed || entry.phase == .stopped { return true }
         if thread.activityID == entry.id { return !suppressesWorkingLine }
@@ -927,9 +919,9 @@ struct ThreadView: View, Equatable {
             let start = max(0, first - Self.prewarmTurns)
             let upcoming = lines[start..<first].flatMap { line -> [String] in
                 guard case .turn(let turn, _, _, _) = line,
-                    let response = turn.response, response.answer != nil
+                    turn.entry.answer != nil
                 else { return [] }
-                return thread.parts(of: response).compactMap { part in
+                return thread.parts(of: turn.entry).compactMap { part in
                     if case .markdown(let text) = part { return text }
                     return nil
                 }
@@ -1262,6 +1254,8 @@ private struct EntryView: View {
         let isFolded = entry.reminder.map { [.done, .later, .stopped, .set].contains($0.state) } == true
         let items = isFolded ? [] : answerItems(live: live)
         let direct = live == nil ? entry.peerDirect.map(DirectAnswer.init) : nil
+        // His next message took over, so nothing more is written here. `live` first: a settled row never follows the activity.
+        let isPassed = live.map { !$0.parts.contains(where: \.isVisual) && thread.activityID != entry.id } ?? false
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if live == nil, let receipt = entry.memoryReceipt, !receipt.isEmpty {
                 WriteReceiptRow(receipt: receipt)
@@ -1278,24 +1272,31 @@ private struct EntryView: View {
                 let dynamicItems = Array(items.dropFirst(splitIndex))
                 if !contentItems.isEmpty {
                     AnswerWithActions(
-                        entry: live == nil ? entry : nil, parts: live == nil ? thread.parts(of: entry) : []
+                        entry: entry, isSettled: live == nil,
+                        keepsRoom: isPassed,
+                        parts: live == nil ? thread.parts(of: entry) : isPassed ? [.markdown("")] : []
                     ) {
-                        AnswerView(
-                            items: contentItems,
-                            actions: live == nil ? actions : BlockActions(),
-                            arrives: live == nil && wasLive && !wasStreamed,
-                            allowsVisual: true
-                        )
-                        // A long press selects his words in place; his reaction is in the selection's menu.
-                        .selectionMenu { _ in
-                            guard live == nil else { return [] }
-                            return [
-                                UIMenu(
-                                    title: "React", options: .displayInline,
-                                    children: Self.reactions.map { e in
-                                        UIAction(title: e) { _ in react(e) }
-                                    })
-                            ]
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                            AnswerView(
+                                items: contentItems,
+                                actions: live == nil ? actions : BlockActions(),
+                                arrives: live == nil && wasLive && !wasStreamed,
+                                allowsVisual: true
+                            )
+                            // A long press selects his words in place; his reaction is in the selection's menu.
+                            .selectionMenu { _ in
+                                guard live == nil else { return [] }
+                                return [
+                                    UIMenu(
+                                        title: "React", options: .displayInline,
+                                        children: Self.reactions.map { e in
+                                            UIAction(title: e) { _ in react(e) }
+                                        })
+                                ]
+                            }
+                            if live == nil, entry.voiceExchange != nil {
+                                VoiceExchangeLine()
+                            }
                         }
                     }
                 }
@@ -1322,6 +1323,7 @@ private struct EntryView: View {
                             stage: entry.pressId != nil && live.stage == .sending ? .thinking : live.stage,
                             isCompacting: thread.isCompacting)
                     )
+                    .comesAfter(words: live.words.reduce(0) { $0 + $1.utf8.count })
                     .appears(Motion.fade)
                 }
                 InlineFaceIDRow(live: live)
@@ -1504,6 +1506,20 @@ private struct EntryView: View {
         }
     }
 
+}
+
+/// Quiet muted line under an answer the live voice gave without asking Life.
+private struct VoiceExchangeLine: View {
+    var body: some View {
+        HStack(spacing: Metrics.Spacing.xs) {
+            Glyph(.wave, size: 12)
+                .accessibilityHidden(true)
+            Text("Answered by the voice")
+        }
+        .font(.meta)
+        .foregroundStyle(Palette.muted)
+        .accessibilityElement(children: .combine)
+    }
 }
 
 /// An agent's late reply: his ask as a quiet line (it takes him back to it), then the reply.

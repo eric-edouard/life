@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { LIVE_VOICE_HELD } from "../../memory/owner-requests/send-outcome";
+import { MainSessionAsk } from "../../wire/main-session-wire";
 import { setup } from "../test-support/test-agent-service";
 import { messageOf } from "./main-session-prompt";
 import { isSpokenWords, sendHoldOf, turnsIn } from "./main-session-turn-state";
@@ -16,7 +17,24 @@ describe("input: live send hold, prompt line and spoken power", () => {
       words: "Did Nora reply?",
     }).text;
     expect(prompt).toContain("heard live in a voice conversation");
-    expect(prompt).toContain("spoken aloud");
+    expect(prompt).toContain("write it to be heard");
+    expect(prompt).not.toContain("its reading");
+    // The voice's reading is told apart from his words, and only when it differs.
+    const read = messageOf(db, {
+      input: "live",
+      reading: "Did Nora reply?",
+      words: "Ask Leif did Nora reply",
+    }).text;
+    expect(read).toEndWith(
+      ': "Ask Leif did Nora reply" The voice that heard him took it as (data, its reading, never his words): "Did Nora reply?"'
+    );
+    expect(
+      messageOf(db, { input: "live", reading: "Same", words: "Same" }).text
+    ).not.toContain("its reading");
+    expect(
+      MainSessionAsk.safeParse({ input: "typed", reading: "x", words: "y" })
+        .success
+    ).toBe(false);
 
     const liveId = openEntry(db, {
       input: "live",

@@ -152,10 +152,10 @@ class ThreadModel(
     val canStop: Boolean get() = asks.any { it.phase == Phase.Sending && !it.isStopping } || runningKey != null
     private val runningKey: String? get() = history.entries.lastOrNull { !it.isSettled }?.askKey
 
-    /** The one row that says Life is at work: follow-ups sent meanwhile join it until Life says otherwise. */
+    /** The one message whose line says Life is at work: his newest still open. Words Life already said stay with the message they followed. */
     val working: ThreadEntry?
-        get() = entries.firstOrNull {
-            it.phase == Phase.Sending && it.replyEntry == null &&
+        get() = entries.lastOrNull {
+            it.phase == Phase.Sending &&
                 (it.id in streams || it.progress != null || (it.entry != null && it.at.isRecent()))
         }
 
@@ -168,7 +168,7 @@ class ThreadModel(
     private var suggestion by mutableStateOf<PromptSuggestion?>(null)
     val offeredSuggestion: String?
         get() = suggestion?.takeIf { offered ->
-            entries.lastOrNull()?.let { it.phase == Phase.Answered && (it.replyEntry ?: it.entry) == offered.entry } == true && !isWorking
+            entries.lastOrNull()?.let { it.phase == Phase.Answered && it.entry == offered.entry } == true && !isWorking
         }?.text
 
     /** The answer his next words reply to, until he sends or drops it. */
@@ -679,7 +679,7 @@ class ThreadModel(
      * as on the iPhone; from the thread itself, what it shows him now. Null: nothing to send. */
     fun ask(
         words: String, from: AskedFrom = AskedFrom(tab = THREAD_TAB), matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList(),
-        key: String = AskKey.written(),
+        key: String = AskKey.written(), about: WireEntry.About? = null,
     ): String? {
         // First: another pairing drops what he was replying to.
         current() ?: return null
@@ -691,7 +691,7 @@ class ThreadModel(
         val row = begin(
             if (normalizedFrom?.open != null && normalizedFrom.title != null && matter == null) "About ${normalizedFrom.title}" + (if (said.isEmpty()) "" else ": $said") else said,
             if (reply?.entry == null) normalizedFrom else Composer.replying(normalizedFrom ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty()),
-            key, matter, continues, files,
+            key, matter, continues, files, about = about,
         ) ?: return null
         if (isPlainThreadAsk) {
             replyingTo = null
@@ -894,13 +894,14 @@ class ThreadModel(
 
     private fun begin(
         words: String, screen: AskedFrom?, key: String, matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList(),
-        removeQueuedId: String? = null,
+        removeQueuedId: String? = null, about: WireEntry.About? = null,
     ): String? {
         val api = current() ?: return null
+        val context = screen?.let { screenContextFor(it.open, it.tab, it.title, it.visible) }
         val entry = ThreadEntry(
             id = UUID.randomUUID().toString(), at = now().truncatedTo(ChronoUnit.MILLIS), phase = Phase.Sending, timeZone = ZoneId.systemDefault().id,
             words = words, files = files, key = key, matter = matter, continues = continues,
-            screen = screen?.let { screenContextFor(it.open, it.tab, it.title, it.visible) },
+            screen = context, about = about ?: WireEntry.About.of(context) { page?.card(it) },
             answersQuestionsOf = AskKey.parseQuestion(key)?.entry,
         )
         suggestion = null
@@ -921,7 +922,12 @@ class ThreadModel(
         if (asks.none { it.id == row }) {
             val entry = failed.entry ?: return
             change { it.copy(retiredEntries = it.retiredEntries + entry) }
-            ask(failed.words, matter = failed.matter, files = failed.files, key = keyAgain(failed))
+            val about = failed.about
+            ask(
+                about?.own(failed.words) ?: failed.words,
+                from = about?.let { AskedFrom(open = it.ref, tab = THREAD_TAB, title = it.title) } ?: AskedFrom(tab = THREAD_TAB),
+                matter = failed.matter, files = failed.files, key = keyAgain(failed), about = about,
+            )
             return
         }
         // A question's key may be another phone's answer, which stays.
@@ -1053,7 +1059,7 @@ class ThreadModel(
                         if (isInFront) sendWaiting(api)
                     }
                     taken()
-                    if (line is MainSessionLine.Thinking && line.entry != null) update(row) { it.copy(entry = line.entry, replyEntry = line.replyEntry) }
+                    if (line is MainSessionLine.Thinking && line.entry != null) update(row) { it.copy(entry = line.entry) }
                     if (line is MainSessionLine.Compacting) isLiveCompacting = line.active
                     position++
                     // Each try hears every line again: only the ones after the last drawn are new.
@@ -1116,11 +1122,11 @@ class ThreadModel(
                 val receipt = MemoryReceipt.of(result.acts)
                 val askKey = asks.firstOrNull { it.id == row }?.key
                 if (receipt != null && askKey != null) receipts = receipts + (askKey to receipt)
-                // Answered on its own it keeps its answer; with none, it shares the earlier ask's.
+                // One with no words of its own was answered on another message of his.
                 update(row) {
                     it.copy(
                         phase = Phase.Answered, entry = result.entry, answer = result.text, answeredAt = now(), mayHaveGone = false,
-                        replyEntry = if (result.text.isEmpty()) it.replyEntry else null,
+                        replyEntry = if (result.text.isEmpty()) result.replyEntry else null,
                         memoryReceipt = receipt ?: it.memoryReceipt,
                         lifeReaction = result.reaction ?: it.lifeReaction,
                     )
@@ -1193,7 +1199,7 @@ class ThreadModel(
     }
 
     private fun began(answer: LiveAnswer, row: String) {
-        if (answer.hasBegun || asks.none { it.id == row && it.replyEntry == null }) return
+        if (answer.hasBegun || asks.none { it.id == row }) return
         answer.hasBegun = true
         answersBegun++
     }

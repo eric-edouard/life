@@ -86,7 +86,10 @@ import { rateOffersOf } from "../../memory/owner-requests/owner-request-after-an
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import {
+  agentQuestionsNow,
+  readSubmittedRequestById,
+} from "../../memory/owner-requests/submitted-requests";
 import { readPeople, readPeopleStamp } from "../../memory/people/read-people";
 import { isReminderRef, threadEntryRefOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -133,6 +136,8 @@ import { hasLiveVoicePlugin } from "../settings/settings-gate";
 import type { ClosedCardReads } from "./life-thread-items";
 import { closedCardOf, endedMoveItemsOf } from "./life-thread-items";
 import { withPeopleLinked } from "./link-people";
+import type { ReplyAboutReads } from "./reply-about";
+import { replyOf, replyRefOnScreenOf, titleOnScreenOf } from "./reply-about";
 
 // The Life thread (`read_life_conversation`): his asks to Life and its answers (the agent service's `thread_entry` rows), the agents' cards
 // as they were delivered and answered (`requests-for-owner.jsonl`) and Life's own checks, merged by time, a few days a page. Never
@@ -262,6 +267,16 @@ function parseHostUpdateKey(
   return target.length > 0 ? { target } : undefined;
 }
 
+const aboutReadsOf = (
+  requests: readonly SubmittedRequestForOwner[],
+  gone: ReadonlySet<string>,
+  visibility: HiddenVisibilityNow | undefined
+): ReplyAboutReads => ({
+  gone,
+  requests: new Map(requests.map((d) => [d.id, d])),
+  visibility,
+});
+
 type ThreadCaller = Pick<Caller, "isHisPhone" | "isMacApp">;
 
 function wireThreadEntryOf(
@@ -270,6 +285,7 @@ function wireThreadEntryOf(
   caller: ThreadCaller,
   usageCtx: UsageStatusContext,
   withPeople: (answer: string) => string,
+  aboutReads: ReplyAboutReads,
   matchedEntryId?: number
 ) {
   const { isHisPhone } = caller;
@@ -277,7 +293,9 @@ function wireThreadEntryOf(
   const wakeStart = isHisPhone === true ? e.rootWakeStart : e.wakeStart;
   const peerDirect = parsePeerDirect(e.peerDirect);
   const hostUpdate = parseHostUpdateKey(e.askKey);
+  const { about, words } = replyOf(e, aboutReads);
   return {
+    ...(about === undefined ? {} : { about }),
     answer: e.answer === null ? null : withPeople(e.answer),
     answeredAt: e.answered_at,
     askKey:
@@ -322,12 +340,15 @@ function wireThreadEntryOf(
       ? { speechStart: e.speechStart }
       : {}),
     timeZone: readEventZone(e.asked_at),
+    ...(e.heardByVoice === null
+      ? {}
+      : { voiceExchange: { heard: e.heardByVoice } }),
     spoken: isHisPhone === true ? e.spoken : undefined,
     ...(startsLiveVoiceOfStored(e.acts) && hasLiveVoicePlugin()
       ? { startsLiveVoice: true }
       : {}),
     ...(wakeStart !== undefined ? { wakeStart } : {}),
-    words: e.words,
+    words,
   };
 }
 
@@ -600,7 +621,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
   });
 }
 
-/** Finds the exact thread entry matching an opaque thread notification `pushId` (`thread:<id>`, or a reminder's: its ring standing now), including its shared `replyEntry` when steered. */
+/** Finds the exact thread entry matching an opaque thread notification `pushId` (`thread:<id>`, or a reminder's: its ring standing now), including the one holding its answer (`replyEntry`). */
 function entryByPushIdOf(db: Database, pushId: string, now: Date) {
   const id =
     recentThreadEntryIds(db).find(
@@ -785,6 +806,19 @@ async function readPushIdConversation(
   );
   const usageCtx = usageContextAt(now);
   const found = matched.state === "ok" ? matched.value : null;
+  const requests: SubmittedRequestForOwner[] = [];
+  const seenRequestIds = new Set<string>();
+  for (const e of found?.entries ?? []) {
+    const ref = replyRefOnScreenOf(e.screen);
+    if (ref !== null && !seenRequestIds.has(ref)) {
+      seenRequestIds.add(ref);
+      const req = readSubmittedRequestById(ref, now);
+      if (req) {
+        requests.push(req);
+      }
+    }
+  }
+  const aboutReads = aboutReadsOf(requests, gone, visibility);
   const entryItems = (found?.entries ?? [])
     .filter((e) => !isGoneOf(gone, e))
     .map((e) => {
@@ -794,11 +828,13 @@ async function readPushIdConversation(
         ? {
             ...e,
             answer: "Open Life to read.",
+            heardByVoice: null,
             peerDirect: null,
             refs: "[]",
             reminder: e.reminder
               ? { ...e.reminder, line: undefined, title: "Private reminder" }
               : undefined,
+            screen: null,
             words: null,
           }
         : e;
@@ -808,6 +844,7 @@ async function readPushIdConversation(
         caller,
         usageCtx,
         withPeople,
+        aboutReads,
         found?.matchedEntryId
       );
     });
@@ -885,17 +922,18 @@ function promptSuggestionFor(
     (best, e) => (best === undefined || e.id > best.id ? e : best),
     undefined
   );
-  // Offer only when the latest undeleted thread entry is settled (not running/failed) and shares this reply entry.
+  // Offer only when the latest undeleted thread entry is settled (not running/failed) and is the one it was made for.
   return latestEntry !== undefined &&
     latestEntry.answered_at !== null &&
     latestEntry.error === null &&
     latestEntry.progress === null &&
-    (latestEntry.replyEntry ?? latestEntry.id) === storedSuggestion.entry
+    latestEntry.id === storedSuggestion.entry
     ? storedSuggestion
     : undefined;
 }
 
 function buildConversationItems({
+  aboutReads,
   before,
   cards,
   closed,
@@ -912,6 +950,7 @@ function buildConversationItems({
   visibleEntries,
   withPeople,
 }: {
+  aboutReads: ReplyAboutReads;
   before: string | undefined;
   cards: readonly SubmittedRequestForOwner[];
   closed: readonly SubmittedRequestForOwner[];
@@ -952,7 +991,7 @@ function buildConversationItems({
   };
   return [
     ...visibleEntries.map((e) =>
-      wireThreadEntryOf(e, looks, caller, usageCtx, withPeople)
+      wireThreadEntryOf(e, looks, caller, usageCtx, withPeople, aboutReads)
     ),
     ...cards.flatMap((d) => {
       const ownerRequest = open.get(d.id);
@@ -1032,6 +1071,8 @@ export async function readLifeConversation(
     before?: string;
     ifNot?: string;
     includeHidden?: boolean;
+    /** Read to be given to a voice provider: what touches a subject he hid stays out, his own asks too. */
+    isForProvider?: boolean;
     pushId?: string;
   } = {}
 ) {
@@ -1105,7 +1146,7 @@ export async function readLifeConversation(
   const visibleEntries = entries.filter(
     (e) =>
       !isGoneOf(gone, e) &&
-      ((e.words !== null && e.words !== "") ||
+      ((o.isForProvider !== true && e.words !== null && e.words !== "") ||
         !isThreadEntryTouchingHidden(e, visibility))
   );
   const promptSuggestion = promptSuggestionFor(visibleEntries, o.before);
@@ -1122,6 +1163,7 @@ export async function readLifeConversation(
         })()
       : undefined;
   const items = buildConversationItems({
+    aboutReads: aboutReadsOf(all, gone, visibility),
     before: o.before,
     cards,
     closed,
@@ -1233,6 +1275,7 @@ export function conversationAroundOf(db: Database, entry: number) {
     .map((e) => ({
       answer: e.answer,
       at: e.asked_at,
+      ...(e.heardByVoice === null ? {} : { heardByVoice: e.heardByVoice }),
       id: e.id,
       refs: JSON.parse(e.refs) as string[],
       words: e.words,
@@ -1267,13 +1310,22 @@ const savedLineRefsOf = (acts: string) =>
     ref !== undefined && isSavedLineRef(ref) ? [ref] : []
   );
 
-/** Whether a deletion's `holds` finds its words in entry `e`: its words, answer, refs, and every text its acts hold, which can quote an earlier entry (saved words, words told an agent). */
+/** Whether a deletion's `holds` finds its words in entry `e`: its words, what was open as he wrote them (its reply header shows the title), answer, refs, and every text its acts hold, which can quote an earlier entry (saved words, words told an agent). */
 export const isEntryHolding = (
   holds: Parameters<DeletionThreadReads["holding"]>[0],
-  e: Pick<ThreadEntryRow, "acts" | "answer" | "refs" | "words">
+  e: Pick<
+    ThreadEntryRow,
+    "acts" | "answer" | "heardByVoice" | "refs" | "screen" | "words"
+  >
 ): boolean =>
   holds(
-    [e.words, e.answer, ...actTextsOf(e.acts)],
+    [
+      e.words,
+      e.heardByVoice,
+      titleOnScreenOf(e.screen),
+      e.answer,
+      ...actTextsOf(e.acts),
+    ],
     [...(JSON.parse(e.refs) as string[]), ...savedLineRefsOf(e.acts)]
   );
 
@@ -1335,7 +1387,7 @@ export const deletionThreadReads: DeletionThreadReads = {
     const read = readAgentServiceStore(
       (db) => {
         const e = shownEntryOf(db, entry);
-        return e ? (e.words ?? "") : undefined;
+        return e ? (e.words ?? e.heardByVoice ?? "") : undefined;
       },
       undefined,
       true

@@ -30,10 +30,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
@@ -69,7 +78,6 @@ import com.ericedouard.life.thread.ThreadRequestPresentation
 import com.ericedouard.life.thread.ThreadRequestVerbPill
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
-import com.ericedouard.life.ui.QuietLinkRow
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
@@ -186,14 +194,42 @@ class CardPage(
         )
     }) { padding ->
             ScrollingColumn(padding) {
+                val matterLine: (@Composable () -> Unit)? = ask?.matterRef?.let { matter ->
+                    {
+                        MatterPartLine(matter.name) {
+                            app.pages.open(MatterPage(matter.id, matter.name.trim().ifEmpty { "Matter" }))
+                        }
+                    }
+                }
                 when (phase) {
                     CardLoadPhase.Loading -> QuietNote("Reading…")
-                    CardLoadPhase.DraftDiscarded -> QuietNote("Draft discarded")
+                    CardLoadPhase.DraftDiscarded -> if (matterLine != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            QuietNote("Draft discarded")
+                            matterLine()
+                        }
+                    } else {
+                        QuietNote("Draft discarded")
+                    }
                     CardLoadPhase.AlreadyHandled -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (autoReturnTick != null) {
-                            QuietNote(autoReturnTick)
+                            if (matterLine != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    QuietNote(autoReturnTick)
+                                    matterLine()
+                                }
+                            } else {
+                                QuietNote(autoReturnTick)
+                            }
                         } else {
-                            QuietNote("Already handled")
+                            if (matterLine != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    QuietNote("Already handled")
+                                    matterLine()
+                                }
+                            } else {
+                                QuietNote("Already handled")
+                            }
                             ask?.let {
                                 val summary = closedLine(it, states[activeRef], app.store.answers.answerGiven(activeRef), hisClock())
                                 QuietNote(summary.words)
@@ -275,6 +311,7 @@ class CardPage(
                                 if (id != null) LaunchedEffect(id) { app.chats.pictures.want(listOf(id)) }
                                 id?.let(app.chats.pictures::get)
                             },
+                            matterLine = matterLine,
                         )
                         if (shouldRenderUndoSection(shown)) {
                             UndoSection(
@@ -282,13 +319,6 @@ class CardPage(
                                 isRunning = states[activeRef]?.isRunning == true,
                                 onUndo = { app.store.answers.tell(AnswerRequest.undoing(activeRef)) },
                             )
-                        }
-                    }
-                }
-                if (phase is CardLoadPhase.Ask || phase == CardLoadPhase.AlreadyHandled || phase == CardLoadPhase.DraftDiscarded) {
-                    ask?.matterRef?.let { matter ->
-                        QuietLinkRow(matter.name, Modifier.padding(top = 12.dp)) {
-                            app.pages.open(MatterPage(matter.id, matter.name))
                         }
                     }
                 }
@@ -328,6 +358,28 @@ internal fun App.cardPage(ref: String): Page {
 
 private const val CARD_AUTO_RETURN_MILLIS = 1_000L
 
+/** "Part of <matter> ↗" directly under a request's title (or notice when no title is shown). */
+@Composable
+internal fun MatterPartLine(name: String, onOpen: () -> Unit) {
+    val brand = Brand.current
+    val displayName = name.trim().ifEmpty { "a matter" }
+    val isAccessibilitySize = LocalDensity.current.fontScale >= 1.3f
+    val text = buildAnnotatedString {
+        withStyle(SpanStyle(color = brand.muted)) { append("Part of ") }
+        withStyle(SpanStyle(color = brand.ai)) { append(displayName); append("\u00A0\u202F↗") }
+    }
+    BasicText(
+        text = text,
+        style = TextStyle(fontFamily = Brand.sans, fontSize = 15.sp, lineHeight = 20.sp),
+        maxLines = if (isAccessibilitySize) Int.MAX_VALUE else 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onOpen)
+            .semantics { contentDescription = "Part of $displayName" },
+    )
+}
+
 /** A card in a list: its title, what it asks or what became of it. A tap opens it whole; optional long-press menu offers Later / Copy title. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -347,12 +399,39 @@ fun CardRow(
     val states by answers.states.collectAsStateWithLifecycle()
     val unsure by answers.unsureSends.collectAsStateWithLifecycle()
     val queued by answers.queued.collectAsStateWithLifecycle()
-    val title = ask.title ?: ask.question ?: ask.ref
+    val plugin = ask.pluginCard
+    val title = plugin?.name ?: ask.title ?: ask.question ?: ask.ref
     val isQueued = queued.any { it.request.ref == ask.ref }
     val isSettled = !isQueued && !isDiscarded && ask.state == RequestThreadItem.State.SETTLED
     var menuOpen by remember(ask.ref) { mutableStateOf(false) }
     val hasMenu = (laterEffect != null && onLater != null) || onCopyTitle != null || onHide != null
     Box {
+        if (plugin != null) {
+            val statusLine = when {
+                isDiscarded -> CardLine("Draft discarded")
+                isQueued -> CardLine("Goes when your computer is back.")
+                !ask.isAnswerable -> closedLine(ask, states[ask.ref], answers.answerGiven(ask.ref), hisClock())
+                else -> openLine(states[ask.ref], answers.answerGiven(ask.ref), ask.card, unsure, hisClock())
+            }
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
+                    .combinedClickable(
+                        onClickLabel = verb?.label ?: "Open",
+                        onClick = onClick,
+                        onLongClick = if (hasMenu) ({ menuOpen = true }) else null,
+                    )
+                    .padding(14.dp),
+            ) {
+                PluginCardRowContent(
+                    ask = ask,
+                    plugin = plugin,
+                    statusLine = statusLine,
+                    isSettled = isSettled,
+                    verb = verb,
+                    isSoloOpen = isSoloOpen,
+                )
+            }
+        } else {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
                 .combinedClickable(
@@ -394,6 +473,7 @@ fun CardRow(
             if (verb != null && ask.isAnswerable) {
                 ThreadRequestVerbPill(verb = verb, isPrimary = isSoloOpen)
             }
+        }
         }
         if (hasMenu) {
             CardRowMenu(

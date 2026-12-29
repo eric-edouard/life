@@ -27,7 +27,11 @@ const EYES = "👀";
 
 /** One of his asks steered into a running turn. */
 export interface FollowUp {
-  /** Settles on an answer of its own, given before the turn ends. */
+  /** Which of Life's blocks the phone it came from can draw (`Ask.catalog`). */
+  catalog?: number;
+  /** Tells the phone it came from what Life says on it. */
+  say: (l: MainSessionLine) => void;
+  /** Settles on its answer: one of its own given before the turn ends, else at that end. */
   answered: PromiseWithResolvers<MainSessionAnswer>;
   isSpoken: boolean;
   /** Its steer has not answered yet: whether the turn took these words is unknown, so the turn's end leaves its entry open. */

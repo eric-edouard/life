@@ -19,6 +19,9 @@ object ThreadAnswerRoom {
     /** Distance below the visible top where the last owner bubble's bottom edge rests (one-line bubble + top gap). */
     const val SENT_END_INSET_DP: Float = 68f
 
+    /** How much lower a last bubble with a reply header rests, so its header shows whole too. */
+    const val REPLY_HEADER_ROOM_DP: Float = 56f
+
     /** Trailing-item form for `LazyColumn`: returns `naturalItemHeight` plus any remaining room needed below the last
      * owner bubble so its bottom sits [sentEndInset] below the visible top when scrolled to the bottom. */
     fun itemHeight(

@@ -116,6 +116,7 @@ sealed interface ThreadRequestPresentation {
                 val card = ask.card
                 when {
                     card == null -> Verb.CHECK
+                    card.plugin != null -> Verb.REVIEW
                     card.isAboutWho -> Verb.ANSWER
                     card.draft != null || card.options.any { it.outgoing } -> Verb.REVIEW
                     else -> Verb.CHECK
@@ -164,6 +165,7 @@ sealed interface ThreadRequestPresentation {
                 isQueued ||
                 isDiscarded ||
                 latestRef != ask.ref ||
+                card.plugin != null ||
                 card.reviewFiles.isNotEmpty() ||
                 card.replacedBy != null ||
                 card.isBrokenSetup ||

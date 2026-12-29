@@ -20,7 +20,7 @@ import { requestWithEventZones } from "../open-requests/open-requests";
 import { undoOf } from "../owner-requests/answer-undo";
 
 /** When his answer's send ended with the draft sent; null when it sent nothing. */
-const sentAtOf = (d: SubmittedRequestForOwner) =>
+export const sentAtOf = (d: SubmittedRequestForOwner) =>
   actOutcomeOf(d, "send")?.kind === "sent" ? { at: d.send?.at } : null;
 
 /** When a multi-message send stopped partway: how many went, out of how many, and the short reason. */

@@ -39,6 +39,8 @@ class AttachmentPictures : Pictures() {
 
     @Test fun other() = picture("file-other", "A file, full page", "A note this app does not draw: its name, its size, and Open, in the phone's app for it.", life = ::asked) {
         see("low sun")
+        scrollUp()
+        scrollUp()
         tapIcon("Boiler quote.txt")
         see("Open")
     }

@@ -212,6 +212,28 @@ public enum PermissionState: String, Equatable, Sendable {
     }
 }
 
+/// What the second Mac's Allow does for its screen. System Settings can show Life on while macOS refuses it: a yes given to
+/// a Life signed otherwise. Only clearing that entry makes macOS ask again, once per launch; System Settings is the rest.
+public enum ScreenAllowStep: Equatable, Sendable {
+    case clearThenAsk
+    case openSettings
+    /// It works by now.
+    case nothing
+
+    /// `missing`: the permissions a new process just found missing, nil when unread, which never clears one.
+    public init(missing: [String]?, hasAsked: Bool) {
+        guard let missing else {
+            self = .openSettings
+            return
+        }
+        guard missing.contains(PermissionID.screenRecording.rawValue) else {
+            self = .nothing
+            return
+        }
+        self = hasAsked ? .openSettings : .clearThenAsk
+    }
+}
+
 /// How the Permissions page was opened.
 public enum PermissionsMode: Equatable, Sendable {
     case first

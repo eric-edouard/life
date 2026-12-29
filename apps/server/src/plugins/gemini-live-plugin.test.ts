@@ -2,13 +2,17 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import {
   buildSoftTickPcm,
-  filterGeminiVoices,
   GeminiLiveSession,
+  languageOfVoice,
+  listGeminiVoices,
   synthesizeGeminiSample,
 } from "../../../../examples/plugins/gemini-live/server";
 import { LIFE_CODE_DIR } from "../core/paths";
+import { LiveVoiceVoicesResponse } from "../wire/live-voice";
 import { PluginManifest } from "./contract";
 
 const servers: ReturnType<typeof Bun.serve>[] = [];
@@ -20,7 +24,7 @@ afterEach(() => {
 });
 
 describe("gemini-live plugin", () => {
-  test("manifest parses cleanly, soft tick matches spec, and voice filter keeps all base + up to 12 balanced localized voices", () => {
+  test("manifest parses cleanly, soft tick matches spec, and every voice is listed", () => {
     const raw: unknown = JSON.parse(
       readFileSync(
         join(LIFE_CODE_DIR, "examples/plugins/gemini-live/plugin.json"),
@@ -42,40 +46,58 @@ describe("gemini-live plugin", () => {
     expect(peak).toBeGreaterThan(400);
     expect(peak).toBeLessThanOrEqual(600);
 
-    // Item 8: Base voices (no locale, no trailing digits) + up to 12 localized voices (even ending in digits) balanced across genders.
-    const rawVoices = [
-      { description: "Light", display_name: "Aoede", id: "aoede" },
-      { description: "Old", display_name: "Aoede 2", id: "aoede-2" },
-      ...Array.from({ length: 8 }, (_, i) => ({
-        display_name: `French F${i}`,
-        gender: "female",
-        id: `fr-fr-voice-${i + 1}`,
-        language_code: "fr-FR",
-      })),
-      ...Array.from({ length: 8 }, (_, i) => ({
-        display_name: `French M${i}`,
-        gender: "male",
-        id: `fr-fr-male-${i + 1}`,
-        language_code: "fr-FR",
-      })),
+    // Named voices speak any language; the numbered ones are named by how they sound, with what the filters need.
+    const listed = listGeminiVoices([
       {
-        display_name: "German",
-        gender: "male",
-        id: "de-de-hans-1",
-        language_code: "de-DE",
+        description:
+          "Soft, calm voice with a higher pitch. Recommended for quiet storytelling.",
+        display_name: "Aoede",
+        gender: "female",
+        id: "aoede",
+        language_code: "en-US",
+        pitch: "high",
       },
-    ];
-    const filtered = filterGeminiVoices(rawVoices, "French");
-    expect(filtered[0]).toEqual({
-      detail: "Light",
-      id: "aoede",
-      name: "Aoede",
-    });
-    const frenchOnes = filtered.filter((v) => v.id.startsWith("fr-fr-"));
-    expect(frenchOnes).toHaveLength(12);
-    expect(frenchOnes.filter((v) => v.id.includes("voice")).length).toBe(6);
-    expect(frenchOnes.filter((v) => v.id.includes("male")).length).toBe(6);
-    expect(filtered.some((v) => v.id.startsWith("de-de-"))).toBe(false);
+      { description: "Old", display_name: "Aoede 2", id: "aoede-2" },
+      {
+        description:
+          "53-year-old Advisor from Montreal, Canada. Speaks French. Voice is textured and soothing.",
+        display_name: "Authoritative Advisor 7",
+        gender: "female",
+        id: "fr-ca-advisor-7",
+        language_code: "fr-CA",
+        pitch: "medium",
+      },
+      { display_name: "Tutor 9", id: "voices/de-DE-tutor-9" },
+      ...Array.from({ length: 40 }, (_, i) => ({
+        id: `ja-jp-tutor-${i}`,
+        language_code: "ja-JP",
+      })),
+    ]);
+    expect(listed.slice(0, 3)).toEqual([
+      {
+        detail: "Soft, calm",
+        gender: "female",
+        id: "aoede",
+        name: "Aoede",
+        pitch: "high",
+      },
+      {
+        age: 53,
+        gender: "female",
+        id: "fr-ca-advisor-7",
+        language: "fr-CA",
+        name: "Textured and soothing",
+        pitch: "medium",
+        place: "Montreal",
+      },
+      { id: "de-de-tutor-9", language: "de-de", name: "Tutor 9" },
+    ]);
+    expect(listed).toHaveLength(43);
+    expect(() =>
+      LiveVoiceVoicesResponse.parse({ voices: listed })
+    ).not.toThrow();
+    expect(languageOfVoice("fr-ca-advisor-7")).toBe("French");
+    expect(languageOfVoice("aoede")).toBeUndefined();
   });
 
   test("handles split transcription around ask_life, scheduling on functionResponse, sync binary order, languageCode, quiet ticks, renewal and goodbye", async () => {
@@ -192,7 +214,11 @@ describe("gemini-live plugin", () => {
     expect(askedLife).toEqual([
       {
         method: "host.askLife",
-        params: { conversation: "lv_test", words: "Did Nora answer?" },
+        params: {
+          conversation: "lv_test",
+          reading: "model paraphrase",
+          words: "Did Nora answer?",
+        },
       },
     ]);
     // Same-turn trailing heard pieces stay on the unbroken line (not reset by ask_life).
@@ -338,6 +364,163 @@ describe("gemini-live plugin", () => {
       method: "liveVoice.ended",
       params: { conversation: "lv_test", reason: "goodbye" },
     });
+  });
+
+  test("only what the voice answered by itself is an exchange: no question to Life, no telling of its answer, no goodbye; a cut one keeps what was spoken; news wait for silence", async () => {
+    const sent: Record<string, unknown>[] = [];
+    let socket: Bun.ServerWebSocket | undefined;
+    const server = Bun.serve({
+      fetch: (req, srv) =>
+        srv.upgrade(req) ? undefined : new Response("not ws", { status: 400 }),
+      port: 0,
+      websocket: {
+        message(ws, raw) {
+          const parsed: unknown = JSON.parse(String(raw));
+          const msg = z.record(z.string(), z.unknown()).parse(parsed);
+          if ("setup" in msg) ws.send(JSON.stringify({ setupComplete: {} }));
+          else sent.push(msg);
+        },
+        open(ws) {
+          socket = ws;
+        },
+      },
+    });
+    servers.push(server);
+    const exchanges: unknown[] = [];
+    let answer: ((v: unknown) => void) | undefined;
+    const session = new GeminiLiveSession({
+      apiKey: "test-key",
+      conversation: "lv_x",
+      greets: false,
+      instructions: "You are Life.",
+      io: {
+        askLifeHeardWaitMs: 0,
+        callHost: () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+        notify: (method, params) => {
+          if (method === "liveVoice.exchanged") exchanges.push(params);
+        },
+        wsBase: `ws://127.0.0.1:${server.port}`,
+      },
+      names: [],
+      settings: {
+        language: "Automatic",
+        softTicks: false,
+        speed: "Normal",
+        voice: "aoede",
+      },
+    });
+    await session.start();
+    const says = async (...contents: Record<string, unknown>[]) => {
+      for (const serverContent of contents) {
+        socket?.send(JSON.stringify({ serverContent }));
+      }
+      await Bun.sleep(20);
+    };
+    const heard = (text: string) => ({ inputTranscription: { text } });
+    const said = (text: string) => ({ outputTranscription: { text } });
+    const sound = {
+      modelTurn: {
+        parts: [{ inlineData: { data: Buffer.alloc(4).toString("base64") } }],
+      },
+    };
+    const done = { turnComplete: true };
+    const calls = async (name: string) => {
+      socket?.send(
+        JSON.stringify({
+          toolCall: {
+            functionCalls: [{ args: { words: "q" }, id: "c", name }],
+          },
+        })
+      );
+      await Bun.sleep(20);
+    };
+    const exchange = (h: string, s: string) => ({
+      conversation: "lv_x",
+      heard: h,
+      said: s,
+    });
+
+    await says(
+      heard("Thanks, "),
+      heard("you're great."),
+      said("Any "),
+      said("time."),
+      done
+    );
+    expect(exchanges.splice(0)).toEqual([
+      exchange("Thanks, you're great.", "Any time."),
+    ]);
+
+    // A greeting answers nothing he said.
+    await says(said("Hello!"), done);
+    // A question to Life, then the telling of its answer.
+    await says(heard("Is Nora in?"), said("Let me look."));
+    await calls("ask_life");
+    await says(done);
+    // He chats while it looks: that is the voice's own.
+    await says(heard("Nice day."), said("It is."), done);
+    expect(exchanges.splice(0)).toEqual([exchange("Nice day.", "It is.")]);
+    answer?.({ text: "She is in." });
+    await Bun.sleep(20);
+    await says(heard("So?"), said("She is in."), done);
+    expect(exchanges).toEqual([]);
+
+    // Cut off by new words, which then open the next turn even when the cut turn completes late.
+    await says(
+      heard("Tell me a joke."),
+      said("A horse walks"),
+      heard("Stop."),
+      {
+        interrupted: true,
+      },
+      done
+    );
+    expect(exchanges.splice(0)).toEqual([
+      exchange("Tell me a joke.", "A horse walks"),
+    ]);
+    await says(said("Okay."), done);
+    expect(exchanges.splice(0)).toEqual([exchange("Stop.", "Okay.")]);
+
+    // An answer that arrives while it speaks is told after a cut, which completes late: still Life's words, not its own.
+    await calls("ask_life");
+    await says(done);
+    await says(heard("Nice."), sound, said("It is, "));
+    answer?.({ text: "Tom is in." });
+    await Bun.sleep(20);
+    await says(heard("Wait."), { interrupted: true }, done);
+    expect(exchanges.splice(0)).toEqual([exchange("Nice.", "It is,")]);
+    await says(said("Tom is in."), done);
+    expect(exchanges).toEqual([]);
+
+    // News while it speaks wait for the end of its turn, and never ask for an answer.
+    sent.length = 0;
+    await says(heard("Hm."), sound);
+    session.context("Answered: The report is ready.");
+    await Bun.sleep(20);
+    expect(sent).toEqual([]);
+    await says(done);
+    expect(sent).toEqual([
+      {
+        clientContent: {
+          turnComplete: false,
+          turns: [
+            {
+              parts: [{ text: "[Chat]\nAnswered: The report is ready." }],
+              role: "user",
+            },
+          ],
+        },
+      },
+    ]);
+
+    exchanges.length = 0;
+    await says(heard("Goodbye."));
+    await calls("end_conversation");
+    await says(said("Bye!"), done);
+    expect(exchanges).toEqual([]);
   });
 
   test("synthesizeGeminiSample resolves on turnComplete with chosen languageCode and exact line", async () => {

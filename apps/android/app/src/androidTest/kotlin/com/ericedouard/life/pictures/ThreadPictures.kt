@@ -33,6 +33,24 @@ class ThreadPictures : Pictures() {
         seeIcon("Stop")
     }
 
+    @Test fun reply() = picture(
+        "thread-reply-header", "Life", "Words he sent from a draft's page: his bubble names the draft over them, with its state and the way to it.", Light, Dark, LargeText, Wide,
+        life = {
+            life(MadeUpDay.thread(listOf(BOILER, MadeUpDay.turn(3, "09:39", "About Send the garden plan to Nora: Send it to Sam instead", "Sam gets it instead.") + mapOf(
+                "about" to buildJsonObject {
+                    put("kind", "mail")
+                    put("line", "Draft mail")
+                    put("ref", "dec_000000000061")
+                    put("title", "Send the garden plan to Nora")
+                },
+            ))))
+        },
+    ) {
+        see("Send the garden plan to Nora")
+        see("Send it to Sam instead")
+        see("Sam gets it instead")
+    }
+
     @Test fun markdown() = picture(
         "thread-answer-markdown", "Life", "An answer with a heading, lists numbered under bold lines, boxes, a quote with its source, code and a table.", Light, Dark, LargeText,
         life = {
@@ -68,6 +86,7 @@ class ThreadPictures : Pictures() {
         },
     ) {
         see("A light day")
+        scrollUp()
         see("Saturday")
     }
 
@@ -77,10 +96,10 @@ class ThreadPictures : Pictures() {
             MadeUpLife(mapOf(
                 "read_life_conversation" to MadeUpDay.thread(listOf(MadeUpDay.turn(
                     2, "08:31", "What is left for the party?",
-                    "Two things:\n```life:items\n[\"life:matter_aaaaaaaaaaaa\",\"life:matter_bbbbbbbbbbbb\"]\n```\n[What Inês wrote](life:msg:whatsapp|1)",
+                    "Two things:\n```life:items\n[\"life:matter_aaaaaaaaaaaa\",\"life:matter_bbbbbbbbbbbb\"]\n```\n[What Inês wrote](life:note:party-room)",
                 ))),
                 "read_matter" to """{"id":"matter_aaaaaaaaaaaa","name":"Theo’s birthday party","status":"moving"}""",
-                "fetch msg:whatsapp|1" to "Inês, WhatsApp, 14 Dec\nThe room is *4*4*1#, second floor.",
+                "fetch note:party-room" to "Inês, Note, 14 Dec\nThe room is *4*4*1#, second floor.",
             ))
         },
     ) {
@@ -142,7 +161,10 @@ class ThreadPictures : Pictures() {
         }), older = MadeUpDay.thread(day(1..10, "07")))
     }) {
         see("Errand 22")
-        repeat(8) { scrollUp() }
+        repeat(8) {
+            if (hasIcon("Reading earlier messages")) return@repeat
+            scrollUp()
+        }
         seeIcon("Reading earlier messages")
         val before = heightOf("Errand 11")
         waitUntilGone("Reading earlier messages")

@@ -19,13 +19,17 @@ import {
   type LiveVoiceEvent as LiveVoiceEventType,
 } from "../../wire/live-voice";
 import * as macLink from "../connector/mac-link";
+import * as lifeThread from "../life-thread/life-thread";
 import type { Admitted } from "./auth";
 import {
-  createLiveVoiceManager,
-  extractSituationSections,
-  type LiveVoiceDeps,
+  liveVoiceNewsReader,
+  readThreadForVoice,
   readLiveVoiceContext,
   speechWordsOf,
+} from "./live-voice-context";
+import {
+  createLiveVoiceManager,
+  type LiveVoiceDeps,
 } from "./live-voice-conversation";
 import { liveVoiceRoutes } from "./live-voice-routes";
 
@@ -34,6 +38,14 @@ const ACCENT = ["#", "8A", "B4", "F8"].join("");
 const PHONE = { phone: true };
 const MAC_APP = { macApp: true };
 const PCM_ONE_SAMPLE = Buffer.from([1, 0, 2, 0]).toString("base64");
+
+/** One entry of his chat as `readLifeConversation` gives it. */
+const entryOf = (
+  id: number,
+  words: string | null,
+  answer: string | null,
+  answeredAt: string | null = "2026-12-01T10:00:00.000Z"
+) => ({ answer, answeredAt, id, kind: "entry" as const, words });
 
 const FAKE_PLUGIN_SCRIPT = `
 const readline = require("node:readline");
@@ -114,6 +126,10 @@ rl.on("line", async (line) => {
     send({ jsonrpc: "2.0", method: "liveVoice.sound", params: { conversation: msg.params.conversation, pcm: ${JSON.stringify(PCM_ONE_SAMPLE)} } });
     return;
   }
+  if (msg.method === "liveVoice.context") {
+    send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: msg.params.conversation, text: "NEWS:" + msg.params.text } });
+    return;
+  }
   if (msg.method === "liveVoice.read") {
     const conv = msg.params.conversation;
     const text = msg.params.text;
@@ -124,6 +140,17 @@ rl.on("line", async (line) => {
       } catch (err) {
         send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: "ERR:" + err.message } });
       }
+      return;
+    }
+    if (text === "ASK_READING") {
+      await callHost("host.askLife", { conversation: conv, reading: "Did Nora reply?", words: "Ask Leif did Nora reply" });
+      return;
+    }
+    if (text === "EXCHANGES") {
+      const exchanged = (heard, said) => send({ jsonrpc: "2.0", method: "liveVoice.exchanged", params: { conversation: conv, heard, said } });
+      exchanged("Thanks", "");
+      for (let i = 0; i < 220; i += 1) exchanged("Thanks", "Any time.");
+      send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: "done" } });
       return;
     }
     if (text === "ASK_TWO") {
@@ -281,6 +308,10 @@ describe("live-voice routes and conversation manager", () => {
           body: JSON.stringify({ conversation: "lv_1", n: 1 }),
           method: "POST",
         }),
+        app.request("/live-voice/screen", {
+          body: JSON.stringify({ conversation: "lv_1", screen: {} }),
+          method: "POST",
+        }),
         app.request("/live-voice/end", {
           body: JSON.stringify({ conversation: "lv_1" }),
           method: "POST",
@@ -296,11 +327,15 @@ describe("live-voice routes and conversation manager", () => {
       { agent: "coder" },
       { agent: "coder", ...PHONE },
     ]) {
-      expect(await checkAll(extra)).toEqual([403, 403, 403, 403, 403, 403]);
+      expect(await checkAll(extra)).toEqual([
+        403, 403, 403, 403, 403, 403, 403,
+      ]);
     }
     link.mockReturnValue(false);
-    expect(await checkAll(PHONE)).toEqual([403, 403, 403, 403, 403, 403]);
-    expect(await checkAll(MAC_APP)).toEqual([403, 403, 403, 403, 403, 403]);
+    expect(await checkAll(PHONE)).toEqual([403, 403, 403, 403, 403, 403, 403]);
+    expect(await checkAll(MAC_APP)).toEqual([
+      403, 403, 403, 403, 403, 403, 403,
+    ]);
 
     link.mockReturnValue(true);
     const { app: macApp } = makeApp({ dataRoot, pluginsDir }, MAC_APP);
@@ -557,37 +592,6 @@ describe("live-voice routes and conversation manager", () => {
     ).toBe(true);
   });
 
-  test("extractSituationSections keeps only **Now** and **Coming up** and never falls back to other sections", () => {
-    const page = [
-      "**Now**",
-      "- In Lisbon working on the prototype.",
-      "",
-      "**Coming up**",
-      "- Dinner with Nora on Friday at 19:00.",
-      "",
-      "**Health**",
-      "- Private blood test results next week.",
-      "",
-      "**Money**",
-      "- Wire transfer of 12000 EUR pending.",
-      "",
-      "**People**",
-      "- Private note about Sam.",
-    ].join("\n");
-
-    const extracted = extractSituationSections(page);
-    expect(extracted).toContain("Lisbon");
-    expect(extracted).toContain("Dinner with Nora");
-    expect(extracted).not.toContain("blood test");
-    expect(extracted).not.toContain("12000 EUR");
-    expect(extracted).not.toContain("Private note about Sam");
-
-    // No Now or Coming up -> returns empty string (never leaks the rest of the page).
-    const noNowPage =
-      "**Health**\n- Private item.\n\n**Money**\n- Secret balance.";
-    expect(extractSituationSections(noNowPage)).toBe("");
-  });
-
   test("speechWordsOf strips life blocks, converts Markdown links to plain words, and appends open draft note", () => {
     const raw = [
       "I checked with [Nora](life:person:nora) on [WhatsApp](https://example.com).",
@@ -620,7 +624,7 @@ describe("live-voice routes and conversation manager", () => {
     const installed = installFakeVoicePlugin(pluginsDir, true);
     const fields = installed.settings ?? [];
 
-    // 1. Overlapping live asks: second ask steered into first returns empty text with thinking.replyEntry.
+    // 1. Overlapping live asks: one with no words of its own names the ask holding the answer.
     let callCount = 0;
     const { app: overlapApp } = makeApp({
       askLife: async (_ask, report) => {
@@ -636,13 +640,14 @@ describe("live-voice routes and conversation manager", () => {
             text: "Nora said yes, and [Sam](life:person:sam) is free.",
           };
         }
-        report({ entry: 11, kind: "thinking", replyEntry: 10 });
+        report({ entry: 11, kind: "thinking" });
         await Bun.sleep(30);
         return {
           acts: [],
           entry: 11,
           kind: "reply",
           refs: [],
+          replyEntry: 10,
           text: "",
         };
       },
@@ -751,30 +756,177 @@ describe("live-voice routes and conversation manager", () => {
     expect(afterCrash.status).toBe(409);
   });
 
-  test("his sleep records never reach the voice, even when Coming up is the page's last section", async () => {
-    const page = spyOn(situationReads, "readOwnerSituationNow");
-    page.mockReturnValue({
-      built: "",
-      text: "**Now**\n- Packing.\n\n**Coming up**\n- Lunch with Nora.",
-    });
+  test("a voice is told its prompt, Life's names first, and his last exchanges whole: never his situation, nor what he hid", async () => {
+    const situation = spyOn(situationReads, "readOwnerSituationNow");
     const sleep = spyOn(recentSleep, "readRecentSleep");
-    sleep.mockResolvedValue("Apple Health sleep records: 01:00 to 08:00");
+    const long = `The whole list: ${"apples, ".repeat(200)}and pears.`;
+    const thread = spyOn(lifeThread, "readLifeConversation");
+    const items = [
+      ...Array.from({ length: 6 }, (_, i) => entryOf(i + 1, `Old ${i}`, "Ok")),
+      entryOf(7, "What should I buy?", long),
+      { ...entryOf(8, null, "You too!"), voiceExchange: { heard: "Bye now" } },
+    ];
     try {
-      const { instructions } = await readLiveVoiceContext();
-      expect(instructions).toContain("Lunch with Nora.");
-      expect(instructions).not.toContain("Apple Health");
+      await readThreadForVoice();
+      expect(thread).toHaveBeenCalledWith({ isForProvider: true });
+      const { instructions, names } = await readLiveVoiceContext(() =>
+        Promise.resolve({ items })
+      );
+      expect(names.slice(0, 2)).toEqual(["Life", "Ask Life"]);
+      expect(instructions).toContain("ask_life");
+      expect(instructions).toContain(
+        `Asked: What should I buy?\nAnswered: ${long}`
+      );
+      expect(instructions).toContain("Asked: Bye now\nAnswered: You too!");
+      expect(instructions).not.toContain("Old 1");
+      expect(instructions).toContain("Old 2");
+      expect(situation).not.toHaveBeenCalled();
       expect(sleep).not.toHaveBeenCalled();
-      // A page that can't be read leaves the voice without it, never without a conversation.
-      page.mockImplementation(() => {
-        throw new Error("index is locked");
-      });
-      const without = await readLiveVoiceContext();
-      expect(without.instructions).toContain("ask_life");
-      expect(without.instructions).not.toContain("Lunch with Nora.");
     } finally {
-      page.mockRestore();
+      situation.mockRestore();
       sleep.mockRestore();
+      thread.mockRestore();
     }
+  });
+
+  test("news of his chat: what others left since, once, never this conversation's own, read only when an entry changed", async () => {
+    const past = "2000-01-01T00:00:00.000Z";
+    const later = () => new Date(Date.now() + 1000).toISOString();
+    const stamp = (
+      id: number,
+      ask_key: string | null,
+      answered_at: string | null
+    ) => ({
+      answered_at,
+      ask_key,
+      deleted_at: null,
+      id,
+    });
+    let stamps = [stamp(1, "typed-old", past)];
+    let items = [entryOf(1, "Old", "Old answer", past)];
+    let reads = 0;
+    const readNews = liveVoiceNewsReader(
+      "lv_a",
+      () => ({ state: "ok", value: stamps }),
+      () => {
+        reads += 1;
+        return Promise.resolve({ items });
+      }
+    );
+    expect(await readNews()).toBeUndefined();
+    expect(await readNews()).toBeUndefined();
+    expect(reads).toBe(1);
+    // His typed ask still runs: nothing to tell yet. This voice's own question and small talk are already answered.
+    stamps = [
+      stamp(4, "live:lv_a:said:1", later()),
+      stamp(3, "live:lv_a:1", later()),
+      stamp(2, "typed-new", null),
+      ...stamps,
+    ];
+    items = [
+      ...items,
+      entryOf(2, "Is Nora in?", null, null),
+      entryOf(3, "Own question", "Own answer", later()),
+      entryOf(4, null, "Own small talk", later()),
+    ];
+    expect(await readNews()).toBeUndefined();
+    // The same row answered, no new one: told once.
+    stamps = stamps.map((e) =>
+      e.id === 2 ? stamp(2, "typed-new", later()) : e
+    );
+    items = items.map((e) =>
+      e.id === 2
+        ? entryOf(2, "Is Nora in?", "[Nora](life:person:nora) is in.", later())
+        : e
+    );
+    expect(await readNews()).toBe("Asked: Is Nora in?\nAnswered: Nora is in.");
+    stamps = [stamp(5, null, later()), ...stamps];
+    items = [...items, entryOf(5, null, "The report is ready.", later())];
+    expect(await readNews()).toBe("Answered: The report is ready.");
+    expect(await readNews()).toBeUndefined();
+    expect(reads).toBe(4);
+  });
+
+  test("a question carries the voice's reading and his latest screen; what the voice answered by itself is kept, bounded; news reach the plugin", async () => {
+    const pluginsDir = makeTempDir();
+    const dataRoot = makeTempDir();
+    installFakeVoicePlugin(pluginsDir, true);
+    const asked: unknown[] = [];
+    const kept: unknown[] = [];
+    let news: string | undefined = "Answered: The report is ready.";
+    const { app } = makeApp({
+      askLife: (ask) => {
+        asked.push(ask);
+        return Promise.resolve({
+          acts: [],
+          entry: 1,
+          kind: "reply",
+          refs: [],
+          text: "Yes.",
+        });
+      },
+      dataRoot,
+      keepExchange: (exchange) => {
+        kept.push(exchange);
+        return Promise.reject(new Error("the agent service is off"));
+      },
+      newsMs: 20,
+      pluginsDir,
+      readNews: () => () => {
+        const now = news;
+        news = undefined;
+        return Promise.resolve(now);
+      },
+    });
+    const post = (path: string, body: unknown) =>
+      app.request(path, { body: JSON.stringify(body), method: "POST" });
+    const res = await app.request("/live-voice/conversation");
+    const [ready] = await readNdjsonEvents(res, (e) => e.length === 1);
+    if (ready?.kind !== "ready") throw new Error("expected ready");
+    const { conversation } = ready;
+    const told = await readNdjsonEvents(res, (e) =>
+      e.some((x) => x.kind === "said")
+    );
+    expect(told.at(-1)).toEqual({
+      kind: "said",
+      text: "NEWS:Answered: The report is ready.",
+    });
+
+    const screen = { open: "life:person:nora", tab: "messaging" };
+    const status = async (body: unknown) =>
+      (await post("/live-voice/screen", body)).status;
+    expect(await status({ conversation, screen: { tab: "life" } })).toBe(204);
+    expect(await status({ conversation, screen })).toBe(204);
+    expect(await status({ conversation: "lv_other", screen })).toBe(409);
+    expect(await status({ conversation, screen: { pixels: "x" } })).toBe(400);
+
+    await post("/live-voice/input", {
+      conversation,
+      n: 1,
+      text: "ASK_READING",
+    });
+    await readNdjsonEvents(res, (e) => e.some((x) => x.kind === "answered"));
+    expect(asked).toEqual([
+      {
+        input: "live",
+        key: `live:${conversation}:1`,
+        reading: "Did Nora reply?",
+        screen,
+        words: "Ask Leif did Nora reply",
+      },
+    ]);
+
+    // An exchange that can't be kept never ends the conversation; one with nothing said is none.
+    await post("/live-voice/input", { conversation, n: 2, text: "EXCHANGES" });
+    await readNdjsonEvents(res, (e) => e.some((x) => x.kind === "said"));
+    expect(kept).toHaveLength(199);
+    expect(kept[0]).toEqual({
+      heard: "Thanks",
+      key: `live:${conversation}:said:2`,
+      said: "Any time.",
+    });
+    await post("/live-voice/end", { conversation });
+    expect(await status({ conversation, screen })).toBe(409);
   });
 
   test("a plugin switched off, or a client unpaired, while it starts never gets a conversation", async () => {

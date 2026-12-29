@@ -6,6 +6,7 @@
     import LifeUI
     import LifeWire
     import SwiftUI
+    import Wire
 
     /// Debug demo scenes launched via `-liveVoiceDemo <scene>` for visual verification and morph frame capture.
     struct LiveVoiceDemo: View {
@@ -15,33 +16,151 @@
             CommandLine.arguments.drop { $0 != "-liveVoiceDemo" }.dropFirst().first
         }
 
+        private static var demoDynamicType: DynamicTypeSize? {
+            let value = CommandLine.arguments.drop { $0 != "-demoDynamicType" }.dropFirst().first
+            return switch value {
+            case "xLarge": .xLarge
+            case "xxLarge": .xxLarge
+            case "xxxLarge": .xxxLarge
+            case "accessibility1": .accessibility1
+            case "accessibility2": .accessibility2
+            case "accessibility3": .accessibility3
+            case "accessibility4": .accessibility4
+            case "accessibility5": .accessibility5
+            default: nil
+            }
+        }
+
         @Environment(LiveVoiceVoices.self) private var voices
+        @Environment(ThreadRequests.self) private var cards
         @State private var text = ""
         @State private var attachments: [AskAttachment] = []
         @FocusState private var focused: Bool
         @State private var session = LiveVoiceSession()
         @State private var door = OutsideThreadDoor()
+        @State private var demoThread: LifeThread?
+        @State private var isReady = false
 
         var body: some View {
             Group {
-                if state == "settings-plugin" || state == "settings-pending" {
-                    PluginPage(pluginID: state == "settings-pending" ? "pending-live" : "gemini-live")
-                        .environment(Self.demoSettingsStore)
-                        .environment(door)
-                } else if state == "settings-voices" {
-                    PluginVoicePage(pluginID: "gemini-live", settingKey: "plugin.gemini-live.voice")
-                        .environment(Self.demoSettingsStore)
-                        .environment(door)
-                } else {
-                    composerDemo
-                }
+                // The page reads its voices as it appears: the made-up ones are there first.
+                if isReady { demoContent } else { Color.clear }
             }
             .background(Palette.bg.ignoresSafeArea())
             .preferredColorScheme(CatalogView.scheme)
+            .modifier(OptionalDynamicType(size: Self.demoDynamicType))
             .onAppear {
-                voices.demo = E2ELiveVoice.demoVoices
+                voices.demo = E2ELiveVoice.demoVoicesLarge
                 applyInitialState()
+                isReady = true
             }
+        }
+
+        @ViewBuilder private var demoContent: some View {
+            switch state {
+            case "settings-plugin", "settings-pending":
+                PluginPage(pluginID: state == "settings-pending" ? "pending-live" : "gemini-live")
+                    .environment(Self.demoSettingsStore)
+                    .environment(door)
+            case "settings-voices":
+                PluginVoicePage(pluginID: "gemini-live", settingKey: "plugin.gemini-live.voice")
+                    .environment(Self.demoSettingsStore)
+                    .environment(door)
+            case "settings-voices-fr":
+                PluginVoicePage(
+                    pluginID: "gemini-live",
+                    settingKey: "plugin.gemini-live.voice",
+                    demoInitialFilter: LiveVoiceFilter(language: "fr", gender: .female)
+                )
+                .environment(Self.demoSettingsStore)
+                .environment(door)
+            case "settings-voices-languages":
+                PluginVoicePage(
+                    pluginID: "gemini-live",
+                    settingKey: "plugin.gemini-live.voice",
+                    demoInitialFilter: LiveVoiceFilter(language: "fr"),
+                    demoOpenLanguages: true
+                )
+                .environment(Self.demoSettingsStore)
+                .outsideThreadDoor(door)
+            case "settings-voices-empty":
+                PluginVoicePage(
+                    pluginID: "gemini-live",
+                    settingKey: "plugin.gemini-live.voice",
+                    demoInitialFilter: LiveVoiceFilter(
+                        language: "fr", gender: .female, pitch: .high, place: "Geneva")
+                )
+                .environment(Self.demoSettingsStore)
+                .environment(door)
+            case "plugin-row":
+                pluginRowDemo(isAnswered: false)
+            case "plugin-row-answered":
+                pluginRowDemo(isAnswered: true)
+            case "plugin-card":
+                if cards.askOnAMatter("req_demo_plugin") != nil {
+                    CardFullScreenView(presentation: .ref("req_demo_plugin"))
+                        .environment(door)
+                } else {
+                    Color.clear
+                }
+            case "voice-exchange":
+                voiceExchangeThreadDemo
+            default:
+                composerDemo
+            }
+        }
+
+        private func pluginRowDemo(isAnswered: Bool) -> some View {
+            let item = isAnswered ? Self.demoPluginAskAnswered : Self.demoPluginAskOpen
+            return VStack(spacing: Metrics.Spacing.zero) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                        Text("Install the Gemini Live plugin")
+                            .font(.ownerMessage)
+                            .foregroundStyle(Palette.fg)
+                            .padding(.horizontal, Metrics.Spacing.l)
+                            .padding(.vertical, Metrics.Spacing.m)
+                            .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.pill))
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+
+                        if let item {
+                            ItemRow(ask: item, isSoloOpen: !isAnswered)
+                                .environment(\.isInThread, true)
+                        }
+                    }
+                    .padding(.horizontal, Metrics.gutter)
+                    .padding(.vertical, Metrics.Spacing.xl)
+                    .readingWidth()
+                }
+                .defaultScrollAnchor(.bottom)
+            }
+            .environment(door)
+        }
+
+        @ViewBuilder private var voiceExchangeThreadDemo: some View {
+            VStack(spacing: Metrics.Spacing.zero) {
+                if let demoThread {
+                    ThreadView(thread: demoThread, isInterviewShown: .constant(false))
+                }
+                AskField(
+                    owner: .thread,
+                    text: $text,
+                    attachments: $attachments,
+                    isWorking: false,
+                    isFocused: $focused,
+                    send: { _, _ in text = "" },
+                    stop: {},
+                    liveVoice: ComposerLiveVoice(
+                        isAvailable: true,
+                        isActive: false,
+                        start: {}
+                    ),
+                    liveVoiceSession: session
+                )
+                .padding(.horizontal, Metrics.Spacing.l)
+                .padding(.bottom, Metrics.Spacing.l)
+            }
+            .environment(door)
         }
 
         private var composerDemo: some View {
@@ -92,7 +211,25 @@
         }
 
         private func applyInitialState() {
+            if state == "plugin-card" || state == "plugin-row" || state == "plugin-row-answered" {
+                if let item = state == "plugin-row-answered" ? Self.demoPluginAskAnswered : Self.demoPluginAskOpen {
+                    _ = cards.hold(item, at: .now)
+                }
+            }
             switch state {
+            case "voice-exchange":
+                if demoThread == nil {
+                    let thread = LifeThread(
+                        api: MCPLifeAPI(client: MCPClient(session: LifeStore.sharedSession)))
+                    do {
+                        let read = try JSONDecoder.wire.decode(
+                            ThreadRead.self, from: Data(Self.voiceExchangeJSON.utf8))
+                        thread.adoptCachedExchange(entries: read.entries, matchedEntryId: nil)
+                    } catch {
+                        assertionFailure("Demo thread did not decode: \(error)")
+                    }
+                    demoThread = thread
+                }
             case "typed":
                 text = "Did Nora answer about dinner?"
             case "listening":
@@ -165,6 +302,101 @@
             }
         }
 
+        private static let voiceExchangeJSON = #"""
+            {
+              "items": [
+                {
+                  "kind": "entry",
+                  "id": 101,
+                  "at": "2026-12-29T18:10:00Z",
+                  "words": "What’s tomorrow like?",
+                  "answer": "Two things: a call with Priya at 10:30, then lunch with Tom at Cafe Lune.",
+                  "answeredAt": "2026-12-29T18:10:04Z",
+                  "handed": [],
+                  "reactions": [],
+                  "refs": []
+                },
+                {
+                  "kind": "entry",
+                  "id": 102,
+                  "at": "2026-12-29T18:11:00Z",
+                  "words": null,
+                  "answer": "Anytime. Have a good evening.",
+                  "answeredAt": "2026-12-29T18:11:01Z",
+                  "handed": [],
+                  "reactions": [],
+                  "refs": [],
+                  "voiceExchange": {
+                    "heard": "Thanks, you too!"
+                  }
+                }
+              ]
+            }
+            """#
+
+        private static let demoPluginCardJSON = #"""
+            {
+              "ref": "req_demo_plugin",
+              "cardVersion": "v1",
+              "group": "agent question",
+              "title": "Approve Gemini Live",
+              "question": "Add Gemini Live?",
+              "asker": "owner",
+              "context": "Plugin: Gemini Live (gemini-live)\nCapabilities: live_voice\nPermissions: network=[googleapis.com], secrets=[GEMINI_API_KEY]",
+              "options": [
+                {"id": "allow", "label": "Add plugin"},
+                {"id": "deny", "label": "Don’t add", "icon": "no"}
+              ],
+              "recommended": "allow",
+              "clips": [],
+              "likelyPeople": [],
+              "links": [],
+              "plugin": {
+                "id": "gemini-live",
+                "name": "Gemini Live",
+                "description": "Talk with Life out loud.",
+                "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
+                "asks": "add",
+                "facts": [
+                  {"icon": "microphone", "title": "Hears you", "detail": "Only while you talk with it"},
+                  {"icon": "chat", "title": "Sees your Life chat", "detail": "Recent messages and your contacts’ names"},
+                  {"icon": "network", "title": "Sends this to Google", "detail": "With your own key"},
+                  {"icon": "computer", "title": "Runs on your computer", "detail": "Add only plugins you trust"}
+                ]
+              }
+            }
+            """#
+
+        private static var demoPluginAskOpen: RequestThreadItem? {
+            let json = """
+                {
+                  "ref": "req_demo_plugin",
+                  "at": "2026-12-29T10:00:00Z",
+                  "state": "needs_you",
+                  "isOpen": true,
+                  "requestForOwner": \(demoPluginCardJSON)
+                }
+                """
+            return try? JSONDecoder.wire.decode(RequestThreadItem.self, from: Data(json.utf8))
+        }
+
+        private static var demoPluginAskAnswered: RequestThreadItem? {
+            let trimmed = demoPluginCardJSON.trimmingCharacters(in: .whitespacesAndNewlines)
+            let merged =
+                String(trimmed.dropLast())
+                + #", "answer": {"at": "2026-12-29T10:01:00Z", "options": ["allow"]} }"#
+            let json = """
+                {
+                  "ref": "req_demo_plugin",
+                  "at": "2026-12-29T10:00:00Z",
+                  "state": "settled",
+                  "isOpen": false,
+                  "requestForOwner": \(merged)
+                }
+                """
+            return try? JSONDecoder.wire.decode(RequestThreadItem.self, from: Data(json.utf8))
+        }
+
         private static var demoSettingsStore: ReadStore<SettingsView> {
             let json = #"""
                 {
@@ -173,7 +405,7 @@
                     {
                       "id": "gemini-live",
                       "name": "Gemini Live",
-                      "description": "Talk with Life out loud using Google Gemini.",
+                      "description": "Talk with Life out loud.",
                       "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
                       "isEnabled": true,
                       "isPendingApproval": false
@@ -270,10 +502,27 @@
         }
     }
 
+    private struct OptionalDynamicType: ViewModifier {
+        let size: DynamicTypeSize?
+
+        @ViewBuilder func body(content: Content) -> some View {
+            if let size {
+                content.dynamicTypeSize(size)
+            } else {
+                content
+            }
+        }
+    }
+
     #Preview("Live voice composer, empty") { LiveVoiceDemo(state: "composer") }
     #Preview("Live voice composer, typed") { LiveVoiceDemo(state: "typed") }
     #Preview("Live voice bar, listening") { LiveVoiceDemo(state: "listening") }
     #Preview("Live voice bar, speaking") { LiveVoiceDemo(state: "speaking") }
     #Preview("Live voice plugin page") { LiveVoiceDemo(state: "settings-plugin") }
     #Preview("Live voice pending approval") { LiveVoiceDemo(state: "settings-pending") }
+    #Preview("Voice exchange in thread") { LiveVoiceDemo(state: "voice-exchange") }
+
+    #Preview("Plugin approval row") { LiveVoiceDemo(state: "plugin-row") }
+    #Preview("Plugin approval card") { LiveVoiceDemo(state: "plugin-card") }
+    #Preview("Plugin voices list") { LiveVoiceDemo(state: "settings-voices") }
 #endif

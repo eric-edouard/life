@@ -86,6 +86,7 @@ export default { id: "lifecycle-demo", name: "Lifecycle Demo" };
     expect(installed).toEqual({
       dir: "lifecycle-demo",
       enabled: true,
+      hasCommand: true,
       id: "lifecycle-demo",
       installId: installed.installId,
       name: "Lifecycle Demo",
