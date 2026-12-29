@@ -1,5 +1,5 @@
 {
-  "codeSha256": "c39908083b3f6010fa4b439c1f7f5735f735438a3ff0fcc0891eeed0dc8758db",
+  "codeSha256": "e5b5d21ce2ba6b11d4bea5876706cba56ba9022bc0c6c6d8ba78999836972a14",
   "engine": "openrouter",
   "file": "main-session-health.v3.md",
   "mode": "live",
@@ -8,27 +8,27 @@
     {
       "id": "main-session-health-whatsapp",
       "inputSha256": "b47b8b6eb9f53532a5ee710d639d760e02e265d7d0b64d07c98d794ba16da468",
-      "outputSha256": "9aaac1cf65f2239e99cbbf694c32e8920836f056c46017a8f085b9835ea2643e",
+      "outputSha256": "d0b38139936877ae9c83894edebdbc237c546da351940da98853263988c2d294",
       "passed": true,
       "systemSha256": "ac6187773227c94ca24614a239e02e7a50effdf7c626a3a1e8d9b4af1007445d"
     },
     {
       "id": "main-session-health-computer",
       "inputSha256": "37b7c84091e0607c42973d09b959d4a79d87ed3114bc41f06dc79b2dffdbec6f",
-      "outputSha256": "6ec9dcc3ea37898e5b1821e410e75e8b99c3a7ca032c0390806be1cce4212e51",
+      "outputSha256": "7af55acd68b50a9f28787d2e9fe095dd0770d38b239fe6e3f24b445758f51f03",
       "passed": true,
       "systemSha256": "1c2c2783954c73f72d95f2c804efa06c1532473a6872a8f48c26128930f5bcee"
     },
     {
       "id": "main-session-health-phone",
       "inputSha256": "37b7c84091e0607c42973d09b959d4a79d87ed3114bc41f06dc79b2dffdbec6f",
-      "outputSha256": "31e5fc3ab6f1678357052c0b4b1923fc4ae1f028f262ef95f45ad88d68a783eb",
+      "outputSha256": "8d2987d36331075eb9a386a907fefebe3ab454224dfaa02d8f5f9a9213d49c2c",
       "passed": true,
       "systemSha256": "6f80e4c380f896c9ce2f72894e5e64f19ed81ea125d5cdaa590a5a475c1df028"
     }
   ],
   "outputs": "prompts/rechecks/main-session-health.calls.json",
-  "outputsSha256": "ecfcce1badc097980c6d34ff99637749527eb3ee477800a64079b060c129ba58",
+  "outputsSha256": "9bbcddbe1c04615941288e89c1275955c926411c5f695694e7e59205ed4c6ce0",
   "promptSha256": "7c3dd6dbe8f0b84366dc9c5b1de9703237105fada297f87f0bb7d4e8c244e3bc",
   "realCalls": 3,
   "routes": ["openrouter:Ornn"]
