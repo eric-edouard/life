@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings.phone
 
 import com.ericedouard.life.connector.OutOfReachReason
+import com.ericedouard.life.settings.SettingsPlace
 
 import android.content.res.Configuration
 import android.graphics.BitmapFactory

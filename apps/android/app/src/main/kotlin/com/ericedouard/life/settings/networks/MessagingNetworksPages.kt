@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.signInPINRef
 import com.ericedouard.life.settings.phone.isLifeReached
+import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Pill
 import kotlinx.serialization.json.JsonPrimitive
 import com.ericedouard.life.settings.ChoiceSelector

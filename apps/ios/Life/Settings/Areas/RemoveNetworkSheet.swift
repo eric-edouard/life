@@ -82,8 +82,8 @@ struct RemoveNetworkSheet: View {
         let isCut: Bool = if case .removed = stage { true } else { false }
         return HStack(spacing: Metrics.Spacing.m) {
             ProductTile(product: KnownProduct(id: source), name: label, size: 62)
-            Image(systemName: isCut ? "link.badge.minus" : "link")
-                .font(.title2)
+            Text(isCut ? "×" : "· ·")
+                .font(.titleLight)
                 .foregroundStyle(Palette.muted)
             Glyph(.life, size: 28)
                 .foregroundStyle(Palette.fg)

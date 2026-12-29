@@ -66,9 +66,9 @@ internal fun SpeechModelsRow(
                 }
             }
         }
-        "downloading" -> SettingsRow("Speech", state.line ?: "Downloading speech models…", onClick = onOpen)
-        "failed" -> SettingsRow("Speech", state.reason ?: "Download failed", isFlagged = true, onClick = onOpen)
-        "ready" -> SettingsRow("Speech", "On", onClick = onOpen)
+        "downloading" -> SettingsRow("Speech", state.line ?: "Downloading speech models…") { onOpen() }
+        "failed" -> SettingsRow("Speech", state.reason ?: "Download failed", isFlagged = true) { onOpen() }
+        "ready" -> SettingsRow("Speech", "On") { onOpen() }
     }
 }
 

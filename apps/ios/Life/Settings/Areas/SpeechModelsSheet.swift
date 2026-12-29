@@ -205,19 +205,14 @@ struct SpeechModelsSheet: View {
     }
 }
 
-/// Minimal laptop and waveform graphic matching `ui-proposals.html`.
+/// Minimal waveform graphic matching `ui-proposals.html`.
 private struct SpeechLaptopGraphic: View {
     var body: some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            Glyph(.wave, size: Metrics.Spacing.xxl)
-                .foregroundStyle(Palette.fg)
-            Image(systemName: "text.alignleft")
-                .font(.title2)
-                .foregroundStyle(Palette.ai)
-        }
-        .padding(.horizontal, Metrics.Spacing.xl)
-        .padding(.vertical, Metrics.Spacing.l)
-        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block, style: .continuous))
-        .accessibilityHidden(true)
+        Glyph(.wave, size: Metrics.Spacing.xxl)
+            .foregroundStyle(Palette.fg)
+            .padding(.horizontal, Metrics.Spacing.xl)
+            .padding(.vertical, Metrics.Spacing.l)
+            .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block, style: .continuous))
+            .accessibilityHidden(true)
     }
 }

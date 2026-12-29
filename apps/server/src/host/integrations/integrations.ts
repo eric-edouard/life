@@ -192,7 +192,7 @@ export type IntegrationReads = Omit<
   Awaited<ReturnType<typeof readIntegrationReads>>,
   "bridgeFiles"
 > & {
-  bridgeFiles?: ReadonlySet<NetworkName>;
+  bridgeFiles?: ReadonlySet<Network["name"]>;
 };
 /**
  * What an integration's facts read: a messaging network's need only `readNetworkIntegrationReads`; Google's accounts
@@ -202,7 +202,7 @@ export type FactReads = Omit<
   Awaited<ReturnType<typeof readNetworkIntegrationReads>>,
   "bridgeFiles" | "storeAbsent"
 > & {
-  bridgeFiles?: ReadonlySet<NetworkName>;
+  bridgeFiles?: ReadonlySet<Network["name"]>;
   storeAbsent?: Map<string, boolean>;
 } & Partial<Pick<IntegrationReads, "google" | "life" | "turn">>;
 
@@ -908,7 +908,7 @@ export const networkIntegrationsOf = (
         return integrationOf({
           ...lines,
           ...(setup === "offered" && { canAddFromPhone: true }),
-          ...(reads.bridgeFiles?.has(n.name) && { canRemove: true }),
+          ...(reads.bridgeFiles?.has(n.name) === true && { canRemove: true }),
           bridgeLinked: b?.signedIn === true,
           facts,
           group: "messaging",

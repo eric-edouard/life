@@ -282,14 +282,14 @@ export async function estimateHistoryForDate(
       return { holding, name: d.name };
     })
   );
-  const earliest = holdingSources.reduce<string | undefined>(
-    (at, s) =>
-      s.holding?.earliest !== undefined &&
-      (at === undefined || s.holding.earliest < at)
-        ? dayOf(s.holding.earliest)
-        : at,
-    undefined
-  );
+  const earliest = holdingSources.reduce<string | undefined>((at, s) => {
+    const earliestAt = s.holding?.earliest;
+    return earliestAt !== undefined &&
+      earliestAt !== null &&
+      (at === undefined || earliestAt < at)
+      ? dayOf(earliestAt)
+      : at;
+  }, undefined);
   const { hours, tokens, usd } = backfillEstimateOf(
     holdingSources,
     from,
