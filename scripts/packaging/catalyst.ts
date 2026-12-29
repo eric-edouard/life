@@ -41,7 +41,12 @@ export interface CatalystOptions {
   skip?: boolean;
   /** Marketing and bundle version passed to `xcodebuild`. */
   version: string;
+  /** The same window already built unsigned by another job (`app-window.ts`), instead of building it here. */
+  window?: string;
 }
+
+/** Runs one command and gives its output, or throws. */
+type Run = (cmd: string[]) => Promise<string>;
 
 const IOS_SDK_VERSION = /\bmacosx(\d+\.\d+)|\biphoneos(\d+\.\d+)/gu;
 const DOTTED_VERSION = /^\d+(?:\.\d+)*$/u;
@@ -209,10 +214,44 @@ export function buildCatalystEntitlementsXml(
 }
 
 /** Reads a plist key via PlistBuddy. */
-async function readPlistKey(plistPath: string, key: string): Promise<string> {
+async function readPlistKey(
+  plistPath: string,
+  key: string,
+  run: Run = execOk
+): Promise<string> {
   return (
-    await execOk(["/usr/libexec/PlistBuddy", "-c", `Print :${key}`, plistPath])
+    await run(["/usr/libexec/PlistBuddy", "-c", `Print :${key}`, plistPath])
   ).trim();
+}
+
+/**
+ * Refuses a window that is not this commit's and this version's own: a stale one would be signed and shipped unseen.
+ * `build-stamp.txt` is written by the build itself (`apps/ios/project.yml`), with a `+` when its files were changed.
+ */
+export async function checkWindowBuild(
+  window: string,
+  { commit, version }: { commit: string; version: string },
+  run?: Run
+): Promise<void> {
+  const contents = join(window, "Contents");
+  const stamp = await readFile(
+    join(contents, "Resources", "build-stamp.txt"),
+    "utf-8"
+  ).then(
+    (text) => text.trim(),
+    () => ""
+  );
+  if (!(/^[0-9a-f]{7,40}$/u.test(stamp) && commit.startsWith(stamp))) {
+    throw new Error(
+      `The app window was built from "${stamp || "(no stamp)"}", not ${commit}`
+    );
+  }
+  for (const key of ["CFBundleShortVersionString", "CFBundleVersion"]) {
+    const built = await readPlistKey(join(contents, "Info.plist"), key, run);
+    if (built !== version) {
+      throw new Error(`The app window's ${key} is ${built}, not ${version}`);
+    }
+  }
 }
 
 /**
@@ -296,7 +335,10 @@ export async function signEmbeddedCatalystApp(
 }
 
 /** Verifies outer and inner bundle IDs and minimum macOS versions match the M09b / M02 contract. */
-export async function verifyEmbeddedCatalystLayout(outerApp: string): Promise<{
+export async function verifyEmbeddedCatalystLayout(
+  outerApp: string,
+  run?: Run
+): Promise<{
   innerBundleId: string;
   innerMinOs: string;
   outerBundleId: string;
@@ -312,10 +354,10 @@ export async function verifyEmbeddedCatalystLayout(outerApp: string): Promise<{
   }
   const [outerBundleId, outerMinOs, innerBundleId, innerMinOs] =
     await Promise.all([
-      readPlistKey(outerPlist, "CFBundleIdentifier"),
-      readPlistKey(outerPlist, "LSMinimumSystemVersion"),
-      readPlistKey(innerPlist, "CFBundleIdentifier"),
-      readPlistKey(innerPlist, "LSMinimumSystemVersion"),
+      readPlistKey(outerPlist, "CFBundleIdentifier", run),
+      readPlistKey(outerPlist, "LSMinimumSystemVersion", run),
+      readPlistKey(innerPlist, "CFBundleIdentifier", run),
+      readPlistKey(innerPlist, "LSMinimumSystemVersion", run),
     ]);
   if (outerBundleId !== "app.life.mac") {
     throw new Error(
@@ -340,23 +382,16 @@ export async function verifyEmbeddedCatalystLayout(outerApp: string): Promise<{
   return { innerBundleId, innerMinOs, outerBundleId, outerMinOs };
 }
 
-/**
- * Builds the Mac Catalyst `Life` app from `apps/ios`, embeds it at `Contents/Helpers/Life.app`,
- * verifies its metadata, and signs it inside-out before the outer `Life.app` is signed.
- */
-export async function buildAndEmbedCatalystApp(
-  opts: CatalystOptions
-): Promise<boolean> {
-  if (opts.skip === true || process.env.LIFE_SKIP_CATALYST === "1") {
-    process.stdout.write(
-      "catalyst: skipped (--skip-catalyst / LIFE_SKIP_CATALYST=1); Life.app will fall back to native window.\n"
-    );
-    return false;
-  }
+/** Builds the Mac Catalyst `Life` app from `apps/ios`, unsigned, and says where it is. */
+export async function buildCatalystApp({
+  buildCache,
+  root,
+  version,
+}: Pick<CatalystOptions, "buildCache" | "root" | "version">): Promise<string> {
   await checkCatalystToolchain();
 
-  const iosDir = join(opts.root, "apps", "ios");
-  const catalystCache = join(opts.buildCache, "catalyst");
+  const iosDir = join(root, "apps", "ios");
+  const catalystCache = join(buildCache, "catalyst");
   const xcodegenCache = join(catalystCache, "xcodegen-cache");
   const derivedData = join(catalystCache, "DerivedData");
   const sourcePackages = join(catalystCache, "SourcePackages");
@@ -404,8 +439,8 @@ export async function buildAndEmbedCatalystApp(
       "ONLY_ACTIVE_ARCH=YES",
       "COMPILER_INDEX_STORE_ENABLE=NO",
       "TOOLCHAINS=com.apple.dt.toolchain.XcodeDefault",
-      `MARKETING_VERSION=${opts.version}`,
-      `CURRENT_PROJECT_VERSION=${opts.version}`,
+      `MARKETING_VERSION=${version}`,
+      `CURRENT_PROJECT_VERSION=${version}`,
     ],
     { cwd: iosDir, timeout: 1_800_000 }
   );
@@ -419,6 +454,32 @@ export async function buildAndEmbedCatalystApp(
   );
   if (!existsSync(builtApp)) {
     throw new Error(`Catalyst build produced no app at ${builtApp}`);
+  }
+  return builtApp;
+}
+
+/**
+ * Embeds the Mac Catalyst app at `Contents/Helpers/Life.app`, built here or by another job (`opts.window`), and signs
+ * it inside-out before the outer `Life.app` is signed.
+ */
+export async function buildAndEmbedCatalystApp(
+  opts: CatalystOptions
+): Promise<boolean> {
+  if (opts.skip === true || process.env.LIFE_SKIP_CATALYST === "1") {
+    process.stdout.write(
+      "catalyst: skipped (--skip-catalyst / LIFE_SKIP_CATALYST=1); Life.app will fall back to native window.\n"
+    );
+    return false;
+  }
+  let builtApp = opts.window;
+  if (builtApp === undefined) {
+    builtApp = await buildCatalystApp(opts);
+  } else {
+    const commit = await execOk(["git", "-C", opts.root, "rev-parse", "HEAD"]);
+    await checkWindowBuild(builtApp, {
+      commit: commit.trim(),
+      version: opts.version,
+    });
   }
 
   const embeddedApp = join(opts.app, CATALYST_EMBED_REL);

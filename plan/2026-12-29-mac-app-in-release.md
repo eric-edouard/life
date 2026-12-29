@@ -1,62 +1,59 @@
-# Every released Life.app contains the Life app window again [DRAFTING]
+# Every released Life.app contains the Life app window again [IMPLEMENTING]
 
 Created: 2026-12-29
-Branch: t3/mac-app-in-release
+Branches: t3/mac-app-in-release (PR 2), t3/mac-app-link (PR 1)
 Exposure: Strict (signing, releases, pairing).
 
 ## Outcome
 
 Every Mac release, promoted or public, carries the signed and notarized app window (`Contents/Helpers/Life.app`), and one without it cannot be offered. A second Mac opens it and can pair it.
 
-## Decisions
+## PR 2: the window
 
-1. **Build the window on `xcode-27`, sign it in today's job.** A new job without secrets or environment, `window`, builds it unsigned with Xcode 27.2 and hands it over as a run artifact. `release` (Xcode 26.3, unchanged outer app) embeds, stamps the version, signs inside out and notarizes.
-   - Xcode 26.6 on `macos-26` cannot replace it: shared code uses iOS 27 and 27.1 symbols with no SDK guard (`DesignSystem/Sheets.swift`, `HealthReporter.swift`).
-   - Moving the outer app to 27.2 would change its compiler, Sparkle and helper signing for no gain.
-   - Cost: 18 minutes on a second Mac, before `release` (26 to 56 minutes of its 120). `xcode-27` is scarce: 10 of 20 recent jobs never got one. `mac-feed.ts` already reruns such a run; a public tag needs a rerun by hand or by the promoter.
-2. **Same build in the warm-up.** `release-cache.yml` gets `window` too, saved under the commit (the app carries its git stamp, so no other key is right). `release.yml` looks it up on Linux, as for the Windows T3, and skips the job on a hit. `warm-mac` keeps its skip: embedding adds nothing to its cache.
-3. **The finished files are checked, never a flag.** One `checkAppWindow(app)` in `catalyst.ts`, called on the unpacked zip by `checkUpdate` (CI, and `mac-feed.ts` before it offers a version) and on the app copied from the DMG by `check-mac-dmg.ts`. It fails unless: ids and minimum versions hold; the window's version is the outer one; same team; signature whole and notarized; its entitlements name its own keychain group; its profile allows that group and names the certificate that really signed it. The previous release is not held to it (1.7.0 has none). Signing refuses a certificate the profile does not name, before the build.
-4. **It is launched where it can run.** `release` tries `macos-26` first (26.7.3) and `macos-15` on a retry. On 26.5 or later the DMG check also opens the signed window for 15 seconds. On `macos-15` it prints that it did not; decision 3 still holds.
-5. **iPhone code counts as Mac code.** `release-platforms.ts` calls `apps/ios/` iPhone only, so a public release could keep an old window. It becomes both.
-6. **No silent fallback.** Below macOS 26.5, "Open Life" says once per run: "The Life window needs macOS 26.5 or later. This Mac has <version>. Life keeps running." and then opens today's window. A window that is missing or will not open says to install Life again.
-7. **Skips.** Removed from `release.yml`; `LIFE_SKIP_CATALYST` stays only for `warm-mac` and `mac-rehearsal-builds.sh` (three throwaway hosts, never opened). `--skip-catalyst` stays in the packaged checks of `portable.yml` and `nightly-e2e.yml`, which test the host. The swap scripts go with their own plan (`2026-12-29-mac-follows-production.md`, M4).
+1. **`window` builds it unsigned on `xcode-27`** (Xcode 27.2, no secret, its own slot `mac-slot-window`), with the version from `prepare`. `release` runs only when it succeeded and takes it from the same run. Xcode 26.6 cannot build it: shared code uses iOS 27 symbols.
+2. **A stale window cannot be signed.** Its `build-stamp.txt` must be a clean prefix of the commit, its version the release's. Nothing is restamped.
+3. **The finished app is checked** (`checkAppWindow`): on the zip, on the app copied from the DMG, and by `mac-feed.ts` before an offer. The previous release is not held to it.
+4. **It is opened where it can run.** `release` tries `macos-26` first; the DMG check opens the signed window for 15 seconds. The retry image, `macos-15`, says it did not.
+5. **iPhone code counts as Mac code** in `release-platforms.ts`.
+6. **No silent fallback.** When the app can't open, today's window opens and says why, once per run: macOS too old, missing, or refused (which covers macOS withholding the folder an earlier build used).
+7. **An unattended helper update** brings the window back behind what is in front, if it was open.
 
-## A second Mac that never paired the window
+Skips that stay: `warm-mac` (saves only what the outer app needs), `mac-rehearsal-builds.sh` (three throwaway hosts), the packaged checks of `portable.yml` and `nightly-e2e.yml` (they test the host). The swap scripts go with `2026-12-29-mac-follows-production.md`, M4.
 
-Today it opens the helper's own page. With the window it would see "Connect Life" and "Paste a pairing link from your main computer", but **no screen makes that link**: only the host's own local socket reaches `POST /mac-app/pair-link`. So shipping the window alone is a dead end there.
+## PR 1: pairing it from a second Mac
 
-**PR 1, first or in the same promotion:** in Add a computer on the host, beside Copy key and also once a helper is paired, a **Copy app link** button. It uses `mintMacAppLink` as it is (one use, five minutes) behind the same local door as Copy key. The window's page says where that button is. The window gets its own Mac app grant, which reads his Life; the helper's token keeps only `/satellite/*`, with a test that it still gets 403 elsewhere. The helper's page stays under "This Mac…". A Windows host shows the button only once checked there.
+The panel of a connected computer gets **Copy app link**: one use, five minutes, local door only, never beside Copy key (one pairing can wait at a time). On a helper, the app's first screen makes pasting it the main action. The window gets its own Mac app grant; the helper's token keeps `/satellite/*` alone. `SECURITY.md` changes with it.
 
-**PR 2:** decisions 1 to 7.
+PR 1 and #6521 touch the same files: whichever lands second rebases.
 
-PR 1 overlaps #6521 (`PairPage`, `MenuBar`, `overview.js`, `overview-page.ts`): it goes on top of it. #6413 and #6520 don't conflict.
+## Proof, run by the coordinator
 
-## Proof
+Signing environments take only `production` or a `v*` tag, so the signed proof follows promotion. The hold comes **before PR 2 lands**: main's feed check would refuse the windowless builds before it.
 
-- Before landing: tests feed `checkAppWindow` an app with no window, another version, another team, no keychain group and a profile naming another certificate; each must fail. A hosted unsigned run of both jobs.
-- **Signed, offered to nobody:** both signing environments take only `production` or a `v*` tag, so this can only follow promotion.
-  1. The coordinator runs `tools/release-main.sh hold "window proof"` before the promotion. A plain hold is the one that stops `mac_feed`; `hold mac` does not. It also pauses phone builds.
-  2. `gh workflow run release.yml --ref production -f version=<promoted x.y.z>`, without `mac_only`. It signs, notarizes and publishes nothing. `mac-feed.ts` takes only runs titled "Sign production for the Mac"; this one is titled "Rehearse…". Its zip stays downloadable from the run for a day, as today.
-  3. It must land on `macos-26` and print the launch line. In this kind of run alone, before the signing keychain goes, a small probe takes the window's place in two copies of its bundle, versions A and B, signed with the shipped entitlements and profile: A saves a keychain item, B reads it.
-  4. Clear: `resume`, and the feed asks for its own build. Not clear: revert, promote, resume. His Mac keeps its version throughout.
-- Live, after his tap: the window opens on the host and the second Mac, and a pairing outlives the next update.
+1. `tools/release-main.sh hold "window proof"` (plain: `hold mac` does not stop the feed; this one also pauses phone builds).
+2. Land PR 2, wait for its promotion, and read the version: `git fetch --tags origin && git tag --points-at origin/production`.
+3. `gh workflow run release.yml --ref production -f version=<x.y.z> -f mac_only=true`. It publishes nothing, and the held feed offers nothing.
+4. `gh run list --workflow release.yml --limit 3`, then `gh run watch <id> --exit-status`. A run GitHub had no Mac for: `gh run rerun <id> --failed`.
+5. `gh run view <id> --log | grep -E "app window|with its window"` must show the zip check, the DMG check and `the app window launch-alive check passed (15s)`. `was NOT opened here` means it ran on `macos-15`: not proof, run again.
+6. Clear: `tools/release-main.sh resume` **within 23 hours of the run**, so the feed offers those exact bytes while production's head is unchanged. Not clear: revert, promote, resume.
+
+**The second Mac needs nothing by hand.** P3 of `2026-12-29-satellite-matches-host.md` is done there, read on 29 Dec: 1.7.3 installed, paired as a helper, its feed the private one. It follows the host's next version by itself.
+
+Live, after the owner's tap: the window opens on both Macs, and a pairing outlives the next update.
 
 ## Risks
 
-- **Pairings from development-signed builds.** The keychain group is the same team and id, so its items should stay. The sandbox folder is tied to the signature: macOS may ask once to allow access, or he pairs once more. Not provable on a runner.
-- A version promoted before PR 2 but offered after it lands is refused by the new check. Hold the feed across that promotion.
-- Download: 419 to 453 MB. Each feed has one zip, so there are no Sparkle deltas. The rollback shape doesn't change. Quitting Life already quits the window, and phone updates clear it (`LifeProcesses`).
+- Pairings from development-signed builds: the sandbox folder is tied to the signature, so macOS may ask once, or the owner pairs once more. Not provable on a runner.
+- `xcode-27` is scarce (10 of 20 recent jobs never got one). `mac-feed.ts` reruns such a run; a public tag needs a rerun.
 - Undo: revert PR 2. Earlier zips still install.
 
 ## Milestones
 
-- [x] Trial · W0 unsigned hosted build, seal and launch
-- [ ] Plan review · W1
-- [ ] Copy app link · W2
-- [ ] Window in the release and its check · W3
-- [ ] Signed proof under hold · W4
-- [ ] Live on both Macs · W5
+- [x] Trial, plan and its review
+- [ ] PR 1 and PR 2 built, reviewed and landed
+- [ ] Signed proof under hold
+- [ ] Live on both Macs
 
 ## Evidence, 29 Dec 2026
 
-[Run 52571109935](https://github.com/eric-edouard/life/actions/runs/52571109935), `xcode-27` (macOS 27.0.1, Xcode 27.2), waited 16 minutes for its Mac. The window built cold in 15 min 3 s, 118 MB. Placed inside public 1.7.0 and signed ad hoc, the whole app verifies and both minimum versions hold (14.0 and 26.5). The window alone stayed open for 20 seconds. The `macos-26` half never got a Mac. Public 1.7.0 (tag environment) and 1.7.3 (manual environment) are signed by the one certificate the new profile names. Not shown: anything signed with that profile, notarization of the window, its keychain, or a pairing.
+[Run 52571109935](https://github.com/eric-edouard/life/actions/runs/52571109935), `xcode-27`: the window built cold in 15 min 3 s, 118 MB. Placed inside public 1.7.0 and signed ad hoc, the whole app verifies, and the window alone stayed open for 20 seconds. The certificate that signs public 1.7.0 and promoted 1.7.3 is the one the new profile names. Download: 419 to 453 MB.

@@ -15,7 +15,7 @@ import os
 enum SetupWindow {
     /// The window and its model, kept between openings: opening setup again brings back the same one, with its place in the
     /// steps.
-    @MainActor private static var window: NSWindow?
+    @MainActor private(set) static var window: NSWindow?
     @MainActor private(set) static var setup: Setup?
     @MainActor private static var closing: (any NSObjectProtocol)?
 

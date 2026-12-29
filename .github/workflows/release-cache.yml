@@ -120,7 +120,7 @@ jobs:
       - name: Build unsigned Life.app
         if: steps.mac-saved.outputs.cache-hit != 'true'
         env:
-          # Xcode 26.3 lacks the 26.5 Catalyst SDK and xcodegen; remove once upgraded to Xcode 27.2+.
+          # The saved folder holds what the outer app needs. Its window is built in the release run itself.
           LIFE_SKIP_CATALYST: "1"
         run: bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
       - if: steps.mac-saved.outputs.cache-hit != 'true'

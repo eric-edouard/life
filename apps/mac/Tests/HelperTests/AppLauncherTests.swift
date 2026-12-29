@@ -40,7 +40,7 @@ struct AppLauncherTests {
         let client = host.appending(path: "Contents/Helpers/Life.app", directoryHint: .isDirectory)
         var launcher = AppLauncher(host: host, system: .init(majorVersion: 26, minorVersion: 5, patchVersion: 0))
         var deliveries: [[URL]] = []
-        launcher.launch = { app, links in
+        launcher.launch = { app, links, _ in
             #expect(app == client)
             deliveries.append(links)
         }
@@ -60,8 +60,28 @@ struct AppLauncherTests {
         older.launch = launcher.launch
         #expect(await older.openOrFocusApp(role: .host, updates: nil) == false)
         #expect(deliveries == [[life], [], [life]])
-        launcher.launch = { _, _ in throw CocoaError(.fileReadCorruptFile) }
+        launcher.launch = { _, _, _ in throw CocoaError(.fileReadCorruptFile) }
         #expect(await launcher.openOrFocusApp(role: .host, updates: nil) == false)
+        #expect(launcher.problem.title == "The Life app didn't open")
+        #expect(older.problem.detail.contains("macOS 26.4"))
+        try FileManager.default.removeItem(at: client)
+        #expect(launcher.problem.title == "The Life app is missing")
+    }
+
+    @Test("window-back-after-unattended-update: behind what is in front, and never on a paused Life")
+    func reopensBehind() async throws {
+        let host = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        var launcher = AppLauncher(host: host, system: .init(majorVersion: 27, minorVersion: 0, patchVersion: 0))
+        try FileManager.default.createDirectory(at: launcher.client, withIntermediateDirectories: true)
+        defer { do { try FileManager.default.removeItem(at: host) } catch { Issue.record(error) } }
+        var activated: [Bool] = []
+        launcher.launch = { _, links, activates in
+            #expect(links.isEmpty)
+            activated.append(activates)
+        }
+        await launcher.reopen(role: .parked)
+        await launcher.reopen(role: .helper)
+        #expect(activated == [false])
     }
 
     @Test func coldLaunchReadsRecoveryBeforeHeartbeat() async throws {
@@ -71,7 +91,7 @@ struct AppLauncherTests {
         var launcher = AppLauncher(host: root, system: .init(majorVersion: 27, minorVersion: 0, patchVersion: 0))
         try FileManager.default.createDirectory(at: launcher.client, withIntermediateDirectories: true)
         var launches = 0
-        launcher.launch = { _, _ in launches += 1 }
+        launcher.launch = { _, _, _ in launches += 1 }
         let tx = Transaction(
             id: UUID(), old: "1.0", target: "2.0", shape: "", started: 100, phase: .failed, since: 200)
         try Files.save(tx, root.appending(path: "transaction.json"))
