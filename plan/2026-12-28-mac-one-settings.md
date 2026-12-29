@@ -144,7 +144,7 @@ Seen, not PR 4's: `SettingsMap.place(of:)` puts Speech to text under Pendant (ph
 ### Decisions
 
 1. **Which pages fold in.** Phone, Computer, Interruptions, Automation, AI usage, Privacy. Pendant is phone-only on the Mac; Security has no named place. Each place draws below both columns in this order: its title as a `SettingsGroupTitle` ("Connection and setup"), its tiles, then its rows in `settingsColumns` (one group a side; an empty side falls back to one column of at most 560). The row that led there goes.
-2. **One content, two hosts.** Each place is split into shared pieces that already exist: its tiles view, its rows views and its reads (`.task`s), attached to one container. The phone's pushed page is drawn around those pieces and renders as before. `LastKnownLine` and `ReadWait` stay in the pushed page, outside the shared pieces; the Mac host draws a `LastKnownLine` for the areas whose own page has none, and a `ReadWait` for Computer only, so no spinner or error shows twice.
+2. **One content, two hosts.** Each place is split into shared pieces that already exist: its tiles view, its rows views and its reads (`.task`s), attached to one container. The phone's pushed page is drawn around those pieces and renders as before. `LastKnownLine` and `ReadWait` stay in the pushed page, outside the shared pieces; the Mac host draws a `LastKnownLine` for the areas whose own page has none, and a `ReadWait` for Computer only, and only while the computer is in reach (out of reach the page's own card says so), so no spinner or error shows twice.
 3. **Seams, same name in `Settings/Phone/` and `Settings/Mac/`** (new file `SettingsNamedPlace.swift` in each):
 
    | Seam | Phone | Mac |

@@ -44,6 +44,7 @@ struct PlaceTileFit: DynamicProperty {
 private struct MacNamedPlace: View {
     let area: SettingsArea
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(LifeStore.self) private var life
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
@@ -68,7 +69,8 @@ private struct MacNamedPlace: View {
             title
             ConnectionAndSetupTiles()
             if settings.value == nil {
-                ReadWait(state: settings[""])
+                // Out of reach, the Computer page's own card already says so.
+                if !life.isOutOfReach { ReadWait(state: settings[""]) }
             } else {
                 settingsColumns {
                     ConnectionAndSetupWaiting()
