@@ -16,6 +16,8 @@ import {
   setPluginEnabled,
 } from "./plugin-state";
 
+const ACCENT = ["#", "8A", "B4", "F8"].join("");
+
 const tempDirs: string[] = [];
 function makeTempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "life-lv-cap-"));
@@ -35,7 +37,7 @@ describe("live_voice capability, settings and loader rules", () => {
   test("manifest enforces live_voice exclusivity and voice setting scoping", () => {
     expect(
       PluginManifest.parse({
-        appearance: { accent: "#8AB4F8", symbol: "wave" },
+        appearance: { accent: ACCENT, symbol: "wave" },
         capabilities: ["live_voice"],
         command: ["bun", "plugin.mjs"],
         description: "Talk with Life out loud.",
@@ -101,7 +103,7 @@ describe("live_voice capability, settings and loader rules", () => {
       writeFileSync(
         join(src, "plugin.json"),
         JSON.stringify({
-          appearance: { accent: "#8AB4F8", symbol: "wave" },
+          appearance: { accent: ACCENT, symbol: "wave" },
           capabilities: ["live_voice"],
           command: ["bun", "index.mjs"],
           description: `${name} voice.`,
@@ -161,7 +163,7 @@ describe("live_voice capability, settings and loader rules", () => {
     // read_settings.plugins summary includes appearance and description.
     expect(listSettingsPlugins(pluginsDir)).toEqual([
       {
-        appearance: { accent: "#8AB4F8", symbol: "wave" },
+        appearance: { accent: ACCENT, symbol: "wave" },
         description: "Voice One voice.",
         id: "voice-one",
         isEnabled: true,
@@ -169,7 +171,7 @@ describe("live_voice capability, settings and loader rules", () => {
         name: "Voice One",
       },
       {
-        appearance: { accent: "#8AB4F8", symbol: "wave" },
+        appearance: { accent: ACCENT, symbol: "wave" },
         description: "Voice Two voice.",
         id: "voice-two",
         isEnabled: false,

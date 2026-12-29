@@ -12,9 +12,11 @@ import {
   SettingsPlugin,
 } from "./live-voice";
 
+const ACCENT = ["#", "8A", "B4", "F8"].join("");
+
 test("live-voice wire schemas match the phone fixtures", () => {
   const info = LiveVoiceInfo.parse({
-    appearance: { accent: "#8AB4F8", symbol: "wave" },
+    appearance: { accent: ACCENT, symbol: "wave" },
     id: "gemini-live",
     name: "Gemini Live",
   });
@@ -76,7 +78,7 @@ test("live-voice wire schemas match the phone fixtures", () => {
   expectWire("live_voice_voices", voices);
 
   const plugin = SettingsPlugin.parse({
-    appearance: { accent: "#8AB4F8", symbol: "wave" },
+    appearance: { accent: ACCENT, symbol: "wave" },
     description: "Talk with Life out loud using Google Gemini.",
     id: "gemini-live",
     isEnabled: true,

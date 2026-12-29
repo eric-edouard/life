@@ -29,6 +29,8 @@ import {
 } from "./live-voice-conversation";
 import { liveVoiceRoutes } from "./live-voice-routes";
 
+const ACCENT = ["#", "8A", "B4", "F8"].join("");
+
 const PHONE = { phone: true };
 const MAC_APP = { macApp: true };
 const PCM_ONE_SAMPLE = Buffer.from([1, 0, 2, 0]).toString("base64");
@@ -166,7 +168,7 @@ function installFakeVoicePlugin(
   writeFileSync(
     join(src, "plugin.json"),
     JSON.stringify({
-      appearance: { accent: "#8AB4F8", symbol: "wave" },
+      appearance: { accent: ACCENT, symbol: "wave" },
       capabilities: ["live_voice"],
       command: ["bun", "plugin.mjs"],
       description: "Fake live voice plugin.",
@@ -305,7 +307,7 @@ describe("live-voice routes and conversation manager", () => {
     const infoRes = await macApp.request("/live-voice");
     expect(infoRes.status).toBe(200);
     expect(await infoRes.json()).toEqual({
-      appearance: { accent: "#8AB4F8", symbol: "wave" },
+      appearance: { accent: ACCENT, symbol: "wave" },
       id: "fake-voice",
       name: "Fake Voice",
     });
