@@ -371,7 +371,10 @@ fun AskField(
     val attached = app.tray.of(subject)
     fun liveCardFor(ref: String) = (app.thread.page?.card(ref) ?: app.matters.askOnAMatter(ref))?.takeIf { it.isAnswerable }?.card
     val activeEdit = app.draftEdits.answer?.takeIf { edit ->
-        (isThreads || from.open == edit.ref || (matter != null && app.matters[matter]?.requestsForOwner?.any { it.ref == edit.ref && it.cardVersion == edit.cardVersion } == true)) &&
+        val onPage = isThreads || from.open == edit.ref || (matter != null && app.matters[matter]?.requestsForOwner?.any {
+            (app.thread.page?.latestRef(it.ref) ?: it.ref) == edit.ref
+        } == true)
+        onPage &&
             liveCardFor(edit.ref)?.let { it.cardVersion == edit.cardVersion } == true
     }
     val draft = activeEdit?.let { app.draftEdits.field(it.target) } ?: app.draft(subject)
