@@ -426,17 +426,16 @@ class LimitlessCopies(
     private suspend fun status(device: LimitlessDevice, pages: Pages?): LimitlessStatus.Storage =
         ask(device, LimitlessCommand.DeviceStatus, pages) { (it as? LimitlessMessage.Status)?.status?.storage } ?: throw NoAnswer()
 
-    /** Its answer to `command`: accepts the reply carrying its request number, or an unnumbered one when the firmware omits it. */
+    /** Its answer to `command`, which often doesn't say so: the first message of that kind. Null when none comes in time. */
     private suspend fun <T : Any> ask(device: LimitlessDevice, command: LimitlessCommand, pages: Pages? = null, answer: (LimitlessMessage) -> T?): T? {
         statusQueryOpen = true
         try {
-            val request = device.send(command)
+            device.send(command)
             val until = System.nanoTime() + waits.reply * 1_000_000
             while (true) {
                 val left = (until - System.nanoTime()) / 1_000_000
                 val message = (if (left > 0) next(device, left) else null) ?: return null
                 take(device, message, pages)
-                if (message.request != null && message.request != request) continue
                 answer(message.content)?.let { return it }
             }
         } finally {

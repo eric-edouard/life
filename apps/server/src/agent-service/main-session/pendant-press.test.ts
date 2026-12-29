@@ -269,7 +269,21 @@ for (const recordedFirst of [true, false]) {
 
 const pausedPress = () => ({ ...pressOf([]), isPaused: true as const });
 
-for (const end of ["silent", "answers", "fails"] as const) {
+for (const [end, said, answered, kept] of [
+  [
+    "says nothing",
+    null,
+    { kind: "reply", text: PENDANT_PAUSED },
+    { answer: PENDANT_PAUSED, error: null },
+  ],
+  [
+    "answers",
+    "Your next one is at 3.",
+    { kind: "reply", text: "Your next one is at 3." },
+    { answer: "Your next one is at 3.", error: null },
+  ],
+  ["fails", null, { kind: "error" }, { error: expect.any(String) }],
+] as const) {
   test(`a press on a paused pendant, the turn ${end}`, async () => {
     const { s, fake, send } = session();
     const press = pausedPress();
@@ -278,22 +292,15 @@ for (const end of ["silent", "answers", "fails"] as const) {
     expect(fake.said[0]?.message).toContain("The pendant was paused");
     expect(fake.said[0]?.message).not.toContain("Speech just before the press");
     const ref = fake.said[0]?.ref ?? "";
-    if (end === "answers") {
-      fake.hear(ref, { kind: "words", text: "Your next one is at 3." });
-    }
+    if (said) fake.hear(ref, { kind: "words", text: said });
     fake.exit(ref, end !== "fails");
-    const answer = await pending;
+    expect(await pending).toMatchObject(answered);
     const [row] = threadEntriesAskedIn(s.db, "", "9999");
-    expect(row).toMatchObject({ isPendantPaused: 1, pressId: press.id });
-    if (end === "fails") {
-      expect(answer).toMatchObject({ kind: "error" });
-      expect(row?.error).not.toBeNull();
-    } else {
-      const text =
-        end === "answers" ? "Your next one is at 3." : PENDANT_PAUSED;
-      expect(answer).toMatchObject({ kind: "reply", text });
-      expect(row).toMatchObject({ answer: text, error: null });
-    }
+    expect(row).toMatchObject({
+      isPendantPaused: 1,
+      pressId: press.id,
+      ...kept,
+    });
   });
 }
 
