@@ -12,7 +12,12 @@ import type { Window } from "../../memory/time/zone-time";
 import type { Evidence } from "../../memory/units/gather";
 import { prepareHistoricalZones } from "../../memory/units/gather";
 import { enabledSources } from "../../memory/units/sources";
-import { llmFor, readMemoryLoginStamp } from "../../models/llm";
+import {
+  hasModelProvider,
+  llmFor,
+  readEngine,
+  readMemoryLoginStamp,
+} from "../../models/llm";
 import { isModelPaused, isMemoryModelPaused } from "../../models/runtime-auth";
 import {
   clearDirtyPhotoDaysIfUnchanged,
@@ -126,7 +131,10 @@ export function withoutDays(evidence: Evidence, days: readonly string[]) {
   };
 }
 
-const historyEngine = () => llmFor("main", readBackfillEngine()).engine;
+const historyEngine = () => {
+  const engine = readBackfillEngine() ?? readEngine();
+  return hasModelProvider(engine) ? llmFor("main", engine).engine : engine;
+};
 
 /** A saved call can resume under a fresh guard. A changed login yields until the next turn. */
 async function readWeek(
@@ -394,7 +402,11 @@ async function runBackfill(now: Date, steps: BackfillSteps = STEPS) {
   if (from === undefined || from === "") {
     return;
   }
-  if (settings().aiDeferred || (await isMemoryModelPaused(historyEngine())))
+  if (
+    settings().aiDeferred ||
+    !hasModelProvider(readBackfillEngine()) ||
+    (await isMemoryModelPaused(historyEngine()))
+  )
     return;
   const state = readBackfillState() ?? { weeks: {} };
   const isNewPick = state.from !== from;
@@ -409,7 +421,8 @@ async function runBackfill(now: Date, steps: BackfillSteps = STEPS) {
   let admitted = false;
   const mayStart = async (engine: Engine) => {
     const inTime = () => clock().getTime() - turnStartedAt < TURN_MS;
-    if (!inTime() || historyEngine() !== engine) return false;
+    if (!inTime() || !hasModelProvider(engine) || historyEngine() !== engine)
+      return false;
     const admission = await steps.canStart(now, engine);
     if (
       !inTime() ||

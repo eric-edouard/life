@@ -595,7 +595,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Otherwise a host may keep flagged messages for safety
   checks or make no promise at all. Only his tap accepting that model permits this, across memory and agents.
   Without it Life pauses before sending his words. A changed promise triggers the same check. A refusal or credit
-  error never forwards the request to another provider. If a saved provider is unavailable, processing stops until the owner selects a replacement in Settings.
+  error never forwards the request to another provider. If a saved provider is unavailable, the affected
+  memory or history work waits for a replacement in Settings without spending tries. Past calendar sync,
+  scheduled backups and bridge restarts still run when due.
   OpenRouter OAuth (PKCE) returns a code on a loopback port once. Life exchanges it at `openrouter.ai` for a
   spending-limited key ($20 by default). Choose another engine to stop using this route.
   A memory key grants no agent access. Embedded Pi checks a private, expiring route for the payload model on

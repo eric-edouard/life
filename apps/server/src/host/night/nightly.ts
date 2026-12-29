@@ -55,6 +55,7 @@ import type { Window } from "../../memory/time/zone-time";
 import { enabledSources, keptStores } from "../../memory/units/sources";
 import type { Quota } from "../../models/contract/model-call";
 import {
+  hasModelProvider,
   hasQuota,
   isModelProviderReachable,
   quota,
@@ -322,7 +323,7 @@ async function runNightly(
     return { failed: 0 };
   }
   // Offline (`isModelProviderReachable`): the tick runs nothing, so it spends no try and alerts nothing.
-  const deferred = settings().aiDeferred === true;
+  const deferred = settings().aiDeferred === true || !hasModelProvider();
   if (!deferred && !(force || (await isModelProviderReachable()))) {
     log("offline");
     emit({ kind: "offline" });

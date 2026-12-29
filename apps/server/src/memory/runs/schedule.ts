@@ -9,6 +9,7 @@ import { settings } from "../../core/settings";
 import type { Quota } from "../../models/contract/model-call";
 import {
   billingBasisOf,
+  hasModelProvider,
   llmFor,
   providerOf,
   quota,
@@ -155,6 +156,7 @@ export async function spareQuota(engine?: Engine) {
 export const readHeadroom = async (
   engine?: Engine
 ): Promise<"over" | "spare" | "unknown"> => {
+  if (!hasModelProvider(engine)) return "over";
   if (historyLimitOf(llmFor("main", engine).engine) === undefined) {
     return "spare";
   }
@@ -184,10 +186,17 @@ const HEADROOM_READ_EVERY = 5 * MIN;
 /** `readHeadroom` shared by a process's readers: a reading starts the provider's own program, so one holds five minutes. */
 export function headroomEveryFiveMinutes(read = readHeadroom, instant = clock) {
   let headroom: ReturnType<typeof readHeadroom> | undefined;
+  let engine: Engine | undefined;
   let readAt = Number.NEGATIVE_INFINITY;
   return () => {
     const at = instant().getTime();
-    if (headroom === undefined || at - readAt >= HEADROOM_READ_EVERY) {
+    const selected = readEngine();
+    if (
+      headroom === undefined ||
+      engine !== selected ||
+      at - readAt >= HEADROOM_READ_EVERY
+    ) {
+      engine = selected;
       headroom = read();
       readAt = at;
     }
@@ -202,6 +211,7 @@ export function headroomEveryFiveMinutes(read = readHeadroom, instant = clock) {
 export function arrivalsGate(read: typeof readHeadroom, instant = clock) {
   let passedAt = Number.NEGATIVE_INFINITY;
   return async (): Promise<boolean> => {
+    if (!hasModelProvider()) return false;
     if ((await read()) !== "over") {
       return true;
     }
