@@ -104,13 +104,19 @@ private final class NoRequestProtocol: URLProtocol, @unchecked Sendable {
     let library = try LibraryStore(directory: dir.appending(path: "library"), flushes: false)
     let uploadDir = dir.appending(path: "upload")
 
-    // Seed Mac A's feed cursor, a phone-owned quiet range, a sent GPS observation, and a pending server edit.
+    // Seed Mac A's feed cursor, a phone-owned quiet range, a sent GPS observation, and pending + refused playback edits.
     let quietSpan = CaptureInstant(millis: 1000)..<CaptureInstant(millis: 5000)
-    try await library.setQuiet(.dictation, quietSpan)
+    try await library.setQuiet(.playback, quietSpan)
     let fix = PlaceObservation(at: CaptureInstant(millis: 2000), latitude: 1.0, longitude: 2.0, accuracyMeters: 10)
     try await library.record(fix)
     try await library.markSent(fixes: [fix], visits: [])
-    try await library.enqueue(.playbackQuiet(from: Date(timeIntervalSince1970: 1), to: Date(timeIntervalSince1970: 2)))
+    let waitingID = UUID()
+    let refusedID = UUID()
+    try await library.enqueue(
+        .playbackQuiet(from: Date(timeIntervalSince1970: 1), to: Date(timeIntervalSince1970: 2)), id: waitingID)
+    try await library.enqueue(
+        .playbackQuiet(from: Date(timeIntervalSince1970: 3), to: Date(timeIntervalSince1970: 4)), id: refusedID)
+    try await library.settle(refusedID, refused: "rejected by mac A")
     _ = try await library.apply(
         feed: Data(
             #"{"cursor":"42","more":false,"conversations":[],"turns":[],"chapters":[],"people":[],"quietRanges":[],"edits":[],"removed":[]}"#
@@ -157,11 +163,23 @@ private final class NoRequestProtocol: URLProtocol, @unchecked Sendable {
     try await uploaderA.resetServerState()
     #expect(try await library.feedCursor() == nil)
     #expect(try await !library.hasPulledWholeFeed())
-    #expect(try await library.pendingEdits().entries.isEmpty)
+    // Pending and previously-refused outbox items survive re-pairing and clear their refusal so Mac B receives them.
+    let keptOutbox = try await library.pendingEdits().entries
+    #expect(keptOutbox.map(\.id) == [waitingID, refusedID])
+    #expect(keptOutbox.allSatisfy { $0.refused == nil })
     // Phone-owned quiet ranges and location history survive intact (observations marked unsent for Mac B).
     let keptRanges = try await library.quietRanges(in: CaptureInstant(millis: 0)..<CaptureInstant(millis: 10_000))
     #expect(keptRanges == [quietSpan])
     #expect(try await library.unsentLocations(limit: 10).fixes.count == 1)
+
+    // Replaying the outbox against Mac B sends both preserved playback quiet ranges to Mac B.
+    let clientB = try #require(fence.client(macB, session: session))
+    try await Outbox.replay(library, client: clientB)
+    #expect(try await library.pendingEdits().entries.isEmpty)
+    let macBQuietPosts = PairingStubProtocol.records.withLock { records in
+        records.filter { $0.host == "mac-b.test" && $0.path.hasSuffix("/quiet-ranges") }
+    }
+    #expect(macBQuietPosts.count == 2)
 
     // Release Mac A's in-flight response: it must throw CancellationError and never apply cursor 99.
     PairingStubProtocol.holdHost.withLock { $0 = nil }

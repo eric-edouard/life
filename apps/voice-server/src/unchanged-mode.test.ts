@@ -497,7 +497,7 @@ async function liveTheDay(
     await ask("POST", "/quiet-ranges", {
       endedAt: at(61).toISOString(),
       id: "00000000-0000-4000-8000-0000000000aa",
-      source: "mac",
+      source: "playback",
       startedAt: at(59).toISOString(),
     });
     await upload(QUIET);

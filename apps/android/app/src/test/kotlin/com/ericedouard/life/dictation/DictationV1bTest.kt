@@ -64,25 +64,18 @@ class DictationV1bTest {
         }
     }
 
-    @Test fun quietRangeOutboxPersistsDictationSourceAndDefaultsLegacyEntriesToPlayback() = runBlocking {
+    @Test fun quietRangeOutboxDropsLegacyDictationEntriesAndKeepsPlayback() = runBlocking {
         val file = File(temp.newFolder("quiet"), FileQuietRangeOutbox.FILE_NAME)
-        val legacyJson = """[{"id":"old-1","pairingId":"p1","startMs":100,"endMs":5000,"finalized":true,"sessionId":"s0"}]"""
+        val legacyJson = """[
+            {"id":"old-1","pairingId":"p1","startMs":100,"endMs":5000,"finalized":true,"sessionId":"s0"},
+            {"id":"dic-1","pairingId":"p1","startMs":10000,"endMs":16000,"finalized":true,"sessionId":"s1","source":"dictation"}
+        ]"""
         file.writeText(legacyJson)
 
         val outbox = FileQuietRangeOutbox(file)
+        assertEquals(listOf("old-1"), outbox.all().map { it.id })
         assertEquals(QuietRangeEntry.SOURCE_PLAYBACK, outbox.all().single().source)
 
-        outbox.save(
-            QuietRangeEntry(
-                id = "dic-1",
-                pairingId = "p1",
-                startMs = 10_000L,
-                endMs = 16_000L,
-                finalized = true,
-                sessionId = "s1",
-                source = QuietRangeEntry.SOURCE_DICTATION,
-            ),
-        )
         val seen = mutableListOf<Pair<String, QuietSpan>>()
         assertTrue(
             outbox.flushDue("p1", activeSessionId = "s1") { _, span, _, source ->
@@ -90,7 +83,7 @@ class DictationV1bTest {
                 true
             },
         )
-        assertEquals(listOf("playback", "dictation"), seen.map { it.first })
+        assertEquals(listOf("playback"), seen.map { it.first })
         assertTrue(outbox.all().isEmpty())
 
         // Verify PCM vs Ogg magic check & Opus TOC / pre-skip helpers.
@@ -151,7 +144,7 @@ class DictationV1bTest {
             assertEquals(ComposerOwner.Thread, host.owner)
             assertEquals(1, uploadResets)
             assertEquals("m-rec", recovery.pending(nowMs = 1_000L).single().id)
-            assertTrue(Json.encodeToString(QuietRangeEntry("x", "p", 0, 1, true, "s", "dictation")).contains("dictation"))
+            assertTrue(Json.encodeToString(QuietRangeEntry("x", "p", 0, 1, true, "s")).contains("playback"))
         } finally {
             scope.cancel()
         }
