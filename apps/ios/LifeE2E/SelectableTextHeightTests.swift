@@ -453,7 +453,12 @@ import XCTest
             let host = UIHostingController(rootView: AnyView(MarkdownView(text: text, isAnswer: true, isLive: isLive)))
             let unmount = mount(host, size: CGSize(width: 340, height: 1600))
             defer { unmount() }
-            for _ in 0..<40 where findTextViews(in: host.view).isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+            // Nothing asks a window made by hand for its layout. The words are parsed off the main actor.
+            for _ in 0..<40 where findTextViews(in: host.view).isEmpty {
+                try await Task.sleep(for: .milliseconds(50))
+                host.view.setNeedsLayout()
+                host.view.layoutIfNeeded()
+            }
             XCTAssertFalse(findTextViews(in: host.view).isEmpty, "the words are drawn")
             heights.append(host.sizeThatFits(in: CGSize(width: 340, height: 10_000)).height)
             passages.append(findTextViews(in: host.view).count)
