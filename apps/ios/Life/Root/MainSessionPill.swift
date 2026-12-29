@@ -203,7 +203,7 @@ struct MainSessionPill: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel([model.voiceOverLabel, work?.label].compactMap { $0 }.joined(separator: ", "))
-                .accessibilityHint("Shows Life's model and what your agents are working on")
+                .accessibilityHint("Shows Life’s model and what your agents are working on")
                 .accessibilityIdentifier(AID.sessionPill)
                 .appears(Motion.fade)
             }
