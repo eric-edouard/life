@@ -370,6 +370,10 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   "live-voice.context-read-error": upkeep("Could not read live voice context"),
   "live-voice.end-notify-error": upkeep("Could not notify live voice end"),
   "live-voice.ended": upkeep("Ended a live voice conversation"),
+  "live-voice.exchange-not-kept": upkeep(
+    "Could not keep what a voice answered"
+  ),
+  "live-voice.news-error": upkeep("Could not tell a voice what is new"),
   "live-voice.start-failed": upkeep("Could not start live voice"),
   "plugins.event-error": upkeep("A plugin event failed"),
   "plugins.host-reply-error": upkeep("A plugin reply failed"),

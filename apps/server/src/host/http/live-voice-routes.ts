@@ -5,6 +5,7 @@ import { isValidPcmBase64 } from "../../plugins/plugin-process";
 import {
   LiveVoiceEndRequest,
   LiveVoiceInputRequest,
+  LiveVoiceScreenRequest,
 } from "../../wire/live-voice";
 import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
 import type { Admitted } from "./auth";
@@ -23,10 +24,11 @@ const CONFLICT = 409;
 const TOO_LARGE = 413;
 const BAD_GATEWAY = 502;
 const INPUT_BODY_BYTES = 128 * 1024;
+const SCREEN_BODY_BYTES = 16 * 1024;
 const END_BODY_BYTES = 4 * 1024;
 const VOICE_ID_RE = /^[A-Za-z0-9._-]{1,120}$/;
 
-/** `GET /live-voice`, `GET /live-voice/conversation`, `POST /live-voice/input`, `POST /live-voice/end`, `GET /live-voice/voices`, `GET /live-voice/voices/:id/sample`. */
+/** `GET /live-voice`, `GET /live-voice/conversation`, `POST /live-voice/input`, `POST /live-voice/screen`, `POST /live-voice/end`, `GET /live-voice/voices`, `GET /live-voice/voices/:id/sample`. */
 export const liveVoiceRoutes = (
   manager: LiveVoiceManager = createLiveVoiceManager()
 ): Hono<Admitted> => {
@@ -79,6 +81,23 @@ export const liveVoiceRoutes = (
           return text("conversation ended", CONFLICT);
         }
         return Response.json({ taken }, { headers: HEADERS });
+      }
+    )
+    .post(
+      "/live-voice/screen",
+      phoneOrMac,
+      bodyLimit({
+        maxSize: SCREEN_BODY_BYTES,
+        onError: (): Response => text("too large", TOO_LARGE),
+      }),
+      async (c) => {
+        const parsed = LiveVoiceScreenRequest.safeParse(await signInJsonOf(c));
+        if (!parsed.success) {
+          return text("invalid screen", BAD_REQUEST);
+        }
+        return manager.screen(c.get("auth").clientId, parsed.data)
+          ? new Response(null, { headers: HEADERS, status: NO_CONTENT })
+          : text("conversation ended", CONFLICT);
       }
     )
     .post(

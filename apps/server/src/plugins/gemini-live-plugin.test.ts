@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import {
   buildSoftTickPcm,
   filterGeminiVoices,
@@ -192,7 +194,11 @@ describe("gemini-live plugin", () => {
     expect(askedLife).toEqual([
       {
         method: "host.askLife",
-        params: { conversation: "lv_test", words: "Did Nora answer?" },
+        params: {
+          conversation: "lv_test",
+          reading: "model paraphrase",
+          words: "Did Nora answer?",
+        },
       },
     ]);
     // Same-turn trailing heard pieces stay on the unbroken line (not reset by ask_life).
@@ -338,6 +344,152 @@ describe("gemini-live plugin", () => {
       method: "liveVoice.ended",
       params: { conversation: "lv_test", reason: "goodbye" },
     });
+  });
+
+  test("only what the voice answered by itself is an exchange: no question to Life, no telling of its answer, no goodbye; a cut one keeps what was spoken; news wait for silence", async () => {
+    const sent: Record<string, unknown>[] = [];
+    let socket: Bun.ServerWebSocket | undefined;
+    const server = Bun.serve({
+      fetch: (req, srv) =>
+        srv.upgrade(req) ? undefined : new Response("not ws", { status: 400 }),
+      port: 0,
+      websocket: {
+        message(ws, raw) {
+          const parsed: unknown = JSON.parse(String(raw));
+          const msg = z.record(z.string(), z.unknown()).parse(parsed);
+          if ("setup" in msg) ws.send(JSON.stringify({ setupComplete: {} }));
+          else sent.push(msg);
+        },
+        open(ws) {
+          socket = ws;
+        },
+      },
+    });
+    servers.push(server);
+    const exchanges: unknown[] = [];
+    let answer: ((v: unknown) => void) | undefined;
+    const session = new GeminiLiveSession({
+      apiKey: "test-key",
+      conversation: "lv_x",
+      greets: false,
+      instructions: "You are Life.",
+      io: {
+        askLifeHeardWaitMs: 0,
+        callHost: () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+        notify: (method, params) => {
+          if (method === "liveVoice.exchanged") exchanges.push(params);
+        },
+        wsBase: `ws://127.0.0.1:${server.port}`,
+      },
+      names: [],
+      settings: {
+        language: "Automatic",
+        softTicks: false,
+        speed: "Normal",
+        voice: "aoede",
+      },
+    });
+    await session.start();
+    const says = async (...contents: Record<string, unknown>[]) => {
+      for (const serverContent of contents) {
+        socket?.send(JSON.stringify({ serverContent }));
+      }
+      await Bun.sleep(20);
+    };
+    const heard = (text: string) => ({ inputTranscription: { text } });
+    const said = (text: string) => ({ outputTranscription: { text } });
+    const sound = {
+      modelTurn: {
+        parts: [{ inlineData: { data: Buffer.alloc(4).toString("base64") } }],
+      },
+    };
+    const done = { turnComplete: true };
+    const calls = async (name: string) => {
+      socket?.send(
+        JSON.stringify({
+          toolCall: {
+            functionCalls: [{ args: { words: "q" }, id: "c", name }],
+          },
+        })
+      );
+      await Bun.sleep(20);
+    };
+    const exchange = (h: string, s: string) => ({
+      conversation: "lv_x",
+      heard: h,
+      said: s,
+    });
+
+    await says(
+      heard("Thanks, "),
+      heard("you're great."),
+      said("Any "),
+      said("time."),
+      done
+    );
+    expect(exchanges.splice(0)).toEqual([
+      exchange("Thanks, you're great.", "Any time."),
+    ]);
+
+    // A greeting answers nothing he said.
+    await says(said("Hello!"), done);
+    // A question to Life, then the telling of its answer.
+    await says(heard("Is Nora in?"), said("Let me look."));
+    await calls("ask_life");
+    await says(done);
+    // He chats while it looks: that is the voice's own.
+    await says(heard("Nice day."), said("It is."), done);
+    expect(exchanges.splice(0)).toEqual([exchange("Nice day.", "It is.")]);
+    answer?.({ text: "She is in." });
+    await Bun.sleep(20);
+    await says(heard("So?"), said("She is in."), done);
+    expect(exchanges).toEqual([]);
+
+    // Cut off by new words, which then open the next turn even when the cut turn completes late.
+    await says(
+      heard("Tell me a joke."),
+      said("A horse walks"),
+      heard("Stop."),
+      {
+        interrupted: true,
+      },
+      done
+    );
+    expect(exchanges.splice(0)).toEqual([
+      exchange("Tell me a joke.", "A horse walks"),
+    ]);
+    await says(said("Okay."), done);
+    expect(exchanges.splice(0)).toEqual([exchange("Stop.", "Okay.")]);
+
+    // News while it speaks wait for the end of its turn, and never ask for an answer.
+    sent.length = 0;
+    await says(heard("Hm."), sound);
+    session.context("Answered: The report is ready.");
+    await Bun.sleep(20);
+    expect(sent).toEqual([]);
+    await says(done);
+    expect(sent).toEqual([
+      {
+        clientContent: {
+          turnComplete: false,
+          turns: [
+            {
+              parts: [{ text: "[Chat]\nAnswered: The report is ready." }],
+              role: "user",
+            },
+          ],
+        },
+      },
+    ]);
+
+    exchanges.length = 0;
+    await says(heard("Goodbye."));
+    await calls("end_conversation");
+    await says(said("Bye!"), done);
+    expect(exchanges).toEqual([]);
   });
 
   test("synthesizeGeminiSample resolves on turnComplete with chosen languageCode and exact line", async () => {

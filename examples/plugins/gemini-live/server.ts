@@ -1,5 +1,5 @@
 // Zero-dependency Bun stdio JSON-RPC live_voice plugin for Google Gemini Live.
-// Privacy: sends microphone audio, recent Life context, contact names and Life answers to generativelanguage.googleapis.com during a live voice conversation; turn off by disabling or removing the gemini-live plugin.
+// Privacy: sends microphone audio, recent exchanges with Life, what lands in the Life chat meanwhile, contact names and Life answers to generativelanguage.googleapis.com during a live voice conversation; turn off by disabling or removing the gemini-live plugin.
 
 import { createInterface } from "node:readline";
 
@@ -13,6 +13,7 @@ const MAX_PCM_CHUNK_BYTES = 60 * 1024;
 const SOFT_TICK_INTERVAL_MS = 2_600;
 const QUIET_BEFORE_TICK_MS = 1_500;
 const ASK_LIFE_HEARD_WAIT_MS = 150;
+const MAX_EXCHANGE_CHARS = 8_000;
 const GOODBYE_DRAIN_MS = 8_000;
 const SETUP_TIMEOUT_MS = 12_000;
 const SAMPLE_TIMEOUT_MS = 12_000;
@@ -288,6 +289,15 @@ export class GeminiLiveSession {
   private socket: WebSocket | null = null;
   private readonly speed: number;
   private tickTimer: ReturnType<typeof setInterval> | undefined;
+  /** News from his chat that came while the voice spoke: given to it once it stops. */
+  private waitingNews: string[] = [];
+  /** What he said that this turn answers, set when the voice first speaks in it. */
+  private turnHeard: string | undefined;
+  /** Whether this turn asked Life, so Life's own entry holds it. */
+  private turnAsked = false;
+  /** Whether this turn tells an answer of Life's, already in his chat. */
+  private turnTellsAnswer = false;
+  private nextTurnTellsAnswer = false;
 
   constructor(params: {
     apiKey: string;
@@ -370,7 +380,8 @@ export class GeminiLiveSession {
                 parameters: {
                   properties: {
                     words: {
-                      description: "The user's question or request for Life.",
+                      description:
+                        "The user's question or request, as you understood it. Life also gets the transcript.",
                       type: "STRING",
                     },
                   },
@@ -534,6 +545,58 @@ export class GeminiLiveSession {
     });
   }
 
+  /** Gives the voice what landed in his chat, for it to know and not to answer (`turnComplete: false` makes no sound). */
+  context(text: string): void {
+    if (this.closed) return;
+    if (this.isModelSpeaking) {
+      this.waitingNews.push(text);
+      return;
+    }
+    this.sendJson({
+      clientContent: {
+        turnComplete: false,
+        turns: [{ parts: [{ text: `[Chat]\n${text}` }], role: "user" }],
+      },
+    });
+  }
+
+  private noteVoice(): void {
+    this.sawVoiceSinceHeard = true;
+    this.turnHeard ??= this.currentHeard.trim();
+  }
+
+  /** Marks Life's answer as what the voice tells next: this turn, or the one after when it is already speaking. */
+  private noteAnswerGiven(): void {
+    if (this.isModelSpeaking) this.nextTurnTellsAnswer = true;
+    else this.turnTellsAnswer = true;
+  }
+
+  /** Ends a turn, spoken out or cut off: what the voice answered by itself goes to Life, once, then the turn is forgotten. */
+  private endTurn(): void {
+    const heard = this.turnHeard ?? "";
+    const said = this.currentSaid.trim();
+    if (
+      heard.length > 0 &&
+      said.length > 0 &&
+      !this.turnAsked &&
+      !this.turnTellsAnswer &&
+      !this.pendingGoodbye
+    ) {
+      this.io.notify("liveVoice.exchanged", {
+        conversation: this.conversation,
+        heard: heard.slice(0, MAX_EXCHANGE_CHARS),
+        said: said.slice(0, MAX_EXCHANGE_CHARS),
+      });
+    }
+    this.isModelSpeaking = false;
+    this.currentSaid = "";
+    this.turnHeard = undefined;
+    this.turnAsked = false;
+    this.turnTellsAnswer = this.nextTurnTellsAnswer;
+    this.nextTurnTellsAnswer = false;
+    for (const text of this.waitingNews.splice(0)) this.context(text);
+  }
+
   end(): void {
     if (this.closed) return;
     this.closed = true;
@@ -620,6 +683,7 @@ export class GeminiLiveSession {
         const name = typeof call.name === "string" ? call.name : "";
         const args = isRecord(call.args) ? call.args : {};
         if (name === "ask_life") {
+          this.turnAsked = true;
           void this.handleAskLifeCall(callId, args);
         } else if (name === "end_conversation") {
           this.handleEndConversationCall(callId);
@@ -631,8 +695,7 @@ export class GeminiLiveSession {
     if (!isRecord(content)) return;
 
     if (content.interrupted === true) {
-      this.isModelSpeaking = false;
-      this.currentSaid = "";
+      this.endTurn();
       this.playbackEndMs = now;
       this.bumpQuiet(now + quietMs);
       this.io.notify("liveVoice.interrupted", {
@@ -665,7 +728,7 @@ export class GeminiLiveSession {
       typeof outputTx.text === "string" &&
       outputTx.text.length > 0
     ) {
-      this.sawVoiceSinceHeard = true;
+      this.noteVoice();
       this.currentSaid += outputTx.text;
       this.bumpQuiet(now + quietMs);
       this.io.notify("liveVoice.said", {
@@ -681,7 +744,7 @@ export class GeminiLiveSession {
         const data = part.inlineData.data;
         if (typeof data !== "string" || data.length === 0) continue;
         this.isModelSpeaking = true;
-        this.sawVoiceSinceHeard = true;
+        this.noteVoice();
         const pcmBytes = Buffer.from(data, "base64").byteLength;
         const playMs = pcmBytes / PCM_BYTES_PER_MS_24K / this.speed;
         this.playbackEndMs = Math.max(now, this.playbackEndMs) + playMs;
@@ -696,11 +759,13 @@ export class GeminiLiveSession {
     }
 
     if (content.turnComplete === true) {
-      this.isModelSpeaking = false;
-      this.currentSaid = "";
-      this.currentHeard = "";
-      this.heardConsumedLen = 0;
-      this.sawVoiceSinceHeard = false;
+      // Words he said over the voice open the next turn: only answered ones are forgotten.
+      if (this.sawVoiceSinceHeard || this.turnAsked) {
+        this.currentHeard = "";
+        this.heardConsumedLen = 0;
+        this.sawVoiceSinceHeard = false;
+      }
+      this.endTurn();
       this.io.onTurnComplete?.();
       if (this.pendingGoodbye) {
         this.finishAndNotify("goodbye");
@@ -747,6 +812,9 @@ export class GeminiLiveSession {
     try {
       const result = await this.io.callHost("host.askLife", {
         conversation: this.conversation,
+        ...(modelWords.length > 0 && modelWords !== words
+          ? { reading: modelWords.slice(0, 8000) }
+          : {}),
         words,
       });
       const responsePayload = isRecord(result)
@@ -757,6 +825,7 @@ export class GeminiLiveSession {
                 ? result
                 : JSON.stringify(result ?? ""),
           };
+      this.noteAnswerGiven();
       this.sendJson({
         toolResponse: {
           functionResponses: [
@@ -770,6 +839,7 @@ export class GeminiLiveSession {
         },
       });
     } catch (error) {
+      this.noteAnswerGiven();
       this.sendJson({
         toolResponse: {
           functionResponses: [
@@ -1091,6 +1161,13 @@ function runStdioServer(): void {
     if (method === "liveVoice.hear") {
       if (typeof params.pcm === "string") {
         active?.hear(params.pcm);
+      }
+      return;
+    }
+
+    if (method === "liveVoice.context") {
+      if (typeof params.text === "string") {
+        active?.context(params.text);
       }
       return;
     }
