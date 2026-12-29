@@ -1,4 +1,4 @@
-import { expect, mock, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -15,7 +15,8 @@ import { clock } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { notDeleted } from "../../core/refused";
 import type { SourceEvent } from "../../records/source";
-import type { SendPath } from "../../sources/shared/chat-contract";
+import type { Outgoing, SendPath } from "../../sources/shared/chat-contract";
+import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
 import type { Descriptor } from "../../sources/shared/contract";
 import {
   ana,
@@ -599,7 +600,7 @@ describe("email thread pre-send check (someone wrote since)", () => {
   ): Descriptor => ({
     kind: "mail",
     label: "Gmail",
-    ...(opts?.useMessageAt
+    ...(opts?.useMessageAt === true
       ? {
           messageAt: (id: string) => {
             const e = events.find((x) => x.id === id);
@@ -609,7 +610,7 @@ describe("email thread pre-send check (someone wrote since)", () => {
       : {}),
     name: "gmail",
     read: (since: Date, before?: Date) => {
-      if (opts?.failRead) {
+      if (opts?.failRead === true) {
         throw new Error("gmail archive unavailable");
       }
       return events.filter(
@@ -628,12 +629,11 @@ describe("email thread pre-send check (someone wrote since)", () => {
         return Promise.resolve(["gmail:sent-1"]);
       },
       takes: () => ({
-        edit: false,
+        ...NO_MESSAGE_ACTS,
         file: true,
         mentions: false,
         reaction: false,
         reply: true,
-        unsend: false,
       }),
     },
   });
@@ -667,10 +667,10 @@ describe("email thread pre-send check (someone wrote since)", () => {
       { isChatChecked: true, since: SINCE },
       [mail]
     ).catch((e: unknown) => e);
+    expect(err instanceof Error ? err.message : "").toContain(
+      "not sent: someone wrote in ana@example.com"
+    );
     expect(err).toMatchObject({
-      message: expect.stringContaining(
-        "not sent: someone wrote in ana@example.com"
-      ),
       wrote: {
         at: "2026-11-18T09:05:00.000Z",
         id: "mail:newer@example.com",

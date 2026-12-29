@@ -410,7 +410,7 @@ async function pushNew(
         [subjectIdOf(c), today],
       ]),
   ]);
-  const beforeOpen = new Set(before.open ?? []);
+  const beforeOpen = new Set(before.open);
   const looked = whole
     ? open
         .filter(

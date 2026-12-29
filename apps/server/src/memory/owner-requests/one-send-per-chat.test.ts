@@ -437,10 +437,9 @@ test("one send per chat, as read: a send waiting its turn whose process died is 
   // Nothing ahead and no `send-started`: stopped before hand-off, so `not sent:` and open again.
   const alone = await agentCard(t0, "planner", "177@s.whatsapp.net");
   line({ ...answered, at: at(0), id: alone.id });
-  expect(of(alone.id, new Date(t0.getTime() + end + 1))).toMatchObject({
-    notSent: { error: expect.stringContaining("not sent:") },
-    state: "open",
-  });
+  const aloneState = of(alone.id, new Date(t0.getTime() + end + 1));
+  expect(aloneState?.state).toBe("open");
+  expect(aloneState?.notSent?.error).toContain("not sent:");
 });
 
 test("a failure during pre-send checks writes no `send-started`, leaving the card unsent and open", async () => {
@@ -458,18 +457,18 @@ test("a failure during pre-send checks writes no `send-started`, leaving the car
     text: "Actually wait",
   });
   const [, sendLine] = await answer(card.id).done;
-  expect(sendLine).toMatchObject({
-    error: expect.stringContaining("not sent:"),
-    kind: "send-failed",
-  });
+  expect(sendLine?.kind).toBe("send-failed");
+  expect(sendLine?.kind === "send-failed" ? sendLine.error : "").toContain(
+    "not sent:"
+  );
   expect(of(card.id)).toMatchObject({ state: "open" });
   expect(of(card.id)?.sendStarted).toBeUndefined();
-  const rawLines = readFileSync(OWNER_REQUESTS, "utf8")
-    .trim()
-    .split("\n")
-    .map((l) => JSON.parse(l) as { id?: string; kind?: string });
+  const rawLines = readFileSync(OWNER_REQUESTS, "utf8").trim().split("\n");
   expect(
-    rawLines.some((l) => l.id === card.id && l.kind === "send-started")
+    rawLines.some(
+      (l) =>
+        l.includes(`"id":"${card.id}"`) && l.includes('"kind":"send-started"')
+    )
   ).toBe(false);
 });
 

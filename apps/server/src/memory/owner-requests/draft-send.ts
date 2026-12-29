@@ -79,7 +79,7 @@ export function wroteSince(
   const read = new Map<string | undefined, SourceEvent[] | undefined>(
     sources.filter(isSending).flatMap((s) => {
       const since = cards
-        .filter((c) => c.draft.channel === s.name && c.draft.chat)
+        .filter((c) => c.draft.channel === s.name && Boolean(c.draft.chat))
         .map((c) => secondOf(c.since.at));
       return since.length > 0
         ? [[s.name, readOrLog(s, new Date(Math.min(...since)))] as const]
@@ -94,7 +94,7 @@ export function wroteSince(
           ?.filter(
             (e) =>
               keys.has(e.chat) &&
-              !e.isReaction &&
+              e.isReaction !== true &&
               !ownIds?.has(e.id) &&
               isPastCursor(e, since)
           )
@@ -111,7 +111,9 @@ function keysOrLog(
   const send = sources.find((s) => s.name === draft.channel)?.send;
   try {
     return new Set(
-      draft.chat ? (send?.keysOf?.(draft.chat) ?? [draft.chat]) : []
+      draft.chat !== undefined && draft.chat !== ""
+        ? (send?.keysOf?.(draft.chat) ?? [draft.chat])
+        : []
     );
   } catch (error) {
     log("source.read", { ...errorOf(error), ok: false, source: draft.channel });
@@ -141,7 +143,11 @@ function threadOfMailDraft(
   draft: StoredDraft,
   s: Descriptor
 ): string | undefined {
-  if (!(draft.onMessage && s.read)) {
+  if (
+    draft.onMessage === undefined ||
+    draft.onMessage === "" ||
+    !isSending(s)
+  ) {
     return undefined;
   }
   let events: SourceEvent[] | undefined;
@@ -220,7 +226,7 @@ async function readySend(
   folder: string
 ) {
   const s = sources.find((x) => x.name === draft.channel);
-  if (draft.sendBlocked) {
+  if (draft.sendBlocked !== undefined && draft.sendBlocked !== "") {
     throw never(
       `Life couldn't send into it when asked (${draft.sendBlocked}): his to copy`
     );
@@ -232,14 +238,16 @@ async function readySend(
     throw never(s ? `${s.label} doesn't send` : `${draft.channel} is off`);
   }
   const block = await s.send.block();
-  if (block) {
+  if (block !== undefined && block !== "") {
     throw notSent(block);
   }
   const refusal =
-    draft.reaction && !isOneEmoji(draft.reaction)
+    draft.reaction !== undefined &&
+    draft.reaction !== "" &&
+    !isOneEmoji(draft.reaction)
       ? "a reaction is one emoji"
       : await readPathRefusal(s.send, draft);
-  if (refusal) {
+  if (refusal !== undefined && refusal !== "") {
     throw never(refusal);
   }
   const paths: string[] = [];

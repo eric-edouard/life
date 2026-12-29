@@ -298,7 +298,7 @@ async function sendInTurn(
     return checked.ended;
   }
   let { draft, stored } = checked;
-  let didStart = false;
+  const startedState = { value: false };
   running.set(key, clock().getTime() + sendLimitMs(draft) + ACT_GRACE);
   try {
     const rev = answerRevisionOf(d);
@@ -345,7 +345,7 @@ async function sendInTurn(
         }
         throw e;
       });
-      didStart = true;
+      startedState.value = true;
       draft = begun.draft;
       stored = begun.stored;
       running.set(
@@ -381,7 +381,11 @@ async function sendInTurn(
         kind: "sent" as const,
       }),
       (e: unknown) => {
-        if (!didStart && e instanceof Refused && e.kind === "card_moved") {
+        if (
+          !startedState.value &&
+          e instanceof Refused &&
+          e.kind === "card_moved"
+        ) {
           throw e;
         }
         const fields = typeof e === "object" && e !== null ? e : {};
@@ -412,7 +416,7 @@ async function sendInTurn(
         };
       }
     );
-    if (!didStart && outcome.kind === "send-failed") {
+    if (!startedState.value && outcome.kind === "send-failed") {
       return await notSentOutcomeIfStanding(d, outcome);
     }
     // The card as stored at its turn, with the draft that went: a remainder copies those words, never the answer's read.
