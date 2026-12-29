@@ -11,7 +11,14 @@ enum LaunchOrigin: Equatable {
     /// A `life-setup://` link, which opens its own page.
     case link
 
+    /// An update's mark: when it was left, and whether the app window was open.
+    struct Update: Equatable {
+        let at: Date
+        let hadWindow: Bool
+    }
+
     private static let relaunchAfterUpdate = "relaunchAfterUpdateAt"
+    private static let reopenWindowAfterUpdate = "reopenWindowAfterUpdate"
     /// How long a marked update may take to come back; later, that install never happened.
     private static let updateLasts: TimeInterval = 600
 
@@ -26,19 +33,25 @@ enum LaunchOrigin: Equatable {
     }
 
     /// Sparkle installs and opens Life again: the next launch is the machine's.
-    static func markUpdate(in defaults: UserDefaults = .standard, now: Date = Date()) {
+    static func markUpdate(
+        in defaults: UserDefaults = .standard, now: Date = Date(), hadWindow: Bool = false
+    ) {
         defaults.set(now, forKey: relaunchAfterUpdate)
+        defaults.set(hadWindow, forKey: reopenWindowAfterUpdate)
         // Life may end within the second.
         defaults.synchronize()
     }
 
     static func forgetUpdate(in defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: relaunchAfterUpdate)
+        defaults.removeObject(forKey: reopenWindowAfterUpdate)
     }
 
     /// The mark, read once.
-    static func takeUpdate(in defaults: UserDefaults = .standard) -> Date? {
+    static func takeUpdate(in defaults: UserDefaults = .standard, now: Date = Date()) -> Update? {
         defer { forgetUpdate(in: defaults) }
-        return defaults.object(forKey: relaunchAfterUpdate) as? Date
+        guard let at = defaults.object(forKey: relaunchAfterUpdate) as? Date, now.timeIntervalSince(at) < updateLasts
+        else { return nil }
+        return Update(at: at, hadWindow: defaults.bool(forKey: reopenWindowAfterUpdate))
     }
 }

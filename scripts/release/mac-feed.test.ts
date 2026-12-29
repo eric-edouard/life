@@ -4,6 +4,9 @@ import { join } from "node:path";
 
 import { DAY, HOUR, MIN } from "@life/server/src/core/clock";
 
+import { madeUpWindow } from "../packaging/app-window-fixture";
+import type { WindowFaults } from "../packaging/app-window-fixture";
+import { CATALYST_EMBED_REL } from "../packaging/catalyst";
 import { withScratchDir } from "../shared/script-cli";
 import type { FeedFacts, MacFeed, SigningRun } from "./mac-feed";
 import {
@@ -231,6 +234,7 @@ interface Faults {
   failing?: "codesign" | "spctl" | "stapler";
   otherSigner?: boolean;
   signature?: string;
+  window?: WindowFaults;
 }
 
 /** A whole feed on made-up tools: `run` answers for git, gh and Apple's checks. */
@@ -265,6 +269,7 @@ const madeUpFeed = async (root: string, faults: Faults) => {
     return app === "/installed" ? state.installed : (faults.builtAs ?? "1.6.1");
   };
   const asked: string[] = [];
+  let answerForWindow: Awaited<ReturnType<typeof madeUpWindow>> | undefined;
   const run = async (cmd: string[]): Promise<string> => {
     const line = cmd.join(" ");
     asked.push(line);
@@ -306,7 +311,16 @@ const madeUpFeed = async (root: string, faults: Faults) => {
         join(at, "Life.app/Contents/Resources/rollback-shape.txt"),
         "shape-of-the-build\n"
       );
+      answerForWindow = await madeUpWindow(join(at, "Life.app"), faults.window);
       return "";
+    }
+    const isOfWindow =
+      line.includes(CATALYST_EMBED_REL) ||
+      line.includes("subject.OU") ||
+      (line.includes("PlistBuddy") &&
+        /BundleIdentifier|MinimumSystem/u.test(line));
+    if (answerForWindow !== undefined && isOfWindow) {
+      return await answerForWindow(cmd);
     }
     if (line.includes("PlistBuddy")) {
       return infoOf(
@@ -427,6 +441,9 @@ describe("mac-feed from a build to an offer", () => {
       { failing: "spctl" },
       { failing: "stapler" },
       { download: false },
+      // Regression case: mac-release-without-its-window. An app without it is never offered.
+      { window: { missing: true } },
+      { window: { stamp: "bbbbbbbbbb" } },
     ];
     await Promise.all(
       bad.map((faults) =>
