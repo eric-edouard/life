@@ -106,13 +106,16 @@ class PressTest {
         append(39_000, 39_800)
         var sent = 0
         val job = async {
-            item.ask(audio, "p", AskedFrom(tab = "thread"), { true }, { listOf(PressTurn("other", "tea")) }) { request, key ->
-                assertEquals(item.press.id, key)
-                assertEquals(wireJson.parseToJsonElement(
-                    """{"press":{"id":"$key","at":"1970-01-01T00:00:40Z","turns":[{"who":"other","text":"tea"}]},"screen":{"tab":"thread"}}"""
-                ), wireJson.encodeToJsonElement(request))
-                sent++
-            }
+            item.ask(
+                audio, "p", AskedFrom(tab = "thread"), { true }, { listOf(PressTurn("other", "tea")) },
+                send = { request, key ->
+                    assertEquals(item.press.id, key)
+                    assertEquals(wireJson.parseToJsonElement(
+                        """{"press":{"id":"$key","at":"1970-01-01T00:00:40Z","turns":[{"who":"other","text":"tea"}]},"screen":{"tab":"thread"}}"""
+                    ), wireJson.encodeToJsonElement(request))
+                    sent++
+                },
+            )
         }
         yield()
         assertFalse(job.isCompleted)
@@ -128,7 +131,7 @@ class PressTest {
         append(39_000, 40_000)
         var uploads = 0
         var sends = 0
-        suspend fun attempt() = item.ask(audio, "p", null, { true }, { uploads++; error("unavailable") }) { _, _ -> sends++ }
+        suspend fun attempt() = item.ask(audio, "p", null, { true }, { uploads++; error("unavailable") }, send = { _, _ -> sends++ })
         dictating = true
         attempt()
         dictating = false
