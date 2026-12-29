@@ -126,7 +126,7 @@
     "thread",
     "ui"
   ],
-  "pluginchat": ["connector", "shell", "ui"],
+  "pluginchat": ["connector", "shell", "thread", "ui"],
   "press": ["connector", "spokenask", "thread"],
   "push": [
     "answers",
