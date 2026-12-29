@@ -173,7 +173,7 @@ struct DraftCard: View {
         DraftAnswers(options: card.options, askAgainAt: card.askAgainAt, isDebt: card.isDebt)
     }
     /// The one shared answer fact for this card (survives leaving/reopening and tracks remainder sends).
-    private var cardAnswer: ActionRuns<ActionKey>.CardAnswer? { life.runs.cardAnswer(on: card.ref) }
+    private var cardAnswer: ActionRuns<LifeStore.ActionKey>.CardAnswer? { life.runs.cardAnswer(on: card.ref) }
     private var actionRef: String { cardAnswer?.activeRef ?? card.active?.activeRef ?? card.ref }
     private var priorConfirmed: Int { cardAnswer?.priorConfirmed ?? 0 }
     private var action: ActionState<ActionProof> { life.state(of: .answer(ref: actionRef)) }
