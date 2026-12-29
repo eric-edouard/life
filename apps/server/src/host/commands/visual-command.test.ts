@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { installPluginFromDir } from "../../plugins/plugin-state";
 import { previewVisual } from "./visual-command";
 import {
   VISUAL_BRAND_CSS,
@@ -61,21 +62,31 @@ const MEANT = `<style>
 <div class="grid-2"><div class="tile">Harbour</div><div class="tile">Garden</div></div>
 <details><summary>Why</summary><p>Close to the boat.</p></details></section>`;
 
+/** Words that slid onto a tile's own words: the tile is behind both. */
+const ON_A_TILE = `<div class="card"><div class="tile">First words here</div><p style="margin-top:-34px">Other words here</p></div>`;
+
 const inTemp = () => mkdtempSync(join(tmpdir(), "life-visual-test-"));
 
 test.skipIf(process.platform !== "darwin")(
   "a card's own rules lay out its rows, and only real faults are named",
   async () => {
-    const [own, crushed, meant] = await Promise.all([
+    const [own, crushed, meant, onATile, gone] = await Promise.all([
       previewVisual(GLOBAL_RULES, inTemp()),
       // The shell as it was: a plain div the card's own rule also reached.
       previewVisual(`<div>${GLOBAL_RULES}</div>`, inTemp()),
       previewVisual(MEANT, inTemp()),
+      previewVisual(ON_A_TILE, inTemp()),
+      previewVisual(
+        `<p>x</p><script>document.getElementById("life-visual-root").remove()</script>`,
+        inTemp()
+      ),
     ]);
     expect(own.findings).toEqual([]);
     expect(own.pictures.every((p) => existsSync(p))).toBe(true);
     expect(crushed.findings.join("\n")).toMatch(/words cut off|sideways/);
     expect(meant.findings).toEqual([]);
+    expect(onATile.findings.join("\n")).toContain("words over words");
+    expect(gone.findings.join("\n")).toContain("removed the whole card");
   },
   60_000
 );
@@ -96,6 +107,54 @@ test.skipIf(process.platform !== "darwin")(
     await expect(
       previewVisual("<script>while(true){}</script>", inTemp(), [], 1000)
     ).rejects.toThrow("never ends");
+  },
+  60_000
+);
+
+test.skipIf(process.platform !== "darwin")(
+  "by hand it draws before his keys and plugins are loaded",
+  async () => {
+    // A plugin he switched on: any other start reads it, and logs that it is broken.
+    const source = inTemp();
+    const manifest = {
+      command: ["bun", "none.mjs"],
+      id: "card-look",
+      name: "Look",
+    };
+    await Bun.write(join(source, "plugin.json"), JSON.stringify(manifest));
+    const state = inTemp();
+    installPluginFromDir(source, {
+      dir: join(state, "plugins"),
+      enabled: true,
+    });
+    const card = join(source, "card.html");
+    await Bun.write(card, "<p>Hello</p>");
+    const run = Bun.spawn(
+      [
+        process.execPath,
+        join(import.meta.dir, "../../agent-service/life-entry.ts"),
+        "visual",
+        card,
+      ],
+      {
+        // As a real start: under `test` the child would take folders of its own.
+        env: {
+          ...process.env,
+          LIFE_OWNER_DATA_DIR: inTemp(),
+          LIFE_STATE_DIR: state,
+          NODE_ENV: "production",
+        },
+        stderr: "pipe",
+      }
+    );
+    const [out, err, code] = await Promise.all([
+      new Response(run.stdout).text(),
+      new Response(run.stderr).text(),
+      run.exited,
+    ]);
+    expect({ code, err }).toEqual({ code: 0, err: "" });
+    expect(out).toContain("Nothing cut, colliding or wider than the card.");
+    expect(existsSync(join(state, "log"))).toBe(false);
   },
   60_000
 );

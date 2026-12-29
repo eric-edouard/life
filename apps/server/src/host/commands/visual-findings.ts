@@ -107,13 +107,16 @@ export function findingsIn(doc: Document): string[] {
       if (w < 4 || h < Math.min(a.box.height, b.box.height) * 0.5) {
         continue;
       }
-      const above = (x: Element, y: Element) =>
-        parentsOf(x).filter((p) => !p.contains(y));
-      if (
-        [...above(a.element, b.element), ...above(b.element, a.element)].some(
-          (p) => isOpaque(p)
-        )
-      ) {
+      // Front to back where they meet: an opaque panel between the two hides the one behind.
+      const stack = doc.elementsFromPoint(
+        Math.max(a.box.left, b.box.left) + w / 2,
+        Math.max(a.box.top, b.box.top) + h / 2
+      );
+      const isHidden = (e: Element) =>
+        stack
+          .slice(0, Math.max(0, stack.indexOf(e)))
+          .some((x) => !x.contains(e) && isOpaque(x));
+      if (isHidden(a.element) || isHidden(b.element)) {
         continue;
       }
       collided.add(`words over words: ${quote(a.text)} and ${quote(b.text)}`);

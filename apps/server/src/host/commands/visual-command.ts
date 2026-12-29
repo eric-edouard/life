@@ -93,7 +93,7 @@ export async function previewVisual(
       }
       if (missing.length) throw new Error("nothing matches " + missing[0]);
       const rootOf = (f) => f.contentDocument.getElementById("life-visual-root");
-      for (const f of frames) f.style.height = Math.ceil(rootOf(f).getBoundingClientRect().height) + "px";
+      for (const f of frames) f.style.height = Math.ceil(rootOf(f)?.getBoundingClientRect().height ?? 100) + "px";
       await new Promise((r) => setTimeout(r, ${SETTLE_MS}));
       return { found: frames.map((f) => findingsIn(f.contentDocument)), height: document.body.getBoundingClientRect().height };
     })()`);

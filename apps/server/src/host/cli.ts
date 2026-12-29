@@ -966,6 +966,10 @@ export async function main(
     }
     return;
   }
+  // A card's own scripts run in its preview: before his keys and plugins are loaded.
+  if (rawArgs[0] === "visual") {
+    process.exit(await runCommander(buildVisualCommand, rawArgs.slice(1)));
+  }
   // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();
   registerPluginHostReader(pluginHostReader);
