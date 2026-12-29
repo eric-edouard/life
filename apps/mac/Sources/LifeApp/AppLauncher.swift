@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import LifeAppCore
+import LifeAppWire
 import MacRecovery
 
 /// Launch Services reopens the existing instance, or starts a new one after a crash.
