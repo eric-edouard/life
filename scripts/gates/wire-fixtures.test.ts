@@ -91,6 +91,7 @@ const APPLE_CLIENT_TOOLS = [
   "open_mac_setup_step",
   "read_agent_work",
   "read_chat_list",
+  "read_chat_notification",
   "read_connected_lives",
   "read_design_catalog",
   "read_hey_life_readiness",

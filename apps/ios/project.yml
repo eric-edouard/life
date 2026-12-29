@@ -433,9 +433,12 @@ targets:
     # A draft drawn whole, as on the card's screen, from LifeUI.
     sources:
       - NotificationContent
+      - Life/DesignSystem/NetworkMark.swift
+      - Life/Marks.xcassets
       # Life's type, one copy for every app (`assets/fonts`).
       - ../../assets/fonts/DMSans.ttf
       - ../../assets/fonts/DMSans-Italic.ttf
+      - Shared/AppGroup.swift
       # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.
       - Privacy/PrivacyInfo.xcprivacy
     dependencies:
@@ -471,7 +474,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.usernotifications.content-extension
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationViewController
           NSExtensionAttributes:
-            UNNotificationExtensionCategory: [life.requestForOwner, life.requestForOwner.send, life.requestForOwner.who, life.requestForOwner.signin, life.requestForOwner.fix, life.thread.ended]
+            UNNotificationExtensionCategory: [life.requestForOwner, life.requestForOwner.send, life.requestForOwner.who, life.requestForOwner.signin, life.requestForOwner.fix, life.thread.ended, life.chat.message, life.chat.message.readonly, life.chat.message.read, life.chat.message.read.readonly]
             UNNotificationExtensionDefaultContentHidden: true
             UNNotificationExtensionInitialContentSizeRatio: 0.35
             # The chat's head, copy buttons and links are interactive right inside the expanded notification.

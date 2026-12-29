@@ -53,6 +53,9 @@ struct SettingsFind: Identifiable {
             page(
                 "Computer setup", .computer, .computerSetup, ["Steps on the computer", "macOS permissions"]),
             page("Messaging networks", .phone, .messagingNetworks, ["Sign in", "Reconnect", "Draft notifications"]),
+            page(
+                "Message notifications", .interruptions, .messageNotifications,
+                ["Messages", "Group chats", "WhatsApp", "Telegram", "iMessage"]),
             page("Chat filters", .phone, .chatFilters, ["Keep out of my list"]),
             page("Updates", .computer, .updates, ["Computer updates", "iPhone updates", "TestFlight", "Version"]),
             page("Saved logins", .security, .vault, ["Vault", "1Password", "Logins", "Passwords"]),
