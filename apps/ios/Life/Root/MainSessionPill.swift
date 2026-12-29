@@ -66,7 +66,7 @@ struct MainSessionPillHost: ViewModifier {
                             isExpanded: $isExpanded,
                             collapsedMaxWidth: collapsedMaxWidth,
                             expandedWidth: expandedWidth,
-                            listRoom: listRoom,
+                            openRoom: openRoom,
                             openModelSettings: {
                                 Motion.animate(Motion.toast) { isExpanded = false }
                                 door.openSettings(.ai(.agents), zoom: .system)
@@ -90,9 +90,9 @@ struct MainSessionPillHost: ViewModifier {
         return min(max(available, 220), 340)
     }
 
-    /// The most the agents' list takes before it scrolls: Life's row and a plugin's stay in sight, and the field below.
-    private var listRoom: CGFloat {
-        max(Metrics.tapTarget * 3, containerFrame.height - topOffset - Metrics.tapTarget * 6)
+    /// The most the open pill takes, the field below in sight: past it the agents scroll, between Life's row and a plugin's.
+    private var openRoom: CGFloat {
+        max(Metrics.tapTarget * 6, containerFrame.height - topOffset - Metrics.tapTarget * 3)
     }
 
     /// Between the safe top edge and the pill where there is a vertical rail (Duo folded / landscape).
@@ -126,7 +126,7 @@ struct MainSessionPill: View {
     @Binding var isExpanded: Bool
     let collapsedMaxWidth: CGFloat
     let expandedWidth: CGFloat
-    let listRoom: CGFloat
+    let openRoom: CGFloat
     let openModelSettings: () -> Void
     @Environment(OutsideThreadDoor.self) private var door
     @State private var plugin: PluginChatSession?
@@ -190,10 +190,12 @@ struct MainSessionPill: View {
         let appears = reduceMotion ? Motion.fade : .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
         return Group {
             if isExpanded {
-                list(model, work: work, isOutOfReach: isOutOfReach, plugin: plugin, now: now)
-                    .padding(.horizontal, Metrics.Spacing.l)
-                    .padding(.vertical, Metrics.Spacing.s)
-                    .appears(appears)
+                AtMost(height: openRoom) {
+                    list(model, work: work, isOutOfReach: isOutOfReach, plugin: plugin, now: now)
+                }
+                .padding(.horizontal, Metrics.Spacing.l)
+                .padding(.vertical, Metrics.Spacing.s)
+                .appears(appears)
             } else {
                 Button(action: toggle) {
                     closedRows(model, work: work)
@@ -276,10 +278,12 @@ struct MainSessionPill: View {
                     .padding(.leading, Spinner.Size.workPage.rawValue + Metrics.Spacing.m)
                     .padding(.bottom, Metrics.Spacing.s)
             }
-            AgentWorkList(work: work, isOutOfReach: isOutOfReach, room: listRoom, now: now) { matter in
+            AgentWorkList(work: work, isOutOfReach: isOutOfReach, now: now) { matter in
                 isExpanded = false
                 door.open(.matter(matter), zoom: .system)
             }
+            // The other rows take their height first.
+            .layoutPriority(-1)
             if let plugin {
                 Button {
                     isExpanded = false
@@ -378,4 +382,17 @@ private struct AtTextSize<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View { content(textSize) }
+}
+
+/// Its content's own height, offered no more than `height`.
+private struct AtMost: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: height))
+    }
 }

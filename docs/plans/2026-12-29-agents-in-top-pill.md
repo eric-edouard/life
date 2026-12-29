@@ -68,8 +68,8 @@ The owner finds the agents' pill over the composer distracting. It moves into th
 ## Milestones
 
 - [x] Plan reviewed · P1
-- [ ] iPhone and Mac · P2
-- [ ] Android · P3
+- [x] iPhone and Mac · P2
+- [x] Android · P3
 - [x] Docs: product, glossary, status-reads, surfaces, scroll acceptance, design catalog, docs site · P4
-- [ ] Visual review and proof · P5
+- [x] Visual review and proof · P5
 - [ ] Landed · P6

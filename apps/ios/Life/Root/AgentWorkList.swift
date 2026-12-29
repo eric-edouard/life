@@ -6,12 +6,11 @@ import SwiftUI
 
 /// The agents in the open session pill (glossary, "agent work overview"): each worker's turn under way, then "Just
 /// finished" for ten minutes. One list keyed by turn, so a turn that ends glides to the top of "Just finished", its ring
-/// closing in `ok`; nothing jumps. Past `room` it scrolls. Nothing to say: it takes no place at all.
+/// closing in `ok`; nothing jumps. Past the room it is given it scrolls. Nothing to say: it takes no place at all.
 struct AgentWorkList: View {
     /// None while his computer is out of reach, or before its first read.
     let work: AgentWorkNow?
     let isOutOfReach: Bool
-    let room: CGFloat
     let now: Date
     let open: (MatterPresentation) -> Void
 
@@ -54,11 +53,9 @@ struct AgentWorkList: View {
                     Button(PhoneCopy.tryAgain, action: retry).buttonStyle(.pill(.quiet))
                 }
             } else if !lines.isEmpty {
-                AtMost(height: room) {
-                    ViewThatFits(in: .vertical) {
-                        rows
-                        scrollingRows
-                    }
+                ViewThatFits(in: .vertical) {
+                    rows
+                    scrollingRows
                 }
             }
         }
@@ -181,18 +178,5 @@ private struct AgentWorkRow: View {
         }
         .padding(.vertical, Metrics.Spacing.s)
         .frame(minHeight: Metrics.tapTarget)
-    }
-}
-
-/// Its content's own height, offered no more than `height`.
-private struct AtMost: Layout {
-    let height: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
-        subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: height)) ?? .zero
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: height))
     }
 }

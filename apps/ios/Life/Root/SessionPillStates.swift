@@ -90,7 +90,7 @@
                 MainSessionPill(
                     isExpanded: $isOpen, collapsedMaxWidth: room.size.width - 136,
                     expandedWidth: min(340, room.size.width - Metrics.Spacing.l * 2),
-                    listRoom: max(Metrics.tapTarget * 3, room.size.height - Metrics.tapTarget * 6),
+                    openRoom: max(Metrics.tapTarget * 6, room.size.height - Metrics.tapTarget * 3),
                     openModelSettings: {}
                 )
                 .pillSurface(
