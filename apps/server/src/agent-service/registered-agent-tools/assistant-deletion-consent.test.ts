@@ -247,7 +247,7 @@ test("ask_life from a connected assistant cards main-session deletions, while ph
   }
 });
 
-test("steered/mixed turn, restart recovery, and worker role boundaries hold for assistant-originated asks", async () => {
+test("steered/mixed turn, restart recovery, and worker role boundaries hold for assistant-originated asks", () => {
   const t = setup();
   const { agentService, dir } = t;
 
